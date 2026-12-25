@@ -490,14 +490,16 @@ export const methods = {
         counted = true;
         this.save();
         this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
-        this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${krw.toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%).`);
+        const ssp = this.sspPlanBuy?.({ lane: 'chartSig', scalp: true, auto: true, krw, stopPct: plan.stopPct }) || null; // ✂ v226.26 스캘핑 나눠 사기 · 실전이면 반만
+        this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${(ssp?.live ? ssp.k1 : krw).toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%)${this.sspSayKo?.(ssp) || ''}.`); // 🔧 v226.26 고침 1: 실제로 사는 금액 · ✂ 말
         const pa0 = this.pxAt?.[m], ref0 = this.prices?.[m] > 0 && pa0?.at > 0 && Date.now() - pa0.at <= 15e3 ? this.prices[m] : px; // 🔧 v209 다시 고침: 15초 넘게 안 바뀐 가격은 안 씀 (신호 가격)
-        const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name, via: 'chartSig', x: { beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail } } }); // 🔧 v222 결과를 모를 때 다시 붙일 규칙
+        const f = await this.broker.buy(this.st, m, ssp?.live ? ssp.k1 : krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name, via: 'chartSig', x: { beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail } } }); // 🔧 v222 결과를 모를 때 다시 붙일 규칙
         try { noteFill(m, 'buy', ref0, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함) · 🔧 v209 검사: 기준은 주문 직전 마지막 체결가 (신호 봉 종가 아님 · 다른 매수 길과 같게)
         const stop = f.avg * (1 - plan.stopPct / 100), target = f.avg * (1 + plan.targetPct / 100), id = uid(), opened = Date.now();
         this.st.positions.push({ id, auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: opened, mode: this.cfg.mode, conf: null, probe: false, via: 'chartSig',
           ...bePlusPos(this.cfg, J.trades()), beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, ...(s.tf === 5 ? { extendUntil: opened + plan.maxMin * 60e3 } : {}),
           cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail }, thesis: `${K_ICON[s.k]} 차트 신호: ${TF_KO[s.tf]} ${K_KO[s.k]} · 시험 기대 ${pc(x.ev)} (${x.N}번)`, regime: null, sit: [], lessonIds: [] });
+        if (ssp) { const np = this.st.positions.find(p => p.id === id); if (np) this.sspAttach?.(np, ssp, f, plan.targetPct); } // ✂ v226.26
         this.prices[m] = f.avg; this.save();
         try { this.bsBuy?.(); } catch { /* 가뭄 끝 */ }
         this.ui.fx?.('buy');

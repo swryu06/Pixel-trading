@@ -75,9 +75,14 @@ export function readKeys(fn) {
   const prev = readLog, got = new Set(); readLog = got;
   try { return [fn(), got]; } finally { readLog = prev; if (prev) for (const k of got) prev.add(k); }
 }
+// ☁️ v228 보기만 폰: 서버에서 받은 기록(거래 일지 등)을 화면용으로만 (메모리 · 폰 저장소에 안 씀 · 서버 모드에서만 읽힘)
+const viewOv = new Map();
+const ovRaw = key => (storeIssue.leaseHold === 'srv' && viewOv.has(key) ? viewOv.get(key) : null);
+export function setViewData(key, raw) { if (raw == null) viewOv.delete(key); else viewOv.set(key, String(raw)); bump(key); }
+export function clearViewData() { for (const k of [...viewOv.keys()]) { viewOv.delete(k); bump(k); } }
 export function load(key, fallback) {
   if (readLog) readLog.add(key);
-  if (scope && SHARED_KEYS.has(key)) {
+  if (scope && SHARED_KEYS.has(key) && ovRaw(key) == null) {
     let raw = null; try { raw = mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; } catch { raw = null; }
     const c = scope.get(key);
     if (c && c.raw === raw) return c.v;
@@ -89,7 +94,7 @@ export function load(key, fallback) {
 }
 function load0(key, fallback) {
   try {
-    const fromMem = mem.has(key), raw = fromMem ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
+    const ov = ovRaw(key), fromMem = ov != null || mem.has(key), raw = ov != null ? ov : mem.has(key) ? mem.get(key) : ls ? ls.getItem('pt.' + key) : null; // 폰 저장소가 꽉 차 메모리에 둔 최신 값이 먼저
     if (raw == null) return structuredClone(fallback);
     let v;
     if (GUARDED[key] && !fromMem) {
@@ -135,7 +140,7 @@ export const NEWEST_FIRST = new Set(['chiefLog']); // 최신이 맨 앞인 기�
 export const SHRINK_FLOOR = { preds: 800, simcal: 1000, newsLog: 150, themeLog: 150, scoreDaily: 60, scene2: 1500, makerLog: 200, eqsnap: 400 }; // 📰 뉴스 신호 · 🧩 테마 동반 상승 기록도 150건 밑으로는 안 줄임 · 📏 하루 요약은 60일 밑으로는 안 줄임 (오래된 날부터) · 🎲 장면 기록(scene2)은 1500줄 밑으로는 안 줄임 (오래된 장면부터) · 💱 매수호가 대기 기록은 200건 밑으로는 안 줄임 · 📈 v174 자산 곡선(eqsnap)은 400개 밑으로는 안 줄임 (dash.js EQ.floor 와 같은 값)
 export const SHRINK_CUT = 0.2, SHRINK_TRIES = 16;
 export const CACHE_FIRST = ['scene2']; // 🎲 v172: 다시 쌓을 수 있는 기록 → 꽉 차면 가장 먼저 줄이고, 자기를 저장하다 꽉 차면 자기만 줄임 (다른 기록을 안 깎음)
-export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '' }; // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
+export const storeIssue = { quota: 0, stateFail: 0, bad: {}, memOnly: {}, bigHold: '', leaseHold: '', switchHold: 0 }; // ☁️ v228 switchHold: 서버 모드 켜기 몇 초 (새 회의 안 엶) // ☁️ v228 leaseHold 'srv': 서버가 매매 주인 (이 폰은 보기만) // bad: 🛡 깨져 읽힌 기록 { key: { at, why, kept } } · memOnly: 🚨 v178 폰에 못 쓰고 메모리에만 있는 중요 기록 { key: at }
 // 🛡 v178: 예측 채점(preds)도 옛 값을 지우지 않음 (예전엔 바닥까지 줄여도 안 들어가면 폰에서 통째로 지워 앱을 다시 켜면 예측 기록이 0건이었음)
 const KEEP_OLD = new Set(['state', 'settings', 'journal', 'preds']);
 export const memOnlyKeys = () => Object.keys(storeIssue.memOnly);
@@ -510,9 +515,24 @@ function estimate(nav = globalThis.navigator, now = false) {
 export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
 // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro): 이 창은 보기만 → 보유(state) · 거래 일지(journal)를 폰에 쓰지 않음 (주인 창이 쓴 보유를 옛 메모리 값으로 덮어 손절 감시가 빠지지 않게)
 export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt'])); // 🔧 v212 검사: 데스크 기록도 주인 창만
-export const roWatch = () => storeIssue.bigHold === 'ro';
+// ☁️ v228 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold 'srv')
+export const roWatch = () => storeIssue.bigHold === 'ro' || !!storeIssue.leaseHold;
+export const roSkip = roWatch;
+export const setLeaseHold = why => { storeIssue.leaseHold = why ? String(why) : ''; };
+export const srvView = () => storeIssue.leaseHold === 'srv';
+// ☁️ v228 서버에서 받은 값을 그대로 넣기 (서버 모드 끄기 · 받은 기록) · raw === null 이면 지움 · 쓴 뒤 rawOf 로 다시 확인은 부르는 쪽
+export function importRaw(key, raw) {
+  delete storeIssue.bad[key]; bootBad.delete(key);
+  if (raw == null) { remove(key); return true; }
+  raw = String(raw);
+  if (IDB_SET.has(key) && bigOn()) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return true; }
+  // 🔧 v228b 검사: 큰 저장소가 아직 안 열림(wait) · 못 씀(ls) → 폰 저장소에 씀 (열리면 거기서 옮겨 감 · 열기에 실패해도 남음)
+  if (ls) { try { ls.setItem('pt.' + key, raw); mem.delete(key); bump(key); delete storeIssue.memOnly[key]; if (key === 'state') storeIssue.stateFail = 0; return true; } catch { storeIssue.quota++; } }
+  mem.set(key, raw); bump(key); if (KEEP_OLD.has(key)) storeIssue.memOnly[key] ||= Date.now();
+  return false;
+}
 export function save(key, value) {
-  if (RO_SKIP.has(key) && storeIssue.bigHold === 'ro') return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
+  if (RO_SKIP.has(key) && roSkip()) return null; // 폰엔 안 씀 (메모리에도 안 둠: 읽으면 주인 창이 쓴 값)
   let raw = JSON.stringify(value);
   if (storeIssue.bad[key]) { mem.set(key, raw); bump(key); return; } // 🛡 깨진 기록은 고칠 때까지 폰에 덮어쓰지 않음 (메모리에만)
   if (isBigKey(key)) { mem.set(key, raw); bump(key); dirty.add(key); gone.delete(key); later(); return value; } // 💽 v180 큰 저장소: 메모리가 원본 · 1.5초 모아서 씀
@@ -618,6 +638,7 @@ export const DEFAULT_SETTINGS = {
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
   fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
+  lowCut: 'auto',                 // 🤖 v226.32 코드 점수(점수판 cs) 1점 이하 회의 후보는 토론·승우 안 부르고 코드가 관망 · 'auto' 거른 후보 그림자가 잘 오르면 0.5점으로 (내리기만) · 'off' 예전처럼
   inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
   codeLane: 'on',                 // 📐 v202 코드 전용 매수: 믿을 만한 📐 자리 · 기대 ≥ 문턱 2배 · 확신도 코드 칸 통과면 AI 회의 없이 작게 (1시간 6번) / 'off'
@@ -660,6 +681,7 @@ export const DEFAULT_SETTINGS = {
   makerBuy: 'auto',               // 💱 v173 매수호가 대기 지정가 (코드 · AI 0원): 보통 회의 매수마다 "매수호가에 20·60초 걸었다면"을 그림자로 채점 → auto = 지금 방식보다 거래당 + 가 증명되면(8일↑·20묶음↑·t 기준·2번 연속) 실전 보통 회의 매수만 그 방식 (🎲 4개 중 1개는 지금 방식 · 풀리면 바로 되돌림 · 매도·손절·급한 매수엔 안 씀) / shadow = 채점만 / off = 기록도 안 함
   evGate: 'auto',                 // 🎯 v179 기대 수익 관문 (코드 · AI 0원): 점수 합계 대신 비용 뺀 기대 수익(능형 회귀 + 구간 보정 · 6시간마다 배움)을 그림자로 기록 → auto = 앞으로 걷기·실전 기록 8일↑·30묶음↑에서 평균 + · t 엄격 · 승률 ≥ 지금 기준 · 하루 거래 ≥ ×1.5 가 2번 연속이면 열림 (기대 ≥ 문턱이면 기준 아래도 회의 · 기준 넘어도 기대 < 0 이면 보류 · 첫 5일 ×0.5) / shadow = 기록·계산만 / off = 예전 기준만
   tourney: 'auto',                // 🏆 v180 알고리즘 토너먼트 (코드 · AI 0원): 🎯 기대 수익 · ⚖ 직원 가중 투표 · 🤝 합의 투표 · 🥇 상위 2개를 지금 기준과 날마다 앞으로 걸으며 겨룸 → auto = 8일↑·30묶음↑ · 하루 거래 ×1.5 · 승률 유지 · 엄격한 t · 2번 연속이면 그 방식으로 회의 후보 (🎯 이기면 관문에 맡김 · 첫 5일 ×0.5) / shadow = 표만 / off = 안 함
+  scalpSplit: 'auto',             // ✂ v226.26 스캘핑 나눠 사기: 스캘핑 자동 매수(🎯·🐘·📢·🆕·📦·🚩 빼고)를 반 먼저 · 20분 안 눌렸다 버티면 나머지 반 → 한 번에와 그림자로 짝 비교 → 증명되면 실전 / on = 증명 없이 실전 / off = 한 번에 (기록 안 함)
   bigDca: 'auto',                 // 🐘 v187 큰 코인 나눠 사기: 🐘 길로 살 때 1차 50% · −d1 에서 25% · −d2 에서 25% (손절선 위만 · 합계 ≤ 한 번에 금액) 를 그림자로 짝 비교 → 증명되면 실전 / shadow = 기록만 / off = 안 함
   bigLane: 'auto',                // 🐘 v186 큰 코인 4시간 길: BTC·ETH·XRP·SOL (🐘 v190 + DOGE·ADA·TRX·LINK·AVAX·BCH·SUI · 11개) 4시간 보유 신호를 그림자로 기록·채점 → 8일↑ 증명되면 그 코인 신호에 바로 회의 (산 것만 4시간 계획 · 처음 5일 ×0.5) / shadow = 기록만 / off = 안 함
   fakeDropStop: 'on',            // 🪤 v196 종가 확인 손절 (📐 차트 자리로 산 보유만): 처음 손절선은 5분봉이 그 아래로 '마감'할 때만 팖 (꼬리만 빠지면 안 팖) + 비상 손절선 max(손절 − 0.5×(산 값−손절), 산 값×(1−손실 한도))은 닿자마자 · 본전 앞당김 +max(0.6R, 비용×2.5) · 시험(같은 자리 100번↑)에서 예전보다 못하면 자동으로 예전 / off = 예전 즉시 손절
@@ -709,7 +731,8 @@ export const DEFAULT_SETTINGS = {
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
-  zenOff: true,                  // 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 40번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
+  zenOff: true,                  // 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 ⚙ aceCap 번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
+  aceCap: 80,                    // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 · zenoff.js aceCapOf)
   openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   yearTest: true,               // 📈 v189 1년 시험: 15분봉 1년·5분봉 90일을 천천히 받아 (빗썸 공개 봉 · 폰 'ptc' DB · 백업 안 함) 시완 비슷한 장면 1년 시험(도현 참고 한 줄) · 🔬 부검 규칙 이중 시험 · 🔭 미래 엿보기 검사 / false = 안 받고 안 씀
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
@@ -931,7 +954,15 @@ export const saveSettings = s => {
   return save('settings', s);
 };
 export const state = () => load('state', DEFAULT_STATE);
-export const saveState = s => save('state', s);
+// 🔧 v228 z3회차: 저장마다 늘기만 하는 시각(savedAt) → 서버가 크롬이 기록을 잃었나(사본보다 오래됨)를 비교 (runner restoreIfOlder · 전엔 비교할 칸이 없었음)
+let stAt = 0;
+// 🔧 v228 z4회차: 페이지가 열릴 때 크롬 디스크에 있던 state 의 savedAt (첫 저장 전에 한 번만 읽음) → 서버 runner 가 이것과 사본을 비교
+//  (앱이 열리자마자 다시 저장해 savedAt 이 '지금' 이 되면 낡은 기록인지 알 수 없었음)
+export const bootSavedAt = (() => { try { const o = JSON.parse(globalThis.localStorage?.getItem('pt.state') || 'null'); const n = +o?.savedAt; return Number.isFinite(n) && n > 0 ? n : 0; } catch { return 0; } })();
+// 🔧 v228 z5회차: 서버 안의 앱만 · 보유·주문 기록이 바뀐 저장을 바로 서버 디스크 사본에 (크롬은 localStorage 를 늦게 써서 갑자기 죽으면 잃음)
+let stateHook = null;
+export const setStateHook = f => { stateHook = typeof f === 'function' ? f : null; };
+export const saveState = s => { if (!s || typeof s !== 'object' || Array.isArray(s)) return save('state', s); stAt = Math.max(Date.now(), stAt + 1, (+s.savedAt || 0) + 1); const r = save('state', { ...s, savedAt: stAt }); if (stateHook) { try { stateHook(s); } catch { /* 사본은 runner 가 1초 뒤에도 */ } } return r; };
 
 // 보관 정책: Munder Difflin RetentionPolicy 형식 (why 는 그 숫자인 이유)
 export const RETENTION = {

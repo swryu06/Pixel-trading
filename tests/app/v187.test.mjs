@@ -292,7 +292,7 @@ test('🌙 화면 꺼진 동안 자리를 지나 손절선 아래까지 갔으�
 // ── ⑤ 장치 줄 · 설정 · 카드 · 버전 ─────────────────────────────────────────
 test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 18 · ⚙ FIELDS · 💾 LEVER_KEYS · 카드 · SW · README', () => {
   mem.clear(); F.setFamK(null);
-  assert.equal(F.FAM.all, 23); assert.ok(L.FAM_KEYS.includes('bigDca')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
+  assert.equal(F.FAM.all, 24); assert.ok(L.FAM_KEYS.includes('bigDca')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = c => L.leverRows(c).find(r => r.key === 'bigDca');
   assert.equal(row({}).ko, '🐘 큰 코인 나눠 사기'); assert.equal(row({}).who, 'SIM'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
   assert.equal(row({}).state, 'wait'); assert.equal(row({ bigDca: 'shadow' }).state, 'shadow'); assert.equal(row({ bigDca: 'off' }).state, 'off');
@@ -307,7 +307,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 18 · ⚙ 
   const card = D.dcaCard({ cfg: {} });
   assert.match(card, /한 번에/); assert.match(card, /나눠서/); assert.match(card, /승률/); assert.match(card, /최악/); assert.match(card, /그림자/);
   assert.match(D.dcaCard({ cfg: { bigDca: 'off' } }), /꺼짐/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.34';$/m); assert.match(sw, /'js\/bigdca\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.5';$/m); assert.match(sw, /'js\/bigdca\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v187 큰 코인 나눠 사기/); assert.match(md, /한 번에 금액을 넘지 않아요/); assert.match(md, /계속 내리는 날/); assert.match(md, /증명될 때만/);
 });

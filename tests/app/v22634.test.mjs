@@ -428,8 +428,10 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.doesNotMatch(html, /약 30원 · 1\.5~2\.5점 보통 약 40원/, '예전 너무 낮은 값 없음');
   assert.match(m[1], /절반 비용/);
   assert.deepEqual(F.FT_KRW, { low: 90, medium: 140, high: 230 });
-  assert.match(F.ftRule({ v: 1, days: {} }), /≤1 코드 관망 · 1~1\.5 미만 얕게\(어림 90원\) · 1\.5~2\.5 미만 보통\(어림 140원\) · 2\.5↑ 약간 깊게\(어림 230원\) · 한 달 어림: 하루 40번 다 부르면 약 17만원 \(크레딧 \$100 ≈ 15만원 넘음\)/);
-  assert.equal(F.ftMonthKrw(), 168000);
+  assert.match(F.ftRule({ v: 1, days: {} }), /≤1 코드 관망 · 1~1\.5 미만 얕게\(어림 90원\) · 1\.5~2\.5 미만 보통\(어림 140원\) · 2\.5↑ 약간 깊게\(어림 230원\) · 한 달 어림: 하루 80번 다 부르면 약 34만원 \(크레딧 \$100 ≈ 15만원 넘음\)/);
+  assert.equal(F.ftMonthKrw(), 336000);
+  assert.match(F.ftRule({ v: 1, days: {} }, Date.now(), 40), /하루 40번 다 부르면 약 17만원 \(크레딧 \$100 ≈ 15만원 넘음\)/); // v228.5 ⚙ 한도 따라감
+  assert.match(F.ftBudgetNote('x'), /하루 80번/);
   // 값 근거 (Fable 5.2 $8/$40 · 1450원): 보통 = 자료 2천 토큰 + 출력(답 300 + 생각 1700) ≈ 23 + 116 원 → 어림 140원 이 그 근처
   const krw = (inTok, outTok) => (inTok * 8 + outTok * 40) / 1e6 * 1450;
   for (const [k, out] of [['low', 1100], ['medium', 2000], ['high', 3600]]) { const v = krw(2000, out); assert.ok(Math.abs(F.FT_KRW[k] - v) / v < 0.15, `${k} ${v}`); }
@@ -439,11 +441,11 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(F.ftRule({ v: 1, days }, t), /얕게\(실제 120원\) · 1\.5~2\.5 미만 보통\(어림 140원\)/);
   assert.match(read('app/js/jobs.js'), /devices: \['review', 'acemodel', 'acetier', 'combo'\]/);
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
-  assert.match(read('app/js/main.js'), /ftRule\(\)/);
+  assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v226\.34';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.5';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v226\.34'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.5'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

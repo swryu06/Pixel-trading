@@ -1,6 +1,7 @@
 // Claude 호출 (공식 SDK를 폰 브라우저에서 직접 사용). 키는 폰에만 있습니다.
 import { Anthropic } from '../vendor/anthropic.mjs';
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (키는 안 남김)
+import { srvView } from './store.js'; // ☁️ v228 서버 모드 (보기만 폰)
 import { ngTrack } from './numground.js'; // 📏 v206 직원별 수치 근거 비율 (기록만)
 
 // $/백만 토큰 (입력, 출력). 웹 검색은 1,000회당 약 $10 (추정).
@@ -247,6 +248,7 @@ export class LLM {
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
   async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+    if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
     const tE = TIER_EFFORTS.includes(tierEffort) ? tierEffort : null; // 🧠 v226.34 점수별 깊이: 그대로 보냄 (Fable 한 단계 낮추기 안 함 · Opus 로 대신해도 같은 깊이)
@@ -333,6 +335,7 @@ export class LLM {
 
 // 📦 Batch API (반값, 늦게 받음): 급하지 않은 일(거래 뒤 교훈 쓰기)용. 실패하면 부른 쪽이 바로 호출로 바꿈
 export async function batchSubmit(llm, reqs) {
+  if (srvView()) throw new Error('srv-view'); // ☁️ v228
   if (!llm.client) throw new Error('Claude API 키가 없습니다');
   const requests = reqs.map(({ id, system, user, schema, effort = 'low', maxTokens = 3000, model }) => {
     const b = llm.build(system, user);
