@@ -1,0 +1,92 @@
+#!/bin/sh
+# ☁️ v228 서버 모드 비트 보기 · 급할 때 끄기
+#   sudo pt-fence                  지금 상태 (서버 모드 켜짐/꺼짐 · 보유 수)
+#   sudo pt-fence off --force      급할 때만: 서버가 보유를 가진 채 서버 모드를 끔 (YES 를 쳐야 함)
+#   sudo pt-fence off --force --yes   묻지 않고 끔
+#  켜기·보통 끄기는 폰 ⚙ ☁️ 서버 모드에서만 (켜기 = 폰 기록을 서버로 · 끄기 = 서버가 보유를 전부 팔고 끔)
+#  비트 = /var/lib/pt-fence/mode-on 파일 하나 · 있으면 서버가 매매 (전달 서버가 폰의 새 매수를 막음) · 없으면 폰이 매매
+set -eu
+FDIR=${PT_FLAG_DIR:-/var/lib/pt-fence}
+FLAG="$FDIR/mode-on"
+MJ=${PT_MODE_JSON:-/var/lib/pt-srv/mode.json}
+SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
+TOKF=${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}
+[ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-fence 로 돌려 주세요"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "node 가 없어요. 서버 설치 스크립트를 다시 돌려 주세요"; exit 1; }
+TOK=$(cat "$TOKF" 2>/dev/null || true)
+
+# 서버 앱에게 보유 수를 물음 → "보유수 결과모르는주문수 sid" (모르면 ? · 답이 없으면 mode.json 의 sid)
+pos() {
+  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
+  printf '%s' "$J" | PT_MJ="$MJ" node -e '
+let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+  let o = null; try { o = JSON.parse(s); } catch {}
+  let m = null; try { m = JSON.parse(require("fs").readFileSync(process.env.PT_MJ, "utf8")); } catch {}
+  const n = o && o.ok === true && Array.isArray(o.positions) ? o.positions.length : "?";
+  const i = o && o.ok === true && Number.isInteger(o.intents) ? o.intents : "?";
+  const sid = String((o && o.mode && o.mode.sid) || (m && m.sid) || "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "-";
+  process.stdout.write(n + " " + i + " " + sid);
+});' 2>/dev/null || printf '? ? -'
+}
+
+case "${1:-}" in
+  ''|status|상태)  # 🔧 리허설 2: pt-fence status 도 (다른 도구 이름이 pt-srv-status 라 치기 쉬움)
+    set -f; set -- $(pos)
+    # 🔧 설치 리허설 고침 4: 설치 직후·앱이 아직 안 열렸을 때 '보유 ?개' 뿐이었음 → 무슨 뜻인지 · 다음 할 일
+    NPOS="${1:-?}개"; [ "${1:-?}" = '?' ] && NPOS="모름 (서버 앱 준비 중 · 1~2분 뒤 sudo pt-fence)"
+    # 🔧 설치 리허설 4회차 fresh24: 서버 프로그램이 꺼져 있어도(pt-srv-stop 뒤) '준비 중 · 1~2분 뒤' 라고 함 (기다려도 안 바뀜) → 꺼짐 · 켜는 법
+    if [ "${1:-?}" = '?' ] && command -v systemctl >/dev/null 2>&1 && [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] && { ST=$(systemctl is-active pt-srv 2>/dev/null || true); [ "$ST" = inactive ] || [ "$ST" = failed ]; }; then
+      NPOS="모름 (서버 프로그램이 꺼져 있어요 · 켜기: sudo systemctl start pt-srv · 1~2분 뒤 sudo pt-fence)"
+    fi
+    # 🔧 리허설 3회차 upgrade: README '서버 모드 지우기' 뒤에도 '켜기: 폰 ⚙ 서버 모드 켜기' · '보유 ?개' 라고 함 (깔려 있지 않아 켜기가 안 됨)
+    #  · 비트만 남았으면(여러 줄로 붙여 넣어 지움) '서버가 매매 · pt-srv-stop --reboot' 대신 아무도 안 사고 손절도 안 봄 → 할 일
+    NOINST=''; [ -d "${PT_ETC_DIR:-/etc/pt-srv}" ] || [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || NOINST=1
+    if [ -n "$NOINST" ] && [ -f "$FLAG" ]; then
+      echo "⚠ ☁️ 서버 모드 표시(비트)만 남았어요 · 서버 모드 프로그램은 지워져 있어요 → 서버도 폰도 새로 안 사고 아무도 손절을 안 봐요"
+      echo "   빗썸 앱에서 남은 코인을 확인해 직접 판 뒤: sudo pt-fence off --force  (그 뒤 폰이 매매)"
+    elif [ -n "$NOINST" ]; then
+      echo "📱 서버 모드: 꺼짐 (폰이 매매) · ☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전)"
+      echo "   쓰려면 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+    elif [ -f "$FLAG" ]; then
+      echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만) · 보유 ${NPOS} · 번호 ${3:--}"
+      echo "   다시 시작·업데이트: 서버 보유 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)"
+      echo "   서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 (= 보유 전부 매도) · 급할 때만: sudo pt-fence off --force"
+    else
+      echo "📱 서버 모드: 꺼짐 (폰이 매매) · 서버 앱 보유 ${NPOS}"
+      echo "   켜기: 폰 ⚙ ☁️ 서버 모드 켜기 (폰 보유 0 개일 때 · 기록만 서버로 옮김)"
+    fi ;;
+  on)
+    echo "켜기는 폰 ⚙ ☁️ 서버 모드 켜기로만 해요 (폰 보유가 0 개일 때 · 기록을 서버로 옮겨야 해요)"; exit 2 ;;
+  off)
+    if [ "${2:-}" != "--force" ]; then
+      echo "끄기는 폰 ⚙ ☁️ 서버 모드 끄기로 하세요 (= 서버가 보유를 전부 팔고 꺼져요 · 서버 모드를 아예 그만둘 때만)."
+      echo "다시 시작·업데이트만이면 끄지 말고: 서버 보유 0 일 때 sudo pt-srv-stop --reboot (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)"
+      echo "급할 때만 (서버가 안 돌고 폰으로 못 끌 때): sudo pt-fence off --force"
+      exit 2
+    fi
+    if [ ! -f "$FLAG" ]; then echo "이미 꺼져 있어요 (폰이 매매)"; exit 0; fi
+    YES=''; [ "${3:-}" = "--yes" ] && YES=1
+    set -f; set -- $(pos); N=${1:-?}
+    echo "⚠ 서버가 보유 ${N}개를 가진 채 끕니다 · 폰에서 ☁️ 서버 모드 끄기를 먼저 해 보세요"
+    echo "   끄면: 서버는 매매를 멈춰요 · 서버 코인 ${N}개는 빗썸에 그대로 남고 아무도 손절을 안 봐요"
+    echo "   폰도 그 코인을 넘겨받지 않아요 → 폰 🆘 매도나 빗썸 앱에서 직접 파세요 (폰은 '서버가 팔지 않고 꺼졌어요' 안내 뒤 보유 0 으로 이어서)"
+    if [ -z "$YES" ]; then
+      printf '정말 끄려면 YES 를 치세요: '
+      ANS=''; IFS= read -r ANS </dev/tty || ANS=''
+      [ "$ANS" = YES ] || { echo "그만둠 (그대로 켜짐)"; exit 1; }
+    fi
+    rm -f "$FLAG"
+    sync "$FDIR" 2>/dev/null || sync
+    # mode.json 도 꺼짐(강제)으로 · 서버 프로그램이 꺼져 있어도 다시 켜질 때 꺼짐으로 시작
+    PT_MJ="$MJ" node -e '
+const fs = require("fs"), F = process.env.PT_MJ;
+let m = {}; try { m = JSON.parse(fs.readFileSync(F, "utf8")) || {}; } catch {}
+const o = { ...m, mode: "off", phase: "idle", step: "", forced: true, parked: false, held: -1, at: Date.now() };
+for (const k of ["sid2", "dev2", "prog", "offMk"]) delete o[k];
+const T = F + ".f" + process.pid;
+try { const fd = fs.openSync(T, "w", 0o600); fs.writeSync(fd, JSON.stringify(o)); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(T, F); } catch (e) { try { fs.unlinkSync(T); } catch {} process.exit(1); }' 2>/dev/null || echo "(mode.json 은 못 바꿨어요 · 서버 프로그램이 비트를 보고 꺼짐으로 맞춰요)"
+    chown pt-srv:pt-srv "$MJ" 2>/dev/null || true
+    echo "✅ 서버 모드 껐어요 · 서버는 2초 안에 매매를 멈춰요 · 서버 표시 주문은 이제 막혀요 (409)"
+    echo "   ⚠ 서버가 갖던 코인은 아무도 관리하지 않아요 · 빗썸 앱에서 남은 코인을 확인하고 직접 파세요 (폰 🆘 매도도 가능)" ;;
+  *) echo "쓰는 법: sudo pt-fence  ·  sudo pt-fence off --force [--yes]"; exit 2 ;;
+esac

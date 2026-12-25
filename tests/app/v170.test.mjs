@@ -445,7 +445,7 @@ test('🔧 F5 오류 위치: 스택 줄 속 주소(호스트·?뒤)도 지움 ·
   for (const x of [a, b]) { assert.doesNotMatch(x.w, /github\.io|https?:|\?v=/); assert.match(x.w, /Pixel-trading\/js\/engine\.js/); }
   E.errClear();
   const caddy = read('relay/Caddyfile');
-  assert.equal((caddy.match(/header >Access-Control-Expose-Headers "Retry-After"/g) || []).length, 2, '빗썸 경로 + 뉴스·업비트·커뮤니티 공용 묶음');
+  assert.equal((caddy.match(/header >Access-Control-Expose-Headers "Retry-After"/g) || []).length, 3, '빗썸 경로 + 뉴스·업비트·커뮤니티 공용 묶음 + ⚡ 코인니스');
 });
 test('🔧 F8 표에 없는 모델 이름(날짜 붙음 등)이 오면 요청한 모델 값으로 (짧은 Haiku 가 Opus 값이 되지 않게)', async () => {
   let got = null;
@@ -475,7 +475,7 @@ test('🔧 화면: 이모지 반쪽 안 자름 · 늦게 붙은 카드도 접힘
 // ── SW · 새 모듈
 test('📦 서비스 워커: pt-v198 · 새 모듈(links · errlog · owner) 포함', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v226.29'/);
+  assert.match(sw, /const V = 'pt-v228.12'/);
   for (const f of ['links', 'errlog', 'owner']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
 });
 

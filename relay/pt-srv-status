@@ -1,24 +1,136 @@
 #!/bin/sh
 # 📋 24시간 매매 서버 상태:  sudo pt-srv-status   (키는 절대 안 보여 줌)
-echo "서비스: $(systemctl is-active pt-srv 2>/dev/null || echo 없음) · 전달 서버: $(systemctl is-active pt-relay 2>/dev/null || echo 없음)"
-MEM=$(systemctl show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
+#   sudo pt-srv-status --probe   감시 타이머(pt-srv-watch.timer · 1분마다)가 씀: 서버 프로그램이 3번 연속 답이 없으면 다시 켬
+# sudo 가 없으면 키 파일·토큰을 못 읽어 '없음'으로 잘못 보이므로 멈춤
+[ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-srv-status 로 돌려 주세요"; exit 1; }
+SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
+SYSTEMCTL=${PT_SYSTEMCTL:-systemctl}
+TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)
+FLAG=${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on
+
+if [ "${1:-}" = --probe ]; then
+  # 꺼 둔 서비스(pt-srv-stop)는 건드리지 않음 · 켜져 있는데 /ping 이 3번 연속(3분) 실패 → 다시 켬 (멈춘 프로그램)
+  CNT=${PT_PROBE_FILE:-/run/pt-srv-watch.cnt}
+  $SYSTEMCTL is-active --quiet pt-srv || { rm -f "$CNT"; exit 0; }
+  # 🔧 v228 r4회차: 4xx (예: 예전 v227·v226 프로그램은 /ping 이 없어 404) = 살아 있음 → 다시 켜지 않음 (보유를 가진 예전 주인을 3분마다 다시 켜지 않게)
+  #  답이 아예 없음(연결 안 됨·15초 넘음 = 000) · 5xx 만 실패로 셈
+  PC=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$SRV/ping" 2>/dev/null) || true
+  case "$PC" in 2??|4??) rm -f "$CNT"; exit 0 ;; esac
+  N=$(cat "$CNT" 2>/dev/null || echo 0); case "$N" in ''|*[!0-9]*) N=0 ;; esac
+  N=$((N + 1))
+  if [ "$N" -ge 3 ]; then
+    rm -f "$CNT"
+    echo "pt-srv-watch: 서버 프로그램이 3번 연속 답이 없어 다시 켭니다"
+    if command -v logger >/dev/null 2>&1; then logger -t pt-srv-watch "서버 프로그램이 3번 연속 답이 없어 다시 켬" || true; fi
+    $SYSTEMCTL restart pt-srv
+    exit 0
+  fi
+  echo "$N" > "$CNT"
+  exit 0
+fi
+
+# 🔧 리허설: is-active 는 꺼진 상태를 찍고 0 이 아닌 코드로 끝남 → '|| echo 없음' 이 한 번 더 찍히지 않게 (값이 비었을 때만 '없음')
+S1=$($SYSTEMCTL is-active pt-srv 2>/dev/null); [ -n "$S1" ] || S1=없음
+S2=$($SYSTEMCTL is-active pt-relay 2>/dev/null); [ -n "$S2" ] || S2=없음
+# 🔧 리허설 2: systemd 영어 상태를 한국어로 (대표님이 읽는 줄)
+ko() { case "$1" in active) echo "켜짐" ;; inactive) echo "꺼짐" ;; activating) echo "켜지는 중" ;; deactivating) echo "꺼지는 중" ;; failed) echo "실패 (멈춤)" ;; *) echo "$1" ;; esac; }
+echo "서비스: $(ko "$S1") · 전달 서버: $(ko "$S2")"
+# 🔧 리허설 3회차 fresh24: 전달 서버(Caddy)가 꺼져 있어도 '꺼짐' 한 단어뿐이었음 → 무엇이 안 되는지 · 다음 할 일
+[ "$S2" = active ] || echo "⚠ 전달 서버가 $(ko "$S2") → 폰 주문(🆘 매도 포함)·서버 주문이 빗썸에 안 가요 → sudo systemctl restart pt-relay · 1분 뒤 다시 sudo pt-srv-status · 계속이면 sudo journalctl -u pt-relay -n 20 --no-pager 화면을 캡처해 보여 주세요"
+# 🔧 리허설 5회차 upgrade: 설치가 ✅·❌ 없이 끊겼으면(설치 중 다시 시작·전원) 알려 줌 (예전엔 아무 표시 없이 예전 프로그램으로 돌아 업데이트된 줄 앎)
+#  설치가 지금 도는 중이면(잠금) 그렇다고만 · 설치 기록이 없으면 아무 말 없음
+IL=${PT_INST_LOCK:-/var/log/pt-srv-install.lock}; ILOG=${PT_INST_LOG:-/var/log/pt-srv-install.log}; INSTR=''
+if [ -e "$IL" ] && command -v flock >/dev/null 2>&1; then flock -n "$IL" true 2>/dev/null || INSTR=1
+elif [ -f "$IL.d/pid" ] && kill -0 "$(cat "$IL.d/pid" 2>/dev/null)" 2>/dev/null; then INSTR=1; fi
+if [ -n "$INSTR" ]; then echo "⏳ 서버 설치가 돌고 있어요 · 결과 보기: sudo tail -n 40 $ILOG"
+elif [ -s "$ILOG" ] && ! grep -q -e '✅ 24시간 매매 서버 설치 끝' -e '❌' "$ILOG" 2>/dev/null; then
+  echo "⚠ 지난 설치가 끝나지 않고 끊겼어요 (✅·❌ 없음 · 중간에 다시 시작·전원) → 지금은 그 전 서버 프로그램으로 돌아요 · 설치 한 줄을 다시: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+fi
+# 🔧 리허설 2회차(업그레이드): README '서버 모드 지우기' 뒤(키 폴더도 없음)에는 '설치가 끊겼어요' · 'sudo pt-keys' 가 아니라 '안 깔려 있음'
+SC=start; NOINST=''; [ -d "${PT_ETC_DIR:-/etc/pt-srv}" ] || [ -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || NOINST=1
+if [ -n "$NOINST" ]; then echo "ℹ ☁️ 서버 모드가 깔려 있지 않아요 (지웠거나 아직 설치 전 · 전달 서버만 돎 → 폰이 매매) · 쓰려면 설치 한 줄: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+elif [ ! -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ]; then echo "⚠ 서버 프로그램 파일이 없어요 (설치가 중간에 끊겼어요) → 설치 한 줄을 다시 돌려 주세요: curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+# 🔧 리허설 2 fresh22: 첫 설치가 '서버 프로그램 켜기' 뒤 · 자동 켜기(enable) 전에 끊기면(재부팅) 프로그램은 있는데 서버를 다시 시작해도 안 켜짐
+#  ('systemctl start' 로 켜도 다음 재부팅에 또 꺼진 채 → 서버 모드가 켜져 있으면 그때마다 손절 공백) · 일부러 disable 한 경우도 알려 줌
+elif [ "$($SYSTEMCTL is-enabled pt-srv 2>/dev/null || true)" = disabled ]; then SC="enable --now"; echo "⚠ 서버를 다시 시작하면(재부팅·라이트세일 점검) 서버 프로그램이 저절로 안 켜져요 → sudo systemctl enable --now pt-srv"; fi
+MEM=$($SYSTEMCTL show pt-srv -p MemoryCurrent --value 2>/dev/null || echo '')
 case "$MEM" in ''|*[!0-9]*) ;; *) echo "앱 메모리: $((MEM / 1048576))MB" ;; esac
-free -m | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
-[ -s /etc/pt-srv/secrets.json ] && echo "키 파일: 있음" || echo "키 파일: 없음 (sudo pt-keys)"
-TOK=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-J=$(curl -fsS --max-time 10 -H "X-PT-Srv: $TOK" http://127.0.0.1:8790/status 2>/dev/null || true)
-if [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"; else
+free -m 2>/dev/null | awk '/^Mem:/{print "서버 메모리: " $3 "/" $2 "MB 사용"} /^Swap:/{print "스왑: " $3 "/" $2 "MB"}'
+# 🔧 설치 리허설 고침 4: root 로는 읽혀도 서버 프로그램(pt-srv)이 못 읽을 수 있음 (손으로 sudo cp → 주인 root · 600)
+#  그때 서버는 예전 키로 계속하지만 새 키를 못 읽음 → 'sudo pt-keys' 가 주인을 고침
+SECF=${PT_SECRETS_FILE:-/etc/pt-srv/secrets.json}; SU=${PT_SRV_USER:-pt-srv}
+if [ -s "$SECF" ]; then
+  if id "$SU" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && ! runuser -u "$SU" -- test -r "$SECF" 2>/dev/null; then
+    echo "⚠ 키 파일: 있음 · 그런데 서버 프로그램(pt-srv)이 못 읽어요 (손으로 복사해 주인이 바뀐 듯) → sudo pt-keys (Enter 만 5번) 로 고쳐요"
+  else echo "키 파일: 있음"; fi
+  # 🔧 리허설 5회차 upgrade: 전달 서버 비밀번호를 바꾸면(relay/install.sh 다시) Caddy 가 다시 켜진 뒤부터 서버 앱의 사본(secrets.json)이 틀려
+  #  서버 주문(손절·매도 포함)이 전달 서버에서 403 으로 막혔는데 아무 표시가 없었음 → 다르면 ⚠ + sudo pt-keys (Enter 만 · 사본을 맞춤) · 값은 환경 변수로만
+  RKF=${PT_RELAY_KEY_FILE:-/etc/pt-relay/key}
+  if [ -s "$RKF" ] && command -v node >/dev/null 2>&1; then
+    RKD=$(PT_RK="$(cat "$RKF" 2>/dev/null)" PT_SF="$SECF" node -e 'let o = null; try { o = JSON.parse(require("fs").readFileSync(process.env.PT_SF, "utf8")); } catch {} const k = String(process.env.PT_RK || "").trim(); process.stdout.write(o && typeof o === "object" && k && o.relayKey !== k ? "1" : "");' 2>/dev/null || true)
+    [ "$RKD" = 1 ] && echo "⚠ 서버 앱이 가진 전달 서버 비밀번호가 지금 것과 달라요 (비밀번호를 바꾼 뒤) → 서버 주문(손절 포함)이 전달 서버에서 막혀요 (전달 서버를 아직 안 다시 켰으면 다시 켜질 때부터) · 지금 sudo pt-keys (Enter 만 5번) 로 맞추세요"
+  fi
+elif [ -n "$NOINST" ]; then echo "키 파일: 없음"; else echo "키 파일: 없음 (sudo pt-keys)"; fi
+if [ -f "$FLAG" ]; then echo "☁️ 서버 모드: 켜짐 (서버가 매매 · 폰은 보기·🆘 매도만)"; else echo "📱 서버 모드: 꺼짐 (폰이 매매)"; fi
+JRC=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null) || JRC=$?
+if [ -z "$J" ] && [ "$JRC" = 28 ]; then echo "앱: 서버 프로그램이 10초 넘게 답이 없어요 (켜져 있지만 느림 · 메모리 부족일 수 있어요 · 잠시 뒤 다시)"
+elif [ -z "$J" ]; then echo "앱: 응답 없음 (켜지는 중이거나 꺼짐)"
+  # 🔧 리허설 4회차 fresh22: 설치가 새 프로그램으로 바꾼 뒤 · 켜지는지 확인하기 전에 끊겼으면(.swap-pending) 새 것이 안 켜져 끝없이 다시 켜질 수 있음
+  #  ('systemctl start' 로는 못 고침) → 설치 한 줄을 다시 돌리면 새 것이 안 켜질 때 확인된 예전 것(.prev)으로 되돌림
+  SD=${PT_SRV_DIR:-/opt/pt-srv}
+  if [ -f "$SD/.swap-pending" ] && [ -f "$SD/.prev/runner.mjs" ]; then
+    SC=''; echo "⚠ 지난 설치가 새 서버 프로그램이 켜지는지 확인하기 전에 끊겼어요 → 설치 한 줄을 다시 돌려 주세요 (새 것이 안 켜지면 예전 것으로 되돌려요): curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash"
+  fi
+  # 🔧 리허설 2: 꺼져 있으면 다음 할 일 (pt-srv-stop 뒤 · 실패로 멈춤)
+  #  🔧 리허설 fresh22: 프로그램 파일이 없으면(첫 설치가 끊김) systemctl start 는 아무것도 안 함 → 위의 '설치 다시' 만
+  case "$S1" in active|activating|deactivating) ;; *) [ -z "$SC" ] || [ -f "$FLAG" ] || [ ! -f "${PT_SRV_DIR:-/opt/pt-srv}/runner.mjs" ] || echo "→ 서버 프로그램이 꺼져 있어요 · 다시 켜기: sudo systemctl $SC pt-srv (1~2분 뒤 sudo pt-srv-status)" ;; esac
+  if [ -f "$FLAG" ]; then echo "⚠ ☁️ 서버 모드가 켜져 있는데 서버 프로그램이 답이 없어요 → 지금은 아무도 손절을 못 내요 (폰은 🆘 매도만) · $([ -n "$SC" ] && echo "sudo systemctl $SC pt-srv" || echo '위 설치 한 줄을 다시')"; fi
+else
   printf '%s' "$J" | node -e '
 let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
   let o; try { o = JSON.parse(s); } catch { return console.log("앱: 응답을 못 읽음"); }
-  if (!o.ok) return console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
-  const age = o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
-  console.log(`앱 ${o.ver || ""} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
-  console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 모드 ${o.mode || "?"}`);
-  console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
-  if (o.phone) console.log("📱 폰이 실전 매매 중 (서버는 새로 안 삼)");
+  if (!o.ok) {
+    console.log("앱: " + (o.err || "준비 중") + " · 켜진 지 " + Math.round((o.up || 0) / 60) + "분");
+    // 🔧 리허설: 앱 열기에 실패했으면 요약 줄에 (원인은 아래 최근 기록에만 있었음 · 서버 프로그램이 몇 분 간격으로 다시 시도)
+    if (+o.appFail >= 1) console.log(`⚠ 앱을 못 열어요 (${+o.appFail}번 실패 · ${o.appFailWhy || "원인 모름"} · 저절로 다시 시도 중) → GitHub 접속 문제일 수 있어요 · 10분 뒤 다시 확인 (서버 모드가 꺼져 있으면 폰이 매매하니 괜찮아요)`);
+    // 🔧 리허설 5회차 fresh24: 크롬이 죽어 다시 여는 동안 서버 모드가 켜져 있어도 아무 말이 없었음 (손절은 앱 안에서 돎)
+    else if (o.mode && o.mode.on && !o.mode.unknown) console.log("⚠ ☁️ 서버 모드 켜짐 · 서버 앱(크롬)이 열리는 동안은 손절이 안 나가요 · 보통 1~2분 안에 저절로 열려요 → 1분 뒤 다시 sudo pt-srv-status · 5분 넘게 이러면 이 화면을 캡처해 보여 주세요 (급하면 폰 🆘 매도)");
+  } else {
+    // 근무가 꺼져 있으면 엔진 틱이 없음 (정상) → 늘어나는 초를 보여 주지 않음
+    const age = !o.running ? "- (근무 꺼짐 · 정상)" : o.beatAt ? Math.round((Date.now() - o.beatAt) / 1000) + "초 전" : "없음";
+    console.log(`앱 ${o.ver || ""} · 프로그램 ${o.v || "?"} · 켜진 지 ${Math.round((o.up || 0) / 60)}분 · 마지막 틱 ${age}`);
+    // 🔧 리허설 2: 서버 모드 꺼짐(쉼)이면 서버 앱의 근무·새 매수 값은 뜻이 없음 (서버가 꺼질 때 막아 둔 새 매수 멈춤이 남아 보였음) · 실전/가상은 한국어
+    const tm = { live: "실전", paper: "가상", hand: "수동" }[o.tradeMode] || o.tradeMode || "?";
+    if (o.frozen || (o.mode && o.mode.on === false && o.mode.phase === "idle")) console.log(`서버 앱: 쉼 (📱 폰이 매매 · ☁️ 서버 모드를 켜면 폰의 근무·설정을 받아 이어서 매매)`);
+    else console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 실전/가상 ${tm}`);
+    // 🔧 리허설 4회차: 설치·pt-srv-stop 이 중간에 끊기면 새 매수 멈춤이 남음 → 까닭과 저절로 풀리는 때
+    if (o.paused && +o.holdLeft > 0) console.log(`ℹ 새 매수 멈춤은 설치·pt-srv-stop 이 다시 켜기 전에 막아 둔 거예요 (끊겼으면 약 ${Math.max(1, Math.ceil(+o.holdLeft / 60))}분 뒤 저절로 풀림 · 손절·매도는 계속 · 그대로 두면 돼요)`);
+    console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
+  }
+  const m = o.mode && typeof o.mode === "object" ? o.mode : null;
+  if (m) {
+    const ph = { idle: "그대로", arming: "켜는 중 (폰이 기록을 보내는 중)", flatten: "끄는 중 (서버가 보유를 전부 파는 중)" }[m.phase] || m.phase;
+    console.log(`서버 모드(프로그램): ${m.on ? "☁️ 켜짐" : "📱 꺼짐"} · ${ph} · 번호 ${m.sid || "-"}${m.forced ? " · pt-fence 로 강제로 끔" : ""}${m.unknown ? " · ⚠ 모르는 비트 (매매 안 함)" : ""}`);
+    // 🔧 리허설(업그레이드): 서버가 모르는 비트(서버 앱 저장소가 지워짐 등) → 서버도 폰도 안 삼 · 다음 할 일을 알려 줌 (지금 끄면 손절 문구는 틀린 말이라 안 보임)
+    if (m.on && m.unknown) console.log("⚠ 서버가 모르는 서버 모드 비트예요 → 서버는 매매·손절을 안 하고 폰 새 매수도 막혀요 · 빗썸 앱에서 남은 코인을 확인해 직접 판 뒤: sudo pt-fence off --force");
+    else if (m.on) console.log("⚠ 지금 끄면(systemctl stop) 다시 켤 때까지 손절이 안 나가요 · 다시 시작·업데이트는 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림) · 폰 서버 모드 끄기 = 보유 전부 매도 (서버 모드를 아예 그만둘 때만)");
+  }
+  if (Number.isFinite(o.streams)) console.log(`폰 실시간 연결: ${o.streams}개`);
+  const a = o.audit;
+  if (a && Array.isArray(a.diffs) && a.diffs.length) console.log("⚠ 서버 보유와 빗썸 잔고가 달라요: " + a.diffs.map(d => `${String(d.m || "").replace("KRW-", "")} 서버 ${d.srv} · 빗썸 ${d.bit}`).join(" / "));
+  else if (a && a.at) console.log("보유 맞춤 검사: 같음 (" + Math.round((Date.now() - a.at) / 60000) + "분 전)");
+  if (o.reboot) console.log("⚠ 보안 업데이트 뒤 서버 다시 시작이 필요해요 · 서버 보유가 0 일 때: sudo pt-srv-stop --reboot (빨리 하려면 폰에서 \x27새 매수 멈춤\x27 을 누르고 기다림 · 서버 모드는 켜진 채 · 끌 필요 없음)");
+  if (o.keysErr) console.log("⚠ 서버 프로그램이 키 파일을 다시 못 읽었어요 (" + String(o.keysErr).slice(0, 20) + " · 지금은 예전 키로 계속) → sudo pt-keys (Enter 만 5번)");
+  if (o.keys === false) console.log("⚠ 서버에 빗썸 키가 없어요 → sudo pt-keys (없으면 ☁️ 서버 모드를 켤 수 없어요)");
+  if (o.tg === false) console.log("⚠ 텔레그램: 없음 → 서버가 매매하는 동안 매매·손절 알림이 안 가요 (sudo pt-keys 에 넣기)");
+  // 🔧 리허설 5회차 fresh24: 마지막 서버 알림이 안 갔으면 (틀린 토큰·채팅 ID · 연결 문제) '있음' 만으로 끝내지 않음
+  else if (o.tg === true && o.tgFail && typeof o.tgFail === "object") {
+    const w = String(o.tgFail.why || "").replace(/[^0-9가-힣 ]/g, "").slice(0, 12) || "모름", ag = Math.max(0, Math.round((+o.tgFail.ago || 0) / 60));
+    console.log(`⚠ 텔레그램: 있음 · 그런데 마지막 서버 알림이 안 갔어요 (${ag}분 전 · ${w}) → sudo pt-keys (Enter 만 5번) 로 시험 메시지 · 안 오면 토큰·채팅 ID 를 다시 넣기 (온 뒤에도 이 줄은 다음 알림이 갈 때까지 남아요)`);
+  } else if (o.tg === true) console.log("텔레그램: 있음");
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi
+df -h /var/lib/pt-srv 2>/dev/null | awk 'NR==2 {print "디스크: " $4 " 남음 (" $5 " 씀)"}' || true  # 꽉 차면 새 매수가 막힘
 echo "--- 최근 기록 ---"
 journalctl -u pt-srv -n 8 --no-pager -o cat 2>/dev/null || true

@@ -16,6 +16,7 @@ import { makerState, makerMode, ARMS, ARM_SHORT, MAKER } from './maker.js';
 import { rescueState, RESCUE } from './rescue.js';
 import { themeState, laneOf, THEME } from './themelane.js';
 import { newsDays, newsCrit, NEWSW } from './newswatch.js';
+import { cnMode } from './news.js'; // ⚡ v226.35 코인니스
 import { talkState, capOf, TALK } from './talk.js';
 import { fastGate, FAST } from './fastlane.js';
 import { hourState, hourMode, HOUR } from './hourgate.js';
@@ -33,6 +34,7 @@ import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
 import { cnbState, cnbMode, CNB } from './cnbonus.js'; // 🤝 v182
 import { bigState, bigMode, BIG, BIG_COINS } from './biglane.js'; // 🐘 v186
 import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
+import { sspState, sspMode, SSP } from './scalpsplit.js'; // ✂ v226.26
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
 import { vsState, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
@@ -93,6 +95,10 @@ export const LEVERS = [
   { key: 'news', ko: '📰 뉴스 신호', who: 'NOVA', kind: 'buy-more', fam: true, eff: '새 호재 기사에 바로 회의',
     read: cfg => { const g = load('newsGate', {}) || {}, log = load('newsLog', []) || [], D = newsDays(g.from && !g.on ? log.filter(x => x.at > g.from) : log), P = g.on && g.at ? newsDays(probWin(log.filter(x => x.at > g.at), x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))) : null;
       return { mode: cfg?.newsWatch === false ? 'off' : 'auto', on: g.on === true, was: !g.on && !!g.at, pOk: !!P && probPassed(P.B, P.mean), ev: ev({ B: D.B, n: D.n, m: D.mean, t: D.t, crit: rnd(newsCrit(D.B), 2) }, NEWSW.minDays, NEWSW.minN), at: g.on ? g.at : null, look: g.seen || '', sub: !g.on && g.up ? `${g.up}/${NEWSW.looks}번 연속` : '' }; } },
+  // ⚡ v226.35 코인니스 속보 (📰 뉴스 신호와 같은 관문 · 따로 증명 · 📋 묶음 K 에 하나 더)
+  { key: 'newsCn', ko: '⚡ 코인니스 속보', who: 'NOVA', kind: 'buy-more', fam: true, eff: '코인니스 새 호재 속보에 바로 회의 · 기찬 회의 기사에 넣음',
+    read: cfg => { const g = load('newsGateCn', {}) || {}, log = load('newsLogCn', []) || [], md = cnMode(cfg), D = newsDays(g.from && !g.on ? log.filter(x => x.at > g.from) : log), P = g.on && g.at ? newsDays(probWin(log.filter(x => x.at > g.at), x => new Date(x.at + 9 * 3600e3).toISOString().slice(0, 10))) : null;
+      return { mode: md === 'on' ? 'shadow' : md, on: g.on === true, was: !g.on && !!g.at, pOk: !!P && probPassed(P.B, P.mean), ev: ev({ B: D.B, n: D.n, m: D.mean, t: D.t, crit: rnd(newsCrit(D.B), 2) }, NEWSW.minDays, NEWSW.minN), at: g.on ? g.at : null, look: g.seen || '', sub: !g.on && g.up ? `${g.up}/${NEWSW.looks}번 연속` : '' }; } },
   { key: 'talkUp', ko: '🗣 복기 교훈 (더 벌었음)', who: 'CHIEF', kind: 'buy-more', fam: true, eff: '증명된 교훈 한 줄을 도현·승우 지시문에',
     read: cfg => { const ls = (talkState()?.lessons || []).filter(l => l?.rule?.effect !== 'worse'), on = ls.filter(l => l.st === 'proven' && !l.thin), b = best(ls.filter(l => l.st === 'shadow').map(l => ev({ B: l.pf?.days, n: l.pf?.n, m: l.pf?.diff, t: l.pf?.t, crit: l.pf?.crit }, TALK.minDays, TALK.minN)));
       return { mode: capOf(cfg) > 0 ? 'auto' : 'off', on: on.length > 0, was: ls.some(l => l.st === 'expired'), ev: on.length ? ev({ B: on[0].pf?.days, n: on[0].pf?.n, m: on[0].pf?.diff, t: on[0].pf?.t, crit: on[0].pf?.crit }, TALK.minDays, TALK.minN) : b || ev({}, TALK.minDays, TALK.minN), at: on.length ? on[0].pAt : null, look: '', sub: on.length ? `${on.length}개` : '' }; } },
@@ -117,6 +123,10 @@ export const LEVERS = [
   { key: 'bigDca', ko: '🐘 큰 코인 나눠 사기', who: 'SIM', kind: 'buy-more', fam: true, eff: `🐘 로 살 때 반 먼저 · 내리면 나눠 더 (합계 ≤ 한 번에 금액 · 손절선 그대로 · 짝 비교로 증명)`,
     read: cfg => { const g = dcaState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: dcaMode(cfg), on, was: !on && !!g.cut, pOk: on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, BIGDCA.minDays, BIGDCA.minN), at: on ? g.at : null, look: l.day, sub: `${on && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${BIGDCA.looks}번 연속` : ''}` }; } },
+  // ✂ v226.26 스캘핑 나눠 사기: 매수 수·합계 금액은 그대로(이하)지만 스캘핑 자동 매수 전부의 주문 방식이 바뀜 → 💱 처럼 📋 묶음(K)에 넣음 · ⚙ on = 증명 없이 켬
+  { key: 'scalpSplit', ko: '✂ 스캘핑 나눠 사기', who: 'BLITZ', kind: 'order', fam: true, eff: `스캘핑 자동 매수를 반 먼저 · ${SSP.waitMin}분 안 눌렸다 버티면 나머지 반 (합계 ≤ 한 번에 · 손절선 그대로 · 짝 비교 · 운 거르기)`,
+    read: cfg => { const g = sspState().g || {}, l = g.look || {}, md = sspMode(cfg), on = md === 'on' || g.open === true;
+      return { mode: md === 'off' ? 'off' : 'auto', on, was: !on && !!g.cut, pOk: g.open === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SSP.minDays, SSP.minN), at: g.open ? g.at : null, look: l.day, sub: `${md === 'on' ? '⚙ 켬 (증명 없이)' : g.open && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${SSP.looks}번 연속` : ''}` }; } },
   { key: 'chartFeat', ko: '📊 차트 특징', who: 'SIM', kind: 'buy-more', fam: true, m: 2, eff: `여러 봉 오름 맞음 +${CF.adj.up} · 바로 위 저항 ${CF.adj.nR} · 바로 아래 지지 +${CF.adj.nS} (증명된 칸만 점수 조정)`,
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },

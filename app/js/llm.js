@@ -1,6 +1,7 @@
 // Claude 호출 (공식 SDK를 폰 브라우저에서 직접 사용). 키는 폰에만 있습니다.
 import { Anthropic } from '../vendor/anthropic.mjs';
 import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (키는 안 남김)
+import { srvView } from './store.js'; // ☁️ v228 서버 모드 (보기만 폰)
 import { ngTrack } from './numground.js'; // 📏 v206 직원별 수치 근거 비율 (기록만)
 
 // $/백만 토큰 (입력, 출력). 웹 검색은 1,000회당 약 $10 (추정).
@@ -26,6 +27,13 @@ export const cacheReadX = model => /^claude-fable-5-2/.test(model) ? 0.025 : /^c
 // 🧠 Fable 은 같은 effort 에서 더 오래 생각함 → 스캘핑 결재가 늦지 않게 한 단계 낮춰 보냄 (Opus high ≈ Fable medium)
 export const FABLE_STEP = { max: 'high', xhigh: 'high', high: 'medium' };
 export const isFable = model => /^claude-fable/.test(model || '');
+// 🧠 v226.34 승우 점수별 생각 깊이 (fabtier.js): 깊이는 요청 맨 끝 '깊이만 바꾸는 system 메시지'로 → 맨 위 effort 는 늘 EFFORT_PIN (캐시 앞부분이 깊이와 상관없이 같음)
+//  이 칸을 거절(400)하면 이번 실행 동안 그 모델엔 안 보내고 맨 위 effort 를 깊이 값으로 (깊이 그대로 · 캐시만 덜 먹음)
+//  🔧 v226.34 고침 1: 맨 위는 'high'(가장 깊은 깊이)로 고정 → 깊이 칸은 늘 같거나 낮추기만 (문서: 낮추기는 확실 · 높이기는 큰 폭일 때만 잘 먹음)
+//   예전 'medium' 이면 2.5점↑ '약간 깊게'가 medium→high 한 칸 올리기라 실제로는 보통쯤으로 생각할 수 있었음 · 고정 값이라 캐시 앞부분은 그대로
+export const EFFORT_PIN = 'high';
+export const EFFORT_BETA = 'mid-conversation-output-config-2026-07-01';
+export const TIER_EFFORTS = Object.freeze(['low', 'medium', 'high']);
 // 🧠 Fable 을 이 API 키로 못 쓰는 경우(데이터 보관 조건·권한 등 400): 이번 실행 동안 Opus 로 대신
 export const FABLE_BACKUP = 'claude-opus-5-6'; // (5.6 도 못 쓰면 아래 DOWN56 으로 5.5)
 export const fableUnavailable = e => [400, 403, 404].includes(e?.status) && /fable|retention|zero.data|not available|not.found|access|permission/i.test(e?.message || '') && !/credit balance/i.test(e?.message || '');
@@ -118,6 +126,7 @@ export const modelUnavailable = e => !isCreditErr(e) && (e?.status === 404 || (e
 export const paramsRejected = e => {
   if (e?.status !== 400 || isCreditErr(e)) return [];
   const m = emsg(e), out = [];
+  if (/mid-conversation-output-config|per-turn effort|messages\.\d+\.output_config|role '?system'?|system (role|message)/i.test(m)) out.push('effortMsg'); // 🧠 v226.34 깊이만 바꾸는 system 메시지 (빼면 맨 위 effort 로 같은 깊이) · 🔧 v228.5 고침: "role 'system' is not supported on this model"(깊이 칸을 못 받는 모델 · 예: Opus 5.6)도 깊이 칸 탓 → 그 칸만 빼고 다시 (5.6 못 씀으로 보고 5.5 로 내리지 않음)
   if (/thinking/i.test(m)) out.push('thinking');
   if (/fallback|beta|anthropic-beta/i.test(m)) out.push('fallbacks');
   return out;
@@ -201,17 +210,22 @@ export class LLM {
   // 💾 v225.4 lead: 회의 자료(shared)를 나눠 쓰는 직원들이 글자 하나까지 똑같이 받는 고정 지시문 (강혁·동헌 공통 규칙).
   //  자료보다 앞에 두고 1시간 캐시 → 자료를 처음 올리는 쪽(강혁)도 지난 회의의 고정 지시문을 캐시로 읽음
   //  (예전엔 자료가 맨 앞이라 강혁은 늘 저장만 하고 읽은 적이 거의 없었음 · 동헌은 강혁이 올린 자료+규칙을 그대로 읽음)
-  build(system, user, now = Date.now(), shared = '', lead = '') {
+  // 💾 v226.27 fix: 회의 자료(shared) 맨 앞의 고정 설명(숫자표 읽는 법 · 회의마다 글자 하나 안 바뀜). 공통 규칙 바로 뒤 따로 블록 · 1시간 표시를 이 블록 끝으로
+  //  → 강혁도 [공통 규칙 + 고정 설명]까지(≈1,000 토큰)를 캐시로 읽고, 매 회의 새로 저장하는 건 바뀌는 자료만 (이어 붙인 글은 예전과 같음 · 블록만 나눔)
+  build(system, user, now = Date.now(), shared = '', lead = '', fix = '') {
+    // fix 는 회의 자료(shared)의 맨 앞 글: 자료가 fix 로 시작할 때만 떼어 냄 (아니면 예전 그대로 한 블록 · 글은 늘 shared 전체)
+    if (fix && !(typeof shared === 'string' && shared.startsWith(fix) && shared.length > fix.length)) fix = '';
     if (lead && !shared) { system = system ? lead + '\n' + system : lead; lead = ''; } // 🩹 자료 없이 lead 만 오면 지시문에 합침 (빠뜨리지 않음)
     const { stat, moved } = splitSystem(system);
     const L = shared && lead ? splitSystem(lead) : { stat: '', moved: [] };
     for (const [k, t] of this.seen) if (now - t > CACHE_WINDOW) this.seen.delete(k);
-    const fp = stat && !shared ? fingerprint(stat) : L.stat ? fingerprint(L.stat) : '';
+    const fp = stat && !shared ? fingerprint(stat) : L.stat || fix ? fingerprint(fix ? L.stat + '\u0000' + fix : L.stat) : ''; // 고정 설명이 있으면 [규칙 + 설명] 전체가 같아야 hot
     const hot = !!fp && this.seen.has(fp);
     if (fp) { this.seen.set(fp, now); this.seenStore?.save(Object.fromEntries(this.seen)); }
     const h1 = hot ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {};
-    const top = L.stat ? [{ type: 'text', text: L.stat, ...h1 }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
-    const head = shared ? [{ type: 'text', text: `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
+    const top = L.stat ? [{ type: 'text', text: L.stat, ...(fix ? {} : h1) }] : []; // 1시간 캐시는 5분 캐시보다 앞에 와야 함
+    const fixed = fix ? [{ type: 'text', text: `[회의 자료]\n${fix}`, ...h1 }] : [];
+    const head = shared ? [...fixed, { type: 'text', text: fix ? shared.slice(fix.length) : `[회의 자료]\n${shared}`, cache_control: { type: 'ephemeral' } }] : [];
     const body = stat ? [{ type: 'text', text: stat, ...(shared ? {} : h1) }] : [];
     const sys = top.length || head.length || body.length ? [...top, ...head, ...body] : undefined;
     moved.push(...L.moved); // 바뀌는 부분 순서는 예전 지시문 순서 그대로 (직원 머리말 → 공통 규칙)
@@ -233,27 +247,33 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', side = false, aceCache = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+    if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
-    const effort0 = effort;
-    if (isFable(model)) effort = FABLE_STEP[effort] || effort;
-    const built = aceCache && !shared ? this.buildAce(lead ? (system ? lead + '\n' + system : lead) : system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared, lead), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간 · v225.4 lead 는 회의 자료와 함께 (승우 결재엔 lead 없음 · 혹시 오면 지시문 앞에 합침)
+    const tE = TIER_EFFORTS.includes(tierEffort) ? tierEffort : null; // 🧠 v226.34 점수별 깊이: 그대로 보냄 (Fable 한 단계 낮추기 안 함 · Opus 로 대신해도 같은 깊이)
+    const effort0 = tE || effort;
+    if (tE) effort = tE; else if (isFable(model)) effort = FABLE_STEP[effort] || effort;
+    const built = aceCache && !shared ? this.buildAce(lead ? (system ? lead + '\n' + system : lead) : system, user, Date.now(), cacheReadX(model), model) : this.build(system, user, Date.now(), shared, lead, fix), messages = built.messages; system = built.system; // 💾 v225.5 승우 결재: 앞부분 고정 + 실제 간격으로 캐시 시간 · v225.4 lead 는 회의 자료와 함께 (승우 결재엔 lead 없음 · 혹시 오면 지시문 앞에 합침)
     let output_config = { effort };
     if (schema) output_config.format = { type: 'json_schema', schema };
     let res, usd = 0, outUSD = 0, swapped = false; const tok = side ? { side: 1 } : {}; const sources = []; const searchErrors = [];
     try { // 🔧 v178: 이어 받기(웹 검색 pause_turn) 중 뒤 요청이 실패해도 앞에서 이미 쓴 돈은 비용·하루 한도에 셈
     for (let i = 0; i < 5; i++) {
       const drop = () => { const x = dropUSD(model, { system, messages }); usd += x; tok.netDrop = (tok.netDrop || 0) + 1; tok.dropUSD = +((tok.dropUSD || 0) + x).toFixed(6); };
+      let effTry = false, effTryM = null; // 🔧 v226.34 고침 1: 이유를 모르는 400 → 이 요청만 깊이 칸 없이 한 번 (그게 되면 그때만 이번 실행 동안 뺌)
       let sent = {}; // 🔧 v226.17 검사: 이번에 실제로 보낸 선택 칸 (400 이 어느 칸 때문인지 고를 때)
       const req = () => { const d = this.dropped(model), th = noThink && !d.has('thinking') ? thinkOff(model) : {};
-        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks') };
+        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks'), effortMsg: !!tE && !d.has('effortMsg') && !effTry };
+        const oc = tE ? { ...output_config, effort: sent.effortMsg ? EFFORT_PIN : tE } : output_config; // 🧠 v226.34 맨 위 effort 고정 (캐시 앞부분 그대로)
+        const msgs = sent.effortMsg ? [...messages, { role: 'system', content: [], output_config: { effort: tE } }] : messages; // 깊이는 맨 끝 한 칸 (이 답에만)
+        const betas = [...(sent.fallbacks ? ['server-side-fallback-2026-07-01'] : []), ...(sent.effortMsg ? [EFFORT_BETA] : [])];
         return this.client.beta.messages.create({
-        model, max_tokens: maxTokens, system, messages, output_config,
+        model, max_tokens: maxTokens, system, messages: msgs, output_config: oc,
         ...(tools ? { tools: dropBlocked(tools) } : {}),
         ...th,
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
-        ...(sent.fallbacks ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+        ...(betas.length ? { betas } : {}), ...(sent.fallbacks ? { fallbacks: 'default' } : {}),
       }, { timeout: this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
       // 🧠 v226.17 실패하면 고칠 수 있는 것만 고쳐 다시 (최대 4번): 거절된 선택 칸 빼기 · 5.6 못 씀 → 5.5 · Fable 못 씀 → Opus · 혼잡 → 5.5 · 막힌 사이트 빼기
       for (let k = 0; ; k++) {
@@ -262,7 +282,10 @@ export class LLM {
           if (isNetErr(e)) { try { drop(); } catch { /* 셈 실패는 원래 오류를 가리지 않음 */ } } // 💸 v226.15 마지막 끊김·시간 초과도 청구됐을 수 있어 추정 비용에 셈
           if (!(e?.status >= 400 && e?.status < 500) || [401, 403, 429].includes(e?.status)) linkSeen('claude', false, { status: e?.status || 0, err: e?.status ? `HTTP ${e.status}` : '연결 못 함' }); // 🔌 (400 요청 문제·충전금은 불빛 대신 따로 보임)
           if (k >= 4) throw e;
-          const p = paramsRejected(e).find(x => sent[x]); // 실제로 보낸 칸 중 첫째 (thinking 을 못 빼면 fallbacks)
+          let p = paramsRejected(e).find(x => sent[x]); // 실제로 보낸 칸 중 첫째 (thinking 을 못 빼면 fallbacks)
+          // 🧠 v226.34 깊이 칸을 보냈는데 이유를 모르는 400 → 깊이 칸부터 빼고 한 번 더 (맨 위 effort 로 같은 깊이 · 회의가 400 으로 멈추지 않게)
+          //  🔧 v226.34 고침 1: 이유를 모르는 400 은 이 요청만 빼 봄 (바로 이번 실행 동안 빼면 상관없는 400 하나로 깊이가 맨 위 effort 로 가서 깊이가 바뀔 때마다 캐시가 깨짐)
+          if (!p && sent.effortMsg && e?.status === 400 && !isCreditErr(e) && !(isFable(model) && fableUnavailable(e)) && !(is56(model) && modelUnavailable(e)) && !blockedFrom(e.message).length) { effTry = true; effTryM = model; continue; }
           if (p) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
           if (is56(model) && modelUnavailable(e)) { this.down56(model, e); model = DOWN56[model]; continue; }
           if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
@@ -276,6 +299,7 @@ export class LLM {
         }
       }
       linkOk('claude');
+      if (effTry && effTryM === model) { this.dropParam(model, 'effortMsg'); effTry = false; } // 깊이 칸 없이 됐음 → 그 칸이 원인 → 이번 실행 동안 뺌
       usd += costUSD(PRICES[res.model] ? res.model : model, res.usage); // 날짜 붙은 모델 이름 등 표에 없으면 요청한 모델 값으로 (outUSD 와 같게)
       outUSD += (res.usage?.output_tokens || 0) / 1e6 * priceOf(PRICES[res.model] ? res.model : model, res.usage)[1];
       tok.maxPrompt = Math.max(tok.maxPrompt || 0, promptTokens(res.usage)); // 📏 한 번에 보낸 가장 긴 입력 (💸 카드 · 10만 넘으면 Haiku 값 5배)
@@ -311,6 +335,7 @@ export class LLM {
 
 // 📦 Batch API (반값, 늦게 받음): 급하지 않은 일(거래 뒤 교훈 쓰기)용. 실패하면 부른 쪽이 바로 호출로 바꿈
 export async function batchSubmit(llm, reqs) {
+  if (srvView()) throw new Error('srv-view'); // ☁️ v228
   if (!llm.client) throw new Error('Claude API 키가 없습니다');
   const requests = reqs.map(({ id, system, user, schema, effort = 'low', maxTokens = 3000, model }) => {
     const b = llm.build(system, user);

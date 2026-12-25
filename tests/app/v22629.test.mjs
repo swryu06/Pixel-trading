@@ -350,9 +350,9 @@ test('🗜 ⚙ sqzHist · 📋 장치 줄 · 💾 백업 · 📸 SW · README', 
   assert.ok(!L.FAM_KEYS.includes('sqzHist') && row.sep === true && row.fam === false, '🔧 고침 2: 📋 묶음 K 밖'); // 유진 기존 매매·다른 장치 기준 그대로
   assert.equal(L.leverRows({ sqzHist: 'off' }).find(r => r.key === 'sqzHist').state, 'off');
   assert.equal(L.leverRows({ sqzHist: 'on' }).find(r => r.key === 'sqzHist').state, 'open');
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v226\.29';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
-  assert.match(read('js/update.js'), /APP_V = 'v226\.29'/);
-  assert.match(read('README.md'), /## 🗜 v226\.29: 🗜 스퀴즈 히스토그램 매매/);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228\.12';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
+  assert.match(read('js/update.js'), /APP_V = 'v228\.12'/);
+  assert.match(read('README.md'), /## 🗜 v228\.12: 🗜 스퀴즈 히스토그램 매매/);
   assert.match(read('js/engine.js'), /this\.sqzhTick\?\.\(\)/);
 });
 
@@ -395,19 +395,19 @@ test('🔧 고침 2: 🗜 실전 손절·반납 정리·꺼진 동안 손절도 
   assert.match(src, /\$\{isSqzhPos\(pos\) && !String\(label\)\.includes\('🗜'\) \? '🗜 ' : ''\}\$\{label\}: \$\{pos\.name\}/);
 });
 
-test('🔧 고침 2: 🗜 는 📋 묶음 K 밖 → 유진 1시간 교체 등 다른 장치 기준 그대로 (K 23) · 🗜 자기 기준은 K+1 만큼 엄격', async () => {
+test('🔧 고침 2: 🗜 는 📋 묶음 K 밖 → 유진 1시간 교체 등 다른 장치 기준 그대로 (K 25 · v228 묶음) · 🗜 자기 기준은 K+1 만큼 엄격', async () => {
   mem.clear();
   const F = await import('../../app/js/famcrit.js'), I = await import('../../app/js/inspplus.js');
-  F.setFamK(null); assert.equal(F.FAM.all, 23);
+  F.setFamK(null); assert.equal(F.FAM.all, 25);
   const now = Date.parse('2026-12-21T03:00:00Z'), rows = L.leverRows({}, now);
-  assert.equal(L.famCount(rows, now).K, 23, '🗜 auto 여도 K 그대로');
-  assert.equal(L.famCount(L.leverRows({ sqzHist: 'on' }, now), now).K, 23); assert.equal(L.famCount(L.leverRows({ sqzHist: 'off' }, now), now).K, 23);
+  assert.equal(L.famCount(rows, now).K, 25, '🗜 auto 여도 K 그대로');
+  assert.equal(L.famCount(L.leverRows({ sqzHist: 'on' }, now), now).K, 25); assert.equal(L.famCount(L.leverRows({ sqzHist: 'off' }, now), now).K, 25);
   // 유진 1시간 교체 증명 기준 (ydProof 기본 K) 예전 그대로
-  for (const B of [10, 20]) assert.equal(F.riskCrit(B, 2, 1), F.riskCrit(B, 2, 1, 23));
+  for (const B of [10, 20]) assert.equal(F.riskCrit(B, 2, 1), F.riskCrit(B, 2, 1, 25));
   // 🗜 자기 기준 = K+1
-  assert.equal(Q.sqhK(), 24); F.setFamK(10); assert.equal(Q.sqhK(), 11); F.setFamK(null);
+  assert.equal(Q.sqhK(), 26); F.setFamK(10); assert.equal(Q.sqhK(), 11); F.setFamK(null);
   const xs = []; for (let d = 0; d < 10; d++) for (let i = 0; i < 4; i++) xs.push({ t: T0 + d * 86400e3 + i * 3600e3, net: 0.2 + 0.05 * ((d * 4 + i) % 3), d: 0.1, m: 'KRW-A' + (i % 3) });
-  const pr = Q.sqhProof(xs.map(x => ({ ...x }))); assert.ok(Math.abs(pr.crit - F.riskCrit(pr.B, 2, 1, 24)) < 0.006, `${pr.crit}`);
+  const pr = Q.sqhProof(xs.map(x => ({ ...x }))); assert.ok(Math.abs(pr.crit - F.riskCrit(pr.B, 2, 1, 26)) < 0.006, `${pr.crit}`);
   assert.ok(pr.crit > I.ydProof(xs.map(x => ({ t: x.t, v: x.net, g: x.m })), {}).crit, '🗜 는 묶음보다 조금 더 엄격');
   assert.match(read('js/levers.js'), /r\.sep \? ' · 📋 따로'/);
 });

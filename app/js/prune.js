@@ -13,8 +13,9 @@ export const PR = { key: 'pruneReg', minDays: 14, quietDays: 7, frac: 0.1 };
 export const OFF = {
   gray: ['grayZone', 'off'], simLow: ['simLow', 'off'], simPick: ['simPick', 'off'], scene: ['scene2', 'off'], combo: ['combo15', 'off'],
   maker: ['makerBuy', 'off'], rescue: ['rescueBuy', 'off'], theme: ['themeLane', 'off'], fast: ['fastLane', false],
-  evGate: ['evGate', 'off'], tourney: ['tourney', 'off'], cnBonus: ['cnBonus', 'off'], bigLane: ['bigLane', 'off'], bigDca: ['bigDca', 'off'], chartFeat: ['chartFeat', 'off'],
+  evGate: ['evGate', 'off'], tourney: ['tourney', 'off'], cnBonus: ['cnBonus', 'off'], bigLane: ['bigLane', 'off'], bigDca: ['bigDca', 'off'], scalpSplit: ['scalpSplit', 'off'], chartFeat: ['chartFeat', 'off'],
   deskSwap: ['deskSwap', 'off'], sqzHist: ['sqzHist', 'off'], inspGray: ['inspGray', 'off'], inspRule: ['inspRule', 'off'], // 🎯🔍 v226.19
+  newsCn: ['newsCoinness', 'off'], // ⚡ v226.35 고침: 코인니스도 정리 목록에서 끄기 (📰 기본 뉴스 · 보유 코인 악재 알림은 그대로)
 };
 const DAY = 86400e3, fin = Number.isFinite;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

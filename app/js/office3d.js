@@ -1098,7 +1098,7 @@ function makeRenderer(office, host, wrap, renderer) {
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
       const tm0 = p.carry && p.carry.ph === 'go' ? carryTag(k) : p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
-      const tm = k === 'DESK' && DK_DOT[o.deskLight] ? `${DK_DOT[o.deskLight]}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 작동 불빛 (이름 옆)
+      const dot = DK_DOT[o.lightOf?.(k)], tm = dot ? `${dot}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름 옆)
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
       if (pl.col !== col) { pl.col = col; pl.dot.style.background = col; pl.e.classList.toggle('dim', st === 'idle' && !p.atMeet && !p.atSell); }

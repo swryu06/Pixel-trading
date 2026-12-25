@@ -8,7 +8,8 @@ import { roundTripPct } from './risk.js';
 import { upGateStats, wideOff } from './upgate.js';
 import { confirmStats, chaseStats, chaseGate, beTuneFor, bePlusGate, sprGate, driftGate, driftStats, DRIFT } from './entry.js';
 import { waitStats, waitTune } from './waitscore.js';
-import { newsStats } from './newswatch.js';
+import { newsStats, cnStats, leadStats } from './newswatch.js';
+import { cnMode } from './news.js'; // ⚡ v226.35
 import { gateState, GATE } from './meetgate.js';
 import { fastLog, fastStats, fastGate } from './fastlane.js';
 import { surgeStats, CAT } from './surgediag.js';
@@ -28,6 +29,7 @@ import { bigKit } from './biglane.js'; // 🐘 v186 큰 코인 4시간 길
 import { ubKit } from './upticks.js'; // 🧾 업비트 체결 쏠림
 import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
+import { ftLine } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 · 점수대 성적
 import { v175Kit } from './v175.js'; // 🌏📅💸🔭✖ v175
 import { leverKit } from './levers.js'; // 📋 v176 장치 현황판
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
@@ -73,6 +75,11 @@ function kitRows0(c, ctx) {
     if (c.newsWatch === false) return ['⚙ 끔', ''];
     const log = S.load('newsLog', []), g = { on: !!S.load('newsGate', {})?.on }, st = newsStats(log); // 🔧 v176 검사: 저장된 관문 그대로
     return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
+  });
+  add('newsCn', '⚡ 코인니스 속보', () => { // ⚡ v226.35 그림자 → 코인니스만의 증명
+    const md = cnMode(c); if (md === 'off') return ['⚙ 끔', ''];
+    const log = S.load('newsLogCn', []) || [], on = S.load('newsGateCn', {})?.on === true, st = S.load('newsCnStat', null), cs = cnStats(log), ls = leadStats(S.load('newsCnLead', null));
+    return [st && !st.ok ? `코인니스: ${st.err}` : on ? (md === 'auto' ? '✓ 켜짐' : '증명됨 · 기록만') : '기록만', `속보 ${log.length}건 · 호재 15분 뒤 ${cv(cs.n15)}${ls.n ? ` · 평균 ${ls.avg}초 먼저` : ''}`];
   });
   add('big', '🐘 큰 코인 4시간', () => bigKit(c)); // 시완: 큰 코인 4시간 보유 (그림자 → 증명되면 회의만)
   add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)
@@ -140,6 +147,7 @@ function kitRows0(c, ctx) {
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)
     return [(/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : `Fable ${v}`) : /opus/.test(m) ? (d56 ? '⚠ Opus 5.5로 대신' : `Opus ${v}`) : /sonnet/.test(m) ? (d56 ? '⚠ Sonnet 5.5로 대신' : `Sonnet ${v}`) : '—') + ai, '']; });
+  add('acetier', '🧠 승우 생각 깊이 (점수별)', () => [`화면 코드 점수: 1~1.5 얕게 · 1.5~2.5 보통 · 2.5↑ 깊게${/fable/.test({ ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '') ? (ctx.fableBad ? ' (⚠ Opus로 대신 · 같은 깊이)' : '') : ' (Fable 아님 · 깊이 규칙 같음)'}`, ftLine(J.trades())]); // 🧠 v226.34
   add('chief', '🧑‍💼 실장 보고', () => {
     if (c.chiefReport === false) return ['⚙ 끔', ''];
     const r = lastChief(), today = ctx.today || kstDate();
