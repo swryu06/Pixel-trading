@@ -368,10 +368,10 @@ test('📈 회의 전 코드 점검(⚡스캘핑): 승격 중엔 차트를 코�
     assert.equal(b.r.pending, true, '코드 차트 +2 × 1 = 2 ≥ 1 → 회의 엶'); assert.ok(b.calls.includes('NOVA')); assert.ok(!b.calls.includes('TARO'));
     assert.equal(turns, 1);
     const c = await run({ code: true, every: 3, turn: () => { turns++; return true; } }, [pick('KRW-BBB', '비비', SF_DN), pick('KRW-CCC', '씨', SF_DN)]);
-    assert.equal(c.r.reason, 'precheck', '코드 차트가 −면 멈춤'); assert.match(c.r.notes['KRW-BBB'], /코드 점수 -1\.5/);
+    assert.equal(c.r.reason, 'precheck', '코드 차트가 −면 멈춤'); assert.match(c.r.notes['KRW-BBB'], /코드 -1\.5점/);
     assert.equal(turns, 1, '회의 전에 멈추면 비교 순번은 안 셈');
     const m = await run({ code: true, every: 3, map: [[-1.5, -1.5], [2, 0.5]], turn: () => true }, PICKS()); // 코드 +2 → AI 크기로 0.5
-    assert.equal(m.r.reason, 'precheck', '맞춘 값 0.5 × 1 < 1 → 멈춤 (원래 점수 +2 였으면 회의 엶)'); assert.match(m.r.notes['KRW-AAA'], /코드 점수 0\.5 /);
+    assert.equal(m.r.reason, 'precheck', '맞춘 값 0.5 × 1 < 1 → 멈춤 (원래 점수 +2 였으면 회의 엶)'); assert.match(m.r.notes['KRW-AAA'], /코드 0\.5점 /);
   } finally { save('preds', prev); }
 });
 

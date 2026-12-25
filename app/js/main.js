@@ -75,7 +75,7 @@ import { dvCard, DVW_MODES } from './debval.js'; // 🗣📏 v225.7 토론 가�
 import { rpBoardText, RP_MODES } from './rplan.js'; // 📝🛡 v226.9 리스크 팀 계획서
 import { ogCard } from './opendebate.js'; // 🚪 v188 옛 점수 관문 그림자 비교 (읽기만)
 import { rescueCard, rescueRecal, RESCUE_MODES } from './rescue.js'; // 🔍 구조 매수 카드
-import { calcLines, boardHead, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
+import { calcLines, boardHead, boardRows, aiSplit, barCard, starGate, BAR_MODES, GRAY_MODES } from './scorebar.js'; // 📏 v169 계산 보기 · 기준 점수 검사 · 🛑 통과 구간 브레이크
 import { simUpCard, UP_MODES } from './simup.js'; // 🎲 v172 시완 개선 카드
 import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 대기 지정가 카드
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
@@ -320,10 +320,10 @@ function popNext() {
   const o = popQ[0]; if (!o) return;
   const box = $('#overlay'); if (!box) { popQ.length = 0; return; }
   const sign = v => (v > 0 ? '+' : '') + v;
-  const win = o.kind !== 'buy' && o.kind !== 'nope' && o.pnl >= 0;
-  const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'fast' ? '⚡ GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
+  const win = o.kind !== 'buy' && o.kind !== 'nope' && o.kind !== 'hold' && o.pnl >= 0;
+  const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'hold' ? ['⏸ HOLD', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'fast' ? '⚡ GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
-  const sub = o.kind === 'nope' ? `${nameOf(dw('ZEN'))} ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
+  const sub = o.kind === 'nope' ? `${nameOf(dw('ZEN'))} ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'hold' ? `${o.by || nameOf('ACE')} 관망${o.conf != null ? ` · 확신 ${o.conf}%` : ''}${o.why ? ` · ${o.why}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
   const el = document.createElement('div');
   el.className = 'pxpop'; el.style.setProperty('--pc', color);
@@ -929,7 +929,7 @@ function renderTrade(e) {
   const ws = st.waits || [];
   $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
-  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + r.board.map(b => `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
+  $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + boardRows(r.board).map(b => b.hd ? `<p class="note boardout">${esc(b.hd)}</p>` : `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}${aiSplit(b) ? `<br><small class="muted">${esc(aiSplit(b))}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
   $('#recent').innerHTML = ts.map(t => `<div class="row"><span>${esc(t.name)}${sidHtml(tTag(t.no), esc)} · ${esc(EXIT_LABEL[t.why] || t.why)} <span class="muted">${ML(t.mode)} ${t.holdMin}분</span></span><b class="${signCls(t.pnl)}">${t.pct > 0 ? '+' : ''}${t.pct}% (${won(t.pnl)})</b></div>`).join('') || '<p class="empty">아직 거래 없음</p>';
 }

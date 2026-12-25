@@ -127,6 +127,20 @@ export function zenNope(res, remeet = false, st = null) {
   const z = res.zen || {}, rk = riskKo(z.risk_codes);
   return { kind: 'nope', name: res.name, ...(st?.n >= J.ZEN_NO.minN ? { score: `거절 맞음 ${st.right}% (${st.n}건)` } : {}), verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
 }
+// ⏸ v226.22 승우 관망 HOLD 간판 (그림만 · 매매와 상관없음): 회의 최종 판정이 승우 '관망'인 후보 하나만
+//  안 띄움: 산 회의(BUY) · 도현 PASS 가 뜨는 회의 · AI 오류(error)·다인(insp)·한도(zocap) 결론 · ⏱ 맛보기로 지금 사는 코인 · 같은 코인 10분 안
+//  여러 후보를 심사한 회의는 승우가 마지막으로 관망한 후보 하나 (res.aceHold) · last: 코인 → 마지막으로 띄운 시각
+export const HOLD_SIGN = { gapMin: 10, why: 18 };
+export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '' } = {}) {
+  if (!res || res.decision === 'BUY' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null;
+  const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !!r.market;
+  const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
+  const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
+  if (r.market === skip || now - (+last?.[r.market] || 0) < HOLD_SIGN.gapMin * 60e3) return null;
+  const a = r.ace, conf = Number.isFinite(+a.confidence) ? Math.round(+a.confidence) : null;
+  const s0 = String(a.summary || '').split(/[.。!?\n]/)[0].trim(), why = riskKo(a.risk_codes) || (s0.length > HOLD_SIGN.why ? s0.slice(0, HOLD_SIGN.why - 1) + '…' : s0);
+  return { market: r.market, pop: { kind: 'hold', name: r.name, conf, ...(who ? { by: who } : {}), ...(why ? { why } : {}) } };
+}
 // 💸 수수료 못 넘는 매수 막기: 목표 수익 − 왕복 비용(수수료·밀림·호가 차이)이 minNet% 안 되면 '이겨도 거의 안 남음'
 export const FEE_GATE = { minNet: 0.1 };
 // 💰 화면의 빗썸 실제 자산: 1분마다 읽고, 10분 넘게 못 읽으면 앱 몫 자산(추정)으로 보여 줌
@@ -1290,6 +1304,7 @@ export class Engine {
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
+      else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE') }); if (hp) { this.holdAt[hp.market] = Date.now(); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 10분에 한 번)
       await this.buyStep(res, meet, tp);
       try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
       this.keepScout();

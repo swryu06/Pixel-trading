@@ -439,6 +439,21 @@ export function calcLines(r, market) {
   L.push(`시장 분위기: ${REG_KO[r?.regime] || '모름'} (${nameOf('VIBE')}${r?.vr?.r ? ` · ♻ ${ago != null ? `${ago}분 전` : '아까'} 판단 재사용` : ''})`);
   return L;
 }
+// 🔟 v226.22 최근 분석 후보 순서: AI 직원이 본 줄 먼저 (점수 순) → '🔟 AI 직원 안 본 후보 n개' → 안 본 줄은 코드 점수 순
+//  (예전엔 합계 순 한 줄이라, 위험 회피 날 AI 감점을 받은 코인이 내려가고 AI 안 본 코인이 위로 떠서 1~5등이 '후보 밖'처럼 보였음)
+export function boardRows(board = []) {
+  const xs = (board || []).filter(Boolean), seen = xs.filter(b => !b.ai0), out = xs.filter(b => b.ai0);
+  if (!seen.length || !out.length) return xs;
+  const cs = b => (Number.isFinite(b.cs) ? b.cs : b.total);
+  return [...seen, { hd: `🔟 AI 직원(뉴스·차트·커뮤니티) 안 본 후보 ${out.length}개 · 코드 점수 순 · 회의·매수 안 함` }, ...out.slice().sort((a, b) => cs(b) - cs(a))];
+}
+// AI 직원이 본 줄: 코드 점수와 AI 직원 몫 (왜 내려갔는지 보이게) · 같으면 안 씀
+export function aiSplit(b) {
+  if (!b || b.ai0 || b.pre || !Number.isFinite(b.cs) || !Number.isFinite(b.total)) return '';
+  const ai = +(b.total - b.cs).toFixed(2); if (!ai) return '';
+  return `코드 ${b.cs}점 · AI 직원 ${ai > 0 ? '+' : ''}${ai}점`;
+}
+
 // 표 머리 (분위기·기준): 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
 export function boardHead(r) {
   if (!r) return '';

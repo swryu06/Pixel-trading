@@ -867,7 +867,7 @@ p.sid{margin:0 0 4px}
 .fxpill.t-up .am{color:#d9363e}.fxpill.t-dn .am{color:#2f6fdf}.fxpill.t-buy .am,.fxpill.t-buy .r2{color:#2f7f62}.fxpill.t-pass .am{color:#6c7a8e}
 .fxpill .r2{margin-top:2px;font-size:12px;font-weight:700;color:#8a7f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fxpill .r2{display:flex;justify-content:center;min-width:0}.fxpill .r2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}.fxpill .r2 span+span::before{content:'\a0·\a0'}.fxpill .r2 .wy{flex-shrink:100}.fxpill .r2 .sc,.fxpill .r2 .ex{flex-shrink:0} /* 이유가 먼저 줄고 점수·목표는 통째로 */
-.fxpill.pass{background:#f7f4f0}
+.fxpill.pass,.fxpill.hold{background:#f7f4f0}
 .fxpill.out{animation:fxpOut .3s ease both}
 .fxpill.calm,.fxpill.calm.out{animation:none}
 @keyframes fxpIn{0%{opacity:0;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(.55)}100%{opacity:1;transform:translate(-50%,-11px) rotate(var(--rot,0deg)) scale(1)}}

@@ -2,6 +2,7 @@
 //  🪧 나무 간판 (주인 고른 시안 A): 회의 탁자 위로 크림색 간판 + 갈색 나무 테 + 말랑한 두꺼운 글자가 쏙 (늘었다 줄었다)
 //     아래 흰 알약에 코인 이름 + '+1.2% · +3,400원' (오르면 빨강 · 내리면 파랑) · 사무실 색 꽃종이
 //     WIN!/BONUS! 금색 · BUY!/GO!/MORE! 민트 (꽃종이 적게) · LOSE… 기운 간판 + 회색 비구름 · PASS 흐린 회색 (도현/다인 이름·점수)
+//     ⏸ v226.22 HOLD 흐린 회색 (승우 관망 · '코인 · 확신 22%' · 짧은 이유 · 꽃종이 없음)
 //     보이는 동안 이름표는 흐리게 · 말풍선 숨김 → 끝나면 그대로
 //  2) 직원 반응 (Office.react · 걷기·회의 자리는 그대로) 3) 조명 잠깐 금빛/파랑
 //  pxPop 과 같은 내용(payload)을 받음 → 서버 모드가 보내는 결과도 그대로 부를 수 있음. 매매 코드와는 상관없음 (그림만).
@@ -20,25 +21,26 @@ const hasN = v => v != null && v !== '' && Number.isFinite(+v);
 export function fxOf(o = {}, { zen = '' } = {}) {
   o = o || {};
   const k = o.kind;
-  const fx = k === 'nope' ? 'pass' : k === 'buy' ? 'buy' : k === 'part' ? 'bonus' : o.pnl >= 0 ? 'win' : 'lose';
-  const big = fx === 'pass' ? 'PASS' : fx === 'buy' ? (o.tag === 'scout' || o.tag === 'fast' ? 'GO!' : o.tag === 'add' ? 'MORE!' : 'BUY!') : fx === 'bonus' ? 'BONUS!' : fx === 'win' ? 'WIN!' : 'LOSE…';
-  const color = { pass: '#9aa4b2', buy: '#5ad1ff', bonus: '#ffd23f', win: '#ff5a5a', lose: '#6b8cff' }[fx];
+  const fx = k === 'nope' ? 'pass' : k === 'hold' ? 'hold' : k === 'buy' ? 'buy' : k === 'part' ? 'bonus' : o.pnl >= 0 ? 'win' : 'lose';
+  const big = fx === 'pass' ? 'PASS' : fx === 'hold' ? 'HOLD' : fx === 'buy' ? (o.tag === 'scout' || o.tag === 'fast' ? 'GO!' : o.tag === 'add' ? 'MORE!' : 'BUY!') : fx === 'bonus' ? 'BONUS!' : fx === 'win' ? 'WIN!' : 'LOSE…';
+  const color = { pass: '#9aa4b2', hold: '#9aa4b2', buy: '#5ad1ff', bonus: '#ffd23f', win: '#ff5a5a', lose: '#6b8cff' }[fx];
   const name = String(o.name || '').slice(0, 14);
   const pct = o.pct != null && hasN(o.pct) ? sign(+o.pct) + '%' : '';
   const amt = f => (hasN(o.pnl) ? (+o.pnl > 0 ? '+' : '') + f(o.pnl) + '원' : '');
   const pass = `${o.verdict || '관망'}${o.conf != null ? ` · 확신 ${o.conf}` : ''}`;
-  const l2 = fx === 'buy' ? `${wonS(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%` : fx === 'pass' ? pass : [pct, amt(wonS)].filter(Boolean).join(' · ');
+  const hold = o.conf != null ? `확신 ${o.conf}%` : '관망', hold2 = `${o.by ? o.by + ' ' : ''}관망${o.conf != null ? ` · 확신 ${o.conf}%` : ''}`; // ⏸ 알약 '코인 · 확신 22%'
+  const l2 = fx === 'buy' ? `${wonS(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%` : fx === 'pass' ? pass : fx === 'hold' ? hold2 : [pct, amt(wonS)].filter(Boolean).join(' · ');
   const s2 = fx === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%${o.targetPct != null ? ` · 목표 +${o.targetPct}%` : ''}`
-    : fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : [pct, amt(won)].filter(Boolean).join(' · ');
+    : fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : fx === 'hold' ? hold2 : [pct, amt(won)].filter(Boolean).join(' · ');
   const card = [`${big} ${name}`.trim(), l2];
   // 🪧 알약: 이름 · 금액(main) · 둘째 줄에 매수 목표(extra) · 거절 이유·점수(sub) · 색(tone: up 빨강 · dn 파랑 · buy 민트 · pass 회색)
   const v = hasN(o.pnl) ? +o.pnl : hasN(o.pct) ? +o.pct : 0;
-  const tone = fx === 'buy' ? 'buy' : fx === 'pass' ? 'pass' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  const tone = fx === 'buy' ? 'buy' : fx === 'pass' || fx === 'hold' ? 'pass' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
   const pill = {
-    name: String(o.name || '').slice(0, 24), main: fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : l2,
+    name: String(o.name || '').slice(0, 24), main: fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : fx === 'hold' ? hold : l2,
     extra: fx === 'buy' && o.targetPct != null ? `목표 +${o.targetPct}%` : '',
-    sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : '', tone,
-    why: fx === 'pass' && o.why ? String(o.why) : '', score: fx === 'pass' && o.score ? String(o.score) : '', // 둘째 줄: 이유는 줄여도 점수는 통째로
+    sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : fx === 'hold' ? String(o.why || '') : '', tone,
+    why: (fx === 'pass' || fx === 'hold') && o.why ? String(o.why) : '', score: fx === 'pass' && o.score ? String(o.score) : '', // 둘째 줄: 이유는 줄여도 점수는 통째로
   };
   const sr = `${big.replace('…', '')} ${name} ${s2}${o.why ? ` · ${o.why}` : ''}${fx === 'pass' && o.score ? ` · ${o.score}` : ''}`.replace(/\s+/g, ' ').trim();
   return { fx, big, color, card, pill, sr };
@@ -102,6 +104,7 @@ export const SIGNLOOK = {
   buy: { top: '#4fb892', top2: '#8fe0c0', side: '#2f7f62', wood: '#a8693f', dot: '#4fb892' },
   lose: { top: '#8796ab', top2: '#b4c0cf', side: '#5c6a7d', wood: '#9a7a62', dot: '#9aa8bb' },
   pass: { top: '#a7a29c', top2: '#cfcac3', side: '#7c766f', wood: '#9b8b7c', dot: '#b5aea6' },
+  hold: { top: '#a7a29c', top2: '#cfcac3', side: '#7c766f', wood: '#9b8b7c', dot: '#b5aea6' }, // ⏸ v226.22 PASS 와 같은 흐린 회색
 };
 export const CONFETTI = ['#fff3dc', '#8fd6b8', '#f39a82', '#f2c14e', '#fffdf9', '#b9e3d3']; // 사무실 색
 const SFONT = `'${FXFONT}','Apple SD Gothic Neo','Noto Sans KR',sans-serif`;
@@ -321,7 +324,7 @@ export function makeFx(T, { scene, cam, lights = [], table = [0, 0], mkCanvas, o
     p.root.scale.set(S * (1 - w * 0.6), S * (1 + w), S * (1 - w * 0.6));
     p.sway.rotation.z = calm ? (fx === 'lose' ? TILT : 0)
       : fx === 'lose' ? TILT * easeOut(clamp((age - 500) / 700)) + Math.sin(s * 1.6) * 0.015
-        : fx === 'pass' ? Math.sin(age * 0.014) * 0.07 * Math.max(0, 1 - age / 1600)
+        : fx === 'pass' || fx === 'hold' ? Math.sin(age * 0.014) * 0.07 * Math.max(0, 1 - age / 1600)
           : Math.sin(s * 2.2) * 0.025;
     p.sh.position.set(tx, 0.06, tz).add(c.off); p.sh.scale.setScalar(c.s); p.shM.opacity = k;
     if (c.cf) {
