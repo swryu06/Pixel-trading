@@ -146,7 +146,7 @@ test('🧮 자동 다시 맞추기가 0개여도 다인은 도현 빼기 회의�
   assert.ok(!y?.ip?.tmp);
 });
 
-test('🔧 v228.9 반으로 나눠 확인한 0개 규칙(300건) · 심은 무늬가 있어도 임시 규칙은 미리 정한 것만 (기록 규칙 없음)', () => {
+test('🔧 v228.10 반으로 나눠 확인한 0개 규칙(300건) · 심은 무늬가 있어도 임시 규칙은 미리 정한 것만 (기록 규칙 없음)', () => {
   // 심은 무늬: 1시간 범위 위치 85%↑ 이면 −1.5%p (한 번에 맞추기면 기록 규칙이 생김)
   const PAT = rk => (rk.pos >= 85 ? -1.5 : 0);
   let list = null;
@@ -224,7 +224,7 @@ test('🧮 1,140건 기록으로 다시 맞추기 빠르기 (반으로 나눠 �
   assert.equal(Object.keys(st).includes('aboveRows'), false, '줄은 화면·저장에 안 나옴');
 });
 
-test('☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장 안 함 · 버튼 대신 안내 · 서버 쪽(보기만 아님)은 그대로', () => {
+test('☁️ v228.10 서버 모드(보기만 폰): 맞추기·세기·저장 안 함 · 버튼 대신 안내 · 서버 쪽(보기만 아님)은 그대로', () => {
   reset();
   S.save(N.CAL_KEY, { pv: 1, at: T0, nAbove: 90, rules: [] });
   S.storeIssue.leaseHold = 'srv';
@@ -247,9 +247,22 @@ test('☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장 안 
   const a = N.numAutoTick(vrows(160), T0 + 210 * H); assert.ok(a.cal); assert.equal(a.cal.pv, 2);
 });
 
-test('🧮 v228.8 버전 · 서비스 워커 · README', () => {
+test('🧮 v228.10 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228\.9';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.9'/);
+  assert.match(sw, /^const V = 'pt-v228\.10';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.10'/);
   for (const f of ['numbers', 'inspect', 'zenoff', 'main']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(read('app/README.md'), /## 🧮 v228\.8: 다인 정식 규칙 자동 다시 맞추기/);
+  assert.match(read('app/README.md'), /## 🧮 v228\.10: 다인 정식 규칙 자동 다시 맞추기/);
+});
+
+test('🧮 v228.10 판 번호가 v228.8 (busy) · v228.9 (폰도 서버 값) 와 안 겹침 · README 맨 위 · 한 판에 한 이름', () => {
+  const rm = read('app/README.md');
+  const at = h => rm.indexOf(h);
+  const fix = at('## 🔧 v228.10 고침: 반으로 나눠 확인한 0개'), cal = at('## 🧮 v228.10: 다인 정식 규칙'), v9 = at('## 🔧 v228.9: 서버 모드 폰에'), v8 = at('## 🔧 v228.8: 서버 앱이 잠깐 못 답할 때');
+  assert.ok(fix > 0 && fix < cal && cal < v9 && v9 < v8, 'v228.10 두 칸이 v228.9 · v228.8 위');
+  for (const v of ['v228.8', 'v228.9']) assert.equal(rm.split('\n').filter(l => new RegExp(`^## .*${v.replace('.', '\\.')}[^0-9]`).test(l)).length, 1, `${v} 칸 하나뿐`);
+  assert.doesNotMatch(rm.slice(fix, v9), /pt-v228\.[89]`/, 'v228.10 칸에 예전 서비스 워커 이름 없음');
+  for (const f of ['app/js/numbers.js', 'app/js/inspect.js']) assert.doesNotMatch(read(f), /(☁️|🔧) v228\.[89]\b/, `${f} 다른 판 번호 주석 없음`);
+  // 새 판은 이미 나간 v228.9 보다 커야 폰·서버 크롬이 새 판으로 다시 읽음
+  const n = s => s.match(/\d+/g).map(Number), cur = n(read('app/sw.js').match(/const V = '([^']+)'/)[1]);
+  assert.ok(cur[0] > 228 || (cur[0] === 228 && cur[1] > 9), 'v228.9 보다 큼');
 });

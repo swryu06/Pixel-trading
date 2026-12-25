@@ -338,7 +338,7 @@ export function replayStats(list = [], opts = {}) {
 //   대신 진짜 차이도 덜 잡힘 (15분 1.5%↑ 이면 −1%p: 90건 약 42% · 150건 약 91%) · 규칙은 그대로 🔍 다인 그림자 증명(거부 20건 · 8일 · t · 2번 연속)을 거쳐야 실전
 //   🔍 구조 매수(rescue.js)의 문턱 아래 묶음 수는 따로 150 그대로 (매수 쪽이라 안 줄임)
 //   oldN 150 (v226.23 고침 3 · 예전 needN): 이보다 적은 기록으로 맞춘 0개 규칙만 도현 빼기 회의에서 🧮 임시 규칙을 계속 씀 (예전 150건 전엔 임시 규칙이었으니까 · 150건에 맞춘 0개는 예전 그대로)
-//    🔧 v228.9: 반으로 나눠 확인한(ho) 0개 · 150건↑에 맞춘 0개면 임시 규칙은 미리 정한 것만 (inspect.js provCal noData)
+//    🔧 v228.10: 반으로 나눠 확인한(ho) 0개 · 150건↑에 맞춘 0개면 임시 규칙은 미리 정한 것만 (inspect.js provCal noData)
 //   저절로 다시 맞추기는 안 함 (고침 3에서 뺌): 90건에 0개면 150건에서 한 번 더 맞추면 데이터를 두 번 보는 셈이라 아무 관계 없는 기록에서 우연 규칙이 하나라도 생길 확률이 약 38% → 약 61% (평균 0.48 → 0.76개 · 300번)
 //    · 다시 맞추기는 '🧮 다시 맞추기' 버튼으로만 (사람이 고름)
 //   🔧 v226.36: 저절로 다시 맞추기를 기록 고비(누적 150·300·600·그 뒤 600건마다)에 한 번씩 되살림 — 대신 맞출 때마다 반으로 나눠 확인(holdFit)으로
@@ -442,7 +442,7 @@ export const autoState = () => { try { const a = load(AUTO.key, null); return a 
 export const autoMs = n => { const out = AUTO.ms.filter(m => m <= n); for (let m = AUTO.ms.at(-1) + AUTO.every; m <= n; m += AUTO.every) out.push(m); return out; };
 export const autoNext = n => AUTO.ms.find(m => m > n) ?? (Math.floor((n - AUTO.ms.at(-1)) / AUTO.every) + 1) * AUTO.every + AUTO.ms.at(-1);
 // 누적 기록 세기 (저장) → 상태
-// ☁️ v228.8 서버 모드(보기만 폰): 맞추기·세기·저장은 서버 안의 앱만 (이 폰은 서버 기록을 보여 주기만 · 규칙을 새로 안 만듦)
+// ☁️ v228.10 서버 모드(보기만 폰): 맞추기·세기·저장은 서버 안의 앱만 (이 폰은 서버 기록을 보여 주기만 · 규칙을 새로 안 만듦)
 export const calRO = () => { try { return srvView(); } catch { return false; } };
 export function autoCount(st) {
   const rows = st?.aboveRows || [], hi = rows.length ? rows.at(-1).t : 0, a0 = autoState();
@@ -458,7 +458,7 @@ export function autoCount(st) {
 const calN = c => (fin(c?.nCum) ? c.nCum : fin(c?.nAbove) ? c.nAbove : 0); // 그 규칙을 맞출 때 누적 기록 (예전 저장엔 없어서 그때 남은 문턱 위 건수)
 // 자동 고비 확인 (회의·카드가 부름 · 할 일 없으면 저장된 것만 읽고 끝) → { cal(새로 맞췄으면), a }
 export function numAutoTick(list = preds(), now = Date.now()) {
-  if (calRO()) return { cal: null, a: autoState(), st: null }; // ☁️ v228.8 보기만 폰: 자동 다시 맞추기는 서버 앱만
+  if (calRO()) return { cal: null, a: autoState(), st: null }; // ☁️ v228.10 보기만 폰: 자동 다시 맞추기는 서버 앱만
   const st = numStats(list, now), a = autoCount(st), cal = loadCal();
   if (!cal || st.nAbove < CAL.needN) return { cal: null, a, st };
   const due = autoMs(a.n).filter(m => !a.done.includes(m));
@@ -479,7 +479,7 @@ export function numAutoTick(list = preds(), now = Date.now()) {
 export function numCalNow(list = preds(), now = Date.now()) {
   let cur = loadCal();
   const st = numStats(list, now);
-  if (!cur && calRO()) return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st, ro: true }; // ☁️ v228.8 보기만 폰: 처음 맞추기도 서버 앱만
+  if (!cur && calRO()) return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st, ro: true }; // ☁️ v228.10 보기만 폰: 처음 맞추기도 서버 앱만
   if (!cur) {
     if (st.nAbove < CAL.needN) { try { autoCount(st); } catch { /* 세기만 */ } return { cal: null, made: false, nAbove: st.nAbove, need: CAL.needN, stats: st }; }
     let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }
@@ -493,7 +493,7 @@ export function numCalNow(list = preds(), now = Date.now()) {
 }
 // '다시 맞추기' (사람이 누름): 지금 기록으로 새로 (버전 +1 · 반으로 나눠 확인 같음) · 문턱 위 묶음이 needN 안 되면 안 바꾸고 null (force 면 그래도)
 export function recalibrate(list = preds(), now = Date.now(), { force = false } = {}) {
-  if (calRO()) return null; // ☁️ v228.8 보기만 폰: 다시 맞추기는 서버 앱만 (이 폰 저장소·화면용 기록을 안 바꿈)
+  if (calRO()) return null; // ☁️ v228.10 보기만 폰: 다시 맞추기는 서버 앱만 (이 폰 저장소·화면용 기록을 안 바꿈)
   const st = numStats(list, now), prev = loadCal();
   if (st.nAbove < CAL.needN && !force) return null;
   let nCum = st.nAbove; try { nCum = autoCount(st).n; } catch { /* 세기만 */ }

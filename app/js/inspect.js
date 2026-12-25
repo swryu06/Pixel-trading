@@ -241,7 +241,7 @@ export function inspDaily(cfg = {}, list = preds, now = Date.now(), cal = loadCa
 }
 // 🔍 다시 맞추기 (카드 버튼): 🧮 규칙을 지금 기록으로 다시 (모자라면 그대로) + 무게 새로 → 새 버전 · 그림자부터 다시 증명
 export function inspRecal(list = preds(), now = Date.now()) {
-  if (calRO()) return { ok: false, msg: '☁️ 서버 모드: 다시 맞추기는 서버 안의 앱이 해요 (이 폰은 보기만).' }; // ☁️ v228.8
+  if (calRO()) return { ok: false, msg: '☁️ 서버 모드: 다시 맞추기는 서버 안의 앱이 해요 (이 폰은 보기만).' }; // ☁️ v228.10
   let made = null;
   try { made = recalibrate(list, now); } catch { made = null; }
   const cal = made || loadCal();
@@ -308,7 +308,7 @@ export const priorHits = table => { try { return PRIOR.filter(r => verifyClaim(r
 export const PRIOR_IDS = PRIOR.map(r => r.id);
 const frz = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) frz(v); } return o; };
 let provMemo = { key: '', cal: null };
-// 🔧 v228.9 noData: 반으로 나눠 확인을 거친(ho) 0개 규칙 · CAL.oldN(150)건 이상에 맞춘 0개 규칙이면 기록 규칙 없이 미리 정한 규칙만
+// 🔧 v228.10 noData: 반으로 나눠 확인을 거친(ho) 0개 규칙 · CAL.oldN(150)건 이상에 맞춘 0개 규칙이면 기록 규칙 없이 미리 정한 규칙만
 //  (확인이 방금 버린 우연 규칙을 한 번에 맞추기로 되살려 안 사기로 막지 않게 · 기록이 바뀔 때마다 다시 맞춰 데이터를 여러 번 보는 일도 없음)
 export function provCal(list = [], now = Date.now(), nAbove = null, off = null, noData = false) {
   const offK = off?.size ? [...off].sort().join(',') : '', key = `${list?.length || 0}|${list?.at?.(-1)?.at || ''}|${nAbove ?? ''}|${offK}|${noData ? 1 : 0}`; // 📏 v226.19 off: 꺼진 미리 정한 규칙 id
