@@ -123,7 +123,8 @@ test('🩺 pt-check: 모두 좋음 → ✅ · 종료 0 · 30초 안 · 키 값 �
       /✅ ☁️ 서버 모드 켜짐 \(서버가 매매\) · 번호 abc123 · 보유 1개 · 결과 모르는 주문 0개/, /✅ 남은 메모리 1953MB/, /✅ needrestart/, /✅ 자동 보안 업데이트: 자동 재부팅 안 함/,
       /✅ 키 값이 로그·백업에 없음/, /❌ 0 → 괜찮아요/])
       assert.match(r.out, re);
-    assert.match(r.out, /⚠ 주문하기·출금 권한은 여기서 확인 못 해요 \(주문·출금을 해 봐야 알 수 있어 안 함\) → 빗썸 앱 → API 관리에서 자산조회·주문조회·주문하기만 켜짐 · 출금 꺼짐 확인/);
+    assert.match(r.out, /⚠ 주문하기·출금 권한은 여기서 확인 못 해요 \(주문·출금을 해 봐야 알 수 있어 안 함\) → 빗썸 앱 → API 관리에서 자산조회·주문조회·주문하기만 켜짐 · 출금 꺼짐 · 허용 IP 가 13\.124\.119\.8 하나인지 확인/);
+    assert.doesNotMatch(r.out, /허용 IP 맞음/, '200 은 IP 가 안 막혔다는 것뿐 (허용 IP 가 정해졌다는 증거 아님)');
     assert.doesNotMatch(r.out, /❌ [^0]/);
     const paths = S.hits.map(h => h[1]).sort();
     assert.deepEqual(paths, ['/v1/accounts', '/v1/orders']);
@@ -375,7 +376,7 @@ test('🩺 pt-check: 빗썸 서명은 pt-srv 사용자로 (runuser) · 그 사�
     spawnSync('chown', ['nobody', F]);
     r = await S.run([], env);
     assert.match(r.out, /✅ 키 파일 주인 nobody/);
-    assert.match(r.out, /✅ 빗썸 잔고 조회 OK \(키 맞음 · 허용 IP 맞음 · nobody 사용자로 서명\)/);
+    assert.match(r.out, /✅ 빗썸 잔고 조회 OK \(키 맞음 · 이 서버 IP 로 조회 됨 · nobody 사용자로 서명\)/);
   } finally { S.close(); }
 });
 
@@ -477,4 +478,66 @@ test('🩺 pt-check: 제일 나쁜 경우도 30초 안 (전달 서버·서버 �
     const s = read('relay/pt-check');
     assert.match(s, /^TO=''; command -v timeout >\/dev\/null 2>&1 && TO='timeout 20'$/m);
   } finally { S.close(); hang.close(); }
+});
+
+// ── v228 check 고침 2: 큰 로그·큰 .gz 도 끝까지 · 켜지다 꺼지는 고리 ❌ · '허용 IP 맞음' 아님 · 저널 ⚠ 에 로그 지우기 안내 안 함
+
+test('🩺 pt-check: 32MB 넘는 로그 끝 · 풀면 64MB 넘는 .gz 끝의 키도 찾음 (흘려 읽음) · 깨진 .gz 는 ⚠ 못 봤어요', async () => {
+  const S = await rig();
+  try {
+    const fill = n => Buffer.alloc(n, 0x61);
+    S.mk('var/log/syslog', Buffer.concat([fill(40 << 20), Buffer.from('\n' + SEC.bithumbSecret + '\n')]));
+    S.mk('var/log/syslog.2.gz', gzipSync(Buffer.concat([fill(70 << 20), Buffer.from('\n' + SEC.bithumbKey + '\n')])));
+    let r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    const l = line(r.out, /키 값이 \d+곳에서 보여요/);
+    assert.match(l, /^❌ 키 값이 2곳에서 보여요: /);
+    for (const p of ['/var/log/syslog', '/var/log/syslog.2.gz']) assert.ok(l.includes(p), p);
+    // 키 없는 큰 파일 → ✅ 에 셈 (봄)
+    S.mk('var/log/syslog', fill(40 << 20));
+    S.mk('var/log/syslog.2.gz', gzipSync(fill(70 << 20)));
+    S.mk('var/log/bad.1.gz', Buffer.from('not gzip at all ' + 'x'.repeat(100)));
+    r = await S.run();
+    assert.match(r.out, /✅ 키 값이 로그·백업에 없음/);
+    assert.match(r.out, /⚠ 로그 1개를 못 읽어 못 봤어요 \(\/var\/log\/bad\.1\.gz/);
+    // 시간 안에 못 끝내면 ⚠ (✅ 만으로 끝나지 않음)
+    r = await S.run([], { PT_SCAN_MS: '1' });
+    assert.match(r.out, /⚠ 로그 파일이 많아 끝까지 못 봤어요/);
+    const s = read('relay/pt-check');
+    assert.doesNotMatch(s, /maxOutputLength|st\.size > MAXF/);
+    assert.match(s, /zlib\.createGunzip\(\)/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 켜지자마자 꺼지는 고리 (activating · 10분 재시작 3번+) → ❌ 자꾸 다시 켜져요 · "systemctl start" 안내 안 함', async () => {
+  const S = await rig();
+  try {
+    writeFileSync(path.join(S.D, 'units'), 'pt-srv=activating\npt-relay=active\npt-srv-watch.timer=active\n');
+    writeFileSync(path.join(S.D, 'restarts'), 'pt-srv.service: Scheduled restart job, restart counter is at 1.\n'.repeat(5));
+    S.statusCode = 0;
+    let r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ pt-srv 가 자꾸 다시 켜져요 \(10분 동안 자동 재시작 5번 · 켜지다 꺼짐\) → sudo pt-srv-status 로 기록 보기/);
+    assert.doesNotMatch(r.out, /켜지는 중/);
+    assert.match(r.out, /❌ 서버 프로그램\(8790\)이 답이 없어요 → sudo pt-srv-status 로 기록 보기/);
+    assert.match(r.out, /아무도 손절을 못 내요 → 폰 🆘 매도 · sudo pt-srv-status/);
+    assert.doesNotMatch(r.out, /systemctl start pt-srv/);
+    // 처음 켜지는 중 (재시작 적음) → ⚠ 켜지는 중
+    writeFileSync(path.join(S.D, 'restarts'), 'pt-srv.service: Scheduled restart job, restart counter is at 1.\n');
+    r = await S.run();
+    assert.match(r.out, /⚠ pt-srv 가 켜지는 중이에요/);
+    assert.doesNotMatch(r.out, /자꾸 다시 켜져요/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 저널을 끝까지 못 봐도 로그 지우기(vacuum) 안내 안 함 · 최근 것부터 읽음(-r)', async () => {
+  const S = await rig();
+  try {
+    writeFileSync(path.join(S.D, 'bin/journalctl'), `#!/bin/sh\ncase "$*" in *--since*) exit 0 ;; esac\necho "$@" > ${S.D}/jargs\necho ok; sleep 30\n`);
+    const r = await S.run([], { PT_JOURNAL_MS: '1500' });
+    const l = line(r.out, /저널을 끝까지 못 봤어요/);
+    assert.match(l, /^⚠ 저널을 끝까지 못 봤어요 .*최근 것부터 2초만 봄.* → 조용할 때 다시 sudo pt-check/);
+    assert.doesNotMatch(l, /vacuum/);
+    assert.match(readFileSync(path.join(S.D, 'jargs'), 'utf8'), /(^| )-r( |$)/);
+  } finally { S.close(); }
 });

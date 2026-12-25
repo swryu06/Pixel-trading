@@ -112,7 +112,7 @@ async function bithumb() {
     // 읽기만: 잔고 조회 · 대기 주문 조회 (주문·취소·출금 주소는 부르지 않음)
     const [a, q] = await Promise.all([get("/v1/accounts", null, true), get("/v1/orders", { market: "KRW-BTC", state: "wait", limit: 1 }, true)]);
     const wa = why(a), wq = why(q);
-    if (a.ok) out("OK", `빗썸 잔고 조회 OK (키 맞음 · 허용 IP 맞음 · ${E.PT_SU} 사용자로 서명)`);
+    if (a.ok) out("OK", `빗썸 잔고 조회 OK (키 맞음 · 이 서버 IP 로 조회 됨 · ${E.PT_SU} 사용자로 서명)`);
     else if (!a.status) out("WARN", "빗썸에 연결이 안 돼 키를 확인 못 함 → 잠시 뒤 다시 sudo pt-check");
     else if (wa.ip) out("BAD", `빗썸이 이 서버 IP 를 막아요 (${wa.n || a.status}) → IP 허용 ${want} 확인 (${ipFix})`);
     else if (a.status === 401 || a.status === 403) out("BAD", `빗썸 키가 틀렸거나 권한이 없어요 (${wa.n || a.status}) → IP 허용 ${want} 확인 · 키는 빗썸 API 관리에서 다시 복사해 sudo pt-keys`);
@@ -122,7 +122,7 @@ async function bithumb() {
     else if (wq.ip) { if (!wa.ip) out("BAD", `주문 조회도 IP 로 막혀요 → IP 허용 ${want} 확인`); }
     else if (q.status === 401 || q.status === 403) { if (a.ok || wq.scope) out("BAD", `빗썸 주문 조회 권한이 없어요 (${wq.n || q.status}) → 빗썸 API 관리에서 '주문조회' 켜기`); }
     else out("WARN", `빗썸 주문 조회 실패 (빗썸 ${q.status}${wq.n ? " " + wq.n : ""})`);
-    out("WARN", "주문하기·출금 권한은 여기서 확인 못 해요 (주문·출금을 해 봐야 알 수 있어 안 함) → 빗썸 앱 → API 관리에서 자산조회·주문조회·주문하기만 켜짐 · 출금 꺼짐 확인");
+    out("WARN", `주문하기·출금 권한은 여기서 확인 못 해요 (주문·출금을 해 봐야 알 수 있어 안 함) → 빗썸 앱 → API 관리에서 자산조회·주문조회·주문하기만 켜짐 · 출금 꺼짐 · 허용 IP 가 ${want} 하나인지 확인`);
   } else {
     await get("/v1/ticker", { markets: "KRW-BTC" }, false); // 시계만 (공개 시세 · 키 없음)
     if (o) out("BAD", "빗썸 키가 없어 잔고 조회를 못 해요 → sudo pt-keys");
@@ -154,8 +154,10 @@ function status() {
   }
   if (!o || typeof o !== "object") {
     if (rc === 28) out("WARN", "서버 프로그램이 6초 넘게 답이 없어요 (느림 · 메모리 부족일 수 있어요) → 잠시 뒤 다시");
-    else out("BAD", "서버 프로그램(8790)이 답이 없어요 → sudo systemctl start pt-srv · 1분 뒤 다시");
-    out(flag ? "BAD" : "OK", flag ? "☁️ 서버 모드 켜짐인데 서버 프로그램이 답이 없어 지금 아무도 손절을 못 내요 → 폰 🆘 매도 · sudo systemctl start pt-srv" : "📱 서버 모드 꺼짐 (폰이 매매)");
+    // 이미 켜는 중(activating · 자동 재시작 중)이면 start 는 소용없음 → 기록 보기
+    const fix = E.PT_SA === "activating" ? "sudo pt-srv-status 로 기록 보기" : "sudo systemctl start pt-srv";
+    if (rc !== 28) out("BAD", `서버 프로그램(8790)이 답이 없어요 → ${fix} · 1분 뒤 다시`);
+    out(flag ? "BAD" : "OK", flag ? `☁️ 서버 모드 켜짐인데 서버 프로그램이 답이 없어 지금 아무도 손절을 못 내요 → 폰 🆘 매도 · ${fix}` : "📱 서버 모드 꺼짐 (폰이 매매)");
     return;
   }
   const m = o.mode && typeof o.mode === "object" ? o.mode : null;
@@ -199,17 +201,20 @@ async function scan() {
   // Caddy 가 켤 때 쓰는 설정 사본(autosave.json)에는 전달 서버 비밀번호가 원래 들어 있음 → 그 비밀번호만은 셈하지 않음
   const R0 = E.PT_R || "", weakOk = new Set([R0 + "/var/lib/pt-relay/caddy/autosave.json"]);
   const look = (where, buf) => { for (const [b, st] of vals) if ((st || !weakOk.has(where)) && buf.indexOf(b) >= 0) hit.set(where, Math.max(hit.get(where) ?? 0, st)); };
-  const JMS = +E.PT_JOURNAL_MS || 6000, LIM = +E.PT_SCAN_MS || 9000, MAXF = 32 << 20;
+  const JMS = +E.PT_JOURNAL_MS || 12000, LIM = +E.PT_SCAN_MS || 12000, MAXF = 32 << 20;
   const keep = Math.max(...vals.map(([b]) => b.length)) - 1;
   let files = 0, late = false;
+  const R = E.PT_R || "", t0 = Date.now(), bad = []; // bad: 끝까지 못 본 파일 (깨진 .gz · 못 읽음)
+  const rel = p => (R && p.startsWith(R) ? p.slice(R.length) : p);
   // 1) 저널 (pt-srv · pt-relay(Caddy) · caddy · 감시): 한꺼번에 담지 않고 조금씩 읽으며 찾음 (메모리 적게 · 조각 경계는 겹쳐 봄)
-  //    끝까지 다 읽었을 때만 "저널 봄" (시간 초과·오류·중간 종료면 ⚠)
+  //    끝까지 다 읽었을 때만 "저널 봄" (시간 초과·오류·중간 종료면 ⚠) · 최근 것부터 (-r) 읽어 시간이 모자라도 최근 기록은 봄
+  //    저널과 파일은 같이 봄 (30초 안)
   const JN = "journalctl (pt-srv·pt-relay·caddy)";
-  const jOk = await new Promise(done => {
+  const jP = new Promise(done => {
     let fin = false, tm = null, carry = Buffer.alloc(0), p = null;
     const end = v => { if (fin) return; fin = true; clearTimeout(tm); done(v); };
     try {
-      p = cp.spawn(E.PT_JOURNALCTL || "journalctl", ["-u", "pt-srv", "-u", "pt-relay", "-u", "caddy", "-u", "pt-srv-watch", "-u", "pt-relay-ip", "--no-pager", "-q", "-o", "cat"], { stdio: ["ignore", "pipe", "ignore"] });
+      p = cp.spawn(E.PT_JOURNALCTL || "journalctl", ["-u", "pt-srv", "-u", "pt-relay", "-u", "caddy", "-u", "pt-srv-watch", "-u", "pt-relay-ip", "-r", "--no-pager", "-q", "-o", "cat"], { stdio: ["ignore", "pipe", "ignore"] });
     } catch { return end(false); }
     tm = setTimeout(() => { try { p.kill("SIGKILL"); p.stdout.destroy(); p.unref(); } catch {} end(false); }, JMS); // 손자 프로세스가 파이프를 쥐고 있어도 기다리지 않음
     p.on("error", () => end(false));
@@ -222,35 +227,57 @@ async function scan() {
     p.on("close", (code, sig) => end(code === 0 && !sig));
   });
   // 2) 파일: /var/log · 백업 · 프로그램 폴더 · 홈(명령 기록) · 임시 폴더 (키 파일 자리·크롬 저장소·받은 프로그램은 뺌)
-  const t0 = Date.now();
-  const R = E.PT_R || "";
+  //    큰 파일(32MB 넘음)과 .gz 는 조금씩 흘려 읽음 (조각 경계는 겹쳐 봄 · 크기 제한 없음 · 시간 제한만)
+  const stream = (p, gz) => new Promise(done => {
+    let fin = false, carry = Buffer.alloc(0), rs = null, src = null;
+    const end = v => { if (fin) return; fin = true; try { rs && rs.destroy(); src && src !== rs && src.destroy(); } catch {} done(v); };
+    try { rs = fs.createReadStream(p, { highWaterMark: 1 << 20 }); src = gz ? rs.pipe(zlib.createGunzip()) : rs; } catch { return end("bad"); }
+    rs.on("error", () => end("bad"));
+    src.on("error", () => end("bad"));
+    src.on("data", c => {
+      if (fin) return;
+      if (Date.now() - t0 > LIM) { late = true; return end("late"); }
+      const b = carry.length ? Buffer.concat([carry, c]) : c;
+      look(p, b);
+      carry = Buffer.from(b.subarray(Math.max(0, b.length - keep)));
+    });
+    src.on("end", () => end("ok"));
+  });
   const roots = (E.PT_SCAN_DIRS || ["/var/log", "/var/backups", "/opt/pt-srv", "/opt/pt-relay", "/var/lib/pt-relay", "/var/lib/pt-srv", "/var/lib/pt-fence", "/root", "/home", "/tmp", "/var/tmp"].map(d => R + d).join(":")).split(":").filter(Boolean);
   const skip = new Set([R + "/etc/pt-srv", R + "/etc/pt-relay", R + "/var/log/journal", R + "/var/lib/pt-srv/profile", E.PT_TMPD || "-"]);
   const skipName = new Set(["node_modules", "browsers", ".cache", ".npm", ".next"]);
-  const walk = d => {
+  let seen = 0;
+  const walk = async d => {
     if (late || skip.has(d)) return;
     let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
+      if (late) return;
       if (Date.now() - t0 > LIM) { late = true; return; }
       const p = path.join(d, e.name);
-      if (e.isDirectory()) { if (!skipName.has(e.name)) walk(p); continue; }
+      if (e.isDirectory()) { if (!skipName.has(e.name)) await walk(p); continue; }
       if (!e.isFile() || skip.has(p)) continue;
-      try {
-        const st = fs.statSync(p); if (st.size > MAXF || !st.size) continue;
-        let b = fs.readFileSync(p); files++;
-        if (/\.gz$/.test(e.name)) { try { b = zlib.gunzipSync(b, { maxOutputLength: MAXF * 2 }); } catch {} }
-        look(p, b);
-      } catch {}
+      if (++seen % 50 === 0) await new Promise(r => setImmediate(r)); // 저널 읽기도 같이 돌게 잠깐 양보
+      let st; try { st = fs.statSync(p); } catch { continue; }
+      if (!st.size) continue;
+      const gz = /\.gz$/.test(e.name);
+      if (!gz && st.size <= MAXF) {
+        let b; try { b = fs.readFileSync(p); } catch { bad.push(rel(p)); continue; }
+        look(p, b); files++; continue;
+      }
+      const v = await stream(p, gz);
+      if (v === "ok") files++; else if (v === "bad") bad.push(rel(p));
     }
   };
-  for (const d of roots) walk(d);
-  const all = [...hit.keys()].map(p => (R && p.startsWith(R) ? p.slice(R.length) : p));
+  for (const d of roots) await walk(d);
+  const jOk = await jP;
+  const all = [...hit.keys()].map(rel);
   const sev = [...hit.values()];
   const list = all.slice(0, 6).join(", ") + (all.length > 6 ? ` 외 ${all.length - 6}곳` : "");
   if (sev.includes(1)) out("BAD", `키 값이 ${all.length}곳에서 보여요: ${list} (값은 안 보여 줌) → 그 파일·기록을 지우고 빗썸에서 키를 새로 만들어 sudo pt-keys`);
   else if (all.length) out("WARN", `전달 서버 비밀번호가 ${all.length}곳에서 보여요: ${list} (빗썸 키는 없음) → 남에게 보이지 않게 지우기`);
   else out("OK", `키 값이 로그·백업에 없음 (${jOk ? "저널 + " : ""}파일 ${files}개 봄 · 값은 안 보여 줌)`);
-  if (!jOk) out("WARN", "저널을 끝까지 못 봤어요 (너무 크거나 느림) → sudo journalctl --vacuum-size=200M 뒤 다시 sudo pt-check");
+  if (!jOk) out("WARN", `저널을 끝까지 못 봤어요 (너무 크거나 느림 · 최근 것부터 ${Math.round(JMS / 1000)}초만 봄) → 조용할 때 다시 sudo pt-check (로그는 지우지 마세요)`);
+  if (bad.length) out("WARN", `로그 ${bad.length}개를 못 읽어 못 봤어요 (${bad.slice(0, 3).join(", ")}${bad.length > 3 ? " 외 " + (bad.length - 3) + "개" : ""} · 깨진 압축일 수 있어요) → 그 파일에 키가 있는지는 몰라요`);
   if (late) out("WARN", "로그 파일이 많아 끝까지 못 봤어요 (시간 제한) → 조용할 때 다시 sudo pt-check");
 }
 
@@ -324,7 +351,7 @@ fi
 
 # 2) 서비스 (pt-srv · pt-relay(Caddy) · 감시 타이머)
 echo "── 서비스"
-A=$($SYSTEMCTL is-active pt-srv 2>/dev/null); A=${A:-없음}
+A=$($SYSTEMCTL is-active pt-srv 2>/dev/null); A=${A:-없음}; SA=$A
 if [ "$A" = active ]; then
   NR=$($SYSTEMCTL show pt-srv -p NRestarts --value 2>/dev/null); case "$NR" in ''|*[!0-9]*) NR=0 ;; esac
   AT=$($SYSTEMCTL show pt-srv -p ActiveEnterTimestampMonotonic --value 2>/dev/null); case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
@@ -339,7 +366,12 @@ if [ "$A" = active ]; then
   if [ "$RC10" -ge 3 ]; then bad "pt-srv 가 자꾸 다시 켜져요 (10분 동안 자동 재시작 ${RC10}번 · 이번엔 ${AGE}초 전) → sudo pt-srv-status 로 기록 보기"
   elif [ "$NR" -ge 1 ] && [ "$AGE" -lt 120 ]; then warn "pt-srv 가 ${AGE}초 전에 다시 켜졌어요 (자동 재시작 ${NR}번) → 1분 뒤 다시 sudo pt-check"
   else ok "pt-srv 켜짐 (켜진 지 $((AGE / 60))분 · 자동 재시작 ${NR}번)"; fi
-elif [ "$A" = activating ]; then warn "pt-srv 가 켜지는 중이에요 → 1분 뒤 다시"
+elif [ "$A" = activating ]; then
+  # 켜지자마자 죽고 5초 뒤 다시 켜는 고리(auto-restart)도 거의 늘 activating → 최근 10분 재시작을 셈
+  RC10=$($JOURNALCTL -u pt-srv --since '10 min ago' --no-pager -q -o cat 2>/dev/null | grep -c 'Scheduled restart job')
+  case "$RC10" in ''|*[!0-9]*) RC10=0 ;; esac
+  if [ "$RC10" -ge 3 ]; then bad "pt-srv 가 자꾸 다시 켜져요 (10분 동안 자동 재시작 ${RC10}번 · 켜지다 꺼짐) → sudo pt-srv-status 로 기록 보기"
+  else warn "pt-srv 가 켜지는 중이에요 → 1분 뒤 다시"; fi
 else bad "pt-srv 가 꺼져 있어요 ($A) → sudo systemctl start pt-srv"; fi
 A=$($SYSTEMCTL is-active pt-relay 2>/dev/null); A=${A:-없음}
 if [ "$A" = active ]; then ok "pt-relay (Caddy 전달 서버) 켜짐"; else bad "pt-relay (Caddy 전달 서버)가 꺼져 있어요 ($A) → sudo systemctl start pt-relay"; fi
@@ -394,7 +426,7 @@ HC=$(cat "$T/jhc" 2>/dev/null); case "$HC" in ''|*[!0-9]*) HC=0 ;; esac
 if [ -n "$TOK" ]; then NOTOK=0; else NOTOK=1; fi
 PKGV=$(grep -o '"ptSrvVer": *"[^"]*"' "$R/opt/pt-srv/package.json" 2>/dev/null | sed 's/.*"\([^"]*\)"$/\1/')
 if [ -f "$FLAG" ]; then ON=1; else ON=0; fi
-PT_CK=status PT_ON="$ON" PT_RC="$JRC" PT_HC="$HC" PT_NOTOK="$NOTOK" PT_VER="$VER" PT_PKG="$PKGV" "$NODE" -e "$JS" < "$T/j" > "$T/o" 2>/dev/null; show "$T/o" "서버 앱" $?
+PT_CK=status PT_SA="$SA" PT_ON="$ON" PT_RC="$JRC" PT_HC="$HC" PT_NOTOK="$NOTOK" PT_VER="$VER" PT_PKG="$PKGV" "$NODE" -e "$JS" < "$T/j" > "$T/o" 2>/dev/null; show "$T/o" "서버 앱" $?
 
 # 6) 메모리 · 디스크 · 자동 업데이트 설정
 echo "── 서버"
