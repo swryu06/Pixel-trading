@@ -12,7 +12,7 @@ import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
-import { waitEndAt } from './waitlive.js'; // 📈 v228.13 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
+import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 
 export const VMSG = Object.freeze({
   bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
@@ -26,7 +26,7 @@ export const VMSG = Object.freeze({
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}) }); // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
 // 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
 export const waitIn = w => {
-  const { sp, tp, tch, at, ...o } = w; // end: 📈 v228.13 서버가 센 끝나는 시각 (그대로 둠)
+  const { sp, tp, tch, at, ...o } = w; // end: 📈 v228.14 서버가 센 끝나는 시각 (그대로 둠)
   const plan = +sp > 0 || +tp > 0 ? { ...(+sp > 0 ? { stop_price: +sp } : {}), ...(+tp > 0 ? { target_price: +tp } : {}) } : null;
   return { ...o, ...(plan ? { plan } : {}), ...(+tch?.low > 0 ? { touch: { low: +tch.low } } : {}), ...(+at > 0 ? { atrPct: +at } : {}), srv: true };
 };

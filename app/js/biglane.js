@@ -416,7 +416,7 @@ export const BIG_KO = Object.freeze({ 'KRW-BTC': '비트코인', 'KRW-ETH': '이
 export const BIG_WAIT = Object.freeze({ freshMin: 40, max: 6 });
 const pr8 = v => +(+v).toPrecision(8);
 const BW_MEMO = new Map();
-//  📈 v228.13 대표님 '대기 끝났으면 이거 없애줘': 길 설정이 정말 기다리는 중일 때만
+//  📈 v228.14 대표님 '대기 끝났으면 이거 없애줘': 길 설정이 정말 기다리는 중일 때만
 //   ① 1시간 오름세 = bigSignal 그대로 (EMA20 > EMA50 이고 1시간 종가 > EMA20) · 깨지면 없음
 //   ② 이번 눌림에서 15분 신호(bigSignal 의 RSI 돌아섬 · EMA20 다시 위로)가 이미 났으면 없음 (bigFiredAt: 최근 8개 닫힌 15분봉 · 그 뒤 새 눌림이 오면 새 설정)
 //   ③ 보유 코인 · ⚙ 큰 코인 길 끔이면 없음 (bigWaitsOf held · cfg) · at: 봉 받은 시각 (폰이 40분 지나면 버림)

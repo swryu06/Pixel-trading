@@ -11,7 +11,7 @@ import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
-import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.13 끝난 대기·보유 코인 대기는 안 보냄
+import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -203,7 +203,7 @@ const lnDay = day => { const o = {}; for (const [k, v] of Object.entries(day || 
 const reDayOf = (st, d) => { const r = st?.reDay; if (!r || r.d !== d || !r.n || typeof r.n !== 'object') return null; const o = {}; for (const [m, n] of Object.entries(r.n)) if (/^KRW-[A-Z0-9]{1,20}$/.test(m) && +n > 0) o[m] = Math.min(Math.round(+n), 1e4); return Object.keys(o).length ? o : null; };
 // ☁️ v228.4 폰에 보낼 대기 작전 (보기만 · 최대 10개 · 화면에 쓰는 것만)
 const MKT_RE = /^KRW-[A-Z0-9]{1,20}$/;
-//  📈 v228.13: 살아 있는 것만 (끝난 시각 지남 · 이미 산 코인 = held 는 뺌) · end: 정말 끝나는 시각 (눌림에 닿은 작전은 닿은 뒤 10분까지) → 서버 st 가 묵어도 폰이 시각으로 버림
+//  📈 v228.14: 살아 있는 것만 (끝난 시각 지남 · 이미 산 코인 = held 는 뺌) · end: 정말 끝나는 시각 (눌림에 닿은 작전은 닿은 뒤 10분까지) → 서버 st 가 묵어도 폰이 시각으로 버림
 export function waitsOf(ws, { now = Date.now(), held = [] } = {}) {
   const f = v => (Number.isFinite(+v) ? +v : 0);
   return liveWaits(ws, { now, held }).slice(0, 10).map(w => ({
@@ -217,7 +217,7 @@ export function waitsOf(ws, { now = Date.now(), held = [] } = {}) {
 export function watchOf(w) {
   return (Array.isArray(w?.coins) ? w.coins : []).filter(c => c && MKT_RE.test(String(c.m || ''))).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || c.m.slice(4)).slice(0, 30) }));
 }
-//  📈 v228.13: held 보유 코인 · cfg ⚙ 큰 코인 길 끔이면 없음 · at 봉 받은 시각 (폰이 40분 지나면 버림)
+//  📈 v228.14: held 보유 코인 · cfg ⚙ 큰 코인 길 끔이면 없음 · at 봉 받은 시각 (폰이 40분 지나면 버림)
 export function bwOf(now = Date.now(), get, { held = [], cfg = null } = {}) {
   try { return bigWaitsOf(now, { ...(get ? { get } : {}), held, cfg }).filter(b => b && MKT_RE.test(String(b.m || ''))).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)).slice(0, 30), k: b.k === 'reb' ? 'reb' : 'dip', lv: nn(b.lv), ...(+b.lv2 > 0 ? { lv2: nn(b.lv2) } : {}), px: nn(b.px), ...(Number.isFinite(b.rsi) ? { rsi: b.rsi } : {}), ...(+b.at > 0 ? { at: Math.round(+b.at) } : {}) })); } catch { return []; }
 }

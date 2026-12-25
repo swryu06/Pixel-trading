@@ -1,4 +1,4 @@
-// 📈 v228.13 대표님 '대기 끝났으면 이거 없애줘': 끝난 대기 작전 · 이미 산 코인 · 신호 난/오름세 깨진/보유/길 끔 큰 코인 대기 → 칩·선 없음
+// 📈 v228.14 대표님 '대기 끝났으면 이거 없애줘': 끝난 대기 작전 · 이미 산 코인 · 신호 난/오름세 깨진/보유/길 끔 큰 코인 대기 → 칩·선 없음
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();
