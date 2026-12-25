@@ -51,7 +51,9 @@ if [ "$1" = show ]; then case "$4" in NRestarts) cat ${D}/nrestarts ;; ActiveEnt
 echo "$@" >> ${D}/sc.log
 `, 0o755);
   st.timedatectl = mk('bin/timedatectl', `#!/bin/sh\ncat ${D}/ntp\n`, 0o755);
-  st.journalctl = mk('bin/journalctl', `#!/bin/sh\necho "$@" > ${D}/jargs\ncat ${D}/journal\n`, 0o755);
+  // --since (최근 재시작 셈) 은 restarts 파일 · 나머지(키 새는 곳 검사)는 journal 파일
+  mk('restarts', '');
+  st.journalctl = mk('bin/journalctl', `#!/bin/sh\ncase "$*" in *--since*) cat ${D}/restarts; exit 0 ;; esac\necho "$@" > ${D}/jargs\ncat ${D}/journal\n`, 0o755);
   // 가짜 checkip
   st.checkip = await listen((req, res) => { res.end(st.ip + '\n'); });
   // 가짜 빗썸: GET 만 받음 · 무엇이 불렸는지 기록
@@ -227,8 +229,17 @@ test('🩺 pt-check: 서비스 (pt-srv 꺼짐 · 자꾸 다시 켜짐 · pt-rela
     assert.match(r.out, /⚠ 감시 타이머가 꺼져 있어요/);
     units('pt-srv=active\npt-relay=active\npt-srv-watch.timer=active\n');
     writeFileSync(path.join(S.D, 'nrestarts'), '7'); writeFileSync(path.join(S.D, 'uptime'), '50030.5 1\n');
+    writeFileSync(path.join(S.D, 'restarts'), 'pt-srv.service: Scheduled restart job, restart counter is at 5.\nx\npt-srv.service: Scheduled restart job, restart counter is at 6.\npt-srv.service: Scheduled restart job, restart counter is at 7.\n');
     r = await S.run();
-    assert.match(r.out, /❌ pt-srv 가 자꾸 다시 켜져요 \(자동 재시작 7번 · 이번엔 30초 전\)/);
+    assert.match(r.out, /❌ pt-srv 가 자꾸 다시 켜져요 \(10분 동안 자동 재시작 3번 · 이번엔 30초 전\)/);
+    // 예전(몇 주 전) 재시작이 쌓인 NRestarts 는 "자꾸" 가 아님: 최근 10분에 1번이면 ⚠ 만
+    writeFileSync(path.join(S.D, 'nrestarts'), '4'); writeFileSync(path.join(S.D, 'restarts'), 'pt-srv.service: Scheduled restart job, restart counter is at 4.\n');
+    writeFileSync(path.join(S.D, 'uptime'), '50060.5 1\n');
+    r = await S.run();
+    assert.doesNotMatch(r.out, /자꾸 다시 켜져요/);
+    assert.match(r.out, /⚠ pt-srv 가 60초 전에 다시 켜졌어요 \(자동 재시작 4번\)/);
+    assert.match(readFileSync(path.join(S.D, 'jargs'), 'utf8'), /-u pt-srv -u pt-relay -u caddy/, '키 새는 곳 검사는 --since 없이 전부');
+    writeFileSync(path.join(S.D, 'restarts'), '');
     writeFileSync(path.join(S.D, 'nrestarts'), '0'); writeFileSync(path.join(S.D, 'uptime'), '100000 1\n');
     S.statusCode = 0;
     r = await S.run();
@@ -366,4 +377,104 @@ test('🩺 pt-check: 빗썸 서명은 pt-srv 사용자로 (runuser) · 그 사�
     assert.match(r.out, /✅ 키 파일 주인 nobody/);
     assert.match(r.out, /✅ 빗썸 잔고 조회 OK \(키 맞음 · 허용 IP 맞음 · nobody 사용자로 서명\)/);
   } finally { S.close(); }
+});
+
+// ── v228 check 고침 1: 저널을 끝까지 못 보면 ✅ 아님 · 점검 node 가 죽으면 말없이 넘어가지 않음 · 표 다름(403) ≠ 답 없음 · 30초 안 · 최근 재시작만 셈
+
+test('🩺 pt-check: 저널은 조금씩 읽어 찾음 (큰 저널 끝·조각 경계의 키도 찾음) · 끝까지 못 보면(느림·오류) "저널 +" 없이 ⚠', async () => {
+  const S = await rig();
+  const J = path.join(S.D, 'bin/journalctl');
+  const fake = body => writeFileSync(J, `#!/bin/sh\ncase "$*" in *--since*) exit 0 ;; esac\n${body}\n`);
+  try {
+    // 600MB 넘게 버퍼에 담던 예전 방식 대신 흘려 읽음: 80MB 뒤 + 파이프 조각(64KB) 경계에 걸친 키도 찾음
+    fake(`head -c 80000000 /dev/zero | tr '\\0' 'a'\nhead -c 65530 /dev/zero | tr '\\0' 'b'\nprintf '%s\\n' '${SEC.bithumbSecret}'`);
+    let r = await S.run([], { PT_JOURNAL_MS: '20000' });
+    assert.equal(r.code, 1, r.out);
+    assert.match(line(r.out, /키 값이 \d+곳에서 보여요/), /^❌ 키 값이 1곳에서 보여요: journalctl/);
+    // 느린 저널: 시간 초과 → ✅ 줄에 "저널 +" 없음 · ⚠ 저널을 끝까지 못 봤어요
+    fake('echo ok; sleep 30');
+    r = await S.run([], { PT_JOURNAL_MS: '1500' });
+    assert.match(r.out, /✅ 키 값이 로그·백업에 없음 \(파일 \d+개 봄/);
+    assert.doesNotMatch(r.out, /저널 \+/);
+    assert.match(r.out, /⚠ 저널을 끝까지 못 봤어요/);
+    assert.ok(r.ms < 25e3, 'ms ' + r.ms);
+    // 저널 오류 (종료 코드 1) · 저널 프로그램 없음 → 같은 ⚠
+    fake('echo part; exit 1');
+    r = await S.run();
+    assert.match(r.out, /⚠ 저널을 끝까지 못 봤어요/); assert.doesNotMatch(r.out, /저널 \+/);
+    r = await S.run([], { PT_JOURNALCTL: path.join(S.D, 'bin/nope') });
+    assert.match(r.out, /⚠ 저널을 끝까지 못 봤어요/);
+    // 정상 저널 → "저널 + 파일"
+    fake('echo ok');
+    r = await S.run();
+    assert.match(r.out, /✅ 키 값이 로그·백업에 없음 \(저널 \+ 파일 \d+개 봄/); assert.doesNotMatch(r.out, /저널을 끝까지/);
+    // 소스: 저널을 통째로 버퍼에 담지 않음
+    assert.doesNotMatch(read('relay/pt-check'), /maxBuffer|spawnSync\(/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 점검 node 가 죽으면 (메모리 부족·시간 초과) 그 칸이 말없이 사라지지 않음 · 키 새는 곳은 ❌', async () => {
+  const S = await rig();
+  try {
+    // 키 새는 곳 검사 node 가 죽음 (kill -9) + auth.log 에 키 → 예전엔 "괜찮아요"
+    writeFileSync(path.join(S.D, 'bin/journalctl'), `#!/bin/sh\ncase "$*" in *--since*) exit 0 ;; esac\nkill -9 $PPID\n`);
+    S.mk('var/log/auth.log', 'COMMAND=/usr/bin/echo ' + SEC.bithumbSecret + '\n');
+    let r = await S.run();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /── 키 새는 곳\n❌ 키 새는 곳 점검을 못 했어요 \(멈춤·메모리 부족\) → 잠시 뒤 다시 sudo pt-check/);
+    assert.doesNotMatch(r.out, /괜찮아요/);
+    // keys · status node 가 죽음 → ⚠ 못 했어요
+    const real = process.execPath, bin = path.join(S.D, 'nodebin');
+    S.mk('nodebin/node', `#!/bin/sh\ncase "$PT_CK" in keys|status) kill -9 $$ ;; esac\nexec "${real}" "$@"\n`, 0o755);
+    writeFileSync(path.join(S.D, 'bin/journalctl'), `#!/bin/sh\necho ok\n`);
+    rmSync(path.join(S.D, 'var/log/auth.log'));
+    r = await S.run([], { PATH: bin + ':' + process.env.PATH });
+    assert.match(r.out, /⚠ 키 내용 점검을 못 했어요 → 잠시 뒤 다시 sudo pt-check/);
+    assert.match(r.out, /── 서버 앱\n⚠ 서버 앱 점검을 못 했어요/);
+    assert.match(r.out, /✅ 키 값이 로그·백업에 없음/, '다른 점검은 그대로');
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 서버 표가 달라 403 → "답이 없어요/아무도 손절 못 내요/🆘" 아님 · 표 다름 ❌ + 서버 모드는 ⚠ 확인', async () => {
+  const S = await rig();
+  try {
+    S.statusCode = 403;
+    writeFileSync(path.join(S.D, 'etc/pt-srv/srv-token'), 'tokOTHER0123456789abcdef');
+    let r = await S.run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /❌ 서버 프로그램은 켜져 있는데 서버 표가 달라요 \(403 · 폰도 서버를 못 볼 수 있어요\)/);
+    assert.match(r.out, /⚠ ☁️ 서버 모드 켜짐 · 표가 달라 서버 상태는 못 봤어요 → 폰 서버 카드·빗썸 앱에서 보유 확인/);
+    assert.doesNotMatch(r.out, /답이 없어요|아무도 손절|🆘|systemctl start pt-srv/);
+    // 표 파일을 못 읽음
+    rmSync(path.join(S.D, 'etc/pt-srv/srv-token'));
+    r = await S.run();
+    assert.match(r.out, /❌ 서버 표 파일\(\/etc\/pt-srv\/srv-token\)을 못 읽어요 \(403\)/);
+    // 표는 맞는데 이상한 답 (500) → ⚠
+    writeFileSync(path.join(S.D, 'etc/pt-srv/srv-token'), 'tok0123456789abcdef0123');
+    S.statusCode = 500;
+    r = await S.run();
+    assert.match(r.out, /⚠ 서버 프로그램 답이 이상해요 \(HTTP 500\)/);
+    assert.doesNotMatch(r.out, /아무도 손절/);
+    // 정말 답 없음 (연결 끊김) → 예전처럼 ❌ + 🆘
+    S.statusCode = 0;
+    r = await S.run();
+    assert.match(r.out, /❌ 서버 프로그램\(8790\)이 답이 없어요/);
+    assert.match(r.out, /❌ ☁️ 서버 모드 켜짐인데 서버 프로그램이 답이 없어/);
+  } finally { S.close(); }
+});
+
+test('🩺 pt-check: 제일 나쁜 경우도 30초 안 (전달 서버·서버 앱 멈춤 + 느린 저널 · 셋은 같이 · 키 새는 곳은 처음부터 뒤에서)', async () => {
+  const S = await rig();
+  const hang = await listen(() => {});
+  try {
+    writeFileSync(path.join(S.D, 'bin/journalctl'), `#!/bin/sh\ncase "$*" in *--since*) exit 0 ;; esac\necho ok\nsleep 40\n`);
+    const r = await S.run([], { PT_RELAY_URL: hang.url, PT_SRV_URL: hang.url });
+    assert.ok(r.ms < 30e3, 'ms ' + r.ms);
+    assert.match(r.out, /❌ 전달 서버가 답이 없어요 \(\/health\)/);
+    assert.match(r.out, /⚠ 서버 프로그램이 6초 넘게 답이 없어요/);
+    assert.match(r.out, /⚠ 저널을 끝까지 못 봤어요/);
+    assert.doesNotMatch(r.out, /중간에 멈췄어요/, '저널을 끊은 뒤 기다리지 않음');
+    const s = read('relay/pt-check');
+    assert.match(s, /^TO=''; command -v timeout >\/dev\/null 2>&1 && TO='timeout 20'$/m);
+  } finally { S.close(); hang.close(); }
 });
