@@ -5,7 +5,7 @@
 //  · 새로고침 전에 '적용 요청'을 폰에 남김 (근무 · 절전 화면) → 다시 켜지면 '✓ vX 적용됨' + 근무 그대로 이어서
 //  · 새 버전 확인: 화면을 다시 볼 때 + 보이는 동안 10분마다
 // 🔧 v226.11 검사: 지금 도는 코드의 버전 (캐시 이름이 아니라 코드 안에 박음 · sw.js V 와 같은지 시험이 확인)
-export const APP_V = 'v228.9';
+export const APP_V = 'v228.11';
 export const UPD = Object.freeze({ checkMs: 10 * 60e3, pollMs: 1000, waitMaxMs: 10 * 60e3, reqTtlMs: 30 * 60e3, doneShowMs: 8000, key: 'pt.updReq' });
 
 // sw.js 글에서 버전 ('pt-v226.11' → 'v226.11')

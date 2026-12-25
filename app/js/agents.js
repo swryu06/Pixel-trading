@@ -1322,7 +1322,7 @@ export async function runResearch(llm, ctx, io) {
   const lcC = Number.isFinite(ctx.lowCut) ? ctx.lowCut : null, lcut = [];
   const lcSkip = c => { if (!isLowCut(c, lcC)) return false; if (lcut.some(x => x.market === c.market)) return true;
     const w = lcWhy(c, lcC); notes[c.market] = w; c.lc = 1; c.lcs = lcScore(c); lcut.push({ market: c.market, name: c.name, cs: lcScore(c) });
-    io.say('ZEN', `${c.name}: ${w} · 코드가 관망으로 정해요 (강혁·동헌 토론·승우 안 부름)`); return true; };
+    io.say('ACE', `${c.name}: ${w} · 토론 없이 관망으로 정해요 (강혁·동헌 토론 안 함 · AI 0원)`); /* 🧑‍💼 v228.9 이 한 줄은 승우가 (대표님 요청) */ return true; };
   const lcEnd = () => { // 기준 위로 심사했는데 안 산 후보 = 비교 묶음 lcA · 오늘 몇 번 · 얼마 아꼈나 (직원 평균 비용)
     if (lcC == null) return;
     for (const r of results) if (r?.market && !passes(r, ctx)) { const b = board.find(x => x.market === r.market); if (b && !b.lc) b.lcA = 1; }

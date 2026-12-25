@@ -288,7 +288,7 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   const main = read('app/js/main.js');
   assert.match(main, /c\.openDebate = f\.elements\.openDebate\.value !== 'false'/);
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.9';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.11';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v198`/);
 });
 
