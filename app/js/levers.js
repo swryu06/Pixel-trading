@@ -38,6 +38,7 @@ import { vsState, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
 import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
 import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
+import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -119,6 +120,10 @@ export const LEVERS = [
   { key: 'chartFeat', ko: '📊 차트 특징', who: 'SIM', kind: 'buy-more', fam: true, m: 2, eff: `여러 봉 오름 맞음 +${CF.adj.up} · 바로 위 저항 ${CF.adj.nR} · 바로 아래 지지 +${CF.adj.nS} (증명된 칸만 점수 조정)`,
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },
+  // 🗜 v226.29 유진 히스토그램 매매 (⚙ sqzHist · 기본 자동 = 그림자 → 증명되면 실전 · 데스크 증명과 따로 · 🗜 풀림 길과 짝 비교 > 0 도 필요)
+  { key: 'sqzHist', ko: '🗜 유진 히스토그램 매매', who: 'DESK', kind: 'buy-more', fam: true, eff: '유진 코인 15개에서 스퀴즈 막대 2봉 오름 + 막 풀림 + 1시간 위 → 다음 봉에 삼 · 막대 2봉 줄면 팖 (첫 20번 ×0.5 · 보유 2)',
+    read: cfg => { const v = sqhLoad(), c = v.chk || sqhProof(v.rows), md = sqhModeOf(cfg), on = sqhLive(cfg, v), p = v.post || {};
+      return { mode: md === 'off' ? 'off' : 'auto', on, was: !!v.was, pOk: on && md === 'auto' && probPassed(p.B, p.m), ev: ev({ B: c.B, n: c.n, m: c.mean, t: c.t, crit: c.crit }, SQH.minDays, SQH.minN), at: on ? v.at || null : null, look: v.day, sub: `${md === 'on' ? '⚙ 바로 실전 · ' : ''}🗜 풀림 길 대비 ${c.pm == null ? '—' : `${c.pm > 0 ? '+' : ''}${c.pm}%p`}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (⚙ 기본 그림자 · 📋 묶음 · 🎯 v226.24 1시간 교체만 기본 자동)
   { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',

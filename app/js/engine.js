@@ -20,7 +20,7 @@ import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from '
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import { Realtime, RT, rtWanted, rtCodes, rtMax } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
 import { errAdd } from './errlog.js';
-import { FD, isDeskPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
+import { FD, isDeskPos, isSqzhPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
 import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
 import * as J from './journal.js';
 import { entSnap, autCheck, autopsyRun, ruleKo, AUT, addGhost, reLast } from './autopsy.js';
@@ -97,6 +97,7 @@ import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
+import { methods as sqzhMethods } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -878,6 +879,7 @@ export class Engine {
     if (scalp) { try { await this.clTick?.(ph); } catch { /* 📐 v202 코드 매수 (기다림 짧음 · 실패해도 매매 그대로) */ } }
     try { this.deskTick?.()?.catch?.(() => {}); } catch { /* 🎯 v212 전담 데스크 (기다리지 않음 · ⚙ deskMode) */ }
     try { this.huntTick?.()?.catch?.(() => {}); } catch { /* 🔥 v219 하준 급등 사냥 (기다리지 않음 · ⚙ huntMode) */ }
+    try { this.sqzhTick?.(); } catch { /* 🗜 v226.29 유진 히스토그램 (데스크가 받아 둔 5분봉 · 새 봉일 때만 · ⚙ sqzHist) */ }
     try { this.fnTick?.(); this.staleScore?.()?.catch?.(() => {}); } catch { /* 📉😴 v202 기록·채점만 */ }
     if (scalp) await this.v203Tick?.()?.catch?.(() => {}); // 📐🔁🆕 v203 1분봉 차트 · 익절 뒤 재진입 · 신규 상장 (AI 0원)
     if (scalp) { try { this.v206Tick?.()?.catch?.(() => {}); } catch { /* ⏳ v206 한 봉 더 보기 (기다리지 않음 · 지켜보는 코인이 있을 때만) */ } }
@@ -954,6 +956,8 @@ export class Engine {
         this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, stopWhy, px);
         else await this.close(pos, stopWhy, px);
+      } else if (isSqzhPos(pos)) { // 🗜 v226.29 히스토그램 보유: 목표·본전·추적 없음 (막대·120분은 sqzhist 가 다음 봉에)
+        this.gapRow?.(pos, '그대로');
       } else if ((pos.tp3 || pos.grid) && (go = gapOwn(pos, gapBars(seen, fromMs, pos.openedAt), px, roundTripPct(this.cfg))).why) { // 📈📦 v200·v204 합침: 자기 계획 보유는 그 계획으로 되짚음
         this.save(); this.gapRow?.(pos, go.why);
         this.ui.say('WATCH', go.why === 'target' ? `${pos.grid ? '📦' : '📈'} 꺼진 동안 ${pos.name}이 계획의 ${pos.grid ? '위쪽 선' : '목표'}(${fmt(pos.grid ? pos.grid.sell : pos.entry * (1 + pos.tp3.t2 / 100))}원)을 찍었습니다 (최고 ${fmt(go.hi)}원, 지금 ${fmt(px)}원). 계획대로 지금 정리합니다.` : `🚨 꺼진 동안 ${pos.name}이 최고 ${fmt(go.hi)}원까지 가서 📈 분할 익절 계획의 손절선이 ${fmt(pos.stop)}원으로 올라갔는데, 그 뒤 그 선 아래로 내려왔습니다. 규칙대로 지금 정리합니다.`);
@@ -2487,6 +2491,7 @@ Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
 Object.assign(Engine.prototype, deskSwapMethods); // 🎯 v226.19 유진 1시간 교체
+Object.assign(Engine.prototype, sqzhMethods); // 🗜 v226.29 유진 히스토그램 매매
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환
 Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
 Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethods); // 🔬📓🗺 v218 유진 개인 트레이더

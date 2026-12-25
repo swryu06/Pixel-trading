@@ -887,7 +887,7 @@ export function tOf(xs) {
   const m = xs.reduce((s, x) => s + x, 0) / n, sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0;
   return sd > 0 ? m / (sd / Math.sqrt(n)) : m < 0 ? -Infinity : m > 0 ? Infinity : 0;
 }
-export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥', rescue: '🔍 구조 매수', old: '예전 기록' };
+export const ENTRY_LABEL = { meet: '정기 회의', manual: '지금 분석', breakout: '박스 돌파 회의', upbit: '업비트 선행', binance: '바이낸스 선행', listing: '업비트 상장', news: '📰 뉴스 신호', theme: '🧩 테마 동반 상승', big: '🐘 큰 코인 4시간', remeet: '🔁 고득점 재회의', instant: '🎯 즉시 회의', surge: '급등 회의', wait: '눌림 대기 작전', wbreak: '돌파 대기 작전', probe: '🧪 맛보기', timing: '⏱ 타이밍 맛보기', scout: '🚩 선발대', fast: '⚡ 빠른 돌파', chartSig: '⚡ 차트 신호', codeLane: '📐 코드 매수', desk: '🎯 전담 데스크', hunt: '🔥 급등 사냥', sqzh: '🗜 유진 히스토그램', rescue: '🔍 구조 매수', old: '예전 기록' };
 const KEEP_ON = new Set(['meet', 'manual', 'old']);
 const isType = (t, k) => k === 'probe' ? !!t.probe : k === 'scout' ? !!t.scout : k === 'desk' ? t.via === 'desk' && !t.hot : k === 'hunt' ? t.via === 'hunt' || (t.via === 'desk' && !!t.hot) : (t.via || 'old') === k; // 🔥 v219 예전 데스크 급등(hot) 거래는 하준 몫 (데스크 쉼과 따로)
 const sinceOf = (k, st) => st[k]?.reset || 0;

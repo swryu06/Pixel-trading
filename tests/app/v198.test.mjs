@@ -278,7 +278,7 @@ test('🎯 엔진 연결: 진짜 엔진에 붙음 · 체결 기록 · 업비트�
 });
 
 test('📦 v198: SW pt-v198 + instant.js · ⚙ instantMeet (켬 기본 · 화면 칸) · 📋 현황판 줄 · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.25';$/m); assert.match(sw, /'js\/instant\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226.29';$/m); assert.match(sw, /'js\/instant\.js'/);
   assert.match(read('app/index.html'), /<select name="instantMeet"><option value="on">/);
   const main = read('app/js/main.js'); assert.match(main, /c\.instantMeet = f\.elements\.instantMeet\.value === 'off' \? 'off' : 'on'/); assert.match(main, /rtBoardHtml\(\) \+ imBoardHtml\(\)/);
   assert.match(read('app/js/settingsui.js'), /instantMeet: \['rules', '🎯 즉시 회의'/);

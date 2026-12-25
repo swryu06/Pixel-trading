@@ -25,6 +25,7 @@ import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v
 import { huntModeOf, huLoad, huntBoardText, huntBaseModeOf, huntBaseText } from './hunt.js'; // 🔥 v219 하준 급등 사냥
 import { huntTaroModeOf, huntTaroText } from './huntaro.js'; // 📈 v225.2 급등 매수 코드 민재
 import { swapModeOf, swapText, swLoad } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
+import { sqhModeOf, sqhText, sqhLoad } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매
 import { ydMode, grayState, GRAY } from './inspplus.js'; // 🔍 v226.19 다인 규칙 채점 · 회색 ×0.5
 import { ruleLines } from './inspect.js';
 const mdKo = md => (md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 자동');
@@ -48,6 +49,7 @@ const DEV = {
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 감사관 다인', kit: 'insp' },
   deskSwap: { label: '🎯 유진 1시간 교체', f: c => [mdKo(swapModeOf(c)), swapText(c, swLoad()).replace(/^🎯 유진 1시간 교체: /, '')] }, // 🎯 v226.19
+  sqzHist: { label: '🗜 유진 히스토그램 매매', f: c => [{ auto: '자동', off: '⚙ 끔', on: '바로 실전' }[sqhModeOf(c)], sqhText(c, sqhLoad()).replace(/^🎯 유진 · 🗜 히스토그램: /, '')] }, // 🗜 v226.29
   inspRule: { label: '📏 다인 규칙 하나씩', f: c => { const L = ruleLines(c); return [mdKo(ydMode(c, 'inspRule')), L.map(x => `${x.ko} ${x.n}건 ${x.mean == null ? '—' : `${x.mean > 0 ? '+' : ''}${x.mean}%`}${x.off ? ' 꺼짐' : x.would ? ' 끌 후보' : ''}`).join(' · ')]; } }, // 📏 v226.19 규칙마다 막은 후보 '샀다면'
   inspGray: { label: '🌫 다인 회색 ×0.5', f: c => { const g = grayState(), k = g.chk || {}; return [mdKo(ydMode(c, 'inspGray')), `${g.on ? '켜짐 · ' : k.ok ? '증명됨 · ' : ''}${k.n ?? 0}/${GRAY.minN}건 · ${k.B ?? 0}/${GRAY.minDays}일 · 평균 ${k.mean ?? '—'}%p · t ${k.t ?? '—'}/${k.crit ?? '—'}`]; } }, // 🌫 v226.19 // 다인: 코드 검사원 4명 판정 · 거부권 증명 · 증명되면 승우 결재 전에 감사
   rescue: { label: '🔍 구조 매수', kit: 'rescue' }, // 도현: 문턱 아래 후보 '살 만함' 판정 · 증명되면 삼
@@ -129,7 +131,7 @@ export const JOBS = {
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 매수 주문 · ⏱ 타이밍 그림자 (승우 매수 뒤 · 기록만) · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
-  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap'] }, // 🎯 v212 코드 직원
+  DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap', 'sqzHist'] }, // 🎯 v212 코드 직원
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
