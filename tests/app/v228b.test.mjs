@@ -33,7 +33,7 @@ function fakeStore(ls) {
 function phone() {
   const ls = memLS();
   ls.setItem('pt.settings', JSON.stringify({ ...SEC, relayIP: CFG.relayIP, mode: 'live', capitalKRW: 2e6, srvMode: 'off' }));
-  ls.setItem('pt.state', JSON.stringify({ positions: [{ id: 'p1', market: 'KRW-XRP', name: '리플', qty: 10, entry: 1000, cost: 10000 }], kill: false }));
+  ls.setItem('pt.state', JSON.stringify({ positions: [], orderIntents: [], kill: false, day: { realized: 1200 } })); // 🔧 'ON = 0개일 때만': 켜는 폰은 보유 0
   ls.setItem('pt.journal', JSON.stringify([{ name: '비트', pnl: 100, note: '한글 기록 🎯' }]));
   ls.setItem('pt.notes', JSON.stringify({ ACE: { x: 1 } }));
   ls.setItem('pt.srvSeq', '{"boot":"b","q":3}'); ls.setItem('pt.tgStat', '{}'); ls.setItem('pt.state.bad', 'x');
@@ -82,39 +82,51 @@ function onDeps(F, { ls, S: S2 }, extra = {}) {
   const link = L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: F.fetch, ls, setI: () => 0 });
   return {
     views, get held() { return held; }, setSell: v => { sellTried = v; },
-    d: { link, S: S2, ls, dev: 'd1', full: true, cfg: () => ({ ...SEC }), engine: { st: { orderIntents: [] } }, idle: () => true, hold: on => { held = on; }, sellTried: () => sellTried, runOf: () => ({ run: true, auto: true, kill: false }), fence: () => SM.fenceNow(CFG, { fetchImpl: F.fetch }), enterView: sid => views.push(sid), wait: () => tick(1), ...extra },
+    d: { link, S: S2, ls, dev: 'd1', full: true, cfg: () => ({ ...SEC }), engine: { st: { positions: [], orderIntents: [] } }, idle: () => true, openMine: async () => ({ ok: true, n: 0 }), sellOnly: () => { held = true; }, unhold: () => { held = false; }, runOf: () => ({ run: true, auto: true, kill: false }), fence: () => SM.fenceNow(CFG, { fetchImpl: F.fetch }), enterView: sid => views.push(sid), wait: () => tick(1), ...extra },
   };
 }
 
-test('켜기 ON: 올리기 → 멈춤 → 바뀐 것 → on · 서버가 받은 기록 = 폰 기록 (키 없음) · pt.srvOn 먼저 · 펜스 켜짐', async () => {
+test('켜기 ON (보유 0): 기록 올리기 → on · 서버가 받은 기록 = 폰 기록 (키 없음 · state 는 0 개) · pt.srvOn 먼저 · 펜스 켜짐', async () => {
   const F = makeFakeSrv({ partBytes: 400 }), P = phone(), x = onDeps(F, P);
   const progress = [];
   const r = await SM.switchOn({ ...x.d, onProgress: (t, a, b) => progress.push([t, a, b]) });
   assert.equal(r.ok, true, r.msg); assert.equal(F.fence, 'on'); assert.deepEqual(x.views, [r.sid]);
   assert.equal(r.msg, '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요');
   assert.equal(F.adopted.journal, P.ls.getItem('pt.journal')); assert.equal(F.adopted.preds, P.S._big.get('preds'));
+  assert.equal(SM.stateFlat(F.adopted.state), true, '서버는 0 개로 시작');
   assert.deepEqual(JSON.parse(F.adopted.run), { run: true, auto: true, kill: false });
   const all = JSON.stringify(F.calls.map(c => c.body));
   const raws = await Promise.all(Object.keys(F.adopted).map(k => F.adopted[k]));
   for (const v of Object.values(SEC).filter(v => v !== CFG.relayKey)) { assert.equal(all.includes(v), false, '보낸 글에 키 없음'); assert.equal(raws.join('').includes(v), false); }
   assert.ok(progress.some(([t]) => t === '서버로 옮기는 중'));
-  assert.equal(x.held, true, '보기만으로 넘어감 (멈춤 그대로)');
   const order = F.calls.map(c => c.p).filter(p => p.startsWith('/srv/mode'));
   assert.deepEqual(order, ['/srv/mode/prep', '/srv/mode/on']);
 });
 
-test('켜기: 멈춤 동안 손절·매도가 뜨면 그만둠 (서버 안 켜짐 · 이 폰이 계속) · 이 폰이 주문 중이면 시작 안 함 · 서버 거절 · 키 없음', async () => {
+test('켜기: 보유·주문·빗썸 미체결이 있으면 서버에 아무것도 안 보내고 wait · 주문 중이면 wait · 서버 거절 · 키 없음', async () => {
   const F = makeFakeSrv(), P = phone(), x = onDeps(F, P);
-  x.d.hold = on => { if (on) x.setSell(true); };
+  x.d.engine = { st: { positions: [{ market: 'KRW-XRP', qty: 1 }], orderIntents: [] } };
   const r = await SM.switchOn(x.d);
-  assert.equal(r.ok, false); assert.equal(r.msg, '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요');
-  assert.equal(F.fence, 'off'); assert.ok(F.calls.some(c => c.p === '/srv/mode/abort')); assert.deepEqual(SM.loadOn(P.ls), { on: false });
-  const y = onDeps(makeFakeSrv(), phone()); y.d.engine = { st: { orderIntents: [{ x: 1 }] } };
-  assert.equal((await SM.switchOn(y.d)).msg, '주문 중이라 잠시 뒤 다시');
+  assert.equal(r.ok, false); assert.equal(r.wait, true); assert.equal(r.msg, SM.SM_MSG.waitZero(1));
+  x.d.engine = { st: { positions: [], orderIntents: [{ market: 'KRW-XRP' }] } };
+  assert.equal((await SM.switchOn(x.d)).msg, SM.SM_MSG.waitZero(1));
+  x.d.engine = { st: { positions: [], orderIntents: [] } }; x.d.openMine = async () => ({ ok: true, n: 2 });
+  const r2 = await SM.switchOn(x.d); assert.equal(r2.wait, true); assert.equal(r2.msg, SM.SM_MSG.ordOpen(2));
+  x.d.openMine = async () => { throw new Error('429'); };
+  assert.equal((await SM.switchOn(x.d)).msg, SM.SM_MSG.ordUnknown, '못 읽으면 넘어가지 않음');
+  x.d.openMine = async () => ({ ok: true, n: 0 }); x.d.idle = () => false;
+  assert.equal((await SM.switchOn(x.d)).msg, '주문 중이라 잠시 뒤 다시');
+  assert.equal(F.calls.filter(c => c.p.startsWith('/srv/')).length, 0, '서버에 아무것도 안 보냄'); assert.equal(F.fence, 'off'); assert.deepEqual(SM.loadOn(P.ls), { on: false });
+  // 저장된 state 에 보유가 남아 있으면 (엔진과 다름) 안 넘어감
+  const P2 = phone(); P2.ls.setItem('pt.state', JSON.stringify({ positions: [{ market: 'KRW-XRP', qty: 1 }] }));
+  const r4 = await SM.switchOn(onDeps(makeFakeSrv(), P2).d); assert.equal(r4.wait, true); assert.equal(r4.msg, SM.SM_MSG.notFlat);
   const F2 = makeFakeSrv(); F2.keys = false; const z = onDeps(F2, phone());
   assert.equal((await SM.switchOn(z.d)).msg, '서버에 빗썸 키가 없어요 (sudo pt-keys)');
   const F3 = makeFakeSrv(); F3.fail.prep = true; const w = onDeps(F3, phone());
   const r3 = await SM.switchOn(w.d); assert.equal(r3.ok, false); assert.equal(r3.msg, '바빠요'); assert.equal(F3.fence, 'off');
+  assert.deepEqual(SM.zeroOf({ st: { positions: [{}], orderIntents: [{}, null] } }), { zero: false, n: 1, intents: 1 });
+  assert.equal(SM.stateFlat('{"positions":[],"orderIntents":[],"waits":[],"pending":null,"day":{}}'), true);
+  for (const bad of ['{"positions":[{}]}', '{"orderIntents":[{}]}', '{"waits":[{}]}', '{"pending":{"m":1}}', 'x', '[]']) assert.equal(SM.stateFlat(bad), false, bad);
 });
 
 test('켜기: 올리다 끊김 → 다시 (have 로 이어서) · on 답을 잃음 → 펜스 확인 → 보기만', async () => {
@@ -122,12 +134,13 @@ test('켜기: 올리다 끊김 → 다시 (have 로 이어서) · on 답을 잃�
   F.fail.putOnce = true; F.fail.onLost = true;
   const r = await SM.switchOn(x.d);
   assert.equal(r.ok, true); assert.equal(F.fence, 'on'); assert.deepEqual(x.views, [r.sid], '펜스가 켜졌으니 보기만');
+  assert.equal(x.held, true, '답을 잃은 동안 팔기만 (보기만으로 넘어감)');
   // 답을 잃었고 서버도 안 켰음 → abort 되면 이 폰이 계속
   const F2 = makeFakeSrv(), y = onDeps(F2, phone());
   const f0 = F2.fetch; F2.fetch = (u, i) => (String(u).endsWith('/srv/mode/on') ? Promise.reject(new TypeError('lost')) : f0(u, i));
   y.d.link = L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: F2.fetch, ls: memLS(), setI: () => 0 }); y.d.fence = () => SM.fenceNow(CFG, { fetchImpl: F2.fetch });
   const r2 = await SM.switchOn(y.d);
-  assert.equal(r2.ok, false); assert.equal(F2.fence, 'off'); assert.equal(y.views.length, 0); assert.equal(y.held, false, '멈춤 풂');
+  assert.equal(r2.ok, false); assert.equal(F2.fence, 'off'); assert.equal(y.views.length, 0); assert.equal(y.held, false, '팔기만 풂');
 });
 
 function viewerRig(F, { ls = memLS(), cfg = { ...SEC, ...CFG, mode: 'live' } } = {}) {
@@ -166,16 +179,15 @@ test('보기만 화면: 들어가면 엔진 멈춤 · 텔레그램 쉼 · 보유
   } finally { v.leave(); S.setLeaseHold(''); }
 });
 
-test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → stale · 매매 안 켬 · 이 폰 보유 중 서버가 모르는 것 → 카드', async () => {
+test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → stale · 매매 안 켬 · 이 폰 기록에 보유가 남은 채 보기만이 되면 알리기만 (📱 카드·맡기기 없음)', async () => {
   const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 'OTHER', phase: 'idle' };
   const ls = memLS(); ls.setItem('pt.state', JSON.stringify({ positions: [{ market: 'KRW-DOGE', qty: 100, entry: 200, name: '도지' }] }));
   mem.set('pt.state', ls.getItem('pt.state'));
-  const { v, engine } = viewerRig(F, { ls });
+  const { v, engine, toasts } = viewerRig(F, { ls });
   try {
     v.enter('?');
-    assert.ok(await until(() => Array.isArray(v.V.orphan)));
-    assert.deepEqual(v.V.orphan.map(p => p.market), ['KRW-DOGE']);
-    assert.equal(VW.VMSG.orphan(2), '📱 이 폰 보유 2개는 서버가 몰라요');
+    assert.ok(toasts.includes(VW.VMSG.localLeft(1)), '알리기만');
+    assert.equal('orphan' in v.V, false); assert.equal(v.checkOrphans, undefined);
     F.push('mode', { on: false, sid: 'OTHER', phase: 'idle', step: '' }); // 펜스는 아직 켜짐 → 믿지 않음 (예전 프레임일 수 있음)
     await tick(100); assert.equal(v.on, true, '펜스로 확인되기 전엔 그대로');
     F.fence = 'off'; F.mode = { mode: 'off', sid: 'OTHER', phase: 'idle', forced: true };
@@ -183,7 +195,7 @@ test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → st
     assert.ok(await until(() => !v.on));
     assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(engine.timer, null, '자동으로 안 켬');
   } finally { v.leave(); S.setLeaseHold(''); mem.delete('pt.state'); BX.setOrderGate(null); } // 2회차: 서버가 남긴 보유 카드의 팔기만 문지기 정리
-  assert.deepEqual(VW.orphansOf([{ market: 'KRW-A', qty: 1 }, { market: 'KRW-B', qty: 1 }, { market: 'KRW-C', qty: 0 }], [{ m: 'KRW-A' }]).map(p => p.market), ['KRW-B']);
+  assert.equal(VW.orphansOf, undefined);
 });
 
 test('이 폰이 매매 중인데 Caddy 가 409 pt_srvmode → 바로 보기만 (pt.srvOn 저장)', async () => {

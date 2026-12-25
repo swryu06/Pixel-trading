@@ -29,7 +29,7 @@ test('경로: 토큰 없으면 403 · /ping · /mode · /status 모양 (v · mod
   for (const [p, b] of [['/mode/prep', { dir: 'on', sid: 'x' }], ['/mode/prep', { dir: 'off', sid: SID }], ['/mode/on', { sid: SID, manifest: {}, stateH: 'x' }], ['/mode/off', { sid: 'x' }], ['/mode/off', { sid: SID2 }], ['/mode/freeze', { sid2: SID2 }], ['/migr/put', { sid: SID }], ['/cmd', { cmd: 'start' }], ['/cmd', { cmd: 'nope' }]])
     whys.push((await H('POST', p, JSON.stringify(b))).json.why);
   for (const x of whys.filter(Boolean)) assert.ok(WHY.includes(x), x);
-  assert.deepEqual([...WHY].sort(), ['aborted', 'badsid', 'busy', 'changed', 'mismatch', 'mode', 'need', 'nokeys', 'notidle', 'old', 'toolarge', 'unknown']);
+  assert.deepEqual([...WHY].sort(), ['aborted', 'badsid', 'busy', 'changed', 'held', 'mismatch', 'mode', 'need', 'nokeys', 'notidle', 'old', 'toolarge', 'unknown']);
 });
 
 test('cid: 같은 번호는 한 번만 (동시에 와도 · runner 를 다시 켜도) · ack 글은 한 번 · 200개까지', async () => {

@@ -76,35 +76,26 @@ function rig(F, ls) {
   return { v, engine, left, toasts };
 }
 
-test('4회차: 펜스로 보기만이 된 폰의 이 폰만의 보유(서버가 모름) → 끄기 뒤에도 남음 (손절·목표 그대로 · 이 폰이 감시) · 서버가 가졌던 코인만 지움', async () => {
+test('4회차 → 🔧 ON=0개: 펜스로 보기만이 된 폰에 예전 보유 기록이 남아 있어도 끈 뒤 이 폰은 보유 0 (알림만 · 이 폰만의 보유 카드·남기기 없음)', async () => {
   const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; F.pos = [P('KRW-XRP')]; F.offPlan = 'hang';
-  mem.set('pt.state', JSON.stringify({ positions: [{ id: 'mine', market: 'KRW-ADA', name: 'ADA', qty: 50, entry: 1000, stop: 950, target: 1100 }, { id: 'oldx', market: 'KRW-XRP', qty: 3, entry: 1000, stop: 900 }], orderIntents: [{ market: 'KRW-ADA' }], day: {} }));
+  mem.set('pt.state', JSON.stringify({ positions: [{ id: 'mine', market: 'KRW-ADA', name: 'ADA', qty: 50, entry: 1000, stop: 950, target: 1100 }], orderIntents: [{ market: 'KRW-ADA' }], day: {} }));
   const ls = memLS();
-  const { v, engine, left } = rig(F, ls);
+  const { v, engine, left, toasts } = rig(F, ls);
   try {
-    SM.saveOn({ on: true, sid: '?' }, ls); // Caddy 펜스 고리로 보기만 (넘긴 적 없음)
+    SM.saveOn({ on: true, sid: '?' }, ls); // Caddy 펜스 고리로 보기만
     v.enter('?');
+    assert.ok(toasts.includes(VW.VMSG.localLeft(1)), '빗썸 앱에서 확인하라고 알림');
     assert.ok(await until(() => v.V.M.snapAt));
-    v.checkOrphans();
-    assert.deepEqual(v.V.orphan.map(p => p.market), ['KRW-ADA']);
-    assert.match(VW.VMSG.offOrphan(['ADA']), /이 폰만의 보유 1개\(ADA\)는 서버가 팔지 않아요 → 끈 뒤 이 폰이 계속 감시/);
     const r = await v.turnOff(); assert.equal(r.ok, true);
-    F.pos = []; v.frame({ t: 'st', d: { pos: [] } }); // 끄는 동안 서버 보유가 줄어듦 (XRP 팔림)
+    F.pos = []; v.frame({ t: 'st', d: { pos: [] } });
     F.finishOff();
     await v.recheck();
     assert.ok(await until(() => left.length === 1));
     const st = JSON.parse(mem.get('pt.state'));
-    assert.deepEqual(st.positions.map(p => [p.market, p.qty, p.stop, p.target]), [['KRW-ADA', 50, 950, 1100]], 'ADA 남음 · 서버가 가졌던 XRP 는 지움');
-    assert.deepEqual(st.orderIntents, []);
-    assert.equal(engine.timer, 1, '이 폰 근무 켬 → ADA 손절·목표 감시');
-    assert.deepEqual(engine.st.positions.map(p => p.market), ['KRW-ADA']);
-    assert.match(left[0].msg, /이 폰만의 보유 1개\(ADA\)는 그대로 두고 이 폰이 감시해요/);
-    assert.deepEqual(VW.srvMkOf(ls), new Set(), '다음 서버 모드를 위해 비움');
+    assert.deepEqual(st.positions, []); assert.deepEqual(st.orderIntents, []);
+    assert.deepEqual(engine.st.positions, []);
   } finally { try { v.leave(); } catch { /* 그대로 */ } S.setLeaseHold(''); BX.setOrderGate(null); }
-  // 서버에 넘긴 폰(켠 폰) · 맡기기·팔기를 한 폰은 전부 지움 (서버가 다 팔았음)
-  assert.deepEqual(VW.keepOnOff({ handed: true }, [{ market: 'KRW-ADA', qty: 1 }], new Set()), []);
-  assert.deepEqual(VW.keepOnOff({ orphanDone: 's1' }, [{ market: 'KRW-ADA', qty: 1 }], new Set()), []);
-  assert.deepEqual(VW.keepOnOff({ sid: '?' }, [{ market: 'KRW-ADA', qty: 1 }, { market: 'KRW-XRP', qty: 1 }, { id: 'srv:KRW-SOL', market: 'KRW-SOL', qty: 1 }], new Set(['KRW-XRP'])).map(p => p.market), ['KRW-ADA']);
+  assert.equal(VW.keepOnOff, undefined); assert.equal(VW.srvMkOf, undefined);
   const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
-  assert.match(main, /VMSG\.offOrphan\(orph\)/, '끄기 확인 글에 이 폰만의 보유');
+  assert.doesNotMatch(main, /offOrphan|orphan/);
 });

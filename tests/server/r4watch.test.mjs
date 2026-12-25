@@ -54,36 +54,8 @@ test('🔧 r4 설치 순서: 감시 타이머는 새 프로그램이 답한 뒤�
   const call = s.indexOf('\npt_watch_on  #');
   assert.ok(call > 0, 'pt_watch_on 부름');
   assert.equal(s.indexOf('\npt_watch_on', call + 5), -1, '한 번만 부름');
-  const lastGuard = s.lastIndexOf('srv_hold_guard 180'), swap = s.indexOf('\nsrv_swap\n'), back = s.indexOf('예전 서버 프로그램으로 되돌려 다시 켰어요'), prevRm = s.indexOf('\nrm -rf "$DIR/.prev"\n', back);
-  assert.ok(call > lastGuard && call > swap && call > back && call > prevRm, '다시 확인·바꾸기·되돌림 뒤');
+  const lastGuard = s.lastIndexOf('\nsrv_guard  #'), swap = s.indexOf('\nsrv_swap\n'), back = s.indexOf('예전 서버 프로그램으로 되돌려 다시 켰어요'), prevRm = s.indexOf('\nrm -rf "$DIR/.prev"\n', back);
+  assert.ok(lastGuard > 0 && call > lastGuard && call > swap && call > back && call > prevRm, '다시 확인·바꾸기·되돌림 뒤');
   assert.ok(s.indexOf('pt_watch_fix', s.indexOf('if [ -z "$OK" ]')) < back, '되돌림에서 감시 끔');
   assert.match(between(s, 'pt_exit() {', '\n}'), /pt_watch_fix/);
-});
-
-test('🔧 r4 설치가 srv_hold_guard 에서 멈춤 (v227 주인 · 보유 있음 · 비트 켜짐) → 감시 타이머는 꺼진 채 · 새 프로그램이면 그대로', async () => {
-  const R = await old227();
-  try {
-    const s = read('relay/srv-install.sh');
-    const watch = between(s, "WATCH_ON=''", 'pt_exit() {');
-    const exitFn = between(s, 'pt_exit() {', '\ntrap ');
-    const guards = between(s, 'srv_busy() {', 'srv_guard "${PT_WAIT:-0}"').replaceAll('http://127.0.0.1:8790', R.url);
-    const go = async pkgVer => {
-      const D = mkdtempSync(path.join(tmpdir(), 'r4i-'));
-      const sc = fakeSystemctl(D, true);
-      const FD = path.join(D, 'fd'), DIR = path.join(D, 'opt');
-      mkdirSync(FD); mkdirSync(DIR); writeFileSync(path.join(FD, 'mode-on'), '{"sid":"legacy"}');
-      writeFileSync(path.join(DIR, 'package.json'), JSON.stringify({ name: 'pt-srv', ptSrvVer: pkgVer }, null, 2));
-      const sh = `set -eu\nDIR='${DIR}'; FDIR='${FD}'; SRC=x\n${watch}\n${exitFn}\ntrap 'pt_exit' EXIT\n${guards}\nsrv_hold_guard 0\necho passed\n`;
-      const r = spawnSync('sh', ['-c', sh], { env: { PATH: `${sc.bin}:${process.env.PATH}` } });
-      return { code: r.status, out: String(r.stdout) + String(r.stderr), calls: sc.calls() };
-    };
-    const a = await go('srv-4');
-    assert.equal(a.code, 1, a.out);
-    assert.match(a.out, /보유가 0 이 될 때까지 기다렸다가 다시 돌리세요/);
-    assert.ok(a.calls.includes('disable --now pt-srv-watch.timer'), '예전 프로그램 → 감시 끔: ' + a.calls.join(' | '));
-    assert.ok(!a.calls.some(c => /^enable/.test(c)));
-    const b = await go('srv-5.1');
-    assert.equal(b.code, 1);
-    assert.deepEqual(b.calls, [], '새 프로그램(/ping 있음)이 깔려 있으면 감시는 그대로');
-  } finally { R.close(); }
 });

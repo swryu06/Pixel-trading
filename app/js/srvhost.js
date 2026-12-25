@@ -243,6 +243,14 @@ export function offPos(engine, { now = Date.now() } = {}) {
   const markets = [...new Set([...positions.map(p => p.m), ...its.map(x => x.market), ...traded].filter(m => typeof m === 'string'))];
   return { ok: true, positions, intents: its.length, intentMk: [...new Set(its.map(x => x.market).filter(Boolean))], markets, live: isLive(engine) };
 }
+// 🔧 v228 'ON = 0개일 때만' (폰): 이 폰이 낸 (또는 누구 것인지 모르는) 빗썸 미체결 주문 수 · 대표님이 빗썸 앱에서 건 주문('own')은 안 셈
+//  실전(live·hand)만 · 못 읽으면 throw (부른 쪽이 '모름 = 안 넘어감')
+export async function openMine(engine) {
+  if (!['live', 'hand'].includes(engine?.cfg?.mode) || !engine.api?.orders) return { ok: true, n: 0, list: [] };
+  const o = offPos(engine), st = engine.st || {};
+  const list = (await waitOrders(engine, o.markets)).filter(x => ordKind(x, st.orderIntents || [], st.coinBase || null, st.srvOrd || []) !== 'own');
+  return { ok: true, n: list.length, list: list.map(x => ({ m: x.market, side: x.side, uuid: x.uuid })) };
+}
 async function waitOrders(engine, markets) {
   const out = [];
   for (const m of markets) { const w = await engine.api.orders({ market: m, state: 'wait', limit: 100 }); for (const o of Array.isArray(w) ? w : []) if (o?.uuid && (!o.market || o.market === m)) out.push({ ...o, market: o.market || m }); }
@@ -461,7 +469,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     if (engine.st.auto?.on) { try { engine.stopAuto('☁️ 잠깐 새 매수 멈춤'); } catch { /* 그대로 */ } }
     if (!engine.st.kill) engine.toggleKill();
   };
-  const needMode = name => (!modeOn && ['start', 'auto', 'resume', 'analyze', 'adopt'].includes(name));
+  const needMode = name => (!modeOn && ['start', 'auto', 'resume', 'analyze'].includes(name));
   const posBy = m => (engine.st?.positions || []).find(p => p.market === m);
   const api = {
     proto: PROTO,
@@ -575,25 +583,6 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             log(`🆘 폰이 직접 판 ${p.name} 기록을 맞춰요`);
             const r = await extsellBook(engine, p, { uuid: typeof arg?.uuid === 'string' ? arg.uuid.slice(0, 80) : '', log });
             return { ...r, run: runNow() };
-          }
-          // 📱 폰에만 있던 보유를 서버가 맡음 (빗썸 잔고 확인 뒤 · 없는 양은 안 받음)
-          case 'adopt': {
-            const list = Array.isArray(arg?.positions) ? arg.positions.slice(0, 20) : [];
-            if (!list.length) return { ok: false, msg: '받은 보유가 없어요' };
-            // 가상 모드 서버는 진짜 코인을 못 맡음 (가상으로 '팔고' 진짜 코인은 손절 없이 남음)
-            if (!['live', 'hand'].includes(engine.cfg?.mode) && list.some(x => x?.mode !== 'dry' && x?.mode !== 'paper')) return { ok: false, msg: '서버가 가상 모드라 못 맡아요' };
-            const acc = engine.cfg?.mode === 'live' ? await engine.api.accounts() : null;
-            let n = 0;
-            for (const x of list) {
-              if (!x || typeof x.market !== 'string' || !/^KRW-[A-Z0-9]{1,15}$/.test(x.market) || posBy(x.market)) continue;
-              const have = acc ? coinBal(acc, x.market.slice(4)) : +x.qty || 0, qty = Math.min(+x.qty || 0, have);
-              if (!(qty > 0) || qty * (+x.entry || 0) < 5000) continue;
-              const p = { ...x, qty, cost: (+x.cost || qty * +x.entry) * (qty / (+x.qty || qty)), id: x.id || `adopt-${now()}-${n}`, mode: engine.cfg.mode };
-              delete p.adding; delete p.exitFail; delete p.sellAgain;
-              st.positions.push(p); n++;
-            }
-            if (n) { engine.save(); if (!engine.timer) start(); log(`📱 폰 보유 ${n}개를 서버가 맡았어요`); }
-            return { ok: n > 0, msg: n ? `${n}개 맡음` : '빗썸 잔고에 없어 못 맡았어요', run: runNow() };
           }
           case 'mismatch': if (arg?.m) mism[String(arg.m)] = now(); return { ok: true, msg: '새 매수 쉼' };
           // runner 잔고 대조: 다른 코인 목록 전체 (그 코인만 새 매수 쉼 · 목록에서 빠지면 다시)

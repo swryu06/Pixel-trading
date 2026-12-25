@@ -14,7 +14,7 @@ import { World, SKIP, sleep, pos } from './v228rig.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TOK = 'x'.repeat(32);
 
-test('2회차: 진짜 /status (srvHost.srvStatus → lib.handle) 의 주문 기록 → pt-srv-stop 은 안 끔 · srv_busy 는 on (결과 모르는 매수가 손절 없이 체결되지 않게)', async () => {
+test('2회차: 진짜 /status (srvHost.srvStatus → lib.handle) 의 주문 기록 → pt-srv-stop 은 안 끔 · 설치(srv_check)는 held (결과 모르는 매수가 손절 없이 체결되지 않게)', async () => {
   const D = mkdtempSync(path.join(tmpdir(), 'r2st-')); mkdirSync(path.join(D, 'fence'));
   writeFileSync(path.join(D, 'fence', 'mode-on'), '{}'); writeFileSync(path.join(D, 'tok'), TOK);
   const engine = { st: { positions: [], orderIntents: [{ id: 'i1', market: 'KRW-XRP', side: 'bid' }], day: {} }, cfg: { mode: 'live' }, timer: 1, equity: () => 1e6, prices: {} };
@@ -33,11 +33,11 @@ test('2회차: 진짜 /status (srvHost.srvStatus → lib.handle) 의 주문 기�
     const run = async () => { try { const r = await promisify(execFile)('sh', [path.join(ROOT, 'relay/pt-srv-stop')], { env }); return { code: 0, out: r.stdout }; } catch (e) { return { code: e.code, out: String(e.stdout) }; } };
     let r = await run();
     assert.equal(r.code, 1, r.out); assert.doesNotMatch(r.out, /SYSTEMCTL/); assert.match(r.out, /주문 1개/);
-    // srv_busy 의 node 부분 (설치 스크립트 그대로) 에 같은 답
+    // srv_check 의 node 부분 (설치 스크립트 그대로) 에 같은 답: 펜스 꺼짐이어도 결과 모르는 주문 → held (다시 깔지 않음)
     const s = readFileSync(path.join(ROOT, 'relay/srv-install.sh'), 'utf8'), a = '$NH node -e \'', i = s.indexOf(a);
-    const js = s.slice(i + a.length, s.indexOf("' 2>/dev/null) || BUSY=unknown", i));
-    const busy = spawnSync(process.execPath, ['-e', js], { input: JSON.stringify(j), env: { PT_ON: '1', PT_LG: '0', PT_RC: '0', PT_LEASE: path.join(D, 'none') } });
-    assert.equal(String(busy.stdout), 'on');
+    const js = s.slice(i + a.length, s.indexOf("' 2>/dev/null) || WHY=unknown", i));
+    const busy = spawnSync(process.execPath, ['-e', js], { input: JSON.stringify(j), env: { PT_ON: '0', PT_LG: '0', PT_RC: '0', PT_LEASE: path.join(D, 'none'), PT_MJ: path.join(D, 'none') } });
+    assert.equal(String(busy.stdout), 'held');
     engine.st.orderIntents = [];
     r = await run();
     assert.equal(r.code, 0, r.out); assert.match(r.out, /보유 0 · 주문 0/); assert.match(r.out, /SYSTEMCTL stop pt-srv/);

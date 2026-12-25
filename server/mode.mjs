@@ -1,7 +1,7 @@
 // ☁️ v228 서버 모드 (서버 = 고정 매매 주인) · 켜고 끄는 두 절차만 (폰이 누를 때만)
 // pt-srv-ver: srv-5.1
 //  한 비트: /var/lib/pt-fence/mode-on (있으면 서버만 매수 · Caddy 가 폰 매수를 409) · 바꾸는 곳은 commitOn(만듦) · 끄기 flatten 의 마지막(지움) 두 곳뿐
-//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'flatten', step, err, sid2, offMk, offFail, parked, held, intents, dust, legacy?, forced?, unknown? } · 파일(비트)이 이김
+//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'flatten', step, err, sid2, offMk, offFail, parked, held, intents, dust, forced?, unknown? } · 파일(비트)이 이김
 //  ☁️ v228 끄기 = 전부 팔고 끄기 (대표님 결정): 서버가 새 매수 멈춤 → 주문 끝 → 빗썸 미체결 취소(다시 읽어 확인) → 보유 전부 평소 매도 길로 팔고 확인 → 빗썸 잔고로 0 확인 → 비트 지움 → 쉼
 //   폰에 보유·주문 기록을 넘기지 않음 (폰은 보유 0 으로 주인) · 하나라도 확인 못 하면 멈추고 서버가 계속 주인 · 폰이 사라져도 서버가 혼자 끝까지 (다시 켜져도 이어서)
 //  임대·번호·정책·넘겨받기·T1..T8 없음 · 저절로 바뀌는 일 없음 (runner 다시 켜짐·크롬 죽음도 바꾸지 않음)
@@ -33,7 +33,7 @@ export const MODE = {
   phoneLogEveryMs: 10e3,
   journalMax: 4 << 20,
 };
-export const WHY = ['busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
+export const WHY = ['held', 'busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
 // 끄기가 멈춘 까닭 (폰에 보여 줌 · 서버가 계속 주인)
 export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요', sos: '폰 🆘 매도를 서버 장부에 아직 못 맞췄어요', unkord: '누구 것인지 모르는 빗썸 미체결 주문이 있어요 · 대표님 주문이면 빗썸 앱에서 직접 취소한 뒤 다시 끄기' };
 export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${markets?.length ? ` (${markets.map(m => String(m).replace(/^KRW-/, '')).join('·')})` : ''} · 서버가 계속 관리해요`;
@@ -42,6 +42,7 @@ export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
 // 줄 시각 (없으면 0 = 늘 보냄 · 폰이 id 로 중복을 거름)
 export const rowAt = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
 const MSG = {
+  held: '폰에 보유·주문이 남아 있어요 · 0개일 때만 서버로 넘어가요',
   busy: '다른 전환이 진행 중이에요', nokeys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', notidle: '주문 중이라 잠시 뒤 다시', mismatch: '옮긴 기록이 맞지 않아요 · 다시 보내요',
   need: '빠진 기록이 있어요 · 다시 보내요', changed: '그새 기록이 바뀌었어요 · 다시 받아요', aborted: '이미 취소된 전환이에요', mode: '서버 모드가 이미 그 상태예요',
   old: '서버 앱이 예전 것이에요 (새 앱 받기)', toolarge: '기록이 너무 커요', badsid: '전환 번호가 맞지 않아요', unknown: '서버가 모르는 펜스 파일이에요 (sudo pt-fence off --force)',
@@ -118,18 +119,12 @@ export function phoneLogEntry(line) {
   return { at, mth, side, uri, ord, dev, fb: `${o.ts}:${h0(o.request, 'remote_port')}:${raw.slice(0, 60)}` };
 }
 
-// 🧰 예전 설치(v226·v227)에서 처음 켜질 때: 서버 앱이 하던 매매가 있으면 서버 모드 켜짐으로 이어 감
-//  lease = v227 lease.json (있으면 그 주인) · status = 서버 앱 상태
-export function legacyDecide({ status = null, lease = null } = {}) {
-  if (lease && typeof lease.holder === 'string') return lease.holder === 'server' ? 'on' : 'off';
-  const st = plain(status) ? status : null;
-  if (!st) return 'wait'; // 앱 상태를 아직 모름 → 정하지 않음 (아무도 안 바뀜)
-  // 가상(paper) 매매였으면 진짜 돈이 아님 → 꺼짐 (폰이 실전으로 계속 · 가상 보유를 진짜로 맡기지 않게) · 모드를 모르면 진짜로 봄
-  if (st.mode === 'paper' || st.mode === 'dry') return 'off';
-  const pos = Array.isArray(st.positions) ? st.positions.length : 0;
-  const intents = Number.isFinite(+st.intents) ? +st.intents : 0;
-  if (pos > 0 || intents > 0 || (st.running && st.mode === 'live')) return 'on';
-  return 'off';
+// 🔧 v228 'ON = 0개일 때만': 폰이 올린 state 가 0 개인가 (보유·주문 기록·대기 작전·결재 카드 없음) · 서버는 0 개로 시작 (코인을 넘겨받지 않음)
+export function stateFlat(raw) {
+  let o; try { o = JSON.parse(raw); } catch { return false; }
+  if (!plain(o)) return false;
+  const empty = v => v == null || (Array.isArray(v) && v.length === 0);
+  return empty(o.positions) && empty(o.orderIntents) && empty(o.waits) && o.pending == null;
 }
 
 export class ModeCtl {
@@ -152,7 +147,6 @@ export class ModeCtl {
     this.flatP = null; // 지금 도는 끄기 (시험이 기다림)
     this.flatStop = ''; // 🔧 v228 1회차: 감시(runner watch)가 '페이지 죽음' 을 알림 → 끄기를 바로 멈춤 (서버가 계속 주인 · 페이지를 다시 엶)
     this.flatRes = false; // 지금 끄기가 다시 켜진 뒤 이어서 하는 것 (멈추면 끄기 전 근무로 되돌림)
-    this.needLegacy = false;
     this.fbSeen = new Map(); this.fbKeys = null;
     this.alertAt = new Map();
     this.sosFile = path.join(d.dir, 'sos-pending.json'); // 🔧 v228 2회차: 서버 장부에 아직 못 맞춘 🆘 매도 (extsell 이 ok 일 때만 지움)
@@ -166,7 +160,7 @@ export class ModeCtl {
   shouldTrade() { return this.flagOn() && this.m.mode === 'on' && !this.m.unknown; }
   summary() {
     const m = this.m;
-    return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.legacy ? { legacy: true } : {}), ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.restored ? { restored: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
+    return { on: this.flagOn(), sid: m.sid || '', phase: m.phase, step: m.step || '', since: m.at || 0, ...(m.forced ? { forced: true } : {}), ...(m.unknown ? { unknown: true } : {}), ...(m.restored ? { restored: true } : {}), ...(m.err ? { err: m.err } : {}), ...this.offInfo() };
   }
   // 끄기 정보 (폰이 '주인이 돼도 되나' 를 봄: 쉼 · 보유 0 · 주문 0)
   offInfo() {
@@ -193,7 +187,6 @@ export class ModeCtl {
   }
 
   save(patch = {}) {
-    this.needLegacy = false; // mode.json 을 쓰면 예전 설치 판단은 끝
     this.m = { ...this.m, ...patch, at: this.now() };
     try { atomicWrite(this.file, JSON.stringify(this.m)); } catch (e) { this.log('mode.json 저장 실패: ' + (e.code || e.message)); }
   }
@@ -216,8 +209,8 @@ export class ModeCtl {
     const flag = this.flagOn(), m = this.load();
     if (!m) {
       if (flag) { this.m = { ...this.m, mode: 'on', sid: 'unknown', phase: 'idle', unknown: true }; this.save(); this.alertOnce('모르는 펜스 파일이 있어요 · 서버는 매매하지 않아요 (폰 ☁️ 서버 모드 끄기 또는 sudo pt-fence off --force)', 'unknown'); }
-      else this.needLegacy = true; // 예전 설치 → 앱 상태를 본 뒤 legacy()
-      this.log(`서버 모드: ${this.flagOn() ? '켜짐(모름)' : '처음 (예전 설치 확인 대기)'}`);
+      else this.save({ mode: 'off', sid: '', phase: 'idle', step: '' }); // 새 설치: 꺼짐 (폰이 매매 · 예전 설치에서 이어 가는 길은 없음)
+      this.log(`서버 모드: ${this.flagOn() ? '켜짐(모름)' : '처음 · 꺼짐'}`);
       return this;
     }
     this.m = { ...this.m, ...m };
@@ -248,21 +241,6 @@ export class ModeCtl {
     return this;
   }
 
-  // 예전 설치 첫 켜짐: 서버 앱이 매매 중이었으면 켜짐으로 (서버가 이어서) · 아니면 꺼짐 (폰이 v226 처럼)
-  legacy({ status = null, lease = null } = {}) {
-    if (!this.needLegacy) return null;
-    const d = legacyDecide({ status, lease });
-    if (d === 'wait') return null;
-    this.needLegacy = false;
-    if (d === 'on') {
-      try { this.writeFlag('legacy'); } catch (e) { this.log('펜스 파일을 못 씀: ' + (e.code || e.message)); this.needLegacy = true; return null; }
-      this.save({ mode: 'on', sid: 'legacy', dev: '', phase: 'idle', step: '', legacy: true, inst: this.inst() || null });
-      this.alertOnce('서버가 하던 매매를 이어서 해요 (☁️ 서버 모드 켜짐) · 폰에서 끄기 가능', 'legacy', 0);
-    } else this.save({ mode: 'off', sid: '', phase: 'idle', step: '' });
-    this.emit();
-    return d;
-  }
-
   // ── 옮기기 조각 (거울 staging)
   sdir(sid) { return path.join(this.d.mirror.dir, 'staging', 'mig-' + sid); }
   touch(sid) { const d = this.sdir(sid); mkdirSync(d, { recursive: true, mode: 0o700 }); writeFileSync(path.join(d, 'at'), String(this.now()), { mode: 0o600 }); return d; }
@@ -291,7 +269,6 @@ export class ModeCtl {
         if (this.d.hasKeys && !this.d.hasKeys()) return no('nokeys');
         if (Number.isFinite(+b.est) && +b.est > this.cfg.totalMax) return no('toolarge');
         await this.app.park().catch(() => null); // 혹시 돌고 있으면 멈춤 (꺼짐 = 서버는 매매 안 함)
-        this.needLegacy = false;
         this.dropStaging(sid);
         this.touch(sid);
         this.save({ mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '' });
@@ -363,6 +340,9 @@ export class ModeCtl {
       const done = this.doneMap(sid), need = [];
       for (const [k, h] of Object.entries(man)) if (!okKey(k) || done[k]?.h !== h) need.push(k);
       if (need.length) return no('need', { need });
+      // 🔧 'ON = 0개일 때만': 보유·주문이 담긴 state 는 안 받음 (서버는 0 개로 시작 · 코인 넘기기 없음)
+      let sraw = ''; try { sraw = readFileSync(path.join(this.sdir(sid), 'c.state'), 'utf8'); } catch { sraw = ''; }
+      if (!stateFlat(sraw)) return no('held');
       this.inCommit = 'on';
       try {
         this.step('adopt');
@@ -390,7 +370,7 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, phase: 'idle', step: '', err: '', legacy: false, forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
         this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
@@ -545,7 +525,7 @@ export class ModeCtl {
       try { await this.d.durable?.(); } catch { /* 사본은 다음에 */ }
       try { this.dropFlag(); } catch { return this.flatAbort(sid, 'disk'); }
       const dl = dust.slice(0, 20);
-      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, legacy: false, forced: false, unknown: false, restored: null, run0: null, runFix: null });
+      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, offFail: null, forced: false, unknown: false, restored: null, run0: null, runFix: null });
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; this.save();
       this.needVerify = false; this.cache.clear();
       await this.app.mode(false).catch(() => null);
@@ -659,7 +639,7 @@ export class ModeCtl {
       this.alertOnce('펜스 파일이 없어져 서버 모드를 껐어요 · 서버는 매매하지 않아요 (폰에서 이어서)', 'forced', 0);
       this.emit({ forced: true });
       this.d.onForcedOff?.();
-    } else if (flag && this.m.mode === 'off' && !this.needLegacy) {
+    } else if (flag && this.m.mode === 'off') {
       this.save({ mode: 'on', sid: 'unknown', phase: 'idle', step: '', unknown: true });
       this.alertOnce('모르는 펜스 파일이 생겼어요 · 서버는 매매하지 않아요 (폰 매수도 막힘 · 폰 ☁️ 서버 모드 끄기 또는 sudo pt-fence off --force)', 'unknown', 0);
       this.emit();

@@ -120,7 +120,6 @@ export class FakeApp {
       case 'drain': this.exitOnly = true; break;
       case 'sell': { const r = await this.sell(arg.m, 'cmd'); return { ok: r.ok, msg: r.ok ? '팔았어요' : r.name || '못 팔았어요' }; }
       case 'extsell': { const st = this.state(); st.positions = (st.positions || []).filter(p => p.market !== arg.m); this.setState(st); this.extsold = [...(this.extsold || []), arg.m]; break; }
-      case 'adopt': { const st = this.state(); st.positions = [...(st.positions || []), ...arg.positions]; this.setState(st); break; }
       case 'auditHold': this.hold = arg?.ms || []; break;
       case 'ackAudit': this.hold = this.hold.filter(m => m !== arg?.m); break;
       case 'settings': { const c = JSON.parse(this.store.get('settings') || '{}'); this.store.set('settings', JSON.stringify({ ...c, ...(arg?.patch || {}) })); break; }
@@ -205,7 +204,14 @@ export function makeWorld({ flag = false, cfg = {} } = {}) {
     return r.json;
   };
   // 폰: 켜기 전체 (ON-1..4) · items = { k: raw }
-  w.phoneOn = async (sid, items, { skipCommit = false } = {}) => {
+  //  🔧 'ON = 0개일 때만': 폰은 보유 0 으로만 켬 → items.state 에 보유가 있으면 0 개로 올리고, 켜진 뒤 서버 앱이 산 것처럼 넣음 (시험 준비용 · seed)
+  w.phoneOn = async (sid, items0, { skipCommit = false } = {}) => {
+    const { items, seed } = flatItems(items0);
+    const r = await phoneOn0(sid, items, { skipCommit });
+    if (r?.ok && r.mode === 'on' && seed.length) { w.app.setState({ ...w.app.state(), positions: seed }); await w.ctl.d.durable?.(); }
+    return r;
+  };
+  const phoneOn0 = async (sid, items, { skipCommit = false } = {}) => {
     const p = await w.ctl.prep({ dir: 'on', sid, dev: 'ph1' });
     if (!p.ok) return p;
     const man = {};
@@ -222,4 +228,11 @@ export function makeWorld({ flag = false, cfg = {} } = {}) {
   return w;
 }
 export const ST = (positions = []) => JSON.stringify({ positions, savedAt: 1 });
+// 🔧 'ON = 0개일 때만' 시험 도우미: items.state 의 보유를 빼서 (0 개로 올림) seed 로 돌려줌
+export function flatItems(items) {
+  let st = null; try { st = JSON.parse(items?.state || 'null'); } catch { st = null; }
+  const seed = Array.isArray(st?.positions) ? st.positions : [];
+  if (!seed.length) return { items, seed: [] };
+  return { items: { ...items, state: JSON.stringify({ ...st, positions: [] }) }, seed };
+}
 export const POS = (m, qty = 1, entry = 100, stop = 97) => ({ market: m, qty, entry, stop });

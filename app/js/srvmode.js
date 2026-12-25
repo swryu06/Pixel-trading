@@ -1,22 +1,24 @@
 // ☁️ v228 서버 모드 켜기·끄기 (폰 쪽) · 매매 주인이 바뀌는 곳은 여기 두 절차뿐 (대표님이 누를 때만)
-//  켜기 ON: prep → 기록 올리기(폰은 계속 매매) → 잠깐 멈춤(주문 막기 · 손절 감시는 계속) → 바뀐 것 + 보유 올리기 → on (서버가 펜스 파일을 씀) → 이 폰은 보기만
+//  켜기 ON (보유 0 개일 때만 · 코인을 넘기지 않음): 이 폰 보유·주문·빗썸 미체결이 0 → prep → 기록(이력·학습) 올리기 → on (서버가 펜스 파일을 씀 · 서버는 0 개로 시작) → 이 폰은 보기만
 //  끄기 OFF (srv-5.1): 폰이 끄기를 보냄 → 서버가 새 매수 멈춤 · 미체결 취소 · 보유 전부 팔기 · 빗썸으로 0 확인 → 펜스 파일을 지움 → 이 폰이 보유 0 으로 매매
 //   보유·주문 기록은 안 넘김 (서버의 거래 일지·교훈·결과만 덧붙임) · 하나라도 확인 못 하면 서버가 계속 주인
 //  답을 잃으면: /pt/fence (Caddy 만 · 서버 프로그램 없이) 와 /srv/mode 로 확인 · 모르면 주인을 바꾸지 않음
-//  pt.srvOn: {on:false} · {on:false, arming:sid} · {on:true, sid, at, handed} · {on:true, sid, offing:sid2} · {on:false, stale:true}
+//  pt.srvOn: {on:false} · {on:false, wz:{at}} (0 개 기다림) · {on:false, arming:sid} · {on:true, sid, at} · {on:true, sid, offing:sid2} · {on:false, stale:true}
 import { relayBase } from './bithumb.js';
-import { snapshot, manifestOf, upload, LAST_KEYS, MIG_MSG } from './migrate.js';
+import { snapshot, manifestOf, upload, MIG_MSG } from './migrate.js';
 
 export const ON_KEY = 'pt.srvOn';
-export const SM = Object.freeze({ freezeMs: 20e3, idlePollMs: 250, fenceMs: 2e3, lostMs: 60e3, lostBgMs: 300e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
+export const SM = Object.freeze({ zeroPollMs: 5e3, zeroOrdMs: 15e3, fenceMs: 2e3, lostMs: 60e3, lostBgMs: 300e3, pollMs: 2e3, commitMs: 30e3, offPostMs: 15e3, offPollMs: 5e3, offGraceMs: 45e3 });
 export const SM_MSG = Object.freeze({
   onLabel: '켜기: 서버가 매매해요 · 폰은 보기·조종만', offLabel: '끄기: 서버가 보유 코인을 전부 팔고 꺼요 · 그 뒤 이 폰이 매매해요',
   offAsk: '서버를 끄면 보유 코인을 전부 팝니다', offAsk2: '정말 전부 팔까요? (시장가 · 되돌릴 수 없어요)', offStarted: '☁️ 서버가 전부 팔고 끄는 중이에요 (폰을 닫아도 서버가 끝까지 해요)',
   offLost: '서버 답을 못 받았어요 · 확인 중 (서버가 받았으면 끝까지 해요)', offCheck: '☁️ 서버 확인 중 · 서버가 다 팔고 쉬는지 보고 있어요 (이 폰은 주문 안 함)', offBusy: '이미 끄는 중이에요', offWait: '☁️ 끄기 보냄 · 서버가 받았는지 확인 중 (받았으면 전부 팔고 꺼요)', offNot: '서버가 끄지 않았어요 · 서버가 계속 매매해요',
   offDoneFlat: (n, dust = []) => `☁️ 서버가 전부 팔고 꺼졌어요${n ? ` (${n}개)` : ''}${dust?.length ? ` · 먼지 ${dust.length}개는 빗썸에 남음` : ''} · 이제 이 폰이 매매해요 (오토는 꺼 둠)`,
-  staleForced: '☁️ 서버가 팔지 않고 꺼졌어요 · 서버 보유는 아무도 손절을 안 봐요 → 아래에서 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', staleHeld: '☁️ 펜스는 꺼졌는데 서버 보유가 남았어요 · 서버는 손절을 안 봐요 → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)',
-  moving: '서버로 옮기는 중', busy: '주문 중이라 잠시 뒤 다시', exitFired: '손절·매도가 떠서 멈췄어요 · 이 폰이 계속 매매해요',
-  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', staleDown: '☁️ 서버 모드가 꺼졌는데 서버 프로그램이 답을 안 해요 · 서버 보유가 남았을 수 있어요 (아무도 손절을 안 봐요) → 아래 🆘 로 팔거나 이 폰이 맡아요 (빗썸 앱에서도 확인)', lost: '서버 답이 없어요 · 확인 중… (이 폰은 팔기만 · 손절은 나가요)', lostWait: '전달 서버 답이 없어요 · 서버가 켰는지 모르니 이 폰은 팔기만 해요 (손절·매도는 나감 · 새 매수 안 함) · 확인되면 알려요', lostCancel: '확인을 멈췄어요',
+  staleForced: '☁️ 서버가 팔지 않고 꺼졌어요 · 서버 보유는 아무도 손절을 안 봐요 → 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요 (이 폰은 맡지 않아요)', staleHeld: '☁️ 펜스는 꺼졌는데 서버 보유가 남았어요 · 서버는 손절을 안 봐요 → 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요 (이 폰은 맡지 않아요)',
+  moving: '서버로 옮기는 중', busy: '주문 중이라 잠시 뒤 다시',
+  waitZero: n => `보유 ${n}개가 정리되면 서버로 넘어가요 · 그동안 새 매수 멈춤 (손절·목표·시간 정리는 그대로)`, waitCancel: '서버로 넘기기를 그만뒀어요 · 이 폰이 평소처럼 매매해요',
+  ordOpen: n => `빗썸에 이 폰이 낸 미체결 주문 ${n}개가 있어요 · 끝나거나 취소되면 넘어가요 (대표님 주문이면 빗썸 앱에서 취소)`, ordUnknown: '빗썸 미체결 주문을 확인하지 못했어요 · 다시 볼게요', notFlat: '이 폰 기록에 보유·주문이 남아 있어요 · 0개가 되면 넘어가요',
+  stale: '☁️ 서버 모드가 다른 곳에서 꺼졌어요 · 이 폰 기록은 예전 것', staleDown: '☁️ 서버 모드가 꺼졌는데 서버 프로그램이 답을 안 해요 · 서버 보유가 남았을 수 있어요 (아무도 손절을 안 봐요) → 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요', lost: '서버 답이 없어요 · 확인 중… (이 폰은 팔기만 · 손절은 나가요)', lostWait: '전달 서버 답이 없어요 · 서버가 켰는지 모르니 이 폰은 팔기만 해요 (손절·매도는 나감 · 새 매수 안 함) · 확인되면 알려요', lostCancel: '확인을 멈췄어요',
   noSrv: '서버가 준비 안 됐어요', old: '서버를 srv-5.1 로 업데이트해 주세요', keys: '서버에 빗썸 키가 없어요 (sudo pt-keys)', onDone: '☁️ 서버 모드 켜짐 · 이제 서버가 매매해요', offDone: '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요',
 });
 
@@ -44,68 +46,70 @@ export function bootRule({ relayIP = '', ver = '', fence = null, srvOn = { on: f
   return srvOn?.on ? 'viewer' : 'normal'; // 펜스를 모름: 서버가 주인이던 폰은 보기만 (어차피 주문은 전달 서버를 거침)
 }
 
-// ── 켜기 (폰 → 서버)
-//  d: { link, cfg(), engine, S, ls, dev, full, idle(), hold(on), sellTried(), runOf(), onProgress(text, a, b), fence(), enterView(sid), now, wait }
+// ── 켜기 (폰 → 서버) · 🔧 대표님 결정 (v228 'ON = 0개일 때만'): 코인을 넘기지 않음 · 이 폰 보유·주문이 0 일 때만 바꿈
+//  폰이 보유·주문 기록·빗썸 미체결(이 폰 것)을 갖고 있으면 → 'wait' (부른 쪽이 새 매수만 멈추고 0 이 되길 기다렸다 다시 부름)
+//  0 이면: 기록(이력·학습)만 올림 · state 는 보유·주문·대기 작전 없이 (서버는 0 개로 시작) → on (서버가 펜스 파일을 씀) → 이 폰은 보기만
+//  d: { link, cfg(), engine, S, ls, dev, full, idle(), openMine() → {ok, n}, onProgress(text, a, b), fence(), enterView(sid), sellOnly(), onLate(p), now, wait }
+//  → { ok, sid } · { ok:false, wait:true, msg } (아직 0 이 아님 · 다시) · { ok:false, msg } (못 켬 · 이 폰이 주인) · { ok:false, pending:true } (답을 잃음 · 팔기만으로 확인 중)
+export function zeroOf(engine) {
+  const st = engine?.st || {};
+  const n = Array.isArray(st.positions) ? st.positions.length : 0, it = Array.isArray(st.orderIntents) ? st.orderIntents.filter(Boolean).length : 0;
+  return { zero: n === 0 && it === 0, n, intents: it };
+}
+// 서버로 올릴 state 가 0 개인가 (보유·주문 기록·대기 작전·결재 카드 없음) · 서버(mode.mjs stateFlat)도 같은 것을 봄
+export function stateFlat(raw) {
+  let o; try { o = JSON.parse(raw); } catch { return false; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+  const empty = v => v == null || (Array.isArray(v) && v.length === 0);
+  return empty(o.positions) && empty(o.orderIntents) && empty(o.waits) && o.pending == null;
+}
 export async function switchOn(d) {
   const { link, S, ls = globalThis.localStorage, now = () => Date.now(), wait = ms => new Promise(r => setTimeout(r, ms)) } = d;
   const prog = (t, a = 0, b = 0) => { try { d.onProgress?.(t, a, b); } catch { /* 화면만 */ } };
   const eng = d.engine;
-  if (eng.st?.orderIntents?.length || !d.idle()) return { ok: false, msg: SM_MSG.busy };
+  const z = zeroOf(eng);
+  if (!z.zero) return { ok: false, wait: true, n: z.n + z.intents, msg: SM_MSG.waitZero(z.n + z.intents) };
+  if (!d.idle()) return { ok: false, wait: true, n: 0, msg: SM_MSG.busy };
+  let oo; try { oo = await d.openMine(); } catch { oo = null; }
+  if (!oo?.ok) return { ok: false, wait: true, n: 0, msg: SM_MSG.ordUnknown };
+  if (oo.n > 0) return { ok: false, wait: true, n: 0, open: oo.n, msg: SM_MSG.ordOpen(oo.n) };
+  if (!zeroOf(eng).zero || !d.idle()) return { ok: false, wait: true, n: 0, msg: SM_MSG.busy }; // 빗썸을 읽는 사이 바뀜
   let st0; try { st0 = await link.get('status'); } catch { st0 = null; }
   const j = st0?.j;
   if (!j?.ok) return { ok: false, msg: SM_MSG.noSrv };
   if (j.v && j.v !== 'srv-5.1') return { ok: false, msg: SM_MSG.old };
   if (j.keys === false) return { ok: false, msg: SM_MSG.keys };
   if (j.mode?.on) return { ok: false, msg: '이미 서버 모드예요' };
+  // 대기 작전·결재 카드는 버림 (새 매수는 이미 멈춤 · 서버로 넘기지 않음)
+  try { if (eng.st && ((eng.st.waits?.length) || eng.st.pending)) { eng.st.waits = []; eng.st.pending = null; eng.save?.(); } } catch { /* 아래 stateFlat 이 막음 */ }
+  let snap;
+  try { snap = snapshot({ ls, S, run: d.runOf?.() || null, full: d.full !== false, cfg: d.cfg() }); }
+  catch (e) { return { ok: false, msg: e.message, code: e.code }; }
+  if (!snap.items.has('state') || !stateFlat(snap.items.get('state').raw)) return { ok: false, wait: true, n: 0, msg: SM_MSG.notFlat };
   const sid = newSid(d.rand);
   saveOn({ on: false, arming: sid }, ls);
   const cleanup = async (why) => { saveOn({ on: false }, ls); try { await link.post('mode/abort', { sid, why }); } catch { /* 서버가 30분 뒤 정리 */ } };
-  let snap1;
-  try { snap1 = snapshot({ ls, S, run: d.runOf(), full: d.full !== false, cfg: d.cfg() }); }
-  catch (e) { saveOn({ on: false }, ls); return { ok: false, msg: e.message, code: e.code }; }
   let p;
-  try { p = await link.post('mode/prep', { dir: 'on', sid, dev: d.dev, est: snap1.total }); } catch (e) { saveOn({ on: false }, ls); return { ok: false, msg: `연결 안 됨 (${String(e?.message || e).slice(0, 60)})` }; }
+  try { p = await link.post('mode/prep', { dir: 'on', sid, dev: d.dev, est: snap.total }); } catch (e) { saveOn({ on: false }, ls); return { ok: false, msg: `연결 안 됨 (${String(e?.message || e).slice(0, 60)})` }; }
   if (!p.j?.ok) { saveOn({ on: false }, ls); return { ok: false, msg: String(p.j?.msg || SM_MSG.noSrv), why: p.j?.why }; }
-  // ON-2: 학습 기록 (폰은 계속 매매)
-  try {
-    const keys = [...snap1.items.keys()].filter(k => !LAST_KEYS.includes(k));
-    await upload({ link, sid, snap: snap1, keys, onProgress: (a, b) => prog(SM_MSG.moving, a, b), wait });
-  } catch (e) { await cleanup('upload'); return { ok: false, msg: e.message || MIG_MSG.fail, code: e.code }; }
-  // ON-3: 잠깐 멈춤 (주문 막기 · 새 회의 안 엶 · 손절 감시는 계속 → 손절이 뜨면 그만둠)
-  d.hold(true);
-  const unhold = () => { try { d.hold(false); } catch { /* 그대로 */ } };
-  const t0 = now();
-  while (!(d.idle() && !eng.st?.orderIntents?.length)) {
-    if (d.sellTried()) { unhold(); await cleanup('exit'); return { ok: false, msg: SM_MSG.exitFired }; } // 🔧 v228b 검사: 손절이 뜨면 기다리지 않고 바로 (손절 공백 ≈ 왕복 한 번)
-    if (now() - t0 > SM.freezeMs) { unhold(); await cleanup('busy'); return { ok: false, msg: SM_MSG.busy }; }
-    await wait(SM.idlePollMs);
-  }
-  if (d.sellTried()) { unhold(); await cleanup('exit'); return { ok: false, msg: SM_MSG.exitFired }; }
-  let snap2;
-  try { snap2 = snapshot({ ls, S, run: d.runOf(), full: d.full !== false, cfg: d.cfg() }); }
-  catch (e) { unhold(); await cleanup('snap'); return { ok: false, msg: e.message, code: e.code }; }
-  const manifest = manifestOf(snap2), stateH = manifest.state || '';
+  const manifest = manifestOf(snap), stateH = manifest.state || '';
   for (let tries = 0; tries < 2; tries++) {
-    try { await upload({ link, sid, snap: snap2, onProgress: (a, b) => prog(SM_MSG.moving, a, b), wait, stop: () => d.sellTried() || now() - t0 > SM.freezeMs }); }
-    catch (e) {
-      unhold();
-      if (e.code === 'stop') { await cleanup('exit'); return { ok: false, msg: d.sellTried() ? SM_MSG.exitFired : SM_MSG.busy }; }
-      await cleanup('upload'); return { ok: false, msg: e.message || MIG_MSG.fail, code: e.code };
-    }
-    if (d.sellTried() || now() - t0 > SM.freezeMs) { unhold(); await cleanup('exit'); return { ok: false, msg: d.sellTried() ? SM_MSG.exitFired : SM_MSG.busy }; }
-    // ON-4: 확정
+    try { await upload({ link, sid, snap, onProgress: (a, b) => prog(SM_MSG.moving, a, b), wait, stop: () => !zeroOf(eng).zero }); }
+    catch (e) { await cleanup('upload'); return { ok: false, msg: e.code === 'stop' ? SM_MSG.busy : e.message || MIG_MSG.fail, code: e.code }; }
+    if (!zeroOf(eng).zero) { await cleanup('held'); return { ok: false, msg: SM_MSG.busy }; } // 새 매수는 막혀 있음 · 그래도 생겼으면 안 넘어감
+    // 확정
     let r = null;
     try { r = await link.post('mode/on', { sid, manifest, stateH }, SM.commitMs); } catch { r = null; }
     if (r?.j?.ok) { d.enterView(sid); return { ok: true, sid, msg: SM_MSG.onDone, warn: r.j.warn || '' }; }
     if (r?.j && r.j.ok === false) {
       if (r.j.why === 'need' && Array.isArray(r.j.need) && tries === 0) continue; // 모자란 키만 다시 (upload 가 have 로 걸러 냄)
-      unhold(); saveOn({ on: false }, ls);
+      saveOn({ on: false }, ls);
       return { ok: false, msg: String(r.j.msg || '서버가 거절했어요'), why: r.j.why };
     }
-    // 답을 잃음 → 펜스·서버 상태로 확인
-    return lostOn({ ...d, sid, unhold, now, wait });
+    // 답을 잃음 → 펜스·서버 상태로 확인 (이 폰은 보유 0 · 새 매수 안 함)
+    return lostOn({ ...d, ls, sid, unhold: d.unhold || (() => {}), now, wait });
   }
-  unhold(); await cleanup('need');
+  await cleanup('need');
   return { ok: false, msg: MIG_MSG.fail };
 }
 // 🔧 v228 r2회차: 답을 잃으면 (1) 바로 '팔기만' (손절·매도는 나감 · 새 매수는 안 함 · 펜스가 켜졌으면 Caddy 도 막음)

@@ -62,7 +62,6 @@ async function durable() {
   if (items.length) mirror.store(items);
 }
 async function afterOpen() {
-  if (ctl.needLegacy) ctl.legacy({ status: app.status(), lease: null });
   if (ctl.shouldTrade() && ctl.resumeFlatten) { await app.mode(true); app.start({ run: true, auto: false, kill: true }); log('OPEN resume-off'); ctl.resumeOff(); return; }
   if (ctl.shouldTrade()) {
     await app.mode(true);
@@ -97,6 +96,7 @@ const srv = http.createServer(async (req, res) => {
       switch (u.pathname) {
         case '/__chaos/info': return J({ pid: process.pid, mode: ctl.summary(), app: { running: app.running, modeOn: app.modeOn, exitOnly: app.exitOnly, frozen: app.frozen, pos: (app.state().positions || []).map(p => p.market) }, streams: hub.size, head: hub.head, boot: hub.boot });
         case '/__chaos/price': Object.assign(app.price, b); return J({ ok: true });
+        case '/__chaos/seed': { const st = app.state(); st.positions = [...(st.positions || []), ...(b.positions || [])]; app.setState(st); await durable(); return J({ ok: true }); } // 🔧 ON=0개: 서버 앱이 산 것처럼 (시험 준비)
         case '/__chaos/buy': return J(await app.buy(b.m, b.why || 'chaos'));
         case '/__chaos/sell': return J(await app.sell(b.m, b.why || 'chaos'));
         case '/__chaos/emit': app.emit(b.t, b.extra || {}); return J({ ok: true });

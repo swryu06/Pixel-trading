@@ -6,26 +6,20 @@ import * as S from './store.js';
 import { setOrderGate, setFenceHook, relayBase, fenced } from './bithumb.js';
 import { makeLink, playQueue, countCnt, summaryText, MSG, SL } from './srvlink.js';
 import { sosState, makeViewGate, sosSell, sosLog, flushExtsell, sosCardHtml, openBithumb, SOS_MSG } from './sos.js';
-import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, resumeArming, bootRule, resolveRule, offDone, abortText, offProgText, SM, SM_MSG } from './srvmode.js';
+import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, resumeArming, bootRule, resolveRule, offDone, abortText, offProgText, zeroOf, SM, SM_MSG } from './srvmode.js';
 import { snapshot, pullRecords, secretVals } from './migrate.js';
 import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
-import { UI_FWD, srvIdle } from './srvhost.js';
+import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 
 export const VMSG = Object.freeze({
   bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
-  orphan: n => `📱 이 폰 보유 ${n}개는 서버가 몰라요`, stopAsk: '서버 근무를 끌까요? 보유 감시도 멈춰요', autoOff: '서버 오토를 멈출까요?', sellAsk: n => `서버가 ${n}을(를) 지금 팔까요?`,
-  offOrphan: list => `📱 이 폰만의 보유 ${list.length}개(${list.join('·')})는 서버가 팔지 않아요 → 끈 뒤 이 폰이 계속 감시`,
-  keptOrphan: list => `📱 이 폰만의 보유 ${list.length}개(${list.join('·')})는 그대로 두고 이 폰이 감시해요 (서버가 팔지 않음)`,
+  stopAsk: '서버 근무를 끌까요? 보유 감시도 멈춰요', autoOff: '서버 오토를 멈출까요?', sellAsk: n => `서버가 ${n}을(를) 지금 팔까요?`,
+  localLeft: n => `⚠ 이 폰 기록에 보유 ${n}개가 남은 채 서버 모드로 바뀌었어요 · 서버는 이 코인을 모르고 이 폰도 손절을 안 봐요 → 빗썸 앱에서 확인해 주세요`,
   sosAsk: n => `🆘 이 폰에서 ${n}을(를) 시장가로 팔까요?`, sosAll: '🆘 서버가 알던 보유를 모두 시장가로 팔까요?', importBlock: '서버 모드에선 불러오기 안 돼요', exportNote: '폰 기록은 서버 모드 켠 때까지예요',
 });
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m, market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}) });
-// 이 폰 기록에만 있는 보유 (서버가 모름)
-export function orphansOf(localPos, srvPos) {
-  const have = new Set((srvPos || []).map(p => p.m));
-  return (localPos || []).filter(p => p?.market && !have.has(p.market) && (+p.qty || 0) > 0);
-}
 // 낙관적 화면: 누른 버튼 → 바로 바뀔 run · 서버 답이 오면 서버가 이김
 export function optimistic(run, cmd, arg) {
   const r = { ...(run || {}) };
@@ -37,67 +31,22 @@ export function optimistic(run, cmd, arg) {
 const FWD = new Set(UI_FWD);
 const RESUME_ASK = '이 폰에서 다시 매매할까요? (서버 모드는 꺼져 있어요 · 서버가 팔지 않았을 수 있어요)';
 const RESUME_ASK2 = '이 폰은 보유 0 으로 시작해요 (예전 폰 보유는 되살리지 않아요 · 빗썸 앱에서 코인을 확인해 주세요). 이어서 할까요?';
-// 🔧 v228 2회차: 펜스가 꺼졌는데 서버가 코인을 가진 채 쉼 (pt-fence off --force · 다시 확인에서 보유 남음) → 이 폰이 맡을 때
-const RESUME_HELD = n => `서버가 남긴 보유 ${n}개를 이 폰이 맡아 손절·목표를 봐요 (빗썸 잔고에 있는 만큼만 · 그 밖의 예전 폰 보유는 되살리지 않아요). 이어서 할까요?`;
+// 🔧 v228 'ON = 0개일 때만': 서버가 코인을 남긴 채 꺼짐 → 이 폰은 그 코인을 맡지 않음 (넘기기 없음) · 🆘 로 팔거나 빗썸 앱에서 정리
+const RESUME_LEFT = n => `서버가 남긴 보유 ${n}개는 이 폰이 맡지 않아요 (손절·목표를 아무도 안 봐요) → 위 🆘 로 팔거나 빗썸 앱에서 정리해 주세요. 이 폰은 보유 0 으로 시작할까요?`;
 // 서버가 코인을 가진 채 꺼졌나 (쉼 · 보유 0 이 아님)
 export const srvHeld = m => !!(m && (+m.held > 0 || (m.forced && !m.parked)));
 // 🔧 v228 3회차: 펜스가 꺼졌는데 서버 상태를 모름(답 없음 · 서버 프로그램이 죽은 채 pt-fence off --force) 또는 서버가 아직 켜짐이라 함 = 서버 코인이 남았을 수 있음 → 보유 카드
 export const srvMaybeHeld = m => m == null || srvHeld(m) || m.on === true || m.mode === 'on';
-const coinOf = (acc, c) => { const a = (Array.isArray(acc) ? acc : []).find(x => x?.currency === c); return a ? (+a.balance || 0) + (+a.locked || 0) : 0; };
-// 서버 보유 P 목록 → 이 폰 보유 (빗썸 잔고에 있는 만큼 · 5천원 아래는 뺌) · 잔고를 못 읽으면 throw
-export async function adoptHeld(list, { api, mode = 'live', now = () => Date.now() } = {}) {
-  const acc = mode === 'live' ? await api.accounts() : null;
-  const out = [];
-  for (const p of list || []) {
-    if (!p || typeof p.m !== 'string' || !/^KRW-[A-Z0-9]{1,15}$/.test(p.m) || out.some(x => x.market === p.m)) continue;
-    const q = acc ? Math.min(+p.q || 0, coinOf(acc, p.m.slice(4))) : +p.q || 0;
-    if (!(q > 0) || q * (+p.e || 0) < 5000) continue;
-    const x = toPos({ ...p, q }, mode);
-    delete x.srv; delete x.adding; x.id = `held-${now()}-${out.length}`; x.cost = q * (+p.e || 0);
-    out.push(x);
-  }
-  return out;
-}
 export const RECS_KEY = 'pt.srvRecs';
 // 🔧 v228 2회차: 마지막으로 받은 서버 보유 (앱을 다시 열었는데 서버가 답이 없을 때 🆘 카드가 쓸 것) · { sid, at, pos }
 export const POS_KEY = 'pt.srvPos';
-// 🔧 v228 4회차: 보는 동안 서버가 한 번이라도 가졌던 코인 (끄기 뒤 이 폰 보유 중 무엇을 지울지 · 끄는 동안 서버 보유는 줄어들어 마지막 목록만으로는 모름)
-export const srvMkOf = ls => { try { const o = JSON.parse(ls?.getItem(POS_KEY) || 'null'); return new Set([...(Array.isArray(o?.mk) ? o.mk : []), ...(Array.isArray(o?.pos) ? o.pos.map(p => p?.m) : [])].filter(m => typeof m === 'string')); } catch { return new Set(); } };
 const posGet = ls => { try { const o = JSON.parse(ls?.getItem(POS_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
-const posPut = (ls, patch) => { try { ls?.setItem(POS_KEY, JSON.stringify({ ...(posGet(ls) || {}), ...patch })); } catch { /* 메모리만 */ } };
-// 🔧 v228 r2회차: 코인마다 서버가 가졌던 가장 많은 양 (같은 코인을 이 폰도 따로 가졌을 때 서버 몫만 빼려고) · { 'KRW-ADA': 20 }
-export const srvMqOf = ls => { const o = posGet(ls), q = {}; for (const [m, v] of Object.entries(o?.mq && typeof o.mq === 'object' ? o.mq : {})) if (Number.isFinite(+v) && +v >= 0) q[m] = +v; for (const p of Array.isArray(o?.pos) ? o.pos : []) if (typeof p?.m === 'string' && Number.isFinite(+p.q)) q[p.m] = Math.max(q[p.m] || 0, +p.q); return q; };
-// 🔧 v228 r2회차: 서버가 그 코인을 안 가졌을 때 본 이 폰만의 보유 (📱 카드에 뜬 것) · { 'KRW-ADA': 50 } → 서버가 나중에 같은 코인을 사고팔아도 이 폰 몫은 남김
-export const phoneOnlyOf = ls => { const o = posGet(ls); return o?.ph && typeof o.ph === 'object' ? o.ph : {}; };
-// 📱 카드에서 이 폰이 판 코인 (orphanDone 이 문자열 = 전부 끝 · 맡기기) · { sid, ms: [...] } = 판 코인만
-export const orphanSoldOf = o => new Set(o?.orphanDone && typeof o.orphanDone === 'object' && Array.isArray(o.orphanDone.ms) ? o.orphanDone.ms : []);
-// 끄기 뒤 이 폰에 남길 보유 = 서버에 넘긴 적 없는 이 폰만의 보유 (서버가 팔지 않았음 → 이 폰이 계속 감시)
-//  🔧 v228 r2회차: 코인 이름만으로 지우지 않음 · 📱 카드에 뜬 이 폰만의 보유는 남김 (서버가 같은 코인을 사고팔았어도 · 서버는 제 몫만 팖)
-//   그 밖에 서버가 가졌던 코인은 서버가 가졌던 가장 많은 양만큼 뺌 (양을 모르면 지움 · 예전과 같음) · 📱 카드에서 판 코인은 지움
-//   남긴 것은 빗썸 잔고로 다시 맞춤 (trimKept)
-export function keepOnOff(o, localPos, srvMk, { mq = {}, ph = {} } = {}) {
-  if (o?.handed || (o?.orphanDone && typeof o.orphanDone !== 'object')) return [];
-  const done = orphanSoldOf(o);
-  const mk = srvMk instanceof Set ? srvMk : new Set(srvMk || []);
-  const out = [];
-  for (const p of localPos || []) {
-    if (!p?.market || !((+p.qty || 0) > 0) || String(p.id || '').startsWith('srv:') || done.has(p.market)) continue;
-    if (Object.prototype.hasOwnProperty.call(ph || {}, p.market) || !mk.has(p.market)) { out.push(p); continue; }
-    const m = +mq?.[p.market];
-    if (!(Number.isFinite(m) && m >= 0)) continue;
-    const q = +p.qty - m;
-    if (q > 1e-12 && q * (+p.entry || 0) >= 5000) out.push({ ...p, qty: q, cost: q * (+p.entry || 0) });
-  }
-  return out;
-}
+const posPut = (ls, patch) => { try { ls?.setItem(POS_KEY, JSON.stringify({ sid: '', at: 0, pos: [], ...(posGet(ls) || {}), ...patch })); } catch { /* 메모리만 */ } };
 export function loadSrvPos(ls, sid = '') { try { const o = JSON.parse(ls?.getItem(POS_KEY) || 'null'); return o && Array.isArray(o.pos) && (!sid || sid === '?' || !o.sid || o.sid === sid) ? o : null; } catch { return null; } }
-// 이 폰 보유 기록을 지워도 되나: 서버에 넘겼거나(켠 폰 · 맡기기) 서버가 판 것 → 예전 보유를 되살리지 않음 · 서버가 모르는 이 폰만의 보유는 그대로
-export const resetOk = o => !!(o?.handed || o?.orphanDone || o?.sid);
 // 이 폰 기록을 보유 0 으로 (끄기 뒤 · 팔지 않고 꺼진 뒤 이어서) · 오토 끔 · 주문 기록 · 승인 카드 지움 (날짜별 손익은 그대로)
-export function resetLocal(S, { kill = null, keep = [] } = {}) {
+export function resetLocal(S, { kill = null } = {}) {
   const st = S.state();
-  // 🔧 v228 4회차: 이 폰만의 보유(서버가 안 판 것)는 남김
-  st.positions = Array.isArray(keep) ? keep.slice() : []; st.orderIntents = []; st.pending = null; if (Array.isArray(st.waits)) st.waits = [];
+  st.positions = []; st.orderIntents = []; st.pending = null; if (Array.isArray(st.waits)) st.waits = [];
   if (st.auto && typeof st.auto === 'object') st.auto = { ...st.auto, on: false };
   if (kill != null) st.kill = !!kill;
   S.saveState(st);
@@ -106,14 +55,12 @@ export function resetLocal(S, { kill = null, keep = [] } = {}) {
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
   confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {} } = {}) {
-  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, orphan: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
+  const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
   const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
-  const keepH = o => (o?.handed ? { handed: true } : {}); // 이 폰 보유를 서버에 넘긴 적 있음 (옛 보유는 '서버가 모르는 보유' 가 아님)
   const slog = sosLog(ls);
-  let orphanSell = false;
-  const gate = makeViewGate({ armed: () => V.sos === 'arm' || orphanSell, dev, now });
+  const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
   // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼짐 → 이 폰은 팔기·취소만 (맡기 전까지 사지 않음)
   const heldGate = makeViewGate({ armed: () => !!V.stale?.held, dev, now });
   const heldList = () => (V.stale?.held || []);
@@ -158,7 +105,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   // 서버 보유를 받을 때마다 저장 (바뀐 때만)
   let posJ = '';
-  function keepPos() { try { const j = JSON.stringify(V.M.pos || []); if (j === posJ) return; posJ = j; const mk = srvMkOf(ls), mq = srvMqOf(ls); for (const p of V.M.pos || []) if (typeof p?.m === 'string') { mk.add(p.m); mq[p.m] = Math.max(mq[p.m] || 0, +p.q || 0); } posPut(ls, { sid: V.M.mode?.sid || V.sid || '', at: now(), pos: V.M.pos || [], mk: [...mk].slice(-300), mq }); } catch { /* 메모리만 */ } }
+  function keepPos() { try { const j = JSON.stringify(V.M.pos || []); if (j === posJ) return; posJ = j; posPut(ls, { sid: V.M.mode?.sid || V.sid || '', at: now(), pos: V.M.pos || [] }); } catch { /* 메모리만 */ } }
   function frame(f, meta = {}) {
     if (!V.on) return;
     if (f.t === 'snap') {
@@ -181,7 +128,6 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
         if (t) { pushLog('SYS', t); toast(t); }
       }
       if (f.d?.mode && f.d.mode.on === false) recheck();
-      checkOrphans();
       renderSoon(); return;
     }
     if (f.t === 'ui') { if (uiHold) uiHold.push(f); else callUi(f.d?.f, f.d?.a); return; }
@@ -295,11 +241,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (V.on && V.offProg) h += `<div class="srvb srv-yellow"><b>${esc(V.offProg)}</b></div>`;
       else if (V.on && V.checkOff) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.offCheck)}</b></div>`;
       if (V.on && V.offMsg) h += `<div class="srvb srv-red"><b>${esc(V.offMsg)}</b></div>`;
-      if (stale) h += `<div class="srvb srv-yellow"><b>${esc(stale.why || SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">${stale.held?.length ? '이 폰이 맡아 이어서 매매' : '이 폰으로 이어서 매매'}</button><button type="button" data-vw="watch">보기만</button></div></div>`;
+      if (stale) h += `<div class="srvb srv-yellow"><b>${esc(stale.why || SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">이 폰으로 이어서 매매 (보유 0)</button><button type="button" data-vw="watch">보기만</button></div></div>`;
       if (stale?.held) h += `<div class="srvb sos">${sosCardHtml({ state: 'arm', pos: stale.held, prices: engine.prices || {}, esc, msg: V.busy, unknown: !stale.held.length })}</div>`;
       if (b) h += `<div class="srvb srv-${b.k}"><b>${esc(b.t)}</b>${b.audit ? ' <button type="button" data-vw="ack">확인</button>' : ''}</div>`;
       if (V.on && V.sos !== 'off') h += `<div class="srvb sos">${sosCardHtml({ state: V.sos, pos: V.M.pos, prices: engine.prices || {}, esc, msg: V.busy, unknown: !V.M.snapAt, cachedAt: V.M.cachedAt || 0 })}</div>`;
-      if (V.on && V.orphan?.length) h += `<div class="srvb srv-yellow"><b>${esc(VMSG.orphan(V.orphan.length))}</b> <small>${esc(V.orphan.map(p => p.name || p.market).join(' · '))}</small><div class="btnrow"><button type="button" data-vw="adopt">서버에 맡기기</button><button type="button" data-vw="osell">이 폰에서 팔기</button></div></div>`;
       if (bn.innerHTML !== h) bn.innerHTML = h;
       bn.classList.toggle('hide', !h);
     }
@@ -319,20 +264,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (b.dataset.vw === 'resume') { if (!(await resumeStale())) return; paint(); onLeave({ resume: true }); return; }
     if (b.dataset.vw === 'watch') {
       if (V.stale?.held) { toast('보기만 해요 · 서버가 남긴 코인은 아래에서 팔거나 맡아 주세요'); return; } // 🔧 v228 2회차: 손절을 아무도 안 보는 코인 카드는 안 지움
-      V.stale = { watch: true }; saveOn({ ...keepH(loadOn(ls)), on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return;
-    }
-    if (b.dataset.vw === 'adopt') { const list = V.orphan || []; const r = await link.cmd('adopt', { positions: list }); toast(r?.msg || ''); if (r?.ok) { V.orphan = null; saveOn({ ...loadOn(ls), orphanDone: V.M.mode?.sid || V.sid || '?' }, ls); } paint(); return; }
-    if (b.dataset.vw === 'osell') {
-      // 🔧 v228 r2회차: 판 코인(또는 빗썸에 이미 없음)만 끝 · 안 판 코인(아니요 · 실패)은 카드에 남고 끈 뒤에도 이 폰이 감시
-      const list = V.orphan || [], sold = [];
-      for (const p of list) {
-        if (!confirm(`${VMSG.sosAsk(p.name || p.market)}\n(이 폰 기록 ${+(+p.qty || 0).toFixed(8)}개 · 빗썸 잔고와 다르면 적은 쪽만 팔아요)`)) continue;
-        orphanSell = true;
-        try { const r = await sosSell({ api: engine.api, pos: { m: p.market, q: p.qty }, px: engine.prices?.[p.market] || p.entry, log: row => slog.add({ ...row, sent: true }), now }); toast(r.msg); if (r?.ok || r?.gone) sold.push(p.market); } catch (x) { toast(String(x?.message || x).slice(0, 80)); } finally { orphanSell = false; }
-      }
-      const o1 = loadOn(ls);
-      if (sold.length && typeof o1.orphanDone !== 'string') saveOn({ ...o1, orphanDone: { sid: V.M.mode?.sid || V.sid || '?', ms: [...new Set([...orphanSoldOf(o1), ...sold])] } }, ls);
-      V.orphan = list.filter(p => !sold.includes(p.market)); paint(); return;
+      V.stale = { watch: true }; saveOn({ on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return;
     }
     // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼진 때(V.stale.held)도 같은 카드 · 서버는 쉬므로 서버에 알릴 것 없음 (sent)
     const heldMode = !V.on && !!V.stale?.held, list = heldMode ? heldList() : (V.M.pos || []);
@@ -349,25 +281,12 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       paint();
     }
   }
-  function checkOrphans() {
-    if (V.orphan != null) return;
-    const on = loadOn(ls), sidNow = V.M.mode?.sid || '';
-    if (on.handed) { V.orphan = []; return; } // 🔧 v228b 검사: 이 폰 보유는 예전에 서버로 넘겼음 (서버에 없으면 그사이 팔린 것 · 옛 기록으로 팔거나 맡기지 않음)
-    if (typeof on.orphanDone === 'string' && on.orphanDone === (sidNow || on.orphanDone)) { V.orphan = []; return; }
-    if (on.sid && sidNow && on.sid === sidNow) { V.orphan = []; return; } // 이 폰이 켠 서버 모드: 서버가 이 폰 보유를 받았음
-    let local = []; try { local = (JSON.parse(S.rawOf('state') || 'null')?.positions) || []; } catch { local = []; }
-    const sold = orphanSoldOf(on);
-    const o = orphansOf(local, V.M.pos).filter(p => !sold.has(p.market));
-    V.orphan = o;
-    if (o.length) posPut(ls, { ph: { ...phoneOnlyOf(ls), ...Object.fromEntries(o.map(p => [p.market, +p.qty || 0])) } }); // 🔧 v228 r2회차: 서버가 안 가진 때 본 이 폰만의 보유
-  }
   // 🔧 v228b 검사: 보기만을 그만두면 화면용 서버 보유(srv:…)를 버리고 이 폰 기록을 다시 읽음 (안 그러면 ⏸ 등이 서버 보유를 이 폰에 저장)
   function reloadLocal() { try { engine.reload?.(); } catch (e) { console.error(e); } }
   // 펜스가 꺼졌는데 서버가 '쉼 · 보유 0' 이 아님 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 (이 폰은 대표님 확인 뒤에만 매매)
   const staleWhy = m => (m == null ? SM_MSG.staleDown : m?.held > 0 ? SM_MSG.staleHeld : (m?.forced || m?.on === true || m?.mode === 'on') && !m?.parked ? SM_MSG.staleForced : SM_MSG.stale);
   // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼짐 → 마지막으로 받은 서버 보유를 카드로 (🆘 팔기 · 이 폰이 맡기) · 팔기·취소만 되는 문지기
-  //  🔧 v228 r2회차: 서버가 가졌던 코인 목록(mk · mq)과 이 폰만의 보유(ph)는 그대로 둠 (안 그러면 서버가 이미 판 코인이 이 폰 보유로 되살아남)
-  function saveHeld() { try { const c = loadSrvPos(ls) || {}, mk = srvMkOf(ls), mq = srvMqOf(ls); posPut(ls, { sid: c.sid || '', at: c.at || now(), pos: V.stale?.held || [], mk: [...mk].slice(-300), mq }); } catch { /* 메모리만 */ } }
+    function saveHeld() { try { const c = loadSrvPos(ls) || {}; posPut(ls, { sid: c.sid || '', at: c.at || now(), pos: V.stale?.held || [] }); } catch { /* 메모리만 */ } }
   function holdStale(why, held) {
     V.stale = { at: now(), why, held: Array.isArray(held) ? held.slice(0, 50) : [] };
     setOrderGate(heldGate);
@@ -377,66 +296,18 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const o = loadOn(ls), held = srvMaybeHeld(m) ? ((V.M.snapAt || V.M.cachedAt) ? (V.M.pos || []).slice() : (loadSrvPos(ls, o.sid)?.pos || [])) : null;
     leave(); reloadLocal();
     if (held) holdStale(staleWhy(m), held); else V.stale = { at: now(), why: staleWhy(m) };
-    saveOn({ ...keepH(o), ...(o.sid ? { sid: o.sid } : {}), ...(o.orphanDone ? { orphanDone: o.orphanDone } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
+    saveOn({ ...(o.sid ? { sid: o.sid } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
     if (held) saveHeld();
     pushLog('GUARD', V.stale.why); paint();
   }
-  // 🔧 v228 r1회차: 지우기 전에 남길 이 폰만의 보유 (keepOnOff · 서버가 가진 적 있는 코인은 뺌) · 지운 뒤 srvMk 비움
-  function keptLocal(o) { let local = []; try { local = (JSON.parse(S.rawOf('state') || 'null')?.positions) || []; } catch { local = []; } return keepOnOff(o, local, srvMkOf(ls), { mq: srvMqOf(ls), ph: phoneOnlyOf(ls) }); }
-  function clearMk() { if (posGet(ls)) posPut(ls, { mk: [], mq: {}, ph: {} }); }
-  // 🔧 v228 r2회차: 남긴 이 폰 보유를 빗썸 잔고로 맞춤 (adoptHeld 와 같게: 수량 = min(기록, 잔고) · 5천원 아래는 뺌) · 예전 기록이 '있는 척하는 보유' 가 되지 않게
-  //  실전만 · 잔고를 못 읽으면 그대로 두고 false (손절 감시를 잃지 않게 · 매도가 잔고 부족이면 엔진이 다시 맞춤)
-  async function trimKept(ms) {
-    const want = new Set(ms || []); if (!want.size || cfg().mode !== 'live' || !engine.api?.accounts) return true;
-    let acc; try { acc = await engine.api.accounts(); } catch { pushLog('GUARD', '📱 남긴 보유를 빗썸 잔고로 확인하지 못했어요 · 빗썸 앱에서 확인해 주세요'); return false; }
-    const live = !!engine.timer && engine.st && Array.isArray(engine.st.positions);
-    const st = live ? engine.st : S.state();
-    const out = [], cut = [];
-    for (const p of st.positions || []) {
-      if (!want.has(p?.market)) { out.push(p); continue; }
-      const q = Math.min(+p.qty || 0, coinOf(acc, String(p.market).slice(4)));
-      if (!(q > 0) || q * (+p.entry || 0) < 5000) { cut.push(p.name || p.market); continue; }
-      out.push(q < +p.qty ? { ...p, qty: q, cost: q * (+p.entry || 0) } : p);
-    }
-    if (out.length !== (st.positions || []).length || out.some((p, i) => p !== st.positions[i])) {
-      st.positions = out; try { S.saveState(st); } catch (e) { console.error(e); }
-      if (!live) reloadLocal();
-      if (cut.length) pushLog('GUARD', `📱 빗썸에 없는 예전 보유 ${cut.length}개는 지웠어요 (${cut.join('·')})`);
-    }
-    return true;
-  }
-  // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 예전 보유를 되살리지 않음 (넘긴 폰은 보유 0 으로)
-  //  🔧 v228 2회차: 서버가 남긴 보유가 있으면 빗썸 잔고를 확인해 이 폰이 맡음 (손절·목표 그대로) · 잔고를 못 읽으면 안 넘어감
+  // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 보유 0 으로 (🔧 'ON = 0개일 때만': 서버가 남긴 코인도 맡지 않음 · 🆘 카드는 남김)
   async function resumeStale() {
     const held = V.stale?.held || null;
-    if (!confirm(RESUME_ASK) || !confirm(held?.length ? RESUME_HELD(held.length) : RESUME_ASK2)) return false;
-    let mine = [];
-    if (held?.length) {
-      const mode = cfg().mode === 'hand' ? 'hand' : cfg().mode === 'live' ? 'live' : 'dry';
-      try { mine = await adoptHeld(held, { api: engine.api, mode, now }); } catch { toast('빗썸 잔고를 못 읽었어요 · 다시 눌러 주세요 (서버 보유는 아직 아무도 안 봐요)'); return false; }
-    }
-    const o = loadOn(ls);
-    // 🔧 v228 r1회차: 서버가 가진 적 없는 이 폰만의 보유(펜스로 보기만이 된 폰 등)는 남김 (finishOff 와 같음 · 서버가 팔지 않았음 → 이 폰이 감시)
-    let kept = [];
-    //  🔧 v228 r2회차: 서버가 남긴 코인과 같은 코인을 이 폰도 따로 가졌으면 (📱 카드에 뜬 것) 지우지 않고 합침 → 빗썸 잔고로 맞춤 (trimKept)
-    if (resetOk(o) || held) { try { kept = keptLocal(o); resetLocal(S, { keep: kept }); } catch (e) { console.error(e); kept = []; } clearMk(); }
-    if (mine.length) {
-      try {
-        const st = S.state(), by = new Map();
-        for (const p of [...kept, ...mine]) {
-          if (!p?.market) continue;
-          const a = by.get(p.market);
-          if (!a) { by.set(p.market, p); continue; }
-          const q = (+a.qty || 0) + (+p.qty || 0), cost = (+a.qty || 0) * (+a.entry || 0) + (+p.qty || 0) * (+p.entry || 0);
-          by.set(p.market, { ...p, qty: q, cost, entry: q > 0 ? cost / q : +p.entry || 0 }); // 손절·목표는 서버가 쓰던 것
-        }
-        st.positions = [...by.values()]; S.saveState(st);
-      } catch (e) { console.error(e); toast('보유를 저장하지 못했어요'); return false; }
-      pushLog('GUARD', `📱 서버가 남긴 보유 ${mine.length}개를 이 폰이 맡았어요`);
-    }
+    if (!confirm(RESUME_ASK) || !confirm(held?.length ? RESUME_LEFT(held.length) : RESUME_ASK2)) return false;
+    try { resetLocal(S); } catch (e) { console.error(e); }
     reloadLocal();
-    await trimKept([...kept, ...mine].map(p => p.market));
     if (held) { setOrderGate(null); try { ls?.removeItem(POS_KEY); } catch { /* 그대로 */ } }
+    if (held?.length) pushLog('GUARD', `⚠ 서버가 남긴 보유 ${held.length}개(${held.map(p => p.n || String(p.m).replace(/^KRW-/, '')).join('·')})는 아무도 손절을 안 봐요 · 빗썸 앱에서 정리해 주세요`);
     V.stale = null; saveOn({ on: false }, ls);
     return true;
   }
@@ -467,18 +338,13 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       leave();
       const rec = { sid: String(m?.sid || ''), since: Math.max(0, (+o.at || 0) - 60e3), done: false };
       try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
-      // 🔧 v228 4회차: 서버가 모르는 이 폰만의 보유(펜스로 보기만이 된 폰 등)는 안 지움 (서버가 팔지 않았음 → 이 폰이 감시)
-      let kept = [];
-      if (resetOk(o) || o.offing) {
-        try { kept = keptLocal(o); resetLocal(S, { kill, keep: kept }); } catch (e) { console.error(e); kept = []; }
-      }
-      clearMk();
+      // 🔧 'ON = 0개일 때만': 이 폰은 늘 보유 0 으로 주인 (서버가 다 팔았음 · 넘겨받는 코인 없음)
+      try { resetLocal(S, { kill }); } catch (e) { console.error(e); }
       saveOn({ on: false }, ls);
       V.stale = null; V.offMsg = ''; V.offProg = '';
       await pullRecs().catch(() => false);
       reloadLocal();
-      if (kept.length) { await trimKept(kept.map(p => p.market)); try { const ms = new Set((S.state().positions || []).map(p => p.market)); kept = kept.filter(p => ms.has(p.market)); } catch { /* 그대로 */ } }
-      const msg = SM_MSG.offDoneFlat(+m?.sold || 0, m?.dust || []) + (kept.length ? ` · ${VMSG.keptOrphan(kept.map(p => p.name || String(p.market).replace(/^KRW-/, '')))}` : '');
+      const msg = SM_MSG.offDoneFlat(+m?.sold || 0, m?.dust || []);
       pushLog('GUARD', msg); toast(msg);
       onLeave({ flat: true, boot, kill: false, msg });
       paint();
@@ -497,13 +363,12 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 이 폰에서 근무·분석·오토를 켜도 되나 (서버 모드가 다른 곳에서 꺼짐 → 대표님 두 번 확인 · 보유 0 으로)
   function localOk() {
     if (V.on) return false;
-    // 🔧 v228 2회차: 서버가 남긴 보유가 있으면 카드의 '이 폰이 맡아 이어서' 로 (빗썸 잔고 확인이 필요해 여기서 바로 못 함)
-    if (V.stale?.held) { toast('위 카드에서 \'이 폰이 맡아 이어서 매매\' 를 눌러 주세요 (서버가 남긴 보유)'); paint(); return false; }
+    // 🔧 v228 2회차: 서버가 남긴 보유가 있으면 카드에서 (🆘 로 팔거나 '이 폰으로 이어서 매매 (보유 0)')
+    if (V.stale?.held) { toast('위 카드에서 서버가 남긴 보유를 🆘 로 팔거나 \'이 폰으로 이어서 매매 (보유 0)\' 를 눌러 주세요'); paint(); return false; }
     if (V.stale || loadOn(ls).stale) {
       // 다시 연 앱: 확인 화면은 resumeStale 이 (두 번 묻기 · 비동기) → 여기서는 같은 두 번 묻기만 하고 보유 0 으로
       if (!confirm(RESUME_ASK) || !confirm(RESUME_ASK2)) return false;
-      const o = loadOn(ls);
-      if (resetOk(o)) { let kept = []; try { kept = keptLocal(o); resetLocal(S, { keep: kept }); } catch (e) { console.error(e); } clearMk(); reloadLocal(); if (kept.length) trimKept(kept.map(p => p.market)).catch(() => {}); } // 🔧 r2회차: 남긴 보유는 빗썸 잔고로 곧 맞춤
+      try { resetLocal(S); } catch (e) { console.error(e); } reloadLocal();
       V.stale = null; saveOn({ on: false }, ls); paint(); return true;
     }
     return true;
@@ -531,12 +396,14 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.on) return;
     if (fresh) { try { link.reset(); } catch { /* 그대로 */ } }
     const o = loadOn(ls);
-    if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ ...keepH(o), ...(o.offing ? { offing: o.offing, offAt: o.offAt } : {}), on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저 (끄는 중이었으면 그대로)
+    if (!o.on || (sid && sid !== '?' && o.sid !== sid)) saveOn({ ...(o.offing ? { offing: o.offing, offAt: o.offAt } : {}), on: true, sid: sid || o.sid || '?' }, ls); // pt.srvOn 이 먼저 (끄는 중이었으면 그대로)
     // 🔧 v228 2회차: 이 페이지가 서버 상태(snap)를 아직 못 받았으면 마지막으로 받은 서버 보유로 시작 (🆘 카드용 · snap 이 오면 바뀜)
     // 🔧 v228 r4회차: 같은 페이지에서 다시 켬 (나왔다 다시 들어옴) → 지난번 서버 상태(snap)를 지금 것처럼 쓰지 않음 · 첫 snap 전까지 '모름 / 마지막으로 받은'
     V.M = { pos: [], run: {}, day: {}, mode: {} };
     { const c = loadSrvPos(ls, sid); V.M = { ...V.M, pos: c ? c.pos : [], cachedAt: c ? +c.at || 0 : 0 }; }
-    V.on = true; V.sid = sid; V.stale = null; V.offMsg = ''; V.orphan = null; V.unk = 0; woke(now()); V.fenceAt = now(); V.jLocal = null; V.sellOn = false;
+    V.on = true; V.sid = sid; V.stale = null; V.offMsg = ''; V.unk = 0; woke(now()); V.fenceAt = now(); V.jLocal = null; V.sellOn = false;
+    V.wz = null; // 서버 모드가 됨 (다른 곳에서 켬 · 펜스): 0개 기다림은 끝
+    { let n = 0; try { n = (JSON.parse(S.rawOf?.('state') || 'null')?.positions || []).length; } catch { n = 0; } if (n) { const t = VMSG.localLeft(n); pushLog('GUARD', t); toast(t); } } // 넘기기 없음: 생기면 안 되는 일 (다른 폰이 켬 등) · 알리기만
     S.setLeaseHold('srv'); try { S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
     try { engine.stop(); } catch { /* 그대로 */ }
     try { engine.stopRt?.(); } catch { /* 그대로 */ }
@@ -556,7 +423,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   // 이 폰이 매매 중인데 Caddy 가 '서버 모드' 라고 막음 → 바로 보기만
   setFenceHook(name => {
-    if (name === 'pt_srvmode' && !V.on && !S.storeIssue.switchHold) { saveOn({ on: true, sid: '?' }, ls); pushLog('GUARD', VMSG.enter); enter('?'); }
+    if (name === 'pt_srvmode' && !V.on && !V.lostAt && (!S.storeIssue.switchHold || V.wz)) { saveOn({ on: true, sid: '?' }, ls); pushLog('GUARD', VMSG.enter); enter('?'); }
     else if (name === 'pt_srvoff') { try { console.error('pt_srvoff on phone'); } catch { /* 기록만 */ } }
   });
   let onEnterHook = () => {};
@@ -571,7 +438,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   //  🔧 r3회차: 앱이 꺼졌다 다시 열려도 (pt.srvOn.arming) 같은 '팔기만' + 뒤에서 확인 (boot → armingBoot)
   const sellOnly = () => { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') return {}; throw fenced('☁️ 서버가 켰는지 확인 중 · 이 폰은 팔기만 해요', 'switch'); } }); };
   const unSellOnly = () => { try { if (!V.on) { S.storeIssue.switchHold = 0; setOrderGate(null); } } catch { /* 그대로 */ } };
-  const armView = sid => { saveOn({ on: true, sid, handed: true, at: now() }, ls); V.lostAt = 0; S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); };
+  const armView = sid => { saveOn({ on: true, sid, at: now() }, ls); V.lostAt = 0; V.wz = null; S.storeIssue.switchHold = 0; enter(sid, { fresh: true }); };
   const onLate = p => {
     V.lostAt = now();
     p.then(x => {
@@ -589,18 +456,56 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     onLate(p);
     return p;
   }
+  // 🔧 v228 'ON = 0개일 때만': 켜기를 누름 → 이 폰 보유·주문·빗썸 미체결이 0 이면 바로 · 아니면 '0개 기다림'
+  //  기다리는 동안: 새 매수만 멈춤 (새 회의 안 엶 · 매수 주문은 문지기가 막음 · 손절·목표·시간 정리·취소는 그대로) · 5초마다 다시 봄 → 0 이 되는 순간 저절로 켬
+  //  [그만두기] = 평소대로 · 앱이 꺼졌다 켜져도 pt.srvOn.wz 로 이어서 기다림
+  const zeroGate = () => { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') return {}; throw fenced('☁️ 서버로 넘어가길 기다리는 중 · 새 매수 멈춤 (손절·매도는 나감)', 'switch'); } }); };
+  const unZero = () => { try { if (!V.on && !V.lostAt) { S.storeIssue.switchHold = 0; setOrderGate(null); } } catch { /* 그대로 */ } };
+  function waitZero(opt = {}) {
+    V.wz = { at: now(), msg: '', next: 0, full: opt.full !== false, onProgress: opt.onProgress || (() => {}) };
+    zeroGate();
+    saveOn({ on: false, wz: { at: V.wz.at, full: V.wz.full } }, ls);
+  }
+  function cancelWait() {
+    if (!V.wz) return { ok: false, msg: '기다리는 중이 아니에요' };
+    if (V.wzBusy) return { ok: false, msg: '지금 서버로 넘기는 중이에요 · 잠시 뒤' };
+    V.wz = null; unZero();
+    const o = loadOn(ls); if (o.wz) saveOn({ on: false }, ls);
+    pushLog('GUARD', `☁️ ${SM_MSG.waitCancel}`); paint();
+    return { ok: true, msg: SM_MSG.waitCancel };
+  }
+  async function tryZero() {
+    if (!V.wz || V.wzBusy || V.on || V.lostAt) return null;
+    V.wzBusy = true;
+    const w = V.wz;
+    let r;
+    try {
+      r = await switchOn({ link, engine, S, ls, dev, full: w.full, cfg, idle: () => srvIdle(engine), openMine: () => openMine(engine), sellOnly, unhold: unSellOnly, onLate, cancelled: () => V.on || !!V.armStop, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress: w.onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: armView, now, wait: ms => new Promise(res => setT(res, ms)) });
+    } catch (e) { r = { ok: false, msg: String(e?.message || e).slice(0, 80) }; }
+    finally { V.wzBusy = false; }
+    if (V.wz !== w) return r; // 그사이 그만둠
+    if (r.wait) { w.msg = r.msg; w.next = now() + (r.open || r.msg === SM_MSG.ordUnknown ? SM.zeroOrdMs : SM.zeroPollMs); paint(); return { ok: false, waiting: true, msg: r.msg }; }
+    V.wz = null;
+    if (r.pending) { pushLog('GUARD', `☁️ ${r.msg}`); return r; } // 답을 잃음: 팔기만으로 뒤에서 확인 (pt.srvOn.arming)
+    if (!r.ok) { unZero(); const o = loadOn(ls); if (o.wz) saveOn({ on: false }, ls); const t = `서버 모드를 켜지 못했어요: ${r.msg || ''} · 이 폰이 계속 매매해요`; pushLog('GUARD', `☁️ ${t}`); toast(t); }
+    else { const t = SM_MSG.onDone + (r.warn ? ` · ${r.warn}` : ''); pushLog('GUARD', `☁️ ${t}`); toast(t); }
+    try { render(); } catch { /* 화면만 */ }
+    paint();
+    return r;
+  }
+  try { setI(() => { if (V.wz && !V.wzBusy && now() >= (V.wz.next || 0)) { V.wz.next = now() + SM.zeroPollMs; if (zeroOf(engine).zero) tryZero().catch(() => {}); } }, 1000); } catch { /* 시험 */ }
   async function turnOn({ full = true, onProgress = () => {} } = {}) {
     if (V.on) return { ok: false, msg: '이미 서버 모드예요' };
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
-    let sellTried = false;
-    const hold = on => {
-      if (on) { S.storeIssue.switchHold = 1; setOrderGate({ headers(body, method) { if (method === 'DELETE' || body?.side === 'ask') sellTried = true; throw fenced('☁️ 서버로 넘기는 중 (잠깐)', 'switch'); } }); }
-      else { S.storeIssue.switchHold = 0; setOrderGate(null); }
-    };
-    const r = await switchOn({ link, engine, S, ls, dev, full, cfg, idle: () => srvIdle(engine), hold, sellOnly, onLate, cancelled: () => V.on, sellTried: () => sellTried, runOf: () => ({ run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }), onProgress, fence: () => fenceNow(cfg(), { fetchImpl, du }), enterView: armView });
-    if (!r.ok && !r.pending) { try { S.storeIssue.switchHold = 0; if (!V.on) setOrderGate(null); } catch { /* 그대로 */ } }
-    if (r.pending) pushLog('GUARD', `☁️ ${r.msg}`);
-    return r;
+    if (V.wz) return { ok: false, waiting: true, msg: V.wz.msg || SM_MSG.waitZero(zeroOf(engine).n) };
+    waitZero({ full, onProgress });
+    const z = zeroOf(engine);
+    if (!z.zero) {
+      const t = SM_MSG.waitZero(z.n + z.intents);
+      V.wz.msg = t; V.wz.next = now() + SM.zeroPollMs; pushLog('GUARD', `☁️ ${t}`); paint();
+      return { ok: false, waiting: true, msg: t };
+    }
+    return (await tryZero()) || { ok: false, msg: SM_MSG.busy };
   }
   // 끄기: 서버가 전부 팔고 끔 · 이 폰은 보내기만 (진행·끝은 스트림 · recheck)
   async function turnOff() {
@@ -620,7 +525,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const o = loadOn(ls);
     const fence = cfg().relayIP && (ver === 'srv-5.1' || (o.arming && !o.on)) ? await fenceNow(cfg(), { fetchImpl, du }) : null;
     const rule = bootRule({ relayIP: cfg().relayIP, ver, fence, srvOn: o });
-    // 🔧 v228 r4회차: 켜기 답을 잃고 앱이 꺼졌다가 펜스 on 으로 다시 열림 → armView 와 같은 길 (handed 표시를 남김 · 끌 때 넘긴 보유를 이 폰 보유로 되살리지 않음)
+    // 🔧 v228 r4회차: 켜기 답을 잃고 앱이 꺼졌다가 펜스 on 으로 다시 열림 → armView 와 같은 길
     if (rule === 'viewer' && o.arming && !o.on) { armView(o.arming); return 'viewer'; }
     if (rule === 'viewer') { enter(o.sid || o.arming || '?'); return 'viewer'; }
     if (rule === 'arming') { V.armP = armingBoot(o.arming); return 'arming'; } // 🔧 v228 r3회차: 팔기만으로 시작 (보유 감시는 이 폰이 계속) · 확인되면 보기만 또는 주인 // 끄는 중(offing)이었으면 watch 가 5초마다 확인
@@ -635,12 +540,13 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       saveOn({ ...o, offing: undefined, on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); return 'stale';
     }
     pullRecs().catch(() => {}); // 지난 끄기 뒤 못 받은 기록
+    if (o.wz && !o.on && !o.arming) { waitZero({ full: o.wz.full !== false }); V.wz.at = +o.wz.at || now(); V.wz.msg = SM_MSG.waitZero(zeroOf(engine).n); pushLog('GUARD', `☁️ ${V.wz.msg}`); return 'normal'; } // 0개 기다림 이어서 (새 매수 멈춤)
     if (o.stale && o.held) { holdStale(SM_MSG.staleHeld, loadSrvPos(ls, o.sid)?.pos || []); paint(); return 'stale'; } // 🔧 v228 2회차: 서버가 남긴 보유 카드 그대로
     if (o.stale) { V.stale = { at: now() }; paint(); return 'stale'; }
     return 'normal';
   }
   return {
-    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, checkOrphans, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; },
+    get on() { return V.on; }, get V() { return V; }, link, enter, leave, press, B, paint, frame, backlog, boot, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

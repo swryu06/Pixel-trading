@@ -9,8 +9,6 @@ set -eu
 FLAG=${PT_FLAG_DIR:-/var/lib/pt-fence}/mode-on
 SRV=${PT_SRV_URL:-http://127.0.0.1:8790}
 SYSTEMCTL=${PT_SYSTEMCTL:-systemctl}
-# 🔧 v228 r3회차: 예전(v227) 서버가 매매 주인인 채 업그레이드가 중간에 멈춤 (/etc/pt-relay/fence-on + lease.json 주인 server · 비트 없음) = 서버가 주인으로 봄
-LEGACY=''; [ -f "${PT_LEGACY_FENCE:-/etc/pt-relay/fence-on}" ] && grep -q '"holder" *: *"server"' "${PT_LEASE:-/var/lib/pt-srv/lease.json}" 2>/dev/null && LEGACY=1
 [ "$(id -u)" = 0 ] || [ -n "${PT_NOROOT:-}" ] || { echo "sudo pt-srv-stop 로 돌려 주세요"; exit 1; }
 trap '' HUP  # SSH 가 끊겨도 끄기·다시 시작은 끝까지
 REBOOT=''; FORCE=''
@@ -21,12 +19,6 @@ go() {
   if [ -n "$REBOOT" ]; then echo "서버를 다시 시작해요 (1~2분 뒤 서버 프로그램이 스스로 켜짐)"; $SYSTEMCTL reboot
   else $SYSTEMCTL stop pt-srv && echo "✅ 서버 프로그램 꺼짐 · 다시 켜기: sudo systemctl start pt-srv"; fi
 }
-if [ ! -f "$FLAG" ] && [ -n "$LEGACY" ]; then
-  if [ -n "$FORCE" ]; then echo "⚠ 예전(v227) 서버가 매매 주인인 채 끕니다 · 다시 켤 때까지 손절 공백"; go; exit 0; fi
-  echo "❌ 예전(v227) 서버가 매매 주인이에요 (업그레이드가 끝나지 않음 · 서버가 코인을 가졌을 수 있음) → 안 끕니다"
-  echo "   설치 스크립트를 다시 돌려 주세요 (서버 보유를 보고 이어서 ☁️ 서버 모드 켜짐으로 올림) · 급하면 --force (다시 켤 때까지 손절 공백)"
-  exit 1
-fi
 if [ ! -f "$FLAG" ]; then
   echo "📱 ☁️ 서버 모드 꺼짐 (폰이 매매) → 끕니다"; go; exit 0
 fi

@@ -91,10 +91,10 @@ test('#4 보기만인데 서버 모드가 이미 꺼짐 (hi·snap mode.on=false 
   const F = makeFakeSrv(); F.fence = 'off'; F.mode = { mode: 'off', sid: 'h2', phase: 'idle', forced: true };
   const { v, ls, engine } = rig(F);
   try {
-    SM.saveOn({ on: true, sid: 's1', handed: true }, ls);
+    SM.saveOn({ on: true, sid: 's1' }, ls);
     v.enter('s1');
     assert.ok(await until(() => !v.on), '보기만 그만');
-    assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(SM.loadOn(ls).handed, true); assert.equal(engine.timer, null);
+    assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(engine.timer, null);
   } finally { done(v); }
   // 펜스 켜짐이면 서버 mode 말만으로는 안 나감
   const F2 = makeFakeSrv(); F2.fence = 'on'; F2.mode = { mode: 'on', sid: 's1', phase: 'idle' };
@@ -234,36 +234,12 @@ test('#11 짧은 밀린 것을 보여 주는 동안 새 프레임은 뒤에 (옛
   } finally { done(v); }
 });
 
-test('#13 켜기 멈춤 중 손절이 뜨면 기다리지 않고 바로 그만 (주문 중 대기·올리기 중에도)', async () => {
-  const F = makeFakeSrv();
-  const ls = memLS(); ls.setItem('pt.settings', JSON.stringify({ ...SEC, relayIP: CFG.relayIP, mode: 'live' })); ls.setItem('pt.state', '{"positions":[]}');
-  const Sx = { IDB_KEYS: [], rawOf: k => ls.getItem('pt.' + k), importRaw: () => true, settings: () => ({}), storeIssue: {} };
-  let idle = true, tried = false, waits = 0;
-  const link = L.makeLink({ cfg: () => CFG, fetchImpl: F.fetch, ls });
-  const d = { link, S: Sx, ls, dev: 'd', cfg: () => ({ ...SEC, ...CFG }), engine: { st: { orderIntents: [] } }, idle: () => idle, hold: on => { if (on) idle = false; }, sellTried: () => tried, runOf: () => ({ run: true }), fence: async () => 'off', enterView: () => {},
-    wait: async () => { waits++; if (waits === 2) tried = true; await tick(0); } };
-  const t0 = Date.now();
-  const r = await SM.switchOn(d);
-  assert.equal(r.ok, false); assert.equal(r.msg, SM.SM_MSG.exitFired);
-  assert.ok(Date.now() - t0 < 3000, '20초 기다리지 않음'); assert.ok(waits <= 3);
-  assert.equal(F.calls.some(c => c.p === '/srv/mode/on'), false);
-  // 올리기 중: 조각 사이에서 멈춤
+test('#13 올리기 중: 조각 사이에서 멈춤 (stop) · 🔧 켜기는 보유 0 일 때만이라 \'멈춤 중 손절\' 길은 없음', async () => {
   let stopN = 0;
   await assert.rejects(MG.upload({ link: { get: async () => ({ j: { ok: true, have: {} } }), post: async () => ({ j: { ok: true } }) }, sid: 's', snap: { items: new Map([['a', { raw: 'x'.repeat(300), h: 'h', size: 300 }]]) }, partBytes: 50, gz: false, stop: () => ++stopN > 2 }), e => e.code === 'stop');
-});
-
-test('#14 이 폰 보유를 서버로 넘긴 적 있으면(handed) 옛 기록으로 "서버가 모르는 보유" 를 만들지 않음', async () => {
-  const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 'NEW', phase: 'idle' };
-  mem.set('pt.state', JSON.stringify({ positions: [{ market: 'KRW-DOGE', qty: 100, entry: 200, name: '도지' }] }));
-  const { v, ls } = rig(F);
-  try {
-    SM.saveOn({ on: false, stale: true, handed: true }, ls);
-    v.enter('?');
-    assert.ok(await until(() => Array.isArray(v.V.orphan)));
-    assert.deepEqual(v.V.orphan, []);
-    assert.equal(SM.loadOn(ls).handed, true);
-  } finally { done(v); mem.delete('pt.state'); }
-  assert.match(read('app/js/viewer.js'), /const armView = sid => \{ saveOn\(\{ on: true, sid, handed: true, at: now\(\) \}, ls\);/); assert.match(read('app/js/viewer.js'), /enterView: armView \}\);/); // 🔧 r3회차: 켜기·다시 열기 확인이 같이 씀
+  assert.equal(SM.SM_MSG.exitFired, undefined); assert.equal(SM.SM.freezeMs, undefined);
+  assert.match(read('app/js/viewer.js'), /const armView = sid => \{ saveOn\(\{ on: true, sid, at: now\(\) \}, ls\);/); assert.equal((read('app/js/viewer.js').match(/enterView: armView\b/g) || []).length, 2); // 🔧 r3회차: 켜기·다시 열기 확인이 같이 씀
+  assert.doesNotMatch(read('app/js/viewer.js'), /handed|orphan|srvMk|keepOnOff|adoptHeld/);
 });
 
 test('#15·#16 데이터·속도·작은 것: fetch 는 엔진보다 먼저 감쌈 · 시세 WS 는 받은 크기 · 긴 요청은 속도에 안 넣음 · hb 가 공백 시각 · bye stop 뒤 바로 안 두드림 · 칩 → 서버 카드 · 설정 못 읽으면 통째로 안 보냄', async () => {

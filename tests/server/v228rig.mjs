@@ -474,7 +474,18 @@ export class Phone {
   }
   async have(sid) { return (await this.w.srv('GET', `/migr/have?sid=${sid}`)).json; }
   async commitOn(sid, items) { const manifest = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, fnv2(v)])); return (await this.w.srv('POST', '/mode/on', { sid, manifest, stateH: manifest.state }, { timeout: 60e3 })).json; }
+  //  🔧 'ON = 0개일 때만': 폰은 보유 0 으로만 켬 → o.positions 는 켜진 뒤 서버 앱이 산 것처럼 페이지에 넣음 (시험 준비 · seed)
   async turnOn(o = {}) {
+    const seed = o.positions || [];
+    const r = await this.turnOn0({ ...o, positions: [] });
+    if (r?.ok && r.mode === 'on' && seed.length) {
+      const st = { ...((await this.w.pageInfo()).state || {}), positions: seed, orderIntents: [] };
+      const x = await this.w.page('write', { k: 'state', v: st });
+      if (!x?.ok) return { ok: false, step: 'seed', r: x, sid: r.sid };
+    }
+    return r;
+  }
+  async turnOn0(o = {}) {
     const items = Phone.items(o), sid = o.sid || this.sid();
     const p = await this.prepOn(sid);
     if (!p?.ok) return { ok: false, step: 'prep', r: p, sid };

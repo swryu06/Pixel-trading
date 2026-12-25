@@ -17,13 +17,13 @@ const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'
 const SEC = { bithumbKey: 'BKEY-aaaaaaaaaaaa', bithumbSecret: 'BSEC-bbbbbbbbbbbb', claudeKey: 'sk-ant-cccccccccccc', relayKey: CFG.relayKey };
 const P = m => ({ m, n: m.slice(4), q: 10, e: 1000, s: 980, tg: 1050, via: 'meet', o: 1 });
 
-function rig(F, { ls = memLS(), confirm = () => true } = {}) {
+function rig(F, { ls = memLS(), confirm = () => true, pushLog = () => {} } = {}) {
   const toasts = [], left = [];
   const ui = { say: () => {}, busy: () => {}, stage: () => {}, fx: () => {}, alert: () => {} };
   const engine = { cfg: { ...SEC, ...CFG, mode: 'live' }, st: { positions: [], day: {}, kill: false, auto: null }, prices: {}, timer: null, reloads: 0,
     stop() { this.timer = null; }, start() { this.timer = 1; }, api: null,
     reload() { this.reloads++; let st = null; try { st = JSON.parse(S.rawOf('state') || 'null'); } catch { st = null; } this.st = { positions: [], day: {}, kill: false, auto: null, ...(st || {}) }; } };
-  const v = VW.makeViewer({ engine, ui, doc: null, ls, dev: 'd1-x', fetchImpl: F.fetch, setI: () => 0, setT: () => 0, LP: null, toast: t => toasts.push(t), tgMute: () => {}, pushLog: () => {}, confirm, onLeave: o => left.push(o) });
+  const v = VW.makeViewer({ engine, ui, doc: null, ls, dev: 'd1-x', fetchImpl: F.fetch, setI: () => 0, setT: () => 0, LP: null, toast: t => toasts.push(t), tgMute: () => {}, pushLog, confirm, onLeave: o => left.push(o) });
   return { v, engine, ls, toasts, left };
 }
 const done = v => { try { v.leave(); } catch { /* 그대로 */ } S.setLeaseHold(''); };
@@ -148,16 +148,17 @@ test('끄기 멈춤: 서버가 취소·매도를 확인 못 함 → 이유를 �
   assert.equal((await SM.switchOffFlat({ link, ls: ls2, dev: 'd' })).msg, SM.SM_MSG.offBusy);
 });
 
-test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 · 자동 매매 안 함 · 🔧 2회차: 서버가 남긴 보유 카드(팔기만) · 두 번 확인 + 빗썸 잔고 확인 뒤 이 폰이 그 보유를 맡음 (예전 폰 보유는 안 되살림)', async () => {
+test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 · 자동 매매 안 함 · 서버가 남긴 보유 카드(팔기만) · 🔧 ON=0개: 이어서 하면 이 폰은 보유 0 (서버 코인을 맡지 않음 · 알림)', async () => {
   const BX = await import('../../app/js/bithumb.js');
   const F = makeFakeSrv(); F.fence = 'off'; F.mode = { mode: 'off', sid: 's1', phase: 'idle', forced: true, held: 2, parked: false, intents: 0 };
   oldPhone();
   let asks = [];
-  const { v, ls, left, engine, toasts } = rig(F, { confirm: q => { asks.push(q); return asks.length !== 1; } });
-  let accFail = true;
-  engine.api = { accounts: async () => { if (accFail) throw new Error('net'); return [{ currency: 'XRP', balance: '8', locked: '0' }, { currency: 'SOL', balance: '0.001' }]; } };
+  const logs = [];
+  const { v, ls, left, engine } = rig(F, { confirm: q => { asks.push(q); return asks.length !== 1; }, pushLog: (k, t) => logs.push(t) });
+  let accN = 0;
+  engine.api = { accounts: async () => { accN++; return []; } };
   try {
-    SM.saveOn({ on: true, sid: 's1', handed: true }, ls);
+    SM.saveOn({ on: true, sid: 's1' }, ls);
     ls.setItem(VW.POS_KEY, JSON.stringify({ sid: 's1', at: 5, pos: [P('KRW-XRP'), P('KRW-SOL')] })); // 마지막으로 받은 서버 보유
     assert.equal(await v.boot({ ver: 'srv-5.1' }), 'stale');
     assert.equal(v.V.stale.why, SM.SM_MSG.staleHeld); assert.equal(left.length, 0); assert.equal(engine.timer, null);
@@ -170,16 +171,15 @@ test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · �
     assert.equal(await v.resumeStale(), false, '첫 질문에 아니요');
     assert.equal(JSON.parse(mem.get('pt.state')).positions.length, 1);
     asks = [{}];
-    assert.equal(await v.resumeStale(), false, '빗썸 잔고를 못 읽으면 안 넘어감');
-    assert.match(toasts.at(-1), /빗썸 잔고를 못 읽었어요/); assert.ok(v.V.stale?.held);
-    asks = [{}]; accFail = false;
     assert.equal(await v.resumeStale(), true);
-    const ps = JSON.parse(mem.get('pt.state')).positions;
-    assert.deepEqual(ps.map(p => [p.market, p.qty, p.stop, p.target, !!p.srv]), [['KRW-XRP', 8, 980, 1050, false]], '빗썸 잔고만큼 · 손절·목표 그대로 · 먼지(SOL)는 뺌 · 예전 폰 보유(old1)는 안 되살림');
+    assert.match(asks.at(-1), /서버가 남긴 보유 2개는 이 폰이 맡지 않아요/);
+    assert.equal(accN, 0, '빗썸 잔고로 맡기 없음');
+    assert.deepEqual(JSON.parse(mem.get('pt.state')).positions, [], '보유 0 으로 (서버 코인도 예전 폰 보유도 안 되살림)');
     assert.deepEqual(JSON.parse(mem.get('pt.state')).orderIntents, []);
+    assert.ok(logs.some(t => /서버가 남긴 보유 2개\(XRP·SOL\)는 아무도 손절을 안 봐요/.test(t)));
     assert.deepEqual(SM.loadOn(ls), { on: false }); assert.equal(BX.orderGate(), null); assert.equal(ls.getItem(VW.POS_KEY), null);
   } finally { done(v); clean(); BX.setOrderGate(null); }
-  // 서버 모드였던 적 없는 두 번째 폰 (서버가 보유 0 으로 쉼 · forced 아님): 이 폰만의 보유는 그대로
+  // 서버가 보유 0 으로 쉼 (forced 아님) · 다시 연 폰: 근무 누름 → 두 번 묻고 보유 0 으로
   oldPhone();
   const F2 = makeFakeSrv(); F2.fence = 'off'; F2.mode = { mode: 'off', sid: 's1', phase: 'idle', parked: false, held: 0, intents: 1 };
   const b = rig(F2);
@@ -188,7 +188,7 @@ test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · �
     assert.equal(await b.v.boot({ ver: 'srv-5.1' }), 'stale');
     assert.equal(b.v.V.stale.held, undefined);
     assert.equal(b.v.localOk(), true);
-    assert.equal(JSON.parse(mem.get('pt.state')).positions.length, 1, '서버에 넘긴 적 없는 보유는 안 지움');
+    assert.deepEqual(JSON.parse(mem.get('pt.state')).positions, [], '이 폰은 보유 0 으로 주인');
   } finally { done(b.v); clean(); }
 });
 

@@ -44,7 +44,7 @@ if [ -z "${PT_INST_BG:-}" ]; then
   TAILP=$!
   exec >>"$INSTLOG" 2>&1  # 표준 입력은 그대로 (curl | bash 는 스크립트를 입력으로 읽음)
 fi
-# 끝날 때: 🔧 v228 4회차 다시 켜기 전에 멈춘 새 매수를 되돌림 (다시 켜지 못하고 멈춘 경우) → 화면 따라 보기 끝 → 잠금 풀기
+# 끝날 때: 화면 따라 보기 끝 → 잠금 풀기
 # 🔧 v228 r4회차: 감시 타이머 (pt-srv-status --probe · /ping) 는 /ping 이 있는 프로그램(srv-5 이상)이 깔려 있을 때만 켜 둠
 WATCH_ON=''
 pt_watch_on() { systemctl enable --now pt-srv-watch.timer >/dev/null 2>&1 || echo "⚠ 감시 타이머를 못 켰어요 (서버는 그대로 돎)"; WATCH_ON=1; }
@@ -55,7 +55,6 @@ pt_watch_fix() {  # 새 프로그램이 답하기 전에 끝남: 지금 깔린 �
 }
 pt_exit() {
   pt_watch_fix || true
-  if command -v srv_unhold >/dev/null 2>&1; then srv_unhold || true; fi
   if [ -n "${TAILP:-}" ]; then sleep 2; kill "$TAILP" 2>/dev/null || true; fi
   [ -n "${PT_LOCKD:-}" ] && rm -rf "$PT_LOCKD"; true
 }
@@ -67,84 +66,47 @@ if command -v setsid >/dev/null 2>&1 && setsid --help 2>&1 | grep -q -- '--wait'
 VER=srv-5.1  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
 FDIR=/var/lib/pt-fence
 
-# ☁️ v228: 서버 모드가 켜져 있고(비트 파일) 서버에 보유·주문이 있으면 멈춤 (다시 깔면 서버 프로그램을 다시 켜서 1~2분 손절 공백)
-#  서버 모드 꺼짐 = 폰이 매매 주인 → 그대로 다시 깔아도 됨 · 꼭 필요하면 PT_FORCE=1
-#  예전 설치도 봄: v227 (/etc/pt-relay/fence-on + lease.json 주인 server) · v226 (서버 앱이 실전 근무·보유)
-#  보유를 알 수 없으면(답이 늦음·앱 준비 중) 켜진 비트만으로 멈춤 · 서버 프로그램이 아예 안 돌면(연결 안 됨) 진행 (어차피 아무도 손절을 안 봄 · 다시 켜야 봄)
-srv_busy() {  # 0 = 지금 다시 켜면 손절이 빔 (BUSY = on · legacy · v226 · unknown)
-  BUSY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh
-  [ "${PT_FORCE:-}" != 1 ] && command -v node >/dev/null 2>&1 || return 1
+# 🔧 v228 'ON = 0개일 때만': 새로 깔기만 해요 (예전 v226·v227 서버 모드에서 이어 올리는 길은 없음)
+#  서버 프로그램이 이미 깔려 있으면 (같은 v228 다시 깔기 포함): ☁️ 서버 모드가 꺼져 있고(펜스 off) 서버 보유·주문이 0 일 때만 깨끗이 다시 깖 · 아니면 멈춤
+#  WHY: '' = 진행 · on = 서버 모드 켜짐 · held = 서버 보유·주문 있음 · down = 서버 프로그램이 꺼져 보유를 모름 · unknown = 답이 이상함
+SRV_OLD=''; if [ -d "$DIR" ] || [ -d /var/lib/pt-srv ] || [ -f /etc/systemd/system/pt-srv.service ]; then SRV_OLD=1; fi
+srv_check() {
+  WHY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh
+  [ -n "$SRV_OLD" ] || return 0
   ON=0; [ -f "$FDIR/mode-on" ] && ON=1
   LG=0; [ -f /etc/pt-relay/fence-on ] && LG=1
+  command -v node >/dev/null 2>&1 || { [ "$ON" = 1 ] && WHY=on || WHY=down; return 0; }
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   RC0=0; J0=$(printf 'X-PT-Srv: %s\n' "$TOK0" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 판단 (install.test.mjs 가 이 node 부분을 떼서 표대로 돌려 봄) · node 가 죽으면 모름 = 멈춤
-  BUSY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} let l = null; try { l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); } catch {} const on = process.env.PT_ON === "1", lg = process.env.PT_LG === "1", rc = +process.env.PT_RC || 0; const ok = !!(j && j.ok === true); const pos = ok && Array.isArray(j.positions) && j.positions.length > 0; const busy = ok && (pos || (Number.isInteger(j.intents) && j.intents > 0)); const iu = ok && !Number.isInteger(j.intents); const odd = (!j && rc !== 0 && rc !== 7) || (j && !ok); let o = ""; if (on) { if (busy || odd || iu) o = "on"; } else if (lg) { if (l && l.holder === "server" && (busy || odd)) o = "legacy"; } else if (ok) { if (j.running && (j.tradeMode || j.mode) === "live" && pos) o = "v226"; } else if (odd) o = "unknown"; process.stdout.write(o); });' 2>/dev/null) || BUSY=unknown
-  [ -n "$BUSY" ]
+  WHY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_MJ=/var/lib/pt-srv/mode.json PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const rd = f => { try { return JSON.parse(require("fs").readFileSync(f, "utf8")); } catch { return null; } }; let j = null; try { j = JSON.parse(s); } catch {} const l = rd(process.env.PT_LEASE), m = rd(process.env.PT_MJ); const rc = +process.env.PT_RC || 0; let o = ""; if (process.env.PT_ON === "1" || (process.env.PT_LG === "1" && l && l.holder === "server")) o = "on"; else if (j && j.ok === true) { const pos = Array.isArray(j.positions) ? j.positions.length : -1; if (pos !== 0 || !Number.isInteger(j.intents) || j.intents !== 0) o = "held"; } else if (j || rc !== 7) o = "unknown"; else if (!m || typeof m !== "object") o = "down"; else if (m.mode !== "off" || m.forced || m.unknown || m.phase !== "idle") o = "held"; else if (m.parked === true ? m.held !== 0 || m.intents !== 0 : !!m.sid) o = "down"; process.stdout.write(o); });' 2>/dev/null) || WHY=unknown
 }
-srv_guard() {  # $1 = 기다릴 초 (5초마다 다시 봄 · 그사이 보유가 0 이 되면 진행)
-  W0=${1:-0}; T0=0
-  while srv_busy; do
-    if [ "$T0" -ge "$W0" ]; then
-      if [ "$BUSY" = v226 ]; then
-        echo "❌ 예전(v226) 서버가 실전 매매 중이에요 (근무·보유 있음) → 지금 다시 깔면 서버가 다시 켜지는 1~2분 동안 아무도 손절을 안 내요."
-        echo "   서버 카드에서 보유를 팔고 서버 근무를 끈 뒤 다시 돌려 주세요."
-      elif [ "$BUSY" = unknown ]; then
-        echo "❌ 서버 앱이 답이 늦어 보유를 확인하지 못했어요 → 손절이 빌 수 있어 서버 프로그램을 다시 켜지 않았어요."
-        echo "   잠시 뒤 다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
-      else
-        echo "❌ ☁️ 서버 모드가 켜져 있고 서버가 보유를 갖고 있어요 → 지금 다시 깔면 서버 프로그램이 다시 켜지는 1~2분 동안 손절이 안 나가요."
-        echo "   보유가 0 이 될 때까지 기다렸다가 다시 돌리세요 (빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림 · 서버 모드는 켜진 채로 깔아도 돼요)"
-        echo "   (폰 ☁️ 서버 모드 끄기 = 보유 전부 매도 · 서버 모드를 아예 그만둘 때만)"
-      fi
-      echo "   조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
-      exit 1
-    fi
-    [ "$T0" = 0 ] && echo "⏳ 서버가 보유를 갖고 매매 중이에요 · 보유가 0 이 되면 이어서 깔아요 (${W0}초까지 기다려요)"
-    [ "$BUSY" = v226 ] && T0=$W0 && continue
-    sleep 5; T0=$((T0 + 5))
-  done
+srv_guard() {  # 멈출 까닭이 있으면 한국어로 알리고 끝냄 (아무것도 안 바뀜 · 지금 서버 프로그램 그대로)
+  srv_check
+  [ -n "$WHY" ] || return 0
+  case "$WHY" in
+    on) echo "❌ ☁️ 서버 모드가 켜져 있어요 (서버가 매매 주인) → 다시 깔지 않았어요."
+        echo "   폰 ⚙ ☁️ 서버 모드 끄기 (서버 보유가 0 이면 바로 꺼져요 · 있으면 전부 팔고 꺼져요) 뒤 다시 돌려 주세요." ;;
+    held) echo "❌ 서버가 코인(보유·주문)을 갖고 있어요 → 다시 깔면 아무도 손절을 안 봐서 다시 깔지 않았어요."
+        echo "   폰 🆘 나 빗썸 앱에서 서버 보유를 정리한 뒤 다시 돌려 주세요 ('sudo pt-srv-status' 로 확인)." ;;
+    down) echo "❌ 서버 프로그램이 꺼져 있어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요."
+        echo "   sudo systemctl start pt-srv · 1~2분 뒤 다시 돌려 주세요." ;;
+    *) echo "❌ 서버 프로그램이 답이 늦어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요 (잠시 뒤 다시)." ;;
+  esac
+  echo "   설치는 서버 모드가 꺼져 있고 서버 보유·주문이 0 일 때만 해요 (깨끗이 새로 깖 · 예전 서버 기록은 지움 · 키는 그대로)."
+  echo "   다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
+  exit 1
 }
-# 🔧 v228 4회차: 다시 켜기 바로 앞: 보유 0 확인 → 새 매수 멈춤(hold · 주문이 끝나길 30초까지) → 다시 확인 → 다시 켜기 (pt-srv-stop 과 같게)
-#  (확인과 다시 켜기 사이에 산 코인이 손절 감시 없이 1~2분 남지 않게) · 멈춤은 저장되지 않음 → 다시 켜진 서버 프로그램은 원래대로
-#  다시 켜지 못하고 멈추면(확인 실패·바꾸기 실패) pt_exit 가 되돌림 · 서버 프로그램이 안 돌면(연결 안 됨) 아무도 안 사니 그대로
-HELD=''
-srv_hold() {  # $1 = true|false → HJ (서버 답) · HRC (curl 결과 · 7 = 서버 프로그램 안 돎)
-  TOKH=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-  HRC=0; HJ=$(printf 'X-PT-Srv: %s\n' "$TOKH" | curl -fsS --max-time 45 -H @- -H 'content-type: application/json' --data-raw "{\"cmd\":\"hold\",\"arg\":{\"on\":$1}}" http://127.0.0.1:8790/cmd 2>/dev/null) || HRC=$?
+# 깨끗이 다시 깔기: 서버 프로그램을 끈 뒤 예전 서버 기록(모드·사본·크롬 기록·예전 v227 표시)을 지움 · 키·토큰(/etc/pt-srv)은 그대로
+srv_clean() {
+  [ -n "$SRV_OLD" ] || return 0
+  systemctl stop pt-srv >/dev/null 2>&1 || true
+  [ -f "$FDIR/mode-on" ] && { echo "❌ 그사이 ☁️ 서버 모드가 켜졌어요 → 지우지 않았어요 · 폰에서 끈 뒤 다시"; systemctl start pt-srv >/dev/null 2>&1 || true; exit 1; }
+  if [ -d /var/lib/pt-srv ]; then find /var/lib/pt-srv -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true; fi
+  rm -f /etc/pt-relay/fence-on "$FDIR"/phone-* "$FDIR"/server-* 2>/dev/null || true
+  echo "예전 서버 기록을 지웠어요 (깨끗이 새로 · 키는 그대로)"
 }
-srv_unhold() { if [ -n "${HELD:-}" ]; then HELD=''; srv_hold false || true; echo "☁️ 멈췄던 새 매수를 되돌렸어요"; fi; }
-# 🔧 v228 r2회차: 지금 도는 서버 프로그램이 예전 것(v227 · /status 에 v:"srv-5.1" 없음)인가 → 새 매수 멈춤(hold) 명령을 몰라 400 '모르는 명령'
-#  (v227 에서 올릴 때 매번 멈추던 것) · 그때는 멈춤 없이 바로 앞의 보유 0 확인(srv_guard)만 믿음 (예전 방식)
-srv_old() {
-  TOKO=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
-  JO=$(printf 'X-PT-Srv: %s\n' "$TOKO" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || return 1
-  [ "$(printf '%s' "$JO" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} process.stdout.write(j && j.ok === true && j.v !== "srv-5.1" ? "1" : "0"); });' 2>/dev/null)" = 1 ]
-}
-srv_hold_guard() {  # $1 = 기다릴 초 · 서버 모드 켜짐일 때만 새 매수를 멈춤
-  srv_guard "$1"
-  [ "${PT_FORCE:-}" = 1 ] && return 0
-  [ -f "$FDIR/mode-on" ] || return 0
-  [ -n "$HELD" ] && return 0
-  srv_hold true
-  [ "$HRC" = 7 ] && return 0
-  if [ "$HRC" != 0 ] && srv_old; then
-    echo "☁️ 예전 서버 프로그램이라 새 매수 멈춤 없이 바꿔요 (방금 보유 0 확인 · 바로 다시 확인)"
-    srv_guard "$1"; return 0
-  fi
-  HELD=1
-  HOK=$(printf '%s' "$HJ" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} process.stdout.write(o && o.ok === true && o.idle !== false ? "1" : "0"); });' 2>/dev/null || echo 0)
-  if [ "$HOK" != 1 ]; then
-    srv_unhold
-    echo "❌ ☁️ 서버의 새 매수를 멈추지 못했거나 주문이 아직 안 끝났어요 → 서버 프로그램을 다시 켜지 않았어요 (손절 공백 방지 · 새 매수는 되돌림)"
-    echo "   잠시 뒤 다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
-    echo "   계속 안 되면 조용한 시간에 1~2분 손절 공백을 감수하고: curl -fsSL $SRC/relay/srv-install.sh | sudo PT_FORCE=1 bash"
-    exit 1
-  fi
-  echo "☁️ 다시 켜기 전 새 매수 멈춤 (손절·매도는 계속 · 다시 켜지면 원래대로)"
-  srv_guard "$1"  # 멈추기 직전에 산 코인이 있으면 여기서 기다리거나 멈춤
-}
-srv_guard "${PT_WAIT:-0}"
+srv_guard
 
 echo "ℹ 설치 중 전달 서버가 몇 초 다시 켜질 수 있어요 (폰 주문은 다시 시도됨)."
 
@@ -302,7 +264,7 @@ for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do
   chmod 755 "/usr/local/bin/$f.new"
   [ -e "/usr/local/bin/$f" ] || mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"  # 처음 설치: 바로 (예전 도구가 없음)
 done
-# 🔧 v228 r3회차: 새 도구는 받아만 둠 (.new) · 바꾸기는 아래 '예전(v227) 주인 → 비트' 뒤에 (npm·크롬에서 멈추면 예전 도구 그대로 · 새 도구가 v227 주인을 '꺼짐' 으로 보지 않게)
+# 🔧 v228 r3회차: 새 도구는 받아만 둠 (.new) · 바꾸기는 npm·크롬 준비 뒤에 (중간에 멈추면 예전 도구 그대로)
 pt_tools_swap() { for f in pt-keys pt-srv-status pt-fence pt-srv-stop; do if [ -f "/usr/local/bin/$f.new" ]; then mv -f "/usr/local/bin/$f.new" "/usr/local/bin/$f"; fi; done; }
 rm -rf "$TMPD"
 
@@ -456,23 +418,7 @@ APT
   printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
 fi
 
-# ☁️ v227 개발판(펜스 켜짐 · lease.json 주인 server)에서 올라오면: 새 전달 서버 설정을 켜기 전에 서버 모드 비트를 미리 켬
-#  (새 설정은 /var/lib/pt-fence/mode-on 만 봄 → 비트가 없으면 폰도 사게 됨 · 서버가 하던 매매는 서버가 이어서)
-#  주인이 폰·없음이면 비트를 안 켬 (폰이 매매) · mode.json 이 이미 있으면(이미 srv-5.1) 건드리지 않음
-if [ -f /etc/pt-relay/fence-on ] && [ ! -f /var/lib/pt-srv/mode.json ] && [ ! -f "$FDIR/mode-on" ]; then
-  LH=$(PT_LEASE=/var/lib/pt-srv/lease.json "$NODE" -e 'try { const l = JSON.parse(require("fs").readFileSync(process.env.PT_LEASE, "utf8")); process.stdout.write(l && l.holder === "server" ? "server" : "other"); } catch { process.stdout.write("none"); }' 2>/dev/null || echo none)
-  if [ "$LH" = server ]; then
-    PT_FL="$FDIR/mode-on" PT_MJ=/var/lib/pt-srv/mode.json "$NODE" -e '
-const fs = require("fs"), path = require("path"), at = Date.now();
-const put = (F, s, mode) => { const T = F + ".i" + process.pid, fd = fs.openSync(T, "w", mode); fs.writeSync(fd, s); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(T, F); const d = fs.openSync(path.dirname(F), "r"); try { fs.fsyncSync(d); } finally { fs.closeSync(d); } };
-put(process.env.PT_MJ, JSON.stringify({ mode: "on", sid: "legacy", dev: "", at, phase: "idle", step: "", err: "", legacy: true }), 0o600);
-put(process.env.PT_FL, JSON.stringify({ sid: "legacy", at }), 0o640);' || { echo "❌ 서버 모드 비트를 못 썼어요 · 다시 돌려 주세요"; exit 1; }
-    chown pt-srv:pt-srv /var/lib/pt-srv/mode.json && chown pt-srv:pt-relay "$FDIR/mode-on" && chmod 640 "$FDIR/mode-on"
-    echo "예전(v227) 서버가 매매 주인 → ☁️ 서버 모드 켜짐으로 이어서 (폰은 보기·🆘 매도만)"
-  fi
-fi
-
-pt_tools_swap  # 비트가 정해진 뒤 새 도구로 (예전 주인 server 면 mode-on 이 이미 있음)
+pt_tools_swap  # npm·크롬 준비가 끝난 뒤 새 도구로
 
 # 6) 전달 서버 설정 새로 받기 (/srv 경로) · 검사해서 맞을 때만 바꿈 · 같으면 다시 켜지 않음
 say "전달 서버 설정 새로 받기"
@@ -489,7 +435,7 @@ rm -rf "$CK"
 if cmp -s /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile; then
   rm -f /opt/pt-relay/Caddyfile.new; echo "설정 그대로"
 else
-  srv_hold_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 · 🔧 4회차: 새 매수 멈춤 → 다시 확인
+  srv_guard  # 다시 켜기 바로 앞에서 다시 봄 (그사이 서버 모드가 켜졌을 수 있음)
   cp /opt/pt-relay/Caddyfile /opt/pt-relay/Caddyfile.old  # 예전 설정은 .old 로 남김 (못 남기면 여기서 멈춤)
   mv /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile
   # 진짜 켜졌는지: 40초 안에 폰 기록 받기(127.0.0.1:8791 /j, 새 설정에만 있음)가 200 으로 답하고 · 저절로 다시 켜진 횟수가 늘지 않아야 함
@@ -518,10 +464,10 @@ fi
 
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
-srv_hold_guard 180  # 🔁 반복 검사 2: 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버가 넘겨받았을 수 있음) · 🔧 4회차: 새 매수 멈춤 → 다시 확인
+srv_guard  # 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버 모드가 켜졌을 수 있음)
+srv_clean  # 깔려 있던 서버: 끄고 (끈 뒤 펜스를 한 번 더 봄) 예전 서버 기록을 지움 · 서버 모드 꺼짐 · 보유 0 확인 뒤 (꺼짐이면 서버는 못 삼 · 폰이 주인)
 srv_swap
 systemctl restart pt-srv
-HELD=''  # 다시 켜진 서버 프로그램은 멈춤 없이 시작 (멈춤은 저장 안 됨)
 OK=''
 for i in $(seq 1 40); do
   sleep 3
@@ -548,13 +494,6 @@ if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browse
 fi
 if [ -s /etc/pt-srv/secrets.json ]; then START='켜짐'; else START='켜짐 · 키를 넣어야 실전 가능'; fi
 
-# 8) ☁️ v227 개발판에서 올라온 경우: 예전 펜스 표시(/etc/pt-relay/fence-on)는 지움
-#  (누가 매매할지는 서버 프로그램이 처음 켜질 때 lease.json 으로 정함: 주인 server → ☁️ 서버 모드 켜짐 · 아니면 꺼짐 · 그 뒤 lease.json 지움)
-#  서버 프로그램이 답한 뒤라 비트(/var/lib/pt-fence/mode-on)는 이미 정해짐 → 예전 표시는 이제 필요 없음
-if [ -f /etc/pt-relay/fence-on ]; then
-  rm -f /etc/pt-relay/fence-on
-  echo "예전(v227) 펜스 표시를 지웠어요 · 서버 모드: $([ -f "$FDIR/mode-on" ] && echo '☁️ 켜짐 (서버가 하던 매매를 이어서)' || echo '📱 꺼짐 (폰이 매매)')"
-fi
 rm -f /usr/local/bin/pt-fence.old 2>/dev/null || true
 
 IP=$(cat /var/lib/pt-relay/ip 2>/dev/null || echo '서버 IP')
@@ -569,7 +508,7 @@ cat <<EOT
  2. 빗썸 → API 관리 → 허용 IP 에 $IP 가 있는지 확인 (출금 권한은 끄기)
  3. 폰 ⚙ 서버 고정 IP 가 $IP 인지 확인
  4. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기 (매일 · 시간은 새벽)
- 5. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰의 보유·기록을 서버로 옮기고 서버가 매매해요)
+ 5. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰 보유가 0 개가 되면 기록만 서버로 옮기고 서버가 매매해요 · 코인은 안 넘김)
 EOT
 if [ -n "$IPCHANGED" ]; then
   cat <<EOT
@@ -584,7 +523,7 @@ cat <<EOT
 ⚠ 라이트세일 스냅샷에는 키가 들어 있어요. 남에게 주지 마세요.
 
 상태 보기: sudo pt-srv-status
-다시 시작·업데이트: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot · 설치 다시 (서버 모드는 켜진 채 · 빨리 하려면 폰에서 '새 매수 멈춤' 을 누르고 기다림)
+다시 시작: 서버 보유가 0 일 때 sudo pt-srv-stop --reboot (서버 모드는 켜진 채) · 설치 다시(업데이트): 폰에서 ☁️ 서버 모드를 끈 뒤에만 (깨끗이 새로 깖)
 서버 모드 그만두기: 폰 ⚙ ☁️ 서버 모드 끄기 = 서버가 보유를 전부 팔고 끔 (폰이 보유 0 으로 주인) · 드물게만
 급할 때:   sudo pt-fence off --force  (팔지 않고 끔 · 서버 코인은 빗썸에 남고 아무도 손절을 안 봐요 · 폰도 넘겨받지 않음 → 폰 🆘 나 빗썸 앱에서 직접 팔기)
 ⚠ ☁️ 서버 모드가 켜진 채 끄면(sudo reboot 도) 다시 켤 때까지 손절이 안 나가요 (다시 켜지면 서버가 이어서 매매).

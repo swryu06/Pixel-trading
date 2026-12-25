@@ -220,6 +220,7 @@ T('S6 runner SIGTERM: 스트림 bye stop · 주문 끝나길 기다림 · 사본
 T('S7 크롬이 죽음 (주문 중 · 프로필 잃음): 다시 켬 · 두 번 주문 없음 · 사본으로 되살림', async w => {
   const ph = w.phone();
   await on(w, ph, [pos('KRW-XRP')]);
+  await sleep(6000); // 🔧 ON=0개: XRP 는 켜진 뒤 서버 앱이 산 것처럼 넣음 → 크롬이 저장소를 디스크에 쓸 시간 (산 지 몇 초 만에 죽는 경우는 이 시험 밖)
   w.price({ 'KRW-XRP': 100, 'KRW-BTC': 100 });
   // 1) 주문 중 크롬 죽음
   w.bit.delayNext = 2500;
@@ -278,8 +279,7 @@ T('S8 크롬 메모리 정리 (보유 중): 손절 가까우면 미룸 · 멀면
 
 T('S9 켜기 옮기기 중간 실패: 조각 → runner SIGKILL → 이어서 · 앱이 못 받음 → 폰이 계속 주인 · 잘못된 조각 · 취소', async w => {
   const ph = w.phone();
-  const items = Phone.items({ positions: [pos('KRW-XRP')], extra: { notes: { big: 'n'.repeat(200e3) } } });
-  w.bit.bal.XRP = 1;
+  const items = Phone.items({ positions: [], extra: { notes: { big: 'n'.repeat(200e3) } } }); // 🔧 ON=0개: 폰은 보유 0 으로만 켬
   // 취소: 준비 → abort → 그 sid 로는 더 못 올림 · 확정 안 됨
   const sx = ph.sid();
   assert.equal((await ph.prepOn(sx)).ok, true);
@@ -323,10 +323,9 @@ T('S9 켜기 옮기기 중간 실패: 조각 → runner SIGKILL → 이어서 ·
   if (!ok.ok && ok.need) { for (const k of ok.need) await ph.put(sid, k, items[k], k === 'notes' ? { gz: false, part: 30e3 } : {}); ok = await ph.commitOn(sid, items); }
   assert.equal(ok.ok, true, '다시 확정: ' + JSON.stringify(ok).slice(0, 200));
   assert.equal(await w.fence(), 'on');
-  assert.deepEqual(await posOf(w), ['KRW-XRP']);
+  assert.deepEqual(await posOf(w), [], '서버는 보유 0 으로 시작');
   const info = await w.pageInfo();
   assert.equal(info.mem.running, true);
-  assert.equal((await w.page('info')).state.positions.length, 1, '보유 한 번 (두 번 안 넣음)');
   // 같은 sid 로 또 확정 → 그대로 ok (멱등)
   assert.equal((await ph.commitOn(sid, items)).ok, true, '같은 sid 다시 = ok');
   assert.equal(phoneBids(w).length, 1, '폰 매수는 꺼짐일 때 한 번뿐');
@@ -337,7 +336,7 @@ T('S9b 켜기 중 죽음: 앱에 넣는 중 SIGKILL → 꺼짐 (폰이 주인) �
   w.bit.bal.XRP = 1;
   // 1) adopt 중 (비트 전)
   await w.pageCfg({ adoptDelay: 6000 });
-  const sid = ph.sid(), items = Phone.items({ positions: [pos('KRW-XRP')] });
+  const sid = ph.sid(), items = Phone.items({ positions: [] }); // 🔧 ON=0개
   assert.equal((await ph.prepOn(sid)).ok, true);
   for (const [k, raw] of Object.entries(items)) await ph.put(sid, k, raw);
   const pc = ph.commitOn(sid, items).catch(e => ({ err: e.message }));
@@ -366,8 +365,10 @@ T('S9b 켜기 중 죽음: 앱에 넣는 중 SIGKILL → 꺼짐 (폰이 주인) �
   await w.startRunner();
   assert.equal(await w.fence(), 'on', '비트 그대로 → 서버가 주인');
   assert.ok(await w.waitFor(async () => (await w.pageInfo()).mem?.running, 15e3), '다시 켜면 근무');
-  assert.deepEqual(await posOf(w), ['KRW-XRP'], '보유 한 번');
+  assert.deepEqual(await posOf(w), [], '보유 0 으로 시작');
   assert.equal((await ph.order('bid', 'KRW-ADA')).name, 'pt_srvmode', '폰 매수 막힘');
+  w.price({ 'KRW-XRP': 100 });
+  assert.equal((await w.srvBuy('KRW-XRP')).status, 201, '서버가 삼');
   w.price({ 'KRW-XRP': 80 });
   assert.ok(await w.waitFor(() => w.asks.length === 1, 6e3)); await sleep(1500);
   assert.equal(w.asks.length, 1, '손절 한 번');

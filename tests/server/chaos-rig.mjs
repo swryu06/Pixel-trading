@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, mkdtempSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fnv2 } from '../../server/synccore.mjs';
-import { partsOf, joinGz, FENCE_TOK } from './harness.mjs';
+import { partsOf, joinGz, FENCE_TOK, flatItems } from './harness.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const CADDYFILE = path.join(HERE, '../../relay/Caddyfile');
@@ -96,7 +96,14 @@ export class World {
   }
   phoneCancel(uuid, { dev = 'ph1abc' } = {}) { return this.req('DELETE', `/v1/order?uuid=${uuid}&pt_tag=phone`, { headers: { 'x-pt-side': 'del', 'x-pt-dev': dev } }); }
   // 켜기 전체 (ON-1..4) · items = { k: raw } · stopAt = 'put' (조각 일부만) | 'commit' (확정 전)
-  async phoneOn(sid, items, { stopAt = '', dev = 'ph1abc' } = {}) {
+  //  🔧 'ON = 0개일 때만': 보유는 0 개로 올리고 켜진 뒤 서버 앱이 산 것처럼 넣음 (/__chaos/seed · 시험 준비용)
+  async phoneOn(sid, items0, opt = {}) {
+    const { items, seed } = flatItems(items0);
+    const r = await this.phoneOn0(sid, items, opt);
+    if (r?.ok && r.mode === 'on' && seed.length) await this.direct('/__chaos/seed', { positions: seed });
+    return r;
+  }
+  async phoneOn0(sid, items, { stopAt = '', dev = 'ph1abc' } = {}) {
     const p = await this.srv('POST', '/mode/prep', { dir: 'on', sid, dev });
     if (!p.ok) return p;
     const man = {};

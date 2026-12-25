@@ -17,7 +17,6 @@ import { sosState } from '../../app/js/sos.js';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const RSRC = readFileSync(path.join(ROOT, 'server/runner.mjs'), 'utf8');
 const between = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); const j = s.indexOf(b, i + a.length); assert.ok(j > i, b); return s.slice(i, j); };
-const POS = [{ market: 'KRW-XRP', qty: 100, stop: 1 }];
 
 async function commitWith(start) {
   const d = mkdtempSync(path.join(tmpdir(), 'r5sf-'));
@@ -28,7 +27,7 @@ async function commitWith(start) {
   const mirror = { dir: path.join(d, 'mir'), store() {}, getJSON() { return null; } };
   const ctl = new ModeCtl({ dir: path.join(d, 'lib'), flagFile: path.join(d, 'fence', 'mode-on'), mirror, app, instanceId: () => 'i-1',
     onStartFail: () => calls.fail++, onStarted: () => calls.ok++ }).boot();
-  const sid = '0123456789abcdef', raw = JSON.stringify({ positions: POS });
+  const sid = '0123456789abcdef', raw = JSON.stringify({ positions: [] }); // 🔧 ON=0개: 켜는 폰은 보유 0
   assert.equal((await ctl.prep({ dir: 'on', sid, dev: 'p1' })).ok, true);
   assert.equal((await ctl.put({ sid, k: 'state', i: 0, n: 1, h: fnv2(raw), enc: 'gz', b: gzipSync(raw).toString('base64url') })).ok, true);
   const r = await ctl.commitOn({ sid, manifest: { state: fnv2(raw) }, stateH: fnv2(raw) });

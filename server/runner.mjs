@@ -7,7 +7,7 @@
 import { chromium } from 'playwright';
 import http from 'node:http';
 import os from 'node:os';
-import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
@@ -204,13 +204,6 @@ async function restoreIfOlder() {
   return true;
 }
 
-// 예전(v227) 임대 파일 → 서버 모드 정하기 (한 번만) · 정한 뒤 예전 표시 파일은 지움
-function legacyLease() { try { const l = JSON.parse(readFileSync(path.join(LIB, 'lease.json'), 'utf8')); return l && typeof l === 'object' ? l : null; } catch { return null; } }
-function dropLegacy() {
-  for (const f of ['lease.json', 'lease.json.bak', 'ready.json', 'offsync.json', 'srvoff.json']) { try { unlinkSync(path.join(LIB, f)); } catch { /* 없음 */ } }
-  try { for (const x of readdirSync(path.dirname(FLAG))) if (/^(phone|server)-\d+-/.test(x)) rmSync(path.join(path.dirname(FLAG), x), { force: true }); } catch { /* 그대로 */ }
-}
-
 // 🔧 v228 2회차: 엔진을 켜기 전에 폰 🆘 매도를 장부에 맞춤 (안 그러면 없는 보유의 손절·목표가 대표님 코인을 팖) · 3번 (2초)
 async function sosBeforeStart() {
   try { ctl.mergePhoneLog(); } catch (e) { log('폰 기록 오류: ' + short(e)); }
@@ -236,13 +229,6 @@ async function afterOpen() {
     else if (ctl.resumeFlatten) ctl.resumeOff(); // 이어서 팔 수 없으면 끄기가 멈춤 → phase idle · 서버가 주인 (다시 열기·감시가 막히지 않게)
     return;
   }
-  if (ctl.needLegacy) {
-    const lease = legacyLease();
-    const st = await bridge.status().catch(() => null);
-    const d = ctl.legacy({ status: st, lease });
-    if (d) { log(`예전 설치 → 서버 모드 ${d === 'on' ? '켜짐 (서버가 이어서)' : '꺼짐 (폰이 매매)'}`); dropLegacy(); }
-  }
-  if (ctl.m.legacy && existsSync(path.join(LIB, 'lease.json'))) dropLegacy(); // 설치가 미리 켠 경우 (v227 주인 server)
   if (ctl.shouldTrade() && ctl.resumeFlatten) {
     // ☁️ 전부 팔고 끄기 중간에 꺼졌음 → 새 매수 없이(새 매수 멈춤 · 오토 끔) 엔진만 켜서 손절 감시 → 서버가 혼자 끝까지
     try {

@@ -121,8 +121,7 @@ test('설정 명령: 키·서버 주소는 버림 (깊은 곳도)', () => {
   assert.equal(L.parseCmd({ cmd: 'sell', arg: { m: '../x' } }).err, '코인 이름이 틀려요');
   assert.equal(L.parseCmd({ cmd: 'stop', cid: 'x'.repeat(41) }).err, 'cid 모양이 틀려요');
   assert.equal(L.parseCmd({ cmd: 'lease' }).err, '모르는 명령', 'v227 lease 명령 없음');
-  assert.deepEqual(L.parseCmd({ cmd: 'adopt', arg: { positions: [{ market: 'KRW-A', qty: 1, bithumbKey: 'x' }] } }).arg, { positions: [{ market: 'KRW-A', qty: 1 }] });
-  assert.equal(L.parseCmd({ cmd: 'adopt', arg: { positions: [{ market: 'nope' }] } }).err, '보유 모양이 틀려요');
+  assert.equal(L.parseCmd({ cmd: 'adopt', arg: { positions: [{ market: 'KRW-A', qty: 1 }] } }).err, '모르는 명령', '🔧 ON=0개: 코인 넘기기(맡기기) 명령 없음');
   assert.deepEqual(L.parseCmd({ cmd: 'extsell', arg: { m: 'KRW-A', uuid: 'u-1', at: 5 } }).arg, { m: 'KRW-A', uuid: 'u-1', at: 5 });
   const p = L.stripSecrets(JSON.parse('{"__proto__":{"x":1},"a":1}'));
   assert.deepEqual(p, { a: 1 }); assert.equal({}.x, undefined);
@@ -236,10 +235,10 @@ test('업데이트 판단: 알아서 안 바꿈 · 대표님이 누를 때 새 �
   assert.match(r, /function loopNew\(\)/);
 });
 
-test('☁️ v228 명령: 서버 모드 꺼짐이면 근무·오토·풀기·지금 분석·팔기·맡기기 거절 (앱까지 안 감) · 끄기·멈춤·설정은 됨 · 전환 중엔 사기 시작 거절', async () => {
+test('☁️ v228 명령: 서버 모드 꺼짐이면 근무·오토·풀기·지금 분석·팔기 거절 (앱까지 안 감) · 끄기·멈춤·설정은 됨 · 전환 중엔 사기 시작 거절', async () => {
   const w = makeWorld();
   const sent = () => w.app.calls.filter(c => c[0] === 'cmd').map(c => c[1]);
-  for (const b of [{ cmd: 'start' }, { cmd: 'auto', arg: { on: true } }, { cmd: 'resume' }, { cmd: 'analyze' }, { cmd: 'sell', arg: { m: 'KRW-XRP' } }, { cmd: 'adopt', arg: { positions: [{ market: 'KRW-A' }] } }, { cmd: 'extsell', arg: { m: 'KRW-A' } }]) {
+  for (const b of [{ cmd: 'start' }, { cmd: 'auto', arg: { on: true } }, { cmd: 'resume' }, { cmd: 'analyze' }, { cmd: 'sell', arg: { m: 'KRW-XRP' } }, { cmd: 'extsell', arg: { m: 'KRW-A' } }]) {
     const r = await w.call('POST', '/cmd', b);
     assert.equal(r.ok, false, b.cmd); assert.equal(r.why, 'mode'); assert.match(r.msg, /서버 모드가 꺼져/);
   }

@@ -24,7 +24,7 @@ const done = v => { try { v.leave(); } catch { /* 그대로 */ } S.setLeaseHold(
 test('2회차: 아이폰이 앱을 죽였다 다시 열면 → 첫 연결은 since 없이 snap (서버 보유·근무 상태가 바로 보임) · 같은 페이지에서 다시 이을 때만 이어 받기', async () => {
   const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; F.pos = [P('KRW-XRP'), P('KRW-SOL')];
   const ls = memLS();
-  SM.saveOn({ on: true, sid: 's1', handed: true, at: Date.now() }, ls);
+  SM.saveOn({ on: true, sid: 's1', at: Date.now() }, ls);
   const a = rig(F, ls);
   a.v.enter('s1');
   assert.ok(await until(() => a.engine.st.positions.length === 2));
@@ -57,7 +57,7 @@ test('2회차: snap 전엔 🆘 카드가 "보유 없음" 이라고 하지 않�
 for (const [label, mode] of [['pt-fence off --force', { mode: 'off', sid: 's1', phase: 'idle', forced: true, parked: false, held: 0, intents: 0 }], ['다시 확인에서 보유 남음', { mode: 'off', sid: 's1', phase: 'idle', parked: false, held: 2, intents: 0 }]]) {
   test(`2회차: 서버가 코인을 가진 채 꺼짐 (${label}) → 보기만은 그만두되 서버 보유 🆘 카드(팔기·취소만) · 사지 않음 · 쉼+보유 0 이면 카드 없음`, async () => {
     const F = makeFakeSrv(); F.fence = 'on'; F.mode = { mode: 'on', sid: 's1', phase: 'idle' }; F.pos = [P('KRW-XRP'), P('KRW-SOL')];
-    const ls = memLS(); SM.saveOn({ on: true, sid: 's1', handed: true, at: Date.now() }, ls);
+    const ls = memLS(); SM.saveOn({ on: true, sid: 's1', at: Date.now() }, ls);
     const els = { 'srv-banner': el(), 'srv-chip': el() };
     const doc = { hidden: false, getElementById: id => els[id] || null, querySelectorAll: () => [], addEventListener() {} };
     const { v } = rig(F, ls, { doc });
@@ -68,7 +68,7 @@ for (const [label, mode] of [['pt-fence off --force', { mode: 'off', sid: 's1', 
       await v.recheck(); v.paint();
       assert.equal(v.on, false);
       assert.deepEqual(v.V.stale.held.map(p => p.m), ['KRW-XRP', 'KRW-SOL']);
-      assert.match(els['srv-banner'].innerHTML, /data-sos-sell="KRW-XRP"/); assert.match(els['srv-banner'].innerHTML, /이 폰이 맡아 이어서 매매/);
+      assert.match(els['srv-banner'].innerHTML, /data-sos-sell="KRW-XRP"/); assert.match(els['srv-banner'].innerHTML, /이 폰으로 이어서 매매 \(보유 0\)/);
       assert.match(v.V.stale.why, /손절을 안 봐요/);
       const g = BX.orderGate(); assert.ok(g?.view);
       assert.throws(() => g.headers({ side: 'bid', market: 'KRW-BTC' }, 'POST', '/v1/orders'));

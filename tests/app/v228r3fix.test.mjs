@@ -11,7 +11,6 @@ const SM = await import('../../app/js/srvmode.js');
 const L = await import('../../app/js/srvlink.js');
 const VW = await import('../../app/js/viewer.js');
 const BX = await import('../../app/js/bithumb.js');
-const XRP = { id: 'p1', market: 'KRW-XRP', qty: 10, entry: 1000, cost: 10000 };
 function fakeStore(ls) { return { IDB_KEYS: [], rawOf: k => ls.getItem('pt.' + k), importRaw: (k, raw) => { ls.setItem('pt.' + k, raw); return true; }, settings: () => JSON.parse(ls.getItem('pt.settings') || '{}'), saveSettings: c => ls.setItem('pt.settings', JSON.stringify(c)), state: () => JSON.parse(ls.getItem('pt.state') || '{}'), saveState: s => ls.setItem('pt.state', JSON.stringify(s)), setLeaseHold: () => {}, storeIssue: {} }; }
 
 // 켜기: 서버가 확정했는데(commit) 답을 잃고 펜스도 모름 → pending · pt.srvOn = { on:false, arming }
@@ -19,11 +18,11 @@ async function lostOn({ commit = true } = {}) {
   const F = makeFakeSrv(); F.fail.onLost = commit;
   const ls = memLS();
   ls.setItem('pt.settings', JSON.stringify({ relayIP: CFG.relayIP, mode: 'live' }));
-  ls.setItem('pt.state', JSON.stringify({ positions: [XRP] }));
+  ls.setItem('pt.state', JSON.stringify({ positions: [], orderIntents: [] })); // 🔧 'ON = 0개일 때만'
   let after = false, t = 1e12;
   const fx = (u, i) => { const s = String(u); if (s.endsWith('/srv/mode/on')) { after = true; if (!commit) return Promise.reject(new TypeError('lost')); } return F.fetch(u, i); };
-  const d = { link: L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: fx, ls, setI: () => 0 }), S: fakeStore(ls), ls, dev: 'd1', full: true, cfg: () => ({}), engine: { st: { orderIntents: [] } }, idle: () => true,
-    hold() {}, sellOnly() {}, onLate: p => { p.catch(() => {}); }, sellTried: () => false, runOf: () => ({ run: true, auto: true, kill: false }), cancelled: () => killed,
+  const d = { link: L.makeLink({ cfg: () => CFG, dev: 'd1', fetchImpl: fx, ls, setI: () => 0 }), S: fakeStore(ls), ls, dev: 'd1', full: true, cfg: () => ({}), engine: { st: { positions: [], orderIntents: [] } }, idle: () => true, openMine: async () => ({ ok: true, n: 0 }),
+    sellOnly() {}, onLate: p => { p.catch(() => {}); }, runOf: () => ({ run: true, auto: true, kill: false }), cancelled: () => killed,
     fence: async () => (after ? null : SM.fenceNow(CFG, { fetchImpl: fx })), enterView() {}, wait: () => tick(1), now: () => (t += 3000) };
   let killed = false;
   const r = await SM.switchOn(d);

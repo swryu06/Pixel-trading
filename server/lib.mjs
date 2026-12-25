@@ -14,13 +14,13 @@ const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privat
 
 export const SRV_VER = 'srv-5.1';
 // 폰에서 오는 명령 (☁️ v228) · 버튼마다 하나 · cid 로 두 번 실행 안 함
-export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'adopt', 'extsell', 'ackAudit', 'reload', 'update']);
+export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'extsell', 'ackAudit', 'reload', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
 // 서버 안에서만 (pt-keys · pt-srv-stop): keys = 키 파일 다시 읽기 · hold = 끄기 전 새 매수 멈춤({on:true} · 한가해지길 기다림) / 되돌리기({on:false})
 export const LOCAL_CMDS = new Set(['keys', 'hold']);
 // 서버 모드가 켜져 있어야 하는 명령 (새로 사기 시작 · 서버가 주문)
 export const BUY_CMDS = new Set(['start', 'auto', 'resume', 'analyze']);
-export const TRADE_CMDS = new Set(['sell', 'adopt', 'extsell']);
+export const TRADE_CMDS = new Set(['sell', 'extsell']);
 export const BODY_MAX = 64 * 1024;
 export const PORT = 8790;
 
@@ -107,13 +107,6 @@ export function parseCmd(raw) {
       if (typeof a.m !== 'string' || !MKT.test(a.m)) return { err: '코인 이름이 틀려요' };
       out.arg = { m: a.m, ...(typeof a.uuid === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a.uuid) ? { uuid: a.uuid } : {}), ...(Number.isFinite(+a.at) ? { at: +a.at } : {}) };
       return out;
-    case 'adopt': {
-      if (!Array.isArray(a.positions) || !a.positions.length || a.positions.length > 20) return { err: '보유 목록이 없어요' };
-      const ps = a.positions.filter(p => plain(p) && typeof (p.market ?? p.m) === 'string' && MKT.test(p.market ?? p.m)).map(p => stripSecrets(p));
-      if (ps.length !== a.positions.length) return { err: '보유 모양이 틀려요' };
-      out.arg = { positions: JSON.parse(JSON.stringify(ps)) };
-      return out;
-    }
     case 'stop': if (typeof a.hard === 'boolean') out.arg = { hard: a.hard }; return out;
     default: return out;
   }
@@ -463,7 +456,7 @@ export async function handle(req, ctx) {
           const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
           if (M && (buys || TRADE_CMDS.has(c.cmd))) {
             if (!M.shouldTrade()) return { ok: false, why: 'mode', msg: '☁️ 서버 모드가 꺼져 있어요' };
-            if (M.m.phase !== 'idle' && (buys || c.cmd === 'adopt')) return { ok: false, why: 'busy', msg: '전환 중이라 잠시 뒤 다시' };
+            if (M.m.phase !== 'idle' && buys) return { ok: false, why: 'busy', msg: '전환 중이라 잠시 뒤 다시' };
           }
           const r = await ctx.bridge.cmd(c.cmd, c.arg ?? null);
           return { ok: r?.ok !== false, msg: safe(r?.msg || ''), ...(plain(r?.run) ? { run: r.run } : {}), ...(r?.ok === false && r?.why ? { why: String(r.why).slice(0, 20) } : {}) };

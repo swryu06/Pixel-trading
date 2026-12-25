@@ -141,14 +141,14 @@ test('끄는 단계마다 SIGTERM/SIGKILL → 다시 켜진 뒤 매매하는 쪽
   // 2) 비트를 쓴 뒤 근무를 켜기 전에 SIGKILL → 다시 켜지면 켜짐 · 근무
   w = await new World().start({ runnerEnv: { STALL_AT: 'after-flag', STALL_MS: '4000' } });
   try {
-    const pr = w.phoneOn(SID, items());
+    const pr = w.phoneOn(SID, items([])); // 🔧 ON=0개: 폰은 보유 0 으로 켬
     await w.waitFor(() => existsSync(w.flag), 5e3, 20);
     await sleep(100);
     await w.killRunner('SIGKILL');
     const r = await pr; assert.equal(r.ok, undefined, '폰은 답을 못 받음 (502)');
     await w.startRunner();
     const i = await w.waitFor(async () => { const x = await w.info(); return x.app.running ? x : null; }, 5e3);
-    assert.ok(i); assert.equal(i.mode.on, true); assert.deepEqual(i.app.pos, ['KRW-XRP']);
+    assert.ok(i); assert.equal(i.mode.on, true); assert.deepEqual(i.app.pos, []);
     const t = await oneTrader(w, 'KRW-C1'); assert.deepEqual([t.srv, t.phone], [true, false]);
     // 폰은 다시 물어보면 켜짐을 앎 (같은 sid → ok)
     const again = await w.srv('POST', '/mode/prep', { dir: 'on', sid: SID });

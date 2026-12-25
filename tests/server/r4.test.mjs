@@ -1,10 +1,7 @@
-// 🔧 v228 4회차 고침 (서버 쪽): 다시 여는 중 eb 안 보냄 · 끄기 F3 모르는 주문은 취소 안 하고 멈춤 · 다시 깔기 전 새 매수 멈춤(hold)
+// 🔧 v228 4회차 고침 (서버 쪽): 다시 여는 중 eb 안 보냄 · 끄기 F3 모르는 주문은 취소 안 하고 멈춤 (🔧 ON=0개: 다시 깔기 전 새 매수 멈춤(hold) 길은 없앰 · 설치는 꺼짐+보유 0 일 때만)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import http from 'node:http';
-import { tmpdir } from 'node:os';
+import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import * as L from '../../server/lib.mjs';
 import { OFF_WHY } from '../../server/mode.mjs';
@@ -56,70 +53,4 @@ test('4회차: 끄기 F3 에 누구 것인지 모르는 미체결 주문 → 취
   assert.ok(existsSync(w.flag), '비트 그대로');
   assert.deepEqual(w.app.bit.sells, [], '아무것도 안 팖');
   assert.equal(w.app.state().positions.length, 1);
-});
-
-// ── 다시 깔기: srv-install.sh 의 함수 부분을 그대로 떼서 가짜 서버 프로그램(/status · /cmd)에 돌림
-async function fakeRunner() {
-  const st = { pos: [], holdRes: { ok: true, idle: true }, holds: [], log: [], buyOnHold: false };
-  const srv = http.createServer((req, res) => {
-    let b = ''; req.on('data', d => { b += d; }).on('end', () => {
-      if (req.url === '/cmd') { const j = JSON.parse(b || '{}'); st.holds.push(j.arg?.on); st.log.push('hold ' + j.arg?.on); if (j.arg?.on && st.buyOnHold) st.pos = [{ m: 'KRW-NEW' }]; res.writeHead(200); return res.end(JSON.stringify(st.holdRes)); }
-      st.log.push('status'); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, positions: st.pos, intents: 0 }));
-    });
-  });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  st.url = `http://127.0.0.1:${srv.address().port}`; st.close = () => srv.close();
-  return st;
-}
-function guardScript(D, url, { on = true } = {}) {
-  const s = read('relay/srv-install.sh');
-  const i = s.indexOf('srv_busy() {'), j = s.indexOf('srv_guard "${PT_WAIT:-0}"');
-  assert.ok(i > 0 && j > i);
-  const ex = s.indexOf('pt_exit() {'), ex2 = s.indexOf("trap 'pt_exit' EXIT");
-  assert.ok(ex > 0 && ex2 > ex);
-  const tok = path.join(D, 'tok'); writeFileSync(tok, 'T'.repeat(48));
-  const fd = path.join(D, 'fence'); mkdirSync(fd, { recursive: true });
-  if (on) writeFileSync(path.join(fd, 'mode-on'), '{}');
-  const body = (s.slice(ex, ex2) + s.slice(i, j)).replaceAll('http://127.0.0.1:8790', url).replaceAll('/etc/pt-srv/srv-token', tok);
-  const f = path.join(D, 'g.sh');
-  writeFileSync(f, `set -eu\nFDIR=${fd}\nSRC=x\n${body}\ntrap 'pt_exit' EXIT\nsrv_hold_guard 0\necho RESTART\nHELD=''\n`);
-  return f;
-}
-// 비동기로 돌림 (가짜 서버가 같은 프로세스에서 답해야 함)
-const sh = f => new Promise(res => { import('node:child_process').then(({ execFile }) => execFile('sh', [f], { env: { PATH: process.env.PATH } }, (e, so, se) => res({ code: e ? e.code : 0, out: so + se }))); });
-
-test('4회차: 다시 깔기 전 새 매수 멈춤 (hold) → 다시 확인 → 다시 켜기 · 못 멈추거나 그사이 산 코인 → 다시 켜지 않고 되돌림', async () => {
-  const R = await fakeRunner();
-  try {
-    let D = mkdtempSync(path.join(tmpdir(), 'r4i-'));
-    let r = await sh(guardScript(D, R.url));
-    assert.equal(r.code, 0, r.out); assert.match(r.out, /RESTART/);
-    assert.deepEqual(R.holds, [true], '다시 켜기 전에 hold (되돌리지 않음: 다시 켜진 프로그램은 멈춤 없이)');
-    assert.deepEqual(R.log, ['status', 'hold true', 'status'], '확인 → 멈춤 → 다시 확인');
-    // 멈추는 사이 주문이 안 끝남 → 멈춤 · hold false
-    R.holds = []; R.log = []; R.holdRes = { ok: true, idle: false };
-    r = await sh(guardScript(mkdtempSync(path.join(tmpdir(), 'r4i-')), R.url));
-    assert.equal(r.code, 1, r.out); assert.doesNotMatch(r.out, /RESTART/); assert.match(r.out, /새 매수를 멈추지 못했거나/);
-    assert.deepEqual(R.holds, [true, false]);
-    // 확인 직후 산 코인 (멈추기 직전) → 다시 확인에서 걸림 → 다시 켜지 않음 · 끝날 때 hold false
-    R.holds = []; R.log = []; R.holdRes = { ok: true, idle: true }; R.buyOnHold = true;
-    r = await sh(guardScript(mkdtempSync(path.join(tmpdir(), 'r4i-')), R.url));
-    assert.equal(r.code, 1, r.out); assert.doesNotMatch(r.out, /RESTART/);
-    assert.deepEqual(R.holds, [true, false], '되돌림 (pt_exit)');
-    // 서버 모드 꺼짐 → hold 안 함
-    R.holds = []; R.log = []; R.pos = []; R.buyOnHold = false;
-    r = await sh(guardScript(mkdtempSync(path.join(tmpdir(), 'r4i-')), R.url, { on: false }));
-    assert.equal(r.code, 0, r.out); assert.deepEqual(R.holds, []);
-    // 서버 프로그램이 안 돎 (연결 안 됨) → 아무도 안 삼 → 그대로
-    D = mkdtempSync(path.join(tmpdir(), 'r4i-'));
-    r = await sh(guardScript(D, 'http://127.0.0.1:1'));
-    assert.equal(r.code, 0, r.out); assert.match(r.out, /RESTART/);
-  } finally { R.close(); }
-  // 순서: 두 다시 켜기(pt-relay · pt-srv) 앞에 모두 srv_hold_guard
-  const s = read('relay/srv-install.sh');
-  const iRelay = s.indexOf('  systemctl restart pt-relay\n', s.indexOf('mv /opt/pt-relay/Caddyfile.new /opt/pt-relay/Caddyfile')), iSrv = s.indexOf('\nsystemctl restart pt-srv\n');
-  const h1 = s.lastIndexOf('srv_hold_guard 180', iRelay), h2 = s.lastIndexOf('srv_hold_guard 180', iSrv);
-  assert.ok(h1 > 0 && h1 < iRelay && h2 > iRelay && h2 < iSrv, 'hold → 다시 확인 → 다시 켜기');
-  assert.ok(s.indexOf('\nsrv_swap\n', h2) < iSrv);
-  assert.match(s.slice(iSrv, iSrv + 120), /HELD=''/);
 });

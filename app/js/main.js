@@ -1999,9 +1999,10 @@ function srvModeBox() {
   if (!show) return;
   const busy = !!srvModeBox.busy;
   const est = on ? 0 : viewer.estimate(true);
-  const offing = on && !!viewer.offing;
-  $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
-  $('#srv-on').classList.toggle('hide', on); $('#srv-off').classList.toggle('hide', !on);
+  const offing = on && !!viewer.offing, wz = !on && viewer.waiting;
+  $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : wz ? `⏳ ${wz.msg || SM_MSG.waitZero(engine.st.positions.length)}` : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
+  $('#srv-on').classList.toggle('hide', on || !!wz); $('#srv-off').classList.toggle('hide', !on);
+  const wc = $('#srv-wait-cancel'); if (wc) { wc.classList.toggle('hide', !wz); wc.disabled = !!wz?.busy; }
   $('#srv-on').disabled = busy; $('#srv-off').disabled = busy || offing;
   const lb = $('#srv-full-l'); if (lb) { lb.classList.toggle('hide', on); if (!on) lb.lastChild.textContent = ` 학습 기록까지 옮기기 (약 ${(est / 1048576).toFixed(1)}MB · 데이터 사용)`; } // 끌 때는 서버가 전부 팔고 기록(일지)만 덧붙임
   if (on && viewer.V.offMsg) { const o = $('#srv-mode-out'); if (o && !busy) o.textContent = viewer.V.offMsg; }
@@ -2011,12 +2012,14 @@ setInterval(() => { if (document.body?.dataset.tab === 'settings') srvModeBox();
 const srvProg = (t, a = 0, b = 0) => { const el = $('#srv-mode-out'); if (el) el.textContent = b ? `${t} ${(a / 1048576).toFixed(1)}/${(b / 1048576).toFixed(1)}MB` : t; };
 if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (!viewer || viewer.on || srvModeBox.busy) return;
-  if (!confirm(`☁️ 서버 모드를 켤까요?\n${SM_MSG.onLabel}\n(이 폰의 보유·기록을 서버로 옮겨요 · 키는 안 보내요)`)) return;
+  const n0 = engine.st.positions.length + (engine.st.orderIntents?.length || 0);
+  if (!confirm(`☁️ 서버 모드를 켤까요?\n${SM_MSG.onLabel}\n(기록만 서버로 옮겨요 · 코인은 안 넘겨요 · 키는 안 보내요)${n0 ? `\n\n지금 보유 ${n0}개 → ${SM_MSG.waitZero(n0)}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
-  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(`${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
+  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(r.waiting ? `⏳ ${r.msg || ''}` : `${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }
   finally { srvModeBox.busy = false; srvModeBox(); render(); }
 };
+if ($('#srv-wait-cancel')) $('#srv-wait-cancel').onclick = () => { if (!viewer) return; const r = viewer.cancelWait(); srvProg(`${r.ok ? '✓' : '✗'} ${r.msg || ''}`); srvModeBox(); render(); };
 if ($('#srv-off')) $('#srv-off').onclick = async () => {
   if (!viewer || !viewer.on || srvModeBox.busy) return;
   if (viewer.offing) { srvProg(SM_MSG.offBusy); return; }
@@ -2035,9 +2038,7 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
     try { costTxt = offCostText(offCost(pos, { prices: engine.prices || {}, feePct: engine.cfg?.feePct ?? 0.04, slipPct: engine.cfg?.slippagePct ?? 0.05, books })); } catch { costTxt = ''; }
   }
   const list = pos.map(p => `· ${p.n || String(p.m).replace(/^KRW-/, '')} 약 ${Math.round((+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0)).toLocaleString()}원`).join('\n');
-  try { viewer.checkOrphans(); } catch { /* 화면만 */ }
-  const orph = (viewer.V.orphan || []).map(p => p.name || String(p.market).replace(/^KRW-/, '')); // 🔧 v228 4회차: 이 폰만의 보유는 서버가 안 팖 → 끈 뒤 이 폰이 감시
-  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n${costTxt ? `${costTxt}\n` : ''}` : '보유 0개\n'}${orph.length ? `${VMSG.offOrphan(orph)}\n` : ''}${SM_MSG.offLabel}`)) return;
+  if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n${costTxt ? `${costTxt}\n` : ''}` : '보유 0개\n'}${SM_MSG.offLabel}`)) return;
   if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원${costTxt ? `\n${costTxt.split('\n')[0]}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
   try { const r = await viewer.turnOff(); srvProg(`${r.ok ? '…' : '✗'} ${r.msg || ''}`); }
