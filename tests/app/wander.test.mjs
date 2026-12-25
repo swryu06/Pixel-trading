@@ -273,3 +273,21 @@ test('🚶 3D 복기·📄 보고서 들고 가기 길: 누구든 (승우 결재
   }
   for (const k of O3.GONE3) assert.ok(!O3.SEAT3[k], `${k} 3D 자리 없음`);
 });
+
+test('🪴 3D 화분은 걷는 길 밖 (산책·수다·회의·매도 회의·복기·보고서 길 모두 · 누구든)', () => {
+  const near = (a, b, [px, pz, s]) => { for (let i = 0; i <= 40; i++) { const t = i / 40, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (Math.hypot(x - px, z - pz) < 0.3 * s + 0.25) return true; } return false; };
+  const ks = Object.keys(O3.SEAT3).filter(k => !O3.GONE3.has(k));
+  let n = 0;
+  for (const k of ks) {
+    const s = O3.seatSpot(k), home = { key: 'seat', ...s };
+    const ps = [{ atMeet: true }, { atSell: true }, ...['water', 'coffee', 'window', 'wc'].map(spot => ({ away: { spot, phase: 'go' } })), ...ks.filter(w => w !== k).map(w => ({ away: { spot: 'chat', phase: 'go', with: w } })), ...[0, 1, 2, 3, 4, 5].map(i => ({ atReview: { i } })), { carry: { ph: 'go', slot: 0 } }, { carry: { ph: 'go', slot: 1 } }];
+    for (const p of ps) {
+      const a = O3.spotOf(k, p); if (a.key === 'seat') continue;
+      for (const pts of [[{ x: s.x, z: s.z }, ...O3.route3(k, home, 'seat', a)], [{ x: a.x, z: a.z }, ...O3.route3(k, a, a.key, home, a.way)]]) {
+        n++;
+        for (let i = 1; i < pts.length; i++) for (const pl of O3.PLANTS3) assert.ok(!near(pts[i - 1], pts[i], pl), `${k} ${a.key}: 화분 ${pl} (${i})`);
+      }
+    }
+  }
+  assert.ok(n > 400, `${n}`);
+});
