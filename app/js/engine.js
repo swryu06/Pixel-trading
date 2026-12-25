@@ -20,7 +20,7 @@ import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from '
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
 import { Realtime, RT, rtWanted, rtCodes, rtMax } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
 import { errAdd } from './errlog.js';
-import { FD, isDeskPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
+import { FD, isDeskPos, isSqzhPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
 import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
 import * as J from './journal.js';
 import { entSnap, autCheck, autopsyRun, ruleKo, AUT, addGhost, reLast } from './autopsy.js';
@@ -98,6 +98,7 @@ import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매�
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as wlMethods } from './wlight.js'; // 📡 v226.30 지훈 작동 불빛
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
+import { methods as sqzhMethods, sqhMaxLine, sqhMaxSay, SQH_KO } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -463,7 +464,8 @@ export class Engine {
     if (!sh && pos.fd?.dip && !pos.fd.said) { pos.fd.said = 1; this.ui.say('WATCH', `🪤 ${pos.name}: 손절선(${Math.round(pos.stop).toLocaleString()}원) 아래로 빠졌지만 5분봉 마감을 보고 정해요 (가짜 하락일 수 있음 · 비상 손절선 ${Math.round(pos.fd.hard).toLocaleString()}원은 바로).`); }
     if (sh) {
       const trail = pos.checked || pos.partialDone || pos.locked;
-      this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
+      if (isSqzhPos(pos)) this.ui.say('DESK', `${SQH_KO}: ${pos.name}${tSuf(pos)} 손절선에 닿아 팝니다.`); // 🗜 v226.29 고침 3: 빠른 감시(1.5초·실시간)가 잡은 🗜 손절도 유진(DESK)이 (exitAct 와 같은 말)
+      else this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
       await this.close(pos, trail ? 'trailstop' : 'stop', px);
       return trail ? 'trailstop' : 'stop'; // ⚡ v197: 팔려고 했음 (실시간 점검이 둘째 단계로 또 팔지 않게)
     }
@@ -722,6 +724,8 @@ export class Engine {
   async exitAct(pos, why, px, was = {}) {
     if (why === 'tp1' || why === 'tp2') return this.tp3Act?.(pos, why, px); // 📈 v204 분할 익절 3단계
     // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
+    if (isSqzhPos(pos) && why === 'sqzhmax' && !this.closing?.has(pos.id) && sqhMaxSay(pos)) this.ui.say('DESK', sqhMaxLine(pos)); // 🗜 v226.29 고침 1: 120분 정리도 유진(DESK)이 말함 (5초 점검이 먼저 잡아도)
+    if (isSqzhPos(pos) && ['stop', 'trailstop', 'cutoff'].includes(why) && !this.closing?.has(pos.id)) this.ui.say('DESK', `${SQH_KO}: ${pos.name}${tSuf(pos)} ${why === 'cutoff' ? '반납 전 정리라' : '손절선에 닿아'} 팝니다.`); // 🗜 v226.29 고침 2: 손절·반납 정리도 유진(DESK)이 🗜 이름으로
     if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
     if (pos.scalp && !pos.big4 && !isDeskPos(pos) && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
     if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
@@ -907,6 +911,7 @@ export class Engine {
     if (scalp) { try { await this.clTick?.(ph); } catch { /* 📐 v202 코드 매수 (기다림 짧음 · 실패해도 매매 그대로) */ } }
     try { this.deskTick?.()?.catch?.(() => {}); } catch { /* 🎯 v212 전담 데스크 (기다리지 않음 · ⚙ deskMode) */ }
     try { this.huntTick?.()?.catch?.(() => {}); } catch { /* 🔥 v219 하준 급등 사냥 (기다리지 않음 · ⚙ huntMode) */ }
+    try { this.sqzhTick?.(); } catch { /* 🗜 v226.29 유진 히스토그램 (데스크가 받아 둔 5분봉 · 새 봉일 때만 · ⚙ sqzHist) */ }
     try { this.fnTick?.(); this.staleScore?.()?.catch?.(() => {}); } catch { /* 📉😴 v202 기록·채점만 */ }
     if (scalp) await this.v203Tick?.()?.catch?.(() => {}); // 📐🔁🆕 v203 1분봉 차트 · 익절 뒤 재진입 · 신규 상장 (AI 0원)
     if (scalp) { try { this.v206Tick?.()?.catch?.(() => {}); } catch { /* ⏳ v206 한 봉 더 보기 (기다리지 않음 · 지켜보는 코인이 있을 때만) */ } }
@@ -980,9 +985,12 @@ export class Engine {
         this.gapRow?.(pos, fdOn && lo <= pos.fd.hard ? '비상 손절' : fdOn ? '5분봉 마감 손절' : stopWhy);
         if (fdOn) pos.fd.p = lo <= pos.fd.hard ? 'hard' : 'close';
         if (pos.dca) this.dcaEnd?.(pos, 'gap'); // 🐘 v187 꺼진 동안 손절선 아래 → 나눠 사기 그만 (지난 자리로 안 삼)
-        this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
+        if (isSqzhPos(pos)) this.ui.say('DESK', `${SQH_KO}: 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 규칙대로 지금 정리합니다.`); // 🗜 v226.29 고침 2: 유진(DESK)이
+        else this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, stopWhy, px);
         else await this.close(pos, stopWhy, px);
+      } else if (isSqzhPos(pos)) { // 🗜 v226.29 히스토그램 보유: 목표·본전·추적 없음 (막대·120분은 sqzhist 가 다음 봉에)
+        this.gapRow?.(pos, '그대로');
       } else if ((pos.tp3 || pos.grid) && (go = gapOwn(pos, gapBars(seen, fromMs, pos.openedAt), px, roundTripPct(this.cfg))).why) { // 📈📦 v200·v204 합침: 자기 계획 보유는 그 계획으로 되짚음
         this.save(); this.gapRow?.(pos, go.why);
         this.ui.say('WATCH', go.why === 'target' ? `${pos.grid ? '📦' : '📈'} 꺼진 동안 ${pos.name}이 계획의 ${pos.grid ? '위쪽 선' : '목표'}(${fmt(pos.grid ? pos.grid.sell : pos.entry * (1 + pos.tp3.t2 / 100))}원)을 찍었습니다 (최고 ${fmt(go.hi)}원, 지금 ${fmt(px)}원). 계획대로 지금 정리합니다.` : `🚨 꺼진 동안 ${pos.name}이 최고 ${fmt(go.hi)}원까지 가서 📈 분할 익절 계획의 손절선이 ${fmt(pos.stop)}원으로 올라갔는데, 그 뒤 그 선 아래로 내려왔습니다. 규칙대로 지금 정리합니다.`);
@@ -2458,7 +2466,7 @@ export class Engine {
       const label = f.gone ? EXIT_LABEL.gone : EXIT_LABEL[why] || why;
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
       if (pos.ssp) { try { this.sspClose?.(pos, { pnl, pct, px: f.avg || px }); } catch { /* ✂ v226.26 짝 채점만 (매매와 무관) */ } }
-      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name}${this.tno(pos)} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name}${this.tno(pos)} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
+      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name}${this.tno(pos)} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${isSqzhPos(pos) && !String(label).includes('🗜') ? '🗜 ' : ''}${label}: ${pos.name}${this.tno(pos)} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       if (!f.gone) { try { tgSell(pos, { pct, pnl, why: label, holdMin: (Date.now() - pos.openedAt) / 60e3 }, this.cfg); } catch { /* ✈️ v216 매도 알림 (줄에만 넣음) */ } }
@@ -2470,6 +2478,7 @@ export class Engine {
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}), ...(pos.ch ? { ch: 1 } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.su ? { su: pos.su } : {}), ...(pos.xc ? { xc: pos.xc } : {}), ...(pos.fd ? { fd: { ...(pos.fd.p ? { p: pos.fd.p } : {}), ...(pos.fd.wk ? { wk: pos.fd.wk } : {}) } } : {}), ...(pos.beSoon ? { bs: 1 } : {}), ...(Number.isFinite(pos.cfv) ? { cfv: pos.cfv, ...(pos.cfw ? { cfw: pos.cfw } : {}), ...(pos.cfc ? { cfc: pos.cfc } : {}) } : {}), ...(pos.nmv ? { nmv: pos.nmv } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
+      if (pos.dk?.loose) trade.dk = { ...(trade.dk || {}), loose: 1, ...(pos.dk.lw ? { lw: pos.dk.lw } : {}) }; // 🎯 v226.31 유진 완화 매수 (일지 표시 · 자동 되돌리기 · 증명·고르기 증거에서 뺌)
       if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
@@ -2530,6 +2539,7 @@ Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
 Object.assign(Engine.prototype, wlMethods); // 📡 v226.30 지훈 작동 불빛
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
 Object.assign(Engine.prototype, deskSwapMethods); // 🎯 v226.19 유진 1시간 교체
+Object.assign(Engine.prototype, sqzhMethods); // 🗜 v226.29 유진 히스토그램 매매
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환
 Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
 Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethods); // 🔬📓🗺 v218 유진 개인 트레이더

@@ -293,7 +293,15 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   const unFt = s => s.replace(", ...(/^[clmhx]$/.test(r.aT || '') ? { aT: r.aT } : {}) }; // 🧠 v226.34 대기 작전 결재 깊이도 거래로", ' };')
     .replace(" ...(/^[clmhx]$/.test(res.ace?.aT || '') ? { aT: res.ace.aT } : {}), // 🗳⚖ v226.12 · 🧠 v226.34 승우 생각 깊이", ' // 🗳⚖ v226.12')
     .replace(' ...(p.aT ? { aT: p.aT } : {}),', '').replace(' ...(pos.aT ? { aT: pos.aT } : {}),', '');
-  const eng = unFt(unLc(read('app/js/engine.js'))), old = at('app/js/engine.js');
+  // 🗜 v228.12 유진 히스토그램(sqzhist)이 엔진에 넣은 몇 줄도 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
+  const unSq = s => s.replace("import { FD, isDeskPos, isSqzhPos } from './risk.js';", "import { FD, isDeskPos } from './risk.js';")
+    .replace(/\n\s*\} else if \(isSqzhPos\(pos\)\) \{[^\n]*\n\s*this\.gapRow\?\.\(pos, '그대로'\);/, '')
+    .replace("${isSqzhPos(pos) && !String(label).includes('🗜') ? '🗜 ' : ''}", '')
+    .split('\n').filter(l => !/^\s*if \(isSqzhPos\(pos\)/.test(l) && !/sqzhist\.js'|this\.sqzhTick\?\.\(\)|Engine\.prototype, sqzhMethods\)/.test(l))
+    .map(l => l.replace(/^(\s*)else (this\.ui\.say\('WATCH')/, '$1$2')).join('\n');
+  // 🎯 v228.13 유진 완화 매수(deskloose)가 엔진에 넣은 한 줄(일지에 dk.loose)도 빼고 비교
+  const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.loose\) trade\.dk = /.test(l)).join('\n');
+  const eng = unDl(unSq(unFt(unLc(read('app/js/engine.js'))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {
@@ -301,7 +309,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.15';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.16';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);

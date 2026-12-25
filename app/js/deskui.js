@@ -5,6 +5,7 @@ import { techPool, techEv, bestTech, dnChip } from './desktechx.js'; // 🎯 v21
 import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (🔥 급등은 v219부터 하준 hunt.js)
 import { leadOn } from './leadlane.js';
 import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
+import { looseCardHtml } from './deskloose.js'; // 🎯 v226.31 완화 매수 (원래 vs 완화)
 import { deepCardHtml } from './deskdeep.js'; // 🔬📓🗺 v218 유진 개인 트레이더
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -51,7 +52,8 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (후보 ${(ds.pool || []).length || '—'}개까지 같이 · 증명 전엔 그림자만 · 후보는 안 삼): ${esc(fl)}</p>${lc ? `<p class="note">${esc(lc)}${d.lead ? ` · 오늘 데스크 코인 선행 ${d.lead}번` : ''}</p>` : ''}`;
   const es = entStats(trades, cfg.mode), miss = d.miss || 0; // 🎯 v225 산 방식별 성적
   const ent = `<p class="note">🎯 매수 방식: ${deskEntryOf(cfg) === 'maker' ? '예전 (지정가 20초만)' : '단계별 (지정가 → 재호가 → 조건 맞으면 시장가)'}${miss ? ` · 오늘 안 사진 신호 ${miss}번` : ''}</p><table class="sb dk-ent"><tr><th>산 방식</th><th>횟수</th><th>승률</th><th>합계</th></tr>${es.map(e => `<tr><td>${esc(e.ko)}</td><td>${e.n}</td><td>${e.win == null ? '—' : `${Math.round(e.win * 100)}%`}</td><td>${e.n ? pc(e.sum) : '—'}</td></tr>`).join('')}</table>`;
-  const hotNote = ent + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
+  let lz = ''; try { lz = looseCardHtml({ cfg, ds, v, trades, now, esc }); } catch { lz = ''; } // 🎯 v226.31
+  const hotNote = ent + lz + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
   if (!ds.coins.length) return head + head2 + hotNote + stu + `<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 ${DK.pool}개 중 ${DK.n}개를 고릅니다.</p>`;
   const rows = ds.coins.map(m => {

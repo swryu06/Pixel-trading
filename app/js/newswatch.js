@@ -2,7 +2,7 @@
 //  먼저 기록만(그림자) → 호재 기사(상장·제휴·출시)가 비용 빼고 확실히 플러스로 증명되면 새 호재 기사에 바로 회의 (⚙ newsWatch · ⚡스캘핑)
 //  회의가 결정 (직접 안 삼) · 보유 코인 악재 기사는 알림만 (자동 매도·매도 회의 없음)
 //  행동은 engine.js 안에 있을 때와 똑같음: Object.assign(Engine.prototype, …) 로 붙임
-import { fetchFeeds, coinMatcher, articleId, RELEVANT, SENT_ICON } from './news.js';
+import { fetchFeeds, coinMatcher, articleId, RELEVANT, SENT_ICON, CN_FEED, cnMode, cnLive } from './news.js';
 import { roundTripPct } from './risk.js';
 import { bookImbalance, normCandles } from './ta.js';
 import { priceAt, barStart } from './upgate.js';
@@ -20,6 +20,10 @@ import { linkOk, linkSeen } from './links.js'; // 🔌 v170 불빛 · 📋 직�
 // 회의: 같은 코인 coolMin 분에 한 번 · 1시간 perHour 번 · 앞당긴 회의끼리 gapSec 초 (쿨다운·횟수는 보유 기록 st 에 저장: 폰이 앱을 껐다 켜도 그대로)
 // lagSec: 피드·가격 받는 데 이보다 오래 걸리면(폰이 멈췄다 깨어남) 가격 받은 시각으로 기록 · 그때 기준 freshMin 지난 기사는 버림
 export const NEWSW = { everyMin: { scalp: 2, swing: 5 }, freshMin: 30, futureMin: 5, maxCoins: 3, seenKeep: 500, get logKeep() { return S.room(300, 2000); }, /* 💽 v180 큰 저장소면 2000 */ titleMax: 60, scoreMin: 65, maxAgeH: 16, blockH: 2, minN: 20, minMean: 0.05, onT: 2, offT: 1, minDays: 8, looks: 2, coolMin: 30, perHour: 3, gapSec: 60, scoreEveryMin: 5, perScore: 4, lagSec: 60, spLast: 200 };
+// ⚡ v226.35 코인니스 길 (한글 실시간 속보): 화면 켜짐 · 엔진 도는 동안만 ⚡스캘핑 75초 · 그 외 90초마다 (LTE 아낌: 한 번에 10건 · 60초 캐시 같이 씀)
+//  기록은 newsLogCn (📰 기사 기록과 따로 · 따로 채점 · 따로 증명 newsGateCn: 같은 관문 newsGate · 같은 전체 기준) · 5·15·30·60분 뒤 (비용 뺌) + 뉴스 전 60분 흐름 대비
+//  leadMin: 같은 코인 · 같은 종류 소식을 토큰포스트·블록미디어가 이 분 안에 다루면 같은 소식으로 보고 (🔧 고침: 120 → 20분 · 서로 가장 가까운 것끼리만) '코인니스가 몇 초 먼저' 를 적음
+export const CNW = { everySec: { scalp: 75, swing: 90 }, get logKeep() { return S.room(300, 1500); }, perScore: 3, leadMin: 20, leadKeep: 200, leadSrc: ['토큰포스트', '블록미디어'] };
 export const KIND_KO = { listing: '상장', partner: '제휴', launch: '출시', bad: '악재', move: '시세', other: '기타' };
 
 // 🏷 제목 낱말로 종류 · 호재/악재 (악재가 이김: '상장 폐지' · '거래 지원 종료' · '상장 철회·연기' · '거래 중단'). '유의 종목 해제'는 상장 쪽 호재
@@ -47,13 +51,15 @@ export function classify(title) {
 // 🆕 새 기사 고르기: seen { at(처음 본 시각), ids } 에 없는 기사 · 게시 freshMin 분 안 · 코인 maxCoins 개 이하 (비트코인은 뺌)
 //  처음 켰을 때(seen 없음)는 지금 기사를 다 본 것으로만 표시 (한꺼번에 쏟아지지 않게) · 처음 본 시각 전에 올라온 기사도 새 소식 아님
 //  종류·호재/악재는 제목 전체로 (저장하는 제목은 60자로 자름: 뒤쪽 '해킹'을 놓치지 않게)
+//  기사에 cid(코인니스 글 번호)가 있으면 '#번호' 도 seen 에 넣고 같은 번호는 건너뜀
 //  → { evs: [{ id, pub, m, t, k, s, src }], seen }
 export function pickNew(articles, seen, match, now = Date.now()) {
   const first = !seen?.ids, ids = [...(seen?.ids || [])], has = new Set(ids), from = first ? now : seen.at || 0, evs = [];
   for (const a of articles || []) {
-    const id = articleId(a.title || '');
-    if (has.has(id)) continue;
-    has.add(id); ids.push(id);
+    const id = articleId(a.title || ''), cid = a.cid ? '#' + a.cid : ''; // 🔧 v226.35 고침: 코인니스 글 번호(cid)도 봄 → 제목만 고친 같은 속보는 새 소식 아님
+    const dup = has.has(id) || (cid && has.has(cid));
+    for (const k of [id, cid]) if (k && !has.has(k)) { has.add(k); ids.push(k); }
+    if (dup) continue;
     if (first || !Number.isFinite(a.at) || a.at < from || now - a.at > NEWSW.freshMin * 60e3 || a.at - now > NEWSW.futureMin * 60e3) continue;
     const ms = match(a.title);
     if (ms.length > NEWSW.maxCoins) continue; // 시황 모음 기사
@@ -99,6 +105,51 @@ export function scoreNews(e, bars, cost, rtFlat) {
   return { n30: net(priceAt(bars, e.at + 30 * 60e3)), n60: net(priceAt(bars, e.at + 60 * 60e3)), xr: r ? +(r.pct - (cost - rtFlat)).toFixed(3) : null };
 }
 export const newsDue = (log, now = Date.now()) => (log || []).filter(e => !e.sc && now - e.at >= NEWSW.scoreMin * 60e3);
+// ⚡ v226.35 코인니스 채점: 📰 채점(n30·n60·xr) + n5·n15 (비용 뺌) + 평소 흐름 대비 x5·x15·x60 (뉴스 전 60분 1분당 흐름 × 분을 뺌: 원래 오르던 코인이면 덜 셈)
+export function scoreCn(e, bars, cost, rtFlat) {
+  const r = scoreNews(e, bars, cost, rtFlat);
+  if (!(e.px > 0)) return { ...r, n5: null, n15: null };
+  const net = p => p ? +((p / e.px - 1) * 100 - cost).toFixed(3) : null;
+  const p0 = priceAt(bars, e.at), pb = priceAt(bars, e.at - 60 * 60e3), dr = p0 > 0 && pb > 0 ? (p0 / pb - 1) * 100 / 60 : null;
+  const n5 = net(priceAt(bars, e.at + 5 * 60e3)), n15 = net(priceAt(bars, e.at + 15 * 60e3)), x = (v, mn) => v == null || dr == null ? null : +(v - dr * mn).toFixed(3);
+  return { ...r, n5, n15, ...(dr == null ? {} : { dr: +dr.toFixed(4), x5: x(n5, 5), x15: x(n15, 15), x60: x(r.n60, 60) }) };
+}
+// ⏱ 코인니스가 몇 초 먼저: st { cn:[{m,pub,k,p,d}], ot:[{m,pub,k,src,p}], leads:[{m,s,src,at}] } · kind 'cn'|'ot' · evs [{ m, pub, k, src }]
+//  같은 코인 · 같은 소식 종류(k) · 게시 시각 차이 leadMin 분 안 → s = 다른 곳 게시 − 코인니스 게시 (초, + 면 코인니스가 먼저)
+//  🔧 v226.35 고침: 들어오는 대로 짝 짓지 않음 (예전: 2시간 안 아무 기사와 짝 → 코인니스가 자주 써서 평균이 부풀었음)
+//   양쪽 기사가 다 들어올 때까지(게시 + leadMin + freshMin) 기다린 뒤 '서로 가장 가까운' 것끼리만 짝 (다른 소식끼리 짝 줄임)
+export function leadNote(st0, kind, evs, now = Date.now()) {
+  const st = { cn: (st0?.cn || []).map(x => ({ ...x })), ot: (st0?.ot || []).map(x => ({ ...x })), leads: [...(st0?.leads || [])] }, win = CNW.leadMin * 60e3, settle = win + NEWSW.freshMin * 60e3;
+  for (const v of evs || []) {
+    if (!v?.m || !Number.isFinite(v.pub) || (kind === 'ot' && !CNW.leadSrc.includes(v.src))) continue;
+    const mine = kind === 'cn' ? st.cn : st.ot;
+    if (mine.some(x => x.m === v.m && x.pub === v.pub)) continue; // 같은 기사 두 번
+    mine.push({ m: v.m, pub: v.pub, ...(v.k ? { k: v.k } : {}), ...(kind === 'ot' ? { src: v.src } : {}) });
+  }
+  const ok = (x, y) => !x.p && !y.p && x.m === y.m && (!x.k || !y.k || x.k === y.k) && Math.abs(x.pub - y.pub) <= win;
+  const near = (x, list) => list.filter(y => ok(x, y)).sort((a, b) => Math.abs(a.pub - x.pub) - Math.abs(b.pub - x.pub))[0];
+  const ready = x => now - x.pub >= settle;
+  for (let more = true; more;) {
+    more = false;
+    for (const x of st.cn) {
+      const y = x.p ? null : near(x, st.ot);
+      if (!y || near(y, st.cn) !== x || !ready(x) || !ready(y)) continue;
+      x.p = y.p = 1; more = true;
+      st.leads.push({ m: x.m, s: Math.round((y.pub - x.pub) / 1e3), src: y.src, at: now });
+    }
+  }
+  const keep = x => now - x.pub <= 2 * win + settle;
+  return { cn: st.cn.filter(keep).slice(-300), ot: st.ot.filter(keep).slice(-300), leads: st.leads.slice(-CNW.leadKeep) };
+}
+export function leadStats(st) {
+  const ls = (st?.leads || []).filter(x => Number.isFinite(x.s)), n = ls.length;
+  return { n, avg: n ? Math.round(ls.reduce((a, x) => a + x.s, 0) / n) : null, early: ls.filter(x => x.s > 0).length };
+}
+// 코인니스 기록 요약 (카드): 호재 n5·n15·n30·n60 평균 · 평소 흐름 대비 x15
+export function cnStats(log) {
+  const g = (log || []).filter(x => x.s === '호재' && x.sc), m = k => { const v = g.map(x => x[k]).filter(Number.isFinite); return v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3) : null; };
+  return { n: g.length, n5: m('n5'), n15: m('n15'), n30: m('n30'), n60: m('n60'), x15: m('x15') };
+}
 
 // 📊 호재 기사 성적: 같은 코인 2시간 칸은 한 묶음(묶음 평균) → 시각 순서 · 평균 · t · 앞 절반 · 뒤 절반 (n30 기준)
 const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -168,8 +219,24 @@ export function newsCard({ log = S.load('newsLog', []), gate = S.load('newsGate'
   const grid = `<div class="grid3"><div><span>호재 묶음</span><b>${st.n}개</b><span>${NEWSW.minN}개부터 판단</span></div><div><span>30분 뒤 평균 (비용 뺌)</span><b class="${sc(st.mean)}">${pc(st.mean)}</b><span>t ${st.n ? st.t : '—'}</span></div><div><span>앞뒤 절반</span><b>${st.n ? (st.h1 > 0 && st.h2 > 0 ? '둘 다 +' : '아님') : '—'}</b><span>${half}</span></div></div>`;
   const rows = (log || []).slice(-10).reverse().map(e => `<tr><td>${kt(e.at)}</td><td>${esc(names[e.m] || e.m.slice(4))}${e.held ? ' (보유)' : ''}</td><td>${SENT_ICON[e.s] || ''} ${KIND_KO[e.k] || e.k}</td><td>${esc(String(e.t).slice(0, 24))}</td><td class="${sc(e.n30)}">${e.sc ? pc(e.n30) : '채점 전'}</td></tr>`).join('');
   const tb = rows ? `<table class="sb"><tr><th>시각</th><th>코인</th><th>종류</th><th>제목</th><th>30분 뒤</th></tr>${rows}</table>` : '<p class="empty">아직 기록된 새 기사가 없습니다.</p>';
-  return grid + tb + `<p class="note">${state}<br>기사 ${(log || []).length}건 (채점 대기 ${st.wait}건)</p>`;
+  return grid + tb + `<p class="note">${state}<br>기사 ${(log || []).length}건 (채점 대기 ${st.wait}건)</p>` + cnCard({ cfg, names, now });
 }
+// ⚡ v226.35 코인니스 칸 (📰 카드 아래): 받은 상태 · 기록 수 · 그림자 결과(5·15·30·60분 뒤 · 평소 흐름 대비) · 증명 상태 · 토큰포스트·블록미디어보다 몇 초 먼저
+const secTxt = s => s == null ? '—' : `${s < 0 ? '−' : ''}${Math.abs(s) >= 180 ? `${Math.round(Math.abs(s) / 60)}분` : `${Math.abs(s)}초`}`;
+export function cnCard({ cfg = {}, names = {}, now = Date.now(), log = S.load('newsLogCn', []), gate = S.load('newsGateCn', {}), stat = S.load('newsCnStat', null), lead = S.load('newsCnLead', null) } = {}) {
+  const mode = cnMode(cfg), on = gate?.on === true, st = newsStats(log), cs = cnStats(log), ls = leadStats(lead);
+  const state = mode === 'off' ? '⚙ 끔: 코인니스를 안 받아요' : on ? (mode === 'auto' ? `✓ 증명됨${gate?.at ? ` (${kt(gate.at)}부터)` : ''}: 새 호재 속보에 바로 회의 · 기찬 회의 기사에도 넣음 (⚡스캘핑 · 사는 건 회의가 정함)` : '✓ 증명됐지만 ⚙ 기록만: 실전엔 안 씀') : `기록만 (그림자): 호재 묶음 ${NEWSW.minN}개↑ · ${NEWSW.minDays}일↑ 같은 관문을 넘어야 실전${gate?.up ? ` · ${gate.up}/${NEWSW.looks}번 연속` : ''}`;
+  const feed = mode === 'off' ? '' : !stat ? '아직 안 받음' : stat.ok ? `받음 ${kt(stat.at)} · ${stat.n}건` : `코인니스: ${esc(stat.err || '못 받음')}`;
+  const today = (log || []).filter(e => kt(e.at).slice(0, 5) === kt(now).slice(0, 5)).length;
+  const grid = `<div class="grid3"><div><span>코인니스 기록</span><b>${(log || []).length}건</b><span>오늘 ${today}건 · 호재 묶음 ${st.n}개</span></div><div><span>호재 뒤 평균 (비용 뺌)</span><b class="${sc(cs.n30)}">${pc(cs.n30)}</b><span>5분 ${pc(cs.n5)} · 15분 ${pc(cs.n15)} · 60분 ${pc(cs.n60)}</span></div><div><span>먼저 알림 (토큰포스트·블록미디어 대비)</span><b class="${sc(ls.avg)}">${ls.n ? `평균 ${secTxt(ls.avg)} 먼저` : '—'}</b><span>${ls.n ? `같은 소식 ${ls.n}건 · 먼저 ${ls.early}건` : '같은 소식 아직 없음'}</span></div></div>`;
+  const rows = (log || []).slice(-5).reverse().map(e => `<tr><td>${kt(e.at)}</td><td>${esc(names[e.m] || e.m.slice(4))}</td><td>${SENT_ICON[e.s] || ''} ${KIND_KO[e.k] || e.k}</td><td>${esc(String(e.t).slice(0, 24))}</td><td class="${sc(e.n15)}">${e.sc ? `${pc(e.n15)}${e.x15 != null ? ` (평소 대비 ${pc(e.x15)})` : ''}` : '채점 전'}</td></tr>`).join('');
+  const tb = rows ? `<table class="sb"><tr><th>시각</th><th>코인</th><th>종류</th><th>제목</th><th>15분 뒤</th></tr>${rows}</table>` : '';
+  return `<h3 class="cn-h">⚡ 코인니스 (한글 속보)</h3>` + grid + tb + `<p class="note" id="cn-state">${state}${feed ? `<br>${feed}` : ''}${cs.x15 != null ? `<br>호재 15분 뒤 평소 흐름 대비 ${pc(cs.x15)}` : ''}</p>`;
+}
+
+// ☁️ v228.11 서버 모드: 서버 안의 앱(헤드리스 크롬)은 화면이 없어도 코인니스를 받음 (폰 보기 전용은 엔진이 꺼져 안 받음 · AI·주문 없음)
+//  srvhost.js 의 SRV_HOST_KEY('pt.srvHost') 를 직접 읽음 (무거운 import 고리 피함)
+export const srvPage = (ls = globalThis.localStorage) => { try { return ls?.getItem('pt.srvHost') === '1'; } catch { return false; } };
 
 export const methods = {
   // 📰 tick 에서 기다리지 않고 부름 (한 번에 하나): 피드 훑기 → 새 기사 기록 → 채점 → 관문
@@ -183,21 +250,30 @@ export const methods = {
       const buyOff = !!(this.down || this.st.kill || ['constrained', 'stopped'].includes(this.brakeLevel));
       const every = NEWSW.everyMin[isScalp(this.cfg) ? 'scalp' : 'swing'] * 60e3;
       if (now - (this.newsAt || 0) >= every) { this.newsAt = now; await this.newsPoll(now, { buyOff }).catch(() => {}); } // 조용히 실패 (다음에 다시)
+      // ⚡ v226.35 코인니스 (⚙ newsCoinness · 화면 꺼져 있으면 안 받음: LTE 아낌)
+      const cnEvery = CNW.everySec[isScalp(this.cfg) ? 'scalp' : 'swing'] * 1e3;
+      if (cnMode(this.cfg) !== 'off' && (srvPage() || globalThis.document?.visibilityState !== 'hidden') && now - (this.newsCnAt || 0) >= cnEvery) { this.newsCnAt = now; await this.newsCnPoll(now, { buyOff }).catch(() => {}); }
       if (now - (this.newsScAt || 0) >= NEWSW.scoreEveryMin * 60e3) { this.newsScAt = now; await this.newsScore(now).catch(() => {}); }
     } finally { this.newsBusy = false; }
+  },
+  // 🔎 빗썸 전체 코인 이름표 (📰 · ⚡ 코인니스 같이 씀) → this.newsM.f · 보유 코인 이름 찾기 함수를 돌려줌
+  async newsMatcher(now = Date.now()) {
+    let list; // 빗썸 목록을 못 받아도(빗썸 이상) 지난 목록 · 없으면 보유 코인만으로 찾음 (보유 코인 악재 알림이 먼저)
+    try { list = await this.krwMarkets(now); } catch { list = this.allM?.list || this.st.positions.map(p => p.market); }
+    const mk = this.allM?.at ?? 'held:' + list.join(',');
+    const posName = m => this.st.positions.find(p => p.market === m)?.name || '';
+    if (!this.newsM || this.newsM.at !== mk) this.newsM = { at: mk, f: coinMatcher(list.map(m => ({ market: m, korean_name: this.names?.[m] || posName(m), english_name: this.enNames?.[m] || '' }))) };
+    return posName;
   },
   async newsPoll(now = Date.now(), { buyOff = false } = {}) {
     const clk = this.newsClock || Date.now, w0 = clk(); // 실제로 걸린 시간 재기 (폰이 멈췄다 깨어난 것 알아채기)
     const got = await fetchFeeds(this.cfg, { fetchImpl: this.newsFetch, now });
     if (!got || got.every(g => g.err)) { linkSeen('feeds', false, { now, err: got?.[0]?.err || '피드 없음' }); return 0; } // 🔌 v170 기록만
     linkOk('feeds', now);
-    let list; // 빗썸 목록을 못 받아도(빗썸 이상) 지난 목록 · 없으면 보유 코인만으로 찾음 (보유 코인 악재 알림이 먼저)
-    try { list = await this.krwMarkets(now); } catch { list = this.allM?.list || this.st.positions.map(p => p.market); }
-    const mk = this.allM?.at ?? 'held:' + list.join(',');
-    const posName = m => this.st.positions.find(p => p.market === m)?.name || '';
-    if (!this.newsM || this.newsM.at !== mk) this.newsM = { at: mk, f: coinMatcher(list.map(m => ({ market: m, korean_name: this.names?.[m] || posName(m), english_name: this.enNames?.[m] || '' }))) };
+    const posName = await this.newsMatcher(now);
     const r = pickNew(feedArticles(got), S.load('newsSeen', null), this.newsM.f, now);
     S.save('newsSeen', r.seen);
+    try { if (r.evs.some(v => CNW.leadSrc.includes(v.src))) S.save('newsCnLead', leadNote(S.load('newsCnLead', null), 'ot', r.evs, now)); } catch { /* ⏱ 앞섬 기록은 덤 */ }
     if (!r.evs.length) return 0;
     const ms = [...new Set(r.evs.map(e => e.m))];
     const [ts, obs] = await Promise.all([this.api.ticker(ms).catch(() => []), this.api.orderbook(ms).catch(() => [])]);
@@ -223,6 +299,43 @@ export const methods = {
     S.save('newsLog', log.slice(-NEWSW.logKeep));
     return evs.length;
   },
+  // ⚡ v226.35 코인니스 속보 받기 → 새 코인 소식 기록(newsLogCn) · 보유 코인 악재는 바로 알림 · 호재는 코인니스 증명(newsGateCn)이 켜졌고 ⚙ 자동일 때만 회의 줄에
+  async newsCnPoll(now = Date.now(), { buyOff = false } = {}) {
+    const clk = this.newsClock || Date.now, w0 = clk();
+    const got = await fetchFeeds(this.cfg, { fetchImpl: this.newsFetch, now, feeds: { coinness: CN_FEED } });
+    if (!got?.length) return 0;
+    const g = got[0];
+    S.save('newsCnStat', g.err ? { at: now, ok: false, err: String(g.err).slice(0, 60) } : { at: now, ok: true, n: g.a.length }); // 📋 카드: '코인니스: 형식 확인 필요' 등
+    if (g.err) return 0; // 조용히 건너뜀 (다른 뉴스는 그대로)
+    const posName = await this.newsMatcher(now);
+    const r = pickNew(g.a, S.load('newsSeenCn', null), this.newsM.f, now);
+    S.save('newsSeenCn', r.seen);
+    try { S.save('newsCnLead', leadNote(S.load('newsCnLead', null), 'cn', r.evs, now)); } catch { /* 덤 (새 기사 없어도 불러서 기다리던 짝을 지음) */ }
+    if (!r.evs.length) return 0;
+    const imp = new Set(g.a.filter(a => a.imp).map(a => articleId(a.title)));
+    const ms = [...new Set(r.evs.map(v => v.m))];
+    const [ts, obs] = await Promise.all([this.api.ticker(ms).catch(() => []), this.api.orderbook(ms).catch(() => [])]);
+    const lag = clk() - w0, at = lag > NEWSW.lagSec * 1e3 ? now + lag : now;
+    const evs = r.evs.filter(v => at - v.pub <= NEWSW.freshMin * 60e3);
+    if (!evs.length) return 0;
+    const tp = Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price])), ob = Object.fromEntries((obs || []).map(o => [o.market, o]));
+    const held = new Set(this.st.positions.map(p => p.market)), live = cnLive(this.cfg), log = S.load('newsLogCn', null) || [];
+    let warn = null;
+    for (const v of evs) {
+      const { k, s } = v, b = ob[v.m], ask = +b?.orderbook_units?.[0]?.ask_price, sp = bookImbalance(b)?.spreadPct, h = held.has(v.m);
+      log.push({ id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}), ...(imp.has(v.id) ? { imp: 1 } : {}) });
+      const name = this.names?.[v.m] || posName(v.m) || v.m.slice(4);
+      if (h && s === '악재') { this.ui.say('NOVA', `🚨 ⚡ 코인니스 속보: 보유 중인 ${name} 악재 "${v.t}". 자동으로 팔지는 않아요. 직접 확인해 주세요.`); this.ui.alert?.(); continue; } // 알림은 증명 없이도 (사는 것과 무관)
+      if (live && s === '호재' && !h && isScalp(this.cfg) && !buyOff) {
+        if (!warn) { const wr = await warnRead(this.api); warn = wr.ok ? wr.set : { has: () => true, size: 0, bad: wr.why }; } // 🚨 유의 목록 못 읽으면 다 안 함 (닫힘)
+        this.newsWarn = warn;
+        if (!warn.has(v.m)) { (this.newsQ ||= []).push({ m: v.m, t: v.t, k, pub: v.pub, src: CN_FEED.name, cn: 1 }); this.log(`⚡ 코인니스 ${name} 새 호재 속보 "${v.t.slice(0, 30)}" → 회의 줄에 올림 (코인니스 증명됨)`, 'NOVA'); continue; }
+      }
+      this.log(`⚡ 코인니스 기록만 (그림자): ${name} "${v.t.slice(0, 30)}" (${KIND_KO[k]} ${SENT_ICON[s]}) · 5·15·30·60분 뒤 채점`, 'NOVA');
+    }
+    S.save('newsLogCn', log.slice(-CNW.logKeep));
+    return evs.length;
+  },
   // 📏 채점 (5분마다 최대 4건, 1분봉 한 번) → 관문 다시 계산 · 바뀌면 기찬이 알림
   async newsScore(now = Date.now()) {
     const log = S.load('newsLog', null) || [], rtFlat = roundTripPct(this.cfg), cache = {};
@@ -240,14 +353,39 @@ export const methods = {
     if (g.flip || g.seen !== (prev.seen || '') || g.up !== (prev.up || 0)) S.save('newsGate', gateSave(g)); // 🔧 v176 검사: 하루 한 번 확인 · 연속 횟수 · 끈 때도 저장
     if (g.flip) {
       this.ui.say('NOVA', g.on ? `📰 뉴스 신호가 증명됐어요 (${g.D?.B ?? '—'}일 · 호재 묶음 ${g.D?.n ?? g.st.n}개 · 날짜 평균 ${pc(g.D?.mean ?? g.st.mean)} 비용 뺌 · t ${g.D?.t ?? g.st.t} · ${NEWSW.looks}번 연속). 이제 새 호재 기사가 오면 바로 회의합니다 (사는 건 회의가 정해요).` : g.why === 'prob' ? `📰 뉴스 신호를 껐어요 (켠 뒤 시험 기간: 켠 뒤 처음 날짜 평균이 + 아님). 다시 기록만 하고, 이제부터 쌓이는 기사로 다시 증명해요.` : `📰 뉴스 신호 성적이 떨어져서 (평균 ${pc(g.st.mean)} · t ${g.st.t}) 다시 기록만 합니다.`);
-      if (!g.on) this.newsQ = [];
+      if (!g.on) this.newsQ = (this.newsQ || []).filter(e => e.cn); // ⚡ 코인니스 줄은 자기 증명으로
+    }
+    try { n += await this.newsScoreCn(now, cache, trs); } catch { /* 다음에 다시 */ }
+    return n;
+  },
+  // ⚡ v226.35 코인니스 채점 (📰 채점과 1분봉 캐시 같이 씀 · 5분마다 최대 3건) → 코인니스 관문 (📰 관문과 같은 규칙 · 따로 증명)
+  async newsScoreCn(now = Date.now(), cache = {}, trs0 = null) {
+    const log = S.load('newsLogCn', null) || [], rtFlat = roundTripPct(this.cfg);
+    let n = 0, got = 0, trs = trs0;
+    for (const e of newsDue(log, now)) {
+      if (!(e.px > 0) || now - e.at > NEWSW.maxAgeH * 3600e3) { e.sc = 1; if (e.px > 0) e.x = 1; n++; continue; }
+      if (got >= CNW.perScore) continue;
+      const to = kstTo(Math.min(now, e.at + 125 * 60e3)), key = e.m + to;
+      if (!cache[key]) { got++; try { cache[key] = normCandles(await this.api.candles(e.m, 1, 200, to)); } catch { continue; } }
+      const spDef = e.sp >= 0 || this.cfg.ghostCost === false ? 0 : spDefOf(e.m, log, trs ||= J.trades());
+      Object.assign(e, scoreCn(e, cache[key], newsCost(this.cfg, e, spDef), rtFlat), { sc: 1 }); n++;
+    }
+    if (n) S.save('newsLogCn', log);
+    const prev = S.load('newsGateCn', {}) || {}, g = newsGate(log, prev, now);
+    if (g.flip || g.seen !== (prev.seen || '') || g.up !== (prev.up || 0)) S.save('newsGateCn', gateSave(g));
+    if (g.flip) {
+      const auto = cnMode(this.cfg) === 'auto';
+      this.ui.say('NOVA', g.on ? `⚡ 코인니스 속보가 증명됐어요 (${g.D?.B ?? '—'}일 · 호재 묶음 ${g.D?.n ?? g.st.n}개 · 날짜 평균 ${pc(g.D?.mean ?? g.st.mean)} 비용 뺌 · t ${g.D?.t ?? g.st.t}). ${auto ? '이제 코인니스 새 호재 속보에도 바로 회의하고, 기찬 회의 기사에도 넣어요 (사는 건 회의가 정해요).' : '⚙ 기록만이라 실전엔 안 써요.'}` : `⚡ 코인니스 속보 성적이 ${g.why === 'prob' ? '켠 뒤 시험 기간에 + 가 아니어서' : `떨어져서 (평균 ${pc(g.st.mean)} · t ${g.st.t})`} 다시 기록만 합니다.`);
+      if (!g.on) this.newsQ = (this.newsQ || []).filter(e => !e.cn);
     }
     return n;
   },
   // 🎯 앞당긴 회의 (upbitEarly 안: 업비트 상장 공지 다음 · 업비트 선행 앞). 켜졌을 때만 · ⚡스캘핑만
   newsEarly(now = Date.now()) {
     if (this.cfg.newsWatch === false || !isScalp(this.cfg) || !this.newsQ?.length || this.down || this.st.kill || ['constrained', 'stopped'].includes(this.brakeLevel)) return null; // 사는 쪽만 쉼 (줄은 그대로 · 30분 지나면 newsPick 이 버림)
-    if (!S.load('newsGate', {}).on) { this.newsQ = []; return null; }
+    const mainOn = !!S.load('newsGate', {}).on, cnOn = cnLive(this.cfg); // ⚡ v226.35 줄의 코인니스 기사는 코인니스 증명으로 · 나머지는 📰 증명으로
+    this.newsQ = this.newsQ.filter(e => e.cn ? cnOn : mainOn);
+    if (!this.newsQ.length) return null;
     const ph = this.ph(), held = new Set(this.st.positions.map(p => p.market)), st = this.st;
     const cool = Object.fromEntries(Object.entries(st.newsCool || {}).filter(([, t]) => now - t < NEWSW.coolMin * 60e3)), meets = (st.newsMeets || []).filter(t => now - t < 3600e3);
     const r = newsPick(this.newsQ, { now, lastEarly: st.lastEarly || 0, meets, cool, held, warn: this.newsWarn || new Set(), blockOf: m => this.block(ph, m, null, true, true) });
@@ -255,6 +393,6 @@ export const methods = {
     if (!r.pick) return null;
     const e = r.pick, name = this.names?.[e.m] || e.m.slice(4), minAgo = Math.max(0, Math.round((now - e.pub) / 60e3));
     st.newsCool = { ...cool, [e.m]: now }; st.newsMeets = [...meets, now]; this.save(); // 💾 같은 코인 30분 · 1시간 3번을 보유 기록에 (앱을 다시 켜도 그대로)
-    return { kind: 'news', focus: [{ market: e.m, name, news: { title: e.t, kind: e.k, minAgo, pub: e.pub, src: e.src } }], who: 'NOVA', text: `📰 ${name} 새 소식: "${e.t}" (${minAgo}분 전). 바로 회의합니다.` };
+    return { kind: 'news', focus: [{ market: e.m, name, news: { title: e.t, kind: e.k, minAgo, pub: e.pub, src: e.src } }], who: 'NOVA', text: `${e.cn ? '⚡ 코인니스 속보' : '📰'} ${name} 새 소식: "${e.t}" (${minAgo}분 전). 바로 회의합니다.` };
   },
 };

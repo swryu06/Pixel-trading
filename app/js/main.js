@@ -30,7 +30,7 @@ import { runReboundTest } from './rebound.js';
 import { orderTest } from './broker.js';
 import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
-import { gatherNews } from './news.js';
+import { gatherNews, CN_MODES } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 import { openGuide, closeGuide } from './srvguide.js';
 import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
@@ -62,7 +62,7 @@ import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
 import { FAST, fastLog, fastStats, fastGate } from './fastlane.js'; // ⚡ 빠른 돌파
 import { surgeStats, tagKo, CAT, SD, sdDrops } from './surgediag.js'; // 🎯 놓친 급등 진단 (측정만)
 import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 승격 카드
-import { numCard, recalibrate } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
+import { numCard, recalibrate, calMsg } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
 const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : nameOf(w)); // 💸 비용표 이름 (복기 대화는 직원이 아님)
@@ -1482,7 +1482,7 @@ $('#bt-run').onclick = () => runBacktest();
 $('#numcard')?.addEventListener('click', ev => { // 🧮 다시 맞추기 (매매는 안 바뀜)
   if (!ev.target.closest('#num-recal')) return;
   if (!confirm('지금까지 기록으로 🧮 규칙을 다시 맞출까요? (🔍 감사관 다인도 새 버전이 되어 그림자부터 다시 증명해요)')) return;
-  try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: 규칙 ${c.rules.length}개 (v${c.pv})` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
+  try { const c = recalibrate(); numMsg = c ? `✓ 다시 맞췄어요: ${calMsg(c)}` : '기록이 아직 모자라 그대로 뒀어요.'; } catch (e) { numMsg = `다시 맞추기 실패: ${e.message}`; }
   renderNum(); renderInsp(); // 🔍 새 🧮 규칙 → 다인 감사 새 버전
 });
 $('#inspcard')?.addEventListener('click', ev => { // 🔍 다시 맞추기 (새 버전 → 그림자부터 다시 증명)
@@ -1548,6 +1548,7 @@ function fillForm(over = null) {
   f.elements.wideWatch.value = String(c.wideWatch !== false); // 📡 선행 신호 감시 넓히기
   f.elements.fastLane.value = String(c.fastLane !== false); // ⚡ 빠른 돌파 매수
   f.elements.newsWatch.value = String(c.newsWatch !== false); // 📰 뉴스 신호
+  if (f.elements.newsCoinness) f.elements.newsCoinness.value = c.newsCoinness === 'shadow' ? 'on' : CN_MODES.includes(c.newsCoinness) ? c.newsCoinness : 'auto'; // ⚡ v226.35
   f.elements.fut5.value = String(c.fut5 !== false); f.elements.mcap.value = String(c.mcap !== false); // 📊 새 숫자 (기록만)
   f.elements.themeLane.value = ['auto', 'shadow', 'off'].includes(c.themeLane) ? c.themeLane : 'auto'; // 🧩 테마 동반 상승
   f.elements.chiefReport.value = String(c.chiefReport !== false); // 🧑‍💼 실장 일일 보고
@@ -1590,8 +1591,10 @@ function fillForm(over = null) {
   if (f.elements.riskPlan) f.elements.riskPlan.value = RP_MODES.includes(c.riskPlan) ? c.riskPlan : 'shadow'; // 📝🛡 v226.9
   if (f.elements.huntBase) f.elements.huntBase.value = ['shadow', 'auto', 'off'].includes(c.huntBase) ? c.huntBase : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) f.elements.huntTaro.value = ['auto', 'shadow', 'off'].includes(c.huntTaro) ? c.huntTaro : 'auto'; // 📈 v225.2
+  if (f.elements.sqzHist) f.elements.sqzHist.value = ['auto', 'off', 'on'].includes(c.sqzHist) ? c.sqzHist : 'auto'; // 🗜 v226.29
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 (기본 그림자 · 🎯 v226.24 1시간 교체는 기본 자동)
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
+  if (f.elements.deskLoose) f.elements.deskLoose.value = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; // 🎯 v226.31
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
@@ -1652,6 +1655,7 @@ $('#settings').onsubmit = ev => {
   c.wideWatch = f.elements.wideWatch.value !== 'false'; // 📡
   c.fastLane = f.elements.fastLane.value !== 'false'; // ⚡
   c.newsWatch = f.elements.newsWatch.value !== 'false'; // 📰
+  if (f.elements.newsCoinness) { const v = f.elements.newsCoinness.value; c.newsCoinness = CN_MODES.includes(v) ? v : 'auto'; } // ⚡ v226.35
   c.fut5 = f.elements.fut5.value !== 'false'; c.mcap = f.elements.mcap.value !== 'false'; // 📊
   { const v = f.elements.themeLane.value; c.themeLane = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🧩
   c.chiefReport = f.elements.chiefReport.value !== 'false'; // 🧑‍💼
@@ -1694,8 +1698,10 @@ $('#settings').onsubmit = ev => {
   if (f.elements.riskPlan) { const v = f.elements.riskPlan.value; c.riskPlan = RP_MODES.includes(v) ? v : 'shadow'; } // 📝🛡 v226.9
   if (f.elements.huntBase) c.huntBase = ['shadow', 'auto', 'off'].includes(f.elements.huntBase.value) ? f.elements.huntBase.value : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) c.huntTaro = ['auto', 'shadow', 'off'].includes(f.elements.huntTaro.value) ? f.elements.huntTaro.value : 'auto'; // 📈 v225.2
+  if (f.elements.sqzHist) c.sqzHist = ['auto', 'off', 'on'].includes(f.elements.sqzHist.value) ? f.elements.sqzHist.value : 'auto'; // 🗜 v226.29
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 · 🎯 v226.24
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
+  if (f.elements.deskLoose) { const pv = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; c.deskLoose = ['auto', 'on', 'off'].includes(f.elements.deskLoose.value) ? f.elements.deskLoose.value : 'auto'; if (c.deskLoose !== pv) c.deskLooseAt = Date.now(); } // 🎯 v226.31 · 고침 2: 바꾼 때 적음 (자동 되돌리기 뒤 '자동' 다시 고르면 엔진이 안 돌 때 바꿔도 다시 켬)
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202

@@ -8,7 +8,8 @@ import { roundTripPct } from './risk.js';
 import { upGateStats, wideOff } from './upgate.js';
 import { confirmStats, chaseStats, chaseGate, beTuneFor, bePlusGate, sprGate, driftGate, driftStats, DRIFT } from './entry.js';
 import { waitStats, waitTune } from './waitscore.js';
-import { newsStats } from './newswatch.js';
+import { newsStats, cnStats, leadStats } from './newswatch.js';
+import { cnMode } from './news.js'; // ⚡ v226.35
 import { gateState, GATE } from './meetgate.js';
 import { fastLog, fastStats, fastGate } from './fastlane.js';
 import { surgeStats, CAT } from './surgediag.js';
@@ -74,6 +75,11 @@ function kitRows0(c, ctx) {
     if (c.newsWatch === false) return ['⚙ 끔', ''];
     const log = S.load('newsLog', []), g = { on: !!S.load('newsGate', {})?.on }, st = newsStats(log); // 🔧 v176 검사: 저장된 관문 그대로
     return [g.on ? '✓ 켜짐' : '기록만', `기사 ${log.length}건 · 호재 ${st.n}묶음 30분 뒤 ${cv(st.mean)}${st.n ? ` (t ${st.t})` : ''}`];
+  });
+  add('newsCn', '⚡ 코인니스 속보', () => { // ⚡ v226.35 그림자 → 코인니스만의 증명
+    const md = cnMode(c); if (md === 'off') return ['⚙ 끔', ''];
+    const log = S.load('newsLogCn', []) || [], on = S.load('newsGateCn', {})?.on === true, st = S.load('newsCnStat', null), cs = cnStats(log), ls = leadStats(S.load('newsCnLead', null));
+    return [st && !st.ok ? `코인니스: ${st.err}` : on ? (md === 'auto' ? '✓ 켜짐' : '증명됨 · 기록만') : '기록만', `속보 ${log.length}건 · 호재 15분 뒤 ${cv(cs.n15)}${ls.n ? ` · 평균 ${ls.avg}초 먼저` : ''}`];
   });
   add('big', '🐘 큰 코인 4시간', () => bigKit(c)); // 시완: 큰 코인 4시간 보유 (그림자 → 증명되면 회의만)
   add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)

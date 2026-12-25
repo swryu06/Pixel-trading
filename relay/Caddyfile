@@ -241,6 +241,64 @@
 	handle /news/yna {
 		import news /rss/economy.xml {$NEWS_YNA:https://www.yna.co.kr}
 	}
+	# ⚡ v226.35 코인니스 한글 속보 (JSON): 정해진 한 주소만 · 앱이 보낸 경로·쿼리는 안 넘김 (고정 쿼리) · GET 만 · 앱 주소에서만
+	#  쿠키·Referer·Origin·앱 브라우저 정보(User-Agent · 언어 · Sec-* 기기 정보 · 전달 IP 머리말) 안 보냄 (Caddy 가 붙이는 Via 는 남음)
+	#  오래 걸리면 끊음: 연결 5초 · 응답 시작 8초 · 받는 중 10초 멈추면 끊음. 전체 크기·전체 시간 상한은 Caddy 에 없어서 앱이 512KB · 10초에서 끊음
+	#  🔧 v226.35 고침: 코인니스가 다른 곳으로 보내라고(3xx) 해도 그 주소를 앱에 안 넘김 (502) → 앱 비밀번호가 다른 서버로 새지 않게
+	handle /news/coinness {
+		@cnbad {
+			not method GET
+		}
+		handle @cnbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@cnorigin {
+			header Origin *
+			not header Origin "{$APP_ORIGIN}"
+		}
+		handle @cnorigin {
+			respond "bad origin" 403
+		}
+		handle {
+			rewrite * /feed/v1/breaking-news?languageCode=ko&limit=10
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Access-Control-Expose-Headers "Retry-After"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$NEWS_CN:https://api.coinness.com} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up User-Agent "Mozilla/5.0"
+				header_up Accept "application/json"
+				header_up -X-Relay-Key
+				header_up -Origin
+				header_up -Referer
+				header_up -Cookie
+				header_up -Authorization
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -Forwarded
+				header_up -X-Real-Ip
+				header_up -Accept-Language
+				header_up -Accept-Encoding
+				header_up -Sec-*
+				header_down -Access-Control-Allow-Origin
+				header_down -Set-Cookie
+				header_down -Location
+				transport http {
+					dial_timeout 5s
+					response_header_timeout 8s
+					read_timeout 10s
+				}
+				@cnredir status 3xx
+				handle_response @cnredir {
+					header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+					respond "upstream redirect blocked" 502
+				}
+			}
+		}
+	}
 
 	# 커뮤니티 글 (영민용). 정해진 주소만, 코인 기호는 영문 대문자·숫자만 받음
 	handle /social/biz {

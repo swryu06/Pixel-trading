@@ -226,7 +226,7 @@ test('⚡ 데스크 판단: 선행 길 증명 전엔 기록만 (G 꺼짐) · 증
   // 증명 전: 선행이 있어도 가족 아님 → 신호 없음 · 오늘 선행 기록
   S.save(L.LD.key, [row('KRW-A', now - 5e3)]); fresh(now);
   assert.equal(e.deskLeadG('KRW-A', now).fresh, true); assert.equal(e.deskLeadG('KRW-A', now).ok, false);
-  assert.equal(e.deskEval('KRW-A', now), null, 'B·C 없고 G 는 증명 전');
+  { const r0 = e.deskEval('KRW-A', now); assert.ok(r0 === null || r0.loose === 1, 'B·C 없고 G 는 증명 전 → 원래 규칙으론 신호 없음 (🎯 v226.31 셋 중 둘 완화 그림자만)'); assert.equal(e.deskL().open.length, 0); }
   const day = new Date(now + 9 * 3600e3).toISOString().slice(0, 10); assert.equal(e.dkS.days[day].lead, 1, '기록만');
   // 증명 → G
   S.save(L.LD.key, [...proven(), row('KRW-A', now - 5e3)]); fresh(now);
@@ -239,7 +239,7 @@ test('⚡ 데스크 판단: 선행 길 증명 전엔 기록만 (G 꺼짐) · 증
   S.save(L.LD.key, [...proven(), row('KRW-A', now - 40e3)]); e.dkLd = null; assert.equal(e.deskLeadG('KRW-A', now).fresh, false, '30초 지난 줄');
   // 선행 길이 다시 그림자 (평균 −) → G 안 셈
   S.save(L.LD.key, [...proven().map(x => ({ ...x, net: -x.net })), row('KRW-A', now - 5e3)]); fresh(now + 1); e.dkC['KRW-A'].sigAt = 0;
-  assert.equal(e.deskEval('KRW-A', now + 1), null);
+  { const n0 = e.deskL().open.length, r1 = e.deskEval('KRW-A', now + 1); assert.ok(r1 === null || (r1.loose === 1 && !r1.f.G), 'G 안 셈 (🎯 v226.31 셋 중 둘 완화 그림자만)'); assert.equal(e.deskL().open.length, n0); }
   // ⚙ 선행 길 끔 → G 안 셈
   S.save(L.LD.key, [...proven(), row('KRW-A', now - 5e3)]); e.cfg.leadLane = 'off'; fresh(now + 2); assert.equal(e.deskLeadG('KRW-A', now + 2).ok, false);
   assert.equal(calls.length, 0, '그림자만 모드');
@@ -256,6 +256,6 @@ test('🎯 v213 화면·연결: 카드 🔥 줄·남은 시간 · 후보 칩 · 
   assert.match(html, /⚡ 선행 신호 증명 전 0\/40/);
   assert.ok(!/🔥/.test(D.deskBoardText({ deskMode: 'auto' }, D.dsLoad(), D.dkLoad(), [])));
   const eng = read('app/js/engine.js'); assert.match(eng, /Object\.assign\(Engine\.prototype, deskPlusMethods\)/); assert.match(eng, /deskFlowCodes\?\.\(cap - c0\.length\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.15';$/m); assert.ok(sw.includes("'js/deskplus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.16';$/m); assert.ok(sw.includes("'js/deskplus.js'"));
   assert.match(read('app/README.md'), /v213/);
 });

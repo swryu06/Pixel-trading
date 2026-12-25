@@ -48,7 +48,7 @@ test('① 낡은 봉: 1분봉(2분)·추세(6분) 넘으면 안 셈 · 봉을 �
   e.dkBk = { 'KRW-A': { units: [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], at: now } };
   e.deskTry = async () => ({}); e.deskAudit = async () => null;
   e.dkC = { 'KRW-A': { A: { id: 'bo', ev: 0.3, at: now, px: 1001 }, D: { ok: true }, DAt: now - 7 * 60e3, swing: 996 } };
-  assert.equal(e.deskEval('KRW-A', now), null, '7분 지난 추세 → D 없음 → 안 삼');
+  { const r0 = e.deskEval('KRW-A', now); assert.ok(r0 === null || r0.loose === 1, '7분 지난 추세 → D 없음 → 원래 규칙으론 안 삼 (🎯 v226.31 셋 중 둘 완화 신호만)'); assert.equal(e.deskL().open.length, 0, '원래 그림자 없음'); }
   e.dkC['KRW-A'].DAt = now - 60e3; e.dkC['KRW-A'].evAt = 0;
   assert.ok(e.deskEval('KRW-A', now), '새 추세면 신호');
   // 봉 받기 실패 → c.m1 · c.D 버림
