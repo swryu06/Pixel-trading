@@ -1371,7 +1371,7 @@ export async function runResearch(llm, ctx, io) {
     for (const r of results) if (r?.market && !passes(r, ctx)) { const b = board.find(x => x.market === r.market); if (b && !b.lc) b.lcA = 1; }
     if (lcut.length) { try { lcRecord(lcut.length, lcut.length * lcSaveKrw(!zo, Date.now(), undefined, zo)); } catch { /* 숫자만 */ } }
   };
-  const vKo = r => (r.reason === 'insp' ? '🔍 다인 안 사기' : r.reason === 'zocap' ? '승우 한도' : r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision}` : r.zen ? `도현 ${VERDICT_KO[r.zen.verdict] || r.zen.verdict}` : '관망');
+  const vKo = r => (r.reason === 'insp' ? '🔍 다인 안 사기' : r.reason === 'zocap' ? '승우 한도' : r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision}` : r.reason === 'risk' ? '🛡 리스크 팀 반대' : r.zen ? `${r.zen.dain ? '다인' : '도현'} ${VERDICT_KO[r.zen.verdict] || r.zen.verdict}` : '관망');
   for (const [i, c] of cands.entries()) {
     const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
     const rn = ri + lcut.length; // 🤖 v226.32 고침 2: 🗣 토론 항상 열기(앞 5개 중 3개 심사)에선 🤖 거른 후보도 심사 자리를 차지함 (거른 만큼 4·5번째 후보가 대신 심사받지 않게 · AI 정말 아낌) · 점수 관문도 같은 셈 (고침 3: ⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · reviewStop)
@@ -1501,7 +1501,7 @@ export async function zoTiming(llm, ctx, pick, plan, now = Date.now()) {
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
 export function verdictLine(r, ctx) {
   if (r.reason === 'zocap') return `🧑‍⚖️ 승우 한도 · 다인 확실 아님 (오늘 승우 결재 다 씀 · 토론 안 함)`;
-  if (r.reason === 'insp' && r.zo && !r.cf && !r.ace) { const ip = r.ip || {}; return `🔍 다인 ${r.insp?.act === 'W' ? '🪝 대기' : '안 사기'} (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0}) · 🧑‍⚖️ 도현 빼기라 토론 전에 거름 (토론·승우 안 부름)`; }
+  if (r.reason === 'insp' && r.zo && !r.cf && !r.ace) { const ip = r.ip || {}; return `🔍 다인 ${r.insp?.act === 'W' ? '🪝 대기' : '안 사기'} (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0}) · 토론 전에 거름 (토론·승우 안 부름)`; }
   if (r.reason === 'insp') {
     const ip = r.ip || {}, head = `🔍 다인 감사: 안 사기 (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0})`;
     if (r.ipre) return `${head} · 토론 전에 거름 (토론·승우 안 부름)`;
@@ -1542,7 +1542,7 @@ export function reviewStop(i, ctx, elapsedMs, c = null, need = null) {
   if (i >= 2 && budget > 0 && used > budget * 0.7) return `오늘 AI 예산이 ${Math.round((1 - used / budget) * 100)}%만 남아서`;
   return '';
 }
-const STOP_WHY = { lowcut: '🤖 코드 점수가 기준 이하라 AI 없이 관망했', error: '🩹 AI 오류로 심사하지 못했', zocap: '🧑‍⚖️ 승우 한도 · 다인 확실 아님이라 건너뛰었', pskip: '🚦 어차피 못 사서 건너뛰었', zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', ace: '최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' };
+const STOP_WHY = { lowcut: '🤖 코드 점수가 기준 이하라 AI 없이 관망했', error: '🩹 AI 오류로 심사하지 못했', zocap: '🧑‍⚖️ 승우 한도 · 다인 확실 아님이라 건너뛰었', pskip: '🚦 어차피 못 사서 건너뛰었', zen: '토론 판정에서 멈췄', guard: '리스크 검토에서 멈췄', risk: '🛡 리스크 팀·코드 바닥에서 멈췄', ace: '최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' };
 
 // 눌림 대기: "좋은데 지금은 비싸다"면 더 낮은 진입가를 적게 하고, 코드가 그 가격을 기다림
 export const WAIT_MIN = 60;
@@ -1786,7 +1786,7 @@ async function riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataT
       const h = riskVerdictOf(r?.json, RISK_KEYS);
       if (!h) return fbv('bad', 'AI 답을 못 읽음');
       if (h.verdict === 'reject' && !h.risk_codes.length) { h.verdict = h.stop || h.target || h.size ? 'modify' : 'approve'; h.forced = 1; } // ⚖ 위험 근거 없는 반대는 찬성으로 (예전 규칙)
-      const size = h.size != null ? Math.min(h.size, cv.size_multiplier) : cv.size_multiplier; // ×1 위는 코드 태오만 · Haiku 는 줄이기만
+      const size = Math.min(h.size != null ? Math.min(h.size, cv.size_multiplier) : cv.size_multiplier, h.verdict === 'approve' ? Infinity : 1); // ×1 위는 코드 태오만 · Haiku 는 줄이기만 · 🔧 v229 검토: Haiku 가 찬성 아니면 ×1 위 권유 없음
       const v = { ...cv, view: h.reasons || cv.view, approve: h.verdict !== 'reject', risk_codes: h.verdict === 'reject' ? h.risk_codes : [], risk_evidence: h.verdict === 'reject' ? h.reasons : '', size_multiplier: +(+size).toFixed(2), haiku: { verdict: h.verdict, stop: h.stop, target: h.target, size: h.size, ...(h.forced ? { forced: 1 } : {}) }, ...(h.premortem ? { premortem: h.premortem } : {}), code: false };
       const mods = [h.stop && `손절→${h.stop}`, h.target && `목표→${h.target}`, h.size && `크기→×${h.size}`].filter(Boolean).join(' · ');
       note(who, { summary: v.view, sections: [{ h: `${pick.name} · ${VERDICT_KO2[h.verdict]}${mods ? ` (${mods})` : ''} · Haiku 깊게`, items: [{ t: '의견', body: v.view }, ...(v.risk_codes.length ? [{ t: `위험: ${riskKo(v.risk_codes)}`, body: v.risk_evidence }] : []), ...(v.premortem ? [{ t: '실패한다면 이유는', body: v.premortem }] : [])] }, { h: '📏 코드 위험 점검표 (참고)', items: (cv.calc || []).map(x => ({ t: x })) }] });

@@ -433,7 +433,7 @@ export const methods = {
         if (sp > 0) dd = chaseDepth(f, sp);
       }
       const pre = o?.stage === 'pre'; // 🧭 v171 도현 2: 증명되면 토론 전에 감사 (agents judge)
-      const mode = zoM ? (act === 'B' ? ' · 🧑‍⚖️ 도현 빼기: 토론 → 리스크 팀 → 승우로' : audit ? ' · 🧑‍⚖️ 도현 빼기: 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 🧑‍⚖️ 도현 빼기: 토론 전에 거름 (토론·승우 안 부름)')
+      const mode = zoM ? (act === 'B' ? ' · 📝 토론 → 다인 계획 → 리스크 팀 → 승우로' : audit ? ' · 📝 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 📝 토론 전에 거름 (토론·승우 안 부름)')
         : !live ? ' (그림자: 기록만)'
         : done ? (act === 'B' ? ` · ${done} 후보라 기록만` : ` · ${done} 후보 · 대기 작전·맛보기 안 함`)
         : pre ? (act === 'N' ? (audit ? ' · 토론 전에 거름 (🎲 표본 감사: 회의는 끝까지 기록만 · 안 삼)' : ' · 토론 전에 거름 (토론·승우 안 부름 · AI 0원)') : act === 'W' ? ' · 토론으로 (승우에게 🪝 대기 전함)' : ' · 토론으로')
@@ -453,7 +453,7 @@ export const methods = {
       // 🔧 v192 다인 판정 이유 노트 한 줄 (말할 때 agents sayAudit 가 zenoff.js auditPush 로 저장 · 다인을 누르면 최근 10개)
       const rv = v => (fin(+v) ? rnd(+v, 3) : v ?? null);
       const rec = { k: `${snap?.at ?? ''}|${b.market}`, m: b.market, name, v: ip.v, act, P: ip.P, C: ip.C, live: live ? 1 : 0, zo: zoM ? 1 : 0, audit: audit ? 1 : 0, stage: done ? 'done' : pre ? 'pre' : 'post',
-        fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 도현 빼기: /, '') + why,
+        fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 도현 빼기: |^📝 /, '') + why,
         by: INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { id: i.id, ico: i.ico, ko: i.ko, side: i.side, S: y?.S ?? 0, w: y?.w ?? 1, f: (y?.fired || []).slice(0, 3).map(f => ({ t: ruleKo(f.rule), v: rv(f.v), ...(f.v2 != null ? { v2: rv(f.v2) } : {}) })) }; }),
         pro: pro || '', con: con || '', ...(tmp ? { tmp: 1, nA: m.cal?.nAbove ?? 0, ...(m.zero ? { z: 1 } : {}) } : { cv: m.cal?.pv ?? null }) };
       return { ip, r: x.r, live, act, audit, line, aceLine, note, rec, ...(half && (live || zoM) ? { half } : {}) };

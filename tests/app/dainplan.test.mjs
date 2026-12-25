@@ -253,3 +253,40 @@ test('🏢 화면·설정: 도현 ⚙ 칸 없음 · 토론 기록 탭 · 서버 
   assert.ok(read('app/sw.js').includes("'js/dainplan.js'"));
   assert.match(read('app/js/engine.js'), /zenOff: true/);
 });
+
+// 🔧 v229 검토: 태오 Haiku 가 찬성이 아니면 ×1 위 권유 없음 (승우도 ×1 위로 못 감) · 찬성이면 코드 태오 ×1 위 그대로
+test('🔥 태오 Haiku 반대 → 태오 크기 ×1 까지 · 승우가 ×1.2 를 말해도 ×1 · 찬성이면 코드 태오 ×1 위 그대로', async () => {
+  const P = () => [pick('KRW-AAA', '에이', 1000, { sf: { price: 1000, ret5m: 0.3, ret15m: 0.8, ret30m: 1.2, ret60m: 1.5, posIn60mRangePct: 60, vsVwap60mPct: 0.4, value5mVsAvg: 3, upBars10m: 7, m5: { rsi14: 58, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 75, paceX: 1.8, depthRatio: 1.5 } })];
+  mem.clear();
+  { const p = P(), llm = fakeLLM({ INSP: [{ ...DAIN, size: 1 }], AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, p);
+    const r = await A.runResearch(llm, ctx(p), io()); assert.ok(r.guard.team.AGGR.size_multiplier > 1, '시험 장면: 코드 태오가 ×1 위를 권함'); }
+  mem.clear();
+  const p = P(), llm = fakeLLM({ INSP: [{ ...DAIN, size: 1 }], AGGR: [HV('reject')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY, size_multiplier: 1.2 }] }, p);
+  const r = await A.runResearch(llm, ctx(p), io());
+  assert.equal(r.guard.team.AGGR.approve, false);
+  assert.ok(r.guard.team.AGGR.size_multiplier <= 1, `태오 반대면 ×1 까지: ${r.guard.team.AGGR.size_multiplier}`);
+  assert.ok(!(r.ace?.size_multiplier > 1), `승우 크기 ×1 까지: ${r.ace?.size_multiplier}`);
+  const ace = llm.reqs.find(q => q.who === 'ACE'); if (ace) assert.ok(!/×1\.[1-9]/.test(ace.user + ace.system), '승우에게 ×1 위 권유 안 보임');
+});
+
+// 🔧 v229 검토: 다인 계획 관망·대기(reason zen · dain)는 ⏱ 타이밍 맛보기 매수로 안 감 (리스크 팀·코드 바닥·승우를 안 거쳤음)
+test('⏱ timingOnly: 다인 계획 관망·대기는 맛보기 안 함 · 예전 도현 관망은 그대로', async () => {
+  const R = await import('../../app/js/engine-rules.js');
+  const z = { verdict: 'HOLD', risk_codes: ['chasing_top'] };
+  assert.equal(R.timingOnly({ strong: true, decision: 'HOLD', reason: 'zen', zen: { ...z } }), true);
+  assert.equal(R.timingOnly({ strong: true, decision: 'HOLD', reason: 'zen', zen: { ...z, dain: 1, zo: 1 } }), false);
+  assert.equal(R.timingOnly({ strong: true, decision: 'HOLD', reason: 'zen', zen: { ...z, dain: 1, zo: 1, wait: 1 } }), false);
+  assert.equal(R.timingOnly({ strong: true, decision: 'HOLD', reason: 'ace', ace: { decision: 'HOLD', risk_codes: ['chasing_top'] }, zen: { verdict: 'BUY', dain: 1 } }), true, '승우 관망(리스크 팀 거침)은 그대로');
+  // 라벨: reason risk · 다인 관망
+  const F = await import('../../app/js/funnel.js'), W = await import('../../app/js/whynot.js'), Jn = await import('../../app/js/journal.js');
+  assert.ok(Jn.OUTCOME_LABEL.risk);
+  assert.deepEqual(F.resultDrop({ reason: 'risk', guard: { team: { AGGR: { approve: true }, NEUT: { approve: true }, CONS: { approve: true } } } }, false), { st: 'risk', why: '🧱 코드 안전장치' });
+  assert.equal(F.resultDrop({ reason: 'zen', zen: { dain: 1, verdict: 'HOLD' } }, false).why, '다인 관망');
+  assert.match(W.whyRes({ reason: 'risk', guard: { team: { AGGR: { approve: false }, NEUT: { approve: false } } } }).w, /리스크 팀 2명 반대/);
+  assert.match(W.whyRes({ reason: 'zen', zen: { dain: 1, wait: 1, verdict: 'HOLD' } }).w, /^다인 🪝 대기/);
+});
+
+test('🔕 다인 관망은 도현 거절 팝업 안 띄움 · 유진 일 글 살아 있음', () => {
+  assert.match(read('app/js/engine.js'), /res\.reason === 'zen' && res\.zen && !res\.zen\.skipped && !res\.zen\.dain\) this\.ui\.popup\?\.\(zenNope/);
+  assert.match(read('app/js/main.js'), /INSP: '[^']+', DESK: '🎯 전담 코인 15개 보는 중',/);
+});

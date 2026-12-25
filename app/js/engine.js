@@ -1337,7 +1337,7 @@ export class Engine {
       this.addWaits(ws);
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
-      if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
+      if (res.reason === 'zen' && res.zen && !res.zen.skipped && !res.zen.dain) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
       else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE'), remeet: this.st.reMeet?.market || null }); if (hp) { holdMark(this.holdAt, hp, Date.now()); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 같은 결론은 10분에 한 번 · 🔧 v226.28 결론 바뀌면 다시)
       await this.buyStep(res, meet, tp);
       try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
