@@ -1540,7 +1540,7 @@ export class Engine {
       if (p2 > lim) { this.ui.say('GUARD', `⚡ ${w.name}: 결재받는 사이 ${p2.toLocaleString()}원까지 올라 ${w.entry.toLocaleString()}원 작전의 추격 한도(+${w.kind === 'breakout' ? SCALP.chasePct : BOUNCE.maxAbovePct}%)를 넘었어요. 쫓아 사지 않고 접습니다.`); J.addOutcome('waitchase'); return 'waitchase'; }
       guard = { size_multiplier: r.size_multiplier, premortem: r.premortem || '', ...(r.views ? { team: r.views } : {}) };
       rpW = r.rp || null;
-      ace = { decision: 'BUY', confidence: r.confidence };
+      ace = { decision: 'BUY', confidence: r.confidence, ...(/^[clmhx]$/.test(r.aT || '') ? { aT: r.aT } : {}) }; // 🧠 v226.34 대기 작전 결재 깊이도 거래로
     }
     const it = x => x ? { items: [x] } : { items: [] };
     const res = {

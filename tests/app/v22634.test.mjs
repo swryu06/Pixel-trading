@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const mem = new Map();
 globalThis.localStorage ||= { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
+// 🔧 v226.34 고침 1: 이 파일 전체에서 바깥 인터넷(업비트·뉴스) 안 부름 · 가짜 fetch (Claude 는 가짜 client) · 회의가 끝난 뒤 뒤늦게 가는 요청도 막힘
+const NET = [];
+globalThis.fetch = async u => { NET.push(String(u?.url || u)); return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}), text: async () => '' }; };
 const F = await import('../../app/js/fabtier.js');
 const S = await import('../../app/js/store.js');
 const L = await import('../../app/js/llm.js');
@@ -74,6 +77,79 @@ test('경계: 점수판 cs 만드는 식(+(합계 − AI 몫).toFixed(2))과 같
   for (const x of [NaN, null, undefined, '0.5', Infinity, -Infinity]) { assert.equal(lowcut(x), false); assert.notEqual(F.ftTier(x), 'code', String(x)); }
 });
 
+test('경계 더 (고침 1): 각 문턱(1 · 1.5 · 2.5) 바로 옆 값 · 반올림 반쪽(0.005) 위아래 · 이웃 double · 화면 글자(센트 정수)로만 판정', () => {
+  // 기준: 화면 글자 → 센트 정수 (소수 비교 없이) → ≤100 코드 · <150 얕게 · <250 보통 · 그 위 깊게
+  const ref = txt => { const c = Math.round(Number(txt) * 100); return c <= 100 ? 'code' : c < 150 ? 'low' : c < 250 ? 'medium' : 'high'; };
+  const next = (x, dir) => { const b = new Float64Array([x]), u = new BigInt64Array(b.buffer); u[0] += BigInt(x >= 0 ? dir : -dir); return b[0]; }; // 이웃 double
+  let n = 0;
+  for (const b of [1, 1.5, 2.5]) {
+    const offs = [-0.006, -0.0050001, -0.005, -0.0049999, -0.001, -1e-7, -1e-9, -1e-15, 0, 1e-15, 1e-9, 1e-7, 0.001, 0.0049999, 0.005, 0.0050001, 0.006];
+    const xs = [...offs.map(o => b + o), next(b, 1), next(b, -1), next(b - 0.005, 1), next(b - 0.005, -1), next(b + 0.005, 1), next(b + 0.005, -1)];
+    for (const x of xs) {
+      const t = F.ftText(x); n++;
+      assert.match(t, /^-?\d+(\.\d{1,2})?$/, `x=${x} 화면 ${t}`);
+      assert.equal(F.ftTier(x), ref(t), `x=${x} 화면 ${t}`);
+      assert.equal(F.ftTier(x), F.ftTier(Number(t)), `x=${x}: 화면 값을 다시 넣어도 같음`);
+      assert.ok(F.ftPick({ cs: x }).say.includes(`코드 ${t}점`), `x=${x}`);
+    }
+  }
+  assert.ok(n >= 60);
+  // 정확한 짝 (toFixed 가 실제 double 로 반올림: 1.005 는 1.00499… → 1 · 1.495 는 1.49500…01 → 1.5)
+  for (const [x, t, k] of [[0.995, '0.99', 'code'], [0.9950001, '1', 'code'], [1.0049999, '1', 'code'], [1.005, '1', 'code'], [1.0050001, '1.01', 'low'], [1.0099999, '1.01', 'low'],
+    [1.494, '1.49', 'low'], [1.4949999, '1.49', 'low'], [1.495, '1.5', 'medium'], [1.4950001, '1.5', 'medium'], [1.49, '1.49', 'low'], [1.5, '1.5', 'medium'], [1.504999, '1.5', 'medium'],
+    [2.494, '2.49', 'medium'], [2.4949999, '2.49', 'medium'], [2.495, '2.5', 'high'], [2.4950001, '2.5', 'high'], [2.49, '2.49', 'medium'], [2.5, '2.5', 'high'],
+    [0.1 + 0.2 + 0.7, '1', 'code'], [0.3 + 1.2, '1.5', 'medium'], [3 * 0.5, '1.5', 'medium'], [0.15 * 10, '1.5', 'medium'], [2.6 - 0.1, '2.5', 'high'], [1.6 - 0.1, '1.5', 'medium'], [1.1 - 0.1, '1', 'code'],
+    [-0.004, '0', 'code'], [-0.006, '-0.01', 'code'], [-5, '-5', 'code'], [Number.MIN_VALUE, '0', 'code'], [Number.MAX_VALUE, String(+Number.MAX_VALUE.toFixed(2)), 'high']]) {
+    assert.equal(F.ftText(x), t, `x=${x}`); assert.equal(F.ftTier(x), k, `x=${x}`);
+  }
+  // 숫자가 아닌 값은 모두 '점수 없음' → 보통 (코드 관망 아님 · 안 멈춤)
+  for (const x of [1n, new Number(1.5), '1', ' 2.5 ', '', [], [2], { valueOf: () => 2 }, () => 2, Symbol('x'), NaN, 0 / 0]) {
+    let t; assert.doesNotThrow(() => { t = F.ftTier(x); }, String(typeof x)); assert.equal(t, 'none', typeof x);
+    const p = F.ftPick({ cs: x }); assert.equal(p.effort, 'medium'); assert.equal(p.maxTokens, 10000);
+  }
+  for (const b of [null, undefined, 0, 'x', [], { cs: undefined }, {}]) assert.equal(F.ftPick(b).tier, 'none', String(b));
+});
+
+test('경계: 대기 작전(waitBase)은 만든 회의 점수판 줄의 cs 를 그대로 가짐 → 도착 결재 깊이도 같은 규칙', () => {
+  for (const [cs, tier] of [[1.4999999, 'medium'], [1.5, 'medium'], [1.44, 'low'], [2.4999999, 'high'], [1, 'code'], [undefined, 'none']]) {
+    const out = { market: 'KRW-AAA', name: '에이', pick: { ticker: { price: 1000 }, sf: { m5: { atrPct: 0.5 } } }, board: [{ market: 'KRW-AAA', total: 3, ...(cs === undefined ? {} : { cs }) }] };
+    const w = A.waitBase(out, 995, 1000, 'BLITZ', 1, true);
+    assert.equal(w.cs, cs === undefined ? undefined : cs);
+    assert.equal(F.ftPick({ cs: w.cs }).tier, tier, `cs ${cs}`);
+  }
+  const w2 = A.waitBase({ market: 'KRW-AAA', pick: { ticker: { price: 1000 } }, board: [{ market: 'KRW-AAA', cs: 2 }] }, 995, 1000, 'BLITZ', 1, false);
+  assert.equal(w2.cs, undefined, '스캘핑 아닌 작전은 도착 결재가 없어 안 남김');
+});
+
+test('⚡ 대기 작전 결재(waitReview): 작전의 cs 로 깊이 · 끝 칸 effort · max_tokens · 생각 끄기 없음 · 기록 · 결과에 aT', async () => {
+  const PKw = { market: 'KRW-AAA', name: '에이', ticker: { price: 995, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, price: 995 }, sf: { price: 995, m5: { rsi14: 55, atrPct: 0.5 } }, book: { spreadPct: 0.05 } };
+  for (const [cs, eff, max, key] of [[1.2, 'low', 6000, 'l'], [1.4999999, 'medium', 10000, 'm'], [2.4999999, 'high', 16000, 'h'], [undefined, 'medium', 10000, 'x']]) {
+    mem.clear();
+    const bodies = [];
+    const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return ok(ACE_JSON); });
+    const ctx = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000 }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
+    const w = { market: 'KRW-AAA', name: '에이', entry: 995, ref: 1000, kind: 'dip', setAt: Date.now() - 60e3, conf: 72, zen: { thesis: 't', invalidation: 'i', conviction: 72 }, ...(cs === undefined ? {} : { cs }) };
+    const io = { say() {}, busy() {}, note() {} };
+    const r = await A.waitReview(l, ctx, w, PKw, { stop_price: 985, target_price: 1010 }, io);
+    const ace = bodies.filter(b => b.model === 'claude-fable-5-2');
+    assert.equal(ace.length, 1, `cs ${cs}`);
+    assert.deepEqual(ace[0].messages.at(-1), { role: 'system', content: [], output_config: { effort: eff } }, `cs ${cs}`);
+    assert.equal(ace[0].output_config.effort, 'high'); assert.equal(ace[0].max_tokens, max); assert.equal(ace[0].thinking, undefined);
+    assert.equal(r.aT, key, `cs ${cs}`);
+    const day = Object.values(F.ftState().days)[0] || {}; assert.equal(day[key]?.[0], 1, `기록 cs ${cs}`);
+  }
+});
+
+test('점수대 성적: 🎲 표본 감사(veto) 결재는 매수율에 안 셈 (부른 수·비용만)', () => {
+  const src = read('app/js/agents.js');
+  assert.match(src, /ftRecord\(ft\.key, !veto && a\.decision === 'BUY', aceUsd/);
+  assert.match(src, /ftRecord\(ft\.key, a\.decision === 'BUY', aceUsd \* \(ctx\.cfg\?\.usdKrw \|\| 1450\)\)/, '대기 작전 결재도 기록');
+  assert.match(read('app/js/engine.js'), /ace = \{ decision: 'BUY', confidence: r\.confidence, \.\.\.\(\/\^\[clmhx\]\$\/\.test\(r\.aT \|\| ''\) \? \{ aT: r\.aT \} : \{\}\) \}/);
+  mem.clear(); const t = Date.parse('2026-12-20T03:00:00Z');
+  F.ftRecord('m', true, 100, t); F.ftRecord('m', false, 100, t); // veto BUY → false 로 들어옴
+  assert.deepEqual([F.ftStats([], undefined, t).m.n, F.ftStats([], undefined, t).m.buyPct, F.ftStats([], undefined, t).m.krw], [2, 50, 100]);
+});
+
 // ── 2. 요청 본문: 깊이별 effort · 생각 끄기 없음 · 같은 캐시 앞부분 ──
 const ok = (text, model = 'claude-fable-5-2') => ({ model, stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }], usage: { input_tokens: 100, output_tokens: 300, cache_read_input_tokens: 2000 } });
 const err = (status, message) => Object.assign(new Error(message), { status });
@@ -84,9 +160,13 @@ const askAce = (l, effort, maxTokens) => l.ask({ system: SYS, user: '회의 자�
 
 test('Fable 요청: 깊이는 끝의 effort 칸으로만 · 맨 위 effort 고정 · 생각 끄기/budget_tokens 절대 없음 · max_tokens 깊이별', async () => {
   const bodies = [];
-  const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return ok(ACE_JSON); });
-  await askAce(l, 'medium', F.FT_MAX.medium); await askAce(l, 'high', F.FT_MAX.high); bodies.length = 0; // 데우기 (첫 요청은 캐시 표시 없음 · 같은 지시문이 다시 오면 표시)
+  // 🔧 v226.34 고침 1: 캐시 시간(5분/1시간)은 실제 부른 간격으로 고름 → 진짜 시계면 가끔 깊이 사이에서 ttl 이 바뀌어 시험이 흔들림 · 고정 시계(10분 간격)로
+  const realNow = Date.now; let clock = Date.parse('2026-12-25T12:00:00Z'); Date.now = () => clock;
+  try {
+  const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); clock += 10 * 60e3; return ok(ACE_JSON); });
+  await askAce(l, 'medium', F.FT_MAX.medium); await askAce(l, 'high', F.FT_MAX.high); await askAce(l, 'low', F.FT_MAX.low); bodies.length = 0; // 데우기 (첫 요청은 캐시 표시 없음 · 간격 기록 3개 쌓임)
   for (const e of ['low', 'medium', 'high']) await askAce(l, e, F.FT_MAX[e]);
+  } finally { Date.now = realNow; }
   assert.equal(bodies.length, 3);
   assert.ok(bodies.every(b => b.system[0].cache_control), '세 깊이 모두 같은 캐시 표시');
   bodies.forEach((b, i) => {
@@ -107,6 +187,20 @@ test('Fable 요청: 깊이는 끝의 effort 칸으로만 · 맨 위 effort 고�
   assert.equal(pre(bodies[0]), pre(bodies[1])); assert.equal(pre(bodies[1]), pre(bodies[2]));
   for (const b of bodies) { assert.ok(!/얕게|보통|깊게|low|high/.test(JSON.stringify([b.system, b.messages[0]])), '점수·깊이 글자가 캐시 쪽에 없음'); }
   assert.deepEqual(bodies.map(b => b.system), [bodies[0].system, bodies[0].system, bodies[0].system]);
+  // 시계와 상관없이: ttl 을 빼고 보면 글자·캐시 표시 자리가 같음
+  const noTtl = b => JSON.stringify([b.system, b.messages[0]], (k, v) => (k === 'ttl' ? undefined : v));
+  assert.equal(noTtl(bodies[0]), noTtl(bodies[1])); assert.equal(noTtl(bodies[1]), noTtl(bodies[2]));
+  assert.equal(L.EFFORT_PIN, 'high', '맨 위는 가장 깊은 깊이 → 끝 칸은 같거나 낮추기만');
+});
+
+test('고정 시계 없이 20번 돌려도 캐시 앞부분(ttl 뺀 글자·표시 자리)은 깊이와 상관없이 같음', async () => {
+  for (let r = 0; r < 20; r++) {
+    const bodies = [];
+    const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return ok(ACE_JSON); });
+    for (const e of ['low', 'medium', 'high', 'low', 'high', 'medium']) await askAce(l, e, F.FT_MAX[e]);
+    const noTtl = b => JSON.stringify([b.model, b.tools || null, b.system.map(x => [x.text, !!x.cache_control]), b.messages[0], b.output_config], (k, v) => (k === 'ttl' ? undefined : v));
+    for (const b of bodies.slice(2)) assert.equal(noTtl(b), noTtl(bodies[1]), `round ${r}`);
+  }
 });
 
 test('Fable 을 못 쓰면 Opus 5.6 로 같은 깊이 (fableBad) · 다음 요청도 Opus · 같은 깊이', async () => {
@@ -114,17 +208,17 @@ test('Fable 을 못 쓰면 Opus 5.6 로 같은 깊이 (fableBad) · 다음 요�
   const l = mkLLM(async b => { seen.push({ m: b.model, top: b.output_config.effort, e: b.messages.at(-1).output_config?.effort, th: b.thinking }); if (b.model === 'claude-fable-5-2') throw err(400, 'claude-fable-5-2 requires 30-day data retention'); return ok(ACE_JSON, b.model); });
   const r = await askAce(l, 'low', 6000);
   assert.equal(r.model, 'claude-opus-5-6');
-  assert.deepEqual(seen, [{ m: 'claude-fable-5-2', top: 'medium', e: 'low', th: undefined }, { m: 'claude-opus-5-6', top: 'medium', e: 'low', th: undefined }]);
+  assert.deepEqual(seen, [{ m: 'claude-fable-5-2', top: 'high', e: 'low', th: undefined }, { m: 'claude-opus-5-6', top: 'high', e: 'low', th: undefined }]);
   assert.ok(l.fableBad);
   await askAce(l, 'high', 16000);
-  assert.deepEqual(seen.at(-1), { m: 'claude-opus-5-6', top: 'medium', e: 'high', th: undefined }, '대신 쓰는 Opus 에도 깊이 그대로 (한 단계 낮추기 없음)');
+  assert.deepEqual(seen.at(-1), { m: 'claude-opus-5-6', top: 'high', e: 'high', th: undefined }, '대신 쓰는 Opus 에도 깊이 그대로 (한 단계 낮추기 없음)');
 });
 
 test('깊이 칸(beta)을 거절하면 이번 실행 동안 빼고 맨 위 effort 로 같은 깊이 (회의 안 멈춤)', async () => {
   const seen = [];
   const l = mkLLM(async b => { seen.push({ top: b.output_config.effort, n: b.messages.length, betas: b.betas || [] }); if (b.messages.length > 1) throw err(400, 'messages.1.output_config: Extra inputs are not permitted'); return ok(ACE_JSON); });
   await askAce(l, 'high', 16000);
-  assert.deepEqual(seen[0], { top: 'medium', n: 2, betas: ['server-side-fallback-2026-07-01', L.EFFORT_BETA] });
+  assert.deepEqual(seen[0], { top: 'high', n: 2, betas: ['server-side-fallback-2026-07-01', L.EFFORT_BETA] });
   assert.deepEqual(seen[1], { top: 'high', n: 1, betas: ['server-side-fallback-2026-07-01'] }, '대체 모델 칸은 그대로 · 깊이는 맨 위로');
   await askAce(l, 'low', 6000);
   assert.deepEqual(seen[2], { top: 'low', n: 1, betas: ['server-side-fallback-2026-07-01'] }, '다음 요청은 바로 맨 위 effort');
@@ -134,10 +228,23 @@ test('깊이 칸(beta)을 거절하면 이번 실행 동안 빼고 맨 위 effor
   const s2 = [];
   const l2 = mkLLM(async b => { s2.push({ top: b.output_config.effort, n: b.messages.length }); if (b.messages.length > 1) throw err(400, 'invalid_request_error: something new'); return ok(ACE_JSON); });
   await askAce(l2, 'low', 6000);
-  assert.deepEqual(s2, [{ top: 'medium', n: 2 }, { top: 'low', n: 1 }]);
+  assert.deepEqual(s2, [{ top: 'high', n: 2 }, { top: 'low', n: 1 }]);
+  await askAce(l2, 'medium', 10000); assert.deepEqual(s2.at(-1), { top: 'medium', n: 1 }, '깊이 칸 없이 됐으니(원인 맞음) 이번 실행 동안 뺌');
   const s3 = [];
   const l3 = mkLLM(async b => { s3.push(b.messages.length); throw err(400, 'invalid_request_error: something else'); });
   await assert.rejects(askAce(l3, 'high', 16000), /something else/); assert.deepEqual(s3, [2, 1], '한 번만 빼 보고 그래도 안 되면 예전처럼 오류');
+  assert.ok(!l3.dropped('claude-fable-5-2').has('effortMsg'), '🔧 고침 1: 빼도 같은 400 이면 깊이 칸 탓이 아님 → 이번 실행 동안 빼지 않음');
+  // 그 뒤 정상 요청은 다시 깊이 칸으로 (캐시 앞부분 그대로)
+  const s5 = []; let bad = true;
+  const l5 = mkLLM(async b => { s5.push([b.output_config.effort, b.messages.length]); if (bad) { bad = false; throw err(400, 'invalid_request_error: prompt is too long'); } return ok(ACE_JSON); });
+  await askAce(l5, 'low', 6000); // 첫 400 → 이 요청만 빼고 다시 → 성공 → 그때만 빼 둠 (빼니까 됐으니 원인으로 봄)
+  assert.deepEqual(s5, [['high', 2], ['low', 1]]); assert.ok(l5.dropped('claude-fable-5-2').has('effortMsg'));
+  const s6 = []; let n6 = 0;
+  const l6 = mkLLM(async b => { s6.push([b.output_config.effort, b.messages.length]); n6++; if (n6 <= 2) throw err(400, 'invalid_request_error: transient schema'); return ok(ACE_JSON); });
+  await assert.rejects(askAce(l6, 'low', 6000), /transient/);
+  await askAce(l6, 'high', 16000); await askAce(l6, 'low', 6000);
+  assert.deepEqual(s6, [['high', 2], ['low', 1], ['high', 2], ['high', 2]], '상관없는 400 하나로 깊이 칸을 잃지 않음 (다음 요청부터 다시 맨 위 high + 끝 칸)');
+  assert.deepEqual([s6[2], s6[3]].map(x => x[0]), ['high', 'high'], '맨 위 effort 고정 = 캐시 그대로');
   const s4 = [];
   const l4 = mkLLM(async b => { s4.push([b.model, b.messages.length]); if (b.model === 'claude-fable-5-2') throw err(400, 'claude-fable-5-2 requires 30-day data retention'); return ok(ACE_JSON, b.model); });
   await askAce(l4, 'medium', 10000); assert.deepEqual(s4, [['claude-fable-5-2', 2], ['claude-opus-5-6', 2]], 'Fable 못 씀은 깊이 칸을 안 빼고 바로 Opus');
@@ -151,9 +258,10 @@ test('깊이를 안 주는 다른 승우 요청(대기 작전 결재 · 눌림 �
   assert.deepEqual(seen.map(b => [b.output_config.effort, b.messages.length, b.max_tokens, (b.betas || []).includes(L.EFFORT_BETA)]), [['medium', 1, 16000, false], ['medium', 1, 16000, false]]);
   for (const b of seen) assert.equal(b.thinking, undefined);
   const src = read('app/js/agents.js');
-  assert.equal((src.match(/ftAsk\(llm, \{/g) || []).length, 1, '점수별 깊이는 회의 매수 결재 한 곳만');
+  assert.equal((src.match(/ftAsk\(llm, \{/g) || []).length, 2, '🔧 고침 1: 점수별 깊이는 매수 결재 두 곳 (회의 결재 · 대기 작전 도착 결재)');
   assert.match(src, /effort: 'high', who: 'ACE', aceCache: true,\n  \}\)\)\.json;/, '눌림 재확인 그대로');
-  assert.match(src, /effort: 'medium', who: 'ACE', aceCache: true,\n    \}\)\);/, '대기 작전 결재 그대로');
+  assert.match(src, /effort: 'medium', who: 'ACE', aceCache: true,\n    \}, ft\)\);/, '대기 작전 결재: 작전을 만든 회의 점수로 깊이');
+  assert.match(src, /const ft = ftPick\(\{ cs: w\?\.cs \}\)/);
 });
 
 test('잘리면(응답이 잘림) 16000 으로 한 번 더 · 같은 깊이 · 비용 합침 · 16000 이면 다시 안 함', async () => {
@@ -202,8 +310,12 @@ async function meeting(scoreFor, n = 1) {
     window: '21:00', minutesLeft: 150, today: '2026-12-25', btc15: 0.1, needConf: 65, reMin: () => null, weights: {}, agentLessons: () => [], agentRules: () => [], talkLines: [],
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
   const io = { say() {}, busy() {}, note() {}, recall: () => [] }, res = [];
+  // 🔧 v226.34 고침 1: 바깥 인터넷(업비트·뉴스) 안 부름 · 가짜 fetch (Claude 는 위 가짜 client)
+  const n0 = NET.length;
   for (let k = 0; k < n; k++) { meet = k; res.push(await A.runResearch(ai, ctx(k), io)); }
-  return { bodies, res };
+  const urls = NET.slice(n0);
+  assert.ok(!urls.some(u => /anthropic/.test(u)), 'Claude API 를 직접 부르지 않음');
+  return { bodies, res, urls };
 }
 
 test('실제 회의: 승우 결재 요청의 깊이 = 그 회의 점수판 줄(cs)의 화면 점수 · 재회의(다음 회의)는 새 줄 점수 · 기록·결과에 깊이', async () => {
@@ -244,21 +356,25 @@ test('점수대 성적: 부른 수 · 매수율 · 1번 비용 · 거래 승률�
   F.ftRecord('m', true, 40, t0 + 34 * 86400e3); F.ftRecord('h', false, 55.55, t0 + 34 * 86400e3); F.ftRecord('zz', true, 1, t0); F.ftRecord('m', false, NaN, t0 + 34 * 86400e3);
   const st = F.ftState();
   assert.equal(Object.keys(st.days).length, 30, '30일만');
-  const trades = [{ aT: 'l', pct: 1.2, pnl: 1200 }, { aT: 'l', pct: -0.6, pnl: -600 }, { aT: 'm', pct: 0.4, pnl: 400 }, { pct: 5, pnl: 9 }, { aT: 'q', pct: 1 }, { aT: 'h', pct: 'x' }];
-  const s = F.ftStats(trades, st);
+  const now = t0 + 34 * 86400e3, at = d => new Date(t0 + d * 86400e3).toISOString();
+  const trades = [{ aT: 'l', pct: 1.2, pnl: 1200, at: at(30) }, { aT: 'l', pct: -0.6, pnl: -600, at: at(5) }, { aT: 'm', pct: 0.4, pnl: 400, at: at(34) }, { pct: 5, pnl: 9, at: at(34) }, { aT: 'q', pct: 1, at: at(34) }, { aT: 'h', pct: 'x', at: at(34) },
+    { aT: 'l', pct: 9, pnl: 9000, at: at(4) } /* 30일 창 밖 (거래도 같은 창) */, { aT: 'l', pct: 9, pnl: 9000 } /* 날짜 없음 */, { aT: 'm', pct: 9, at: 'bad' }];
+  const s = F.ftStats(trades, st, now);
   assert.equal(s.l.n, 30); assert.equal(s.l.buyPct, 50); assert.equal(s.l.krw, 30);
   assert.deepEqual([s.l.tn, s.l.winPct, s.l.avgPct, s.l.avgPnl], [2, 50, 0.3, 300]);
   assert.deepEqual([s.m.n, s.m.buyPct, s.m.krw, s.m.tn, s.m.winPct], [2, 50, 20, 1, 100]);
   assert.deepEqual([s.h.n, s.h.krw, s.h.tn, s.h.winPct], [1, 55.6, 0, null]);
-  const line = F.ftLine(trades, st);
+  const line = F.ftLine(trades, st, now);
+  assert.equal(F.ftFrom(now), '2026-12-06', '창 시작 = 오늘 포함 30일');
+  assert.equal(F.ftStats(trades, st, now + 86400e3).l.n, 29, '하루 지나면 맨 앞날은 창 밖 (기록을 안 지워도)');
   assert.match(line, /얕게 30번 · 매수 50% · 거래 2건 승률 50% · 평균 \+0\.3% · 1번 30원/);
   assert.match(line, /약간 깊게 1번/);
   // 예전 폰: 기록 없음 · 이상한 값
   mem.clear(); assert.deepEqual(F.ftState(), { v: 1, days: {} });
   localStorage.setItem('pt.aceTierSt', '"oops"'); assert.deepEqual(F.ftState(), { v: 1, days: {} });
   localStorage.setItem('pt.aceTierSt', '{bad json'); assert.deepEqual(F.ftState(), { v: 1, days: {} });
-  F.ftRecord('h', true, 50, t0); assert.equal(F.ftStats([]).h.n, 1, '망가진 기록 위에도 새로 씀');
-  assert.match(F.ftLine([], { v: 1, days: {} }), /아직 기록 없음.*30원.*40원.*55원/);
+  F.ftRecord('h', true, 50, t0); assert.equal(F.ftStats([], undefined, t0).h.n, 1, '망가진 기록 위에도 새로 씀');
+  assert.match(F.ftLine([], { v: 1, days: {} }), /아직 기록 없음 \(어림: .*90원.*140원.*230원.*실제 값\)/);
   assert.equal(F.ftStats(null, null).l.n, 0);
 });
 
@@ -304,14 +420,23 @@ test('v226.34 전 백업 불러오기: 같은 규칙 (Opus 5.6 → Fable + aceEr
 });
 
 // ── 6. 화면 · 비용 글 · 버전 ──
-test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(약 30/40/55원) · 📋 일 보드 장치 · 💸 카드 · 버전 v226.34', () => {
+test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 · 한 달 어림) · 📋 일 보드 장치 · 💸 카드 · 버전 v226.34', () => {
   const html = read('app/index.html');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
   assert.equal([...m[1].matchAll(/value="([^"]+)"/g)][0][1], 'claude-fable-5-2');
-  assert.match(m[1], /1~1\.5점 얕게 약 30원 · 1\.5~2\.5점 보통 약 40원 · 2\.5점↑ 약간 깊게 약 55원/);
+  assert.match(m[1], /1~1\.5점 얕게 약 90원 · 1\.5~2\.5점 보통 약 140원 · 2\.5점↑ 약간 깊게 약 230원/);
+  assert.doesNotMatch(html, /약 30원 · 1\.5~2\.5점 보통 약 40원/, '예전 너무 낮은 값 없음');
   assert.match(m[1], /절반 비용/);
-  assert.deepEqual(F.FT_KRW, { low: 30, medium: 40, high: 55 });
-  assert.match(F.ftRule(), /≤1 코드 관망 · 1~1\.5 미만 얕게\(약 30원\) · 1\.5~2\.5 미만 보통\(약 40원\) · 2\.5↑ 약간 깊게\(약 55원\)/);
+  assert.deepEqual(F.FT_KRW, { low: 90, medium: 140, high: 230 });
+  assert.match(F.ftRule({ v: 1, days: {} }), /≤1 코드 관망 · 1~1\.5 미만 얕게\(어림 90원\) · 1\.5~2\.5 미만 보통\(어림 140원\) · 2\.5↑ 약간 깊게\(어림 230원\) · 한 달 어림: 하루 40번 다 부르면 약 17만원 \(크레딧 \$100 ≈ 15만원 넘음\)/);
+  assert.equal(F.ftMonthKrw(), 168000);
+  // 값 근거 (Fable 5.2 $8/$40 · 1450원): 보통 = 자료 2천 토큰 + 출력(답 300 + 생각 1700) ≈ 23 + 116 원 → 어림 140원 이 그 근처
+  const krw = (inTok, outTok) => (inTok * 8 + outTok * 40) / 1e6 * 1450;
+  for (const [k, out] of [['low', 1100], ['medium', 2000], ['high', 3600]]) { const v = krw(2000, out); assert.ok(Math.abs(F.FT_KRW[k] - v) / v < 0.15, `${k} ${v}`); }
+  assert.ok(krw(1500, 300) > 30, '예전 30원은 답(300 토큰)과 자료만으로도 넘음');
+  // 기록이 5번↑이면 실제 값
+  const t = Date.parse('2026-12-20T03:00:00Z'), days = { '2026-12-20': { l: [5, 1, 600], m: [4, 1, 400] } };
+  assert.match(F.ftRule({ v: 1, days }, t), /얕게\(실제 120원\) · 1\.5~2\.5 미만 보통\(어림 140원\)/);
   assert.match(read('app/js/jobs.js'), /devices: \['review', 'acemodel', 'acetier', 'combo'\]/);
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(\)/);
@@ -332,4 +457,8 @@ test('📋 kit: 승우 생각 깊이 장치 한 줄 (기록 없음 · Fable 대�
   assert.match(r[2], /점수대 성적/);
   const r2 = K.kitRows({ ...S.DEFAULT_SETTINGS }, { today: '2026-12-25', fableBad: 'x' }).find(x => x[3] === 'acetier');
   assert.match(r2[1], /Opus로 대신 · 같은 깊이/);
+});
+
+test('바깥 인터넷: 가짜 fetch 만 씀 (Claude API 주소 없음)', () => {
+  assert.ok(!NET.some(u => /anthropic\.com/.test(u)), NET.join(' '));
 });

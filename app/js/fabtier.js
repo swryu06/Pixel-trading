@@ -22,7 +22,15 @@ export const FT_TIERS = Object.freeze(['code', 'low', 'medium', 'high', 'none'])
 export const FT_EFF = Object.freeze({ code: 'low', low: 'low', medium: 'medium', high: 'high', none: 'medium' });
 export const FT_MAX = Object.freeze({ low: 6000, medium: 10000, high: 16000 });
 export const FT_KO = Object.freeze({ code: '1점 이하 (코드 관망 몫 · 부르면 얕게)', low: '얕게', medium: '보통', high: '약간 깊게', none: '점수 없음 → 보통' });
-export const FT_KRW = Object.freeze({ low: 30, medium: 40, high: 55 }); // 💸 승우 Fable 한 번 대략 (캐시 읽음 기준 · 실제 값은 📊 점수대 성적에)
+// 💸 v226.34 고침 1: 승우 Fable 5.2 한 번 대략 값 (어림 · 최소 쪽). 예전 30/40/55원은 너무 낮았음
+//  Fable 5.2 = 입력 $8 · 출력 $40 (100만 토큰당) · 캐시 읽기 $0.20 · 생각은 늘 켜져 출력으로 셈 · 1달러 ≈ 1450원
+//  매번 바뀌는 회의 자료 ≈ 2천 토큰(캐시 안 됨) ≈ 23원 + 고정 지시문 캐시 읽기 ≈ 2원 + 답(JSON) ≈ 300 토큰 ≈ 17원 + 생각: 얕게 ≈ 800 · 보통 ≈ 1700 · 깊게 ≈ 3300 토큰 (토큰 1천 개 ≈ 58원)
+//  → 얕게 ≈ 90원 · 보통 ≈ 140원 · 깊게 ≈ 230원 (어림 · 기록이 쌓이면 📊 점수대 성적의 실제 1번 값을 보여 줌)
+export const FT_KRW = Object.freeze({ low: 90, medium: 140, high: 230 });
+// 💰 한 달 어림: 승우 하루 한도 40번을 다 쓰고 보통 값이면 40 × 140원 × 30일 ≈ 17만원 (≈ $116) → $100 크레딧을 넘을 수 있음
+export const FT_BUDGET = Object.freeze({ usd: 100, krwPerUsd: 1450, capDay: 40, days: 30 });
+export const ftMonthKrw = (krw = FT_KRW.medium, perDay = FT_BUDGET.capDay) => Math.round(krw * perDay * FT_BUDGET.days);
+export const ftBudgetNote = () => { const m = ftMonthKrw(), cr = FT_BUDGET.usd * FT_BUDGET.krwPerUsd; return `한 달 어림: 하루 ${FT_BUDGET.capDay}번 다 부르면 약 ${Math.round(m / 1e4)}만원 (크레딧 $${FT_BUDGET.usd} ≈ ${Math.round(cr / 1e4)}만원${m > cr ? ' 넘음' : ' 안'})`; };
 export const FT_KEY = Object.freeze({ code: 'c', low: 'l', medium: 'm', high: 'h', none: 'x' }); // 저장용 한 글자
 const KEY_T = Object.freeze({ c: 'code', l: 'low', m: 'medium', h: 'high', x: 'none' });
 const fin = Number.isFinite;
@@ -53,7 +61,7 @@ export function ftPick(b) {
 export function ftSay(cs) {
   const t = ftTier(cs), e = FT_EFF[t];
   if (t === 'none') return '🧠 승우 생각: 보통 (코드 점수 없음)';
-  return `🧠 승우 생각: ${FT_KO[e]} (코드 ${ftText(cs)}점${t === 'code' ? ' · 1점 이하인데 AI 를 부름' : ''} · 약 ${FT_KRW[e]}원)`;
+  return `🧠 승우 생각: ${FT_KO[e]} (코드 ${ftText(cs)}점${t === 'code' ? ' · 1점 이하인데 AI 를 부름' : ''} · 어림 ${FT_KRW[e]}원)`;
 }
 
 // 📊 기록 { v:1, days: { 'YYYY-MM-DD': { l: [부른 수, 매수, 원], ... } } } (30일 · 하루 한 칸 · 예전 기록 없으면 빈 것)
@@ -74,21 +82,24 @@ export function ftRecord(key, buy, krw, now = Date.now()) {
   } catch { /* 기록 실패해도 회의는 그대로 */ }
 }
 // 깊이별 성적: 부른 수 · 매수율 · 한 번 평균 비용(원) · (거래) 수 · 승률 · 평균 손익(%·원)
-export function ftStats(trades = [], st = ftState()) {
-  const out = {};
+//  🔧 v226.34 고침 1: 부른 수·매수·비용과 거래 승률·손익을 같은 30일(KST 날짜) 창으로 (예전엔 거래는 전부 셈) · 날짜(at) 없는 거래는 안 셈
+export const ftFrom = (now = Date.now()) => ftDay(now - (FT.keepDays - 1) * 86400e3);
+export function ftStats(trades = [], st = ftState(), now = Date.now()) {
+  const out = {}, from = ftFrom(now), inWin = d => typeof d === 'string' && d >= from;
   for (const k of Object.keys(KEY_T)) out[k] = { n: 0, buy: 0, krw: 0, tn: 0, win: 0, pct: 0, pnl: 0 };
-  for (const day of Object.values(st?.days || {})) for (const [k, x] of Object.entries(day || {})) if (out[k] && Array.isArray(x)) { out[k].n += +x[0] || 0; out[k].buy += +x[1] || 0; out[k].krw += +x[2] || 0; }
-  for (const t of trades || []) { const o = out[t?.aT]; if (!o || !fin(+t.pct)) continue; o.tn++; if (+t.pct > 0) o.win++; o.pct += +t.pct; o.pnl += fin(+t.pnl) ? +t.pnl : 0; }
+  for (const [d, day] of Object.entries(st?.days || {})) if (inWin(d)) for (const [k, x] of Object.entries(day || {})) if (out[k] && Array.isArray(x)) { out[k].n += +x[0] || 0; out[k].buy += +x[1] || 0; out[k].krw += +x[2] || 0; }
+  for (const t of trades || []) { const o = out[t?.aT]; if (!o || !fin(+t.pct)) continue; const ms = Date.parse(t.at); if (!fin(ms) || !inWin(ftDay(ms))) continue; o.tn++; if (+t.pct > 0) o.win++; o.pct += +t.pct; o.pnl += fin(+t.pnl) ? +t.pnl : 0; }
   const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100;
   return Object.fromEntries(Object.entries(out).map(([k, o]) => [k, { tier: KEY_T[k], n: o.n, buyPct: o.n ? Math.round(o.buy / o.n * 100) : null, krw: o.n ? r1(o.krw / o.n) : null, tn: o.tn, winPct: o.tn ? Math.round(o.win / o.tn * 100) : null, avgPct: o.tn ? r2(o.pct / o.tn) : null, avgPnl: o.tn ? Math.round(o.pnl / o.tn) : null }]));
 }
 // 📋 한 줄 (일 보드 · 승우 카드)
-export function ftLine(trades = [], st = ftState()) {
-  const s = ftStats(trades, st), seg = k => { const x = s[k], e = FT_EFF[KEY_T[k]]; if (!x.n && !x.tn) return ''; return `${k === 'c' ? '1점 이하' : k === 'x' ? '점수 없음' : FT_KO[e]} ${x.n}번 · 매수 ${x.buyPct ?? '—'}% · 거래 ${x.tn}건 승률 ${x.winPct ?? '—'}% · 평균 ${x.avgPct == null ? '—' : `${x.avgPct > 0 ? '+' : ''}${x.avgPct}%`} · 1번 ${x.krw == null ? `약 ${FT_KRW[e]}` : x.krw}원`; };
+export function ftLine(trades = [], st = ftState(), now = Date.now()) {
+  const s = ftStats(trades, st, now), seg = k => { const x = s[k], e = FT_EFF[KEY_T[k]]; if (!x.n && !x.tn) return ''; return `${k === 'c' ? '1점 이하' : k === 'x' ? '점수 없음' : FT_KO[e]} ${x.n}번 · 매수 ${x.buyPct ?? '—'}% · 거래 ${x.tn}건 승률 ${x.winPct ?? '—'}% · 평균 ${x.avgPct == null ? '—' : `${x.avgPct > 0 ? '+' : ''}${x.avgPct}%`} · 1번 ${x.krw == null ? `어림 ${FT_KRW[e]}` : x.krw}원`; };
   const parts = ['l', 'm', 'h', 'c', 'x'].map(seg).filter(Boolean);
-  return parts.length ? `🧠 점수대 성적 (30일): ${parts.join(' / ')}` : `🧠 점수대 성적: 아직 기록 없음 (1~1.5점 얕게 약 ${FT_KRW.low}원 · 1.5~2.5점 보통 약 ${FT_KRW.medium}원 · 2.5점↑ 깊게 약 ${FT_KRW.high}원)`;
+  return parts.length ? `🧠 점수대 성적 (30일): ${parts.join(' / ')}` : `🧠 점수대 성적: 아직 기록 없음 (어림: 1~1.5점 얕게 ${FT_KRW.low}원 · 1.5~2.5점 보통 ${FT_KRW.medium}원 · 2.5점↑ 깊게 ${FT_KRW.high}원 · 기록이 쌓이면 실제 값)`;
 }
-export const ftRule = () => `🧠 승우 Fable 생각 깊이 = 화면 코드 점수(소수 둘째 자리): ≤1 코드 관망 · 1~1.5 미만 얕게(약 ${FT_KRW.low}원) · 1.5~2.5 미만 보통(약 ${FT_KRW.medium}원) · 2.5↑ 약간 깊게(약 ${FT_KRW.high}원)`;
+// 💸 카드 한 줄: 깊이별 한 번 값 = 30일 기록이 5번↑이면 실제 평균 · 아니면 어림 (FT_KRW) + 한 달 어림
+export const ftRule = (st = ftState(), now = Date.now()) => { let s = null; try { s = ftStats([], st, now); } catch { /* 어림만 */ } const v = (k, e) => (s?.[k]?.n >= 5 && s[k].krw != null ? `실제 ${Math.round(s[k].krw)}원` : `어림 ${FT_KRW[e]}원`); return `🧠 승우 Fable 생각 깊이 = 화면 코드 점수(소수 둘째 자리): ≤1 코드 관망 · 1~1.5 미만 얕게(${v('l', 'low')}) · 1.5~2.5 미만 보통(${v('m', 'medium')}) · 2.5↑ 약간 깊게(${v('h', 'high')}) · ${ftBudgetNote()}`; };
 // 🧠 승우 회의 결재 한 번: 점수별 깊이·max_tokens 로 부르고, 잘리면(응답이 잘림) 16000 으로 한 번 더 (같은 깊이 · 앞 요청 값도 셈)
 export async function ftAsk(llm, req, ft) {
   let usd = 0;

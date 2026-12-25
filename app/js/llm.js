@@ -28,7 +28,9 @@ export const FABLE_STEP = { max: 'high', xhigh: 'high', high: 'medium' };
 export const isFable = model => /^claude-fable/.test(model || '');
 // 🧠 v226.34 승우 점수별 생각 깊이 (fabtier.js): 깊이는 요청 맨 끝 '깊이만 바꾸는 system 메시지'로 → 맨 위 effort 는 늘 EFFORT_PIN (캐시 앞부분이 깊이와 상관없이 같음)
 //  이 칸을 거절(400)하면 이번 실행 동안 그 모델엔 안 보내고 맨 위 effort 를 깊이 값으로 (깊이 그대로 · 캐시만 덜 먹음)
-export const EFFORT_PIN = 'medium';
+//  🔧 v226.34 고침 1: 맨 위는 'high'(가장 깊은 깊이)로 고정 → 깊이 칸은 늘 같거나 낮추기만 (문서: 낮추기는 확실 · 높이기는 큰 폭일 때만 잘 먹음)
+//   예전 'medium' 이면 2.5점↑ '약간 깊게'가 medium→high 한 칸 올리기라 실제로는 보통쯤으로 생각할 수 있었음 · 고정 값이라 캐시 앞부분은 그대로
+export const EFFORT_PIN = 'high';
 export const EFFORT_BETA = 'mid-conversation-output-config-2026-07-01';
 export const TIER_EFFORTS = Object.freeze(['low', 'medium', 'high']);
 // 🧠 Fable 을 이 API 키로 못 쓰는 경우(데이터 보관 조건·권한 등 400): 이번 실행 동안 Opus 로 대신
@@ -257,9 +259,10 @@ export class LLM {
     try { // 🔧 v178: 이어 받기(웹 검색 pause_turn) 중 뒤 요청이 실패해도 앞에서 이미 쓴 돈은 비용·하루 한도에 셈
     for (let i = 0; i < 5; i++) {
       const drop = () => { const x = dropUSD(model, { system, messages }); usd += x; tok.netDrop = (tok.netDrop || 0) + 1; tok.dropUSD = +((tok.dropUSD || 0) + x).toFixed(6); };
+      let effTry = false, effTryM = null; // 🔧 v226.34 고침 1: 이유를 모르는 400 → 이 요청만 깊이 칸 없이 한 번 (그게 되면 그때만 이번 실행 동안 뺌)
       let sent = {}; // 🔧 v226.17 검사: 이번에 실제로 보낸 선택 칸 (400 이 어느 칸 때문인지 고를 때)
       const req = () => { const d = this.dropped(model), th = noThink && !d.has('thinking') ? thinkOff(model) : {};
-        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks'), effortMsg: !!tE && !d.has('effortMsg') };
+        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks'), effortMsg: !!tE && !d.has('effortMsg') && !effTry };
         const oc = tE ? { ...output_config, effort: sent.effortMsg ? EFFORT_PIN : tE } : output_config; // 🧠 v226.34 맨 위 effort 고정 (캐시 앞부분 그대로)
         const msgs = sent.effortMsg ? [...messages, { role: 'system', content: [], output_config: { effort: tE } }] : messages; // 깊이는 맨 끝 한 칸 (이 답에만)
         const betas = [...(sent.fallbacks ? ['server-side-fallback-2026-07-01'] : []), ...(sent.effortMsg ? [EFFORT_BETA] : [])];
@@ -279,7 +282,8 @@ export class LLM {
           if (k >= 4) throw e;
           let p = paramsRejected(e).find(x => sent[x]); // 실제로 보낸 칸 중 첫째 (thinking 을 못 빼면 fallbacks)
           // 🧠 v226.34 깊이 칸을 보냈는데 이유를 모르는 400 → 깊이 칸부터 빼고 한 번 더 (맨 위 effort 로 같은 깊이 · 회의가 400 으로 멈추지 않게)
-          if (!p && sent.effortMsg && e?.status === 400 && !isCreditErr(e) && !(isFable(model) && fableUnavailable(e)) && !(is56(model) && modelUnavailable(e)) && !blockedFrom(e.message).length) p = 'effortMsg';
+          //  🔧 v226.34 고침 1: 이유를 모르는 400 은 이 요청만 빼 봄 (바로 이번 실행 동안 빼면 상관없는 400 하나로 깊이가 맨 위 effort 로 가서 깊이가 바뀔 때마다 캐시가 깨짐)
+          if (!p && sent.effortMsg && e?.status === 400 && !isCreditErr(e) && !(isFable(model) && fableUnavailable(e)) && !(is56(model) && modelUnavailable(e)) && !blockedFrom(e.message).length) { effTry = true; effTryM = model; continue; }
           if (p) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
           if (is56(model) && modelUnavailable(e)) { this.down56(model, e); model = DOWN56[model]; continue; }
           if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
@@ -293,6 +297,7 @@ export class LLM {
         }
       }
       linkOk('claude');
+      if (effTry && effTryM === model) { this.dropParam(model, 'effortMsg'); effTry = false; } // 깊이 칸 없이 됐음 → 그 칸이 원인 → 이번 실행 동안 뺌
       usd += costUSD(PRICES[res.model] ? res.model : model, res.usage); // 날짜 붙은 모델 이름 등 표에 없으면 요청한 모델 값으로 (outUSD 와 같게)
       outUSD += (res.usage?.output_tokens || 0) / 1e6 * priceOf(PRICES[res.model] ? res.model : model, res.usage)[1];
       tok.maxPrompt = Math.max(tok.maxPrompt || 0, promptTokens(res.usage)); // 📏 한 번에 보낸 가장 긴 입력 (💸 카드 · 10만 넘으면 Haiku 값 5배)
