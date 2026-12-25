@@ -89,7 +89,7 @@ export async function flushExtsell({ log, cmd }) {
 
 const won = n => (Number.isFinite(+n) ? Math.round(+n).toLocaleString('ko-KR') : '—');
 // 카드 (보유 · 지금 값 · 손익 · 팔기 · 모두 팔기 · 빗썸 앱)
-export function sosCardHtml({ state = 'arm', pos = [], prices = {}, esc = s => String(s ?? ''), msg = '' } = {}) {
+export function sosCardHtml({ state = 'arm', pos = [], prices = {}, esc = s => String(s ?? ''), msg = '', unknown = false, cachedAt = 0 } = {}) {
   const head = `<div class="sos-h"><b>${esc(SOS_MSG.head)}</b></div>`;
   const app = `<a class="btn sos-app" href="${BITHUMB_APP}" data-sos-app="1">${esc(SOS_MSG.app)}</a>`;
   if (state === 'relay') return head + `<p class="note">${esc(SOS_MSG.allDown)}</p><div class="btnrow">${app}</div>`;
@@ -97,7 +97,10 @@ export function sosCardHtml({ state = 'arm', pos = [], prices = {}, esc = s => S
     const px = +prices[p.m] || 0, pct = px > 0 && p.e > 0 ? (px / p.e - 1) * 100 : null;
     return `<li><b>${esc(p.n || String(p.m).replace(/^KRW-/, ''))}</b> <small class="muted">${esc(won(p.q * (px || p.e)))}원${pct == null ? '' : ` · ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</small> <button type="button" data-sos-sell="${esc(p.m)}">팔기</button></li>`;
   }).join('');
-  return head + `<ul class="sos-pos">${rows || '<li class="muted">서버가 알던 보유 없음</li>'}</ul>`
+  // 🔧 v228 2회차: 서버 상태(snap)를 아직 못 받음 → '보유 없음' 이라고 하지 않음 (마지막으로 받은 보유 · 없으면 빗썸 앱에서 확인)
+  const none = unknown ? '<li class="muted">서버 보유를 아직 못 받았어요 · 빗썸 앱에서 확인해 주세요</li>' : '<li class="muted">서버가 알던 보유 없음</li>';
+  const old = unknown && rows ? `<p class="note">마지막으로 받은 서버 보유${cachedAt ? ` (${esc(new Date(cachedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }))})` : ''} · 그 뒤 바뀌었을 수 있어요</p>` : '';
+  return head + old + `<ul class="sos-pos">${rows || none}</ul>`
     + `<div class="btnrow">${pos?.length ? '<button type="button" data-sos-all="1">모두 팔기</button>' : ''}${app}</div>`
     + `<p class="note">${esc(SOS_MSG.note)}</p>` + (msg ? `<p class="note sos-msg">${esc(msg)}</p>` : '');
 }

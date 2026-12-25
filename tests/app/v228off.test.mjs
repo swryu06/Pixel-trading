@@ -148,29 +148,45 @@ test('끄기 멈춤: 서버가 취소·매도를 확인 못 함 → 이유를 �
   assert.equal((await SM.switchOffFlat({ link, ls: ls2, dev: 'd' })).msg, SM.SM_MSG.offBusy);
 });
 
-test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 · 자동 매매 안 함 · 대표님이 두 번 확인해야 보유 0 으로 이어서 (예전 보유 안 되살림)', async () => {
+test('펜스는 꺼졌는데 서버가 팔지 않음 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 · 자동 매매 안 함 · 🔧 2회차: 서버가 남긴 보유 카드(팔기만) · 두 번 확인 + 빗썸 잔고 확인 뒤 이 폰이 그 보유를 맡음 (예전 폰 보유는 안 되살림)', async () => {
+  const BX = await import('../../app/js/bithumb.js');
   const F = makeFakeSrv(); F.fence = 'off'; F.mode = { mode: 'off', sid: 's1', phase: 'idle', forced: true, held: 2, parked: false, intents: 0 };
   oldPhone();
   let asks = [];
-  const { v, ls, left, engine } = rig(F, { confirm: q => { asks.push(q); return asks.length !== 1; } });
+  const { v, ls, left, engine, toasts } = rig(F, { confirm: q => { asks.push(q); return asks.length !== 1; } });
+  let accFail = true;
+  engine.api = { accounts: async () => { if (accFail) throw new Error('net'); return [{ currency: 'XRP', balance: '8', locked: '0' }, { currency: 'SOL', balance: '0.001' }]; } };
   try {
     SM.saveOn({ on: true, sid: 's1', handed: true }, ls);
+    ls.setItem(VW.POS_KEY, JSON.stringify({ sid: 's1', at: 5, pos: [P('KRW-XRP'), P('KRW-SOL')] })); // 마지막으로 받은 서버 보유
     assert.equal(await v.boot({ ver: 'srv-5.1' }), 'stale');
     assert.equal(v.V.stale.why, SM.SM_MSG.staleHeld); assert.equal(left.length, 0); assert.equal(engine.timer, null);
-    assert.equal(SM.loadOn(ls).stale, true);
-    assert.equal(v.localOk(), false, '첫 질문에 아니요');
+    assert.deepEqual(v.V.stale.held.map(p => p.m), ['KRW-XRP', 'KRW-SOL'], '서버가 남긴 보유 카드');
+    assert.equal(SM.loadOn(ls).stale, true); assert.equal(SM.loadOn(ls).held, 1);
+    assert.ok(BX.orderGate()?.view, '팔기·취소만 되는 문지기');
+    assert.throws(() => BX.orderGate().headers({ side: 'bid', market: 'KRW-XRP' }, 'POST', '/v1/orders'), /보기만|서버/, '사지 않음');
+    assert.ok(BX.orderGate().headers({ side: 'ask', market: 'KRW-XRP', volume: '1', ord_type: 'market' }, 'POST', '/v1/orders')['x-pt-side'] === 'ask', '팔기는 됨');
+    assert.equal(v.localOk(), false, '근무 버튼으로는 안 넘어감 (카드에서)'); assert.equal(asks.length, 0);
+    assert.equal(await v.resumeStale(), false, '첫 질문에 아니요');
     assert.equal(JSON.parse(mem.get('pt.state')).positions.length, 1);
-    asks = [{}]; // 다음은 둘 다 예
-    assert.equal(v.localOk(), true);
-    assert.deepEqual(JSON.parse(mem.get('pt.state')).positions, [], '넘긴 폰은 보유 0 으로 (서버 보유를 두 번 갖지 않음)');
-    assert.deepEqual(SM.loadOn(ls), { on: false });
-  } finally { done(v); clean(); }
-  // 서버 모드였던 적 없는 두 번째 폰: 이 폰만의 보유는 그대로
+    asks = [{}];
+    assert.equal(await v.resumeStale(), false, '빗썸 잔고를 못 읽으면 안 넘어감');
+    assert.match(toasts.at(-1), /빗썸 잔고를 못 읽었어요/); assert.ok(v.V.stale?.held);
+    asks = [{}]; accFail = false;
+    assert.equal(await v.resumeStale(), true);
+    const ps = JSON.parse(mem.get('pt.state')).positions;
+    assert.deepEqual(ps.map(p => [p.market, p.qty, p.stop, p.target, !!p.srv]), [['KRW-XRP', 8, 980, 1050, false]], '빗썸 잔고만큼 · 손절·목표 그대로 · 먼지(SOL)는 뺌 · 예전 폰 보유(old1)는 안 되살림');
+    assert.deepEqual(JSON.parse(mem.get('pt.state')).orderIntents, []);
+    assert.deepEqual(SM.loadOn(ls), { on: false }); assert.equal(BX.orderGate(), null); assert.equal(ls.getItem(VW.POS_KEY), null);
+  } finally { done(v); clean(); BX.setOrderGate(null); }
+  // 서버 모드였던 적 없는 두 번째 폰 (서버가 보유 0 으로 쉼 · forced 아님): 이 폰만의 보유는 그대로
   oldPhone();
-  const b = rig(F);
+  const F2 = makeFakeSrv(); F2.fence = 'off'; F2.mode = { mode: 'off', sid: 's1', phase: 'idle', parked: false, held: 0, intents: 1 };
+  const b = rig(F2);
   try {
     SM.saveOn({ on: true }, b.ls);
     assert.equal(await b.v.boot({ ver: 'srv-5.1' }), 'stale');
+    assert.equal(b.v.V.stale.held, undefined);
     assert.equal(b.v.localOk(), true);
     assert.equal(JSON.parse(mem.get('pt.state')).positions.length, 1, '서버에 넘긴 적 없는 보유는 안 지움');
   } finally { done(b.v); clean(); }
@@ -238,12 +254,19 @@ test('서버 앱 끄기 도구 (srvhost): 미체결 취소 → 다시 읽기 · 
   e.broker.sell = async (st, p) => { sells.push(p.market); bal[p.market.slice(4)] = 0; return { qty: p.qty, avg: 1000, fee: 40, proceeds: p.qty * 1000 - 40 }; };
   const p0 = H.offPos(e);
   assert.deepEqual(p0.markets.sort(), ['KRW-DOGE', 'KRW-ETH', 'KRW-XRP'], '보유 · 24시간 안 거래한 코인 (대표님 BTC·오래된 코인은 빼고)');
+  // 🔧 2회차: 24시간 안에 거래한 ETH 에 걸린 주문(w1)은 대표님이 빗썸 앱에서 건 것 (서버 주문 기록 없음) → 안 건드림
+  assert.deepEqual(await H.offCancel(e, { markets: p0.markets }), { ok: true, n: 0, left: 0, markets: [] });
+  assert.deepEqual(cancels, [], '대표님 ETH·BTC 주문은 안 건드림');
+  // 서버 주문 기록(orderIntents)과 맞는 주문만 취소 (같은 코인 · 같은 방향 · 기록 뒤에 생긴 것)
+  const iso = t => new Date(t).toISOString();
+  e.st.orderIntents = [{ id: 'i1', market: 'KRW-XRP', side: 'ask', at: now - 5e3 }];
+  waits.push({ uuid: 'w0', market: 'KRW-XRP', side: 'ask', created_at: iso(now - 2e3) }, { uuid: 'mine-old', market: 'KRW-XRP', side: 'ask', created_at: iso(now - 3600e3) }, { uuid: 'mine-bid', market: 'KRW-XRP', side: 'bid', created_at: iso(now - 1e3) });
   assert.deepEqual(await H.offCancel(e, { markets: p0.markets }), { ok: true, n: 1, left: 0, markets: [] });
-  assert.deepEqual(cancels, ['w1'], '대표님 BTC 주문은 안 건드림');
-  waits.push({ uuid: 'w2', market: 'KRW-XRP' }); stuck.add('w2');
+  assert.deepEqual(cancels, ['w0'], '서버가 낸 것만');
+  waits.push({ uuid: 'w2', market: 'KRW-XRP', side: 'ask', created_at: iso(now) }); stuck.add('w2');
   const c2 = await H.offCancel(e, { markets: p0.markets });
   assert.deepEqual([c2.ok, c2.left, c2.markets], [true, 1, ['KRW-XRP']], '취소가 안 먹으면 남은 수');
-  waits = []; stuck.clear();
+  waits = []; stuck.clear(); e.st.orderIntents = []; cancels.length = 0;
   const jN = (S.load('journal', []) || []).length;
   const s1 = await H.offSell(e, { id: 'p1' });
   assert.equal(s1.ok, true, JSON.stringify(s1));
@@ -271,7 +294,7 @@ test('서버 앱 끄기 도구 (srvhost): 미체결 취소 → 다시 읽기 · 
   e.st.coinBase['KRW-XRP'].base = 50;
   assert.equal((await H.offVerify(e, { markets: ['KRW-XRP'] })).ok, true, '원래 가진 양은 대표님 것');
   waits = [{ uuid: 'w3', market: 'KRW-XRP' }];
-  assert.equal((await H.offVerify(e, { markets: ['KRW-XRP'] })).ok, false, '미체결 남음');
+  assert.equal((await H.offVerify(e, { markets: ['KRW-XRP'] })).ok, true, '🔧 2회차: 주문 기록이 0 이면 걸린 주문은 대표님 것 (서버 것으로 안 셈)');
   waits = [];
   e.st.orderIntents = [{ market: 'KRW-XRP' }];
   assert.equal((await H.offVerify(e, { markets: [] })).ok, false, '주문 기록 남음');

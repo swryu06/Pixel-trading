@@ -182,7 +182,7 @@ test('보기만: 서버 모드가 다른 곳에서 꺼짐(mode 프레임) → st
     F.push('mode', { on: false, sid: 'OTHER', phase: 'idle', step: '' });
     assert.ok(await until(() => !v.on));
     assert.ok(v.V.stale); assert.equal(SM.loadOn(ls).stale, true); assert.equal(engine.timer, null, '자동으로 안 켬');
-  } finally { v.leave(); S.setLeaseHold(''); mem.delete('pt.state'); }
+  } finally { v.leave(); S.setLeaseHold(''); mem.delete('pt.state'); BX.setOrderGate(null); } // 2회차: 서버가 남긴 보유 카드의 팔기만 문지기 정리
   assert.deepEqual(VW.orphansOf([{ market: 'KRW-A', qty: 1 }, { market: 'KRW-B', qty: 1 }, { market: 'KRW-C', qty: 0 }], [{ m: 'KRW-A' }]).map(p => p.market), ['KRW-B']);
 });
 

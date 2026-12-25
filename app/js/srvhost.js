@@ -58,6 +58,8 @@ export function srvStatus(engine, { ver = '', logs = [], trades = [], desk = nul
     running: !!engine?.timer, auto: !!st.auto?.on, paused: !!st.kill, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper',
     equity: num(equity, 0), dayPnl: num(dayPnl, 0), dayPct: base > 0 ? num(dayPnl / base * 100) : 0,
     positions,
+    // 🔧 v228 2회차: 결과를 아직 모르는·걸려 있는 주문 수 (pt-srv-stop · 다시 깔기 확인 · 메모리 재시작이 봄)
+    intents: Array.isArray(st.orderIntents) ? st.orderIntents.length : 0,
     today: { n: td.length, wins: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     desk: desk && typeof desk === 'object' ? { light: String(desk.light || ''), text: String(desk.text || '') } : { light: '', text: '' },
     logs: (logs || []).slice(-30).map(l => ({ who: String(l?.who || ''), text: redact(String(l?.text || '')).slice(0, 400), t: +l?.t || 0 })),
@@ -223,7 +225,7 @@ export async function extsellBook(engine, p, { uuid = '', log = () => {} } = {})
 const posBy0 = (engine, m) => (engine.st?.positions || []).find(x => x.market === m);
 
 // ── ☁️ v228 끄기 = 전부 팔기 (페이지 안 · 엔진이 빗썸 서명) ───────────────────────
-//  서버가 맡은 코인 = 보유 · 주문 기록 · 24시간 안에 거래한 코인 (대표님이 따로 가진 코인·주문은 안 건드림)
+//  서버가 맡은 코인 = 보유 · 주문 기록 · 24시간 안에 거래한 코인 (잔고 확인용) · 취소는 주문 기록과 맞는 주문만 (대표님이 따로 가진 코인·주문은 안 건드림)
 const DAY = 24 * 3600e3;
 const isLive = engine => engine.cfg?.mode === 'live';
 export function offPos(engine, { now = Date.now() } = {}) {
@@ -239,13 +241,23 @@ async function waitOrders(engine, markets) {
   for (const m of markets) { const w = await engine.api.orders({ market: m, state: 'wait', limit: 100 }); for (const o of Array.isArray(w) ? w : []) if (o?.uuid && (!o.market || o.market === m)) out.push({ ...o, market: o.market || m }); }
   return out;
 }
+// 🔧 v228 2회차: 서버(앱)가 낸 주문만 · 앱은 주문을 내기 전에 orderIntents 를 남기고 결과를 확인한 뒤에만 지움
+//  → 걸려 있는 앱 주문은 늘 기록이 있음 · 기록과 같은 코인·같은 방향·기록 뒤(1분 여유)에 생긴 주문만 서버 것 (대표님이 빗썸 앱에서 건 주문은 안 건드림)
+export function srvOrder(o, intents = []) {
+  const t = Date.parse(o?.created_at);
+  return (intents || []).some(it => it && it.market === o?.market && (!it.side || !o?.side || it.side === o.side) && (!Number.isFinite(t) || !(+it.at > 0) || t >= +it.at - 60e3));
+}
+const srvMarkets = engine => [...new Set((engine?.st?.orderIntents || []).map(x => x?.market).filter(m => typeof m === 'string'))];
 // 미체결 주문 취소 → 다시 읽기 · {ok, n (취소한 수), left (남은 수), markets}
 export async function offCancel(engine, { markets = [] } = {}) {
   if (!isLive(engine)) return { ok: true, n: 0, left: 0, markets: [] };
   const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
-  let w; try { w = await waitOrders(engine, ms); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: ms }; }
+  // 🔧 v228 2회차: 주문 기록이 있는 코인에서 기록과 맞는 주문만 (24시간 안에 거래한 코인이라도 대표님 주문은 안 취소)
+  const its = (engine.st?.orderIntents || []).filter(Boolean), im = srvMarkets(engine).filter(m => ms.includes(m) || !ms.length);
+  const mine = o => srvOrder(o, its);
+  let w; try { w = (await waitOrders(engine, im)).filter(mine); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
   for (const o of w) { try { await engine.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 · 다시 읽어 봄 */ } }
-  let w2; try { w2 = await waitOrders(engine, ms); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: ms }; }
+  let w2; try { w2 = (await waitOrders(engine, im)).filter(mine); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
   return { ok: true, n: w.length, left: w2.length, markets: [...new Set(w2.map(o => o.market))] };
 }
 // 보유 하나 팔기 (평소 매도 길 engine.close · 주문 결과 확인 · 일지·학습 그대로) · 먼지(최소 주문 아래)는 주문 없이 장부만
@@ -271,7 +283,7 @@ export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = 
   if (still) { try { delete still.sellAgain; engine.save?.(); } catch { /* 다음 저장에 */ } return { ok: false, msg: `${p.name || p.market} 매도를 확인 못 했어요`, left: +still.qty || 0 }; }
   return { ok: true, ...(dust ? { dust: true } : { sold: true }), krw: Math.round(krw) };
 }
-// 아무것도 없나: 장부 보유·주문 기록 0 · (실전) 맡은 코인 빗썸 미체결 0 · 잔고(가진 양 - 원래 가진 양) 가 먼지 아래 → {ok, held:[m], intents}
+// 아무것도 없나: 장부 보유·주문 기록 0 · (실전) 맡은 코인 잔고(가진 양 - 원래 가진 양) 가 먼지 아래 → {ok, held:[m], intents}
 export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
   const st = engine.st || {}, held = new Set();
   for (const p of st.positions || []) held.add(p.market);
@@ -279,9 +291,9 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
   for (const x of st.orderIntents || []) if (x?.market) held.add(x.market);
   if (isLive(engine) && !held.size) {
     const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
-    let acc, w;
-    try { acc = await engine.api.accounts(); w = await waitOrders(engine, ms); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
-    for (const o of w) held.add(o.market);
+    // 🔧 v228 2회차: 주문 기록이 0 이면 걸린 서버 주문도 0 (앱은 기록 없이 주문하지 않음) → 미체결 목록은 안 셈 (대표님 주문)
+    let acc;
+    try { acc = await engine.api.accounts(); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
     for (const m of ms) {
       const bal = coinBal(acc, m.slice(4)), base = Math.max(0, +st.coinBase?.[m]?.base || 0), extra = Math.max(0, bal - base);
       if (!(extra > 0)) continue;

@@ -126,6 +126,7 @@ const ctl = new ModeCtl({
   dir: LIB, flagFile: FLAG, mirror, app: appAd, log, journalFile: path.join(LIB, 'fence.jsonl'), phoneLog: PHONE_LOG,
   alert: (t, k) => alert(t, 'M-' + (k || 'misc'), 0), emit: (t, d) => hub.push(t, d), hasKeys: () => hasKeys, secrets: () => masks,
   onForcedOff: () => log('펜스 파일이 없어져 서버 앱을 쉬게 함'),
+  onPhone: j => onPhone(j),
   durable: () => Promise.race([durable(), wait(10e3)]), // 끄기 확정 직전: 평평한 상태를 사본에
   pageOk: () => pageAlive(), // 🔧 v228 1회차: 끄기 걸음마다 페이지가 살아 있나 (죽었으면 바로 멈춤)
 });
@@ -192,6 +193,19 @@ function dropLegacy() {
   try { for (const x of readdirSync(path.dirname(FLAG))) if (/^(phone|server)-\d+-/.test(x)) rmSync(path.join(path.dirname(FLAG), x), { force: true }); } catch { /* 그대로 */ }
 }
 
+// 🔧 v228 2회차: 엔진을 켜기 전에 폰 🆘 매도를 장부에 맞춤 (안 그러면 없는 보유의 손절·목표가 대표님 코인을 팖) · 3번 (2초)
+async function sosBeforeStart() {
+  try { ctl.mergePhoneLog(); } catch (e) { log('폰 기록 오류: ' + short(e)); }
+  for (let t = 0; t < 3; t++) {
+    const left = await ctl.applySos().catch(e => { log('🆘 맞추기 오류: ' + short(e)); return -1; });
+    if (left === 0) return true;
+    await wait(2e3);
+  }
+  const left = ctl.sosLeft();
+  if (left.length) { log(`🆘 맞추지 못한 폰 매도 ${left.length}건 (${left.map(x => x.m).join(',')}) · 근무는 켜고 10초마다 다시`); alert(`폰 🆘 매도를 서버 장부에 못 맞췄어요 (${left.map(x => x.m.replace(/^KRW-/, '')).join('·')}) · 10초마다 다시 해요`, 'sos-start', 30 * 60e3); }
+  return false;
+}
+
 // 페이지가 열린 뒤: 모드 알려 주기 → (켜짐) 되살리기 → 근무 · (꺼짐) 쉬기
 async function afterOpen() {
   proto = await bridge.proto();
@@ -207,6 +221,7 @@ async function afterOpen() {
     // ☁️ 전부 팔고 끄기 중간에 꺼졌음 → 새 매수 없이(새 매수 멈춤 · 오토 끔) 엔진만 켜서 손절 감시 → 서버가 혼자 끝까지
     await bridge.mode(true);
     await restoreIfOlder();
+    await sosBeforeStart();
     const r = await bridge.start({ run: true, auto: false, kill: true }).catch(e => ({ ok: false, msg: short(e) }));
     if (r && r.ok === false) log('끄기 이어서: 근무를 못 켬 (' + (r.msg || '') + ') · 그래도 이어서 팖');
     ctl.resumeOff();
@@ -217,6 +232,7 @@ async function afterOpen() {
     if (ctl.m.phase === 'flatten' && ctl.flatP) await Promise.race([ctl.flatP, wait(15e3)]);
     await bridge.mode(true);
     await restoreIfOlder();
+    await sosBeforeStart();
     const fix = ctl.m.runFix && typeof ctl.m.runFix === 'object' ? ctl.m.runFix : null; // 멈춘 끄기가 못 되돌린 끄기 전 근무
     const run = fix || runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀
     const r = await bridge.start(run).catch(e => ({ ok: false, msg: short(e) }));
@@ -396,16 +412,15 @@ function rebootOnce() {
 function loopReboot() { if (!stopping) { try { rebootOnce(); } catch { /* 그대로 */ } setTimeout(loopReboot, 3600e3); } }
 
 // ── 🆘 폰 매도 기록 합치기 (10초)
+//  🔧 v228 2회차: 판 것은 ModeCtl 이 sos-pending.json 에 남기고 extsell 이 ok 일 때만 지움 (서버 앱이 꺼져 있던 동안 판 것도 다시 켜지면 맞춤)
+function onPhone(j) {
+  const m = j.ord?.m || '';
+  hub.push('sos', { m, side: j.mth === 'DELETE' ? 'del' : j.side || j.ord?.s || '', at: j.at });
+  if (j.mth === 'POST' && m) resolved.set(m, Date.now());
+}
 async function phoneLogOnce() {
-  const got = ctl.mergePhoneLog();
-  for (const j of got) {
-    const m = j.ord?.m || '';
-    hub.push('sos', { m, side: j.mth === 'DELETE' ? 'del' : j.side || j.ord?.s || '', at: j.at });
-    if (j.mth === 'POST' && m) {
-      resolved.set(m, Date.now());
-      if (ctl.shouldTrade() && pageAlive()) await bridge.cmd('extsell', { m, at: j.at, ...(j.ord?.u ? { uuid: j.ord.u } : {}) }).catch(() => null);
-    }
-  }
+  ctl.mergePhoneLog();
+  if (ctl.shouldTrade() && pageAlive() && !busy && !opening) await ctl.applySos(); // 페이지를 여는 중(되살리기 전)엔 안 함
 }
 function loopPhoneLog() { if (!stopping) phoneLogOnce().catch(e => log('폰 기록 오류: ' + short(e))).finally(() => setTimeout(loopPhoneLog, 10e3)); }
 

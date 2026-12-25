@@ -27,7 +27,7 @@ export const MODE = {
 };
 export const WHY = ['busy', 'nokeys', 'notidle', 'mismatch', 'need', 'changed', 'aborted', 'mode', 'old', 'toolarge', 'badsid', 'unknown'];
 // 끄기가 멈춘 까닭 (폰에 보여 줌 · 서버가 계속 주인)
-export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요' };
+export const OFF_WHY = { intent: '진행 중 주문이 안 끝나요', pos: '서버 보유를 못 읽었어요', cancel: '빗썸 주문 취소를 확인 못 했어요', sell: '매도를 확인 못 했어요', verify: '빗썸 잔고에 코인이 남아 있어요', unknown: '모르는 펜스 파일이라 팔지 않았어요 (sudo pt-fence off --force)', page: '서버 앱이 답이 없어요', disk: '서버 디스크에 못 써요', sos: '폰 🆘 매도를 서버 장부에 아직 못 맞췄어요' };
 export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${markets?.length ? ` (${markets.map(m => String(m).replace(/^KRW-/, '')).join('·')})` : ''} · 서버가 계속 관리해요`;
 // 끄기 뒤 폰이 받는 기록 (이력·증명용 · 덧붙이기만 · 보유·주문·설정·학습 무게는 안 줌)
 export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
@@ -147,6 +147,8 @@ export class ModeCtl {
     this.needLegacy = false;
     this.fbSeen = new Map(); this.fbKeys = null;
     this.alertAt = new Map();
+    this.sosFile = path.join(d.dir, 'sos-pending.json'); // 🔧 v228 2회차: 서버 장부에 아직 못 맞춘 🆘 매도 (extsell 이 ok 일 때만 지움)
+    this.sosRun = null;
   }
   get app() { return this.d.app; }
   flagOn() { try { return existsSync(this.d.flagFile); } catch { return false; } }
@@ -462,6 +464,13 @@ export class ModeCtl {
       this.prog('stop');
       const d = await this.app.cmd('exitOnly', { on: true }).catch(() => null);
       if (!d || gone()) return this.flatAbort(sid, 'page');
+      // 🔧 v228 2회차: 폰 🆘 매도를 장부에 먼저 맞춤 (안 맞추면 F4 가 대표님 코인을 팖) · 못 맞추면 멈춤
+      try { this.mergePhoneLog(); } catch { /* 아래에서 남은 것으로 봄 */ }
+      if (this.sosList().some(x => x.sid === (this.m.sid || ''))) {
+        const left = await this.applySos().catch(() => -1);
+        if (gone()) return this.flatAbort(sid, 'page');
+        if (left !== 0) return this.flatAbort(sid, 'sos', this.sosLeft().map(x => x.m));
+      }
       // F2 진행 중 주문이 끝나길 (결과 모르는 주문은 엔진 settleIntents 가 맞춤)
       this.prog('settle');
       const w = await this.waitIdle(this.cfg.offSettleMs, gone);
@@ -657,6 +666,9 @@ export class ModeCtl {
         const j = phoneLogEntry(line);
         if (!j || this.fbKeys.has(j.fb)) continue;
         const ent = { ...j, o: 'phone', via: 'sos' };
+        // 🔧 v228 2회차: 판 주문은 먼저 '맞출 일' 로 남김 (서버 앱이 꺼져 있어도 · 다시 켜져도 · 맞춘 뒤에만 지움)
+        if (j.mth === 'POST' && j.ord?.m) this.sosAdd({ fb: j.fb, m: String(j.ord.m), at: j.at, ...(j.ord?.u ? { uuid: String(j.ord.u).slice(0, 80) } : {}) });
+        try { this.d.onPhone?.(ent); } catch { /* 알림만 */ }
         try { journalAppend(this.d.journalFile, ent, this.cfg.journalMax); } catch { this.alertOnce('서버 디스크에 폰 매도 기록을 못 써요', 'journal'); }
         this.fbKeys.add(j.fb);
         got.push(ent);
@@ -665,5 +677,37 @@ export class ModeCtl {
     }
     if (got.length) this.log(`🆘 폰 매도·취소 ${got.length}건 기록`);
     return got;
+  }
+  // ── 🔧 v228 2회차: 🆘 매도 → 서버 장부 맞추기 (extsell) 를 꼭 끝냄
+  //  sos-pending.json = [{ fb, m, at, uuid?, sid, n }] · 서버 모드 sid 가 바뀌면(새로 켬) 버림 (그때 장부는 폰 것으로 바뀜)
+  sosList() { try { const a = JSON.parse(readFileSync(this.sosFile, 'utf8')); return Array.isArray(a) ? a.filter(x => plain(x) && typeof x.fb === 'string' && typeof x.m === 'string') : []; } catch { return []; } }
+  sosSave(a) { try { if (a.length) atomicWrite(this.sosFile, JSON.stringify(a.slice(-200))); else unlinkSync(this.sosFile); } catch (e) { if (e.code !== 'ENOENT') { this.log('🆘 맞출 일 저장 실패: ' + (e.code || e.message)); this.alertOnce('서버 디스크에 🆘 맞출 일을 못 써요', 'sosdisk'); } } }
+  sosAdd(x) {
+    const a = this.sosList();
+    if (a.some(y => y.fb === x.fb)) return;
+    a.push({ ...x, sid: this.m.sid || '', n: 0, since: this.now() });
+    this.sosSave(a);
+  }
+  sosLeft() { return this.sosList().filter(x => x.sid === (this.m.sid || '')); }
+  // 서버 앱에 extsell → ok(이미 정리됨 · 빗썸에 아직 있음 포함)면 지움 · 아니면 남겨 다음에 다시 · 겹쳐 부르면 같은 것을 기다림
+  applySos() {
+    if (this.sosRun) return this.sosRun;
+    this.sosRun = (async () => {
+      let a = this.sosList();
+      if (!a.length) return 0;
+      const sid = this.m.sid || '';
+      const old = a.filter(x => x.sid !== sid);
+      if (old.length) { this.log(`🆘 예전 서버 모드(${old.map(x => x.sid || '-').join(',')})의 맞출 일 ${old.length}건 버림`); a = a.filter(x => x.sid === sid); this.sosSave(a); }
+      if (!a.length || !this.shouldTrade()) return a.length;
+      for (const x of [...a]) {
+        const r = await this.app.cmd('extsell', { m: x.m, at: x.at, ...(x.uuid ? { uuid: x.uuid } : {}) }).catch(e => ({ ok: false, msg: String(e?.message || e).slice(0, 80) }));
+        const cur = this.sosList();
+        if (r?.ok) { this.sosSave(cur.filter(y => y.fb !== x.fb)); this.log(`🆘 ${x.m.replace(/^KRW-/, '')} 서버 장부 맞춤: ${String(r.msg || '').slice(0, 60)}`); continue; }
+        const y = cur.find(z => z.fb === x.fb); if (y) { y.n = (+y.n || 0) + 1; y.msg = String(r?.msg || '').slice(0, 80); this.sosSave(cur); }
+        if (this.now() - (+x.since || this.now()) > 5 * 60e3) this.alertOnce(`🆘 폰이 판 ${x.m.replace(/^KRW-/, '')} 를 서버 장부에 5분째 못 맞췄어요 (${String(r?.msg || '').slice(0, 40)}) · sudo pt-srv-status`, 'sos-' + x.fb, 30 * 60e3);
+      }
+      return this.sosLeft().length;
+    })().finally(() => { this.sosRun = null; });
+    return this.sosRun;
   }
 }

@@ -42,6 +42,8 @@ test('🧰 다시 깔기 멈춤 판단 (srv_busy 의 node 부분 그대로): 켜
   assert.equal(T(P, { on: 1 }), 'on');
   assert.equal(T({ ok: true, positions: [], intents: 2 }, { on: 1 }), 'on', '결과 모르는 주문');
   assert.equal(T({ ok: true, positions: [], intents: 0 }, { on: 1 }), '', '켜짐이어도 보유·주문 없으면 진행');
+  assert.equal(T({ ok: true, positions: [] }, { on: 1 }), 'on', '2회차: intents 칸이 없으면 모름 → 멈춤');
+  assert.equal(T({ ok: true, positions: [], intents: 'x' }, { on: 1 }), 'on');
   assert.equal(T({ ok: false, err: '앱 준비 중' }, { on: 1 }), 'on', '앱 준비 중 = 모름 → 멈춤');
   assert.equal(T(null, { on: 1, rc: 28 }), 'on', '답이 늦음');
   assert.equal(T(null, { on: 1, rc: 7 }), '', '서버 프로그램이 안 돎 → 진행 (다시 켜야 봄)');
@@ -173,7 +175,7 @@ test('🧰 pt-srv-stop: 꺼짐 → 끔 · 켜짐 → 거절 (보유 n개 · 계�
     let r = await runA('relay/pt-srv-stop', [], env);
     assert.equal(r.code, 0); assert.deepEqual(calls(), ['stop pt-srv']);
     writeFileSync(flag, '{}');
-    R.body = { ok: true, positions: [{ m: 'KRW-A' }, { m: 'KRW-B' }, { m: 'KRW-C' }] };
+    R.body = { ok: true, positions: [{ m: 'KRW-A' }, { m: 'KRW-B' }, { m: 'KRW-C' }], intents: 0 }; // 진짜 /status 처럼 (2회차)
     r = await runA('relay/pt-srv-stop', [], env);
     assert.equal(r.code, 1);
     assert.match(r.out, /☁️ 서버가 매매 주인이에요 \(보유 3개 · 주문 0개\)\. 지금 끄면 다시 켤 때까지 손절이 안 나가요/);
@@ -190,6 +192,8 @@ test('🧰 pt-srv-stop: 꺼짐 → 끔 · 켜짐 → 거절 (보유 n개 · 계�
     r = await runA('relay/pt-srv-stop', ['--reboot'], env); assert.equal(r.code, 0, r.out); assert.equal(calls().at(-1), 'reboot'); assert.match(r.out, /보유 0 · 주문 0/);
     R.body = { ok: true, positions: [], intents: 1, mode: { on: true, phase: 'idle' } };
     r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1, '주문 중이면 거절');
+    R.body = { ok: true, positions: [], mode: { on: true, phase: 'idle' } };
+    r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1, '2회차: intents 없음 = 모름 → 거절'); assert.match(r.out, /주문 \?개/);
     R.body = { ok: true, positions: [], intents: 0, mode: { on: true, phase: 'flatten' } };
     const n0 = calls().length;
     r = await runA('relay/pt-srv-stop', [], env); assert.equal(r.code, 1); assert.match(r.out, /전부 팔고 끄는 중/); assert.equal(calls().length, n0);

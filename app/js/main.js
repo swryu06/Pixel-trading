@@ -2021,6 +2021,8 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   if (!viewer || !viewer.on || srvModeBox.busy) return;
   if (viewer.offing) { srvProg(SM_MSG.offBusy); return; }
   // ☁️ 끄기 = 서버가 보유를 전부 팔고 끔 (대표님 결정) · 보유가 있으면 목록·예상 금액을 보이고 한 번 더 확인
+  // 🔧 v228 2회차: 서버 상태(snap)를 받기 전엔 보유 수를 몰라 '보유 0개' 로 묻지 않음
+  if (!viewer.V.M.snapAt) { srvProg('☁️ 서버 상태를 받는 중이에요 · 잠시 뒤 다시 눌러 주세요'); return; }
   const pos = viewer.V.M.pos || [];
   const est = pos.reduce((a, p) => a + (+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0), 0);
   const list = pos.map(p => `· ${p.n || String(p.m).replace(/^KRW-/, '')} 약 ${Math.round((+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0)).toLocaleString()}원`).join('\n');

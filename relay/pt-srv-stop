@@ -25,8 +25,8 @@ fi
 # 보유 수 (토큰은 표준 입력으로 · 명령줄에 안 보이게)
 TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)
 J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
-# N = 보유 수 · I = 진행 중 주문 수 · P = 서버 모드 단계 (flatten = 전부 파는 중)
-NIP=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} const ok = o && o.ok === true && Array.isArray(o.positions); const i = ok ? (Number.isInteger(o.intents) ? o.intents : Array.isArray(o.intents) ? o.intents.length : 0) : "?"; const p = String((o && o.mode && o.mode.phase) || "").replace(/[^a-z]/g, "") || "idle"; process.stdout.write(`${ok ? o.positions.length : "?"} ${i} ${p}`); });' 2>/dev/null || echo '? ? idle')
+# N = 보유 수 · I = 진행 중 주문 수 ('?' = 모름 → 안 끔) · P = 서버 모드 단계 (flatten = 전부 파는 중)
+NIP=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} const ok = o && o.ok === true && Array.isArray(o.positions); const i = ok ? (Number.isInteger(o.intents) ? o.intents : Array.isArray(o.intents) ? o.intents.length : "?") : "?"; const p = String((o && o.mode && o.mode.phase) || "").replace(/[^a-z]/g, "") || "idle"; process.stdout.write(`${ok ? o.positions.length : "?"} ${i} ${p}`); });' 2>/dev/null || echo '? ? idle')
 N=${NIP%% *}; REST=${NIP#* }; I=${REST%% *}; PH=${REST#* }
 if [ -z "$FORCE" ] && [ "$PH" = flatten ]; then
   echo "⏳ ☁️ 서버가 보유를 전부 팔고 끄는 중이에요. 끝난 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"; exit 1

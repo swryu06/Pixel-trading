@@ -462,3 +462,53 @@ test('1회차: 끄기 끝 → 판 코인 수(sold)를 mode.json·요약에 (폰 
   await w.phoneOn(SID3, items());
   assert.equal(w.ctl.summary().sold, undefined);
 });
+
+// ── 🔧 v228 2회차 고침
+const sosLine = (ts, port, m = 'KRW-XRP', u = '') => JSON.stringify({ ts, status: 200, request: { remote_port: String(port), headers: { 'X-Pt-Ord': [Buffer.from(JSON.stringify({ s: 'ask', m, t: 'market', ...(u ? { u } : {}) })).toString('base64url')], 'X-Pt-Side': ['ask'], 'X-Pt-Dev': ['ph1abc'], 'X-Forwarded-Method': ['POST'], 'X-Forwarded-Uri': ['/v1/orders'] } } });
+test('2회차: 서버 앱이 꺼진 동안 🆘 매도 → sos-pending 에 남음 · runner 가 다시 켜져도 남음 · extsell 이 ok 일 때만 지움', async () => {
+  const w = makeWorld();
+  assert.equal((await w.phoneOn(SID, items([POS('KRW-XRP'), POS('KRW-BTC')]))).ok, true);
+  const log = path.join(w.root, 'phone.log'); w.ctl.d.phoneLog = log;
+  const c0 = w.app.cmd.bind(w.app); let down = true, n = 0;
+  w.app.cmd = async (name, arg) => { if (name === 'extsell') { n++; if (down) throw new Error('서버 앱이 열리는 중'); } return c0(name, arg); };
+  writeFileSync(log, sosLine(1800000000.1, 5001) + '\n');
+  assert.equal(w.ctl.mergePhoneLog().length, 1);
+  assert.equal(await w.ctl.applySos(), 1, '페이지가 없으면 남음');
+  w.boot(); w.ctl.d.phoneLog = log; // runner 다시 켜짐 (fbKeys 는 일지에서)
+  assert.equal(w.ctl.mergePhoneLog().length, 0, '같은 줄은 다시 안 읽음');
+  assert.equal(w.ctl.sosLeft().length, 1, '그래도 맞출 일은 남아 있음');
+  w.app.cmd = async (name, arg) => { if (name === 'extsell') { n++; return { ok: false, msg: '처리 중 · 잠시 뒤 다시' }; } return c0(name, arg); };
+  assert.equal(await w.ctl.applySos(), 1, '처리 중이면 남음');
+  down = false; w.app.cmd = async (name, arg) => { if (name === 'extsell') n++; return c0(name, arg); };
+  assert.equal(await w.ctl.applySos(), 0);
+  assert.deepEqual(w.app.extsold, ['KRW-XRP']);
+  assert.deepEqual(w.app.state().positions.map(p => p.market), ['KRW-BTC'], '장부에서 XRP 빠짐');
+  assert.equal(await w.ctl.applySos(), 0, '한 번만'); assert.deepEqual(w.app.extsold, ['KRW-XRP']);
+  assert.ok(n >= 3);
+});
+test('2회차: 새로 켠 서버 모드(sid 바뀜)는 예전 🆘 맞출 일을 버림 · 꺼진 동안엔 안 부름', async () => {
+  const w = makeWorld();
+  assert.equal((await w.phoneOn(SID, items())).ok, true);
+  const log = path.join(w.root, 'phone.log'); w.ctl.d.phoneLog = log;
+  writeFileSync(log, sosLine(1800000000.1, 5001) + '\n');
+  w.ctl.m.sid = 'ffffffffffffffff'; // 다른 켜기에서 생긴 것처럼
+  w.ctl.mergePhoneLog(); w.ctl.m.sid = SID;
+  assert.equal(await w.ctl.applySos(), 0); assert.equal(w.app.extsold, undefined, '버림 · extsell 안 부름');
+});
+test('2회차: 끄기(전부 팔기)는 🆘 매도를 먼저 장부에 맞춤 → 그 코인은 다시 안 팖 · 못 맞추면 why=sos 로 멈춤 (서버가 계속 주인)', async () => {
+  const w = makeWorld();
+  assert.equal((await w.phoneOn(SID, items([POS('KRW-XRP'), POS('KRW-BTC')]))).ok, true);
+  const log = path.join(w.root, 'phone.log'); w.ctl.d.phoneLog = log;
+  writeFileSync(log, sosLine(1800000000.1, 5001) + '\n');
+  const c0 = w.app.cmd.bind(w.app);
+  w.app.cmd = async (name, arg) => (name === 'extsell' ? { ok: false, msg: '빗썸 잔고를 못 읽었어요 · 다음에 다시' } : c0(name, arg));
+  let { end } = await w.phoneOff(SID2);
+  assert.equal(end.on, true); assert.equal(end.offFail?.why, 'sos'); assert.deepEqual(end.offFail.markets, ['KRW-XRP']);
+  assert.ok(!w.app.calls.some(c => c[0] === 'offSell'), '하나도 안 팖');
+  w.app.cmd = c0;
+  ({ end } = await w.phoneOff(SID3));
+  assert.equal(end.on, false, JSON.stringify(end)); assert.equal(end.parked, true);
+  assert.deepEqual(w.app.extsold, ['KRW-XRP']);
+  assert.deepEqual(w.app.calls.filter(c => c[0] === 'offSell').map(c => c[1]), ['KRW-BTC'], 'XRP(대표님이 🆘 로 판 것)는 다시 안 팖');
+  assert.equal(w.ctl.sosLeft().length, 0);
+});
