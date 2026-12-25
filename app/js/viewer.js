@@ -149,7 +149,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.orderIntents = [];
     st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: (Array.isArray(M.wc) ? M.wc : []).filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신 · 예전 서버면 비움)
-    st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now())).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
+    st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now() && !(+w.tch?.low > 0))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;

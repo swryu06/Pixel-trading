@@ -159,7 +159,10 @@ test('폰: 서버 st 의 bw·wt(sp·tp·tch·at)·pos(t1·dc)·pd → 차트 칩
   const o = mkViewer();
   assert.doesNotThrow(() => o.v.frame({ t: 'st', q: 1, d: { pos: [{ m: 'KRW-A', n: 'A', q: 1, e: 100, s: 98, tg: 104 }] } }));
   assert.deepEqual(o.engine.st.waits, []); assert.equal(o.engine.st.bw, undefined); assert.equal(o.engine.st.pdView, null);
-  assert.deepEqual(chartLines(o.engine.st.positions[0]).map(x => x[2]), ['매수', '손절', '익절']);
+  assert.deepEqual(chartLines(o.engine.st.positions[0]).map(x => x[2]), ['매수', '손절', '익절']);  // 시간이 지난 대기는 뺌 · 눌림에 닿은 뒤(반등 확인 중)는 서버가 아직 들고 있으니 남김
+  const x = mkViewer(), past = Date.now() - 60e3;
+  x.v.frame({ t: 'st', q: 1, d: { pos: [], wt: [{ market: 'KRW-OLD', entry: 10, kind: 'dip', expiresAt: past }, { market: 'KRW-TCH', entry: 10, kind: 'dip', expiresAt: past, tch: { low: 9.9 } }] } });
+  assert.deepEqual(x.engine.st.waits.map(w => w.market), ['KRW-TCH']);
 });
 
 test('main: 차트 칩·선에 큰 코인 대기 · 서버 모드는 서버 bw · 예전 서버면 폰이 15분에 한 번 직접', () => {
