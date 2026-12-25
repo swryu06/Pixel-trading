@@ -121,6 +121,14 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   function keepPos() { try { const j = JSON.stringify(V.M.pos || []); if (j === posJ) return; posJ = j; posPut(ls, { sid: V.M.mode?.sid || V.sid || '', at: now(), pos: V.M.pos || [] }); } catch { /* 메모리만 */ } }
   let dayJ = '';
   function keepDay() { try { const d = V.M.day; if (!d || !d.d) return; const j = JSON.stringify(d); if (j === dayJ) return; dayJ = j; ls?.setItem(DAY_KEY, j); } catch { /* 메모리만 */ } }
+  // 🔧 v228 z2회차: 서버 모드 뒤 이 폰이 주인이 되는 모든 길 (끄기 끝 · 멈춤 화면 '이 폰으로 이어서' · 다시 연 앱) 은 서버의 오늘 장부를 이어받음
+  //  (오늘 손실·매수 수가 0 부터 다시 시작하지 않게) · 오늘 서버 장부를 모르면 알림 (하루 손실 한도·매수 수가 서버 몫을 모름)
+  function ownLocal(opt = {}) {
+    const day = srvDay(), today = kstToday(now());
+    resetLocal(S, { ...opt, day, today });
+    try { ls?.removeItem(DAY_KEY); } catch { /* 그대로 */ }
+    if (!day || day.d !== today) pushLog('GUARD', '⚠ 서버의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도·하루 매수 수는 이 폰 기록으로만 세요 (서버가 오늘 산 것은 빠짐)');
+  }
   const srvDay = () => { if (V.M.day?.d) return V.M.day; try { const o = JSON.parse(ls?.getItem(DAY_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
   function frame(f, meta = {}) {
     if (!V.on) return;
@@ -320,7 +328,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   async function resumeStale() {
     const held = V.stale?.held || null;
     if (!confirm(RESUME_ASK) || !confirm(held?.length ? RESUME_LEFT(held.length) : RESUME_ASK2)) return false;
-    try { resetLocal(S); } catch (e) { console.error(e); }
+    try { ownLocal(); } catch (e) { console.error(e); }
     reloadLocal();
     if (held) { setOrderGate(null); try { ls?.removeItem(POS_KEY); } catch { /* 그대로 */ } }
     if (held?.length) pushLog('GUARD', `⚠ 서버가 남긴 보유 ${held.length}개(${held.map(p => p.n || String(p.m).replace(/^KRW-/, '')).join('·')})는 아무도 손절을 안 봐요 · 빗썸 앱에서 정리해 주세요`);
@@ -355,8 +363,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const rec = { sid: String(m?.sid || ''), since: Math.max(0, (+o.at || 0) - 60e3), done: false };
       try { ls?.setItem(RECS_KEY, JSON.stringify(rec)); } catch { /* 그대로 */ }
       // 🔧 'ON = 0개일 때만': 이 폰은 늘 보유 0 으로 주인 (서버가 다 팔았음 · 넘겨받는 코인 없음)
-      try { resetLocal(S, { kill, day: srvDay(), today: kstToday(now()) }); } catch (e) { console.error(e); }
-      try { ls?.removeItem(DAY_KEY); } catch { /* 그대로 */ }
+      try { ownLocal({ kill }); } catch (e) { console.error(e); }
       saveOn({ on: false }, ls);
       V.stale = null; V.offMsg = ''; V.offProg = '';
       await pullRecs().catch(() => false);
@@ -385,7 +392,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.stale || loadOn(ls).stale) {
       // 다시 연 앱: 확인 화면은 resumeStale 이 (두 번 묻기 · 비동기) → 여기서는 같은 두 번 묻기만 하고 보유 0 으로
       if (!confirm(RESUME_ASK) || !confirm(RESUME_ASK2)) return false;
-      try { resetLocal(S); } catch (e) { console.error(e); } reloadLocal();
+      try { ownLocal(); } catch (e) { console.error(e); } reloadLocal();
       V.stale = null; saveOn({ on: false }, ls); paint(); return true;
     }
     return true;

@@ -71,6 +71,9 @@ FDIR=/var/lib/pt-fence
 #  WHY: '' = 진행 · on = 서버 모드 켜짐 · held = 서버 보유·주문 있음 · down = 서버 프로그램이 꺼져 보유를 모름 · unknown = 답이 이상함
 #  🔧 z1회차: 서버 앱이 준비 안 됨(ok:false)·답 없음이어도 펜스가 꺼져 있으면 mode.json 으로 (쉼 · 보유 0 · 주문 0 → 진행 = 고장 난 크롬·앱을 다시 깔아 고침)
 #   mode.json 이 없고 펜스도 꺼져 있고 서버 프로그램이 꺼짐 = 켠 적 없음 (처음 설치가 3단계 뒤에 멈춤) → 새로 깔기
+#  🔧 z2회차: mode.json fresh:1 = 켜기 준비(prep)가 서버 0 개를 확인한 뒤 켜기를 확정한 적 없음 (commitOn 이 지움) → 준비(arming)·쉼(idle) 그대로 멈췄어도 새로 깔기
+#   held (서버 장부에 보유 · 강제 꺼짐 pt-fence off --force) → 서버가 빗썸으로 직접 확인 (/cmd flatchk) · 빗썸에 서버 코인·주문이 없으면 진행
+#   서버 앱이 고장 나 확인을 못 하면: 대표님이 빗썸 앱에서 직접 확인한 뒤 PT_SRV_EMPTY=1 로 (꺼짐 · 쉼일 때만 · 켜짐·끄는 중엔 안 됨)
 SRV_OLD=''; if [ -d "$DIR" ] || [ -d /var/lib/pt-srv ] || [ -f /etc/systemd/system/pt-srv.service ]; then SRV_OLD=1; fi
 srv_check() {
   WHY=''; NH=''; command -v nh >/dev/null 2>&1 && NH=nh
@@ -82,16 +85,39 @@ srv_check() {
   TOK0=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
   RC0=0; J0=$(printf 'X-PT-Srv: %s\n' "$TOK0" | curl -fsS --max-time 10 -H @- http://127.0.0.1:8790/status 2>/dev/null) || RC0=$?
   # 판단 (install.test.mjs 가 이 node 부분을 떼서 표대로 돌려 봄) · node 가 죽으면 모름 = 멈춤
-  WHY=$(printf '%s' "$J0" | PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_MJ=/var/lib/pt-srv/mode.json PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const rd = f => { try { return JSON.parse(require("fs").readFileSync(f, "utf8")); } catch { return null; } }; let j = null; try { j = JSON.parse(s); } catch {} const l = rd(process.env.PT_LEASE), m = rd(process.env.PT_MJ); const rc = +process.env.PT_RC || 0; let o = ""; const down = rc === 7 && !j; if (process.env.PT_ON === "1" || (process.env.PT_LG === "1" && l && l.holder === "server")) o = "on"; else if (j && j.ok === true) { const pos = Array.isArray(j.positions) ? j.positions.length : -1; if (pos !== 0 || !Number.isInteger(j.intents) || j.intents !== 0) o = "held"; } else if (!m || typeof m !== "object") o = down && !l ? "" : down ? "down" : "unknown"; else if (m.mode !== "off" || m.forced || m.unknown || m.phase !== "idle") o = "held"; else if (m.parked === true ? m.held !== 0 || m.intents !== 0 : !!m.sid) o = down ? "down" : "unknown"; process.stdout.write(o); });' 2>/dev/null) || WHY=unknown
+  WHY=$(printf '%s' "$J0" | PT_EMPTY="${PT_SRV_EMPTY:-}" PT_ON="$ON" PT_LG="$LG" PT_RC="$RC0" PT_MJ=/var/lib/pt-srv/mode.json PT_LEASE=/var/lib/pt-srv/lease.json $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const rd = f => { try { return JSON.parse(require("fs").readFileSync(f, "utf8")); } catch { return null; } }; let j = null; try { j = JSON.parse(s); } catch {} const l = rd(process.env.PT_LEASE), m = rd(process.env.PT_MJ); const rc = +process.env.PT_RC || 0; let o = ""; const down = rc === 7 && !j; if (process.env.PT_ON === "1" || (process.env.PT_LG === "1" && l && l.holder === "server")) o = "on"; else if (j && j.ok === true) { const pos = Array.isArray(j.positions) ? j.positions.length : -1; if (pos !== 0 || !Number.isInteger(j.intents) || j.intents !== 0) o = "held"; } else if (!m || typeof m !== "object") o = down && !l ? "" : down ? "down" : "unknown"; else if (m.mode === "off" && m.fresh === 1 && !m.forced && !m.unknown && (m.phase === "idle" || m.phase === "arming")) o = ""; else if (m.mode !== "off" || m.forced || m.unknown || m.phase !== "idle") o = "held"; else if (m.parked === true ? m.held !== 0 || m.intents !== 0 : !!m.sid) o = down ? "down" : "unknown"; if (o === "held" && process.env.PT_EMPTY === "1" && m && typeof m === "object" && m.mode === "off" && m.phase === "idle" && !m.unknown) o = ""; process.stdout.write(o); });' 2>/dev/null) || WHY=unknown
+}
+# 🔧 z2회차: 서버가 빗썸으로 직접 확인 (서버 장부가 낡았을 수 있음: 꺼진 동안 🆘·빗썸 앱으로 판 것은 장부에 안 적힘) · ok 면 WHY 비움
+FLAT_HELD=''; FLAT_MSG=''
+srv_flatchk() {
+  [ "$WHY" = held ] || return 0
+  [ -f "$FDIR/mode-on" ] && return 0
+  command -v node >/dev/null 2>&1 || return 0
+  TOK1=$(cat /etc/pt-srv/srv-token 2>/dev/null || true)
+  J1=$(printf 'X-PT-Srv: %s\n' "$TOK1" | curl -fsS --max-time 60 -H @- -H 'content-type: application/json' --data-raw '{"cmd":"flatchk"}' http://127.0.0.1:8790/cmd 2>/dev/null) || J1=''
+  [ -n "$J1" ] || return 0
+  R1=$(printf '%s' "$J1" | $NH node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let j = null; try { j = JSON.parse(s); } catch {} if (!j || typeof j !== "object") return; const h = (Array.isArray(j.held) ? j.held : []).filter(x => typeof x === "string" && /^KRW-[A-Z0-9]{1,20}$/.test(x)).map(x => x.slice(4)).slice(0, 20).join(","); process.stdout.write((j.ok === true ? "ok" : "no") + "|" + h + "|" + String(j.msg || "").replace(/[\r\n|]/g, " ").slice(0, 120)); });' 2>/dev/null) || R1=''
+  case "$R1" in
+    ok\|*) echo "✔ 서버가 빗썸으로 확인: 서버 코인·주문 없음 (장부에 남았던 것은 이미 정리됨) → 다시 깔기 진행"; WHY='' ;;
+    no\|*) FLAT_HELD=$(printf '%s' "$R1" | cut -d'|' -f2); FLAT_MSG=$(printf '%s' "$R1" | cut -d'|' -f3-) ;;
+  esac
 }
 srv_guard() {  # 멈출 까닭이 있으면 한국어로 알리고 끝냄 (아무것도 안 바뀜 · 지금 서버 프로그램 그대로)
   srv_check
+  srv_flatchk
   [ -n "$WHY" ] || return 0
   case "$WHY" in
     on) echo "❌ ☁️ 서버 모드가 켜져 있어요 (서버가 매매 주인) → 다시 깔지 않았어요."
         echo "   폰 ⚙ ☁️ 서버 모드 끄기 (서버 보유가 0 이면 바로 꺼져요 · 있으면 전부 팔고 꺼져요) 뒤 다시 돌려 주세요." ;;
-    held) echo "❌ 서버가 코인(보유·주문)을 갖고 있어요 → 다시 깔면 아무도 손절을 안 봐서 다시 깔지 않았어요."
-        echo "   폰 🆘 나 빗썸 앱에서 서버 보유를 정리한 뒤 다시 돌려 주세요 ('sudo pt-srv-status' 로 확인)." ;;
+    held) if [ -n "$FLAT_HELD" ]; then
+          echo "❌ 서버가 빗썸에서 확인: 서버 코인·주문이 남았어요 ($FLAT_HELD) → 다시 깔면 아무도 손절을 안 봐서 다시 깔지 않았어요."
+          echo "   폰 🆘 나 빗썸 앱에서 그 코인(서버가 산 만큼)과 미체결 주문을 정리한 뒤 다시 돌려 주세요 · 서버가 빗썸으로 다시 확인해요."
+        else
+          echo "❌ 서버 보유·주문이 남았을 수 있는데 서버가 빗썸으로 확인하지 못했어요${FLAT_MSG:+ ($FLAT_MSG)} → 다시 깔지 않았어요."
+          echo "   ① 서버 프로그램을 켜고 1~2분 뒤 다시 돌려 주세요 (sudo systemctl start pt-srv · 켜져 있으면 서버가 빗썸으로 직접 확인해요)."
+          echo "   ② 서버 앱이 고장 나 계속 확인을 못 하면: 빗썸 앱에서 서버가 산 코인·미체결 주문이 없는 걸 직접 확인한 뒤"
+          echo "      curl -fsSL $SRC/relay/srv-install.sh | sudo env PT_SRV_EMPTY=1 bash   (서버 모드가 꺼져 쉬는 중일 때만 돼요)"
+        fi ;;
     down) echo "❌ 서버 프로그램이 꺼져 있어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요."
         echo "   sudo systemctl start pt-srv · 1~2분 뒤 다시 돌려 주세요." ;;
     *) echo "❌ 서버 프로그램이 답이 늦어 서버 보유를 확인하지 못했어요 → 다시 깔지 않았어요 (잠시 뒤 다시)."

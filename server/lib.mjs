@@ -17,7 +17,8 @@ export const SRV_VER = 'srv-5.1';
 export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'extsell', 'ackAudit', 'reload', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
 // 서버 안에서만 (pt-keys · pt-srv-stop): keys = 키 파일 다시 읽기 · hold = 끄기 전 새 매수 멈춤({on:true} · 한가해지길 기다림) / 되돌리기({on:false})
-export const LOCAL_CMDS = new Set(['keys', 'hold']);
+// 🔧 z2회차: flatchk = 다시 깔기 전 빗썸으로 서버 코인 0 확인 (srv-install.sh)
+export const LOCAL_CMDS = new Set(['keys', 'hold', 'flatchk']);
 // 서버 모드가 켜져 있어야 하는 명령 (새로 사기 시작 · 서버가 주문)
 export const BUY_CMDS = new Set(['start', 'auto', 'resume', 'analyze']);
 export const TRADE_CMDS = new Set(['sell', 'extsell']);
@@ -445,6 +446,10 @@ export async function handle(req, ctx) {
         if (c.cmd === 'hold') { // 🔧 v228 3회차: pt-srv-stop 이 끄기 전에 새 매수를 멈추고 다시 확인
           const r = typeof ctx.hold === 'function' ? await ctx.hold(!!c.arg?.on).catch(e => ({ ok: false, msg: safe(e) })) : { ok: false, msg: '지원 안 함' };
           return { code: 200, json: { ok: r?.ok === true, idle: r?.idle === true, msg: safe(r?.msg || '') } };
+        }
+        if (c.cmd === 'flatchk') {
+          const r = M && typeof M.verifyFlat === 'function' ? await M.verifyFlat().catch(e => ({ ok: false, msg: safe(e) })) : { ok: false, msg: '지원 안 함' };
+          return { code: 200, json: { ok: r?.ok === true, held: (Array.isArray(r?.held) ? r.held : []).filter(m => typeof m === 'string' && MKT.test(m)).slice(0, 20), msg: safe(r?.msg || '') } };
         }
         return { code: 200, json: { ok: true, msg: safe(await ctx.keys()) } };
       }

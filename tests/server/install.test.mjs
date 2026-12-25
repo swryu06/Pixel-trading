@@ -77,8 +77,9 @@ test('🧰 🔧 ON=0개 설치 멈춤 판단 (srv_check 의 node 부분 그대�
 test('🧰 🔧 ON=0개 설치 셸: 처음 = 그냥 진행 · 다시 깔기는 꺼짐+보유 0 일 때만 (예전 기록 지움 · 키는 그대로) · 보유·펜스 켜짐·모름 → 한국어로 멈추고 아무것도 안 바뀜', async () => {
   const s = read('relay/srv-install.sh');
   const fn = between(s, "FDIR=/var/lib/pt-fence\n", '\nsrv_guard\n');
-  const mkRunner = async body => {
-    const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); });
+  // 🔧 z2: /cmd = flatchk (서버가 빗썸으로 확인) 답 · 기본은 '확인 못 함'
+  const mkRunner = async (body, cmd = { ok: false, held: [], msg: '앱이 답 없음' }) => {
+    const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(req.url === '/cmd' ? cmd : body)); });
     await new Promise(r => srv.listen(0, '127.0.0.1', r)); return { port: srv.address().port, close: () => srv.close() };
   };
   const world = ({ old = true, fence = false } = {}) => {
@@ -97,7 +98,7 @@ test('🧰 🔧 ON=0개 설치 셸: 처음 = 그냥 진행 · 다시 깔기는 �
     if (!old) { rmSync(path.join(d, 'lib'), { recursive: true }); }
     return promisify(execFile)('bash', [f], { env: { PATH: process.env.PATH } }).then(r => ({ code: 0, out: r.stdout + r.stderr }), e => ({ code: e.code, out: String(e.stdout) + String(e.stderr) }));
   };
-  const Z = await mkRunner({ ok: true, positions: [], intents: 0 }), H = await mkRunner({ ok: true, positions: [{ market: 'KRW-XRP' }], intents: 0 });
+  const Z = await mkRunner({ ok: true, positions: [], intents: 0 }), H = await mkRunner({ ok: true, positions: [{ market: 'KRW-XRP' }], intents: 0 }, { ok: false, held: ['KRW-XRP'], msg: '' });
   try {
     // 처음 깔기: 서버 프로그램 없음 → 아무것도 안 봄
     let d = world({ old: false });
@@ -111,7 +112,7 @@ test('🧰 🔧 ON=0개 설치 셸: 처음 = 그냥 진행 · 다시 깔기는 �
     assert.ok(existsSync(path.join(d, 'etc', 'secrets.json')) && existsSync(path.join(d, 'etc', 'srv-token')), '키·토큰은 그대로');
     // 서버 보유 있음 → 멈춤 · 아무것도 안 바뀜
     d = world();
-    r = await sh(d, H.port); assert.equal(r.code, 1, r.out); assert.match(r.out, /서버가 코인\(보유·주문\)을 갖고 있어요 → 다시 깔면 아무도 손절을 안 봐서 다시 깔지 않았어요/); assert.doesNotMatch(r.out, /GUARD-OK/); assert.ok(!existsSync(path.join(d, 'sc.log')));
+    r = await sh(d, H.port); assert.equal(r.code, 1, r.out); assert.match(r.out, /서버가 빗썸에서 확인: 서버 코인·주문이 남았어요 \(XRP\) → 다시 깔면 아무도 손절을 안 봐서 다시 깔지 않았어요/); assert.doesNotMatch(r.out, /GUARD-OK/); assert.ok(!existsSync(path.join(d, 'sc.log')));
     assert.ok(existsSync(path.join(d, 'lib', 'mode.json')), '그대로');
     // 펜스 켜짐 (보유 0 이어도) → 멈춤
     d = world({ fence: true });

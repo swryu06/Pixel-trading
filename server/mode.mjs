@@ -1,7 +1,7 @@
 // ☁️ v228 서버 모드 (서버 = 고정 매매 주인) · 켜고 끄는 두 절차만 (폰이 누를 때만)
 // pt-srv-ver: srv-5.1
 //  한 비트: /var/lib/pt-fence/mode-on (있으면 서버만 매수 · Caddy 가 폰 매수를 409) · 바꾸는 곳은 commitOn(만듦) · 끄기 flatten 의 마지막(지움) 두 곳뿐
-//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'flatten', step, err, sid2, offMk, offFail, parked, held, intents, dust, forced?, unknown? } · 파일(비트)이 이김
+//  /var/lib/pt-srv/mode.json = 설명 { mode:'off'|'on', sid, dev, at, phase:'idle'|'arming'|'flatten', step, err, sid2, offMk, offFail, parked, held, intents, dust, forced?, unknown?, fresh? } · 파일(비트)이 이김
 //  ☁️ v228 끄기 = 전부 팔고 끄기 (대표님 결정): 서버가 새 매수 멈춤 → 주문 끝 → 빗썸 미체결 취소(다시 읽어 확인) → 보유 전부 평소 매도 길로 팔고 확인 → 빗썸 잔고로 0 확인 → 비트 지움 → 쉼
 //   폰에 보유·주문 기록을 넘기지 않음 (폰은 보유 0 으로 주인) · 하나라도 확인 못 하면 멈추고 서버가 계속 주인 · 폰이 사라져도 서버가 혼자 끝까지 (다시 켜져도 이어서)
 //  임대·번호·정책·넘겨받기·T1..T8 없음 · 저절로 바뀌는 일 없음 (runner 다시 켜짐·크롬 죽음도 바꾸지 않음)
@@ -223,7 +223,7 @@ export class ModeCtl {
       this.alertOnce('스냅샷에서 되살아난 서버 · 서버는 매매하지 않아요 · sudo pt-fence off --force', 'restored', 0);
       this.log(`스냅샷에서 되살아난 서버 (${m.inst} → ${cur}) → 매매 안 함`);
     } else if (flag) {
-      if (m.mode === 'off' && m.phase === 'arming' && m.sid) { this.m = { ...this.m, mode: 'on', phase: 'idle', step: '', err: '', inst: cur || null }; this.log('켜기 확정 뒤 꺼졌음 → 서버 모드 켜짐으로'); }
+      if (m.mode === 'off' && m.phase === 'arming' && m.sid) { this.m = { ...this.m, mode: 'on', phase: 'idle', step: '', err: '', inst: cur || null, fresh: null }; this.log('켜기 확정 뒤 꺼졌음 → 서버 모드 켜짐으로'); }
       else if (m.mode === 'off') { this.m = { ...this.m, mode: 'on', sid: 'unknown', phase: 'idle', step: '', unknown: true }; this.alertOnce('모르는 펜스 파일이 있어요 · 서버는 매매하지 않아요', 'unknown'); }
       else if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) { this.resumeFlatten = m.sid2; this.log('전부 팔고 끄기 중간에 꺼졌음 → 페이지가 열리면 서버가 이어서 끝냄'); }
       else if (m.phase !== 'idle') { this.log('전환 중간에 꺼졌음 → 서버 모드 그대로'); this.m = { ...this.m, phase: 'idle', step: '' }; }
@@ -274,7 +274,8 @@ export class ModeCtl {
         if (sf) return sf;
         this.dropStaging(sid);
         this.touch(sid);
-        this.save({ mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '' });
+        // 🔧 z2회차: fresh = 서버가 0 개로 확인된 뒤 켜기를 아직 확정 안 함 (commitOn 이 지움) → 켜기가 중간에 멈춰도 다시 깔기가 막히지 않게
+        this.save({ mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '', fresh: 1 });
         this.emit();
         return { ok: true, sid, have: this.haveOf(sid) };
       }
@@ -375,7 +376,7 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, fresh: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, offFail: null, offMk: null, run0: null, runFix: null });
         this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
@@ -402,13 +403,13 @@ export class ModeCtl {
   //  · 끝이 확인 안 된 꺼짐 (pt-fence off --force · 다시 확인 중 · 다시 확인에서 코인 남음) → 빗썸으로 확인한 뒤에만
   //  · 깨끗한 꺼짐 (처음 · 끄기 끝 '쉼 · 보유 0 · 주문 0') 이고 장부도 0 이면 바로 진행
   //  → null (진행) | no('srvheld', {markets}) · 못 읽으면 멈춤 (모름 = 안 켬)
-  async srvFlat() {
+  async srvFlat({ check = false } = {}) {
     const m = this.m;
     let p = null; try { p = await this.app.offPos(); } catch { p = null; }
     if (!p?.ok) return no('srvheld', { msg: '서버 보유를 못 읽었어요 · 잠시 뒤 다시 켜 주세요' });
     const pm = (p.positions || []).map(x => x?.m).filter(Boolean);
     const clean = !m.forced && !this.needVerify && !m.unknown && (m.held == null || +m.held === 0) && (m.intents == null || +m.intents === 0);
-    if (clean && !pm.length && !(+p.intents > 0)) return null;
+    if (clean && !check && !pm.length && !(+p.intents > 0)) return null;
     const mk = [...new Set([...pm, ...(p.intentMk || []), ...(p.markets || []), ...(m.offMk || [])].filter(x => typeof x === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(x)))].slice(0, 200);
     let v = null; try { v = await this.app.offVerify({ markets: mk, dustKrw: this.cfg.dustKrw, bithumb: true }); } catch { v = null; }
     if (!v?.ok) {
@@ -587,6 +588,17 @@ export class ModeCtl {
     this.log(`☁️ 끄기 멈춤 (${sid}): ${offFail.msg}`);
     this.alertOnce(`☁️ 끄기 멈춤: ${offFail.msg}`, 'offfail-' + sid, 0);
     return no('aborted', { offFail, msg: offFail.msg });
+  }
+  // 🔧 v228 z2회차: 다시 깔기 전 확인 (srv-install.sh 가 서버 안에서만 부름 · /cmd flatchk)
+  //  pt-fence off --force · 다시 확인에서 코인 남음 · 🆘(꺼진 동안은 서버 장부에 안 적힘)·빗썸 앱으로 정리 뒤 장부가 낡음 → 빗썸으로 확인
+  //  빗썸에 서버 코인·미체결이 없으면 '쉼 · 보유 0' 으로 적고 ok (장부는 다시 깔기가 지움) · 켜져 있거나 전환 중이면 안 함
+  verifyFlat() {
+    return this.serial(async () => {
+      if (this.flagOn() || this.m.mode !== 'off' || this.m.phase !== 'idle' || this.m.unknown) return { ok: false, held: [], msg: '서버 모드가 꺼져 쉬는 중이 아니에요' };
+      const r = await this.srvFlat({ check: true });
+      if (!r) return { ok: true, held: [] };
+      return { ok: false, held: Array.isArray(r.markets) ? r.markets : [], msg: String(r.msg || '').slice(0, 120) };
+    });
   }
   // 비트는 지웠는데 mode.json 을 못 쓴 채 꺼졌을 때: 빗썸으로 다시 확인 (페이지가 열린 뒤 runner 가 부름)
   async reverify() {

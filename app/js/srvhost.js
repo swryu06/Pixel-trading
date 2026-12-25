@@ -364,6 +364,7 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb 
   if (bithumb) markets = [...ledger, ...(Array.isArray(markets) ? markets : [])];
   else for (const m of ledger) held.add(m);
   const intents = bithumb ? 0 : (st.orderIntents || []).length;
+  const lqOf = m => (bithumb ? (st.positions || []).filter(p => p?.market === m).reduce((a, p) => a + Math.max(0, +p.qty || 0), 0) : 0);
   if (isLive(engine) && !held.size) {
     const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
     // 🔧 v228 3회차: 기록 없이 남은 서버 주문(취소 확인 못 한 지정가 등)도 남은 것으로
@@ -373,7 +374,10 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb 
     let acc;
     try { acc = await engine.api.accounts(); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
     for (const m of ms) {
-      const bal = coinBal(acc, m.slice(4)), base = Math.max(0, +st.coinBase?.[m]?.base || 0), extra = Math.max(0, bal - base);
+      // 🔧 v228 z2회차: 장부에 보유가 남은 코인은 '원래 가진 양'(coinBase.base · 대표님이 빗썸 앱에서 판 뒤엔 낡음)으로 덮지 않음
+      //  잔고가 장부 양을 아직 덮을 수 있으면 남은 것으로 (안전 · 대표님 것이 같은 코인이면 🆘 로 서버 몫을 팔라고 함)
+      const bal = coinBal(acc, m.slice(4)), lq = lqOf(m), base0 = Math.max(0, +st.coinBase?.[m]?.base || 0);
+      const base = lq > 0 ? Math.min(base0, Math.max(0, bal - lq)) : base0, extra = Math.max(0, bal - base);
       if (!(extra > 0)) continue;
       let px = +engine.prices?.[m] || 0;
       if (!(px > 0)) { try { const [t] = await engine.api.ticker(m); px = +t?.trade_price || 0; } catch { px = 0; } }
