@@ -29,6 +29,7 @@ import { sellTooEarly, keptTooLong } from './sellmeet.js';
 import { bithumbCheck } from './bcheck.js';
 import { gatherNews } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
+import { openGuide } from './srvguide.js';
 import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
@@ -2008,12 +2009,14 @@ function srvModeBox() {
   try { $('#du-line').textContent = du ? dataLine(du.get()) : ''; } catch { /* 화면만 */ }
 }
 setInterval(() => { if (document.body?.dataset.tab === 'settings') srvModeBox(); }, 5000);
+// 📱 서버 설치 안내: 앱 안 겹친 창으로 (앱 페이지를 떠나지 않아 매매·손절 감시가 안 멈춤)
+document.addEventListener('click', e => { const g = e.target?.closest?.('[data-srv-guide]'); if (!g) return; e.preventDefault(); try { openGuide(document); } catch (err) { console.error(err); } });
 const srvProg = (t, a = 0, b = 0) => { const el = $('#srv-mode-out'); if (el) el.textContent = b ? `${t} ${(a / 1048576).toFixed(1)}/${(b / 1048576).toFixed(1)}MB` : t; };
 if ($('#srv-on')) $('#srv-on').onclick = async () => {
   if (!viewer || viewer.on || srvModeBox.busy) return;
   if (!confirm(`☁️ 서버 모드를 켤까요?\n${SM_MSG.onLabel}\n(이 폰의 보유·기록을 서버로 옮겨요 · 키는 안 보내요)`)) return;
   srvModeBox.busy = true; srvModeBox();
-  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(`${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
+  try { const r = await viewer.turnOn({ full: $('#srv-full')?.checked !== false, onProgress: srvProg }); srvProg(`${r.ok ? '✓' : '✗'} ${r.msg || ''}${r.warn ? ` · ${r.warn}` : ''}${!r.ok && [SM_MSG.noSrv, SM_MSG.keys, SM_MSG.old].includes(r.msg) ? ' → 아래 📱 서버 설치 안내' : ''}`); if (r.ok) ui.say('GUARD', SM_MSG.onDone); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }
   finally { srvModeBox.busy = false; srvModeBox(); render(); }
 };
