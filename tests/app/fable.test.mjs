@@ -24,8 +24,8 @@ test('Fable 5.2 값: 입력 $8 · 출력 $40 · 캐시 읽기 $0.20', () => {
   assert.deepEqual(thinkOff('claude-fable-5-2'), {}, 'Fable 은 생각을 끄는 설정을 절대 안 보냄 (400)');
 });
 
-test('기본 설정: 🧠 v226.17 승우 Opus 5.6 (Fable 은 ⚙에서 고를 수 있음), 나머지 일은 기본 모델 그대로', () => {
-  assert.equal(DEFAULT_SETTINGS.agentModels.ACE, 'claude-opus-5-6');
+test('기본 설정: 🧠 v226.34 승우 Fable 5.2 (v226.17~v226.27 은 Opus 5.6), 나머지 일은 기본 모델 그대로', () => {
+  assert.equal(DEFAULT_SETTINGS.agentModels.ACE, 'claude-fable-5-2');
   assert.equal(DEFAULT_SETTINGS.model, 'claude-opus-5-6');
   assert.equal(DEFAULT_SETTINGS.agentModels.ZEN, 'claude-sonnet-5-6');
 });
@@ -81,7 +81,7 @@ test('⚙ 화면: 승우 선택칸(Fable·Opus·Sonnet)과 저장 목록에 ACE'
   const html = fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
   assert.ok(m, '승우 선택칸');
-  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-opus-5-6', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.17 Opus 5.6 기본 · Fable 남김
+  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.34 Fable 기본 (v226.17 Opus 5.6 기본 · Fable 남김)
   const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /const AM = \['ACE', 'ZEN',/);
   assert.match(main, /fableBad/, '못 쓰면 💸 카드에 알림');
