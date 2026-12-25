@@ -1611,15 +1611,22 @@ function rpReSheet(sh, views, pick, ctx, w) {
 //  크기 이유는 why 가 '권하는 크기 ×n'(숫자 되풀이)뿐이라 → 그 사람 리스크 의견(views)의 위험 이름 · 없으면 핵심 위험 한 마디 (말에만 · rp.why·카드는 그대로)
 //  크기를 줄였는데 핵심 위험이 '…없음'이면 이유가 안 되니 그 사람 의견(view) 첫 마디 · 고칠 것 없을 땐 '큰 위험 없음'도 이유
 //  🩹 v226.25 고침 1: 고칠 것 없을 땐 위험 이름(예: 체결 매도 쏠림)은 '안 고친 이유'가 아니라 → '…없음' 핵심 위험만 · raw(한도 전 고침 eds)로 한도에 막힌 칸 이유는 안 씀
-const rpSizeWhy = (v, cut, none = false) => {
+//  🩹 v226.25 고침 2: 의견 첫 마디가 25자에서 잘렸으면('…') 뜻이 안 남아 안 씀 · 같은 줄 다른 칸 이유가 이미 '손익 비율'을 말하면 안 씀 (숫자 두 개가 엇갈려 보임)
+const rpViewWhy = (v, w) => {
+  const t = whyShort(v.view);
+  if (!t || t.endsWith('…')) return '';
+  const topic = t.match(/손익 비율|흔들림|호가 차이|상승 힘/)?.[0];
+  return topic && Object.entries(w || {}).some(([f, x]) => f !== 'size' && whyShort(x, f).includes(topic)) ? '' : t;
+};
+const rpSizeWhy = (v, cut, none = false, w = null) => {
   if (!v) return '';
   const rc = cleanRisks(v.risk_codes), kr = whyShort(v.key_risk);
   if (none) return kr && /없음$/.test(kr) ? kr : '';
-  return rc.length ? riskKo(rc.slice(0, 1)) : kr && !(cut && /없음$/.test(kr)) ? kr : cut ? whyShort(v.view) : '';
+  return rc.length ? riskKo(rc.slice(0, 1)) : kr && !(cut && /없음$/.test(kr)) ? kr : cut ? rpViewWhy(v, w) : '';
 };
 const rpSayOne = (rp, k, v, raw) => {
   const w = { ...(rp.why?.[k] || {}) }, d = rp.ed[k];
-  if (!whyShort(w.size, 'size')) w.size = rpSizeWhy(v, d?.size < 1, !edParts(d).length) || w.size;
+  if (!whyShort(w.size, 'size')) w.size = rpSizeWhy(v, d?.size < 1, !edParts(d).length, w) || w.size;
   const t = edSay(d, w, raw);
   return t.startsWith('고칠 것 없음') ? `🛡 ${t}` : `🛡 숫자 고치기: ${t}`;
 };

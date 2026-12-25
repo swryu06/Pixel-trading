@@ -149,6 +149,10 @@ const WHY_MAP = [
   [/^위험이 커 시간/, () => '위험이 커서'],
   [/^꼭대기 추격/, () => '꼭대기 추격'],
   [/^놓치지 않게 바로/, () => '놓치지 않게 바로'],
+  // 🩹 v226.25 고침 2: 민호(코드) 의견 첫 마디 '손실 요인 −0.2' · '위험 2개 · …'는 개발 말 → 쉬운 말로
+  [/^위험 (\d+)개(?![\d가-힣])/, m => `위험 ${m[1]}개라 작게`],
+  [/^아슬아슬 (\d+)개(?![\d가-힣])/, m => `아슬아슬한 위험 ${m[1]}개`],
+  [/^손실 요인 −?-?[\d.]+/, () => '손실 위험 있어 작게'],
 ];
 const WHY_NIL = /^(?:(?:손절|목표|시간|진입|크기)\s*)?(?:그대로|바로)$/;
 export function whyShort(t, f = '') {
@@ -162,7 +166,12 @@ export function whyShort(t, f = '') {
   let c = s.slice(0, WHY_MAX - 1);
   // 🩹 v226.25 고침 1: 다음 글자가 ',' 여도(1,234|,567원) 숫자 중간 → 앞 칸(띄어쓰기)에서 자름 (안 그러면 '1,234…'처럼 틀린 숫자)
   if (/[\d.,%]/.test(s[WHY_MAX - 1]) && /[\d.,]$/.test(c)) { const i = c.lastIndexOf(' '); c = i > 4 ? c.slice(0, i) : c.replace(/[\d.,]+$/, ''); }
-  return `${c.trimEnd()}…`;
+  // 🩹 v226.25 고침 2: 숫자 조각(부호·단위 포함)이 잘리면 그 조각 통째로 뺌 → '크기 ×…' · '손절 −…' · '0.25%…'(원래 %p) 같은 반쪽 안 남김
+  c = c.trimEnd();
+  const tok = c.slice(c.lastIndexOf(' ') + 1), nx = s[c.length];
+  if (nx && nx !== ' ' && /[\d×−+~±%]/.test(tok)) { const i = c.lastIndexOf(' '); c = i > 4 ? c.slice(0, i) : c.slice(0, c.length - tok.length); }
+  c = c.replace(/[\s×−+~±:\-]+$/, '');
+  return `${c}…`;
 }
 // 🩹 v226.25 고침 1: 한도 전 원래 고침(raw · codeEdit/aiEdit 값)과 한도 안 고침(d = rp.ed) 비교 (말만)
 const ED_F = ['stop', 'target', 'off', 'time'];

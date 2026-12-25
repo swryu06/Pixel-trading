@@ -142,3 +142,33 @@ test('🩹 whyShort: 천 단위 쉼표 앞에서 숫자 안 자름 · 상승 힘
   assert.ok(!/이유는…/.test(L.AGGR), L.AGGR);
   for (const [k] of P.WHO) if (rp.ed[k]) assert.ok(noWhy(L[k].split(' → 셋 합친 최종')[0]).endsWith(P.edLine(rp.ed[k])) || L[k].startsWith('🛡 고칠 것 없음'), k);
 });
+
+test('🩹 고침 2: 서진 크기 이유가 잘린 의견 첫 마디·엇갈린 손익 비율이면 안 씀 · 민호 손실 요인은 쉬운 말', () => {
+  const run = (pl, atr) => {
+    const pk = pick({ book: { spreadPct: 0.02 }, sf: { m5: { atrPct: atr } }, sim: { atr5: atr, stopPct: 0.7 } });
+    const sh = P.planSheet(pk, pl, { cfg, cap: 1.2 }), v = riskTeamCode(pk, true, false, { plan: pl, rt: 0.18 });
+    const eds = Object.fromEntries(P.WHO.map(([k]) => [k, P.codeEdit(k, v[k], sh, pk)]));
+    const rp = P.rpMerge(sh, eds);
+    return { rp, by: Object.fromEntries(rpEditLines(rp, v, eds)) };
+  };
+  const a = run({ stop_price: 985, target_price: 1008 }, 0.2);
+  assert.ok(!/…\)/.test(a.by.NEUT), a.by.NEUT);
+  assert.equal((a.by.NEUT.split(' → ')[0].match(/손익 비율/g) || []).length, 1, a.by.NEUT);
+  assert.ok(a.by.NEUT.startsWith('🛡 숫자 고치기: 목표 +0.21%p (손익 비율 1.35:1이라 1.5:1로) · 크기 ×0.5 → 셋 합친 최종'), a.by.NEUT);
+  assert.ok(a.by.NEUT.endsWith(P.sheetLine(a.rp.f)));
+  const b = run(plan, 0.9);
+  assert.equal(b.by.CONS, '🛡 숫자 고치기: 크기 ×0.8 (손실 위험 있어 작게)');
+  assert.equal(noWhy(b.by.CONS), `🛡 숫자 고치기: ${P.edLine(b.rp.ed.CONS)}`);
+  assert.equal(P.whyShort('위험 2개 · 아슬아슬 1개 · 손실 요인 −0.3. 작게(×0.5) 들어가요.'), '위험 2개라 작게');
+  assert.equal(P.whyShort('아슬아슬 1개. 작게(×0.8) 들어가요.'), '아슬아슬한 위험 1개');
+});
+
+test('🩹 고침 2: whyShort 가 부호·단위 반쪽(×… −… %…)을 남기지 않음', () => {
+  const xs = ['ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ 가나다라 크기 ×0.5 로 줄여요요', 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ 가나다라마 손절 −0.3%p 좁혀요', 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ 가나다라 0.25%p 좁혀요', 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ 가나다라마바 0.25%p 좁혀요'];
+  for (const s of xs) {
+    const t = P.whyShort(s);
+    assert.ok(t.endsWith('…') && t.length <= P.WHY_MAX, t);
+    assert.ok(!/[×−+~±%\d.]…$/.test(t), t);
+  }
+  assert.equal(P.whyShort(xs[0]), 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ 가나다라 크기…');
+});
