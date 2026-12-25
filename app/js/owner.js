@@ -32,7 +32,7 @@ const MEET_R = { has: r => !!r && !PRE_MEET.has(r) };
 export function verdictWhy(o = J.lastOutcome(), now = Date.now(), cfg = null) {
   if (!o?.reason) return '';
   let lab = (J.OUTCOME_LABEL[o.reason] || [o.reason])[0];
-  lab = lab.replace(/^도현(?= )/, dispName('ZEN', cfg)).replace(/(?<![A-Za-z])(ZEN|ACE|GUARD)(?![A-Za-z])/g, k => dispName(k, cfg));
+  lab = lab.replace(/^도현(?= )/, dispName('ZEN', cfg)).replace(/(?<![A-Za-z])(ZEN|BLITZ|ACE|GUARD)(?![A-Za-z])/g, k => dispName(k, cfg));
   const side = BUY_R.has(o.reason) ? '매수' : WAIT_R.has(o.reason) ? '대기' : '관망';
   return `${lab.includes(side) ? lab : `${side} · ${lab}`}${o.at ? ` (${ago(o.at, now)})` : ''}`;
 }

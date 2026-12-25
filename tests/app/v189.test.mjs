@@ -329,7 +329,7 @@ test('📦 v189: SW pt-v198 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 ·
   assert.match(html, /id="yrcard"/); assert.match(html, /id="wrongcard"/); assert.match(html, /name="yearTest"/);
   const ag = read('app/js/agents.js');
   assert.match(ag, /yrP \? `\\n\$\{yrP\}` : ''\}`, \/\/ 🤝 v180/, '도현 user 쪽 (캐시 안 되는 쪽)');
-  assert.equal((ag.match(/\$\{yrP \?/g) || []).length, 2, '도현 · 🧑‍⚖️ v191 도현 빼기면 승우 (도현 대신)');
+  assert.equal((ag.match(/\$\{yrP \?/g) || []).length, 3, '도현 · 🧑‍⚖️ v191 도현 빼기면 승우 (도현 대신) · 📝 v229 다인 계획');
   const en = read('app/js/engine.js');
   assert.match(en, /\.\.\.this\.yrTeam\?\.\(b\.market\)/); assert.match(en, /yr: this\.yrRules\?\.\(\)/);
   const md = read('app/README.md');

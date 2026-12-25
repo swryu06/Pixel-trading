@@ -206,7 +206,7 @@ test('🤝 📋 장치 줄 (도현 · 더 삼 · 📋 · 칸 1) · FAM.all 16 ·
   mem.clear();
   assert.equal(F.FAM.all, 24); assert.ok(L.FAM_KEYS.includes('cnBonus')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = c => L.leverRows(c).find(r => r.key === 'cnBonus');
-  assert.equal(row({}).who, 'ZEN'); assert.equal(row({}).whoKo, '다인', '🔧 v192 도현 빼기(기본 켬)면 다인'); assert.equal(row({ zenOff: false }).whoKo, '도현'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
+  assert.equal(row({}).who, 'ZEN'); assert.equal(row({}).whoKo, '다인', '🔧 v192 도현 빼기(기본 켬)면 다인'); assert.equal(row({ zenOff: false }).whoKo, '다인', '📝 v229 도현 빼기 늘 켬'); assert.equal(row({}).kind, 'buy-more'); assert.equal(row({}).fam, true); assert.equal(row({}).m, 1);
   assert.equal(row({}).state, 'wait'); assert.equal(row({ cnBonus: 'shadow' }).state, 'shadow'); assert.equal(row({ cnBonus: 'off' }).state, 'off');
   assert.equal(L.famCount(L.leverRows({ cnBonus: 'off' })).act, 23);
   S.save(N.STATE_KEY, { g: { open: true, mode: 'auto', at: 5, look: { day: '2026-12-20', B: 9, n: 25, m: 0.3, t: 5, crit: 4.5 } } });

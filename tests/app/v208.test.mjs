@@ -163,7 +163,7 @@ test('📚 I 직원 수첩: 증명된 자리만 이름+한 줄 · 4개·140자 �
   const { preamble, PB_WHO } = await import('../../app/js/agents.js');
   const { splitSystem } = await import('../../app/js/llm.js');
   const ctx = { cfg: { ...ST.DEFAULT_SETTINGS, mode: 'live', style: 'scalp', chartScalp: 'on', feePct: 0.04, slippagePct: 0.05 }, window: '21:00', minutesLeft: 60 };
-  assert.deepEqual([...PB_WHO], ['TARO', 'BULL', 'BEAR', 'ZEN', 'ACE']);
+  assert.deepEqual([...PB_WHO], ['TARO', 'BULL', 'BEAR', 'ZEN', 'INSP', 'ACE']); // 📝 v229 다인 계획도
   for (const w of PB_WHO) { const s = splitSystem(preamble(w, ctx)); assert.ok(s.stat.includes(t2), `${w} 고정 지시문에`); assert.ok(!s.moved.join('').includes('📚 증명된'), w); }
   for (const w of ['DIANA', 'LEVI', 'VIBE', 'NOVA']) assert.ok(!preamble(w, ctx).includes('📚 증명된'), w);
   assert.ok(!preamble('TARO', { ...ctx, cfg: { ...ctx.cfg, chartScalp: 'off' } }).includes('📚 증명된'), '⚙ 끄면 없음');

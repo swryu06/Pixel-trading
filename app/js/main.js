@@ -272,7 +272,7 @@ const WORK = {
   VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
   TAPE: '🧾 체결·호가창 보는 중', AGGR: '🔥 크게 들어갈 이유 찾는 중', NEUT: '⚖ 기회와 위험 저울질 중', CONS: '🧊 실패할 경로 찾는 중',
-  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '🔍 검사원 4명 표 모으는 중', DESK: '🎯 전담 코인 15개 보는 중',
+  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '📝 감사·매매 계획 세우는 중', // 📝 v229 DESK: '🎯 전담 코인 15개 보는 중',
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -535,7 +535,7 @@ async function runBacktest() {
 const jobCtx = () => ({ wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: [...(engine.llm?.claude?.bad56 || [])], today: engine.ph().kst.date });
 const newKitRows = (c = engine.cfg) => kitRows(c, jobCtx()).map(r => r.slice(0, 3));
 // 📋 직무표: 직원마다 직무 · 장치 상태 · 오늘 한 일 · 성적 (AI 0원). 직원 하나가 망가져도 나머지는 그대로
-function jobList() { try { return jobRows(engine.cfg, jobCtx()).filter(r => !(zoUi() && r.key === 'ZEN')); } catch { return []; } } // 🧑‍⚖️ v191 도현 빼기면 직무표에서 뺌
+function jobList() { try { return jobRows(engine.cfg, jobCtx()).filter(r => !(zoUi() && (r.key === 'ZEN' || r.key === 'BLITZ'))); } catch { return []; } } // 🧑‍⚖️ v191 도현 빼기면 직무표에서 뺌 · 📝 v229 성안도 (다인에 합침)
 function jobSheetHtml(k) {
   try {
     const r = jobList().find(x => x.key === k); if (!r) return '';
@@ -771,8 +771,8 @@ function render(e = engine) {
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
 const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'DESK', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🎯 v212 유진(전담 데스크)은 BLITZ 다음 // 🔍 다인(감사관) 다음 승우
 // 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
-function zoUi() { return engine?.cfg?.zenOff !== false; }
-const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN') : CREW);
+function zoUi() { return true; } // 📝 v229 도현 빼기가 유일한 길 (⚙ 칸 없앰)
+const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN' && k !== 'BLITZ') : CREW); // 📝 v229 성안도 다인에 합침
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏 v206 crewNg: 오늘 직원별 수치 근거 비율
 // ⚡ v183 crewLvVer: 직급을 계산한 예측 기록 저장 횟수
@@ -831,7 +831,7 @@ function renderCrew() {
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
-    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? '코드 · AI 0원' : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
+    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }

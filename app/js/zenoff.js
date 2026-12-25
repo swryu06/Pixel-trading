@@ -33,8 +33,10 @@ const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const r3 = v => (v == null || !fin(v) ? null : +v.toFixed(3) || 0), r2 = v => (v == null || !fin(v) ? null : +v.toFixed(2) || 0);
 export const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
-// 켜짐: 엔진이 켠 회의(ctx.zenOff === true)이고 ⚙ zenOff 가 끔이 아닐 때만 (엔진 표시 없는 시험·옛 길은 예전 그대로)
-export const zoOn = ctx => ctx?.zenOff === true && ctx?.cfg?.zenOff !== false;
+// 켜짐: 엔진이 켠 회의(ctx.zenOff === true)면 늘 (엔진 표시 없는 시험·옛 길은 예전 그대로)
+//  📝 v229 도현 빼기가 유일한 길: ⚙ zenOff 끔은 더 이상 안 봄 (키는 남김 · 옛 기록 그대로 읽힘)
+export const zoOn = ctx => ctx?.zenOff === true;
+export const ZO_NOTICE_OFF = true; // 📝 v229
 // ③ 다인 확실
 //  🔧 v192.1 🧮 임시 규칙(ip.tmp · 정식 규칙 전) 판정은 절대 '확실' 아님 (승우 한도를 못 넘김)
 export const zoSure = ip => !!ip && !ip.tmp && ip.v === 'B' && fin(+ip.P) && fin(+ip.C) && +ip.P >= ZO.sureP && +ip.C <= ZO.sureC;
@@ -237,7 +239,7 @@ export const methods = {
   // 📣 예전 짝 자료가 "도현이 확실히 더 잘 걸렀음"이면 하루 한 번 알림 (자동으로 안 바꿈)
   zoNotice(now = Date.now()) {
     try {
-      if (this.cfg?.zenOff === false) return null;
+      if (this.cfg?.zenOff === false || ZO_NOTICE_OFF) return null; // 📝 v229 도현 길이 없어져 '도현이 더 잘 걸렀음' 알림은 안 띄움 (기록 카드는 그대로)
       const d = kstDay(now); if (load('zoNote', null) === d) return null;
       save('zoNote', d);
       const s = zoStats(preds());

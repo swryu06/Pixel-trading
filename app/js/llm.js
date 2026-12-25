@@ -239,7 +239,7 @@ export class LLM {
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, shared = '', lead = '', fix = '', side = false, aceCache = false }) { // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, think = '', timeoutMs = 0, shared = '', lead = '', fix = '', side = false, aceCache = false }) { // 🧠 v229 think 'adaptive': 깊게 생각 (리스크 팀 Haiku) · timeoutMs: 이 요청만 시간 초과 // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
@@ -253,15 +253,15 @@ export class LLM {
     for (let i = 0; i < 5; i++) {
       const drop = () => { const x = dropUSD(model, { system, messages }); usd += x; tok.netDrop = (tok.netDrop || 0) + 1; tok.dropUSD = +((tok.dropUSD || 0) + x).toFixed(6); };
       let sent = {}; // 🔧 v226.17 검사: 이번에 실제로 보낸 선택 칸 (400 이 어느 칸 때문인지 고를 때)
-      const req = () => { const d = this.dropped(model), th = noThink && !d.has('thinking') ? thinkOff(model) : {};
-        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, !!th.thinking) && !d.has('fallbacks') };
+      const req = () => { const d = this.dropped(model), th = d.has('thinking') ? {} : noThink ? thinkOff(model) : think === 'adaptive' ? { thinking: { type: 'adaptive' } } : {};
+        sent = { thinking: !!th.thinking, fallbacks: fbOn(model, noThink && !!th.thinking) && !d.has('fallbacks') };
         return this.client.beta.messages.create({
         model, max_tokens: maxTokens, system, messages, output_config,
         ...(tools ? { tools: dropBlocked(tools) } : {}),
         ...th,
         // 생각을 끈 요청(between_tools)은 대체 모델이 못 받을 수 있어 대체 모델 없이 보냄 (실패하면 코드 규칙으로)
         ...(sent.fallbacks ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-      }, { timeout: this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
+      }, { timeout: timeoutMs > 0 ? timeoutMs : this.timeoutMs ?? llmTimeout(maxTokens, !!tools) }); }; // ⏱ v226.15 시간 초과 (긴 답·웹 검색은 더 기다림)
       // 🧠 v226.17 실패하면 고칠 수 있는 것만 고쳐 다시 (최대 4번): 거절된 선택 칸 빼기 · 5.6 못 씀 → 5.5 · Fable 못 씀 → Opus · 혼잡 → 5.5 · 막힌 사이트 빼기
       for (let k = 0; ; k++) {
         try { res = await withNetRetry(req, this.netWaits, drop); break; }
@@ -270,7 +270,7 @@ export class LLM {
           if (!(e?.status >= 400 && e?.status < 500) || [401, 403, 429].includes(e?.status)) linkSeen('claude', false, { status: e?.status || 0, err: e?.status ? `HTTP ${e.status}` : '연결 못 함' }); // 🔌 (400 요청 문제·충전금은 불빛 대신 따로 보임)
           if (k >= 4) throw e;
           const p = paramsRejected(e).find(x => sent[x]); // 실제로 보낸 칸 중 첫째 (thinking 을 못 빼면 fallbacks)
-          if (p) { this.dropParam(model, p); continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄
+          if (p) { this.dropParam(model, p); if (p === 'thinking' && think && !noThink) { try { this.onWarn('⚠ 깊게 생각(adaptive)을 이 모델이 안 받아 빼고 보냈어요', `${model}: ${emsg(e).slice(0, 120)}`); } catch { /* 알림만 */ } } continue; } // 이 모델엔 이번 실행 동안 그 칸을 안 보냄 · 🧠 v229 깊게 생각이 빠지면 한 번 알림
           if (is56(model) && modelUnavailable(e)) { this.down56(model, e); model = DOWN56[model]; continue; }
           if (isFable(model) && fableUnavailable(e) && !blockedFrom(e.message).length) { // 🧠 Fable 을 못 씀 → 이번 실행 동안 Opus 로 (같은 요청 한 번 더)
             this.fableBad = String(e.message || e).slice(0, 120); model = this.modelFor('', '', FABLE_BACKUP); output_config = { ...output_config, effort: effort0 };

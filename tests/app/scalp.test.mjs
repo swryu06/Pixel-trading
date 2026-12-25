@@ -188,11 +188,14 @@ const wItem = o => ({ market: 'KRW-XRP', name: '엑스알피', entry: 1006, ref:
 test('돌파 작전: 가격을 넘으면 리스크 팀(코드) 검토 → 승우 결재를 받고 삼 (결재 크기로)', async () => {
   const { e, said } = await engine(1007);
   const asked = [];
-  e.llm = { ready: true, ask: async q => { asked.push(q.who); return { json: { decision: 'BUY', confidence: 72, size_multiplier: 0.6, premortem: '돌파 실패 시 박스 안으로', risk_codes: [], risk_evidence: '', summary: '거래량과 함께 넘었어요' } }; } };
+  const reqs = [];
+  e.llm = { ready: true, ask: async q => { asked.push(q.who); reqs.push(q); return ['AGGR', 'NEUT', 'CONS'].includes(q.who) ? { json: { verdict: 'approve', reasons: '거래량과 함께 넘어 괜찮아요 (코드 계산 참고)', risk_codes: [], stop: 0, target: 0, size: 0 } } : { json: { decision: 'BUY', confidence: 72, size_multiplier: 0.6, premortem: '돌파 실패 시 박스 안으로', risk_codes: [], risk_evidence: '', summary: '거래량과 함께 넘었어요' } }; } };
   e.st.waits = [wItem()];
   const tag = await e.checkWaits();
   assert.equal(tag, 'buy', said.join('\n'));
-  assert.deepEqual(asked, ['ACE']); // 리스크 팀은 코드 직원(AI 0원), 결재는 승우
+  assert.deepEqual(asked.slice().sort(), ['ACE', 'AGGR', 'CONS', 'NEUT']); // 📝 v229 리스크 팀은 Haiku(깊게 생각) 셋 → 결재는 승우
+  assert.equal(asked.at(-1), 'ACE');
+  for (const q of reqs.filter(x => x.who !== 'ACE')) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); }
   assert.equal(e.st.pending, null);
   assert.equal(e.st.positions.length, 1);
   const p = e.st.positions[0];
