@@ -133,6 +133,8 @@ export const WATCH = { staleMs: 180e3, forceMs: 600e3, noAppMs: 180e3, noAppFail
 //   읽기는 했는데 실패(페이지가 멈춤 · tried 만 새로움)면 보냄 = 진짜 멈춤
 //  s = { trade, phaseIdle, qBusy, busy, opening, alive, beat: {at, running, pos, seen, tried}, now }
 export const EB = Object.freeze({ freshMs: 75e3 });
+// 🔧 v228 5회차: st 가 eq(자산 추정)만 바꿨으면 백업(state·run) 다시 안 씀
+export const stNeedsDurable = d => !!d && typeof d === 'object' && Object.keys(d).some(k => k !== 'eq');
 export function ebExtra(s) {
   const b = s?.beat || {};
   if (!s?.trade || !s.phaseIdle || s.qBusy || s.busy || s.opening || !s.alive) return {};

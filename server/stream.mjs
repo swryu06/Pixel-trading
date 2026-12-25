@@ -196,7 +196,12 @@ export class Hub {
     const now = this.now();
     let x = {}; try { x = this.o.hbExtra?.() || {}; } catch { x = {}; } // 🔧 v228 검사 #19: eb = 엔진이 마지막으로 돈 지 몇 초 (살아는 있는데 멈춘 서버 → 폰 🆘)
     const d = { q: this.seq, ...(Number.isFinite(x.eb) ? { eb: Math.max(0, Math.round(x.eb)) } : {}) };
-    for (const c of this.clients) if (c.ready && now - c.lastWrite >= this.cfg.hbMs) this.write(c, JSON.stringify({ t: 'hb', at: now, d }) + '\n');
+    // 🔧 v228 5회차: eb 가 있으면 조용하지 않아도 (st 가 250ms 마다 가도) hbMs 마다 hb → 폰 멈춤 🆘 가 꼭 켜짐
+    const eb = d.eb != null;
+    for (const c of this.clients) {
+      if (!c.ready) continue;
+      if (now - c.lastWrite >= this.cfg.hbMs || (eb && now - (c.lastHb || 0) >= this.cfg.hbMs)) { this.write(c, JSON.stringify({ t: 'hb', at: now, d }) + '\n'); c.lastHb = now; }
+    }
   }
   startTimer() {
     if (this.timer || this.o.noTimer) return;

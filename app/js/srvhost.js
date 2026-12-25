@@ -15,7 +15,14 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4096, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300 });
+export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4096, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+// 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
+// 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
+export function eqDue(eq, lastEq, lastAt, t, others) {
+  if (others || lastEq == null || eq == null) return true;
+  if (t - lastAt >= EMIT.eqMs) return true;
+  return Math.abs(eq - lastEq) >= Math.abs(lastEq) * EMIT.eqPct;
+}
 
 export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_KEY = 'pt.srvLease', SRV_CNT_KEY = 'pt.srvCnt';
 // 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
@@ -643,11 +650,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     },
   };
   // ── 바뀐 것만 폰으로 (250ms) · 보유가 생기고 없어지면 trade
-  let last = {}, lastPos = null;
+  let last = {}, lastPos = null, lastEqV = null, lastEqAt = 0;
   const loop = () => {
     try {
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
-      for (const k of Object.keys(sl)) { const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
+      for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
+      { const t = now(), j = JSON.stringify(sl.eq); if (last.eq !== j && eqDue(sl.eq, lastEqV, lastEqAt, t, Object.keys(d).length > 0)) { d.eq = sl.eq; last.eq = j; lastEqV = sl.eq; lastEqAt = t; } }
       const pm = new Map((engine.st?.positions || []).map(p => [p.id ?? p.market, p]));
       if (lastPos) {
         for (const [id, p] of pm) { const o = lastPos.get(id); if (!o) { tap.cnt.push([now(), 'B']); emit({ t: 'trade', d: { s: 'B', m: p.market, n: p.name, q: nn(p.qty), px: nn(p.entry) } }); } }

@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, stNeedsDurable, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -118,7 +118,8 @@ const hub = new Hub({
   redact: s => redactAll(s), log,
   snap: () => buildSnap(),
   info: () => ({ mode: ctl.frame(), ver: loadedV, newVer: newV && loadedV && newV !== loadedV ? newV : '' }),
-  onSt: () => durableSoon(['state', 'run']),
+  // 🔧 v228 5회차: eq 만 바뀐 st 는 백업 안 함 (보유 중 1초마다 다시 쓰지 않게)
+  onSt: d => { if (stNeedsDurable(d)) durableSoon(['state', 'run']); },
   // 🔧 v228 1회차: 끄기(전부 팔기)·전환 중에는 eb 를 안 보냄 (서버가 살아서 파는 중인데 폰 🆘 가 켜져 같은 코인을 같이 팔지 않게)
   // 🔧 v228 4회차: 다시 여는 중(busy · opening)이면 안 보냄 (ebExtra · lib.mjs)
   hbExtra: () => (ctl ? ebExtra({ trade: ctl.shouldTrade(), phaseIdle: ctl.m.phase === 'idle', qBusy: ctl.qBusy, busy, opening, alive: pageAlive(), beat: beatSeen, now: Date.now() }) : {}),
