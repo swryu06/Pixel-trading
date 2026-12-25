@@ -4,7 +4,7 @@ import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (�
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
-import { koNames, shortLine, dispWho } from './names.js';
+import { koNames, shortLine, dispWho, logPassOf } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -145,7 +145,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const won = n => Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') : '—';
 const price = n => !Number.isFinite(n) ? '—' : n >= 100 ? Math.round(n).toLocaleString('ko-KR') : n.toPrecision(4);
 const signCls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
-const DEBATE = new Set(['BULL', 'BEAR', 'ZEN']);
 let owner = null; // 👔 v170: setupOwner 가 채움 (render 가 매초 tick)
 let dash = null; // 📱 v174: setupDash 가 채움 (render 가 매초 tick)
 let floor = null; // 🎨 v194
@@ -229,7 +228,7 @@ function pushLog(who, text, at = null) {
 }
 const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
 const LOG_ROWS = 120;
-const logPass = l => filter === 'all' || (filter === 'debate' ? DEBATE.has(l.who) : l.who !== 'SYS' && !DEBATE.has(l.who));
+const logPass = l => logPassOf(filter, l.who); // ☁️ v228.7 토론 탭에 승우 결재도 (names.js)
 const logKey = l => esc(`${l.t}|${l.who}`);
 function logRow(l) {
   const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
@@ -311,7 +310,7 @@ if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈�
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
-  const coins = chartCoins(engine.st, lastResult).slice(0, 7);
+  const coins = chartCoins(engine.st, lastResult, null, 7); // ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
   const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
   simSel = m;
   const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
@@ -666,7 +665,8 @@ const ui = {
     try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
-  result: res => { calcOpen.clear(); lastResult = { at: Date.now(), decision: res.decision, market: res.market, name: res.name, board: res.board, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); },
+  // ☁️ v228.7 sat: 서버 시각 (서버 모드 폰 · 점수판 위 8줄만) · 차트 탭이면 새 후보 칩 바로
+  result: res => { calcOpen.clear(); const sat = +res?.sat > 0 ? +res.sat : 0; lastResult = { at: sat || Date.now(), ...(sat ? { sat } : {}), decision: res.decision, market: res.market, name: res.name, board: Array.isArray(res.board) ? res.board : undefined, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); try { if ($('#tab-chart')?.classList.contains('on')) renderChart().catch(() => {}); } catch { /* 차트만 */ } },
   // 🔧 v226.15 알림: 🌙 절전 화면을 닫고(결재·매도 지시·악재가 검은 화면 뒤에 숨지 않게) · 판 가격 입력 중이거나 '지금 매도' 중이면 탭을 안 바꿈 (🔔 칩으로)
   //  tab: 볼 곳 (결재·매수 추천 = 사무실 · ✋ 직접 매도 지시 = 트레이딩)
   alert: (tab = 'office') => {
@@ -718,7 +718,7 @@ menu.onclick = e => { if (e.target === menu || e.target.closest('[data-x]')) ret
 // 버전 알약: 받아 둔 앱 버전 (서비스 워커 캐시 이름)
 // 🆕 v226.11 지금 도는 코드의 버전 (🔧 검사: 캐시 이름이 아니라 코드에 박은 APP_V · 새 코드가 예전 워커 아래서 돌 때도 맞음)
 const curVer = APP_V;
-{ const el = $('#ver'); if (el) el.textContent = APP_V; }
+{ const el = $('#ver'); if (el) el.textContent = APP_V; const e2 = $('#ver2'); if (e2) e2.textContent = '· ' + APP_V; } // 🏷 v228 좁은 화면 + 서버 칩이면 버전은 PIXEL TRADING 줄에
 office.setZenOff(zoUi()); // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬)
 office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18 보고서 들고 가기 (⚙ 끔)
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
@@ -2118,7 +2118,7 @@ function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
-  return makeViewer({ engine, ui, esc, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
+  return makeViewer({ engine, ui, esc, lastRes: () => lastResult, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
     onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }

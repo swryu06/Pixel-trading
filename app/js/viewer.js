@@ -80,7 +80,7 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
 }
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {} } = {}) {
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
@@ -141,6 +141,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.kill = !!run.kill;
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.orderIntents = [];
+    st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: (Array.isArray(M.wc) ? M.wc : []).filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신 · 예전 서버면 비움)
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now())).map(w => ({ ...w, srv: true })); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
     keepDay();
@@ -150,15 +151,28 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   function renderSoon() { const t = now(); if (t - V.lastRender < 200) return; V.lastRender = t; try { render(); } catch (e) { console.error(e); } }
   const callUi = (f, a, { quiet = false } = {}) => {
     if (!FWD.has(f) || typeof ui[f] !== 'function') return;
+    if (f === 'result' && V.resSeen && !Array.isArray(a?.[0]?.board)) return; // ☁️ v228.7 점수판 뺀 것(runner)이 받은 후보를 지우지 않게 (st 'res' 가 곧 옴)
     if (f === 'busy' && Array.isArray(a)) { if (a[1]) V.workers.add(String(a[0])); else V.workers.delete(String(a[0])); }
     if (quiet && (f === 'fx' || f === 'alert')) return; // 소리·진동은 마지막 것만
     const aa = Array.isArray(a) ? a : [];
     if (f === 'sellMeet') V.sellOn = !!aa[0];
     try { ui[f](...aa); } catch (e) { console.error(e); }
   };
+  // ☁️ v228.7 서버의 마지막 회의 결과 (점수판 위 8줄) → 폰 (차트 탭 '후보' 칩 · 최근 분석 후보) · 폰이 가진 것보다 새 것만
+  //  runner 는 ui 'result' 의 점수판을 버림 → st 'res' · snap office.res 로 받음 · 그걸 받은 뒤엔 점수판 없는 ui 'result' 로 덮지 않음
+  function takeRes(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.board)) return false;
+    const sat = +r.sat || 0; if (!(sat > 0)) return false;
+    V.resSeen = true;
+    let loc = null; try { loc = lastRes(); } catch { loc = null; }
+    const locAt = loc && typeof loc === 'object' ? (+loc.sat || (Array.isArray(loc.board) && loc.board.length ? +loc.at || 0 : 0)) : 0;
+    if (sat <= Math.max(+V.resAt || 0, locAt)) return false;
+    V.resAt = sat;
+    callUi('result', [r]); return true;
+  }
   function applyState(f) {
     const d = f.d || {};
-    if (f.t === 'st') { Object.assign(V.M, d); if (d.pos && V.M.snapAt) keepPos(); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); }
+    if (f.t === 'st') { Object.assign(V.M, d); if (d.pos && V.M.snapAt) keepPos(); if (d.run && V.pend && V.pend.done) V.pend = null; syncEngine(); if (d.res) takeRes(d.res); }
     else if (f.t === 'mode') {
       V.M.mode = d;
       const o = loadOn(ls);
@@ -205,6 +219,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
         if (o.cn) callUi('consensusAll', [o.cn]); // ☁️ v228.5 합의 카드 (서버의 마지막 것)
         if (o.lo?.r) { try { onOutcome(o.lo); } catch { /* 화면만 */ } } // ☁️ v228.5 판정 상자 '마지막 회의' 줄
       }
+      { const a = o?.res, b = f.d?.res; takeRes(a && b ? ((+b.sat || 0) > (+a.sat || 0) ? b : a) : a || b); } // ☁️ v228.7 마지막 회의 후보 (페이지가 답 없을 때 runner snap 은 st 'res' 를 위에 덧씀)
       if (meta.prevAt) {
         const c = countCnt(f.d?.cnt, meta.prevAt), t = summaryText(c, meta.newBoot ? 0 : meta.gapMs || 0); // 서버가 다시 켜졌으면 '별일 없었어요' 라고 하지 않음 (모름)
         if (t) { pushLog('SYS', t); toast(t); }
@@ -519,7 +534,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     V.on = false; try { vd.stop(); } catch { /* 그대로 */ } link.stop(); setOrderGate(null); try { S.clearViewData?.(); } catch { /* 그대로 */ } S.setLeaseHold(''); tgMute(false); // ☁️ v228.6 늦게 온 서버 기록은 버림 (gen) → 화면용 칸 비움 → 이 폰 기록 그대로
     if (jT) { try { clearTimeout(jT); } catch { /* 시험 */ } jT = null; } V.jLocal = null;
     try { V.prices?.set([]); } catch { /* 시세만 */ }
-    V.pend = null; V.sos = 'off'; V.playing = false; V.checkOff = false; uiHold = null; paint();
+    V.pend = null; V.sos = 'off'; V.playing = false; V.checkOff = false; uiHold = null; V.resAt = 0; V.resSeen = false; paint();
   }
   // 이 폰이 매매 중인데 Caddy 가 '서버 모드' 라고 막음 → 바로 보기만
   setFenceHook(name => {

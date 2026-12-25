@@ -5,18 +5,25 @@ import { chartEvents, eventsAt } from './dash.js'; // 📍 v174 회의 ● · �
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
 
-// 고를 수 있는 코인: 보유 → 승인 대기 → 최근 회의 후보 → SIM이 훑은 코인 → 비트코인 (중복 제거)
+// 고를 수 있는 코인: 보유 → 승인 대기 → 최근 회의 후보 → 대기 작전 → SIM이 훑은 코인 → 비트코인 (중복 제거)
 // keep: 지금 보고 있는 코인은 목록에서 빠져도(새 회의로 후보가 바뀜) 그대로 둠 → 보던 차트가 갑자기 다른 코인으로 안 바뀜
-export function chartCoins(st, lastResult, keep = null) {
+// ☁️ v228.7 max: 칸 수 (회의실 차트표 7칸) → SIM 칩은 남는 칸만 (예전엔 SIM 6개가 대기 작전 앞이라 slice 로 대기 작전·비트코인이 잘림)
+export function chartCoins(st, lastResult, keep = null, max = Infinity) {
   const out = [], seen = new Set();
-  const add = (market, name, tag) => { if (market && !seen.has(market)) { seen.add(market); out.push({ market, name: name || market.replace('KRW-', ''), tag }); } };
-  for (const p of st.positions || []) add(p.market, p.name, '보유');
-  if (st.pending?.status === 'waiting' || st.pending?.market) add(st.pending.market, st.pending.name, '대기');
-  for (const b of (lastResult?.board || []).slice(0, 5)) add(b.market, b.name, '후보');
-  for (const c of (st.watch?.coins || []).slice(0, 6)) add(c.m, c.name, 'SIM');
-  for (const w of st.waits || []) add(w.market, w.name, '대기');
+  const add = (market, name, tag) => { if (market && typeof market === 'string' && !seen.has(market)) { seen.add(market); out.push({ market, name: name || market.replace('KRW-', ''), tag }); } };
+  for (const p of st?.positions || []) add(p?.market, p?.name, '보유');
+  if (st?.pending?.status === 'waiting' || st?.pending?.market) add(st.pending.market, st.pending.name, '대기');
+  for (const b of (Array.isArray(lastResult?.board) ? lastResult.board : []).slice(0, 5)) add(b?.market, b?.name, '후보');
+  for (const w of st?.waits || []) add(w?.market, w?.name, '대기');
+  const simAt = out.length;
+  for (const c of (st?.watch?.coins || []).slice(0, 6)) add(c?.m, c?.name, 'SIM');
+  const simN = out.length - simAt;
   add('KRW-BTC', '비트코인', '');
   if (keep?.market) add(keep.market, keep.name, '');
+  if (!(out.length > max)) return out;
+  const cut = Math.min(simN, out.length - max); // SIM 부터 (뒤에서) 뺌
+  if (cut > 0) { let n = cut; for (let i = simAt + simN - 1; i >= simAt && n > 0; i--) if (out[i].market !== keep?.market) { out.splice(i, 1); n--; } } // 보던 코인(keep)이 SIM 칩이어도 남김
+  if (out.length > max) { const k = keep?.market ? out.find(c => c.market === keep.market) : null; const r = out.slice(0, max); if (k && !r.includes(k)) r[max - 1] = k; return r; }
   return out;
 }
 
