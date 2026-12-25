@@ -5,6 +5,7 @@
 import { W, H, AGENTS, CN_STAFF, cnTagText, layout, nameOf, AWAY, mkNet, netPath } from './office.js';
 import { makeFx } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출
 import { carryTag, carryPaperOn } from './carry.js'; // 📄 v226.18 보고서 들고 가기
+import { mkLife, lifeTick, lifeWant, lifeDrop, lifeOut, LIFE_FAST, mkCat, catTick, catStep, catMeow, catPetOk, CAT } from './life3d.js'; // 🚶🐈 v228.18 사무실 생활
 
 let T = null; // three (create3d 에서 불러옴)
 
@@ -452,28 +453,37 @@ function person(look) {
   return { root, body, head: headPos, legs, arms, mouth, eyes };
 }
 // 자세: sit 0(서기)~1(앉기) · walk 위상 · type 타자 · t 시간(ms)
-function pose(c, { sit, walkAmt, ph, type, talk, t, seed }) {
-  const sw = Math.sin(ph) * walkAmt;
+//  🚶 v228.18 앉기·일어나기: sit 을 부드럽게 (smoothstep) · 중간에 몸을 앞으로 숙였다 폄 · 걸을 때 몸이 살짝 좌우로 흔들림
+//  crouch 0~1: 쪼그려 앉아 고양이 쓰다듬기 · look: 머리 돌림 [좌우, 위아래] · reach: 한 팔을 앞으로 (s: 어느 팔 · 0~1)
+export const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+function pose(c, { sit, walkAmt, ph, type, talk, t, seed, crouch = 0, look = null, reach = null, nod = 0 }) {
+  const e = ease(sit), tr = Math.sin(Math.PI * e) * (walkAmt < 0.5 ? 1 : 0), sw = Math.sin(ph) * walkAmt;
   for (const L of c.legs) {
-    const swing = sw * L.s * 0.55;
-    L.hip.rotation.x = -Math.PI / 2 * sit + swing * (1 - sit);
-    L.knee.rotation.x = Math.PI / 2 * sit + Math.max(0, -swing) * 0.6 * (1 - sit);
-    L.shin.scale.y = 1 + 1.4 * sit; L.shin.position.y = -0.08 - 0.17 * sit;
-    L.foot.position.y = -0.21 - 0.33 * sit;
+    const swing = sw * L.s * 0.6;
+    L.hip.rotation.x = -Math.PI / 2 * e + swing * (1 - e) - crouch * 1.25 * (1 - e);
+    L.knee.rotation.x = Math.PI / 2 * e + Math.max(0, -swing) * 0.9 * (1 - e) + crouch * 2.1 * (1 - e);
+    L.shin.scale.y = 1 + 1.4 * e; L.shin.position.y = -0.08 - 0.17 * e;
+    L.foot.position.y = -0.21 - 0.33 * e;
   }
   for (const A of c.arms) {
-    let sh = -sw * A.s * 0.5 * (1 - sit), el = -0.15 * (1 - sit);
-    if (sit > 0.5) { sh = -0.62; el = -0.72; }
+    let sh = -sw * A.s * 0.55 * (1 - e), el = -0.15 * (1 - e) - Math.abs(sw) * 0.25;
+    if (e > 0.5) { sh = -0.62; el = -0.72; } else if (tr > 0.05) { sh = -0.5 * tr; el = -0.5 * tr; } // 일어날 때 손으로 짚음
     if (type) { sh = -0.78 + Math.sin(t * 0.022 + A.s * 1.7 + seed) * 0.07; el = -0.85 + Math.sin(t * 0.03 + A.s) * 0.08; }
-    else if (talk && sit > 0.5 && A.s > 0) { sh = -0.9 + Math.sin(t * 0.006) * 0.25; el = -0.9; }
+    else if (talk && e > 0.5 && A.s > 0) { sh = -0.9 + Math.sin(t * 0.006) * 0.25; el = -0.9; }
+    else if (talk && e < 0.2 && A.s > 0) { sh = -0.55 + Math.sin(t * 0.005) * 0.2; el = -0.8; } // 서서 말할 때 손짓
+    if (crouch > 0.05) { sh = sh * (1 - crouch) - 0.75 * crouch; el = el * (1 - crouch) - 0.35 * crouch; }
     A.sh.rotation.x = sh; A.el.rotation.x = el; A.sh.rotation.z = A.s * 0.1;
   }
-  c.body.position.y = walkAmt > 0.1 ? Math.abs(Math.sin(ph)) * 0.05 * walkAmt : Math.sin(t * 0.0021 + seed) * 0.012;
+  if (reach && reach.amt > 0) { const A = c.arms.find(a => a.s === reach.s) || c.arms[0], k = reach.amt; A.sh.rotation.x += (-1.15 + Math.sin(t * 0.009) * 0.22 - A.sh.rotation.x) * k; A.el.rotation.x += (-0.25 - A.el.rotation.x) * k; A.sh.rotation.z = A.s * (0.1 + 0.15 * k); }
+  c.body.position.y = (walkAmt > 0.1 ? Math.abs(Math.sin(ph)) * 0.06 * walkAmt : Math.sin(t * 0.0021 + seed) * 0.012) - 0.05 * tr - 0.25 * crouch;
+  c.body.rotation.x = 0.3 * tr + 0.32 * crouch + 0.05 * walkAmt; c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt;
   c.head.rotation.x = type ? 0.12 + Math.sin(t * 0.004 + seed) * 0.03 : talk ? Math.sin(t * 0.012) * 0.08 : Math.sin(t * 0.0013 + seed) * 0.04;
   c.head.rotation.y = type ? 0 : Math.sin(t * 0.0007 + seed * 3) * 0.18;
+  if (nod) c.head.rotation.x += Math.sin(t * 0.007 + seed) * 0.1 * nod;
+  if (look) { c.head.rotation.y = look[0]; c.head.rotation.x = look[1] + Math.sin(t * 0.004) * 0.03; }
   c.mouth.scale.y = talk ? 1 + (Math.sin(t * 0.03) > 0 ? 1.2 : 0) : 1;
   const blink = ((t + seed * 997) % 4200) < 120;
-  for (const e of c.eyes) e.scale.y = blink ? 0.15 : 1.15;
+  for (const e2 of c.eyes) e2.scale.y = blink ? 0.15 : 1.15;
 }
 // 🙌 v226.13 직원 반응 (Office.reaction → 자세 위에 살짝 더함 · 걷는 중이면 안 함): cheer 뛰며 박수 · clap 박수 · slump 어깨 처짐 · nod 끄덕 · stamp 결재 도장
 export const REACT_KINDS = ['cheer', 'clap', 'slump', 'nod', 'stamp'];
@@ -495,14 +505,60 @@ function reactPose(c, kind, age, sit) {
     c.head.rotation.x = 0.2;
   }
 }
+// 🐈 고양이 (오리지널 · 주황 줄무늬 없는 단순한 몸) · 다리 넷 · 꼬리는 뿌리에서 돌림 · 눈은 감을 수 있음
 function cat() {
-  const g = new T.Group(), cm = M('#e59a4f', { r: 0.8 });
-  const b = sphere(0.22, cm); b.scale.set(1, 0.9, 1.35); at(b, 0, 0.2, 0); g.add(b);
-  const head = new T.Group(); at(head, 0, 0.42, 0.24); g.add(head);
-  head.add(sphere(0.17, cm));
-  for (const s of [-1, 1]) { head.add(at(mesh(new T.ConeGeometry(0.06, 0.12, 4), cm), s * 0.09, 0.16, -0.02)); head.add(at(sphere(0.02, M('#222'), false), s * 0.06, 0.02, 0.15)); }
-  const tail = mesh(new T.TorusGeometry(0.18, 0.04, 6, 12, Math.PI), cm); tail.rotation.y = Math.PI / 2; at(tail, 0, 0.12, -0.3); g.add(tail);
-  return { g, tail, head };
+  const g = new T.Group(), body = new T.Group(), cm = M('#e59a4f', { r: 0.8 }), wm = M('#f7ead8', { r: 0.85 }); g.add(body);
+  const b = sphere(0.2, cm); b.scale.set(1, 0.85, 1.4); at(b, 0, 0.27, 0); body.add(b);
+  const bl = sphere(0.15, wm, false); bl.scale.set(0.95, 0.7, 1.3); at(bl, 0, 0.2, 0.03); body.add(bl);
+  const head = new T.Group(); at(head, 0, 0.45, 0.27); body.add(head);
+  head.add(sphere(0.16, cm));
+  const mz = sphere(0.075, wm, false); mz.scale.set(1.2, 0.8, 0.8); at(mz, 0, -0.05, 0.12); head.add(mz);
+  head.add(at(sphere(0.022, M('#e58a8a'), false), 0, -0.01, 0.17));
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    head.add(at(mesh(new T.ConeGeometry(0.06, 0.12, 4), cm), s * 0.09, 0.15, -0.02));
+    const e = sphere(0.026, M('#222'), false); at(e, s * 0.065, 0.025, 0.14); head.add(e); eyes.push(e);
+  }
+  const legs = [];
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const lg = new T.Group(); at(lg, sx * 0.1, 0.2, sz * 0.17); body.add(lg);
+    const m = cyl(0.045, 0.04, 0.2, cm, 8); m.position.y = -0.1; lg.add(m);
+    legs.push({ g: lg, s: sx * sz, front: sz > 0 });
+  }
+  const tail = new T.Group(); at(tail, 0, 0.3, -0.27); body.add(tail);
+  const tm = capsule(0.035, 0.3, cm); tm.position.y = 0.17; tail.add(tm);
+  g.traverse(o => { if (o.isMesh) o.castShadow = o.geometry.parameters?.radius > 0.05 || o.geometry.parameters?.radiusTop > 0.03; });
+  return { g, body, head, legs, tail, eyes };
+}
+// 고양이 자세 (매 프레임) · st: life3d.js 의 상태 · walk 위상 ph · 야옹 나이 meow(ms, 없으면 -1)
+function catPose(K, st, { t, ph, moving, meow = -1, run = false }) {
+  const { body, head, legs, tail, eyes } = K;
+  let by = 0, bx = 0, bz = 0, hx = 0, hz = 0, tx = -0.95, tz = Math.sin(t * 0.004) * 0.3, eye = 1, sc = 1;
+  const L = [0, 0, 0, 0];
+  if (moving) {
+    const f = run ? 1.6 : 1;
+    legs.forEach((l, i) => { L[i] = Math.sin(ph + (l.front ? 0 : Math.PI) + (l.s > 0 ? Math.PI : 0)) * 0.55 * f; });
+    by = Math.abs(Math.sin(ph * 2)) * 0.025 * f; tx = run ? -0.35 : st === 'follow' ? -0.3 : -0.85; tz = Math.sin(ph) * 0.2; sc = run ? 1.3 : 1;
+  } else if (st === 'sit' || st === 'groom' || st === 'purr' || st === 'window') {
+    bx = -0.42; by = -0.02; legs.forEach((l, i) => { L[i] = l.front ? 0.42 : -1.4; });
+    tx = -1.95; tz = 0.5 + Math.sin(t * 0.003) * 0.15;
+    if (st === 'groom') { hx = 0.55 + Math.sin(t * 0.014) * 0.15; L[0] = -0.6 + Math.sin(t * 0.014) * 0.2; eye = 0.4; }
+    if (st === 'purr') { tx = -0.3; tz = Math.sin(t * 0.03) * 0.06; by += Math.abs(Math.sin(t * 0.016)) * 0.03; hx = -0.25; eye = 0.25; hz = Math.sin(t * 0.004) * 0.15; }
+  } else if (st === 'sleep' || st === 'loaf' || st === 'ace') {
+    by = -0.1; legs.forEach((l, i) => { L[i] = l.front ? -1.45 : 1.45; });
+    tx = -1.75; tz = 1.1; sc = 1;
+    if (st === 'sleep') { hx = 0.3; eye = 0.12; body.scale.y = 1 + Math.sin(t * 0.0025) * 0.035; } else { hz = Math.sin(t * 0.0013) * 0.25; tz = 1.1 + Math.sin(t * 0.005) * 0.25; }
+  } else if (st === 'rub') {
+    bz = Math.sin(t * 0.004) * 0.18; tx = -0.25; tz = Math.sin(t * 0.008) * 0.15; hz = bz * 1.4; eye = 0.4;
+    legs.forEach((l, i) => { L[i] = Math.sin(t * 0.008 + i * 1.6) * 0.25; });
+  }
+  if (st !== 'sleep') body.scale.y = 1;
+  if (meow >= 0 && meow < 1200) { const k = 1 - meow / 1200; by += Math.abs(Math.sin(meow * 0.012)) * 0.12 * k; hx = -0.45 * k + hx * (1 - k); eye = Math.max(eye, k); }
+  body.position.y = by; body.rotation.x = bx; body.rotation.z = bz;
+  head.rotation.x = hx - bx * 0.6; head.rotation.z = hz;
+  legs.forEach((l, i) => { l.g.rotation.x = L[i]; });
+  tail.rotation.x = tx; tail.rotation.z = tz; tail.scale.set(sc, 1, sc);
+  for (const e of eyes) e.scale.y = eye;
 }
 
 // ── 고정 가구 합치기 (그리기 횟수 줄임 · 재료별 한 덩어리)
@@ -699,6 +755,78 @@ function awaySpot(k, a) {
   const [x, z] = sp[2];
   return { x, z, yaw: face(x, z, sp[3]), way: [...head, ...netPath(NET3, ex[1], sp[0]).map(P), ...sp[1].map(P)] };
 }
+// 🚶 v228.18 쉬는 시간 (life3d.js 가 누가 언제 어디로 · 여기는 어디·어떤 길): [길 그물 점(없으면 자기 자리에서 바로), 거쳐 갈 점, 서는 곳, 보는 곳, 앉음(보는 방향)]
+export const LIFE3 = {
+  plant: ['M3', [], [3.75, 4.5], [3.2, 3.9]], // 화분 물 주기
+  sofa: ['F', [[4.4, 8.2]], [4.6, 9.15], null, Math.PI], // 앞 손님 소파에 잠깐 앉음
+  shelf: [null, [], [-12.75, 7.0], [-FX3, 7.0]], // 👔 승우: 책장 앞
+  chief: [null, [[-11.6, 6.2], [-9.3, 6.2]], [-8.35, 6.45], null], // 👔 승우 → 수빈 책상 앞 (수빈이 일어나 마주 봄)
+  trlounge: [null, [[8.6, 8.2]], [8.1, 9.1], null, Math.PI * 0.75], // 🎯 유진: 트레이딩룸 휴식 의자
+  trwall: [null, [[8.6, 8.2]], [7.55, 8.55], [7.0, 8.8]], // 🎯 유진: 세계 시계 앞
+};
+const lifeHead = k => { const ex = EXIT3[k]; return ex ? ex[0].map(([x, z]) => ({ x, z })) : null; };
+// k 가 spot 으로 갈 때 3D 목적지 (spotOf 와 같은 모양 · key 'life:…') · 못 가면 null
+//  w: 수다 상대 · cat: 고양이 쓰다듬는 자리 { node, legs, at, cat:[x,z] }
+export function lifeSpot3(k, spot, w = null, cat = null) {
+  const P = ([x, z]) => ({ x, z }), s = seatSpot(k); if (!s) return null;
+  if (spot === 'water' || spot === 'coffee' || spot === 'window' || spot === 'chat') { const v = awaySpot(k, { spot, with: w }); return v ? { ...v, key: 'life:' + spot, desk: false } : null; }
+  if (spot === 'pet') {
+    const ex = EXIT3[k]; if (!cat || !ex) return null;
+    const [x, z] = cat.at;
+    return { key: 'life:pet', x, z, yaw: face(x, z, cat.cat), desk: false, crouch: true, way: [...lifeHead(k), ...netPath(NET3, ex[1], cat.node).map(P), ...(cat.legs || []).map(P)] };
+  }
+  const d = LIFE3[spot]; if (!d) return null;
+  const [node, pts, [x, z], look, sit] = d;
+  let way;
+  if (node) { const ex = EXIT3[k]; if (!ex) return null; way = [...lifeHead(k), ...netPath(NET3, ex[1], node).map(P), ...pts.map(P)]; }
+  else way = pts.map(P);
+  const to = spot === 'chief' ? seatSpot('CHIEF') : null;
+  return { key: 'life:' + spot, x, z, yaw: sit != null ? sit : face(x, z, look || [to.x, to.z]), desk: false, sit: sit != null, way };
+}
+// 수다·수빈 상대: 제자리에서 일어나 온 사람을 봄
+export function hostSpot3(k, at) { const s = seatSpot(k); return s && at ? { key: 'life:host', x: s.x, z: s.z, yaw: face(s.x, s.z, [at.x, at.z]), desk: false, stand: true } : null; }
+
+// 🐈 고양이 자리: { node, legs, at, y(높이), act(가서 할 일), yaw, floor, pet(쓰다듬는 사람 자리) }
+const CATP = (o, pet) => ({ ...o, pet: pet ? { ...pet, cat: o.at } : null });
+export const CAT3 = {
+  lobby: CATP({ node: 'W0', legs: [], at: [0.9, 7.5], y: 0, act: 'groom', floor: true }, { node: 'W0', legs: [], at: [0.35, 7.0] }),
+  lobbyL: CATP({ node: 'CF', legs: [], at: [-4.8, 8.1], y: 0, act: 'sit', floor: true }, { node: 'CF', legs: [], at: [-4.25, 7.5] }),
+  pouf: CATP({ node: 'W0', legs: [[1.1, 8.3]], at: [1.6, 9.3], y: 0.42, act: 'sleep' }, { node: 'W0', legs: [], at: [1.55, 8.5] }),
+  sofa: CATP({ node: 'F', legs: [[4.4, 8.2], [3.75, 8.4]], at: [3.75, 9.2], y: 0.46, act: 'sleep' }, { node: 'F', legs: [[4.4, 7.9]], at: [3.75, 8.35] }),
+  window: CATP({ node: 'A0', legs: [[-13.3, -7.9]], at: [-13.72, -8.0], y: 0.58, act: 'window', yaw: -Math.PI / 2 }),
+  rug: CATP({ node: 'FL', legs: [[-6.9, 6.6], [-7.4, 6.6], [-9.3, 6.2]], at: [-9.55, 7.75], y: 0.05, act: 'sleep' }),
+  trade: CATP({ node: 'F', legs: [[6.0, 6.7], [7.7, 6.7]], at: [8.3, 6.2], y: 0, act: 'sit', floor: true }),
+  aisle: CATP({ node: 'M2', legs: [], at: [3.0, 1.1], y: 0, act: 'groom', floor: true }),
+  ace: CATP({ node: 'FL', legs: [[-6.9, 6.6], [-7.4, 6.6], [-9.3, 6.2], [-9.7, 7.95]], at: [-10.3, 8.1], y: 0.83, act: 'ace', yaw: -Math.PI / 2 }),
+};
+const ROW3 = ['NOVA', 'TARO', 'VIBE', 'DIANA', 'LEVI', 'SIM', 'TAPE', 'WATCH'];
+// 빈 책상 위 (키보드 위) · 앉은 사람 다리 옆
+export function catSpot3(name) {
+  if (CAT3[name]) return CAT3[name];
+  const [kind, k] = String(name).split(':'), ex = EXIT3[k], s = SEAT3[k], ss = seatSpot(k);
+  if (!ex || !s || !ROW3.includes(k)) return null;
+  const head = ex[0].slice().reverse();
+  if (kind === 'desk') return { node: ex[1], legs: [...head, [ss.x, ss.z]], at: [s[0], s[1] + 0.12], y: 0.8, act: 'loaf', yaw: 0, desk: k };
+  if (kind === 'rub') return { node: ex[1], legs: head, at: [ss.x + 0.5, ss.z + 0.05], y: 0, act: 'rub', yaw: -Math.PI / 2, rub: k };
+  return null;
+}
+// 3D 에서 바닥에 금 긋기: 선분이 유리벽·책상 안을 지나는지 (고양이 따라가기 첫 걸음)
+const WALL3 = (() => { const t = 0.05, o = [];
+  for (const [x0, z0, x1, z1, at, w, side] of [[...R1, 'S'], [...R2, 'N'], [...TRR, 'W'], [...CEOR, 'E']]) {
+    const H = (z, a, b) => o.push([a, z - t, b, z + t]), V = (x, a, b) => o.push([x - t, a, x + t, b]);
+    if (side === 'S') { V(x0, z0, z1); H(z1, x0, x0 + at); H(z1, x0 + at + w, x1); }
+    if (side === 'N') { V(x0, z0, z1); H(z1, x0, x1); H(z0, x0, x0 + at); H(z0, x0 + at + w, x1); }
+    if (side === 'W') { H(z0, x0, x1); V(x0, z0, z0 + at); V(x0, z0 + at + w, z1); }
+    if (side === 'E') { H(z0, x0, x1); V(x1, z0, z0 + at); V(x1, z0 + at + w, z1); }
+  }
+  for (const [, [x, z, dir, oo = {}]] of Object.entries(SEAT3)) if (/^[+-][xz]$/.test(dir)) { const w = (oo.w || 1.6) / 2, d = (oo.d || 0.85) / 2, al = dir === '+x' || dir === '-x'; o.push(al ? [x - d, z - w, x + d, z + w] : [x - w, z - d, x + w, z + d]); }
+  return o; })();
+export function clear3(a, b) {
+  for (let i = 0; i <= 24; i++) { const t = i / 24, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; for (const [x0, z0, x1, z1] of WALL3) if (x > x0 && x < x1 && z > z0 && z < z1) return false; }
+  return true;
+}
+export { NET3 };
+
 // 🗣 v220 단체 복기: 토론방 탁자 둘레 6자리 [x, z, 거쳐 갈 점들] (문 안쪽에서 탁자를 돌아감)
 const RV_DOOR = [6.9, -5.3];
 export const REVIEW3 = [[7.7, -7.3, []], [9.6, -5.4, []], [12.3, -8.8, [[12.3, -5.6]]], [12.3, -5.9, [[12.3, -5.6]]], [7.1, -9.3, [[7.1, -6.0]]], [10.6, -9.4, [[11.8, -5.6], [11.8, -9.0]]]];
@@ -1032,17 +1160,36 @@ const BOARD3 = [12.6, -FZ3 + 0.45];
 
 // 자리 책상 (도현 빼기 켬/끔마다 다시 만듦) · 강혁·동헌은 토론방 의자라 책상 없음
 function buildDesks(L) {
-  const g = new T.Group(), screens = {};
+  const g = new T.Group(), screens = {}, chairList = {};
   let seed = 1;
   for (const k of Object.keys(L.seats)) {
     const s = SEAT3[k]; if (!s || !(s[2] in ROT) || GONE3.has(k)) continue; // 회의실 자리는 탁자 의자 (책상 없음)
     const u = new T.Group(), o = s[3] || {};
     const { g: dg, screens: sc } = o.exec ? execDesk(o) : o.trade ? tradeDesk(o, seed++) : desk3({ ...o, seed: seed++ }); u.add(dg);
-    u.add(at(chair3(k === 'ACE' ? '#3a2620' : k === 'DESK' ? '#1d2230' : C.chair, k === 'ACE'), 0, 0, seatBack(o)));
+    const style = k === 'ACE' ? '#3a2620|1' : k === 'DESK' ? '#1d2230|' : C.chair + '|';
+    (chairList[style] ||= []).push({ k, x: s[0], z: s[1], ry: ROT[s[2]], bk: seatBack(o) }); // 🪑 의자는 따로 (일어날 때 뒤로 밀림)
     u.position.set(s[0], 0, s[1]); u.rotation.y = ROT[s[2]]; g.add(u);
     screens[k] = sc;
   }
-  return { g, screens };
+  // 🪑 v228.18 의자: 모양마다 한 번만 합쳐 InstancedMesh (그리기 횟수 거의 그대로) · 자리마다 뒤로 미는 거리만 바꿈
+  const chairs = {};
+  for (const [style, list] of Object.entries(chairList)) {
+    const [col, high] = style.split('|'), parts = bake(chair3(col, !!high)).children;
+    const inst = parts.map(m => { const im = new T.InstancedMesh(m.geometry, m.material, list.length); im.castShadow = m.castShadow; im.receiveShadow = m.receiveShadow; im.frustumCulled = false; im.userData.dyn = true; g.add(im); return im; });
+    list.forEach((it, i) => { chairs[it.k] = { ...it, inst, i, slide: -1 }; setChair(chairs[it.k], 0); });
+  }
+  return { g, screens, chairs };
+}
+// 의자 자리 = 책상 + (책상에서 사람 쪽으로 bk + 민 거리) · 바뀔 때만 고침
+const chairObj = { o: null };
+export const CHAIR_SLIDE = 0.42;
+function setChair(ch, slide) {
+  if (Math.abs(ch.slide - slide) < 1e-3) return false;
+  ch.slide = slide;
+  const o = chairObj.o || (chairObj.o = new T.Object3D()), d = ch.bk + slide;
+  o.position.set(ch.x + Math.sin(ch.ry) * d, 0, ch.z + Math.cos(ch.ry) * d); o.rotation.set(0, ch.ry, 0); o.updateMatrix();
+  for (const im of ch.inst) { im.setMatrixAt(ch.i, o.matrix); im.instanceMatrix.needsUpdate = true; }
+  return true;
 }
 // 👔 대표 책상: 두꺼운 원목 상판 · 앞판(카메라 쪽) · 서랍장 둘 · 결재 서류(도장) · 노트북 · 금색 명패(앞) · 펜꽂이
 function execDesk({ w = 2.3, d = 1.05 } = {}) {
@@ -1117,7 +1264,7 @@ function makeRenderer(office, host, wrap, renderer) {
     if (desks) { scene.remove(desks.g); disposeTree(desks.g, isShared); } // 화면 재료(모니터마다 새것)도 정리 · 그림은 SCREENS 공유
     const d = buildDesks(office.L); deskZo = office.zo;
     const bk = bake(d.g); const all = new T.Group(); all.add(bk, d.g);
-    desks = { g: all, screens: d.screens }; scene.add(all);
+    desks = { g: all, screens: d.screens, chairs: d.chairs }; scene.add(all);
   };
   syncDesks();
   // 바닥 고리 · 사람 · 고양이 · 종이 · 반짝이
@@ -1132,11 +1279,34 @@ function makeRenderer(office, host, wrap, renderer) {
     const ring = new T.Group(); ring.add(rg, gl); ring.visible = false;
     scene.add(c.root, ring);
     const sp = spotOf(k, office.people[k]);
-    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: sp.yaw, ph: 0, walkAmt: 0, pos: { x: sp.x, z: sp.z }, path: [], goal: sp.key, way: sp.way || null, crumbs: [], home: sp.key === 'seat' && !!(sp.desk || SEAT3[k]), seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
+    Object.assign(c, { k, ring, rg, gl, sit: 1, yaw: sp.yaw, ph: 0, walkAmt: 0, pos: { x: sp.x, z: sp.z }, path: [], goal: sp.key, way: sp.way || null, crumbs: [], cr: 0, dx: 0, dz: 0, home: sp.key === 'seat' && !!(sp.desk || SEAT3[k]), seed: (k.charCodeAt(0) * 7 + k.length * 13) % 17 });
     c.root.traverse(o => { if (o.isMesh && o.geometry.parameters?.radius < 0.08) o.castShadow = false; });
     return c;
   };
   const kitty = cat(); scene.add(kitty.g);
+  // 🚶🐈 v228.18 쉬는 시간 · 고양이 (그림만 · 결정은 초당 2번) · 🧘 동작 줄이기면 안 돌아다님 · 미리보기: localStorage pt.o3life = fast
+  const calm = (() => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
+  const fast = (() => { try { return globalThis.localStorage?.getItem('pt.o3life') === 'fast'; } catch { return false; } })();
+  const seed0 = (Math.random() * 2 ** 31) | 0;
+  const life = mkLife(seed0, { ...(fast ? LIFE_FAST : {}), off: calm });
+  const homeOf = k => { const c = chars[k], s = c && seatSpot(k); return !!(s && c.home && !c.path.length && c.goal === 'seat' && c.sit > 0.95); };
+  const awayFrom = k => { const c = chars[k], s = seatSpot(k), w = life.who[k], p = office.people[k]; return !!(c && s && Math.hypot(c.pos.x - s.x, c.pos.z - s.z) > 0.6 && ((w && (w.ph === 'go' || w.ph === 'stay')) || (p?.away && p.away.phase !== 'back'))); };
+  const catWorld = {
+    net: NET3, spot: catSpot3, clear: clear3, staff: [],
+    options: () => {
+      const o = [['lobby', 3], ['lobbyL', 2], ['pouf', 1.6], ['sofa', 1.6], ['window', 1], ['rug', 1], ['trade', 0.7], ['aisle', 1.5]];
+      const empty = ROW3.filter(k => chars[k] && awayFrom(k)), seated = ROW3.filter(k => homeOf(k));
+      if (empty.length) o.push(['desk:' + empty[Math.floor(Math.random() * empty.length)], 2.5]);
+      if (seated.length) o.push(['rub:' + seated[Math.floor(Math.random() * seated.length)], 1.3]);
+      if (homeOf('ACE')) o.push(['ace', 1]);
+      return o;
+    },
+    ok: name => { const [kd, k] = String(name).split(':'); return kd === 'desk' ? awayFrom(k) : kd === 'rub' ? homeOf(k) : kd === 'ace' ? homeOf('ACE') : true; },
+    petter: k => { const w = life.who[k]; if (!w || w.spot !== 'pet' || (w.ph !== 'go' && w.ph !== 'stay')) return 'gone'; return w.ph === 'stay' && chars[k] && !chars[k].path.length ? 'here' : 'coming'; },
+  };
+  const kat = mkCat(seed0 + 1, catWorld, 'lobby'); kat.calm = calm;
+  const wander0 = office.wanderOff; office.wanderOff = true; // 🚶 3D 에선 쉬는 시간을 life3d 가 맡음 (office.js 산책은 새로 안 보냄 · 픽셀 사무실로 돌아가면 다시)
+  let lifeAcc = 0, catAcc = 0, meowEl = null;
   const paperGeo = new T.BoxGeometry(0.2, 0.012, 0.26), paperMat = M('#fffbe8', { r: 0.9 }), papers = [];
   const ptsGeo = new T.BufferGeometry(), PMAX = 160;
   ptsGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PMAX * 3), 3)); ptsGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(PMAX * 3), 3));
@@ -1199,7 +1369,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const b = boardRect(); if (b && x >= b.l && x <= b.r && y >= b.t && y <= b.b && !(best && bd < 12)) { office.onBoard?.(); return; }
     for (const [k, pl] of Object.entries(pills)) if (x >= pl.left && x <= pl.left + pl.w && y >= pl.top && y <= pl.top + pl.h) { office.tapWho(k); return; }
     if (best) { office.tapWho(best); return; }
-    const kp = kitty.g.position, q = proj(kp.x, 0.3, kp.z); if (Math.hypot(q.x - x, q.y - y) < 22) office.tapCat();
+    const q = proj(kat.x, kat.y + 0.3, kat.z); if (Math.hypot(q.x - x, q.y - y) < 24) { catMeow(kat, t); office.tapCat(); dirty = true; } // 🐾 야옹 (작게 뛰며 '야옹')
   };
   renderer.domElement.addEventListener('click', onTap);
   // 폰이 GPU 를 거둬 가면 (오래 백그라운드 등) 픽셀 사무실로 → main.js 가 잠시 뒤 다시 켜 봄
@@ -1217,7 +1387,6 @@ function makeRenderer(office, host, wrap, renderer) {
     const c = best && chars[best], p = best && office.people[best];
     return c ? { x: c.pos.x + (lx - p.x) * SC * 0.5, z: c.pos.z } : { x: 0, z: 0 };
   };
-  const catPos = () => ({ x: -3.1 + (office.cat.x / W) * 6.4, z: 7.75 }); // 앞 가운데 (안내 데스크 앞)
   // 매 프레임
   let t = 0, frameN = 0, hourAt = -1, tickText = null, tickOff = 0;
   const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
@@ -1228,30 +1397,60 @@ function makeRenderer(office, host, wrap, renderer) {
     syncDesks();
     for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; dirty = true; }
     let moving = false;
-    const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6);
+    const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6), kTurn = Math.min(1, dt / 1000 * 7), kSit = dt / 520; // 🪑 앉기·일어나기 ≈ 0.5초
+    const lifeStaff = {}, catNear = kat.y < 0.1;
     for (const [k, p] of Object.entries(o.people)) {
       if (GONE3.has(k)) continue; // 🧹 도현·성안 (미리보기에서 회사에서 빠짐)
       const c = chars[k] || (chars[k] = mkChar(k));
       // 🚶 v194 걷기는 3D 쪽에서: 상태(자리·회의·매도 회의)가 바뀌면 그 자리까지 길을 따라 걸어감
-      const sp = spotOf(k, p);
+      let sp = spotOf(k, p);
+      // 🚶 v228.18 쉬는 시간: 일·회의·말이 없고 있어야 할 곳이 자기 자리면 → life3d 가 고른 곳 (부르면 바로 끝 → 지나온 길을 되짚어 그쪽으로)
+      const ss = seatSpot(k), free = sp.key === 'seat' && !!ss && !p.busy && !(p.talkUntil > ot) && !p.carry && !p.hidden;
+      lifeStaff[k] = { free, home: homeOf(k), goal: c.goal, walking: c.path.length > 0, x: ss?.x ?? c.pos.x, z: ss?.z ?? c.pos.z };
+      const lw = free ? lifeWant(life, k) : null;
+      if (lw) {
+        const w = life.who[k]; let v = w.sp;
+        if (!v) { v = lw.spot === 'host' ? hostSpot3(k, life.who[lw.with]?.sp) : lifeSpot3(k, lw.spot, lw.with, lw.spot === 'pet' ? kat.petSpot : null); if (v) w.sp = v; else if (lw.spot !== 'host') { if (kat.petBy === k) kat.petBy = null; lifeDrop(life, k, t); } }
+        if (v) sp = v;
+      }
       aim3(c, k, sp);
       let want = sp.yaw, walking = false;
       if (c.path.length) {
         moving = true;
-        if (c.sit < 0.3) { const w = walk3(c, dt / 1000 * SPEED); if (w !== null) want = w; walking = c.path.length > 0; } // 일어난 뒤 걸음
+        if (c.sit < 0.3 && c.cr < 0.2) { const w = walk3(c, dt / 1000 * SPEED); if (w !== null) want = w; walking = c.path.length > 0; } // 일어난 뒤 걸음
         else want = c.yaw;
       }
       const seated = !c.path.length;
-      c.yaw = lerpAng(c.yaw, want, k1);
-      c.sit += ((seated ? 1 : 0) - c.sit) * k2;
+      // 앉는 곳: 자기 자리·회의 자리·복기·보고서 · 소파 같은 쉬는 의자 (정수기·커피·수다·창가는 서서)
+      const sitHere = seated && !sp.stand && !sp.crouch && (sp.sit || !/^(life:|away:(water|coffee|window|chat|wc))/.test(sp.key));
+      const st0 = c.sit;
+      c.yaw = lerpAng(c.yaw, want, kTurn);
+      c.sit = Math.max(0, Math.min(1, c.sit + (sitHere ? kSit : -kSit)));
+      c.cr = Math.max(0, Math.min(1, c.cr + (seated && sp.crouch ? kSit * 0.8 : -kSit)));
+      if (st0 !== c.sit || c.cr > 0) moving = true;
       c.walkAmt += ((walking ? 1 : 0) - c.walkAmt) * k1;
       if (walking) c.ph += dt * 0.012;
-      c.root.position.set(c.pos.x, 0, c.pos.z); c.root.rotation.y = c.yaw;
+      // 🐈 고양이를 밟지 않게 옆으로 살짝 비켜 걸음 (그림만 · 길은 그대로)
+      let ox = 0, oz = 0;
+      if (walking && catNear) { const dx = c.pos.x - kat.x, dz = c.pos.z - kat.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-3) { const f = (0.8 - d) * 0.9; ox = dx / d * f; oz = dz / d * f; } }
+      c.dx = (c.dx || 0) + (ox - (c.dx || 0)) * k2; c.dz = (c.dz || 0) + (oz - (c.dz || 0)) * k2;
+      c.root.position.set(c.pos.x + c.dx, 0, c.pos.z + c.dz); c.root.rotation.y = c.yaw;
       const hide = !!p.hidden && seated && c.goal === 'away:wc'; if (c.root.visible === hide) { c.root.visible = !hide; dirty = true; } // 🚶 화장실 안 (이름표는 문 앞에 남음)
       const home = seated && sp.key === 'seat';
-      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home && sp.desk, talk: p.talkUntil > ot, t, seed: c.seed });
+      // 🐈 고양이 반응: 다리에 비비면 내려다봄 · 승우 책상에 앉으면 쳐다보고 가끔 쓰다듬음 · 쓰다듬는 사람은 쪼그려 손을 뻗음 · 수다는 서로 끄덕
+      let look = null, reach = null, nod = 0, talk = p.talkUntil > ot;
+      const toCat = () => { const a = Math.atan2(kat.x - c.pos.x, kat.z - c.pos.z); let r = a - c.yaw; while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI; return r; };
+      if (home && !kat.path.length && ((kat.st === 'rub' && kat.goal?.rub === k) || (kat.st === 'ace' && k === 'ACE'))) {
+        const r = toCat(); look = [Math.max(-1.1, Math.min(1.1, r)), kat.st === 'rub' ? 0.45 : 0.25];
+        if (k === 'ACE' && kat.st === 'ace') { const ph2 = (t % 5000) / 5000; reach = { s: r > 0 ? 1 : -1, amt: ph2 > 0.55 ? Math.sin((ph2 - 0.55) / 0.45 * Math.PI) : 0 }; }
+      }
+      if (sp.crouch && seated) reach = { s: 1, amt: c.cr };
+      if (seated && (sp.key === 'life:chat' || sp.key === 'life:host' || sp.key === 'life:chief')) { nod = 1; talk = talk || Math.sin(t * 0.0016 + (sp.key === 'life:host' ? Math.PI : 0)) > 0.25; }
+      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home && sp.desk && c.sit > 0.95, talk, t, seed: c.seed, crouch: ease(c.cr), look, reach, nod });
       const rx = seated ? o.reaction?.(k, ot) : null; // 🙌 v226.13 결과 반응 (걷는 중이면 안 함)
-      if (rx) { reactPose(c, rx.kind, rx.age, c.sit); moving = true; } else if (c.body.rotation.x) c.body.rotation.x = 0;
+      if (rx) { reactPose(c, rx.kind, rx.age, c.sit); moving = true; }
+      const ch = desks.chairs?.[k]; // 🪑 자리에서 일어나면 의자가 뒤로 밀림 · 다시 앉으면 들어감
+      if (ch && ss) { const near = Math.hypot(c.pos.x - ss.x, c.pos.z - ss.z) < 0.05; if (setChair(ch, CHAIR_SLIDE * (near ? 1 - ease(c.sit) : 1))) moving = true; }
       const rk = ringKind(p, ot);
       c.ring.visible = !!rk && seated;
       if (c.ring.visible) {
@@ -1262,10 +1461,28 @@ function makeRenderer(office, host, wrap, renderer) {
       const sc = desks.screens[k];
       if (sc) { const want2 = k === 'DESK' && Date.now() - (o.deskSig || 0) < 4000 ? 1.4 + Math.sin(t * 0.03) * 0.5 : p.busy && home ? 1.05 + Math.sin(t * 0.01 + c.seed) * 0.08 : k === 'DESK' ? 0.75 : 0.55; for (const m of sc) m.emissiveIntensity += (want2 - m.emissiveIntensity) * k2; }
     }
-    // 고양이 (앞 안내 데스크 옆을 오감)
-    const cg = kitty.g, cp = catPos(); cg.position.set(cp.x, 0, cp.z); cg.rotation.y = lerpAng(cg.rotation.y, o.cat.dir > 0 ? Math.PI / 2 : -Math.PI / 2, k1);
-    kitty.tail.rotation.z = Math.sin(t * 0.006) * 0.4; kitty.head.position.y = 0.42 + (o.cat.sit <= 0 ? Math.abs(Math.sin(t * 0.012)) * 0.03 : 0);
-    const catMoving = o.cat.sit <= 0;
+    // 🚶🐈 결정 (초당 2번): 누가 쉬러 갈지 · 고양이가 뭘 할지
+    if ((lifeAcc += dt) >= 500) {
+      lifeAcc = 0;
+      const ext = { out: 0, used: new Set() }; for (const p of Object.values(o.people)) if (p.away) { ext.out++; ext.used.add(p.away.spot); }
+      lifeTick(life, t, lifeStaff, ext, kat);
+    }
+    if ((catAcc += dt) >= CAT.tick) {
+      catAcc = 0;
+      catWorld.staff = Object.entries(chars).map(([k, c]) => ({ k, x: c.pos.x, z: c.pos.z, walking: c.path.length > 0 && c.sit < 0.3, wander: !!life.who[k] && life.who[k].ph !== 'idle' && life.who[k].ph !== 'host' }));
+      catTick(kat, t, catWorld);
+    }
+    // 고양이 (혼자 돌아다님 · 뛰어오르기 · 쉬는 자세)
+    const catMoving = catStep(kat, dt), cg = kitty.g;
+    if (catMoving) kitty.ph = (kitty.ph || 0) + dt * (kat.st === 'flee' ? 0.03 : 0.016);
+    let cox = 0; if (kat.st === 'rub' && !catMoving) cox = Math.sin(t * 0.002) * 0.12; // 다리 옆을 왔다 갔다
+    cg.position.set(kat.x + cox * Math.cos(kat.yaw), kat.y, kat.z - cox * Math.sin(kat.yaw));
+    kat.yaw = lerpAng(kat.yaw, kat.wantYaw ?? kat.yaw, kTurn); cg.rotation.y = kat.yaw;
+    catPose(kitty, kat.st, { t, ph: kitty.ph || 0, moving: catMoving, meow: t - kat.meowAt < 1200 ? t - kat.meowAt : -1, run: kat.st === 'flee' });
+    if (t - kat.meowAt < 1200) {
+      if (!meowEl) { meowEl = document.createElement('div'); meowEl.className = 'o3meow'; meowEl.textContent = '야옹'; layer.appendChild(meowEl); }
+      const q = proj(kat.x, kat.y + 0.95, kat.z), a = (t - kat.meowAt) / 1200; meowEl.style.display = ''; meowEl.style.opacity = String(a < 0.8 ? 1 : (1 - a) / 0.2); meowEl.style.transform = `translate(${(q.x - 12).toFixed(1)}px,${(q.y - 14 - a * 8).toFixed(1)}px)`; moving = true;
+    } else if (meowEl && meowEl.style.display !== 'none') meowEl.style.display = 'none';
     // 종이 (보낸 사람 → 받는 사람 · 포물선 · 빙글빙글)
     const live = o.papers.list.filter(pp => pp.t >= 0);
     while (papers.length < live.length) { const m = new T.Mesh(paperGeo, paperMat); m.castShadow = true; scene.add(m); papers.push(m); }
@@ -1281,7 +1498,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const fx = o.fx.list, pa = ptsGeo.attributes.position.array, ca = ptsGeo.attributes.color.array;
     const n = Math.min(PMAX, fx.length);
     for (let i = 0; i < n; i++) {
-      const q = fx[i], g0 = q.g0 ?? q.y + 36, nearCat = Math.abs(q.x - o.cat.x) < 30 && Math.abs(g0 - o.cat.y) < 20, B = nearCat ? { x: cp.x + (q.x - o.cat.x) * SC * 0.5, z: cp.z } : nearPos(q.x, g0);
+      const q = fx[i], g0 = q.g0 ?? q.y + 36, nearCat = Math.abs(q.x - o.cat.x) < 30 && Math.abs(g0 - o.cat.y) < 20, B = nearCat ? { x: kat.x + (q.x - o.cat.x) * SC * 0.5, z: kat.z } : nearPos(q.x, g0);
       pa[i * 3] = B.x; pa[i * 3 + 1] = Math.max(0.05, (g0 - q.y) * SC * 1.5); pa[i * 3 + 2] = B.z; colTmp.set(q.c); ca[i * 3] = colTmp.r; ca[i * 3 + 1] = colTmp.g; ca[i * 3 + 2] = colTmp.b;
     }
     ptsGeo.setDrawRange(0, n); ptsGeo.attributes.position.needsUpdate = true; ptsGeo.attributes.color.needsUpdate = true;
@@ -1319,7 +1536,7 @@ function makeRenderer(office, host, wrap, renderer) {
       const P = c.root.position, po = !c.path.length && c.goal === 'seat' && PILL_OFF3[k] || NO_OFF, q = proj(P.x + po[0], 2.35 + po[1] + c.body.position.y - (1 - c.sit) * -0.15, P.z + po[2]); // 머리 위 (🎯 유진은 모니터를 가리지 않게 옆으로)
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
-      const tm0 = p.carry && p.carry.ph === 'go' ? carryTag(k) : p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away ? AWAY[p.away.spot]?.[0] || '' : ''; // 🚶 어디 갔는지
+      const tm0 = p.carry && p.carry.ph === 'go' ? carryTag(k) : p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away?.spot === 'wc' ? AWAY.wc[0] : ''; // 🚶 v228.18 쉬러 간 곳은 아이콘 대신 3D 로 걸어가서 보임 (화장실 안만 🚻)
       const dot = DK_DOT[o.lightOf?.(k)], tm = dot ? `${dot}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름 옆)
       const txt = nameOf(k) + '|' + tm;
       if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
@@ -1341,13 +1558,15 @@ function makeRenderer(office, host, wrap, renderer) {
     }
     if (now - lastPillAt > 1000) { lastPillAt = now; for (const z of zones) z.e.remove(); }
   }
-  return {
+  const api = {
     frame,
     anchor: k => anchors[k] || null,
     boardPoint() { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (b.l + b.r) / 2, y: r.top + (b.t + b.b) / 2 }; },
     boardHit(cx, cy) { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(), x = cx - r.left, y = cy - r.top; return x >= b.l && x <= b.r && y >= b.t && y <= b.b; }, // 💬 v226.10 말풍선이 덮어도 칠판이 먼저
     project: (x, y, h = 0) => { const [X, Z] = toWorld(x, y); return proj(X, h, Z); },
-    walking: k => !!chars[k]?.path.length, // 🚶 산책 단계는 3D 사람이 도착한 뒤에 넘어감 (office.js)
+    walking: k => !!chars[k]?.path.length,
+    life: () => ({ out: lifeOut(life), who: Object.fromEntries(Object.entries(life.who).filter(([, w]) => w.ph !== 'idle').map(([k, w]) => [k, `${w.ph}:${w.spot || ''}${w.with ? '>' + w.with : ''}`])), cat: { st: kat.st, spot: kat.spot, x: +kat.x.toFixed(2), z: +kat.z.toFixed(2), y: +kat.y.toFixed(2), petBy: kat.petBy } }), // 🚶🐈 v228.18 (시험·미리보기)
+    meow: () => { catMeow(kat, t); dirty = true; }, // 🚶 산책 단계는 3D 사람이 도착한 뒤에 넘어감 (office.js)
     where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),
     head: k => { const c = chars[k]; return c ? proj(c.pos.x, 2.35, c.pos.z) : null; },
     get zoom() { return zoom; },
@@ -1360,10 +1579,13 @@ function makeRenderer(office, host, wrap, renderer) {
     fxPill: () => rfx.pill,
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, prog: renderer.info.programs?.length ?? 0 }),
     destroy() {
+      office.wanderOff = wander0; if (globalThis.__o3life === api) delete globalThis.__o3life;
       if (warmT) clearTimeout(warmT); rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
       scene.traverse(o => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = [].concat(o.material || []); for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } } });
       renderer.dispose(); renderer.forceContextLoss?.();
       wrap.remove(); layer.remove(); zb.remove(); matCache.clear(); for (const k of Object.keys(SCREENS)) delete SCREENS[k];
     },
   };
+  if (fast) globalThis.__o3life = api; // 미리보기에서만 (localStorage pt.o3life = fast)
+  return api;
 }
