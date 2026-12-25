@@ -21,7 +21,10 @@ export const VD = Object.freeze({
 // 서버 모드 화면용으로도 안 보내는 기록 (보유 상태·근무·설정은 스트림 · /srv/settings 가 · 거래 일지 · 대화는 따로 길이 있음)
 export const VD_DENY = Object.freeze(['state', 'run', 'settings', 'journal', 'console', 'lastTick', 'newsCache', 'aicache']);
 const DENY = new Set(VD_DENY);
-export const viewOk = k => validKey(k) && /^[A-Za-z0-9_]+$/.test(k) && classify(k) !== 'deny' && !SKIP.has(k) && !DENY.has(k);
+// 🔧 v228.9: 백업엔 안 넣지만(그 기계에서 다시 셈) 화면이 읽는 서버 기록 → 서버 값을 보여 줌 (🌵 가뭄 완화 · 📐 자리 성적 · 🧪 운 거르기 · 키 없음)
+export const VD_SHOW = Object.freeze(['buyStr', 'setupStats', 'setupStatsTF', 'robust']);
+const SHOW = new Set(VD_SHOW);
+export const viewOk = k => validKey(k) && /^[A-Za-z0-9_]+$/.test(k) && classify(k) !== 'deny' && (!SKIP.has(k) || SHOW.has(k)) && !DENY.has(k);
 // 폰 저장소 한도로 자르는 기록 (서버 큰 저장소는 더 많이 갖고 있음 · LTE 아낌)
 export const VD_TRIM = Object.freeze(['preds', 'meetings', 'sellmeets', 'asks']);
 const NEWEST_FIRST = new Set(['chiefLog']);
