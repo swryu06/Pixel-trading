@@ -82,6 +82,8 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
     const tm = { live: "실전", paper: "가상", hand: "수동" }[o.tradeMode] || o.tradeMode || "?";
     if (o.frozen || (o.mode && o.mode.on === false && o.mode.phase === "idle")) console.log(`서버 앱: 쉼 (📱 폰이 매매 · ☁️ 서버 모드를 켜면 폰의 근무·설정을 받아 이어서 매매)`);
     else console.log(`근무 ${o.running ? "켜짐" : "꺼짐"} · 오토 ${o.auto ? "켜짐" : "꺼짐"} · 새 매수 ${o.paused ? "멈춤" : "가능"} · 실전/가상 ${tm}`);
+    // 🔧 리허설 4회차: 설치·pt-srv-stop 이 중간에 끊기면 새 매수 멈춤이 남음 → 까닭과 저절로 풀리는 때
+    if (o.paused && +o.holdLeft > 0) console.log(`ℹ 새 매수 멈춤은 설치·pt-srv-stop 이 다시 켜기 전에 막아 둔 거예요 (끊겼으면 약 ${Math.max(1, Math.ceil(+o.holdLeft / 60))}분 뒤 저절로 풀림 · 손절·매도는 계속 · 그대로 두면 돼요)`);
     console.log(`자산 ${Math.round(o.equity || 0).toLocaleString()}원 · 오늘 ${Math.round(o.dayPnl || 0).toLocaleString()}원 · 보유 ${(o.positions || []).length}개`);
   }
   const m = o.mode && typeof o.mode === "object" ? o.mode : null;

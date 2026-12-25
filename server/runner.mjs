@@ -334,7 +334,7 @@ async function update() {
 // 🔧 v228 6회차: 멈춤은 HOLD_MS 뒤 저절로 풀림 (pt-srv-stop 이 Ctrl-C·kill 로 죽어 되돌리기를 못 보내도 새 매수가 영영 멈추지 않게)
 //  · 되돌리기(off)가 멈추기(on)보다 먼저 처리돼도 뒤늦은 on 이 다시 막지 않게 차례 번호(holdSeq)로 봄
 const HOLD_MS = 5 * 60e3;
-let holdT = null, holdSeq = 0;
+let holdT = null, holdSeq = 0, holdEnd = 0;
 function holdExpire(my) {
   holdT = null;
   if (my !== holdSeq) return;
@@ -350,6 +350,7 @@ async function hold(on) {
   if (!pageAlive() || !(await bridge.ready())) return { ok: false, msg: '앱이 답 없음' };
   if (!on) { await bridge.undrain(); return { ok: true, msg: '새 매수 다시' }; }
   if (my !== holdSeq) return { ok: false, msg: '되돌리기가 먼저 옴' };
+  holdEnd = Date.now() + HOLD_MS;
   holdT = setTimeout(() => holdExpire(my), HOLD_MS); holdT.unref?.();
   const idle = await bridge.drain(30e3);
   return { ok: true, idle: !!idle, msg: idle ? '새 매수 멈춤 · 주문 없음' : '주문이 아직 끝나지 않음' };
@@ -501,7 +502,9 @@ function serve(token) {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
-      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}) }),
+      extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}),
+        // 🔧 리허설 4회차: pt-srv-stop·설치가 막아 둔 새 매수 멈춤이 남은 시간 (끊긴 설치 뒤 pt-srv-status 가 까닭·풀리는 때를 보여 줌)
+        ...(holdT && holdEnd > Date.now() ? { holdLeft: Math.ceil((holdEnd - Date.now()) / 1e3) } : {}) }),
       ackAudit: m => audits.ack(m),
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }
