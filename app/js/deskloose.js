@@ -11,6 +11,7 @@
 //  자동 되돌리기 (⚙ deskLoose 'auto' 기본): 최근 실전 완화 15번 손익 합(수수료 뺀 원) < 0 → 완화 끔 (저장 · 한 번 말함)
 //   'on' 늘 켬 (자동 되돌리기 없음) · 'off' 끔 (그림자만 기록) · 'auto' 로 다시 고르면 (다른 값 → auto) 다시 켜고 그 뒤 거래부터 셈
 import { voteMatch } from './desktechx.js';
+import { REG_BLOCK, weightOf } from './deskstudy.js';
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
@@ -37,6 +38,14 @@ export function looseConf(f = {}, fv = null, lf = {}) {
   if (g < 2) return out(false, '완화: 셋 중 둘도 못 채움');
   if (n < 2) return out(false, '가족 2개 미만');
   return out(true, '');
+}
+// 🎯 v226.31 고침 1: 🎓 공부 관문(sg)이 뺀 가족은 완화로 다시 못 켬
+//  lf: 완화로 켜진 가족 · f0: 관문 전 원래 가족 · sg: studyGate 결과 · items: 시험대 장치 (🌦 f_rg 가 반무게↑ 이면 그 장세의 막힌 가족은 완화도 안 됨)
+export function looseGate(lf = {}, f0 = {}, sg = null, items = {}) {
+  const out = {};
+  const rg = sg && weightOf(items?.f_rg) > 0 ? (REG_BLOCK[sg.ctx?.rg] || []) : [];
+  for (const k of ['B', 'C', 'D', 'E']) out[k] = !!lf[k] && !(sg && f0?.[k] && !sg.f?.[k]) && !rg.includes(k);
+  return out;
 }
 export const looseSay = (name, tags = []) => `🎯 ${name} 완화 조건으로 반만 삽니다 (${tags.slice(0, 2).join(' · ') || '완화'})`;
 export const looseSizeK = k => r3((k > 0 ? k : 1) * DL.half);

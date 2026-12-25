@@ -27,7 +27,7 @@ function engine(o = {}) {
   return { e, said, buys };
 }
 // 데스크 판단 한 번: A(📐 자리) · B(체결 쏠림) · C(호가 우위) · F 켜짐 · D 는 주는 값 · E 없음
-function evalOnce({ D: dk = { ok: false, e5: false }, cfg = {}, rows = null } = {}) {
+function evalOnce({ D: dk = { ok: false, e5: false }, cfg = {}, rows = null, hook = null } = {}) {
   mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
   if (rows) S.save(D.DK.key, { rows, open: [] });
   const { e, said } = engine({ cfg }), now = Date.now(), tries = [];
@@ -37,6 +37,7 @@ function evalOnce({ D: dk = { ok: false, e5: false }, cfg = {}, rows = null } = 
   e.dkBk = { 'KRW-A': { units: [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], at: now } };
   e.deskTry = async (m, x) => { tries.push(x); return {}; }; e.deskAudit = async () => null;
   e.dkC = { 'KRW-A': { A: { id: 'bo', ev: 0.3, at: now, px: 1001 }, D: dk, DAt: now - 60e3, swing: 996 } };
+  if (hook) hook(e, now);
   const r = e.deskEval('KRW-A', now);
   return { e, r, tries, said, v: e.deskL(), ds: e.deskS() };
 }
@@ -202,4 +203,84 @@ test('⑧ ⚙ · 백업 · 버전', () => {
   const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v226\.31';$/m); assert.ok(sw.includes("'js/deskloose.js'"));
   assert.match(read('app/js/update.js'), /APP_V = 'v226\.31'/);
   assert.match(read('app/README.md'), /## 🎯 v226\.31: 유진 사는 조건 완화/);
+});
+
+// ── 고침 1 (검사) ─────────────────────────────────────────────────────────
+const ot = (pct, i, o = {}) => ({ via: 'desk', market: 'KRW-A', mode: 'live', at: new Date(1.7e12 + i * 60e3).toISOString(), pnl: pct * 100, pct, ...o });
+test('⑨ 고침 1: 완화 거래는 원래 크기 단계(첫 20번 ×0.5 · 최근 20번)·실전 n/20·산 방식 성적에 안 섞임 · 원래만 있을 땐 숫자 그대로', () => {
+  const L20w = Array.from({ length: 20 }, (_, i) => ot(0.5, i, { dk: { loose: 1, ent: 'mk' } }));
+  assert.equal(D.deskSizeK(L20w, 'KRW-A', 'live'), D.DK.half, '완화 20번 이겨도 원래 매수는 ×0.5');
+  assert.equal(D.liveCount(L20w, 'KRW-A', 'live'), 0);
+  const O20w = Array.from({ length: 20 }, (_, i) => ot(0.5, i, { dk: { ent: 'mk' } })), L20l = Array.from({ length: 20 }, (_, i) => ot(-1, 20 + i, { dk: { loose: 1 } }));
+  assert.equal(D.deskSizeK(O20w, 'KRW-A', 'live'), 1); assert.equal(D.deskSizeK([...O20w, ...L20l], 'KRW-A', 'live'), 1, '완화 손실도 원래 졸업을 안 바꿈');
+  assert.equal(D.liveCount([...O20w, ...L20l], 'KRW-A', 'live'), 20);
+  // 원래만 있을 때 예전 식 그대로
+  const mix = Array.from({ length: 25 }, (_, i) => ot(i % 3 ? 0.3 : -0.8, i));
+  const old = T => { const x = T.filter(t => t.market === 'KRW-A'); return x.length < 20 ? 0.5 : x.slice(-20).reduce((a, t) => a + t.pct, 0) >= 0 ? 1 : 0.5; };
+  for (const n of [5, 19, 20, 25]) assert.equal(D.deskSizeK(mix.slice(0, n), 'KRW-A', 'live'), old(mix.slice(0, n)));
+  assert.deepEqual(D.entStats([...O20w, ...L20w], 'live'), D.entStats(O20w, 'live'), '산 방식 성적에 완화 안 섞임');
+  // 3일 쉼: 원래만 있을 땐 그대로 · 완화 이긴 거래가 원래 손실을 못 가림 · 완화 손실도 셈 (안전 쪽)
+  const now = 1.7e12 + 100 * 60e3, O5l = Array.from({ length: 5 }, (_, i) => ot(-0.3, i));
+  assert.equal(D.coinRest(O5l, 'KRW-A', now, 'live').kind, '3d');
+  const hide = [...O5l, ...Array.from({ length: 10 }, (_, i) => ot(0.4, 5 + i, { dk: { loose: 1 } }))];
+  assert.equal(D.coinRest(hide, 'KRW-A', now, 'live')?.kind, '3d', '완화 이김이 원래 손실 3일 쉼을 못 가림');
+  const lloss = [...Array.from({ length: 5 }, (_, i) => ot(0.1, i)), ...Array.from({ length: 5 }, (_, i) => ot(-0.3, 5 + i, { dk: { loose: 1 } }))];
+  assert.equal(D.coinRest(lloss, 'KRW-A', now, 'live')?.kind, '3d', '완화 손실도 3일 쉼에 셈');
+  assert.equal(D.coinRest(Array.from({ length: 6 }, (_, i) => ot(0.2, i)), 'KRW-A', now, 'live'), null);
+});
+
+test('⑩ 고침 1: 엔진 — 완화 20번 이긴 뒤에도 원래 매수는 ×0.5 크기 · 완화 매수는 원래 단계 × 0.5', async () => {
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  const X0 = { name: '에이', why: 'VWAP 눌림', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1, B: 1, C: 1, F: 1 }, en: 0.4 };
+  let { e, buys } = engine(); await e.deskTry('KRW-A', X0); const k0 = buys[0].krw;
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  S.save('journal', Array.from({ length: 20 }, (_, i) => ot(0.5, i, { dk: { loose: 1 } })));
+  ({ e, buys } = engine()); const r = await e.deskTry('KRW-A', X0); assert.ok(r.pos, JSON.stringify(r));
+  assert.ok(Math.abs(buys[0].krw - k0) <= 2, `원래 매수 크기 그대로 ${buys[0].krw} vs ${k0}`);
+});
+
+test('⑪ 고침 1: 🎓 공부 관문이 뺀 가족(🌦 급락장 E 등)은 완화로 다시 못 켬', () => {
+  // 순수: 급락장 · f_rg 온무게 · 원래 E 를 관문이 뺌 → 완화 E 도 안 됨
+  const f0 = { B: true, E: true, F: true }, sg = { f: { B: true, E: false, F: true }, ctx: { rg: '급락장' }, used: ['f_rg'] }, items = { f_rg: { st: 'full' } };
+  let g = L.looseGate({ E: true }, f0, sg, items); assert.equal(g.E, false);
+  assert.equal(L.looseConf(sg.f, null, g).ok, false, '셋 중 하나뿐 → 안 삼');
+  assert.equal(L.looseConf(sg.f, null, { E: true }).ok, true, '(고치기 전) 그대로 넣으면 통과했었음');
+  // 원래 E 가 없어도 급락장 + 🌦 필터 반무게↑ 면 완화 E 안 됨 · 필터 없으면 됨
+  g = L.looseGate({ E: true, B: true }, { F: true }, { f: { F: true }, ctx: { rg: '급락장' } }, { f_rg: { st: 'half' } }); assert.equal(g.E, false); assert.equal(g.B, true);
+  assert.equal(L.looseGate({ E: true }, { F: true }, { f: { F: true }, ctx: { rg: '급락장' } }, {}).E, true);
+  assert.equal(L.looseGate({ E: true }, { F: true }, { f: { F: true }, ctx: { rg: '상승장' } }, { f_rg: { st: 'full' } }).E, true);
+  // 관문 없으면 그대로
+  assert.deepEqual(L.looseGate({ B: true, C: false, D: true, E: true }, {}, null, {}), { B: true, C: false, D: true, E: true });
+  // 엔진: 관문이 D 를 뺐는데 5분 EMA20 위(완화 D)로 다시 켜지 않음 → '셋 중 둘' 로만
+  const hook = e => { e.deskStudyGate = (m, now, { f, fv }) => ({ f: { ...f, D: false }, fv: { ...fv, D: [] }, strict: 0, no: '', used: ['f_vol'], hits: [], ctx: { rg: '상승장' } }); };
+  const { r, tries } = evalOnce({ D: { ok: true, e5: true }, hook });
+  assert.equal(r.loose, 1); assert.deepEqual(tries[0].loose, ['셋 중 둘'], '완화 D 로 관문을 되돌리지 않음');
+  // 관문이 아무것도 안 빼면 예전 그대로 (원래 규칙 통과)
+  const o = evalOnce({ D: { ok: true, e5: true }, hook: e => { e.deskStudyGate = (m, now, { f, fv }) => ({ f: { ...f }, fv: { ...fv }, strict: 0, no: '', used: [], hits: [], ctx: {} }); } });
+  assert.ok(o.r && !o.r.loose); assert.equal(o.tries[0].loose, undefined);
+});
+
+test('⑫ 고침 1: 완화 매수는 주문 전에 자동 되돌리기 다시 봄 · 깔때기·레인·오늘 매수 수에 안 섞임 · 말 짧게 · 시장가는 원래 가족으로', async () => {
+  const X0 = { name: '에이', why: '📐 자리 · 체결 쏠림 · 긴 이유', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1, B: 1, C: 1, F: 1 }, en: 0.4, loose: ['셋 중 둘', '체결 p70'] };
+  // 30초 메모는 켜짐이지만 방금 15번 합계 < 0 → 안 삼
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  S.save('journal', Array.from({ length: 15 }, (_, i) => lt(-100, i, { market: 'KRW-B' })));
+  let { e, buys, said } = engine(); e.dkLz = { at: Date.now(), md: 'auto', v: { live: true } };
+  let r = await e.deskTry('KRW-A', X0); assert.equal(buys.length, 0); assert.match(String(r.no), /원래 조건/);
+  assert.ok(said.some(s => /완화 매수 최근 15번 합계 −1,500원이라 원래 조건으로 돌아갑니다/.test(s)));
+  // 켜짐: 삼 · 깔때기(gate/buy)·레인 안 셈 · 오늘 lbuy 따로 · 말은 짧게
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  ({ e, buys, said } = engine()); const lanes = []; e.fnLaneHit = (...a) => lanes.push(a);
+  r = await e.deskTry('KRW-A', X0); assert.ok(r.pos, JSON.stringify(r));
+  const d = Object.values(e.deskS().days || {})[0] || {};
+  assert.equal(d.fu?.n?.gate || 0, 0); assert.equal(d.fu?.n?.buy || 0, 0); assert.equal(d.buy || 0, 0); assert.equal(d.lbuy, 1); assert.equal(lanes.length, 0);
+  const line = said.find(s => s.includes('완화 조건으로 반만 삽니다')); assert.ok(line, said.join('\n'));
+  assert.ok(!line.includes('긴 이유') && !line.includes('(×'), line); assert.match(r.pos.thesis || '', /긴 이유/);
+  // 원래 매수는 예전처럼 셈
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  ({ e } = engine()); const l2 = []; e.fnLaneHit = (...a) => l2.push(a);
+  r = await e.deskTry('KRW-A', { ...X0, loose: undefined }); assert.ok(r.pos);
+  const d2 = Object.values(e.deskS().days || {})[0] || {}; assert.equal(d2.fu.n.gate, 1); assert.equal(d2.fu.n.buy, 1); assert.equal(d2.buy, 1); assert.ok(l2.some(a => a[1] === 'buy'));
+  // 시장가: 원래 가족으로만 (소스)
+  assert.match(read('app/js/desk.js'), /const mkt = fO\.A && fO\.B && fO\.C && ask - bid/);
 });
