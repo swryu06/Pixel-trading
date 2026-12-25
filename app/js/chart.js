@@ -2,29 +2,82 @@
 import { normCandles } from './ta.js';
 import { squeezeSeries, signalBars, boxLines } from './sim.js';
 import { chartEvents, eventsAt } from './dash.js'; // 📍 v174 회의 ● · 매수 ▲가격 · 매도 ▼% · 누르면 이유
+import { liveWaits, liveBig, waitEndAt, BW_FRESH_MIN } from './waitlive.js'; // 📈 v228.14 끝난 대기는 칩·선 없음
 
 export const UNITS = [[1, '1분'], [5, '5분'], [15, '15분'], [60, '1시간']];
 
-// 고를 수 있는 코인: 보유 → 승인 대기 → 최근 회의 후보 → 대기 작전 → SIM이 훑은 코인 → 비트코인 (중복 제거)
+// 고를 수 있는 코인: 보유 → 결재 대기 → 대기 작전(눌림·반등) → 🐘 큰 코인 눌림·반등 → 최근 회의 후보 → SIM이 훑은 코인 → 비트코인 (중복 제거)
 // keep: 지금 보고 있는 코인은 목록에서 빠져도(새 회의로 후보가 바뀜) 그대로 둠 → 보던 차트가 갑자기 다른 코인으로 안 바뀜
-// ☁️ v228.7 max: 칸 수 (회의실 차트표 7칸) → SIM 칩은 남는 칸만 (예전엔 SIM 6개가 대기 작전 앞이라 slice 로 대기 작전·비트코인이 잘림)
-export function chartCoins(st, lastResult, keep = null, max = Infinity) {
-  const out = [], seen = new Set();
-  const add = (market, name, tag) => { if (market && typeof market === 'string' && !seen.has(market)) { seen.add(market); out.push({ market, name: name || market.replace('KRW-', ''), tag }); } };
+// ☁️ v228.7 max: 칸 수 (회의실 차트표 7칸) → SIM 칩은 남는 칸만
+// 📈 v228.9 대표님 '대형 코인들에 눌림이나 반등 대기중인 종목이랑 보유 종목': 대기 작전을 후보보다 앞에 · '눌림 대기' / '반등 대기' 로 나눔
+//   bigw: 🐘 큰 코인 눌림·반등 대기 [{m,name,k:'dip'|'reb'}] (biglane bigWaitsOf · 서버 모드는 서버가 보낸 st.bw)
+//   보유 코인에 대기도 있으면 '보유' 칩에 w(눌림 대기·반등 대기)를 붙임 · 칸이 모자라면 SIM → 비트코인 → 후보 순으로 뺌 (보유·대기는 안 뺌)
+export const waitTag = w => (w?.kind === 'breakout' || w?.touch || w?.k === 'reb' ? '반등 대기' : '눌림 대기');
+export const chipTag = c => (c?.tag || '') + (c?.w ? `·${c.w}` : '');
+// 📈 v228.14 '대기 끝났으면 없애줘': 끝난 대기(시각 지남)·이미 산 코인(보유 칩만 · 대기 태그 안 붙임)·묵은 큰 코인 대기는 칩 없음 (now: 지금 시각)
+export function chartCoins(st, lastResult, keep = null, max = Infinity, bigw = [], now = Date.now()) {
+  const out = [], seen = new Map();
+  const held = (st?.positions || []).map(p => p?.market).filter(Boolean);
+  const add = (market, name, tag, w = '') => {
+    if (!market || typeof market !== 'string') return;
+    const o = seen.get(market);
+    if (o) { if (w && o.tag === '결재 대기' && !o.w) o.w = w; return; }
+    const c = { market, name: name || market.replace('KRW-', ''), tag };
+    seen.set(market, c); out.push(c);
+  };
   for (const p of st?.positions || []) add(p?.market, p?.name, '보유');
-  if (st?.pending?.status === 'waiting' || st?.pending?.market) add(st.pending.market, st.pending.name, '대기');
+  const pd = st?.pending?.market ? st.pending : st?.pdView?.market ? st.pdView : null;
+  if (pd) add(pd.market, pd.name, '결재 대기');
+  for (const w of liveWaits(st?.waits, { now, held })) add(w.market, w.name, waitTag(w), waitTag(w));
+  for (const b of liveBig(bigw, { now, held })) add(b.m, b.name, waitTag(b), waitTag(b));
   for (const b of (Array.isArray(lastResult?.board) ? lastResult.board : []).slice(0, 5)) add(b?.market, b?.name, '후보');
-  for (const w of st?.waits || []) add(w?.market, w?.name, '대기');
-  const simAt = out.length;
   for (const c of (st?.watch?.coins || []).slice(0, 6)) add(c?.m, c?.name, 'SIM');
-  const simN = out.length - simAt;
   add('KRW-BTC', '비트코인', '');
   if (keep?.market) add(keep.market, keep.name, '');
   if (!(out.length > max)) return out;
-  const cut = Math.min(simN, out.length - max); // SIM 부터 (뒤에서) 뺌
-  if (cut > 0) { let n = cut; for (let i = simAt + simN - 1; i >= simAt && n > 0; i--) if (out[i].market !== keep?.market) { out.splice(i, 1); n--; } } // 보던 코인(keep)이 SIM 칩이어도 남김
-  if (out.length > max) { const k = keep?.market ? out.find(c => c.market === keep.market) : null; const r = out.slice(0, max); if (k && !r.includes(k)) r[max - 1] = k; return r; }
-  return out;
+  // 칸이 모자람: SIM → 비트코인(태그 없음) → 후보 순으로 뒤에서부터 뺌 · 보던 코인(keep)은 남김
+  for (const t of ['SIM', '', '후보']) {
+    for (let i = out.length - 1; i >= 0 && out.length > max; i--) if (out[i].tag === t && out[i].market !== keep?.market) out.splice(i, 1);
+    if (out.length <= max) return out;
+  }
+  const k = keep?.market ? out.find(c => c.market === keep.market) : null; const r = out.slice(0, max); if (k && !r.includes(k)) r[max - 1] = k; return r;
+}
+
+// 📈 v228.9 차트 가격선 (순수): 보유 → 매수·손절·익절(+1차 익절 · 추가 매수) · 대기 작전 → 눌림 대기 / 반등 대기 (+계획 손절·익절) · 🐘 큰 코인 → 눌림·반등 대기
+//  pos: 엔진 보유 (tp3·dca) 또는 서버 폰 보유 (tp1Px · dcaPx) · waits: 이 코인 대기 작전 · bigw: 이 코인 큰 코인 대기
+//  → [[가격, 색, 제목]] (0·NaN 은 뺌 · 같은 가격·제목은 한 번)
+//  📈 v228.14: 보유면 대기 선 없음 (이미 삼 → 매수·손절·익절만) · 끝난 대기(now 가 끝난 시각 지남)·묵은 큰 코인 대기는 선 없음
+export const LINE_COL = Object.freeze({ buy: '#ffd23f', stop: '#4ea3ff', tp: '#5ee07a', tp1: '#a8f0b4', dip: '#c08cff', reb: '#ff9f1c', plan: '#8a8fa3' });
+const hhmm = ms => { const d = new Date(+ms + 9 * 3600e3); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+export function chartLines(pos, waits = [], bigw = [], col = {}, now = Date.now()) {
+  const C = { ...LINE_COL, ...Object.fromEntries(Object.entries(col || {}).filter(([, v]) => v)) }, L = [];
+  const put = (v, c, t) => { v = +v; if (Number.isFinite(v) && v > 0 && !L.some(x => Math.abs(x[0] - v) <= v * 1e-9 && x[2] === t)) L.push([v, c, t]); };
+  if (pos) {
+    put(pos.entry, C.buy, '매수'); put(pos.stop, C.stop, '손절'); put(pos.target ?? pos.grid?.sell, C.tp, '익절');
+    const t = pos.tp3;
+    const t1 = +pos.tp1Px > 0 ? +pos.tp1Px : t && Number.isFinite(+t.t1) && !(+t.s >= 1) && pos.entry > 0 ? pos.entry * (1 + t.t1 / 100) : 0;
+    put(t1, C.tp1, '1차 익절');
+    const d = pos.dca;
+    const dc = Array.isArray(pos.dcaPx) ? pos.dcaPx : d && d.e0 > 0 && Array.isArray(d.legs) && !d.stop ? d.legs.filter((l, j) => j > 0 && !l.f && !l.off && Number.isFinite(+l.d)).map(l => d.e0 * (1 - l.d / 100)) : [];
+    for (const v of dc.slice(0, 2)) if (!(pos.stop > 0) || v > pos.stop) put(v, C.dip, '추가 매수');
+  }
+  for (const w of pos ? [] : Array.isArray(waits) ? waits : []) {
+    if (!w || now > waitEndAt(w)) continue;
+    const exp = +w.expiresAt > 0 ? ` ~${hhmm(w.expiresAt)}` : '';
+    if (w.kind === 'breakout') put(w.entry, C.reb, '반등 대기' + exp);
+    else if (w.touch && +w.touch.low > 0) {
+      const need = Math.max(0.15, 0.3 * (+w.atrPct || 0.4)); // engine-rules bounceNeed 와 같은 셈
+      put(+w.touch.low * (1 + need / 100), C.reb, '반등 대기' + exp);
+      put(w.entry, C.dip, '눌림 닿음');
+    } else put(w.entry, C.dip, '눌림 대기' + exp);
+    if (!pos) { put(w.plan?.stop_price, C.plan, '손절(계획)'); put(w.plan?.target_price, C.plan, '익절(계획)'); }
+  }
+  for (const b of pos ? [] : Array.isArray(bigw) ? bigw : []) {
+    if (!b || (+b.at > 0 && now - +b.at > BW_FRESH_MIN * 60e3)) continue;
+    if (b.k === 'reb') put(b.lv, C.reb, '반등 대기 (15분 EMA20)');
+    else { put(b.lv, C.dip, '눌림 대기 (15분 EMA20)'); put(b.lv2, C.dip, '눌림 대기 2 (1시간 EMA20)'); }
+  }
+  return L;
 }
 
 // 단순 이동평균 (앞쪽 n−1개 봉은 값 없음 → null)
@@ -174,11 +227,9 @@ export class ChartView {
     this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
     const m = sma(cs.map(c => c.close), 50);
     this.m50.setData(cs.map((c, i) => m[i] == null ? null : { time: kstSec(c.t), value: m[i] }).filter(Boolean));
-    // 보유 코인: 진입·손절·목표 점선
+    // 보유 코인: 매수·손절·익절 점선 · 대기 작전·큰 코인: 눌림·반등 대기
     this.dropLines();
-    const L3 = [...(pos ? [[pos.entry, css('--acc') || '#ffd23f', '진입'], [pos.stop, this.dn, '손절'], [pos.target, css('--ok') || '#5ee07a', '목표']] : []),
-      ...(extra.waits || []).map(w => [w.entry, '#c08cff', w.kind === 'breakout' ? '돌파 대기' : '눌림 대기'])]
-      .filter(([v]) => v > 0);
+    const L3 = chartLines(pos, extra.waits || [], extra.bigw || [], { buy: css('--acc'), stop: this.dn, tp: css('--ok') }); // 📈 v228.9 매수·손절·익절 · 눌림·반등 대기 (서버 모드 폰도)
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
     if (this.markers) {

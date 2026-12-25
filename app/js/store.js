@@ -588,7 +588,7 @@ export const DEFAULT_SETTINGS = {
   model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { ACE: 'claude-opus-5-6', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-6' }, // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 승우 Opus 5.6 · Sonnet 직원 5.6
+  agentModels: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-6' }, // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 Sonnet 직원 5.6 · 🧠 v226.34 승우 Fable 5.2 (코드 점수별 생각 깊이 · fabtier.js)
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -646,6 +646,7 @@ export const DEFAULT_SETTINGS = {
   huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'
   deskSwap: 'auto',               // 🎯 v226.19 유진 1시간 교체: 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 (🎯 v226.24 기본 · 안전 장치 그대로) · 'shadow' 교체할 뻔만 기록·채점 (예전 기본) · 'off'
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
+  fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
   lowCut: 'auto',                 // 🤖 v226.32 코드 점수(점수판 cs) 1점 이하 회의 후보는 토론·승우 안 부르고 코드가 관망 · 'auto' 거른 후보 그림자가 잘 오르면 0.5점으로 (내리기만) · 'off' 예전처럼
   inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
@@ -741,8 +742,8 @@ export const DEFAULT_SETTINGS = {
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
   zenOff: true,                  // 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 ⚙ aceCap 번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
-  inspTerr: true,                // ⛔ v228.9 다인 입뺀은 형편없는 코인만 (inspterr.js): 숫자로 본 심한 위험 2개↑·유의 종목만 회의를 끝냄 · 나머지 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5) / false = 예전처럼 다인 판정대로 막음
-  inspTerrCap: 25,               // ⛔ v228.9 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑·유의만 막음 · 5~100)
+  inspTerr: true,                // ⛔ v228.16 다인 입뺀은 형편없는 코인만 (inspterr.js): 숫자로 본 심한 위험 2개↑·유의 종목만 회의를 끝냄 · 나머지 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5) / false = 예전처럼 다인 판정대로 막음
+  inspTerrCap: 25,               // ⛔ v228.16 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑·유의만 막음 · 5~100)
   aceCap: 80,                    // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 · zenoff.js aceCapOf)
   openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   yearTest: true,               // 📈 v189 1년 시험: 15분봉 1년·5분봉 90일을 천천히 받아 (빗썸 공개 봉 · 폰 'ptc' DB · 백업 안 함) 시완 비슷한 장면 1년 시험(도현 참고 한 줄) · 🔬 부검 규칙 이중 시험 · 🔭 미래 엿보기 검사 / false = 안 받고 안 씀
@@ -889,6 +890,7 @@ lossNull();
 export const MODEL56 = Object.freeze({
   old: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', CONS: 'claude-sonnet-5-5' },
   oldModel: 'claude-opus-5-5', newModel: 'claude-opus-5-6', say: '🧠 직원 모델 바꿈: 승우 Opus 5.6 · Sonnet 직원 5.6',
+  aceTo: 'claude-opus-5-6', // 🧠 v226.34 그때 결정 그대로 고정 (기본값이 Fable 로 바뀌어도 이 옮기기는 Opus 5.6 · 뒤이어 fabTier 가 Fable 로)
 });
 export function model56(ls = LS, now = Date.now()) {
   if (!ls) return;
@@ -897,7 +899,7 @@ export function model56(ls = LS, now = Date.now()) {
     const v = JSON.parse(raw); if (v.model56V >= 1) return;
     const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : null;
     const aceWas = am?.ACE || MODEL56.old.ACE; // 저장 안 된 칸 = 예전 기본값 (엔진이 기본값을 합쳐 씀)
-    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = DEFAULT_SETTINGS.agentModels[k];
+    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = k === 'ACE' ? MODEL56.aceTo : DEFAULT_SETTINGS.agentModels[k];
     if (v.model == null || v.model === MODEL56.oldModel) v.model = MODEL56.newModel;
     const aceNow = am?.ACE || DEFAULT_SETTINGS.agentModels.ACE;
     if (aceNow !== aceWas) ls.setItem('pt.aceEra', JSON.stringify({ at: now, from: aceWas, to: aceNow }));
@@ -929,6 +931,31 @@ export function swap226(ls = LS) {
   } catch { return ''; }
 }
 swap226();
+// 🧠 v226.34 승우 Fable 5.2 (대표님 결정 · 한 번만 · fabTierV): v226.17 기본값(Opus 5.6) 그대로거나 칸이 없으면 Fable 로
+//  직접 고른 다른 모델(Opus 5.5·Sonnet 등)은 그대로 · 실제로 바뀌면 aceEra(바뀐 시각) → 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 (Opus 줄과 안 섞음)
+//  폰 설정·v226.34 전 백업 불러오기(backup.js) 둘 다 같은 규칙. 생각 깊이는 회의 결재마다 코드 점수로 (fabtier.js)
+export const FAB226 = Object.freeze({ from: 'claude-opus-5-6', to: 'claude-fable-5-2', say: '🧠 승우를 Fable 5.2 로 바꿨어요: 코드 점수 1~1.5점 얕게 · 1.5~2.5점 보통 · 2.5점↑ 약간 깊게 (못 쓰면 Opus 로 대신 · 같은 깊이) · 💸 값 어림: 예전 Opus 결재 1번 ≈ 70원 → Fable 얕게 90 · 보통 140 · 깊게 230원 (보통이 약 2배) · 값을 낮추려면 ⚙ 승우를 Opus 5.6 으로 (같은 점수별 깊이 · 45 · 70 · 115원)' }); // 💸 v228.5 고침: 전후 값 (fabtier.js FT_KRW · FT_KRW_OPUS 와 같은 수)
+export function fabTierFix(v, now = Date.now()) {
+  if (!v || typeof v !== 'object') return null;
+  const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : (v.agentModels = {});
+  const was = am.ACE || FAB226.from; // 칸 없음 = 그때 기본값(Opus 5.6)을 쓰던 폰
+  let era = null;
+  if (was === FAB226.from) { am.ACE = FAB226.to; v.fabTierSay = 1; era = { at: now, from: was, to: FAB226.to }; }
+  v.fabTierV = 1;
+  return era;
+}
+export function fabTier(ls = LS, now = Date.now()) {
+  if (!ls) return '';
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return '';
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.fabTierV >= 1) return '';
+    const era = fabTierFix(v, now);
+    if (era) ls.setItem('pt.aceEra', JSON.stringify(era));
+    ls.setItem('pt.settings', JSON.stringify(v));
+    return v.agentModels.ACE;
+  } catch { return ''; }
+}
+fabTier();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);

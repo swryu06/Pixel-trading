@@ -1,4 +1,4 @@
-// ⛔ v228.9 다인 입뺀은 형편없는 코인만: 심한 위험 2개↑·유의 종목만 막음 · 나머지는 ⚠ 경고 (회의 계속 · ×0.5) · 입뺀 비율 지킴
+// ⛔ v228.16 다인 입뺀은 형편없는 코인만: 심한 위험 2개↑·유의 종목만 막음 · 나머지는 ⚠ 경고 (회의 계속 · ×0.5) · 입뺀 비율 지킴
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -165,7 +165,7 @@ test('⭐ 추가 심사도 같은 불변식: 다인이 거른 ⭐ 후보 다음 
 const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
 const CAL = { pv: 1, at: Date.now() - 10 * DAY, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] };
 const liveState = (mode = 'live') => S.save(I.INSP_KEY, { pv: 1, calPv: 1, at: Date.now() - 5 * DAY, w: { go: 1, room: 1, top: 1, fake: 1 }, mode, since: Date.now() - DAY, looks: 2, day: I.kstDay(Date.now()), hist: [] });
-const cfgE = { mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, inspectPanel: 'auto', timingProbe: true, inspTerr: false }; // ⛔ v228.9 예전 막기 길 (입뺀 좁히기는 inspterr.test)
+const cfgE = { mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, inspectPanel: 'auto', timingProbe: true, inspTerr: false }; // ⛔ v228.16 예전 막기 길 (입뺀 좁히기는 inspterr.test)
 async function engine(o = {}) {
   const { Engine } = await import('../../app/js/engine.js');
   const said = [];
@@ -278,7 +278,7 @@ test('🧾 다인은 AI 직원이 아님: 동료 명단·AI 호출·성적표·�
   assert.match(main, /k === 'INSP' \? '코드 · AI 0원'/);
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v228.9';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.16';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();

@@ -163,7 +163,7 @@ test('🧱 엔진 연결 · 호가 구독 10개 · 브로커 크기 · 서비스
   const eng = read('app/js/engine.js');
   assert.match(eng, /this\.wallHold\?\.\(pos, px\)/); assert.match(eng, /this\.wallHold\?\.\(pos, px, nowMs\)/); assert.match(eng, /this\.wallClose\?\.\(pos, trade\)/);
   assert.match(read('app/js/book.js'), /this\.wallSee\?\.\(b\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.9';$/m); assert.ok(sw.includes("'js/wall.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.16';$/m); assert.ok(sw.includes("'js/wall.js'"));
   assert.match(read('app/README.md'), /## 🧱 v210 호가 벽 매매/);
   // 엔진: 증명된 대기값이 있으면 빠른 감시가 사자마자 손절을 벽 아래로
   const { Engine } = await import('../../app/js/engine.js');

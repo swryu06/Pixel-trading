@@ -67,7 +67,7 @@ test('⚙ 묶음 열림은 이 탭 안에서만 · 처음엔 전부 접힘 · �
 });
 
 test('📦 서비스 워커 pt-v198 · README v181 절', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.9';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.16';$/m);
   const md = read('app/README.md');
   assert.match(md, /## 📁 v181 탭 다시 열면 전부 접힘/);
   assert.match(md, /저장 안 한 값은 그대로/);
