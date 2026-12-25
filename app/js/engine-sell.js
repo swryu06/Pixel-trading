@@ -33,6 +33,7 @@ import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './
 import { scalpFeatures } from './ta.js';
 import { duelOf, logDuel, duelDue, scoreDuel, saveDuel } from './duel.js';
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged } from './engine-rules.js';
+import { tSuf } from './shortid.js'; // 🧾 v226.11 검사: 손절 매도 안 됨 알림에도 매매 번호
 
 // 🚨 손절류 매도가 안 될 때 (실전): 처음 신호 뒤 30초 넘거나 3번 실패하면 크게 알림, 팔릴 때까지 60초마다 다시
 export const STOPFAIL = { afterSec: 30, tries: 3, everySec: 60 };
@@ -212,7 +213,7 @@ export const methods = {
     else if (a.act === 'stop') { cur.stop = Math.max(cur.stop || 0, a.stop); /* 🛑 v196 올리기만 */ this.ui.say('WATCH', `${cur.name} 손절선을 ${fmt(a.stop)}원으로 올렸습니다.`); }
     else if (a.act === 'run') {
       this.keepPlan(cur, a, nowPx);
-      this.ui.say('WATCH', `🎯 ${cur.name} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
+      this.ui.say('WATCH', `🎯 ${cur.name}${tSuf(cur)} 더 들고 갑니다. 손절선 ${fmt(a.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다 (최대 ${SCALP.maxMin}분).`);
     } else if (a.act === 'more') {
       this.keepPlan(cur, a, nowPx);
       this.ui.say('WATCH', `${cur.name} ${SELL.moreMin}분만 더 봅니다. 손절선은 ${fmt(a.stop)}원으로 올렸어요. 그때도 +${SCALP.keepPct}% 못 가면 바로 팝니다.`);
@@ -233,8 +234,8 @@ export const methods = {
     if (a && a.why === why && Date.now() - a.at < 3 * 60e3) return;
     pos.sellAsk = { why, px, at: Date.now() }; this.save();
     const label = EXIT_LABEL[why] || why;
-    this.ui.say('WATCH', `🚨 ${pos.name} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
-    this.ui.alert();
+    this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${label} 시점입니다! 빗썸 앱에서 지금 시장가로 전량 팔아 주시고 '팔았어요'를 눌러 주세요. (현재 ${Math.round(px).toLocaleString()}원)`);
+    this.ui.alert('trade'); // 🔧 v226.15 '팔았어요' 칸이 있는 트레이딩 탭으로
   },
   // 직접 주문 모드: 대표님이 빗썸 앱에서 판 가격으로 기록
   async confirmSold(id, px) {
@@ -244,8 +245,11 @@ export const methods = {
   },
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
-    const [t] = await this.api.ticker(pos.market);
-    await this.close(pos, 'manual', +t.trade_price);
+    // 🔧 v226.15 시세 요청이 실패해도 마지막 시세로 팖 (시장가 매도라 값은 기록용) · 그것도 없으면 이유를 알림
+    let px = 0; try { const [t] = await this.api.ticker(pos.market); px = +t?.trade_price || 0; } catch (e) { px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0; if (!(px > 0)) throw new Error(`시세를 못 받음 (${String(e?.message || e).slice(0, 40)})`); }
+    if (!(px > 0)) px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0;
+    if (!(px > 0)) throw new Error('시세를 못 받음');
+    await this.close(pos, 'manual', px);
   },
   // 🚨 손절류 매도 시작 기록 (실전만): 처음 팔기로 한 시각 → 안 팔리면 exitWatch 가 크게 알림
   exitTrack(pos, why, now = Date.now()) {
@@ -274,7 +278,7 @@ export const methods = {
     const x = pos.exitFail; if (!x) return '';
     const s = Math.max(0, Math.round((now - x.since) / 1e3)), t = s < 120 ? `${s}초` : `${Math.floor(s / 60)}분`;
     const q = (Math.floor(pos.qty * 1e8) / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
-    return `🚨 ${pos.name} ${EXIT_LABEL[x.why] || x.why} 매도가 ${t}째 안 돼요 (${x.n ? `${x.n}번 실패: ${x.err}` : '빗썸 응답 기다리는 중'}) · 빗썸 앱에서 직접 파세요: ${pos.market.slice(4)} ${q}개 시장가`;
+    return `🚨 ${pos.name}${tSuf(pos)} ${EXIT_LABEL[x.why] || x.why} 매도가 ${t}째 안 돼요 (${x.n ? `${x.n}번 실패: ${x.err}` : '빗썸 응답 기다리는 중'}) · 빗썸 앱에서 직접 파세요: ${pos.market.slice(4)} ${q}개 시장가`;
   },
   // 📏 손절류 매도 측정 (판단엔 안 씀): 신호 → 체결 초(lagS, 실전) · 손절선보다 얼마나 아래서 팔렸나(overStop %, +면 아래)
   exitMeas(pos, why, avg, now = Date.now()) {
@@ -292,6 +296,6 @@ export const methods = {
   // 🧹 계좌에 이미 없는 포지션(빗썸 앱에서 직접 판 것): 학습용 정보는 빼고 손익만 '수동 정리'로 기록
   goneTrade(t, f) {
     const { at, pid, market, name, entry, exit, pnl, pct, holdMin, mode, auto, opened } = t;
-    return { at, pid, market, name, entry, exit, pnl, pct, why: 'gone', holdMin, mode, auto, opened, gone: true, ...(f?.dust ? { dust: true } : {}) };
+    return { at, pid, ...(t.no ? { no: t.no } : {}), ...(t.mno ? { mno: t.mno } : {}), market, name, entry, exit, pnl, pct, why: 'gone', holdMin, mode, auto, opened, gone: true, ...(f?.dust ? { dust: true } : {}) }; // 🧾 v226.11 번호도
   },
 };

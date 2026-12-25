@@ -1,6 +1,6 @@
 // 🔬 v218 더 자세히 보기 (유진 개인 트레이더 · 코드 · AI 0원 · 새 주소 0: 빗썸 공개 호가·봉 + 이미 받는 업비트·바이낸스 감시)
 //  ① 깊은 호가: 데스크 정규 코인을 6개씩 묶어 돌려 가며 빗썸 호가(REST · 30호가까지) 한 번에 조회 → 코인마다 2.5초에 한 번
-//     · 요청 예산: 10초에 8번까지 (데스크 코인 12개면 초당 0.8번 · 앱 나머지와 합쳐도 빗썸 한도 15~20/초보다 한참 아래) · 429 면 30초 쉼
+//     · 요청 예산: 10초에 8번까지 (데스크 코인 15개면 예산이 막아 초당 0.8번 · 코인마다 약 3.75초에 한 번 · 앱 나머지와 합쳐도 빗썸 한도 15~20/초보다 한참 아래 · 🎯 v226.24) · 429 면 30초 쉼
 //     · 웹소켓 앞 호가는 그대로 실시간 · 웹소켓 호가가 없는 코인은 늘 이 조회로 채움 (그러면 예전 3초 조회는 안 나감 · 🔧 v218 검사)
 //     · ±0.5%·±1% 누적 깊이 · 매수/매도 깊이 기울기 · 벽 생김/빠짐 · 깜빡 벽(10초 안 생겼다 빠짐 = 속임수 같음)
 //  ② 체결: 데스크가 이미 모으는 체결 기록(dkFl)을 그대로 씀 (따로 안 모음) → 큰 체결(5분 중간값 5배↑) · 매수/매도 연속 · 흡수
@@ -34,7 +34,7 @@ export const DD = Object.freeze({
   bookGap: 2500, bookN: 6, maxPer10: 8, pauseMs: 30e3, wallK: 5, wallMin: 5e6, evKeep: 60, flickMs: 10e3, gapMs: 15e3,
   trWin: 5 * 60e3, trRec: 2 * 60e3, lgK: 5, trMin: 20, trMs: 5e3, absK: 10,
   h1Gap: 5e3, h1N: 200,
-  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, keepId: 300, openMax: 60, saveMs: 30e3, proofMs: 60e3,
+  minN: 40, tMin: 2, g1Min: 20, g0Min: 10, addEvery: 5 * 60e3, key: 'deskDeep', keep: 1200, keepId: 300, openMax: 90, /* 🎯 v226.24 고침: 코인 15개 × 6 (예전 10 × 6 = 60) */ saveMs: 30e3, proofMs: 60e3,
   holdMs: 60 * 60e3, holdGap: 5 * 60e3, // 🔧 v218 검사: 1시간 연속 통과해야 🟢 (확인 사이 5분↑ 비면 처음부터)
   imbC: 0.15, flickC: 3, lgB: 2, runB: 4, betaHi: 1.2, btcWeak: -0.3,
 });
@@ -342,7 +342,7 @@ export const methods = {
     const f0 = { ...f }, fv0 = Object.fromEntries(Object.entries(fv).map(([k, v]) => [k, [...(v || [])]])), ok0 = deskConf(f0, fv0).ok;
     const P = this.deepLive(now), used = [], c = ((this.dkC ||= {})[m] ||= {}), ca = (c.dpA ||= {}), V = this.deepD();
     const rec = d => {
-      if (ok0 || f0[d.fam] || now - (ca[d.id] || 0) < DD.addEvery || (V.open || []).length >= DD.openMax) return; // 🔧 v218 검사: 60개 차면 새로 안 엶 (기록 없이 버리지 않게)
+      if (ok0 || f0[d.fam] || now - (ca[d.id] || 0) < DD.addEvery || (V.open || []).length >= DD.openMax) return; // 🔧 v218 검사: 90개(🎯 v226.24 · 예전 60) 차면 새로 안 엶 (기록 없이 버리지 않게)
       if (!deskConf({ ...f0, [d.fam]: true }, { ...fv0, [d.fam]: [...(fv0[d.fam] || []), d.id] }).ok) return;
       const pl = this.deepPlan(m, now, ctx); if (!pl) return;
       ca[d.id] = now;
@@ -376,7 +376,7 @@ export const methods = {
     if (fin(n?.beta)) { const b1 = (() => { const S = this.dpS?.['KRW-BTC']?.h1?.S || this.dkBars?.['KRW-BTC']?.[5]?.S; return S?.u === 60 ? tfRet(S, 1) : tfRet(S, 12); })(); if (fin(b1)) dp.nB = n.beta >= DD.betaHi && b1 <= DD.btcWeak ? 0 : 1; }
     if (Object.keys(dp).length) sh.dp = dp;
     let cp = null; try { cp = this.planCapOf?.(m, sh.mk ? sh.ask : sh.bid, sh.tg, sh.s, sh.rt, now) || null; } catch { cp = null; }
-    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 60개 차면 새로 안 엶
+    if (cp && (this.deepD().open ||= []).length < DD.openMax) { this.deepD().open.push({ at: now, t0: sh.at, m, id: 'rC', bid: sh.bid, ask: sh.ask, mk: sh.mk, s: sh.s, tg: cp.tg, rt: sh.rt, st: 'wait', k: 'c', nw: 1 }); this.dpDirty = true; } // 🔧 v218 검사: 90개(🎯 v226.24) 차면 새로 안 엶
     const P = this.deepLive(now), out = {};
     for (const d of DF) if (d.k === 'f' && dp[d.id] === 0 && P[d.id]?.live) { if (d.act === 'skip') out.no ||= `${d.ko} (증명됨)`; else out.half = true; }
     if (cp && P.rC?.live) out.tg = cp.tg;

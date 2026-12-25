@@ -6,6 +6,8 @@ export function kstParts(now = new Date()) {
   const p = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: (+p.hour) * 60 + (+p.minute), weekend: p.weekday === 'Sat' || p.weekday === 'Sun', hm: `${p.hour}:${p.minute}` };
 }
+// 🕛 v226.10 한국 날짜 'YYYY-MM-DD' (하루 칸·결산·이름 붙이기는 모두 이 기준 · UTC 날짜는 아침 9시 전에 어제로 나옴)
+export const kstDay = (ms = Date.now()) => { const t = typeof ms === 'string' ? Date.parse(ms) : +ms; return Number.isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : ''; };
 const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 export const toHM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 

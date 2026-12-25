@@ -388,7 +388,7 @@ test('🔟 AI 직원은 기준에 닿을 수 있는 후보만: 후보 10개여�
   assert.deepEqual(cut.map(b => b.market).sort(), Array.from({ length: 7 }, (_, i) => `KRW-P${i + 3}`).sort());
   for (const b of cut) { for (const k of ['TARO', 'NOVA', 'VIBE']) assert.ok(!(k in b.parts), `${b.market} ${k} 없음`); assert.ok('TAPE' in b.parts && 'DIANA' in b.parts, '코드 직원 칸은 그대로'); }
   for (const b of a10.r.board.filter(b => !b.ai0)) assert.ok('NOVA' in b.parts);
-  assert.match(String(a10.r.notes?.['KRW-P9'] || ''), /AI 직원 후보 밖/);
+  assert.match(String(a10.r.notes?.['KRW-P9'] || ''), /🔟 AI 직원 (후보 밖|안 부름|안 봄)/); // 🔟 v226.22 진짜 이유 (기준에 못 닿음 · 자리 꽉 참)
   // 엔진: 점수판 기록(TEAM)은 ai0 줄도 남김 (BUY 판정은 아님) · 구조 매수 안 함
   const eng = read('app/js/engine.js'), rsc = read('app/js/rescue.js');
   assert.match(eng, /verdict: tt >= need && !b\.ai0 \? 'BUY'/); assert.match(eng, /\.\.\.\(b\.ai0 \? \{ ai0: 1 \} : \{\}\)/);
@@ -508,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228'/);
+  assert.match(sw, /const V = 'pt-v228.0'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);

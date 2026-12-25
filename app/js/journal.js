@@ -1,5 +1,5 @@
 // 거래 일지 · 예측 채점 · 교훈 메모리
-import { load, save, append, appendMany, isEvidenceTeam, room, flush } from './store.js';
+import { load, save, append, appendMany, isEvidenceTeam, room, flush, settings } from './store.js';
 import { exitWalk, exitWhy, exitStyles, xoOpt } from './analog.js'; // 🔧 v199 xoOpt: 채점 계획 매도 옵션
 import { ghosts, addGhost, PROT_GHOST } from './autopsy.js';
 import { simTrade } from './backtest.js';
@@ -59,14 +59,21 @@ export function sitTags(pick) {
 export const lessonKey = l => l.id || `${l.date}|${l.market}|${l.agent || ''}|${String(l.text || '').slice(0, 30)}`;
 // 🧪 교훈 성적표: 회의에서 보여 준 교훈마다, 그 뒤 거래 결과(수수료 뺀 %)를 쌓음
 export const LESSON_SCORE = { min: 5 };
-export const lessonScores = () => load('lessonScore', {});
-export function scoreLessons(keys, pct) {
-  if (!keys?.length || !Number.isFinite(pct)) return;
-  const all = lessonScores();
-  for (const k of new Set(keys)) { const x = all[k] || { n: 0, sum: 0 }; x.n++; x.sum = +(x.sum + pct).toFixed(3); all[k] = x; }
+// 🧪 v226.15 모의·실전을 따로 셈 (모의 결과로 실전 교훈이 은퇴·유지되지 않게) · ✋ 직접 매매(hand)는 체결이 사람 몫이라 안 셈 (읽을 땐 실전 성적)
+//  저장: { _v: 2, live: { 교훈: { n, sum } }, dry: {…} } · 예전(한 통)은 처음 읽을 때 지금 모드 것으로 봄
+const lsMode = m => (m === 'live' || m === 'hand' ? 'live' : 'dry');
+const curMode = () => { try { return settings()?.mode || 'dry'; } catch { return 'dry'; } };
+const lsAll = () => { const s = load('lessonScore', {}) || {}; return s._v === 2 ? s : { _v: 2, [lsMode(curMode())]: s }; };
+export const lessonScores = (mode = curMode()) => lsAll()[lsMode(mode)] || {};
+export function scoreLessons(keys, pct, mode = curMode()) {
+  if (!keys?.length || !Number.isFinite(pct) || mode === 'hand') return;
+  const all = lsAll(), m = lsMode(mode), cur = all[m] || {};
+  for (const k of new Set(keys)) { const x = cur[k] || { n: 0, sum: 0 }; x.n++; x.sum = +(x.sum + pct).toFixed(3); cur[k] = x; }
+  all[m] = cur;
   // 지금 있는 교훈 것만 남김 (지워진 교훈의 점수가 쌓이지 않게)
   const live = new Set(lessons().map(lessonKey));
-  save('lessonScore', Object.fromEntries(Object.entries(all).filter(([k]) => live.has(k))));
+  for (const q of ['live', 'dry']) if (all[q]) all[q] = Object.fromEntries(Object.entries(all[q]).filter(([k]) => live.has(k)));
+  save('lessonScore', all);
 }
 // 은퇴: 5번 넘게 쓰였는데 평균이 마이너스이고 전체 거래 평균보다도 나쁜 교훈 (시장이 나빠서 다 지는 날 탓은 안 함)
 export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
@@ -75,7 +82,7 @@ export function lessonGrade(l, scores = lessonScores(), base = tradeAvg()) {
   const avg = +(x.sum / x.n).toFixed(2);
   return { n: x.n, avg, retired: x.n >= LESSON_SCORE.min && avg < 0 && avg < (base ?? 0) };
 }
-export function tradeAvg(n = 50) { const ts = trades().slice(-n).filter(t => Number.isFinite(t.pct) && !t.gone); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; }
+export function tradeAvg(n = 50, mode = curMode()) { const m = mode === 'hand' ? 'live' : lsMode(mode), ts = trades().filter(t => Number.isFinite(t.pct) && !t.gone && (t.mode || 'dry') === m).slice(-n); return ts.length ? ts.reduce((s, t) => s + t.pct, 0) / ts.length : null; } // 🧪 v226.15 교훈 성적과 같은 모드 거래만 (직접 매매 빼고)
 const alive = (ls, sc, base) => ls.filter(l => !lessonGrade(l, sc, base).retired);
 // 비슷한 상황의 교훈 3개: 같은 코인 +2, 상황 태그 겹침 +1씩, 분위기 태그는 +0.25 (분위기만 같으면 안 꺼냄). 반복 확인된 교훈을 앞에
 export function recall(market, tags = []) {
@@ -631,10 +638,13 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
-  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.in ? Math.round(o.wr / o.in * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); }
+  // 🔧 v226.27 저장 %: 저장 토큰(wr)은 v225.4 부터만 기록 → 기록이 있는 날의 입력으로만 나눔 (예전엔 7일 전체로 나눠 몇 분의 1로 작게 보였음)
+  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
   return out;
 }
+// 🕛 v226.10 그날(한국 날짜) AI 비용 합계 (지난 날 결산용)
+export function dayCost(date) { const m = load('aicost', {})?.[date] || {}; return Object.values(m).reduce((s, k) => s + (+k || 0), 0); }
 export function costByAgent(fromDate) {
   const all = load('aicost', {}), out = {};
   for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, k] of Object.entries(m)) out[w] = (out[w] || 0) + k;
@@ -647,7 +657,7 @@ export const OUTCOME_LABEL = {
   nocoin: ['코인 없음', '분석할 코인을 못 찾음'], precheck: ['💸 코드 점수 부족', 'AI 직원이 높은 점수를 줘도 기준에 못 닿아 AI 회의를 안 엶 (AI 0원)'], weak: ['점수 부족', '분석가 점수 합이 토론 기준에 못 미침'], zen: ['도현 관망', '토론 판정에서 근거가 약함'], fee: ['💸 수수료 못 넘음', '목표 수익이 수수료·밀림·호가 차이를 빼면 거의 안 남아 안 삼'],
   guard: ['리스크 팀 반대', '리스크 팀이 구체적 위험을 찾음'], ace: ['승우 관망', '최종 판정에서 사지 않기로 함'], conf: ['확신 부족', 'ACE는 사자고 했지만 확신도가 기준보다 낮음'],
   wait: ['⏳ 눌림 대기 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitbuy: ['⏳ 눌림 대기 → 매수', '비싸서 기다렸다가 내려온 가격에 매수'], waitprobe: ['⏳ 눌림 대기 → 🧪 맛보기', '내려온 가격에서 재확인 확신이 조금 낮아 1/4 금액'],
-  waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'], zocap: ['🧑‍⚖️ 승우 한도', '오늘 승우 결재 40번을 다 써서 다인 확실 후보만 봄'],
+  waitno: ['⏳ 눌림 재확인 관망', '가격은 왔지만 재확인에서 근거가 깨짐'], waitsim: ['⏳ 눌림 시뮬 탈락', '가격은 왔지만 새 수치로 시뮬·팀 기준 미달'], waitknife: ['⏳ 급락 접음', '기다린 가격을 한 번에 뚫고 밀림'], waitchase: ['⚡ 추격 접음', '작전 가격을 넘었지만 이미 너무 올라감'], waitpre: ['🛡 작전 사전 반대', '작전을 세울 때 리스크 팀(코드)이 그 가격의 계획으로 반대해 작전을 안 세움 (AI 0원)'], waiterr: ['⚡ 결재 실패 접음', '대기 작전 결재 중 오류(충전금·통신)라 사지 않음'], zocap: ['🧑‍⚖️ 승우 한도', '오늘 승우 결재 한도(⚙ 기본 80)를 다 써서 다인 확실 후보만 봄'],
   late: ['⏱ 늦은 신호', '회의가 본 가격에서 10분 넘게 지났거나 1% 넘게 움직임'], latewait: ['⏱ 늦어서 눌림 대기', '회의 사이 1% 넘게 올라 회의 가격까지 기다림'], driftwait: ['⏱ 오른 코인 기다림', '회의 사이 손절 폭의 30% 넘게 올라 회의 가격까지 기다림'],
   spr: ['📏 호가 차이 큼', '호가 차이가 손절 폭에 비해 커서 안 삼 (사자마자 손절 가까움)'],
   confirm: ['⏳ 확인 매수 취소', '꼭대기 위험이 있어 확인하는 동안 밀림'],
@@ -659,6 +669,7 @@ export const OUTCOME_LABEL = {
   lowconf: ['🎚 확신도 낮음', '승우가 사자고 했지만 확신도(📐 기대·승률·세기 · 🤝 합의 · 🔍 다인 · 승우 · 📊 차트 방향)가 문턱보다 낮아 안 삼'], // 🎚 v196
   sufar: ['🛑 손절이 너무 멂', '구조 손절(무효선)이 손실 한도(⚙ maxLossPct)보다 멀어 안 삼 (넓히지 않음)'], rdrop: ['🧨 진짜 하락', '지지 아래로 거래대금 실린 마감이 나와 그 코인 30분 안 삼'],
   s2rest: ['😴 새 매매법 쉼', '그 📐 매매법(새 17개)의 최근 15번 합계가 마이너스라 3일 쉼'], // 🟢 v208
+  error: ['🩹 AI 오류', 'AI 오류(잘린 답·과부하·통신 끊김)로 그 후보를 심사 못 해 관망 (다음 회의에 다시 봄)'], // 🩹 v226.15
   pskip: ['🚦 어차피 못 삼', '토론 전에 확인: 시간대 쉼·공지·재회의 대기로 못 사는 후보라 토론·승우를 안 부름 (AI 아낌)'], // 🚦 v183
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)

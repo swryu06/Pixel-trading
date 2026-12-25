@@ -6,7 +6,7 @@
 import * as S from './store.js';
 import { redact, scrubKeys } from './redact.js';
 
-export const ERRLOG = Object.freeze({ max: 50, sameMs: 60e3, len: 160, days: 14, saveGapMs: 5e3 });
+export const ERRLOG = Object.freeze({ max: 50, softMax: 10, sameMs: 60e3, len: 160, days: 14, saveGapMs: 5e3 });
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const clean = (t, n = ERRLOG.len) => scrubKeys(redact(String(t ?? ''))).replace(/\s+/g, ' ').trim().slice(0, n);
 // 파일 위치는 앱 안 경로만 (주소의 서버 이름·쿼리는 뺌)
@@ -15,15 +15,20 @@ let lastSave = 0, buf = null, dbuf = null; // 메모리 사본 (같은 오류가
 
 export const errLog = () => { if (!buf) { const l = S.load('errlog', []); buf = Array.isArray(l) ? l : []; } return buf; };
 export const errDays = () => { if (!dbuf) { const d = S.load('errdays', {}); dbuf = d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } return dbuf; };
+// 🔧 v226.15 kind 'net'(실시간 시세 끊김·다시 연결) · 'warn'(튄 체결 등 앱이 처리한 경고)은 그대로 남기되 숨은 오류 개수(날짜별·수빈 보고·카드)에는 안 셈
+export const ERR_SOFT = new Set(['net', 'warn']);
+export const errHard = x => !ERR_SOFT.has(x?.k);
 export function errAdd(kind, msg, where = '', now = Date.now()) {
   const m = clean(msg) || '(내용 없음)', w = placeOf(where), list = errLog(), last = list.at(-1);
-  const days = errDays(), d = kstDay(now);
-  days[d] = (days[d] || 0) + 1;
+  const days = errDays(), d = kstDay(now), k = kind === 'promise' ? 'promise' : ERR_SOFT.has(kind) ? kind : 'error';
+  if (!ERR_SOFT.has(k)) days[d] = (days[d] || 0) + 1;
   for (const k of Object.keys(days).sort().slice(0, Math.max(0, Object.keys(days).length - ERRLOG.days))) delete days[k];
   const same = last && last.m === m && last.w === w && now - last.at < ERRLOG.sameMs;
-  if (same) { last.n = (last.n || 1) + 1; last.at = now; } else list.push({ at: now, k: kind === 'promise' ? 'promise' : 'error', m, w, n: 1 });
+  if (same) { last.n = (last.n || 1) + 1; last.at = now; } else list.push({ at: now, k, m, w, n: 1 });
   if (same && now - lastSave < ERRLOG.saveGapMs) return list.at(-1); // 같은 오류가 몰리면 5초에 한 번만 저장
   lastSave = now;
+  let soft = list.filter(x => !errHard(x)).length; // 🔧 v226.15b 다시 연결·경고는 따로 10개까지만 (오래된 것부터 지움) → 진짜 오류 칸을 밀어내지 않음
+  for (let i = 0; i < list.length && soft > ERRLOG.softMax;) if (!errHard(list[i])) { list.splice(i, 1); soft--; } else i++;
   if (list.length > ERRLOG.max) list.splice(0, list.length - ERRLOG.max);
   S.save('errlog', list); S.save('errdays', days);
   return list.at(-1);
@@ -46,9 +51,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const hm = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ');
 // 작은 카드 (최근 10개 · 날짜별 개수)
 export function errCardHtml(today = kstDay(Date.now())) {
-  const list = errLog(), days = errCounts(today, 7), tot = Object.values(days).reduce((a, b) => a + b, 0);
-  if (!list.length) return '<p class="empty">✓ 최근 숨은 오류 없음</p>';
-  return `<p class="note">최근 7일 ${tot}번${Object.keys(days).length ? ` (${Object.entries(days).map(([d, n]) => `${d.slice(5)} ${n}`).join(' · ')})` : ''} · 앱이 못 잡고 지나간 오류만 · 키·비밀번호는 지우고 남김</p>`
+  const all = errLog(), list = all.filter(errHard), soft = all.filter(x => !errHard(x)).reduce((t, x) => t + (x.n || 1), 0), days = errCounts(today, 7), tot = Object.values(days).reduce((a, b) => a + b, 0);
+  const sn = soft ? `<p class="note">참고: 실시간 시세 다시 연결·경고 ${soft}번 (앱이 처리함 · 오류 개수에 안 셈)</p>` : '';
+  if (!list.length) return '<p class="empty">✓ 최근 숨은 오류 없음</p>' + sn;
+  return sn + `<p class="note">최근 7일 ${tot}번${Object.keys(days).length ? ` (${Object.entries(days).map(([d, n]) => `${d.slice(5)} ${n}`).join(' · ')})` : ''} · 앱이 못 잡고 지나간 오류만 · 키·비밀번호는 지우고 남김</p>`
     + `<table class="sb"><tr><th>시각</th><th>내용</th></tr>${list.slice(-10).reverse().map(x => `<tr><td>${hm(x.at)}${x.n > 1 ? ` ×${x.n}` : ''}</td><td>${esc(x.m)}${x.w ? `<br><small class="muted">${esc(x.w)}</small>` : ''}</td></tr>`).join('')}</table>`
     + '<p class="note">계속 늘면 이 카드를 캡처해서 보여 주세요. 매매는 이 기록과 상관없이 그대로 돌아요.</p>';
 }

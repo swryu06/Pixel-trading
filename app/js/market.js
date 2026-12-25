@@ -101,7 +101,8 @@ export async function mapLimit(items, n, fn) {
 }
 export const MIN_PICKS = 3;
 // 🔎 비슷한 장면 점수는 순서를 살짝만 바꿈 (기준선보다 0.3%p 나으면 +0.5, 나쁘면 -0.5까지). 막지는 않음
-export const knnTie = k => { const e = k?.n ? ((k.evCal ?? k.ev) - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
+//  🔧 v226.15 차이는 보정 전 ev − 기준선 (보정 evCal 은 모든 코인에 같은 값을 더해 기준선에는 안 더해져서, 거의 다 −0.5 바닥에 붙었음)
+export const knnTie = k => { const e = k?.n ? (k.ev - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
 export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
@@ -115,12 +116,54 @@ export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
   const weakBtc = Number.isFinite(btcChg24h) && btcChg24h <= -3;
   const need = (cfg.teamMin ?? 0.5) + (weakBtc ? 1 : 0);
   score = +score.toFixed(2);
-  if (!why.length && score < need) why.push(`차트 점수 ${score} < ${need}` + [f.trend1h === 'down' && '1시간 하락 추세', weakBtc && `비트코인 24시간 ${btcChg24h}%`, ...notes].filter(Boolean).map(x => ` · ${x}`).join(''));
+  if (!why.length && score < need) why.push(`차트 점수 ${score} < ${need}` + [f.trend1h === 'down' && '1시간 하락 추세', weakBtc && `비트코인 하루 등락 ${btcChg24h}%`, ...notes].filter(Boolean).map(x => ` · ${x}`).join(''));
   return { ok: !why.length, score, need, why: why.join(', ') };
 }
 // 아깝게 탈락: 기대 수익이 거의 0 이상(-0.05% 이상)이고 승률이 기준보다 5%p 이내로 모자란 코인
 export const nearMiss = (sim, minWin = 50) => !sim.pass && !!sim.mc && sim.mc.ev >= -0.05 && sim.mc.pWin >= minWin - 5;
 export const isStable = m => STABLE.has(String(m).replace(/^KRW-/, ''));
+
+// 🚨 v226.15 빗썸 유의 목록 (한 곳에서 읽음 · 실패하면 닫힘): 받은 목록은 기억 → 못 받으면 30분 안 기억으로 · 그보다 오래면 '못 읽음' (새로 안 삼)
+//  투자유의(CAUTION)는 markets(isDetails) 의 market_warning · market_event.warning 으로 (주의 목록과 따로 기억)
+export const WARN_TTL_MIN = 30;
+let warnMem = { set: [], at: 0, failAt: 0 }, cautMem = { set: [], at: 0 };
+export const warnReset = () => { warnMem = { set: [], at: 0, failAt: 0 }; cautMem = { set: [], at: 0 }; };
+export const cautionOf = markets => (Array.isArray(markets) ? markets : []).filter(x => x && (x.market_warning === 'CAUTION' || x.market_event?.warning === true)).map(x => x.market);
+export async function warnRead(api, { markets = null, now = Date.now() } = {}) {
+  if (Array.isArray(markets)) cautMem = { set: cautionOf(markets), at: now };
+  const caut = now - cautMem.at <= WARN_TTL_MIN * 60e3 ? cautMem.set : [];
+  if (typeof api?.warnings !== 'function') return { ok: true, none: true, set: new Set(caut) }; // 유의 목록을 주지 않는 시세 원본(시험·다른 거래소)은 예전처럼
+  let list = null; try { list = await api.warnings(); } catch { list = null; }
+  if (Array.isArray(list)) { warnMem = { set: [...new Set(list.map(w => w?.market).filter(Boolean))], at: now, failAt: 0 }; return { ok: true, set: new Set([...warnMem.set, ...caut]), list }; }
+  warnMem.failAt = now;
+  if (warnMem.at && now - warnMem.at <= WARN_TTL_MIN * 60e3) return { ok: true, stale: true, set: new Set([...warnMem.set, ...caut]) };
+  return { ok: false, set: new Set(caut), why: '빗썸 유의 목록을 못 읽음' };
+}
+// 🩹 v226.15 다른 길(코드·리드·새 매매법·아깝게·차트·데스크·상장)이 직접 받은 유의 목록도 기억에 넣음 (한 번 못 읽은 뒤 회의 훑기 전까지 모든 매수가 막히지 않게)
+export function warnNote(list, now = Date.now()) { if (Array.isArray(list)) warnMem = { set: [...new Set(list.map(w => w?.market).filter(Boolean))], at: now, failAt: 0 }; return list; }
+// 🩹 v226.15 길별 매수 전 유의 확인 (예전처럼 못 읽으면 안 삼) + 투자유의(CAUTION) 기억이 30분 넘게 낡았으면 시장 목록도 다시 받음 · 그것도 못 받으면 안 삼 (닫힘)
+export async function laneWarn(api, m, now = Date.now()) {
+  if (!api?.warnings) return '';
+  let ws = null; try { ws = await api.warnings(); } catch { ws = null; }
+  if (!Array.isArray(ws)) return '빗썸 유의 목록을 못 읽음';
+  warnNote(ws, now);
+  if (ws.some(w => w?.market === m)) return '빗썸 유의 종목';
+  if (typeof api.markets === 'function' && !(now - cautMem.at <= WARN_TTL_MIN * 60e3)) {
+    let ms = null; try { ms = await api.markets(); } catch { ms = null; }
+    if (!Array.isArray(ms)) return '빗썸 투자유의 목록을 못 읽음';
+    cautMem = { set: cautionOf(ms), at: now };
+  }
+  return now - cautMem.at <= WARN_TTL_MIN * 60e3 && cautMem.set.includes(m) ? '빗썸 투자유의 종목' : '';
+}
+// 매수 직전 막기 (engine.block): 기억한 유의·투자유의 코인 · 마지막으로 못 읽었고 30분 안 기억도 없으면 다 막음 (한 번도 안 읽었으면 각 길이 따로 봄)
+export function warnBlock(market, now = Date.now()) {
+  if (!market) return '';
+  const fresh = warnMem.at && now - warnMem.at <= WARN_TTL_MIN * 60e3;
+  if (fresh && warnMem.set.includes(market)) return '빗썸 유의 종목';
+  if (now - cautMem.at <= WARN_TTL_MIN * 60e3 && cautMem.set.includes(market)) return '빗썸 투자유의 종목';
+  if (warnMem.failAt && !fresh) return '빗썸 유의 목록을 못 읽음 (새로 안 삼)';
+  return '';
+}
 
 // ghost: 📅 쉬는 동안 '샀다면' 유령용 스캔 → 🎲 시완 추천(simPick 기억)·새 장면 기록(sceneStep)·🔭 요청 수 기록(wideNote)은 건드리지 않음
 export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, hourValue = null, focus = [], wide = null, ghost = false } = {}) {
@@ -130,9 +173,10 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const krw = all.filter(m => m.market.startsWith('KRW-'));
   const names = Object.fromEntries(krw.map(m => [m.market, m.korean_name]));
   const en = Object.fromEntries(krw.map(m => [m.market, m.english_name || '']));
-  const warnList = await api.warnings().catch(() => []);
-  const warned = new Set((warnList || []).map(w => w.market));
-  if (!ghost && Array.isArray(warnList)) try { bigWarnSeen(warned); } catch { /* 기록용 */ }
+  const wr = await warnRead(api, { markets: all }), warnList = wr.list || null;
+  const warned = wr.set, warnShut = !wr.ok && !ghost; // 🚨 v226.15 유의 목록을 못 읽으면 이번 스캔은 새 후보 없음 (예전: 빈 목록으로 보고 유의 종목도 후보로)
+  if (warnShut) log(`🚨 ${wr.why} → 이번엔 새 후보를 안 봐요 (유의 종목을 모르고 사지 않게).`);
+  if (!ghost && Array.isArray(warnList)) try { bigWarnSeen(new Set(warnList.map(w => w.market))); } catch { /* 기록용 */ }
   if (!ghost && lstOn(cfg)) try { const fr = lstSeenStore(krw, warned); if (fr.length) log(lstNote(fr)); } catch { /* 🆕 v203 신규 상장 감시 (받은 목록만) */ }
 
   const tickers = [];
@@ -140,8 +184,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const byM = Object.fromEntries(tickers.map(t => [t.market, t]));
 
   // 후보 풀: 고른 코인 + 오늘 오르는 코인 + 거래대금 상위 코인 (거래대금·호가 차이 최소 기준 통과만). 최대 SCAN_MAX개를 SIM으로 봄
-  const tradable = tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h);
-  const fav = cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
+  const tradable = warnShut ? [] : tickers.filter(t => !warned.has(t.market) && !isStable(t.market)).sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h);
+  const fav = warnShut ? [] : cfg.favorites.map(s => `KRW-${s}`).filter(m => byM[m] && !warned.has(m) && !isStable(m));
   if (cfg.favorites.some(s => STABLE.has(s))) log('고른 코인 중 스테이블코인(USDT 등)은 단타 의미가 없어 뺐습니다.');
   const spreads = {}, depth = {}; // 🪙 v203 1~3호가 깊이 (받은 호가만)
   { // 🔧 v199: '고른 코인만'(자동 코인 지정 포함)이어도 고른 코인 호가를 받음 (예전엔 안 받아 호가 차이를 0.5%로 가정) · 실패한 묶음은 한 번 더
@@ -207,7 +251,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       let btcBars = series.find(x => x.market === 'KRW-BTC')?.bars;
       if (!btcBars) btcBars = await history5(api, 'KRW-BTC', normCandles(await api.candles('KRW-BTC', 5, 200))).catch(() => null);
       const scenes = buildScenes(series, btcBars);
-      for (const s of scored) if (s.sim?.scalp) s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim));
+      for (const s of scored) if (s.sim?.scalp) { s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim)); await new Promise(r => setTimeout(r, 0)); } // 🔧 v226.15 코인 사이에 쉼 (화면·1초 시계가 안 멈추게)
       if (!ghost) try { sceneStep(series, btcBars, scored, cfg); } catch (e) { log(`시완 새 장면 찾기 실패 (예전 것 그대로): ${e.message}`); } // 🎲 v172 (받은 봉만 · 요청 0)
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }
@@ -224,7 +268,9 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   if (gate && cfg.teamCheck !== false) {
     const ok = scored.filter(s => s.sim.pass);
     const dv = ok.length ? await binanceDerivs(ok.map(s => s.market.slice(4))).catch(() => ({})) : {};
-    const btcChg = btc ? +btc.signed_change_rate * 100 : NaN;
+    // 🩹 v226.15 빗썸 등락은 '하루 기준 시각부터'(24시간 아님) → 비트코인 15분봉 24시간 등락이 있으면 둘 중 더 나쁜 값으로 (약세 브레이크가 자정 직후에도 걸리게 · 더 엄격한 쪽만)
+    const btcR24 = scored.find(x => x.market === 'KRW-BTC')?.f?.ret24h, btcChg0 = btc ? +btc.signed_change_rate * 100 : NaN;
+    const btcChg = Number.isFinite(btcR24) && Number.isFinite(btcChg0) ? Math.min(btcChg0, btcR24) : Number.isFinite(btcChg0) ? btcChg0 : Number.isFinite(btcR24) ? btcR24 : NaN;
     for (const s of ok) {
       const t = teamCheck(s.f, dv[s.market.slice(4)], btcChg, cfg);
       s.sim.team = { score: t.score, need: t.need };
@@ -287,7 +333,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     p.global = global[sym] || null;
     p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
-    if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5); }
+    if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5, Date.now()); }
     if (scalp && p.c5) { try { p.vf = volFeatures(p.c5); } catch { p.vf = null; } } // 📊 매물대·MFI·OBV (받은 5분봉 · 요청 0 · 기록만)
     delete p.c5;
   }
@@ -339,7 +385,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
     market, name, f, q: quickScore(f), sim, team,
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
     book: bookImbalance(ob), seenAt: Date.now(),
-    ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5) } : {}),
+    ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5, Date.now()) } : {}),
     ...newNums(cfg, market, c5), // 📊 기록만 (캐시 · 받은 봉)
   };
 }

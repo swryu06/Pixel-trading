@@ -128,11 +128,11 @@ test('✖ 찔끔 바닥·계획 크기 때문에 금액이 같으면 ×1 (cbx �
   assert.match(E, /\.\.\.\(cx\?\.key \? \{ cb: cx\.key, \.\.\.\(cbx > 1 \? \{ cbx \} : cbe > 1 \? \{ cbe \} : \{\}\) \} : \{\}\)/);
 });
 test('✖ 정리용(orphan)·수동 정리(gone) 거래는 하루 ×1.5 횟수·연속 손실·카드에 안 셈 · orphanBuy 는 조합을 안 옮김', () => {
-  const now = Date.now(), iso = t => new Date(t).toISOString();
+  const now = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) * 86400e3 + 3 * 3600e3 - 86400e3 /* 🕛 v226.10 어제 한국 낮 12시 (자정 직후 '몇 분 전'이 어제가 되어 깨지던 것) */, iso = t => new Date(t).toISOString();
   const real = { cb: 'neutral:pass', cbx: 1.5, pct: -0.5, pnl: -500, at: iso(now - 60e3) }, orphan = { cb: 'neutral:pass', cbx: 1.5, pct: -0.1, pnl: -100, at: iso(now), orphan: 1 };
   assert.equal(C.lossRun([real, orphan], 'neutral:pass'), false, '진짜 손실 1번 + 정리용 = 연속 2번 아님');
   assert.equal(C.lossRun([real, { ...real, at: iso(now) }], 'neutral:pass'), true);
-  assert.equal(C.todayX([real, orphan, { ...real, gone: true }], [{ cbx: 1.5, openedAt: now, orphan: 1 }]), 1);
+  assert.equal(C.todayX([real, orphan, { ...real, gone: true }], [{ cbx: 1.5, openedAt: now, orphan: 1 }], now), 1);
   const pn = C.comboPnl([real, orphan, { cb: 'neutral:pass', pnl: 1000 }, { cb: 'neutral:pass', cbe: 1.5, pnl: 1000 }]);
   assert.deepEqual(pn['neutral:pass'], { n: 2, x: 1, extra: Math.round(-500 / 3 + 500) });
   const E = read('app/js/engine.js'), ob = E.slice(E.indexOf('  orphanBuy(pos, f, stopPct, targetPct) {'), E.indexOf('  orphanBuy(pos, f, stopPct, targetPct) {') + 1600);
@@ -195,7 +195,7 @@ test('💾 예전(v175 전) 백업을 불러오면 그 백업에 없는 증명 �
   for (const k of r.reset) assert.equal(mem.get('pt.' + k), undefined, k);
   assert.equal(mem.get('pt.scoreBar'), '{"v":1}', '백업에 있는 건 백업 값');
   for (const k of ['combo175', 'kimp175', 'feeLearn175', 'simUp', 'hourBar', 'makerBar', 'protOff', 'newsGate']) assert.ok(B.LEVER_KEYS.includes(k), k);
-  assert.match(B.restoreMsg(r), /증명 장치 23개는 처음부터 다시 증명/); // 🗣📏 v225.7 dvState // 📊 v190 cfState // v176 protOff · newsGate · v179 evDaily · evGate · evModel · v180 tnDaily · tnState · cnModel · v182 cnbDaily · cnbState · v186 bigLog · bigState · v187 bigDca 포함 // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
+  assert.match(B.restoreMsg(r), /증명 장치 29개는 처음부터 다시 증명/); // 🗳 v226.12 voteState (v226.19 묶음) · 🎯🔍 v226.19 deskSwap · inspRuleOff · inspGray // 🗣📏 v225.7 dvState // 📊 v190 cfState // v176 protOff · newsGate · v179 evDaily · evGate · evModel · v180 tnDaily · tnState · cnModel · v182 cnbDaily · cnbState · v186 bigLog · bigState · v187 bigDca 포함 // 합친 뒤: 안내 한 줄은 backup.js restoreMsg (main.js 가 씀)
   assert.match(read('app/js/main.js'), /restoreMsg\(r\)/);
   assert.ok(Array.isArray(r.failed) && r.partial === false, 'B 결과 모양도 그대로');
 });

@@ -39,7 +39,7 @@ test('💾 저장 키 따로 · 바닥: 장면(scene2) · 매수호가 기록(ma
 });
 
 test('📦 합친 버전: 서비스 워커 pt-v198 · v172·v173 모듈 · ⚙ 4개 + 2개', () => {
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228';$/m);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.0';$/m);
   for (const f of ['scene2', 'simup', 'maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   const html = read('index.html');
   for (const n of ['simLow', 'scene2', 'simPick', 'makerBuy', 'hourGate', 'grayZone']) assert.match(html, new RegExp(`name="${n}"`));

@@ -22,5 +22,5 @@ test('확신도: 0.66 → 66, 72 → 72, 범위 밖은 자름', () => {
   assert.equal(pct100(72), 72);
   assert.equal(pct100(150), 100);
   assert.equal(pct100(-3), 0);
-  assert.equal(pct100(1), 100);
+  assert.equal(pct100(1), 1); // 🩹 v226.15 정수 1 은 1% (0~1 소수만 ×100)
 });

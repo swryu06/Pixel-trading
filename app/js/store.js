@@ -575,16 +575,18 @@ export const DEFAULT_SETTINGS = {
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-5', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-5' }, // 💸 도현(판정)은 Sonnet(생각 medium), 승우(최종)은 위 model(Opus)
+  agentModels: { ACE: 'claude-opus-5-6', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-6' }, // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 승우 Opus 5.6 · Sonnet 직원 5.6
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
+  fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)
   groupReview: true,              // 🗣 v220 단체 복기 회의 (밤 10시 넘어 하루 한 번 · 코드만 · 그림만)
+  reportCarry: true,              // 📄 v226.18 보고서 들고 가기 (회의 때 영향 큰 직원 1~2명이 회의실로 · 그림만)
   autoSleepMin: 0,                // 🌙 v193 자동 절전: 이 분 동안 안 만지면 절전 화면 (0=끔 · 5·10·30)
   candidates: 10,                 // 한 번에 볼 후보 코인 수 (🔟 v175 3 → 10 · 코드 직원·점수판은 전부, AI 직원은 기준에 닿을 수 있는 후보 중 최대 5개)
   capitalKRW: 1000000,            // 이 앱에 맡긴 돈 (dry 시작 잔고이기도 함)
@@ -629,7 +631,13 @@ export const DEFAULT_SETTINGS = {
   deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
   deskMaxOpen: 3,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀)
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)
+  riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
+  huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'
+  deskSwap: 'auto',               // 🎯 v226.19 유진 1시간 교체: 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 (🎯 v226.24 기본 · 안전 장치 그대로) · 'shadow' 교체할 뻔만 기록·채점 (예전 기본) · 'off'
+  swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
+  inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
+  inspGray: 'shadow',             // 🌫 v226.19 다인 회색 구간 ×0.5: 'shadow' 샀다면만 기록 (기본) · 'auto' 증명되면 문턱 근처 후보 ×0.5 · 'off'
   huntMode: 'auto',               // 🔥 v219 하준 급등 사냥: 'auto' 체결 확인되면 늘 ×0.5 실전 · 'shadow' 기록만 · 'off'
   codeLane: 'on',                 // 📐 v202 코드 전용 매수: 믿을 만한 📐 자리 · 기대 ≥ 문턱 2배 · 확신도 코드 칸 통과면 AI 회의 없이 작게 (1시간 6번) / 'off'
   staleExit: 'on',                // 😴 v202 제자리 정리: 스캘핑 보유가 N분 ±max(0.3%, 비용) 안이면 시장가로 정리 (🐘·직접 주문 안 함) / 'off'
@@ -650,7 +658,8 @@ export const DEFAULT_SETTINGS = {
   driftWait: true,                // ⏱ 회의 중 손절 폭의 30% 넘게 오른 코인은 쫓아 사지 않고 회의 가격으로 돌아오면 삼 (📏 카드가 나쁘다고 할 때만 · 짝 채점이 손해면 3일 쉼)
   chaseWait: true,                // 🪝 급등·VWAP 위·과열 코인은 바로 안 사고 손절 폭의 0.25~0.75배 아래에서 5분 (후보 기록·짝 채점이 근거일 때만 · 기다려도 손해면 3일 쉼 · 끄면 예전대로)
   waitTune: true,                 // ⏳ 회의가 세운 눌림 작전 가격을 기록으로 조정: 절반 깊이가 끝까지보다 확실히 나을 때만 (묶음 15개·t ≥ 2·앞뒤 절반 모두) · 끄면 예전대로 끝까지
-  aceCode: true,                  // 🤖 승우 분명한 경우 코드 판정 (그림자 시험 50번·일치 90% 넘은 뒤)
+  model56V: 1,                    // 🧠 v226.17 새로 설치한 폰은 모델 옮기기(model56) 필요 없음 (처음 저장 뒤 코드 판정을 끄거나 알림을 다시 띄우지 않게)
+  aceCode: false,                 // 🤖 승우 분명한 경우 코드 판정 · 🧠 v226.17 기본 끔 (승우는 AI 로만 결재 · 코드 판정은 그림자 비교 기록만 · ⚙에서 켜야 켜짐)
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
   bePlus: true,                   // 🛟 정직한 본전선(BE+): 손절 매도가 실제로 밀리는 만큼 본전선을 올림 (그림자 짝 15건·앞뒤 모두 승률↑·수익 같거나↑일 때만, 아니면 예전 선)
   limitBuy: true,                 // 💱 실전 매수는 최우선 매도호가 지정가 먼저 (5초 안 안 사지면 시장가)
@@ -670,6 +679,7 @@ export const DEFAULT_SETTINGS = {
   makerBuy: 'auto',               // 💱 v173 매수호가 대기 지정가 (코드 · AI 0원): 보통 회의 매수마다 "매수호가에 20·60초 걸었다면"을 그림자로 채점 → auto = 지금 방식보다 거래당 + 가 증명되면(8일↑·20묶음↑·t 기준·2번 연속) 실전 보통 회의 매수만 그 방식 (🎲 4개 중 1개는 지금 방식 · 풀리면 바로 되돌림 · 매도·손절·급한 매수엔 안 씀) / shadow = 채점만 / off = 기록도 안 함
   evGate: 'auto',                 // 🎯 v179 기대 수익 관문 (코드 · AI 0원): 점수 합계 대신 비용 뺀 기대 수익(능형 회귀 + 구간 보정 · 6시간마다 배움)을 그림자로 기록 → auto = 앞으로 걷기·실전 기록 8일↑·30묶음↑에서 평균 + · t 엄격 · 승률 ≥ 지금 기준 · 하루 거래 ≥ ×1.5 가 2번 연속이면 열림 (기대 ≥ 문턱이면 기준 아래도 회의 · 기준 넘어도 기대 < 0 이면 보류 · 첫 5일 ×0.5) / shadow = 기록·계산만 / off = 예전 기준만
   tourney: 'auto',                // 🏆 v180 알고리즘 토너먼트 (코드 · AI 0원): 🎯 기대 수익 · ⚖ 직원 가중 투표 · 🤝 합의 투표 · 🥇 상위 2개를 지금 기준과 날마다 앞으로 걸으며 겨룸 → auto = 8일↑·30묶음↑ · 하루 거래 ×1.5 · 승률 유지 · 엄격한 t · 2번 연속이면 그 방식으로 회의 후보 (🎯 이기면 관문에 맡김 · 첫 5일 ×0.5) / shadow = 표만 / off = 안 함
+  scalpSplit: 'auto',             // ✂ v226.26 스캘핑 나눠 사기: 스캘핑 자동 매수(🎯·🐘·📢·🆕·📦·🚩 빼고)를 반 먼저 · 20분 안 눌렸다 버티면 나머지 반 → 한 번에와 그림자로 짝 비교 → 증명되면 실전 / on = 증명 없이 실전 / off = 한 번에 (기록 안 함)
   bigDca: 'auto',                 // 🐘 v187 큰 코인 나눠 사기: 🐘 길로 살 때 1차 50% · −d1 에서 25% · −d2 에서 25% (손절선 위만 · 합계 ≤ 한 번에 금액) 를 그림자로 짝 비교 → 증명되면 실전 / shadow = 기록만 / off = 안 함
   bigLane: 'auto',                // 🐘 v186 큰 코인 4시간 길: BTC·ETH·XRP·SOL (🐘 v190 + DOGE·ADA·TRX·LINK·AVAX·BCH·SUI · 11개) 4시간 보유 신호를 그림자로 기록·채점 → 8일↑ 증명되면 그 코인 신호에 바로 회의 (산 것만 4시간 계획 · 처음 5일 ×0.5) / shadow = 기록만 / off = 안 함
   fakeDropStop: 'on',            // 🪤 v196 종가 확인 손절 (📐 차트 자리로 산 보유만): 처음 손절선은 5분봉이 그 아래로 '마감'할 때만 팖 (꼬리만 빠지면 안 팖) + 비상 손절선 max(손절 − 0.5×(산 값−손절), 산 값×(1−손실 한도))은 닿자마자 · 본전 앞당김 +max(0.6R, 비용×2.5) · 시험(같은 자리 100번↑)에서 예전보다 못하면 자동으로 예전 / off = 예전 즉시 손절
@@ -679,6 +689,8 @@ export const DEFAULT_SETTINGS = {
   chartScalp: 'on',              // 📐 v195 차트 단타: 5분봉 단타 자리 9가지(눌림·돌파 되돌림·지지·과매도·스퀴즈·깃발·VWAP·골든크로스·거래량 급증) + 나쁜 자리 감점 · 자리 1년 성적(비용 뺌)으로 후보·점수(📐 칸 −1.5~+3)·토론 바닥(기대 +0.15%↑)·성안 손절·목표 · 민재·시완 차트 ×1.5 · 뉴스·커뮤니티는 더하기만(큰 악재만 막음) / off = 예전 그대로
   chartFeat: 'auto',              // 📊 v190 차트 특징: 여러 봉(15분·1시간·4시간) 방향 · 자동 지지·저항을 회의 후보 줄에 기록 (그림자) → 칸마다 8일↑ 증명되면 점수 조정 (오름 맞음 +0.3 · 저항 근처 −0.3 · 지지 근처 +0.2) / shadow = 기록만 / off = 안 함
   cnBonus: 'auto',                // 🤝 v182 합의 가점: 분석 직원 5/6↑ 산다 · 합의 기대 + 면 합계 +0.3 (기준 바로 아래 후보) → 증명 전엔 그림자 기록만 · 8일↑ 증명되면 켬 (처음 5일 ×0.5) / shadow = 기록만 / off = 안 함
+  voteSize: 'shadow',             // 🗳 v226.12 다수결 크기: 분석 직원 찬성 ≥5/6 ×1.15 (6/6 ×1.2) · ≤2/6 ×0.7 · 승우가 산 매수만 · 한도 안 / shadow = 기록만(기본) / auto = 증명되면 실제로 / off
+  voteEsc: 'shadow',              // ⚖ v226.12 갈리면 AI로: 승우 코드 판정인데 표가 크게 갈리면 진짜 승우(AI)에게 / shadow = 기록만·AI 0원(기본) / auto = 증명되면 / off
   consensusSplit: 'auto',         // 🤝 v180 의견 갈림 조심 (덜 삼): 분석 직원 6명 의견이 크게 갈린(≥0.8) 후보가 나머지보다 여러 날 확실히 나쁘면 그 후보 크기 ×0.5 / shadow = 계산만 / off = 안 함
   hourGate: 'auto',               // 🕒 v173 시간대 성적 (코드 · AI 0원): 한국 시각 3시간 칸마다 회의가 살 후보의 '규칙대로 팔았으면' + 실제 거래 → auto = 어떤 칸이 여러 날 확실히 손해이고 다른 시간보다 나쁘면(8일↑·20묶음↑·t 기준·2번 연속) 그 시간엔 새 매수만 쉼 (회의·보유 감시·손절·매도는 그대로 · 근무 시간 설정과 따로) / shadow = 계산만 / off = 기록도 안 함
   burstOnce: true,                // 🔁 v171 같은 매수 몰림 한 번만: 재윤·민재(코드)·하준·헌재가 같은 5분 몰림으로 받은 + 점수는 가장 큰 한 명만 합계에 (직원 점수·성적표는 그대로) / false = 예전 합계
@@ -717,7 +729,8 @@ export const DEFAULT_SETTINGS = {
   waitEntry: true,                // "좋은데 지금은 비싸다" → 더 낮은 진입가를 기다렸다가 재확인
   probeBand: 10,                  // 확신이 기준보다 이만큼 이내로 낮으면 1/4 금액 맛보기 매수 (0=끔)
   debateRounds: 1,
-  zenOff: true,                  // 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 40번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
+  zenOff: true,                  // 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 ⚙ aceCap 번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
+  aceCap: 80,                    // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 · zenoff.js aceCapOf)
   openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   yearTest: true,               // 📈 v189 1년 시험: 15분봉 1년·5분봉 90일을 천천히 받아 (빗썸 공개 봉 · 폰 'ptc' DB · 백업 안 함) 시완 비슷한 장면 1년 시험(도현 참고 한 줄) · 🔬 부검 규칙 이중 시험 · 🔭 미래 엿보기 검사 / false = 안 받고 안 씀
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
@@ -856,8 +869,62 @@ export function lossNull(ls = LS) {
   } catch { /* 그대로 둠 */ }
 }
 lossNull();
+// 🧠 v226.17 직원 모델 바꿈 (대표님 결정 · 한 번만): 예전 기본값 그대로인 칸만 새 모델로 (직접 고른 다른 값은 둠)
+//  승우 Fable 5.2 → Opus 5.6 · Sonnet 5.5 기본 직원(도현·민재·강혁·동헌·성안·민호) → Sonnet 5.6 · AI 모델 Opus 5.5 → 5.6
+//  + 승우 AI 로만 결재: 코드 판정(aceCode)을 한 번 끔 (⚙에서 다시 켤 수 있음 · 코드 판정은 그림자 비교 기록만 계속)
+//  + 승우 모델이 실제로 바뀌면 aceEra(바뀐 시각·모델)를 남김 → 승우 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 다시 셈 (Fable 줄과 안 섞음)
+export const MODEL56 = Object.freeze({
+  old: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', CONS: 'claude-sonnet-5-5' },
+  oldModel: 'claude-opus-5-5', newModel: 'claude-opus-5-6', say: '🧠 직원 모델 바꿈: 승우 Opus 5.6 · Sonnet 직원 5.6',
+});
+export function model56(ls = LS, now = Date.now()) {
+  if (!ls) return;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return;
+    const v = JSON.parse(raw); if (v.model56V >= 1) return;
+    const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : null;
+    const aceWas = am?.ACE || MODEL56.old.ACE; // 저장 안 된 칸 = 예전 기본값 (엔진이 기본값을 합쳐 씀)
+    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = DEFAULT_SETTINGS.agentModels[k];
+    if (v.model == null || v.model === MODEL56.oldModel) v.model = MODEL56.newModel;
+    const aceNow = am?.ACE || DEFAULT_SETTINGS.agentModels.ACE;
+    if (aceNow !== aceWas) ls.setItem('pt.aceEra', JSON.stringify({ at: now, from: aceWas, to: aceNow }));
+    v.aceCode = false; v.model56Say = 1; v.model56V = 1;
+    ls.setItem('pt.settings', JSON.stringify(v));
+  } catch { /* 그대로 둠 */ }
+}
+model56();
+// 🎯 v226.24 유진 1시간 교체 기본 그림자 → 자동 (한 번만 · swap226V 표시)
+//  저장된 값이 예전 기본(그림자)이거나 없으면 자동으로 · 대표님이 고른 끔·자동은 그대로 · 옮긴 뒤 ⚙에서 다시 그림자로 고르면 그대로 둠 (표시가 있어 다시 안 옮김)
+//  🎯 v226.24 고침: 저장된 '그림자'는 직접 고른 것일 수도 있음(⚙ 저장 때 같이 저장됨) → 바꿨으면 대화에 한 번 알림(swap226Say)
+export const SWAP226_SAY = '🎯 1시간 교체를 자동으로 바꿨어요 (증명되면 교체 · 안전 장치 그대로) · 그림자로 두려면 ⚙에서 다시 골라 주세요';
+// 🎯 v226.24 고침 3: 설정 한 벌을 옮김 (폰 저장 · v226.24 전 백업 불러오기 둘 다 같은 규칙 · backup.js)
+export function swap226Fix(v, now = Date.now()) {
+  const was = v.deskSwap ?? null;
+  if (was == null || was === 'shadow') v.deskSwap = 'auto';
+  if (was === 'shadow') v.swap226Say = 1; // 🎯 v226.24 고침: v226.19부터 ⚙ 저장마다 'shadow'가 같이 저장돼 직접 고른 그림자와 구별 못 함 → 한 번 알려 드림 (main.js)
+  v.swap226V = 1; v.swap226 = { at: now, from: was, to: v.deskSwap };
+  return v;
+}
+export function swap226(ls = LS) {
+  if (!ls) return '';
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return '';
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.swap226V >= 1) return '';
+    swap226Fix(v);
+    ls.setItem('pt.settings', JSON.stringify(v));
+    return v.deskSwap;
+  } catch { return ''; }
+}
+swap226();
+// 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
+export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
-export const saveSettings = s => save('settings', s);
+// 🔧 v226.17 검사: ⚙에서 승우 모델을 바꿔도(예: Opus 5.6 → Fable) aceEra 를 남김 → 확신도 눈금·관문 문턱·코드 판정 비교가 두 모델 줄을 안 섞음
+const aceOf = s => (s?.agentModels && s.agentModels.ACE) || DEFAULT_SETTINGS.agentModels.ACE;
+export const saveSettings = s => {
+  try { const was = aceOf(load('settings', null)), now = aceOf(s); if (was !== now) save('aceEra', { at: Date.now(), from: was, to: now }); } catch { /* 설정 저장은 그대로 */ }
+  return save('settings', s);
+};
 export const state = () => load('state', DEFAULT_STATE);
 // 🔧 v228 z3회차: 저장마다 늘기만 하는 시각(savedAt) → 서버가 크롬이 기록을 잃었나(사본보다 오래됨)를 비교 (runner restoreIfOlder · 전엔 비교할 칸이 없었음)
 let stAt = 0;

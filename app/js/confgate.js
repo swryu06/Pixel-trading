@@ -14,7 +14,7 @@
 //  문턱: 처음 = 💪 매수 강도 문턱 (신중 60 · 보통 50 · 공격 45) · 채점된 줄(산 거래 + 관문에 막힌 '샀다면' 👻 · 지금 모드 dry/live 것만) 40개↑ · 20개 늘 때마다 매수 강도 문턱 ±5 (5 단위) 중
 //   하루 평균(그날 남는 줄 평균 %를 날짜마다 같은 무게로) 이 가장 큰 값 · 남는 줄 30%↑ · 날짜 5일↑ 일 때만 ·
 //   지금 문턱보다 표준오차 1배 넘게 나을 때만 옮김 · 같으면 지금 문턱 → 낮은 쪽 · 45 밑으로 안 감 · 매수 강도를 바꾸면 처음부터 다시 셈
-import { load, save } from './store.js';
+import { load, save, aceEraAt } from './store.js';
 import { verdict, tuneCheck, rbBlocked } from './robust.js'; // 🧪 v207 운 거르기
 
 const fin = Number.isFinite;
@@ -184,7 +184,7 @@ export function cgTune(rows = [], cur = CG.thr0, lo = CG.min, hi = CG.max) {
 //  💪 v196 매수 강도: base = 매수 강도 확신도 문턱 · lo~hi = 그 ±5 (45 밑 안 감)
 export function cgMaybe(trades, ghosts, now = Date.now(), mode = null, base = CG.thr0, lo = CG.min, hi = CG.max, nf = false) {
   if (mode === 'hand') return null;
-  const st = cgState(), rows = cgRows(trades, ghosts, mode, nf);
+  const era = aceEraAt(), st = cgState(), rows = cgRows(trades, ghosts, mode, nf).filter(r => !(era > 0) || r.at > era); // 🧠 v226.17 승우 모델 바뀐 뒤 줄로만 다시 고름 (그 전까지 지금 문턱 그대로)
   const n0 = rows.length < (st.n || 0) || (mode && st.mode && st.mode !== mode) || (fin(st.base) ? st.base : CG.thr0) !== base || (st.f || 1) !== (nf ? 2 : 1) ? 0 : (st.n || 0); // 🔧 v199 식이 바뀌면 다시 셈 // 🔧 v196 검사: 기록이 줄었거나 모드가 바뀌면 다시 셈 · 💪 매수 강도(base)가 바뀌어도
   if (rows.length < CG.minRows || rows.length - n0 < CG.every) return null;
   const from = cgThr(n0 ? st : {}, base, lo, hi), t = cgTune(rows, from, lo, hi);

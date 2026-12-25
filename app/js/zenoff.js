@@ -12,7 +12,7 @@
 //      화면에서 도현(ZEN) 이름으로 나오던 말·기록은 다인으로 보여 줌 (dispWho · 기록 키는 'ZEN' 그대로)
 //  ③ "다인 확실" = 사기 (v B) · 사기 쪽 표 P ≥ 1 · 안 사기 쪽 표 C ≤ 0.25
 //     (P·C 는 검사원 무게 × 세기 합: 한 사람이 무게 1 · 세기 1 로 말한 만큼 = 1 · 0.25 = 거부 문턱 차이 INSP.gap 만큼도 안 됨)
-//  ④ 승우 하루 한도: 한국 날짜마다 회의 매수 결재(승우 AI) 40번 · 넘으면 '다인 확실' 후보만 승우에게 (아니면 '승우 한도 · 다인 확실 아님' · 토론도 안 함)
+//  ④ 승우 하루 한도: 한국 날짜마다 회의 매수 결재(승우 AI) ⚙ aceCap 번 (🔧 v226.33 기본 40 → 80 · 20~200) · 넘으면 '다인 확실' 후보만 승우에게 (아니면 '승우 한도 · 다인 확실 아님' · 토론도 안 함)
 //     세는 곳 = 이 앱 저장소 'zoCap' { d: 날짜, n } (다시 켜도 그대로 · 날짜가 바뀌면 0) · 답을 받은 결재만 셈
 //     대기 작전 도착 결재(waitReview)·눌림 재확인(recheckWait)도 승우라 같이 셈 (이미 회의를 거친 작전이라 막지는 않음 → 회의 결재가 그만큼 줄어듦)
 //     창 두 개가 같이 세면 한두 번 덜 셀 수 있음 (같은 저장소 · 잠금 없음)
@@ -21,12 +21,12 @@
 //  ⑥ 🧑‍⚖️ 다인 성적표 (기록 탭): 예전 짝 자료(도현 판정 + 다인 감사 + 점수판 xr) · 도현 빼기 뒤 자료 · 성안 타이밍 그림자
 import { load, save } from './store.js';
 import { preds } from './journal.js';
-import { REPLAY, clusterRows, tCrit } from './numbers.js';
+import { REPLAY, CAL, clusterRows, tCrit } from './numbers.js';
 import { simTrade, kstTo } from './backtest.js';
 import { normCandles } from './ta.js';
 import { SCALP } from './sim.js';
 
-export const ZO = { cap: 40, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 95, sureDays: 5, sureP2: 0.025, minDays: 3 };
+export const ZO = { cap: 80, capMin: 20, capMax: 200, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 95, sureDays: 5, sureP2: 0.025, minDays: 3 };
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -40,9 +40,11 @@ export const zoOn = ctx => ctx?.zenOff === true && ctx?.cfg?.zenOff !== false;
 export const zoSure = ip => !!ip && !ip.tmp && ip.v === 'B' && fin(+ip.P) && fin(+ip.C) && +ip.P >= ZO.sureP && +ip.C <= ZO.sureC;
 
 // ④ 승우 하루 한도 (한국 날짜)
-export function capRead(now = Date.now()) {
+//  🔧 v226.33 ⚙ aceCap (정수 20~200 · 기본 80 · 비었거나 숫자 아님 → 80 · 범위 밖 → 끝값) · 세는 곳 'zoCap' { d, n } 모양 그대로 (오늘 센 수 이어서)
+export const aceCapOf = cfg => { const r = cfg?.aceCap, v = r == null || r === '' ? NaN : Math.round(+r); return fin(v) ? clamp(v, ZO.capMin, ZO.capMax) : ZO.cap; };
+export function capRead(now = Date.now(), cfg) {
   const d = kstDay(now), s = load('zoCap', null);
-  return { d, n: s && s.d === d && fin(+s.n) ? +s.n : 0, max: ZO.cap };
+  return { d, n: s && s.d === d && fin(+s.n) ? +s.n : 0, max: aceCapOf(cfg) };
 }
 export function capTake(now = Date.now()) {
   const c = capRead(now), n = c.n + 1;
@@ -74,7 +76,7 @@ export function auditNote(list = auditLog()) {
     const sure = zoSure(x), act = x.act && x.act !== x.v ? ` → ${x.act === 'B' ? '사기' : x.act === 'W' ? '🪝 대기' : '안 사기'}` : '';
     const items = [
       { t: `판정: ${vk(x)}${act}${x.v === 'B' ? (sure ? ' · ✅ 확실' : ' · 확실 아님') : ''}`, sub: `사기 쪽 P ${x.P ?? 0} vs 안 사기 쪽 C ${x.C ?? 0} (확실 = 사기 · P ≥ ${ZO.sureP} · C ≤ ${ZO.sureC})`, body: x.fate ? `결과: ${x.fate}` : '' },
-      { t: x.tmp ? `🧮 임시 규칙 (정식 규칙 전 · 문턱 위 기록 ${x.nA ?? 0}/150건 · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙${x.cv != null ? ` v${x.cv}` : ''}` },
+      { t: x.tmp ? `🧮 임시 규칙 (${x.z ? `정식 규칙 0개 · 문턱 위 기록 ${x.nA ?? 0}건` : `정식 규칙 전 · 문턱 위 기록 ${x.nA ?? 0}/${CAL.needN}건`} · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙${x.cv != null ? ` v${x.cv}` : ''}` },
       ...(x.by || []).map(y => ({ t: `${y.ico || ''} ${y.ko || y.id} (${y.side === 'pro' ? '사기 쪽' : '안 사기 쪽'}) ${y.f?.length ? `· 표 ${r2((+y.S || 0) * (+y.w || 0))}` : '· 말 안 함'}`,
         sub: y.f?.length ? `세기 ${y.S} × 무게 ${y.w}` : '걸린 규칙 없음',
         body: (y.f || []).map(f => `${f.t}${f.v != null && f.v !== '' ? ` (지금 ${vv(f.v)}${f.v2 != null ? ` · ${vv(f.v2)}` : ''})` : ''}`).join(' · ') })),
@@ -82,7 +84,7 @@ export function auditNote(list = auditLog()) {
       ...(x.cap ? [{ t: '⏳ 승우 한도로 멈춤 (오늘 승우 결재 다 씀 · 다인 확실 아님)' }] : []),
       ...(x.ace ? [{ t: `👑 승우 ${ACE_KO[x.ace] || x.ace}${x.audit ? ' (🎲 표본 감사: 기록만 · 안 삼)' : ''}` }] : []),
     ];
-    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit ? ' · 🎲' : ''}${x.tmp ? ' · 🧮 임시' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
+    return { h: `${kt(x.at)} ${x.name || x.m} · ${vk(x)}${x.v === 'B' && sure ? ' ✅' : ''}${x.audit && !x.cap ? ' · 🎲' : ''}${x.tmp ? ' · 🧮 임시' : ''}${x.live ? ' · 실전' : x.zo ? '' : ' · 👻'}`, items };
   });
   const x0 = list[0];
   return { summary: `최근 감사 ${list.length}개 (새것 먼저) · 마지막: ${x0.name || x0.m} ${vk(x0)}${x0.fate ? ` · ${x0.fate}` : ''}`, sections };
@@ -192,7 +194,7 @@ const pc = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%`);
 const cl = (nm, c) => `<div class="row"><span>${nm}</span><small>${c.n}번${c.n ? ` · 평균 <b class="${cls(c.mean)}">${pc(c.mean)}</b> · 이김 ${c.win ?? '—'}%` : ''}</small></div>`;
 const tTxt = c => (c.t != null ? `t ${c.t} · ${c.days}일${zoSureT(c) ? ' · 확실' : ''}` : `${c.days}일 (t 는 ${ZO.minDays}일부터)`);
 export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.now()) {
-  const s = zoStats(list), on = cfg?.zenOff !== false, c = capRead(now), ts = timingStats(log);
+  const s = zoStats(list), on = cfg?.zenOff !== false, c = capRead(now, cfg), ts = timingStats(log);
   const chip = (t, k = '') => `<span class="chip${k ? ' ' + k : ''}">${esc(t)}</span>`;
   const head = `<div class="chips">${chip(on ? '🧑‍⚖️ 도현 빼기 켬' : '⚙ 꺼짐 (예전: 도현 판정)', on ? 'live' : 'dim')}${chip(`판정: ${VERDICT_TXT[s.verdict]}`, s.verdict === 'zen' ? 'flatten' : s.verdict === 'dain' ? 'trade' : 'dim')}${chip(`오늘 승우 ${c.n}/${c.max}`, c.n >= c.max ? 'flatten' : '')}</div>`;
   const P = s.past, N = s.now;

@@ -163,17 +163,21 @@ test('💾 시장가 매수가 결과를 모르고 잔고도 그대로면: 다�
   assert.deepEqual(st.orderIntents, []);
 });
 
-test('💾 취소 뒤 마지막 체결 조회가 실패하면: 아직 걸린 앱 주문을 취소하고 잔고로 맞춤', { timeout: 30000 }, async () => {
+test('💾 취소 뒤 마지막 체결 조회가 실패하면: 걸린 앱 주문을 취소해 보지만 취소 확인을 못 하면 기록을 남김 (🐞 v226.14 · 나중에 다시 맞춤)', { timeout: 30000 }, async () => {
   const api = liveApi();
   let n = 0;
   api.onOrder = async () => { n++; throw netErr(); };
   api.onLimit = async (m, p, v) => { api.bal.XRP = 40; api.bal.KRW -= 40016; api.waiting = [{ uuid: 'L', side: 'bid', ord_type: 'limit', price: String(p), volume: String(v), created_at: new Date().toISOString() }, { uuid: 'OWN', side: 'bid', ord_type: 'limit', price: '900', volume: '5', created_at: new Date().toISOString() }]; return { uuid: 'L' }; };
   const st = {};
-  const f = await new Broker(api, lcfg).buy(st, 'KRW-XRP', 100000, 1000);
+  await assert.rejects(new Broker(api, lcfg).buy(st, 'KRW-XRP', 100000, 1000), /결과를 아직 몰라요/);
   assert.ok(n >= 1);
   assert.ok(api.calls.some(c => c[0] === 'orders'));
   assert.deepEqual(api.calls.filter(c => c[0] === 'cancel').map(c => c[1]).filter(u => u !== 'L'), [], '대표님 주문은 취소하지 않음');
   assert.ok(!api.calls.some(c => c[0] === 'market'), '남은 돈을 시장가로 또 사지 않음');
+  assert.equal(st.orderIntents.length, 1, '걸린 지정가가 남았을 수 있음 → 기록 남김');
+  // 조회가 돌아오면 (취소 확인) 잔고로 맞춤
+  api.onOrder = async u => ({ uuid: u, state: 'cancel', executed_volume: '40', price: '1000', trades: [{ volume: '40', funds: '40000' }], paid_fee: '16' });
+  const f = await new Broker(api, lcfg).reconcileBuy(st.orderIntents[0], 1000);
   assert.equal(f.qty, 40); assert.ok(f.recon); assert.ok(Math.abs(f.avg - 1000) < 1e-6);
 });
 

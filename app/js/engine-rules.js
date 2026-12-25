@@ -78,7 +78,8 @@ export function waitPlan(w, px) {
   if (!(e > 0 && px > 0 && s > 0 && g > 0)) return null;
   const sp = (1 - s / e) * 100, tp = (g / e - 1) * 100;
   if (!(sp >= 0.1 && sp <= 3 && tp >= sp)) return null;
-  return { stop_price: px * (1 - sp / 100), target_price: px * (1 + tp / 100) };
+  // 🔧 v226.16 검사: 사전 검토에서 성안이 다시 세운 코드 계획이면 kn·planSrc·rt 그대로 (배수 학습 · 도착 때 서진이 다시 계획할 수 있게)
+  return { stop_price: px * (1 - sp / 100), target_price: px * (1 + tp / 100), ...(w.plan.kn ? { kn: w.plan.kn, planSrc: w.plan.planSrc, rt: w.plan.rt ?? null } : {}) };
 }
 export function timingOnly(r) {
   if (!r?.strong || r.decision === 'BUY') return false;

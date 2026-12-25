@@ -9,6 +9,7 @@ import { kstTo } from '../../app/js/backtest.js';
 import * as S from '../../app/js/store.js';
 import * as J from '../../app/js/journal.js';
 import { nova } from '../../app/js/agents.js';
+import { warnReset } from '../../app/js/market.js';
 
 const T0 = Math.floor(Date.now() / 60e3) * 60e3; // 분 단위 (RSS 시각은 초까지)
 // 빗썸 이름 그대로 (XRP 는 빗썸에서 '엑스알피' · 뉴스는 '리플'): 띄어 쓴 이름(이더리움 클래식)과 붙여 쓴 이름(비트코인캐시) 둘 다
@@ -171,15 +172,18 @@ const coins = Array.from({ length: 30 }, (_, i) => `KRW-C${i}`);
 const series = vals => vals.map((v, i) => ev(coins[i], T0 + i * 3 * 3600e3, v));
 const daily = vals => vals.map((v, i) => ev(coins[i], T0 + i * 86400e3, v)); // 🔧 v176 검사: 하루 한 묶음 (관문은 날짜 평균)
 const kdOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+// 🕛 v226.10 한국 낮 12시에 맞춘 기준 시각 (자정 근처에 돌리면 '같은 날 +1시간'이 다음 날이 되어 깨지던 것)
+const noonKst = ms => Math.floor((ms + 9 * 3600e3) / 86400e3) * 86400e3 - 9 * 3600e3 + 12 * 3600e3;
+const G0 = noonKst(T0);
 test('🚦 관문 (🔧 v176 검사): 같은 코인 2시간은 한 묶음 → 날짜 평균 · 날짜 8↑ · 묶음 20↑ · 평균 +0.05% · t ≥ 전체 기준 · 앞뒤 절반 + · 하루 한 번 2번 연속 · 켜진 뒤엔 t < 1 또는 평균 ≤ 0', () => {
   const good = daily(Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.3 : 0.1)));
   const st = newsStats(good), D = newsDays(good);
   assert.equal(st.n, 20); assert.equal(st.mean, 0.2); assert.ok(st.t > 2); assert.equal(st.h1, 0.2); assert.equal(st.h2, 0.2);
   assert.equal(D.B, 20); assert.equal(D.n, 20); assert.ok(D.t >= newsCrit(20));
-  const g1 = newsGate(good, null, T0 + 25 * 86400e3);
-  assert.equal(g1.on, false, '첫 확인 (1/2)'); assert.equal(g1.up, 1); assert.equal(g1.seen, kdOf(T0 + 25 * 86400e3));
-  assert.equal(newsGate(good, gateSave(g1), T0 + 25 * 86400e3 + 3600e3).on, false, '같은 날 다시 봐도 안 셈 (피드 볼 때마다 보던 것)');
-  const g2 = newsGate(good, gateSave(g1), T0 + 26 * 86400e3);
+  const g1 = newsGate(good, null, G0 + 25 * 86400e3);
+  assert.equal(g1.on, false, '첫 확인 (1/2)'); assert.equal(g1.up, 1); assert.equal(g1.seen, kdOf(G0 + 25 * 86400e3));
+  assert.equal(newsGate(good, gateSave(g1), G0 + 25 * 86400e3 + 3600e3).on, false, '같은 날 다시 봐도 안 셈 (피드 볼 때마다 보던 것)');
+  const g2 = newsGate(good, gateSave(g1), G0 + 26 * 86400e3);
   assert.equal(g2.on, true); assert.equal(g2.flip, true); assert.equal(g2.why, 'proof');
   assert.equal(newsGate(good.slice(1), { up: 1, seen: '2000-01-01' }, T0).on, false, '19개는 아직');
   // 같은 날 여러 묶음은 날짜 하나 (하루 안 묶음 20개는 t 가 커도 안 켜짐)
@@ -221,6 +225,7 @@ test('🎯 회의 고르기: 30분 지난 기사 버림 · 60초 간격 · 1시�
 // ── 엔진
 const RSS = items => `<rss><channel>${items.map(([t, ms]) => `<item><title>${t}</title><link>https://x/${encodeURIComponent(t)}</link><pubDate>${new Date(ms).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
 async function engine({ gate = false, held = [], warn = [], keep = false } = {}) {
+  warnReset(); // 🚨 v226.15 빗썸 유의 목록 기억은 모듈 하나 (시험끼리 안 섞이게)
   const { Engine } = await import('../../app/js/engine.js');
   const said = [], logs = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : k === 'log' ? (a, t) => logs.push([a, t]) : () => {} }));

@@ -6,7 +6,7 @@
 //   · 매수 유형 'upListing' (🧭 성적 나쁘면 자동으로 쉼) · 안전 길은 codebuy.js (브레이커·하루 손실·보유 수 등 그대로)
 //  공지 주소·전달 서버 경로는 예전 그대로 (/upbit/notices · 새 경로 없음)
 import { bookImbalance, normCandles } from './ta.js';
-import { isStable } from './market.js';
+import { isStable, warnNote } from './market.js';
 import { roundTripPct } from './risk.js';
 import { capOf } from './setups.js';
 import { tp3Plan } from './tp3.js';
@@ -107,7 +107,7 @@ export const methods = {
   async ulTry(m, n, now, g) {
     if (isStable(m)) { g.done[m] = now; return '스테이블 코인 (안 삼)'; }
     if (this.st.upBlock?.[m] > now) return '업비트 유의·종료 공지 (안 삼)';
-    const warned = ((await this.api.warnings?.().catch(() => null)) || null);
+    const warned = warnNote((await this.api.warnings?.().catch(() => null)) || null); // 🩹 v226.15 유의 기억도 갱신
     if (!warned) return '빗썸 유의 종목 목록을 못 받음 (안 삼)';
     if (warned.some(w => w.market === m)) { g.done[m] = now; return '빗썸 유의 종목 (안 삼)'; } // 🔧 v209 다시 해도 소용없는 거절은 끝냄
     const ob = (await this.api.orderbook([m]).catch(() => null))?.[0], u = ob?.orderbook_units?.[0], sp = bookImbalance(ob)?.spreadPct;

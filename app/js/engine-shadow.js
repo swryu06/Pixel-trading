@@ -61,7 +61,7 @@ export const methods = {
     const id = uid(), cw = this.chaseDrift(res, px, g, id, now), w0 = cw && cw.px < p.ticker.price ? cw.px : p.ticker.price; // 🪝 추격 대기와 겹치면 대기 하나 (더 낮은 값)
     logDrift({ at: now, id, m: res.market, px, px0: p.ticker.price, stopPct: g.stopPct, targetPct: g.targetPct, rt: J.roundTrip(this.cfg, res.market, res.spNow ?? p.book?.spreadPct), ...(w0 < p.ticker.price ? { ch: 1 } : {}) }); // ch: 🪝 값이 더 낮아 그 값에서 기다림 → ⏱ 판단에선 뺌 (🪝 짝이 잼)
     this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${d.move.toFixed(2)}% 올랐어요 (${d.why}). 쫓아 사지 않고 ${w0 < p.ticker.price ? `${(+w0.toPrecision(6)).toLocaleString()}원(🪝 이미 많이 오른 뒤라 ${cw.d}% 아래)에 오면 삽니다.` : `회의 가격으로 돌아오면 삽니다.${cw ? ` 🪝 추격 대기(${cw.d}% 아래)보다 낮아 이 값 하나로.` : ''}`}`);
-    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, w0, px, 'GUARD', now, true), dropPct: w0 < p.ticker.price ? +((px / w0 - 1) * 100).toFixed(2) : +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id }]);
+    this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, w0, px, 'GUARD', now, true), dropPct: w0 < p.ticker.price ? +((px / w0 - 1) * 100).toFixed(2) : +d.move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, dw: id, ...(res.rp ? { rp: res.rp } : {}) }]); // 📝🛡 v226.9 검사: 결재받은 계획서도 작전에
     return 'driftwait';
   },
   // 🪝 추격 매수 → 눌림 대기 (⚙ chaseWait): 이번 매수(pending)에 급등·VWAP 위·과열 태그가 있으면 바로 안 사고 손절 폭의 f배 아래에서 5분 (관문이 열렸을 때만)
@@ -181,7 +181,7 @@ export const methods = {
       const [r1, r5, ob, fake] = await Promise.all([this.api.candles(m, 1, 120), this.api.candles(m, 5, 40), this.api.orderbook([m]).catch(() => []), fakeBreakout(this.api, m, now)]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
       const bn = ev.kind === 'binance', src = bn ? this.bn : this.up;
-      const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind, lim: gateLimits(undefined, roundTripPct(this.cfg), ev.kind) });
+      const g = upGateCheck({ lead: f.lead, fade: src?.fade(m, now), sf: scalpFeatures(c1, c5, now), c1, book: bookImbalance((ob || [])[0]), fake, rtPct: roundTripPct(this.cfg), kind: ev.kind, lim: gateLimits(undefined, roundTripPct(this.cfg), ev.kind) });
       const px = c1.at(-1)?.close || null;
       const ub = this.ubtRowOf?.(m, now) || null; // 🧾 업비트 체결 쏠림 (30초 안 값 · 없으면 도착할 때 채움) — 문턱 판단엔 안 씀
       logUpGate({ at: now, kind: ev.kind, m, name: f.name, px, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info, ...(f.w ? { w: 1 } : {}), ...(ub ? { ub } : {}) }); // 📡 w: 넓힌 감시에서만 본 코인
@@ -197,7 +197,7 @@ export const methods = {
     try {
       const [r1, r5, ob] = await Promise.all([this.api.candles(c.m, 1, 120), this.api.candles(c.m, 5, 40), this.api.orderbook([c.m]).catch(() => [])]);
       const c1 = normCandles(r1), c5 = normCandles(r5);
-      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg), lim: gateLimits(undefined, roundTripPct(this.cfg), 'breakout') });
+      const g = upGateCheck({ kind: 'breakout', sf: scalpFeatures(c1, c5, now), c1, book: bookImbalance((ob || [])[0]), rtPct: roundTripPct(this.cfg), lim: gateLimits(undefined, roundTripPct(this.cfg), 'breakout') });
       logUpGate({ at: now, kind: 'breakout', m: c.m, name: c.name, px: c1.at(-1)?.close || null, ok: g.ok, tags: g.why.map(reasonTag), why: g.why, info: g.info });
       if (g.ok) return true;
       const msg = `🚧 ${c.name} 박스 돌파, 문턱에서 막았어요: ${g.why.join(' · ')}. 회의 안 엽니다 (30분 뒤 맞았는지 채점).`;

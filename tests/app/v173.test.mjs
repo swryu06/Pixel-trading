@@ -186,6 +186,7 @@ test('💱 실전 P2: 하나도 안 사지면 안 삼 (시장가 없음 · maker
   const api3 = fakeApi({ bal: { A: 0 } }); let k = 0;
   api3.buyLimit = async () => { k++; throw Object.assign(new Error('연결 끊김'), { status: 0 }); };
   api3.accounts = async () => [{ currency: 'KRW', balance: String(1e6 - (k ? 60000 : 0)) }, { currency: 'A', balance: String(k ? 59.9 : 0) }];
+  api3.orders = async () => []; // 🐞 v226.14 지정가 기록은 빗썸 대기 목록을 읽어 걸린 주문이 없을 때만 잔고로 (목록 조회가 없으면 결과 모름)
   const st3 = { positions: [] };
   const f3 = await new Broker(api3, lcfg).buy(st3, 'KRW-A', 100000, 1001, { maker: { T: 20, skip: false } });
   assert.equal(k, 1, '한 번만 보냄'); assert.ok(f3.recon && f3.qty > 59);
@@ -285,7 +286,7 @@ test('📦 v173: ⚙ · 카드 · 칩 · 📸 줄 · 📋 장치 · 서비스 �
   for (const k of ['makerBuy', 'hourGate']) assert.match(html, new RegExp(`name="${k}"`));
   for (const id of ['makercard', 'hourcard', 'hourchip']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(main, /renderV173\(\)/); assert.match(main, /hourPause(Now)?\(cfg\)/);
-  assert.match(sw, /const V = 'pt-v228'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
+  assert.match(sw, /const V = 'pt-v228.0'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   assert.match(readme, /## v173 /);
   const { kitRows } = await import('../../app/js/kit.js'), { JOBS } = await import('../../app/js/jobs.js'), { FOLD_KIT } = await import('../../app/js/owner.js');
   const kit = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry' }).map(r => [r[3], r]));

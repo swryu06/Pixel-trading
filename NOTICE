@@ -20,6 +20,8 @@ The iPhone app (app/) bundles:
     (see licenses/lightweight-charts-LICENSE and licenses/lightweight-charts-NOTICE).
   - Galmuri pixel font by Lee Minseo (https://github.com/quiple/galmuri),
     SIL Open Font License 1.1 (see app/fonts/OFL.md).
+  - NanumSquareRound Bold by NAVER Corporation (fonts-nanum), SIL Open Font License 1.1,
+    subset and renamed PTSignRound as app/fonts/PTSignRound-Bold.woff2 (see app/fonts/OFL-NanumSquareRound.md).
 The iPhone app (app/) compiles these upstream source files, unmodified, into
 app/vendor/upstream.mjs with esbuild (scripts/app-build/build.sh):
   - TradingAgents: src/compute/indicators.ts, src/compute/risk.ts and src/compute/series.ts

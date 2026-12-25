@@ -37,7 +37,7 @@ export const SB = Object.freeze({
   halfN: 20, varFamMax: 0.5, reexamMs: 7 * 86400e3, runMs: 20 * 3600e3, autoN: 8, autoK: 0.5, volN: 48,
   wickMs: 20 * 60e3, lateP: 0.25, spMax: 0.15, slipMax: 0.1, decUp: 1.0, decK: 0.3, decWin: 10 * 60e3,
   rg: Object.freeze({ adxT: 25, adxR: 20, bwP: 0.35, bwN: 100, crash: -2.5, crashAdx: -1 }),
-  vt: DX.vt, maxVar: 30, key: 'deskStudy', autKeep: 400, dayKeep: 14,
+  vt: DX.vt, maxVar: 30, key: 'deskStudy', autKeep: 400, dayKeep: 14, coinMax: 15, // 🎯 v226.24 고침: 하루 시험대 코인 수 = 유진 감시 코인 15개 (예전 14)
 });
 
 // ── 후보 목록 ──────────────────────────────────────────────────────────────

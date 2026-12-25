@@ -48,7 +48,7 @@ test('🟡 불빛: 그림자만 · 쉼 · 준비 중 (이유 함께)', () => {
 });
 
 test('🤔 깔때기 셈: 단계 · 이유 위 3개 · 마지막 거절 · 12개 넘으면 기타', () => {
-  const ds = { days: {} }, now = Date.now();
+  const ds = { days: {} }, now = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) * 86400e3 + 3 * 3600e3 - 86400e3 /* 🕛 v226.10 어제 한국 낮 12시 (자정 직후 '몇 분 전'이 어제가 되어 깨지던 것) */;
   D.fuBump(ds, 'sig', '', 'KRW-A', now - 10 * 60e3); D.fuBump(ds, 'sig', '', 'KRW-B', now - 5 * 60e3);
   D.fuBump(ds, 'cf', '', 'KRW-A', now);
   for (let i = 0; i < 3; i++) D.fuBump(ds, null, '기대 0.1% < 0.3%', 'KRW-A', now - 4 * 60e3);
@@ -122,8 +122,8 @@ test('🤔 deskTry: 관문에서 막히면 이유 · 통과하면 관문 통과 
 test('🟢 화면: 직원 카드 줄 · 유진 카드 머리 · 사무실 점 · 판단 코드 그대로 · sw 파일', () => {
   const main = read('app/js/main.js');
   assert.match(main, /deskLightNow/); assert.match(main, /light: deskLt\(\)/); assert.match(main, /office\.deskLight/);
-  assert.match(read('app/js/office.js'), /k === 'DESK' && DK_LT\[this\.deskLight\]/);
-  assert.match(read('app/js/office3d.js'), /DK_DOT\[o\.deskLight\]/);
+  assert.match(read('app/js/office.js'), /k === 'DESK' \? this\.deskLight/); assert.match(read('app/js/office.js'), /DK_LT\[this\.lightOf\(k\)\]/); // 📡 v226.30 지훈과 같이 쓰는 lightOf
+  assert.match(read('app/js/office3d.js'), /DK_DOT\[o\.lightOf\?\.\(k\)\]/);
   const h = DU.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live' }, ds: { coins: [], days: {} }, v: { rows: [] }, light: { k: 'g', t: '🟢 작동 중 · 코인 10 감시' } });
   assert.match(h, /dklight dk-g/); assert.match(h, /왜 아직 안 샀나/);
   const sw = read('app/sw.js');

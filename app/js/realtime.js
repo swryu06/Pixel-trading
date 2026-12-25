@@ -11,6 +11,7 @@ export const RT = Object.freeze({
   format: 'DEFAULT',          // 'DEFAULT' | 'SIMPLE' (읽기는 둘 다)
   trade: false,               // 체결(trade)도 따로 구독 (시세(ticker)에 체결가·시각이 같이 와서 기본 끔)
   maxCodes: 30,               // 구독 코인 수 상한 (보유는 늘 포함)
+  deskBase: 10, deskX: 5,     // 🎯 v226.24 고침: 유진 감시 코인이 10개 넘게(최대 15) 늘어난 만큼만 상한도 늘림 (30 → 35) · 회의 후보·🌒 후보 그림자 자리는 예전 그대로
   debounceMs: 2000,           // 목록 바뀜 모으기
   backoff0: 1000, backoffMax: 30000, jitter: 0.2,
   connectMs: 10000,           // 연결이 10초 안에 안 열리면 실패
@@ -71,6 +72,8 @@ export function parseMsg(text) {
 }
 
 // 구독 목록: 보유(늘) → BTC → 결재·대기 → 회의 후보, 합쳐 max 개 (보유가 더 많으면 보유는 다 넣음)
+// 🎯 v226.24 고침: 구독 상한 = 30 + (유진 감시 코인 − 10 · 0~5) → 데스크 코인이 늘어도 다른 자리(회의 후보·🌒 후보 그림자)는 예전 10개 때와 같음
+export const rtMax = (deskN = 0) => RT.maxCodes + Math.max(0, Math.min(RT.deskX, Math.floor(+deskN || 0) - RT.deskBase));
 export function rtCodes({ held = [], pending = [], cands = [], btc = true } = {}, max = RT.maxCodes) {
   const ok = m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,15}$/.test(m);
   const out = [...new Set(held.filter(ok))];
@@ -85,9 +88,10 @@ export function subMsg(codes, { format = RT.format, trade = RT.trade, ticket, bo
 // 실시간 5분봉 (한국 시각 5분 단위): push 가 경계를 넘으면 닫힌 봉 · flush(now) 는 경계 + 1.5초 지나면 닫힌 봉
 export const barKey = ts => Math.floor((ts + RT.kstMs) / RT.barMs);
 export const barStart = k => k * RT.barMs - RT.kstMs;
+export const LB_PART_MS = 5e3; // 처음 본 코인의 첫 체결이 봉 시작 뒤 이만큼 넘게 지나 왔으면 그 봉은 일부만 본 것
 export class LiveBars {
   constructor() { this.cur = {}; this.done = {}; }
-  push(m, px, ts, ep = 0) {
+  push(m, px, ts, ep = 0, since = 0) { // since: 이 코인을 받기 시작한 시각 (연결된 시각·구독한 시각 중 늦은 것)
     const k = barKey(ts);
     if (this.done[m] != null && k <= this.done[m]) return null; // 이미 닫은 봉의 늦은 체결: 봉에는 안 씀
     const c = this.cur[m];
@@ -95,7 +99,7 @@ export class LiveBars {
     let closed = null;
     if (c && k > c.k) { closed = this.close(m); }
     const b = this.cur[m];
-    if (!b) this.cur[m] = { m, k, t0: barStart(k), o: px, h: px, l: px, c: px, n: 1, ep, at: ts };
+    if (!b) this.cur[m] = { m, k, t0: barStart(k), o: px, h: px, l: px, c: px, n: 1, ep, at: ts, ...((since > 0 ? since - barStart(k) > LB_PART_MS : !c && this.done[m] == null && ts - barStart(k) > LB_PART_MS) ? { part: 1 } : {}) }; // 🩹 받기 시작한 시각을 알면 그것만 봄 (봉 전부터 받았는데 첫 체결이 늦은 한산한 코인은 온전한 봉) // 🩹 v226.15 처음 본 코인의 첫 봉이 봉 중간부터면 '일부만 본 봉' (닫혀도 안 내보냄)
     else { b.h = Math.max(b.h, px); b.l = Math.min(b.l, px); b.c = px; b.n++; b.at = ts; if (b.ep !== ep) b.ep = -1; } // 연결이 바뀐 봉은 끊김 있음 표시
     return closed;
   }
@@ -109,7 +113,7 @@ export class Realtime {
     Object.assign(this, { onTick, onBar, onError, onBook, WS, now, rand });
     this.on = false; this.codes = []; this.subd = []; this.subSince = {}; this.pend = null; this.ws = null; this.open = false;
     this.tries = 0; this.retryAt = 0; this.offUntil = 0; this.fails = []; this.epoch = 0;
-    this.lastMsg = 0; this.lastPing = 0; this.openAt = 0; this.upAt = 0; this.last = {}; this.bars = new LiveBars();
+    this.lastMsg = 0; this.lastTick = 0; this.lastPing = 0; this.openAt = 0; this.upAt = 0; this.last = {}; this.bars = new LiveBars();
     this.stats = { upMs: 0, drops: 0, lat: 0, latN: 0, ticks: 0, errs: 0, offs: 0, since: 0 };
     this.useTimers = timers; this.iv = null; this.why = ''; this.skew = null;
   }
@@ -132,7 +136,7 @@ export class Realtime {
   }
   exNow(now = this.now()) { return now - (Number.isFinite(this.skew) ? this.skew : 0); }
   fresh(m, now = this.now()) { return !!this.open && now - (this.last[m] || 0) <= RT.freshMs; }
-  healthy(now = this.now()) { return !!this.open && !!this.got && now - this.lastMsg <= RT.freshMs; }
+  healthy(now = this.now()) { return !!this.open && !!this.got && now - this.lastTick <= RT.freshMs; } // 🩹 v226.15 PING 답(status UP)만 와선 '살아 있음' 아님 → 시세(tick) 기준
   // 연결
   connect(now = this.now()) {
     if (!this.on || !this.ok || this.disabled(now) || this.ws || !this.codes.length) return false;
@@ -143,7 +147,7 @@ export class Realtime {
     try { ws.binaryType = 'arraybuffer'; } catch { /* 일부 환경 */ }
     ws.onopen = () => this.wrap(() => {
       if (this.ws !== ws) return;
-      const t = this.now(); this.open = true; this.got = false; this.upAt = t; this.lastMsg = t; this.lastPing = t;
+      const t = this.now(); this.open = true; this.got = false; this.upAt = t; this.lastMsg = t; this.lastTick = t; this.lastPing = t;
       this.send(subMsg(this.codes, { book: !!this.onBook })); this.subd = this.codes.slice();
       this.subSince = Object.fromEntries(this.codes.map(m => [m, t])); // 🔧 v209 다시 연결 → 코인마다 받기 시작한 시각 새로 (🌊 체결 강도는 이 뒤 기록만)
     });
@@ -200,6 +204,7 @@ export class Realtime {
       if (x.kind === 'error') { this.why = `빗썸 오류 답: ${x.msg}`.slice(0, 60); try { this.onError(`⚡ 실시간 시세: ${this.why}`); } catch { /* 기록만 */ } return null; } // 실패로는 안 셈 (PING 답 모양이 달라도 꺼지지 않게 · 시세가 안 오면 20초 낡음이 다시 붙임)
       if (x.kind === 'book') { try { this.onBook?.({ market: x.market, units: x.units, ts: x.ts, at: now }); } catch (e) { this.fail(`호가 처리 오류: ${e?.message || e}`, now); } return null; } // 📖 v200 (가격·신선함·5분봉엔 안 씀)
       if (x.kind !== 'tick') return null;
+      this.lastTick = now;
       this.tries = 0;
       this.stats.ticks++;
       const ts = x.ts && Math.abs(now - x.ts) <= 60e3 ? x.ts : now; // 시계가 크게 다르면 받은 시각
@@ -211,14 +216,14 @@ export class Realtime {
       try { ok = this.onTick(tick); } catch (e) { this.fail(`시세 처리 오류: ${e?.message || e}`, now); }
       if (ok === false) return null;
       this.last[x.market] = now;
-      const closed = this.bars.push(x.market, x.price, ts, ep);
+      const closed = this.bars.push(x.market, x.price, ts, ep, Math.max(this.upAt || 0, this.subSince?.[x.market] || 0) - (Number.isFinite(this.skew) ? this.skew : 0)); // 받기 시작한 시각 (거래소 시각으로)
       if (closed) this.emitBar(closed, now);
       return tick;
     });
   }
   // 닫힌 봉: 같은 연결이 봉 끝까지 살아 있었을 때만 (끊겼던 봉은 조회 방식에 맡김)
   emitBar(b, now = this.now()) {
-    if (!b || b.ep !== this.epoch || !this.healthy(now)) return false;
+    if (!b || b.part || b.ep !== this.epoch || !this.healthy(now)) return false; // 🩹 v226.15 중간부터 본 첫 봉은 안 냄 (꼬리·저가 통계가 틀리지 않게)
     try { this.onBar({ ...b, src: 'ws' }); return true; } catch (e) { this.fail(`봉 처리 오류: ${e?.message || e}`, now); return false; }
   }
   // 감시 시계 (1초마다): 다시 켜기 · 연결 시간 초과 · 낡음 · PING · 모은 구독 · 봉 마감
@@ -237,6 +242,7 @@ export class Realtime {
       if (!this.ws && this.retryAt && now >= this.retryAt) this.connect(now);
       if (this.ws && !this.open && now - this.openAt > RT.connectMs) { this.lost('연결 시간 초과', now); return 'timeout'; }
       if (this.open && now - this.lastMsg > RT.staleMs) { this.lost(`${Math.round(RT.staleMs / 1e3)}초 동안 메시지 없음`, now); return 'stale'; }
+      if (this.open && this.subd?.includes?.('KRW-BTC') && now - Math.max(this.lastTick, this.upAt) > RT.staleMs) { this.lost(`${Math.round(RT.staleMs / 1e3)}초 동안 시세 없음 (PING 답만)`, now); return 'stale'; } // 🩹 v226.15 비트코인을 받는데 시세가 20초 없음 = 구독이 끊김 (PING 답만 와도 다시 연결)
       if (this.open && now - this.lastPing >= RT.pingMs) { this.lastPing = now; this.send('PING'); }
       for (const b of this.bars.flush(this.exNow(now))) this.emitBar(b, now); // 🔧 v197 검사: 봉 마감은 거래소 시각으로 (폰 시계가 빨라도 일찍 닫지 않음)
       return this.open ? 'open' : this.ws ? 'connecting' : 'wait';

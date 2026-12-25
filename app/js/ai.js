@@ -4,9 +4,9 @@ import { LLM, batchSubmit, batchFetch } from './llm.js';
 import { csAsk } from './cheapsh.js';
 
 export class AI {
-  constructor({ claudeKey, model, collectModel, agentModels, onCost, seenStore, gapStore }) {
+  constructor({ claudeKey, model, collectModel, agentModels, onCost, seenStore, gapStore, onWarn }) {
     this.onCost = onCost || (() => {});
-    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, agentModels, onCost: this.onCost, seenStore, gapStore }) : null;
+    this.claude = claudeKey ? new LLM({ apiKey: claudeKey, model, collectModel, agentModels, onCost: this.onCost, seenStore, gapStore, onWarn }) : null; // 🧠 v226.17 onWarn: 5.6 못 씀 알림
     this.model = model;
   }
   get ready() { return !!this.claude; }

@@ -86,7 +86,7 @@ export const methods = {
     const idle = o.idle || (() => this.deskStudyIdle()), stop = () => !this.deskOn?.() || !!this.deskRO?.();
     const lnFrom = now - (SB.examDays + SB.learnDays) * 86400e3, f5 = Math.floor(lnFrom / 60e3) - (DTP.warm200 + 20) * 5, f15 = Math.floor(lnFrom / 60e3) - 16 * 1440;
     const trades = []; let res = null;
-    for (const m of all.slice(0, 14)) {
+    for (const m of all.slice(0, SB.coinMax)) { // 🎯 v226.24 고침: 감시 코인 15개 다 (예전 14 · 15번째 코인이 빠졌음)
       if (stop()) return null;
       let S5 = null, S15 = null;
       try { S5 = o.bars?.[m]?.S5 || await loadSince(cc, m, 5, f5, now); } catch { S5 = null; }

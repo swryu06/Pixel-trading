@@ -425,7 +425,8 @@ export function calcLines(r, market) {
   if (Array.isArray(c.bd) && fin(+c.bd[0]) && +c.bd[0] > 0) L.push(`🔁 같은 몰림 중복 −${nm(c.bd[0])} (${typeof c.bd[1] === 'string' ? nameOf(c.bd[1]) : '—'}만 셈${Array.isArray(c.bd[2]) ? ` · ${c.bd[2].filter(a => typeof a === 'string').map(nameOf).join('·')} 몰림 몫 뺌` : ''})`);
   if (r?.pre) {
     const ai = fin(+c.ai) ? +c.ai : null, min = fin(+r.pre?.min) ? +r.pre.min : 1, best = ai == null ? null : rnd(b.total + ai, 2);
-    L.push(`코드 점수 합 ${sgn(b.total)}점${ai == null ? '' : ` + AI 직원이 평소 주는 높은 점수 ${sgn(ai)}점 = ${sgn(best)}점`}`);
+    if (fin(+c.g0) && +c.g0) L.push(`(가점 ${sgn(c.g0)}점은 💸 회의 전 점검에 안 셈 · 회의가 열리면 코드 점수 ${sgn(rnd(b.total + +c.g0, 2))}점)`); // 🔧 v226.22 고침 2
+    L.push(`코드 점수 합${fin(+c.g0) && +c.g0 ? ' (가점 빼고)' : ''} ${sgn(b.total)}점${ai == null ? '' : ` + AI 직원이 평소 주는 높은 점수 ${sgn(ai)}점 = ${sgn(best)}점`}`);
     L.push(best == null ? '분위기 판정 전이라 기준은 아직 없어요' : `가장 낮은 기준 ${min}점${best < min ? `까지 ${sgn(rnd(best - min, 2))} → AI 회의 안 함 (AI 0원)` : '은 넘을 수 있어 AI 회의'}`);
     return L;
   }
@@ -439,6 +440,21 @@ export function calcLines(r, market) {
   L.push(`시장 분위기: ${REG_KO[r?.regime] || '모름'} (${nameOf('VIBE')}${r?.vr?.r ? ` · ♻ ${ago != null ? `${ago}분 전` : '아까'} 판단 재사용` : ''})`);
   return L;
 }
+// 🔟 v226.22 최근 분석 후보 순서: AI 직원이 본 줄 먼저 (점수 순) → '🔟 AI 직원 안 본 후보 n개' → 안 본 줄은 코드 점수 순
+//  (예전엔 합계 순 한 줄이라, 위험 회피 날 AI 감점을 받은 코인이 내려가고 AI 안 본 코인이 위로 떠서 1~5등이 '후보 밖'처럼 보였음)
+export function boardRows(board = []) {
+  const xs = (board || []).filter(Boolean), seen = xs.filter(b => !b.ai0), out = xs.filter(b => b.ai0);
+  if (!seen.length || !out.length) return xs;
+  const cs = b => (Number.isFinite(b.cs) ? b.cs : b.total);
+  return [...seen, { hd: `🔟 AI 직원(뉴스·차트·커뮤니티) 안 본 후보 ${out.length}개 · 코드 점수 순 · 회의·매수 안 함` }, ...out.slice().sort((a, b) => cs(b) - cs(a))];
+}
+// AI 직원이 본 줄: 코드 점수와 AI 직원 몫 (왜 내려갔는지 보이게) · 같으면 안 씀
+export function aiSplit(b) {
+  if (!b || b.ai0 || b.pre || !Number.isFinite(b.cs) || !Number.isFinite(b.total)) return '';
+  const ai = +(b.total - b.cs).toFixed(2); if (!ai) return '';
+  return `코드 ${b.cs}점 · AI 직원 ${ai > 0 ? '+' : ''}${ai}점`;
+}
+
 // 표 머리 (분위기·기준): 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
 export function boardHead(r) {
   if (!r) return '';

@@ -2,11 +2,18 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
+// 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
+//  SAFE_DEF: 이 폰에 값이 없으면 백업 값도 안 씀 (기본값으로 · 가상·서버 안 봄) · 나머지는 이 폰에 없을 때만 백업 값
+export const KEEP_LOCAL = ['mode', 'relayIP', 'srvMode', 'capitalKRW', 'aiDailyBudgetKRW'];
+const SAFE_DEF = new Set(['mode', 'relayIP', 'srvMode']);
+// 🐞 v226.14 재검사: 자본·AI 예산은 이 폰이 이미 쓰던 폰일 때만 이 폰 값 (빗썸 키가 있거나 기본값에서 바꿈) · 새 폰·초기화한 폰은 첫 켜짐에 저장된 기본값 대신 백업 값
+const SETUP_ONLY = new Set(['capitalKRW', 'aiDailyBudgetKRW']);
+const setUp = (cur, k) => !!(cur.bithumbKey || cur.bithumbSecret) || cur[k] !== DEFAULT_SETTINGS[k];
 // 지금 상태 · 금방 다시 생기는 캐시 · 이 폰 저장소 기록(quotaLog: 꽉 차서 줄인 횟수)은 뺌
-export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'srvOn', 'srvSeq', 'dataUse', 'srvChip', 'sosLog', 'devId', 'robust']); // ☁️ v228 서버 모드 상태·이어 받기 번호·데이터 사용량·🆘 기록·기기 id 는 이 폰 것 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
+export const SKIP = new Set(['tgSent', 'tgStat', 'state', 'lastTick', 'console', 'cacheSeen', 'cacheGaps', 'newsCache', 'reuse', 'chartSel', 'lastResult', 'bkDay', 'quotaLog', 'mcap', 'errlog', 'errdays', 'fold', 'idbAsk', 'setupStats', 'buyStr', 'setupStatsTF', 'srvHost', 'srvRun', 'updReq', 'srvOn', 'srvSeq', 'srvChip', 'sosLog', 'dataUse', 'devId', 'robust']); // 🆕 v226.11 updReq: 이 폰 새로고침 요청 // ☁️ v226 서버 표시·근무 상태는 그 기계 것 (폰에 옮기면 안 됨) // 🌵 v196 buyStr: 오늘 가뭄 완화 상태 (날짜가 바뀌면 처음으로) // 📐 v195 setupStats: 차트 자리 성적 (받아 둔 차트로 다시 셈) // 💽 v180 idbAsk: 이 폰에 '오래 보관' 물어봤는지 // 📊 mcap: 시총 캐시 (다시 받으면 됨) · 🧯 errlog·errdays · 📂 fold: 이 폰 화면용
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
@@ -40,7 +47,9 @@ export function makeBackup(ls = globalThis.localStorage, now = Date.now()) {
 //   v182 cnbDaily(🤝 합의 가점 날짜별 요약) · cnbState(🤝 합의 가점 증명·켬) · v190 cfState(📊 차트 특징 증명·켬)
 //   v186 bigLog(🐘 큰 코인 4시간 그림자 기록) · bigState(🐘 증명·켬) · v187 bigDca(🐘 나눠 사기 증명·켬)
 //   v225.7 dvState(🗣📏 토론 근거별 무게 증명·켬 · 되돌림)
-export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState'];
+//   v226.26 sspState(✂ 스캘핑 나눠 사기 증명·켬) · sspLog(✂ 짝 비교 기록)
+//   v226.12 voteState(🗳⚖ 다수결 크기·갈리면 AI로 증명·켬 · 🔧 v226.19 묶음에서 넣음) · v226.19 deskSwap(🎯 1시간 교체 기록·켬) · inspRuleOff(📏 다인 규칙 끄기) · inspGray(🌫 다인 회색 ×0.5)
+export const LEVER_KEYS = ['scoreDaily', 'scoreBar', 'simUp', 'makerDaily', 'makerBar', 'hourDaily', 'hourBar', 'combo175', 'kimp175', 'feeLearn175', 'protOff', 'newsGate', 'evDaily', 'evGate', 'evModel', 'tnDaily', 'tnState', 'cnModel', 'cnbDaily', 'cnbState', 'bigLog', 'bigState', 'bigDca', 'cfState', 'dvState', 'voteState', 'deskSwap', 'inspRuleOff', 'inspGray', 'sspState', 'sspLog']; // 🗳 v226.12 · 🎯🔍 v226.19 · ✂ v226.26
 // 🛡 v178 불러오기 순서 · 자리: 중요한 것(설정 · 거래 일지)부터 쓰고, 큰 학습 기록(예측 · 장면 · 자산 곡선 · 이때 샀다면)은 맨 뒤에
 //  · 쓰기 전에 전체 크기를 먼저 셈 → 폰 자리(약 5MiB)를 넘으면 큰 학습 기록을 최근 것만 남기도록 미리 줄임
 //  · 다시 받으면 되는 캐시(대화·뉴스·시총)는 먼저 비움 (불러온 뒤 다시 시작하면 다시 쌓임)
@@ -70,11 +79,22 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
       try {
         const o = JSON.parse(v), cur = JSON.parse(ls.getItem(PREFIX + 'settings') || '{}');
         for (const s of SECRET_KEYS) { delete o[s]; if (cur[s]) o[s] = cur[s]; }
+        for (const k of KEEP_LOCAL) { if (Object.prototype.hasOwnProperty.call(cur, k) && (!SETUP_ONLY.has(k) || setUp(cur, k) || !Object.prototype.hasOwnProperty.call(o, k))) o[k] = cur[k]; else if (SAFE_DEF.has(k)) delete o[k]; }
+        // 🎯 v226.24 고침 3: v226.24 전 백업(swap226V 없음)은 폰 옮기기(store.js swap226)와 같은 규칙으로 옮김
+        //  예전 기본 그림자·없음 → 자동 + 대화 알림 한 번(swap226Say) · 끔·자동은 그대로 · v226.24 뒤 백업은 고른 값 그대로 (고침 2처럼 조용히 그림자로 돌아가지 않게)
+        delete o.swap226Say;
+        if (!(o.swap226V >= 1)) swap226Fix(o);
+        if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
         val = JSON.stringify(o);
       } catch { continue; }
     }
     let parsed;
     try { parsed = JSON.parse(val); } catch { continue; }
+    if (name === 'idSeq') { // 🧾 v226.11 매매·회의 번호: 지금 폰 번호보다 작게 되돌리지 않음 (번호를 다시 쓰지 않게)
+      let cur = null; try { cur = JSON.parse(ls.getItem(PREFIX + 'idSeq') || 'null'); } catch { cur = null; }
+      const n = v => (Number.isInteger(+v) && +v > 0 ? +v : 0);
+      parsed = { t: Math.max(n(parsed?.t), n(cur?.t)), m: Math.max(n(parsed?.m), n(cur?.m)) }; val = JSON.stringify(parsed);
+    }
     if (SHAPE[name] && !SHAPE[name](parsed)) continue;
     items.push({ name, val });
   }
@@ -124,7 +144,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
 export function restoreMsg(r) {
   if (!r?.ok) return `✗ ${r?.why || '불러오지 못했습니다'}`;
   const ko = k => RESTORE_KO[k] || k;
-  const parts = [`✓ 기록 ${r.n}종을 불러왔습니다.`];
+  const parts = [`✓ 기록 ${r.n}종을 불러왔습니다. 가상/실전 모드·전달 서버는 이 폰 값 그대로예요 (자본·AI 예산도 이 폰에서 정해 뒀으면 그대로).`];
   const cut = Object.entries(r.cut || {});
   if (cut.length) parts.push(`⚠ 폰 저장 공간이 모자라 최근 것만 불러온 기록: ${cut.map(([k, [a, b]]) => `${ko(k)} ${a}→${b}건`).join(' · ')}.`);
   if (r.reset?.length) parts.push(`예전 백업이라 증명 장치 ${r.reset.length}개는 처음부터 다시 증명해요.`);

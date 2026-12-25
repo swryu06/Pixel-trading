@@ -17,6 +17,8 @@ export const makerTries = T => 3 + Math.ceil(Math.max(0, T - 2.1) / 1.5);
 //  oldMs: 이보다 오래됐거나 앱이 다시 켜진 뒤 찾은 기록은 잔고 차이를 믿지 않음 (그사이 대표님이 거래했을 수 있음) → 빗썸 주문 목록으로 앱 주문 확인
 export const RECON = { dustKRW: 1000, krwTol: 0.03, alertKRW: 5000, alertMin: 60, tradedH: 24, checkMs: 60e3, oldMs: 5 * 60e3 };
 export const unknownErr = e => !(e?.kind === 'nokey' || e?.kind === 'relay' || (e?.status >= 400 && e?.status < 500));
+// 🐞 v226.14 _waitFill 결과가 끝(done·cancel)으로 확인됐는지 (confirmed 가 없으면 상태로)
+const fin = f => f?.confirmed === true || (f?.confirmed !== false && (f?.state === 'done' || f?.state === 'cancel'));
 const unk = e => Object.assign(e instanceof Error ? e : new Error(String(e)), { unknown: true });
 // 🔧 v199 확실히 하나도 안 사짐 (보내기 전 거절 · 0개 체결 · 확인해 보니 안 사짐) → 엔진이 오늘 매수 횟수를 돌려줌 · 결과를 모르는 오류엔 안 붙음
 export const noFill = e => { try { return Object.assign(e instanceof Error ? e : new Error(String(e)), { nofill: true }); } catch { return e; } };
@@ -101,7 +103,20 @@ export class Broker {
     }
     const f = fillOf(o, ref);
     if (f.vol > 0 && !(f.funds > 0)) throw unk(new Error('체결 금액을 못 읽음'));
-    return { ...f, state: o.state };
+    // 🐞 v226.14 confirmed: 끝(done·cancel)이 확인됐는지 · false 면 주문이 아직 걸려 있을 수 있음 → 이어서 다른 주문을 내면 안 됨 (_waitDone)
+    return { ...f, state: o.state, confirmed: o.state === 'done' || o.state === 'cancel' };
+  }
+  // 🐞 v226.14 걸린 지정가를 기다린 뒤 취소 확인까지: 확인 안 되면 취소·다시 읽기 몇 번 더 · 그래도 모르면 결과 모름 (기록 남김 → 잔고로 맞춤 · 남은 돈·양은 안 삼/안 팖)
+  //  지정가를 기다린 뒤 다른 주문을 내는 길은 모두 이걸 거침 (지정가 먼저 · 매수호가 대기 · 단계별 매수)
+  async _waitDone(uuid, tries, px) {
+    let f = await this._waitFill(uuid, tries, px);
+    for (let i = 0; i < MAKER_CANCEL.tries && !fin(f); i++) {
+      try { await this.api.cancel(uuid); } catch { /* 이미 끝났을 수 있음 */ }
+      await sleep(MAKER_CANCEL.ms);
+      try { const x = await this.api.order(uuid), y = fillOf(x, px); f = { vol: y.vol, funds: y.funds, fee: y.fee, state: x.state, confirmed: x.state === 'done' || x.state === 'cancel' }; } catch { /* 다시 */ }
+    }
+    if (!fin(f)) throw unk(new Error(`지정가 주문 취소를 확인 못 했어요 (상태 ${f.state})`));
+    return f;
   }
   // 💾 오래된 기록: 빗썸 주문 목록(체결·취소)에서 앱이 낸 주문만 찾아 체결 합계 (기록 직후 2분 안에 낸 같은 방향·같은 양/금액). 못 읽으면 throw
   async _ownFill(it, ref = 0) {
@@ -186,16 +201,24 @@ export class Broker {
   // 결과를 모르는 매수: 아직 걸린 주문은 취소하고, 코인 잔고가 늘어난 만큼을 체결로 봄. 안 늘었으면 null
   async reconcileBuy(it, price) {
     const cur = it.market.slice(4);
+    if (!this.api.orders && limsOf(it).length) throw unk(new Error('걸린 지정가를 확인할 수 없어요')); // 🐞 v226.14 지정가를 건 기록은 대기 목록 없이 '안 사짐'으로 안 봄
     if (this.api.orders) {
-      let n = 0;
-      try {
-        for (const o of (await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []) {
-          if (o.side !== 'bid' || !(Date.parse(o.created_at) >= it.at - 60e3)) continue;
-          if (limsOf(it).length ? !limsOf(it).some(l => limHit(o, l)) : o.ord_type !== 'price') continue; // 앱이 낸 주문만 (💱 매수호가 대기 주문 포함)
-          try { await this.api.cancel(o.uuid); n++; } catch { /* 이미 끝났을 수 있음 */ }
+      // 🐞 v226.14 걸린 앱 주문은 취소 → 다시 읽어 done·cancel 확인 · 하나라도 확인 못 하면 throw (기록 남김 → 나중에 다시 · 나중에 사져도 놓치지 않게)
+      //  지정가를 건 기록인데 대기 목록을 못 읽어도 모름으로 (걸린 지정가가 남았을 수 있음)
+      let w;
+      try { w = (await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []; }
+      catch (e) { if (limsOf(it).length) throw unk(new Error(`걸린 지정가 확인 실패: ${e?.message || e}`)); w = []; }
+      for (const o of w) {
+        if (o.side !== 'bid' || !(Date.parse(o.created_at) >= it.at - 60e3)) continue;
+        if (limsOf(it).length ? !limsOf(it).some(l => limHit(o, l)) : o.ord_type !== 'price') continue; // 앱이 낸 주문만 (💱 매수호가 대기 주문 포함)
+        let ok = false;
+        for (let i = 0; i < MAKER_CANCEL.tries && !ok; i++) {
+          try { await this.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 */ }
+          await sleep(MAKER_CANCEL.ms);
+          try { const x = await this.api.order(o.uuid); ok = x?.state === 'done' || x?.state === 'cancel'; } catch { ok = false; }
         }
-      } catch { /* 목록을 못 읽으면 잔고만으로 */ }
-      if (n) await sleep(1000);
+        if (!ok) throw unk(new Error('걸린 매수 주문 취소를 확인 못 했어요'));
+      }
     }
     const acc = await this.api.accounts();
     const ref = it.limit?.price || price || it.price, fee = (this.cfg.feePct || 0) / 100;
@@ -222,6 +245,7 @@ export class Broker {
     let o;
     try { o = await this.api.buyMarketKRW(market, krw); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
     const f = await this._waitFill(o.uuid);
+    if (!fin(f)) throw unk(new Error(`시장가 매수가 끝난 걸 확인 못 했어요 (상태 ${f.state})`)); // 🐞 v226.14 아직 걸려 있을 수 있음 → 잔고로 맞춤 (그 뒤 주문 안 냄)
     if (!f.vol) throw new Error(`매수가 체결되지 않았습니다 (상태 ${f.state})`);
     return { qty: f.vol, avg: f.funds / f.vol, cost: f.funds + f.fee, fee: f.fee, uuid: o.uuid };
   }
@@ -243,14 +267,8 @@ export class Broker {
     catch (e) { if (unknownErr(e)) throw unk(e); return this._limitFirst(market, krw, it, seen); } // 거절이면 지금 방식 · 결과를 모르면 잔고로
     if (!o?.uuid) return this._limitFirst(market, krw, it, seen);
     // 여기부터는 주문이 걸린 상태: T초 뒤 남은 주문은 _waitFill 이 취소하고 체결된 만큼만 (조회 못 하면 결과 모름 → 잔고로)
-    let f = await this._waitFill(o.uuid, makerTries(mk.T), bid);
     // 취소가 확인 안 됨(아직 'wait' 등): 걸린 주문이 나중에 사질 수 있음 → 취소·조회를 몇 번 더. 그래도 모르면 결과 모름으로 (기록 남김 → 잔고·주문 목록으로 맞춤 · 남은 돈은 안 삼)
-    for (let i = 0; i < MAKER_CANCEL.tries && f.state !== 'done' && f.state !== 'cancel'; i++) {
-      try { await this.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 */ }
-      await sleep(MAKER_CANCEL.ms);
-      try { const x = await this.api.order(o.uuid), y = fillOf(x, bid); f = { vol: y.vol, funds: y.funds, fee: y.fee, state: x.state }; } catch { /* 다시 */ }
-    }
-    if (f.state !== 'done' && f.state !== 'cancel') throw unk(new Error(`매수호가 주문 취소를 확인 못 했어요 (상태 ${f.state})`));
+    const f = await this._waitDone(o.uuid, makerTries(mk.T), bid);
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     if (!a.qty && mk.skip) throw Object.assign(new Error(`매수호가 ${mk.T}초 대기에 안 사져서 사지 않았어요`), { makerMiss: true });
     const rest = Math.floor(krw - a.cost);
@@ -290,16 +308,7 @@ export class Broker {
     return { qty, avg: funds / qty, cost: a.cost + (b?.cost || 0), fee, uuid: a.qty ? o.uuid : b.uuid, mk: { T: mk.T, skip: !!mk.skip, bid, qty: a.qty, share: +(a.qty / qty).toFixed(2) } };
   }
   // 🎯 v225 걸린 매수 지정가를 T초 기다린 뒤 취소 확인 (남은 주문은 _waitFill 이 취소 · 확인 안 되면 몇 번 더 · 그래도 모르면 결과 모름 → 잔고로 전체를 맞춤)
-  async _mkWait(uuid, T, px) {
-    let f = await this._waitFill(uuid, makerTries(T), px);
-    for (let i = 0; i < MAKER_CANCEL.tries && f.state !== 'done' && f.state !== 'cancel'; i++) {
-      try { await this.api.cancel(uuid); } catch { /* 이미 끝났을 수 있음 */ }
-      await sleep(MAKER_CANCEL.ms);
-      try { const x = await this.api.order(uuid), y = fillOf(x, px); f = { vol: y.vol, funds: y.funds, fee: y.fee, state: x.state }; } catch { /* 다시 */ }
-    }
-    if (f.state !== 'done' && f.state !== 'cancel') throw unk(new Error(`매수호가 주문 취소를 확인 못 했어요 (상태 ${f.state})`));
-    return f;
-  }
+  async _mkWait(uuid, T, px) { return this._waitDone(uuid, makerTries(T), px); }
   // 🎯 v225 유진 단계별 매수 (mk.step: { ref 신호 값 · rp 다시 걸기 횟수 · rpT 초 · drift % · ev(ask) → 안 살 이유 '' })
   //  ① 매수호가 지정가 mk.T초 (조금 사진 것도 셈 · 남은 돈만 계속) ② 안(다) 사지면 취소 확인 → 새 매수호가에 다시 (rp번 · rpT초 · 매도호가 ≤ ref×(1+drift%) · 주문 직전 재확인)
   //  ③ 그래도 남으면 남은 돈만 시장가: 매도호가 ≤ ref×(1+drift%) · 그 값으로 다시 센 기대(ev) 통과 · 주문 직전 재확인 통과일 때만 · 아니면 산 만큼만 (하나도 안 샀으면 안 삼)
@@ -408,7 +417,8 @@ export class Broker {
     catch (e) { if (unknownErr(e)) throw unk(e); return null; } // 보냈는데 결과를 모르면 시장가로 또 사지 않음
     if (!o?.uuid) return null;
     // 여기부터는 주문이 걸린 상태: 실패해도 시장가로 또 사지 않음 (두 번 사는 것 방지)
-    const f = await this._waitFill(o.uuid, LIMIT_BUY.tries, ask);
+    // 🐞 v226.14 취소가 확인(done·cancel)돼야만 남은 돈을 시장가로 · 못 하면 결과 모름 (기록 남김 → 잔고로 맞춤 · 시장가 안 함)
+    const f = await this._waitDone(o.uuid, LIMIT_BUY.tries, ask);
     const a = { qty: f.vol, funds: f.funds, fee: f.fee, cost: f.vol ? f.funds + f.fee : 0 };
     const rest = Math.floor(krw - a.cost);
     let b = null;
@@ -470,7 +480,7 @@ export class Broker {
       // 🔧 v211 검사: 지금 값은 신선한 1호가 → 없으면 엔진의 실시간 체결가·시세 (손절선 근처 취소가 꺼지지 않게) · 그것도 없으면 지정가 안 검
       const pxNow = () => bookNow(pos.market)?.bid || +opt?.pxNow?.(pos.market) || 0;
       if (!lockQ && XL.limit && this.cfg.limitSell !== 'off' && LS_WHY.has(why) && this.api.sellLimit && ob0?.ask > 0 && ob0?.bid > 0 && pxNow() > 0) {
-        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow });
+        const r = await limitSellFlow(this.api, { market: pos.market, qty, ask: ob0.ask, bid: ob0.bid, stop: +pos.stop || 0, fmtVol }, { unknownErr, waitFill: async u => { const w = await this._waitFill(u); if (!fin(w)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${w.state})`)); return { vol: w.vol, funds: w.funds, fee: w.fee }; }, pxNow });
         if (r && r.vol > 0) {
           this._done(st, it);
           const avg = r.funds / r.vol, ls = { fill: r.lim.vol > 0 ? 1 : 0, imp: +((avg / ob0.bid - 1) * 100).toFixed(3), L: r.lim.L, cut: r.lim.cut };
@@ -482,6 +492,7 @@ export class Broker {
       }
       try { o = await this.api.sellMarket(pos.market, fmtVol(qty)); } catch (e) { throw unknownErr(e) ? unk(e) : e; }
       const f = await this._waitFill(o.uuid);
+      if (!fin(f)) throw unk(new Error(`시장가 매도가 끝난 걸 확인 못 했어요 (상태 ${f.state})`)); // 🐞 v226.14 아직 걸려 있을 수 있음 → 잔고로 맞춤
       this._done(st, it);
       return this._shift(st, pos.market, { proceeds: f.funds - f.fee, avg: f.vol ? f.funds / f.vol : price, fee: f.fee, qty: f.vol, uuid: o.uuid, ...(ob0 ? { ob: { bid: ob0.bid, ask: ob0.ask } } : {}) });
     } catch (e) {

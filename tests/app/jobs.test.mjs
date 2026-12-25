@@ -35,14 +35,14 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.ok(own('TARO').includes('tune:TARO_CODE') && own('TARO').includes('vpflow')); // 📊 매물대·MFI·OBV
   assert.deepEqual(own('DIANA'), ['tune:DIANA', 'burst', 'kimp']); // 🔁 v171 같은 몰림 한 번만 · 🌏 v175 김프
   assert.deepEqual(own('LEVI'), ['tune:LEVI', 'fut5']); // 📊 선물 5분
-  assert.deepEqual(own('TAPE'), ['hunt', 'tune:TAPE', 'upticks', 'burst']); // 🔥 v219 급등 사냥 · 🧾 업비트 체결 쏠림
+  assert.deepEqual(own('TAPE'), ['hunt', 'huntBase', 'tune:TAPE', 'upticks', 'burst']); // 🔥 v219 급등 사냥 · 🔧 v226.16 급등 전 기준 · 🧾 업비트 체결 쏠림
   assert.deepEqual(own('VIBE'), ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme']); // 🌫 v171 회색 구간 // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 📊 시총·유통량 · 🧩 테마 동반 상승
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
   assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
   assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect', 'short']); // 🗣 숫자 토론 · 🩳 그림자 숏 (기록만)
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.ok(own(k).includes('spr') && own(k).includes('tune:RISK'));
   assert.deepEqual(own('ZEN'), ['rescue', 'evgate']); assert.deepEqual(own('BULL'), ['numdebate']); // 🔍 구조 매수 (🔍 검사 장치는 v168 부터 다인) · 🎯 v179 기대 수익 관문
-  assert.deepEqual(own('INSP'), ['insp']); // 🔍 감사관 다인
+  assert.deepEqual(own('INSP'), ['insp', 'inspRule', 'inspGray']); // 🔍 감사관 다인
   assert.match(JOBS.INSP.job, /^감사관 · 🔍 검사원 4명 \(🚀💰🏔🎭\) · 증명되면 토론 전에 거름 \(🎲 4개 중 1개는 회의 끝까지 기록만\) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름/); // 🧭 v171
   assert.doesNotMatch(JOBS.ZEN.job, /검사팀장|검사원/, '도현은 더는 검사팀장이 아님');
   assert.deepEqual(own('ACE'), ['review', 'acemodel', 'combo']);

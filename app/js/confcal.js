@@ -15,7 +15,8 @@
 //  🔧 v206 검토: 켠 때의 문턱(thr)과 x0 를 저장 · 관문의 문턱이 그 값과 다르면(🌵 가뭄 완화 · 🛡 안전망 · 자동 맞춤 cfT · 💪 매수 강도 단계) 그 판단엔 눈금을 안 씀
 //   · 가뭄 완화를 뺀 기본 문턱(cfT·강도)이 바뀌면 눈금을 그림자로 내림 (줄이 10개 늘면 새 문턱으로 다시 판정) → 다른 문턱 조정과 겹쳐 세지 않음
 //  되돌림: 바꾼 뒤 '맞춘 값 덕분에만 산' 거래 20건↑ · 평균 + 표준오차 < 0 → 원래 값으로 (그 뒤 줄로 다시 셈)
-import { load, save } from './store.js';
+//  🧠 v226.17 승우 모델이 바뀌면(aceEra: Fable → Opus 5.6) 확신도 크기(눈금)가 달라질 수 있음 → 보수적으로 처음부터 (켜져 있던 눈금도 그림자로 · 그 뒤 줄로만 다시)
+import { load, save, aceEraAt } from './store.js';
 import { cgRows } from './confgate.js';
 import { BS } from './buystr.js';
 
@@ -120,6 +121,12 @@ export function calMaybe(trades, ghosts, mode = 'dry', thr = 60, nf = false, now
   if (mode === 'hand' || !fin(thr)) return null;
   const f = nf ? 2 : 1, all = calAll(); let cur = all[mode] || {};
   if ((cur.f || 1) !== f) cur = { since: now, f }; // 식이 바뀌면 처음부터 (그 뒤 줄로)
+  const era = aceEraAt();
+  if (era > 0 && !(cur.since >= era)) { // 🧠 v226.17 승우 모델 바뀜 → 처음부터 (모델 바뀐 시각 뒤 줄로만)
+    const why = '🧠 승우 모델이 바뀌어 눈금을 처음부터 다시 모음';
+    save(CC.key, { ...all, [mode]: { on: false, at: now, since: era, why, f } });
+    return { changed: !!cur.on, on: false, why };
+  }
   const rows = cgRows(trades, ghosts, mode, nf).filter(r => !(r.at <= (cur.since || 0)));
   const keep = cur.since ? { since: cur.since } : {};
   if (cur.on) {

@@ -24,7 +24,7 @@ import { inspState, PROOF } from './inspect.js';
 import { macroOn } from './macro.js';
 import { PROMO_KEY, PROMO } from './taropromo.js';
 import { TL_KEY } from './tarolearn.js';
-import { aceStats, ACE_CODE } from './acecode.js';
+import { aceStats, aceGate, ACE_CODE } from './acecode.js';
 import { LEARN_KEY, CALIB_KEY } from './scorelearn.js';
 import { PROT_LABEL } from './journal.js';
 import { PROTG } from './protgate.js';
@@ -33,8 +33,12 @@ import { tnState, tnMode, TN, P_KO } from './tourney.js'; // 🏆 v180
 import { cnbState, cnbMode, CNB } from './cnbonus.js'; // 🤝 v182
 import { bigState, bigMode, BIG, BIG_COINS } from './biglane.js'; // 🐘 v186
 import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
+import { sspState, sspMode, SSP } from './scalpsplit.js'; // ✂ v226.26
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
+import { vsState, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
+import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
+import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -113,10 +117,22 @@ export const LEVERS = [
   { key: 'bigDca', ko: '🐘 큰 코인 나눠 사기', who: 'SIM', kind: 'buy-more', fam: true, eff: `🐘 로 살 때 반 먼저 · 내리면 나눠 더 (합계 ≤ 한 번에 금액 · 손절선 그대로 · 짝 비교로 증명)`,
     read: cfg => { const g = dcaState().g || {}, l = g.look || {}, on = g.open === true;
       return { mode: dcaMode(cfg), on, was: !on && !!g.cut, pOk: on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, BIGDCA.minDays, BIGDCA.minN), at: on ? g.at : null, look: l.day, sub: `${on && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${BIGDCA.looks}번 연속` : ''}` }; } },
+  // ✂ v226.26 스캘핑 나눠 사기: 매수 수·합계 금액은 그대로(이하)지만 스캘핑 자동 매수 전부의 주문 방식이 바뀜 → 💱 처럼 📋 묶음(K)에 넣음 · ⚙ on = 증명 없이 켬
+  { key: 'scalpSplit', ko: '✂ 스캘핑 나눠 사기', who: 'BLITZ', kind: 'order', fam: true, eff: `스캘핑 자동 매수를 반 먼저 · ${SSP.waitMin}분 안 눌렸다 버티면 나머지 반 (합계 ≤ 한 번에 · 손절선 그대로 · 짝 비교 · 운 거르기)`,
+    read: cfg => { const g = sspState().g || {}, l = g.look || {}, md = sspMode(cfg), on = md === 'on' || g.open === true;
+      return { mode: md === 'off' ? 'off' : 'auto', on, was: !on && !!g.cut, pOk: g.open === true && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SSP.minDays, SSP.minN), at: g.open ? g.at : null, look: l.day, sub: `${md === 'on' ? '⚙ 켬 (증명 없이)' : g.open && !(l.pB >= FAM.probMax) ? '시험 기간' : ''}${!on && g.up ? `${g.up}/${SSP.looks}번 연속` : ''}` }; } },
   { key: 'chartFeat', ko: '📊 차트 특징', who: 'SIM', kind: 'buy-more', fam: true, m: 2, eff: `여러 봉 오름 맞음 +${CF.adj.up} · 바로 위 저항 ${CF.adj.nR} · 바로 아래 지지 +${CF.adj.nS} (증명된 칸만 점수 조정)`,
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
+  // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (⚙ 기본 그림자 · 📋 묶음 · 🎯 v226.24 1시간 교체만 기본 자동)
+  { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',
+    read: cfg => { const s = swLoad(); const md = swapModeOf(cfg); return { mode: md, on: md === 'auto' && s.on === true, was: !!s.was, ev: ev(s.chk, SW.minDays, SW.minProof), at: s.on ? s.at : null, look: s.day }; } },
+  { key: 'inspRule', ko: '📏 다인 규칙 끄기', who: 'INSP', kind: 'buy-more', fam: true, m: 7, eff: '이긴 후보를 확실히 막는 임시 규칙만 끔 (되돌림 있음)',
+    read: cfg => { const st = ruleState(), md = ydMode(cfg, 'inspRule'), sc = st.sc || {}, ids = Object.keys(sc), off = Object.keys(st.off || {}); const b = ids.sort((x, y) => near(ev(sc[y], RULE.minDays, RULE.minN)) - near(ev(sc[x], RULE.minDays, RULE.minN)))[0];
+      return { mode: md, on: md === 'auto' && off.length > 0, was: false, ev: ev(b ? sc[b] : {}, RULE.minDays, RULE.minN), at: off.length ? Math.min(...off.map(k => +st.off[k]?.at || Infinity)) : null, look: st.day, sub: off.length ? `${off.length}개 꺼짐` : b || '' }; } },
+  { key: 'inspGray', ko: '🌫 다인 회색 구간 ×0.5', who: 'INSP', kind: 'buy-more', fam: true, eff: '다인 문턱 근처 후보를 막지도 다 사지도 않고 ×0.5',
+    read: cfg => { const st = grayState(), md = ydMode(cfg, 'inspGray'); return { mode: md, on: md === 'auto' && st.on === true, was: false, ev: ev(st.chk, GRAY.minDays, GRAY.minN), at: st.on ? st.at : null, look: st.day }; } },
   { key: 'brake', ko: '🛑 통과 구간 브레이크', who: 'VIBE', kind: 'buy-less', fam: false, eff: '손해난 분위기의 기준 점수를 올림',
     read: cfg => { const br = barState().br || {}, on = REGS.find(g => br[g]?.b > 0), g = on || REGS.slice().sort((a, b) => near(ev(br[b]?.chk, BAR.minDays, BAR.minN, -1)) - near(ev(br[a]?.chk, BAR.minDays, BAR.minN, -1)))[0], s = br[g] || {};
       return { mode: mode3(barMode(cfg)), on: !!on, was: false, ev: ev(s.chk, BAR.minDays, BAR.minN, -1), at: on ? s.at : null, look: s.chk?.day, sub: on ? `${REG_KO[g]} +${s.b}` : REG_KO[g] }; } },
@@ -137,14 +153,20 @@ export const LEVERS = [
     read: cfg => ({ mode: macroOn(cfg) ? 'auto' : 'off', on: macroOn(cfg), was: false, ev: { ...ev({}, 0, 0), txt: '정해진 일정 규칙' }, at: null, look: '' }) },
   { key: 'cnSplit', ko: '🤝 의견 갈림 조심', who: 'CONS', kind: 'buy-less', fam: false, eff: '분석 직원 6명 의견이 크게 갈린 후보는 크기 ×0.5',
     read: cfg => { const s = tnState().sp || {}, l = s.look || {}; return { mode: splitMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SPLIT.minDays, SPLIT.minN, -1), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${SPLIT.looks}번 연속` : '' }; } },
+  // 🗳 v226.12 크기만 바꿈 (매수 수 그대로) · ✖ 조합처럼 크기를 키울 수 있어 📋 묶음(K)에 넣음 (🔧 v226.12 검사) · 증명 기준 = 묶음 기준(riskCrit)
+  { key: 'voteSize', ko: '🗳 다수결 크기', who: 'ACE', kind: 'size', fam: true, eff: `분석 직원 찬성 ≥5/6 ×${VS.hi} (6/6 ×${VS.all}) · ≤2/6 ×${VS.lo} · 승우가 산 매수만 · 한도 안`,
+    read: cfg => { const s = vsState().a || {}, l = s.look || {}; return { mode: vsMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, VS.minDays, VS.minN), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${VS.looks}번 연속` : '' }; } },
   // ── 방식 (매수 수는 그대로 지킴 · 자기 기준) ──
   { key: 'taroPromo', ko: '📈 민재 코드 승격', who: 'TARO', kind: 'info', fam: false, eff: '민재 AI 점수 대신 코드 점수 (기준 넘는 비율 5%p 안으로 지킴)',
     read: cfg => { const s = load(PROMO_KEY, null) || {}; return { mode: cfg?.taroPromote === false ? 'off' : 'auto', on: s.on === true, was: !s.on && s.since != null, ev: ev({ B: s.blocks, n: s.n, m: s.mean, t: s.t, crit: PROMO.t }, PROMO.minM, PROMO.minN, 1, '2시간 칸'), at: s.on ? s.since : null, look: '' }; } },
   { key: 'taroLearn', ko: '🔧 민재 코드 학습 공식', who: 'TARO', kind: 'info', fam: false, eff: '배운 무게로 코드 점수 (새 회의로 한 번 더 확인한 뒤)',
     read: () => { const s = load(TL_KEY, null) || {}; return { mode: 'auto', on: s.on === true, was: false, ev: { ...ev({}, 0, 0), txt: s.cand ? '고정한 공식을 새 회의로 확인 중' : s.on ? '쓰는 중' : '시험 전' }, at: s.on ? s.at : null, look: '' }; } },
-  { key: 'aceCode', ko: '🤖 승우 코드 판정', who: 'ACE', kind: 'info', fam: false, eff: '분명한 경우만 코드가 승우 대신 (일치 90%↑ · 5번 중 1번 검산)',
-    read: cfg => { const s = aceStats(), ok = k => s[k].n >= ACE_CODE.minN && s[k].agree >= ACE_CODE.agree, on = ok('buy') || ok('hold');
-      return { mode: cfg?.aceCode === false ? 'off' : 'auto', on, was: false, ev: { ...ev({ B: s.n, n: s.n }, ACE_CODE.minN, ACE_CODE.minN, 1, '판정'), txt: `매수 ${s.buy.n}번 일치 ${s.buy.agree ?? '—'}% · 보류 ${s.hold.n}번 일치 ${s.hold.agree ?? '—'}% (기준 ${ACE_CODE.minN}번 · ${ACE_CODE.agree}%)` }, at: null, look: '' }; } },
+  { key: 'aceCode', ko: '🤖 승우 코드 판정', who: 'ACE', kind: 'info', fam: false, eff: '기본 끔: 승우는 AI 로만 결재 (⚙에서 켜면 분명한 경우만 코드가 대신 · 일치 90%↑ · 5번 중 1번 검산)',
+    read: cfg => { const s = aceStats(), ok = k => { try { return aceGate(load('aceShadow', []), k).on; } catch { return false; } }, on = cfg?.aceCode === true && (ok('BUY') || ok('HOLD')); // 🧠 v226.17 직접 켠 경우만 · 🔧 v226.16 검사: 실제 켜짐과 같게
+      return { mode: cfg?.aceCode === true ? 'auto' : 'off', on, was: false, ev: { ...ev({ B: s.n, n: s.n }, ACE_CODE.minN, ACE_CODE.minN, 1, '판정'), txt: `매수 ${s.buy.n}번 일치 ${s.buy.agree ?? '—'}% · 보류 ${s.hold.n}번 일치 ${s.hold.agree ?? '—'}% (기준 ${ACE_CODE.minN}번 · ${ACE_CODE.agree}%)` }, at: null, look: '' }; } },
+  { key: 'voteEsc', ko: '⚖ 갈리면 AI로', who: 'ACE', kind: 'info', fam: false, eff: '승우 AI로만이라 안 씀 (🤖 승우 코드 판정을 ⚙에서 켰을 때만 · 코드 판정인데 표가 크게 갈리면 진짜 승우에게)',
+    read: cfg => { const s = vsState().b || {}, l = s.look || {}; const used = cfg?.aceCode === true; // 🧠 v226.17 묶음: 승우 AI로만(기본)이면 갈릴 코드 판정이 없음 → 끔으로 보임
+      return { mode: used ? escMode(cfg) : 'off', on: used && s.on === true, was: !s.on && !!s.cut, ev: { ...ev({ B: l.days, n: l.nS }, VS.escMinDays, VS.escMinN, -1, '날짜'), txt: `갈린 코드 매수 ${l.nS ?? 0}/${VS.escMinN}번 평균 ${l.mS ?? '—'}% · 안 갈림 ${l.nN ?? 0}번 ${l.mN ?? '—'}% · t ${l.t ?? '—'} / −${VS.escT}` }, at: s.on ? s.at : null, look: l.day }; } },
   { key: 'exitPick', ko: '📐 매도 방식 자동 선택', who: 'BLITZ', kind: 'info', fam: false, eff: '같은 후보 짝 시험을 통과한 매도 방식만',
     read: cfg => { const s = load('exitPick', null) || {}, on = !!s.pick && s.pick !== 'base'; return { mode: cfg?.exitPick === false ? 'off' : 'auto', on, was: false, ev: { ...ev({}, 0, 0), txt: on ? `방식 '${s.pick}'` : '기본 방식' }, at: on ? s.at : null, look: '' }; } },
   { key: 'scoreLearn', ko: '📐 점수 공식 학습 · 환산', who: 'ACE', kind: 'info', fam: false, eff: '시험 통과한 학습 공식·직원별 환산표로 합계',

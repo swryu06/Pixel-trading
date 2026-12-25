@@ -10,6 +10,7 @@ const FONT = 'Galmuri11, monospace';
 try { globalThis.document?.fonts?.load?.(`8px ${FONT}`)?.catch?.(() => {}); globalThis.document?.fonts?.load?.(`bold 8px ${FONT}`)?.catch?.(() => {}); } catch { /* 글꼴 못 불러도 그림은 그림 */ }
 
 import { NAMES, nameOf, roleOf } from './names.js';
+import { carryMeet, carryStep, carryDraw, carryTag } from './carry.js'; // 📄 v226.18 보고서 들고 가기
 export { NAMES, nameOf, roleOf };
 
 // 캐릭터 틀 (12x16). h 머리 s 피부 e 눈 m 입 c 옷 a 포인트 p 바지 k 신발 g 안경 o 뿔/귀 w 흰색
@@ -111,6 +112,7 @@ const SEATS = {
   BLITZ: [56, 360], WATCH: [142, 360], DESK: [100, 360], // 🎯 v212 유진: 트레이딩팀 가운데 (작은 모니터 벽)
   AGGR: [210, 360], NEUT: [270, 360], CONS: [330, 360],
 };
+export const WALL_N = 15; // 🎯 v226.24 유진 모니터 벽 = 감시 코인 수 (desk.js DK.n · 테스트가 같은지 봄)
 const DESK = { SIM: { mons: 3, wide: 52, paper: false }, BLITZ: { mons: 3, wide: 52 }, ACE: { wide: 44, plate: true }, ZEN: { wide: 36 }, CHIEF: { wide: 26 }, INSP: { wide: 24, paper: false }, DESK: { wide: 26, paper: false, wall: true } };
 // 회의 때 앉는 자리: 강세·약세는 테이블 양 끝, 판정은 가운데, 감사관은 판정 오른쪽
 const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74] };
@@ -166,7 +168,7 @@ export function mkRng(seed = 1) { // mulberry32
 }
 const span = (r, [a, b]) => a + r() * (b - a);
 // 산책 가도 되는 사람: 일·회의·매도 회의·걷는 중·말하는 중이 아님
-export const canWander = (p, t) => !!p && !p.busy && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
+export const canWander = (p, t) => !!p && !p.busy && !p.carry && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
 // 길 그물 (점 이름 → 좌표 · 이웃) → 가장 짧은 길 (점 좌표들, 양 끝 포함)
 export function mkNet(nodes, edges) {
   const adj = {}; for (const k of Object.keys(nodes)) adj[k] = [];
@@ -256,7 +258,7 @@ function sign(c, s, a, b) { c.font = `8px ${FONT}`; c.textBaseline = 'middle'; c
 // 책상 (위에서 비스듬히): 상판·앞판·모니터·키보드·머그·서류·의자
 function desk(c, a, b, { busy = false, mons = 1, wide = 40, paper = true, plate = false, wall = false, sig = false } = {}, t = 0) {
   const top = b - 12, l = a - wide / 2;
-  if (wall) { for (let i = 0; i < 10; i++) { const x = a - 12 + (i % 5) * 5, y = top - 20 + (i >= 5 ? 5 : 0); R(c, '#2a2d38', x, y, 5, 5); R(c, sig ? (((t / 120 + i) | 0) % 2 ? '#9be05a' : '#e8f86a') : busy ? '#5ab8e4' : '#4a5868', x + 1, y + 1, 3, 3); } } // 🎯 v212 유진 모니터 벽 10대 (신호 때 깜빡)
+  if (wall) { for (let i = 0; i < WALL_N; i++) { const r = Math.floor(i / 5), x = a - 12 + (i % 5) * 5, y = top - 15 - (Math.ceil(WALL_N / 5) - 1 - r) * 5; R(c, '#2a2d38', x, y, 5, 5); R(c, sig ? (((t / 120 + i) | 0) % 2 ? '#9be05a' : '#e8f86a') : busy ? '#5ab8e4' : '#4a5868', x + 1, y + 1, 3, 3); } } // 🎯 v212 유진 모니터 벽 (신호 때 깜빡) · 🎯 v226.24 15대 = 5대 × 3줄 (아래 두 줄 자리 그대로 · 한 줄 위로)
   box(c, '#e7c793', l, top, wide, 9); R(c, '#f4dcae', l, top, wide, 2);
   box(c, '#c99d62', l, top + 9, wide, 6); R(c, '#ad8148', l + 3, top + 15, 3, 5); R(c, '#ad8148', l + wide - 6, top + 15, 3, 5);
   const xs = mons === 3 ? [-13, 0, 13] : [0];
@@ -396,6 +398,9 @@ class Particles {
 // ── 서류 던지기: 한 직원이 다른 직원들에게 종이를 포물선으로 날림 (받는 사람이 움직여도 따라감)
 // 🔧 v190 검사: 말풍선 누르기 → 펼쳤으면 true (자세히 안 엶)
 //  잘림은 누른 때 다시 잼 (다른 탭에서 뜬 말풍선은 처음 잴 때 높이 0 → 'cut' 이 안 붙었음) · 펼친 말풍선은 맨 앞 (다른 말풍선이 가리지 않게)
+// 📈 픽셀 사무실 회의실 화이트보드 누르는 칸 (논리 좌표)
+export const BOARD2 = { l: 108, r: 164, t: 26, b: 54 };
+export const inBoard = (x, y) => x >= BOARD2.l && x <= BOARD2.r && y >= BOARD2.t && y <= BOARD2.b;
 export function bubbleTap(b, all = []) {
   if (b.classList.contains('open')) return false;
   const tx = b.querySelector?.('.bt');
@@ -521,7 +526,7 @@ export class Office {
     this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
-    this._paused = false; this.visible = true; this.r3 = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
+    this._paused = false; this.visible = true; this.r3 = null; this.reacts = null; // 🏢 v193 3D 사무실 (office3d.js) · 사무실 탭 보임
     this.rng = mkRng((Math.random() * 2 ** 31) | 0); this.wanderOff = false; // 🚶 쉬는 시간 산책 (시험은 o.rng = mkRng(씨앗))
     canvas.addEventListener('click', e => this.tap(e));
     // 🌙 절전이면 rAF 자체를 멈춤 (paused = false 로 다시 돎) · 🏢 3D 는 초당 30번 (다른 탭이면 걷기 계산만 15번)
@@ -530,10 +535,10 @@ export class Office {
       if (this._paused) return;
       const dt = Math.min(200, now - this.prev), r3 = this.r3;
       const tab = this._tab === undefined ? (this._tab = this.cv.closest?.('.tab') || null) : this._tab; // 사무실 탭이 아니면 3D 그리기 쉼
-      const show = r3 && this.visible !== false && (!tab || tab.classList.contains('on')) && !(typeof document !== 'undefined' && document.hidden);
+      const seen = (!tab || tab.classList.contains('on')) && !(typeof document !== 'undefined' && document.hidden), show = r3 && this.visible !== false && seen;
       if (dt >= (show ? 30 : 66)) { // 30: 60Hz 2칸(33ms)·120Hz 4칸 → 초당 30번 (33 이면 흔들림에 20번으로 떨어짐)
         this.prev = now; this.t += dt; this.step(dt);
-        if (!r3) this.draw();
+        if (!r3) { if (seen) this.draw(); } // 🔧 v226.15 2D 도 사무실 탭이 안 보이면 그리기 쉼 (걷기 계산만)
         else if (show) { try { r3.frame(dt); } catch (e) { this.r3fail?.(e); } }
       }
       this.raf = requestAnimationFrame(this._loop);
@@ -561,11 +566,20 @@ export class Office {
     this.bgHour = -1;
     for (const k of Object.keys(this.bubbles)) this.place(k);
   }
+  // 🙌 v226.13 결과 반응 (3D 사무실이 읽어 자세에 더함 · 자리·회의·걷기 상태는 안 건드림) — plan { 키: 'cheer'|'clap'|'slump'|'nod'|'stamp' }
+  react(plan, ms = 2600) { const p = {}; for (const [k, v] of Object.entries(plan || {})) if (this.people[k] && typeof v === 'string') p[k] = v; this.reacts = Object.keys(p).length ? { plan: p, t0: this.t, until: this.t + Math.max(0, +ms || 0) } : null; return this.reacts; }
+  reaction(k, t = this.t) { const r = this.reacts; if (!r) return null; if (t >= r.until) { this.reacts = null; return null; } const kind = r.plan[k]; return kind ? { kind, age: t - r.t0 } : null; }
   // 📈 화이트보드 화면 위치 (시험·3D 공통)
   boardPoint() {
     if (this.r3) return this.r3.boardPoint();
     const r = this.cv.getBoundingClientRect();
     return { x: r.left + 136 / W * r.width, y: r.top + 40 / H * r.height };
+  }
+  // 💬 v226.10 화면 좌표가 화이트보드 위인가 (말풍선이 덮고 있어도 칠판이 먼저) · 픽셀·3D 공통
+  boardHit(cx, cy) {
+    if (this.r3) return !!this.r3.boardHit?.(cx, cy);
+    const r = this.cv.getBoundingClientRect(); if (!r.width || !r.height) return false;
+    return inBoard((cx - r.left) / r.width * W, (cy - r.top) / r.height * H);
   }
   addPerson(k) {
     const [x, y] = this.L.seats[k];
@@ -794,7 +808,7 @@ export class Office {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
       // 🪧 v190 말풍선은 두 줄까지 (…) → 잘린 말풍선을 누르면 먼저 전체 글 · 그다음(또는 안 잘렸으면) 예전처럼 자세히 보기
-      b.addEventListener('click', ev => { ev.stopPropagation(); if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (this.onBoard && this.boardHit(ev.clientX, ev.clientY)) { this.onBoard(); return; } /* 💬 v226.10 화이트보드 위에 뜬 말풍선은 칠판 누르기를 막지 않음 (칠판이 먼저) */ if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
     }
     b.classList.toggle('work', work);
     const more = !work && this.hasNote?.(k);
@@ -847,7 +861,7 @@ export class Office {
     const r = this.cv.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
     // 📈 회의실 화이트보드(차트표) → 시완 예측 차트
-    if (this.onBoard && x >= 108 && x <= 164 && y >= 26 && y <= 54) { this.onBoard(); return; }
+    if (this.onBoard && inBoard(x, y)) { this.onBoard(); return; }
     const best = this.pick(x, y);
     if (best) this.tapWho(best);
     else if (Math.hypot(this.cat.x - x, this.cat.y - 5 - y) < 12) this.tapCat();
@@ -863,6 +877,7 @@ export class Office {
   clearBubbles() { for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
   setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   // 직원 상태 (이름표 점 색·직원 카드에 씀)
+  lightOf(k) { return k === 'DESK' ? this.deskLight || '' : k === 'WATCH' ? this.watchLight || '' : ''; } // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 ('g'|'y'|'r'|'')
   status(k) {
     const p = this.people[this.who(k)]; if (!p) return 'idle';
     if (p.path.length) return 'walk';
@@ -886,12 +901,14 @@ export class Office {
     if (i) { a.talkUntil = this.t + 1200; this.onToss?.(i); }
   }
   // 분석가들이 토론팀에게 서류를 모음 → 토론팀은 회의실로 출발
+  // 📄 v226.18 영향 큰 분석 직원 1~2명이 보고서를 들고 회의실로 (inf: 회의 계산표 한 줄 · 그림만)
+  carry(inf, o = {}) { return carryMeet(this, inf, { route: reviewRoute, ...o }); }
   gather(froms, to, perEach = 1) {
     for (const k of new Set([].concat(to).map(x => this.who(x)))) this.toMeeting(k);
     froms.forEach((f, n) => setTimeout(() => this.toss(f, to, perEach), n * 220));
   }
   step(dt) {
-    this.wanderTick(dt);
+    this.wanderTick(dt); carryStep(this);
     for (const [k, p] of Object.entries(this.people)) {
       if (p.atMeet && !p.busy && !p.path.length && this.t > p.meetUntil) this.fromMeeting(k);
       let move = dt * 0.06;
@@ -952,7 +969,7 @@ export class Office {
     this.tags(c, t);
     if (this.cn && this.cn.until > t) drawConsensus(c, this.cn, Object.fromEntries(CN_STAFF.map(k => [k, SEATS[k]]))); // 🤝 v180 (v185: 발밑 작은 점 · 🪧 v190: 책상 옆 숫자 팻말 · 분석 직원은 자리에 있음)
     this.cnSync();
-    this.papers.draw(c);
+    this.papers.draw(c); carryDraw(this, c);
     this.fx.draw(c);
     if (sky(hour)[2]) { c.fillStyle = 'rgba(20,20,60,.12)'; c.fillRect(0, 24, W, H - 24); }
   }
@@ -960,7 +977,7 @@ export class Office {
   tags(c, t) {
     c.textBaseline = 'middle';
     for (const [k, p] of Object.entries(this.people)) {
-      const name = nameOf(k), role = roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
+      const name = nameOf(k), role = p.carry?.ph === 'go' ? carryTag(k) : roleOf(k), lv = this.lv[k] || 0, stars = Math.max(0, lv - 1);
       c.font = `8px ${FONT}`; const nw = c.measureText(name).width;
       c.font = `6px ${FONT}`; const rw = c.measureText(role).width, stw = stars ? c.measureText('★'.repeat(stars)).width + 2 : 0;
       const w = Math.ceil(Math.max(nw + 11 + stw, rw + 6)), bx = tagX(p.x, w), by = Math.round(p.y - (p.hidden ? 28 : 52)); // 🚶 화장실 안이면 이름표만 문 옆에
@@ -972,7 +989,7 @@ export class Office {
       c.fillStyle = '#6a6070'; c.font = `6px ${FONT}`; c.fillText(role, bx + (w - rw) / 2, by + 13);
       if (lv >= 5) { const hx = Math.round(p.x) - 5, hy = by - 6; R(c, '#ffd23f', hx, hy + 2, 10, 3); R(c, '#ffd23f', hx, hy, 2, 2); R(c, '#ffd23f', hx + 4, hy - 1, 2, 3); R(c, '#ffd23f', hx + 8, hy, 2, 2); R(c, '#e8402a', hx + 4, hy + 3, 2, 1); }
       if (p.away) { c.font = '8px sans-serif'; c.fillText(AWAY[p.away.spot]?.[0] || '', bx + w + 2, by + 6); } // 🚶 어디 갔는지
-      if (k === 'DESK' && DK_LT[this.deskLight]) { R(c, OL, bx + w + 1, by - 6, 7, 7); R(c, DK_LT[this.deskLight], bx + w + 2, by - 5, 5, 5); } // 🟢 v224 유진 작동 불빛 (이름표 옆 작은 점)
+      { const lt = DK_LT[this.lightOf(k)]; if (lt) { R(c, OL, bx + w + 1, by - 6, 7, 7); R(c, lt, bx + w + 2, by - 5, 5, 5); } } // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름표 옆 작은 점)
       if (k === 'ACE' && this.alertUntil > t && ((t / 250) | 0) % 2) { R(c, '#ff5a6e', bx + w + 3, by, 4, 10); R(c, '#ff5a6e', bx + w + 3, by + 12, 4, 3); }
     }
   }

@@ -16,6 +16,7 @@ import { noteFill, costOf } from './slippage.js'; // 🔀 v200 합침: 체결 �
 import { load, save } from './store.js';
 import * as J from './journal.js';
 import { bookImbalance } from './ta.js';
+import { warnNote } from './market.js'; // 🩹 v226.15
 import { spreadMaxOf } from './upgate.js';
 import { sizePlan } from './risk.js';
 import { bePlusPos } from './entry.js';
@@ -137,13 +138,20 @@ export function liveSigs(bars, tf, now = Date.now(), K = CS) {
 //  from(ms): 이 시각 이하 신호 봉은 건너뜀 (1분봉 쌓기) · 돌려줌 { evs: [{ t, k, net, p, c }], lastT: 끝까지 걸어 본 마지막 신호 봉 시각 }
 //  🔧 v209 검사: nx(ms) = 종류마다 다음 신호를 셀 수 있는 시각 (앞 거래가 끝나는 봉) · 1분봉 쌓기에서 부를 때마다 이어 받음 (겹친 거래를 따로 세지 않음)
 //   기준선(_b)은 봉 번호가 아니라 시각으로 뽑음 (창이 미끄러져도 hold 봉마다 한 번)
-export function sigBacktest(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true, nx = null } = {}) {
+export function sigBacktest(...a) { const g = sigGen(...a); let r; while (!(r = g.next()).done); return r.value; }
+// 🔧 v226.15 같은 시험을 몇천 봉마다 쉬어 가며 (5분봉 90일 = 2만6천 봉을 한 번에 돌면 아이폰 화면이 0.5~1초 멈춤)
+export async function sigBacktestAsync(...a) { const g = sigGen(...a); let r; while (!(r = g.next()).done) await new Promise(res => setTimeout(res, 0)); return r.value; }
+const SIG_CHUNK = 2000;
+function* sigGen(done, tf, rt, { cap = 1.5, K = CS, from = -Infinity, to = Infinity, base = true, nx = null } = {}) {
   const hold = K.hold[tf], n = (done || []).length, evs = [], bar = tf * 60e3;
   const next = { bo: fin(nx?.bo) ? nx.bo : -Infinity, sq: fin(nx?.sq) ? nx.sq : -Infinity, _b: fin(nx?._b) ? nx._b : -Infinity };
   let lastT = null;
   if (n < K.warm + hold + 2) return { evs, lastT, nx: next };
-  const ss = squeezeSeries(done), bo = done.map((_, i) => boFired(done, i));
+  const ss = squeezeSeries(done), bo = new Array(n);
+  for (let i = 0; i < n; i++) { bo[i] = boFired(done, i); if ((i + 1) % SIG_CHUNK === 0) yield; }
+  yield;
   for (let i = K.warm; i + hold < n; i++) {
+    if ((i - K.warm + 1) % SIG_CHUNK === 0) yield;
     const t = barMs(done[i]); lastT = t;
     if (t > to) break; // 🔧 검사: 볼 코인에서 빠진 뒤 신호는 안 셈 (그 전 신호만 끝까지 채점)
     if (!(t > from)) continue;
@@ -368,7 +376,7 @@ export const methods = {
       const m = coins.filter(due).sort((a, b) => (st.u5[a]?.v === 2) - (st.u5[b]?.v === 2) || (st.u5[a]?.at || 0) - (st.u5[b]?.at || 0))[0];
       if (!m) return null;
       const S = await cc.load(m, 5, now, false).catch(() => null); if (!S?.n) return null;
-      const { evs } = sigBacktest(colsToBars(S), 5, this.csRt(m), { cap: this.csCap() });
+      const { evs } = await sigBacktestAsync(colsToBars(S), 5, this.csRt(m), { cap: this.csCap() }); // 🔧 v226.15 쉬어 가며
       const end = evs.reduce((x, e) => Math.max(x, e.t || 0), 0), w = {}; for (const e of evs) if (e.k !== '_b' && e.p) w[e.k] = binAdd(w[e.k], e.t, end, 90 * 86400e3, e.net); // 🧪 v207 시간 칸 (거르기 통과 신호)
       const st2 = csState(); st2.u5[m] = { a: aggOf(evs), at: now, n: S.n, v: 2, w };
       const ks = Object.keys(st2.u5).sort((a, b) => (st2.u5[b].at || 0) - (st2.u5[a].at || 0));
@@ -445,7 +453,7 @@ export const methods = {
     const off = J.entryOff(this.cfg, 'chartSig', now, () => ({ market: m, price: this.prices?.[m], stopPct: plan0.stopPct, targetPct: plan0.targetPct, mode: this.cfg.mode }));
     if (off) return { no: `코드 매수 성적 나빠 쉼 (${off.why || '성적'})`, meet: true };
     // 🔧 v222 검사: 다시 읽기가 실패하면 다음에 읽힐 때까지 안 삼 (못 읽음 = 안 삼 · 다시 시도는 1분 간격)
-    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > 600e3) && !(now - (this.csWarnTry || 0) < 60e3 && this.csWarnBad)) { this.csWarnTry = now; let ok = false; try { const ws = await this.api.warnings(); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; ok = true; } } catch { /* 아래 */ } this.csWarnBad = !ok; }
+    if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > 600e3) && !(now - (this.csWarnTry || 0) < 60e3 && this.csWarnBad)) { this.csWarnTry = now; let ok = false; try { const ws = warnNote(await this.api.warnings(), now); if (Array.isArray(ws)) { this.csWarn = new Set(ws.map(w => w?.market)); this.csWarnAt = now; ok = true; } } catch { /* 아래 */ } this.csWarnBad = !ok; }
     if (this.api?.warnings && (!this.csWarn || this.csWarnBad || now - (this.csWarnAt || 0) > CS_WARN_MAX)) return { no: '빗썸 유의 목록을 못 읽음' }; // 🔧 v222 못 읽었거나 30분 넘게 낡으면 안 삼
     if (this.csWarn?.has?.(m)) return { no: '빗썸 유의 종목' };
     // 🔧 검사: 🧨 진짜 하락을 훑기가 안 본 코인도 5분봉으로 봄 (받아 둔 5분봉 · 없으면 1번 받음)
@@ -476,20 +484,22 @@ export const methods = {
         if (krw < 5000) return { no: `주문 금액 ${krw.toLocaleString()}원 < 빗썸 최소 5,000원` };
         if (this.st.positions.some(p => p.market === m) || this.st.pending?.market === m || this.fastIn || this.clIn) return { no: '그새 다른 길이 삼' };
         const b2 = this.csBlock(m); if (b2) return { no: b2 }; // 🔧 v200·v205 합침 검사: 자기 잠금(csIn·codeIn = m)은 빼고 봄 (예전엔 block 이 자기 잠금에 늘 막혀 코드 매수가 한 번도 안 됨)
-        this.st.day.trades += 1; this.st.day.cs = (this.st.day.cs || 0) + 1;
+        (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cs = (this.st.day.cs || 0) + 1;
         if (this.autoOn) this.st.auto.bought += 1;
         this.st.csBuys = [...(this.st.csBuys || []), { t: now, m }].filter(b => now - bT(b) < 3600e3); this.csRunBuy = true;
         counted = true;
         this.save();
         this.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'bid' });
-        this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${krw.toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%).`);
+        const ssp = this.sspPlanBuy?.({ lane: 'chartSig', scalp: true, auto: true, krw, stopPct: plan.stopPct }) || null; // ✂ v226.26 스캘핑 나눠 사기 · 실전이면 반만
+        this.ui.say('BLITZ', `${K_ICON[s.k]} ${name}: ${TF_KO[s.tf]} ${K_KO[s.k]} — 시험 기대 ${pc(x.ev)}로 회의 없이 바로 삽니다 (${(ssp?.live ? ssp.k1 : krw).toLocaleString()}원${sx < 1 ? ` · 처음 ${CS.firstN}번 ×${sx}` : ''}, 손절 −${r2(plan.stopPct)}% · 목표 +${r2(plan.targetPct)}%)${this.sspSayKo?.(ssp) || ''}.`); // 🔧 v226.26 고침 1: 실제로 사는 금액 · ✂ 말
         const pa0 = this.pxAt?.[m], ref0 = this.prices?.[m] > 0 && pa0?.at > 0 && Date.now() - pa0.at <= 15e3 ? this.prices[m] : px; // 🔧 v209 다시 고침: 15초 넘게 안 바뀐 가격은 안 씀 (신호 가격)
-        const f = await this.broker.buy(this.st, m, krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name, via: 'chartSig', x: { beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail } } }); // 🔧 v222 결과를 모를 때 다시 붙일 규칙
+        const f = await this.broker.buy(this.st, m, ssp?.live ? ssp.k1 : krw, px, { stopPct: plan.stopPct, targetPct: plan.targetPct, scalp: true, name, via: 'chartSig', x: { beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail } } }); // 🔧 v222 결과를 모를 때 다시 붙일 규칙
         try { noteFill(m, 'buy', ref0, f); } catch { /* 측정만 */ } // 🔀 v200 체결 기록 (예전 📏 포함) · 🔧 v209 검사: 기준은 주문 직전 마지막 체결가 (신호 봉 종가 아님 · 다른 매수 길과 같게)
         const stop = f.avg * (1 - plan.stopPct / 100), target = f.avg * (1 + plan.targetPct / 100), id = uid(), opened = Date.now();
         this.st.positions.push({ id, auto: true, scalp: true, market: m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: opened, mode: this.cfg.mode, conf: null, probe: false, via: 'chartSig',
           ...bePlusPos(this.cfg, J.trades()), beR: r3(plan.beAt / plan.stopPct), maxMin: plan.maxMin, ...(s.tf === 5 ? { extendUntil: opened + plan.maxMin * 60e3 } : {}),
           cs: { tf: s.tf, k: s.k, ev: x.ev, trail: plan.trail }, thesis: `${K_ICON[s.k]} 차트 신호: ${TF_KO[s.tf]} ${K_KO[s.k]} · 시험 기대 ${pc(x.ev)} (${x.N}번)`, regime: null, sit: [], lessonIds: [] });
+        if (ssp) { const np = this.st.positions.find(p => p.id === id); if (np) this.sspAttach?.(np, ssp, f, plan.targetPct); } // ✂ v226.26
         this.prices[m] = f.avg; this.save();
         try { this.bsBuy?.(); } catch { /* 가뭄 끝 */ }
         this.ui.fx?.('buy');

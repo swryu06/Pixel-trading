@@ -79,7 +79,7 @@ test('1 엔진 orderNo: 새 매수 멈춤 · 브레이커 · 빗썸 이상 · �
 test('6 코드 길 주문 직전: 📐 lastNoOf · ⚡ 차트 신호 csBlock 에 멈춤·오토 · ⚡ 선행 신호 값 다시', () => {
   const cl = read('app/js/codelane.js');
   assert.ok(cl.indexOf("lastNoOf(this, m, 'codeIn')") > cl.indexOf('const cash = await this.broker.cashKRW(this.st);'), '현금을 읽은 뒤');
-  assert.ok(cl.indexOf("lastNoOf(this, m, 'codeIn')") < cl.indexOf('this.st.day.trades += 1; this.st.day.cl'), '세기 전');
+  assert.ok(cl.indexOf("lastNoOf(this, m, 'codeIn')") < cl.indexOf('(this.dayNow?.() || this.st.day).trades += 1; this.st.day.cl'), '세기 전');
   const fake = { csIn: 'KRW-A', codeIn: 'KRW-A', st: { kill: true }, ph: () => ({}), block: () => '', autoWhy: () => '' };
   assert.match(CS.methods.csBlock.call(fake, 'KRW-A'), /멈춤/);
   fake.st.kill = false; fake.autoWhy = () => '오토 모드 매수 3번을 다 씀';
@@ -180,8 +180,9 @@ test('5 📐·🟢·⏳ 유의 목록을 못 읽으면 안 삼 (예전엔 유의
   for (const f of ['codelane', 's2code', 'v206']) {
     const s = read(`app/js/${f}.js`);
     assert.doesNotMatch(s, /warnings\?\.\(\)\.catch\(\(\) => null\)/, f);
-    assert.match(s, /if \(!Array\.isArray\(ws\)\) bad = '빗썸 유의 목록을 못 읽음'/, f);
+    assert.match(s, /bad = await laneWarn\(this\.api, /, f); // 🩹 v226.15 한 곳(market.laneWarn)에서: 못 읽으면 '빗썸 유의 목록을 못 읽음'
   }
+  assert.match(read('app/js/market.js'), /if \(!Array\.isArray\(ws\)\) return '빗썸 유의 목록을 못 읽음';/);
   assert.match(read('app/js/chartsig.js'), /return \{ no: '빗썸 유의 목록을 못 읽음' \}/);
 });
 

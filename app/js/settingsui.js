@@ -43,7 +43,9 @@ export const FIELDS = {
   favorites: ['base', '고른 코인', '쉼표로 · 예: PEPE, ONDO'],
   sound: ['base', '효과음', '켜기 · 무음에서도 켜기 · 끄기'],
   office3d: ['base', '🏢 3D 사무실', '움직이는 3D 사무실 · 끄면 예전 픽셀 사무실'],
+  fx3d: ['base', '🏆 3D 결과 연출', '3D 사무실 결과를 🪧 나무 간판·반응·조명으로 · 끄면 픽셀 팝업'],
   groupReview: ['base', '🗣 단체 복기', '밤 10시 넘어 오늘 매매 복기 (AI 0원 · 그림만)'],
+  reportCarry: ['base', '📄 보고서 들고 가기', '영향 큰 직원 1~2명이 회의실로 보고서 (그림만)'],
   autoSleepMin: ['base', '🌙 자동 절전', '몇 분 안 만지면 절전 화면 (매매는 그대로) · 결재 창이 뜨면 안 함'],
   // 🛡 안전장치
   riskPerTradePct: ['safe', '손절 때 잃는 돈 %', '한 번 손절에 자본의 몇 %'],
@@ -67,8 +69,9 @@ export const FIELDS = {
   inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
   debateRounds: ['crew', '토론 라운드', '1~3번'],
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
-  zenOff: ['crew', '🧑‍⚖️ 도현 빼기 (다인이 거름)', '다인 → 토론 → 승우 (하루 40번) · 도현 안 부름'],
-  openDebate: ['crew', '🗣 토론 항상 열기', '점수 관문은 참고만 · 합의·점수 앞 3개 토론'],
+  zenOff: ['crew', '🧑‍⚖️ 도현 빼기 (다인이 거름)', '다인 → 토론 → 승우 (하루 한도 ⚙) · 도현 안 부름'],
+  aceCap: ['crew', '🧑‍⚖️ 승우 하루 결재 한도', '넘으면 다인 확실 후보만 승우에게 · 1번 약 15~20원'],
+  openDebate: ['crew', '🗣 토론 항상 열기', '점수 관문은 참고 · 앞 3개 토론 · 코드 점수 너무 낮으면 안 엶'],
   chartScalp: ['crew', '📐 차트 단타', '차트 자리 1년 성적으로 후보·점수·토론 · 뉴스는 큰 악재만 막음'],
   fakeDropStop: ['safe', '🪤 종가 확인 손절', '📐 자리 보유: 꼬리만 빠지면 안 팖 · 비상 손절선은 바로'],
   maxLossPct: ['safe', '🛑 한 번 손실 한도 %', '구조 손절이 더 멀면 안 삼 · 비우거나 0 = 매수 강도 따라'],
@@ -95,8 +98,11 @@ export const FIELDS = {
   tourney: ['proof', '알고리즘 토너먼트', '고르는 방식 4가지 중 증명된 우승 방식으로 회의 후보'],
   bigLane: ['proof', '큰 코인 4시간 길', 'BTC·ETH 등 11개 4시간 보유 · 증명되면 그 신호에 회의'],
   bigDca: ['proof', '큰 코인 나눠 사기', '🐘 반 먼저 · 내리면 나눠 더 · 증명되면'],
+  scalpSplit: ['proof', '✂ 스캘핑 나눠 사기', '반 먼저 · 20분 안 눌렸다 버티면 나머지 반 · 증명되면'],
   chartFeat: ['proof', '차트 특징', '여러 봉 방향 · 지지·저항 · 증명된 칸만 점수 ±0.2~0.3'],
   cnBonus: ['proof', '합의 가점', '분석 직원 5/6↑ 산다 · 합의 기대 + 면 +0.3 · 증명되면'],
+  voteSize: ['proof', '🗳 다수결 크기', '찬성 많으면 ×1.15 · 적으면 ×0.7 · 기본 그림자'],
+  voteEsc: ['proof', '⚖ 갈리면 AI로', '승우 AI로만이라 안 씀 (코드 판정 켤 때만)'],
   consensusSplit: ['proof', '의견 갈림 조심', '분석 직원 의견이 크게 갈린 후보가 나쁘다고 증명되면 ×0.5'],
   hourGate: ['proof', '나쁜 시간대 새 매수 쉼', '3시간 칸 성적이 확실히 나쁘면 쉼'],
   kimpLever: ['proof', '김프 신호', '김프 급등은 빼고 바이낸스 선행은 앞으로'],
@@ -107,7 +113,7 @@ export const FIELDS = {
   themeLane: ['proof', '테마 동반 상승', '증명되면 덜 오른 같은 테마 코인 회의'],
   scoreLearn: ['proof', '점수 공식 자동 학습', '시험 통과할 때만 직원 점수 비중 조정'],
   rankGate: ['proof', '직원 순위 실력 관문', '못 맞히는 직원은 점수 발언권 축소'],
-  aceCode: ['proof', '승우 코드 판정', '시험 통과하면 분명한 경우는 코드가 (AI ↓)'],
+  aceCode: ['proof', '승우 코드 판정', '기본 끔 (승우 AI 로만) · 켜면 시험 통과 시 분명한 경우는 코드가'],
   taroPromote: ['proof', '민재 코드 승격', '코드가 확실히 나을 때만 차트 점수를 코드로'],
   fastLane: ['proof', '빠른 돌파 매수', '그림자로 확인되면 작게 바로 삼'],
   newsWatch: ['proof', '뉴스 신호', '호재 기사가 증명되면 바로 회의'],
@@ -158,10 +164,15 @@ export const FIELDS = {
   multiJudge: ['rules', '🧾 여러 코인 결재', '1등이 통과해도 다음 후보를 같은 관문으로'],
   codeLane: ['rules', '📐 코드 전용 매수', '믿을 만한 자리 · 기대 2배면 AI 없이 작게'],
   staleExit: ['rules', '😴 제자리 정리', '오래 안 움직이는 보유를 빨리 정리'],
-  deskMode: ['proof', '🎯 전담 코인 데스크', '유진이 코인 10개만 계속 봄 · 바로 실전 (확실히 손해인 코인만 뺌)'],
+  deskMode: ['proof', '🎯 전담 코인 데스크', '유진이 코인 15개만 계속 봄 · 바로 실전 (확실히 손해인 코인만 뺌)'],
   huntMode: ['proof', '🔥 급등 사냥 (하준)', '하준이 급등을 찾고 체결로 확인 · 늘 ×0.5 · 보유 2개'],
   debateReasonW: ['proof', '🗣 토론 근거별 무게', '증명된 근거만 ×0·×1.25 (📏 재기용 · 매수 그대로)'],
+  riskPlan: ['proof', '📝🛡 리스크 팀 계획서', '리스크 팀이 계획서 숫자를 고침 · 증명되면 주문에'],
+  huntBase: ['proof', '🔥 급등 전 기준 (하준)', '급등 전 1분봉으로 평소 계산 · 그림자 → 증명 뒤 켜면 실전'],
   huntTaro: ['proof', '📈 급등 매수 코드 민재', '하준이 살 때 민재 차트 점수 · 그림자 → 증명되면 낮은 점수는 안 삼'],
+  deskSwap: ['proof', '🎯 유진 1시간 교체', '1시간마다 확실히 나은 후보로 · 기본 자동 (증명되면 교체)'],
+  inspRule: ['proof', '📏 다인 규칙 하나씩 채점', '이긴 후보 막는 임시 규칙만 끔 · 기본 그림자'],
+  inspGray: ['proof', '🌫 다인 회색 구간 ×0.5', '문턱 근처 후보 ×0.5 · 기본 그림자'],
   deskEntry: ['rules', '🎯 유진 매수 방식', '단계별: 지정가 → 재호가 → 조건 맞으면 시장가 · 예전: 지정가만'],
   deskMaxOpen: ['rules', '🎯 데스크 동시 보유', '전체 동시 보유·하루 손실 한도는 같이 씀'],
   exitHold: ['rules', '⏱ 60분 정리 예외 (v211)', '증명되면 손절선 ≥ 본전일 때 120분까지 · 끄면 늘 60분'],
@@ -470,4 +481,24 @@ export function setupSettingsUI({ form, status } = {}) {
     groups: G, rows,
   };
   return api;
+}
+
+// 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
+//  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
+export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export function numsSave(c, get, keys) {
+  let kept = 0;
+  for (const k of keys) {
+    const raw = get(k);
+    if (raw == null) continue;
+    if (String(raw).trim() === '') { if (k !== 'maxLossPct') kept++; continue; } // 빈 칸: 예전 값 그대로 (maxLossPct 는 비우면 '매수 강도 따라감' · 따로 처리)
+    let v = Number(raw);
+    if (!Number.isFinite(v)) continue;
+    if (NUM_POS.has(k) && !(v > 0)) { kept++; continue; }
+    if (k in NUM_MIN && v < NUM_MIN[k]) v = NUM_MIN[k];
+    if (k === 'maxOpen') v = Math.round(v);
+    if (c.schedule && k in c.schedule) c.schedule[k] = v; else c[k] = v;
+  }
+  return kept;
 }

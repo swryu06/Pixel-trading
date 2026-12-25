@@ -15,7 +15,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export const PL = Object.freeze({
   hour: 9, bins: 50, va: 0.7, near: 0.25, restMax: 3, restN: 3, restGap: 0.2, capMargin: 0.1, capMinK: 0.8,
-  minBars: 200, sMin: 0.3, sMax: 1.2, key: 'deskPlan', keep: 400,
+  minBars: 200, sMin: 0.3, sMax: 1.2, key: 'deskPlan', keep: 400, restCap: 90,
 });
 export const PL_KO = Object.freeze({ H: '어제 고가', L: '어제 저가', C: '어제 종가', P: '피벗', S1: 'S1', R1: 'R1', S2: 'S2', R2: 'R2', VW: '어제 VWAP', POC: 'POC', VAL: '가치 아래', VAH: '가치 위', ZS: '📓 지지', ZR: '📓 저항' });
 
@@ -98,7 +98,7 @@ export function planStats(rows = []) {
   return { n, m: n ? r3(R.reduce((a, r) => a + r.net, 0) / n) : null, w: n ? r3(R.filter(r => r.win).length / n) : null };
 }
 export function plLoad() { try { const v = load(PL.key, null); return v && typeof v === 'object' && v.p ? v : { p: {}, rest: [], rows: [], cnt: {} }; } catch { return { p: {}, rest: [], rows: [], cnt: {} }; } }
-export function plSave(v) { try { v.rows = (v.rows || []).slice(-PL.keep); v.rest = (v.rest || []).slice(-60); save(PL.key, v); } catch { /* 기록만 */ } return v; }
+export function plSave(v) { try { v.rows = (v.rows || []).slice(-PL.keep); v.rest = (v.rest || []).slice(-PL.restCap); save(PL.key, v); } catch { /* 기록만 */ } return v; }
 
 export const methods = {
   planAll() { return (this.dpP ||= plLoad()); },
@@ -124,7 +124,7 @@ export const methods = {
         const px = this.prices?.[m], pf = this.deskS().prof?.[m] || {}, atr = pf.atrPct > 0 ? pf.atrPct : 0.5;
         const s = r3(clamp((pf.sK || 1) * atr, PL.sMin, PL.sMax));
         if (px > 0) for (const x of restLevels(p, px)) {
-          if ((V.rest || []).length >= 60) break; // 🔧 v218 검사: 60개 차면 더 안 깖 (기록 없이 버리지 않게)
+          if ((V.rest || []).length >= PL.restCap) break; // 🔧 v218 검사: 상한 차면 더 안 깖 (기록 없이 버리지 않게 · 🎯 v226.24 고침: 60 → 90 = 코인 15 × 6)
           let tg = r3((pf.tK || 2) * atr); const cp = planCap(p, x.p, tg, s, costOf(m, this.cfg, { book: false })); if (cp) tg = cp.tg;
           V.rest.push({ m, k: x.k, p: x.p, at: now, d0, s, tg, st: 'rest', nw: 1 }); const c = ((V.cnt ||= {})[p.day] ||= { put: 0, fill: 0 }); c.put++;
         }

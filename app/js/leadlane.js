@@ -11,7 +11,7 @@ import { scoreFast, FAST } from './fastlane.js';
 import { scalpPlan, isScalp, SCALP } from './sim.js';
 import { roundTripPct, sizePlan } from './risk.js';
 import { normCandles } from './ta.js';
-import { isStable } from './market.js';
+import { isStable, laneWarn } from './market.js';
 import { kstTo } from './entry.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { depthOf } from './thincoin.js';
@@ -132,7 +132,7 @@ export const methods = {
     if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === LD.via).length >= LD.maxOpen) return null;
     // 🔧 v211 검사: 빗썸 유의 종목 · 큰 악재 (급등 코인을 잡는 길이라 유의에 걸리기 쉬움) · 유의 목록을 못 읽으면 안 삼
     let bad = ''; try { bad = clBad(e.m, name, S.load('newsCache', null), S.load('newsLog', null) || [], now); } catch { bad = ''; }
-    if (!bad && this.api?.warnings) { let ws = null; try { ws = await this.api.warnings(); } catch { ws = null; } if (!Array.isArray(ws)) bad = '빗썸 유의 목록을 못 읽음'; else if (ws.some(w => w?.market === e.m)) bad = '빗썸 유의 종목'; }
+    if (!bad && this.api?.warnings) bad = await laneWarn(this.api, e.m); // 🩹 v226.15 유의 기억 갱신 · 투자유의도
     if (bad) { this.log?.(`⚡ ${name}: 선행 신호 매수 안 함 (🚫 ${bad})`); return null; }
     // 🔧 v222 봉·유의 목록을 기다린 사이 빗썸이 따라왔으면 안 삼: 지금 매도호가가 본 값보다 남은 차이의 절반 넘게 올랐거나 모르면
     { let a2 = 0; try { const ob = await this.api.orderbook([e.m]); a2 = +ob?.[0]?.orderbook_units?.[0]?.ask_price; } catch { a2 = 0; }

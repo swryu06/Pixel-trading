@@ -150,7 +150,7 @@ test('🌏 엔진: 빗썸 시세를 방금 받았을 때만 · 15초 넘게 묵�
   V.methods.kimpPollTick.call(e, 61000 + 3e3); await new Promise(r => setTimeout(r, 5)); assert.equal(got, 1, '방금 받은 시세 → 받음');
   delete globalThis.fetch; void orig;
   const src = read('app/js/v175.js');
-  assert.match(src, /K\.kimpPoll\(px, o => bnAll\(o\), now, last\.at, quiet\)/); assert.match(src, /last\.acc\[m\] === prev\.acc\[m\]/);
+  assert.match(src, /K\.kimpPoll\(last\.usdt > 0 \? \{ \.\.\.px, 'KRW-USDT': last\.usdt \} : px, o => bnAll\(o\), now, last\.at, quiet\)/); // 🌏 v226.15 테더 시세는 따로 assert.match(src, /last\.acc\[m\] === prev\.acc\[m\]/);
   assert.doesNotMatch(read('app/js/engine.js'), /if \(scalp\) this\.kimpPollTick/);
 });
 

@@ -19,7 +19,7 @@ import { knobs, taroScore, taroRules, taroFeat, TARO_RULES, TARO_NEW, TARO_KO } 
 
 export const TL = { minN: 150, minM: 50, split: 0.7, ridge: 1, k: 200, margin: 0.03, minR: 0.05, z: 2, minB: 8, blockH: 2, confM: 40, offT: -1, wMax: 3, memoMs: 10 * 60e3, last: 400 };
 // z: 짝 비교 t (2시간 칸) · minB: 시험·확인 모두 2시간 칸 8개 이상 · confM: 후보 확인용 새 회의 수 · offT: 쓰는 중 끄는 t · blockH: 📈 승격과 같은 2시간 칸
-export const TL_KEY = 'taroLearn'; // 폰 저장: { on, at, n, rTest, rRule, w, mu, mix, cand(고정한 후보 { at, w, mu, mix } · 없으면 null) }
+export const TL_KEY = 'taroLearn'; // 폰 저장: { on, at, n, rTest, rRule, w, mu, mix, cand(고정한 후보 { at, w, mu, mix } · 없으면 null), use(🧪 쓰는 중인 고정 무게 · 안 쓰면 null) }
 const KEYS = [...TARO_RULES, ...TARO_NEW];
 
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
@@ -118,7 +118,7 @@ function pairOf(G, K, L) {
 export function taroLearnFit(list = preds(), K = knobs('TARO_CODE'), prev = null, now = Date.now()) {
   const was = prev && typeof prev === 'object' ? prev : { on: !!prev }, c0 = !was.on && was.cand?.w && Number.isFinite(was.cand.at) ? was.cand : null;
   const groups = learnGroups(taroMeets(list, TL.last), K), n = groups.reduce((t, g) => t + g.rows.length, 0), m = groups.length;
-  const v = { on: false, at: now, n, m, te: 0, mix: +(n / (n + TL.k)).toFixed(2), rTest: null, rRule: null, d: null, t: null, blocks: 0, w: null, mu: null, was: !!was.on, kept: false, cand: null, conf: null, step: 'wait', why: '' };
+  const v = { on: false, at: now, n, m, te: 0, mix: +(n / (n + TL.k)).toFixed(2), rTest: null, rRule: null, d: null, t: null, blocks: 0, w: null, mu: null, was: !!was.on, kept: false, cand: null, use: null, conf: null, step: 'wait', why: '' };
   if (n < TL.minN || m < TL.minM) { v.cand = c0; v.why = `같은 회의 후보 ${n}/${TL.minN}건 · 회의 ${m}/${TL.minM}번 (쌓이면 학습)`; return v; }
   const cut = Math.floor(m * TL.split), trG = groups.slice(0, cut), teG = groups.slice(cut);
   v.te = teG.reduce((t, g) => t + g.rows.length, 0);
@@ -126,11 +126,20 @@ export function taroLearnFit(list = preds(), K = knobs('TARO_CODE'), prev = null
   const P = pairOf(teG, K, { ...fitOf(trG.flatMap(g => g.rows)), mix: v.mix });
   Object.assign(v, { rTest: P.r, rRule: P.r0, d: P.mean, t: P.t, blocks: P.blocks }, fitOf(groups.flatMap(g => g.rows))); // 쓸 무게는 전체로 다시 배움 (안 쓸 때도 카드에 보여 줌)
   const pass = P.r != null && P.r >= TL.minR && P.r > (P.r0 ?? 0) + TL.margin && P.blocks >= TL.minB && P.mean > 0 && P.t >= TL.z;
-  const pc = `${Math.round(v.mix * 100)}%`, vs = `학습 ${sg(P.r)} vs 기본 규칙 ${sg(P.r0)} (최근 ${v.te}건 시험 · 짝 비교 ${sg(P.mean)} t ${P.t ?? '—'} · 2시간 칸 ${P.blocks}개)`;
+  let pc = `${Math.round(v.mix * 100)}%`; const vs = `학습 ${sg(P.r)} vs 기본 규칙 ${sg(P.r0)} (최근 ${v.te}건 시험 · 짝 비교 ${sg(P.mean)} t ${P.t ?? '—'} · 2시간 칸 ${P.blocks}개)`;
   if (was.on) { // 쓰는 중: 짝 비교 평균 ≥ 0 · t > −1 · 상관 > 0 이면 유지 (조금 흔들릴 때마다 꺼졌다 켜졌다 안 함 · 기본 규칙보다 못하거나 상관 0 이하면 끔)
-    v.kept = P.mean != null && P.mean >= 0 && P.t != null && P.t > TL.offT && P.r > 0;
+    // 🧪 v226.15 쓰는 무게 = 확인을 통과한 고정 무게(use) 그대로 (예전엔 10분마다 전체로 다시 배운 무게 = 확인 안 된 무게를 썼음)
+    //  유지 시험도 그 고정 무게로, 고정한 뒤 새 회의에서 (2시간 칸이 모자라면 예전처럼 70%로 배운 무게를 최근 30%에서)
+    //  예전 저장값(use 없음): 마지막에 쓰던 무게(w)를 그때(at) 고정한 것으로 봄 · 그것도 없으면 지금 배운 무게를 지금 고정
+    const use = was.use?.w ? was.use : was.w ? { at: Number.isFinite(was.at) ? was.at : now, w: was.w, mu: was.mu || v.mu, mix: Number.isFinite(was.mix) ? was.mix : v.mix } : null;
+    const C = use ? pairOf(groups.filter(g => Date.parse(g.at) > use.at), K, use) : null, S = C && C.blocks >= TL.minB ? C : P;
+    v.kept = S.mean != null && S.mean >= 0 && S.t != null && S.t > TL.offT && S.r > 0;
     v.on = v.kept; v.step = v.kept ? 'kept' : 'back';
-    v.why = v.kept ? `✓ ${vs} → 쓰는 중이라 계속 ${pc} 섞어 씀 (짝 비교가 −가 되거나 상관 0 이하면 끔)` : `${vs} → 기본 규칙보다 못해 기본 규칙으로 돌아감 (다시 쓰려면 시험·확인 처음부터)`;
+    if (S === C) v.conf = { n: C.n, blocks: C.blocks, mean: C.mean, t: C.t, r: C.r, r0: C.r0 };
+    const fx = use || { at: now, w: v.w, mu: v.mu, mix: v.mix };
+    if (v.kept) { Object.assign(v, { w: fx.w, mu: fx.mu, mix: fx.mix }); v.use = { at: fx.at, w: fx.w, mu: fx.mu, mix: fx.mix }; }
+    const vk = S === C ? `고정 무게 · 고정 뒤 새 회의 ${C.n}번: 학습 ${sg(C.r)} vs 기본 규칙 ${sg(C.r0)} · 짝 비교 ${sg(C.mean)} t ${C.t ?? '—'}` : vs;
+    v.why = v.kept ? `✓ ${vk} → 쓰는 중이라 계속 ${Math.round(v.mix * 100)}% 섞어 씀 (짝 비교가 −가 되거나 상관 0 이하면 끔)` : `${vk} → 기본 규칙보다 못해 기본 규칙으로 돌아감 (다시 쓰려면 시험·확인 처음부터)`;
     return v;
   }
   if (c0) { // 고정한 후보: 고정한 뒤 새 회의로만 한 번 판정 (새 회의 40번 · 2시간 칸 8개가 처음 찬 때)
@@ -140,6 +149,7 @@ export function taroLearnFit(list = preds(), K = knobs('TARO_CODE'), prev = null
     if (C.n < TL.confM || C.blocks < TL.minB) { v.cand = c0; v.step = 'cand'; v.why = `🔎 시험 통과한 학습 공식(무게 고정) 확인 중: 새 회의 ${C.n}/${TL.confM}번 · 2시간 칸 ${C.blocks}/${TL.minB}개 (그동안 기본 규칙)`; return v; }
     const ok = C.mean > 0 && C.t >= TL.z && C.r != null && C.r >= TL.minR;
     v.on = ok; v.step = ok ? 'on' : 'drop';
+    if (ok) { Object.assign(v, { w: c0.w, mu: c0.mu, mix: c0.mix ?? v.mix }); v.use = { at: c0.at, w: c0.w, mu: c0.mu, mix: v.mix }; pc = `${Math.round(v.mix * 100)}%`; } // 🧪 v226.15 확인한 그 고정 무게를 씀
     v.why = ok ? `✓ 새 회의 ${C.n}번에서도 확인 (${cs}) → 학습 공식 ${pc} 섞어 씀` : `새 회의 ${C.n}번에서 확인 안 됨 (${cs}) → 기본 규칙 (후보 버림 · 시험부터 다시)`;
     return v;
   }
@@ -155,7 +165,7 @@ export function taroLearnNow(list = null, now = Date.now(), K = knobs('TARO_CODE
   if (!list && memo.v && now - memo.at < TL.memoMs && memo.k === ks) return memo.v;
   const v = taroLearnFit(list || preds(), K, load(TL_KEY, null), now);
   if (!list) memo = { at: now, k: ks, v };
-  save(TL_KEY, { on: v.on, at: v.at, n: v.n, rTest: v.rTest, rRule: v.rRule, w: v.w, mu: v.mu, mix: v.mix, cand: v.cand });
+  save(TL_KEY, { on: v.on, at: v.at, n: v.n, rTest: v.rTest, rRule: v.rRule, w: v.w, mu: v.mu, mix: v.mix, cand: v.cand, use: v.use }); // 🧪 use: 쓰는 중인 고정 무게 { at, w, mu, mix }
   return v;
 }
 export function _resetTaroLearn() { memo = { at: 0, k: '', v: null }; }

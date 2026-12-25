@@ -80,7 +80,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', strongBonus: false, nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 60, flattenMin: 30, holidays: [] } }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', mode: 'hand', style: 'swing', strongBonus: false, nearFill: true, schedule: { weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
   });
   const O = process.env.OUT || require('os').tmpdir();
   await page.goto('http://localhost:8123/');
@@ -100,6 +100,12 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.screenshot({ path: O + '/h2a-alert.png' });
   await goTab(page, 'trade'); await page.waitForTimeout(300);
   await page.screenshot({ path: O + '/h2-sellnow.png' });
+  // 🐞 v226.15b: 줄을 다시 안 그려도 판 가격 칸은 매초 지금 가격 (예전엔 처음 그린 가격에 멈춤 → 그대로 누르면 옛 가격으로 기록)
+  const pxNow = Math.round(pos.entry * 1.003) + 1; // 손절·목표 사이
+  await page.evaluate(v => { const e = window.__engine; e.prices[e.st.positions[0].market] = v; }, pxNow);
+  await page.waitForTimeout(2500);
+  const soldPx = await page.evaluate(() => document.querySelector('[data-soldpx]')?.value);
+  if (+soldPx !== pxNow) { console.log('FAIL 판 가격 칸이 지금 가격을 안 따라감', soldPx, pxNow); process.exitCode = 1; }
   await page.fill('[data-soldpx]', String(Math.round(pos.stop)));
   await page.click('[data-sold]');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt.state')).positions.length === 0, null, { timeout: 10000 });

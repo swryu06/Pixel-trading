@@ -1,5 +1,5 @@
 // 🔧 검사 결과 반영 (🧮 숫자 재검사 · 🔍 코드 검사팀 · 🗣 숫자 토론):
-//  ① 🔍 🪝 대기 판정은 ⏱ 회의 가격 대기로 바뀌지 않음 (눌림 값 또는 안 삼) · ② 기록 다이어트 (dc · ip.f) · 점수판 기록 약 9~10일 안에 닿는 문턱 (🧮 150 · 🔍 8일)
+//  ① 🔍 🪝 대기 판정은 ⏱ 회의 가격 대기로 바뀌지 않음 (눌림 값 또는 안 삼) · ② 기록 다이어트 (dc · ip.f) · 점수판 기록 약 9~10일 안에 닿는 문턱 (🧮 90(v226.23 · 예전 150) · 🔍 8일)
 //  ③ 규칙 t 3 · 2구간 숫자는 규칙 하나 · ✅ 은 흐름도 한쪽일 때만 · ④ 회의실 매수 표시는 확신 기준까지 · 기록 단계 거래 일지 한 번
 //  ⑤ 🗣 '확실'은 날짜 수에 맞는 기준 · ⑥ 카드 말 (못해요 앞 부호 · 덜 나쁜 구간) · ⑦ 증명 = 거부한 거래 vs 통과시킨 거래
 import test from 'node:test';
@@ -122,9 +122,9 @@ test('🔍 증명: 회의실이 지는 날이 많아도 아무렇게나 막는 �
 });
 
 // ── ② 점수판 기록 약 9~10일 안에 닿는 문턱 · 기록 다이어트 ───────────────────────
-test('🧮🔍 문턱이 점수판 기록 자리(출처별 몫 뒤 약 1,140건 ≈ 9~10일) 안에서 닿음: 🧮 문턱 위 150 · 🔍 비교한 날 8일 · 모으는 중엔 n/need', () => {
+test('🧮🔍 문턱이 점수판 기록 자리(출처별 몫 뒤 약 1,140건 ≈ 9~10일) 안에서 닿음: 🧮 문턱 위 90 · 🔍 비교한 날 8일 · 모으는 중엔 n/need', () => {
   reset();
-  assert.equal(N.CAL.needN, 150); assert.equal(I.PROOF.minDays, 8); assert.equal(I.PROOF.minN, 20);
+  assert.equal(N.CAL.needN, 90); assert.equal(I.PROOF.minDays, 8); assert.equal(I.PROOF.minN, 20);
   // 30일 동안 회의 하루 39번 × 점수판 3줄 + 직원 기록 → 예측 기록 자르기(출처별 몫)를 지난 뒤 남는 점수판 줄로 맞출 수 있나
   const reach = share => {
     const all = []; let k = 0;
@@ -143,8 +143,8 @@ test('🧮🔍 문턱이 점수판 기록 자리(출처별 몫 뒤 약 1,140건 
   // 모으는 중: 📋 한 줄 · 카드에 n/need 그대로
   reset();
   const few = many(40, i => ({ src: 'TEAM', at: iso(T0 + i * 3600e3), market: `KRW-F${i}`, total: 2, need: 1.5, xr: 0.1 }));
-  assert.deepEqual(I.inspKit({ inspectPanel: 'auto' }, few, T0 + 2 * DAY), ['모으는 중', '🧮 규칙이 생기면 시작 (문턱 위 40/150건)']);
-  assert.match(I.inspCard(few, {}, T0 + 2 * DAY), /문턱 위 후보 40\/150건/); assert.match(N.numCard(few, T0 + 2 * DAY), /기록 40\/150건 모으는 중/);
+  assert.deepEqual(I.inspKit({ inspectPanel: 'auto' }, few, T0 + 2 * DAY), ['모으는 중', '🧮 규칙이 생기면 시작 (문턱 위 40/90건)']);
+  assert.match(I.inspCard(few, {}, T0 + 2 * DAY), /문턱 위 후보 40\/90건/); assert.match(N.numCard(few, T0 + 2 * DAY), /기록 40\/90건 모으는 중/);
   // 🔍 비교한 날 8일이면 증명 (7일은 아직) · t 기준은 날짜 수에 맞춰 (자유도 7 → 2.998)
   const day = (d, n = 3) => many(n, j => [
     { src: 'TEAM', at: iso(T0 + d * DAY + j * 7200e3), market: `KRW-V${d}-${j}`, total: 2.5, need: 2, xr: -1 - 0.1 * ((d + j) % 3), ip: { v: 'N', P: 0, C: 1, pv: 1, a: 1 } },
@@ -316,6 +316,6 @@ test("🗣 '확실'은 날짜 5일부터 · 날짜 수에 맞는 기준(양쪽 5
 // ── 서비스 워커 ─────────────────────────────────────────────────────────────
 test('🔧 서비스 워커: 버전 pt-v198 · 모든 js 파일 목록에 있음', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v228';$/m);
+  assert.match(sw, /^const V = 'pt-v228.0';$/m);
   for (const f of ['numbers.js', 'inspect.js', 'debatestats.js', 'agents.js', 'engine.js']) assert.ok(sw.includes(`'js/${f}'`), f);
 });

@@ -3,7 +3,7 @@ import { nameOf } from './names.js';
 import { bithumbFor } from './bithumb.js';
 import { AI } from './ai.js';
 import { isCreditErr } from './llm.js';
-import { snapshot, coinPick, isStable } from './market.js';
+import { snapshot, coinPick, isStable, warnRead, warnBlock } from './market.js';
 import { simReport, scalpReport } from './simtalk.js';
 import { runReview, activeRules } from './review.js';
 import { runResearch, reflect, reflectReq, scoreNeed, needOf, recheckWait, waitReview, runSellMeeting, waitBase, pct100, riskKo, EXTRA } from './agents.js';
@@ -18,7 +18,7 @@ import { normCandles } from './ta.js';
 import { readTape, fakeBreakout } from './tape.js';
 import { UPBIT, UpbitLead, upGet, parseNotices, KIND_WORD, marketEvents } from './upbit.js';
 import { BINANCE, BinanceLead, bnSymbols, bnPrices, toKRW } from './binance.js';
-import { Realtime, RT, rtWanted, rtCodes } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
+import { Realtime, RT, rtWanted, rtCodes, rtMax } from './realtime.js'; // ⚡ v197 실시간 시세 (빗썸 웹소켓 2.0 · 예전 live.js 대신)
 import { errAdd } from './errlog.js';
 import { FD, isDeskPos } from './risk.js'; // 🎯 v222 데스크 전용 매도
 import { BREADTH, pushBreadth, breadthOf, breadthBlock } from './breadth.js';
@@ -71,6 +71,7 @@ import { comboKo, comboFit } from './combo.js'; // 🔧 v178 ✖ 조합 ×1 기�
 import * as SB from './scorebar.js'; // 📏 v169 하루 요약 · 기준 점수 검사 · 🛑 통과 구간 브레이크 · ⭐ 두 번째 끄기
 import { methods as makerMethods } from './maker.js'; // 💱 v173 매수호가 대기 지정가 (그림자 → 증명되면 보통 회의 매수만)
 import { methods as hourMethods } from './hourgate.js'; // 🕒 v173 시간대 성적 → 증명된 나쁜 시간 새 매수 쉼
+import { methods as vsMethods } from './votesize.js'; // 🗳⚖ v226.12 다수결 크기 · 갈리면 AI로 (그림자 먼저)
 import { methods as leverMethods } from './levers.js'; // 📋 v176 장치 현황판 · 더 사게 하는 장치 수(K)
 import './protgate.js'; // 🛡 v176 검사: 보호 장치 자동 풀기 증명 (journal.protState 에 끼움)
 import { methods as evMethods } from './evgate.js';
@@ -80,7 +81,7 @@ import { methods as dvMethods } from './debval.js'; // 🗣📏 v225.7 토론 �
 import { methods as cfMethods, cfBase, preCnb } from './chartfeat.js'; // 📊 v190 차트 특징
 import { methods as bigMethods, BIG_NOTE, bigSize } from './biglane.js';
 import { methods as zoMethods } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기
-import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked, suWorth } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
+import { methods as suMethods, SU_KO, capOf, stopCapOf, rdBlocked, suWorth, setVetoNames } from './setups.js'; // 📐 v195 차트 단타 자리 (1년 성적 · 자리 코인)
 import { methods as v196Methods } from './v196.js'; // 🧨🛑🎚 v196 매수 직전 점검 (진짜 하락 · 손절 너무 멂 · 확신도 관문)
 import { methods as imMethods, imFront } from './instant.js'; // 🎯 v198 즉시 회의
 import { methods as fnMethods, fnInstall } from './funnel.js'; // 📉 v202 매수 깔때기
@@ -92,8 +93,11 @@ import { methods as rbMethods } from './rbcheck.js'; // 🧪 v207 운 거르기
 import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피지 (체결 기록 · 비용 한 곳)
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
+import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
+import { methods as wlMethods } from './wlight.js'; // 📡 v226.30 지훈 작동 불빛
+import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -108,7 +112,9 @@ import { methods as v206Methods } from './v206.js'; // 🎯⏳🔍 v206 확신�
 import { methods as csMethods } from './chartsig.js'; // ⚡ v205 차트 신호 → 매매
 import { methods as yrMethods } from './yeartest.js'; // 📈 v189 1년 시험 (차트 받기 · 비슷한 장면 · 이중 시험 · 엿보기 검사) // 🐘 v186 큰 코인 4시간 길
 import { methods as dcaMethods, dcaInit } from './bigdca.js'; // 🐘 v187 큰 코인 나눠 사기
+import { methods as sspMethods, sspOrderNo } from './scalpsplit.js'; // ✂ v226.26 스캘핑 나눠 사기 (그림자 먼저 · 증명되면 실전)
 import { methods as v183Methods } from './v183.js'; // 🚦📰 v183 토론 전 살 수 있나 확인 · 기찬 뉴스 재사용 숫자
+import { ensureNo, nextNo, tSuf, mTag, tTag } from './shortid.js'; // 🧾 v226.11 매매·회의 짧은 번호 (T-12 · M-34)
 import { SPLIT as CN_SPLIT } from './consensus.js'; // 🤝 v180 의견 갈림 조심 크기 // 🏆🤝 v180 알고리즘 토너먼트 · 합의실 (코드 · AI 0원) // 🎯 v179 기대 수익 관문 (점수 → 비용 뺀 기대 수익 · 그림자 → 엄격한 증명 뒤)
 import { MIN_HOLD_MIN, PROBE_MULT, ADD, TIMING, REFLECT_POLL_MS, BOUNCE, bounceNeed, bounceStep, CREDIT, CALM, calmOf, NO_AGAIN_MIN, recentlyNo, waitPlan, timingOnly, HOT, LATE, BO_BAD_MULT, SCOUT, BTC_GUARD, BREAKER_WORD, CAUSE_WORD, uid, scalpMult, MODE_LABEL, EXIT_LABEL, unchanged, meetPicks, suKey, SCORE_SIZE, SPLIT, styleFields, REMEET, DANGER, FAST_STOP, trimWaits } from './engine-rules.js';
 export * from './engine-rules.js';
@@ -123,6 +129,44 @@ const rtKind = why => (why === 'stop' || why === 'trailstop' ? 'stop' : why === 
 export function zenNope(res, remeet = false, st = null) {
   const z = res.zen || {}, rk = riskKo(z.risk_codes);
   return { kind: 'nope', name: res.name, ...(st?.n >= J.ZEN_NO.minN ? { score: `거절 맞음 ${st.right}% (${st.n}건)` } : {}), verdict: z.verdict === 'AVOID' ? '회피' : '관망', conf: Number.isFinite(+z.conviction) ? Math.round(+z.conviction) : null, why: [rk, remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ') };
+}
+// ⏸ v226.22 승우 관망 HOLD 간판 (그림만 · 매매와 상관없음): 회의 최종 판정이 승우 '관망'인 후보 하나만
+//  안 띄움: 통과한 회의(BUY) · 도현 PASS 가 뜨는 회의 · 다인(insp)·한도(zocap) 결론 · ⏱ 맛보기로 지금 사는 코인 · 같은 코인 10분 안
+//  여러 후보를 심사한 회의는 승우가 마지막으로 관망한 후보 하나 (res.aceHold) · last: 코인 → 마지막으로 띄운 시각
+//  🔧 v226.22 고침 3: 승우 매수지만 확신이 모자라 아무도 통과 못 한 회의(res.noPass · 안 삼)는 다른 후보의 관망 간판을 그대로 봄
+//   AI 오류(error) 후보는 간판이 없고, 같은 회의 다른 후보가 승우 관망이면 그 후보 하나는 띄움 (오류가 진짜 관망을 가리지 않게)
+// 🔧 v226.28 같은 코인 10분 안이라도 결론이 바뀌었으면 다시 띄움: 마지막으로 띄운 간판과 확신 confGap %p 이상 차이 · 이유(리스크 코드·짧은 이유)가 다름 (🔁 바로 재회의 결과가 안 보이던 것)
+//  last: 코인 → { at, conf, why } (예전 숫자 시각도 읽음 · 같은 결론으로 봄) · holdMark 가 저장 (10분 지난 것 지움 · 최대 max 코인)
+export const HOLD_SIGN = { gapMin: 10, why: 18, confGap: 10, max: 40 };
+export function aceHoldPop(res, { last = {}, now = Date.now(), skip = null, who = '', remeet = null } = {}) { // 🔧 v226.22 고침 2: remeet = 바로 재회의할 코인 (PASS 처럼 '🔁 바로 재회의' 붙임)
+  if (!res || (res.decision === 'BUY' && !res.noPass) || res.reason === 'insp' || res.reason === 'zocap' || (res.reason === 'zen' && res.zen && !res.zen.skipped)) return null; // 🔧 고침 3: 다인·한도 결론은 다른 후보 관망도 안 띄움
+  const isH = r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD' && !r.ace?.code && !!r.market; // 🔧 고침 1: 🤖 코드가 승우 대신 정한 관망(ace.code)은 '승우 관망' 간판 안 띄움
+  const hs = [res, ...(res.others || [])].filter(isH); if (!hs.length) return null;
+  const r = (res.aceHold && hs.find(x => x.market === res.aceHold)) || hs.at(-1);
+  if (r.market === skip) return null;
+  const a = r.ace, conf = Number.isFinite(+a.confidence) ? Math.round(+a.confidence) : null;
+  const s0 = String(a.summary || '').split(/[.。!?\n]/)[0].trim(), why = riskKo(a.risk_codes) || (s0.length > HOLD_SIGN.why ? s0.slice(0, HOLD_SIGN.why - 1) + '…' : s0);
+  const p = last?.[r.market], pv = p && typeof p === 'object' ? p : { at: +p || 0 }; // 예전(숫자 시각)은 같은 결론으로 봄
+  if (now - (+pv.at || 0) < HOLD_SIGN.gapMin * 60e3 && !holdChanged(pv, conf, why)) return null; // 🔧 v226.28 같은 결론만 10분에 한 번
+  const why2 = [why, remeet && r.market === remeet ? '🔁 바로 재회의' : ''].filter(Boolean).join(' · ');
+  return { market: r.market, pop: { kind: 'hold', name: r.name, conf, ...(who ? { by: who } : {}), ...(why2 ? { why: why2 } : {}) } };
+}
+// 🔧 v226.28 결론이 바뀌었나: 확신 confGap %p 이상 차이(한쪽만 숫자도) · 이유가 다름 · 예전 숫자 기록(conf·why 없음)은 안 바뀐 것으로
+export function holdChanged(p, conf, why) {
+  if (!p || !('conf' in p || 'why' in p)) return false;
+  const a = Number.isFinite(p.conf) ? p.conf : null, b = Number.isFinite(conf) ? conf : null;
+  if ((a == null) !== (b == null) || (a != null && Math.abs(a - b) >= HOLD_SIGN.confGap)) return true;
+  return String(p.why || '') !== String(why || '');
+}
+// 🔧 v226.28 띄운 간판 기억 (그림만 · 메모리): 10분 지난 코인은 지우고 최대 HOLD_SIGN.max 코인 (오래된 것부터)
+export function holdMark(last, hp, now = Date.now()) {
+  if (!last || !hp?.market) return last;
+  const pw = hp.pop || {}; last[hp.market] = { at: now, conf: Number.isFinite(pw.conf) ? pw.conf : null, why: String(pw.why || '').replace(/(?:^| · )🔁 바로 재회의$/, '') }; // 이유는 '🔁 바로 재회의' 꼬리 빼고 (aceHoldPop 과 같은 말)
+  const at = v => +(v && typeof v === 'object' ? v.at : v) || 0;
+  for (const k of Object.keys(last)) if (now - at(last[k]) >= HOLD_SIGN.gapMin * 60e3) delete last[k];
+  const ks = Object.keys(last).sort((x, y) => at(last[x]) - at(last[y]));
+  while (ks.length > HOLD_SIGN.max) delete last[ks.shift()];
+  return last;
 }
 // 💸 수수료 못 넘는 매수 막기: 목표 수익 − 왕복 비용(수수료·밀림·호가 차이)이 minNet% 안 되면 '이겨도 거의 안 남음'
 export const FEE_GATE = { minNet: 0.1 };
@@ -153,12 +197,14 @@ export class Engine {
     this.breaker = new CircuitBreaker(() => ({
       enabled: true, hardStop: !!this.cfg.breakerHardStop,
       errorStormLimit: 3, repeatedToolLimit: 3, tokenVelocityPerMin: 400_000,
-      costCapUsd: this.cfg.aiDailyBudgetKRW * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 1.5 (새는 고장)만
+      costCapUsd: this.capKRW() * AI_SIDE.brake / this.cfg.usdKrw, // 🔧 v199 예산을 다 써도 코드 매수는 계속 → 브레이커는 예산 × 1.5 (새는 고장)만 · 🐞 v226.14 그날 가장 큰 예산으로 (하루 중간에 낮춰도 이미 쓴 돈을 '새는 고장'으로 안 봄)
     }));
     this.reload();
     S.onTakeOver?.(() => { try { this.roTick(); this.ui.render?.(this); } catch { /* 다음 점검에서 */ } }); // 🔧 v183 검사: 이어받으면 바로 다시 읽음
   }
   get brakeLevel() { return this.breaker.levelFor('FIRM'); }
+  // 🐞 v226.14 브레이커 비용 한도의 기준 예산: 오늘(st.day) 본 가장 큰 ⚙ AI 하루 예산 (날짜가 바뀌면 그때 예산부터)
+  capKRW() { const b = +this.cfg?.aiDailyBudgetKRW || 0, d = this.st?.day; if (!d) return b; if (!(d.capKRW >= b)) d.capKRW = b; return d.capKRW; }
   fail(e) { if (!e?.bookSkip) this.breaker.recordError('FIRM'); return e; } // 📖 v200 넓은 호가로 안 산 건 오류로 안 셈
   reload() {
     this.cfg = S.settings();
@@ -166,8 +212,9 @@ export class Engine {
     // 🧹 한 번만: 오늘 AI 사용액을 0으로 (사용자 요청, 버튼 없이). 표시는 pt.aiDayZero 로 남겨 다시 안 함
     if (!S.load('aiDayZero', null)) { this.st.day.aiKRW = 0; S.save('aiDayZero', { at: Date.now() }); S.saveState(this.st); }
     this.api = bithumbFor(this.cfg);
-    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onCost: (usd, u, who) => {
+    this.llm = new AI({ claudeKey: this.cfg.claudeKey, model: this.cfg.model, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ...this.cfg.agentModels }, seenStore: { load: () => S.load('cacheSeen', {}), save: m => S.save('cacheSeen', m) }, gapStore: { load: () => S.load('cacheGaps', {}), save: m => S.save('cacheGaps', m) }, onWarn: (say, why) => { try { errAdd('error', `🧠 ${why}`, 'llm.js'); } catch { /* 기록만 */ } try { this.ui.say('ACE', say); } catch { /* 알림만 */ } }, onCost: (usd, u, who) => {
       this.creditBack(); // AI 호출이 됐으면 충전된 것
+      this.rollDay(); // 🕛 v226.10 자정 넘어 끝난 회의: 어제 칸에 더했다가 다음 틱에 지워져 오늘 AI 예산에서 빠지던 것
       this.st.day.aiKRW += usd * this.cfg.usdKrw;
       if (u?.side) this.st.day.aiSide = (this.st.day.aiSide || 0) + usd * this.cfg.usdKrw; // 🔧 v199 곁 일 몫
       J.addCost(this.ph().kst.date, who, usd * this.cfg.usdKrw);
@@ -182,7 +229,13 @@ export class Engine {
     this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan); // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
-  save() { this.wallAttachAll(); S.saveState(this.st); this.ui.render(this); try { tgWatch(this); } catch { /* ✈️ v216 새 보유·더 산 양 → 매수 알림 (줄에만 넣음) */ } }
+  save() { this.wallAttachAll(); this.sidStamp(); S.saveState(this.st); this.ui.render(this); try { tgWatch(this); } catch { /* ✈️ v216 새 보유·더 산 양 → 매수 알림 (줄에만 넣음) */ } }
+  // 🧾 v226.11 새 보유에 짧은 번호 (저장 · 텔레그램 매수 알림 전에) · 🪟 보기만 창은 안 붙임
+  sidStamp() { if (this.roOn) return; try { for (const p of this.st?.positions || []) if (p && !p.no && ensureNo(p, 't')) this.log(`🧾 ${p.name || String(p.market || '').replace('KRW-', '')} 보유 번호 ${tTag(p.no)}`); } catch { /* 번호는 매매에 영향 없음 */ } }
+  tno(p) { try { if (p && !p.no && !this.roOn) ensureNo(p, 't'); } catch { /* 그대로 */ } return tSuf(p); }
+  // 🧾 회의 번호 (회의 기록 · 말 · 승우 노트 · 이 회의로 산 보유)
+  //  🔧 검사: 이 회의로 산 보유는 회의가 res.mno 로 직접 넘김 (시간 창으로 짐작하지 않음 → 다른 회의 번호가 붙지 않게)
+  mNew() { let n = 0; try { n = this.roOn ? 0 : nextNo('m'); } catch { n = 0; } return n; }
   // 🧱 v210 검사: 포지션을 만들고 저장할 때 바로 벽 대기값을 붙임 (크기를 키웠으면 손절도 그 자리에서 벽 아래로)
   wallAttachAll() { try { const P = this.st?.wlPend; if (!P || !this.wallAttach) return; for (const p of this.st.positions || []) if (!p.wl && P[p.market]) this.wallAttach(p, this.prices?.[p.market] || p.entry); } catch { /* 빠른 감시가 다시 붙임 */ } }
   ph() { return phase(this.cfg.schedule); }
@@ -213,14 +266,36 @@ export class Engine {
     this.ui.say('ACE', `⚡ 오토 모드 시작! ${coins.length ? coins.join('·') : '전체 후보'} 대상, 확신 ${minConf} 이상이면 결재 없이 삽니다. 매수 ${lim}${end}.`);
     this.ui.render(this);
   }
+  // 🐞 v226.14 재검사: 새 매수 멈춤으로 끝난 오토의 '종료 시각에 전부 팔기' 약속 취소 (대표님이 오토 멈춤 · 새 매수 다시 · 다시 산 코인까지 팔지 않게)
+  cancelFlat() {
+    const au = this.st.auto; if (!au?.flatAt || au.on) return false;
+    delete au.flatAt; this.save();
+    this.ui.say('ACE', '오토 종료 시각에 전부 팔기 약속을 취소했어요. 보유 코인은 규칙대로 관리합니다.');
+    return true;
+  }
   stopAuto(why = '대표님이 멈춤') {
-    if (!this.st.auto?.on) return;
+    if (!this.st.auto?.on) { if (why === '대표님이 멈춤') this.cancelFlat(); return; }
     const sell = why === '종료 시각' && this.st.auto.sellAtEnd;
-    this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; this.save();
-    this.ui.say('ACE', sell ? `오토 모드를 끝냅니다 (${why}). 약속대로 보유 코인을 모두 팝니다.` : `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
+    // 🐞 v226.14 새 매수 멈춤(브레이커 정지 포함)으로 끝나도 '종료 시각에 전부 팔기' 약속은 지킴 (flatAt · tick 이 그때 팖)
+    const flat = why === '새 매수 멈춤' && this.st.auto.sellAtEnd && this.st.auto.untilMs > Date.now() ? this.st.auto.untilMs : 0;
+    this.st.auto.on = false; this.st.auto.endedAt = Date.now(); this.st.auto.why = why; if (flat) this.st.auto.flatAt = flat; this.save();
+    const hm = flat ? new Date(flat).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+    this.ui.say('ACE', sell ? `오토 모드를 끝냅니다 (${why}). 약속대로 보유 코인을 모두 팝니다.` : flat ? `오토 모드를 끝냅니다 (${why}). 보유 코인은 규칙대로 관리하고, 약속대로 ${hm}에 모두 팝니다.` : `오토 모드를 끝냅니다 (${why}). 보유 코인은 손절·익절·정리 규칙대로 계속 관리합니다.`);
     this.ui.autoStopped?.(why, sell);
     this.ui.render(this);
     return sell;
+  }
+  // 오토 모드 종료 조건 (tick 마다) · 🐞 v226.14 새 매수 멈춤으로 먼저 끝났어도 약속한 종료 시각(flatAt)에 전부 팖
+  async autoTick(now = Date.now()) {
+    const au = this.st.auto;
+    if (au?.on) {
+      if (au.untilMs && now >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
+      else if (this.st.kill) this.stopAuto('새 매수 멈춤');
+      else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
+    } else if (au?.flatAt && now >= au.flatAt) {
+      delete au.flatAt; this.save();
+      if (this.st.positions.length) { this.ui.say('ACE', '⏰ 오토 종료 시각이에요. 약속대로 보유 코인을 모두 팝니다.'); await this.sellAll('autoend'); }
+    }
   }
   // 보유 코인 전부 시장가로 팔기 (오토 종료 정리). 결재 대기 카드도 닫음. 다 팔았으면 true
   async sellAll(why = 'autoend') {
@@ -319,9 +394,11 @@ export class Engine {
   }
   acctFresh(now = Date.now()) { const a = this.st.acct; return this.cfg.mode === 'live' && a && now - a.at <= ACCT.freshMs ? a : null; }
 
+  // 🕛 v226.10 오늘 칸 (한국 날짜): 숫자를 더하기 직전에도 날짜를 먼저 넘김 (자정 넘어 끝난 매수·매도·AI 비용이 어제 칸에 들어갔다 지워지던 것)
+  dayNow() { this.rollDay(); return this.st.day; }
   rollDay() {
     const d = this.ph().kst.date;
-    if (this.st.day.date !== d) {
+    if (d && this.st.day?.date !== d) {
       this.st.day = { date: d, trades: 0, realized: 0, aiKRW: 0, startEquity: this.equity(), blocked: '' };
       for (const p of this.st.positions || []) { const px = this.prices[p.market]; if (px > 0) p.dayPre = { d, v: p.qty * px * (1 - this.cfg.feePct / 100) - p.cost }; else delete p.dayPre; } // 🔧 v199 오늘 손실은 여기부터
       this.save();
@@ -356,6 +433,8 @@ export class Engine {
     S.save('levels', now);
     this.ui.levels?.(now);
   }
+  // 🆕 v226.11 검사: 새 버전 새로고침 바로 앞 · 근무 멈춤 + 0.3초 뒤 실시간 재확인도 지움 (새 화면이 오는 사이 주문이 시작되지 않게)
+  haltForReload() { this.stop(); try { for (const k of Object.keys(this.rtLater || {})) { clearTimeout(this.rtLater[k]); delete this.rtLater[k]; } } catch { /* 그대로 */ } this.reloading = true; return true; }
   stop() { clearInterval(this.timer); clearInterval(this.fastTimer); this.timer = null; this.fastTimer = null; try { this.rt?.stop(); } catch { /* ⚡ v197 */ } }
   // 🎯 빠른 감시 (지훈): 자동 매매 보유 코인 전부를 1.5초마다 (실시간 시세가 살아 있는 코인은 조회 생략).
   //  손절선 닿으면 바로 팖 · ⚡스캘핑 목표가 닿으면 바로 매도 회의 (5초 감시를 기다리지 않음)
@@ -363,6 +442,7 @@ export class Engine {
     if (this.fastBusy || this.cfg.fastStop === false || this.roTick()) return; // 🔧 v183 🪟 보기만 창은 주문 안 함 (주인 창이 감시) · 이어받았으면 보유를 먼저 다시 읽음
     const ps = this.st.positions.filter(p => p.mode !== 'hand' && !this.closing?.has(p.id));
     if (!ps.length) return;
+    this.rollDay(); // 🕛 v226.10
     this.fastBusy = true;
     try {
       // ⚡ v197: 실시간이 모두 신선(≤ 5초)하면 조회는 ×3 간격(4.5초)으로만 · 하나라도 낡으면 예전처럼 1.5초마다 전부
@@ -382,7 +462,7 @@ export class Engine {
     if (!sh && pos.fd?.dip && !pos.fd.said) { pos.fd.said = 1; this.ui.say('WATCH', `🪤 ${pos.name}: 손절선(${Math.round(pos.stop).toLocaleString()}원) 아래로 빠졌지만 5분봉 마감을 보고 정해요 (가짜 하락일 수 있음 · 비상 손절선 ${Math.round(pos.fd.hard).toLocaleString()}원은 바로).`); }
     if (sh) {
       const trail = pos.checked || pos.partialDone || pos.locked;
-      this.ui.say('WATCH', `🎯 ${pos.name} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
+      this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
       await this.close(pos, trail ? 'trailstop' : 'stop', px);
       return trail ? 'trailstop' : 'stop'; // ⚡ v197: 팔려고 했음 (실시간 점검이 둘째 단계로 또 팔지 않게)
     }
@@ -392,11 +472,12 @@ export class Engine {
       return 'target';
     }
     if (isDeskPos(pos) && pos.target > 0 && px >= pos.target) { // 🎯 v222 데스크: 목표가면 매도 회의 없이 바로 (그림자와 같게)
-      this.ui.say('WATCH', `🎯 ${pos.name} 데스크 목표가 도달 (빠른 감시)! 계획대로 익절합니다.`);
+      this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달 (빠른 감시)! 계획대로 익절합니다.`);
       await this.close(pos, 'target', px);
       return 'target';
     }
     if (pos.dca) this.dcaWatch?.(pos, px)?.catch?.(() => {}); // 🐘 v187 나눠 사기 2·3차 (기다리지 않음 · 손절·목표 다음)
+    if (pos.ssp?.live) this.sspWatch?.(pos, px)?.catch?.(() => {}); else if (pos.ssp) this.sspShadow?.(pos); // ✂ v226.26 · 🔧 고침 6: 그림자 손절선 기록 스캘핑 나머지 반 (기다리지 않음 · 손절·목표 다음)
     if (pos.scalp && !pos.big4 && pos.target > 0 && px >= pos.target && !pos.ran && !pos.met?.target && !this.sellBusy?.has(pos.id)) {
       if (!(pos.maxPx >= px)) pos.maxPx = px;
       this.sellMeeting(pos, 'target', px).catch(e => this.log(`매도 회의 오류: ${e.message}`));
@@ -522,13 +603,14 @@ export class Engine {
   liveSync() {
     try {
       if (!rtWanted(this.cfg) || !this.timer || S.roWatch()) { this.rt?.stop(); this.dkFx = new Set(); return; } // 🔧 v213 검사: 실시간 끄면 후보 호가 조회도 멈춤
-      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('error', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
+      this.rt ||= new Realtime({ onTick: t => this.onRtTick(t), onBar: b => this.onRtBar(b), onBook: b => { try { this.onRtBook?.(b); } catch { /* 다음 */ } try { this.deskBook?.(b); } catch { /* 다음 */ } try { this.huntBook?.(b); } catch { /* 다음 */ } }, onError: msg => { try { errAdd('net', msg, 'realtime.js'); } catch { /* 기록만 */ } } });
       this.rt.start();
       const st = this.st;
-      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...(this.deskCodes?.() || [])].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base);
-      // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (30개 상한 · 넘으면 15분마다 돌려 가며)
-      let ex = []; try { ex = this.deskFlowCodes?.(RT.maxCodes - c0.length) || []; } catch { ex = []; }
-      this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }) : c0);
+      const dk = this.deskCodes?.() || [], cap = rtMax(dk.length); // 🎯 v226.24 고침: 데스크 코인 15개면 상한 35 (늘어난 5개만큼 · 후보 그림자 자리 예전 그대로)
+      const base = { held: st.positions.map(p => p.market), pending: [st.pending?.market, ...(st.waits || []).map(w => w.market), ...(this.huntCodes?.() || []), ...dk].filter(Boolean), cands: (st.watch?.coins || []).map(c => c.m) }, c0 = rtCodes(base, cap);
+      // 🌒 v213 유진 후보 그림자: 위 순서(보유 → BTC → 결재·대기 → 데스크 → 회의 후보) 다음 남은 자리에만 (상한 30 + 늘어난 데스크 코인 · 넘으면 15분마다 돌려 가며)
+      let ex = []; try { ex = this.deskFlowCodes?.(cap - c0.length) || []; } catch { ex = []; }
+      this.rt.want(ex.length ? rtCodes({ ...base, cands: [...base.cands, ...ex] }, cap) : c0);
     } catch (e) { this.rtErr(e); }
   }
 
@@ -537,6 +619,7 @@ export class Engine {
     const [d] = this.breaker.tick([{ agentId: 'FIRM', sample, progressing: true }], Date.now());
     if (d.changed) {
       const why = d.state.cause ? CAUSE_WORD[d.state.cause] : '신호가 가라앉음';
+      this.brakeWhy = d.state.cause ? why : ''; // 🐞 v226.14 텔레그램 알림도 같은 이유로
       // 💬 v170: 실제로 할 일이 바뀔 때(action)와 '정지'만 대화에 (10분 안 오르내림·풀림 단계는 위 칩에만 · 대화창이 시끄럽지 않게)
       if (d.action !== 'none' || d.state.level === 'stopped') this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
       if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }
@@ -549,7 +632,7 @@ export class Engine {
     if (this.cfg.reflectBatch !== false && this.llm.batchSubmit) {
       try {
         const batchId = await this.llm.batchSubmit([{ id: 'r' + Date.now().toString(36), ...reflectReq(trade) }]);
-        S.append('reflectQ', { batchId, at: Date.now(), info });
+        S.append('reflectQ', { batchId, at: Date.now(), info, trade }); // trade: Batch 가 실패하면 바로 호출로 다시 쓰기용
         return 'batch';
       } catch { /* 바로 호출로 */ }
     }
@@ -576,6 +659,9 @@ export class Engine {
       for (const x of res) {
         if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'ZEN');
         if (x.json) this.applyReflect(x.json, it.info);
+        else if (x.err && it.trade) { // 🔧 v226.17 검사: Batch 실패(예: 5.6 을 못 씀) → 바로 호출로 (5.6 못 쓰면 거기서 5.5 · 알림)
+          try { this.applyReflect(await reflect(this.llm, it.trade), it.info); } catch { /* 교훈 하나는 건너뜀 */ }
+        }
       }
     }
     S.save('reflectQ', keep);
@@ -635,9 +721,9 @@ export class Engine {
   async exitAct(pos, why, px, was = {}) {
     if (why === 'tp1' || why === 'tp2') return this.tp3Act?.(pos, why, px); // 📈 v204 분할 익절 3단계
     // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
-    if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
+    if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
     if (pos.scalp && !pos.big4 && !isDeskPos(pos) && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
-    if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
+    if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
     if (pos.big4 && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🐘 ${pos.name} 4시간 계획 목표가 도달! 계획대로 익절합니다.`); // 🐘 v186 4시간 계획은 매도 회의 없이 계획대로
     if (why === 'trail') {
       if (pos.big4) { if (!was.b) { pos.beDone = true; this.ui.say('WATCH', `🐘 ${pos.name} +${pos.big4.be ?? 0.6}% 넘어서 손절선을 본전(비용 포함)으로 올립니다 (4시간 계획).`); } this.save(); return; }
@@ -671,12 +757,15 @@ export class Engine {
     try { this.evTick?.(); } catch { /* 🎯 v179 배우기·증명만 (10분마다 · 6시간에 한 번 배움): 실패해도 매매 그대로 */ }
     try { this.cfTick?.(); } catch { /* 📊 v190 차트 특징 증명 (하루 한 번) */ }
     try { this.dvTick?.(); } catch { /* 🗣📏 v225.7 근거별 무게 판정만 (10분마다 · 채점 회의 +10번마다): 실패해도 매매 그대로 */ }
+    try { this.vsTick?.(); } catch { /* 🗳⚖ v226.12 증명만 (하루 한 번) */ }
+    try { this.sspProofNow?.(); } catch { /* ✂ v226.26 스캘핑 나눠 사기 증명만 (하루 한 번) */ }
     try { this.cnbTick?.(); } catch { /* 🤝 v182 합의 가점 날짜 닫기·증명만 (10분마다 · 하루 한 번): 실패해도 매매 그대로 */ }
     try { this.tnTick?.(); } catch { /* 🏆🤝 v180 토너먼트·합의실 배우기·증명만 (10분마다 · 6시간에 한 번 배움 · 밀린 날 3일씩): 실패해도 매매 그대로 */ }
     this.v175Tick?.(); // 🌏💸✖ v175 증명 검사 (10분마다 · 실패해도 매매와 무관)
     this.exitWatch?.(); // 🚨 안 팔리는 손절류 매도 알림 (60초마다 다시)
     const ph = this.ph();
     try { this.xxTick?.(); } catch { /* ⏱🪤💸 v211B 실전 스위치·그림자 채점 (1분마다 · 기다리지 않음) */ }
+    try { this.rpTick?.(); } catch { /* 📝🛡 v226.9 계획서 실전 스위치·그림자 채점 (1분마다 · 기다리지 않음) */ }
     try { this.v204Tick?.(); } catch { /* 📢📦🚀⏱🧪 v204 (기다리지 않음 · 실패해도 매매 그대로) */ }
     // 화면이 꺼졌다 켜지면(아이폰은 꺼진 동안 앱이 멈춤) 그 사이를 되짚어 봄
     const prevTick = S.load('lastTick', 0), nowMs = Date.now();
@@ -685,10 +774,12 @@ export class Engine {
     // 빗썸 상태 점검 (30초마다, 공개 시세라 키·비용 없음)
     if (nowMs - (this.lastHealth || 0) > 30e3) { this.lastHealth = nowMs; await this.health(); }
     // 근무 시간이 끝나면 오늘 결산 (하루 한 번)
-    if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== ph.kst.date) {
-      this.st.recapShown = ph.kst.date; this.save(); this.ui.recap?.();
+    //  🕛 v226.10 결산 날짜 = 근무가 있던 날 (화면이 꺼진 채 자정을 넘겨 돌아오면 새 날짜의 빈 결산이 뜨던 것)
+    const workDay = this.lastPhaseDate || ph.kst.date;
+    if (this.lastPhase && this.lastPhase !== 'off' && ph.phase === 'off' && this.st.recapShown !== workDay) {
+      this.st.recapShown = workDay; this.save(); this.ui.recap?.(workDay);
     }
-    this.lastPhase = ph.phase;
+    this.lastPhase = ph.phase; this.lastPhaseDate = ph.kst.date;
     // 🧑‍💼 실장 일일 보고: 근무 시간 그날 첫 틱에 한 번 (기다리지 않음 · 어떤 오류도 매매로 안 넘어옴)
     if (ph.phase !== 'off') try { this.chiefMaybe?.(ph)?.catch?.(() => {}); } catch { /* 보고는 매매와 무관 */ }
     // 30분마다 예측 채점 → 직원 승진 확인
@@ -711,7 +802,12 @@ export class Engine {
       if (rt && !this.rtForce && gapMs <= 60e3 && want.every(m => rt.fresh(m) && this.prices[m] > 0) && nowMs - (this.heldRestAt || 0) < 5000 * RT.slowX) { ts = want.map(m => ({ market: m, trade_price: this.prices[m] })); wsOnly = true; }
       else {
         try { ts = await this.api.ticker(want); this.apiFails = 0; this.heldRestAt = nowMs; this.rtForce = false; }
-        catch (e) { this.apiBad(e.message); throw e; }
+        catch (e) {
+          this.apiBad(e.message);
+          // 🐞 v226.14 조회가 막혀도 신선한 실시간 값(10초 안)이 있으면 '다시 팔기'는 계속 (시간·목표·유의 등 손절이 아닌 이유도)
+          for (const pos of [...this.st.positions]) { const px = this.pxFresh(pos.market); if (px > 0) await this.sellAgainGo(pos, px, nowMs).catch(() => {}); }
+          throw e;
+        }
       }
       if (gapMs > 60e3) { await this.catchUp(prevTick, gapMs, ts); if (gapFail) S.save('lastTick', nowMs); }
       if (!wsOnly) for (const t of ts) this.pxRest(t.market, +t.trade_price, t0);
@@ -723,10 +819,12 @@ export class Engine {
         try { this.wallHold?.(pos, px, nowMs); } catch { /* 🧱 v210 벽 (올리기만) */ }
         const wasPartial = pos.partialDone, wasChecked = pos.checked, wasBe = pos.beDone;
         // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만)
-        if (pos.sellAgain && pos.mode !== 'hand' && !this.closing?.has(pos.id) && nowMs - pos.sellAgain.at >= 10e3) { const sa = pos.sellAgain; delete pos.sellAgain; let saWhy = sa.why, saFr = sa.frac || 1; if (saFr < 1) { const sh = stopHit(pos, px, this.cfg); if (sh) { saWhy = pos.checked || pos.partialDone || pos.locked ? 'trailstop' : 'stop'; saFr = 1; } } /* 🔧 v222 검사: 일부 매도를 다시 팔 때 손절선에 닿았으면 손절로 전부 */ await this.close(pos, saWhy, px, saFr); continue; } // frac: 결과를 모르던 절반 매도는 절반만
+        if (await this.sellAgainGo(pos, px, nowMs)) continue;
         if (pos.split && nowMs >= pos.split.at && !this.closing?.has(pos.id)) await this.splitFill(pos, px);
         const why = checkExit(pos, px, ph, this.cfg);
         if (!why && pos.dca) await this.dcaWatch?.(pos, px, nowMs); // 🐘 v187 나눠 사기 2·3차 (파는 중·손절이면 안 삼)
+        if (pos.ssp && !pos.ssp.live) this.sspShadow?.(pos, nowMs); // 🔧 v226.26 고침 6: 그림자 손절선 기록 (채점만)
+        if (pos.ssp?.live && pos.ssp.st === 'wait') { if (why && why !== 'trail') this.sspEnd?.(pos, 'exit', nowMs); else this.sspWatch?.(pos, px, nowMs)?.catch?.(() => {}); } // ✂ v226.26 나머지 반 (20분 지나면 끝 · 팔 이유가 있으면 끝 · 기다리지 않음) · 🔧 고침 5: 'trail' 은 손절선만 올림 (팔지 않음) → sspWatch 가 'be' 로 끝내고 말함
         if (!why && await this.staleExit?.(pos, px, nowMs, gapMs)) continue; // 😴 v202 제자리 정리 (팔 이유가 없을 때만 · 🐘·직접 주문 안 함)
         if (!why) { if (!pos.big4 && !this.sellBusy?.has(pos.id)) this.softWatch(pos, px).catch(() => {}); continue; } // 🐘 4시간 계획 보유는 약한 신호 매도 회의 안 함 (그림자로 증명한 계획 그대로)
         await this.exitAct(pos, why, px, { p: wasPartial, c: wasChecked, b: wasBe }); // ⚡ v197 실시간 점검과 같은 길
@@ -734,7 +832,7 @@ export class Engine {
       // 보유 코인이 빗썸 유의 종목으로 지정되면 바로 정리 (1분마다, AI 비용 없음)
       if (Date.now() - (this.lastWarnCheck || 0) > 60e3) {
         this.lastWarnCheck = Date.now();
-        const warned = new Set(((await this.api.warnings().catch(() => [])) || []).map(w => w.market));
+        const warned = (await warnRead(this.api)).set; // 🚨 v226.15 못 받으면 30분 안 기억 (유의·투자유의)
         for (const pos of [...this.st.positions]) if (warned.has(pos.market)) {
           this.ui.say('WATCH', `🚨 ${pos.name}이 빗썸 유의 종목으로 지정됐습니다. 바로 팝니다.`);
           if (pos.mode === 'hand') this.askSell(pos, 'warning', this.prices[pos.market] || pos.entry);
@@ -746,12 +844,7 @@ export class Engine {
     if (this.cfg.mode === 'live' && Date.now() - (this.lastBalCheck || 0) > RECON.checkMs) { this.lastBalCheck = Date.now(); await this.balanceCheck().catch(() => {}); }
     if (this.cfg.mode === 'live' && Date.now() - (this.lastAcct || 0) > ACCT.ms) { this.lastAcct = Date.now(); await this.acctSnap().catch(() => {}); } // 💰 화면의 빗썸 자산
     // 오토 모드 종료 조건
-    const au = this.st.auto;
-    if (au?.on) {
-      if (au.untilMs && Date.now() >= au.untilMs) { if (this.stopAuto('종료 시각')) await this.sellAll('autoend'); }
-      else if (this.st.kill) this.stopAuto('새 매수 멈춤');
-      else if (au.maxBuys && au.bought >= au.maxBuys && !this.st.positions.length) this.stopAuto(`매수 ${au.maxBuys}번 완료`);
-    }
+    await this.autoTick();
     // 2) 승인 대기 만료 (Munder Difflin humanAsk: 답도 취소도 없으면 열린 질문)
     const pd = this.st.pending;
     if (pd && openQuestion(pd) && (Date.now() > pd.expiresAt || ph.phase !== 'trade')) {
@@ -886,7 +979,7 @@ export class Engine {
         this.gapRow?.(pos, fdOn && lo <= pos.fd.hard ? '비상 손절' : fdOn ? '5분봉 마감 손절' : stopWhy);
         if (fdOn) pos.fd.p = lo <= pos.fd.hard ? 'hard' : 'close';
         if (pos.dca) this.dcaEnd?.(pos, 'gap'); // 🐘 v187 꺼진 동안 손절선 아래 → 나눠 사기 그만 (지난 자리로 안 삼)
-        this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
+        this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, stopWhy, px);
         else await this.close(pos, stopWhy, px);
       } else if ((pos.tp3 || pos.grid) && (go = gapOwn(pos, gapBars(seen, fromMs, pos.openedAt), px, roundTripPct(this.cfg))).why) { // 📈📦 v200·v204 합침: 자기 계획 보유는 그 계획으로 되짚음
@@ -913,8 +1006,10 @@ export class Engine {
         this.gapRow?.(pos, pos.beDone ? 'be' : '그대로');
       } else if (hi >= pos.target && !pos.partialDone) {
         const { be } = beLine(pos, this.cfg); // 🛟 BE+ 포지션이면 그 선
-        const raise = px > be * 1.002 && pos.stop < be;
-        if (raise) { pos.stop = be; if (pos.scalp && !pos.checked) pos.beDone = true; this.save(); }
+        const up = px > be * 1.002 && pos.stop < be;
+        if (up) { pos.stop = be; if (pos.scalp && !pos.checked) pos.beDone = true; }
+        const raise = up || gt?.kind === 'be'; // 🐞 v226.14 되짚기(gapTrail)가 이미 본전으로 올렸어도 올렸다고 말하고 저장
+        if (up || gt?.kind) this.save();
         this.ui.say('WATCH', `꺼진 동안 ${pos.name}이 목표가(${fmt(pos.target)}원)를 찍고 내려왔습니다 (최고 ${fmt(hi)}원, 지금 ${fmt(px)}원).${raise ? ' 번 돈을 지키려고 손절선을 본전으로 올렸습니다.' : ''}`);
         if (!pos.scalp && !pos.big4 && this.st.positions.includes(pos) && !this.closing?.has(pos.id)) { const w = this.cfg.partialTakePct > 0 && this.cfg.partialTakePct < 100 ? 'partial' : 'target'; this.gapRow?.(pos, w); await this.exitAct(pos, w, px, { p: pos.partialDone, c: pos.checked, b: pos.beDone }); } // 📵 v200 스윙 보유: 꺼진 동안 목표가를 먼저 찍었으면 계획대로 지금 (익절·절반 익절)
         else this.gapRow?.(pos, raise ? 'be' : '목표가 찍고 내려옴');
@@ -934,6 +1029,7 @@ export class Engine {
     if (this.st.day?.blocked) return this.st.day.blocked;
     const base = this.st.day?.startEquity || this.equity();
     if ((this.st.day?.realized || 0) + this.dayUnreal() <= -base * this.cfg.dailyLossPct / 100) return `오늘 손실 한도 -${this.cfg.dailyLossPct}% 도달`;
+    if (plan.ssp) { const sp = this.st.positions?.find(p => p.id === plan.posId); const w = sspOrderNo(plan.ssp, this.pxFresh(m, 15e3), sp?.stop); if (w) return w; } // ✂ v226.26 고침 6: 나머지 반 · 기다린 사이 20분·값 띠·손절선 다시
     const au = this.st.auto;
     if (au?.on && au.maxBuys && (au.bought || 0) + (plan.autoN > 0 ? 1 : 0) > au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     return '';
@@ -962,6 +1058,7 @@ export class Engine {
     if (market && this.csIn === market) return '⚡ 차트 신호로 사는 중인 코인'; // 🔧 v205 검사
     if (market && this.st.reMeet?.market === market) return '🔁 재회의 기다리는 중 (재회의 결론 전엔 이 코인 안 삼)';
     if (market && this.st.upBlock?.[market] > Date.now()) return '업비트 유의·거래지원 종료 공지 (24시간 새로 안 삼)';
+    if (market) { const wb = warnBlock(market); if (wb) return wb; } // 🚨 v226.15 빗썸 유의·투자유의 (모든 매수 길) · 목록을 못 읽은 지 오래면 새로 안 삼
     if (market && !noHour) { const hp = this.hourPaused?.(); if (hp) return hp; } // 🕒 v173 증명된 나쁜 시간대: 새 매수만 쉼 (코인이 정해진 매수 길만 · 회의는 열려 기록이 쌓임)
     const br = isScalp(this.cfg) && this.cfg.breadth !== false ? breadthBlock(breadthOf(this.brHist)) : '';
     if (br) return br;
@@ -1054,7 +1151,7 @@ export class Engine {
       const scanCfg = this.autoOn && this.st.auto.coins.length ? { ...this.cfg, favorites: this.st.auto.coins, coinMode: 'only' } : this.cfg;
       const scalpNow = isScalp(this.cfg);
       const snap = await snapshot(this.api, scanCfg, m => this.log(m), { minutesLeft: ph.minutesLeft, ...(scalpNow ? { hourValue: this.hourValues(), focus: this.focus || [], wide: this.v175Wide?.() || null } : {}) });
-      this.names = snap.names;
+      this.names = snap.names; try { setVetoNames(snap.names); } catch { /* 🔧 v226.16 큰 악재 긴 이름 우선 */ }
       this.fnScan?.(snap); // 📉 v202 깔때기: 훑기 후보 수
       try { this.yrSeen?.(snap.picks); } catch { /* 📈 v189 1년 비슷한 장면 계산할 후보 (기다리지 않음) */ }
       try { this.suSeen?.(snap.suList); } catch { /* 📐 v195 자리 보인 코인 → 1년 차트 받기 */ }
@@ -1154,7 +1251,8 @@ export class Engine {
         if (!snap.picks.length) { J.addOutcome('cash'); return; }
       }
       this.ui.toss?.('SIM', ['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI']); // 📄 SIM 합격 → 애널리스트들에게 서류
-      const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}`;
+      const mno = this.mNew(); // 🧾 v226.11
+      const opening = `📣 회의 시작 · 이유: ${why} · 후보: ${snap.picks.map(p => p.name).join(', ')}${mno ? ` · 🧾 ${mTag(mno)}` : ''}`;
       this.ui.say('TARO', opening);
       // 🧪 이번 회의에서 직원들에게 보여 준 교훈 (나중에 이 회의로 산 거래 결과로 교훈을 채점)
       const shown = new Set(), seen = ls => { for (const l of ls) shown.add(J.lessonKey(l)); return ls; };
@@ -1166,8 +1264,8 @@ export class Engine {
       const io = {
         say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); this.ui.stage(a, ++step); },
         busy: (a, on) => this.stageBusy(a, on),
-        note: (a, n) => this.ui.note?.(a, n),
-        gather: (froms, to) => this.ui.gather?.(froms, to),
+        note: (a, n) => this.ui.note?.(a, mno && n && typeof n === 'object' ? { ...n, sid: mTag(mno) } : n), // 🧾 노트에 회의 번호
+        gather: (froms, to, inf) => this.ui.gather?.(froms, to, inf), // 📄 v226.18 inf: 회의 계산표 한 줄 (보고서 들고 가기 · 그림만)
         consensus: c => this.ui.consensus?.(c), // 🤝 v180 사무실: 분석 직원 6명 표지판 + 합의 카드
         consensusAll: d => this.ui.consensusAll?.(d), // 🤝 v197 합의 카드: 후보 전부
         recall: (m, tags) => seen(J.recall(m, tags)),
@@ -1176,15 +1274,17 @@ export class Engine {
       this.fnPre?.(snap.picks.length); // 📉 v202 회의 전 점검을 지난 후보 수
       const res = await runResearch(this.llm, ctx, io);
       this.fnMeet?.(res);
+      try { const er = [res, ...(res.others || []), ...(res.extras || [])].find(r => r?.reason === 'error'); if (er || res.anErr?.length) this.fail(new Error(er?.err || `${res.anErr.join('·')} AI 오류`)); } catch { /* 🩹 v226.15 회의는 끝까지 갔지만 AI 오류는 예전처럼 브레이커에 셈 */ }
       if (res.reason === 'veto') { // 🔬💸 후보가 다 코드 점검에 걸림: AI 회의 없이 끝. 'VETO'는 '변화 없음'으로 안 셈 (다음 정기 분석이 다시 0원으로 점검)
         this.st.lastMeet = { at: Date.now(), decision: 'VETO', top: null, topM: null, need: scoreNeed('risk_on'), picks: met };
         J.addOutcome(res.veto?.[0]?.kind || 'autopsy');
-        S.append('meetings', { at: Date.now(), name: '코드 점검', decision: 'HOLD', lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
+        S.append('meetings', { at: Date.now(), ...(mno ? { no: mno } : {}), name: '코드 점검', decision: 'HOLD', lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
         return;
       }
       if (!Array.isArray(res.board)) res.board = []; // 🩹 점수판이 비어 와도 회의 기록이 멈추지 않게
       res.lessonIds = [...shown];
       for (const x of [...(res.waits || []), ...(res.others || []), ...(res.extras || [])]) if (x) x.lessonIds = res.lessonIds;
+      if (mno) { res.mno = mno; for (const x of [...(res.others || []), ...(res.extras || [])]) if (x) x.mno = mno; } // 🧾 이 회의로 사는 1등·추가 매수만 회의 번호 (대기 작전은 결재 때 따로)
       const b0 = res.board?.find(b => !b.ai0) || res.board?.[0], top = b0?.total ?? null; // 🔟 AI 직원이 안 본 후보(ai0)는 회의 1등이 아님
       this.st.lastMeet = { at: Date.now(), decision: res.decision, top, topM: b0?.market || null, need: needOf(res), picks: met }; // 📏 실제 기준 (🛑 브레이크 포함)
       // ⚔ 그림자 대결 기록: AI가 고른 코인 vs 코드 1등 (1시간 뒤 같은 출구 규칙으로 채점, 0원)
@@ -1193,13 +1293,13 @@ export class Engine {
         const tp = bought?.plan && bought.pick ? sizePlan({ price: bought.pick.ticker.price, plan: bought.plan, atrPct: bought.pick.sf?.m5?.atrPct || bought.pick.sim?.atr5 || 0.4, cfg: this.cfg, equity: 1e7, cash: 1e7, scalp: true }) : null;
         logDuel(duelOf(bought ? { ...res, decision: 'BUY', market: bought.market, name: bought.name, pick: bought.pick } : res, snap.picks, needOf(res), Date.now(), { teamPlan: tp, cost: teamCostDiff(day === costDay ? cost0 : {}, cost1, day) }));
       } catch {} }
-      // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함)
+      // 🔁 토론까지 가서 사지 않은 코인 기록 (30분 동안 같은 가격이면 다시 토론 안 함) · 🩹 v226.15 AI 오류로 심사 못 한 코인은 기록 안 함 (잠깐 오류로 30분 막히지 않게)
       const now0 = Date.now(), rec = Object.fromEntries(Object.entries(this.st.recentNo || {}).filter(([, r]) => now0 - r.at <= NO_AGAIN_MIN * 60e3));
-      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null, ...(suKey(r.pick.su) ? { su: suKey(r.pick.su) } : {}), pass: (res.board?.find(b => b.market === r.market)?.total ?? -99) >= needOf(res) };
+      for (const r of [res, ...(res.others || [])]) if (r?.market && r.pick && r.decision && r.decision !== 'BUY' && r.reason !== 'error') rec[r.market] = { at: now0, px: r.pick.ticker.price, atr: r.pick.f?.atrPct ?? null, ...(suKey(r.pick.su) ? { su: suKey(r.pick.su) } : {}), pass: (res.board?.find(b => b.market === r.market)?.total ?? -99) >= needOf(res) };
       this.st.recentNo = rec;
       this.v175Res?.(res, snap); // 🌏 계산 보기에 김프 한 줄
       this.ui.result(res);
-      S.append('meetings', { at: Date.now(), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
+      S.append('meetings', { at: Date.now(), ...(mno ? { no: mno } : {}), name: res.name || res.board?.[0]?.name || '', decision: res.decision, lines: lines.map(l => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const at = new Date().toISOString();
       const need = needOf(res), needBase = scoreNeed(res.regime); // 📏 실제 기준(🛑 브레이크 포함) · 기본 기준 둘 다 기록 (묶음·점수대는 기본 기준으로)
       const topM = res.board.filter(x => !x.pre && !x.ai0).reduce((a, x) => (!a || x.total > a.total ? x : a), null)?.market; // 📏 그림자: 1등이 같은 기준(1.25·1.5·1.75)이었다면 몇 개 통과 (fb)
@@ -1237,6 +1337,7 @@ export class Engine {
       const rmM = this.st.reMeet?.market;
       const tp = this.timingPick(res, rmM);
       if (res.reason === 'zen' && res.zen && !res.zen.skipped) this.ui.popup?.(zenNope(res, this.st.reMeet?.market === res.market, J.zenNoStats(this.cfg))); // ✋ 도현이 거절하면 결과 팝업
+      else { try { const hp = aceHoldPop(res, { last: (this.holdAt ||= {}), now: Date.now(), skip: tp?.market || null, who: nameOf('ACE'), remeet: this.st.reMeet?.market || null }); if (hp) { holdMark(this.holdAt, hp, Date.now()); this.ui.popup?.(hp.pop); } } catch { /* ⏸ v226.22 그림만 */ } } // ⏸ 승우가 관망하면 HOLD 간판 (같은 코인 같은 결론은 10분에 한 번 · 🔧 v226.28 결론 바뀌면 다시)
       await this.buyStep(res, meet, tp);
       try { await this.rescueStep?.(res, snap); } catch { /* 🔍 구조 매수가 실패해도 회의는 그대로 */ }
       this.keepScout();
@@ -1265,6 +1366,7 @@ export class Engine {
       reMin: m => { try { return this.reOf(m).re ?? null; } catch { return null; } }, // 🗣 숫자 토론 숫자표: 이 코인 판 지 몇 분 (기록용 rkPlus 와 같은 값)
       evGate: this.evGateFor?.(snap) || null, // 🎯 v179 기대 수익 관문 (모델 없음·⚙ 끔·실패 → null = 예전 기준)
       consensus: this.cnFor?.() || null, // 🤝 v180 합의실 (분석 직원 6명 숫자 → k/6 · 합의 기대 · 갈림 · 도현·승우 한 줄만)
+      voteInfo: () => { try { return this.vsInfo?.() || null; } catch { return null; } }, // 🗳⚖ v226.12 승우 note 한 줄 (그림자 · 적용)
       cnPrompt: () => { try { return !!this.cnPromptOn?.(); } catch { return false; } }, // 🔧 v180 검사: 합의 한 줄은 🤝 합의 투표가 토너먼트에서 증명돼 실전일 때만 도현·승우에게 (그 전엔 사무실 카드만)
       chartFeat: this.cfFor?.() || null, // 📊 v190 차트 특징 (⚙ 끔 → null · 증명 전엔 기록만)
       cnBonus: this.cnbFor?.() || null, // 🤝 v182 합의 가점 (⚙ 끔 → null · 증명 전엔 그림자 기록 cbn 만)
@@ -1435,17 +1537,19 @@ export class Engine {
     const px = pick.ticker.price;
     // 작전에 손절·목표가 없으면(🔢 코드 성안의 대기 작전은 늘 0) 회의와 같은 코드 성안 계획 (🔧 손절·목표 배수 · 박스 돌파 · kn 기록까지)
     //  (예전엔 시완 손절·목표를 그대로 써서 배수가 빠졌고, 손절 0.5%·목표 0.85%면 서진이 늘 반대했음)
-    const plan = waitPlan(w, px) || blitzPlan(pick, true);
+    let plan = waitPlan(w, px) || blitzPlan(pick, true);
     // 확신이 기준보다 낮아 기준으로 채운 값이면 코드가 만든 숫자 → 확신 보정·채점에서 뺌 (noCal)
     const need0 = this.needConf(), low = !(Number(w.conf) >= need0);
-    let guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, need0), ...(low ? { noCal: true } : {}) };
+    let rpW = null, wmno0 = 0, guard = { size_multiplier: w.guardMult ?? 0.5, premortem: '' }, ace = { decision: 'BUY', confidence: Math.max(w.conf ?? 0, need0), ...(low ? { noCal: true } : {}) };
+    if (w.approved) rpW = w.rp?.o && w.rp.f ? w.rp : null; // 📝🛡 v226.9 검사: 회의에서 결재받은 작전도 계획서 채점 (예전엔 빠져 표본이 줄고 치우침)
     if (w.approved) this.ui.say('BLITZ', `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 회의에서 이미 리스크 팀 검토·승우 결재를 받은 가격이라 바로 삽니다.`);
     else {
       { const ao = aiMeetOut(this.st.day, this.cfg); if (ao) { this.ui.say('GUARD', `⚡ ${w.name}: ${ao}이라 AI 결재를 못 받아 접습니다.`); J.addOutcome('block'); return 'block'; } } // 🔧 v199
       const head = `⚡ ${w.name} 작전 조건 도착 (${px.toLocaleString()}원)! 규정대로 리스크 팀 검토 → 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.`;
       const lines = [{ who: 'BLITZ', text: head }];
       this.ui.say('BLITZ', head);
-      const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, n) };
+      const wmno = this.mNew(); wmno0 = wmno; // 🧾 v226.11 대기 작전 결재도 회의 번호
+      const io = { say: (a, t) => { lines.push({ who: a, text: t }); this.ui.say(a, t); }, busy: (a, on) => this.ui.busy(a, on), note: (a, n) => this.ui.note?.(a, wmno && n && typeof n === 'object' ? { ...n, sid: mTag(wmno) } : n) };
       const ph = this.ph();
       const ctx = { cfg: this.cfg, window: toHM(ph.end), minutesLeft: ph.minutesLeft, weights: teamWeights(this.cfg), agentLessons: a => J.agentLessons(a), agentRules: a => activeRules(a), talkLines: this.talkLines(), needConf: this.needConf(), btc15: this.btc15(), day: this.st.day, openCount: this.st.positions.length };
       let r = null;
@@ -1455,14 +1559,16 @@ export class Engine {
         else this.ui.say('BLITZ', `⚡ ${w.name}: 결재 중 문제가 생겨 작전을 접습니다: ${this.fail(e).message}`);
         J.addOutcome('waiterr'); return 'waiterr';
       }
-      finally { S.append('meetings', { at: Date.now(), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
+      finally { S.append('meetings', { at: Date.now(), ...(wmno ? { no: wmno } : {}), name: `${w.name} 대기 작전 결재`, decision: r?.decision || 'HOLD', lines }); }
       J.recordPrediction({ at: new Date().toISOString(), market: w.market, name: w.name, price: px, verdict: r.decision, conf: r.confidence, src: 'ACE', horizonH: this.horizonH() });
       if (r.decision !== 'BUY') { this.ui.say('BLITZ', `⚡ ${w.name}: 승우(AI 대표) 결재가 안 나서 작전을 접습니다.`); J.addOutcome('waitno'); return 'waitno'; }
+      if (r.views?.NEUT?.replan) plan = r.views.NEUT.replan; // 🔧 v226.16 서진: 지금 비용으로 성안이 다시 세운 계획
       // 결재 받는 동안 가격이 또 움직였을 수 있음 → 추격 한도를 지금 가격으로 다시 확인 (돌파 +0.5%, 눌림 반등 한도)
       const [t2] = await this.api.ticker(w.market).catch(() => []);
       const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
       if (p2 > lim) { this.ui.say('GUARD', `⚡ ${w.name}: 결재받는 사이 ${p2.toLocaleString()}원까지 올라 ${w.entry.toLocaleString()}원 작전의 추격 한도(+${w.kind === 'breakout' ? SCALP.chasePct : BOUNCE.maxAbovePct}%)를 넘었어요. 쫓아 사지 않고 접습니다.`); J.addOutcome('waitchase'); return 'waitchase'; }
       guard = { size_multiplier: r.size_multiplier, premortem: r.premortem || '', ...(r.views ? { team: r.views } : {}) };
+      rpW = r.rp || null;
       ace = { decision: 'BUY', confidence: r.confidence };
     }
     const it = x => x ? { items: [x] } : { items: [] };
@@ -1472,10 +1578,11 @@ export class Engine {
       zen: { thesis: w.zen?.thesis || '', invalidation: w.zen?.invalidation || '', key_evidence: w.zen?.key_evidence || [] },
       debate: [{ who: 'BULL', text: w.bull }, { who: 'BEAR', text: w.bear }],
       analysts: { t: it(w.views.t), d: it(w.views.d), n: it(w.views.n), l: it(w.views.l), v: it(w.views?.v) },
-      via: w.kind === 'breakout' ? 'wbreak' : 'wait', lessonIds: w.lessonIds || [], ...(w.dw ? { dw: w.dw } : {}), // ⏱ dw: 회의 중 오른 코인 기다리기 작전 (짝 채점)
+      via: w.kind === 'breakout' ? 'wbreak' : 'wait', lessonIds: w.lessonIds || [], ...(w.dw ? { dw: w.dw } : {}), ...(wmno0 ? { mno: wmno0 } : {}), // 🧾 결재 회의 번호 (이미 결재된 작전은 없음) // ⏱ dw: 회의 중 오른 코인 기다리기 작전 (짝 채점)
       // 📊 작전을 만든 회의 점수 · ⭐ 추가 매수 배수를 그대로 (바로 샀을 때와 같은 크기 규칙)
       ...(Number.isFinite(w.meetTotal) ? { meetTotal: w.meetTotal } : {}), ...(w.sizeX ? { sizeX: w.sizeX } : {}), ...(w.gray ? { gray: 1 } : {}), // 🌫 회색 구간 후보의 작전도 크기 ×0.5
-      ...(Number.isFinite(w.cnD) ? { cnD: w.cnD, cnK: w.cnK } : {}), ...(w.parts ? { parts: w.parts } : {}), ...(w.od ? { od: 1, og: w.og ? 1 : 0 } : {}), ...(w.cf0 ? { cf0: w.cf0 } : {}), // 🎚 v196 // 🗣 v188 od/og (관문 다시 봄 · ✖ 빼기 · 그림자 카드) // 🔧 v183 🤝 의견 갈림 ×0.5 · 직원 의견 일치도도 작전에 따라감
+      ...(Number.isFinite(w.cnD) ? { cnD: w.cnD, cnK: w.cnK } : {}), ...(w.parts ? { parts: w.parts } : {}), ...(w.od ? { od: 1, og: w.og ? 1 : 0 } : {}), ...(w.cf0 ? { cf0: w.cf0 } : {}), ...(Number.isFinite(w.cnV) ? { cnV: w.cnV } : {}), // 🗳 v226.12 // 🎚 v196 // 🗣 v188 od/og (관문 다시 봄 · ✖ 빼기 · 그림자 카드) // 🔧 v183 🤝 의견 갈림 ×0.5 · 직원 의견 일치도도 작전에 따라감
+      ...(rpW ? { rp: rpW } : {}), // 📝🛡 v226.9 대기 작전 계획서 (승우 결재를 받은 작전만)
     };
     const tag = (await this.propose(res)) || 'buy';
     J.addOutcome(tag === 'buy' || tag === 'probe' ? 'wait' + tag : tag);
@@ -1724,6 +1831,8 @@ export class Engine {
         if (host) {
           const qty = host.qty + f.qty, entry = (host.entry * host.qty + f.avg * f.qty) / qty;
           Object.assign(host, { qty, entry, cost: host.cost + f.cost, origCost: (host.origCost || host.cost) + f.cost, origQty: (host.origQty || host.qty) + f.qty });
+          if (host.ssp?.live && ['buy', 'unk'].includes(host.ssp.st)) { Object.assign(host.ssp, { st: 'done', q: f.avg, k2: Math.round(f.cost), at2: Date.now() }); if (host.ssp.tp > 0) host.target = entry * (1 + host.ssp.tp / 100); if (host.fd) host.fd.hard = splitHard(host, stopCapOf(this.cfg)); } // 🔧 v226.26 고침 1: ✂ 나머지 반이 결과를 모르던 주문이었음 → 다 삼 (다시 안 삼 · 손절선 그대로)
+          else if (host.ssp?.live && host.ssp.st === 'wait') { this.sspEnd?.(host, 'add'); host.ssp.x = 1; } // 다른 더 사기가 합쳐짐 → ✂ 나머지는 안 삼 · 짝 줄 안 씀
           this.save();
           this.ui.say('WATCH', `💾 ${name}: 결과를 모르던 더 사기가 잔고에 있어요. 원래 보유에 ${Math.round(f.cost).toLocaleString()}원어치를 합칩니다 (손절선 ${Math.round(host.stop).toLocaleString()} 그대로).`);
           continue;
@@ -1871,10 +1980,11 @@ export class Engine {
     let s2X = 1; { const x = this.s2SizeX?.(res); if (x?.m > 0 && x.m < 1) { s2X = x.m; mult *= x.m; multWhy.push(x.why); } } // 🟢 v208 새 매매법 첫 20번 ×0.5 (찔끔 바닥도 같은 비율: 아래 szIn)
     const m0 = mult; // 🎲 v172: 점수별 크기(또는 🌫 회색 구간)로 이미 줄었으면 손절 위험 낮은 후보는 더 안 줄임 (×0.5 한 번) · 합침: 회색 구간과 lr 은 회의에서 한쪽만 붙음 (agents lrOk)
     if (res.gray) { mult *= SB.GRAY.size; multWhy.push(`🌫 회색 구간 후보 (기준 바로 아래 · 증명된 분위기) ×${SB.GRAY.size}`); }
+    const ihX = res.insp?.half && !res.gray ? 0.5 : 1; if (ihX < 1) { mult *= ihX; multWhy.push(`🔍 다인 회색 구간 (문턱 근처 · 증명됨) ×${ihX}`); } // 🌫 v226.19
     // 📊 점수별 크기: ⭐(기준 +1.5 이상)만 평소 크기, ⭐ 미만은 절반 (기록상 ⭐가 더 올랐을 때 만든 규칙)
     //  ⭐ 가산점이 꺼져 있으면(⭐ 점수대가 마이너스이거나 기준 근처보다 못함 · ⚙ 끔) ⭐도 절반 → 크기 차이 없음 (지금보다 커지는 일은 없음)
     //  대기 작전(⏱ 회의 중 올라 버려 기다린 재진입 · 눌림·돌파 작전)으로 살 때도 그 작전을 만든 회의 점수(meetTotal)로 똑같이
-    const sb = res.board?.find(x => x.market === res.market) || (Number.isFinite(res.meetTotal) ? { total: res.meetTotal, ...(Number.isFinite(res.cnD) ? { cnD: res.cnD, cnK: res.cnK } : {}), ...(res.parts ? { parts: res.parts } : {}) } : null); // 🔧 v183 대기 작전: 만든 회의의 의견 갈림(cnD) · 직원 점수(parts)도 (🤝 ×0.5 가 작전에도 따라가게)
+    const sb = res.board?.find(x => x.market === res.market) || (Number.isFinite(res.meetTotal) ? { total: res.meetTotal, ...(Number.isFinite(res.cnD) ? { cnD: res.cnD, cnK: res.cnK } : {}), ...(Number.isFinite(res.cnV) ? { cnV: res.cnV } : {}), ...(res.parts ? { parts: res.parts } : {}) } : null); // 🔧 v183 대기 작전: 만든 회의의 의견 갈림(cnD) · 직원 점수(parts)도 (🤝 ×0.5 가 작전에도 따라가게)
     let scoreCut = 1; // ✖ v175: 점수대 크기(⭐ 미만 ×0.5)로 줄인 몫만 조합 ×1.5 가 되돌릴 수 있음
     if (scalp && this.cfg.scoreSize !== false && !probe && !res.sizeX && sb && Number.isFinite(sb.total)) {
       const needS = needOf(res); // 📏 실제 기준 (🛑 브레이크 포함 · 작전은 만든 회의의 기준)
@@ -1918,10 +2028,14 @@ export class Engine {
     if (cx?.x > 1) { mult *= cx.x; multWhy.push(cx.why); } else if (cx?.why) this.log(cx.why, 'ACE');
     // 🔧 v178 🌫 회색 구간: 찔끔 바닥도 ×GRAY.size (바닥이 회색 ×0.5 를 지워 보통 통과 매수와 같은 크기가 되지 않게 → 실제로 보통 매수의 절반)
     //  🎯 v179 관문 시험 기간(evX < 1)도 같은 방식으로 바닥 ×evX
+    // 📝🛡 v226.9 최종 계획서: 증명 + ⚙ 자동일 때만 손절·목표·진입 눌림·시간을 씀 (크기는 승우 크기 = 리스크 팀 가운데값이 이미 guard 에 · 두 번 안 줄임) (그림자면 rpLiveFor = null → 예전 그대로)
+    const rpL = res.rp && !res.bigIn && !scoutPos && !plan0 ? rpLiveFor(res.rp, this.cfg, price, scalp) : null;
+    if (rpL) { res.plan = { ...res.plan, ...rpL.plan }; if (rpL.dip > autDip) autDip = rpL.dip; res.rp = { ...res.rp, live: 1 }; this.ui.say('BLITZ', `📝 ${res.name}: 증명된 🛡 리스크 팀 최종 계획서로 주문해요 (손절 −${res.rp.f.stop}% · 목표 +${res.rp.f.target}% · ${res.rp.f.time}분${rpL.dip ? ` · ${rpL.dip}% 아래 지정가` : ''}).`); }
     if (res.bigIn && res.big4) { res.plan = { ...res.plan, stop_price: price * (1 - res.big4.sl / 100), target_price: price * (1 + res.big4.tp / 100) }; plan0 = null; } // 🐘 v186 4시간 계획 손절·목표 (🔬 넓히기 대신)
     const szIn = { price, plan: res.plan, atrPct: scalp ? (res.pick.sf?.m5?.atrPct || res.pick.sim?.atr5 || 0.4) : res.pick.f.atrPct, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: res.guard.size_multiplier * (probe ? PROBE_MULT : 1) * mult, dayLossLeftKRW: lossLeft, scalp, held: scoutPos?.cost || 0, ...(res.gray ? { floorMult: SB.GRAY.size } : evX < 1 ? { floorMult: evX } : {}), ...(cnX < 1 ? { floorMult: cnX * (res.gray ? SB.GRAY.size : evX < 1 ? evX : 1) } : {}) };
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
-    if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X; // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
+    if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X;
+    if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     const dca = res.bigIn && res.big4 && !sz.reject && !scoutPos && (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand' ? this.dcaPlanBuy?.(sz.krw, res.big4) || null : null; // 🔧 v188 검사: 바로 사는 때만 (결재 카드는 한 번에 금액 그대로 · 승인 안 받은 2·3차 없음) // 🐘 v187 나눠 사기 (증명 + ⚙ 자동 + 🐘 실전): 1차 = 한 번에 금액(S)의 50%
@@ -1933,6 +2047,17 @@ export class Engine {
       cbx = fit.cbx || 0; cbe = fit.cbe || 0;
       if (fit.same) this.log(`✖ ${comboKo(cx.key)} ×1 (최소 크기와 같음)`, 'ACE');
     } catch { cbx = 0; cbe = 0; }
+    // 🗳 v226.12 다수결 크기 (votesize.js · 승우가 BUY 한 보통 매수만 · 맛보기·추가·선발대·🐘 빼고): 그림자 = 금액 그대로 · 기록만 · 증명 + ⚙ 자동 = 실제로
+    //  키울 때도 최종 배수 ≤ max(지금 배수, 1) · 손실 한도·한 종목 한도·현금은 sizePlan 그대로 (보유 수 그대로)
+    let vsR = null;
+    if (!sz.reject && !probe && !scoutPos && !res.bigIn && !res.extra && !res.sizeX && res.ace?.decision === 'BUY') {
+      //  🔧 v226.12 검사: 키우기(×1.15·×1.2)는 따로 증명된 위험 줄이기(riskShrink: 승우·태오 크기 · 🌫 · 🎲 · 🎯🤝🐘🏆 시험 ×0.5 · ⚠ · 🤝 갈림 · 🔍 구조 · 관문 길)나 ✖ 조합이 붙었으면 안 함 (✖ 조합과 같음)
+      //   한도: 최종 크기 ≤ 계획 크기 몫(size_pct)까지 채운 ×1 = 손실 한도·한 종목 한도 그대로 (sizePlan 은 guardMult > 1 이면 두 한도를 넘으므로 그 위로는 안 감)
+      const vsNoUp = riskShrink || cx?.x > 1 || !!(res.gray || res.lr || res.evIn || res.cbIn || res.pkIn), planK = Math.min(1, Math.max(0.25, (res.plan?.size_pct || 100) / 100));
+      vsR = this.vsFor?.(sb, sz.krw, k => { if (k > 1 && vsNoUp) return null; const gm = Math.min(szIn.guardMult * k, Math.max(szIn.guardMult, 1 / planK)), a = sizePlan({ ...szIn, guardMult: gm, ...(k < 1 ? { floorMult: (szIn.floorMult ?? 1) * k } : {}) }); return a.reject ? null : a; }) || null;
+      if (vsR?.live && vsR.sz) { Object.assign(sz, vsR.sz); mult *= vsR.rec.r; multWhy.push(vsR.why); }
+      if (vsR?.say) this.log?.(`${res.name}: ${vsR.say}`, 'ACE'); // 실제로 맞춘 배수 (한도·위험 줄이기 뒤)
+    }
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.raisedFrom && !sz.reject) this.ui.say('GUARD', `🚫 찔끔 매수 방지: 줄이는 조건이 겹쳐 평소의 ${Math.round(sz.raisedFrom * 100)}%까지 작아졌지만, 최소 ${Math.round(sz.sizeK * 100)}%로 삽니다 (손절 때 손실 약 ${sz.maxLossKRW.toLocaleString()}원).`);
     if (scalp && !res.bigIn && !sz.reject && sz.stopPct > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (손절 −${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}% · 넓히지 않음).`); return 'sufar'; } // 🛑 v196
@@ -1969,11 +2094,11 @@ export class Engine {
     if (!style && !res.bigIn) { style = this.exitPickFor?.(res, scoutPos) || null; xp = style ? 1 : 0; } // 🐘 4시간 계획 보유는 매도 방식 고르기 안 함 // 📐 모든 매수 매도 방식 자동 선택 (⚙ exitPick · engine-sell.js) · ⭐ 방식이 있으면 그대로 · xp: 이 선택으로 정한 방식
     if (res.extra && this.extraBusy(res)) return 'busy';
     this.st.pending = {
-      id: uid(), market: res.market, name: res.name, price, planPx: price, ...(res.cfd ? { cfd: res.cfd } : {}) /* 🎚 v196 확신도 */, ...(Number.isFinite(res.pick.book?.spreadPct) ? { spM: res.pick.book.spreadPct } : {}), ...sz, conf: res.ace.confidence, ...(res.ace.noCal ? { noCal: true } : {}), probe, ...(split ? { split } : {}), ...(style ? { exitStyle: style } : {}), ...(xp ? { xp: 1 } : {}), ...(cx?.key ? { cb: cx.key, ...(cbx > 1 ? { cbx } : cbe > 1 ? { cbe } : {}) } : {}),
+      id: uid(), ...(Number.isInteger(res.mno) && res.mno > 0 ? { mno: res.mno } : {}), market: res.market, name: res.name, price, planPx: price, ...(res.cfd ? { cfd: res.cfd } : {}) /* 🎚 v196 확신도 */, ...(Number.isFinite(res.pick.book?.spreadPct) ? { spM: res.pick.book.spreadPct } : {}), ...sz, conf: res.ace.confidence, ...(res.ace.noCal ? { noCal: true } : {}), probe, ...(split ? { split } : {}), ...(scalp && res.pick.sf?.m5?.atrPct > 0 ? { sspAtr: +res.pick.sf.m5.atrPct } : {}) /* ✂ v226.26 5분 ATR (나눠 사기 자리) */, ...(style ? { exitStyle: style } : {}), ...(xp ? { xp: 1 } : {}), ...(cx?.key ? { cb: cx.key, ...(cbx > 1 ? { cbx } : cbe > 1 ? { cbe } : {}) } : {}), ...(vsR?.rec ? { vs: vsR.rec } : {}), ...([0, 1, 2].includes(res.vsE) ? { vsE: res.vsE } : {}), // 🗳⚖ v226.12
       gap: (b => b ? +(cfBase(b) - needOf(res)).toFixed(2) : null)(res.board?.find(b => b.market === res.market)), fast: !!res.zen?.skipped, ...(res.cbIn ? { cbA: 1, cbIn: 1 } : {}), ...(res.evIn ? { evIn: 1 } : {}), ...(res.pkIn ? { pkIn: 1 } : {}), ...(res.bigIn ? { bigIn: 1, big4: res.big4 } : {}), ...(dca ? { dca } : {}), ...(res.od ? { od: 1, og: res.og ? 1 : 0 } : {}), // 🐘 v186 4시간 계획 · 승인 때 다시 봄 // 🔧 v183 검사: 승인 때도 관문 다시 봄 (gateGone) · 🔧 v183 🤝 가점으로 산 후보는 원래 합계로 (기준 아래 산 것이 '기준 근처 통과'로 안 보이게) · cbA 표시 // 📚 복기용: 후보 점수 여유 · ⭐ 빠른 길
       thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: res.guard.premortem,
       reasons: { bull: res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop(), bear: res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() },
-      evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime,
+      evidence: res.zen.key_evidence, plan: res.plan, regime: res.regime, ...(res.rp && scalp && !res.bigIn && !scoutPos ? { rp: res.rp } : {}), // 📝🛡 v226.9 계획서 (보유 끝에 그림자 채점)
       views: Object.fromEntries([['TARO', res.analysts.t], ['DIANA', res.analysts.d], ['NOVA', res.analysts.n], ['LEVI', res.analysts.l], ['VIBE', res.analysts.v], ['TAPE', res.analysts.k], ['TARO_CODE', res.analysts.tc]].map(([a, r]) => { const it = (r?.items || []).find(i => i.market === res.market); return [a, it ? `${it.score}점 ${it.view}` : '']; }).map(([a, x]) => a === 'VIBE' ? [a, `${res.regime}${x ? ' · ' + x : ''}`] : [a, x]).concat([ ['BULL', res.debate.filter(d => d.who === 'BULL').map(d => d.text).pop() || ''], ['BEAR', res.debate.filter(d => d.who === 'BEAR').map(d => d.text).pop() || '']])),
       sit: J.sitTags(res.pick), lessonIds: res.lessonIds || [], ...(ent ? { ent } : {}), ...(sz0 && !sz0.reject && sz0.stopPct < sz.stopPct ? { sp0: sz0.stopPct, tp0: sz0.targetPct } : {}),
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp, via: res.via || this.viaFor(res.market), ...(this.viaW && (res.via || this.via) === this.via ? { w: 1 } : {}), ...(scoutPos ? { topUp: scoutPos.id } : {}), ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ...(res.dw ? { dw: res.dw } : {}), ...(res.zen?.zb?.length && res.zen.verdict === 'BUY' ? { zb: res.zen.zb } : {}), // ✋ zb: 막힌 관망 이유 때문에 매수로 바뀐 거래 (실제 결과로 막기를 풀지 판단)
@@ -2085,7 +2210,7 @@ export class Engine {
     if (sz.stopPct > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `🚩 ${name}: 손절이 너무 멀어 선발대는 안 보냅니다 (−${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}%).`); return null; } // 🔧 v196 검사
     { const aw = this.autoWhy(0, pick.market); if (aw) { this.ui.say('GUARD', `🚩 ${name}: ${aw}라 선발대는 안 보냅니다.`); return null; } } // 🤖 v209
     const autoN = this.autoOn; // 🤖 v209 선발대도 오토 모드 매수 1번 (나머지 채우기와 합쳐 1번)
-    this.st.day.trades += 1; if (autoN) this.st.auto.bought = (this.st.auto.bought || 0) + 1; this.save();
+    this.dayNow().trades += 1; if (autoN) this.st.auto.bought = (this.st.auto.bought || 0) + 1; this.save();
     this.breaker.recordToolUse('FIRM', 'order', { market: pick.market, side: 'bid' });
     try {
       const f = await this.broker.buy(this.st, pick.market, sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: this.viaFor(pick.market), x: { scout: true, scoutBuy: true } }).catch(e => { if (e?.nofill && autoN && this.st.auto?.bought > 0) this.st.auto.bought -= 1; throw e; }); // 🤖 v209 안 사졌으면 오토 모드 횟수 돌려줌
@@ -2147,7 +2272,7 @@ export class Engine {
     if (move > 0 && (res.forceProbe || res.via === 'timing' || res.via === 'rescue')) { this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버려 ${res.via === 'rescue' ? '🔍 구조 매수' : '맛보기'}는 접습니다.${(this.st.waits || []).some(w => w.market === res.market) ? ` 원래 작전 가격에 오면 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}.` : ''}`); return 'late'; }
     if (move > 0 && this.cfg.waitEntry !== false && !o.noWait) {
       this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 +${move.toFixed(2)}% 올라 버렸어요. 쫓아 사지 않고, 회의가 본 가격으로 돌아오는지 지켜봅니다.`);
-      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true }]);
+      this.addWaits([{ ...waitBase({ ...res, guardMult: res.guard.size_multiplier }, p.ticker.price, px, 'GUARD', now, true), dropPct: +move.toFixed(2), expiresAt: now + LATE.waitMin * 60e3, approved: true, ...(res.rp ? { rp: res.rp } : {}) }]); // 📝🛡 v226.9 검사: 결재받은 계획서도 작전에
       return 'latewait';
     }
     this.ui.say('GUARD', `⏱ ${res.name}: 회의하는 사이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 사지 않습니다.`);
@@ -2178,16 +2303,20 @@ export class Engine {
     // ⏱ 오른 쪽은 ⚙ driftWait 가 lateCheck 에서 이미 대기로 돌림. 내린 쪽 취소 기준은 따로 재는 게 없어 예전 0.7% 그대로
     if (!hand && move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
     if (scoutPos && !hand && this.addBlocked(scoutPos)) { this.ui.say('GUARD', `${wasScout ? '🚩' : '➕'} ${p.name}은 파는 중이라 더 사지 않습니다.`); return; }
+    if (scoutPos && !hand && this.sspBusy?.has(scoutPos.id)) { this.ui.say('GUARD', `➕ ${p.name}은 지금 ✂ 나머지 반을 사는 중이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v226.26 고침 1: ✂ 나머지 주문과 겹치지 않게
     if (scoutPos && !hand && (scoutPos.adding || this.dcaBusy?.has(scoutPos.id))) { this.ui.say('GUARD', `➕ ${p.name}은 지금 더 사는 중(🐘 나눠 사기)이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v188 검사: 두 추가 매수가 함께 코인 한도를 넘지 않게
     const autoBuy = this.autoOn && answer !== '승인' && !hand && !wasScout; // 🤖 v209 오토 모드 매수 1번 (🚩 선발대 채우기는 선발대 때 셈)
     if (autoBuy) { const aw = this.autoWhy(0, p.market); if (aw) { this.ui.say('GUARD', `${p.name}: ${aw}라 사지 않습니다.`); return; } }
     if (p.dca && !scoutPos && !this.dcaLive?.()) { this.log(`🐘 ${p.name}: 기다리는 사이 나눠 사기가 꺼져 한 번에 삽니다 (${p.dca.S.toLocaleString()}원)`, 'SIM'); p.krw = p.dca.S; delete p.dca; } // 🐘 v187
-    if (!wasScout) this.st.day.trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
+    if (!wasScout) this.dayNow().trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     if (scoutPos) scoutPos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖
+    if (scoutPos?.ssp) { scoutPos.ssp.x = 1; this.sspEnd?.(scoutPos, 'add'); this.save(); } // 🔧 v226.26 고침 1: ➕·🚩 로 더 사면 ✂ 나머지 반은 끝 (합계 ≤ 한 번에) · 섞인 보유는 짝 줄 안 씀
     try {
       const mk = !hand && !scoutPos ? this.makerPre?.(p) : null; // 💱 v173 매수호가 대기: 그림자 기록 준비 · 증명된 방식이면 실전 주문에 (보통 회의 새 매수만)
-      const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, p.krw, now, { posId: scoutPos?.id || p.id, stopPct: p.stopPct, targetPct: p.targetPct, scalp: !!p.scalp, name: p.name, via: scoutPos?.via || p.via || 'meet', ...(autoBuy ? { autoN: 1 } : {}), ...(mk?.plan ? { maker: mk.plan } : {}) }); // 🔧 v222 주문 직전 오토 한도는 이 매수까지 셈
+      const ssp = !hand && !scoutPos ? this.sspPlanBuy?.({ lane: 'meet', via: p.via, scalp: !!p.scalp, auto: answer !== '승인', probe: !!p.probe, big: !!p.big4, split: !!p.split, maker: !!mk?.plan, krw: p.krw, stopPct: p.stopPct, atrPct: p.sspAtr }) || null : null; // ✂ v226.26 스캘핑 나눠 사기: 실전이면 반만 (그림자면 금액 그대로 · 짝 채점만)
+      if (ssp?.live) this.ui.say('BLITZ', `✂ ${p.name}: 나눠 사요 → 먼저 ${ssp.k1.toLocaleString()}원 (계획 ${ssp.S.toLocaleString()}원의 반) · 20분 안에 −${ssp.d}%까지 눌렸다 버티면 나머지 ${ssp.rest.toLocaleString()}원 (손절선 그대로)`);
+      const f = hand ? { qty: fill.krw * (1 - this.cfg.feePct / 100) / fill.price, avg: fill.price, cost: fill.krw } : await this.broker.buy(this.st, p.market, ssp?.live ? ssp.k1 : p.krw, now, { posId: scoutPos?.id || p.id, stopPct: p.stopPct, targetPct: p.targetPct, scalp: !!p.scalp, name: p.name, via: scoutPos?.via || p.via || 'meet', ...(autoBuy ? { autoN: 1 } : {}), ...(mk?.plan ? { maker: mk.plan } : {}) }); // 🔧 v222 주문 직전 오토 한도는 이 매수까지 셈
       if (scoutPos) delete scoutPos.adding;
       noteFill(p.market, 'buy', now, f); // 실제 체결가 vs 주문 직전 시세
       const stop = f.avg * (1 - p.stopPct / 100), target = f.avg * (1 + p.targetPct / 100);
@@ -2213,15 +2342,17 @@ export class Engine {
       try { this.bsBuy?.(); } catch { /* 🌵 v196 샀으니 가뭄 끝 (완화했으면 한 단계 되돌림) */ }
       const meas0 = J.fillMeas({ planPx: p.planPx, spM: p.spM, ob: f.ob, avg: f.avg, stopPct: p.stopPct }), lagS = p.seenAt > 0 ? Math.round((Date.now() - p.seenAt) / 1e3) : null; // 📏 측정만 (판단엔 안 씀)
       const meas = lagS != null && lagS >= 0 ? { ...(meas0 || {}), eLag: lagS } : meas0; // 📏 eLag: 회의가 가격을 본 시각 → 주문까지 초
-      this.st.positions.push({ id: p.id, ...(meas ? { meas } : {}), ...(p.scalp ? { beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()) } : {}), auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, ...(p.noCal ? { noCal: true } : {}), probe: !!p.probe, via: p.via || 'meet', ...(p.w ? { w: 1 } : {}), thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [], ...(p.ent ? { ent: p.ent } : {}), ...(p.plan?.kn ? { kn: p.plan.kn, planSrc: p.plan.planSrc } : {}), ...(p.plan?.su ? { su: p.plan.su } : {}), ...(p.plan?.su ? this.suExitFields?.(p, f.avg, stop) || {} : {}) /* 🪤 v196 */, ...(Number.isFinite(p.cfd?.v) ? { cfv: p.cfd.v, ...(p.cfd.vv ? { cfw: p.cfd.vv } : {}), ...(p.cfd.cc ? { cfc: p.cfd.cc } : {}) } : {}), ...(p.px0 ? { px0: p.px0, t0: p.t0, ...(p.dipD ? { dipD: p.dipD } : {}), ...(p.ch ? { ch: 1 } : {}) } : {}), ...(p.sp0 ? { sp0: p.sp0, tp0: p.tp0 } : {}), ...styleFields(p.exitStyle), ...(p.xp && p.exitStyle ? { xp: 1 } : {}), ...(p.cb ? { cb: p.cb, ...(p.cbx ? { cbx: p.cbx } : p.cbe ? { cbe: p.cbe } : {}) } : {}), ...(p.split ? { split: { rest: p.split.rest, at: Date.now() + p.split.afterMin * 60e3, stopPct: p.stopPct } } : {}), ...(p.zb ? { zb: p.zb } : {}), ...(p.cbA ? { cbA: 1 } : {}), ...(p.od ? { od: 1, og: p.og ? 1 : 0 } : {}), ...(p.big4 ? { big4: { ...p.big4 }, maxMin: p.big4.maxMin || 240 } : {}), ...(p.big4 && p.dca && !hand ? { dca: dcaInit(p.dca, f.avg, f.cost) } : {}) }); // 🐘 v186 이 보유만 4시간 계획으로 팖 · 🐘 v187 나눠 사기 계획 (1차만 삼)
+      this.st.positions.push({ id: p.id, ...(p.mno ? { mno: p.mno } : {}), ...(meas ? { meas } : {}), ...(p.scalp ? { beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()) } : {}), auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, ...(p.noCal ? { noCal: true } : {}), probe: !!p.probe, via: p.via || 'meet', ...(p.w ? { w: 1 } : {}), thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [], ...(p.ent ? { ent: p.ent } : {}), ...(p.plan?.kn ? { kn: p.plan.kn, planSrc: p.plan.planSrc } : {}), ...(p.plan?.su ? { su: p.plan.su } : {}), ...(p.plan?.su ? this.suExitFields?.(p, f.avg, stop) || {} : {}) /* 🪤 v196 */, ...(Number.isFinite(p.cfd?.v) ? { cfv: p.cfd.v, ...(p.cfd.vv ? { cfw: p.cfd.vv } : {}), ...(p.cfd.cc ? { cfc: p.cfd.cc } : {}) } : {}), ...(p.px0 ? { px0: p.px0, t0: p.t0, ...(p.dipD ? { dipD: p.dipD } : {}), ...(p.ch ? { ch: 1 } : {}) } : {}), ...(p.sp0 ? { sp0: p.sp0, tp0: p.tp0 } : {}), ...styleFields(p.exitStyle), ...(p.xp && p.exitStyle ? { xp: 1 } : {}), ...(p.cb ? { cb: p.cb, ...(p.cbx ? { cbx: p.cbx } : p.cbe ? { cbe: p.cbe } : {}) } : {}), ...(p.vs ? { vs: { ...p.vs } } : {}), ...([0, 1, 2].includes(p.vsE) ? { vsE: p.vsE } : {}), ...(p.split ? { split: { rest: p.split.rest, at: Date.now() + p.split.afterMin * 60e3, stopPct: p.stopPct } } : {}), ...(p.zb ? { zb: p.zb } : {}), ...(p.cbA ? { cbA: 1 } : {}), ...(p.od ? { od: 1, og: p.og ? 1 : 0 } : {}), ...(p.big4 ? { big4: { ...p.big4 }, maxMin: p.big4.maxMin || 240 } : {}), ...(p.big4 && p.dca && !hand ? { dca: dcaInit(p.dca, f.avg, f.cost) } : {}) }); // 🐘 v186 이 보유만 4시간 계획으로 팖 · 🐘 v187 나눠 사기 계획 (1차만 삼)
       this.prices[p.market] = now;
+      if (ssp) { const np = this.st.positions.at(-1); if (np?.id === p.id) this.sspAttach?.(np, ssp, f, p.targetPct); } // ✂ v226.26 나눠 사기 계획 (실전: 나머지 반 대기 · 그림자: 짝 채점용)
+      { const np = this.st.positions.at(-1); if (p.rp && np?.id === p.id) { np.rp = p.rp; if (p.rp.live && p.rp.f?.time > 0) np.maxMin = Math.min(np.maxMin || SCALP.maxMin, p.rp.f.time); } } // 📝🛡 v226.9 계획서 (실전이면 시간 한도)
       try { this.tp3Init?.(this.st.positions.at(-1)); } catch { /* 📈 v204 분할 익절 3단계 (스윙 보유만) */ }
       if (mk) this.makerStart?.(p, f, now, mk); // 💱 그림자: 산 뒤 그 코인 시세로 "매수호가에 걸었다면" (기록만)
       if (p.dw) driftFill(p.dw, Date.now(), now); // ⏱ 기다린 작전이 샀음 (짝 채점: 그 시각·시세)
       if (p.dw) chaseSet({ dw: p.dw }, 'buy'); // 🪝 ⏱ 대기와 합친 추격 대기가 샀음
       if (p.via === 'wait' || p.via === 'wbreak') waitBuy(p.market, Date.now(), now); // ⏳ 대기 작전으로 실제로 삼 (짝 채점 real)
       this.save();
-      this.ui.say('BLITZ', `${p.name} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}${p.scalp ? ` · ${SCALP.checkMin}분 점검` : ''}`);
+      this.ui.say('BLITZ', `${p.name}${this.tno(this.st.positions.find(x => x.id === p.id))}${p.mno ? ` (${mTag(p.mno)})` : ''} ${f.qty.toFixed(6)}개를 평균 ${Math.round(f.avg).toLocaleString()}원에 샀습니다. 손절 ${Math.round(stop).toLocaleString()} · 목표 ${Math.round(target).toLocaleString()}${p.scalp ? ` · ${SCALP.checkMin}분 점검` : ''}`);
       this.ui.fx('buy');
       this.ui.popup?.({ kind: 'buy', name: p.name, krw: f.cost, stopPct: p.stopPct, targetPct: p.targetPct });
       if (hand) this.ui.say('GUARD', `앱 화면을 켜 두시면 제가 계속 감시하다가 팔 때 알려 드립니다. 앱을 닫을 땐 빗썸 앱 예약 주문으로 손절가 ${Math.round(stop).toLocaleString()}원을 걸어 두시면 안전합니다.`);
@@ -2233,6 +2364,15 @@ export class Engine {
   }
   // 🔧 v199 주문이 하나도 안 사짐(보내기 전 거절 · 0개 체결) → 오늘 매수 횟수 1 돌려줌 (결과를 모르는 주문은 그대로 셈)
   // 🔧 v222 💸 지정가 먼저 매도의 지금 값: 10초 안에 받은 값만 (낡으면 0 → 지정가를 바로 거두고 시장가)
+  // 🔁 팔기로 했는데 실패·일부만 팔린 포지션: 10초 뒤 같은 이유로 다시 (자동 매도만) · 했으면 true · frac: 결과를 모르던 절반 매도는 절반만
+  async sellAgainGo(pos, px, nowMs = Date.now()) {
+    if (!pos.sellAgain || pos.mode === 'hand' || this.closing?.has(pos.id) || !(nowMs - pos.sellAgain.at >= 10e3) || !(px > 0)) return false;
+    const sa = pos.sellAgain; delete pos.sellAgain;
+    let saWhy = sa.why, saFr = sa.frac || 1;
+    if (saFr < 1) { const sh = stopHit(pos, px, this.cfg); if (sh) { saWhy = pos.checked || pos.partialDone || pos.locked ? 'trailstop' : 'stop'; saFr = 1; } } // 🔧 v222 검사: 일부 매도를 다시 팔 때 손절선에 닿았으면 손절로 전부
+    await this.close(pos, saWhy, px, saFr);
+    return true;
+  }
   pxFresh(m, ms = 10e3, now = Date.now()) { const pa = this.pxAt?.[m]; return pa && now - pa.at <= ms && this.prices?.[m] > 0 ? this.prices[m] : 0; }
   tradeBack() { if (this.st.day.trades > 0) { this.st.day.trades -= 1; this.save(); } }
   reject() { if (!this.st.pending || !waitsOnHuman(this.st.pending)) return; const p = this.closeAsk('반려'); this.ui.say('ACE', `알겠습니다. ${p.name}은 넘어가겠습니다.`); }
@@ -2242,6 +2382,7 @@ export class Engine {
     // 같은 포지션을 두 번 팔지 않게 (5초마다 도는 점검이 겹칠 수 있음)
     this.closing ||= new Set();
     if (!this.st.positions.includes(pos) && !this.st.positions.some(p => p.id === pos.id)) return; // 이미 정리됨 (겹친 점검이 늦게 옴): 다시 팔거나 '수동 정리'로 두 번 적지 않게
+    this.rollDay(); // 🕛 v226.10 자정 넘어 판 것은 오늘 칸에 (꺼진 동안 되짚기 매도 포함 · 판 몫의 어젯밤 평가 손익도 오늘 기준으로)
     this.exitTrack?.(pos, why); // 🚨 손절류 매도 시작 시각 (실전, 다른 매도가 도는 중이어도): 안 팔리면 30초 뒤 크게 알림
     if (this.closing.has(pos.id)) return;
     // ➕✂ 더 사는 중: 지금 일부만 팔지 않고, 다 산 뒤 다음 점검에서 합친 양을 전부 팖 (절반 익절은 다음 점검에 다시 판단)
@@ -2274,14 +2415,15 @@ export class Engine {
       // 절반 익절, 또는 일부만 팔림: 남은 양은 계속 들고 감시
       if (!f.gone && f.qty < pos.qty * 0.999) {
         const part = f.qty / pos.qty, partCost = pos.cost * part, partPnl = f.proceeds - partCost;
-        this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익
-        pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.st.day.realized += partPnl;
+        this.rollDay(); this.dayCarry(pos, part); // 🔧 v199 판 몫의 어젯밤 평가 손익 (🕛 v226.10 날짜 먼저)
+        pos.qty -= f.qty; pos.cost -= partCost; pos.partPnl = (pos.partPnl || 0) + partPnl; this.dayNow().realized += partPnl;
         (pos.outs ||= []).push([Date.now(), +f.avg, +f.qty]); // 📏 나눠 판 기록 (매도 회의 실제 경로 채점: 들고 간 뒤 판 값 평균)
-        if (why === 'partial') {
+        if (why === 'partial' && pos.tp3) { pos.partialDone = true; this.ui.fx('win'); } // 🐞 v226.14 📈 분할 익절 단계: 말·선·추적은 tp3Act 가 (틀린 '최고가에서 X% 빠지면' 말 안 함) · 절반 익절 표시는 그대로 (추적 손절 이름·본전 말 안 겹치게)
+        else if (why === 'partial') {
           pos.partialDone = true; pos.peak = px;
           pos.trailPct = Math.min(3, Math.max(0.8, (pos.entry - pos.initStop) / pos.entry * 100));
           pos.stop = Math.max(pos.stop, pos.entry * (1 + roundTripPct(this.cfg) / 100));
-          this.ui.say('BLITZ', `🎯 ${pos.name} 목표가 도달! ${(part * 100).toFixed(0)}% 먼저 팔아 ${Math.round(partPnl).toLocaleString()}원 챙겼습니다. 나머지는 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다.`);
+          this.ui.say('BLITZ', `🎯 ${pos.name}${this.tno(pos)} 목표가 도달! ${(part * 100).toFixed(0)}% 먼저 팔아 ${Math.round(partPnl).toLocaleString()}원 챙겼습니다. 나머지는 최고가에서 ${pos.trailPct.toFixed(1)}% 빠지면 팝니다.`);
           this.ui.fx('win');
           this.ui.popup?.({ kind: 'part', name: pos.name, pnl: Math.round(partPnl), why: `${(part * 100).toFixed(0)}% 먼저 익절` });
         } else if (why === 'meethalf') {
@@ -2294,8 +2436,8 @@ export class Engine {
           const k = sig === 'target' || sig === 'scalptime' ? normalize({ decision: sig === 'target' ? 'LET_RUN' : 'HOLD_MORE' }, sig, pos, px, { sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : null;
           if (k?.act === 'run' || k?.act === 'more') this.keepPlan(pos, k, px);
           else if (k) pos.sellAgain = { why, at: 0 }; // 잠글 손절선이 현재가 위 · 이미 한 번 더 봄 · '더 들고 가기' 채점 나쁨 → 나머지도 다음 점검에 팖
-          this.ui.say('WATCH', `${pos.name} 절반 팔았습니다 (${f2(partPnl)}원). 나머지는 ${k?.act === 'run' ? `더 들고 갑니다: 손절선 ${f2(pos.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다` : k?.act === 'more' ? `${SELL.moreMin}분만 더 봅니다: 손절선 ${f2(pos.stop)}원. 그때도 +${SCALP.keepPct}% 못 가면 팝니다` : k ? '바로 팝니다' : `손절선 ${f2(pos.stop)}원으로 지켜봅니다`}.`);
-        } else { pos.sellAgain = { why, at: Date.now() }; this.ui.say('WATCH', `${pos.name} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`); }
+          this.ui.say('WATCH', `${pos.name}${this.tno(pos)} 절반 팔았습니다 (${f2(partPnl)}원). 나머지는 ${k?.act === 'run' ? `더 들고 갑니다: 손절선 ${f2(pos.stop)}원으로 번 돈을 잠갔고, 최고가에서 ${SELL.runTrailPct}% 빠지면 팝니다` : k?.act === 'more' ? `${SELL.moreMin}분만 더 봅니다: 손절선 ${f2(pos.stop)}원. 그때도 +${SCALP.keepPct}% 못 가면 팝니다` : k ? '바로 팝니다' : `손절선 ${f2(pos.stop)}원으로 지켜봅니다`}.`);
+        } else { pos.sellAgain = { why, at: Date.now() }; this.ui.say('WATCH', `${pos.name}${this.tno(pos)} 일부(${(part * 100).toFixed(0)}%)만 팔렸습니다. 남은 양은 바로 다시 팝니다.`); }
         try { tgSell(pos, { half: true, pct: partCost > 0 ? partPnl / partCost * 100 : 0, pnl: partPnl, why: EXIT_LABEL[why] || why, holdMin: (Date.now() - (pos.openedAt || Date.now())) / 60e3 }, this.cfg); } catch { /* ✈️ v216 절반·일부 매도 알림 */ }
         this.save();
         return;
@@ -2304,21 +2446,22 @@ export class Engine {
       if (f.dust) this.ui.say('WATCH', `${pos.name} 남은 양이 5,000원 미만이라 빗썸에서 팔 수 없어 기록만 정리했습니다.`);
       const pnl = (f.gone ? pos.qty * (f.avg || px) * (1 - this.cfg.feePct / 100) - pos.cost : f.proceeds - pos.cost * (f.qty / pos.qty || 1)) + (pos.partPnl || 0); // 🧹 계좌에 이미 없음: 지금 시세로 판 것으로 셈
       const lastPnl = pnl - (pos.partPnl || 0);
-      this.st.day.realized += lastPnl; this.dayCarry(pos);
+      this.dayNow().realized += lastPnl; this.dayCarry(pos);
       const au = this.st.auto;
       if (this.autoOn && !(au.maxBuys && au.bought >= au.maxBuys)) this.st.lastCycle = 0; // 오토 모드: 끝나면 바로 다시 분석
       this.save();
       const label = f.gone ? EXIT_LABEL.gone : EXIT_LABEL[why] || why;
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
-      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
+      if (pos.ssp) { try { this.sspClose?.(pos, { pnl, pct, px: f.avg || px }); } catch { /* ✂ v226.26 짝 채점만 (매매와 무관) */ } }
+      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name}${this.tno(pos)} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name}${this.tno(pos)} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       if (!f.gone) { try { tgSell(pos, { pct, pnl, why: label, holdMin: (Date.now() - pos.openedAt) / 60e3 }, this.cfg); } catch { /* ✈️ v216 매도 알림 (줄에만 넣음) */ } }
       // 매도 회의로 절반 판 거래는 나머지가 규칙(손절·추적·시간)으로 끝나도 '매도 회의 절반'으로 기록 (부검이 회의 거래로 셈, 실제 마지막 이유는 restWhy)
       const tw = pos.halfDone && ['stop', 'trailstop', 'target', 'partial', 'scalptime', 'scalpmax', 'time'].includes(why) ? 'meethalf' : why;
-      const trade = { at: new Date().toISOString(), pid: pos.id, market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why: tw, ...(tw !== why ? { restWhy: why } : {}), holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, ...(pos.noCal ? { noCal: true } : {}), probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.w ? { w: 1 } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),
+      const trade = { at: new Date().toISOString(), pid: pos.id, ...(pos.no ? { no: pos.no } : {}), ...(pos.mno ? { mno: pos.mno } : {}), market: pos.market, name: pos.name, entry: pos.entry, exit: f.avg, pnl: Math.round(pnl), pct: +pct.toFixed(2), why: tw, ...(tw !== why ? { restWhy: why } : {}), holdMin: Math.round((Date.now() - pos.openedAt) / 60e3), conf: pos.conf, ...(pos.noCal ? { noCal: true } : {}), probe: !!pos.probe, thesis: pos.thesis, invalidation: pos.invalidation, regime: pos.regime, mode: pos.mode, auto: !!pos.auto, views: pos.views, ...(pos.via ? { via: pos.via } : {}), ...(pos.w ? { w: 1 } : {}), ...(pos.scoutBuy ? { scout: true } : {}), ...(Number.isFinite(pos.gap) ? { gap: pos.gap } : {}), ...(pos.fast ? { fast: true } : {}),
         sit: pos.sit || [], ...(pos.ent ? { ent: pos.ent } : {}), maxPct: pos.maxPx ? +((pos.maxPx / pos.entry - 1) * 100).toFixed(2) : null,
-        opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.xp ? { xp: 1 } : {}), ...(pos.cb ? { cb: pos.cb, ...(pos.cbx ? { cbx: pos.cbx } : pos.cbe ? { cbe: pos.cbe } : {}) } : {}), ...(pos.orphan ? { orphan: 1 } : {}), ...(pos.recon ? { recon: 1 } : {}), ...(pos.splitDone ? { split: true } : {}), ...(pos.cbA ? { cbA: 1 } : {}), ...(pos.big4 ? { big: 1 } : {}), ...(pos.dca ? { dca: pos.dca.filled || 1 } : {}),
+        opened: new Date(pos.openedAt).toISOString(), stopPct0: pos.initStop ? +((1 - pos.initStop / pos.entry) * 100).toFixed(2) : null, targetPct0: pos.target ? +((pos.target / pos.entry - 1) * 100).toFixed(2) : null, ...(pos.exitStyle ? { exitStyle: pos.exitStyle } : {}), ...(pos.xp ? { xp: 1 } : {}), ...(pos.cb ? { cb: pos.cb, ...(pos.cbx ? { cbx: pos.cbx } : pos.cbe ? { cbe: pos.cbe } : {}) } : {}), ...(pos.vs ? { vs: pos.vs } : {}), ...([0, 1, 2].includes(pos.vsE) ? { vsE: pos.vsE } : {}), ...(pos.orphan ? { orphan: 1 } : {}), ...(pos.recon ? { recon: 1 } : {}), ...(pos.splitDone ? { split: true } : {}), ...(pos.cbA ? { cbA: 1 } : {}), ...(pos.big4 ? { big: 1 } : {}), ...(pos.dca ? { dca: pos.dca.filled || 1 } : {}), ...(pos.ssp?.live ? { ssp: pos.ssp.st === 'done' ? 2 : 1 } : {}) /* ✂ v226.26 실전 나눠 사기: 1 = 반만 · 2 = 나머지까지 (한 거래) */,
         ...(pos.px0 ? { px0: pos.px0, t0: pos.t0, ...(pos.dipD ? { dipD: pos.dipD } : {}), ...(pos.ch ? { ch: 1 } : {}) } : {}), ...(pos.sp0 ? { sp0: pos.sp0, tp0: pos.tp0 } : {}), ...(pos.nml ? { nml: pos.nml } : {}), ...(pos.kn ? { kn: pos.kn, planSrc: pos.planSrc } : {}), ...(pos.su ? { su: pos.su } : {}), ...(pos.xc ? { xc: pos.xc } : {}), ...(pos.fd ? { fd: { ...(pos.fd.p ? { p: pos.fd.p } : {}), ...(pos.fd.wk ? { wk: pos.fd.wk } : {}) } } : {}), ...(pos.beSoon ? { bs: 1 } : {}), ...(Number.isFinite(pos.cfv) ? { cfv: pos.cfv, ...(pos.cfw ? { cfw: pos.cfw } : {}), ...(pos.cfc ? { cfc: pos.cfc } : {}) } : {}), ...(pos.nmv ? { nmv: pos.nmv } : {}), ...(pos.outs ? { outs: [...pos.outs, [Date.now(), +f.avg, +f.qty]] } : {}),
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
@@ -2326,7 +2469,8 @@ export class Engine {
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
       if (!f.gone) { try { this.xxClose?.(pos, trade, why, f); } catch { /* ⏱🪤 v211B 그림자·실전 줄 */ } }
-      if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
+      if (!f.gone) { try { this.rpClose?.(pos, f, Date.now(), pct); } catch { /* 📝🛡 v226.9 계획서 그림자 대기 줄 */ } }
+      if (!f.gone) { try { this.wallClose?.(pos, trade); } catch { /* 🧱 v210 그림자 채점 */ } this.addCum(trade); J.logTrade(trade); J.scoreLessons(pos.lessonIds, trade.pct, trade.mode || this.cfg.mode); try { this.reArm?.(pos, trade); } catch { /* 🔁 v203 익절 뒤 재진입 감시 */ } }
       else { const g = this.goneTrade(trade, f); this.addCum(g); J.logTrade(g); } // 🧹 '수동 정리': 오늘 손익·손실 한도·누적·일지는 맞게, 학습(부검·복기·유형 성적)엔 안 씀
       if (!f.gone && this.cfg.mode !== 'hand') { try { this.bsClose?.(trade.pct); } catch { /* 🌵 v196 연속 손실 2번이면 완화 한 단계 되돌림 */ } }
       if (!f.gone) this.reviewMaybe().catch(e => this.log(`복기 회의 오류: ${e.message}`));
@@ -2362,7 +2506,7 @@ export class Engine {
     delete this.st.credit;
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
-  toggleKill() { this.st.kill = !this.st.kill; this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
+  toggleKill() { this.st.kill = !this.st.kill; if (!this.st.kill) this.cancelFlat(); this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
   resetDry() {
     const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
     this.st = structuredClone(S.DEFAULT_STATE); this.st.cum = cum;
@@ -2375,19 +2519,24 @@ Object.assign(Engine.prototype, watchMethods, shadowMethods, sellMethods, fastMe
 Object.assign(Engine.prototype, makerMethods, hourMethods); // 💱 v173 매수호가 대기 · 🕒 시간대 쉼
 Object.assign(Engine.prototype, leverMethods); // 📋 v176
 Object.assign(Engine.prototype, xxMethods); // ⏱🪤💸 v211B
+Object.assign(Engine.prototype, rpMethods); // 📝🛡 v226.9
 Object.assign(Engine.prototype, wallMethods); // 🧱 v210 호가 벽
 Object.assign(Engine.prototype, deskMethods); // 🎯 v212 전담 데스크
+Object.assign(Engine.prototype, wlMethods); // 📡 v226.30 지훈 작동 불빛
 Object.assign(Engine.prototype, deskPlusMethods); // 🌒⚡ v213 유진 강화
+Object.assign(Engine.prototype, deskSwapMethods); // 🎯 v226.19 유진 1시간 교체
 Object.assign(Engine.prototype, deskStudyMethods); // 🎓 v215 유진 공부 순환
 Object.assign(Engine.prototype, huntMethods); // 🔥 v219 하준 급등 사냥
 Object.assign(Engine.prototype, deskDeepMethods, deskNoteMethods, deskPlanMethods); // 🔬📓🗺 v218 유진 개인 트레이더
 Object.assign(Engine.prototype, evMethods); // 🎯 v179 기대 수익 관문
 Object.assign(Engine.prototype, tnMethods); // 🏆🤝 v180 토너먼트 · 합의실
 Object.assign(Engine.prototype, cnbMethods); // 🤝 v182 합의 가점
+Object.assign(Engine.prototype, vsMethods); // 🗳⚖ v226.12
 Object.assign(Engine.prototype, dvMethods); // 🗣📏 v225.7 토론 가치 · 근거별 무게
 Object.assign(Engine.prototype, cfMethods); // 📊 v190 차트 특징
 Object.assign(Engine.prototype, bigMethods); // 🐘 v186 큰 코인 4시간 길
 Object.assign(Engine.prototype, dcaMethods); // 🐘 v187 큰 코인 나눠 사기
+Object.assign(Engine.prototype, sspMethods); // ✂ v226.26 스캘핑 나눠 사기
 Object.assign(Engine.prototype, v183Methods);
 Object.assign(Engine.prototype, zoMethods); // 🧑‍⚖️ v191 도현 빼기 (성안 타이밍 그림자 채점 · 📣 하루 한 번)
 Object.assign(Engine.prototype, suMethods); // 📐 v195

@@ -51,23 +51,23 @@ test('🎯 ① 줄이기: 증거 없으면 풀 평균 · 많으면 제 평균 �
   assert.ok(Math.abs(ev.mean - (0.2 * 10 - 0.4 + 0.1 * 60) / 71) < 1e-3, String(ev.mean));
 });
 
-test('🎯 ① 버티기: 도전 코인은 표준오차 1배 넘게 나아야 바뀜 · 📌 고정은 늘 들어감', () => {
+test('🎯 ① 버티기 (n = 10 으로 · 🎯 v226.24 기본 15는 v22624): 도전 코인은 표준오차 1배 넘게 나아야 바뀜 · 📌 고정은 늘 들어감', () => {
   const inc = Array.from({ length: 10 }, (_, i) => `KRW-I${i}`);
   const c = inc.map((m, i) => ({ m, s: 0.1 + i * 0.001, se: 0.05 }));
   // 조금 나은 도전 코인 → 안 바뀜
-  let r = D.deskPick([...c, { m: 'KRW-X', s: 0.15, se: 0.05 }], inc, []);
+  let r = D.deskPick([...c, { m: 'KRW-X', s: 0.15, se: 0.05 }], inc, [], 10);
   assert.deepEqual(r.coins.sort(), [...inc].sort()); assert.deepEqual(r.in, []);
   // 확실히 나은 도전 코인 → 가장 약한 코인과 바뀜
-  r = D.deskPick([...c, { m: 'KRW-X', s: 0.4, se: 0.02 }], inc, []);
+  r = D.deskPick([...c, { m: 'KRW-X', s: 0.4, se: 0.02 }], inc, [], 10);
   assert.ok(r.coins.includes('KRW-X')); assert.deepEqual(r.out, ['KRW-I0']);
   // 풀에서 빠진 코인은 자리 내줌 (버티기는 풀 안에서만)
-  r = D.deskPick(c.slice(1).concat({ m: 'KRW-Y', s: 0, se: 0.2 }), inc, []);
+  r = D.deskPick(c.slice(1).concat({ m: 'KRW-Y', s: 0, se: 0.2 }), inc, [], 10);
   assert.ok(!r.coins.includes('KRW-I0') && r.coins.includes('KRW-Y'));
   // 📌 고정: 풀에 없어도 · 성적이 나빠도 들어감
-  r = D.deskPick(c, inc, ['KRW-PIN']);
+  r = D.deskPick(c, inc, ['KRW-PIN'], 10);
   assert.ok(r.coins.includes('KRW-PIN')); assert.equal(r.coins.length, 10);
   // 처음 (지키던 코인 없음) → 점수 순
-  r = D.deskPick([...c, { m: 'KRW-X', s: 0.4, se: 0.02 }], [], []);
+  r = D.deskPick([...c, { m: 'KRW-X', s: 0.4, se: 0.02 }], [], [], 10);
   assert.equal(r.coins[0], 'KRW-X'); assert.equal(r.coins.length, 10);
 });
 

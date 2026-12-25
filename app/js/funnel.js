@@ -106,13 +106,21 @@ export function resultDrop(r, passes, prop, held) {
   if (prop === 'buy' || prop === 'probe') return held ? { st: null } : { st: 'fill', why: '대기 주문 (아직 안 삼)' };
   return { st: 'size', why: OUT_KO[prop] || String(prop) };
 }
+// 🔟 v226.22 고침 4: AI 직원이 안 본 후보(ai0) 이유 · 회의 노트(agents outWhy)와 같은 말
+export function ai0Why(t = '') {
+  t = String(t || '');
+  if (/기준.*미달|못 닿아요/.test(t)) return '🔟 기준 미달이라 AI 안 부름';
+  if (/자리 \d+개 꽉 참|코인 몫/.test(t)) return '🔟 AI 자리 꽉 참';
+  const f = t.match(/앞 (\d+)개만 봐요/); if (f) return `🔟 AI 직원 앞 ${f[1]}개만 봐요`;
+  return '🔟 AI 직원 후보 밖';
+}
 export function meetDrops(res, { passes = () => false, props = {}, held = new Set() } = {}) {
   const out = [], seen = new Set();
   const rs = [res, ...(res?.others || []), ...(res?.extras || [])].filter(r => r?.market && (r.ace || r.reason || r.debate));
   for (const r of rs) { if (seen.has(r.market)) continue; seen.add(r.market); out.push({ m: r.market, ...resultDrop(r, passes(r), props[r.market], held.has(r.market)) }); }
   for (const b of res?.board || []) {
     if (!b?.market || seen.has(b.market)) continue; seen.add(b.market);
-    if (b.ai0) { out.push({ m: b.market, st: 'ai', why: '🔟 AI 직원 앞 5개 밖' }); continue; }
+    if (b.ai0) { out.push({ m: b.market, st: 'ai', why: ai0Why(res?.notes?.[b.market]) }); continue; } // 🔧 v226.22 고침 4: 회의 노트와 같은 이유
     if (b.hv) { out.push({ m: b.market, st: 'setup', why: '🚫 큰 악재' }); continue; }
     const [st, why] = noteWhy(res?.notes?.[b.market]); out.push({ m: b.market, st, why });
   }
