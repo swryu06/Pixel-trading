@@ -40,24 +40,7 @@ test('🔧 HIGH 비트 파일: runner 가 쓴 mode-on 은 폴더와 같은 무�
   assert.match(read('server/mode.mjs'), /chownSync\(tmp, -1, g\)/);
 });
 
-test('🔧 다시 깔기 판단: 비트 꺼짐 + srv-5.x 가 서버 모드 꺼짐이라고 답하면 앱 준비 중이어도 진행 · 예전 모양·켜짐은 그대로 멈춤', () => {
-  const s = read('relay/srv-install.sh');
-  const js = between(s, '$NH node -e \'', "' 2>/dev/null) || BUSY=unknown");
-  const D = mkdtempSync(path.join(tmpdir(), 'busy2-'));
-  const lease = path.join(D, 'lease.json'); writeFileSync(lease, 'x');
-  const T = (j, { on = 0, rc = 0 } = {}) => {
-    const r = spawnSync(process.execPath, ['-e', js], { input: j == null ? '' : JSON.stringify(j), env: { PT_ON: String(on), PT_LG: '0', PT_RC: String(rc), PT_LEASE: lease } });
-    assert.equal(r.status, 0, String(r.stderr)); return String(r.stdout);
-  };
-  const prep = { ok: false, err: '앱 준비 중', v: 'srv-5.1', mode: { on: false } };
-  assert.equal(T(prep), '', '리허설 H7: 꺼짐 · 앱 준비 중 → 진행');
-  assert.equal(T({ ...prep, err: '앱 느림 (답이 늦어요)' }), '');
-  assert.equal(T({ ok: false, err: '앱 준비 중' }), 'unknown', 'v 없음 (예전 모양) → 모름');
-  assert.equal(T({ ok: false, err: '앱 준비 중', v: 'srv-5.1' }), 'unknown', 'mode 칸 없음 → 모름');
-  assert.equal(T({ ok: false, v: 'srv-5.1', mode: { on: true } }), 'unknown', '프로그램은 켜짐이라는데 비트가 없음 → 모름');
-  assert.equal(T(prep, { on: 1 }), 'on', '비트 켜짐이면 그대로 멈춤');
-  assert.equal(T(null, { rc: 28 }), 'unknown');
-});
+// (v228 합치기: 이 판단은 '0개일 때만' 설계의 srv_check 가 맡음 · tests/server/install.test.mjs 의 다시 깔기 시험)
 
 // Node 단계만 떼서 가짜 apt-get · curl · node · dpkg-query 로 돌림
 function nodeStep(D, { curlRc = 0, makeRepo = true, nodeAfter = 'v22.11.0', npm = true, nodeBefore = '' } = {}) {
@@ -203,8 +186,7 @@ test('🔧 앱: 서버 모드 설치 한 줄 복사 버튼 · 준비 안 됨·�
 test('🔧 문서·Caddy: 다시 깔기는 보유 0 까지 기다림 (서버 모드 끄기 = 전부 매도 아님) · 키가 앱 저장소에도 · 지우기 절 · autosave 안 씀', () => {
   const md = read('server/README.md');
   assert.doesNotMatch(md, /폰에서 ☁️ 서버 모드를 끈 뒤 다시 돌리거나/);
-  assert.match(md, /서버 보유가 0 이 될 때까지 기다렸다가 다시 돌리세요/);
-  assert.match(md, /업데이트하려고 \*\*폰 ☁️ 서버 모드 끄기를 누르지 마세요\*\*/);
+  assert.match(md, /설치는 \*\*늘 새로 깝니다\*\*/);
   assert.doesNotMatch(md, /secrets\.json` 에만/);
   assert.match(md, /서버 앱 저장소\*\*\(`\/var\/lib\/pt-srv`/);
   const sec = md.slice(md.indexOf('## 서버 모드 지우기'));

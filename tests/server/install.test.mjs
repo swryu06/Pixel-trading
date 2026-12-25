@@ -282,7 +282,7 @@ test('🧰 pt-srv-status: 서버 모드 · 번호 · 폰 연결 · 보유 맞춤
     const env = { PT_FLAG_DIR: fd, PT_SRV_URL: R.url, PT_TOKEN_FILE: path.join(D, 'none'), PT_SYSTEMCTL: fake };
     R.body = { ok: true, ver: 'pt-v228', v: 'srv-5.1', up: 600, beatAt: Date.now(), running: true, tradeMode: 'live', positions: [{ m: 'KRW-XRP' }], mode: { on: true, sid: 'a1b2c3d4e5f60718', phase: 'idle' }, streams: 2, audit: { at: Date.now(), ok: false, diffs: [{ m: 'KRW-XRP', srv: 120, bit: 0 }] }, reboot: true, keys: false, tg: false };
     const r = await runA('relay/pt-srv-status', [], env);
-    for (const x of [/☁️ 서버 모드: 켜짐/, /서버 모드\(프로그램\): ☁️ 켜짐 · 그대로 · 번호 a1b2c3d4e5f60718/, /폰 실시간 연결: 2개/, /서버 보유와 빗썸 잔고가 달라요: XRP 서버 120 · 빗썸 0/, /다시 시작이 필요해요/, /서버에 빗썸 키가 없어요/, /실전\/가상 live/, /프로그램 srv-5.1/])
+    for (const x of [/☁️ 서버 모드: 켜짐/, /서버 모드\(프로그램\): ☁️ 켜짐 · 그대로 · 번호 a1b2c3d4e5f60718/, /폰 실시간 연결: 2개/, /서버 보유와 빗썸 잔고가 달라요: XRP 서버 120 · 빗썸 0/, /다시 시작이 필요해요/, /서버에 빗썸 키가 없어요/, /실전\/가상 실전/, /프로그램 srv-5.1/])
       assert.match(r.out, x);
     const r2 = await runA('relay/pt-srv-status', [], { ...env, PT_SRV_URL: 'http://127.0.0.1:1' });
     assert.match(r2.out, /☁️ 서버 모드가 켜져 있는데 서버 프로그램이 답이 없어요/);
@@ -416,8 +416,9 @@ test('🧰 r1회차 설치: 우분투 자동 업데이트가 apt 잠금을 쥐�
     if (/apt-get/.test(line)) assert.match(line, /apt-get \$APTL /, line);
   }
   const before = (needle) => { const i = s.indexOf(needle); return s.slice(Math.max(0, i - 400), i); };
-  assert.match(before('apt-get $APTL update -y'), /apt_wait \|\| exit 1/);
-  assert.match(before('apt-get $APTL install -y nodejs'), /apt_wait \|\| exit 1/);
+  // v228 합치기: Node 단계는 apt_fix (잠금 기다림·끊긴 dpkg 고침) + apt_run (잠금 10분) · rehearse1 의 Node 단계 시험
+  assert.match(before('apt_run update -y'), /apt_fix/);
+  assert.match(before('apt_run install -y nodejs'), /NodeSource/);
   assert.match(before('npx playwright install --with-deps chromium'), /apt_wait \|\| stage_fail "우분투 자동 업데이트/);
   const D = mkdtempSync(path.join(tmpdir(), 'aptl-'));
   const lk = path.join(D, 'lock-frontend'); writeFileSync(lk, '');

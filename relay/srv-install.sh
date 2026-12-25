@@ -410,6 +410,7 @@ if [ "$PKG" = apt ]; then
     mkdir -p /etc/needrestart/conf.d
     printf '%s\n' '# 픽셀 트레이딩: 서버가 매매 주인일 때 손절이 비지 않게 자동으로 다시 켜지 않음' '$nrconf{override_rc}{qr(^pt-srv\.service$)} = 0;' '$nrconf{override_rc}{qr(^pt-relay\.service$)} = 0;' > /etc/needrestart/conf.d/pt.conf
   fi
+  apt_wait || stage_fail "우분투 자동 업데이트가 10분 넘게 apt 를 쥐고 있어요"
   apt_fix
   nh env NEEDRESTART_MODE=l npx playwright install --with-deps chromium || stage_fail "크롬(또는 크롬에 필요한 우분투 패키지)을 못 받았어요 · 우분투 자동 업데이트 중이면 5~10분 뒤"
 else
@@ -500,7 +501,7 @@ AccuracySec=10s
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
-systemctl enable pt-srv.service >/dev/null 2>&1
+# pt-srv 는 서버 프로그램을 옮기고 /status 가 답한 뒤에 enable (아래)
 # 🔧 v228 r4회차: 감시 타이머는 새 프로그램(srv-5.1 · /ping 있음)이 답한 뒤에만 켬 (pt_watch_on) · 예전(v227·v226) 프로그램은 /ping 이 없어
 #  설치가 중간에 멈추면(보유 0 기다림·되돌림) 보유를 가진 예전 주인을 3분마다 다시 켜게 됨 → 그때는 끔 (pt_exit → pt_watch_fix)
 
@@ -598,7 +599,8 @@ if [ -z "$OK" ]; then
   # 🔁 v227 반복 검사 4: 예전 프로그램이 있으면 되돌려 켬 (손절이 오래 비지 않게)
   if [ -d "$DIR/.prev" ] && [ -f "$DIR/.prev/runner.mjs" ]; then
     for f in $PT_FILES node_modules; do if [ -e "$DIR/.prev/$f" ]; then rm -rf "$DIR/$f"; mv "$DIR/.prev/$f" "$DIR/$f"; fi; done
-    rm -rf "$DIR/.prev" "$DIR/.swap-pending"; pt_watch_fix  # 예전(v227·v226) 프로그램이면 감시를 끔 (/ping 이 없어 3분마다 다시 켜지 않게)
+    pt_watch_fix  # 예전(v227·v226) 프로그램이면 감시를 끔 (/ping 이 없어 3분마다 다시 켜지 않게)
+    rm -rf "$DIR/.prev" "$DIR/.swap-pending"
     systemctl restart pt-srv
     # 🔧 리허설 4회차: 되돌린 것이 진짜 켜지는지도 봄 (예전엔 확인 없이 '다시 켰어요')
     RB=''
@@ -612,6 +614,7 @@ if [ -z "$OK" ]; then
   exit 1
 fi
 rm -rf "$DIR/.prev" "$DIR/.swap-pending"
+systemctl enable pt-srv.service >/dev/null 2>&1 || echo "⚠ 서버를 다시 켤 때 저절로 켜지게 못 했어요 (sudo systemctl enable pt-srv)"
 pt_watch_on  # 🔧 v228 r4회차: 새 프로그램이 답한 뒤에만 감시를 켬
 # 🔁 v227 반복 검사 5: 지금 도는 프로그램의 Playwright 를 크롬 목록(.links)에 적어 둠 (다음 설치의 정리가 이 크롬을 지우지 않게) → 그 뒤 예전 크롬만 정리
 if PWP="$DIR/node_modules/playwright-core" && [ -d "$PWP" ] && [ -d "$DIR/browsers" ]; then
@@ -642,7 +645,7 @@ $DONE ($START · $MTXT)
  3. 폰 ⚙ 서버 고정 IP 가 $IP 인지 확인
  4. 라이트세일 → 서버 → 스냅샷 → 자동 스냅샷 켜기 (매일 · 시간은 새벽)
  5. 1~2분 뒤 sudo pt-srv-status → '앱 ... 켜진 지' 줄이 보이면 앱 켜짐 (⚠ 앱을 못 열어요 가 보이면 10분 뒤 다시 확인)
- 6. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 (폰 보유가 0 개가 되면 기록만 서버로 옮기고 서버가 매매해요 · 코인은 안 넘김)
+ 6. 폰 앱 새로 고침 → ⚙ ☁️ 서버 모드 켜기 $S6
 EOT
 if [ -n "$IPCHANGED" ]; then
   cat <<EOT
