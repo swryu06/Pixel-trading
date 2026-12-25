@@ -97,3 +97,31 @@ test('📦 버전 · 서비스 워커 · README', () => {
   assert.match(read('app/js/engine.js'), /Object\.assign\(Engine\.prototype, wlMethods\)/);
   assert.doesNotMatch(read('app/js/wlight.js'), /fetch\(|api\.|broker|sell|buy/, '요청·매매 없음');
 });
+
+test('🔧 고침 1: 보기만 창은 가격을 안 받으니 🟡 보기만 (가짜 빨강 없음) · 근무 전은 그대로 🔴', () => {
+  assert.deepEqual(W.watchLight({ now: N, running: true, ro: true, pos: [P('엑스알피', null)] }), { k: 'y', t: '🟡 지훈: 보기만 창 (다른 창이 감시 중)' });
+  assert.equal(W.watchLight({ now: N, running: true, ro: true, pos: [P('A', 90e3)] }).k, 'y');
+  assert.equal(W.watchLight({ now: N, running: false, ro: true, pos: [] }).k, 'r');
+  mem.clear(); const e = engine(), t = Date.now();
+  e.timer = 1; e.roOn = true; e.st.positions = [{ market: 'KRW-XRP', name: '엑스알피' }];
+  for (let s = 0; s <= 20; s++) { const l = e.watchLightNow(t + s * 1e3); assert.equal(l.k, 'y', l.t); assert.doesNotMatch(l.t, /안 들어옴/); }
+  e.roOn = false; e.deskRO = () => false;
+  for (let s = 21; s <= 30; s++) e.watchLightNow(t + s * 1e3);
+  assert.equal(e.watchLightNow(t + 31e3).t, '🔴 지훈: 엑스알피 가격이 아직 안 들어옴', '이어받은 뒤에도 가격이 안 오면 진짜 빨강');
+});
+
+test('🔧 고침 1: 따라잡기 이유는 실제 이유대로 (근무 막 켬 · 화면 다시 켬 · 꺼진 동안 점검 중)', () => {
+  assert.equal(W.watchLight({ now: N, running: true, grace: true, pos: [P('A', null)] }).t, '🟡 지훈: 보유 1개 가격 따라잡는 중');
+  mem.clear(); const e = engine(), t = Date.now();
+  e.timer = 1; e.st.positions = [{ market: 'KRW-A', name: '에이' }];
+  assert.equal(e.watchLightNow(t).t, '🟡 지훈: 보유 1개 가격 따라잡는 중 (근무 막 켬)');
+  e.pxAt = { 'KRW-A': { at: t } }; for (let s = 1; s <= 15; s++) e.watchLightNow(t + s * 1e3);
+  assert.equal(e.watchLightNow(t + 316e3).t, '🟡 지훈: 보유 1개 가격 따라잡는 중 (화면 다시 켬)');
+  e.gapBusy = true; assert.equal(e.watchLightNow(t + 317e3).t, '🟡 지훈: 보유 1개 가격 따라잡는 중 (꺼진 동안 점검 중)');
+});
+
+test('🔧 고침 1: 카드는 말풍선만으로 불빛을 안 가림 (일하는 중·매도 회의 때만)', () => {
+  const main = read('app/js/main.js');
+  assert.match(main, /lt = k === 'WATCH' && \(p\?\.busy \|\| p\?\.atSell\) \? null : lt0/);
+  assert.doesNotMatch(main, /s === 'work' \|\| s === 'talk'\) \? null : lt0/);
+});

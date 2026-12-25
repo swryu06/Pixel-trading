@@ -773,7 +773,7 @@ function renderCrew() {
   for (const b of box.children) {
     const k = b.dataset.k, s = office.status(k), p = office.people[k], [label, cls] = CREW_ST[s];
     paintFace(b, faceOf(k, o3)); // 🧑 v221 없으면 픽셀 얼굴
-    const lt0 = k === 'DESK' ? deskLt() : k === 'WATCH' ? watchLt() : null, lt = k === 'WATCH' && (s === 'work' || s === 'talk') ? null : lt0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (진짜 엔진 상태 · 지훈이 매도 회의 중이면 카드는 회의 말 그대로)
+    const lt0 = k === 'DESK' ? deskLt() : k === 'WATCH' ? watchLt() : null, lt = k === 'WATCH' && (p?.busy || p?.atSell) ? null : lt0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (진짜 엔진 상태 · 지훈이 일하는/매도 회의 중일 때만 카드는 그 말 그대로 · 🔧 고침 1: 말풍선만으로는 안 가림)
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
