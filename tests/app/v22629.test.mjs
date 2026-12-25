@@ -292,7 +292,7 @@ test('🗜 고침 1: 🗜 보유는 ⚙ 끔·데스크 꺼짐·데스크 봉 낡
   F2.e.sqzhTick(endOf(340) + 5e3); await new Promise(r2 => setTimeout(r2, 5)); assert.equal(calls, 0);
   // 120분: exitAct 'sqzhmax' 도 DESK 말
   assert.equal(Q.sqhMaxLine({ name: 'AAA', sqh: { maxMin: 120 } }), '🎯 유진 · 🗜 히스토그램: AAA 120분이 지나 정리합니다.');
-  assert.match(read('js/engine.js'), /if \(isSqzhPos\(pos\) && why === 'sqzhmax' && !this\.closing\?\.has\(pos\.id\)\) this\.ui\.say\('DESK', sqhMaxLine\(pos\)\);/);
+  assert.match(read('js/engine.js'), /if \(isSqzhPos\(pos\) && why === 'sqzhmax' && !this\.closing\?\.has\(pos\.id\) && sqhMaxSay\(pos\)\) this\.ui\.say\('DESK', sqhMaxLine\(pos\)\);/);
 });
 
 test('🗜 고침 1: 결과를 모르던 🗜 매수를 잔고로 맞춰도 own · 스캘핑 아님 → 😴·AI 매도 회의·목표가 회의 안 탐', async () => {
@@ -417,4 +417,71 @@ test('🔧 고침 2: 🗜 기록은 600줄까지 (폰 저장소 덜 씀) · READ
   mem.clear(); const v = { rows: Array.from({ length: 700 }, (_, i) => ({ t: T0 + i * 60e3, m: 'KRW-AAA', net: 0.1 })), open: [], c: {} }; Q.sqhSave(v);
   const got = Q.sqhLoad(); assert.equal(got.rows.length, 600); assert.ok(JSON.stringify(got).length < 100e3);
   const rd = read('README.md'); assert.match(rd, /처음 받는 코인은 200봉 · 약 40~50KB/);
+});
+
+test('🔧 고침 3: 그림자 거래가 끝나면 같은 코인 다음 신호를 비교 길(12봉) 기다리지 않고 셈 · 실전 후보(fresh)도 나옴', () => {
+  const T = 29500000, on = i => (i < 10) || i === 14 || i === 15;
+  const momA = { 8: 1, 9: 2, 10: 3, 11: 2.5, 12: 2, 13: 1.5, 14: 0.5, 15: 1, 16: 1.5, 17: 2, 18: 2.5 };
+  const P = n => { const S = { n, u: 5, t: [], o: [], h: [], l: [], c: [], v: [] };
+    for (let i = 0; i < n; i++) { S.t.push(T + i * 5); S.o.push(100); S.h.push(100.1); S.l.push(99.9); S.c.push(100); S.v.push(1); }
+    return { S, ss: Array.from({ length: n }, (_, i) => ({ on: on(i), mom: momA[i] ?? (i < 8 ? 0 : 2.5 - (i - 18) * 0.01) })), h1: new Int8Array(n).fill(1) }; };
+  const v = { rows: [], open: [], c: {} }, fresh = [];
+  for (let n = 9; n <= 40; n++) { const r = Q.sqhStep(v, 'KRW-X', P(n), cost, (T + n * 5) * 60e3 + 1000); if (r.fresh) fresh.push((r.fresh.t - T) / 5); }
+  assert.deepEqual(fresh, [10, 16], '봉 16 신호도 실전 후보');
+  assert.deepEqual(v.rows.map(r => [(r.t / 60e3 - T) / 5, r.why]), [[10, 'hist'], [16, 'hist']]);
+  assert.equal(v.open.length, 0);
+  // 끝난 그림자는 비교 길 결과 전까지 열린 칸에 남지만 다음 신호를 막지 않음
+  const w = { rows: [], open: [], c: {} }; for (let n = 9; n <= 17; n++) Q.sqhStep(w, 'KRW-X', P(n), cost, (T + n * 5) * 60e3 + 1000);
+  assert.ok(w.open.some(o => o.t === T + 50 && o.x === T + 65 && o.why === 'hist'), JSON.stringify(w.open));
+  assert.ok(w.open.some(o => o.t === T + 80 && !o.x), '봉 16 신호 열림');
+});
+
+test('🔧 고침 3: 빠른 감시(fastCheck)가 잡은 🗜 손절도 🎯 유진(DESK) · 데스크·스캘핑 손절 말은 지훈 그대로', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [], e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  const closed = []; e.close = async (p, why) => { closed.push(why); }; e.closing = new Set(); e.save = () => {};
+  const pos = { id: 's1', via: 'sqzh', market: 'KRW-AAA', name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 100, stop: 99, initStop: 99, openedAt: Date.now(), own: 1, auto: true, scalp: false };
+  e.st.positions = [pos];
+  assert.equal(await e.fastCheck(pos, 98.5), 'stop');
+  assert.deepEqual(said, [['DESK', '🎯 유진 · 🗜 히스토그램: AAA 손절선에 닿아 팝니다.']]); assert.deepEqual(closed, ['stop']);
+  said.length = 0; const d = { id: 'd1', via: 'desk', desk: { v: 1 }, market: 'KRW-AAA', name: 'AAA', entry: 100, stop: 99, initStop: 99, mode: 'dry', openedAt: Date.now(), auto: true, scalp: true };
+  e.st.positions = [d]; await e.fastCheck(d, 98.5);
+  assert.equal(said[0][0], 'WATCH'); assert.ok(!/🗜/.test(said[0][1]));
+});
+
+test('🔧 고침 3: 시험 기간 실패로 끈 뒤엔 끈 뒤 새 기록만으로 다시 증명 (다음 날 바로 다시 켜지 않음)', () => {
+  const t0 = Date.parse('2026-11-01T03:00:00Z'), dd = 86400e3, rows = [];
+  for (let d = 0; d < 40; d++) for (let k = 0; k < 3; k++) rows.push({ t: t0 + d * dd + k * 3600e3, m: 'KRW-C' + ((d + k) % 7), net: 0.6 + ((d * 7 + k * 3) % 5) * 0.1, b: 0, d: 0.6 + ((d * 7 + k * 3) % 5) * 0.1 });
+  const v = { rows, open: [], c: {}, on: false, day: '' };
+  assert.equal(Q.sqhDaily(v, t0 + 40 * dd + 3600e3), 'on');
+  const got = [];
+  for (let d = 41; d <= 52; d++) { for (let k = 0; k < 2; k++) v.rows.push({ t: t0 + d * dd + k * 3600e3, m: 'KRW-C' + k, net: -0.3, b: 0, d: -0.3 }); got.push(Q.sqhDaily(v, t0 + d * dd + 5 * 3600e3)); }
+  assert.equal(got.filter(x => x === 'off').length, 1); assert.equal(got.filter(x => x === 'on').length, 0, '다시 안 켬');
+  assert.equal(v.on, false); assert.ok(v.cut > 0 && v.chk.ok === false && v.chk.n < 30);
+  assert.match(Q.sqhText({}, v), /시험 기간 실패 → 다시 그림자/);
+  // 끈 뒤 새 기록으로 다시 증명되면 켬
+  for (let d = 53; d < 75; d++) for (let k = 0; k < 3; k++) v.rows.push({ t: t0 + d * dd + k * 3600e3, m: 'KRW-C' + ((d + k) % 7), net: 0.6 + ((d * 7 + k * 3) % 5) * 0.1, b: 0, d: 0.6 + ((d * 7 + k * 3) % 5) * 0.1 });
+  assert.equal(Q.sqhDaily(v, t0 + 75 * dd + 3600e3), 'on');
+});
+
+test('🔧 고침 3: 그림자 결과·매수 안 함 줄은 콘솔만(SYS) · 120분은 다시 팔기 기다리는 동안 또 안 팖 · 120분 말은 한 번', async () => {
+  const src = read('js/sqzhist.js');
+  assert.ok(!/히스토그램 그림자[^\n]*'DESK'\)/.test(src)); assert.ok(!/히스토그램 매수 안 함[^\n]*'DESK'\)/.test(src));
+  mem.clear();
+  const pos = { id: 'q2', via: 'sqzh', market: 'KRW-AAA', name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 1150, stop: 1100, openedAt: Date.now() - 121 * 60e3 };
+  const F = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos] });
+  F.e.close = async (p, why) => { F.closed.push([p.market, why]); p.sellAgain = { why, at: Date.now() }; };
+  F.e.sqzhTick(Date.now()); await new Promise(r => setTimeout(r, 0));
+  F.e.sqzhTick(Date.now()); F.e.sqzhTick(Date.now()); await new Promise(r => setTimeout(r, 0));
+  assert.equal(F.closed.length, 1, '다시 팔기는 5초 점검(10초 뒤)이 맡음');
+  delete pos.sellAgain; F.e.sellBusy = new Set([pos.id]); assert.equal(F.e.sqzhMaxHold(pos), ''); F.e.sellBusy = new Set();
+  assert.equal(F.e.sqzhMaxHold(pos), 'sqzhmax'); assert.equal(F.closed.length, 2);
+  assert.equal(F.said.filter(([w, t]) => w === 'DESK' && /120분이 지나 정리/.test(t)).length, 1, '말은 한 번');
+  // exitAct 길도 이미 말했으면 안 함
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [], e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  e.close = async () => {}; e.closing = new Set(); e.save = () => {};
+  const p2 = { id: 's2', via: 'sqzh', market: 'KRW-AAA', name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 100, stop: 99, openedAt: Date.now() - 121 * 60e3, own: 1 };
+  await e.exitAct(p2, 'sqzhmax', 100); await e.exitAct(p2, 'sqzhmax', 100);
+  assert.equal(said.filter(([w, t]) => w === 'DESK' && /120분/.test(t)).length, 1);
 });

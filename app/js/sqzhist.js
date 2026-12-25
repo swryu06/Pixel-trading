@@ -40,6 +40,8 @@ export const SQH_MODES = ['auto', 'off', 'on'];
 export const sqhModeOf = cfg => (SQH_MODES.includes(cfg?.sqzHist) ? cfg.sqzHist : 'auto');
 export const SQH_KO = '🎯 유진 · 🗜 히스토그램';
 // 120분 정리 말 (sqzhMaxHold · 5초 점검 exitAct 'sqzhmax' 둘 다 DESK 가 · 고침 1)
+// 🔧 고침 3: 120분 말은 보유마다 한 번만 (두 길 · 매도 실패로 다시 팔아도) → 말해야 하면 true 를 돌려주고 표시
+export const sqhMaxSay = pos => { if (!pos?.sqh || pos.sqh.mx) return false; pos.sqh.mx = 1; return true; };
 export const sqhMaxLine = pos => `${SQH_KO}: ${pos?.name || String(pos?.market || '').replace(/^KRW-/, '')} ${pos?.sqh?.maxMin || 120}분이 지나 정리합니다.`;
 const fin = Number.isFinite;
 const r3 = x => (fin(+x) ? +(+x).toFixed(3) : null);
@@ -124,17 +126,21 @@ export function sqhStep(v, m, P, cost, now = Date.now(), K = SQH) {
   const c = v.c[m];
   const settle = o => {
     const i = idxOf(S, o.t); if (i < 0) { if (S.t[0] > o.t) { o.gone = 1; out.changed = true; } return; } // 봉이 밀려나 못 찾으면 셈에서 뺌
-    const r = sqhSim(P, i, o.sp, cost, K); if (!r.done) return;
-    const b = sqhBase(P, o.rel != null ? idxOf(S, o.rel) : -1, cost, K); if (b === null) return; // 비교 길 결과까지 나온 뒤 한 번에
-    const row = { t: o.t * 60e3, m, net: r.net, b, d: r3(r.net - b), why: r.why, sp: o.sp, hold: (S.t[r.x] - S.t[r.e]) + K.bar, ...(o.live ? { live: 1 } : {}) };
-    v.rows.push(row); out.done.push(row); o.done = 1; c.busy = Math.max(c.busy || 0, S.t[Math.min(r.x, S.n - 1)]); out.changed = true;
+    if (!o.x) { // 🔧 고침 3: 그림자 거래가 끝난 봉은 바로 적음 (o.x) → 같은 코인 다음 신호를 ⚡ 🗜 비교 길(12봉) 끝날 때까지 막지 않음
+      const r = sqhSim(P, i, o.sp, cost, K); if (!r.done) return;
+      Object.assign(o, { x: S.t[r.x], net: r.net, why: r.why, hold: (S.t[r.x] - S.t[r.e]) + K.bar });
+      c.busy = Math.max(c.busy || 0, o.x); out.changed = true;
+    }
+    const b = sqhBase(P, o.rel != null ? idxOf(S, o.rel) : -1, cost, K); if (b === null) return; // 비교 길 결과는 나온 뒤 줄로 (거래 결과는 위에서 이미 정함)
+    const row = { t: o.t * 60e3, m, net: o.net, b, d: r3(o.net - b), why: o.why, sp: o.sp, hold: o.hold, ...(o.live ? { live: 1 } : {}) };
+    v.rows.push(row); out.done.push(row); o.done = 1; out.changed = true;
   };
   for (const o of v.open.filter(x => x.m === m)) settle(o);
   v.open = v.open.filter(o => !o.done && !o.gone);
   let k = S.n; while (k > 0 && S.t[k - 1] > c.last) k--; // 지난번 본 봉 뒤 첫 봉 (봉이 밀려났으면 처음부터 · 빈 봉이 있어도 그 뒤부터)
   for (let i = Math.max(k, 2); i < S.n; i++) {
     c.last = S.t[i]; out.changed = true;
-    if (v.open.some(o => o.m === m) || S.t[i] <= (c.busy || 0)) continue; // 같은 코인 거래가 열려 있음 · 끝난 봉까지는 새로 안 셈
+    if (v.open.some(o => o.m === m && !o.x) || S.t[i] <= (c.busy || 0)) continue; // 같은 코인 거래가 열려 있음(아직 안 끝남 · 고침 3) · 끝난 봉까지는 새로 안 셈
     const g = sqhSig(P, i, K); if (!g.ok) continue;
     const o = { m, t: S.t[i], rel: S.t[g.rel], sp: g.stopPct, at: now };
     v.open.push(o);
@@ -160,13 +166,14 @@ export function sqhDaily(v, now = Date.now(), md = 'auto') {
   if (md !== 'auto' && v.on) { v.on = false; v.at = null; }
   if (v.day === today) return '';
   v.day = today;
-  const g = sqhProof(v.rows);
-  v.chk = { n: g.n, B: g.B, mean: g.mean, t: g.t, crit: g.crit, luck: g.luck, pm: g.pm, pt: g.pt, ok: g.ok };
+  // 🔧 고침 3: 시험 기간에 실패해 끈 뒤(v.cut)엔 끈 뒤 새 기록만으로 다시 증명 (다른 장치처럼 · 예전 좋은 기록으로 다음 날 바로 다시 켜지 않게)
+  const g = sqhProof(fin(v.cut) ? v.rows.filter(r => r && r.t > v.cut) : v.rows);
+  v.chk = { n: g.n, B: g.B, mean: g.mean, t: g.t, crit: g.crit, luck: g.luck, pm: g.pm, pt: g.pt, ok: g.ok, ...(fin(v.cut) ? { cut: v.cut } : {}) };
   if (!v.on && g.ok && md === 'auto') { v.on = true; v.at = now; return 'on'; }
   if (v.on) {
     const post = probWin(v.rows.filter(r => fin(r.net) && r.t >= (v.at || 0)), r => kday(r.t)), B = new Set(post.map(r => kday(r.t))).size, m = mean(post.map(r => r.net));
     v.post = { B, m: r3(m) };
-    if (probFail(B, m) || (B > 20 && !(g.mean > 0))) { v.on = false; v.was = now; return 'off'; }
+    if (probFail(B, m) || (B > 20 && !(g.mean > 0))) { v.on = false; v.was = now; v.cut = now; v.chk = { n: 0, B: 0, mean: null, t: null, crit: g.crit, luck: null, pm: null, pt: null, ok: false, cut: now }; return 'off'; }
   }
   return '';
 }
@@ -183,7 +190,7 @@ export function sqhText(cfg = {}, v = sqhLoad()) {
   if (md === 'off') return `${SQH_KO}: ⚙ 끔`;
   if (sqhDeskOff(cfg)) return `${SQH_KO}: 유진 데스크 꺼짐 → 쉼 (보유만 끝까지 봄) · ${c.n ?? 0}/${SQH.minN}건`; // 고침 1
   const sg = x => (x == null ? '—' : `${x > 0 ? '+' : ''}${x}`);
-  return `${SQH_KO}: ${sqhLive(cfg, v) ? (md === 'on' ? '⚙ 바로 실전' : '✓ 실전') : c.ok ? '증명됨 (내일 확인 때 켬)' : '그림자 기록 중'} · ${c.n ?? 0}/${SQH.minN}건 · ${c.B ?? 0}/${SQH.minDays}일 · 평균 ${sg(c.mean)}% · t ${c.t ?? '—'}/${c.crit ?? '—'} · 🗜 풀림 길 대비 ${sg(c.pm)}%p`;
+  return `${SQH_KO}: ${sqhLive(cfg, v) ? (md === 'on' ? '⚙ 바로 실전' : '✓ 실전') : c.ok ? '증명됨 (내일 확인 때 켬)' : fin(v.cut) && v.was ? '시험 기간 실패 → 다시 그림자 (끈 뒤 새 기록으로 다시 증명)' : '그림자 기록 중'} · ${c.n ?? 0}/${SQH.minN}건 · ${c.B ?? 0}/${SQH.minDays}일 · 평균 ${sg(c.mean)}% · t ${c.t ?? '—'}/${c.crit ?? '—'} · 🗜 풀림 길 대비 ${sg(c.pm)}%p`;
 }
 
 export const methods = {
@@ -265,7 +272,7 @@ export const methods = {
         for (const p of held.filter(x => x.market === m)) { try { this.sqzhExitBar(p, P, now); } catch { /* 다음 봉 */ } }
         let r; try { r = sqhStep(v, m, P, cost, now); } catch { continue; }
         if (r.changed) ch = true;
-        for (const row of r.done) { try { this.log?.(`🗜 ${nm(m)} 히스토그램 그림자 ${row.net >= 0 ? '+' : ''}${row.net}% (${row.why === 'hist' ? '막대 2봉 줄어 팖' : row.why === 'stop' ? '손절' : '120분'} · 풀림 길 ${row.b >= 0 ? '+' : ''}${row.b}%)`, 'DESK'); } catch { /* 콘솔만 */ } }
+        for (const row of r.done) { try { this.log?.(`🗜 ${nm(m)} 히스토그램 그림자 ${row.net >= 0 ? '+' : ''}${row.net}% (${row.why === 'hist' ? '막대 2봉 줄어 팖' : row.why === 'stop' ? '손절' : '120분'} · 풀림 길 ${row.b >= 0 ? '+' : ''}${row.b}%)`); } catch { /* 콘솔만 (SYS · 고침 3: 유진 말로 안 나옴) */ } }
         if (r.fresh && live && coins.includes(m)) { const o = v.open.find(x => x.m === m && x.t === r.fresh.t); if (o) { o.live = 1; ch = true; } this.sqzhTry(m, r.fresh, now).catch(() => null); }
       }
       for (const k of Object.keys(seen)) if (!all.includes(k)) delete seen[k];
@@ -290,7 +297,7 @@ export const methods = {
   async sqzhTry(m, x, now = Date.now()) {
     if (this.sqhBuying) return { no: '다른 🗜 매수 중' };
     const no = this.sqzhNo(m, now) || this.codeNo?.(m, now, SQH.via) || '';
-    if (no) { this.log?.(`🗜 ${nm(m)}: 히스토그램 매수 안 함 (${no})`, 'DESK'); return { no }; }
+    if (no) { this.log?.(`🗜 ${nm(m)}: 히스토그램 매수 안 함 (${no})`); return { no }; } // 고침 3: 콘솔만 (SYS)
     this.sqhBuying = true;
     try {
       const bk = bookNow(m), dk = this.dkBk?.[m], ask = +(bk?.ask ?? (dk && now - dk.at <= 6e3 ? dk.units?.[0]?.ask_price : NaN)), last = this.prices?.[m];
@@ -319,10 +326,11 @@ export const methods = {
     this.close(pos, 'sqzh', px).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));
     return 'sqzh';
   },
+  // 🔧 고침 3: 매도가 실패해 다시 팔기(sellAgain · 10초 뒤 5초 점검)를 기다리거나 파는 중이면 손대지 않음 · 120분 말은 한 번만 (pos.sqh.mx)
   sqzhMaxHold(pos, now = Date.now()) {
-    if (!isSqzhPos(pos) || this.closing?.has(pos.id) || pos.mode === 'hand') return '';
+    if (!isSqzhPos(pos) || this.closing?.has(pos.id) || pos.mode === 'hand' || pos.sellAgain || this.sellBusy?.has?.(pos.id)) return '';
     if (now - (pos.openedAt || now) < (pos.sqh.maxMin || SQH.maxMin) * 60e3) return '';
-    try { this.ui?.say?.('DESK', sqhMaxLine(pos)); } catch { /* 말만 */ }
+    if (sqhMaxSay(pos)) try { this.ui?.say?.('DESK', sqhMaxLine(pos)); } catch { /* 말만 */ }
     this.close(pos, 'sqzhmax', this.prices?.[pos.market] || pos.entry).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));
     return 'sqzhmax';
   },

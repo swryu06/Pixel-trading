@@ -97,7 +97,7 @@ import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
-import { methods as sqzhMethods, sqhMaxLine, SQH_KO } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
+import { methods as sqzhMethods, sqhMaxLine, sqhMaxSay, SQH_KO } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -439,7 +439,8 @@ export class Engine {
     if (!sh && pos.fd?.dip && !pos.fd.said) { pos.fd.said = 1; this.ui.say('WATCH', `🪤 ${pos.name}: 손절선(${Math.round(pos.stop).toLocaleString()}원) 아래로 빠졌지만 5분봉 마감을 보고 정해요 (가짜 하락일 수 있음 · 비상 손절선 ${Math.round(pos.fd.hard).toLocaleString()}원은 바로).`); }
     if (sh) {
       const trail = pos.checked || pos.partialDone || pos.locked;
-      this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
+      if (isSqzhPos(pos)) this.ui.say('DESK', `${SQH_KO}: ${pos.name}${tSuf(pos)} 손절선에 닿아 팝니다.`); // 🗜 v226.29 고침 3: 빠른 감시(1.5초·실시간)가 잡은 🗜 손절도 유진(DESK)이 (exitAct 와 같은 말)
+      else this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} ${sh === 'hard' ? '🪤 비상 손절선' : sh === 'close' ? '🪤 손절선 아래 5분봉 마감' : trail ? '추적 손절선' : '손절선'}(${Math.round(sh === 'hard' ? (pos.wc?.p === 'hard' ? pos.wc.hard : pos.fd?.hard || pos.stop) : pos.stop).toLocaleString()}원)${sh === 'close' ? ' 확인' : '에 닿았어요'} (빠른 감시). 바로 팝니다.`);
       await this.close(pos, trail ? 'trailstop' : 'stop', px);
       return trail ? 'trailstop' : 'stop'; // ⚡ v197: 팔려고 했음 (실시간 점검이 둘째 단계로 또 팔지 않게)
     }
@@ -697,7 +698,7 @@ export class Engine {
   async exitAct(pos, why, px, was = {}) {
     if (why === 'tp1' || why === 'tp2') return this.tp3Act?.(pos, why, px); // 📈 v204 분할 익절 3단계
     // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
-    if (isSqzhPos(pos) && why === 'sqzhmax' && !this.closing?.has(pos.id)) this.ui.say('DESK', sqhMaxLine(pos)); // 🗜 v226.29 고침 1: 120분 정리도 유진(DESK)이 말함 (5초 점검이 먼저 잡아도)
+    if (isSqzhPos(pos) && why === 'sqzhmax' && !this.closing?.has(pos.id) && sqhMaxSay(pos)) this.ui.say('DESK', sqhMaxLine(pos)); // 🗜 v226.29 고침 1: 120분 정리도 유진(DESK)이 말함 (5초 점검이 먼저 잡아도)
     if (isSqzhPos(pos) && ['stop', 'trailstop', 'cutoff'].includes(why) && !this.closing?.has(pos.id)) this.ui.say('DESK', `${SQH_KO}: ${pos.name}${tSuf(pos)} ${why === 'cutoff' ? '반납 전 정리라' : '손절선에 닿아'} 팝니다.`); // 🗜 v226.29 고침 2: 손절·반납 정리도 유진(DESK)이 🗜 이름으로
     if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
     if (pos.scalp && !pos.big4 && !isDeskPos(pos) && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
