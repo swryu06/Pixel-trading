@@ -296,7 +296,7 @@ test('runner: 페이지 열고 닫기는 한 번에 하나 · 남은 페이지 �
   const stop = r.slice(r.indexOf('const stop = async'));
   assert.ok(stop.indexOf("hub.close('stop')") < stop.indexOf('bridge.drain(12e3)'), '스트림에 bye 먼저');
   assert.ok(stop.indexOf('bridge.drain(12e3)') < stop.indexOf('durable()') && stop.indexOf('durable()') < stop.indexOf('ctx.close()'), '주문 끝 → 사본 → 크롬 닫기');
-  assert.match(stop, /서버가 꺼져요 · 보유 \$\{pos\}개 · 다시 켜지면 이어서 해요/);
+  assert.match(stop, /서버가 꺼져요 · 보유 0개 · 다시 켜지면 이어서 해요/); assert.match(stop, /보유 \$\{pos\}개 · 다시 켜질 때까지 손절·목표를 아무도 안 봐요/); // 🔧 3회차: 드레인 뒤에 셈
   assert.doesNotMatch(stop, /dropFlag|unlink/, '끌 때 비트는 그대로 (다시 켜지면 이어서)');
   assert.ok(r.indexOf('srv.close()') > r.indexOf('ctx.close()'));
   assert.match(r, /handleSIGTERM: false/, 'Playwright 가 먼저 크롬을 닫지 않게');

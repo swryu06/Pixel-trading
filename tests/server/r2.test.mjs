@@ -20,7 +20,8 @@ test('2회차: 진짜 /status (srvHost.srvStatus → lib.handle) 의 주문 기�
   const engine = { st: { positions: [], orderIntents: [{ id: 'i1', market: 'KRW-XRP', side: 'bid' }], day: {} }, cfg: { mode: 'live' }, timer: 1, equity: () => 1e6, prices: {} };
   const srv = http.createServer(async (req, res) => {
     const st = { ...srvStatus(engine, { ver: 'v228' }), proto: 2, modeOn: true };
-    const r = await L.handle({ method: req.method, path: req.url, body: '', headers: req.headers }, { bridge: { status: async () => st }, token: TOK, values: [], mode: { summary: () => ({ on: true, sid: 'a1b2c3d4e5f60718', phase: 'idle', step: '' }) } });
+    let body = ''; for await (const c of req) body += c;
+    const r = await L.handle({ method: req.method, path: req.url, body, headers: req.headers }, { bridge: { status: async () => st }, token: TOK, values: [], hold: async () => ({ ok: true, idle: true }), /* 🔧 3회차: pt-srv-stop 이 끄기 전에 새 매수 멈춤 */ mode: { summary: () => ({ on: true, sid: 'a1b2c3d4e5f60718', phase: 'idle', step: '' }) } });
     res.writeHead(r.code, { 'content-type': 'application/json' }); res.end(JSON.stringify(r.json));
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));

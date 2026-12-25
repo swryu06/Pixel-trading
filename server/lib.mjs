@@ -16,7 +16,8 @@ export const SRV_VER = 'srv-5.1';
 // 폰에서 오는 명령 (☁️ v228) · 버튼마다 하나 · cid 로 두 번 실행 안 함
 export const CMDS = new Set(['start', 'stop', 'pause', 'resume', 'auto', 'analyze', 'settings', 'sell', 'adopt', 'extsell', 'ackAudit', 'reload', 'update']);
 // 같은 서버 안(pt-keys)에서만: 키 파일 다시 읽기 (Caddy 를 거친 요청은 거절)
-export const LOCAL_CMDS = new Set(['keys']);
+// 서버 안에서만 (pt-keys · pt-srv-stop): keys = 키 파일 다시 읽기 · hold = 끄기 전 새 매수 멈춤({on:true} · 한가해지길 기다림) / 되돌리기({on:false})
+export const LOCAL_CMDS = new Set(['keys', 'hold']);
 // 서버 모드가 켜져 있어야 하는 명령 (새로 사기 시작 · 서버가 주문)
 export const BUY_CMDS = new Set(['start', 'auto', 'resume', 'analyze']);
 export const TRADE_CMDS = new Set(['sell', 'adopt', 'extsell']);
@@ -81,6 +82,7 @@ export function parseCmd(raw) {
   if (typeof b.dev === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(b.dev)) out.dev = b.dev;
   const a = plain(b.arg) ? b.arg : {};
   switch (cmd) {
+    case 'hold': out.arg = { on: a.on === true }; return out;
     case 'auto': {
       // 켜기/끄기를 정해서 보냄 (두 번 눌러도 뒤집히지 않게) · on 이 없으면 앱이 바꿈
       const on = typeof a.on === 'boolean' ? a.on : typeof b.on === 'boolean' ? b.on : undefined;
@@ -400,6 +402,10 @@ export async function handle(req, ctx) {
       if (c.err) return bad(400, 'mismatch', c.err);
       if (LOCAL_CMDS.has(c.cmd)) {
         if (h['x-forwarded-for'] || h.via) return bad(403, 'mode', '서버 안에서만');
+        if (c.cmd === 'hold') { // 🔧 v228 3회차: pt-srv-stop 이 끄기 전에 새 매수를 멈추고 다시 확인
+          const r = typeof ctx.hold === 'function' ? await ctx.hold(!!c.arg?.on).catch(e => ({ ok: false, msg: safe(e) })) : { ok: false, msg: '지원 안 함' };
+          return { code: 200, json: { ok: r?.ok === true, idle: r?.idle === true, msg: safe(r?.msg || '') } };
+        }
         return { code: 200, json: { ok: true, msg: safe(await ctx.keys()) } };
       }
       const exec = async () => {

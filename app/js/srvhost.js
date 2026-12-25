@@ -241,23 +241,27 @@ async function waitOrders(engine, markets) {
   for (const m of markets) { const w = await engine.api.orders({ market: m, state: 'wait', limit: 100 }); for (const o of Array.isArray(w) ? w : []) if (o?.uuid && (!o.market || o.market === m)) out.push({ ...o, market: o.market || m }); }
   return out;
 }
-// 🔧 v228 2회차: 서버(앱)가 낸 주문만 · 앱은 주문을 내기 전에 orderIntents 를 남기고 결과를 확인한 뒤에만 지움
-//  → 걸려 있는 앱 주문은 늘 기록이 있음 · 기록과 같은 코인·같은 방향·기록 뒤(1분 여유)에 생긴 주문만 서버 것 (대표님이 빗썸 앱에서 건 주문은 안 건드림)
-export function srvOrder(o, intents = []) {
+// 🔧 v228 2회차: 서버(앱)가 낸 주문만 · 기록과 같은 코인·같은 방향·기록 뒤(1분 여유)에 생긴 주문 (대표님이 빗썸 앱에서 건 주문은 안 건드림)
+//  🔧 v228 3회차: '걸린 앱 주문은 늘 기록이 있음' 을 믿지 않음 (취소 확인 못 한 지정가가 기록 없이 남을 수 있었음)
+//   → 서버가 그 코인을 마지막으로 거래한 때(coinBase.at, 1분 여유) 뒤에 생긴 매수·매도 주문도 서버 것으로 봄
+export function srvOrder(o, intents = [], coinBase = null) {
   const t = Date.parse(o?.created_at);
-  return (intents || []).some(it => it && it.market === o?.market && (!it.side || !o?.side || it.side === o.side) && (!Number.isFinite(t) || !(+it.at > 0) || t >= +it.at - 60e3));
+  if ((intents || []).some(it => it && it.market === o?.market && (!it.side || !o?.side || it.side === o.side) && (!Number.isFinite(t) || !(+it.at > 0) || t >= +it.at - 60e3))) return true;
+  const at = +coinBase?.[o?.market]?.at;
+  return (o?.side === 'bid' || o?.side === 'ask') && Number.isFinite(t) && at > 0 && t >= at - 60e3;
 }
 const srvMarkets = engine => [...new Set((engine?.st?.orderIntents || []).map(x => x?.market).filter(m => typeof m === 'string'))];
+const traded24 = (engine, now = Date.now()) => Object.entries(engine?.st?.coinBase || {}).filter(([, b]) => now - (+b?.at || 0) < DAY).map(([m]) => m);
+// 볼 코인: 넘겨받은 코인(보유·24시간 거래·offMk) + 주문 기록 코인 + 24시간 안 거래한 코인
+const offMarkets = (engine, markets) => [...new Set([...(Array.isArray(markets) ? markets : []), ...srvMarkets(engine), ...traded24(engine)].filter(m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(m)))].slice(0, 200);
+const srvWaits = async (engine, ms) => { const its = (engine.st?.orderIntents || []).filter(Boolean), cb = engine.st?.coinBase || {}; return (await waitOrders(engine, ms)).filter(o => srvOrder(o, its, cb)); };
 // 미체결 주문 취소 → 다시 읽기 · {ok, n (취소한 수), left (남은 수), markets}
 export async function offCancel(engine, { markets = [] } = {}) {
   if (!isLive(engine)) return { ok: true, n: 0, left: 0, markets: [] };
-  const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
-  // 🔧 v228 2회차: 주문 기록이 있는 코인에서 기록과 맞는 주문만 (24시간 안에 거래한 코인이라도 대표님 주문은 안 취소)
-  const its = (engine.st?.orderIntents || []).filter(Boolean), im = srvMarkets(engine).filter(m => ms.includes(m) || !ms.length);
-  const mine = o => srvOrder(o, its);
-  let w; try { w = (await waitOrders(engine, im)).filter(mine); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
+  const im = offMarkets(engine, markets);
+  let w; try { w = await srvWaits(engine, im); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
   for (const o of w) { try { await engine.api.cancel(o.uuid); } catch { /* 이미 끝났을 수 있음 · 다시 읽어 봄 */ } }
-  let w2; try { w2 = (await waitOrders(engine, im)).filter(mine); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
+  let w2; try { w2 = await srvWaits(engine, im); } catch (e) { return { ok: false, msg: redact(String(e?.message || e)).slice(0, 80), markets: im }; }
   return { ok: true, n: w.length, left: w2.length, markets: [...new Set(w2.map(o => o.market))] };
 }
 // 보유 하나 팔기 (평소 매도 길 engine.close · 주문 결과 확인 · 일지·학습 그대로) · 먼지(최소 주문 아래)는 주문 없이 장부만
@@ -291,7 +295,9 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
   for (const x of st.orderIntents || []) if (x?.market) held.add(x.market);
   if (isLive(engine) && !held.size) {
     const ms = [...new Set((Array.isArray(markets) ? markets : []).filter(m => typeof m === 'string'))].slice(0, 200);
-    // 🔧 v228 2회차: 주문 기록이 0 이면 걸린 서버 주문도 0 (앱은 기록 없이 주문하지 않음) → 미체결 목록은 안 셈 (대표님 주문)
+    // 🔧 v228 3회차: 기록 없이 남은 서버 주문(취소 확인 못 한 지정가 등)도 남은 것으로
+    try { for (const o of await srvWaits(engine, offMarkets(engine, ms))) held.add(o.market); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸 미체결 주문을 못 읽었어요' }; }
+    if (held.size) return { ok: false, held: [...held], intents, msg: '서버 미체결 주문이 남았어요' };
     let acc;
     try { acc = await engine.api.accounts(); } catch (e) { return { ok: false, held: ms, intents, msg: '빗썸을 못 읽었어요' }; }
     for (const m of ms) {
@@ -303,6 +309,50 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000 } = {}) {
     }
   }
   return { ok: !held.size && !intents, held: [...held], intents };
+}
+
+// 🔧 v228 3회차: 서버 페이지에서만 주문 길을 더 조심스럽게 (broker.js 는 v226.8 그대로 · 폰은 안 바뀜)
+//  ① 매수 주문(_waitFill)의 취소가 확인 안 됨(아직 'wait' · 429·네트워크) → 취소·조회를 몇 번 더 · 그래도 모르면 결과 모름(unknown)
+//     → _limitFirst 가 남은 돈을 시장가로 또 사지 않고 주문 기록을 남김 (잔고·주문 목록으로 맞춤)
+//  ② reconcileBuy: 걸린 앱 매수 주문 취소가 확인될 때만 결과를 정함 (아니면 기록을 남겨 나중에 다시 · 그사이 같은 코인 안 삼)
+export const GUARD = Object.freeze({ tries: 3, ms: 1000 });
+const GUARDED = Symbol.for('pt.srvGuard');
+const limHit2 = (o, l) => Math.abs(+o.price - +l.price) < 1e-9 && Math.abs(+o.volume - +l.vol) < 1e-8;
+const lims2 = it => (Array.isArray(it?.lims) && it.lims.length ? it.lims : it?.limit ? [it.limit] : []);
+export function guardBroker(broker, { sleep = ms => new Promise(r => setTimeout(r, ms)), tries = GUARD.tries, ms = GUARD.ms } = {}) {
+  const P = broker && Object.getPrototypeOf(broker);
+  if (!P || P[GUARDED] || typeof P._waitFill !== 'function' || typeof P.reconcileBuy !== 'function') return false;
+  const wf0 = P._waitFill, rb0 = P.reconcileBuy;
+  const fin = o => o?.state === 'done' || o?.state === 'cancel';
+  P._waitFill = async function (uuid, n, ref) {
+    const r = await wf0.call(this, uuid, n, ref);
+    if (fin(r)) return r;
+    let o = null; try { o = await this.api.order(uuid); } catch { o = null; }
+    if (o && o.side === 'ask') return r; // 매도는 v226.8 그대로
+    for (let i = 0; i < tries && !fin(o); i++) {
+      try { await this.api.cancel(uuid); } catch { /* 이미 끝났을 수 있음 */ }
+      await sleep(ms);
+      try { o = await this.api.order(uuid); } catch { /* 다시 */ }
+    }
+    if (!fin(o)) throw Object.assign(new Error(`매수 주문 취소를 확인 못 했어요 (상태 ${o?.state || '?'})`), { unknown: true });
+    return wf0.call(this, uuid, 1, ref); // 끝난 주문: 체결량·금액은 원래 길로 셈
+  };
+  P.reconcileBuy = async function (it, price) {
+    if (this.api?.orders && it?.market) {
+      const mine = o => o?.side === 'bid' && Date.parse(o.created_at) >= it.at - 60e3 && (lims2(it).length ? lims2(it).some(l => limHit2(o, l)) : o.ord_type === 'price');
+      const list = async () => ((await this.api.orders({ market: it.market, state: 'wait', limit: 20 })) || []).filter(mine);
+      let w = null; try { w = await list(); } catch { w = null; } // 목록을 못 읽으면 원래 길 (잔고만으로)
+      if (w?.length) {
+        for (const o of w) { try { await this.api.cancel(o.uuid); } catch { /* 다시 읽어 봄 */ } }
+        await sleep(ms);
+        let left; try { left = (await list()).length; } catch { left = w.length; }
+        if (left) throw new Error(`걸린 매수 주문 ${left}건 취소를 아직 확인 못 했어요`);
+      }
+    }
+    return rb0.call(this, it, price);
+  };
+  P[GUARDED] = true;
+  return true;
 }
 
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
@@ -321,6 +371,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now, cnt: cnt0 }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt: [] };
   let cntSaved = JSON.stringify(cnt0), cntAt = 0;
   const saveCnt = () => { const t = now(); if (!host || t - cntAt < 5e3) return; const j = JSON.stringify(tap.cnt.slice(-EMIT.cntMax)); if (j === cntSaved) return; cntAt = t; cntSaved = j; try { lsOf(ls)?.setItem(SRV_CNT_KEY, j); } catch { /* 그대로 */ } };
+  if (host && engine?.broker) guardBroker(engine.broker); // 🔧 v228 3회차 (서버 페이지만)
   // 엔진이 한 번 돌 때마다 ptBeat
   if (engine && !engine.__beat) {
     const t0 = engine.tick.bind(engine);

@@ -32,7 +32,22 @@ if [ -z "$FORCE" ] && [ "$PH" = flatten ]; then
   echo "⏳ ☁️ 서버가 보유를 전부 팔고 끄는 중이에요. 끝난 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot}"; exit 1
 fi
 if [ -z "$FORCE" ] && [ "$N" = 0 ] && [ "$I" = 0 ]; then
-  echo "☁️ 서버 모드 켜짐 · 보유 0 · 주문 0 → 끕니다 (손절 볼 것 없음 · 다시 켜지면 서버가 이어서 매매)"; go; exit 0
+  # 🔧 v228 3회차: 확인과 끄기 사이에 사질 수 있음 → 먼저 새 매수를 멈추고(주문이 끝나길 30초까지) 다시 확인 · 아니면 되돌리고 거절
+  hold() { printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 45 -H @- -H 'content-type: application/json' --data-raw "{\"cmd\":\"hold\",\"arg\":{\"on\":$1}}" "$SRV/cmd" 2>/dev/null || true; }
+  H=$(hold true)
+  HOK=$(printf '%s' "$H" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} process.stdout.write(o && o.ok === true && o.idle !== false ? "1" : "0"); });' 2>/dev/null || echo 0)
+  J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
+  NI2=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} const ok = o && o.ok === true && Array.isArray(o.positions); const i = ok ? (Number.isInteger(o.intents) ? o.intents : Array.isArray(o.intents) ? o.intents.length : "?") : "?"; process.stdout.write(`${ok ? o.positions.length : "?"} ${i}`); });' 2>/dev/null || echo '? ?')
+  N=${NI2%% *}; I=${NI2#* }
+  if [ "$HOK" = 1 ] && [ "$N" = 0 ] && [ "$I" = 0 ]; then
+    echo "☁️ 서버 모드 켜짐 · 새 매수 멈춤 · 다시 봐도 보유 0 · 주문 0 → 끕니다 (손절 볼 것 없음 · 다시 켜지면 서버가 이어서 매매)"
+    go || { hold false >/dev/null; exit 1; }
+    exit 0
+  fi
+  hold false >/dev/null
+  echo "❌ ☁️ 새 매수를 멈추고 다시 보니 보유 ${N}개 · 주문 ${I}개 (또는 서버 앱이 답 없음) → 안 끕니다 (새 매수는 되돌림)"
+  echo "   잠시 뒤 다시: sudo pt-srv-stop${REBOOT:+ --reboot} · 급하면 --force (다시 켤 때까지 손절 공백 · 폰은 🆘 매도만)"
+  exit 1
 fi
 if [ -n "$FORCE" ]; then
   echo "⚠ ☁️ 서버 모드가 켜진 채 끕니다 (보유 ${N}개) · 다시 켤 때까지 손절 공백 · 폰은 🆘 매도만 가능"

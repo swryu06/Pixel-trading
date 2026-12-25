@@ -39,6 +39,8 @@ const RESUME_ASK2 = '이 폰은 보유 0 으로 시작해요 (예전 폰 보유�
 const RESUME_HELD = n => `서버가 남긴 보유 ${n}개를 이 폰이 맡아 손절·목표를 봐요 (빗썸 잔고에 있는 만큼만 · 그 밖의 예전 폰 보유는 되살리지 않아요). 이어서 할까요?`;
 // 서버가 코인을 가진 채 꺼졌나 (쉼 · 보유 0 이 아님)
 export const srvHeld = m => !!(m && (+m.held > 0 || (m.forced && !m.parked)));
+// 🔧 v228 3회차: 펜스가 꺼졌는데 서버 상태를 모름(답 없음 · 서버 프로그램이 죽은 채 pt-fence off --force) 또는 서버가 아직 켜짐이라 함 = 서버 코인이 남았을 수 있음 → 보유 카드
+export const srvMaybeHeld = m => m == null || srvHeld(m) || m.on === true || m.mode === 'on';
 const coinOf = (acc, c) => { const a = (Array.isArray(acc) ? acc : []).find(x => x?.currency === c); return a ? (+a.balance || 0) + (+a.locked || 0) : 0; };
 // 서버 보유 P 목록 → 이 폰 보유 (빗썸 잔고에 있는 만큼 · 5천원 아래는 뺌) · 잔고를 못 읽으면 throw
 export async function adoptHeld(list, { api, mode = 'live', now = () => Date.now() } = {}) {
@@ -324,7 +326,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 🔧 v228b 검사: 보기만을 그만두면 화면용 서버 보유(srv:…)를 버리고 이 폰 기록을 다시 읽음 (안 그러면 ⏸ 등이 서버 보유를 이 폰에 저장)
   function reloadLocal() { try { engine.reload?.(); } catch (e) { console.error(e); } }
   // 펜스가 꺼졌는데 서버가 '쉼 · 보유 0' 이 아님 (pt-fence off --force · 서버 보유 남음) → 멈춤 화면 (이 폰은 대표님 확인 뒤에만 매매)
-  const staleWhy = m => (m?.held > 0 ? SM_MSG.staleHeld : m?.forced && !m?.parked ? SM_MSG.staleForced : SM_MSG.stale);
+  const staleWhy = m => (m == null ? SM_MSG.staleDown : m?.held > 0 ? SM_MSG.staleHeld : (m?.forced || m?.on === true || m?.mode === 'on') && !m?.parked ? SM_MSG.staleForced : SM_MSG.stale);
   // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼짐 → 마지막으로 받은 서버 보유를 카드로 (🆘 팔기 · 이 폰이 맡기) · 팔기·취소만 되는 문지기
   function saveHeld() { try { const c = loadSrvPos(ls) || {}; ls?.setItem(POS_KEY, JSON.stringify({ sid: c.sid || '', at: c.at || now(), pos: V.stale?.held || [] })); } catch { /* 메모리만 */ } }
   function holdStale(why, held) {
@@ -332,7 +334,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     setOrderGate(heldGate);
   }
   function goStale(m = null) {
-    const o = loadOn(ls), held = srvHeld(m) ? ((V.M.snapAt || V.M.cachedAt) ? (V.M.pos || []).slice() : (loadSrvPos(ls, o.sid)?.pos || [])) : null;
+    // 🔧 v228 3회차: 펜스 꺼짐 + 서버 상태 모름(m 없음 · 서버 프로그램이 죽은 채 pt-fence off --force 등) = 서버 코인이 남았을 수 있음 → 보유 카드 (목록이 비어도 '모름 · 빗썸 앱 확인')
+    const o = loadOn(ls), held = srvMaybeHeld(m) ? ((V.M.snapAt || V.M.cachedAt) ? (V.M.pos || []).slice() : (loadSrvPos(ls, o.sid)?.pos || [])) : null;
     leave(); reloadLocal();
     if (held) holdStale(staleWhy(m), held); else V.stale = { at: now(), why: staleWhy(m) };
     saveOn({ ...keepH(o), ...(o.sid ? { sid: o.sid } : {}), ...(o.orphanDone ? { orphanDone: o.orphanDone } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
@@ -512,7 +515,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       // 🔧 v228 1회차: /srv/mode 를 한 번 못 받음 (LTE·서버 프로그램 다시 켜짐) 또는 서버가 빗썸으로 다시 확인하는 중 (held -1)
       //  → 바로 '멈춤' 이 아님: 보기만(주문 안 함)으로 두고 5초마다 다시 확인 (recheck · 세 번 못 받으면 그때 멈춤) · 서버가 '쉼 · 보유 0' 이라고 할 때만 이 폰이 주인
       if (resolveRule('off', m, o.offing || '') === 'unknown') { enter(o.sid || '?'); V.checkOff = true; V.fenceAt = now() - 60e3; paint(); return 'checking'; }
-      const held = srvHeld(m);
+      const held = srvMaybeHeld(m); // 🔧 v228 3회차
       if (held) holdStale(staleWhy(m), loadSrvPos(ls, o.sid)?.pos || []); else V.stale = { at: now(), why: staleWhy(m) };
       saveOn({ ...o, offing: undefined, on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); return 'stale';
     }

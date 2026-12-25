@@ -304,6 +304,16 @@ async function update() {
   return ok ? `새 앱으로 (${newV})` : '주문·회의 중이라 나중에';
 }
 
+// 🔧 v228 3회차: pt-srv-stop 이 끄기 전에 부름 · on: 새 매수·회의 막고(exitOnly · 손절·매도는 계속) 주문이 끝나길 30초까지 · off: 되돌림
+//  (막은 상태는 저장 안 함 → 다시 켜지면 원래대로)
+async function hold(on) {
+  if (busy) return { ok: false, msg: '다시 여는 중' };
+  if (!pageAlive() || !(await bridge.ready())) return { ok: false, msg: '앱이 답 없음' };
+  if (!on) { await bridge.undrain(); return { ok: true, msg: '새 매수 다시' }; }
+  const idle = await bridge.drain(30e3);
+  return { ok: true, idle: !!idle, msg: idle ? '새 매수 멈춤 · 주문 없음' : '주문이 아직 끝나지 않음' };
+}
+
 // 키 파일 다시 읽기 (pt-keys 가 부름) · 바뀐 게 없으면 앱이 엔진을 건드리지 않음
 async function keys() {
   const s = readSecrets();
@@ -442,7 +452,7 @@ function serve(token) {
       return res.end(JSON.stringify({ ok: false, why: 'toolarge', msg: e.code === 413 ? '너무 큼' : '읽기 실패' }));
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
-      bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys,
+      bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
       newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
       proto: () => proto, pageUp: pageAlive,
       extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats() }),
@@ -517,9 +527,11 @@ async function main() {
     log('끄는 중');
     hub.close('stop');
     if (ctl.shouldTrade() && pageAlive()) {
-      const pos = await Promise.race([bridge.status().then(st => (st?.positions || []).length, () => 0), wait(2e3).then(() => 0)]);
-      const a = alert(`서버가 꺼져요 · 보유 ${pos}개 · 다시 켜지면 이어서 해요`, 'stop', 0).catch(() => {});
       await Promise.race([bridge.drain(12e3), wait(13e3)]).catch(() => {});
+      // 🔧 v228 3회차: 보유 수는 주문이 끝난 뒤에 셈 (기다리는 사이 사진 코인도 알림에 · 모르면 '?')
+      const pos = await Promise.race([bridge.status().then(st => (Array.isArray(st?.positions) ? st.positions.length : '?'), () => '?'), wait(2e3).then(() => '?')]);
+      const a = alert(pos === 0 ? '서버가 꺼져요 · 보유 0개 · 다시 켜지면 이어서 해요'
+        : `⚠ 서버가 꺼져요 · 보유 ${pos}개 · 다시 켜질 때까지 손절·목표를 아무도 안 봐요 (sudo systemctl start pt-srv · 폰은 🆘 매도만)`, 'stop', 0).catch(() => {});
       await Promise.race([durable(), wait(4e3)]).catch(() => {});
       await Promise.race([a, wait(1e3)]);
     } else if (pageAlive()) await Promise.race([bridge.drain(5e3), wait(6e3)]).catch(() => {});
