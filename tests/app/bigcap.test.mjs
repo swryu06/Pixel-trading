@@ -72,7 +72,7 @@ test('🎚 기준 이상 BUY 는 그대로 · 맛보기 폭 안은 매수 그대
   llm = fakeLLM({ decision: 'BUY', confidence: 60, size_multiplier: 0.8, summary: '산다 60%' }, ETH);
   r = await A.runResearch(llm, ctx(ETH, { probeOff: () => true }, { probeBand: 5 }), io());
   assert.equal(r.decision, 'HOLD', '맛보기가 쉬면 엔진이 안 삼 → 관망');
-  assert.deepEqual(A.buyBar({ cfg: { probeBand: 5 }, needConf: 64 }, true), { need: 59, min: 54 });
+  assert.deepEqual(A.buyBar({ cfg: { probeBand: 5 }, needConf: 64 }, true), { need: 59, min: 54, band: 5, po: false });
   const a = { decision: 'HOLD', confidence: 10 }; assert.equal(A.barHold(a, { need: 64, min: 64 }), null); assert.equal(a.decision, 'HOLD');
 });
 
@@ -160,4 +160,22 @@ test('🏦 🤖 코드 판정이 켜져 증명됐어도 대형 코인은 진짜 
   assert.equal(sm.r.ace?.code, true);
   assert.ok(big.o.said.some(([w, t]) => w === 'ACE' && t.startsWith(B.BIG_SAY) && /코드 판정 대신/.test(t)), big.o.said.map(x => x.join(':')).join('\n'));
   assert.notEqual(big.r.ace?.code, true);
+});
+
+test('🎚 맛보기가 쉬는 중이라 폭 안의 매수 의견을 관망으로 바꾸면 👻 유령을 남김 (엔진 GUARD 때와 같음) · 폭 밖은 안 남김', async () => {
+  mem.clear();
+  const AU = await import('../../app/js/autopsy.js');
+  const now = Date.now();
+  S.save('entryOff', { probe: { until: now + 3600e3, why: '시험' } });
+  const p = ETH[0], plan = { stop_price: p.ticker.price * 0.99, target_price: p.ticker.price * 1.02 };
+  const c = { cfg: { ...S.DEFAULT_SETTINGS, probeBand: 10, mode: 'scalp' }, needConf: 64 };
+  const b = A.buyBar(c);
+  assert.equal(b.po, true, '맛보기 쉬는 중'); assert.equal(b.min, 64);
+  const a1 = { decision: 'BUY', confidence: 42, summary: 'x' }; assert.ok(A.barHold(a1, b)); A.barGhost(c, a1, b, p, plan);
+  assert.equal(AU.ghosts().filter(g => g.kind === 'entry' && g.type === 'probe').length, 0, '폭 밖 (엔진도 유령 없음)');
+  const a2 = { decision: 'BUY', confidence: 60, summary: 'x' }; assert.ok(A.barHold(a2, b)); A.barGhost(c, a2, b, p, plan);
+  const gs = AU.ghosts().filter(g => g.kind === 'entry' && g.type === 'probe');
+  assert.equal(gs.length, 1, '폭 안 · 맛보기 쉼 → 유령'); assert.equal(gs[0].market, 'KRW-ETH'); assert.ok(gs[0].stopPct > 0 && gs[0].targetPct > 0);
+  const a3 = { decision: 'BUY', confidence: 60, summary: 'x' }; assert.equal(A.barHold(a3, { ...b, min: 54, po: false }), null); assert.equal(a3.decision, 'BUY');
+  assert.match(read('app/js/agents.js'), /barHold\(a, bar\); if \(bh\) barGhost\(ctx, a, bar, pick, plan\);/);
 });
