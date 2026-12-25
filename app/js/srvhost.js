@@ -857,7 +857,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         }
       }
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
+      const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
       if (Object.keys(d).length) emit({ t: 'st', d });
+      if (rs) emit({ t: 'st', d: { res: rs } });
       saveCnt();
     } catch { /* 다음에 */ }
   };

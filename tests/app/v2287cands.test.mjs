@@ -42,6 +42,18 @@ test('서버: ui result 프레임 4096바이트 아래 · office.res 기억 · s
   const src = read('app/js/srvhost.js');
   assert.match(src, /\.\.\.\(tap\.office\.res \? \{ res: tap\.office\.res \} : \{\}\)/);
   assert.match(src, /if \(tap\.office\.res\) sl\.res = tap\.office\.res;/);
+  // 후보는 따로 st 로 (큰 st 가 16000 자를 넘어 통째로 버려지지 않게)
+  assert.match(src, /const rs = d\.res; delete d\.res;/);
+  assert.match(src, /if \(rs\) emit\(\{ t: 'st', d: \{ res: rs \} \}\);/);
+});
+
+test('차트 칩 max: 보던 코인(keep)이 SIM 칩이어도 잘리지 않음', () => {
+  const st = { positions: [], waits: [{ market: 'KRW-W1' }], watch: { coins: [1, 2, 3, 4, 5, 6].map(i => ({ m: 'KRW-S' + i })) } };
+  const lr = { board: [1, 2, 3, 4, 5].map(i => ({ market: 'KRW-C' + i })) };
+  const c = chartCoins(st, lr, { market: 'KRW-S6' }, 7);
+  assert.equal(c.length, 7);
+  assert.ok(c.some(x => x.market === 'KRW-S6'));
+  assert.deepEqual(c.slice(0, 5).map(x => x.tag), ['후보', '후보', '후보', '후보', '후보']);
 });
 
 test('서버: SIM 코인(wc) 6개까지 · 폰은 서버 SIM 칩으로 (옛 폰 SIM 칩 대신)', () => {

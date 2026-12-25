@@ -22,7 +22,7 @@ export function chartCoins(st, lastResult, keep = null, max = Infinity) {
   if (keep?.market) add(keep.market, keep.name, '');
   if (!(out.length > max)) return out;
   const cut = Math.min(simN, out.length - max); // SIM 부터 (뒤에서) 뺌
-  if (cut > 0) out.splice(simAt + simN - cut, cut);
+  if (cut > 0) { let n = cut; for (let i = simAt + simN - 1; i >= simAt && n > 0; i--) if (out[i].market !== keep?.market) { out.splice(i, 1); n--; } } // 보던 코인(keep)이 SIM 칩이어도 남김
   if (out.length > max) { const k = keep?.market ? out.find(c => c.market === keep.market) : null; const r = out.slice(0, max); if (k && !r.includes(k)) r[max - 1] = k; return r; }
   return out;
 }
