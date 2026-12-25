@@ -32,7 +32,7 @@ import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그�
 import { zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
-import { planSheet, codeEdit, aiEdit, rpMerge, rpNote, rpSlim, rpMode, sheetLine, edSay, whyShort, WHO as RP_WHO, RPL } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자)
+import { planSheet, codeEdit, aiEdit, rpMerge, rpNote, rpSlim, rpMode, sheetLine, edSay, edParts, whyShort, WHO as RP_WHO, RPL } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자)
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
@@ -1610,20 +1610,22 @@ function rpReSheet(sh, views, pick, ctx, w) {
 // 🗣 v226.25 각자 자기 고침 + 짧은 이유 (이미 계산된 why → edSay · 고친 칸 바로 뒤 괄호 · 고칠 것 없으면 '🛡 고칠 것 없음 (이유)') · 숫자는 edLine 과 똑같음
 //  크기 이유는 why 가 '권하는 크기 ×n'(숫자 되풀이)뿐이라 → 그 사람 리스크 의견(views)의 위험 이름 · 없으면 핵심 위험 한 마디 (말에만 · rp.why·카드는 그대로)
 //  크기를 줄였는데 핵심 위험이 '…없음'이면 이유가 안 되니 그 사람 의견(view) 첫 마디 · 고칠 것 없을 땐 '큰 위험 없음'도 이유
-const rpSizeWhy = (v, cut) => {
+//  🩹 v226.25 고침 1: 고칠 것 없을 땐 위험 이름(예: 체결 매도 쏠림)은 '안 고친 이유'가 아니라 → '…없음' 핵심 위험만 · raw(한도 전 고침 eds)로 한도에 막힌 칸 이유는 안 씀
+const rpSizeWhy = (v, cut, none = false) => {
   if (!v) return '';
   const rc = cleanRisks(v.risk_codes), kr = whyShort(v.key_risk);
+  if (none) return kr && /없음$/.test(kr) ? kr : '';
   return rc.length ? riskKo(rc.slice(0, 1)) : kr && !(cut && /없음$/.test(kr)) ? kr : cut ? whyShort(v.view) : '';
 };
-const rpSayOne = (rp, k, v) => {
-  const w = { ...(rp.why?.[k] || {}) };
-  if (!whyShort(w.size, 'size')) w.size = rpSizeWhy(v, rp.ed[k]?.size < 1) || w.size;
-  const t = edSay(rp.ed[k], w);
+const rpSayOne = (rp, k, v, raw) => {
+  const w = { ...(rp.why?.[k] || {}) }, d = rp.ed[k];
+  if (!whyShort(w.size, 'size')) w.size = rpSizeWhy(v, d?.size < 1, !edParts(d).length) || w.size;
+  const t = edSay(d, w, raw);
   return t.startsWith('고칠 것 없음') ? `🛡 ${t}` : `🛡 숫자 고치기: ${t}`;
 };
-export const rpEditLines = (rp, views = null) => {
+export const rpEditLines = (rp, views = null, eds = null) => {
   if (!rp) return [];
-  const rpSay = k => rpSayOne(rp, k, views?.[k]);
+  const rpSay = k => rpSayOne(rp, k, views?.[k], eds?.[k]);
   const own = RP_WHO.filter(([k]) => k !== 'NEUT' && rp.ed?.[k]).map(([k]) => [k, rpSay(k)]);
   const f = sheetLine(rp.f); // ✂ 서진 고침이 있으면 짧게 '→ 셋 합친 최종:' (🛡 두 번 안 씀 · 서진 고침과 최종 숫자가 달라도 셋을 합친 값이라는 게 보이게)
   return [...own, ['NEUT', rp.ed?.NEUT ? `${rpSay('NEUT')} → 셋 합친 최종: ${f}` : `🛡 최종 계획서 정리: ${f}`]];
@@ -1634,7 +1636,7 @@ function rpEditSay(sh, views, pick, io) {
     const eds = Object.fromEntries(RP_WHO.map(([k]) => [k, views[k] ? aiEdit(views[k]) || codeEdit(k, views[k], sh, pick) : null]));
     if (!Object.values(eds).some(Boolean)) return null;
     const rp = rpMerge(sh, eds);
-    rpEditLines(rp, views).forEach(([w, t]) => io.say(w, t)); // 🗣 v226.21 (v226.25 각자 짧은 이유) 고친 사람이 각자 자기 이름으로 · 서진이 최종 정리 (계산·주문은 그대로 · 말만)
+    rpEditLines(rp, views, eds).forEach(([w, t]) => io.say(w, t)); // 🗣 v226.21 (v226.25 각자 짧은 이유) 고친 사람이 각자 자기 이름으로 · 서진이 최종 정리 (계산·주문은 그대로 · 말만)
     return rp;
   } catch { return null; }
 }

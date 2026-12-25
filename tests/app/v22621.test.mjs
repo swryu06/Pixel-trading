@@ -48,6 +48,6 @@ test('🗣 rpEditSay 는 BLITZ 로 숫자 고치기를 말하지 않음 (소스)
   const ag = fs.readFileSync(new URL('../../app/js/agents.js', import.meta.url), 'utf8');
   const fn = ag.slice(ag.indexOf('function rpEditSay('), ag.indexOf('const rpAceLine'));
   assert.ok(!/io\.say\('BLITZ'/.test(fn));
-  assert.match(fn, /rpEditLines\(rp, views\)\.forEach/);
+  assert.match(fn, /rpEditLines\(rp, views, eds\)\.forEach/);
   assert.match(fn, /const rp = rpMerge\(sh, eds\);/, '계산 그대로');
 });

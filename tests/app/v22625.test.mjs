@@ -83,8 +83,62 @@ test('🗣 말만: 합치기·카드·주문은 그대로 · 버전', () => {
   const n = P.rpNote(rp, true); assert.ok(n.items.some(x => x.t === `🛡 태오: ${P.edLine(rp.ed.AGGR)}`), '📝 카드 글은 예전 그대로');
   const ag = read('app/js/agents.js');
   const fn = ag.slice(ag.indexOf('function rpEditSay('), ag.indexOf('const rpAceLine'));
-  assert.match(fn, /const rp = rpMerge\(sh, eds\);/); assert.match(fn, /rpEditLines\(rp, views\)\.forEach/);
+  assert.match(fn, /const rp = rpMerge\(sh, eds\);/); assert.match(fn, /rpEditLines\(rp, views, eds\)\.forEach/);
   assert.match(read('app/sw.js'), /^const V = 'pt-v226\.25';$/m);
   assert.match(read('app/js/update.js'), /APP_V = 'v226\.25'/);
   assert.match(read('app/README.md'), /## 🛡🗣 v226\.25: 리스크 팀이 숫자 고칠 때 각자 이유도 말하기/);
+});
+
+// 🩹 v226.25 고침 1
+test('🩹 고칠 것 없음: 한도에 막혀 0이 된 칸의 이유는 안 씀 (말이 숫자와 반대가 안 되게)', () => {
+  const sh = { entry: 'market', px: 1000, stop: 1.2, target: 2.5, sizeX: 1, time: 60, rt: 0.18, cap: 1.2, krw: 0 };
+  const pk = { sf: { m5: { atrPct: 1.5 } }, book: { spreadPct: 0.05 } };
+  const vA = { approve: false, size_multiplier: 1 };
+  let eds = { AGGR: P.codeEdit('AGGR', vA, sh, pk), NEUT: null, CONS: null };
+  assert.equal(eds.AGGR.stop, 0.3, '넓히자고 했지만');
+  let rp = P.rpMerge(sh, eds);
+  assert.equal(rp.ed.AGGR.stop, 0, '손실 한도(1.2%)라 0');
+  assert.equal(rpEditLines(rp, { AGGR: vA }, eds)[0][1], '🛡 고칠 것 없음 (한도라 그대로)');
+  const sh2 = { ...sh, time: P.RP.timeMin };
+  eds = { AGGR: null, NEUT: null, CONS: P.codeEdit('CONS', vA, sh2, pk) };
+  assert.equal(eds.CONS.time, -15);
+  rp = P.rpMerge(sh2, eds);
+  assert.equal(rpEditLines(rp, { CONS: vA }, eds)[0][1], '🛡 고칠 것 없음 (한도라 그대로)', "'위험이 커서'는 고친 게 없는데 이유로 안 씀");
+});
+
+test('🩹 고칠 것 없음: 위험 이름·주문 방식 말은 이유로 안 씀 · "…없음"과 유지 이유만', () => {
+  const sh = P.planSheet(pick(), plan, { cfg, cap: 1.2 });
+  const vC = { approve: false, size_multiplier: 1, risk_codes: ['sell_pressure'], key_risk: '매도 쏠림', view: '조심', plan_edit: { stop: 0, target: 0 } };
+  let eds = { AGGR: null, NEUT: null, CONS: P.aiEdit(vC) };
+  assert.equal(rpEditLines(P.rpMerge(sh, eds), { CONS: vC }, eds)[0][1], '🛡 고칠 것 없음');
+  const vA = { approve: false, size_multiplier: 1, risk_codes: [], key_risk: '데이터로 확인된 큰 위험 없음', view: '좋아요' };
+  eds = { AGGR: P.codeEdit('AGGR', vA, sh, pick()), NEUT: null, CONS: null };
+  const t = rpEditLines(P.rpMerge(sh, eds), { AGGR: vA }, eds)[0][1];
+  assert.ok(!t.includes('놓치지 않게'), t);
+  assert.equal(t, '🛡 고칠 것 없음 (데이터로 확인된 큰 위험 없음)');
+});
+
+test('🩹 AI 고침이 한도에 걸리면 이유 속 원래 숫자를 말하지 않음 · 숫자는 그대로', () => {
+  const sh = { entry: 'market', px: 1000, stop: 0.7, target: 2, sizeX: 1, time: 60, rt: 0.18, cap: 1.2, krw: 0 };
+  const eds = { AGGR: P.aiEdit({ size_multiplier: 1, plan_edit: { stop: 0.9, stop_why: 'ATR 1.6%라 손절 0.9%p 넓힘', target: 0.3, target_why: '저항 1,020원까지 여유' } }), NEUT: null, CONS: null };
+  const rp = P.rpMerge(sh, eds), t = rpEditLines(rp, null, eds)[0][1];
+  assert.equal(t, '🛡 숫자 고치기: 손절 +0.5%p (한도까지) · 목표 +0.3%p (저항 1,020원까지 여유)');
+  assert.equal(noWhy(t), `🛡 숫자 고치기: ${P.edLine(rp.ed.AGGR)}`);
+});
+
+test('🩹 whyShort: 천 단위 쉼표 앞에서 숫자 안 자름 · 상승 힘 0점뿐 · 같은 이유 두 번 안 말함', () => {
+  const s0 = 'ATR 0.4567%와 최근 저점 1,234,567원 사이 여유가 너무 좁음';
+  assert.equal(s0[P.WHY_MAX - 1], ',', '자르는 자리 바로 다음이 쉼표');
+  assert.equal(P.whyShort(s0), 'ATR 0.4567%와 최근 저점…');
+  assert.ok(!/1,234…/.test(P.whyShort(s0)));
+  assert.equal(P.whyShort('상승 힘이 0점뿐이라 굳이 크게 갈 이유는 없어요.'), '상승 힘 0점뿐');
+  assert.equal(P.whyShort('손익 비율 1.16 : 1'), '손익 비율 1.16:1');
+  assert.equal(P.whyShort('권하는 크기 ×0.5 → 손절 −0.2%p 좁힘'), '크기 줄여 손절도 좁힘');
+  const d = { stop: 0, target: 0.3, size: 0.5, off: 0, time: 0 };
+  assert.equal(P.edSay(d, { target: '손익 비율 1.16 : 1 → 1.5 : 1 까지 목표 +0.3%p', size: '손익 비율 1.16 : 1' }), '목표 +0.3%p (손익 비율 1.16:1이라 1.5:1로) · 크기 ×0.5');
+  // 기본 코드 리스크 팀(상승 힘 0점)이면 태오 크기 이유가 '…이유는…'로 끊기지 않음
+  const { rp, v, eds } = codeRun(pick());
+  const L = Object.fromEntries(rpEditLines(rp, v, eds));
+  assert.ok(!/이유는…/.test(L.AGGR), L.AGGR);
+  for (const [k] of P.WHO) if (rp.ed[k]) assert.ok(noWhy(L[k].split(' → 셋 합친 최종')[0]).endsWith(P.edLine(rp.ed[k])) || L[k].startsWith('🛡 고칠 것 없음'), k);
 });
