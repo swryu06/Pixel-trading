@@ -135,7 +135,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const run = V.pend ? V.pend.run : M.run || {};
     st.kill = !!run.kill;
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
-    st.pending = null; st.waits = []; st.orderIntents = [];
+    st.pending = null; st.orderIntents = [];
+    st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(+w.expiresAt > 0 && +w.expiresAt < now())).map(w => ({ ...w, srv: true })); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     st.day = { ...(st.day || {}), realized: +M.day?.real || 0, trades: +M.day?.n || 0, startEquity: +M.day?.start || st.day?.startEquity || 0 };
     keepDay();
     if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;

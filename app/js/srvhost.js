@@ -170,6 +170,15 @@ export const DAY_BASE = Object.freeze(['date', 'trades', 'realized', 'aiKRW', 's
 const DAY_K_RE = /^[A-Za-z][A-Za-z0-9]{0,15}$/;
 const lnDay = day => { const o = {}; for (const [k, v] of Object.entries(day || {})) { if (DAY_BASE.includes(k) || !DAY_K_RE.test(k) || typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) continue; o[k] = Math.min(Math.round(v), 1e9); if (Object.keys(o).length >= 40) break; } return o; };
 const reDayOf = (st, d) => { const r = st?.reDay; if (!r || r.d !== d || !r.n || typeof r.n !== 'object') return null; const o = {}; for (const [m, n] of Object.entries(r.n)) if (/^KRW-[A-Z0-9]{1,20}$/.test(m) && +n > 0) o[m] = Math.min(Math.round(+n), 1e4); return Object.keys(o).length ? o : null; };
+// ☁️ v228.4 폰에 보낼 대기 작전 (보기만 · 최대 10개 · 화면에 쓰는 것만)
+const MKT_RE = /^KRW-[A-Z0-9]{1,20}$/;
+export function waitsOf(ws) {
+  const f = v => (Number.isFinite(+v) ? +v : 0);
+  return (Array.isArray(ws) ? ws : []).filter(w => w && MKT_RE.test(String(w.market || '')) && +w.entry > 0).slice(0, 10).map(w => ({
+    market: w.market, name: String(w.name || w.market.slice(4)).slice(0, 30), entry: f(w.entry), kind: w.kind === 'breakout' ? 'breakout' : 'dip', scalp: !!w.scalp,
+    by: String(w.by || '').slice(0, 12), expiresAt: f(w.expiresAt), upPct: f(w.upPct), dropPct: f(w.dropPct),
+  }));
+}
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
@@ -179,6 +188,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    wt: waitsOf(st.waits), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
