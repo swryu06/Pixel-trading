@@ -106,12 +106,14 @@ test('🎯 코드 승우 관망 확신도 매수 확률 (도현이 관망·회�
 
 test('🏢 넓은 사무실: 바닥 28×20 · 모든 자리 안 · 책상끼리 1.4 이상 떨어짐 · 유진은 가운데 앞', () => {
   assert.equal(O3.FX3, 14); assert.equal(O3.FZ3, 10);
-  const ks = Object.keys(O3.SEAT3); assert.equal(ks.length, 19);
+  const ks = Object.keys(O3.SEAT3); assert.equal(ks.length, 17, '도현·성안 빼고 17명');
   for (const k of ks) { const s = O3.seatSpot(k); assert.ok(Math.abs(s.x) < O3.FX3 - 0.5 && Math.abs(s.z) < O3.FZ3 - 0.5, k); }
   let min = Infinity;
-  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = O3.SEAT3[ks[i]], b = O3.SEAT3[ks[j]]; min = Math.min(min, Math.hypot(a[0] - b[0], a[1] - b[1])); }
-  assert.ok(min >= 2.2, `가장 가까운 책상 ${min}`);
-  const [dx, dz] = O3.SEAT3.DESK; assert.ok(Math.abs(dx) < 4 && dz > 3, '유진: 가운데 앞'); const [bx, bz] = O3.SEAT3.BLITZ; assert.ok(Math.hypot(dx - bx, dz - bz) < 4, '성안 옆');
+  const dk = ks.filter(k => /^[+-][xz]$/.test(O3.SEAT3[k][2])); // 책상 자리 (회의실 탁자 자리 빼고)
+  for (let i = 0; i < dk.length; i++) for (let j = i + 1; j < dk.length; j++) { const a = O3.SEAT3[dk[i]], b = O3.SEAT3[dk[j]]; min = Math.min(min, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+  assert.ok(min >= 2.0, `가장 가까운 책상 ${min} (대표실 승우·수빈 마주 보는 두 책상)`);
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = O3.seatSpot(ks[i]), b = O3.seatSpot(ks[j]); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1.1, `${ks[i]}·${ks[j]} 의자 겹침`); }
+  const [dx, dz] = O3.SEAT3.DESK; assert.ok(dx > 7 && dz > 5, '유진: 오른쪽 앞 트레이딩룸');
   assert.equal(O3.WC3[1], -O3.FZ3); assert.equal(O3.SPOT3.window[3][0], -O3.FX3);
 });
 

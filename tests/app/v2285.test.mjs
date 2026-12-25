@@ -33,7 +33,7 @@ test('폰: 서버 대기 작전을 엔진 대기 목록으로 (끝난 것 뺌 ·
   assert.equal(engine.st.pending, null);
   v.frame({ t: 'st', d: { wt: [] } });
   assert.deepEqual(engine.st.waits, []);
-  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.16';$/m);
+  assert.match(fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8'), /^const V = 'pt-v228\.17';$/m);
 });
 
 test('☁️ v228.5 합의 카드: 크면 아래 후보부터 줄여 보냄 · snap 에 마지막 합의·회의 결과 · 폰 판정 줄은 더 새 것만', async () => {
