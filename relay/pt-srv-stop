@@ -29,7 +29,22 @@ if [ ! -f "$FLAG" ]; then
 fi
 # 보유 수 (토큰은 표준 입력으로 · 명령줄에 안 보이게)
 TOK=$(cat "${PT_TOKEN_FILE:-/etc/pt-srv/srv-token}" 2>/dev/null || true)
-J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null || true)
+SRC0=0; J=$(printf 'X-PT-Srv: %s\n' "$TOK" | curl -fsS --max-time 10 -H @- "$SRV/status" 2>/dev/null) || SRC0=$?
+# 🔧 리허설 4회차 upgrade: 서버 프로그램이 이미 꺼져 있으면(--force 로 끔 · 멈춤) '보유 ?개 · 0 이 될 때까지 기다렸다가' 로 거절했음
+#  → 꺼진 동안은 보유가 0 이 될 수 없고 지금도 아무도 손절을 안 봄 · --reboot 는 다시 켜 주니 진행 · 그냥 끄기는 이미 꺼짐 + 켜는 법
+#  (연결 거부(curl 7) 이고 systemd 도 켜는 중이 아닐 때만 · 켜지는 중(activating)이면 예전처럼 거절)
+if [ "$SRC0" = 7 ] && [ -z "$FORCE" ]; then
+  ACT0=''; [ -z "${PT_SYSTEMCTL:-}" ] && ACT0=$(systemctl is-active pt-srv 2>/dev/null || true)
+  case "$ACT0" in active|activating|reloading|deactivating) ;; *)
+    if [ -n "$REBOOT" ]; then
+      echo "⚠ ☁️ 서버 모드 켜짐인데 서버 프로그램이 이미 꺼져 있어요 → 지금도 아무도 손절을 안 봐요 · 다시 시작하면 켜져서 서버가 이어서 매매해요"
+      go; exit 0
+    fi
+    echo "ℹ 서버 프로그램이 이미 꺼져 있어요 (끌 것 없음)"
+    echo "⚠ ☁️ 서버 모드 켜짐 → 지금 아무도 손절을 안 봐요 (폰은 🆘 매도만) · 켜기: sudo systemctl start pt-srv  (또는 sudo pt-srv-stop --reboot)"
+    exit 0 ;;
+  esac
+fi
 # N = 보유 수 · I = 진행 중 주문 수 ('?' = 모름 → 안 끔) · P = 서버 모드 단계 (flatten = 전부 파는 중)
 NIP=$(printf '%s' "$J" | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { let o = null; try { o = JSON.parse(s); } catch {} const ok = o && o.ok === true && Array.isArray(o.positions); const i = ok ? (Number.isInteger(o.intents) ? o.intents : Array.isArray(o.intents) ? o.intents.length : "?") : "?"; const p = String((o && o.mode && o.mode.phase) || "").replace(/[^a-z]/g, "") || "idle"; process.stdout.write(`${ok ? o.positions.length : "?"} ${i} ${p}`); });' 2>/dev/null || echo '? ? idle')
 N=${NIP%% *}; REST=${NIP#* }; I=${REST%% *}; PH=${REST#* }
