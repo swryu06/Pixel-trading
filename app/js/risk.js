@@ -182,7 +182,7 @@ export function deskExit(pos, price, cfg, now = Date.now()) {
 // 🗜 v226.29 유진 히스토그램 실전 보유 (sqzhist.js · 데스크 보유와 따로 · isDeskPos 아님): 손절은 위 stopHit 그대로 · 막대 2봉 줄면 sqzhist 가 봉 마감에 팖
 //  여기선 120분 정리만 (목표가·본전·추적·시간 손절·매도 회의 없음 · 그림자와 같은 계획)
 export const isSqzhPos = p => !!p && p.via === 'sqzh' && !!p.sqh && p.mode !== 'hand';
-export const sqzhExit = (pos, cfg, now = Date.now()) => (now - pos.openedAt >= (pos.sqh?.maxMin || 120) * 60e3 ? 'sqzhmax' : '');
+export const sqzhExit = (pos, cfg, now = Date.now()) => (pos.sqh?.hx ? 'sqzh' : now - pos.openedAt >= (pos.sqh?.maxMin || 120) * 60e3 ? 'sqzhmax' : ''); // 🔧 고침 2: 막대 2봉 줄어 팔기로 정했으면(sqh.hx) 팔릴 때까지 5초마다 다시
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (stopHit(pos, price, cfg, now)) return 'stop';

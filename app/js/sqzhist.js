@@ -9,7 +9,7 @@
 //  ③ 팔기: 손절(닿으면 · 시가가 아래로 열리면 시가) → 막대가 2봉 연속 줄면(mom[j] < mom[j−1] < mom[j−2]) 다음 봉 시가 → 120분이면 그 봉 종가
 //     · 수수료·미끄러짐 양쪽 (그림자 = 실전과 같은 비용)
 //  ④ 증명 (그림자 먼저): 신호마다 기록 (같은 코인은 앞 거래가 끝난 뒤 · 코인+봉 시각으로 한 번만 · 화면 꺼졌다 켜져도 다음 틱에 닫힌 봉으로 이어서)
-//     → 30건↑ · 5일↑ · 날짜 평균 t ≥ 📋 묶음 기준(riskCrit) · 앞뒤 절반 + · 🧪 운 거르기(가장 좋은 날·코인 빼도 +) [안 산 것(0)과 비교]
+//     → 30건↑ · 5일↑ · 날짜 평균 t ≥ 자기 기준(riskCrit · K+1 · 📋 묶음 K 엔 안 셈 · 고침 2) · 앞뒤 절반 + · 🧪 운 거르기(가장 좋은 날·코인 빼도 +) [안 산 것(0)과 비교]
 //     · 그리고 같은 풀림의 ⚡ 🗜 스퀴즈 풀림 길(chartsig.js 진짜 규칙: sqzFired → 계획 planAt(박스 손절·한도 넘으면 안 삼) · 꼭대기 거르기 topCheck
 //       → 다음 봉 시가 → walkPlan 12봉(본전·추적·손절) − 왕복 비용 · 안 산 풀림은 0) 결과와 짝 비교 평균 > 0 → 증명됨 (고침 1)
 //     · 그림자는 계속 본 코인만 이어서 셈 (고침 1): 유진 목록에서 빠졌다 돌아온 코인 · ⚙ 끔/직접 주문/데스크 꺼짐 뒤 · 12시간↑ 못 본 뒤엔 지금부터 (지난 봉 한꺼번에 안 채움)
@@ -23,13 +23,15 @@ import { CS, planAt, walkPlan, topCheck, colsToBars } from './chartsig.js'; // �
 import { htfDir, colsOf } from './setups.js';
 import { normCandles } from './ta.js';
 import { ydProof, kday } from './inspplus.js';
-import { probWin, probFail, probPassed } from './famcrit.js';
+import { probWin, probFail, probPassed, famK, FAM } from './famcrit.js';
+// 🔧 고침 2: 🗜 는 📋 묶음 K 밖 (유진 기존 매매·다른 장치 기준을 안 바꿈) · 자기 증명 기준은 K+1 (묶음에 들어간 것과 같은 엄격함 · 최대 FAM.all+1)
+export const sqhK = () => Math.min(FAM.all, famK()) + 1;
 import { isSqzhPos } from './risk.js';
 import { bookNow } from './book.js';
 import * as J from './journal.js';
 
 export const SQH = Object.freeze({
-  via: 'sqzh', key: 'sqzHistLog', keep: 1500, look: 3, swingN: 6, minStop: 0.6, cap: 1.2, maxMin: 120, bar: 5,
+  via: 'sqzh', key: 'sqzHistLog', keep: 600, /* 🔧 고침 2: 1500 → 600줄 (약 70KB · 폰 저장소 5MB 를 덜 씀 · 증명엔 충분) */ look: 3, swingN: 6, minStop: 0.6, cap: 1.2, maxMin: 120, bar: 5,
   minN: 30, minDays: 5, halfN: 20, half: 0.5, maxOpen: 2, maxDay: 8, freshMs: 2 * 60e3, orphanReq: 3, orphanN: 200, incN: 3,
   baseHold: CS.hold[5], // ⚡ 🗜 스퀴즈 풀림 길 비교: chartsig 5분봉 계획 12봉 (고침 1 · 예전 sim.squeezeStats 6봉 종가는 그 길이 아님)
   catchMs: 12 * 3600e3, staleMs: 10 * 60e3, // 고침 1: 12시간↑ 못 봤으면 지난 봉 안 채움 · 데스크 5분봉이 10분↑ 낡으면 보유·열린 그림자 코인은 직접 받음
@@ -145,8 +147,9 @@ export function sqhStep(v, m, P, cost, now = Date.now(), K = SQH) {
 // 증명: 안 산 것(0)과 · ⚡ 🗜 풀림 길과 짝 → { n, B, mean, t, crit, luck, h1, h2, ok, pm(짝 평균), pt(짝 t), pn }
 export function sqhProof(rows = [], K = SQH) {
   const R = rows.filter(r => r && fin(r.net) && fin(r.t));
-  const g = ydProof(R.map(r => ({ t: r.t, v: r.net, g: r.m })), { minN: K.minN, minDays: K.minDays });
-  const q = ydProof(R.filter(r => fin(r.d)).map(r => ({ t: r.t, v: r.d, g: r.m })), { minN: K.minN, minDays: K.minDays });
+  const k1 = sqhK(); // 🔧 고침 2: 📋 묶음 K 에 안 들어감 (유진 1시간 교체 등 다른 장치 기준 그대로) · 자기 기준은 묶음에 하나 더한 것처럼 (K+1) 엄격
+  const g = ydProof(R.map(r => ({ t: r.t, v: r.net, g: r.m })), { minN: K.minN, minDays: K.minDays, K: k1 });
+  const q = ydProof(R.filter(r => fin(r.d)).map(r => ({ t: r.t, v: r.d, g: r.m })), { minN: K.minN, minDays: K.minDays, K: k1 });
   return { ...g, pm: q.mean, pt: q.t, pn: q.n, ok: !!(g.ok && q.mean > 0) };
 }
 export const sqhLoad = () => { try { const v = load(SQH.key, null); return v && typeof v === 'object' && Array.isArray(v.rows) ? v : { rows: [], open: [], c: {}, on: false, day: '' }; } catch { return { rows: [], open: [], c: {}, on: false, day: '' }; } };
@@ -307,7 +310,10 @@ export const methods = {
     const from = Math.max(pos.sqh.lb || 0, b0);
     let hit = -1; for (let j = S.n - 1; j >= 0 && S.t[j] > from - 1e-9; j--) if (S.t[j] >= b0 + SQH.bar && histDn2(P, j)) { hit = j; break; } // 산 봉 다음 봉부터 (그림자: j ≥ e+1)
     pos.sqh.lb = S.t[S.n - 1] + 1e-6;
+    if (pos.sqh.hx) return 'sqzh'; // 🔧 고침 2: 이미 팔기로 정함 → 5초 점검(risk.js sqzhExit)이 팔릴 때까지 다시 팖 (말은 한 번만)
     if (hit < 0) return '';
+    pos.sqh.hx = S.t[hit]; // 🔧 고침 2: 팔기로 정한 봉을 보유에 적음 → 매도가 실패·일부만 팔려도 다음 막대와 상관없이 계속 다시 팖 (그림자와 같은 봉에 나감)
+    try { this.save?.(); } catch { /* 다음 저장 */ }
     const px = this.prices?.[pos.market] || S.c[S.n - 1];
     try { this.ui?.say?.('DESK', `${SQH_KO}: ${pos.name || nm(pos.market)} 막대 2봉 연속 줄어 팝니다.`); } catch { /* 말만 */ }
     this.close(pos, 'sqzh', px).catch?.(e => this.log?.(`🗜 매도 오류: ${e?.message || e}`));

@@ -347,11 +347,74 @@ test('🗜 ⚙ sqzHist · 📋 장치 줄 · 💾 백업 · 📸 SW · README', 
   mem.clear();
   const row = L.leverRows({}).find(r => r.key === 'sqzHist');
   assert.ok(row && row.kind === 'buy-more' && row.who === 'DESK' && row.state === 'wait', JSON.stringify(row));
-  assert.ok(L.FAM_KEYS.includes('sqzHist'));
+  assert.ok(!L.FAM_KEYS.includes('sqzHist') && row.sep === true && row.fam === false, '🔧 고침 2: 📋 묶음 K 밖'); // 유진 기존 매매·다른 장치 기준 그대로
   assert.equal(L.leverRows({ sqzHist: 'off' }).find(r => r.key === 'sqzHist').state, 'off');
   assert.equal(L.leverRows({ sqzHist: 'on' }).find(r => r.key === 'sqzHist').state, 'open');
   const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v226\.29';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
   assert.match(read('js/update.js'), /APP_V = 'v226\.29'/);
   assert.match(read('README.md'), /## 🗜 v226\.29: 🗜 스퀴즈 히스토그램 매매/);
   assert.match(read('js/engine.js'), /this\.sqzhTick\?\.\(\)/);
+});
+
+test('🔧 고침 2: 막대 2봉 줄어 팔기로 정한 뒤 매도가 실패해도 다음 막대와 상관없이 팔릴 때까지 다시 팖 (말은 한 번)', async () => {
+  mem.clear();
+  const bars = mkBars(), m = 'KRW-AAA', P = Q.sqhPrep(colsN(bars, 400)), r = Q.sqhSim(P, 331, Q.sqhSig(P, 331).stopPct, cost), j = r.x - 1;
+  const openedAt = endOf(332) + 20e3, pos = { id: 'q1', via: 'sqzh', market: m, name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 1150, stop: 1100, initStop: 1100, openedAt, own: 1 };
+  const F = fakeEng({ cfg: { sqzHist: 'on' }, positions: [pos] }); let tries = 0, saved = 0;
+  F.e.close = async () => { tries++; throw new Error('매도가 체결되지 않았습니다'); }; F.e.save = () => { saved++; };
+  assert.equal(F.e.sqzhExitBar(pos, Q.sqhPrep(colsN(bars, j + 1)), endOf(j + 1) + 5e3), 'sqzh'); await new Promise(r2 => setTimeout(r2, 0));
+  assert.equal(tries, 1); assert.equal(pos.sqh.hx, P.S.t[j], '팔기로 정한 봉을 보유에 적음'); assert.ok(saved >= 1, '바로 저장 (재시작해도 다시 팖)');
+  // 다음 봉에서 막대가 다시 올라도(새 2봉 줄음 없음) 5초 점검이 계속 'sqzh'
+  let k = j + 1; const PP = n => Q.sqhPrep(colsN(bars, n)); while (k < 399 && Q.histDn2(PP(k + 1), k)) k++;
+  const cfg = { ...S.DEFAULT_SETTINGS }, now = endOf(j + 2) + 5e3;
+  assert.equal(R.checkExit(pos, 2000, { phase: 'trade' }, cfg, now), 'sqzh', '팔릴 때까지 5초마다 다시');
+  assert.equal(R.sqzhExit({ ...pos, sqh: { maxMin: 120 } }, cfg, openedAt + 60e3), '', 'hx 없으면 예전 그대로');
+  assert.equal(R.checkExit(pos, 1000, { phase: 'trade' }, cfg, now), 'stop', '손절이 먼저');
+  const n0 = F.said.length; assert.equal(F.e.sqzhExitBar(pos, PP(k + 1), endOf(k + 1) + 5e3), 'sqzh'); assert.equal(F.said.length, n0, '말은 한 번');
+  assert.equal(F.said.filter(([w, t]) => w === 'DESK' && /막대 2봉 연속 줄어 팝니다/.test(t)).length, 1);
+  // 데스크 보유엔 영향 없음
+  const dpos = { id: 'd1', via: 'desk', desk: { v: 1 }, market: m, entry: 1150, stop: 1100, initStop: 1100, target: 1300, openedAt, mode: 'dry', sqh: { hx: 1 } };
+  assert.equal(R.isSqzhPos(dpos), false); assert.notEqual(R.checkExit(dpos, 1150, { phase: 'trade' }, cfg, openedAt + 60e3), 'sqzh');
+});
+
+test('🔧 고침 2: 🗜 실전 손절·반납 정리·꺼진 동안 손절도 🎯 유진(DESK)이 🗜 이름으로 말함 · 정리 줄에 🗜 (데스크·스캘핑 말 그대로)', async () => {
+  const { Engine } = await import('../../app/js/engine.js');
+  const said = [], e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push([a, t]) : () => {} }));
+  const closed = []; e.close = async (p, why) => { closed.push(why); }; e.closing = new Set(); e.save = () => {};
+  const sp = () => ({ id: 's1', via: 'sqzh', market: 'KRW-AAA', name: 'AAA', sqh: { maxMin: 120 }, mode: 'dry', entry: 100, stop: 99, openedAt: Date.now(), own: 1 });
+  await e.exitAct(sp(), 'stop', 98.9); await e.exitAct(sp(), 'cutoff', 99.5);
+  assert.deepEqual(said.map(x => x[0]), ['DESK', 'DESK']);
+  assert.equal(said[0][1], '🎯 유진 · 🗜 히스토그램: AAA 손절선에 닿아 팝니다.'); assert.equal(said[1][1], '🎯 유진 · 🗜 히스토그램: AAA 반납 전 정리라 팝니다.');
+  assert.deepEqual(closed, ['stop', 'cutoff']);
+  said.length = 0; const p2 = sp(); e.closing.add(p2.id); await e.exitAct(p2, 'stop', 98.9); assert.equal(said.length, 0, '파는 중이면 말 안 함');
+  // 데스크 보유 손절은 예전 그대로 (DESK 🗜 말 없음)
+  said.length = 0; await e.exitAct({ id: 'd1', via: 'desk', desk: { v: 1 }, market: 'KRW-AAA', name: 'AAA', entry: 100, stop: 99, mode: 'dry', openedAt: Date.now() }, 'stop', 98.9);
+  assert.ok(!said.some(([, t]) => /🗜/.test(t)), JSON.stringify(said));
+  const src = read('js/engine.js');
+  assert.match(src, /if \(isSqzhPos\(pos\)\) this\.ui\.say\('DESK', `\$\{SQH_KO\}: 꺼진 동안 /);
+  assert.match(src, /\$\{isSqzhPos\(pos\) && !String\(label\)\.includes\('🗜'\) \? '🗜 ' : ''\}\$\{label\}: \$\{pos\.name\}/);
+});
+
+test('🔧 고침 2: 🗜 는 📋 묶음 K 밖 → 유진 1시간 교체 등 다른 장치 기준 그대로 (K 23) · 🗜 자기 기준은 K+1 만큼 엄격', async () => {
+  mem.clear();
+  const F = await import('../../app/js/famcrit.js'), I = await import('../../app/js/inspplus.js');
+  F.setFamK(null); assert.equal(F.FAM.all, 23);
+  const now = Date.parse('2026-12-21T03:00:00Z'), rows = L.leverRows({}, now);
+  assert.equal(L.famCount(rows, now).K, 23, '🗜 auto 여도 K 그대로');
+  assert.equal(L.famCount(L.leverRows({ sqzHist: 'on' }, now), now).K, 23); assert.equal(L.famCount(L.leverRows({ sqzHist: 'off' }, now), now).K, 23);
+  // 유진 1시간 교체 증명 기준 (ydProof 기본 K) 예전 그대로
+  for (const B of [10, 20]) assert.equal(F.riskCrit(B, 2, 1), F.riskCrit(B, 2, 1, 23));
+  // 🗜 자기 기준 = K+1
+  assert.equal(Q.sqhK(), 24); F.setFamK(10); assert.equal(Q.sqhK(), 11); F.setFamK(null);
+  const xs = []; for (let d = 0; d < 10; d++) for (let i = 0; i < 4; i++) xs.push({ t: T0 + d * 86400e3 + i * 3600e3, net: 0.2 + 0.05 * ((d * 4 + i) % 3), d: 0.1, m: 'KRW-A' + (i % 3) });
+  const pr = Q.sqhProof(xs.map(x => ({ ...x }))); assert.ok(Math.abs(pr.crit - F.riskCrit(pr.B, 2, 1, 24)) < 0.006, `${pr.crit}`);
+  assert.ok(pr.crit > I.ydProof(xs.map(x => ({ t: x.t, v: x.net, g: x.m })), {}).crit, '🗜 는 묶음보다 조금 더 엄격');
+  assert.match(read('js/levers.js'), /r\.sep \? ' · 📋 따로'/);
+});
+
+test('🔧 고침 2: 🗜 기록은 600줄까지 (폰 저장소 덜 씀) · README LTE 수치 (처음 받는 코인 약 50KB)', () => {
+  assert.equal(Q.SQH.keep, 600);
+  mem.clear(); const v = { rows: Array.from({ length: 700 }, (_, i) => ({ t: T0 + i * 60e3, m: 'KRW-AAA', net: 0.1 })), open: [], c: {} }; Q.sqhSave(v);
+  const got = Q.sqhLoad(); assert.equal(got.rows.length, 600); assert.ok(JSON.stringify(got).length < 100e3);
+  const rd = read('README.md'); assert.match(rd, /처음 받는 코인은 200봉 · 약 40~50KB/);
 });

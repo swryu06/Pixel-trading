@@ -97,7 +97,7 @@ import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
 import { methods as deskSwapMethods } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
-import { methods as sqzhMethods, sqhMaxLine } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
+import { methods as sqzhMethods, sqhMaxLine, SQH_KO } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매 (데스크와 따로)
 import { methods as deskPlusMethods } from './deskplus.js'; // 🌒⚡ v213 유진 강화 (후보 그림자 · 선행 가족)
 import { methods as deskStudyMethods } from './deskstudy2.js'; // 🎓 v215 유진 공부 순환 (시험대 · 엿보기 없는 시험 · 오답노트)
 import { methods as huntMethods, isHuntPos, HU } from './hunt.js'; // 🔥 v219 하준 급등 사냥
@@ -698,6 +698,7 @@ export class Engine {
     if (why === 'tp1' || why === 'tp2') return this.tp3Act?.(pos, why, px); // 📈 v204 분할 익절 3단계
     // 📡 보유 코인은 모두 지훈 담당: 약한 신호 감시·매도 회의(스캘핑이 아닌 보유도). ⚡스캘핑 목표가·20분 점검은 매도 회의, 손절·60분·반납 정리는 즉시
     if (isSqzhPos(pos) && why === 'sqzhmax' && !this.closing?.has(pos.id)) this.ui.say('DESK', sqhMaxLine(pos)); // 🗜 v226.29 고침 1: 120분 정리도 유진(DESK)이 말함 (5초 점검이 먼저 잡아도)
+    if (isSqzhPos(pos) && ['stop', 'trailstop', 'cutoff'].includes(why) && !this.closing?.has(pos.id)) this.ui.say('DESK', `${SQH_KO}: ${pos.name}${tSuf(pos)} ${why === 'cutoff' ? '반납 전 정리라' : '손절선에 닿아'} 팝니다.`); // 🗜 v226.29 고침 2: 손절·반납 정리도 유진(DESK)이 🗜 이름으로
     if (isDeskPos(pos) && why === 'target' && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🎯 ${pos.name}${tSuf(pos)} 데스크 목표가 도달! 증명한 계획대로 바로 익절합니다.`); // 🎯 v222 매도 회의 없음
     if (pos.scalp && !pos.big4 && !isDeskPos(pos) && (why === 'target' || why === 'scalptime')) { this.sellMeeting(pos, why, px).catch(e => this.log(`매도 회의 오류: ${e.message}`)); return; }
     if (pos.scalp && (['stop', 'scalpmax', 'cutoff'].includes(why) || (pos.big4 && why === 'time')) && !this.closing?.has(pos.id)) this.ui.say('WATCH', `🚨 ${pos.name}${tSuf(pos)} ${why === 'stop' ? (pos.checked || pos.partialDone ? '추적 손절선' : pos.beDone && pos.big4 ? '본전 손절선' : '손절선') : pos.big4 && why === 'time' ? '🐘 4시간 정리' : EXIT_LABEL[why]}! 회의 없이 바로 팝니다.`);
@@ -954,7 +955,8 @@ export class Engine {
         this.gapRow?.(pos, fdOn && lo <= pos.fd.hard ? '비상 손절' : fdOn ? '5분봉 마감 손절' : stopWhy);
         if (fdOn) pos.fd.p = lo <= pos.fd.hard ? 'hard' : 'close';
         if (pos.dca) this.dcaEnd?.(pos, 'gap'); // 🐘 v187 꺼진 동안 손절선 아래 → 나눠 사기 그만 (지난 자리로 안 삼)
-        this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
+        if (isSqzhPos(pos)) this.ui.say('DESK', `${SQH_KO}: 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 규칙대로 지금 정리합니다.`); // 🗜 v226.29 고침 2: 유진(DESK)이
+        else this.ui.say('WATCH', `🚨 꺼진 동안 ${pos.name}${tSuf(pos)}이 손절선(${fmt(pos.stop)}원) 아래로 내려갔었습니다 (최저 ${fmt(lo)}원). 계획이 깨졌으니 규칙대로 지금 정리합니다.`);
         if (pos.mode === 'hand') this.askSell(pos, stopWhy, px);
         else await this.close(pos, stopWhy, px);
       } else if (isSqzhPos(pos)) { // 🗜 v226.29 히스토그램 보유: 목표·본전·추적 없음 (막대·120분은 sqzhist 가 다음 봉에)
@@ -2421,7 +2423,7 @@ export class Engine {
       this.save();
       const label = f.gone ? EXIT_LABEL.gone : EXIT_LABEL[why] || why;
       const pct = pnl / (pos.origCost || pos.cost) * 100; // 수수료·절반 익절까지 합친 실제 수익률
-      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name}${this.tno(pos)} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${label}: ${pos.name}${this.tno(pos)} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
+      this.ui.say('BLITZ', f.gone ? `🧹 ${pos.name}${this.tno(pos)} ${f.dust ? '찌꺼기 정리' : '이미 계좌에 없음 (빗썸 앱에서 직접 판 것으로 봄)'}: 지금 시세 ${Math.round(f.avg || px).toLocaleString()}원으로 '${label}' ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원) 기록했습니다.` : `${isSqzhPos(pos) && !String(label).includes('🗜') ? '🗜 ' : ''}${label}: ${pos.name}${this.tno(pos)} ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (${Math.round(pnl).toLocaleString()}원, 수수료 포함)`);
       this.ui.fx(pnl >= 0 ? 'win' : 'lose');
       if (!f.gone) this.ui.popup?.({ kind: 'sell', name: pos.name, pct: +pct.toFixed(2), pnl: Math.round(pnl), why: label });
       if (!f.gone) { try { tgSell(pos, { pct, pnl, why: label, holdMin: (Date.now() - pos.openedAt) / 60e3 }, this.cfg); } catch { /* ✈️ v216 매도 알림 (줄에만 넣음) */ } }

@@ -57,7 +57,7 @@ test('📋 보통 크기가 된 뒤에도 📋 시험 기간(연 뒤 20일 안 �
 });
 
 test('📋 장치 현황판: 🎯 기대 수익 관문 줄 (도현 · 더 삼 · 📋 · 문턱 4칸) · FAM.all 14', () => {
-  assert.equal(F.FAM.all, 24);
+  assert.equal(F.FAM.all, 23);
   assert.ok(L.FAM_KEYS.includes('evGate')); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   const row = () => L.leverRows({}).find(r => r.key === 'evGate');
   let r = row();

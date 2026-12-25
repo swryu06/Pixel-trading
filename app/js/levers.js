@@ -121,7 +121,7 @@ export const LEVERS = [
     read: cfg => { const st = cfState(), on = CF_KEYS.find(k => st[k]?.on === true), k = on || CF_KEYS.slice().sort((a, b) => near(ev(st[b]?.look, CF.minDays, CF.minN, b === 'nR' ? -1 : 1)) - near(ev(st[a]?.look, CF.minDays, CF.minN, a === 'nR' ? -1 : 1)))[0], g = st[k] || {}, l = g.look || {};
       return { mode: cfMode(cfg), on: !!on, was: CF_KEYS.some(x => st[x]?.cut && !st[x]?.on), pOk: !!on && probPassed(l.pB, l.pM), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, CF.minDays, CF.minN, k === 'nR' ? -1 : 1), at: on ? g.at : null, look: l.day, sub: `${CF_KO[k]}${!on && g.up ? ` ${g.up}/${CF.looks}번 연속` : ''}` }; } },
   // 🗜 v226.29 유진 히스토그램 매매 (⚙ sqzHist · 기본 자동 = 그림자 → 증명되면 실전 · 데스크 증명과 따로 · 🗜 풀림 길과 짝 비교 > 0 도 필요)
-  { key: 'sqzHist', ko: '🗜 유진 히스토그램 매매', who: 'DESK', kind: 'buy-more', fam: true, eff: '유진 코인 15개에서 스퀴즈 막대 2봉 오름 + 막 풀림 + 1시간 위 → 다음 봉에 삼 · 막대 2봉 줄면 팖 (첫 20번 ×0.5 · 보유 2)',
+  { key: 'sqzHist', ko: '🗜 유진 히스토그램 매매', who: 'DESK', kind: 'buy-more', fam: false, sep: true, /* 🔧 고침 2: 📋 묶음 K 밖 (유진 기존 매매와 따로) · 자기 기준 K+1 */ eff: '유진 코인 15개에서 스퀴즈 막대 2봉 오름 + 막 풀림 + 1시간 위 → 다음 봉에 삼 · 막대 2봉 줄면 팖 (첫 20번 ×0.5 · 보유 2)',
     read: cfg => { const v = sqhLoad(), c = v.chk || sqhProof(v.rows), md = sqhModeOf(cfg), on = sqhLive(cfg, v), p = v.post || {};
       return { mode: md === 'off' ? 'off' : 'auto', on, was: !!v.was, pOk: on && md === 'auto' && probPassed(p.B, p.m), ev: ev({ B: c.B, n: c.n, m: c.mean, t: c.t, crit: c.crit }, SQH.minDays, SQH.minN), at: on ? v.at || null : null, look: v.day, sub: `${cfg?.deskMode === 'off' || cfg?.mode === 'hand' ? '유진 데스크 꺼짐 → 쉼 · ' : ''}${md === 'on' ? '⚙ 바로 실전 · ' : ''}🗜 풀림 길 대비 ${c.pm == null ? '—' : `${c.pm > 0 ? '+' : ''}${c.pm}%p`}` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
@@ -180,7 +180,7 @@ export function leverRows(cfg = {}, now = Date.now()) {
     let r;
     try { r = L.read(cfg, now) || {}; } catch (e) { r = { mode: 'auto', on: false, ev: ev({}), err: String(e?.message || e).slice(0, 40) }; }
     const st0 = stOf(r.mode, r.on, r.was, L.kind === 'info'), state = st0 === 'open' && r.blk ? 'blk' : st0, e = r.ev || ev({});
-    return { key: L.key, ko: L.ko, who: L.who, whoKo: dispName(L.who, cfg), kind: L.kind, fam: !!L.fam, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
+    return { key: L.key, ko: L.ko, who: L.who, whoKo: dispName(L.who, cfg), kind: L.kind, fam: !!L.fam, sep: !!L.sep, m: L.m || 1, rule: !!L.rule, eff: L.eff, mode: r.mode, state, on: !!r.on, pOk: !!r.pOk, ev: e, at: fin(+r.at) ? +r.at : null, look: r.look || '', sub: r.sub || '', err: r.err || '', near: state === 'open' ? 1 : e.prog != null ? rnd(Math.min(1, e.prog), 3) : near(e) };
   });
 }
 // 정렬: 켜짐 → 증명에 가까운 순 (대기 · 그림자) → 꺼짐
@@ -275,7 +275,7 @@ export function leverSummary(rows, now = Date.now()) {
 export function leverCard(cfg = {}, now = Date.now()) {
   const { rows } = leverSync(cfg, now, true), S = leverSummary(rows, now), sorted = leverSort(rows), hist = (() => { try { return load(ETA.key, {}) || {}; } catch { return {}; } })();
   const eta = r => { try { const t = etaText(leverEta(r, hist, now)); return t ? `<div class="lveta">${esc(t)}</div>` : ''; } catch { return ''; } }; // 📋 v183
-  const line = r => `<div class="lv lv-${CHIP[r.state]}"><div class="lvh"><b>${esc(r.ko)}</b><span class="lvw">${esc(r.whoKo)}</span><span class="lvk">${esc(KIND_KO[r.kind])}${r.fam ? ' · 📋' : ''}</span><span class="lvc">${STATE_KO[r.state]}${r.mode === 'off' ? ' (⚙)' : ''}</span></div>`
+  const line = r => `<div class="lv lv-${CHIP[r.state]}"><div class="lvh"><b>${esc(r.ko)}</b><span class="lvw">${esc(r.whoKo)}</span><span class="lvk">${esc(KIND_KO[r.kind])}${r.fam ? ' · 📋' : r.sep ? ' · 📋 따로' : ''}</span><span class="lvc">${STATE_KO[r.state]}${r.mode === 'off' ? ' (⚙)' : ''}</span></div>`
     + `<div class="lvb">${esc(evText(r))}${r.sub ? ` · ${esc(r.sub)}` : ''}${r.at ? ` · ${kday(r.at)} 켬` : ''}${r.look ? ` · ${esc(lookDay(r.look))} 확인` : ''}${r.err ? ` · 못 읽음` : ''}</div>${eta(r)}<div class="lve">${esc(r.eff)}</div></div>`;
   return `<p class="lvs"><b>켜짐 ${S.open}개 · 증명 대기 ${S.wait}개 · 꺼짐 ${S.off}개 · 운으로 켜질 확률 전체 ≤ 10%</b></p>`
     + `<p class="note">📋 = 같이 기준을 나누는 장치 (더 사게 하는 장치 + 💱 주문 방식): 지금 ${S.K}개가 나눠 가져요 (⚙ 끔 아닌 ${S.act}개${S.done ? ` − 시험 통과 ${S.done}개` : ''}). 켜진 뒤 처음 ${FAM.probMax}일 평균이 + 가 아니면 바로 꺼져요 (🌫·✖·💱·⚡ 는 자기 끄기 규칙). 켜진 장치는 켤 때 기준으로 다시 봐요. 덜 사게 하는 장치는 예전 기준 그대로. 📅 날짜는 어림이에요: 최근 7일 묶음 쌓이는 속도와 2번 연속 확인으로 계산 (t 는 지금 평균이 그대로라고 봄).</p>`
