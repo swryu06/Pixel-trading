@@ -29,6 +29,7 @@ export const sqhK = () => Math.min(FAM.all, famK()) + 1;
 import { isSqzhPos } from './risk.js';
 import { bookNow } from './book.js';
 import * as J from './journal.js';
+import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
 
 export const SQH = Object.freeze({
   via: 'sqzh', key: 'sqzHistLog', keep: 600, /* 🔧 고침 2: 1500 → 600줄 (약 70KB · 폰 저장소 5MB 를 덜 씀 · 증명엔 충분) */ look: 3, swingN: 6, minStop: 0.6, cap: 1.2, maxMin: 120, bar: 5,
@@ -151,12 +152,13 @@ export function sqhStep(v, m, P, cost, now = Date.now(), K = SQH) {
   return out;
 }
 // 증명: 안 산 것(0)과 · ⚡ 🗜 풀림 길과 짝 → { n, B, mean, t, crit, luck, h1, h2, ok, pm(짝 평균), pt(짝 t), pn }
-export function sqhProof(rows = [], K = SQH) {
-  const R = rows.filter(r => r && fin(r.net) && fin(r.t));
+export function sqhProof(rows = [], K = SQH, a = replayAdj('sqzHist')) { // ⏩ v228.69 a: 과거 기록 검사 조정 (좋음 → 최소 수 반 · 나쁨 → t 기준 +0.5 · 실전 증명은 그대로)
+  const R = rows.filter(r => r && fin(r.net) && fin(r.t)), minN = rpMinN(K.minN, a);
   const k1 = sqhK(); // 🔧 고침 2: 📋 묶음 K 에 안 들어감 (유진 1시간 교체 등 다른 장치 기준 그대로) · 자기 기준은 묶음에 하나 더한 것처럼 (K+1) 엄격
-  const g = ydProof(R.map(r => ({ t: r.t, v: r.net, g: r.m })), { minN: K.minN, minDays: K.minDays, K: k1 });
-  const q = ydProof(R.filter(r => fin(r.d)).map(r => ({ t: r.t, v: r.d, g: r.m })), { minN: K.minN, minDays: K.minDays, K: k1 });
-  return { ...g, pm: q.mean, pt: q.t, pn: q.n, ok: !!(g.ok && q.mean > 0) };
+  const g = ydProof(R.map(r => ({ t: r.t, v: r.net, g: r.m })), { minN, minDays: K.minDays, K: k1 });
+  const q = ydProof(R.filter(r => fin(r.d)).map(r => ({ t: r.t, v: r.d, g: r.m })), { minN, minDays: K.minDays, K: k1 });
+  const tOk = !(a?.tAdd > 0) || (fin(g.t) && g.t >= rpT(g.crit, a));
+  return { ...g, pm: q.mean, pt: q.t, pn: q.n, ok: !!(g.ok && q.mean > 0 && tOk), ...(a?.vd ? { rp: a.vd } : {}) };
 }
 export const sqhLoad = () => { try { const v = load(SQH.key, null); return v && typeof v === 'object' && Array.isArray(v.rows) ? v : { rows: [], open: [], c: {}, on: false, day: '' }; } catch { return { rows: [], open: [], c: {}, on: false, day: '' }; } };
 export const sqhSave = v => { try { v.rows = v.rows.slice(-SQH.keep); v.open = (v.open || []).slice(-60); save(SQH.key, v); } catch { /* 기록만 */ } return v; };
