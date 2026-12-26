@@ -689,12 +689,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     if (d.auto && !d.kill && !engine.st.kill && !engine.st.auto?.on) { try { autoResume(engine, d.autoCfg); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
     return true;
   };
-  const drain = () => {
+  const drain = (why = '서버 업데이트·다시 열기 (끝나면 원래대로)') => {
     if (drained) return;
     drained = { kill: !!engine.st.kill, auto: !!engine.st.auto?.on, autoCfg: autoCopy(engine.st.auto) };
     try { if (S.storeIssue) S.storeIssue.switchHold = 1; } catch { /* 그대로 */ } // 새 회의 안 엶 (AI 안 부름)
     if (engine.st.auto?.on) { try { engine.stopAuto('☁️ 잠깐 새 매수 멈춤'); } catch { /* 그대로 */ } }
-    if (!engine.st.kill) engine.toggleKill({ by: 'drain', why: '서버 업데이트·다시 열기 (끝나면 원래대로)', ...(drained.auto ? { auto: true, ac: drained.autoCfg } : {}) });
+    if (!engine.st.kill) engine.toggleKill({ by: 'drain', why, ...(drained.auto ? { auto: true, ac: drained.autoCfg } : {}) });
   };
   const needMode = name => (!modeOn && ['start', 'auto', 'resume', 'analyze'].includes(name));
   const posBy = m => (engine.st?.positions || []).find(p => p.market === m);
@@ -755,10 +755,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
       let x = r && typeof r === 'object' && 'run' in r ? r : r?.run && typeof r.run === 'object' ? r.run : pendRun || loadRun(ls) || { run: false, auto: false, kill: false };
       pendRun = null; started = true;
-      // ⏸ v228.32 다시 열기 잠깐 멈춤(drain)이 켠 새 매수 멈춤은 대표님 뜻이 아님 → 받은 run 이 kill 이어도 멈추기 전으로 (오토도)
+      // ⏸ v228.32 받은 run(사본 = 잠깐 멈춤 전 값 · 끄기 이어서 = 새 매수 멈춤)이 그대로 근무 · drain 이 남긴 멈춤은 run 이 kill:false 면 풀림
+      //  run 이 kill:true 면 멈춤 그대로 (끄기 이어서 · 폰에서 멈춤 · 사본의 대표님 멈춤) → 이유는 '잠깐 멈춤' 이 아님 (undrain 이 풀지 않게)
       const kw = engine.st?.killWhy;
-      if (x.kill && engine.st.kill && kw?.by === 'drain') { x = { ...x, kill: false, auto: !!(x.auto || kw.auto) }; log('☁️ 다시 열기 잠깐 멈춤이 남긴 새 매수 멈춤을 풀어요 (원래대로)'); }
+      if (x.kill && engine.st.kill && kw?.by === 'drain') { engine.st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
       if (!x.kill && engine.st.kill && kw?.by === 'owner' && +kw.at >= openAt) x = { ...x, kill: true, auto: false }; // 페이지를 연 뒤 대표님이 누른 멈춤은 그대로
+      if (!x.kill && engine.st.kill && kw?.by === 'breaker') { x = { ...x, kill: true, auto: false }; log(`☁️ 서킷 브레이커 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
       if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine, kw?.by === 'drain' && kw.ac ? kw.ac : engine.st.auto); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘
@@ -832,7 +834,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'auditHold': { const ms = new Set((Array.isArray(arg?.ms) ? arg.ms : []).map(String)); for (const k of Object.keys(mism)) if (!ms.has(k)) delete mism[k]; for (const m of ms) mism[m] ??= now(); return { ok: true, msg: ms.size ? `${ms.size}개 새 매수 쉼` : '대조 맞음' }; }
           case 'ackAudit': if (arg?.m) delete mism[String(arg.m)]; else for (const k of Object.keys(mism)) delete mism[k]; return { ok: true, msg: '확인했어요' };
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
-          case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
+          case 'drain': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
+          case 'exitOnly': drain('서버가 전부 팔고 끄는 중'); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
           case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { if (api.idle() || n > 120) { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
           case 'settings': {

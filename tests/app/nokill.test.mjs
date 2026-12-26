@@ -74,11 +74,25 @@ test('크래시 다시 열기 (drain 없음) · drain 시간 넘김(undrain) · 
   await n2.h.api.cmd('resume'); assert.equal(n2.e.st.kill, false);
 });
 
-test('예전 서버가 남긴 drain 멈춤(사본 kill:true · killWhy drain)은 start 에서 원래대로', () => {
+test('끄기 이어서 (start kill:true) 는 drain 이 남긴 멈춤을 풀지 않음 · 오토 안 켬 · 끄기 중 undrain 도 그대로', async () => {
   const p = page({ fresh: true }); p.h.api.start({ run: true, auto: true, kill: false });
-  p.e.stopAuto('x'); p.e.toggleKill({ by: 'drain', why: 'x', auto: true });
+  await p.h.api.cmd('exitOnly'); assert.equal(p.e.st.kill, true); assert.equal(p.e.st.killWhy.by, 'drain'); assert.match(p.e.st.killWhy.why, /전부 팔고/);
+  // 끄기 중 페이지가 죽음 → runner: bridge.start({ run:true, auto:false, kill:true })
   const n = page(); n.h.api.start({ run: true, auto: false, kill: true });
-  assert.equal(n.e.st.kill, false); assert.equal(n.e.st.auto?.on, true);
+  assert.equal(n.e.st.kill, true, '새 매수 멈춤 그대로'); assert.equal(n.e.st.auto?.on, false, '오토 안 켬'); assert.notEqual(n.e.st.killWhy.by, 'drain');
+  await n.h.api.cmd('exitOnly'); await n.h.api.cmd('undrain');
+  assert.equal(n.e.st.kill, true, '끄기 이어서 뒤 undrain 도 멈춤 그대로 (폰에서 재개)'); assert.equal(n.e.st.auto?.on, false);
+  // 폰이 멈춤으로 켜도 (run kill:true) 그대로
+  const q = page(); q.h.api.start({ run: true, auto: true, kill: true }); assert.equal(q.e.st.kill, true); assert.equal(q.e.st.auto?.on, false);
+});
+
+test('서킷 브레이커 멈춤 뒤 사본이 늦어도 (kill:false) 크래시 다시 열기에서 안 풀림', () => {
+  const p = page({ fresh: true }); p.h.api.start({ run: true, auto: true, kill: false });
+  p.e.breaker = { tick: () => [{ changed: true, action: 'pause', state: { level: 'stopped', cause: 'loss' } }] };
+  p.e.brakeTick(); assert.equal(p.e.st.kill, true);
+  const n = page(); n.h.api.start({ run: true, auto: true, kill: false });
+  assert.equal(n.e.st.kill, true, '안전 멈춤 그대로'); assert.equal(n.e.st.killWhy.by, 'breaker');
+  assert.equal(stSlice(n.e).run.why.by, 'breaker');
 });
 
 test('서킷 브레이커 정지는 그대로 멈추고 이유를 남김 · 폰 버튼 아래 · 텔레그램 글 · drain 이 풀지 않음', async () => {
