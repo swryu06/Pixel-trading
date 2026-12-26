@@ -444,7 +444,7 @@ export const methods = {
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return ['🧨 진짜 하락 30분', false];
     try { const nl = load('newsLog', null) || []; if (nl.some(e => e?.m === m && e.s === '악재' && nlSevere(e) && now - (e.at || 0) < 86400e3)) return ['큰 악재 뉴스 (막음) 24시간', false]; } catch { /* 없음 */ } // 🚫 v228 큰 악재만 막음 · 경고는 막지 않음
     if (this.csWarn?.has?.(m)) return ['빗썸 유의 종목', false];
-    return [this.block(this.ph(), m) || '', false];
+    return [(this.blockOrd ? this.blockOrd(this.ph(), m) : this.block(this.ph(), m)) || '', false]; // 🔧 v228.30 검사: 실제 매수 시도 → 🌊 유령
   },
   async csBuy(s, r, plan0, x, now = Date.now()) {
     const m = s.m, name = this.names?.[m] || m.slice(4);

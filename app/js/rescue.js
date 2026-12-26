@@ -219,7 +219,7 @@ export const methods = {
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';
     if (this.st.positions.some(p => p.market === x.m)) return '이미 보유';
-    if ((this.st.waits || []).some(w => w.market === x.m)) return '이 코인 대기 작전 중';
+    if ((this.st.waits || []).some(w => w.market === x.m && !w.sh)) return '이 코인 대기 작전 중'; // 🔧 v228.30 검사: 👻 그림자 눌림(주문 없음)은 구조 매수를 안 막음
     const n = (st.buys || []).filter(t => now - t < 3600e3).length;
     if (n >= RESCUE.perHour) return `1시간 ${RESCUE.perHour}번을 다 씀`;
     return '';

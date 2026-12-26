@@ -1108,13 +1108,20 @@ export class Engine {
     if (!bo || !(bo.pct >= AL.AI.brd.lo && bo.pct < AL.AI.brd.hi) || this.cfg.brdBand === false) return false;
     let v = {}; try { v = AL.aiLoad(); } catch { v = {}; }
     if (AL.inBand(bo.pct, this.cfg, v)) return AL.brdDayN(v, now) < AL.AI.brd.day;
-    if (market && this.cfg.mode !== 'hand') { const px = +this.prices?.[market]; if (px > 0) { try { addGhost({ kind: 'brd', type: 'brd', market, price: px, stopPct: AL.AI.brd.stopPct, targetPct: AL.AI.brd.targetPct, mode: this.cfg.mode, brd: bo.pct }, now, 'brdGhost'); } catch { /* 기록만 */ } } }
+    if (market && this.brdOrd && this.cfg.mode !== 'hand') { const px = +this.prices?.[market]; if (px > 0) { try { addGhost({ kind: 'brd', type: 'brd', market, price: px, stopPct: AL.AI.brd.stopPct, targetPct: AL.AI.brd.targetPct, mode: this.cfg.mode, brd: bo.pct }, now, 'brdGhost'); } catch { /* 기록만 */ } } }
     return false;
   }
+  // 🔧 v228.30 검사: 실제 매수 시도(회의 결과·결재·대기 도착·코드 길 신호)의 block 만 유령을 남김 (불빛·줄 고르기·회의 건너뛰기 확인은 안 남김)
+  blockOrd(...a) { const o = this.brdOrd; this.brdOrd = true; try { return this.block(...a); } finally { this.brdOrd = o; } }
   // 🚀⑧ 주문 금액 (broker.buy 앞): 지금 시장 폭이 20~30% 구간이고 기준이 20% 로 내려가 있으면 ×0.5 (빗썸 최소 5천 원) · 이미 가진 코인 더 사기(posId)는 그대로
   brdKrw(m, krw, plan = {}) {
     try {
-      if (plan?.posId || !isScalp(this.cfg) || this.cfg.breadth === false || !(krw > 0)) return krw;
+      if (!isScalp(this.cfg) || this.cfg.breadth === false || !(krw > 0)) return krw;
+      const held = plan?.posId ? (this.st?.positions || []).find(p => p.id === plan.posId && p.market === m) : null; // 🔧 v228.30 검사: 회의 새 매수도 posId(결재 줄 id)를 실어 옴 → 이미 가진 보유일 때만 '더 사기'
+      if (held) { // ✂ 나눠 사기 나머지 · ➕ 더 사기: 첫 매수가 20~30% 구간(×0.5)이었으면 더 사는 것도 ×0.5 (하루 횟수는 첫 매수로만 셈)
+        if (this.cfg.brdBand === false || !AL.brdOf(held)) return krw;
+        const k = Math.max(5000, Math.floor(krw * AL.AI.brd.k)); this.ui?.say?.('GUARD', `🌊 ${held.name || m}: 시장 폭 20~30% 구간에서 산 보유라 더 사기도 ×${AL.AI.brd.k} (${k.toLocaleString()}원)`); return k;
+      }
       const bo = breadthOf(this.brHist); if (!bo || !breadthBlock(bo) || !AL.inBand(bo.pct, this.cfg)) return krw;
       AL.brdBuy(m);
       const k = Math.max(5000, Math.floor(krw * AL.AI.brd.k));
@@ -1470,7 +1477,11 @@ export class Engine {
   // ⏳ 눌림 대기: "좋은데 지금은 비싸다"는 판정의 더 낮은 진입가를 1분마다 지켜봄 (AI 0원)
   addWaits(ws) {
     const dm = AL.dipMode(this.cfg); // 🚀⑥ 'off' · 'shadow'(주문 없이 기록만) · 'auto'(그림자 증명 → 실전 ×0.5 · 하루 3번) · 'live'(⚙ 켬)
-    if (dm === 'shadow' || dm === 'auto') for (const w of ws) if (w.kind !== 'breakout' && !w.dw) { if (dm === 'auto' && w.scalp) w.dwl = 1; else w.sh = 1; }
+    if (dm === 'shadow' || dm === 'auto') { // 🔧 v228.30 검사: 결재받은 ⏱ '회의 중 오름' 눌림(approved · dw 없음)은 그림자·승격 눌림이 아님 → 예전(꺼짐)처럼 안 세움 (승격 뒤 결재 크기 그대로 사던 길 · 그림자 증거 섞임)
+      const ap = ws.filter(w => w.kind !== 'breakout' && !w.dw && w.approved);
+      if (ap.length) { this.ui.say('SIM', `⏳ 눌림 대기 작전은 ${dm === 'auto' ? '자동 실전(×0.5)' : '그림자'}라 결재받은 ${ap.map(w => w.name).join(', ')} 눌림 대기는 안 세웁니다.`); ws = ws.filter(w => !ap.includes(w)); }
+      for (const w of ws) if (w.kind !== 'breakout' && !w.dw) { if (dm === 'auto' && w.scalp) w.dwl = 1; else w.sh = 1; }
+    }
     if (dm === 'off') { // ⏳ 눌림 대기 작전 꺼짐 (성적표 승률 20%) → 돌파 대기만
       const dips = ws.filter(w => w.kind !== 'breakout' && !w.dw); // ⏱ 회의 중 오른 코인 기다리기(dw)는 결재받은 가격 대기라 그대로 (짝 채점으로 따로 꺼짐)
       if (dips.length) this.ui.say('SIM', `⏳ 눌림 대기 작전은 꺼져 있어(⚙) ${dips.map(w => w.name).join(', ')} 눌림 대기는 안 세웁니다.`);
@@ -1484,7 +1495,7 @@ export class Engine {
       waitNew(w, this.cfg, { mt }); // ⏳ 한 줄 기록 · ⚙ waitTune: 기록이 확인되면 회의 눌림 작전을 절반 깊이로
       list.push(w);
       const mins = Math.round((w.expiresAt - w.setAt) / 60e3);
-      const go = w.approved ? '바로 삽니다 (이미 결재받은 가격)' : `리스크 팀 검토 → 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}${w.pre ? ` · 🛡 작전 사전 검토 ${['AGGR', 'NEUT', 'CONS'].map(k => w.pre[k] === 'y' ? '찬성' : w.pre[k] === 't' ? '도착 때 다시' : '반대').join('·')}` : ''}`;
+      const go = w.sh ? '주문 없이 기록만 합니다 (👻 그림자 · 증명되면 실전 ×0.5)' : w.approved ? '바로 삽니다 (이미 결재받은 가격)' : `리스크 팀 검토 → 승우(AI 대표) 결재를 받고 ${this.waitBuyWord()}${w.pre ? ` · 🛡 작전 사전 검토 ${['AGGR', 'NEUT', 'CONS'].map(k => w.pre[k] === 'y' ? '찬성' : w.pre[k] === 't' ? '도착 때 다시' : '반대').join('·')}` : ''}`;
       if (w.kind === 'breakout') this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 +${w.upPct}%)을 넘으면 ${go}. ${mins}분 동안 지켜봅니다.`);
       else if (w.scalp) this.ui.say(w.by, `⚡ ${w.name} 작전: ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%${w.e0 ? ' · ⏳ 기록상 절반 깊이' : ''})까지 눌리면 ${go}. ${mins}분 동안 지켜봅니다.`);
       else this.ui.say(w.by, `⏳ ${w.name}: 근거는 괜찮은데 지금은 비싸요. ${w.entry.toLocaleString()}원(지금보다 -${w.dropPct}%)까지 내려오면 다시 확인할게요. ${mins}분 동안 기다립니다.`);
@@ -1508,7 +1519,7 @@ export class Engine {
     }
     for (const w of gone) { this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원${w.kind === 'breakout' ? '을 넘지 않아' : '까지 안 내려와서'} 작전을 끝냅니다.`); waitEnd(w.wl, w.touch ? 'tmo' : 'exp', now); }
     const was = ws;
-    { const dm = AL.dipMode(this.cfg); ws = ws.filter(w => !gone.includes(w) && (w.kind === 'breakout' || w.dw || dm === 'live' || (dm !== 'off' && (w.sh || w.dwl)))); } // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음 (⏱ dw 는 그대로) · 🚀⑥ 그림자로 바꾸면 남아 있던 실전 눌림도 접음 (그림자·승격 눌림만 남음)
+    { const dm = AL.dipMode(this.cfg); ws = ws.filter(w => !gone.includes(w) && (w.kind === 'breakout' || w.dw || dm === 'live' || (dm !== 'off' && w.sh) || (dm === 'auto' && w.dwl))); } // 🔧 v228.30 검사: 실전 → 그림자로 되돌리면 남아 있던 승격 눌림(dwl)도 바로 접음 // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음 (⏱ dw 는 그대로) · 🚀⑥ 그림자로 바꾸면 남아 있던 실전 눌림도 접음 (그림자·승격 눌림만 남음)
     for (const w of was) if (!ws.includes(w) && !gone.includes(w)) waitEnd(w.wl, 'dsw', now); // ⏳ 대기 작전 채점: 결과
     const blocked = this.block(ph);
     if (blocked) {
@@ -1553,6 +1564,7 @@ export class Engine {
   async waitHit(w, p, now = Date.now()) {
     if (this.busy || this.st.pending || this.buyN > 0) { if (!(this.st.waits || []).includes(w)) { this.st.waits = [...(this.st.waits || []), w]; this.save(); } return 'busy'; } // ⏳🎯 v228.26 바쁘면 작전을 버리지 않고 줄에 되돌림 (채점 'fill' 도 안 남김 · 한가할 때 다시)
     if (w.sh) { waitEnd(w.wl, 'fill', now, p); waitTag(w.wl, 'shadow'); J.addOutcome('waitShadow'); this.ui.say('SIM', `⏳👻 ${w.name} ${p.toLocaleString()}원, 눌림 대기 가격에 왔어요 (그림자: 주문 없이 기록만 · 65분 뒤 채점)`); return 'shadow'; } // 🚀⑥
+    if (w.dwl && AL.dipMode(this.cfg) !== 'auto') { waitEnd(w.wl, 'dsw', now, p); this.ui.say('SIM', `⏳ ${w.name}: 눌림 대기 자동 실전(×0.5)이 끝나 (그림자로 되돌림·⚙ 바뀜) 사지 않고 접습니다`); return 'shadow'; } // 🔧 v228.30 검사: 되돌린 뒤 남은 승격 눌림은 안 삼
     const pre = this.waitPre(w, p, now); if (pre) return pre; // 🚀② 막힘·유형 쉼을 'fill' 보다 먼저 봄
     if (w.dwl && !AL.dayCapOk(AL.aiLoad(), 'dip', AL.AI.dip.day, now)) { waitEnd(w.wl, 'fill', now, p); waitTag(w.wl, 'shadow'); J.addOutcome('waitShadow'); this.ui.say('SIM', `⏳ ${w.name}: 눌림 대기 실전 오늘 ${AL.AI.dip.day}번 다 써서 기록만 합니다`); return 'shadow'; }
     if (w.dwl) AL.dayCapUse('dip', now);
@@ -1565,16 +1577,16 @@ export class Engine {
     const wv = w.kind === 'breakout' ? 'wbreak' : 'wait';
     let off = null; try { off = J.entryOff(this.cfg, wv, now, () => { const pl = waitPlan(w, p); return pl ? this.ghostOf({ market: w.market, ticker: { price: p } }, pl) : null; }); } catch { off = null; }
     if (off) { this.ui.say('GUARD', `🧭 ${w.name} 기다리던 가격에 왔지만, ${J.ENTRY_LABEL[wv]}은 ${off.why}라 쉬는 중이에요. 접습니다.`); J.addOutcome('entryoff'); waitEnd(w.wl, 'off', now, p, 'entryoff'); return 'entryoff'; }
-    let block = ''; try { block = this.block(this.ph(), w.market); } catch (e) { block = `확인 실패: ${e.message}`; }
+    let block = ''; try { block = this.blockOrd(this.ph(), w.market); } catch (e) { block = `확인 실패: ${e.message}`; }
     if (!block) return null;
-    if (AL.reblk(w, now)) { if (!(this.st.waits || []).includes(w)) this.st.waits = [...(this.st.waits || []), w]; this.save(); this.ui.say('GUARD', `⏳ ${w.name} 기다리던 가격에 왔지만 막혔어요: ${block} → 접지 않고 다시 기다립니다 (${w.reblk}/${AL.AI.reblkMax})`); J.addOutcome('waitReblk'); return 'reblk'; }
+    if (this.cfg.waitKeep !== false && AL.reblk(w, now)) { if (!(this.st.waits || []).includes(w)) this.st.waits = [...(this.st.waits || []), w]; this.save(); this.ui.say('GUARD', `⏳ ${w.name} 기다리던 가격에 왔지만 막혔어요: ${block} → 접지 않고 다시 기다립니다 (${w.reblk}/${AL.AI.reblkMax})`); J.addOutcome('waitReblk'); return 'reblk'; }
     this.ui.say('GUARD', `⏳ ${w.name} 눌림 가격에 왔지만 막혔어요: ${block}`); J.addOutcome('block'); waitEnd(w.wl, 'blk', now, p, 'block'); return 'block';
   }
   async recheck(w, p) {
     const ph = this.ph();
     const wv = w.kind === 'breakout' ? 'wbreak' : 'wait', off = J.entryOff(this.cfg, wv, Date.now(), () => { const pl = waitPlan(w, p); return pl ? this.ghostOf({ market: w.market, ticker: { price: p } }, pl) : null; });
     if (off) { this.ui.say('GUARD', `🧭 ${w.name} 기다리던 가격에 왔지만, ${J.ENTRY_LABEL[wv]}은 ${off.why}라 쉬는 중이에요. 접습니다.`); J.addOutcome('entryoff'); return 'entryoff'; }
-    const block = this.block(ph, w.market);
+    const block = this.blockOrd(ph, w.market);
     if (block) { this.ui.say('GUARD', `⏳ ${w.name} 눌림 가격에 왔지만 막혔어요: ${block}`); J.addOutcome('block'); return 'block'; }
     if (this.busy || this.st.pending || this.buyN > 0) { this.ui.say('GUARD', `⏳ ${w.name}: 다른 회의·결재·매수가 도는 중이라 이번엔 접습니다.`); J.addOutcome('block'); return 'busy'; } // 🔧 v209 겹친 점검: 남의 회의 중에 busy 를 풀지 않게
     this.busy = true; this.ui.busy('ACE', true);
@@ -1650,10 +1662,10 @@ export class Engine {
       const p2 = +t2?.trade_price, lim = w.kind === 'breakout' ? w.entry * (1 + SCALP.chasePct / 100) : w.entry * (1 + BOUNCE.maxAbovePct / 100);
       if (p2 > lim) { this.ui.say('GUARD', `⚡ ${w.name}: 결재받는 사이 ${p2.toLocaleString()}원까지 올라 ${w.entry.toLocaleString()}원 작전의 추격 한도(+${w.kind === 'breakout' ? SCALP.chasePct : BOUNCE.maxAbovePct}%)를 넘었어요. 쫓아 사지 않고 접습니다.`); J.addOutcome('waitchase'); return 'waitchase'; }
       guard = { size_multiplier: r.size_multiplier, premortem: r.premortem || '', ...(r.views ? { team: r.views } : {}) };
-      if (w.dwl) guard.size_multiplier = +((+guard.size_multiplier || 1) * AL.AI.dip.k).toFixed(3); // 🚀⑥ 그림자에서 증명된 눌림 대기 실전 ×0.5
       rpW = r.rp || null;
       ace = { decision: 'BUY', confidence: r.confidence, ...(/^[clmhx]$/.test(r.aT || '') ? { aT: r.aT } : {}) }; // 🧠 v226.34 대기 작전 결재 깊이도 거래로
     }
+    if (w.dwl) guard.size_multiplier = +((+guard.size_multiplier || 1) * AL.AI.dip.k).toFixed(3); // 🚀⑥ 그림자에서 증명된 눌림 대기 실전 ×0.5 (🔧 v228.30 검사: 결재받은 길도)
     const it = x => x ? { items: [x] } : { items: [] };
     const res = {
       market: w.market, name: w.name, pick, regime: w.regime, ...(Number.isFinite(w.need) ? { need: w.need } : {}), decision: 'BUY',
@@ -2039,7 +2051,7 @@ export class Engine {
     if (scoutPos && isHuntPos(scoutPos)) { this.ui.say('GUARD', `➕ ${res.name}: 🔥 급등 사냥(하준) 보유라 회의가 더 사지 않습니다 (늘 ×${HU.half} · 성적 따로).`); return 'block'; } // 🔧 v219 검사
     if (scoutPos && !scoutPos.scout && !meetAddOk(scoutPos)) { this.ui.say('GUARD', `➕ ${res.name}: ${J.ENTRY_LABEL[scoutPos.via] || scoutPos.via || '코드 매수'} 보유라 회의가 더 사지 않습니다 (그 길의 매도 규칙·성적 따로).`); return 'block'; } // 🔧 v222 회의로 산 보유에만 ➕
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
-    const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);
+    const block = this.blockOrd(ph, res.market, scoutPos, !!scoutPos?.scout);
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
     { const aw = !scoutPos?.scout ? this.autoWhy(0, res.market) : ''; if (aw) { this.ui.say('GUARD', `${res.name}: ${aw}라 사지 않습니다.`); return 'block'; } } // 🤖 v209 ⭐·🧾 추가 매수 · 대기 작전도 오토 모드 한도 (🚩 선발대 채우기는 선발대와 합쳐 1번)
     this.bigTag?.(res, !!scoutPos); // 🐘 v186 큰 코인 4시간 길로 연 회의의 그 코인 (다른 길로 들어왔거나 가진 코인이면 안 붙음)
@@ -2276,7 +2288,7 @@ export class Engine {
     if (this.fastIn && !(await this.fastDone())) return null; // ⚡ 빠른 매수 주문이 끝난 뒤 block 이 그 매수까지 셈
     if (this.codeIn && !(await this.codeDone())) return null; // 🔧 v204 검사: 📢📦 코드 매수도 같게
     if (this.csIn && !(await this.csDone?.())) return null; // ⚡ v205 차트 신호 매수도 같게
-    const ph = this.ph(), b = this.block(ph, pick.market);
+    const ph = this.ph(), b = this.blockOrd(ph, pick.market);
     if (b) { this.ui.say('GUARD', `🚩 ${name} 선발대 조건은 맞지만 지금은 살 수 없습니다: ${b}`); return null; }
     this.apM = { m: pick.market, at: now }; // ⚡ 빠른 돌파가 같은 코인을 같이 사지 않게
     if (pick.seenAt && now - pick.seenAt > LATE.maxMin * 60e3) return null;
@@ -2378,7 +2390,7 @@ export class Engine {
     let scoutPos = p.topUp ? this.st.positions.find(x => x.id === p.topUp) : null;
     if (p.topUp && !scoutPos) { this.ui.say('GUARD', `🚩 ${p.name}은 그사이 이미 정리돼서 더 사지 않습니다.`); return; }
     const wasScout = !!scoutPos?.scout;
-    const block = this.block(ph, p.market, scoutPos, wasScout);
+    const block = this.blockOrd(ph, p.market, scoutPos, wasScout);
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
     { const gg = this.gateGone(p); if (gg) { this.ui.say('GUARD', `승인하셨지만 ${p.name}: ${gg.replace('회의 중에', '기다리는 사이')} → 기준 아래 후보라 사지 않습니다.`); return; } } // 🔧 v183 검사: 승인을 기다리는 사이 관문이 꺼지거나 닫힘
     const hand = this.cfg.mode === 'hand';

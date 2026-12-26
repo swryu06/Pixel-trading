@@ -233,10 +233,12 @@ test('⑥ 눌림 대기 그림자: 모드 · 그림자 기록만 · 증명 → �
   e.px = 994; await e.checkWaits();
   assert.equal(rc, 0, '주문·재확인 없음'); assert.equal(buys.length, 0);
   const row = W.waitLog().at(-1); assert.equal(row.out, 'fill'); assert.equal(row.r, 'shadow');
-  // 승격: 30묶음↑ t > 0 · 평균 > 비용
-  const mk = (i, full) => ({ id: 'r' + i, at: T0 + i * 3 * 3600e3, m: 'KRW-' + (i % 7), kind: 'wait', sh: 1, full, rt: 0.2 });
-  const weak = Array.from({ length: 32 }, (_, i) => mk(i, 0.1 + (i % 3) * 0.02));
-  assert.equal(AL.dipTick({}, weak, [], T0).md, 'shadow', '평균이 비용보다 작으면 안 올림');
+  // 승격: 가격 온 30묶음↑ · t > 0 · 비용 뺀 평균 > 0 (🔧 v228.30 검사: full 은 이미 비용을 뺀 값 · 안 온 줄은 안 셈)
+  const mk = (i, full, o = {}) => ({ id: 'r' + i, at: T0 + i * 3 * 3600e3, m: 'KRW-' + (i % 7), kind: 'wait', sh: 1, full, rt: 0.2, out: 'fill', fp: 995, ...o });
+  const weak = Array.from({ length: 32 }, (_, i) => mk(i, -0.1 - (i % 3) * 0.02));
+  assert.equal(AL.dipTick({}, weak, [], T0).md, 'shadow', '비용 뺀 평균이 마이너스면 안 올림');
+  const never = Array.from({ length: 32 }, (_, i) => mk(i, 0.5 + (i % 3) * 0.1, { out: 'exp', fp: undefined }));
+  assert.equal(AL.dipTick({}, never, [], T0).md, 'shadow', '가격이 안 온 그림자는 증거 아님');
   const good = Array.from({ length: 32 }, (_, i) => mk(i, 0.5 + (i % 3) * 0.1));
   assert.equal(AL.dipTick({}, good.slice(0, 29), [], T0).md, 'shadow', '30묶음 전엔 안 올림');
   const up = AL.dipTick({}, good, [], T0 + 1);
@@ -293,6 +295,8 @@ test('⑧ 시장 폭 20~30%: 유령 → 30건↑ t > 0 이면 20% · 구간 ×0.
   assert.equal(AL.brdTick({}, G, [], at + 21 * 3600e3).on, false, '되돌린 뒤엔 새 유령으로만');
   // 증명 전: 유령만 남김 (코인 30분에 한 번)
   reset(); const b = engine(); b.e.prices = { 'KRW-Q': 1000 };
+  assert.equal(b.e.brdLet({ pct: 24 }, 'KRW-Q', now), false); assert.equal(S.load('brdGhost', []).length, 0, '🔧 v228.30 검사: 주문 시도가 아닌 확인(불빛·줄 고르기)은 유령 없음');
+  b.e.brdOrd = true;
   assert.equal(b.e.brdLet({ pct: 24 }, 'KRW-Q', now), false);
   b.e.brdLet({ pct: 24 }, 'KRW-Q', now + 60e3);
   const gs = S.load('brdGhost', []);
@@ -311,9 +315,11 @@ test('⑧ 주문 금액 ×0.5 (20~30% 구간 · 기준 20% 일 때만) · 이미
   S.save('allin', { brd: { on: T } });
   assert.equal(e.brdKrw('KRW-A', 100000, {}), 50000);
   assert.equal(e.brdKrw('KRW-A', 8000, {}), 5000, '빗썸 최소 5천 원');
-  assert.equal(e.brdKrw('KRW-A', 100000, { posId: 'p' }), 100000);
+  assert.equal(e.brdKrw('KRW-A', 100000, { posId: 'p' }), 50000, '🔧 v228.30 검사: 회의 새 매수의 결재 줄 id 는 더 사기가 아님');
+  e.st.positions = [{ id: 'h', market: 'KRW-A', name: 'A', openedAt: T - 3600e3 }];
+  assert.equal(e.brdKrw('KRW-A', 100000, { posId: 'h' }), 100000, '이미 가진 코인 더 사기는 그대로');
   e.cfg.brdBand = false; assert.equal(e.brdKrw('KRW-A', 100000, {}), 100000, '⚙ 끔');
-  assert.equal(AL.brdDayN(), 2);
+  assert.equal(AL.brdDayN(), 3);
 });
 
 test('🚀 일지 꼬리표 · 자동 되돌리기 5분마다 · 📋 현황판 · ⚙ 칸', () => {

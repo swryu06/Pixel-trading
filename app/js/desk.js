@@ -67,13 +67,13 @@ export function entTag(f) {
 //  🔧 v225 검사: 손절 폭은 늘 정한 % (산 값 기준 · 손실 한도·크기 계산 그대로 · 넓히지 않음) · 신호보다 비싸면 목표는 신호 때 값 (남은 폭만) · 싸면 정한 목표 %
 //  돌려줌 { no: '' | 이유, en, need, s, tg } · 구조 손절 자리 아래면 안 삼
 export const entGeo = ({ ask, entry, stopPct, tg }) => ({ s: stopPct, t: ask > entry ? (entry * (1 + tg / 100) / ask - 1) * 100 : tg });
-export function stepEv({ ask, entry, stopPct, tg, rt, need, cap = 1.2, prof = null, rows = [] } = {}) {
+export function stepEv({ ask, entry, stopPct, tg, rt, need, cap = 1.2, prof = null, rows = [], evx = false, beR = DK.beR } = {}) { // 🔧 v228.30 검사: evx = 🚀⑤ 관문과 같은 기대(본전·30분 청산 · expNetX) · 적중 추정엔 ev:0 그림자 뺌
   if (!(ask > 0 && entry > 0 && stopPct > 0 && tg > 0)) return { no: '기대 모름' };
   const sL = entry * (1 - stopPct / 100), g = entGeo({ ask, entry, stopPct, tg }), s = r3(g.s), t = r3(g.t);
   if (ask <= sL) return { no: '구조 손절 자리 아래로 내려감', s, tg: t };
   if (!(t > 0.1)) return { no: '목표까지 남은 폭 없음', s, tg: t }; // entRebase 가 목표를 신호 값으로 두는 폭 (> 0.1%)과 같게
   if (s > cap + 1e-9) return { no: `손절 폭 −${s}% > ${cap}%`, s, tg: t };
-  const p = hitEst(prof, rows, s, t), en = expNet(p, s, t, rt);
+  const p = hitEst(prof, (rows || []).filter(r => r?.ev !== 0), s, t), en = evx ? AL.expNetX(p, s, t, rt, rows, beR) : expNet(p, s, t, rt);
   return { no: en >= need ? '' : `다시 센 기대 ${en}% < ${need}%`, en, need, s, tg: t };
 }
 // 🎯 v225 보유에 붙일 산 방식 · 비싸게 사졌으면 목표를 신호 때 값으로 (stepEv 와 같은 entGeo 규칙)
@@ -117,7 +117,7 @@ export function deskPool(tickers, { warn = new Set(), spreads = {}, n = DK.pool,
 }
 // 코인 증거: 데스크 결과(그림자 net · 실전 pct) + 받아 둔 5분봉 자리 시험(전체 자리 합 · 최대 60줄 무게)
 export function coinEvidence(m, rows = [], trades = [], st = null) {
-  const xs = [...rows.filter(r => r.m === m && fin(r.net)).map(r => r.net), ...trades.filter(t => t.via === 'desk' && !t.hot && !t.recon && !t.dk?.loose /* 🎯 v226.31 완화 매수는 고르기 증거에 안 섞음 */ && t.market === m && fin(t.pct) && !t.gone).map(t => t.pct)];
+  const xs = [...rows.filter(r => r.m === m && fin(r.net) && r.ev !== 0 /* 🔧 v228.30 검사: 관문 전 그림자는 고르기 증거에 안 섞음 */).map(r => r.net), ...trades.filter(t => t.via === 'desk' && !t.hot && !t.recon && !t.dk?.loose /* 🎯 v226.31 완화 매수는 고르기 증거에 안 섞음 */ && t.market === m && fin(t.pct) && !t.gone).map(t => t.pct)];
   const d = statA(aggSum(xs.map(x => [1, x, x * x])));
   let bn = 0, bs = 0;
   try { for (const id of SU_IDS) { const a = coinArr(st, m, id); if (a[0] > 0) { bn += a[0]; bs += a[2]; } } } catch { bn = 0; bs = 0; }
@@ -419,7 +419,13 @@ export const liveCount = (trades = [], m, mode = null) => trades.filter(t => t?.
 
 // ── 저장 ──────────────────────────────────────────────────────────────────
 export function dkLoad() { try { const v = load(DK.key, null); return v && Array.isArray(v.rows) ? v : { rows: [], open: [] }; } catch { return { rows: [], open: [] }; } }
-export function dkSave(v) { try { v.rows = v.rows.slice(-DK.keep); v.open = (v.open || []).slice(-DK.openMax); if (v.trows) v.trows = v.trows.slice(-DX.ftKeep); if (v.topen) v.topen = topenTrim(v.topen); if (v.lrows) v.lrows = v.lrows.slice(-DK.keep); if (v.lopen) v.lopen = v.lopen.slice(-DK.openMax); /* 🎯 v226.31 완화 그림자 */ save(DK.key, v); } catch { /* 기록만 */ } return v; }
+// 🔧 v228.30 검사: 🚀⑤ 관문 전 그림자(ev:0)는 따로 셈 → 진짜 그림자(열린 90 · 끝난 1500) 자리를 안 뺏음 (순서는 그대로)
+export function evSplitCap(arr = [], n, n0) {
+  const a = Array.isArray(arr) ? arr : [], real = a.filter(x => x?.ev !== 0), z = a.filter(x => x?.ev === 0);
+  if (real.length <= n && z.length <= n0) return a;
+  const keep = new Set([...real.slice(-n), ...z.slice(-n0)]); return a.filter(x => keep.has(x));
+}
+export function dkSave(v) { try { v.rows = evSplitCap(v.rows, DK.keep, AL.AI.ev.rowKeep); v.open = evSplitCap(v.open || [], DK.openMax, AL.AI.ev.openMax); if (v.trows) v.trows = v.trows.slice(-DX.ftKeep); if (v.topen) v.topen = topenTrim(v.topen); if (v.lrows) v.lrows = v.lrows.slice(-DK.keep); if (v.lopen) v.lopen = v.lopen.slice(-DK.openMax); /* 🎯 v226.31 완화 그림자 */ save(DK.key, v); } catch { /* 기록만 */ } return v; }
 export function dsLoad() { try { const v = load(DK.stKey, null); return v && typeof v === 'object' && Array.isArray(v.coins) ? v : { coins: [], pins: [], prof: {}, cand: [], days: {}, selAt: 0, hist: [] }; } catch { return { coins: [], pins: [], prof: {}, cand: [], days: {}, selAt: 0, hist: [] }; } }
 export function dsSave(v) {
   try {
@@ -1065,7 +1071,7 @@ export const methods = {
   deskMaker(m, x) {
     const paper = !this.broker?.live, T = DK.makerMs / 1e3;
     if (deskEntryOf(this.cfg) === 'maker') return { T, skip: true, ...(paper ? { paperFill: () => this.deskPaperFill(m, x.entry) } : {}) };
-    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m); } catch { return []; } })() }).no;
+    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m); } catch { return []; } })(), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR }).no; // 🔧 v228.30 검사: 다시 걸기·시장가 따라 사기도 관문과 같은 기대 공식
     const pre = () => { const md = deskModeOf(this.cfg); if (md !== 'auto') return md === 'off' ? '전담 데스크 꺼짐' : '전담 데스크 그림자만'; return this.deskStepNo(m); }; // 🔧 v225 검사: 다시 걸기·시장가 전 길 관문
     return { T, skip: true, step: { ref: x.entry, rp: DK.rpN, rpT: DK.rpMs / 1e3, drift: DK.stepDrift, down: DK.pxDrift, ev, pre },
       ...(paper ? { paperFill: (bid = x.entry, ms = DK.makerMs) => this.deskPaperFill(m, bid, ms), book: () => { const b = bookNow(m), k = this.dkBk?.[m]; return b?.bid > 0 ? b : k && Date.now() - k.at <= 6e3 ? { bid: +k.units?.[0]?.bid_price, ask: +k.units?.[0]?.ask_price } : null; } } : {}) };

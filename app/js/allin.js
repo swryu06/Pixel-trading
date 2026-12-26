@@ -4,7 +4,7 @@
 //  ③ 🛡 서진(NEUT) 오류·시간 초과 → 짧게 한 번 더 (그래도 안 되면 기각)
 //  ④ 😴 유진 쉼 → 🧪 맛보기 ×0.5 (데스크 3일 쉼: 코인마다 하루 2번 · 유형 쉼: 유형마다 하루 3번) · 맛보기 최근 10번 합계 < 0 → 그 길 맛보기 3일 끔
 //  ⑤ 🎯 유진 기대 관문: 본전(0.6R)·30분 시간 청산을 넣은 기대 · 비용 ×1.5 → ×1.0 (나쁜 시간 ×2 그대로) · 관문 전 그림자(ev:0) · 실전 20번↑ t < −1.5 → ×1.5 로
-//  ⑥ ⏳ 눌림 대기 그림자 (⚙ dipWait 'shadow'): 가격이 와도 주문 없이 기록만 → 30묶음↑ t > 0 · 평균 > 비용이면 실전(×0.5 · 하루 3번) · 실전 15번↑ t < −1 → 그림자로
+//  ⑥ ⏳ 눌림 대기 그림자 (⚙ dipWait 'shadow'): 가격이 와도 주문 없이 기록만 → 가격 온 30묶음↑ · 비용 뺀 평균 > 0 · t > 0 이면 실전(×0.5 · 하루 3번) · 실전 15번↑ t < −1 → 그림자로
 //  ⑧ 🌊 시장 폭 20~30% 막힘 → '샀다면' 유령(brd) → 30건↑ t > 0 이면 기준 20% (그 구간 매수 ×0.5 · 하루 10번) · 실전 15번↑ t < −1 → 30% 로
 import { load, save } from './store.js';
 
@@ -12,7 +12,7 @@ export const AI = Object.freeze({
   key: 'allin', logKeep: 30,
   reblkMax: 3, rbMs: 5 * 60e3,
   probe: Object.freeze({ k: 0.5, deskDay: 2, laneDay: 3, last: 10, minN: 5, offDays: 3 }),
-  ev: Object.freeze({ netK: 1.0, oldK: 1.5, openMax: 45, minN: 20, revT: -1.5, minRows: 20, gapMs: 30 * 60e3 }),
+  ev: Object.freeze({ netK: 1.0, oldK: 1.5, openMax: 45, rowKeep: 600, minN: 20, revT: -1.5, minRows: 20, gapMs: 30 * 60e3 }),
   dip: Object.freeze({ minN: 30, demN: 15, demT: -1, day: 3, k: 0.5 }),
   brd: Object.freeze({ lo: 20, hi: 30, stopPct: 0.8, targetPct: 1.4, minN: 30, demN: 15, demT: -1, day: 10, k: 0.5, bandKeep: 200, buyKeep: 200, matchMs: 3 * 60e3 }),
 });
@@ -137,11 +137,12 @@ export function dipTick(cfg = {}, rows = [], trades = [], now = Date.now(), v = 
   const md = dipMode(cfg, v);
   if (md === 'off' || md === 'live') return { md };
   if (md === 'shadow') {
-    const since = v.dip?.was || 0, R = rows.filter(e => e?.sh && e.kind === 'wait' && fin(e.full) && e.at > since);
+    // 🔧 v228.30 검사: 가격이 실제로 온 그림자(out 'fill' · fp)만 · full 은 이미 그 코인 왕복 비용을 뺀 값이라 평균 > 0 (예전: 안 온 줄 0 까지 섞고 비용을 한 번 더 빼서 거의 못 넘음)
+    const since = v.dip?.was || 0, R = rows.filter(e => e?.sh && e.kind === 'wait' && e.out === 'fill' && +e.fp > 0 && fin(e.full) && e.at > since);
     const ms = cl ? cl(R, e => e.full) : R.map(e => e.full), st = tstat(ms), cost = R.length ? r3(R.reduce((s, e) => s + (fin(e.rt) ? e.rt : 0), 0) / R.length) : null;
-    const ok = st.n >= AI.dip.minN && st.t > 0 && st.mean > cost;
+    const ok = st.n >= AI.dip.minN && st.t > 0 && st.mean > 0;
     if (!ok) return { md, n: st.n, mean: st.mean, t: st.t, cost };
-    v.dip = { live: now, why: `그림자 ${st.n}묶음 평균 ${st.mean}% > 비용 ${cost}% · t ${st.t}` }; aiNote(v, 'dip', `⏳ 눌림 대기 그림자 증명 → 실전 ×${AI.dip.k} (${v.dip.why})`, now); aiSave(v);
+    v.dip = { live: now, why: `그림자 ${st.n}묶음 평균 ${st.mean}% (비용 ${cost}% 뺀 뒤) · t ${st.t}` }; aiNote(v, 'dip', `⏳ 눌림 대기 그림자 증명 → 실전 ×${AI.dip.k} (${v.dip.why})`, now); aiSave(v);
     return { md: 'auto', n: st.n, mean: st.mean, t: st.t, cost, say: `⏳ 눌림 대기 그림자 ${v.dip.why} → 실전으로 올립니다 (×${AI.dip.k} · 하루 ${AI.dip.day}번 · 실전 ${AI.dip.demN}번↑ t < ${AI.dip.demT} 면 다시 그림자)` };
   }
   const T = trades.filter(t => t?.ai?.dw && fin(t.pct) && !t.gone && openedMs(t) >= (v.dip?.live || 0)), st = tstat(T.map(pctOf));
@@ -203,7 +204,7 @@ export function allinRows(cfg = {}, now = Date.now(), v = aiLoad()) {
     { key: 'neutRetry', ko: '🛡 서진 한 번 더', on: true, txt: '오류·시간 초과면 짧게 한 번 더 (그래도 안 되면 기각)' },
     { key: 'restProbe', ko: '🧪 쉼 맛보기 ×0.5', on: cfg.restProbe !== false, txt: cfg.restProbe === false ? '⚙ 끔' : `데스크 코인 하루 ${AI.probe.deskDay} · 유형 하루 ${AI.probe.laneDay}${pOff.length ? ` · 자동 끔: ${pOff.join('·')}` : ''}` },
     { key: 'deskEv', ko: '🎯 유진 기대 관문 비용 ×1.0', on: cfg.deskEvLoose !== false && !v.ev?.rev, txt: cfg.deskEvLoose === false ? '⚙ 끔 (×1.5)' : v.ev?.rev ? `되돌림 ×1.5 (${v.ev.rev.why})` : '본전·30분 청산 반영 · 실전 20번↑ t < −1.5 면 ×1.5' },
-    { key: 'dipShadow', ko: '⏳ 눌림 대기 그림자', on: dm === 'auto' || dm === 'live', txt: dm === 'off' ? '⚙ 끔' : dm === 'live' ? '⚙ 실전' : dm === 'auto' ? `자동 실전 ×0.5 (${v.dip?.why || ''})` : `그림자 (30묶음↑ t > 0 · 평균 > 비용이면 실전)${v.dip?.was ? ` · 되돌린 이유: ${v.dip.why}` : ''}` },
+    { key: 'dipShadow', ko: '⏳ 눌림 대기 그림자', on: dm === 'auto' || dm === 'live', txt: dm === 'off' ? '⚙ 끔' : dm === 'live' ? '⚙ 실전' : dm === 'auto' ? `자동 실전 ×0.5 (${v.dip?.why || ''})` : `그림자 (가격 온 30묶음↑ · 비용 뺀 평균 > 0 · t > 0 이면 실전)${v.dip?.was ? ` · 되돌린 이유: ${v.dip.why}` : ''}` },
     { key: 'brdBand', ko: '🌊 시장 폭 20~30% 유령', on: cfg.brdBand !== false && !!v.brd?.on, txt: cfg.brdBand === false ? '⚙ 끔' : v.brd?.on ? `기준 20% (${v.brd.why})` : `기준 30% · 유령 30건↑ t > 0 이면 20%${v.brd?.was ? ` · 되돌린 이유: ${v.brd.why}` : ''}` },
   ];
 }
