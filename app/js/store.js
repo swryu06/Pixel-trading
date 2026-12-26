@@ -648,6 +648,7 @@ export const DEFAULT_SETTINGS = {
   deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
   deskMaxOpen: 5,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀) · 예전 기본 3 → 5 (desk5Fix)
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)
+  debW: 'auto',                   // 🔄 v228.46 토론 기여도: 'auto' 토론이 바꾼 결정이 손해로 확인되면 토론이 사게 한 매수 크기 ×0.5→×0.25 · 'show' 표시만 · 'off' 판정 안 함
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
   huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'

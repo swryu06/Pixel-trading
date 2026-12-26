@@ -24,6 +24,9 @@ export const VMSG = Object.freeze({
   sosAsk: n => `🆘 이 폰에서 ${n}을(를) 시장가로 팔까요?`, sosAll: '🆘 서버가 알던 보유를 모두 시장가로 팔까요?', importBlock: '서버 모드에선 불러오기 안 돼요', exportNote: '폰 기록은 서버 모드 켠 때까지예요',
   offNoDay: '⚠ 서버가 끄기를 끝낸 뒤의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도가 서버 손실을 모를 수 있어 새 매수를 멈춰 둡니다 (오늘 손익을 확인한 뒤 ▶ 새 매수 다시)',
 });
+// 🔄 v228.46 서버 토론 기여도 요약 dcb → 숫자만 (모르는 칸·글은 버림)
+const dcbNums = o => { if (!o || typeof o !== 'object') return null; const r = {}; for (const k of ['n', 'g', 'p', 'mi', 's', 'o', 'bn', 'bs', 'rn', 'rs']) r[k] = Number.isFinite(+o[k]) ? +o[k] : 0; return r; };
+export const dcbIn = d => (d && typeof d === 'object' && d.d30 ? { at: +d.at || 0, mode: ['auto', 'show', 'off'].includes(d.mode) ? d.mode : 'auto', k: Math.min(1, Math.max(0.25, +d.k || 1)), day: dcbNums(d.day) || dcbNums({}), d30: dcbNums(d.d30) } : undefined);
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.32 같은 코인 두 몫은 줄 id 따로
    market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}) }); // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
@@ -164,6 +167,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(now() > waitEndAt(waitIn(w)))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
+    st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
     st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}), ...(M.day && typeof M.day === 'object' ? { aiTrue: +M.day.at > 0 ? +M.day.at : 0 } : {}) }; // 💸 v228.41 서버의 오늘 진짜 AI 사용 (없으면 0 · 어제 값이 남지 않게) // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)
     keepDay();

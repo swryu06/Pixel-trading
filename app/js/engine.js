@@ -2727,3 +2727,10 @@ import { aiTrueAdd, aiTrueGate, aiTrueOf } from './aitrue.js';
   };
 }
 import './slipfill.js'; // 📏 v228.41 실전 체결마다 실제 미끄러짐 기록 (브로커를 바깥에서 감쌈)
+// 🔄 v228.46 토론 기여도 채점 (맨 끝에 붙임 · 위 본문은 그대로): 근거별 무게 판정(10분마다) 때 같이 채점 · 자동 판정
+import { methods as dcMethods } from './debcon.js';
+Object.assign(Engine.prototype, dcMethods);
+{
+  const t0 = Engine.prototype.dvTick;
+  Engine.prototype.dvTick = function (...a) { const r = t0.apply(this, a); try { this.dcTick?.(); } catch { /* 기록만 · 매매 그대로 */ } return r; };
+}
