@@ -649,6 +649,8 @@ export const DEFAULT_SETTINGS = {
   deskEvNet: 'auto',             // 🔓 v228.44 ② 유진 비용 한 번만: 'auto' 문턱 = 비용 × 0.3 (새 문턱 덕분에만 산 매수 첫 20번 ×0.5 · 15번 손해면 3일 예전 문턱) · 'off' 예전
   cgRescue: 'auto',              // 🔓 v228.44 ④ 🎚 확신도 구제: 'auto' 문턱 바로 아래(−6 안) ×0.5 (유형 쉼 · 최근 15번 합 < 0 → 3일 끔) · 'off' 끔
   posLock: 'on',                 // 🔒 v228.66 보유 이익 잠금 (데스크·직접 주문 빼고 모든 보유): 'on' 본전 보호(1R·비용 2.5배) · 목표 70% 넘으면 최고 수익 절반 지킴 · 시간 한도 10분 전 본전 · 손절 안 내림 | 'shadow' 기록만 | 'off'
+  replayChk: 'on',               // ⏩ v228.69 과거 기록 검사: 'on' 한가할 때 하루 한 번 지난 14일 봉으로 다시 걸어 봄 → 과거 좋음이면 실전 그림자 최소 수 반 · 나쁨이면 t +0.5 (실전 증명은 늘 필요) | 'off'
+  prune: 'on',                   // 🧹 v228.69 오래된 그림자 정리: 'on' 그림자 30일↑ + 증명 쪽 아님 → 3일 보인 뒤 그 ⚙ 칸만 끔 (되돌리기 · 유지 · 안전 장치는 안 끔) | 'off'
   deskAdd: 'on',                 // ➕ v228.62 유진 보유 코인 추가 매수: 'on' 수익 중(평균 × (1+왕복 비용) 이상)일 때만 한 번 · 처음 금액·평소 크기 ×0.5 · 손절 안 내림 · 최근 10번 합 < 0 이면 3일 쉼 · 'off' 예전 ('이미 보유')
   deskScore: 'on',               // 🧠 v228.70 유진 점수 하나로: 'on' 예전 관문이 안 산 신호도 점수(비용 뺀 기대) > 기준이면 실전 (처음 30번 ×0.5 · 20번 합 < 0 이면 3일 끔) · 'off' 예전 방식만
   deskRty: 'auto',               // 🔓 v228.44 ⑥ 유진 60초 재시도: 'auto' 잠깐 막힘·주문 놓침이면 같은 신호 한 번 더 · 단계별 매수 목표 % 그대로 · 'off' 예전
@@ -660,7 +662,8 @@ export const DEFAULT_SETTINGS = {
   deskRg: 'auto',                 // 📉 v228.53 유진 시장 상황별 신호 고르기: 'auto' 그림자 → 거른 신호 30개↑ 손해 확실하면 지는 상황 신호 반만·쉼 (20개 합이 이득이면 3일 되돌림) · 'shadow' 기록만 · 'off' 끔 (deskrg.js)
   deskLoose: 'auto',              // 🎯 v226.31 유진 사는 조건 완화: 'auto' 켬 (최근 실전 완화 15번 합 < 0 이면 자동으로 원래 조건) · 'on' 늘 켬 · 'off' 끔 (그림자만)
   deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
-  deskMaxOpen: 5,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀) · 예전 기본 3 → 5 (desk5Fix)
+  deskMaxOpen: 10,                // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀) · 예전 기본 3 → 5 (desk5Fix) · 📦 v228.68 5 → 10 (desk10Fix · 1~20 · 6번째↑ 자리 20번 손해면 3일 5개)
+  deskFam: 'on',                  // 🟢 v228.68 유진 신호 종류 증명: 'on' 데스크 전체에서 증명된 종류(60묶음·코인 8개·평균>0·t>2) 신호는 🟢 아닌 코인도 ×0.5 실전 (자기 기록 손해 코인·⛔ 빼고 · 종류 20번 합 < 0 이면 그 종류 3일 쉼) · 'off' 끔
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)
   debW: 'auto',                   // 🔄 v228.46 토론 기여도: 'auto' 강혁이 사게 바꾼 결정이 손해로 확인되면 토론이 사게 한 매수 크기 ×0.5→×0.25 · 'show' 표시만 · 'off' 판정 안 함
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
@@ -671,6 +674,7 @@ export const DEFAULT_SETTINGS = {
   sqzHist: 'auto',               // 🗜 v226.29 유진 히스토그램 매매: 'auto' 그림자 → 증명되면 실전 (기본) · 'off' 끔 · 'on' 증명 안 기다리고 바로 실전 (안전 장치 그대로)
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
   desk5V: 1,                      // 🎯 새로 설치한 폰은 데스크 동시 보유 3 → 5 옮기기(desk5) 필요 없음 (기본이 5 · 직접 고른 3 을 안 바꿈)
+  desk10V: 1,                     // 📦 v228.68 새로 설치한 폰은 데스크 동시 보유 5 → 10 옮기기(desk10) 필요 없음
   fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
   lowCut: 'auto',                 // 🤖 v226.32 코드 점수(점수판 cs) 1점 이하 회의 후보는 토론·승우 안 부르고 코드가 관망 · 'auto' 거른 후보 그림자가 잘 오르면 0.5점으로 (내리기만) · 'off' 예전처럼
@@ -1014,6 +1018,27 @@ export function desk5(ls = LS) {
   } catch { return 0; }
 }
 desk5();
+// 📦 v228.68 유진 데스크 동시 보유 기본 5 → 10 (대표님: "유진 매수률 폭등" · 한 번만 · desk10V): 저장된 값이 예전 기본 5 거나 없으면 10 · 직접 고른 1~4·6~20 은 그대로
+//  5 는 예전 기본이라 저장 때 같이 저장돼 직접 고른 5 와 구별 못 함 → 바꿨으면 대화에 한 번 알림(desk10Say · main.js) · 폰 설정·예전 백업(backup.js) 같은 규칙
+export const DESK10_SAY = '📦 유진 데스크 동시 보유를 5개 → 10개로 바꿨어요 (전체 보유 수·하루 손실 한도는 그대로 · 6번째 이상 자리가 20번 손해면 3일 5개) · 5개로 두려면 ⚙에서 다시 골라 주세요';
+export function desk10Fix(v) {
+  const was = v.deskMaxOpen ?? null;
+  if (was == null || +was === 5) v.deskMaxOpen = 10;
+  if (was != null && +was === 5) v.desk10Say = 1;
+  delete v.desk5Say; // 3 → 5 → 10 한꺼번이면 알림 한 번만 (5 → 10)
+  v.desk10V = 1;
+  return v;
+}
+export function desk10(ls = LS) {
+  if (!ls) return 0;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return 0;
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.desk10V >= 1) return 0;
+    desk10Fix(v); ls.setItem('pt.settings', JSON.stringify(v));
+    return v.deskMaxOpen;
+  } catch { return 0; }
+}
+desk10();
 // 🧠 v226.34 승우 Fable 5.2 (대표님 결정 · 한 번만 · fabTierV): v226.17 기본값(Opus 5.6) 그대로거나 칸이 없으면 Fable 로
 //  직접 고른 다른 모델(Opus 5.5·Sonnet 등)은 그대로 · 실제로 바뀌면 aceEra(바뀐 시각) → 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 (Opus 줄과 안 섞음)
 //  폰 설정·v226.34 전 백업 불러오기(backup.js) 둘 다 같은 규칙. 생각 깊이는 회의 결재마다 코드 점수로 (fabtier.js)
