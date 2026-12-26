@@ -28,7 +28,7 @@ import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 �
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
 import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel, isSpM } from './shprune.js'; // ⏩🧹 v228.69 과거 기록 검사 · 그림자 정리 (폰 📋 · 유지/되돌리기 터널)
-import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
+import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; import { scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 줄 (stSlice dsc) // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -300,6 +300,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     yjm: (() => { try { return engine?.deskYjmLine?.(now) || ''; } catch { return ''; } })(), // 🟢📦 v228.68 유진 신호 종류 증명 · 자리 (폰 📋 장치 현황판)
     dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now), tlBoard(cfg, engine?.tlV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
+    dsc: (() => { try { return scLineNow(cfg, () => trades, engine, now); } catch { return ''; } })(), // 🧠 v228.70 유진 점수 (폰 📋 장치 현황판)
     rck: (() => { try { return rpOut(rpLoad(), !!engine?._rpJ); } catch { return null; } })(), // ⏩ v228.69 과거 기록 검사 → 폰 📋
     shp: (() => { try { return shpOut(); } catch { return null; } })(), // 🧹 v228.69 그림자 정리 후보 → 폰 📋
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)

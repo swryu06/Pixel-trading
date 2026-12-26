@@ -253,7 +253,7 @@ test('💽 화면 · 서비스 워커 · README', () => {
   assert.match(main, /makeBackup\(S\.backupLS\(\)\)/); assert.match(main, /restoreBackup\(obj, S\.backupLS\(\), \{ big: S\.isBigKey \}\)/);
   assert.match(main, /💽 큰 저장소 켜짐/); assert.match(main, /💽 큰 저장소를 못 써서 예전처럼/);
   const sw = readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /^const V = 'pt-v228.73';$/m); assert.ok(sw.includes("'js/idb.js'"));
+  assert.match(sw, /^const V = 'pt-v228.74';$/m); assert.ok(sw.includes("'js/idb.js'"));
   const rd = readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8');
   assert.match(rd, /## 💽 v180 큰 저장소/);
 });
