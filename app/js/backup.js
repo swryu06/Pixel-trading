@@ -2,7 +2,7 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix, desk5Fix } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix, desk5Fix, desk10Fix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
@@ -90,6 +90,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         delete o.swap226Say;
         if (!(o.swap226V >= 1)) swap226Fix(o);
         delete o.desk5Say; if (!(o.desk5V >= 1)) desk5Fix(o); // 🎯 유진 데스크 동시 보유 3 → 5 (폰 옮기기 store.js desk5 와 같은 규칙)
+        delete o.desk10Say; if (!(o.desk10V >= 1)) desk10Fix(o); // 📦 v228.68 5 → 10 (store.js desk10 과 같은 규칙)
         // 🧠 v226.34 v226.34 전 백업(fabTierV 없음)은 폰 옮기기(store.js fabTier)와 같은 규칙: Opus 5.6 기본값이면 Fable · 바뀌면 aceEra
         delete o.fabTierSay;
         if (!(o.fabTierV >= 1)) eraFix = fabTierFix(o); // 승우 모델이 바뀌면 aceEra 도 같이 씀 (백업의 옛 aceEra 대신 · 아래)

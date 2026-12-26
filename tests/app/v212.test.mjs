@@ -278,7 +278,7 @@ test('🎯 ⑧ 화면·연결: 엔진 고리 · 직원 유진 · 기록 라벨 �
   assert.match(read('app/js/funnel.js'), /desk: '🎯 전담 데스크'/);
   assert.match(read('app/js/names.js'), /DESK: \['유진', '전담 코인 데스크'\]/);
   assert.match(read('app/js/office.js'), /DESK: \{ kind: 'headset'/); assert.match(read('app/js/office3d.js'), /DESK: \[10\.4, 7\.35, '-z', \{ trade: true/); // 🎯 3D: 오른쪽 앞 트레이딩룸
-  assert.equal(S.DEFAULT_SETTINGS.deskMode, 'auto'); assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 5); // 🎯 데스크 동시 보유 기본 3 → 5
+  assert.equal(S.DEFAULT_SETTINGS.deskMode, 'auto'); assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 10); // 🎯 데스크 동시 보유 기본 3 → 5 · 📦 v228.68 → 10
   const sw = read('app/sw.js'); for (const f of ['desk', 'deskui']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.match(read('app/README.md'), /v212/);
   // 카드·일지 (빈 설치에서도 안 깨짐)
