@@ -84,7 +84,7 @@ test('💬 서킷 브레이커: 할 일이 바뀔 때(action)와 정지만 대�
   d = { changed: true, action: 'none', state: { level: 'healthy', cause: null } }; e.brakeTick();
   assert.equal(said.length, 1, '풀림 단계도 조용히');
   d = { changed: true, action: 'none', state: { level: 'stopped', cause: null } }; e.brakeTick();
-  assert.equal(said.length, 2, '정지는 늘 말함'); assert.equal(e.st.kill, true);
+  assert.equal(said.length, 3, '정지는 늘 말함 + ⏸ v228.32 자동 멈춤 이유 한 줄'); assert.equal(e.st.kill, true); assert.equal(e.st.killWhy.by, 'breaker');
 });
 
 // ── 4) 🔌 빠른 복구
@@ -241,7 +241,7 @@ test('👔 관망 이유 줄 · ⏸ 새 매수 멈춤 이름 · 🔔 대표님 �
   assert.match(O.killHtml(true), /^▶ 새 매수 다시/);
   // 대표님 눈에 '긴급정지'는 더 없음 (안쪽 이름 kill 은 그대로 · 예전 상태도 그대로 읽힘)
   for (const f of ['app/index.html', 'app/js/main.js', 'app/js/engine.js', 'app/js/risk.js', 'app/js/surgediag.js']) assert.doesNotMatch(read(f), /긴급정지/, f);
-  assert.match(read('app/js/engine.js'), /toggleKill\(\) \{ this\.st\.kill = !this\.st\.kill/);
+  assert.match(read('app/js/engine.js'), /toggleKill\(why = null\) \{\n\s*this\.st\.kill = !this\.st\.kill;/); // ⏸ v228.32 누가 멈췄나
   const pos = (o = {}) => ({ id: 'p', market: 'KRW-A', name: '에이', ...o });
   const base = { st: { positions: [] }, phase: 'trade', today: '2026-12-21' };
   assert.equal(O.ownerNeeds(base).length, 0); assert.equal(O.isOwnerNeeded(base), false);
@@ -475,7 +475,7 @@ test('🔧 화면: 이모지 반쪽 안 자름 · 늦게 붙은 카드도 접힘
 // ── SW · 새 모듈
 test('📦 서비스 워커: pt-v198 · 새 모듈(links · errlog · owner) 포함', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.31'/);
+  assert.match(sw, /const V = 'pt-v228.32'/);
   for (const f of ['links', 'errlog', 'owner']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
 });
 

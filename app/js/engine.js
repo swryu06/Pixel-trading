@@ -635,7 +635,7 @@ export class Engine {
       this.brakeWhy = d.state.cause ? why : ''; // 🐞 v226.14 텔레그램 알림도 같은 이유로
       // 💬 v170: 실제로 할 일이 바뀔 때(action)와 '정지'만 대화에 (10분 안 오르내림·풀림 단계는 위 칩에만 · 대화창이 시끄럽지 않게)
       if (d.action !== 'none' || d.state.level === 'stopped') this.ui.say('GUARD', `서킷 브레이커 ${BREAKER_WORD[d.state.level]} 단계 (${why})`);
-      if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }
+      if (d.state.level === 'stopped' && (!this.st.kill || this.st.killWhy?.by === 'drain')) { this.st.kill = true; this.st.killWhy = { by: 'breaker', why: `서킷 브레이커 (${why})`, at: Date.now() }; this.save(); this.ui.say('GUARD', `⏸ 새 매수 자동 멈춤: 서킷 브레이커 (${why}) · 보유 손절·정리는 계속`); try { this.ui.alert?.(); } catch { /* 알림만 */ } } // ⏸ v228.32 자동 멈춤은 이유를 남김 (st.killWhy · 폰 버튼 아래 · 텔레그램)
     }
     this.st.brake = d.state.level;
   }
@@ -2606,7 +2606,16 @@ export class Engine {
     delete this.st.credit;
     this.ui.say('ACE', '💳 충전 확인! AI 회의를 다시 시작합니다.');
   }
-  toggleKill() { this.st.kill = !this.st.kill; if (!this.st.kill) this.cancelFlat(); this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }
+  // ⏸ v228.32 why: 누가 멈췄나 {by:'owner'|'drain'|'lease'|'guard'..., why} (없으면 대표님) → st.killWhy · 자동 멈춤이면 이유를 말함
+  toggleKill(why = null) {
+    this.st.kill = !this.st.kill;
+    const w = why && typeof why === 'object' && typeof why.by === 'string' ? why : null;
+    this.st.killWhy = this.st.kill ? { by: w?.by || 'owner', why: String(w?.why || '').slice(0, 80), at: Date.now(), ...(w?.auto ? { auto: true, ...(w.ac ? { ac: w.ac } : {}) } : {}) } : null;
+    if (!this.st.kill) this.cancelFlat(); this.save();
+    const auto = this.st.kill && this.st.killWhy.by !== 'owner';
+    this.ui.say('GUARD', !this.st.kill ? '▶ 새 매수를 다시 합니다.' : auto ? `⏸ 새 매수 자동 멈춤: ${this.st.killWhy.why || this.st.killWhy.by} · 보유 손절·정리는 계속` : '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.');
+    if (auto && this.st.killWhy.by !== 'drain') { try { this.ui.alert?.(); } catch { /* 알림만 */ } }
+  }
   resetDry() {
     const cum = { ...this.st.cum }; delete cum.dry; // 실전·직접 누적은 그대로 (일지는 1000건만 남아 다시 채우면 줄어듦)
     this.st = structuredClone(S.DEFAULT_STATE); this.st.cum = cum;
