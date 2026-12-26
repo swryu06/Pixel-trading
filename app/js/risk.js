@@ -175,6 +175,8 @@ export function fdBarClose(pos, k, c, l, px, fd = pos?.fd) {
 }
 // 🎯 v222 유진 전담 데스크 실전 보유 = 증명한 그림자(desk.js shStep)와 같은 매도: 손절(닿으면 바로) → 목표가면 바로 익절 → 0.6R 넘으면 본전(비용) → 30분이면 정리
 //  20분 점검·매도 회의·매도 방식 고르기·60분 예외·제자리 정리 없음 · 손절선은 올리기만 · 🔥 급등(하준) 보유는 예전 그대로
+// 📈 v228.70 일부 익절 뒤 남은 몫 (📈 3단계 T1 지남 · 절반 익절 뒤 · 직접 주문 아님) · tline.js 와 같은 규칙
+export const isRunner = p => !!p && p.mode !== 'hand' && (!!p.partialDone || (+p.tp3?.s >= 1 && +p.tp3?.n >= 2));
 export const isDeskPos = p => !!p && p.via === 'desk' && !!p.dk && !p.dk.hot && p.mode !== 'hand';
 export function deskExit(pos, price, cfg, now = Date.now()) {
   if (!(price > 0) || !(pos.entry > 0)) return '';
@@ -200,6 +202,7 @@ export function checkExit(pos, price, ph, cfg, now = Date.now()) {
 export function exitRules(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (stopHit(pos, price, cfg, now)) return 'stop';
+  if (pos.tlr?.hx && isRunner(pos)) return 'trailstop'; // 📈 v228.70 남은 몫: 봉이 오르는 추세선 아래로 마감 (tline.js 가 표시 · 손절선은 안 건드림)
   if (isDeskPos(pos)) return deskExit(pos, price, cfg, now); // 🎯 v222
   if (isSqzhPos(pos)) return sqzhExit(pos, cfg, now); // 🗜 v226.29
   if (pos.tp3 || pos.grid) { const w = ownExit(pos, price, roundTripPct(cfg), now); if (w != null) return w; } // 📈📦 v204 분할 익절 3단계 · 박스 매매 (손절 다음)

@@ -323,7 +323,7 @@ test('⚙ · 📋 · 서비스 워커 · README', () => {
   for (const k of ['simLow', 'scene2', 'simPick']) { assert.equal(S.DEFAULT_SETTINGS[k], 'auto'); assert.match(read('index.html'), new RegExp(`<select name="${k}">`)); }
   assert.ok(['simlow', 'scene2', 'simpick'].every(d => JOBS.SIM.devices.includes(d)));
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v228.69';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.70';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
   const md = read('README.md');
   assert.match(md, /## 🎲 v172 시완 개선/);
   // 박스 돌파: 30건 전엔 표본 부족
