@@ -24,6 +24,7 @@ import { uid, styleFields } from './engine-rules.js';
 import { lastNoOf } from './codebuy.js'; // 🔧 v222 주문 직전 마지막 확인
 import * as J from './journal.js';
 import * as S from './store.js';
+import { rbPromo } from './randbase.js'; // 🎲 v228.45 새 승격은 무작위 비교도
 
 export const CL = Object.freeze({ evK: 2, evMin: 0.1, perHour: 6, coinMin: 60, size0: 0.5, warmN: 20, scanMs: 90e3, scanN: 6, freshMs: 120e3, pxDrift: 0.3, badH: 16, key: 'clLog', keep: 300, buyKey: 'clBuys', buyKeep: 60, maxOpen: 2, maxDay: 8, cfMs: 5 * 60e3, sigMs: 30 * 60e3, saveMs: 60e3 });
 export const CL_MODES = ['on', 'off'];
@@ -64,7 +65,7 @@ export function clCheck(s, { need, conf, cap, mtf = null, needMtf = false, noCf 
 // 크기 배수: 이 길로 산 거래(지금 모드) 20번↑ · 합계 % ≥ 0 이면 1 · 아니면 0.5
 export function clSizeK(trades = [], mode = 'dry') {
   const xs = (trades || []).filter(t => t?.via === 'codeLane' && !t.gone && (t.mode || 'dry') === (mode === 'live' ? 'live' : 'dry') && fin(t.pct));
-  return xs.length >= CL.warmN && xs.reduce((s, t) => s + t.pct, 0) >= 0 ? 1 : CL.size0;
+  return rbPromo('codeLane', xs.length >= CL.warmN && xs.reduce((s, t) => s + t.pct, 0) >= 0, mode) ? 1 : CL.size0; // 🎲 v228.45 짝 20개↑면 무작위보다 나아야 (이미 ×1 이던 길은 그대로)
 }
 // 1시간 6번 · 같은 코인 60분 (🔧 v202 검사: 매수 줄은 따로 보관 clBuys · 거른 줄에 밀려나지 않게)
 export const clBuys = () => { try { const l = S.load(CL.buyKey, []); return Array.isArray(l) ? l : []; } catch { return []; } };
