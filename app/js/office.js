@@ -168,6 +168,9 @@ export function mkRng(seed = 1) { // mulberry32
 }
 const span = (r, [a, b]) => a + r() * (b - a);
 // 산책 가도 되는 사람: 일·회의·매도 회의·걷는 중·말하는 중이 아님
+// 🏃 v228.38 3D 에서 회의 시작하며 뛰어가는 사람이 있으면 말풍선만 잠깐 기다림 (최대 2초 · 말·회의·매매는 안 기다림)
+export const BUBBLE_WAIT = 2000;
+export const bubbleHold = (rushing, waited) => !!rushing && waited < BUBBLE_WAIT;
 export const canWander = (p, t) => !!p && !p.busy && !p.carry && !p.atMeet && !p.atSell && !p.atReview && !p.away && !p.path.length && !(p.talkUntil > t);
 // 길 그물 (점 이름 → 좌표 · 이웃) → 가장 짧은 길 (점 좌표들, 양 끝 포함)
 export function mkNet(nodes, edges) {
@@ -795,7 +798,7 @@ export class Office {
     if (on && p.away && !this.L.meet[k]) p.path = [...this.recall(k), this.L.seats[k].slice()]; // 🚶 산책 중에 일이 오면 바로 자리로
     if (on) this.toMeeting(k);
     if (on && workText) this.showBubble(k, workText, 90000, true);
-    else if (!on) { const b = this.bubbles[k]; if (b && b.classList.contains('work')) b.classList.remove('show'); }
+    else if (!on) { const b = this.bubbles[k]; if (b && b.classList.contains('work')) b.classList.remove('show'); if (this._bubQ?.length) this._bubQ = this._bubQ.filter(q => !(q.k === k && q.work)); }
   }
   say(k, text) {
     k = this.who(k);
@@ -806,6 +809,10 @@ export class Office {
   }
   showBubble(k, text, ms, work = false) {
     k = this.who(k); if (!this.people[k]) return;
+    if (!this._bubGo && (this._bubQ?.length || this.r3?.rushing?.())) { // 🏃 그림만 기다림 (같은 사람 옛 말풍선은 버림)
+      this._bubQ = [...(this._bubQ || []).filter(b => b.k !== k), { k, text, ms, work, at: Date.now() }];
+      this.bubPump(); return;
+    }
     let b = this.bubbles[k];
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
@@ -876,7 +883,18 @@ export class Office {
     else this.showBubble(best, this.people[best].last || `${roleOf(best)} 담당입니다. 대기 중이에요.`, 6000);
   }
   tapCat() { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 12, 'buy', this.cat.y); }
-  clearBubbles() { for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
+  clearBubbles() { this._bubQ = []; for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }
+  // 🏃 기다리던 말풍선: 뛰던 사람이 앉거나 2초가 지나면 순서대로 보임
+  bubPump() {
+    if (this._bubT) return;
+    const go = () => {
+      this._bubT = 0;
+      const q = this._bubQ || [], r = !!this.r3?.rushing?.(), now = Date.now();
+      while (q.length && !bubbleHold(r, now - q[0].at)) { const b = q.shift(); this._bubGo = true; try { this.showBubble(b.k, b.text, b.ms, b.work); } finally { this._bubGo = false; } }
+      if (q.length) this._bubT = setTimeout(go, 100);
+    };
+    this._bubT = setTimeout(go, 100);
+  }
   setLevels(l) { this.lv = Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.lv])); }
   // 직원 상태 (이름표 점 색·직원 카드에 씀)
   lightOf(k) { return k === 'DESK' ? this.deskLight || '' : k === 'WATCH' ? this.watchLight || '' : ''; } // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 ('g'|'y'|'r'|'')

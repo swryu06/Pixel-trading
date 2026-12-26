@@ -212,3 +212,31 @@ export function catStep(c, dt) {
 }
 // 🐾 누르면 야옹 (자던 고양이도 깸)
 export function catMeow(c, now) { c.meowAt = now; if (c.st === 'sleep') { c.st = 'sit'; c.until = now + 4e3; } }
+
+// ── 🏃 v228.38 회의가 시작되면 쉬던 사람은 각자 자리(회의 자리)로 뛰어감 (그림만 · 회의·매매와 무관)
+//  speed: 걷기의 몇 배 · bang: 머리 위 '!' · put: 컵 내려놓는 시간 · cup: 내려놓은 컵이 남는 시간 · wait: 말풍선 최대 기다림 · max: 뛰기 최대
+export const RUSH = { speed: 2, bang: 1000, put: 350, cup: 2500, wait: 2000, max: 20000 };
+export const meetRise = (was, now) => !was && !!now; // 회의가 막 시작됨 (꺼짐 → 켜짐)
+const OUT = new Set(['go', 'stay', 'back']);
+// 쉬던 사람 부르기 → [{ k, spot, ph }] · keys 를 주면 그 사람만 · 수다 상대(host)·고양이 예약도 풂 · 다음 쉬는 시간은 gap 뒤
+export function lifeRecall(L, now, cat = null, keys = null) {
+  const out = [];
+  for (const [k, w] of Object.entries(L.who)) {
+    if (!OUT.has(w.ph) || (keys && !keys.includes(k))) continue;
+    out.push({ k, spot: w.spot, ph: w.ph });
+    const h = w.with && L.who[w.with]; if (h?.ph === 'host' && h.with === k) toIdle(L, h, now);
+    if (cat?.petBy === k) cat.petBy = null;
+    toIdle(L, w, now);
+  }
+  return out;
+}
+// 뛰기 r = { at(시작), go(걷기 시작 · 컵 내려놓은 뒤), cup } · 회의로 부를 때만 만듦 (그냥 돌아올 땐 없음 → 걷기)
+export const rushOn = (r, now) => !!r && now - r.at < RUSH.max;
+export const rushMul = (r, now) => (rushOn(r, now) && now >= r.go ? RUSH.speed : 1);
+export const bangOn = (r, now) => !!r && now >= r.at && now - r.at < RUSH.bang;
+export const rushStart = (now, cup = null) => ({ at: now, go: now + (cup ? RUSH.put : 0), cup });
+// ☕ 컵을 든 사람: 커피·정수기에 도착해 서 있음
+export const cupHeld = (goal, walking) => !walking && /^(life|away):(coffee|water)$/.test(String(goal));
+export const cupSpot = goal => (cupHeld(goal, false) ? String(goal).split(':')[1] : null);
+// 말풍선 기다릴지: 뛰는 사람이 있고 아직 최대 시간 안 (말·회의·매매는 안 기다림 · 그림만)
+export const rushWait = cs => { for (const c of cs) if (c?.rush && c.path?.length) return true; return false; };
