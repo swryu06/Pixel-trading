@@ -156,7 +156,7 @@ test('⚙ 설정 네 곳 · 백업 · 서비스 워커 · 엔진 끝 · 깔때�
   assert.match(html, /<select name="depthCap"><option value="on">[^<]*<\/option><option value="off">/);
   const main = read('app/js/main.js');
   for (const k of ['flagTune', 'depthCap']) assert.equal((main.match(new RegExp(`f\\.elements\\.${k}\\)`, 'g')) || []).length, 2, k);
-  assert.match(main, /ftHtml\(engine\.cfg, J\.preds\(\), Date\.now\(\)\) \+ dcHtml\(engine\.cfg, Date\.now\(\)\)/);
+  assert.match(main, /ftHtml\(engine\.cfg, J\.preds\(\), Date\.now\(\)\) \+ depthHtml\(engine\.cfg, Date\.now\(\)\)/); // 🔄 v228.52 debcon dcHtml 과 이름 겹쳐 depthHtml 로
   assert.match(main, /🌊 충격 \$\{o\.dc\}%/);
   for (const k of ['flagTune', 'depthLog']) assert.ok(B.LEVER_KEYS.includes(k), k);
   const sw = read('app/sw.js'); for (const f of ['flagtune.js', 'depthcap.js']) assert.ok(sw.includes(`'js/${f}'`), f);
@@ -166,7 +166,7 @@ test('⚙ 설정 네 곳 · 백업 · 서비스 워커 · 엔진 끝 · 깔때�
   assert.equal(read('app/js/broker.js').includes('depthcap'), false, 'broker.js 그대로');
   assert.equal(FN.FN_LANE.depth, '🌊 호가 깊이');
   assert.match(read('app/README.md'), /^## v228\.50 🛡 리스크팀 업그레이드 \(🔧 깃발 기준 자동 조정 그림자 → 증명 · 🌊 호가 깊이 충격 0\.1% 넘으면 크기 줄임\)$/m);
-  assert.match(sw, /^const V = 'pt-v228.53';$/m);
+  assert.match(sw, /^const V = 'pt-v228.57';$/m);
 });
 
 test('🌊 이미 받은 호가(5초 안)가 주문을 덮으면 조회 안 함 · 못 덮으면 조회 한 번', async () => {
