@@ -81,7 +81,7 @@ test('⚙ 화면: 승우 선택칸(Fable·Opus·Sonnet)과 저장 목록에 ACE'
   const html = fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
   assert.ok(m, '승우 선택칸');
-  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['hk', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.34 Fable 기본 (v226.17 Opus 5.6 기본 · Fable 남김)
+  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['hk', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 👔 v228.68 Haiku 칸 맨 앞 // 🧠 v226.34 Fable 기본 (v226.17 Opus 5.6 기본 · Fable 남김)
   const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /const AM = \['ACE', 'ZEN',/);
   assert.match(main, /fableBad/, '못 쓰면 💸 카드에 알림');

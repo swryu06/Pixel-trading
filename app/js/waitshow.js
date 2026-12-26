@@ -6,16 +6,21 @@ const MKT = /^KRW-[A-Z0-9]{1,20}$/;
 export const WS = Object.freeze({ missMs: 20e3, confirmMin: 3, col: '#c08cff', stopCol: '#4ea3ff', tpCol: '#5ee07a' });
 const fin = v => (Number.isFinite(+v) && v !== null && v !== '' ? +v : NaN);
 const r6 = v => +(+v).toPrecision(10); // 값 그대로 (화면에서 줄임)
-export const KIND_KO = Object.freeze({ aut: '🔬 부검 눌림', chase: '🪝 추격 눌림', insp: '🔍 다인 눌림', confirm: '⏳ 확인 매수', drift: '⏱ 회의 가격', wait: '⏳ 대기 작전' });
+export const KIND_KO = Object.freeze({ aut: '🔬 부검 눌림', chase: '🪝 추격 눌림', insp: '🔍 다인 눌림', confirm: '⏳ 확인 매수', drift: '⏱ 회의 가격', wait: '⏳ 대기 작전', acond: '⏳ 승우 조건부' }); // ⏳ v228.67 승우 조건부 승인 (실전일 때만 st.acW)
 
+// ⏳ v228.67 승우 조건부 승인 (엔진 st.acW: 실전으로 지켜보는 조건 · 끝났으면 null)
+export function acwOf(a, now = Date.now()) {
+  if (!a || typeof a.m !== 'string' || !MKT.test(a.m) || !(fin(a.px) > 0) || !(fin(a.u) > now)) return null;
+  return { m: a.m, n: String(a.n || a.m.slice(4)).slice(0, 30), k: 'acond', px: r6(+a.px), ...(fin(a.s) > 0 ? { s: Math.round(+a.s) } : {}), u: Math.round(+a.u), ...(fin(a.sp) > 0 ? { sp: +a.sp } : {}), ...(fin(a.tp) > 0 ? { tp: +a.tp } : {}), ...(fin(a.px0) > 0 ? { px0: r6(+a.px0) } : {}) };
+}
 // 엔진 st (폰 직접 매매) → 대기 매수 하나 { m, n, k, px, s, u, sp, tp, px0 } · 없으면 null
 export function waitBuyOf(st, { confirmMin = WS.confirmMin } = {}) {
   const p = st?.pending;
-  if (!p || typeof p.market !== 'string' || !MKT.test(p.market)) return null;
+  if (!p || typeof p.market !== 'string' || !MKT.test(p.market)) return acwOf(st?.acW);
   let k, px, s, u;
   if (p.dip && fin(p.dip.px) > 0) { k = p.dip.ip ? 'insp' : p.dip.chase ? 'chase' : 'aut'; px = +p.dip.px; s = fin(p.dip.since); u = fin(p.dip.until); }
   else if (p.confirm && typeof p.confirm === 'object') { k = 'confirm'; px = fin(p.confirm.px0) > 0 ? +p.confirm.px0 : fin(p.price); s = fin(p.confirm.since); u = s + confirmMin * 60e3; }
-  else return null;
+  else return acwOf(st?.acW);
   if (!(px > 0)) return null;
   const sp = fin(p.stopPct), tp = fin(p.targetPct);
   return { m: p.market, n: String(p.name || p.market.slice(4)).slice(0, 30), k, px: r6(px), ...(s > 0 ? { s: Math.round(s) } : {}), ...(u > 0 ? { u: Math.round(u) } : {}), ...(sp > 0 ? { sp } : {}), ...(tp > 0 ? { tp } : {}), ...(fin(p.price) > 0 ? { px0: r6(p.price) } : {}) };
