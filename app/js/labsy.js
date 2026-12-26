@@ -8,6 +8,7 @@
 //     · 먼저 💾 자동 백업 사본 (못 만들면 안 줄임) → 오래된 그림자·기록 줄만 줄임 (아래 SY_LOGS · 증명 상태 LEVER_KEYS 는 절대 안 건드림)
 //     · 줄 지우기 전 그 줄들을 달(한국)별 요약 { n · 합 · 제곱합 } 으로 'labSyArc' 에 남김
 //     · 증명 창 안의 줄은 안 지움: 기록마다 지킬 날(30~45일) 안 + 최근 300줄은 늘 남김
+//     · 🧩 themeLog 는 안 줄임 (테마 증명이 지금 판 모든 줄을 읽음 · 날짜 창 없음)
 //  ③ 📋 판 한 줄 · 텔레그램은 실제로 줄였을 때만
 import { load, save, DEFAULT_SETTINGS, storeUsage } from './store.js';
 import { tgSend } from './notify.js';
@@ -21,7 +22,7 @@ export const SY = Object.freeze({
 });
 // 줄여도 되는 기록 (그림자·화면용 · 날짜 칸 · 지킬 날) — LEVER_KEYS(증명 상태)는 아래서 한 번 더 뺌
 export const SY_LOGS = Object.freeze([
-  { k: 'meetings', days: 30 }, { k: 'asks', days: 30 }, { k: 'sellmeets', days: 45 }, { k: 'themeLog', days: 45 }, { k: 'makerLog', days: 45 },
+  { k: 'meetings', days: 30 }, { k: 'asks', days: 30 }, { k: 'sellmeets', days: 45 }, { k: 'makerLog', days: 45 }, // 🔧 Wave 2 검사: themeLog 는 뺌 (🧩 테마 증명이 지금 판 줄을 날짜 제한 없이 읽음)
 ].filter(x => !LEVER_KEYS.includes(x.k)));
 const fin = Number.isFinite;
 export const syMode = cfg => (cfg?.labSy === 'off' ? 'off' : 'on');

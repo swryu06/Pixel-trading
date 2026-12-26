@@ -186,9 +186,15 @@ export function hrInstall(eng, { on = () => true, trades = () => [], errs = () =
 }
 
 // ── 📋 · 🧯 카드 (서버 → 폰)
-export function hrSum(cfg = {}, v = hrLoad(), now = Date.now()) {
+// 🔧 Wave 2 검사: 서버 → 폰은 max 글자 안으로 (makeEmit 16000 넘는 st 는 통째로 버림 → 포지션·현금도 같이 사라짐)
+//  max 주면 원인 120 · 고칠 점 3×60 · 줄 3×80 으로 줄이고 그래도 넘으면 오래된 보고부터 뺌
+export const HR_EMIT_MAX = 4000;
+export function hrSum(cfg = {}, v = hrLoad(), now = Date.now(), { max = 0 } = {}) {
   if (hrMode(cfg) === 'off') return { on: 0 };
-  return { on: 1, cost: Math.round(hrCost(now)), rep: (v.rep || []).slice(-HR.keep).map(r => ({ at: +r.at || 0, k: String(r.kind || '').slice(0, 30), nm: String(r.nm || '').slice(0, 16), pct: fin(+r.pct) ? +r.pct : null, pnl: Math.round(+r.pnl || 0), r: fin(+r.r) ? +r.r : null, c: String(r.cause || '').slice(0, 200), f: (r.fixes || []).slice(0, 3).map(s => String(s).slice(0, 80)), l: (r.lines || []).slice(0, 10).map(s => String(s).slice(0, 120)), ai: r.ai ? 1 : 0 })) };
+  const sl = max > 0, cN = sl ? 120 : 200, fN = sl ? 60 : 80, lK = sl ? 3 : 10, lN = sl ? 80 : 120;
+  const o = { on: 1, cost: Math.round(hrCost(now)), rep: (v.rep || []).slice(-HR.keep).map(r => ({ at: +r.at || 0, k: String(r.kind || '').slice(0, 30), nm: String(r.nm || '').slice(0, 16), pct: fin(+r.pct) ? +r.pct : null, pnl: Math.round(+r.pnl || 0), r: fin(+r.r) ? +r.r : null, c: String(r.cause || '').slice(0, cN), f: (r.fixes || []).slice(0, 3).map(s => String(s).slice(0, fN)), l: (r.lines || []).slice(0, lK).map(s => String(s).slice(0, lN)), ai: r.ai ? 1 : 0 })) };
+  if (sl) { let n = JSON.stringify(o).length; while (n > max && o.rep.length) { n -= JSON.stringify(o.rep[0]).length + 1; o.rep.shift(); } }
+  return o;
 }
 export function hrIn(x) {
   if (!x || typeof x !== 'object') return null;

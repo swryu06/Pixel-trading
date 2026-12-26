@@ -280,3 +280,35 @@ test('⚙ 네 곳 · SW · README · 고정 파일 · AI 규칙 · 새 주소 �
   for (const f of ['broker', 'notify', 'engine']) assert.ok(!/labia|labhr|labty|labsy/.test(read(`app/js/${f}.js`)), `${f} 그대로`);
   assert.ok(!B.LEVER_KEYS.some(k => /^lab/.test(k)), '연구 기록(lab*)은 증명 상태 아님 · 태윤 증명은 tyStopSt');
 });
+
+// ── 🔧 Wave 2 검사 고침
+test('🔧 🧯 하람 보고 30개 최대 크기여도 폰 st 의 lb2 는 8000자 아래 (makeEmit 16000 에 통째로 안 버려짐)', () => {
+  const big = n => '가'.repeat(n);
+  const rep = Array.from({ length: 30 }, (_, i) => ({ at: T0 - (30 - i) * 60e3, kind: big(40), nm: big(20), pct: -1.23, pnl: -12345, r: -1.8, cause: big(300), fixes: [big(100), big(100), big(100), big(100)], lines: Array.from({ length: 12 }, () => big(150)), ai: 1 }));
+  S.save('labHrSt', { rep });
+  const full = HR.hrSum({}, undefined, T0);
+  assert.equal(full.rep.length, 30, '폰 없는 화면용은 그대로');
+  const lb2 = H.stSlice({ st: { positions: [], day: {} }, cfg: { mode: 'dry' }, equity: () => 0 }, { trades: [], now: T0 }).lb2;
+  assert.ok(lb2 && lb2.hr?.on === 1, 'lb2.hr 있음');
+  assert.ok(JSON.stringify({ t: 'st', d: { lb2 } }).length < 8000, `lb2 ${JSON.stringify(lb2).length}자`);
+  assert.ok(JSON.stringify(lb2.hr).length <= HR.HR_EMIT_MAX);
+  assert.ok(lb2.hr.rep.length >= 1, '최근 보고는 남음');
+  assert.equal(lb2.hr.rep.at(-1).at, rep.at(-1).at, '오래된 것부터 뺌 (마지막 보고는 남음)');
+  assert.ok(HR.hrIn(lb2.hr).rep.length === lb2.hr.rep.length, '폰 hrIn 통과');
+  const sent = []; const emit = H.makeEmit({ send: s => sent.push(s) });
+  assert.equal(emit({ t: 'st', d: { lb2 } }), true, '실제로 보냄');
+  S.save('labHrSt', null);
+});
+
+test('🔧 🗂 소율 저장 줄이기가 🧩 테마 증명 줄(themeLog)을 안 지움', async () => {
+  const TL = await import('../../app/js/themelane.js');
+  assert.ok(!SY.SY_LOGS.some(x => x.k === 'themeLog'), 'SY_LOGS 에 themeLog 없음');
+  const pv = 7, rows = Array.from({ length: 900 }, (_, i) => ({ at: T0 - (100 - i / 9) * 864e5, th: 'T' + (i % 40), m: 'KRW-A', px: 1, net: (i % 7) / 10 - 0.2, pv }));
+  S.save('themeLog', rows);
+  const before = TL.themeRows(TL.themeLog(), pv).length;
+  const r = await SY.syStore({}, { now: T0, use: () => ({ ls: 90, idb: 0, hi: 90 }), bak: async () => ({ ok: 1 }) });
+  assert.equal(TL.themeLog().length, 900, '줄 수 그대로');
+  assert.equal(TL.themeRows(TL.themeLog(), pv).length, before, '증명 묶음 그대로');
+  assert.ok(!(r.by || []).some(([k]) => k === 'themeLog'));
+  S.save('themeLog', null);
+});
