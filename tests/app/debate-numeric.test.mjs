@@ -187,7 +187,7 @@ test('🗣 검산: 값은 늘 코드 숫자표 · 틀린 숫자는 ❌ · 없는
     { w: 'B', k: 'r15', ok: 1 }, { w: 'B', k: 'buy', ok: 0 }, { w: 'B', k: 'fund', ok: -1 },
     { w: 'R', k: 'pos', a: 'rsi', ok: 1 }, { w: 'R', k: 'buy', ok: 0 },
   ]);
-  assert.deepEqual(o.said.filter(([a]) => a === 'BULL' || a === 'BEAR'), [['BULL', SENT.bull], ['BEAR', SENT.bear]]);
+  assert.deepEqual(o.said.filter(([a]) => a === 'BULL' || a === 'BEAR').map(([a, t]) => [a, String(t).split(' (📊 ')[0]]), [['BULL', SENT.bull], ['BEAR', SENT.bear]]);
   const bn = o.notes.find(([a]) => a === 'BULL')[1];
   assert.equal(bn.summary, SENT.bull);
   const items = bn.sections[0].items;
@@ -364,7 +364,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.23'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.24'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {
