@@ -236,3 +236,26 @@ test('🔌 연결: office3d 가 life3d 를 씀 (결정 초당 2번 · 숨으면 
   for (const f of ['engine.js', 'engine-fast.js', 'broker.js', 'office.js', 'main.js']) assert.doesNotMatch(read('app/js/' + f), /life3d/, f);
   assert.match(read('app/style.css'), /\.o3meow\{/);
 });
+
+test('🧱 검토 고침: 따라가다 유리·책상을 질러가야 하면 그만둠 · 두 점 사이에서 멈추면 마지막 점부터 되짚음 · 다리 옆 자리는 의자 밖', () => {
+  // 걷는 직원이 유리벽 너머로 가면 (문을 지나 모퉁이를 돔) 고양이는 그 자리에서 앉음
+  const c = LF.mkCat(4, catWorld(), 'aisle'); c.until = 1e9; c.rng = () => 0.01;
+  const walker = { k: 'SIM', x: 3.6, z: 1.1, walking: true, wander: true }, W = catWorld({ staff: [walker] });
+  LF.catTick(c, 0, W); assert.equal(c.st, 'follow');
+  walker.x = 6.5; walker.z = 0; LF.catTick(c, 500, W); // 유리벽(x 5.2) 너머
+  assert.equal(c.st, 'sit'); assert.equal(c.path.length, 0);
+  // 두 점 사이에서 멈춤 → 돌아가는 길 첫 점이 지나온 마지막 점
+  const d = LF.mkCat(1, catWorld(), 'lobby'); d.trail = [{ x: 0, z: 6.4, y: 0 }, { x: 1, z: 6.4, y: 0 }]; d.x = 1.5; d.z = 7.0;
+  const p = LF.catRoute(d, catWorld(), O3.CAT3.pouf); assert.deepEqual([p[0].x, p[0].z], [1, 6.4]);
+  // 다리 옆: 앉은 사람 의자(±0.31) 와 고양이 머리(0.43 앞)가 안 겹침 · 책상 앞 모서리 밖
+  for (const k of ['NOVA', 'SIM', 'TAPE', 'WATCH']) {
+    const r = O3.catSpot3('rub:' + k), s = O3.seatSpot(k), head = r.at[0] - 0.48; // 머리 앞 (머리 0.27 + 주둥이 0.21)
+    assert.ok(head > s.x + 0.31, `${k} 머리 ${head} 의자 ${s.x + 0.31}`);
+  }
+  // 직원 비켜 걷기는 유리·책상 쪽으로 안 밀림 · 3D 가 꺼지면 산책 원래대로 (만들다 실패해도 그대로)
+  const o3 = read('app/js/office3d.js');
+  assert.match(o3, /Math\.min\(0\.35, \(0\.8 - d\) \* 0\.6\)/); assert.match(o3, /clear3\(c\.pos, \{ x: c\.pos\.x \+ ox \* 1\.6/);
+  assert.match(o3, /--office\._o3w === 0\) office\.wanderOff = office\._o3w0/);
+  assert.ok(o3.indexOf('office._o3w = (office._o3w || 0) + 1') > o3.indexOf('const api = {'), '다 만든 뒤에 켬');
+  assert.match(o3, /lifeDue \? \{\} : null/);
+});

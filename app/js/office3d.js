@@ -531,10 +531,11 @@ function cat() {
   return { g, body, head, legs, tail, eyes };
 }
 // 고양이 자세 (매 프레임) · st: life3d.js 의 상태 · walk 위상 ph · 야옹 나이 meow(ms, 없으면 -1)
+const CAT_L = [0, 0, 0, 0]; // 다리 각도 (매 프레임 새 배열 안 만듦)
 function catPose(K, st, { t, ph, moving, meow = -1, run = false }) {
   const { body, head, legs, tail, eyes } = K;
   let by = 0, bx = 0, bz = 0, hx = 0, hz = 0, tx = -0.95, tz = Math.sin(t * 0.004) * 0.3, eye = 1, sc = 1;
-  const L = [0, 0, 0, 0];
+  const L = CAT_L; L.fill(0);
   if (moving) {
     const f = run ? 1.6 : 1;
     legs.forEach((l, i) => { L[i] = Math.sin(ph + (l.front ? 0 : Math.PI) + (l.s > 0 ? Math.PI : 0)) * 0.55 * f; });
@@ -807,7 +808,7 @@ export function catSpot3(name) {
   if (!ex || !s || !ROW3.includes(k)) return null;
   const head = ex[0].slice().reverse();
   if (kind === 'desk') return { node: ex[1], legs: [...head, [ss.x, ss.z]], at: [s[0], s[1] + 0.12], y: 0.8, act: 'loaf', yaw: 0, desk: k };
-  if (kind === 'rub') return { node: ex[1], legs: head, at: [ss.x + 0.5, ss.z + 0.05], y: 0, act: 'rub', yaw: -Math.PI / 2, rub: k };
+  if (kind === 'rub') return { node: ex[1], legs: head, at: [ss.x + 0.82, ss.z - 0.1], y: 0, act: 'rub', yaw: -Math.PI / 2, rub: k }; // 의자 옆 (머리가 의자·다리 속으로 안 들어감)
   return null;
 }
 // 3D 에서 바닥에 금 긋기: 선분이 유리벽·책상 안을 지나는지 (고양이 따라가기 첫 걸음)
@@ -1305,8 +1306,7 @@ function makeRenderer(office, host, wrap, renderer) {
     petter: k => { const w = life.who[k]; if (!w || w.spot !== 'pet' || (w.ph !== 'go' && w.ph !== 'stay')) return 'gone'; return w.ph === 'stay' && chars[k] && !chars[k].path.length ? 'here' : 'coming'; },
   };
   const kat = mkCat(seed0 + 1, catWorld, 'lobby'); kat.calm = calm;
-  const wander0 = office.wanderOff; office.wanderOff = true; // 🚶 3D 에선 쉬는 시간을 life3d 가 맡음 (office.js 산책은 새로 안 보냄 · 픽셀 사무실로 돌아가면 다시)
-  let lifeAcc = 0, catAcc = 0, meowEl = null;
+  let lifeAcc = 0, catAcc = 0, meowEl = null, dead = false;
   const paperGeo = new T.BoxGeometry(0.2, 0.012, 0.26), paperMat = M('#fffbe8', { r: 0.9 }), papers = [];
   const ptsGeo = new T.BufferGeometry(), PMAX = 160;
   ptsGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PMAX * 3), 3)); ptsGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(PMAX * 3), 3));
@@ -1389,6 +1389,7 @@ function makeRenderer(office, host, wrap, renderer) {
   };
   // 매 프레임
   let t = 0, frameN = 0, hourAt = -1, tickText = null, tickOff = 0;
+  const angTo = (c, q) => { let r = Math.atan2(q.x - c.pos.x, q.z - c.pos.z) - c.yaw; while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI; return r; };
   const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
   const colTmp = new T.Color(), SPEED = 2.4;
   function frame(dt) {
@@ -1398,7 +1399,7 @@ function makeRenderer(office, host, wrap, renderer) {
     for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; dirty = true; }
     let moving = false;
     const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6), kTurn = Math.min(1, dt / 1000 * 7), kSit = dt / 520; // 🪑 앉기·일어나기 ≈ 0.5초
-    const lifeStaff = {}, catNear = kat.y < 0.1;
+    const lifeDue = lifeAcc + dt >= 500, lifeStaff = lifeDue ? {} : null, catNear = kat.y < 0.1; // 결정 차례일 때만 모음 (매 프레임 새 객체 안 만듦)
     for (const [k, p] of Object.entries(o.people)) {
       if (GONE3.has(k)) continue; // 🧹 도현·성안 (미리보기에서 회사에서 빠짐)
       const c = chars[k] || (chars[k] = mkChar(k));
@@ -1406,7 +1407,7 @@ function makeRenderer(office, host, wrap, renderer) {
       let sp = spotOf(k, p);
       // 🚶 v228.18 쉬는 시간: 일·회의·말이 없고 있어야 할 곳이 자기 자리면 → life3d 가 고른 곳 (부르면 바로 끝 → 지나온 길을 되짚어 그쪽으로)
       const ss = seatSpot(k), free = sp.key === 'seat' && !!ss && !p.busy && !(p.talkUntil > ot) && !p.carry && !p.hidden;
-      lifeStaff[k] = { free, home: homeOf(k), goal: c.goal, walking: c.path.length > 0, x: ss?.x ?? c.pos.x, z: ss?.z ?? c.pos.z };
+      if (lifeDue) lifeStaff[k] = { free, home: homeOf(k), goal: c.goal, walking: c.path.length > 0, x: ss?.x ?? c.pos.x, z: ss?.z ?? c.pos.z };
       const lw = free ? lifeWant(life, k) : null;
       if (lw) {
         const w = life.who[k]; let v = w.sp;
@@ -1432,16 +1433,15 @@ function makeRenderer(office, host, wrap, renderer) {
       if (walking) c.ph += dt * 0.012;
       // 🐈 고양이를 밟지 않게 옆으로 살짝 비켜 걸음 (그림만 · 길은 그대로)
       let ox = 0, oz = 0;
-      if (walking && catNear) { const dx = c.pos.x - kat.x, dz = c.pos.z - kat.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-3) { const f = (0.8 - d) * 0.9; ox = dx / d * f; oz = dz / d * f; } }
+      if (walking && catNear) { const dx = c.pos.x - kat.x, dz = c.pos.z - kat.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-3) { const f = Math.min(0.35, (0.8 - d) * 0.6); ox = dx / d * f; oz = dz / d * f; if (!clear3(c.pos, { x: c.pos.x + ox * 1.6, z: c.pos.z + oz * 1.6 })) ox = oz = 0; } } // 문·책상 옆이면 안 비킴 (유리·책상 안으로 안 밀림)
       c.dx = (c.dx || 0) + (ox - (c.dx || 0)) * k2; c.dz = (c.dz || 0) + (oz - (c.dz || 0)) * k2;
       c.root.position.set(c.pos.x + c.dx, 0, c.pos.z + c.dz); c.root.rotation.y = c.yaw;
       const hide = !!p.hidden && seated && c.goal === 'away:wc'; if (c.root.visible === hide) { c.root.visible = !hide; dirty = true; } // 🚶 화장실 안 (이름표는 문 앞에 남음)
       const home = seated && sp.key === 'seat';
       // 🐈 고양이 반응: 다리에 비비면 내려다봄 · 승우 책상에 앉으면 쳐다보고 가끔 쓰다듬음 · 쓰다듬는 사람은 쪼그려 손을 뻗음 · 수다는 서로 끄덕
       let look = null, reach = null, nod = 0, talk = p.talkUntil > ot;
-      const toCat = () => { const a = Math.atan2(kat.x - c.pos.x, kat.z - c.pos.z); let r = a - c.yaw; while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI; return r; };
       if (home && !kat.path.length && ((kat.st === 'rub' && kat.goal?.rub === k) || (kat.st === 'ace' && k === 'ACE'))) {
-        const r = toCat(); look = [Math.max(-1.1, Math.min(1.1, r)), kat.st === 'rub' ? 0.45 : 0.25];
+        const r = angTo(c, kat); look = [Math.max(-1.1, Math.min(1.1, r)), kat.st === 'rub' ? 0.45 : 0.25];
         if (k === 'ACE' && kat.st === 'ace') { const ph2 = (t % 5000) / 5000; reach = { s: r > 0 ? 1 : -1, amt: ph2 > 0.55 ? Math.sin((ph2 - 0.55) / 0.45 * Math.PI) : 0 }; }
       }
       if (sp.crouch && seated) reach = { s: 1, amt: c.cr };
@@ -1579,7 +1579,8 @@ function makeRenderer(office, host, wrap, renderer) {
     fxPill: () => rfx.pill,
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, prog: renderer.info.programs?.length ?? 0 }),
     destroy() {
-      office.wanderOff = wander0; if (globalThis.__o3life === api) delete globalThis.__o3life;
+      if (dead) return; dead = true;
+      if (office._o3w > 0 && --office._o3w === 0) office.wanderOff = office._o3w0; if (globalThis.__o3life === api) delete globalThis.__o3life;
       if (warmT) clearTimeout(warmT); rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
       scene.traverse(o => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = [].concat(o.material || []); for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } } });
       renderer.dispose(); renderer.forceContextLoss?.();
@@ -1587,5 +1588,8 @@ function makeRenderer(office, host, wrap, renderer) {
     },
   };
   if (fast) globalThis.__o3life = api; // 미리보기에서만 (localStorage pt.o3life = fast)
+  // 🚶 3D 에선 쉬는 시간을 life3d 가 맡음 (office.js 산책은 새로 안 보냄) · 다 만든 뒤에만 켬 (만들다 실패하면 그대로) · 3D 가 모두 꺼지면 원래대로 (픽셀 사무실)
+  if (!office._o3w) office._o3w0 = office.wanderOff;
+  office._o3w = (office._o3w || 0) + 1; office.wanderOff = true;
   return api;
 }

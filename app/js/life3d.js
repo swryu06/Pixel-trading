@@ -12,7 +12,7 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 // ── 🚶 쉬는 시간
 //  max: 한 번에 자리를 비운 사람 (office.js 산책 포함) · first: 켠 뒤 처음 · gap: 다녀온 뒤 다음까지 · stay: 머무는 시간
-export const LIFE = { tick: 500, max: 3, first: [6e3, 40e3], gap: [45e3, 160e3], retry: 8e3, lost: 60e3, stay: [6e3, 13e3], chat: [8e3, 15e3], pet: [6e3, 10e3], sofa: [12e3, 22e3], rare: { ACE: 4 } };
+export const LIFE = { tick: 500, max: 3, first: [8e3, 45e3], gap: [60e3, 200e3], retry: 8e3, lost: 60e3, stay: [6e3, 13e3], chat: [8e3, 15e3], pet: [6e3, 10e3], sofa: [12e3, 22e3], rare: { ACE: 4 } };
 export const LIFE_FAST = { first: [1e3, 5e3], gap: [5e3, 12e3] }; // 미리보기·시험용
 // 누가 어디로 (승우는 대표실 안 · 유진은 트레이딩룸 안 · 나머지는 밖)
 export const LIFE_SPOTS = { _: ['water', 'coffee', 'plant', 'window', 'sofa', 'chat', 'pet'], ACE: ['shelf', 'chief'], DESK: ['trlounge', 'trwall'] };
@@ -123,7 +123,8 @@ export function netNames(net, a, b) {
 // 지금 자리 → 갈 곳: 지나온 점(trail)을 거꾸로 → 길목(anchor) → 그물 → 마지막 몇 점 → 도착 (높이 y 는 점마다)
 export function catRoute(c, world, d) {
   const P = ([x, z], y = 0, n = null) => ({ x, z, y, n });
-  const back = c.trail.slice(0, -1).reverse().map(q => ({ ...q, n: null }));
+  const lt = c.trail.at(-1), onLast = lt && Math.abs(lt.x - c.x) < 0.02 && Math.abs(lt.z - c.z) < 0.02; // 두 점 사이에서 멈췄으면 (따라가다 그만둠 · 가다가 도망) 마지막 점부터 되짚음
+  const back = (onLast ? c.trail.slice(0, -1) : c.trail.slice()).reverse().map(q => ({ ...q, n: null }));
   const from = c.anchor || d.node, names = netNames(world.net, from, d.node);
   if (!names.length) return null;
   const net = names.map(n => P(world.net.nodes[n], 0, n));
@@ -167,7 +168,10 @@ export function catTick(c, now, world) {
     if (!s || now >= c.until || (!s.walking && !c.path.length)) { c.follow = null; c.path.length = 0; catRest(c, 'sit', now); c.petSpot = null; return; }
     const last = c.path.at(-1) || c, d = Math.hypot(s.x - c.x, s.z - c.z);
     if (d < 0.9) c.path.length = 0;
-    else if (Math.hypot(s.x - last.x, s.z - last.z) > 0.5) c.path.push({ x: s.x, z: s.z, y: 0, n: null });
+    else if (Math.hypot(s.x - last.x, s.z - last.z) > 0.5) {
+      if (world.clear && !world.clear(last, s)) { c.follow = null; c.path.length = 0; catRest(c, 'sit', now); c.petSpot = null; return; } // 모퉁이·문을 질러가야 하면 그만 따라감 (유리·책상을 안 뚫음)
+      c.path.push({ x: s.x, z: s.z, y: 0, n: null });
+    }
     return;
   }
   // 쉬는 중: 그 자리가 못 쓰게 되면 (책상 주인이 옴 · 승우가 일어남) 바로 일어남
@@ -193,9 +197,9 @@ export function catStep(c, dt) {
     const q = c.path[0], dy = (q.y || 0) - c.y, dx = q.x - c.x, dz = q.z - c.z, d = Math.hypot(dx, dz);
     if (d > 1e-4) c.wantYaw = Math.atan2(dx, dz);
     if (Math.abs(dy) > 0.05 || c.seg) { // 🦘 뛰어오르기·내리기: 시간으로 (포물선)
-      if (!c.seg) c.seg = { x0: c.x, z0: c.z, y0: c.y, k: 0 };
+      if (!c.seg) c.seg = { x0: c.x, z0: c.z, y0: c.y, k: 0, arc: 0.3 + Math.max(0, dy) * 0.3 }; // 높이 오를수록 더 높이 (책상 모서리를 안 스침)
       const s = c.seg; s.k = Math.min(1, s.k + dt / CAT.jump);
-      c.x = s.x0 + (q.x - s.x0) * s.k; c.z = s.z0 + (q.z - s.z0) * s.k; c.y = s.y0 + ((q.y || 0) - s.y0) * s.k + Math.sin(Math.PI * s.k) * 0.35;
+      c.x = s.x0 + (q.x - s.x0) * s.k; c.z = s.z0 + (q.z - s.z0) * s.k; c.y = s.y0 + ((q.y || 0) - s.y0) * s.k + Math.sin(Math.PI * s.k) * s.arc;
       if (s.k < 1) return true;
       c.seg = null; c.y = q.y || 0; left = 0;
     } else if (d > left) { c.x += dx / d * left; c.z += dz / d * left; return true; }
