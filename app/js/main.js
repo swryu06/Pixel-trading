@@ -124,7 +124,7 @@ import { setupFloor } from './floor.js'; // 🎨 v194 사무실 탭 위쪽 (승�
 import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
-import { acPack, acUnpack, awPack, awUnpack, costView } from './acsum.js'; // 💾 v228.20 서버 → 폰 캐시 통계 요약 · 🧾 v228.25 비용(원) 요약
+import { acPack, acUnpack, awPack, awUnpack, costView } from './acsum.js'; // 💾 v228.20 서버 → 폰 캐시 통계 요약 · 🧾 v228.26 비용(원) 요약
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit, srvIdle } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeAutoBak, abLine, abRow, AB, AB_MSG, kstDay as abDay, kstHM as abHM, lastTradeAt as abLastTrade } from './autobak.js'; // 💾 v228.17 자동 백업
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
@@ -889,7 +889,7 @@ function renderCrew() {
   queueFaces(o3); // 🧑 v221 3D 얼굴 (빠진 얼굴만 · 쉬는 틈에 · 한 프레임에 한 명 · 3번까지)
   if (Date.now() - crewAt > 5000) { // 비용·직급은 5초마다만 다시 읽음
     crewAt = Date.now();
-    { const sc = srvCostView(); crewCost = sc?.ok ? { ...sc.today } : Object.fromEntries(J.costByAgent(engine.ph().kst.date)); } // 🧾 v228.25 서버 모드 폰: 서버 오늘 비용 (폰 aicost 는 늦음)
+    { const sc = srvCostView(); crewCost = sc?.ok ? { ...sc.today } : Object.fromEntries(J.costByAgent(engine.ph().kst.date)); } // 🧾 v228.26 서버 모드 폰: 서버 오늘 비용 (폰 aicost 는 늦음)
     try { crewNg = ngToday(); } catch { crewNg = {}; }
     { const v = S.keyVer('preds'); if (v !== crewLvVer || !crewLv) { crewLvVer = v; crewLv = J.levels(); } } // ⚡ v183 예측 기록이 바뀐 때만 다시 풂 (5초마다 5MB 파싱 안 함)
   }
@@ -1181,7 +1181,7 @@ function tutorHtml() {
 const CACHE_LOW = { minN: 5, pct: 20, perDay: 3 };
 // 💾 v228.20 서버 모드 폰이면 서버가 보낸 캐시 요약 ({cache, cacheT, ok, d}) · 아니면 null (이 기기 aicache 그대로)
 function srvCacheView() { let V = null; try { V = viewer?.on ? viewer.V : null; } catch { V = null; } return V ? acUnpack(V.M?.ac) : null; }
-// 🧾 v228.25 서버 모드 폰이면 서버가 보낸 비용(원) 요약 ({ok, d, t, today, rows}) · ok:false 면 old(서버 상태는 받았는데 요약이 없음 = 예전 서버) · 아니면 null
+// 🧾 v228.26 서버 모드 폰이면 서버가 보낸 비용(원) 요약 ({ok, d, t, today, rows}) · ok:false 면 old(서버 상태는 받았는데 요약이 없음 = 예전 서버) · 아니면 null
 function srvCostView() { let V = null; try { V = viewer?.on ? viewer.V : null; } catch { V = null; } if (!V) return null; const u = awUnpack(V.M?.aw); return u.ok ? u : { ...u, old: !!(+V.M?.snapAt > 0) }; }
 const cacheSparse = c => !!c && c.days > 0 && c.n / c.days < CACHE_LOW.perDay && !c.wr; // 캐시를 저장은 하는데 못 읽으면 진짜 고장일 수 있으니 ⚠ 그대로
 const cacheLow = c => !!c && c.n > CACHE_LOW.minN && c.pct != null && c.pct < CACHE_LOW.pct && !cacheSparse(c);

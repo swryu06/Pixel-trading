@@ -39,7 +39,7 @@ export function acUnpack(ac) {
   return { cache, cacheT, ok: true, d: typeof ac.d === 'string' ? ac.d.slice(0, 10) : '' };
 }
 
-// 🧾 v228.25 서버 모드: 직원별 AI 비용(원) 요약 (서버 페이지 → 폰)
+// 🧾 v228.26 서버 모드: 직원별 AI 비용(원) 요약 (서버 페이지 → 폰)
 //  폰의 'aicost' 는 화면용 동기화가 늦거나 빠질 수 있음 (사진: 오늘 0원 · 지난 직원 도현만 · 다인·태오·서진·민호 없음)
 //  → 서버 모드 폰의 🧠 AI 비용 카드 오늘·최근 7일·비중·줄 목록은 이 요약으로 · 크기 한도 · 바뀔 때만
 //  모양: { d: 서버 날짜, t: 서버 오늘 합계(st.day.aiKRW · 메뉴 'AI 오늘' 칩과 같은 값), k: [[키, 오늘 원, 7일 원], ...] (7일 큰 순) }
@@ -75,7 +75,7 @@ export function awUnpack(aw) {
   rows.sort((a, b) => b[1] - a[1]);
   return { ok: true, d: typeof aw.d === 'string' ? aw.d.slice(0, 10) : '', t: Number.isFinite(+aw.t) ? Math.max(0, +aw.t) : 0, today, rows };
 }
-// 🧾 v228.25 비용 카드 줄 고르기: 서버 요약(sc.ok)이 있으면 그것만 (이 폰의 낡은 aicost 는 안 봄) · 아니면 이 폰 기록 (local 은 늦게 읽음)
+// 🧾 v228.26 비용 카드 줄 고르기: 서버 요약(sc.ok)이 있으면 그것만 (이 폰의 낡은 aicost 는 안 봄) · 아니면 이 폰 기록 (local 은 늦게 읽음)
 //  → { ct: [[키, 오늘 원]], cw: [[키, 7일 원]] (7일 큰 순), src: 'srv' | 'old'(예전 서버) | 'wait'(아직 못 받음) | 'local'(서버 모드 아님) }
 export function costView(sc, local = {}) {
   if (sc?.ok) return { ct: Object.entries(sc.today || {}), cw: (sc.rows || []).slice(), src: 'srv' };

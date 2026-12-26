@@ -1,4 +1,4 @@
-// 🧾 v228.25 서버 모드 폰 🧠 AI 비용 카드 전체(오늘·7일·비중·줄 목록)를 서버 요약으로 · 메뉴 'AI 오늘' 칩과 합계 같게 · 예전 서버면 이 폰 기록 + 안내
+// 🧾 v228.26 서버 모드 폰 🧠 AI 비용 카드 전체(오늘·7일·비중·줄 목록)를 서버 요약으로 · 메뉴 'AI 오늘' 칩과 합계 같게 · 예전 서버면 이 폰 기록 + 안내
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();

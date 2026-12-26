@@ -601,7 +601,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   // 💾 v228.20 직원별 캐시 통계 요약 (acsum.js · ≤3KB) → 폰 🧠 AI 비용 카드 (폰 aicache 는 동기화 안 됨) · 5초마다만 계산 · 바뀔 때만 st 로
   let acVal = null, acAt = -Infinity;
   const acNow = () => { const t = now(); if (typeof acSum === 'function' && t - acAt >= EMIT.acMs) { acAt = t; try { const v = acSum(); if (v && typeof v === 'object' && JSON.stringify(v).length <= EMIT.acMax) acVal = v; } catch { /* 지난 것 그대로 */ } } return acVal; };
-  // 🧾 v228.25 직원별 AI 비용(원) 요약 (acsum.js awPack · ≤2KB) → 폰 🧠 AI 비용 카드 오늘·7일·줄 목록 (폰 aicost 는 늦을 수 있음)
+  // 🧾 v228.26 직원별 AI 비용(원) 요약 (acsum.js awPack · ≤2KB) → 폰 🧠 AI 비용 카드 오늘·7일·줄 목록 (폰 aicost 는 늦을 수 있음)
   //  5초마다 · 또는 서버 오늘 AI 비용(st.day.aiKRW)이 바뀌면 바로 다시 셈 (메뉴 'AI 오늘' 칩과 카드 줄이 같이 움직이게) · 바뀔 때만 st 로
   let awVal = null, awAt = -Infinity, awAi = null;
   const awNow = () => {
@@ -867,7 +867,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
         ...(acNow() ? { ac: acVal } : {}), // 💾 v228.20 새로 붙은 폰도 캐시 요약을 바로
-        ...(awNow() ? { aw: awVal } : {}), // 🧾 v228.25 비용(원) 요약도 (이게 있으면 폰은 새 서버로 앎)
+        ...(awNow() ? { aw: awVal } : {}), // 🧾 v228.26 비용(원) 요약도 (이게 있으면 폰은 새 서버로 앎)
         eb: ebOf(t), // 🧯 v228.19
       };
     },
@@ -880,7 +880,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
       if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
-      if (awNow()) sl.aw = awVal; // 🧾 v228.25 비용(원) 요약 (바뀔 때만 · 따로 보냄)
+      if (awNow()) sl.aw = awVal; // 🧾 v228.26 비용(원) 요약 (바뀔 때만 · 따로 보냄)
       sl.eb = ebOf(now()); // 🧯 v228.19 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
       if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
@@ -901,7 +901,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const cn = d.cn; delete d.cn; // 🤝 v228.17 합의(≤4KB)도 따로
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
-      const aw = d.aw; delete d.aw; // 🧾 v228.25 비용 요약(≤2KB)도 따로
+      const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
