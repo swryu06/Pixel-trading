@@ -58,7 +58,7 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   if (!ds.coins.length) return head + head2 + hotNote + stu + `<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 ${DK.pool}개 중 ${DK.n}개를 고릅니다.</p>`;
   const rows = ds.coins.map(m => {
     const s = coinStateOf(m, { cfg, v, trades, now, ds }), pf = ds.prof?.[m] || {}, b = (pf.best || [])[0], t = today.filter(x => x.market === m), bt = bestTech(techEv(ds.tech || {}, m, pool), 2);
-    const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net) && r.ev !== 0 /* 🔧 v228.30 */), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
+    const sh = v.rows.filter(r => r.m === m && Number.isFinite(r.net) && r.ev !== 0 /* 🔧 v228.31 */), shM = sh.length ? sh.reduce((a, r) => a + r.net, 0) / sh.length : null;
     return `<tr><td>${pins.has(m) ? '📌 ' : ''}${esc(names[m] || nm(m))}</td><td>${esc(s.t)}</td><td>${t.length ? `${t.length}번 ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${sh.length ? `${sh.length}줄 ${pc(shM)}` : '—'}</td><td>${b ? esc(`${SU_KO[b.id] || b.id} ${pc(b.ev)}`) : '—'}</td><td>${bt.length ? esc(bt.map(x => `${x.emoji} ${x.ko} ${pc(x.s)}`).join(' · ')) : ds.tech?.[m] ? '기대 + 없음' : '시험 전'}</td><td>${Number.isFinite(pf.atrPct) ? `ATR ${pf.atrPct}% · 손절×${pf.sK} 목표×${pf.tK}${pf.rb === 'ok' ? ' 🧪✓' : ''}` : '성격 계산 전'}</td><td><button type="button" data-dkpin="${esc(m)}" data-on="${pins.has(m) ? 0 : 1}">${pins.has(m) ? '📌 풀기' : '📌 고정'}</button></td></tr>`;
   }).join('');
   let deep = ''; try { deep = deepCardHtml({ ds, names, esc, now, rows: v.rows }); } catch { deep = ''; } // 🔬📓🗺 v218
@@ -69,7 +69,7 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
 export function deskLogHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], esc = id0, now = Date.now() } = {}) {
   const tr = trades.filter(t => t.via === 'desk' && t.mode === cfg.mode && !t.gone), out = [];
   for (let i = 0; i < 7; i++) {
-    const day = kstDay(now - i * 86400e3), d = ds.days?.[day] || {}, t = tr.filter(x => kstDay(Date.parse(x.at)) === day), sh = v.rows.filter(r => kstDay(r.t) === day && Number.isFinite(r.net) && r.ev !== 0 /* 🔧 v228.30 */);
+    const day = kstDay(now - i * 86400e3), d = ds.days?.[day] || {}, t = tr.filter(x => kstDay(Date.parse(x.at)) === day), sh = v.rows.filter(r => kstDay(r.t) === day && Number.isFinite(r.net) && r.ev !== 0 /* 🔧 v228.31 */);
     if (!d.sig && !t.length && !sh.length) continue;
     const best = Object.entries(t.reduce((a, x) => { a[x.market] = (a[x.market] || 0) + (x.pct || 0); return a; }, {})).sort((a, b) => b[1] - a[1])[0];
     out.push(`<tr><td>${day.slice(5)}</td><td>${d.sig || 0}</td><td>${sh.length ? `${sh.length}줄 ${pc(sh.reduce((a, r) => a + r.net, 0) / sh.length)}` : '—'}</td><td>${t.length ? `${t.length}번 · 승 ${t.filter(x => x.pnl > 0).length} · ${pc(t.reduce((a, x) => a + (x.pct || 0), 0))}` : '—'}</td><td>${t.length ? `${Math.round(t.reduce((a, x) => a + (x.pnl || 0), 0)).toLocaleString()}원` : '—'}</td><td>${best ? esc(`${nm(best[0])} ${pc(best[1])}`) : '—'}</td></tr>`);

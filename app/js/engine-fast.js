@@ -108,7 +108,7 @@ export const methods = {
     if ((this.st.day.fast || 0) >= FAST.maxDay) return `오늘 빠른 매수 ${FAST.maxDay}번을 다 씀`;
     if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     if (this.apM?.m === m && now - this.apM.at < AP_HOLD_MS) return '회의가 방금 이 코인을 사기 시작함';
-    return (this.blockOrd ? this.blockOrd(this.ph(), m) : this.block(this.ph(), m)) || ''; // 🔧 v228.30 검사: 실제 매수 시도 → 🌊 유령
+    return (this.blockOrd ? this.blockOrd(this.ph(), m) : this.block(this.ph(), m)) || ''; // 🔧 v228.31 검사: 실제 매수 시도 → 🌊 유령
   },
   // 🧨 v196 검사: 빠른 돌파 직전 그 코인 5분봉(닫힌 봉)으로 진짜 하락만 봄 (빗썸 공개 봉 1번 · AI 0원 · 못 받으면 예전처럼 통과)
   async fastRd(m, now = Date.now()) {

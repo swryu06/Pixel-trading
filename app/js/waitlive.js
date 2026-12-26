@@ -14,6 +14,6 @@ export function waitEndAt(w) {
   const t = +w.touch.at > 0 ? +w.touch.at + BOUNCE_MIN * 60e3 : ex + BOUNCE_MIN * 60e3;
   return Math.max(ex, t);
 }
-export const waitLive = (w, now = Date.now(), held = null) => !!w && !w.sh /* 🔧 v228.30 검사: 👻 그림자 눌림(주문 없음)은 칩·선·서버 보기에 안 그림 */ && typeof w.market === 'string' && MKT_RE.test(w.market) && +w.entry > 0 && !(now > waitEndAt(w)) && !heldSet(held).has(w.market);
+export const waitLive = (w, now = Date.now(), held = null) => !!w && !w.sh /* 🔧 v228.31 검사: 👻 그림자 눌림(주문 없음)은 칩·선·서버 보기에 안 그림 */ && typeof w.market === 'string' && MKT_RE.test(w.market) && +w.entry > 0 && !(now > waitEndAt(w)) && !heldSet(held).has(w.market);
 export const liveWaits = (ws, { now = Date.now(), held = [] } = {}) => { const h = heldSet(held); return (Array.isArray(ws) ? ws : []).filter(w => waitLive(w, now, h)); };
 export const liveBig = (bw, { now = Date.now(), held = [] } = {}) => { const h = heldSet(held); return (Array.isArray(bw) ? bw : []).filter(b => b && typeof b.m === 'string' && !h.has(b.m) && !(+b.at > 0 && now - +b.at > BW_FRESH_MIN * 60e3)); };

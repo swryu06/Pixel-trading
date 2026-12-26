@@ -168,7 +168,7 @@ export const methods = {
       const S = await get5(m); await sleep0();
       if (!this.dpNBtc || now - this.dpNBtc.at > 30 * 60e3) this.dpNBtc = { at: now, S: await get5('KRW-BTC') };
       let tr = []; try { tr = J.trades(); } catch { tr = []; }
-      const res = [...(this.deskL().rows || []).filter(r => r.m === m && fin(r.net) && r.ev !== 0 /* 🔧 v228.30 */).map(r => ({ t: r.t, net: r.net })), ...tr.filter(t => t?.via === 'desk' && t.market === m && !t.gone && !t.dk?.loose /* 🎯 v226.31 */ && fin(t.pct)).map(t => ({ t: Date.parse(t.at), net: t.pct }))];
+      const res = [...(this.deskL().rows || []).filter(r => r.m === m && fin(r.net) && r.ev !== 0 /* 🔧 v228.31 */).map(r => ({ t: r.t, net: r.net })), ...tr.filter(t => t?.via === 'desk' && t.market === m && !t.gone && !t.dk?.loose /* 🎯 v226.31 */ && fin(t.pct)).map(t => ({ t: Date.parse(t.at), net: t.pct }))];
       let sp = null; try { sp = normSpread(m); } catch { sp = null; }
       await sleep0();
       const n = noteOf(S, { btc5: this.dpNBtc.S, res, sp, now });

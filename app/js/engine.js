@@ -1111,13 +1111,13 @@ export class Engine {
     if (market && this.brdOrd && this.cfg.mode !== 'hand') { const px = +this.prices?.[market]; if (px > 0) { try { addGhost({ kind: 'brd', type: 'brd', market, price: px, stopPct: AL.AI.brd.stopPct, targetPct: AL.AI.brd.targetPct, mode: this.cfg.mode, brd: bo.pct }, now, 'brdGhost'); } catch { /* 기록만 */ } } }
     return false;
   }
-  // 🔧 v228.30 검사: 실제 매수 시도(회의 결과·결재·대기 도착·코드 길 신호)의 block 만 유령을 남김 (불빛·줄 고르기·회의 건너뛰기 확인은 안 남김)
+  // 🔧 v228.31 검사: 실제 매수 시도(회의 결과·결재·대기 도착·코드 길 신호)의 block 만 유령을 남김 (불빛·줄 고르기·회의 건너뛰기 확인은 안 남김)
   blockOrd(...a) { const o = this.brdOrd; this.brdOrd = true; try { return this.block(...a); } finally { this.brdOrd = o; } }
   // 🚀⑧ 주문 금액 (broker.buy 앞): 지금 시장 폭이 20~30% 구간이고 기준이 20% 로 내려가 있으면 ×0.5 (빗썸 최소 5천 원) · 이미 가진 코인 더 사기(posId)는 그대로
   brdKrw(m, krw, plan = {}) {
     try {
       if (!isScalp(this.cfg) || this.cfg.breadth === false || !(krw > 0)) return krw;
-      const held = plan?.posId ? (this.st?.positions || []).find(p => p.id === plan.posId && p.market === m) : null; // 🔧 v228.30 검사: 회의 새 매수도 posId(결재 줄 id)를 실어 옴 → 이미 가진 보유일 때만 '더 사기'
+      const held = plan?.posId ? (this.st?.positions || []).find(p => p.id === plan.posId && p.market === m) : null; // 🔧 v228.31 검사: 회의 새 매수도 posId(결재 줄 id)를 실어 옴 → 이미 가진 보유일 때만 '더 사기'
       if (held) { // ✂ 나눠 사기 나머지 · ➕ 더 사기: 첫 매수가 20~30% 구간(×0.5)이었으면 더 사는 것도 ×0.5 (하루 횟수는 첫 매수로만 셈)
         if (this.cfg.brdBand === false || !AL.brdOf(held)) return krw;
         const k = Math.max(5000, Math.floor(krw * AL.AI.brd.k)); this.ui?.say?.('GUARD', `🌊 ${held.name || m}: 시장 폭 20~30% 구간에서 산 보유라 더 사기도 ×${AL.AI.brd.k} (${k.toLocaleString()}원)`); return k;
@@ -1477,7 +1477,7 @@ export class Engine {
   // ⏳ 눌림 대기: "좋은데 지금은 비싸다"는 판정의 더 낮은 진입가를 1분마다 지켜봄 (AI 0원)
   addWaits(ws) {
     const dm = AL.dipMode(this.cfg); // 🚀⑥ 'off' · 'shadow'(주문 없이 기록만) · 'auto'(그림자 증명 → 실전 ×0.5 · 하루 3번) · 'live'(⚙ 켬)
-    if (dm === 'shadow' || dm === 'auto') { // 🔧 v228.30 검사: 결재받은 ⏱ '회의 중 오름' 눌림(approved · dw 없음)은 그림자·승격 눌림이 아님 → 예전(꺼짐)처럼 안 세움 (승격 뒤 결재 크기 그대로 사던 길 · 그림자 증거 섞임)
+    if (dm === 'shadow' || dm === 'auto') { // 🔧 v228.31 검사: 결재받은 ⏱ '회의 중 오름' 눌림(approved · dw 없음)은 그림자·승격 눌림이 아님 → 예전(꺼짐)처럼 안 세움 (승격 뒤 결재 크기 그대로 사던 길 · 그림자 증거 섞임)
       const ap = ws.filter(w => w.kind !== 'breakout' && !w.dw && w.approved);
       if (ap.length) { this.ui.say('SIM', `⏳ 눌림 대기 작전은 ${dm === 'auto' ? '자동 실전(×0.5)' : '그림자'}라 결재받은 ${ap.map(w => w.name).join(', ')} 눌림 대기는 안 세웁니다.`); ws = ws.filter(w => !ap.includes(w)); }
       for (const w of ws) if (w.kind !== 'breakout' && !w.dw) { if (dm === 'auto' && w.scalp) w.dwl = 1; else w.sh = 1; }
@@ -1519,7 +1519,7 @@ export class Engine {
     }
     for (const w of gone) { this.ui.say('SIM', `⏳ ${w.name}: ${w.entry.toLocaleString()}원${w.kind === 'breakout' ? '을 넘지 않아' : '까지 안 내려와서'} 작전을 끝냅니다.`); waitEnd(w.wl, w.touch ? 'tmo' : 'exp', now); }
     const was = ws;
-    { const dm = AL.dipMode(this.cfg); ws = ws.filter(w => !gone.includes(w) && (w.kind === 'breakout' || w.dw || dm === 'live' || (dm !== 'off' && w.sh) || (dm === 'auto' && w.dwl))); } // 🔧 v228.30 검사: 실전 → 그림자로 되돌리면 남아 있던 승격 눌림(dwl)도 바로 접음 // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음 (⏱ dw 는 그대로) · 🚀⑥ 그림자로 바꾸면 남아 있던 실전 눌림도 접음 (그림자·승격 눌림만 남음)
+    { const dm = AL.dipMode(this.cfg); ws = ws.filter(w => !gone.includes(w) && (w.kind === 'breakout' || w.dw || dm === 'live' || (dm !== 'off' && w.sh) || (dm === 'auto' && w.dwl))); } // 🔧 v228.31 검사: 실전 → 그림자로 되돌리면 남아 있던 승격 눌림(dwl)도 바로 접음 // ⏳ 눌림 대기 꺼짐이면 남아 있던 것도 접음 (⏱ dw 는 그대로) · 🚀⑥ 그림자로 바꾸면 남아 있던 실전 눌림도 접음 (그림자·승격 눌림만 남음)
     for (const w of was) if (!ws.includes(w) && !gone.includes(w)) waitEnd(w.wl, 'dsw', now); // ⏳ 대기 작전 채점: 결과
     const blocked = this.block(ph);
     if (blocked) {
@@ -1564,7 +1564,7 @@ export class Engine {
   async waitHit(w, p, now = Date.now()) {
     if (this.busy || this.st.pending || this.buyN > 0) { if (!(this.st.waits || []).includes(w)) { this.st.waits = [...(this.st.waits || []), w]; this.save(); } return 'busy'; } // ⏳🎯 v228.26 바쁘면 작전을 버리지 않고 줄에 되돌림 (채점 'fill' 도 안 남김 · 한가할 때 다시)
     if (w.sh) { waitEnd(w.wl, 'fill', now, p); waitTag(w.wl, 'shadow'); J.addOutcome('waitShadow'); this.ui.say('SIM', `⏳👻 ${w.name} ${p.toLocaleString()}원, 눌림 대기 가격에 왔어요 (그림자: 주문 없이 기록만 · 65분 뒤 채점)`); return 'shadow'; } // 🚀⑥
-    if (w.dwl && AL.dipMode(this.cfg) !== 'auto') { waitEnd(w.wl, 'dsw', now, p); this.ui.say('SIM', `⏳ ${w.name}: 눌림 대기 자동 실전(×0.5)이 끝나 (그림자로 되돌림·⚙ 바뀜) 사지 않고 접습니다`); return 'shadow'; } // 🔧 v228.30 검사: 되돌린 뒤 남은 승격 눌림은 안 삼
+    if (w.dwl && AL.dipMode(this.cfg) !== 'auto') { waitEnd(w.wl, 'dsw', now, p); this.ui.say('SIM', `⏳ ${w.name}: 눌림 대기 자동 실전(×0.5)이 끝나 (그림자로 되돌림·⚙ 바뀜) 사지 않고 접습니다`); return 'shadow'; } // 🔧 v228.31 검사: 되돌린 뒤 남은 승격 눌림은 안 삼
     const pre = this.waitPre(w, p, now); if (pre) return pre; // 🚀② 막힘·유형 쉼을 'fill' 보다 먼저 봄
     if (w.dwl && !AL.dayCapOk(AL.aiLoad(), 'dip', AL.AI.dip.day, now)) { waitEnd(w.wl, 'fill', now, p); waitTag(w.wl, 'shadow'); J.addOutcome('waitShadow'); this.ui.say('SIM', `⏳ ${w.name}: 눌림 대기 실전 오늘 ${AL.AI.dip.day}번 다 써서 기록만 합니다`); return 'shadow'; }
     if (w.dwl) AL.dayCapUse('dip', now);
@@ -1665,7 +1665,7 @@ export class Engine {
       rpW = r.rp || null;
       ace = { decision: 'BUY', confidence: r.confidence, ...(/^[clmhx]$/.test(r.aT || '') ? { aT: r.aT } : {}) }; // 🧠 v226.34 대기 작전 결재 깊이도 거래로
     }
-    if (w.dwl) guard.size_multiplier = +((+guard.size_multiplier || 1) * AL.AI.dip.k).toFixed(3); // 🚀⑥ 그림자에서 증명된 눌림 대기 실전 ×0.5 (🔧 v228.30 검사: 결재받은 길도)
+    if (w.dwl) guard.size_multiplier = +((+guard.size_multiplier || 1) * AL.AI.dip.k).toFixed(3); // 🚀⑥ 그림자에서 증명된 눌림 대기 실전 ×0.5 (🔧 v228.31 검사: 결재받은 길도)
     const it = x => x ? { items: [x] } : { items: [] };
     const res = {
       market: w.market, name: w.name, pick, regime: w.regime, ...(Number.isFinite(w.need) ? { need: w.need } : {}), decision: 'BUY',

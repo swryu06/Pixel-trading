@@ -137,7 +137,7 @@ export function dipTick(cfg = {}, rows = [], trades = [], now = Date.now(), v = 
   const md = dipMode(cfg, v);
   if (md === 'off' || md === 'live') return { md };
   if (md === 'shadow') {
-    // 🔧 v228.30 검사: 가격이 실제로 온 그림자(out 'fill' · fp)만 · full 은 이미 그 코인 왕복 비용을 뺀 값이라 평균 > 0 (예전: 안 온 줄 0 까지 섞고 비용을 한 번 더 빼서 거의 못 넘음)
+    // 🔧 v228.31 검사: 가격이 실제로 온 그림자(out 'fill' · fp)만 · full 은 이미 그 코인 왕복 비용을 뺀 값이라 평균 > 0 (예전: 안 온 줄 0 까지 섞고 비용을 한 번 더 빼서 거의 못 넘음)
     const since = v.dip?.was || 0, R = rows.filter(e => e?.sh && e.kind === 'wait' && e.out === 'fill' && +e.fp > 0 && fin(e.full) && e.at > since);
     const ms = cl ? cl(R, e => e.full) : R.map(e => e.full), st = tstat(ms), cost = R.length ? r3(R.reduce((s, e) => s + (fin(e.rt) ? e.rt : 0), 0) / R.length) : null;
     const ok = st.n >= AI.dip.minN && st.t > 0 && st.mean > 0;
