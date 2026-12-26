@@ -98,7 +98,7 @@ import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js';
 import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 (💸 카드 한 줄)
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
-import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.33 장치 현황판 두 줄
+import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
@@ -1308,7 +1308,7 @@ function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoard
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
 function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.v206Lines?.() || [])].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
 function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 */ } try { h += pruneHtml(engine.cfg, Date.now()); } catch { /* 화면 */ } return h; } // 🩺🗂 v217
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.33 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */; } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */; } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (el) { try { const ps = J.preds(); let dv = ''; try { dv = dvCard(ps, engine.cfg); } catch (e) { dv = `<p class="empty">📏 토론 가치를 못 그렸어요: ${esc(e.message)}</p>`; } el.innerHTML = debateCard(ps, engine.cfg) + dv; } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1597,9 +1597,14 @@ $('#aut-run').onclick = async () => {
   renderAutopsy();
 };
 $('#stats-reset').onclick = () => {
-  if (!confirm('직원별 AI 비용 · 직원 적중률 기록만 지울까요?\n(매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인 · 오늘 AI 예산은 그대로)')) return;
-  const r = J.resetStatsLog();
-  $('#stats-reset-msg').textContent = `✓ 초기화했어요 (적중률 기록 ${r.preds}건 · 직원 비용 기록). 직원 가중치는 새 기록 8건까지 지금 값 유지.`;
+  if (!confirm('직원별 AI 비용 기록만 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인 · 오늘 AI 예산은 그대로)')) return;
+  J.resetCostLog(); // 🧹 v228.33 직원 AI 비용만 (적중률은 그대로)
+  if (viewer?.on) { // 서버 모드: 비용 카드는 서버 값 → 서버 기록도 지움
+    $('#stats-reset-msg').textContent = '⏳ 서버 기록 지우는 중…';
+    viewer.link.cmd('ackAudit', { m: 'KRW-ZZSRST' }).then(x => { const ok = x?.run?.sr && !x.run.err; $('#stats-reset-msg').textContent = ok ? '✓ 서버도 직원 AI 비용 기록을 지웠어요. 오늘 AI 예산(맨 위 AI 비용)은 그대로예요.' : `✗ 서버 초기화 실패${x?.run?.err ? ` (${x.run.err})` : ''} · 서버가 새 버전(v228.33)인지 확인해 주세요`; renderRecord(); }, e => { $('#stats-reset-msg').textContent = `✗ 서버에 못 보냄: ${String(e?.message || e).slice(0, 60)}`; });
+    return;
+  }
+  $('#stats-reset-msg').textContent = '✓ 직원 AI 비용 기록을 지웠어요. 오늘 AI 예산(맨 위 AI 비용)은 그대로예요.';
   renderRecord();
 };
 $('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });
@@ -1650,8 +1655,8 @@ function fillForm(over = null) {
   if (f.elements.voteSize) f.elements.voteSize.value = VS_MODES.includes(c.voteSize) ? c.voteSize : 'shadow'; // 🗳 v226.12
   if (f.elements.voteEsc) f.elements.voteEsc.value = VS_MODES.includes(c.voteEsc) ? c.voteEsc : 'shadow'; // ⚖ v226.12
   if (f.elements.lowCut) f.elements.lowCut.value = c.lowCut === 'off' ? 'off' : 'auto'; // 🤖 v226.32
-  if (f.elements.dainPred) f.elements.dainPred.value = c.dainPred === 'off' ? 'off' : 'auto'; // 🔮 v228.33
-  if (f.elements.aceVeto) f.elements.aceVeto.value = c.aceVeto === 'off' ? 'off' : 'auto'; // 👔 v228.33
+  if (f.elements.dainPred) f.elements.dainPred.value = c.dainPred === 'off' ? 'off' : 'auto'; // 🔮 v228.34
+  if (f.elements.aceVeto) f.elements.aceVeto.value = c.aceVeto === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
@@ -1764,8 +1769,8 @@ $('#settings').onsubmit = ev => {
   if (f.elements.voteSize) { const v = f.elements.voteSize.value; c.voteSize = VS_MODES.includes(v) ? v : 'shadow'; } // 🗳 v226.12
   if (f.elements.voteEsc) { const v = f.elements.voteEsc.value; c.voteEsc = VS_MODES.includes(v) ? v : 'shadow'; } // ⚖ v226.12
   if (f.elements.lowCut) c.lowCut = f.elements.lowCut.value === 'off' ? 'off' : 'auto'; // 🤖 v226.32
-  if (f.elements.dainPred) c.dainPred = f.elements.dainPred.value === 'off' ? 'off' : 'auto'; // 🔮 v228.33
-  if (f.elements.aceVeto) c.aceVeto = f.elements.aceVeto.value === 'off' ? 'off' : 'auto'; // 👔 v228.33
+  if (f.elements.dainPred) c.dainPred = f.elements.dainPred.value === 'off' ? 'off' : 'auto'; // 🔮 v228.34
+  if (f.elements.aceVeto) c.aceVeto = f.elements.aceVeto.value === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선

@@ -2136,7 +2136,7 @@ export class Engine {
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
     if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X;
     if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
-    if (res.ace?.av && res.ace.avX > 0 && res.ace.avX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * res.ace.avX; // 👔 v228.33 승우 거절권만 ×0.5 매수: 찔끔 바닥도 같은 비율 (바닥이 ×0.5 를 지우지 않게)
+    if (res.ace?.av && res.ace.avX > 0 && res.ace.avX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * res.ace.avX; // 👔 v228.34 승우 거절권만 ×0.5 매수: 찔끔 바닥도 같은 비율 (바닥이 ×0.5 를 지우지 않게)
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     if (lotOf && !sz.reject) { const w = this.lotCapSz(sz, lotOf, res.name); if (w) return w; } // 🤝 v228.32 회의 몫 = 한 코인 한도 − 코드 몫 (혼자 팔 수 있는 6,000원 아래면 안 삼)
@@ -2683,7 +2683,7 @@ for (const k of ['start', 'startAuto', 'toggleKill']) {
     return c0.apply(this, a);
   };
 }
-// 🔮👔 v228.33 (맨 끝에 붙임 · 위 본문은 그대로): 회의 자료에 이번 회의 종류·들고 있는 코인 (다인 거절 예측은 정기 회의·안 든 코인만) · 승우 거절권만으로 산 회의는 기록 (자동 되돌리기)
+// 🔮👔 v228.34 (맨 끝에 붙임 · 위 본문은 그대로): 회의 자료에 이번 회의 종류·들고 있는 코인 (다인 거절 예측은 정기 회의·안 든 코인만) · 승우 거절권만으로 산 회의는 기록 (자동 되돌리기)
 import { avMark } from './acevo.js';
 {
   const m0 = Engine.prototype.meetCtx;

@@ -315,6 +315,8 @@ export function agentStats(list = preds(), carry = load('weightCarry', null)) {
 //  지우는 것: 직원별 AI 비용(aicost) · 캐시 통계(aicache) · 분석가·도현·승우 예측 채점(preds 중 그 직원 것)
 //  남기는 것: 팀 점수판 예측(TEAM: 매수 기준 자동 보정에 씀) · 시완 기록 · 오늘 AI 사용액(하루 예산 30,000원 지키는 값)
 export const RESET_SRCS = [...ANALYSTS, 'ZEN', 'ACE'];
+// 🧹 v228.33 대표님 '직원 AI 비용만 초기화': 직원별 AI 비용·캐시 통계만 (적중률·가중치·존버 비교·오늘 AI 예산은 그대로)
+export function resetCostLog(now = Date.now()) { save('aicost', {}); save('aicache', {}); save('costReset', new Date(now).toISOString()); return { ok: true }; }
 export function resetStatsLog(now = Date.now()) {
   const carry = Object.fromEntries(Object.entries(agentStats()).map(([a, x]) => [a, x.w]));
   const before = preds(), kept = before.filter(p => !RESET_SRCS.includes(p.src));
@@ -685,7 +687,7 @@ export const OUTCOME_LABEL = {
   sufar: ['🛑 손절이 너무 멂', '구조 손절(무효선)이 손실 한도(⚙ maxLossPct)보다 멀어 안 삼 (넓히지 않음)'], rdrop: ['🧨 진짜 하락', '지지 아래로 거래대금 실린 마감이 나와 그 코인 30분 안 삼'],
   s2rest: ['😴 새 매매법 쉼', '그 📐 매매법(새 17개)의 최근 15번 합계가 마이너스라 3일 쉼'], // 🟢 v208
   error: ['🩹 AI 오류', 'AI 오류(잘린 답·과부하·통신 끊김)로 그 후보를 심사 못 해 관망 (다음 회의에 다시 봄)'], // 🩹 v226.15
-  orc: ['🔮 다인 거절 예측', '비슷한 지난 후보 12번↑ 중 90%↑가 거절돼 다인이 토론 전에 거름 (토론·리스크 위원회·승우 안 부름 · AI 0원)'], // 🔮 v228.33
+  orc: ['🔮 다인 거절 예측', '비슷한 지난 후보 12번↑ 중 90%↑가 거절돼 다인이 토론 전에 거름 (토론·리스크 위원회·승우 안 부름 · AI 0원)'], // 🔮 v228.34
   pskip: ['🚦 어차피 못 삼', '토론 전에 확인: 시간대 쉼·공지·재회의 대기로 못 사는 후보라 토론·승우를 안 부름 (AI 아낌)'], // 🚦 v183
 };
 let lastOut; // 🧾 v170: 사무실 판정 상자 '관망 · 🔍 감사로 안 삼' 줄 (매초 전체 기록을 읽지 않게 마지막 것만 기억)

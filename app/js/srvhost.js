@@ -31,6 +31,7 @@ export function eqDue(eq, lastEq, lastAt, t, others) {
   return Math.abs(eq - lastEq) >= Math.abs(lastEq) * EMIT.eqPct;
 }
 
+export const SR_M = 'KRW-ZZSRST'; // 🧹 v228.33 비용·적중률 기록 초기화 터널
 export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_KEY = 'pt.srvLease', SRV_CNT_KEY = 'pt.srvCnt';
 // 서버 프로그램이 넣는 '폰이 최근 10분 안에 실전 매매 중이었음' 시각 → 켤 때 새로 사지 않음
 export const LEASE_HOLD_MS = 10 * 60e3;
@@ -787,6 +788,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
     vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {
+      if (name === 'ackAudit' && arg?.m === SR_M) { try { const J = await import('./journal.js'); J.resetCostLog(); log('🧹 폰에서 직원 AI 비용 기록 초기화'); return { ok: true, msg: '초기화', run: { sr: 1 } }; } catch (e) { return { ok: true, msg: '', run: { sr: 1, err: String(e?.message || e).slice(0, 60) } }; } } // 🧹 v228.33 폰의 '비용·적중률 기록 초기화'를 서버에도 (빗썸에 없는 코인 이름 터널 · 서버 프로그램 안 바꿈)
       if (name === 'ackAudit' && isEbM(arg?.m)) return ebTunnel(arg.m); // 🧯 v228.19 오류함 한 쪽 (잔고 대조 상태는 안 건드림 · 빗썸에 없는 코인 이름)
       if (name === 'ackAudit' && isBkM(arg?.m)) { try { const b = bak(); return b ? await b.tunnel(arg.m) : { ok: true, msg: '', run: { bk: 1, err: 'off' } }; } catch { return { ok: true, msg: '', run: { bk: 1, err: 'fail' } }; } } // 💾 v228.17 폰이 서버 자동 백업을 조각으로 받음 (읽기만 · 잔고 대조 상태는 안 건드림)
       if (name === 'ackAudit' && isVdM(arg?.m)) return vd().tunnel(arg.m); // ☁️ v228.6 빗썸에 없는 코인 이름 = 화면용 기록 요청 (잔고 대조 상태는 안 건드림)

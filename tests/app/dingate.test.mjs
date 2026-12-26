@@ -1,4 +1,4 @@
-// 🔮 v228.33 다인 거절 예측 거르기 · 👔 승우 거절권만
+// 🔮 v228.34 다인 거절 예측 거르기 · 👔 승우 거절권만
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -306,7 +306,7 @@ test('👔 ↩ 자동 되돌리기: 이 규칙으로 산 최근 15번 합 < 0 �
 });
 
 test('👔🔮 배선: 엔진 맨 끝에 회의 종류·보유 코인 · 거절권만 매수 기록 · ⚙ 두 칸 · 📋 두 줄 · 서비스 워커 · 백업', () => {
-  const eng = read('app/js/engine.js'), tail = eng.slice(eng.lastIndexOf('// 🔮👔 v228.33'));
+  const eng = read('app/js/engine.js'), tail = eng.slice(eng.lastIndexOf('// 🔮👔 v228.34'));
   assert.match(tail, /o\.dpr = \{ via: this\.via \|\| 'meet', held:/); assert.match(tail, /res\?\.ace\?\.av && \(o === 'buy' \|\| o === 'probe'\)\) avMark\(res\)/);
   const html = read('app/index.html'); assert.match(html, /name="dainPred"/); assert.match(html, /name="aceVeto"/);
   const main = read('app/js/main.js'); assert.match(main, /dprHtml\(engine\.cfg/); assert.match(main, /avHtml\(engine\.cfg/); assert.match(main, /c\.dainPred = /); assert.match(main, /c\.aceVeto = /);

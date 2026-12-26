@@ -157,7 +157,7 @@ test('👔 승우 수정승인: 크기·손절·목표를 코드가 조여 실�
 });
 
 test('👔 승우 기각: 관망 · 매수 줄 없음 · (⚙ 승우 거절권만 끔) 위험 근거 없는 기각도 기각 그대로 · 기준 아래 확신이면 승인해도 기각', async () => {
-  // 👔 v228.33 기본(자동)이면 근거 없는 기각·기준 아래 승인은 ×0.5 매수 (dingate.test) → 여기서는 ⚙ 끔일 때 예전 규칙 · 구체적 위험 기각은 자동에서도 그대로
+  // 👔 v228.34 기본(자동)이면 근거 없는 기각·기준 아래 승인은 ×0.5 매수 (dingate.test) → 여기서는 ⚙ 끔일 때 예전 규칙 · 구체적 위험 기각은 자동에서도 그대로
   for (const [ans, cfg] of [[ACEV('reject'), {}], [ACEV('reject'), { aceVeto: 'off' }], [ACEV('reject', { risk_codes: [], risk_evidence: '' }), { aceVeto: 'off' }]]) {
     mem.clear(); const P = P1();
     const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], NEUT: [HV('approve')], ACE: [ans] }, P), o = io();

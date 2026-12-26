@@ -254,7 +254,7 @@ export function aceVerdictOf(j, plan, ref, sc, rt = null, cap = 1) {
 export function aceSayLine(av, a, bh = '') {
   const c = Math.round(+a?.confidence || 0), why = String(av?.reason || a?.summary || '').trim();
   if (bh || a?.decision !== 'BUY' || !av || av.verdict === 'reject') return `❌ 승우 기각: ${bh || why || '관망'}${!bh && Number.isFinite(+a?.confidence) ? ` (매수 확신 ${c}%)` : ''}`;
-  if (av.avk) return `⚖ 승우 ${av.avk === 'low' ? '기준 아래 승인' : '기각'} → 거절권만 ×${a.size_multiplier} 매수${why ? ` (승우: ${why})` : ''}`; // 👔 v228.33 승우가 실제로는 안 사려 했음 (✅ 승인으로 안 보이게)
+  if (av.avk) return `⚖ 승우 ${av.avk === 'low' ? '기준 아래 승인' : '기각'} → 거절권만 ×${a.size_multiplier} 매수${why ? ` (승우: ${why})` : ''}`; // 👔 v228.34 승우가 실제로는 안 사려 했음 (✅ 승인으로 안 보이게)
   if (av.verdict === 'modify') return `✏️ 승우 수정승인: ${av.changes.join(' · ')}${why ? ` — ${why}` : ''} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
   return `✅ 승우 승인: ${why || '계획 그대로'} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
 }
