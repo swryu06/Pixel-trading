@@ -49,6 +49,7 @@ import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 
 import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된 매매법만 · 고정 지시문)
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
+import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 깊게 · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 Haiku 깊게 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 아주 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
@@ -706,7 +707,7 @@ export function stfTaroUse(ctx) {
 }
 export async function runResearch(llm, ctx, io) {
   const ev = [];
-  const note0 = io.note || (() => {}), note = (w, o) => note0(w, w === 'TARO' && suO ? suNote(o) : o); // 📐 v195 민재 노트에 차트 자리
+  const note0 = io.note || (() => {}), noteLast = {}, note = (w, o) => { const x = w === 'TARO' && suO ? suNote(o) : o; noteLast[w] = x; note0(w, x); }; // 📐 v195 민재 노트에 차트 자리 · 🤝 v228.84 마지막 노트 (Haiku 해석 칸을 덧붙임)
   const sc = isScalp(ctx.cfg);
   const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
   const stfA = (() => { try { return stfLive(ctx.cfg, 'ana'); } catch { return false; } })(); // 🧠 v228.76 1층 모델 분석 묶음 (기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드)
@@ -837,6 +838,11 @@ export async function runResearch(llm, ctx, io) {
   }).catch(e => { io.busy('TAPE', false); io.say('TAPE', `체결 내역을 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }) : Promise.resolve(null);
   // 🔢 민재 코드 점수: 늘 같이 계산 (그림자 기록 · 같은 회의 짝 비교 · 승격 중엔 점수판 차트 칸)
   let taroR = null, tc = null; try { tc = taroCode(ctx, sc); } catch { /* 코드 점수가 실패해도 회의는 그대로 (승격 중이면 차트 칸 0) */ }
+  // 🤝 v228.84 코드+Haiku 해석: 코드 숫자가 나오자마자 민재(코드 점수를 쓸 때)·재윤·헌재(코드 직원일 때) Haiku 깊게 요청을 같이 시작 (기다리지 않음 · 30초 · 실패 → 코드)
+  const dC = !pr && ccA ? dianaCode(ctx) : null, lC = !pr && ccA ? leviCode(ctx) : null;
+  let mxP = null; const mxT0 = Date.now();
+  if (!pr) { try { const tk = mxTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
+    try { mxP = mxStart(llm, ctx, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) }, { keyOk: !!(llm?.ready ?? ctx.cfg?.claudeKey) }); } catch { mxP = null; } }
   const TARO_NONE = { summary: '', items: [], none: 1 }; // 📈 승격 중 AI 를 안 부른 회의: 민재 AI 기록 없음 (재회의 자료로 넘어가도 none 표시는 남음)
   const taroP = !askTaro ? Promise.resolve(TARO_NONE) : tu
     ? taro(llm, aiCtx).then(r => { taroR = r; io.busy('TARO', false); return r; }).catch(() => { io.busy('TARO', false); return TARO_NONE; }) // 비교용이라 실패해도 회의는 그대로
@@ -844,8 +850,8 @@ export async function runResearch(llm, ctx, io) {
   taroP.catch(() => {});
   const [t, d, l] = pr ? [pr.t, pr.d, pr.l] : await Promise.all([
     taroP,
-    (ccA ? Promise.resolve(dianaCode(ctx)) : diana(llm, aiCtx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${ccA ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }).catch(e => anFail('DIANA', e)),
-    (ccA ? Promise.resolve(leviCode(ctx)) : reuseOr(aiCtx, 'LEVI', () => levi(llm, aiCtx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${ccA ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
+    (ccA ? Promise.resolve(dC || dianaCode(ctx)) : diana(llm, aiCtx)).then(r => { note('DIANA', analystNote(ctx, r, `호가·거래대금·김프로 본 점수${ccA ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('DIANA', false); io.say('DIANA', r.summary); return r; }).catch(e => anFail('DIANA', e)),
+    (ccA ? Promise.resolve(lC || leviCode(ctx)) : reuseOr(aiCtx, 'LEVI', () => levi(llm, aiCtx))).then(r => { note('LEVI', analystNote(ctx, r, `펀딩비·미결제약정·롱숏으로 본 점수${ccA ? ' (코드 계산, AI 0원)' : ''}`)); io.busy('LEVI', false); io.say('LEVI', r.summary); return r; })
       .catch(e => { io.busy('LEVI', false); io.say('LEVI', `파생 데이터를 보지 못했습니다 (${e.message}). 이번엔 빠질게요.`); return { summary: '', items: [] }; }),
   ]);
   if (tu) { // 📈 차트 칸은 코드 점수: 말풍선·노트에 어느 쪽을 썼는지 밝힘 (AI 비교 점수는 노트 아래쪽에만)
@@ -876,6 +882,19 @@ export async function runResearch(llm, ctx, io) {
       ...(cm.errors.length ? [{ t: '못 받은 것', sub: cm.errors.join(' / ') }] : []),
     ] : [{ t: '커뮤니티 자료를 받지 못했습니다 (모름 → 0점)' }] }] });
   if (!pr) { io.busy('VIBE', false); if (v.summary) io.say('VIBE', v.summary); } // 🩹 v226.15 오류면 빈 말풍선 안 냄 (오류 말은 이미 함)
+  // 🤝 v228.84 Haiku 해석 받기 · 재회의는 아까 해석 그대로 (0원 · 기록 MXT·MXD·MXL 은 안 함: 같은 답을 두 번 세지 않게)
+  //  🟢 실전 직원만 점수판에 Haiku 점수 (코드 점수 크기에 맞춤 · 답이 없는 후보는 코드) · 🧪 연습은 기록만 · 기록 parts 의 재윤·헌재·TC 는 늘 코드
+  //  ⏱ 실전 직원이 있을 때만 기다림 (최대 30초) · 모두 연습이면 회의는 안 기다리고 답이 오면 기록에 나중에 붙임 (매매 시간 그대로)
+  const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })();
+  let mx = null; try { mx = pr ? pr.mx || null : mxWait ? await mxDone(mxP) : null; } catch { mx = null; }
+  const mxCodeR = { TARO: tc, DIANA: d, LEVI: l };
+  let mxU = { live: new Set() }; try { mxU = mxUse(ctx.cfg, mx, { ...(tu && tc ? { TARO: tc } : {}), ...(ccA ? { DIANA: d, LEVI: l } : {}) }); } catch { mxU = { live: new Set() }; }
+  const dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
+  const mxShow = m => { if (!m) return; try {
+    for (const [w, r] of Object.entries(m)) { const ln = mxSay(w, r, ctx, mxCodeR[w]); if (ln) io.say(w, ln); const sec = mxNote(w, r, ctx, mxCodeR[w]); if (sec && noteLast[w]) note(w, { ...noteLast[w], sections: [...(noteLast[w].sections || []), sec] }); }
+    mxSaveLast(m, ctx);
+  } catch { /* 말·노트만 */ } };
+  if (mx && !pr) mxShow(mx);
   // 📏 v206 수치 근거만: AI 애널리스트 코인 점수 중 의견·근거에 숫자가 없는 + 점수는 0 쪽으로 절반 (마이너스·큰 악재 거부권은 그대로 · 재회의 자료는 이미 함)
   try {
     const ngL = [];
@@ -889,7 +908,7 @@ export async function runResearch(llm, ctx, io) {
     if (ngL.length && !pr) io.say('ZEN', `📏 숫자 근거 없는 점수: ${ngL.slice(0, 4).join(' · ')}`);
   } catch { /* 표시·조정 실패해도 회의는 그대로 (점수는 원래대로) */ }
   if (tu && taroR) tagEvidence('T', taroR, []); // 📈 비교용 AI 점수도 −2~+2 로 자름 (근거는 토론에 안 넣음: 토론 차트 근거 = 점수판에 쓴 코드)
-  tagEvidence('T', tu ? tc || TARO_NONE : t, ev); tagEvidence('D', d, ev); tagEvidence('N', n, ev); tagEvidence('L', l, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev);
+  tagEvidence('T', tu ? tcU || TARO_NONE : t, ev); tagEvidence('D', dU, ev); tagEvidence('N', n, ev); tagEvidence('L', lU, ev); tagEvidence('C', v, ev); if (k) tagEvidence('K', k, ev); // 🤝 v228.84 실전 직원은 Haiku 해석 (점수·의견) · 근거는 코드 숫자 그대로
   (v.evidence || []).forEach(e => ev.push({ id: `V${ev.length + 1}`, market: '*', text: e }));
 
   // 2) 코드가 점수 합산 → 약하면 토론 없이 관망 (비용 절약)
@@ -897,10 +916,10 @@ export async function runResearch(llm, ctx, io) {
   // 🩹 숫자가 아닌 값(빈 가중치·점수)이 섞이면 합계가 NaN → 후보가 0개가 돼 회의가 멈췄음. 0으로 바꾸고 어디서 났는지 남김
   const bad = new Set(), fin = (v, d, who) => { if (Number.isFinite(+v) && v !== null && v !== '') return +v; if (v != null) bad.add(who); return d; };
   const W = a => (ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1);
-  const reps = { TARO: t, DIANA: d, NOVA: n, LEVI: l, VIBE: v, ...(k ? { TAPE: k } : {}) };
+  const reps = { TARO: t, DIANA: dU, NOVA: n, LEVI: lU, VIBE: v, ...(k ? { TAPE: k } : {}) }; // 🤝 v228.84 dU·lU: 실전이면 Haiku 해석 점수 (아니면 코드 그대로)
   // 📈 승격 중 차트 칸 = 민재 코드 (AI 민재 점수 크기로 맞춘 값): 무게는 승격 무게 TARO_CODE (민재(코드) 성적표 · 🎓 관문 없는 보통 직원 · taroWeights)
   //  📏 환산표는 코드용이 없어 맞춘 값 그대로 · AI 민재의 🎓 관문·📐 학습·📏 환산은 안 씀
-  if (tu) { delete reps.TARO; reps.TARO_CODE = tc ? { ...tc, items: tc.items.map(i => ({ ...i, score: tb(i.score) })) } : TARO_NONE; }
+  if (tu) { delete reps.TARO; reps.TARO_CODE = tcU ? { ...tcU, items: tcU.items.map(i => ({ ...i, score: tb(i.score) })) } : TARO_NONE; } // 🤝 v228.84 tcU: 실전이면 Haiku 해석 (코드 크기로 맞춘 뒤 같은 tb)
   // 🔟 v226.22 only: 이 직원 칸만 더함 (AI 직원 몫 aiT 계산) · skip: 이 직원 칸은 뺌 (AI 직원이 안 본 후보(ai0) 합계 = 진짜 코드 점수만 · 예전엔 📏 환산표의 '0점 환산값'이 섞였음)
   const aiKeys = ['TARO', 'NOVA', 'VIBE', ...(ccA ? [] : ['DIANA', 'LEVI'])], aiSet = new Set(aiKeys);
   const score = (m, o = false, only = null, skip = null) => Object.entries(reps).reduce((s, [a, r]) => (only && !only.has(a)) || (skip && skip.has(a)) ? s : s + newsClamp(a, (o && (a === 'TARO' || a === 'TARO_CODE') ? SU.taroX : 1) * W(a) * cal(a, fin(ngScore((r?.items || []).find(i => i.market === m)), 0, `${nameOf(a)} 점수`)), o), 0); // 📏 v206 숫자 근거 없는 + 점수는 합계에만 절반 (ngS) // 📏 환산 (parts 는 원래 점수) · 📐 o(살 자리 후보): 민재 ×1.5 · 기찬·영민은 0 아래 없음
@@ -916,7 +935,7 @@ export async function runResearch(llm, ctx, io) {
   const chB = p => fin(chaseAdj(rkOf(p), ctx.weights, ctr), 0, '이미 오른 정도 보정');
   // 🔁 v171 같은 매수 몰림 한 번만 (⚙ burstOnce 기본 켬): 재윤·민재 코드·하준·헌재가 같은 5분 몰림으로 받은 + 몫은 가장 큰 한 명만 합계에
   //  (직원 점수·parts·성적표·환산은 그대로 · 합계만) · 끄면 예전 합계 · 실패하면 예전 합계
-  const bReps = { DIANA: d, LEVI: l, ...(k ? { TAPE: k } : {}), ...(tu && tc ? { TARO_CODE: tc } : {}) };
+  const bReps = { DIANA: dU, LEVI: lU, ...(k ? { TAPE: k } : {}), ...(tu && tcU ? { TARO_CODE: tcU } : {}) };
   const burstOf = p => { if (!burstOn) return null; try {
     const raw = a => fin(ngScore((bReps[a]?.items || []).find(i => i.market === p.market)), 0, `${nameOf(a)} 점수`);
     return burstCut(burstParts(p, bReps), raw, (a, x) => (a === 'TARO_CODE' ? tXo(p) : 1) * W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
@@ -946,6 +965,8 @@ export async function runResearch(llm, ctx, io) {
   //  TB = 승격 중 점수판 차트 칸에 실제로 쓴 값 (🤝 의견 일치도가 TARO(비교용 AI) 대신 이걸 차트 표로 셈)
   const sc0 = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
   for (const b of board) { const used = b.parts.TARO_CODE; delete b.parts.TARO_CODE; if (tc) b.parts.TC = sc0(tc, b.market); if (tu) b.parts.TB = used ?? 0; if (tu && taroR) b.parts.TARO = sc0(taroR, b.market); else if (t?.none) delete b.parts.TARO; }
+  try { mxParts(board, mx, { DIANA: d, LEVI: l }, mxU.live, { rec: !pr }); } catch { /* 🤝 v228.84 기록만: Haiku 점수 MXT·MXD·MXL · 실전 MXU · 재윤·헌재 칸은 코드 점수 (TC 는 늘 코드) */ }
+  if (!pr && mxP && !mxWait) { try { mxLater(mxP, board, mxT0, mxShow); } catch { /* 🧪 연습: 답이 오면 기록에 나중에 붙임 (회의는 안 기다림) */ } }
   // 🔟 AI 직원이 안 본 후보: AI 칸은 0점이 아니라 '없음' (📐 학습·성적표·환산이 0점으로 착각하지 않게) · 표시 ai0
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)
@@ -997,7 +1018,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
   // 🔧 v228.43 검사 ①: res.need 는 원래 기준 (⭐ 크기·재회의·의견 갈림·다인 예측·대기 작전) · 낮춘 기준은 dry.need (통과·토론만)
-  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}) } };
+  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}), ...(mx ? { mx: mxKeep(mx) } : {}) } }; // 🤝 v228.84 mx: 재회의는 아까 해석 그대로
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   // 🔟 v226.22 AI 직원이 안 본 줄은 진짜 이유로 (기준에 못 닿음 · AI 자리 꽉 참) · 숫자는 코드 점수(cs = 이 줄 합계)
   const outWhy = b => { const w = aiWhy.get(b.market), cs = Number.isFinite(b.cs) ? b.cs : b.total;

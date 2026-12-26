@@ -126,7 +126,7 @@ test('💸 값 어림·예산: 한 번 최대 출력 8000 토큰 × Haiku 출력
   const usd = F.STF.dbt.maxTokens / 1e6 * out;
   assert.equal(F.STF.risk.maxTokens, F.STF.dbt.maxTokens);
   assert.ok(Math.abs(usd - 0.004) < 1e-9, String(usd));
-  const rd = read('app/README.md'), s85 = rd.slice(rd.indexOf('\n## v228.85'), rd.indexOf('\n## v228.84')); assert.match(s85, /8000/);
+  const rd = read('app/README.md'), s85 = rd.slice(rd.indexOf('\n## v228.86 ⏱'), rd.indexOf('\n## v228.85')); assert.match(s85, /8000/);
   const sec = rd.slice(rd.indexOf('\n## v228.84'), rd.indexOf('\n## v228.83'));
   assert.match(sec, /16000/); assert.match(sec, /\$0\.008/); assert.ok(!/xhigh|매우 깊게|12000/.test(sec.replace(/매우 깊게\)로 가려던 계획은 취소/, '')), sec);
 });

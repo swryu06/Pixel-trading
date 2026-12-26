@@ -31,7 +31,7 @@ function seed() {
   });
   S.save('labCwSt', { mk: { at: NOW - 11 * 3600e3, n: 20, us: 0.4, mk: -0.1, top: 12 }, mkLast: { at: NOW - 11 * 3600e3, n: 20 } });
   S.save('labMjSt', { last: { at: NOW - 30e3, iss: [{ k: 'stale', t: 'BBB 시세가 4분째 안 옴' }] }, fixN: 2, fixes: [{ at: NOW - 600e3, t: 'CCC 손절선 다시 걺' }], al: [{ at: NOW - 60e3, t: 'AAA 손절선 없음' }],
-    diag: { v: 'v228.85', at: NOW - 3600e3, ok: 0, crit: 1, n: 6, bad: [{ id: 'fee', ko: '왕복 비용', crit: 1, got: '0.2' }] }, bug: { at: NOW - 8 * 3600e3, n: 2, L: ['⚡ AAA 산 뒤 1.0초 만에 팜 (stop)', '📉 BBB 손절선보다 2% 아래서 팔림'] } });
+    diag: { v: 'v228.86', at: NOW - 3600e3, ok: 0, crit: 1, n: 6, bad: [{ id: 'fee', ko: '왕복 비용', crit: 1, got: '0.2' }] }, bug: { at: NOW - 8 * 3600e3, n: 2, L: ['⚡ AAA 산 뒤 1.0초 만에 팜 (stop)', '📉 BBB 손절선보다 2% 아래서 팔림'] } });
   for (let i = 0; i < 12; i++) IA.iaFill({ side: i % 2 ? 'sell' : 'buy', market: i < 8 ? 'KRW-AAA' : 'KRW-BBB', ref: 1000, avg: 1002, sent: 1, done: 301, sig: 0, at: NOW - i * 60e3 });
   IA.iaErr({ side: 'buy', market: 'KRW-AAA', e: new Error(`잔고 부족 key=${TOK}`), at: NOW - 90e3 });
   IA.iaDelay({ market: 'KRW-AAA', p0: 1000, px: 1004, seen: NOW - 5000, at: NOW - 1000 });
@@ -157,7 +157,7 @@ function seedKo() { // 한글만 · 모든 칸 최대 길이 (가장 큰 경우)
     exp: { at: NOW - 3600e3, coins: 30, skip: '', ideas: Array.from({ length: 5 }, () => ({ name: KO(30), oos: { n: 41, mean: 0.31, t: 2.1 }, pass: 1, bad: KO(40) })) },
     ideas: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i * 60e3, txt: KO(60), name: KO(30), bad: KO(60), oos: { n: 3, mean: 0.1, t: 1 }, pass: 0 })), pass: Array.from({ length: 5 }, () => ({ name: KO(30), oos: { n: 41, mean: 0.31, t: 2.1 } })) });
   S.save('labMjSt', { last: { at: NOW - 30e3, iss: Array.from({ length: 8 }, () => ({ k: 'x', t: KO(80) })) }, fixN: 9, fixes: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i, t: KO(80) })), al: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i, t: KO(80) })),
-    diag: { v: 'v228.85', at: NOW - 3600e3, ok: 0, crit: 1, n: 6, bad: Array.from({ length: 6 }, (_, i) => ({ id: 'fee' + i, got: KO(40) })) }, bug: { at: NOW - 3600e3, n: 10, L: Array.from({ length: 10 }, () => KO(90)) } });
+    diag: { v: 'v228.86', at: NOW - 3600e3, ok: 0, crit: 1, n: 6, bad: Array.from({ length: 6 }, (_, i) => ({ id: 'fee' + i, got: KO(40) })) }, bug: { at: NOW - 3600e3, n: 10, L: Array.from({ length: 10 }, () => KO(90)) } });
   S.save('labHrSt', { from: 1, rep: Array.from({ length: 30 }, (_, i) => ({ at: NOW - (29 - i) * 60e3, kind: KO(30), nm: KO(16), pct: -4, pnl: -1000, r: -2, cause: KO(200), fixes: [KO(80), KO(80), KO(80)], lines: Array.from({ length: 14 }, () => KO(160)), ai: 1 })) });
   S.save('labSySt', { stAt: NOW - 600e3, use: { at: NOW - 600e3, ls: 42, idb: 75 }, act: { at: NOW - 600e3, cut: 120, by: Array.from({ length: 6 }, () => [KO(20), 3]), hi: 75, after: 60 }, skip: { at: NOW, why: KO(40) },
     rev: { at: NOW - 86400e3, c: Array.from({ length: 6 }, () => ({ t: KO(80) })), dead: Array.from({ length: 6 }, () => ({ ko: KO(30), age: 40, n: 0 })), dup: 1 } });

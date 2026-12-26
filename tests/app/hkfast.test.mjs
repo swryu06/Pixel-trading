@@ -146,8 +146,8 @@ test('📝 다인은 빼기: 다인 Haiku 요청 값·시간이 v228.84 그대�
 
 test('📘 README · 화면 글: v228.85 줄 · 8000 · 시간', () => {
   const rd = read('app/README.md'), top = rd.slice(0, rd.indexOf('\n## '));
-  const sec = rd.slice(rd.indexOf('\n## v228.85'), rd.indexOf('\n## v228.84'));
-  assert.ok(sec.length > 50); assert.match(sec, /## v228\.85 ⏱ Haiku 깊게 직원 전부 빠르게 \(8000 토큰 · 시간 제한\)/);
+  const sec = rd.slice(rd.indexOf('\n## v228.86 ⏱'), rd.indexOf('\n## v228.85'));
+  assert.ok(sec.length > 50); assert.match(sec, /## v228\.86 ⏱ Haiku 깊게 직원 전부 빠르게 \(8000 토큰 · 시간 제한\)/);
   for (const s of ['8000', '40초', '30초', '20초', '25초', '다인은 빼요', 'Haiku 응답 시간']) assert.ok(sec.includes(s), s);
   assert.ok(top.length > 0);
   assert.match(F.STF_LINE, /8000 토큰 · 30~40초/); assert.match(F.STF_SAY, /8000 토큰/);
