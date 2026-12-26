@@ -1838,7 +1838,7 @@ export async function recheckWait(llm, ctx, w, pick) {
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
     effort: 'high', who: 'ACE', aceCache: true,
   }), r = r0.json;
-  if (r0?.ah) { r.ace = 'hk'; r.aH = r0.ah === 'max' ? 'x' : 'h'; ahMark({ m: pick.market, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), e: r0.ah, cs: w?.cs }); } // 👔 v228.46
+  if (r0?.ah) { r.ace = 'hk'; r.aH = r0.ah === 'max' ? 'x' : 'h'; ahMark({ m: pick.market, e: r0.ah, cs: w?.cs }); } // 👔 v228.46 · 🔧 검사: 재확인은 새 회의 번호가 없어 mno 안 적음 (남의 회의 거래와 안 엮음 · 되돌림 10건 셈에는 안 들어감)
   try { capTake(); } catch { /* 세기만 */ } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음 · 회의 결재가 그만큼 줄어듦) · 📝 v229 늘 셈
   r.confidence = pct100(r.confidence);
   r.size_multiplier = clamp(r.size_multiplier, 0.25, 1);

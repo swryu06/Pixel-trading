@@ -150,6 +150,7 @@ test('⚡ 대기 작전 결재 · 눌림 재확인도 Haiku (작전의 cs 로 �
     const r2 = await A.recheckWait(l, c, w, PKw);
     const b2 = bodies.at(-1)[0];
     assert.equal(b2.model, 'claude-haiku-5-5'); assert.equal(b2.output_config.effort, e); assert.equal(r2.ace, 'hk');
+    assert.equal(H.ahLog().at(-1).mno, undefined, '🔧 재확인은 회의 번호 없음 (남의 회의 거래와 안 엮음)');
   }
 });
 
@@ -236,4 +237,19 @@ test('⚙ 네 곳 (기본 · 설정 줄 · 화면 칸 · 읽기/저장) · v177 
   assert.equal((ag.match(/ahAsk\(llm, q, ah\)/g) || []).length, 3, '회의 결재 · 대기 작전 결재 · 눌림 재확인');
   assert.ok(!/ahAsk/.test(read('app/js/review.js')));
   assert.match(read('app/README.md').split('\n## ')[1], /^v228\.46 👔 승우 Haiku \(코드 점수 1\.5 아래 깊게 · 1\.5 이상 아주 깊게 · 손해면 Fable 로 자동 복귀\)/);
+});
+
+test('🔧 v228.46 검사: 승우 카드 · Fable 로 쉬는 중이면 Haiku 라고 안 씀 (폰 · ☁️ 서버 값)', () => {
+  const hk = Array.from({ length: 3 }, (_, i) => tr(50 + i, 0.4));
+  const all = seed(hk, []);
+  assert.match(H.ahCard({}, all, T0), /^👔 승우 Haiku 아주 깊게 \(점수 —\) · Haiku 결재 3건 합계 \+1\.2%$/);
+  assert.equal(H.ahCard({ aceHk: 'off' }, all, T0), '');
+  const until = T0 + 3 * DAY;
+  S.save(H.AH.st, { ph: 'rest', until, offAt: T0 });
+  const c = H.ahCard({}, all, T0 + 1000);
+  assert.match(c, /^👔 승우 Fable 결재 \(Haiku 손해라 쉬는 중 ~.+\) · Haiku 결재 3건 합계 \+1\.2%$/); assert.doesNotMatch(c, /Haiku 깊게/);
+  assert.match(H.ahCard({}, [], T0, { ph: 'rest', until, n: 10, sum: -2 }), /^👔 승우 Fable 결재 .* 10건 합계 -2%$/, '서버 모드 폰');
+  assert.match(read('app/js/main.js'), /ahCard\(engine\.cfg, J\.trades\(\), Date\.now\(\), S\.srvView\(\) \? engine\.st\.ah : null\)/);
+  const ag = read('app/js/agents.js'), rc = ag.slice(ag.indexOf('export async function recheckWait'), ag.indexOf('export async function recheckWait') + 3000);
+  assert.match(rc, /ahMark\(\{ m: pick\.market, e: r0\.ah, cs: w\?\.cs \}\)/, '재확인 ahMark 에 mno 없음');
 });

@@ -114,4 +114,11 @@ export function ahLine(cfg, trades = [], now = Date.now(), sv = null) {
   const rest = s.ph === 'rest' ? ` · ↩ 손해라 Fable 로 쉬는 중${fin(s.until) ? ` ~${md(s.until)}` : ''}` : '';
   return `${head} · Haiku 결재 ${s.n}건 합계 ${pc(s.sum)}${rest} · ${AH.lo} 아래 깊게(≈${AH_KRW.high}원) · 이상 아주 깊게(≈${AH_KRW.max}원) · 최근 ${AH.n}건 합 < 0 이고 Fable 평균보다 나쁘면 ${AH.offDays}일 Fable`;
 }
+// 👤 승우 카드 짧은 줄 · 🔧 v228.46 검사: Fable 로 쉬는 중이면 Haiku 라고 안 씀
+export function ahCard(cfg, trades = [], now = Date.now(), sv = null) {
+  if (ahMode(cfg) === 'off') return '';
+  const s = sv ? ahIn(sv) : ahSlim(trades, now);
+  if (s?.ph === 'rest') return `👔 승우 Fable 결재 (Haiku 손해라 쉬는 중${fin(s.until) ? ` ~${md(s.until)}` : ''}) · Haiku 결재 ${s.n}건 합계 ${pc(s.sum)}`;
+  return ahLine(cfg, trades, now, sv).split(' · ').slice(0, 2).join(' · ');
+}
 export const ahHtml = (cfg, trades, now = Date.now(), sv = null) => { try { return `<p class="note acehk">${esc(ahLine(cfg, trades, now, sv))}</p>`; } catch { return ''; } };
