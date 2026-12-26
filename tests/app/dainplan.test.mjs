@@ -387,14 +387,14 @@ test('📝 회의 (다인 AI 끔 · 기본): 다인 AI 안 부름 (0원) · 토�
   const ace = llm.reqs.find(q => q.who === 'ACE'); assert.match(ace.user, /📝 다인 계획 \(코드 · 성안 계산 \+ 토론 가격 제안/); assert.match(ace.user, /매수 여부·확신·크기는 당신이 정함\): 손절 993원/);
   assert.equal(r.decision, "BUY"); assert.equal(r.plan.stop_price, 993, "동헌 지지선으로 좁힘"); assert.equal(r.plan.target_price, 1024, '동헌 매도벽으로 낮춤 (바닥 위)'); assert.ok(1024 < base.target_price);
   assert.equal(r.zen.code, 1); assert.equal(r.zen.dain, 1); assert.equal(r.zen.verdict, 'BUY'); assert.equal(r.zo.dp, 'c'); assert.equal(r.zo.dpm, 1);
-  const line = o.said.find(([a, t]) => a === 'INSP' && /^📝 다인 계획 \(코드 · 0원\): 손절 993원\(−0\.7%\) ← 동헌 지지선/.test(t));
+  const line = o.said.find(([a, t]) => a === 'INSP' && /^📝 \S+ 다인 계획 \(코드 · 0원\): 손절 993원\(−0\.7%\) ← 동헌 지지선/.test(t));
   assert.ok(line, JSON.stringify(o.said.filter(([a]) => a === 'INSP'))); assert.ok(Number.isFinite(sp));
   // 토론 제안 없음 → 성안 그대로 (줄도)
   mem.clear(); const P2 = [pick('KRW-AAA', '에이', 1000)];
   const l2 = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P2), o2 = io();
   const r2 = await A.runResearch(l2, ctx(P2), o2);
   assert.ok(!l2.calls.includes('INSP')); assert.equal(r2.decision, 'BUY');
-  assert.ok(o2.said.some(([a, t]) => a === 'INSP' && /📝 다인 계획 \(코드 · 0원\): \(토론 제안 없음 · 성안 계산 그대로/.test(t)));
+  assert.ok(o2.said.some(([a, t]) => a === 'INSP' && /^📝 에이 다인 계획 \(코드 · 0원\): 손절 [\d,.]+원\(−[\d.]+%\) · 목표 [\d,.]+원\(\+[\d.]+%\) · 크기 ×1 \(토론 제안 없음 · 성안 계산 그대로/.test(t)));
   assert.equal(r2.zo.dp, 'c'); assert.equal(r2.zo.dpm, undefined);
 });
 
