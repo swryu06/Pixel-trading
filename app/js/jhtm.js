@@ -32,6 +32,19 @@ export const jhSlot = (cfg, st = jhSt()) => (slotOk(st?.[mdOf(cfg?.mode)]) ? st[
 export const jhRows = () => { try { const l = load(JH.key, []); return Array.isArray(l) ? l : []; } catch { return []; } };
 export const jhActOn = (cfg, st = jhSt()) => jhModeOf(cfg) === 'auto' && jhSlot(cfg, st).on === true;
 function jhAdd(row) { try { const l = jhRows(); l.push(row); if (l.length > JH.keep) l.splice(0, l.length - JH.keep); save(JH.key, l); } catch { /* 기록만 */ } }
+// 같은 보유·같은 신호 종류 15분 안 줄이 이미 있나 (겹치는 15분 창을 여러 번 세지 않게)
+export const jhRecent = (rows, pid, kind, now) => (rows || []).some(r => r?.pid === pid && r.k === kind && now - r.at >= 0 && now - r.at < JH.hMin * 60e3);
+// 보유·종류마다 15분에 첫 줄만 (pid 없으면 그대로) · 증명·되돌림이 한 판에 휘둘리지 않게
+export function jhDedup(rows) {
+  const last = new Map(), out = [];
+  for (const r of rows || []) {
+    if (r?.pid == null) { out.push(r); continue; }
+    const key = `${r.pid}|${r.k}`, t = last.get(key);
+    if (t != null && r.at - t < JH.hMin * 60e3) continue;
+    last.set(key, r.at); out.push(r);
+  }
+  return out;
+}
 function jhPatch(id, f) { try { const l = jhRows(), r = l.findLast(x => x.id === id); if (r) { f(r); save(JH.key, l); } } catch { /* 기록만 */ } }
 
 // 목표·손절 거리 (%) · 손절선이 지금가 위·바로 밑이면 null
@@ -77,7 +90,7 @@ const actOk = (eng, pos) => { const b = (() => { try { return eng.brakeLevel; } 
 
 // 회의 직전 → { skip? (돌려줄 값), row? }
 export async function jhPre(eng, pos, sig, px, pre = {}, now = Date.now()) {
-  const cfg = eng?.cfg || {}; if (jhModeOf(cfg) === 'off' || !jhWillMeet(eng, pos, sig, px, pre)) return null;
+  const cfg = eng?.cfg || {}; if (jhModeOf(cfg) === 'off' || cfg.mode === 'hand' || pos?.mode === 'hand' || !jhWillMeet(eng, pos, sig, px, pre)) return null; // 직접 주문: 'sell' 은 묻기만 → 채점 안 맞음 · 기록 안 함
   const kind = kindOf(sig), hard = kind !== 'soft', act = jhActOn(cfg) && actOk(eng, pos);
   const sk = pos.jhSkip?.[kind];
   if (act && sk && now - sk.at < JH.everyMs) return { skip: { act: 'hold', code: true, jh: 1 } }; // 60초 안 같은 신호 → 다시 안 굴리고 그대로
@@ -87,22 +100,24 @@ export async function jhPre(eng, pos, sig, px, pre = {}, now = Date.now()) {
   const sug = x.sug;
   if (!sug) { if (pos.jhSkip) delete pos.jhSkip[kind]; return null; }
   const row = { id: `${pos.id}|${now}`, pid: pos.id, m: pos.market, at: now, md: mdOf(cfg.mode), k: kind, px, tp: x.tp, sp: x.sp, pt: x.pt, ps: x.ps, ev: x.ev, sug };
+  const log = !jhRecent(jhRows(), pos.id, kind, now); // 15분 안 같은 보유·종류 줄 있으면 안 적음
   const name = pos.name || String(pos.market).slice(4), sg = v => (v > 0 ? '+' : '') + v;
   if (sug === 'hold' && act && (!hard || (sk?.n || 0) < JH.maxSkip)) {
-    if (sig === 'target' && cfg.targetLock !== false && pos.target > 0) { const lk = r4(Math.min(px, pos.target) * (1 - JH.raisePct / 100)); if (lk > (pos.stop || 0) && lk < px) pos.stop = lk; } // 🔒 목표가: 번 돈 잠금 (올리기만 · 회의 때와 같게)
+    if (sig === 'target' && cfg.targetLock !== false && pos.target > 0) { const lk = r4(Math.min(px, pos.target) * (1 - JH.raisePct / 100)); if (lk > (pos.stop || 0) && lk < px) { pos.stop = lk; pos.locked = true; } } // 회의처럼 잠금 표시 (꼬리 기다림·더 들고 가기 안 탐) // 🔒 목표가: 번 돈 잠금 (올리기만 · 회의 때와 같게)
     (pos.jhSkip ||= {})[kind] = { at: now, n: (sk?.n || 0) + 1 };
     row.act = 1; row.a = 'skip'; row.sp2 = r4((1 - pos.stop / px) * 100);
-    jhAdd(row);
+    if (log) jhAdd(row);
     if ((sk?.n || 0) === 0) eng.ui?.say?.('WATCH', `⏳ ${name}: 15분 뒤를 1,000번 굴려 보니 목표 먼저 ${Math.round(x.pt)}% · 손절 먼저 ${Math.round(x.ps)}% (기대 ${sg(x.ev)}%) → 매도 회의 안 열고 들고 가요 (1분 뒤 다시 봄 · AI 아낌).`);
     try { eng.watchNote?.(pos, px, '⏳ 들고 감 (회의 안 엶)', [`신호: ${typeof sig === 'string' && sig.length > 12 ? sig : sig === 'target' ? '목표가 도달' : sig === 'scalptime' ? '20분 점검' : sig}`, `${x.line} · 기대 ${sg(x.ev)}% → 증명된 타임머신이 들고 가자고 함`, '손절선·센 매도(손절·하루 손실·유의·브레이커)는 그대로 · 1분 뒤 다시 봄']); pos.noteDone = now; } catch { /* 말풍선만 */ }
     try { eng.save?.(); } catch { /* 다음 저장 */ }
-    return { skip: { act: 'hold', code: true, jh: 1 }, row };
+    return log ? { skip: { act: 'hold', code: true, jh: 1 }, row } : { skip: { act: 'hold', code: true, jh: 1 } };
   }
   if (pos.jhSkip) delete pos.jhSkip[kind];
   if (sug === 'sell' && act) {
     const s = r4(Math.max(pos.stop || 0, px * (1 - JH.raisePct / 100)));
     if (s > (pos.stop || 0) && s < px * 0.999) { pos.stop = s; row.act = 1; eng.ui?.say?.('WATCH', `⏳ ${name}: 15분 굴림 기대 ${sg(x.ev)}% (손절 먼저 ${Math.round(x.ps)}%) → 손절선을 ${Math.round(s).toLocaleString()}원(지금가 −${JH.raisePct}%)으로 올려요 (파는 건 회의가 정함).`); try { eng.save?.(); } catch { /* 다음 저장 */ } }
   }
+  if (!log) return null;
   jhAdd(row);
   return { row };
 }
@@ -188,12 +203,12 @@ export function jhGrade(S, r, slip = 0, pS = 1) {
 export function jhProof(rows, mode, st0 = {}, now = Date.now()) {
   const s = { ...(st0 || {}) }, md = mdOf(mode); let changed = '', why = '';
   if (!s.on) {
-    const xs = (rows || []).filter(r => r?.md === md && !r.act && fin(r.o) && r.at >= (s.revAt || 0)), st = statOf(xs.map(r => r.o));
+    const xs = jhDedup((rows || []).filter(r => r?.md === md && !r.act && fin(r.o) && r.at >= (s.revAt || 0))), st = statOf(xs.map(r => r.o));
     if (now >= (s.offUntil || 0) && st.n >= JH.minN && st.m > 0 && st.t > JH.tMin) { s.on = true; s.at = now; s.why = why = `⏳ 지훈 타임머신 증명: 제안 ${st.n}개 평균 이득 +${st.m}% (t ${st.t}) → 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림)`; changed = 'on'; }
     s.chk = { n: st.n, m: st.m, t: st.t, at: now };
     return { s, changed, why, n: st.n, st };
   }
-  const xs = (rows || []).filter(r => r?.md === md && r.act && fin(r.o) && r.at >= (s.at || 0)), last = xs.slice(-JH.revN), sum = r3(last.reduce((a, r) => a + r.o, 0)), st = statOf(last.map(r => r.o));
+  const xs = jhDedup((rows || []).filter(r => r?.md === md && r.act && fin(r.o) && r.at >= (s.at || 0))), last = xs.slice(-JH.revN), sum = r3(last.reduce((a, r) => a + r.o, 0)), st = statOf(last.map(r => r.o));
   if (last.length >= JH.revN && sum < 0) { s.on = false; s.revAt = now; s.offUntil = now + JH.revMs; s.why = why = `⏳ 지훈 타임머신 되돌림: 실전 ${last.length}번 이득 합계 ${sum}% → 그림자 (3일 뒤부터 다시 증명)`; changed = 'off'; }
   s.chk = { n: xs.length, m: st.m, t: st.t, sum, at: now };
   return { s, changed, why, n: xs.length, st };

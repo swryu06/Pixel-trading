@@ -115,6 +115,7 @@ test('⏳ 실전 hold: 회의 안 엶 · 60초 안 다시 안 굴림 · 센 신�
   const a = await e.sellMeeting(pos, 'target', px);
   assert.deepEqual(a, { act: 'hold', code: true, jh: 1 }); assert.equal(e.calls.length, 0, 'AI 회의 안 엶');
   assert.ok(pos.stop >= s0, '손절선 안 내림'); assert.ok(Math.abs(pos.stop - Math.min(px, pos.target) * 0.997) < 1e-3, '목표가 번 돈 잠금');
+  assert.equal(pos.locked, true, '목표가 잠금 → locked (회의와 같게 · 꼬리 기다림·더 들고 가기 안 탐)');
   const r = H.jhRows(); assert.equal(r.length, 1); assert.equal(r[0].act, 1); assert.equal(r[0].a, 'skip');
   assert.match(e.said.join('\n'), /매도 회의 안 열고 들고 가요/);
   await e.sellMeeting(pos, 'target', px); assert.equal(H.jhRows().length, 1, '60초 안: 다시 안 굴림'); assert.equal(e.calls.length, 0);
@@ -155,7 +156,7 @@ test('⏳ 보유 감시 틱: 60초마다 굴림 · 채점 (1분봉) · 증명', 
   const at = Date.now() - 30 * 60e3, kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
   const raw = Array.from({ length: 40 }, (_, i) => { const t = (Math.ceil(at / 60e3) + i) * 60e3; return { candle_date_time_kst: kst(t), opening_price: 100, high_price: 100.2, low_price: 99.9, trade_price: 100.1, candle_acc_trade_volume: 1, candle_acc_trade_price: 100 }; });
   e.api = { candles: async () => raw.slice() }; // 빗썸 api.candles 는 옛것 먼저
-  S.save('jhTmLog', Array.from({ length: 40 }, (_, i) => ({ id: 'r' + i, pid: 'Z', m: 'KRW-Z', at: at + i, md: 'dry', k: 'target', px: 100, tp: 1, sp: 1, sug: 'hold', a: 'sell', ev: 0.2 })));
+  S.save('jhTmLog', Array.from({ length: 40 }, (_, i) => ({ id: 'r' + i, pid: 'Z' + i, m: 'KRW-Z', at: at + i, md: 'dry', k: 'target', px: 100, tp: 1, sp: 1, sug: 'hold', a: 'sell', ev: 0.2 })));
   e.__jhPf = Date.now();
   await H.jhTick(e); assert.equal(H.jhRows().filter(r => 'o' in r).length, 2, '1분에 2줄');
   assert.equal(H.jhRows()[0].o, 0.1);
@@ -165,6 +166,42 @@ test('⏳ 보유 감시 틱: 60초마다 굴림 · 채점 (1분봉) · 증명', 
   assert.match(e.said.join('\n'), /지훈 타임머신 증명/);
   assert.match(H.jhHtml(e.cfg), /지훈 팔기 전 타임머신 실전/); assert.match(H.jhHtml({ mode: 'live' }), /그림자/);
   e.cfg.jhTm = 'off'; pos.jhTm = null; await H.jhTick(e); assert.equal(pos.jhTm, null, '끔');
+});
+
+test('⏳ 검사 고침: 겹치는 줄 (15분 안 같은 보유·종류) 은 한 번만 · 증명·되돌림도 한 판 한 줄', async () => {
+  reset(); proveLive();
+  const e = new Eng(); H.jhInstall(e);
+  const px = lastPx(UP), pos = posOf('KRW-UP', px); e.st.positions.push(pos); e.prices['KRW-UP'] = px;
+  const sig = '호가가 매도 쪽으로 크게 쏠림 (쏠림 -0.6)';
+  for (let i = 0; i < 6; i++) { if (pos.jhSkip?.soft) pos.jhSkip.soft.at -= 61e3; if (pos.jhTm) pos.jhTm.at -= 61e3; const a = await e.sellMeeting(pos, sig, px, { type: 'book' }); assert.equal(a.act, 'hold'); }
+  assert.equal(e.calls.length, 0, '약한 신호 계속 건너뜀');
+  assert.equal(H.jhRows().filter(r => r.act).length, 1, '건너뛴 판 첫 줄만');
+  // 그림자: 3분마다 회의 → 15분 안 한 줄
+  reset(); const e2 = new Eng(); H.jhInstall(e2); const p2 = posOf('KRW-UP', px, { k: 's' }); e2.st.positions.push(p2);
+  for (let i = 0; i < 4; i++) { if (p2.jhTm) p2.jhTm.at -= 61e3; await e2.sellMeeting(p2, sig, px, { type: 'book' }); }
+  assert.equal(e2.calls.length, 4, '회의는 그대로'); assert.equal(H.jhRows().length, 1, '줄은 하나');
+  // 증명: 같은 보유 40줄 (3분 간격) → 15분마다 첫 줄만
+  const now = Date.UTC(2026, 11, 26);
+  const same = Array.from({ length: 60 }, (_, i) => ({ pid: 'A', k: 'soft', md: 'live', at: now - 1e7 + i * 180e3, o: 0.3 + (i % 2) * 0.1, sug: 'hold' }));
+  assert.equal(H.jhDedup(same).length, 12); assert.equal(H.jhProof(same, 'live', {}, now).changed, '', '한 보유 겹친 창으로는 증명 안 됨');
+  const diff = same.map((r, i) => ({ ...r, pid: 'A' + i }));
+  assert.equal(H.jhProof(diff, 'live', {}, now).changed, 'on');
+  // 되돌림: 한 보유 20분 동안 20줄 (−) → 한 줄로 셈 → 안 되돌림
+  const s1 = { on: true, at: now };
+  const acts = Array.from({ length: 20 }, (_, i) => ({ pid: 'B', k: 'soft', md: 'live', act: 1, at: now + 10 + i * 60e3, o: -0.2 }));
+  assert.equal(H.jhProof(acts, 'live', s1, now + 2e6).changed, '', '한 판이 되돌림을 정하지 않음');
+  assert.equal(H.jhProof(acts.map((r, i) => ({ ...r, pid: 'B' + i })), 'live', s1, now + 2e6).changed, 'off');
+});
+
+test('⏳ 검사 고침: 직접 주문 (설정 hand · 보유 hand) → 굴림·기록 안 함 (모의 증명에 안 섞임)', async () => {
+  reset(); S.save('jhTmSt', { dry: { on: true, at: 1 }, live: { on: true, at: 1 } });
+  const px = lastPx(UP);
+  const e = new Eng({ mode: 'hand' }); H.jhInstall(e); const p = posOf('KRW-UP', px); e.st.positions.push(p);
+  await e.sellMeeting(p, '호가가 매도 쪽으로 크게 쏠림 (쏠림 -0.6)', px, { type: 'book' });
+  assert.equal(e.calls.length, 1); assert.equal(H.jhRows().length, 0, '설정 hand → 기록 없음');
+  const e2 = new Eng({ mode: 'dry' }); H.jhInstall(e2); const p2 = posOf('KRW-UP', px, { k: 'h', mode: 'hand' }); e2.st.positions.push(p2);
+  await e2.sellMeeting(p2, 'target', px);
+  assert.equal(e2.calls.length, 1, '회의 그대로'); assert.equal(H.jhRows().length, 0, '보유 hand → 기록 없음'); assert.equal(p2.stop, px * 0.99, '손절선 그대로');
 });
 
 test('⏳ 설정 4곳 · 백업 · 서비스 워커 · 고리는 main.js (engine.js · broker.js 그대로) · README', () => {
