@@ -256,8 +256,8 @@ test('⚙ ⑨ 설정 네 곳 · 📋 현황판 · 서비스 워커 · 업비트 
   const sw = read('app/sw.js'); for (const f of ['deskup', 'flowcalc', 'desktune', 'deskladder']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   const up = read('app/js/upbit.js'); assert.match(up, /tickerD: \{ direct: ms => `https:\/\/api\.upbit\.com\/v1\/ticker\?markets=\$\{ms\.join\(','\)\}`, relay: ms => `\/upbit\/ticker\/\$\{ms\.join\(','\)\}` \}/);
   assert.ok(!/fetch\(/.test(read('app/js/deskup.js')), '받기는 upGet 만');
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.51 🖥 유진 업그레이드') >= 0 && rd.indexOf('## v228.51') < rd.indexOf('\n## v228.50'));
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.52 🖥 유진 업그레이드') >= 0 && rd.indexOf('## v228.52') < rd.indexOf('\n## v228.51'));
   // broker.js 안 바꿈 · 엔진 본문 안 바꿈 (데스크 쪽 고리만)
   assert.ok(!/lad|yj/.test(read('app/js/broker.js').match(/v228\.45/g)?.join('') || ''));
-  assert.ok(!read('app/js/engine.js').includes('v228.51'));
+  assert.ok(!read('app/js/engine.js').includes('v228.52'));
 });
