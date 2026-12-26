@@ -5,6 +5,7 @@ import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js';
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
+import { rvParse } from './rvroom.js'; // 📚 v228.41 복기 결과 → 복기·매도실 화이트보드 (그림만)
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -719,9 +720,15 @@ function closeSheet() { $('#sheet').classList.add('hide'); beep(SFX.close, 0.03)
 $('#recap-btn').onclick = () => openRecap();
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
+// 📚 v228.41 매도 회의 화이트보드: 지금 회의 중인 보유 (엔진이 이미 가진 값만 읽음 · 새 요청 없음)
+function sellInfo() {
+  const ids = engine?.sellBusy, ps = engine?.st?.positions || [];
+  const pos = ids?.size ? ps.filter(p => ids.has(p.id)).at(-1) : null; if (!pos) return null;
+  return { name: pos.name || String(pos.market || '').slice(4), entry: +pos.entry || 0, px: +engine.prices?.[pos.market] || +pos.entry || 0, get: () => engine?.prices?.[pos.market] };
+}
 const ui = {
   log: (who, text) => pushLog(who === 'SYS' ? 'SYS' : who, text),
-  say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(dw(who)); },
+  say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(dw(who)); if (who === 'ACE' && /^📚 복기 회의/.test(text)) try { office.reviewBoard?.(rvParse(text), text); } catch { /* 📚 v228.41 그림만 */ } },
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
   note: (who, n) => { notes[who] = { ...koDeep(n), at: Date.now() }; S.save('notes', notes); },
   stage: (name, step, at) => { // at: 🔄 v228.20 회의 시작 시각 (서버 모드 폰의 snap 에서만)
@@ -752,7 +759,7 @@ const ui = {
   render: e => render(e),
   recap: d => openRecap(d || undefined), // 🕛 v226.10 근무가 있던 날짜로
   levels: l => office.setLevels(l),
-  sellMeet: on => office.sellMeeting(on),
+  sellMeet: on => { office.sellMeeting(on); try { office.sellBoard?.(on ? sellInfo() : null); } catch { /* 📚 v228.41 화이트보드만 */ } },
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
   meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)

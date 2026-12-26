@@ -45,7 +45,7 @@ test('가격 글씨 · 시간 글씨', () => {
 test('3D 시안 배치: 자리 · 토론방 · 리스크팀 방 · 모두 바닥 안 · 회의 길은 끝이 목표', () => {
   for (const k of Object.keys(SEAT3)) { const s = seatSpot(k); assert.ok(Math.abs(s.x) < FX3 && Math.abs(s.z) < FZ3, k); }
   for (const k of Object.keys(MEET3)) { const s = spotOf(k, { atMeet: true }); assert.equal(s.key, 'meet'); assert.ok(s.z < -4.5, k + ' 토론방은 위쪽'); }
-  for (const k of Object.keys(SELL3)) { const s = spotOf(k, { atSell: true }); assert.equal(s.key, 'sell'); assert.ok(s.x > 5, k + ' 리스크팀 방은 오른쪽'); }
+  for (const k of Object.keys(SELL3)) { const s = spotOf(k, { atSell: true }); assert.equal(s.key, 'sell'); assert.ok(s.x < -6 && s.z > 1.5 && s.z < 4.35, k + ' 📚 v228.41 매도 회의는 복기·매도실 (왼쪽 가운데)'); }
   // 🗣 회의 때 다인이 리스크방 → 회의실 1 로 걸어갔다 옴 (도현·성안은 3D 에 없음)
   const ins = spotOf('INSP', { atMeet: true }), path = route3('INSP', seatSpot('INSP'), 'seat', ins);
   assert.ok(path.length >= 3); assert.deepEqual(path.at(-1), { x: ins.x, z: ins.z });
@@ -69,7 +69,7 @@ test('머리 · ☰ 메뉴 · 사무실 위쪽 카드 · 예전 칩은 메뉴 �
 
 test('서비스 워커 pt-v198 · 모든 js · vendor 파일이 목록에', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.40'/);
+  assert.match(sw, /const V = 'pt-v228.41'/);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   for (const f of readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`vendor/${f}`), f);
 });
