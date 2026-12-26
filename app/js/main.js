@@ -4,7 +4,7 @@ import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (�
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
-import { koNames, shortLine, dispWho, logPassOf } from './names.js';
+import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
@@ -57,7 +57,7 @@ import { makeBackup, restoreBackup, restoreMsg, SECRET_KEYS } from './backup.js'
 import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 칸은 예전 값
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
-import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF } from './chart.js';
+import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -233,10 +233,10 @@ function pushLog(who, text, at = null) {
   renderLog(item);
   return true;
 }
-const txtHtml = text => { const sh = shortLine(text); return sh ? `<details class="more"><summary>${esc(sh)} <small class="muted">＋</small></summary>${esc(text)}</details>` : esc(text); };
+const txtHtml = text => foldHtml(text, esc); // 🔧 v228.18 펼치면 전체 글만 한 번 (names.js)
 const LOG_ROWS = 120;
 const logPass = l => logPassOf(filter, l.who); // ☁️ v228.7 토론 탭에 승우 결재도 (names.js)
-const logKey = l => esc(`${l.t}|${l.who}`);
+const logKey = l => { const x = String(l.text ?? l.gr ?? ''); return esc(`${l.t}|${l.who}|${x.length}|${x.slice(0, 24)}`); }; // 🔧 v228.21 같은 ms·같은 사람 줄(🗂 머리·멈춘 이유·▶)이 키를 나눠 갖지 않게 (펼침 하나가 여럿을 펼치던 것)
 function logRow(l) {
   const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
   const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
@@ -1052,8 +1052,9 @@ function renderTrade(e) {
     engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
   };
   const r = lastResult;
-  const ws = st.waits || [];
-  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  const ws = liveWaits(st.waits, { held: st.positions || [] }); // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
+  const waitWhen = w => waitWhenKo(w, Date.now());
+  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + boardRows(r.board).map(b => b.hd ? `<p class="note boardout">${esc(b.hd)}</p>` : `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}${aiSplit(b) ? `<br><small class="muted">${esc(aiSplit(b))}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
@@ -1643,6 +1644,7 @@ function fillForm(over = null) {
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
   v175FormLoad(f, c); // 🌏📅💸🔭✖ v175
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
+  if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
@@ -1753,6 +1755,7 @@ $('#settings').onsubmit = ev => {
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
   v175FormSave(f, c); // 🌏📅💸🔭✖ v175
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
+  if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16

@@ -149,7 +149,7 @@ test('♻ 20분 재사용: 20분 안 · ±1% 안 · 지난 결론이 통과 아�
 test('♻ 회의: 재사용 후보는 건너뛰고 다음 후보 (3개 칸 안 씀 · 앞 5개 밖은 안 봄) · 토론한 결론 기억 · 끄면 안 씀', async () => {
   mem.clear();
   const now = Date.now(), odMemo = { 'KRW-AAA': { at: now - 5 * 60e3, price: 1005, verdict: '도현 관망', pass: false }, 'KRW-BBB': { at: now - 5 * 60e3, price: 2000, verdict: '승우 관망', pass: false } };
-  const llm = fakeLLM(), o = io(), r = await runResearch(llm, ctx(OD({ odMemo })), o);
+  const llm = fakeLLM(), o = io(), r = await runResearch(llm, ctx(OD({ odMemo }), { odReuse: true }), o);
   assert.equal(judged(llm), 3, '재사용 2개는 칸을 안 씀 → 나머지 3개');
   assert.deepEqual([r, ...r.others].map(x => x.market), ['KRW-CCC', 'KRW-DDD', 'KRW-EEE']);
   assert.match(r.notes['KRW-AAA'], /♻ 20분 안 같은 코인 · 지난 결론 도현 관망 재사용 \(토론 생략\)/);
@@ -159,17 +159,21 @@ test('♻ 회의: 재사용 후보는 건너뛰고 다음 후보 (3개 칸 안 �
   // 다 재사용 → 심사 0 · 관망
   mem.clear();
   const all = Object.fromEntries(PICKS.map(p => [p.market, { at: now - 60e3, price: p.ticker.price, verdict: '도현 관망', pass: false }]));
-  const l2 = fakeLLM(), r2 = await runResearch(l2, ctx(OD({ odMemo: all })), io());
+  const l2 = fakeLLM(), r2 = await runResearch(l2, ctx(OD({ odMemo: all }), { odReuse: true }), io());
   assert.equal(judged(l2), 0); assert.equal(r2.decision, 'HOLD'); assert.equal(r2.odSkip.length, 5);
   // 통과(매수) 결론은 기억해도 새로 토론
   mem.clear();
   const pm = { 'KRW-AAA': { at: now - 60e3, price: 1000, verdict: '승우 매수', pass: true } };
-  const l3 = fakeLLM(), r3 = await runResearch(l3, ctx(OD({ odMemo: pm })), io());
+  const l3 = fakeLLM(), r3 = await runResearch(l3, ctx(OD({ odMemo: pm }), { odReuse: true }), io());
   assert.equal(r3.market, 'KRW-AAA'); assert.ok(!r3.odSkip);
   // 통과한 결론은 pass 로 기억
   mem.clear();
   const m4 = {}, r4 = await runResearch(fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }), ctx(OD({ odMemo: m4 })), io());
   assert.equal(r4.decision, 'BUY'); assert.equal(m4['KRW-AAA'].pass, true); assert.match(m4['KRW-AAA'].verdict, /승우 매수/);
+  // ♻ v228.21 ⚙ odReuse 기본 끔 → 기억이 있어도 다시 토론
+  mem.clear();
+  const l6 = fakeLLM(), r6 = await runResearch(l6, ctx(OD({ odMemo: { ...odMemo } })), io());
+  assert.ok(!r6.odSkip); assert.equal(r6.notes?.['KRW-AAA'] && /♻/.test(r6.notes['KRW-AAA']), false);
   // 끄면 기억을 안 봄
   mem.clear();
   const l5 = fakeLLM(), r5 = await runResearch(l5, ctx({ openDebate: false, odMemo: { ...odMemo } }), io());
@@ -288,7 +292,7 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   const main = read('app/js/main.js');
   assert.match(main, /c\.openDebate = f\.elements\.openDebate\.value !== 'false'/);
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.21';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.24';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v198`/);
 });
 

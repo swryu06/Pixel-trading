@@ -299,3 +299,12 @@ export class ChartView {
     this.info.innerHTML = `<span>${s.t.slice(5, 16).replace('T', ' ')}</span> 시 <b>${fmtPx(s.open)}</b> 고 <b class="up">${fmtPx(s.high)}</b> 저 <b class="dn">${fmtPx(s.low)}</b> 종 <b>${fmtPx(s.close)}</b> <b class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</b> · 거래대금 ${Math.round(s.value / 1e6).toLocaleString('ko-KR')}백만${sq}`;
   }
 }
+
+// ⏳ v228.22 대기 카드 시각 (순수 · 표시만 · 차트와 같은 셈 waitEndAt): 시간 안 'HH:MM까지' · 시간 지났는데 눌림에 닿아 반등 보는 중이면 '🪃 반등 확인 중 · HH:MM까지'
+export function waitWhenKo(w, now = Date.now()) {
+  const hm = t => new Date(t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const ex = +w?.expiresAt, end = waitEndAt(w);
+  if (!Number.isFinite(end)) return Number.isFinite(ex) ? `${hm(ex)}까지` : '';
+  if (Number.isFinite(ex) && now > ex && end > ex) return `🪃 반등 확인 중 · ${hm(end)}까지`;
+  return `${hm(end)}까지`;
+}

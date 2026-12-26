@@ -277,7 +277,7 @@ test('⏳ ⑧b 검토: 관문 뒤쪽 점검(다인·수수료)·크기 상한 ·
   e = mk(); e.nmW = [{ m: 'KRW-A', name: '에이', at: b0 + 10e3, px: 100, sup: 98.5, v: 57, thr: 60, stopPct: 1.5, targetPct: 3, md: 'dry' }];
   await e.nmTick(b0 + 606e3); assert.equal(S.load('nmGhost', []).length, 0); assert.match(S.load('nmLog', []).at(-1).why, /🛑 손절 −1.5% > 한도 1.2%/);
   // 그림자: 결재 대기 중이면 잠깐 기다렸다가(2분) 그래도 막히면 안 적음
-  //  🎯 v228.22 코드 길: 다른 코인 결재 대기는 안 막음 (같은 코인 결재 대기만 막음)
+  //  🎯 v228.24 코드 길: 다른 코인 결재 대기는 안 막음 (같은 코인 결재 대기만 막음)
   e = mk(); e.st.pending = { market: 'KRW-A' }; e.nmW = [{ m: 'KRW-A', name: '에이', at: b0 + 10e3, px: 100, sup: 99, v: 57, thr: 60, stopPct: 1, targetPct: 2, md: 'dry' }];
   assert.equal(await e.nmTick(b0 + 606e3), null); assert.equal(e.nmW.length, 1, '아직 기다림');
   e.nmAt = 0; await e.nmTick(b0 + 600e3 + 3 * 60e3); assert.equal(e.nmW.length, 0); assert.equal(S.load('nmGhost', []).length, 0); assert.match(S.load('nmLog', []).at(-1).why, /결재·매수 대기/);

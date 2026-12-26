@@ -7,7 +7,7 @@
 import { normCandles } from './ta.js';
 import { colsOf, prep, liveSetup, suState, suWorth, evFloor, capOf, stopCapOf, suOn, SU_KO } from './setups.js';
 import { roundTripPct } from './risk.js';
-import { BOUNCE, bounceStep } from './engine-rules.js'; // ⏳🎯 v228.22 회의 중 대기 작전 지켜보기
+import { BOUNCE, bounceStep } from './engine-rules.js'; // ⏳🎯 v228.24 회의 중 대기 작전 지켜보기
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2);
@@ -105,7 +105,7 @@ export const methods = {
   },
 };
 
-// ⏳🎯 v228.22 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려 · 총동원") · AI 0원
+// ⏳🎯 v228.24 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려 · 총동원") · AI 0원
 //  ① 대기 작전 지켜보기 (waitTrack): 예전엔 회의·결재·매수가 도는 동안 대기 작전(st.waits)을 아예 안 봐서
 //     그사이 닿은 가격(눌림 바닥·돌파)을 놓치고, 시간이 끝난 줄도 모름 → 회의 중에도 시세 한 번(공개 API)으로 닿음·바닥만 적어 둠
 //     · 사지 않음 · AI 안 부름 · 작전을 지우지 않음 (시간 끝·갱신·접기·재확인·매수는 예전처럼 한가할 때 checkWaits 가)
