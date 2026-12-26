@@ -123,12 +123,24 @@ export function rpClip(bars, w) {
   if (!B.length || B[0].t > w.from + 120e3 || B[B.length - 1].t + 60e3 < w.to - 120e3) return null;
   return B;
 }
-const fromS = (S, w) => { if (!S?.n) return null; const B = []; for (let i = 0; i < S.n; i++) { const t = S.t[i] * 60e3; if (t >= w.from - 60e3 && t < w.to) B.push({ t, o: S.o[i], h: S.h[i], l: S.l[i], c: S.c[i] }); } return rpClip(B, w); };
+// 저장 봉 열에서 창만 (S.t 는 오름차순 · 반 나눠 찾기 → 30일 봉 전부 훑지 않음)
+export const fromS = (S, w) => {
+  if (!S?.n) return null;
+  const a0 = (w.from - 60e3) / 60e3; let lo = 0, hi = S.n;
+  while (lo < hi) { const md = (lo + hi) >> 1; if (S.t[md] < a0) lo = md + 1; else hi = md; }
+  const B = []; for (let i = lo; i < S.n; i++) { const t = S.t[i] * 60e3; if (t >= w.to) break; B.push({ t, o: S.o[i], h: S.h[i], l: S.l[i], c: S.c[i] }); }
+  return rpClip(B, w);
+};
+// 생성기를 끝까지 (테스트 · 한 번에 셈)
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+const RP_EVERY = 5; // 거래 5건마다 한 번 쉼 (한 조각 50ms 안)
 
 // 🔒 유진 이익 잠금: 거래마다 dlStep (산 값에 산 것으로 · 산 다음 1분봉부터) · 칸 = 그 거래 전에 끝난 줄로 고름
-export function rpDesk(T, barsOf, cost = RP_COST) {
-  const rt = rtOf(cost), done = [], rows = [];
+export const rpDesk = (...a) => drain(rpDeskG(...a));
+export function* rpDeskG(T, barsOf, cost = RP_COST) {
+  const rt = rtOf(cost), done = [], rows = []; let nk = 0;
   for (const t of T || []) {
+    if (++nk % RP_EVERY === 0) yield 0;
     if (t.via !== 'desk' || !(t.sp > 0) || !(t.tg > 0)) continue;
     const B = barsOf(t); if (!B?.length) continue;
     const i = dlPick(done.filter(d => d.end <= t.o).map(d => d.row)).i; // 미래 안 봄
@@ -143,10 +155,12 @@ export function rpDesk(T, barsOf, cost = RP_COST) {
   return rows;
 }
 // 🔒 보유 이익 잠금 칸 고르기: 거래마다 9칸 plWalk · 칸은 그 거래 전에 끝난 줄로 plPick (바꾸면 그 뒤 줄부터 다시) · 기본 칸과 다를 때만 (고른 칸 − 기본 칸)
-export function rpPos(T, barsOf, cost = RP_COST) {
+export const rpPos = (...a) => drain(rpPosG(...a));
+export function* rpPosG(T, barsOf, cost = RP_COST) {
   const rt = rtOf(cost), grid = [], rows = [], k0 = cellOf(PL.x, PL.y);
-  let cur = { x: PL.x, y: PL.y }, since = -Infinity;
+  let cur = { x: PL.x, y: PL.y }, since = -Infinity, nk = 0;
   for (const t of T || []) {
+    if (++nk % RP_EVERY === 0) yield 0;
     if (t.via === 'desk' || t.via === 'sqzh' || !(t.sp > 0) || !(t.tg > 0)) continue;
     const B = barsOf(t); if (!B?.length) continue;
     const pk = plPick(grid.filter(g => g.end <= t.o && g.t >= since), cur, RP_NONE); // 미래 안 봄 · 과거 검사 조정 없이
@@ -164,13 +178,18 @@ export function rpPos(T, barsOf, cost = RP_COST) {
   return rows;
 }
 // 📏 학습 목표가: 산 때 이미 끝난 거래로만 배움 · simAlt · 목표 뒤 길은 판 뒤 1분봉 (손절 먼저)
-export function rpMfe(T, barsOf, cost = RP_COST, hist = []) {
-  const rt = rtOf(cost), R = [], rows = [];
-  for (const x of hist || []) { const r = rowOfTrade(x); if (r && fin(r.at) && r.at > 0) R.push(r); }
+export const rpMfe = (...a) => drain(rpMfeG(...a));
+export function* rpMfeG(T, barsOf, cost = RP_COST, hist = []) {
+  const rt = rtOf(cost), R = [], rows = []; let nk = 0, p = 0;
+  for (const x of hist || []) { const r = rowOfTrade(x); if (r && fin(r.at) && r.at > 0) R.push(r); if (++nk % 200 === 0) yield 0; }
+  nk = 0;
+  R.sort((a, b) => a.at - b.at); yield 0; // 한 번 정렬 · 거래마다 앞에서부터 가리킴만 옮김 (T 도 산 시각 순)
   for (const t of T || []) {
+    if (++nk % RP_EVERY === 0) yield 0;
+    while (p < R.length && R[p].at < t.o) p++;
     if (!(t.tg > 0) || t.via === 'sqzh' || t.raw?.exitStyle === 'ride' || t.raw?.ride) continue;
     const me = rowOfTrade(t.raw); if (!me) continue;
-    const lt = learnTarget(R.filter(r => r.at < t.o), { ln: me.ln, m: t.m, cur: t.tg, cost: rt }); // 미래 안 봄
+    const lt = learnTarget(R.slice(0, p), { ln: me.ln, m: t.m, cur: t.tg, cost: rt }); // 미래 안 봄
     if (!lt) continue;
     const net = me.pct, s = simAlt({ cu: t.tg, alt: lt.L, net, c: rt, hA: me.mfe >= lt.L, hC: me.mfe >= t.tg, e: t.e, x: t.x, sl: 0 });
     let an = s.an;
@@ -229,11 +248,12 @@ export function* rpJob({ now = Date.now(), trades = [], cc = null, tf = null, ap
       bars = rpClip(got, w);
     }
     if (bars) B.set(t, bars); else info.miss++;
+    yield 0; // 거래마다 쉼
   }
   const barsOf = t => B.get(t) || null;
-  res.deskLock = rpRes(rpDesk(T, barsOf, cost), { src: `유진 거래 ${T.filter(t => t.via === 'desk').length}건` }); yield 0;
-  res.posLock = rpRes(rpPos(T, barsOf, cost), { src: `거래 ${T.filter(t => t.via !== 'desk' && t.via !== 'sqzh').length}건` }); yield 0;
-  res.mfeTgt = rpRes(rpMfe(T, barsOf, cost, trades), { src: `거래 ${T.length}건` });
+  res.deskLock = rpRes(yield* rpDeskG(T, barsOf, cost), { src: `유진 거래 ${T.filter(t => t.via === 'desk').length}건` }); yield 0;
+  res.posLock = rpRes(yield* rpPosG(T, barsOf, cost), { src: `거래 ${T.filter(t => t.via !== 'desk' && t.via !== 'sqzh').length}건` }); yield 0;
+  res.mfeTgt = rpRes(yield* rpMfeG(T, barsOf, cost, trades), { src: `거래 ${T.length}건` });
   return { res, info };
 }
 // 생성기 한 조각 (budgetMs 안 · 받기는 gapMs 간격 · 기다리는 중엔 그냥 돌아감) → J

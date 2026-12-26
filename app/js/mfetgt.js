@@ -117,8 +117,12 @@ export const tgtExit = p => !!p && !p.grid && !p.tp3 && p.via !== 'sqzh' && !p.s
 // 한 길 증명 · 되돌림 (s: 그 길 상태 · xs: 그 길 그림자 줄) → 'live' | 'revert' | null
 export function proofLane(s, xs, now = Date.now(), a = replayAdj('mfeTgt', now)) { // ⏩ v228.69 a: 과거 기록 검사 조정 (길마다 같은 조정)
   if (s.live) {
-    const a = xs.filter(r => r.act && r.at >= s.liveAt);
-    if (a.length >= MT.actN && a.slice(-MT.actN).reduce((q, r) => q + r.dl, 0) < 0) { Object.assign(s, { live: 0, offUntil: now + MT.offMs, why: 'revert', at: now }); return 'revert'; }
+    const L = xs.filter(r => r.act && r.at >= s.liveAt);
+    if (L.length >= MT.actN && L.slice(-MT.actN).reduce((q, r) => q + r.dl, 0) < 0) { Object.assign(s, { live: 0, offUntil: now + MT.offMs, why: 'revert', at: now }); return 'revert'; }
+    if (a?.vd === 'bad') { // ⏩ 과거 나쁨: 이미 실전이어도 그림자가 엄한 t 를 넘어야 계속 (아니면 그림자로)
+      const ts = tStat(xs.filter(r => !r.act).map(r => r.dl)); s.last = ts;
+      if (!(ts.n >= rpMinN(MT.proofN, a) && ts.mean > 0 && ts.t > rpT(MT.tMin, a))) { Object.assign(s, { live: 0, why: 'replay', at: now }); return 'replay'; }
+    }
     return null;
   }
   if (now < (+s.offUntil || 0)) return null;
@@ -226,6 +230,7 @@ export const methods = {
       const s = lns[ln];
       if (r === 'live') this.ui?.say?.('WATCH', `📏 [${ln}] 학습 목표가 증명됨 (그림자 ${s.last?.n}번 · 평균 +${s.last?.mean}%p · t ${s.last?.t}): 이제 이 길 새 매수 목표만 코인별 학습 목표로 (손절·추적·본전·시간 정리는 그대로).`);
       if (r === 'revert') this.ui?.say?.('WATCH', `📏 [${ln}] 학습 목표 실전 최근 ${MT.actN}번이 예전 목표보다 못해서 이 길만 3일 동안 예전 목표로 되돌립니다 (그림자 기록은 계속).`);
+      if (r === 'replay') this.ui?.say?.('WATCH', `📏 [${ln}] ⏩ 과거 기록 검사가 '과거 나쁨'이라 그림자가 더 엄한 기준(t ${s.last?.t})을 넘을 때까지 예전 목표로 돌립니다 (그림자 기록은 계속).`);
     }
     return rs.length ? rs : null;
   },

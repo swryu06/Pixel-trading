@@ -188,3 +188,62 @@ test('⏩ 설정 네 곳 · 백업 · sw · 서버 → 폰 · engine.js·broker.
   for (const f2 of ['engine.js', 'broker.js']) assert.ok(!/replay|rpadj/.test(read('app/js/' + f2)), f2);
   for (const f3 of ['sqzhist.js', 'desklock.js', 'poslock.js', 'mfetgt.js']) assert.match(read('app/js/' + f3), /import \{ replayAdj, rpMinN, rpT \} from '\.\/rpadj\.js'/);
 });
+
+// 🔧 v228.69 검사 고침 1: 한 걸음이 50ms 를 넘지 않게 (거래 5건마다 쉼 · 📏 정렬 한 번 + 가리킴 · 1분봉 저장은 반 나눠 찾기)
+test('⏩ 고침 1: 일지 1000건 · 14일 600건 · 30일 1분봉 저장 → 한 조각도 50ms 를 크게 넘지 않음 · 한 걸음은 짧음', async () => {
+  const N = 1000, NR = 600, tr = [];
+  for (let i = 0; i < N; i++) {
+    const recent = i >= N - NR, o = recent ? NOW - 13.5 * DAY + (i - (N - NR)) * (13 * DAY / NR) : NOW - 200 * DAY + i * 3600e3, pct = ((i * 37) % 21 - 10) / 10;
+    tr.push({ at: new Date(o + 25 * 60e3).toISOString(), opened: new Date(o).toISOString(), market: `KRW-C${i % 30}`, entry: 100, exit: 100 * (1 + pct / 100), pct, via: i % 3 ? 'meet' : 'desk', stopPct0: 1, targetPct0: 1 + (i % 4) * 0.3, mode: 'live', pid: 'p' + i, maxPct: Math.abs(pct) + 0.5, mfe: Math.abs(pct) + 0.5 });
+  }
+  const S1 = {};
+  for (let c = 0; c < 30; c++) {
+    const n = 30 * 1440, t = new Uint32Array(n), o = new Float32Array(n), h = new Float32Array(n), l = new Float32Array(n), cl = new Float32Array(n), t0 = Math.floor((NOW - 30 * DAY) / 60e3); let px = 100;
+    for (let i = 0; i < n; i++) { t[i] = t0 + i; o[i] = px; px *= 1 + Math.sin(i * 0.013 + c) * 0.001; cl[i] = px; h[i] = Math.max(o[i], px) * 1.0005; l[i] = Math.min(o[i], px) * 0.9995; }
+    S1[`KRW-C${c}`] = { n, t, o, h, l, c: cl, v: new Float32Array(n), u: 1 };
+  }
+  const tf = { init: async () => true, load: async m => S1[m] || null };
+  const run = async budgetMs => {
+    const J = RP.rpStart({ now: NOW, trades: tr, cc: null, tf, api: null }); let max = 0, k = 0;
+    while (!J.done && k++ < 1e5) { const a = performance.now(); RP.rpPump(J, { now: NOW + k * 1000, budgetMs }); max = Math.max(max, performance.now() - a); await tick(); }
+    return { J, max };
+  };
+  const one = await run(0); // 한 걸음씩
+  assert.equal(one.J.err, ''); assert.ok(one.J.out.res.mfeTgt.n > 0 && one.J.out.res.posLock.n > 0);
+  assert.ok(one.max < 25, `가장 긴 한 걸음 ${one.max.toFixed(1)}ms`);
+  const sl = await run(RP.RP.sliceMs);
+  assert.ok(sl.max <= RP.RP.sliceMs + 25, `가장 긴 조각 ${sl.max.toFixed(1)}ms`);
+  assert.deepEqual(sl.J.out.res, one.J.out.res, '조각 크기와 상관없이 같은 결과');
+  // 반 나눠 찾기 = 다 훑기
+  const S = S1['KRW-C3'], w = { from: NOW - 5 * DAY, to: NOW - 5 * DAY + 3 * 3600e3 };
+  const slow = []; for (let i = 0; i < S.n; i++) { const t = S.t[i] * 60e3; if (t >= w.from - 60e3 && t < w.to) slow.push(t); }
+  assert.deepEqual(RP.fromS(S, w).map(b => b.t), slow);
+});
+
+// 🔧 v228.69 검사 고침 4: 이미 실전인 장치도 '과거 나쁨'이면 엄한 t 를 넘어야 계속
+test('⏩ 고침 4: 과거 나쁨 → 이미 실전인 🔒 유진 잠금 · 📏 학습 목표 · 🔒 보유 칸도 엄한 t 못 넘으면 그림자로', () => {
+  const bad = { minMul: 1, tAdd: 0.5, vd: 'bad' };
+  const t13 = i => (i % 2 ? 0.5 : -0.35), strong = i => 0.2 + (i % 3) * 0.1;
+  const rowsOf = (n, f) => Array.from({ length: n }, (_, i) => ({ t: i, m: 'X', src: 's', d: DLK.DL_CELLS.map(() => f(i)), a: DLK.DL_CELLS.map(() => 1) }));
+  const [X, Y] = DLK.DL_CELLS[DLK.DL_DEF];
+  const v1 = { rows: rowsOf(40, t13), st: { live: 1, liveAt: NOW - DAY, X, Y } };
+  assert.equal(DLK.dlProof(v1, 'auto', NOW, A.RP_NONE), null, '보통이면 그대로 실전');
+  assert.equal(DLK.dlProof(v1, 'auto', NOW, bad), 'replay'); assert.equal(v1.st.live, 0); assert.equal(v1.st.why, 'replay');
+  assert.equal(DLK.dlProof(v1, 'auto', NOW + 1, bad), null, '엄한 t 전엔 다시 안 켬');
+  const v2 = { rows: rowsOf(40, strong), st: { live: 1, liveAt: NOW - DAY, X, Y } };
+  assert.equal(DLK.dlProof(v2, 'auto', NOW, bad), null); assert.equal(v2.st.live, 1, '엄한 t 도 넘으면 계속');
+  // 📏
+  const xs = (n, f) => Array.from({ length: n }, (_, i) => ({ act: 0, dl: f(i), at: i }));
+  const s1 = { live: 1, liveAt: NOW - DAY };
+  assert.equal(MF.proofLane(s1, xs(40, t13), NOW, A.RP_NONE), null); assert.equal(s1.live, 1);
+  assert.equal(MF.proofLane(s1, xs(40, t13), NOW, bad), 'replay'); assert.equal(s1.live, 0);
+  const s2 = { live: 1, liveAt: NOW - DAY }; assert.equal(MF.proofLane(s2, xs(40, strong), NOW, bad), null); assert.equal(s2.live, 1);
+  // 🔒 보유 칸: 고를 때 t 가 엄한 기준 밑이고 그 뒤 줄도 모자라면 기본 칸으로 (줄은 그대로)
+  const grid = (n, f) => Array.from({ length: n }, (_, i) => ({ g: Object.fromEntries(PLM.PLK.xs.flatMap(x => PLM.PLK.ys.map(y => [PLM.cellOf(x, y), x === 0.8 && y === 0.7 ? 0.1 + f(i) : 0.1]))) }));
+  const tMin = A.rpT(PLM.PLK.tMin, bad);
+  const p1 = { best: { x: 0.8, y: 0.7, t: tMin - 0.1 }, grid: grid(5, strong) };
+  assert.equal(PLM.plReplayChk(p1, A.RP_NONE, NOW), null, '보통이면 그대로');
+  assert.ok(PLM.plReplayChk(p1, bad, NOW)); assert.equal(p1.best, undefined); assert.equal(p1.grid.length, 5, '줄은 그대로');
+  assert.equal(PLM.plReplayChk({ best: { x: 0.8, y: 0.7, t: tMin + 0.1 }, grid: [] }, bad, NOW), null, '고를 때 이미 엄한 t 넘음');
+  const p3 = { best: { x: 0.8, y: 0.7 }, grid: grid(40, strong) }; assert.equal(PLM.plReplayChk(p3, bad, NOW), null, '그 뒤 줄이 엄한 t 넘음'); assert.ok(p3.best);
+});

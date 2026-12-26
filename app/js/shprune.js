@@ -77,14 +77,18 @@ export function spEval(rows = [], cfg = {}, v = {}, now = Date.now(), reg = {}) 
     const never = spNever(r, k), e = r.ev || {}, n = +e.n || 0, need = +e.minN || 0, dir = e.dir === -1 ? -1 : 1, mean = fin(+e.mean) ? +e.mean : null;
     const acting = LIVE.has(r.state) || (sw && cur === 'on'), off = r.mode === 'off' || r.state === 'off' || (sw && cur === sw.v);
     const f = (v.f[r.key] ||= {});
-    if (acting || off) { delete f.t0; delete f.since; }
-    else if (!fin(f.t0)) { const g = reg?.[r.key]; f.t0 = fin(+g?.t0) && +g.t0 < now ? +g.t0 : now; if (fin(+g?.nAt) && !f.h?.length) f.h = [[kday(+g.nAt), +g.n || 0]]; } // 🗂 v217 처음 본 날 이어받음
+    if (acting || off) { delete f.t0; delete f.since; f.s = 1; } // 실전·끔 → 다시 그림자로 오면 그날부터 셈
+    else if (!fin(f.t0)) {
+      const g = f.s ? null : reg?.[r.key]; // 🗂 v217 처음 본 날은 맨 처음 한 번만 이어받음 (실전·끔 뒤엔 안 받음)
+      f.t0 = fin(+g?.t0) && +g.t0 < now ? +g.t0 : now; if (fin(+g?.nAt) && !f.h?.length) f.h = [[kday(+g.nAt), +g.n || 0]];
+    }
+    if (fin(f.t0)) f.s = 1;
     const h = (f.h || []).filter(x => Array.isArray(x) && x[0] < d); if (need > 0) h.push([d, n]); if (h.length) f.h = h.slice(-SP.keepH); else delete f.h; // 진행을 못 읽는 칸은 날짜 기록 안 함 (저장소 아낌)
     const age = fin(f.t0) ? Math.floor((now - f.t0) / DAY) : 0, old = [...h].reverse().find(x => x[0] <= d14);
     const bad = need > 0 && n >= need && (mean == null || mean * dir <= 0), slow = need > 0 && !!old && n - old[1] < SP.grow * Math.max(1, old[1]);
     const kept = !!v.keep[r.key], pruned = !!v.prev[r.key];
     const cand = !never && !!sw && !acting && !off && !kept && need > 0 && fin(f.t0) && age >= SP.ageDays && (bad || slow);
-    if (cand) f.since ||= now; else delete f.since;
+    if (cand && spModeOf(cfg) === 'on') f.since ||= now; else delete f.since; // ⚙ 끔 동안은 3일 시계 안 감 (켜면 그때부터 3일)
     const why = cand ? (bad ? `묶음 ${n}/${need} 찼는데 평균 ${mean == null ? '—' : r2(mean)} (증명 쪽 아님)` : `${SP.growDays}일 동안 묶음 ${old[1]}→${n} (20% 미만)`) : '';
     items.push({ key: r.key, ko: r.ko || r.key, k, off: sw?.v, cur, kind: r.kind, state: r.state, proven: LIVE.has(r.state), n, need, mean, t0: f.t0 ?? null, age, cand, why, since: f.since ?? null, dueAt: f.since ? f.since + SP.showDays * DAY : null, kept, pruned, never, sw: !!sw });
   }
@@ -157,7 +161,7 @@ export function spTick(eng, now = Date.now(), { force = false, rows = null, ...i
     const cfg = eng.cfg || {}, v = spLoad();
     let reg = {}; try { reg = load(PR.key, {}) || {}; } catch { reg = {}; }
     const items = spEval(spRegistry(cfg, now, rows), cfg, v, now, reg);
-    if (spModeOf(cfg) === 'on') for (const it of items) if (it.cand && now >= it.dueAt) { if (spOff(eng, it, v, now, io)) { it.cand = false; it.pruned = true; } }
+    if (spModeOf(cfg) === 'on') for (const it of items) if (it.cand && fin(it.dueAt) && now >= it.dueAt) { if (spOff(eng, it, v, now, io)) { it.cand = false; it.pruned = true; } }
     v.view = spView(items, v, now, cfg);
     spSave(v);
     return v.view;

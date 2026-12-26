@@ -120,6 +120,21 @@ export function plPick(grid, cur = { x: PLX.x, y: PLX.y }, a = replayAdj('posLoc
   }
   return best ? { n, best, why: `x ${best.x} · y ${best.y} 이 지금(${ck})보다 평균 +${best.ms}%p (t ${best.t})` } : { n, why: `지금 칸(${ck})보다 확실히 나은 칸 없음` };
 }
+// ⏩ 과거 나쁨: 이미 고른 칸도 엄한 t 를 넘었어야 계속 (고를 때 t · 또는 그 뒤 줄에서 고른 칸 − 기본 칸) · 아니면 기본 칸으로 (줄은 그대로 둠)
+export function plReplayChk(v, a = replayAdj('posLock'), now = Date.now()) {
+  const b = v?.best; if (a?.vd !== 'bad' || !b) return null;
+  const tMin = rpT(PLK.tMin, a), minN = rpMinN(PLK.minN, a);
+  if (fin(+b.t) && +b.t > tMin) return null;
+  const kb = cellOf(+b.x, +b.y), k0 = cellOf(PL.x, PL.y);
+  if (kb === k0) return null;
+  const ds = (v.grid || []).filter(r => r?.g).map(r => r.g[kb] - r.g[k0]).filter(fin);
+  if (ds.length >= minN) {
+    const m = ds.reduce((q, d) => q + d, 0) / ds.length, sd = Math.sqrt(ds.reduce((q, d) => q + (d - m) ** 2, 0) / Math.max(1, ds.length - 1)), t = sd > 1e-9 ? m / (sd / Math.sqrt(ds.length)) : 0;
+    if (m > 0 && t > tMin) { b.t = +t.toFixed(2); return null; }
+  }
+  delete v.best; v.rpOff = now;
+  return { x: +b.x, y: +b.y, tMin };
+}
 // 되돌림 판정: b·c 가 손절선을 실제로 올린 최근 20번 → 몫별 합 < 0 이면 그 몫 3일 그림자
 export function plRevert(v, now = Date.now()) {
   const out = [];
@@ -207,9 +222,11 @@ export async function plTick(eng, now = Date.now()) {
       plSave(v);
     }
     v = plLoad();
+    const rb = plReplayChk(v, replayAdj('posLock', now), now);
+    if (rb) { plSync(eng.cfg, now, v); eng.ui?.say?.('SIM', `🔒 보유 이익 잠금: ⏩ 과거 기록 검사가 '과거 나쁨'이라 고른 칸(x ${rb.x} · y ${rb.y})을 기본 칸으로 돌립니다 (그림자가 t ${rb.tMin} 을 넘으면 다시 고름).`); }
     const pk = plPick(v.grid, { x: PLX.x, y: PLX.y });
     if (pk.best && !(v.best && v.best.x === pk.best.x && v.best.y === pk.best.y)) {
-      v.best = { x: pk.best.x, y: pk.best.y, at: now, why: pk.why }; v.grid = []; // 바꾼 뒤엔 새 칸 기준으로 다시 셈
+      v.best = { x: pk.best.x, y: pk.best.y, at: now, why: pk.why, t: pk.best.t }; v.grid = []; // 바꾼 뒤엔 새 칸 기준으로 다시 셈
       eng.ui?.say?.('SIM', `🔒 보유 이익 잠금 배움: ${pk.why} → 목표 ${Math.round(pk.best.x * 100)}% 넘으면 최고 수익의 ${Math.round(pk.best.y * 100)}% 지킴으로 바꿉니다.`);
     }
     for (const r of plRevert(v, now)) eng.ui?.say?.('GUARD', `🔒 보유 이익 잠금 '${K_KO[r.p]}'이(가) 최근 ${PLK.revN}번 중 ${r.n}번 손절선을 올려 합 ${r.sum}% 손해라 ${PLK.offDays}일 그림자로 돌립니다 (본전 보호는 그대로).`);

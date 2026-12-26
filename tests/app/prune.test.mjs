@@ -152,3 +152,38 @@ test('🧹 설정 네 곳 · 백업 · sw · 🗂 v217 그대로', () => {
   assert.match(read('app/js/prune.js'), /자동으로 안 꺼요/, '🗂 v217 목록은 그대로 (보여 주기·손으로)');
   assert.equal(P.PR.key, 'pruneReg');
 });
+
+// 🔧 v228.69 검사 고침 2: 실전·끔 뒤 다시 그림자가 되면 그날부터 셈 (🗂 v217 처음 본 날은 맨 처음 한 번만)
+test('🧹 고침 2: 처음 본 지 60일 · 20일 실전 → 다시 그림자 (🗂 v217 기록 있음) → 0일부터 · 30일 지나야 후보', () => {
+  const reg = { gray: { t0: T0 - 60 * DAY, n: 5, nAt: T0 - 60 * DAY } }, v = { f: {}, keep: {}, prev: {} };
+  assert.equal(SP.spEval([row()], cfg0(), v, T0, reg)[0].age, 60, '맨 처음엔 이어받음');
+  for (let d = 1; d <= 20; d++) SP.spEval([row({ state: 'open' })], cfg0(), v, T0 + d * DAY, reg);
+  const a = SP.spEval([row()], cfg0(), v, T0 + 21 * DAY, reg)[0];
+  assert.equal(a.age, 0); assert.equal(a.cand, false);
+  let it = null; for (let d = 22; d <= 50; d++) it = SP.spEval([row()], cfg0(), v, T0 + d * DAY, reg)[0];
+  assert.equal(it.cand, false, '29일째 아직');
+  assert.equal(SP.spEval([row()], cfg0(), v, T0 + 51 * DAY, reg)[0].cand, true, '30일째 후보');
+  // ⚙ 끔 → 손으로 다시 켬 (그림자) 도 그날부터
+  const w = { f: {}, keep: {}, prev: {} };
+  SP.spEval([row()], cfg0(), w, T0, reg);
+  SP.spEval([row({ mode: 'off', state: 'off' })], cfg0(), w, T0 + DAY, reg);
+  assert.equal(SP.spEval([row()], cfg0(), w, T0 + 2 * DAY, reg)[0].age, 0);
+});
+
+// 🔧 v228.69 검사 고침 3: ⚙ prune 끔 동안은 3일 시계가 안 감 → 켜면 그때부터 3일 뒤에 끔
+test('🧹 고침 3: ⚙ prune 끔 → 켬 · 바로 안 끄고 켠 날부터 3일 보인 뒤에', () => {
+  mem.clear();
+  const R = rig({ ...cfg0(), prune: 'off' }); R.eng.cfg.prune = 'off';
+  const { v } = days(30, row(), undefined, T0, { ...cfg0(), prune: 'off' }); S.save(SP.SP.key, v);
+  assert.equal(v.f.gray.since, undefined, '끔 동안 시계 안 감');
+  const T1 = T0 + 40 * DAY;
+  const vw = SP.spTick(R.eng, T1, { force: true, rows: [row()], ...R.io }); assert.equal(vw.c.length, 1);
+  R.eng.cfg.prune = 'on';
+  SP.spTick(R.eng, T1 + DAY, { force: true, rows: [row()], ...R.io });
+  assert.equal(R.C().grayZone, S.DEFAULT_SETTINGS.grayZone, '켠 첫 틱: 안 끔');
+  assert.equal(SP.spLoad().f.gray.since, T1 + DAY);
+  SP.spTick(R.eng, T1 + 3 * DAY, { force: true, rows: [row()], ...R.io });
+  assert.equal(R.C().grayZone, S.DEFAULT_SETTINGS.grayZone, '2일째: 그대로');
+  SP.spTick(R.eng, T1 + 4 * DAY, { force: true, rows: [row()], ...R.io });
+  assert.equal(R.C().grayZone, 'off', '켠 날부터 3일 뒤');
+});
