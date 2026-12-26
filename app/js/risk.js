@@ -188,7 +188,16 @@ export function deskExit(pos, price, cfg, now = Date.now()) {
 //  여기선 120분 정리만 (목표가·본전·추적·시간 손절·매도 회의 없음 · 그림자와 같은 계획)
 export const isSqzhPos = p => !!p && p.via === 'sqzh' && !!p.sqh && p.mode !== 'hand';
 export const sqzhExit = (pos, cfg, now = Date.now()) => (pos.sqh?.hx ? 'sqzh' : now - pos.openedAt >= (pos.sqh?.maxMin || 120) * 60e3 ? 'sqzhmax' : ''); // 🔧 고침 2: 막대 2봉 줄어 팔기로 정했으면(sqh.hx) 팔릴 때까지 5초마다 다시
+// 🔒 v228.66 보유 이익 잠금: 예전 규칙(exitRules)을 먼저 보고, 팔 이유가 없을 때만 손절선을 올림 (내리지 않음 · 팔지 않음)
+//  올렸으면 'trail' (엔진은 손절선만 저장 · poslock.js 가 한 줄 말함)
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
+  const w = exitRules(pos, price, ph, cfg, now);
+  if (w && w !== 'trail') return w;
+  let up = false; try { up = plStep(pos, price, cfg, now); } catch { up = false; } // 잠금 오류는 매매 그대로
+  if (up && !w) pos.pl.only = 1; else if (pos.pl?.only) delete pos.pl.only; // only: 잠금만 올림 (엔진 말은 poslock.js)
+  return w || (up ? 'trail' : '');
+}
+export function exitRules(pos, price, ph, cfg, now = Date.now()) {
   if (ph.phase === 'flatten' || ph.phase === 'off') return 'cutoff';
   if (stopHit(pos, price, cfg, now)) return 'stop';
   if (isDeskPos(pos)) return deskExit(pos, price, cfg, now); // 🎯 v222
@@ -316,4 +325,53 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
   }
   if (price >= Math.max(beTrig(pos, cfg), plus ? arm : 0) && pos.stop < be) { pos.stop = be; return 'trail'; } // 🛟 본전 보호 시점 (기록으로 0.5R~1R 자동 · 📐 자리 보유는 앞당김)
   return '';
+}
+
+// ── 🔒 v228.66 보유 이익 잠금 (데스크·직접 주문·🐘·📦·🗜·코드 계획(own) 보유는 제 규칙대로 · 그 밖 모든 보유)
+//  a 본전 보호: 최고가 ≥ 산 값 + max(1R, 왕복 비용 × 2.5) → 손절선 ≥ 본전선(비용 포함 · BE+ 면 그 선)
+//  b 목표 잠금: 최고가가 목표까지 거리의 x(0.7) 넘음 → 손절선 ≥ 산 값 + 최고 수익 × y(0.5) (본전선 밑으로는 안 잡음) · 최고가 따라 올라감
+//  c 막판 본전: 시간 한도 10분 전부터 (한도 전까지) 수익 ≥ 왕복 비용이면 손절선 ≥ 본전선
+//  모두 올리기만 · 지금 값 − 1호가 − 0.05% 위로는 안 올림 (호가 차이로 바로 팔리지 않게) · 다른 장치가 올린 선과는 큰 쪽 · 지금 값이 본전선 + 버퍼 아래면 그때는 안 올림
+export const PL = Object.freeze({ beR: 1, costK: 2.5, x: 0.7, y: 0.5, lateMin: 10, bufPct: 0.05 });
+// poslock.js 가 바꿈: x·y = 배운 값 · b·c = 'on' | 'shadow' (최근 20번 손해면 3일 그림자)
+export const PLX = { x: PL.x, y: PL.y, b: 'on', c: 'on' };
+const plTick = p => (p >= 2e6 ? 1000 : p >= 1e6 ? 500 : p >= 5e5 ? 100 : p >= 1e5 ? 50 : p >= 1e4 ? 10 : p >= 1e3 ? 1 : p >= 100 ? 0.1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001);
+export const plMode = cfg => (cfg?.posLock === 'on' || cfg?.posLock === 'shadow' ? cfg.posLock : 'off');
+export const plOk = (pos, cfg) => plMode(cfg) !== 'off' && !!pos && pos.entry > 0 && pos.mode !== 'hand' && pos.via !== 'desk' && !pos.dk && !isDeskPos(pos) && !isSqzhPos(pos) && !pos.grid && !pos.big4 && !pos.own && !pos.tp3?.own && !(pos.tp3?.s >= 1); // 📈 T1 뒤엔 3단계 계획이 손절선을 맡음
+// 시간 한도(분): ⚡ 스캘핑 = 보유 한도 · 그 밖 = 시간 손절 (없으면 0)
+export const plLimit = (pos, cfg) => (pos.scalp ? +pos.maxMin || SCALP.maxMin : +pos.tp3?.maxMin || (cfg?.timeStopMin > 0 ? +cfg.timeStopMin : 0));
+// 지금 각 잠금이 원하는 선 (0 = 아직) · 바닥 확인용 숫자도
+export function plLevels(pos, price, cfg, now = Date.now(), x = PLX.x, y = PLX.y) {
+  const e = +pos.entry, s0 = pos.initStop > 0 ? +pos.initStop : +pos.stop, R = Math.max(0, e - s0), rt = roundTripPct(cfg);
+  const be = beLine(pos, cfg).be, mx = Math.max(+pos.maxPx || 0, price), T = +pos.target || 0, lim = plLimit(pos, cfg);
+  const a = mx >= e + Math.max(PL.beR * R, e * PL.costK * rt / 100) - 1e-9 ? be : 0;
+  const b = T > e && mx >= e + x * (T - e) - 1e-9 ? Math.max(be, e + y * (mx - e)) : 0;
+  const age = now - pos.openedAt, c = lim > 0 && age >= (lim - PL.lateMin) * 60e3 && age < lim * 60e3 && price >= e * (1 + rt / 100) ? be : 0;
+  const cap = price * (1 - PL.bufPct / 100) - plTick(price);
+  return { a, b, c, be, mx, cap };
+}
+// 한 걸음: 손절선을 올렸으면 true · 그림자 몫은 pos.pl.sh 에 적기만
+export function plStep(pos, price, cfg, now = Date.now()) {
+  if (!(price > 0) || !plOk(pos, cfg)) return false;
+  const L = plLevels(pos, price, cfg, now), md = plMode(cfg), on = { a: md === 'on', b: md === 'on' && PLX.b === 'on', c: md === 'on' && PLX.c === 'on' };
+  const cur = +pos.stop || 0; let best = 0, k = '';
+  if (L.cap < L.be) return false; // 지금 값이 본전선 + 버퍼 아래면 안 올림 (걸자마자 팔리지 않게 · 다시 오르면 그때)
+  for (const p of ['a', 'c', 'b']) {
+    if (!(L[p] > 0)) continue;
+    const s = Math.min(L[p], L.cap);
+    if (!on[p]) { if (s > cur + 1e-9) { const pl = (pos.pl ||= {}), sh = (pl.sh ||= {}); if (!sh[p]) sh[p] = { s: +s.toFixed(8), t: now, b: cur }; else if (s > sh[p].s) sh[p].s = +s.toFixed(8); } continue; }
+    if (s >= best) { best = s; k = p; }
+  }
+  if (!(best > cur * (1 + 1e-9))) return false;
+  const pl = (pos.pl ||= {});
+  if (!pl.t1) { pl.t1 = now; pl.base = cur; }
+  pos.stop = +best.toFixed(8); if (!(pos.stopHi >= pos.stop)) pos.stopHi = pos.stop;
+  Object.assign(pl, { k, s: pos.stop, at: now, ...(k === 'b' ? { x: PLX.x, y: PLX.y } : {}), n: (pl.n || 0) + 1, ['k' + k]: 1, fresh: 1, ...(pl['t' + k] ? {} : { ['t' + k]: now, ['b' + k]: cur }) });
+  return true;
+}
+// 보유 카드 한 줄 (폰 보기는 서버가 준 pl.k · pl.s)
+export function plNote(p, cfg = {}) {
+  const k = p?.pl?.k; if (!k || !(p.entry > 0) || !(p.stop > 0)) return '';
+  if (k === 'b') { const g = (p.stop / p.entry - 1) * 100 - roundTripPct({ feePct: cfg.feePct ?? 0.04, slippagePct: cfg.slippagePct ?? 0.05 }); return `🔒 이익 잠금 +${Math.max(0, g).toFixed(2)}% (목표 ${Math.round((+p.pl.x || PLX.x) * 100)}% 넘음)`; }
+  return k === 'c' ? '🔒 막판 본전' : '🔒 본전 보호';
 }

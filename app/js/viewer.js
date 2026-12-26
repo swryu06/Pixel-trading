@@ -19,6 +19,7 @@ import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
 import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
+import { plIn } from './poslock.js'; // 🔒 v228.66
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 import { ahIn } from './acehk.js'; // 👔 v228.46
@@ -36,7 +37,7 @@ const dcbNums = o => { if (!o || typeof o !== 'object') return null; const r = {
 export const dcbIn = d => (d && typeof d === 'object' && d.d30 ? { at: +d.at || 0, mode: ['auto', 'show', 'off'].includes(d.mode) ? d.mode : 'auto', k: Math.min(1, Math.max(0.25, +d.k || 1)), day: dcbNums(d.day) || dcbNums({}), d30: dcbNums(d.d30) } : undefined);
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.32 같은 코인 두 몫은 줄 id 따로
-   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(Array.isArray(p.ys) && +p.ys[0] > 0 && +p.ys[1] > 0 ? { dk: { ys: { s: +p.ys[0], s0: +p.ys[1], ...(p.ys[2] ? { a: 1 } : {}) } } } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}), ...(Array.isArray(p.da) && +p.da[0] > 0 && +p.da[1] > 0 && +p.da[2] > 0 ? { dka: { n: Math.round(+p.da[0]), a0: +p.da[1], a1: +p.da[2] } } : {}) }); // ➕ v228.62 // 🛑 v228.47 학습 손절 // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
+   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(Array.isArray(p.ys) && +p.ys[0] > 0 && +p.ys[1] > 0 ? { dk: { ys: { s: +p.ys[0], s0: +p.ys[1], ...(p.ys[2] ? { a: 1 } : {}) } } } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}), ...(Array.isArray(p.da) && +p.da[0] > 0 && +p.da[1] > 0 && +p.da[2] > 0 ? { dka: { n: Math.round(+p.da[0]), a0: +p.da[1], a1: +p.da[2] } } : {}), ...(p.sc ? { scalp: true } : {}), ...(+p.is > 0 ? { initStop: +p.is } : {}), ...(+p.mx > 0 ? { maxMin: +p.mx } : {}), ...(p.ck ? { checked: true } : {}), ...(+p.tr > 0 ? { trailPct: +p.tr } : {}), ...(p.rn ? { ran: true } : {}), ...(Array.isArray(p.pl) && ['a', 'b', 'c'].includes(p.pl[0]) && +p.pl[1] > 0 ? { pl: { k: p.pl[0], s: +p.pl[1], ...(+p.pl[2] > 0 ? { x: +p.pl[2] } : {}) } } : {}) }); // 🔒 v228.66 서버와 같은 규칙 글 (예전 서버면 예전대로) // ➕ v228.62 // 🛑 v228.47 학습 손절 // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
 // 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
 export const waitIn = w => {
   const { sp, tp, tch, at, ...o } = w; // end: 📈 v228.14 서버가 센 끝나는 시각 (그대로 둠)
@@ -176,6 +177,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
+    st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
     st.daView = M.da ? daIn(M.da) : undefined; // ➕ v228.62 서버의 유진 추가 매수 (📋)
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)

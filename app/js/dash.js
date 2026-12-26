@@ -5,7 +5,7 @@ import * as S from './store.js';
 import * as J from './journal.js';
 import { SHRINK_FLOOR } from './store.js';
 import { EXIT_LABEL } from './engine-rules.js';
-import { roundTripPct, beLine } from './risk.js';
+import { roundTripPct, beLine, plNote } from './risk.js'; // 🔒 v228.66 plNote
 import { SCALP } from './sim.js';
 import { SKIP } from './backup.js';
 import { sspPx } from './scalpsplit.js'; // 🔧 v226.26 고침 1: ✂ 카드 값 (싼 코인도 0원 아님)
@@ -308,6 +308,7 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
     else if (limit) rule = `⏱ ${limit}분 넘어 0.5R(${fmtP(p.entry + 0.5 * R)}원) 못 가면 시간 손절`;
     else rule = '손절 · 목표 기다림';
   }
+  { const pn = plNote(p, cfg); if (pn) rule += ` · ${pn}`; } // 🔒 v228.66 보유 이익 잠금
   if (p.mode === 'hand') rule = '✋ 직접 주문 · 신호 오면 빗썸 앱에서 팔기';
   if (p.sellAsk) rule = `🚨 지금 팔기 (${EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why})`;
   if (p.exitFail?.alarmAt) rule = '🚨 손절 매도가 안 됨 · 빗썸 앱 확인';
