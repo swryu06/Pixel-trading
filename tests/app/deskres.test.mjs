@@ -236,7 +236,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS (텔레그램 키는 빼고) · sw �
   assert.ok(B.LEVER_KEYS.includes('deskRes'));
   for (const k of N.TG_SECRET) assert.ok(!B.LEVER_KEYS.includes(k));
   assert.ok(read('app/sw.js').includes("'js/deskres.js'"));
-  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.57 🎯 유진 결과 한 줄 (✅ 체결 · ✗ 못 삼 이유 · 못 산 것도 텔레그램)'));
+  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.58 🎯 유진 결과 한 줄 (✅ 체결 · ✗ 못 삼 이유 · 못 산 것도 텔레그램)'));
   assert.ok(!read('app/js/engine.js').includes('deskres'), 'engine.js 그대로');
   assert.ok(!read('app/js/broker.js').includes('deskres') && !read('app/js/desk.js').includes('deskres'));
 });

@@ -278,7 +278,7 @@ test('🧾 다인: 동료 명단·성적표엔 없음 · 📝 v229 매매 계획
   assert.match(main, /k === 'INSP' \? \(engine\.cfg\?\.dainAi === true \? `감사 코드 · 계획 AI 오늘[^`]*` : `감사·계획 코드 · AI 0원/); // 📝 v228.20
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v228.57';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.58';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();
