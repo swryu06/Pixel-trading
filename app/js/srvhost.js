@@ -21,7 +21,7 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+export const EMIT = Object.freeze({ acMs: 5000, acMax: 3200, argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
 // 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
 // 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
 export function eqDue(eq, lastEq, lastAt, t, others) {
@@ -589,7 +589,7 @@ export const DUR = Object.freeze({ waitMs: 3000 });
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
-  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {}, durableFn = null, bak = () => null } = {}) {
+  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {}, durableFn = null, bak = () => null, acSum = null } = {}) {
   const host = isSrvHost(ls);
   const legacy = !emit;
   let modeOn = legacy; // proto 2: runner 가 mode(true) 를 부를 때까지 매매 안 함
@@ -598,6 +598,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const mism = {}; // 감사: 서버 보유와 빗썸 잔고가 다른 코인 (확인 전엔 새로 안 삼)
   const sosHold = new Set(), sosHoldSaid = {}; // 🔧 v228 z5회차: 장부에 못 맞춘 🆘 코인 (팔지도 새로 사지도 않음)
   const save = () => { if (host && !drained && !frozen) saveRun(engine, ls); };
+  // 💾 v228.20 직원별 캐시 통계 요약 (acsum.js · ≤3KB) → 폰 🧠 AI 비용 카드 (폰 aicache 는 동기화 안 됨) · 5초마다만 계산 · 바뀔 때만 st 로
+  let acVal = null, acAt = -Infinity;
+  const acNow = () => { const t = now(); if (typeof acSum === 'function' && t - acAt >= EMIT.acMs) { acAt = t; try { const v = acSum(); if (v && typeof v === 'object' && JSON.stringify(v).length <= EMIT.acMax) acVal = v; } catch { /* 지난 것 그대로 */ } } return acVal; };
   // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
   const cnt0 = (() => { try { const a = JSON.parse(lsOf(ls)?.getItem(SRV_CNT_KEY) || '[]'); const cut = now() - EMIT.cntMs; return Array.isArray(a) ? a.filter(x => Array.isArray(x) && +x[0] > cut && typeof x[1] === 'string').slice(-EMIT.cntMax) : []; } catch { return []; } })();
   const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now, cnt: cnt0 }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt: [] };
@@ -854,6 +857,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell, ...(tap.office.cn ? { cn: tap.office.cn } : {}), ...(tap.office.lo ? { lo: tap.office.lo } : {}), ...(tap.office.res ? { res: tap.office.res } : {}) }, // ☁️ v228.7 마지막 회의 후보(res) // ☁️ v228.5 합의 카드·마지막 회의 결과 // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
+        ...(acNow() ? { ac: acVal } : {}), // 💾 v228.20 새로 붙은 폰도 캐시 요약을 바로
         eb: ebOf(t), // 🧯 v228.19
       };
     },
@@ -865,6 +869,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     try {
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
+      if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
       sl.eb = ebOf(now()); // 🧯 v228.19 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
       if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
@@ -884,11 +889,13 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       const cn = d.cn; delete d.cn; // 🤝 v228.17 합의(≤4KB)도 따로
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
+      const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
       if (rs) emit({ t: 'st', d: { res: rs } });
       if (bw) emit({ t: 'st', d: { bw } });
+      if (ac) emit({ t: 'st', d: { ac } });
       saveCnt();
     } catch { /* 다음에 */ }
   };
