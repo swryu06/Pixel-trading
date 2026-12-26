@@ -595,6 +595,7 @@ export const DEFAULT_SETTINGS = {
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
   fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)
+  autoBak: true,                  // 💾 v228.17 자동 백업 (매일 · 새 버전 전 · 되돌리기 전 · 키 안 넣음 · 이 기기 큰 저장소 'ptbak')
   groupReview: true,              // 🗣 v220 단체 복기 회의 (밤 10시 넘어 하루 한 번 · 코드만 · 그림만)
   reportCarry: true,              // 📄 v226.18 보고서 들고 가기 (회의 때 영향 큰 직원 1~2명이 회의실로 · 그림만)
   autoSleepMin: 0,                // 🌙 v193 자동 절전: 이 분 동안 안 만지면 절전 화면 (0=끔 · 5·10·30)
