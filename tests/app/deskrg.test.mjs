@@ -194,7 +194,7 @@ test('⑧ ⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js·br
   assert.ok(main.includes("c.deskRg = ['auto', 'shadow', 'off'].includes(f.elements.deskRg.value) ? f.elements.deskRg.value : 'auto'"));
   assert.ok(B.LEVER_KEYS.includes('deskRgSt'));
   assert.ok(read('app/sw.js').includes("'js/deskrg.js'"));
-  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.59 📉 유진 시장 상황별 신호 고르기 (🧭 추세장·횡보장·급변장 성적으로 지는 신호 반만/쉼 · 그림자 → 증명 후 실전)')));
-  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.59 📉 유진 시장 상황별 신호 고르기'), '📉 절 있음');
+  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.61 📉 유진 시장 상황별 신호 고르기 (🧭 추세장·횡보장·급변장 성적으로 지는 신호 반만/쉼 · 그림자 → 증명 후 실전)')));
+  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.61 📉 유진 시장 상황별 신호 고르기'), '📉 절 있음');
   assert.ok(!read('app/js/engine.js').includes('deskrg') && !read('app/js/broker.js').includes('deskrg'));
 });

@@ -63,6 +63,7 @@ import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 �
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
+import { waitBuyOf, waitCard, wbTrack, wbChip, drawWb, tickWb, wbStale, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 표시 (보기만)
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -114,6 +115,7 @@ import { dhHtml, dhDeps } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그�
 import { drHtml as drgHtml, drLineNow } from './deskrg.js'; // 📉 v228.53 유진 상황별 신호 (장치 현황판 한 줄 · ☁️ 서버 보기면 서버 것)
 import { ncHtml } from './newscat.js'; import { rgHtml, rgChip } from './regime.js'; // 📰🧭 v228.46 장치 현황판 두 줄 · 🧭 상황 칩
 import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
+import { ahHtml, ahCard, ahUse } from './acehk.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
@@ -336,7 +338,7 @@ if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈�
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
-  const coins = chartCoins(engine.st, lastResult, null, 7, chartBig()); // ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
+  const coins = wbChip(chartCoins(engine.st, lastResult, null, 7, chartBig()), curWb()); // ⏳ v228.52 · ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
   const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
   simSel = m;
   const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
@@ -760,7 +762,7 @@ const ui = {
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   // ☁️ v228.7 sat: 서버 시각 (서버 모드 폰 · 점수판 위 8줄만) · 차트 탭이면 새 후보 칩 바로
-  result: res => { calcOpen.clear(); const sat = +res?.sat > 0 ? +res.sat : 0; lastResult = { at: sat || Date.now(), ...(sat ? { sat } : {}), decision: res.decision, market: res.market, name: res.name, board: Array.isArray(res.board) ? res.board : undefined, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); try { if ($('#tab-chart')?.classList.contains('on')) renderChart().catch(() => {}); } catch { /* 차트만 */ } },
+  result: res => { calcOpen.clear(); const sat = +res?.sat > 0 ? +res.sat : 0; lastResult = { at: sat || Date.now(), ...(sat ? { sat } : {}), decision: res.decision, market: res.market, name: res.name, ...((pl => pl ? { pl } : {})((() => { try { return planOf(res); } catch { return null; } })())) /* ⏳ v228.52 BUY 진입·손절·목표 */, board: Array.isArray(res.board) ? res.board : undefined, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); try { if ($('#tab-chart')?.classList.contains('on')) renderChart().catch(() => {}); } catch { /* 차트만 */ } },
   // 🔧 v226.15 알림: 🌙 절전 화면을 닫고(결재·매도 지시·악재가 검은 화면 뒤에 숨지 않게) · 판 가격 입력 중이거나 '지금 매도' 중이면 탭을 안 바꿈 (🔔 칩으로)
   //  tab: 볼 곳 (결재·매수 추천 = 사무실 · ✋ 직접 매도 지시 = 트레이딩)
   alert: (tab = 'office') => {
@@ -937,7 +939,7 @@ function renderCrew() {
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
-    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? (engine.cfg?.dainAi === true ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `감사·계획 코드 · AI 0원${(crewCost.INSP || 0) + (crewCost.ZEN || 0) > 0 ? ` (오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원)` : ''}`) + (crewCost.INSP_REFL > 0 ? ` · 📝 교훈 ${won(Math.round(crewCost.INSP_REFL))}원` : '') + (crewCost.INSPH > 0 ? ` · 🧠 Haiku 계획 ${won(Math.round(crewCost.INSPH))}원` : '') : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${k === 'ACE' && crewCost.ACE_REV > 0 ? ` · 복기 ${won(Math.round(crewCost.ACE_REV))}원` : ''}${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
+    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? (engine.cfg?.dainAi === true ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `감사·계획 코드 · AI 0원${(crewCost.INSP || 0) + (crewCost.ZEN || 0) > 0 ? ` (오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원)` : ''}`) + (crewCost.INSP_REFL > 0 ? ` · 📝 교훈 ${won(Math.round(crewCost.INSP_REFL))}원` : '') + (crewCost.INSPH > 0 ? ` · 🧠 Haiku 계획 ${won(Math.round(crewCost.INSPH))}원` : '') : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${k === 'ACE' && crewCost.ACE_REV > 0 ? ` · 복기 ${won(Math.round(crewCost.ACE_REV))}원` : ''}${k === 'ACE' && engine.cfg?.aceHk !== 'off' ? (() => { try { const c = ahCard(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null); return c ? ` · ${c}` : ''; } catch { return ''; } })() : ''}${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }
@@ -1018,15 +1020,25 @@ function renderApproval(p, cfg) {
   $('#ap-no').onclick = () => engine.reject();
 }
 
+// ⏳ v228.52 대기 매수: 폰 직접 매매는 엔진 결재(st.pending.dip·confirm) · 서버 모드는 서버가 보낸 st.wbView
+let wbLast = null, wbMiss = null, wbH = null;
+const curWb = () => { try { return engine.st.wbView || waitBuyOf(engine.st); } catch { return null; } };
+const wpx = v => !Number.isFinite(+v) ? '—' : +v >= 100 ? price(+v) : (+(+v).toPrecision(5)).toLocaleString('ko-KR');
 function fitVerdict() { for (const id of ['#v-entry', '#v-stop', '#v-target']) $(id).classList.toggle('long', $(id).textContent.length > 9); }
 function renderVerdict() {
   const side = $('#v-side'), r = lastResult;
   const pos = engine.st.positions[0];
+  const wb = curWb(), held = engine.st.positions.map(x => x.market), busyM = engine.st.pending?.market || engine.st.pdView?.market || null;
+  ({ last: wbLast, miss: wbMiss } = wbTrack(wbLast, wb, { now: Date.now(), held, busyM, miss: wbMiss })); // ⏳ v228.52 끝난 대기 → '✗ 안 옴' 잠깐 · 보유 중에도 늘 봄 (산 대기를 '안 옴'으로 안 보이게)
   if (pos) {
-    side.textContent = 'LONG'; side.className = 'side long';
+    side.textContent = 'LONG'; side.className = 'side long'; $('#v-entry').closest('.vbox')?.classList.remove('wait'); { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = '진입'; }
     $('#v-entry').textContent = price(pos.entry); $('#v-stop').textContent = price(pos.stop); $('#v-target').textContent = price(pos.target);
     fitVerdict(); return;
   }
+  const vc = waitCard({ wb, miss: wbMiss, waits: engine.st.waits, lr: r, pd: engine.st.pdView, now: Date.now(), fmt: wpx });
+  $('#v-entry').closest('.vbox')?.classList.toggle('wait', !!vc?.wait);
+  { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = vc?.label || '진입'; }
+  if (vc && (vc.wait || !engine.st.pending)) { side.textContent = vc.side; side.className = 'side ' + vc.cls; $('#v-entry').textContent = vc.entry; $('#v-stop').textContent = vc.stop; $('#v-target').textContent = vc.target; fitVerdict(); return; }
   const p = engine.st.pending;
   if (p) { side.textContent = 'LONG?'; side.className = 'side long'; $('#v-entry').textContent = price(p.price); $('#v-stop').textContent = price(p.stop); $('#v-target').textContent = price(p.target); fitVerdict(); return; }
   side.textContent = r ? (r.decision === 'AVOID' ? 'AVOID' : r.decision === 'BUY' ? 'BUY' : '관망') : '대기';
@@ -1343,7 +1355,7 @@ function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 *
 function drgBoard() { try { return drgHtml(S.srvView?.() ? engine.st?.drgView : drLineNow(engine.cfg, () => engine.deskL?.()?.rows || [], Date.now())); } catch { return ''; } } // 📉 v228.53
 function sgBoard() { try { const t = Date.now(), x = S.srvView?.() ? engine.st?.sgView : engine.softSum?.(t); return x ? sgHtml(x, t, esc) : ''; } catch { return ''; } } // 🟠🏜 v228.43
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + sgBoard() + drBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + sgBoard() + drBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 const dcSv = () => { try { return S.srvView?.() && engine.st?.dcb ? engine.st.dcb : null; } catch { return null; } }; // ☁️ 서버 보기 폰: 서버가 보낸 요약
@@ -1376,7 +1388,7 @@ function renderRecord0() {
     : '<p class="empty">아직 매도 회의가 없습니다. 스캘핑으로 산 코인이 목표가·20분 점검·급락 신호를 만나면 열립니다.</p>';
   const today = engine.ph().kst.date, wk = new Date(Date.parse(today) - 6 * 86400e3).toISOString().slice(0, 10);
   const srvW = srvCostView(), { ct, cw, src: cSrc } = costView(srvW, { ct: () => J.costByAgent(today), cw: () => J.costByAgent(wk) }), swOk = cSrc === 'srv', tw = cw.reduce((s, x) => s + x[1], 0), swL = swOk ? '(서버)' : '', srvAc = srvCacheView(), { cache, cacheT } = srvAc || { cache: J.cacheByAgent(wk), cacheT: J.cacheByAgent(today) }, svL = srvAc ? '(서버)' : ''; // 💾 v228.20 서버 모드 폰: 캐시 칸은 서버가 보낸 요약 (폰 aicache 는 동기화 안 됨) // 🔧 v226.27 오늘 캐시 %도 (7일 % 는 고친 뒤에도 며칠 늦게 따라옴)
-  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘${swL}</th><th>최근 7일${swL}</th><th>비중</th><th>💾 캐시${svL}</th><th>📤 출력${svL}</th><th>📏 최대${svL}</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(costName(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : cacheSparse(cache[w]) && cache[w].pct != null && cache[w].pct < CACHE_LOW.pct ? '📅 ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}${cacheT[w]?.pct != null && cacheT[w].pct !== cache[w]?.pct ? ` <small class="muted">오늘 ${cacheT[w].pct}%</small>` : ''}${cache[w]?.wrPct ? ` <small class="muted">저장 ${cache[w].wrPct}%${cache[w].h1Pct ? ` (1시간 ${cache[w].h1Pct}%)` : ''}</small>` : ''}${cacheT[w]?.sv ? ` <small class="muted">${cacheT[w].sv > 0 ? '아낌' : '저장 웃돈'} ≈${won(Math.round(Math.abs(cacheT[w].sv)))}원</small>` : ''}${cacheShort(cache[w]) ? ' <small class="muted">✂ 짧아서 캐시 안 됨</small>' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}${swOk ? `<tr class="aw-sum"><td><b>합계</b></td><td><b>${won(engine.st.day.aiKRW)}원</b></td><td><b>${won(Math.round(tw))}원</b></td><td>100%</td><td></td><td></td><td></td></tr>` : ''}</table><p class="note">${srvAc ? `☁️ (서버) 칸은 서버가 보낸 값이에요${srvAc.ok ? (srvAc.d ? ` (서버 ${esc(srvAc.d)} 기준)` : '') : ' · 캐시 통계는 아직 못 받음 (서버와 이어지면 와요)'}. ` : ''}${swOk ? `오늘·최근 7일 원 금액과 직원 줄도 서버 기록${srvW.d ? ` (서버 ${esc(srvW.d)})` : ''} · 오늘 합계는 메뉴 'AI 오늘' 칩과 같은 값. ` : srvW ? `<b>${srvW.old ? '☁️ 서버 앱이 예전 버전이라 원 금액·직원 줄은 이 폰 기록이에요 (늦거나 빠질 수 있음 · 서버 앱을 새로 받으면 서버 값으로 바뀜)' : '☁️ 서버 비용 요약을 아직 못 받아 원 금액·직원 줄은 잠깐 이 폰 기록이에요 (서버와 이어지면 바뀜)'}.</b> ` : ''}${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}${engine.llm?.claude?.bad56?.size ? `<b>${esc(WARN56)} (이번 실행 동안 · 앱을 다시 열면 다시 시도).</b> ` : ''}🧠 승우는 AI(${esc((() => { try { return engine.llm?.models?.('ACE') || ''; } catch { return ''; } })())})로만 결재해요${engine.cfg.aceCode === true ? ' (⚙ 코드 판정 켜짐: 분명한 경우 코드가 대신할 수 있음)' : ''}. ${esc((() => { try { return ftRule(undefined, Date.now(), aceCapOf(engine.cfg)); } catch { return ''; } })())}. 최근 7일 합계 ${won(Math.round(tw))}원. ${esc((() => { try { return csNote(undefined, { NOVA: engine.llm?.models?.('NOVA'), VIBE: engine.llm?.models?.('VIBE') }); } catch { return ''; } })())} <b>${esc((() => { try { return saveLine(); } catch { return ''; } })())}</b> 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율(최근 7일 · 오늘은 따로). 높을수록 아낌. 📅 는 하루 ${CACHE_LOW.perDay}번 안 되게 부르는 직원(수빈 일일 보고 등): 부르는 간격이 캐시 수명(최대 1시간)보다 길어 0%가 정상이에요. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 💾 아낌: 오늘 캐시로 아낀 값(캐시를 안 썼을 때 대비 · 저장 웃돈을 뺀 추정)${(sv => sv ? ` · 오늘 합계 ≈${won(Math.round(sv))}원` : '')(Object.values(cacheT).reduce((s, o) => s + (o.sv || 0), 0))}. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠. 저장 (1시간 N%): 캐시 저장 중 1시간짜리(저장 값 2배 · 5분짜리는 1.25배) 비율. 📝 다인 교훈 · 🧑‍💼 승우 복기는 회의 비용과 따로 적어요 (하루 합계·예산엔 그대로 들어감).${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => costName(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
+  $('#aicost-card').innerHTML = cw.length ? `<table class="sb"><tr><th>직원</th><th>오늘${swL}</th><th>최근 7일${swL}</th><th>비중</th><th>💾 캐시${svL}</th><th>📤 출력${svL}</th><th>📏 최대${svL}</th></tr>${cw.map(([w, k]) => `<tr><td>${esc(costName(w))}</td><td>${won(Math.round((ct.find(x => x[0] === w) || [, 0])[1]))}원</td><td>${won(Math.round(k))}원</td><td>${Math.round(k / tw * 100)}%</td><td>${cacheLow(cache[w]) ? '⚠ ' : cacheSparse(cache[w]) && cache[w].pct != null && cache[w].pct < CACHE_LOW.pct ? '📅 ' : ''}${cache[w]?.pct ?? '—'}${cache[w]?.pct != null ? '%' : ''}${cacheT[w]?.pct != null && cacheT[w].pct !== cache[w]?.pct ? ` <small class="muted">오늘 ${cacheT[w].pct}%</small>` : ''}${cache[w]?.wrPct ? ` <small class="muted">저장 ${cache[w].wrPct}%${cache[w].h1Pct ? ` (1시간 ${cache[w].h1Pct}%)` : ''}</small>` : ''}${cacheT[w]?.sv ? ` <small class="muted">${cacheT[w].sv > 0 ? '아낌' : '저장 웃돈'} ≈${won(Math.round(Math.abs(cacheT[w].sv)))}원</small>` : ''}${cacheShort(cache[w]) ? ' <small class="muted">✂ 짧아서 캐시 안 됨</small>' : ''}</td><td>${cache[w]?.outPct ?? '—'}${cache[w]?.outPct != null ? '%' : ''}</td><td>${maxPromptCell(cache[w])}</td></tr>`).join('')}${swOk ? `<tr class="aw-sum"><td><b>합계</b></td><td><b>${won(engine.st.day.aiKRW)}원</b></td><td><b>${won(Math.round(tw))}원</b></td><td>100%</td><td></td><td></td><td></td></tr>` : ''}</table><p class="note">${srvAc ? `☁️ (서버) 칸은 서버가 보낸 값이에요${srvAc.ok ? (srvAc.d ? ` (서버 ${esc(srvAc.d)} 기준)` : '') : ' · 캐시 통계는 아직 못 받음 (서버와 이어지면 와요)'}. ` : ''}${swOk ? `오늘·최근 7일 원 금액과 직원 줄도 서버 기록${srvW.d ? ` (서버 ${esc(srvW.d)})` : ''} · 오늘 합계는 메뉴 'AI 오늘' 칩과 같은 값. ` : srvW ? `<b>${srvW.old ? '☁️ 서버 앱이 예전 버전이라 원 금액·직원 줄은 이 폰 기록이에요 (늦거나 빠질 수 있음 · 서버 앱을 새로 받으면 서버 값으로 바뀜)' : '☁️ 서버 비용 요약을 아직 못 받아 원 금액·직원 줄은 잠깐 이 폰 기록이에요 (서버와 이어지면 바뀜)'}.</b> ` : ''}${engine.llm?.claude?.fableBad ? '<b>⚠ 이 API 키로 Fable 5.2 를 못 써서 승우는 Opus 로 대신하는 중이에요 (앱을 다시 열면 다시 시도).</b> ' : ''}${engine.llm?.claude?.bad56?.size ? `<b>${esc(WARN56)} (이번 실행 동안 · 앱을 다시 열면 다시 시도).</b> ` : ''}🧠 승우는 AI(${esc((() => { try { return ahUse(engine.cfg) ? 'claude-haiku-5-5 · 1.5점 아래 깊게 · 이상 아주 깊게' : engine.llm?.models?.('ACE') || ''; } catch { return ''; } })())})로만 결재해요${engine.cfg.aceCode === true ? ' (⚙ 코드 판정 켜짐: 분명한 경우 코드가 대신할 수 있음)' : ''}. ${esc((() => { try { return ftRule(undefined, Date.now(), aceCapOf(engine.cfg)); } catch { return ''; } })())}. 최근 7일 합계 ${won(Math.round(tw))}원. ${esc((() => { try { return csNote(undefined, { NOVA: engine.llm?.models?.('NOVA'), VIBE: engine.llm?.models?.('VIBE') }); } catch { return ''; } })())} <b>${esc((() => { try { return saveLine(); } catch { return ''; } })())}</b> 기찬(뉴스)에는 뉴스 검색 비용이 들어 있어요. 💾 캐시: 읽은 자료 중 캐시로 싸게(5~10% 값) 읽은 비율(최근 7일 · 오늘은 따로). 높을수록 아낌. 📅 는 하루 ${CACHE_LOW.perDay}번 안 되게 부르는 직원(수빈 일일 보고 등): 부르는 간격이 캐시 수명(최대 1시간)보다 길어 0%가 정상이에요. 📤 출력: 그 직원 비용 중 답·생각(출력) 값의 비율. 높으면 생각을 길게 하는 중. 💾 아낌: 오늘 캐시로 아낀 값(캐시를 안 썼을 때 대비 · 저장 웃돈을 뺀 추정)${(sv => sv ? ` · 오늘 합계 ≈${won(Math.round(sv))}원` : '')(Object.values(cacheT).reduce((s, o) => s + (o.sv || 0), 0))}. 📏 최대: 7일 동안 한 번에 보낸 가장 긴 입력(토큰). Haiku 는 10만(100K)을 넘으면 그 요청 값이 5배라 ⚠. 저장 (1시간 N%): 캐시 저장 중 1시간짜리(저장 값 2배 · 5분짜리는 1.25배) 비율. 📝 다인 교훈 · 🧑‍💼 승우 복기는 회의 비용과 따로 적어요 (하루 합계·예산엔 그대로 들어감).${(l => l.length ? `<br>⚠ 캐시가 거의 안 먹는 직원: <b>${esc(l.join(', '))}</b> (호출 ${CACHE_LOW.minN}번 넘게 ${CACHE_LOW.pct}% 미만 · 매번 다른 자료가 앞쪽에 있어 캐시가 깨지는 중일 수 있음 → 이 화면 캡처 주시면 고칠게요)` : '')(Object.entries(cache).filter(([, c]) => cacheLow(c)).map(([w]) => costName(w)))}</p>` : '<p class="empty">아직 AI 비용 기록이 없습니다.</p>';
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')}${sidHtml(mTag(m.no), esc)} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
@@ -1553,7 +1565,7 @@ function chartBig() {
 async function renderChart(fresh = false) {
   clearTimeout(chT); clearInterval(chLive);
   if (!$('#tab-chart').classList.contains('on')) return;
-  const bigw = chartBig(), coins = chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw);
+  const bigw = chartBig(), wbc = curWb(), coins = wbChip(chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw), wbc); // ⏳ v228.52 칩 '대기 매수'
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${chipTag(c) ? ` <small>${esc(chipTag(c))}</small>` : ''}</button>`).join('');
@@ -1567,7 +1579,8 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m), mine = engine.st.positions.filter(p => p.market === m && p.mode !== 'hand'); // 🤝 v228.32 같은 코인 두 몫이면 몫마다 선
-  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
+  wbH = null;
+  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }
@@ -1576,6 +1589,8 @@ async function renderChart(fresh = false) {
   chLive = setInterval(async () => {
     if (!$('#tab-chart').classList.contains('on') || chBusy || document.hidden) return;
     try {
+      if (wbStale(wbH, curWb(), (engine.st.positions || []).some(p => p.market === chSel.market) ? null : chSel.market, Date.now())) { wbH = null; return renderChart(); } // ⏳ v228.52 샀거나·취소·새 대기 → 바로 다시 그림
+      if (wbH && !tickWb(wbH, Date.now(), wpx)) { wbH = null; return renderChart(); } // ⏳ v228.52 남은 시간 · 끝나면 선 지움
       const [t] = await engine.api.ticker(chSel.market);
       if (t && !chart.live(t.market, +t.trade_price)) renderChart();
     } catch { /* 다음 번에 */ }
@@ -1730,6 +1745,7 @@ function fillForm(over = null) {
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
+  if (f.elements.aceHk) f.elements.aceHk.value = c.aceHk === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.tmMode) f.elements.tmMode.value = ['act', 'off'].includes(c.tmMode) ? c.tmMode : 'shadow'; // ⏳ v228.45
   if (f.elements.tgMiss) f.elements.tgMiss.value = c.tgMiss === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.inspTerrCap) f.elements.inspTerrCap.value = String(Math.round(capOf(c) * 100));
@@ -1864,6 +1880,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
+  if (f.elements.aceHk) c.aceHk = f.elements.aceHk.value === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.tmMode) c.tmMode = ['act', 'off'].includes(f.elements.tmMode.value) ? f.elements.tmMode.value : 'shadow'; // ⏳ v228.45
   if (f.elements.tgMiss) c.tgMiss = f.elements.tgMiss.value === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.inspTerrCap) { const raw = String(f.elements.inspTerrCap.value ?? '').trim(), v = +raw; if (raw !== '' && Number.isFinite(v)) c.inspTerrCap = Math.round(capOf({ inspTerrCap: Math.min(100, Math.max(5, v)) }) * 100); } // 🐞 v228.16 빈칸이면 그대로 · 5~100 밖이면 가까운 끝 (예전: 말없이 25)
