@@ -99,7 +99,8 @@ function fakeLLM(script, picks, opt = {}) {
   };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, dainAi: true /* 🧯 v228.25 AI 다인 계획 길 시험 */, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, dainAi: true, ...cfg }, // 📝 v228.20 이 시험들은 다인 AI 계획 숫자(DAIN)로 위원회·승우를 봄 (코드 다인은 dainplan.test)
+  snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,
 });
@@ -212,12 +213,13 @@ test('⏱💸 태오·민호 시간 초과·예산 → 그 사람만 코드 판�
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /태오 \(공격형\): (찬성|반대) \(코드 판정 · 시간 초과\)/);
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /민호 \(보수형\): (찬성|반대) \(코드 판정 · AI 오류\)/);
   assert.equal(r.decision, 'BUY');
-  // 서진 시간 초과 → 서진 코드 판정이 결론 (승인)
+  // 🚀③ 서진 시간 초과 → 짧게 한 번 더 → 또 시간 초과면 위원회 기각 (예전: 서진 코드 판정이 결론)
   mem.clear(); P = P1();
   llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [ACEV('approve')] }, P, { NEUT: () => { throw Object.assign(new Error('시간 초과'), { timeout: true }); } }); o = io();
   r = await A.runResearch(llm, ctx(P), o);
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론/.test(t)));
-  assert.ok(llm.calls.includes('ACE'));
+  assert.equal(llm.calls.filter(w => w === 'NEUT').length, 2);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론: 기각/.test(t)));
+  assert.notEqual(r.decision, 'BUY');
   // 예산 다 씀 → 셋 다 코드 · 비용 0
   mem.clear(); P = P1();
   llm = fakeLLM({ ACE: [ACEV('approve')] }, P); o = io();

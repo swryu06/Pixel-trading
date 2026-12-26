@@ -6,14 +6,14 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function roundTripPct(cfg) { return (cfg.feePct + cfg.slippagePct) * 2; }
 
-// 🤝 v228.28 동시 보유 수 = 코인 수 (같은 코인의 코드 몫·회의 몫은 한 자리 · 코인을 모르는 줄은 따로 셈)
+// 🤝 v228.32 동시 보유 수 = 코인 수 (같은 코인의 코드 몫·회의 몫은 한 자리 · 코인을 모르는 줄은 따로 셈)
 export const openSlots = (ps = []) => new Set((ps || []).map((p, i) => p?.market || `#${i}`)).size;
 // 신규 진입을 막는 이유 (없으면 '')
 export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
   if (st.kill) return '⏸ 새 매수 멈춤 중 (보유 손절·정리는 계속)';
   if (ph.phase !== 'trade') return ph.phase === 'off' ? '폰 사용 시간이 아님' : '반납 시간이 가까워 신규 진입 금지';
   if (st.day.trades >= cfg.maxTradesPerDay) return `오늘 매수 ${cfg.maxTradesPerDay}회를 다 씀`;
-  if (openSlots(st.positions) >= cfg.maxOpen) return `동시 보유 ${cfg.maxOpen}개 한도`; // 🤝 v228.28 같은 코인 두 몫(코드·회의)은 한 자리
+  if (openSlots(st.positions) >= cfg.maxOpen) return `동시 보유 ${cfg.maxOpen}개 한도`; // 🤝 v228.32 같은 코인 두 몫(코드·회의)은 한 자리
   if (market && st.positions.some(p => p.market === market)) return '이미 보유 중인 코인';
   const base = st.day.startEquity || equity;
   if (st.day.blocked) return st.day.blocked;

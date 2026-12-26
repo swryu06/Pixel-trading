@@ -286,7 +286,7 @@ test('📦 v173: ⚙ · 카드 · 칩 · 📸 줄 · 📋 장치 · 서비스 �
   for (const k of ['makerBuy', 'hourGate']) assert.match(html, new RegExp(`name="${k}"`));
   for (const id of ['makercard', 'hourcard', 'hourchip']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(main, /renderV173\(\)/); assert.match(main, /hourPause(Now)?\(cfg\)/);
-  assert.match(sw, /const V = 'pt-v228.28'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
+  assert.match(sw, /const V = 'pt-v228.32'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   assert.match(readme, /## v173 /);
   const { kitRows } = await import('../../app/js/kit.js'), { JOBS } = await import('../../app/js/jobs.js'), { FOLD_KIT } = await import('../../app/js/owner.js');
   const kit = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry' }).map(r => [r[3], r]));
@@ -416,7 +416,7 @@ test('🔧 🕒 쉬는 시간에도 빠른 돌파·뉴스·테마 후보 기록�
   assert.equal(e.block(ph, 'KRW-BTC'), HG.hourMsg(b));
   assert.notEqual(e.block(ph, 'KRW-BTC', null, true, true), HG.hourMsg(b));
   for (const f of ['engine-fast', 'newswatch', 'themelane']) assert.match(read(`app/js/${f}.js`), /this\.block\(ph, (x\.)?m, null, true, true\)/, f);
-  assert.match(read('app/js/engine-fast.js'), /return this\.block\(this\.ph\(\), m\) \|\| ''/, '빠른 돌파 실제 매수는 쉼');
+  assert.match(read('app/js/engine-fast.js'), /return \(this\.blockOrd \? this\.blockOrd\(this\.ph\(\), m\) : this\.block\(this\.ph\(\), m\)\) \|\| ''/, '빠른 돌파 실제 매수는 쉼 (🔧 v228.31 blockOrd = 같은 block + 🌊 유령)');
 });
 test('🔧 ⚙ 그림자에서 증명된 채로 자동으로 바꾸면 한 줄 알림 (💱 성안 · 🕒 민호)', () => {
   mem.clear();

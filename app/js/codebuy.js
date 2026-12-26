@@ -16,6 +16,7 @@ import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 boo
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
 import { NM } from './nearmiss.js'; // ⏳ v206 한 봉 더 보기: 하루 횟수 따로 (🔁·🆕 몫을 안 뺏음)
+import * as AL from './allin.js'; // 🚀④ 쉼 맛보기
 
 const fin = Number.isFinite;
 // 크기: 평소 계획 × k (빗썸 최소 5,000원 아래면 안 삼)
@@ -30,7 +31,7 @@ export function codeSize(sz, k = 0.5) {
 // 🔁🆕 v203 길인가 (via 를 모르면 엄한 쪽)
 export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.via || via === S2_VIA || via === 'desk' || via === 'hunt' || via === 'sqzh'; // 🗜 v226.29 유진 히스토그램도 엄한 쪽 · 🟢 v211 매매법 코드 매수 · 🎯 v212 전담 데스크도 엄한 쪽 (손절 폭 상한 1.2% · 회의 중·결재 대기 안 삼) // ⏳ v206 한 봉 더 보기도 엄한 쪽
 // 🎯 v228.26 코드 길 (대표님: "유진이 3일째 매수가 없어 · 총동원"): 회의 중·다른 코인 결재 대기에도 삼 · 🔁·🆕·모르는 길은 예전처럼 엄하게
-//  그대로: 같은 코인(보유·apM·codeIn·fastIn·csIn · 🤝 v228.28 결재 대기는 코드 길이면 삼) · buyN(회의 결재·선발대 주문이 도는 중) · 새 매수 멈춤 · 브레이커·하루 손실·보유 수·하루 횟수(block) · 길마다 보유·횟수 · 손절 폭 상한
+//  그대로: 같은 코인(보유·apM·codeIn·fastIn·csIn · 🤝 v228.32 결재 대기는 코드 길이면 삼) · buyN(회의 결재·선발대 주문이 도는 중) · 새 매수 멈춤 · 브레이커·하루 손실·보유 수·하루 횟수(block) · 길마다 보유·횟수 · 손절 폭 상한
 //  회의 결재 매수는 주문 직전 codeDone 으로 이 매수가 끝나길 기다린 뒤 block(보유 수·하루 횟수)·cashFit(현금)를 다시 봄
 export const CODE_LANES = Object.freeze(['desk', 'hunt', 'sqzh', 's2code', 'nearMiss']);
 export const codeLane = via => CODE_LANES.includes(via);
@@ -61,14 +62,14 @@ export const methods = {
     if (this.buyN > 0) return '회의·선발대 매수 주문이 도는 중';
     if (this.st.positions.some(p => p.market === m)) return '이미 보유';
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
-    if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.28 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
+    if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.32 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';
     const au = this.autoOn ? this.st.auto : null;
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
     if (codeStrict(via)) { // 🔁🆕 v203
       if (this.busy && !codeLane(via)) return '회의 중'; // 🎯 v228.26 코드 길(🎯·🔥·🗜·🟢·⏳)은 회의 중에도 삼 (AI 0원 · 같은 코인 잠금·보유 수·하루 횟수·손실은 그대로)
-      if (this.st.pending && !codeLane(via)) return '결재·매수 대기 중'; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 삼 · 🤝 v228.28 같은 코인도 (회의 몫은 lots.js 가 한도 안으로)
+      if (this.st.pending && !codeLane(via)) return '결재·매수 대기 중'; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 삼 · 🤝 v228.32 같은 코인도 (회의 몫은 lots.js 가 한도 안으로)
       if (this.cfg.coinMode === 'only' && !(this.cfg.favorites || []).includes(m.replace(/^KRW-/, ''))) return '⚙ 고른 코인만 모드에서 고른 코인이 아님'; // 🔧 v203 검사
       if (via === 'desk') { const dn = typeof this.deskNo === 'function' ? this.deskNo(m, now) : '전담 데스크 없음'; if (dn) return dn; } // 🎯 v212 데스크 보유 수·코인 쉼·증명
       else if (via === 'sqzh') { const sn = typeof this.sqzhNo === 'function' ? this.sqzhNo(m, now) : '🗜 히스토그램 없음'; if (sn) return sn; } // 🗜 v226.29 유진 히스토그램: 보유 2·하루 8·증명·유의 (데스크 보유 수·증명과 따로)
@@ -90,7 +91,7 @@ export const methods = {
   //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수 · 되돌리는 함수를 돌려주면 nofill 때 부름) · 돌려줌: { pos, id, krw } | { no }
   async codeBuy(o, now = Date.now(), onBuy = null) {
     const name = o.name || this.names?.[o.m] || o.m.slice(4), strict = codeStrict(o.via), tg = o.tag === 'listing' ? '🆕' : o.tag === 'reentry' ? '🔁' : o.tag || '🤖';
-    const no = this.codeNo(o.m, now, o.via);
+    const bo0 = this.brdOrd; this.brdOrd = true; let no; try { no = this.codeNo(o.m, now, o.via); } finally { this.brdOrd = bo0; } // 🔧 v228.31 검사: 실제 매수 시도만 🌊 시장 폭 유령 (데스크 불빛 codeNo 는 안 남김)
     if (no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${no})`); return { no }; }
     if (!(o.px > 0) || !(o.stopPct > 0) || !(o.targetPct > 0)) return { no: '계획 없음' };
     const cap = strict ? Math.min(capOf(this.cfg), suCapOf(this.cfg)) : capOf(this.cfg); // 🔧 v199 📐 자리로 사는 🔁·🆕 은 손절 폭 상한 1.2%도
@@ -98,7 +99,9 @@ export const methods = {
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
-    if (off) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why})`); return { no: `성적 쉼 (${off.why})` }; }
+    let lp = null; // 🚀④ 유형 쉼 → 🧪 맛보기 ×0.5 (유형마다 하루 3번 · ⚙ restProbe · 맛보기 최근 10번 합계 < 0 → 3일 끔)
+    if (off) { const pk = AL.probeOk(this.cfg, o.via, '', now); if (!pk.ok) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why} · ${pk.why})`); return { no: `성적 쉼 (${off.why})` }; } lp = pk; this.log?.(`🧪 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 쉬는 중이지만 맛보기 ×${pk.k} (오늘 ${pk.used + 1}/${pk.cap})`); }
+    const aiTag = o.ai || lp ? { ...(o.ai || {}), ...(lp ? { rp: 1, lane: o.via } : {}) } : null; // 🚀 일지 꼬리표
     let s2 = null; try { s2 = isS2(o.su) ? s2Gate(o.su, J.trades(), this.cfg.mode, now) : null; } catch { s2 = { half: true, m: 0.5 }; }
     if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
     this.codeIn = o.m;
@@ -109,13 +112,13 @@ export const methods = {
       const base = this.st.day.startEquity || this.equity();
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + (this.dayUnreal ? this.dayUnreal() : this.unrealized()); // 🔧 v199 오늘 손실용 평가 손익
       const px = o.px, scalp = o.scalp ?? strict;
-      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), (o.sizeK ?? o.size ?? 0.5) * (s2?.half ? s2.m : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
+      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), (o.sizeK ?? o.size ?? 0.5) * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (o.maxKRW > 0 && sz.krw > o.maxKRW) sz.krw = Math.floor(o.maxKRW);
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
-      if (this.st.positions.some(p => p.market === o.m) || (this.st.pending?.market === o.m && !codeLane(o.via)) || (strict && this.st.pending && !codeLane(o.via)) || this.buyN > 1 || this.fastIn || this.clIn || (this.apM?.m === o.m && Date.now() - this.apM.at < 180e3)) return { no: '그새 다른 길이 삼' }; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 그대로 · 회의가 이 코인을 사기 시작했으면 안 삼 · 🤝 v228.28 같은 코인 결재 대기도 코드 길은 삼
+      if (this.st.positions.some(p => p.market === o.m) || (this.st.pending?.market === o.m && !codeLane(o.via)) || (strict && this.st.pending && !codeLane(o.via)) || this.buyN > 1 || this.fastIn || this.clIn || (this.apM?.m === o.m && Date.now() - this.apM.at < 180e3)) return { no: '그새 다른 길이 삼' }; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 그대로 · 회의가 이 코인을 사기 시작했으면 안 삼 · 🤝 v228.32 같은 코인 결재 대기도 코드 길은 삼
       { const ln = lastNoOf(this, o.m, 'codeIn'); if (ln) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (주문 직전: ${ln})`); return { no: ln }; } } // 🔧 v209
       (this.dayNow?.() || this.st.day).trades += 1; if (strict) { const dk = dayKey(o.via); this.st.day[dk] = (this.st.day[dk] || 0) + 1; }
       if (this.autoOn) this.st.auto.bought += 1;
@@ -142,6 +145,8 @@ export const methods = {
         pos = { id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, tag: o.tag, thesis: o.thesis || head, regime: null, sit: [], lessonIds: [], ...(o.su ? { su: o.su } : {}), ...(fin(o.spread) ? { sp0: +o.spread.toFixed(3) } : {}), ...styleFields(style), ...(style ? { xp: 1 } : {}), ...ex };
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
+      if (aiTag) pos.ai = { ...(pos.ai || {}), ...aiTag }; // 🚀 rp 쉼 맛보기 (lane)
+      if (lp) { try { AL.probeUse(o.via, '', now); } catch { /* 셈만 */ } }
       this.st.positions.push(pos);
       this.prices[o.m] = f.avg; this.save();
       try { this.bsBuy?.(); } catch { /* 🌵 가뭄 끝 */ }

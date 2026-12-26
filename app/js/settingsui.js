@@ -14,7 +14,7 @@ export const GROUPS = [
   { id: 'tg', t: '✈️ 텔레그램 알림', note: '매수·매도·위험을 텔레그램으로. 봇 토큰·채팅 ID 는 이 폰에만 저장 (백업에 안 넣음).' },
   { id: 'backup', t: '💾 백업' },
 ];
-const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 (예전 도현 칸)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 성안(BLITZ) 칸은 index.html 에서 숨김 (화면 줄 안 만듦)
+const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 AI (기본 끔)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 성안(BLITZ) 칸은 index.html 에서 숨김 (화면 줄 안 만듦)
 // 칸 이름 → [묶음, 짧은 이름, 회색 한 줄] (순서 = 화면 순서)
 export const FIELDS = {
   // 🔑 연결
@@ -70,6 +70,7 @@ export const FIELDS = {
   inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
   debateRounds: ['crew', '토론 라운드', '1~3번'],
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
+  dainAi: ['crew', '📝 다인 AI 계획 (끔 · 켜면 비용)', '끔: 코드 0원 (위원회·승우 호출↑ 가능) / 켬: 예전 AI'],
   inspTerr: ['crew', '⛔ 다인 입뺀은 형편없는 코인만', '위험 2개↑·유의만 막음 · 나머지 ⚠ 경고 ×0.5'],
   inspTerrCap: ['crew', '⛔ 다인 입뺀 비율 한도 %', '최근 50개 중 넘으면 위험 3개↑·유의만'],
   aceCap: ['crew', '🧑‍⚖️ 승우 하루 결재 한도', '넘으면 다인 확실 후보만 승우에게 · 1번 약 15~20원'],
@@ -158,7 +159,11 @@ export const FIELDS = {
   nearFill: ['rules', '아깝게 탈락 채우기', '🟡로 3개까지 채움'],
   maxReview: ['rules', '최대 심사 수', '1순위가 떨어지면 다음 순위도 심사'],
   waitEntry: ['rules', '눌림 대기', '좋은데 비싸면 낮은 가격을 기다림'],
-  dipWait: ['rules', '눌림 대기 작전', '성적이 나빠 기본 끔'],
+  dipWait: ['rules', '눌림 대기 작전', '기본 그림자: 주문 없이 기록만 · 증명되면 자동 실전 ×0.5'],
+  restProbe: ['rules', '🧪 쉼 맛보기', '쉬는 동안 ×0.5 · 하루 2~3번 · 손해면 3일 끔'],
+  deskEvLoose: ['rules', '🎯 유진 기대 관문 ×1.0', '실전 20번↑ t < −1.5 면 ×1.5 로'],
+  waitKeep: ['rules', '⏳ 잠깐 막힘엔 대기 유지', '멈춤·브레이커·깨진 저장만 접음'],
+  brdBand: ['rules', '🌊 시장 폭 20~30% 유령', '증명되면 기준 20% · 손해면 30%'],
   limitBuy: ['rules', '지정가 먼저 매수 (실전)', '5초 지정가, 남으면 시장가'],
   execPick: ['rules', '🧑‍💼🛡 주문 방식 고르기', '승우: 바로/지정가/나눠 사기 · 지훈: 손절 바로, 익절 지정가'],
   splitBuy: ['rules', '고득점 나눠 사기', '70% 먼저, 10분 버티면 30% 더'],
@@ -237,6 +242,7 @@ export function formDefault(name, D = DEFAULT_SETTINGS) {
     case 'favorites': return (D.favorites || []).join(', ');
     case 'macroList': return typeof D.macroList === 'string' && D.macroList.trim() ? D.macroList : MACRO_2027;
     case 'wideMinEok': return D.wideMinKRW == null ? null : String(D.wideMinKRW / 1e8);
+    case 'dipWait': return D.dipWait === true ? 'true' : D.dipWait === 'shadow' || D.dipShadow !== false ? 'shadow' : 'false'; // 🚀⑥ 기본 그림자 (main.js 와 같은 변환)
     case 'maxLossPct': return D.maxLossPct == null ? '' : String(D.maxLossPct); // 💪 v196 비움 = 매수 강도 따라감
   }
   if (SCHED.includes(name)) return sch[name] == null ? null : String(sch[name]);

@@ -564,7 +564,7 @@ export class Broker {
     if (lockQ > 0 && !(qty * price >= 5000)) throw new Error('💸 지난 지정가 매도 주문이 빗썸에 아직 걸려 있을 수 있어 취소를 확인하는 중 (곧 다시)'); // 🔧 v222 풀린 양이 최소 주문 밑
     if (!(qty > 0)) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true }; // 앱 밖에서 이미 판 경우
     if (qty * price < 5000) return { proceeds: 0, avg: price, fee: 0, qty: 0, gone: true, dust: true }; // 빗썸 최소 주문 미만 찌꺼기
-    const it = this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.28 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)
+    const it = this._intent(st, { side: 'ask', market: pos.market, qty, price, posId: pos.id || null, ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.32 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)
     const ob0 = bookNow(pos.market); // 🔬 v200 보낼 때 1호가 (기다리지 않음 · 있으면 기록만)
     try {
       let o;

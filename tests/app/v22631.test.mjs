@@ -225,8 +225,8 @@ test('⑧ ⚙ · 백업 · 버전', () => {
   assert.equal(JSON.parse(bk.data.settings).deskLoose, 'on'); assert.equal(JSON.parse(bk.data.settings).bithumbKey, undefined);
   assert.deepEqual(JSON.parse(bk.data.deskSt).loose, { off: { sum: -1 } });
   assert.ok(S.IDB_KEYS.includes('deskLog'), '완화 그림자(v.lrows)는 deskLog 안 · 큰 저장소 백업 그대로');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.28';$/m); assert.ok(sw.includes("'js/deskloose.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.28'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.32';$/m); assert.ok(sw.includes("'js/deskloose.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.32'/);
   assert.match(read('app/README.md'), /## 🎯 v228\.13: 유진 사는 조건 완화/);
 });
 
@@ -250,7 +250,7 @@ test('⑨ 고침 1: 완화 거래는 원래 크기 단계(첫 20번 ×0.5 · 최
   const hide = [...O5l, ...Array.from({ length: 10 }, (_, i) => ot(0.4, 5 + i, { dk: { loose: 1 } }))];
   assert.equal(D.coinRest(hide, 'KRW-A', now, 'live')?.kind, '3d', '완화 이김이 원래 손실 3일 쉼을 못 가림');
   const lloss = [...Array.from({ length: 5 }, (_, i) => ot(0.1, i)), ...Array.from({ length: 5 }, (_, i) => ot(-0.3, 5 + i, { dk: { loose: 1 } }))];
-  assert.equal(D.coinRest(lloss, 'KRW-A', now, 'live')?.kind, '3d', '완화 손실도 3일 쉼에 셈');
+  assert.notEqual(D.coinRest(lloss, 'KRW-A', now, 'live')?.kind, '3d', '🚀④ 완화 손실은 3일 쉼에 안 셈 (완화는 자기 되돌리기)');
   assert.equal(D.coinRest(Array.from({ length: 6 }, (_, i) => ot(0.2, i)), 'KRW-A', now, 'live'), null);
 });
 

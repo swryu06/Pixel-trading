@@ -113,7 +113,7 @@ export function waitNew(w, cfg, { mt = 0, now = Date.now(), gate = null } = {}) 
     const pp = planPct(w), sp = Array.isArray(w.pp) && fin(w.pp[2]) ? w.pp[2] : 0, id = uid6();
     const ns = !!w.dw || !w.scalp || !pp || !(px0 > 0 && w.entry > 0 && w.expiresAt > 0);
     const row = { id, at: w.setAt || now, m: w.market, kind, px0: fin(px0) ? px0 : null, entry: w.entry, ...(moved ? { e0: w.e0 } : {}), stopPct: pp?.[0] ?? null, targetPct: pp?.[1] ?? null, exp: w.expiresAt,
-      src, ...(w.dw ? { ln: w.dw } : {}), ...(ns ? { ns: 1 } : {}), rt: roundTrip(cfg, w.market, sp), atr: +(+w.atrPct || 0.4).toFixed(3), ...(kind === 'wait' && cfg?.dipBounce !== false ? { bn: 1 } : {}), ...(mt ? { mt } : {}) };
+      src, ...(w.dw ? { ln: w.dw } : {}), ...(ns ? { ns: 1 } : {}), rt: roundTrip(cfg, w.market, sp), atr: +(+w.atrPct || 0.4).toFixed(3), ...(kind === 'wait' && cfg?.dipBounce !== false ? { bn: 1 } : {}), ...(mt ? { mt } : {}), ...(w.sh ? { sh: 1 } : w.dwl ? { dwl: 1 } : {}) }; // 🚀⑥ sh 그림자 눌림 · dwl 증명 뒤 실전
     w.wl = id; logWait(row, now);
     return moved;
   } catch { return false; }
@@ -145,7 +145,7 @@ export function waitBuy(m, at, px) {
 // ── 짝 채점
 // 언제 채점할 수 있나: 작전 끝(반등 확인 10분까지) · 실제로 산 시각 중 늦은 것 + 65분
 export const dueAt = e => Math.max(e.end || 0, e.exp + BOUNCE.maxMin * 60e3, e.bAt || 0) + WS.scoreMin * 60e3;
-export const waitDue = (now = Date.now()) => waitLog().filter(e => !e.ns && e.out && !fin(e.now) && now >= dueAt(e) && now - e.at <= WS.maxMin * 60e3);
+export const waitDue = (now = Date.now()) => waitLog().filter(e => !e.ns && e.out && e.out !== 'blk' /* 🚀② 막혀서 못 산 시도는 채점 안 함 */ && !fin(e.now) && now >= dueAt(e) && now - e.at <= WS.maxMin * 60e3);
 // 1분봉 요청 끝 시각: 반등 확인 끝 + 62분 (실제로 산 시각 + 62분이 더 늦으면 그것)
 export const waitTo = (e, now = Date.now()) => Math.min(now, Math.max(e.exp + (BOUNCE.maxMin + 62) * 60e3, (e.bAt || 0) + 62 * 60e3));
 const sorted = bars => (bars || []).filter(b => b && fin(barMs(b))).sort((a, b) => barMs(a) - barMs(b));

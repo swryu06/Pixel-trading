@@ -47,7 +47,7 @@ export function chartCoins(st, lastResult, keep = null, max = Infinity, bigw = [
 //  pos: 엔진 보유 (tp3·dca) 또는 서버 폰 보유 (tp1Px · dcaPx) · waits: 이 코인 대기 작전 · bigw: 이 코인 큰 코인 대기
 //  → [[가격, 색, 제목]] (0·NaN 은 뺌 · 같은 가격·제목은 한 번)
 //  📈 v228.14: 보유면 대기 선 없음 (이미 삼 → 매수·손절·익절만) · 끝난 대기(now 가 끝난 시각 지남)·묵은 큰 코인 대기는 선 없음
-// 🤝 v228.28 같은 코인 두 몫 (코드 몫 · 회의 몫): 몫마다 매수·손절·익절 선 · 제목 앞에 몫 이름 · lots = [{ pos, tag }]
+// 🤝 v228.32 같은 코인 두 몫 (코드 몫 · 회의 몫): 몫마다 매수·손절·익절 선 · 제목 앞에 몫 이름 · lots = [{ pos, tag }]
 export function lotLines(lots, col = {}) { return (Array.isArray(lots) ? lots : []).flatMap(l => (l?.pos ? chartLines(l.pos, [], [], col).map(([v, c, t]) => [v, c, l.tag ? `${l.tag} ${t}` : t]) : [])); }
 export const LINE_COL = Object.freeze({ buy: '#ffd23f', stop: '#4ea3ff', tp: '#5ee07a', tp1: '#a8f0b4', dip: '#c08cff', reb: '#ff9f1c', plan: '#8a8fa3' });
 const hhmm = ms => { const d = new Date(+ms + 9 * 3600e3); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
@@ -232,7 +232,7 @@ export class ChartView {
     // 보유 코인: 매수·손절·익절 점선 · 대기 작전·큰 코인: 눌림·반등 대기
     this.dropLines();
     const lc = { buy: css('--acc'), stop: this.dn, tp: css('--ok') }, lots = Array.isArray(extra.lots) && extra.lots.length > 1 ? extra.lots : null;
-    const L3 = chartLines(pos, extra.waits || [], extra.bigw || [], lc).filter(() => !lots).concat(lots ? lotLines(lots, lc) : []); // 📈 v228.9 매수·손절·익절 · 눌림·반등 대기 (서버 모드 폰도) · 🤝 v228.28 같은 코인 두 몫은 몫마다 선
+    const L3 = chartLines(pos, extra.waits || [], extra.bigw || [], lc).filter(() => !lots).concat(lots ? lotLines(lots, lc) : []); // 📈 v228.9 매수·손절·익절 · 눌림·반등 대기 (서버 모드 폰도) · 🤝 v228.32 같은 코인 두 몫은 몫마다 선
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
     if (this.markers) {

@@ -312,8 +312,8 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     x = x.split('\n').filter(l => !/^import \{ methods as epMethods|^    \/\/ 🧑‍💼🛡 v228\.13 주문 방식 고르기 \(⚙ execPick|^    Object\.assign\(this\.broker, \{ pickBuy|^Object\.assign\(Engine\.prototype, epMethods\)/.test(l)).join('\n');
     return cut(x, /      for \(const pos of ps\) \{\n        const job = this\.fastCheck[\s\S]*?\n      \}\n(?=    \} finally \{ this\.fastBusy = false; \})/, '      for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);\n');
   };
-  // 🤝 v228.28 두 몫을 한 주문으로 판 매도 기록에 두 몫 id(lots)를 남기는 한 칸 → 빼고 비교
-  const unLotB = x => cut(x, " ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.28 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)", " reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });");
+  // 🤝 v228.32 두 몫을 한 주문으로 판 매도 기록에 두 몫 id(lots)를 남기는 한 칸 → 빼고 비교
+  const unLotB = x => cut(x, " ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.32 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)", " reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });");
   for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(x))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
   // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
   const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
@@ -343,14 +343,16 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   // ⏳🎯💰 v228.26 유진 매수 가뭄 고침이 엔진에 넣은 줄 (회의 중 대기 작전 지켜보기 · 회의 중 닿은 작전 안 접음 · 바쁘면 작전을 줄에 되돌림 · 주문 직전 현금) → 빼고 비교
   const unYj = s => s.replace(" && !(w.hit && now - w.hit.at <= BOUNCE.maxMin * 60e3)); // ⏳🎯 v228.26 회의 중 닿은 작전(w.hit)은 회의가 끝난 뒤 재확인", ');')
     .split('\n').filter(l => !/^\s*if \(.*\/\/ (⏳🎯 v228\.26 (회의·결재·매수 중에도|바쁘면 작전을|회의 중 닿음\(w\.hit\)은 한가한 확인)|💰 v228\.26 코드 길이)/.test(l)).join('\n');
-  // 🤝 v228.28 같은 코인 코드 몫 · 회의 몫(lots.js)이 엔진에 넣은 줄 (가져오기 · 설치 · 회의 몫 크기·표시) · 고친 네 줄(heldOf · block 두 곳 · ⭐ 자리 수) → 예전 줄로 되돌려 비교
-  const LOT_UN = [["  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand' && !isCodeLot(p)); } // 🤝 v228.28 코드 몫(CODE_LANES)은 회의가 ➕ 하지 않음 → 회의 승인은 따로 '회의 몫' (lots.js)", "  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand'); }"],
-    ["    const block = this.block(ph, res.market, scoutPos || lotOf, !!scoutPos?.scout); // 🤝 v228.28 코드 몫은 '이미 보유'·보유 수에서 뺌 (같은 코인 한 자리 · 오늘 매수 횟수는 +1)", "    const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);"],
-    ["    const block = this.block(ph, p.market, scoutPos || lotOf, wasScout); // 🤝 v228.28 코드 몫은 '이미 보유'·보유 수에서 뺌", "    const block = this.block(ph, p.market, scoutPos, wasScout);"],
-    ["    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos && !this.lotSib?.(p, skipPos)), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0; // 🤝 v228.28 같은 코인 다른 몫도 뺌 (그 몫이 제 계획대로 ✂·🐘 더 사도 '이미 보유'로 안 막힘 · 같은 코인 한 자리)", "    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0;"],
-    ["    const slots = new Set(this.st.positions.map(p => p.market)).size + (pending && !held ? 1 : 0) + 1; // 🤝 v228.28 코인 수 (같은 코인 두 몫은 한 자리)", "    const slots = this.st.positions.length + (pending && !held ? 1 : 0) + 1;"]];
-  const unLot = s => { for (const [n, o] of LOT_UN) { assert.ok(s.includes(n), n.slice(0, 60)); s = s.replace(n, o); } return s.split('\n').filter(l => !/lots\.js'|installLots\(|lotMethods|\/\/ 🤝 v228\.28/.test(l)).join('\n'); };
-  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(unLot(read('app/js/engine.js'))))))))))), old = at('app/js/engine.js');
+  // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫(lots.js)이 엔진에 넣은 줄 (가져오기 · 설치 · 회의 몫 크기·표시) · 고친 네 줄(heldOf · block 두 곳 · ⭐ 자리 수) → 예전 줄로 되돌려 비교
+  const LOT_UN = [["  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand' && !isCodeLot(p)); } // 🤝 v228.32 코드 몫(CODE_LANES)은 회의가 ➕ 하지 않음 → 회의 승인은 따로 '회의 몫' (lots.js)", "  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand'); }"],
+    ["    const block = this.blockOrd(ph, res.market, scoutPos || lotOf, !!scoutPos?.scout); // 🤝 v228.32 코드 몫은 '이미 보유'·보유 수에서 뺌 (같은 코인 한 자리 · 오늘 매수 횟수는 +1)", "    const block = this.blockOrd(ph, res.market, scoutPos, !!scoutPos?.scout);"],
+    ["    const block = this.blockOrd(ph, p.market, scoutPos || lotOf, wasScout); // 🤝 v228.32 코드 몫은 '이미 보유'·보유 수에서 뺌", "    const block = this.blockOrd(ph, p.market, scoutPos, wasScout);"],
+    ["    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos && !this.lotSib?.(p, skipPos)), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0; // 🤝 v228.32 같은 코인 다른 몫도 뺌 (그 몫이 제 계획대로 ✂·🐘 더 사도 '이미 보유'로 안 막힘 · 같은 코인 한 자리)", "    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0;"],
+    ["    const slots = new Set(this.st.positions.map(p => p.market)).size + (pending && !held ? 1 : 0) + 1; // 🤝 v228.32 코인 수 (같은 코인 두 몫은 한 자리)", "    const slots = this.st.positions.length + (pending && !held ? 1 : 0) + 1;"]];
+  const unLot = s => { for (const [n, o] of LOT_UN) { assert.ok(s.includes(n), n.slice(0, 60)); s = s.replace(n, o); } return s.split('\n').filter(l => !/lots\.js'|installLots\(|lotMethods|\/\/ 🤝 v228\.32/.test(l)).join('\n'); };
+  // 🚀 v228.29 거래량 늘리기(allin)가 엔진에 넣은 줄 → 그대로 되돌려 비교 (tests/app/allin-engine-undo.json: [넣은 글, 예전 글] · 하나라도 안 맞으면 실패)
+  const unAl = s => JSON.parse(fs.readFileSync(new URL('./allin-engine-undo.json', import.meta.url), 'utf8')).reduce((x, [a, b]) => { assert.ok(x.includes(a), `unAl: ${a.slice(0, 60)}`); return x.replace(a, () => b); }, s);
+  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(unAl(unLot(read('app/js/engine.js')))))))))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {
@@ -358,7 +360,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.28';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.32';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);

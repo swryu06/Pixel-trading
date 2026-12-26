@@ -24,7 +24,7 @@ export const VMSG = Object.freeze({
   offNoDay: '⚠ 서버가 끄기를 끝낸 뒤의 오늘 손익·매수 수를 못 받았어요 · 하루 손실 한도가 서버 손실을 모를 수 있어 새 매수를 멈춰 둡니다 (오늘 손익을 확인한 뒤 ▶ 새 매수 다시)',
 });
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
-export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.28 같은 코인 두 몫은 줄 id 따로
+export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.32 같은 코인 두 몫은 줄 id 따로
    market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}) }); // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
 // 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
 export const waitIn = w => {
@@ -150,7 +150,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   function syncEngine() {
     const M = V.M, st = engine.st;
     const mode = cfg().mode === 'hand' ? 'hand' : cfg().mode === 'live' ? 'live' : 'dry';
-    st.positions = (M.pos || []).map(p => toPos(p, mode)); { const seen = new Set(); for (const [k, p] of st.positions.entries()) { if (seen.has(p.id)) p.id += '|' + k; seen.add(p.id); } } // 🤝 v228.28 예전 서버 snap 이 같은 코인 두 몫을 i 없이 보내도 줄 id 가 겹치지 않게
+    st.positions = (M.pos || []).map(p => toPos(p, mode)); { const seen = new Set(); for (const [k, p] of st.positions.entries()) { if (seen.has(p.id)) p.id += '|' + k; seen.add(p.id); } } // 🤝 v228.32 예전 서버 snap 이 같은 코인 두 몫을 i 없이 보내도 줄 id 가 겹치지 않게
     const run = V.pend ? V.pend.run : M.run || {};
     st.kill = !!run.kill;
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
@@ -377,7 +377,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const ba = el('b-auto'); if (ba) ba.classList.toggle('pending', pend && V.pend?.cmd === 'auto');
     const bm = el('bar-msg'); if (bm) { const b = bannerText(); const t = b?.k === 'red' ? b.t : `${VMSG.bar}${run.exitOnly ? ' · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
     // 보유 '지금 매도' → 서버가 팖
-    doc.querySelectorAll?.('[data-sell]')?.forEach(b => { if (String(b.dataset.sell).startsWith('srv:')) b.onclick = () => { B.sell(String(b.dataset.sell).slice(4).split('|')[0]); }; }); // 🤝 v228.28 몫 표시(|…)는 빼고 코인으로 (서버 'sell' = 두 몫 다)
+    doc.querySelectorAll?.('[data-sell]')?.forEach(b => { if (String(b.dataset.sell).startsWith('srv:')) b.onclick = () => { B.sell(String(b.dataset.sell).slice(4).split('|')[0]); }; }); // 🤝 v228.32 몫 표시(|…)는 빼고 코인으로 (서버 'sell' = 두 몫 다)
   }
   async function onBanner(e) {
     const b = e.target?.closest?.('[data-vw],[data-sos-sell],[data-sos-all],[data-sos-app]'); if (!b) return;
@@ -389,7 +389,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       V.stale = { watch: true }; saveOn({ on: false, stale: true }, ls); toast('보기만 해요 · 이 폰은 매매 안 해요'); V.stale = null; paint(); return;
     }
     // 🔧 v228 2회차: 서버가 코인을 가진 채 꺼진 때(V.stale.held)도 같은 카드 · 서버는 쉬므로 서버에 알릴 것 없음 (sent)
-    const heldMode = !V.on && !!V.stale?.held, list = lotsByCoin(heldMode ? heldList() : (V.M.pos || [])); // 🤝 v228.28 같은 코인 두 몫은 한 줄 (합친 양을 팖)
+    const heldMode = !V.on && !!V.stale?.held, list = lotsByCoin(heldMode ? heldList() : (V.M.pos || [])); // 🤝 v228.32 같은 코인 두 몫은 한 줄 (합친 양을 팖)
     const all = !!b.dataset.sosAll, ms = all ? list.map(p => p.m) : [b.dataset.sosSell];
     if (!confirm(all ? VMSG.sosAll : VMSG.sosAsk(list.find(p => p.m === ms[0])?.n || ms[0]))) return;
     for (const m of ms) {

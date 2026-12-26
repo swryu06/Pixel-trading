@@ -14,7 +14,7 @@ import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackA
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
-import { isCodeLot } from './lots.js'; // 🤝 v228.28 같은 코인 코드 몫 · 회의 몫
+import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -22,7 +22,7 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ acMs: 5000, acMax: 3200, argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+export const EMIT = Object.freeze({ acMs: 5000, acMax: 3200, awMax: 2000, argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
 // 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
 // 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
 export function eqDue(eq, lastEq, lastAt, t, others) {
@@ -195,7 +195,7 @@ const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) |
 // 📈 v228.9 차트 선: t1 = 1차 익절 값 (tp3 1단계 전) · dc = 남은 추가 매수(눌림) 값 최대 2개 (🐘 bigdca)
 const t1Of = p => { const t = p?.tp3; return t && Number.isFinite(+t.t1) && !(+t.s >= 1) && +p.entry > 0 ? nn(p.entry * (1 + t.t1 / 100)) : null; };
 const dcOf = p => { const d = p?.dca; if (!d || d.stop || !(+d.e0 > 0) || !Array.isArray(d.legs)) return []; return d.legs.filter((l, j) => j > 0 && l && !l.f && !l.off && Number.isFinite(+l.d)).slice(0, 2).map(l => nn(d.e0 * (1 - l.d / 100))).filter(v => v > 0); };
-// 🤝 v228.28 all: 같은 코인에 몫이 둘이면 i (몫 id 앞 12자 · 폰 화면 줄 구분) · l ('c' 코드 몫 · 'm' 회의 몫)
+// 🤝 v228.32 all: 같은 코인에 몫이 둘이면 i (몫 id 앞 12자 · 폰 화면 줄 구분) · l ('c' 코드 몫 · 'm' 회의 몫)
 export const posOf = (p, placed = null, all = null) => ({ ...(Array.isArray(all) && all.filter(x => x?.market === p.market).length > 1 ? { i: String(p.id ?? '').slice(0, 12), l: isCodeLot(p) ? 'c' : 'm' } : {}), m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}) });
 // 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
 export const LANE_DAY = Object.freeze(['s2', 'code', 'cl', 'nm', 'hunt', 'desk']);
@@ -230,7 +230,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
   let eq = null; try { eq = engine.appEquity ? engine.appEquity() : engine.equity(); } catch { eq = null; }
   return {
-    pos: (st.positions || []).map((p, _, a) => posOf(p, Array.isArray(st.srvOrd) ? st.srvOrd : [], a)), // 🤝 v228.28 같은 코인 두 몫
+    pos: (st.positions || []).map((p, _, a) => posOf(p, Array.isArray(st.srvOrd) ? st.srvOrd : [], a)), // 🤝 v228.32 같은 코인 두 몫
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
@@ -298,7 +298,7 @@ export async function findSosOrder(engine, m, { at = 0, v = null, seen = [] } = 
 export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log = () => {} } = {}) {
   const seen = Array.isArray(engine.st.sosDone) ? engine.st.sosDone : (engine.st.sosDone = []); // 같은 uuid 는 한 번만 (명령 번호가 달라도)
   if (uuid && seen.includes(uuid)) return { ok: true, msg: '이미 맞췄어요', dup: true };
-  const lots = (engine.st.positions || []).filter(x => x.market === p.market && x.mode !== 'hand'); if (!lots.includes(p)) lots.unshift(p); // 🤝 v228.28 폰 🆘 는 코인 단위로 팖 → 같은 코인 몫 전부
+  const lots = (engine.st.positions || []).filter(x => x.market === p.market && x.mode !== 'hand'); if (!lots.includes(p)) lots.unshift(p); // 🤝 v228.32 폰 🆘 는 코인 단위로 팖 → 같은 코인 몫 전부
   if (lots.some(x => engine.closing?.has?.(x.id) || x.adding)) return { ok: false, msg: '서버가 이 코인을 처리 중 · 잠시 뒤 다시' }; // 서버 매도와 겹치면 다음에
   const px = +engine.prices?.[p.market] || +p.entry || 0, fee = +engine.cfg?.feePct || 0.04, live = engine.cfg?.mode === 'live';
   if (live && !uuid) {
@@ -336,7 +336,7 @@ export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log 
   if (f.qty > Q) f = { ...f, proceeds: f.proceeds * (Q / f.qty), fee: (+f.fee || 0) * (Q / f.qty), qty: Q }; // 서버 장부보다 많이 판 것(대표님 코인)은 장부 밖
   const b = engine.broker, own = b && Object.prototype.hasOwnProperty.call(b, 'sell'), s0 = b?.sell;
   const done = [];
-  // 🤝 v228.28 같은 코인 몫이 둘이면 판 양을 몫 양 비율로 나눠 몫마다 장부를 닫음 (일지·성적은 몫마다)
+  // 🤝 v228.32 같은 코인 몫이 둘이면 판 양을 몫 양 비율로 나눠 몫마다 장부를 닫음 (일지·성적은 몫마다)
   for (const x of lots) {
     const r = Q > 0 ? (+x.qty || 0) / Q : 1, share = lots.length > 1 ? { ...f, qty: f.qty * r, proceeds: f.proceeds * r, fee: (+f.fee || 0) * r } : { ...f };
     if (b) b.sell = async () => ({ ...share });
@@ -462,7 +462,7 @@ export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = 
   if (!p) return { ok: true, gone: true };
   if (p.mode === 'hand') return { ok: false, msg: '직접 주문 보유는 빗썸 앱에서 팔아 주세요' };
   if (engine.closing?.has?.(p.id)) return { ok: false, msg: '파는 중 · 잠시 뒤' };
-  const sib = (st.positions || []).filter(x => x !== p && x.market === p.market && x.mode === p.mode); // 🤝 v228.28 같은 코인 다른 몫: 'srvoff' 는 두 몫을 한 주문으로 (먼지도 두 몫 합으로 봄)
+  const sib = (st.positions || []).filter(x => x !== p && x.market === p.market && x.mode === p.mode); // 🤝 v228.32 같은 코인 다른 몫: 'srvoff' 는 두 몫을 한 주문으로 (먼지도 두 몫 합으로 봄)
   if (sib.some(x => engine.closing?.has?.(x.id))) return { ok: false, msg: '같은 코인 다른 몫을 파는 중 · 잠시 뒤' }; // 기다리는 사이 아래 broker.sell 바꿔치기(먼지·묶인 양 확인)가 풀리므로 지금은 안 팖
   const px = +engine.prices?.[p.market] || +p.entry || 0, q = (+p.qty || 0) + sib.reduce((a, x) => a + (+x.qty || 0), 0), coin = p.market.slice(4), name = p.name || coin;
   let have = q;
@@ -599,7 +599,7 @@ export const DUR = Object.freeze({ waitMs: 3000 });
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
-  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {}, durableFn = null, bak = () => null, acSum = null } = {}) {
+  emit = null, ui = null, now = () => Date.now(), setI = setInterval, onMode = () => {}, durableFn = null, bak = () => null, acSum = null, awSum = null } = {}) {
   const host = isSrvHost(ls);
   const legacy = !emit;
   let modeOn = legacy; // proto 2: runner 가 mode(true) 를 부를 때까지 매매 안 함
@@ -611,6 +611,15 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   // 💾 v228.20 직원별 캐시 통계 요약 (acsum.js · ≤3KB) → 폰 🧠 AI 비용 카드 (폰 aicache 는 동기화 안 됨) · 5초마다만 계산 · 바뀔 때만 st 로
   let acVal = null, acAt = -Infinity;
   const acNow = () => { const t = now(); if (typeof acSum === 'function' && t - acAt >= EMIT.acMs) { acAt = t; try { const v = acSum(); if (v && typeof v === 'object' && JSON.stringify(v).length <= EMIT.acMax) acVal = v; } catch { /* 지난 것 그대로 */ } } return acVal; };
+  // 🧾 v228.26 직원별 AI 비용(원) 요약 (acsum.js awPack · ≤2KB) → 폰 🧠 AI 비용 카드 오늘·7일·줄 목록 (폰 aicost 는 늦을 수 있음)
+  //  5초마다 · 또는 서버 오늘 AI 비용(st.day.aiKRW)이 바뀌면 바로 다시 셈 (메뉴 'AI 오늘' 칩과 카드 줄이 같이 움직이게) · 바뀔 때만 st 로
+  let awVal = null, awAt = -Infinity, awAi = null;
+  const awNow = () => {
+    if (typeof awSum !== 'function') return null;
+    const t = now(), ai = Math.round(+engine?.st?.day?.aiKRW || 0);
+    if (t - awAt >= EMIT.acMs || ai !== awAi) { awAt = t; awAi = ai; try { const v = awSum(); if (v && typeof v === 'object' && Array.isArray(v.k) && JSON.stringify(v).length <= EMIT.awMax) awVal = v; } catch { /* 지난 것 그대로 */ } }
+    return awVal;
+  };
   // 끊긴 동안 요약용 셈 (회의·매수·매도·알림) · 크롬을 다시 열어도 남게 이 페이지 저장소에 (24시간)
   const cnt0 = (() => { try { const a = JSON.parse(lsOf(ls)?.getItem(SRV_CNT_KEY) || '[]'); const cut = now() - EMIT.cntMs; return Array.isArray(a) ? a.filter(x => Array.isArray(x) && +x[0] > cut && typeof x[1] === 'string').slice(-EMIT.cntMax) : []; } catch { return []; } })();
   const tap = emit ? wrapUi(ui || engine?.ui || {}, emit, { now, cnt: cnt0 }) : { office: { meet: null, stage: { n: '', s: -1 }, busy: new Set(), sell: false }, cnt: [] };
@@ -868,6 +877,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
         ...(acNow() ? { ac: acVal } : {}), // 💾 v228.20 새로 붙은 폰도 캐시 요약을 바로
+        ...(awNow() ? { aw: awVal } : {}), // 🧾 v228.26 비용(원) 요약도 (이게 있으면 폰은 새 서버로 앎)
         eb: ebOf(t), // 🧯 v228.19
       };
     },
@@ -880,6 +890,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
       if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
+      if (awNow()) sl.aw = awVal; // 🧾 v228.26 비용(원) 요약 (바뀔 때만 · 따로 보냄)
       sl.eb = ebOf(now()); // 🧯 v228.19 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
       if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
@@ -900,12 +911,14 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const cn = d.cn; delete d.cn; // 🤝 v228.17 합의(≤4KB)도 따로
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
+      const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
       if (rs) emit({ t: 'st', d: { res: rs } });
       if (bw) emit({ t: 'st', d: { bw } });
       if (ac) emit({ t: 'st', d: { ac } });
+      if (aw) emit({ t: 'st', d: { aw } });
       saveCnt();
     } catch { /* 다음에 */ }
   };
