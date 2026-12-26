@@ -186,7 +186,19 @@ test('💸 예산 다 씀 · ⏱ 시간 초과 · 오류 → 그 사람만 코�
   assert.ok(Date.now() - t0 < 30e3); assert.equal(orig, D.DP.timeoutMs);
   assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'NEUT')));
   assert.ok(o.said.some(([a, t]) => a === 'CONS' && /AI 오류/.test(t)));
-  assert.ok(llm.calls.includes('ACE'), '회의는 계속'); assert.equal(r.decision, 'BUY');
+  // 🚀③ 서진(결론)은 오류·시간 초과면 짧게 한 번 더 → 또 실패면 위원회 기각 (안전 쪽)
+  assert.equal(llm.calls.filter(w => w === 'NEUT').length, 2, '서진 한 번 더');
+  assert.equal(llm.reqs.filter(q => q.who === 'NEUT')[1].timeoutMs, D.DP.retryMs, '두 번째는 짧게');
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /한 번 더 봅니다/.test(t)));
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /위원회 결론: 기각/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'NEUT')));
+  assert.notEqual(r.decision, 'BUY');
+  // 첫 번은 시간 초과 · 두 번째 답 → 그 답이 결론 (회의는 계속)
+  mem.clear(); o = io(); let nN = 0;
+  llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, {
+    NEUT: q => { nN++; if (nN === 1) throw Object.assign(new Error('시간 초과'), { timeout: true }); q.onCost?.(0.001, {}, 'NEUT'); return { json: HV('approve') }; },
+  });
+  r = await A.runResearch(llm, ctx(P), o);
+  assert.equal(nN, 2); assert.ok(llm.calls.includes('ACE'), '회의는 계속'); assert.equal(r.decision, 'BUY');
   // 다인 AI 오류 → 성안 코드 계획
   mem.clear();
   llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, { INSP: () => { throw new Error('통신'); } });

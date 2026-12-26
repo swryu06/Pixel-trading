@@ -250,7 +250,7 @@ test('⑨ 고침 1: 완화 거래는 원래 크기 단계(첫 20번 ×0.5 · 최
   const hide = [...O5l, ...Array.from({ length: 10 }, (_, i) => ot(0.4, 5 + i, { dk: { loose: 1 } }))];
   assert.equal(D.coinRest(hide, 'KRW-A', now, 'live')?.kind, '3d', '완화 이김이 원래 손실 3일 쉼을 못 가림');
   const lloss = [...Array.from({ length: 5 }, (_, i) => ot(0.1, i)), ...Array.from({ length: 5 }, (_, i) => ot(-0.3, 5 + i, { dk: { loose: 1 } }))];
-  assert.equal(D.coinRest(lloss, 'KRW-A', now, 'live')?.kind, '3d', '완화 손실도 3일 쉼에 셈');
+  assert.notEqual(D.coinRest(lloss, 'KRW-A', now, 'live')?.kind, '3d', '🚀④ 완화 손실은 3일 쉼에 안 셈 (완화는 자기 되돌리기)');
   assert.equal(D.coinRest(Array.from({ length: 6 }, (_, i) => ot(0.2, i)), 'KRW-A', now, 'live'), null);
 });
 

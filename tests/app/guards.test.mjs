@@ -290,7 +290,7 @@ test('🧭 매수 유형별 성적: 최근 15번 평균 마이너스면 3일 쉼
   assert.equal(J.entryOff(cfg, 'breakout', t0 + 3600e3), null);                    // 14번: 아직 판단 안 함
   assert.equal(J.entryOff(cfg, 'meet', t0 + 3600e3), null);                        // 정기 회의는 안 끔
   const p = J.entryOff(cfg, 'probe', t0 + 3600e3);
-  assert.ok(p && p.until === t0 + 3600e3 + 3 * 86400e3 && /최근 16번 평균 -0.5%/.test(p.why));
+  assert.ok(p && p.until === t0 + 3600e3 + J.ENTRY.offDays * 86400e3 /* 🚀④ 3일 → 1일 */ && /최근 16번 평균 -0.5%/.test(p.why));
   save('journal', J.trades().concat([T('breakout', -0.3, t0 + 20 * 6e4)]));
   const b = J.entryOff(cfg, 'breakout', t0 + 3600e3);
   assert.ok(b);
@@ -300,7 +300,7 @@ test('🧭 매수 유형별 성적: 최근 15번 평균 마이너스면 3일 쉼
   assert.equal(br.n, 15); assert.ok(br.offUntil); assert.equal(br.label, '박스 돌파 회의');
   assert.equal(rows.find(r => r.k === 'meet').auto, false);
   // 3일 뒤: 다시 켜지고, 예전 기록은 새 채점에서 빠짐
-  const later = t0 + 3600e3 + 3 * 86400e3 + 1;
+  const later = t0 + 3600e3 + J.ENTRY.offDays * 86400e3 + 1;
   assert.equal(J.entryOff(cfg, 'breakout', later), null);
   assert.equal(J.entryStats('live', later).find(r => r.k === 'breakout').judgedN, 0);
   save('journal', []); save('entryOff', {});
@@ -485,17 +485,17 @@ test('🧭👻 유형 끄기: 확실히 마이너스(t < −1.5)일 때만 끔 �
   save('journal', [...Array(16)].map((_, i) => T('breakout', i % 2 ? -0.2 : -0.4, t0 + i * 6e4)));
   const g = m => ({ market: m, price: 100, stopPct: 0.8, targetPct: 1.6, mode: 'live' });
   const off = J.entryOff(cfg, 'breakout', now, () => g('KRW-Z'));
-  assert.ok(off && off.until === now + 3 * 86400e3);
+  assert.ok(off && off.until === now + J.ENTRY.offDays * 86400e3 /* 🚀④ */);
   assert.deepEqual(ghosts().map(x => [x.kind, x.type, x.market]), [['entry', 'breakout', 'KRW-Z']]);
   assert.ok(J.entryOff({ mode: 'hand' }, 'breakout', now + 60e3, () => g('KRW-H')) && ghosts().length === 1, '직접 주문 모드는 유령 안 남김');
   // 유령이 8건 미만이면 판단 안 함 (쉬는 중)
   const put = (pcts, from) => save('autGhost', ghosts().concat(pcts.map((p, i) => ({ kind: 'entry', type: 'breakout', market: `KRW-${from + i}`, mode: 'live', at: now + (from + i) * 60e3, price: 100, stopPct: 0.8, targetPct: 1.6, sim: p, pct: p }))));
   put([0.3, 0.2, 0.4], 1);
-  assert.ok(J.entryOff(cfg, 'breakout', now + 86400e3));
+  assert.ok(J.entryOff(cfg, 'breakout', now + 12 * 3600e3));
   // 유령이 충분하고 샀어도 괜찮았음(t > −0.5) → 3일 전이라도 다시 켜고 새로 채점
   put([0.1, -0.2, 0.5, 0.0, 0.2], 10);
-  assert.equal(J.entryOff(cfg, 'breakout', now + 86400e3), null);
-  assert.equal(J.entryStats('live', now + 86400e3).find(r => r.k === 'breakout').judgedN, 0);
+  assert.equal(J.entryOff(cfg, 'breakout', now + 12 * 3600e3), null);
+  assert.equal(J.entryStats('live', now + 12 * 3600e3).find(r => r.k === 'breakout').judgedN, 0);
   // 유령도 확실히 나쁘면 3일이 지나도 하루씩 더 쉼 (이유에 유령 성적)
   save('entryOff', { probe: { until: now + 3 * 86400e3, at: now, why: '최근 16번 평균 -0.5%' } });
   save('autGhost', [...Array(9)].map((_, i) => ({ kind: 'entry', type: 'probe', market: `KRW-P${i}`, mode: 'live', at: now + (i + 1) * 60e3, price: 100, stopPct: 0.8, targetPct: 1.6, sim: -0.4 - i * 0.01, pct: -0.4 - i * 0.01 })));

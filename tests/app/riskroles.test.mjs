@@ -212,12 +212,13 @@ test('⏱💸 태오·민호 시간 초과·예산 → 그 사람만 코드 판�
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /태오 \(공격형\): (찬성|반대) \(코드 판정 · 시간 초과\)/);
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /민호 \(보수형\): (찬성|반대) \(코드 판정 · AI 오류\)/);
   assert.equal(r.decision, 'BUY');
-  // 서진 시간 초과 → 서진 코드 판정이 결론 (승인)
+  // 🚀③ 서진 시간 초과 → 짧게 한 번 더 → 또 시간 초과면 위원회 기각 (예전: 서진 코드 판정이 결론)
   mem.clear(); P = P1();
   llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [ACEV('approve')] }, P, { NEUT: () => { throw Object.assign(new Error('시간 초과'), { timeout: true }); } }); o = io();
   r = await A.runResearch(llm, ctx(P), o);
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론/.test(t)));
-  assert.ok(llm.calls.includes('ACE'));
+  assert.equal(llm.calls.filter(w => w === 'NEUT').length, 2);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론: 기각/.test(t)));
+  assert.notEqual(r.decision, 'BUY');
   // 예산 다 씀 → 셋 다 코드 · 비용 0
   mem.clear(); P = P1();
   llm = fakeLLM({ ACE: [ACEV('approve')] }, P); o = io();

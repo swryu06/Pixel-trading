@@ -735,7 +735,12 @@ export const DEFAULT_SETTINGS = {
   tradeReflect: false,            // 거래마다 교훈 한 줄 (예전 방식 · 복기 회의로 대체)
   reviewTalkCap: 300,             // 🗣 v171 매매 후 복기 대화: 손실 거래·놓친 급등마다 틀린 직원 + 맞은 직원 1명이 짧게 말하고 숫자 교훈 1개 (가장 싼 AI 1번 · 하루 이 원까지 · 하루 6번 · 0 = 끔). 교훈은 그림자 → 증명된 것만 도현·승우에게 한 줄
   strongFast: true,               // ⭐ 빠른 길: ⭐ 점수면 토론·도현 판정 생략 → 성안 계획·리스크 팀·승우 최종 (⭐ 검증 실패 시 같이 꺼짐)
-  dipWait: false,                 // ⏳ 눌림 대기 작전 (성적표: 5번 승률 20%라 기본 끔). 돌파 대기는 그대로
+  dipWait: false,                 // ⏳ 눌림 대기 작전 (성적표: 5번 승률 20%라 기본 끔). 돌파 대기는 그대로 · 🚀⑥ 'shadow' = 그림자 (dipShadow 가 끔이 아니면 false 도 그림자)
+  dipShadow: true,                // 🚀⑥ 눌림 대기 그림자 (주문 없이 기록 → 증명되면 실전 ×0.5)
+  restProbe: true,                // 🚀④ 쉼 맛보기 ×0.5
+  deskEvLoose: true,              // 🚀⑤ 유진 기대 관문 비용 ×1.0 (본전·30분 청산 반영)
+  waitKeep: true,                 // 🚀① 잠깐 막힘엔 대기 작전 유지
+  brdBand: true,                  // 🚀⑧ 시장 폭 20~30% 유령 → 증명되면 기준 20%
   extraBuy: true,                 // ⭐ 1등을 사도 2등이 ⭐ 점수면 같은 기준으로 심사해 70% 크기로 하나 더
   reflectBatch: true,             // 📦 거래 뒤 교훈 쓰기를 Batch(반값, 몇 분 늦게)로
   reuseMin: 30,                   // ♻ 파생(헌재)·심리(영민) 분석을 같은 후보면 이 분 동안 재사용 (0이면 끔)

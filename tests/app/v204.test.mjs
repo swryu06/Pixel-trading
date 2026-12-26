@@ -154,9 +154,14 @@ test('📢 엔진: 안 삼 — 10분 넘은 공지 · 호가 0.4% 넘음 · 이�
   t = await run({ cfg: { upListing: 'off' } }); assert.deepEqual(t.r, []);
   // 🧭 성적 쉼
   mem.clear(); S.save('entryOff', { upListing: { until: T0 + 86400e3, why: '최근 15번 평균 -1%' } });
-  const x = eng({ api: { warnings: async () => [], orderbook: async () => book(100, 99.9), candles: async () => c1(15, 99) } });
+  const x = eng({ cfg: { restProbe: false }, api: { warnings: async () => [], orderbook: async () => book(100, 99.9), candles: async () => c1(15, 99) } }); // 🚀④ ⚙ 쉼 맛보기 끔
   const r = await x.e.ulNotices(NOTE(6, '[거래] 원화 마켓 디지털 자산 추가 (ABC)'), T0);
   assert.equal(x.bought.length, 0); assert.match(r[0].r, /성적 쉼/);
+  // 🚀④ 기본(쉼 맛보기 켬): 쉬는 중이어도 ×0.5 맛보기로 삼 (유형마다 하루 3번)
+  mem.clear(); S.save('entryOff', { upListing: { until: T0 + 86400e3, why: '최근 15번 평균 -1%' } });
+  const y = eng({ api: { warnings: async () => [], orderbook: async () => book(100, 99.9), candles: async () => c1(15, 99) } });
+  await y.e.ulNotices(NOTE(6, '[거래] 원화 마켓 디지털 자산 추가 (ABC)'), T0);
+  assert.equal(y.bought.length, 1);
   assert.match(read('app/js/engine-watch.js'), /this\.ulKick\?\.\(j, now\);/);
 });
 
@@ -309,7 +314,7 @@ test('⏱ 엔진: everyMin 이 활동 맞춤 · ⚙ 끔이면 기본 · 오늘 �
   e.paceP = 0.05; assert.ok(e.everyMin() > 15);
   e.cfg.meetPace = 'off'; assert.equal(e.everyMin(), 15);
   e.freeCash = 1e9; assert.equal(e.waitCap(), 6); e.freeCash = 0; assert.equal(e.waitCap(), 3);
-  assert.match(read('app/js/engine.js'), /trimWaits\(list, this\.waitCap\?\.\(\)\)/);
+  assert.match(read('app/js/engine.js'), /trimWaits\(list\.filter\(w => !w\.sh\), this\.waitCap\?\.\(\)\)/); // 🚀⑥ 그림자 눌림은 따로 셈
   assert.match(read('app/js/engine-shadow.js'), /this\.waitCap\?\.\(\) \?\? WAIT_MAX/);
   // 6개까지 세움
   const { trimWaits } = await import('../../app/js/engine-rules.js');
