@@ -52,7 +52,8 @@ test('⚙ v177: 기본값은 모두 store.js DEFAULT_SETTINGS 에서 (화면 값
     if (sel) assert.ok(sel[1].includes(`value="${d}"`), `${n} 기본값 ${d} 가 선택지에 없음`);
   }
   // 직접 DEFAULT_SETTINGS 에서
-  for (const n of formNames) if (n in D && typeof D[n] !== 'object' && !NODIFF.includes(n) && n !== 'macroList') assert.equal(U.formDefault(n), String(D[n]), n);
+  for (const n of formNames) if (n in D && typeof D[n] !== 'object' && !NODIFF.includes(n) && n !== 'macroList' && n !== 'dipWait') assert.equal(U.formDefault(n), String(D[n]), n);
+  assert.equal(U.formDefault('dipWait'), 'shadow', '🚀⑥ 눌림 대기 기본 = 그림자 (dipWait false + dipShadow true)'); assert.equal(U.formDefault('dipWait', { dipWait: false, dipShadow: false }), 'false'); assert.equal(U.formDefault('dipWait', { dipWait: true }), 'true');
   assert.equal(U.formDefault('am-ACE'), D.agentModels.ACE);
   assert.equal(U.formDefault('wdS'), D.schedule.weekday[0]); assert.equal(U.formDefault('weE'), D.schedule.weekend[1]);
   assert.equal(U.formDefault('noEntryMin'), String(D.schedule.noEntryMin));

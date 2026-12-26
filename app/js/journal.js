@@ -898,7 +898,7 @@ export function quickStops(mode, P = { quickMin: 10, minN: 8, gapPct: 15 }) {
 //  정기 회의·지금 분석은 끄지 않음 (이게 꺼지면 아무것도 안 함). 나머지는 최근 기록이 ENTRY.minN건 이상인데
 //  수수료 뺀 평균이 확실히 마이너스(t < −1.5)면 끔. 쉬는 동안 막힌 매수(👻 유령)를 1분봉으로 채점해서
 //  샀어도 괜찮았으면(t > −0.5) 다시 켬, 확실히 나쁘면 계속 쉼. 유령이 모자라면 예전처럼 ENTRY.offDays일 뒤 켬 → 그 뒤 거래로만 새로 채점
-export const ENTRY = { minN: 15, recent: 30, offDays: 3, offT: -1.5, onT: -0.5, ghostMin: 8 };
+export const ENTRY = { minN: 15, recent: 30, offDays: 1 /* 🚀④ 3일 → 1일 (쉬는 동안엔 🧪 맛보기 ×0.5) */, offT: -1.5, onT: -0.5, ghostMin: 8 };
 // 평균 ÷ (표준편차/√n): 우연이 아니라 확실히 마이너스인지 (전부 같은 값이면 부호대로 ±무한)
 export function tOf(xs) {
   const n = xs.length; if (!n) return 0;
@@ -945,7 +945,7 @@ export function entryOff(cfg, k, now = Date.now(), ghost = null) {
     if (gt != null) { st[k] = { ...st[k], until: now + 86400e3, why: `${String(st[k].why || '').replace(/ · 쉬는 동안.*$/, '')} · 쉬는 동안 막힌 ${gs.length}건도 평균 ${gAvg}%` }; save('entryOff', st); return off(); } // 👻 여전히 확실히 나쁨 → 하루 더
     st[k] = { reset: st[k].until }; save('entryOff', st); // 유령이 모자람 → 예전처럼 쉬는 기간 끝에 다시 켜고 새로 채점
   }
-  const a = trades().filter(t => t.mode === cfg.mode && !t.gone && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
+  const a = trades().filter(t => t.mode === cfg.mode && !t.gone && !t.dk?.loose /* 🚀④ 완화 매수는 유형 쉼에 안 셈 */ && isType(t, k) && Date.parse(t.at) > sinceOf(k, st)).slice(-ENTRY.recent);
   if (a.length < ENTRY.minN) return null;
   const xs = a.map(t => t.pct || 0), avg = +(xs.reduce((s, x) => s + x, 0) / a.length).toFixed(2);
   if (!(tOf(xs) < ENTRY.offT)) return null; // 평균이 마이너스여도 흔들림 안이면 유지

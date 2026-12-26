@@ -416,7 +416,7 @@ test('🔧 🕒 쉬는 시간에도 빠른 돌파·뉴스·테마 후보 기록�
   assert.equal(e.block(ph, 'KRW-BTC'), HG.hourMsg(b));
   assert.notEqual(e.block(ph, 'KRW-BTC', null, true, true), HG.hourMsg(b));
   for (const f of ['engine-fast', 'newswatch', 'themelane']) assert.match(read(`app/js/${f}.js`), /this\.block\(ph, (x\.)?m, null, true, true\)/, f);
-  assert.match(read('app/js/engine-fast.js'), /return this\.block\(this\.ph\(\), m\) \|\| ''/, '빠른 돌파 실제 매수는 쉼');
+  assert.match(read('app/js/engine-fast.js'), /return \(this\.blockOrd \? this\.blockOrd\(this\.ph\(\), m\) : this\.block\(this\.ph\(\), m\)\) \|\| ''/, '빠른 돌파 실제 매수는 쉼 (🔧 v228.31 blockOrd = 같은 block + 🌊 유령)');
 });
 test('🔧 ⚙ 그림자에서 증명된 채로 자동으로 바꾸면 한 줄 알림 (💱 성안 · 🕒 민호)', () => {
   mem.clear();

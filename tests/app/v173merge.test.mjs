@@ -26,9 +26,9 @@ test('🕒 시간대 쉼: 코인이 정해진 매수 길(회의 결재·lr·회�
   assert.match(Engine.prototype.block.call(fake, {}, 'KRW-AAA'), /🕒/);
   assert.throws(() => Engine.prototype.block.call(fake, {}, 'KRW-AAA', null, true, true), /시간대 지나 다음 검사/); // noHour: 쉼을 건너뛰고 다음 검사로
   const eng = read('js/engine.js');
-  assert.match(eng, /const block = this\.block\(ph, res\.market, scoutPos, !!scoutPos\?\.scout\);/); // propose (lr · 회색 · 시완 추천 · 구조 매수)
-  assert.match(eng, /const block = this\.block\(ph, p\.market, scoutPos, wasScout\);/); // approveNow
-  assert.match(eng, /const block = this\.block\(ph, w\.market\);/); // 대기 작전 (회색 후보 작전 포함)
+  assert.match(eng, /const block = this\.blockOrd\(ph, res\.market, scoutPos, !!scoutPos\?\.scout\);/); // propose (lr · 회색 · 시완 추천 · 구조 매수)
+  assert.match(eng, /const block = this\.blockOrd\(ph, p\.market, scoutPos, wasScout\);/); // approveNow
+  assert.match(eng, /const block = this\.blockOrd\(ph, w\.market\);/); // 대기 작전 (회색 후보 작전 포함)
 });
 
 test('💾 저장 키 따로 · 바닥: 장면(scene2) · 매수호가 기록(makerLog) · 상태는 서로 안 겹침', () => {
