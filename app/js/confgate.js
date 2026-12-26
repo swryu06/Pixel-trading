@@ -31,7 +31,7 @@ export const cgReady = c => !!c && fin(c.v) && (c.parts?.length || 0) >= CG.minP
 export function confOf(x = {}) {
   const parts = [], put = (k, s) => { if (fin(s)) parts.push({ k, s: +clamp(s, 0, 1).toFixed(3), w: CG.w[k] }); };
   const su = x.su || null;
-  if (su && fin(su.ev)) put('ev', (su.ev + 0.3) / 0.6);
+  if (su && fin(su.ev) && su.ev >= 0) put('ev', (su.ev + 0.3) / 0.6); // 🔓 v228.44 ④ 기대 < 0 은 앞 관문(📐 기대 문턱)에서 이미 봄 → 칸을 빼서 자리 없는 후보와 같게 (두 번 깎지 않음)
   const ws = [su?.st?.w, su?.y?.w].filter(fin); if (su?.id && ws.length) put('win', (ws.reduce((a, b) => a + b, 0) / ws.length - 35) / 30);
   if (su?.id && fin(su.strength)) put('str', su.strength);
   if (fin(x.cnK)) put('cons', x.cnK / 6);

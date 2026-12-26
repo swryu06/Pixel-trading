@@ -354,8 +354,8 @@ test('🗜 ⚙ sqzHist · 📋 장치 줄 · 💾 백업 · 📸 SW · README', 
   assert.ok(!L.FAM_KEYS.includes('sqzHist') && row.sep === true && row.fam === false, '🔧 고침 2: 📋 묶음 K 밖'); // 유진 기존 매매·다른 장치 기준 그대로
   assert.equal(L.leverRows({ sqzHist: 'off' }).find(r => r.key === 'sqzHist').state, 'off');
   assert.equal(L.leverRows({ sqzHist: 'on' }).find(r => r.key === 'sqzHist').state, 'open');
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228\.46';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
-  assert.match(read('js/update.js'), /APP_V = 'v228\.46'/);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228\.49';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
+  assert.match(read('js/update.js'), /APP_V = 'v228\.49'/);
   assert.match(read('README.md'), /## 🗜 v228\.12: 🗜 스퀴즈 히스토그램 매매/);
   assert.match(read('js/engine.js'), /this\.sqzhTick\?\.\(\)/);
 });

@@ -156,13 +156,13 @@ test('💸 아낀 돈 = 실제 직원 평균 비용(7일 비용 ÷ 부른 수) �
 });
 
 test('🤖 버전 · SW · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.46';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.46'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.49';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.49'/);
   assert.match(read('app/README.md'), /v228\.4/);
   assert.match(read('app/js/journal.js'), /lowcut: \['🤖 코드 점수 1점 이하'/);
 });
 
-test('🤖 고침 2: 🗣 토론 항상 열기에서 거른 후보도 3개 자리를 차지 (4·5번째 후보가 대신 심사·승우로 가지 않음 · 아낀 돈은 정말 안 부른 만큼)', async () => {
+test('🤖 고침 2 → 🔓 v228.44 ③: 🗣 토론 항상 열기에서 거른 후보는 3개 자리를 안 씀 (4번째 후보가 대신 심사 · AI 심사 수는 그대로 3개)', async () => {
   const judged = x => [x.r.market, ...(x.r.others || []).map(o => o.market)].filter(Boolean).sort();
   mem.clear();
   const off = await run({ tape: [0.5, 2, 1.99, 1.98, 1.97], lowCut: null, aiScore: m => (m === 'KRW-P0' ? 5 : 0), cfgX: { openDebate: true } });
@@ -171,9 +171,9 @@ test('🤖 고침 2: 🗣 토론 항상 열기에서 거른 후보도 3개 자�
   assert.deepEqual(on.r.lcut?.map(c => c.market), ['KRW-P0']);
   const jOff = judged(off), jOn = judged(on);
   assert.equal(jOff.length, 3, '끄면 앞 3개 심사: ' + jOff);
-  assert.equal(jOn.length, 2, '거른 1개 빼고 2개만: ' + jOn);
-  assert.ok(jOn.every(m => jOff.includes(m)), '원래 심사 안 했을 후보가 대신 오지 않음');
-  assert.ok((on.llm.seen.BULL || 0) < (off.llm.seen.BULL || 0), `강혁 ${on.llm.seen.BULL} < ${off.llm.seen.BULL}`);
+  assert.equal(jOn.length, 3, '거른 1개는 자리 안 씀 → 다음 후보로 3개: ' + jOn); // 🔓 v228.44 ③
+  assert.ok(!jOn.includes('KRW-P0') && jOn.includes('KRW-P3'), '4번째 후보가 심사받음');
+  assert.ok((on.llm.seen.BULL || 0) <= (off.llm.seen.BULL || 0), `AI 안 늘어남: 강혁 ${on.llm.seen.BULL} ≤ ${off.llm.seen.BULL}`);
   assert.equal(L.lcState().days[today()].n, 1);
   assert.ok(!on.said.some((t, i) => /다음 후보 코인0/.test(t)), '거른 후보를 심사한다고 안 함');
 });
