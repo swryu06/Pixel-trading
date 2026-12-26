@@ -187,7 +187,7 @@ test('🗣 검산: 값은 늘 코드 숫자표 · 틀린 숫자는 ❌ · 없는
     { w: 'B', k: 'r15', ok: 1 }, { w: 'B', k: 'buy', ok: 0 }, { w: 'B', k: 'fund', ok: -1 },
     { w: 'R', k: 'pos', a: 'rsi', ok: 1 }, { w: 'R', k: 'buy', ok: 0 },
   ]);
-  assert.deepEqual(o.said.filter(([a]) => a === 'BULL' || a === 'BEAR'), [['BULL', SENT.bull], ['BEAR', SENT.bear]]);
+  assert.deepEqual(o.said.filter(([a]) => a === 'BULL' || a === 'BEAR').map(([a, t]) => [a, String(t).split(' (📊 ')[0]]), [['BULL', SENT.bull], ['BEAR', SENT.bear]]);
   const bn = o.notes.find(([a]) => a === 'BULL')[1];
   assert.equal(bn.summary, SENT.bull);
   const items = bn.sections[0].items;

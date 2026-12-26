@@ -12,7 +12,7 @@ test('♻ 20분 거르기: 기본 끔 → 엔진이 odNoReuse 를 넘김 · 켜�
   const idx = read('app/index.html');
   assert.match(idx, /<select name="odReuse"><option value="false">끔/);
   const main = read('app/js/main.js');
-  assert.match(read("app/README.md"), /v228\.21 ♻ 20분 거르기/);
+  assert.match(read("app/README.md"), /♻ 20분 거르기 끔 \(기본\)/);
   assert.match(main, /c\.odReuse = f\.elements\.odReuse\.value === 'true'/);
   assert.match(main, /f\.elements\.odReuse\.value = String\(c\.odReuse === true\)/);
   const U = await import('../../app/js/settingsui.js');
