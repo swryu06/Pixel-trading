@@ -216,6 +216,7 @@ export async function deskProfile(S, { rt = 0.2, cap = 1.2, pause = null } = {})
   // 앞학습: 시간 순 앞 70% 로만 고름 · 그 칸을 🧪 앞학습·뒤시험 + 이웃값으로 판정
   const all = cells[`${DK.s0}|${DK.t0}`]; if (!all.length) { out.why = '자리 없음'; return out; }
   const cut = all[Math.max(0, Math.floor(all.length * 0.7) - 1)].t;
+  out.cut = cut; // 📚 v228.38 검사: 고른 앞 70% 끝 (봉 증명이 고른 자료 다시 안 씀)
   let best = null;
   for (const [key, rows] of Object.entries(cells)) { const is = rows.filter(r => r.t <= cut); if (is.length < 20) continue; const m = mean(is.map(r => r.net)); if (!best || m > best.m) best = { key, m }; }
   let use = `${DK.s0}|${DK.t0}`;
@@ -1059,7 +1060,10 @@ export const methods = {
   // 📚 봉 증명 다시 셈 (성격 계산 때 받은 5분봉 그대로 · 코인마다 6시간에 한 번 · 새 요청 0)
   deskBtCalc(m, S, p = {}, now = Date.now(), rt = 0) {
     const ds = this.deskS(); if (!btDue(ds, m, now)) return ds.bt?.[m] || null;
-    const R = btRows(S, { sK: p.sK || DK.s0, tK: p.tK || DK.t0, rt: btCost(this.cfg || {}, rt), cap: Math.min(capOf(this.cfg, false), 1.2), end: now }), st = btStat(R);
+    // 🔧 v228.38 검사: 앞 70% 로 고른 손절/목표면 뒤 30% 줄만 셈 (고른 봉 다시 쓰면 좋아 보임) · 끝 모르면 기본 배수
+    const tuned = (p.sK || DK.s0) !== DK.s0 || (p.tK || DK.t0) !== DK.t0, cut = tuned && fin(p.cut) ? p.cut : null;
+    const sK = tuned && cut == null ? DK.s0 : p.sK || DK.s0, tK = tuned && cut == null ? DK.t0 : p.tK || DK.t0;
+    const R0 = btRows(S, { sK, tK, rt: btCost(this.cfg || {}, rt), cap: Math.min(capOf(this.cfg, false), 1.2), end: now }), R = cut == null ? R0 : R0.filter(r => r.t > cut), st = btStat(R);
     (ds.bt ||= {})[m] = { at: now, n: st.n, m: st.m, sd: st.sd, rows: R.length };
     for (const k of Object.keys(ds.bt)) if (!ds.coins.includes(k) && now - (ds.bt[k]?.at || 0) > BT.keepMs) delete ds.bt[k];
     return ds.bt[m];

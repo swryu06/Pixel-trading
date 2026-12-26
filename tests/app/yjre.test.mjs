@@ -40,8 +40,10 @@ test('↩ ① 값이 올라서만 못 산 이유만 기억 (다른 이유는 안
   assert.equal(R.reUpMiss('🎯 단계별 매수에 안 사져서 사지 않았어요 (주문 직전 안 삼: 값이 신호보다 0.2% 올라)'), false, '주문 직전 관문');
   assert.equal(R.reUpMiss('🎯 단계별 매수에 안 사져서 사지 않았어요 (다시 센 기대 0.1% < 0.2%)'), false, '기대');
   for (const w of ['😴 손절 뒤 15분 쉼', '전담 데스크 보유는 3개까지', '새 매수 멈춤', '오늘 손실 한도', '이 코인 뺌 (⛔)', '🔍 다인 감사: 안 사기', '']) assert.equal(R.reUpMiss(w), false, w);
-  assert.equal(R.reUpMiss('기다리는 사이 값이 0.50% 움직여 사지 않았어요 (한도 0.3%)', { ask: 1005, ref: 1001 }), true);
-  assert.equal(R.reUpMiss('기다리는 사이 값이 0.50% 움직여 사지 않았어요 (한도 0.3%)', { ask: 995, ref: 1001 }), false);
+  // 🔧 v228.38 검사: 방향은 이유의 부호로만 (적을 때 매도호가로 짐작 안 함)
+  assert.equal(R.reUpMiss('기다리는 사이 값이 +0.50% 움직여 사지 않았어요 (한도 0.3%)', { ask: 995, ref: 1001 }), true);
+  assert.equal(R.reUpMiss('기다리는 사이 값이 -0.40% 움직여 사지 않았어요 (한도 0.3%)', { ask: 1005, ref: 1001 }), false, '내려가 놓친 뒤 튀어 올라도 안 기억');
+  assert.equal(R.reUpMiss('기다리는 사이 값이 0.50% 움직여 사지 않았어요 (한도 0.3%)', { ask: 1005, ref: 1001 }), false, '부호 없으면 안 기억');
   assert.equal(R.reMake({ ...X0, re: 1 }), null, '재진입은 다시 기억 안 함 (한 번만)');
   const p = R.reMake({ ...X0, sh: { big: 1 } }, 1e6); assert.equal(p.exp, 1e6 + 10 * 60e3); assert.equal(p.x.sh, undefined); assert.equal(+p.stopPx.toFixed(6), 994);
 });
@@ -199,4 +201,24 @@ test('⚙ 설정 네 곳 · 📋 · README · sw', () => {
   const card = UI.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live' }, ds: { coins: [], days: {}, bt: {} }, v: { rows: [] }, trades: [] });
   assert.match(card, /↩ 눌림 재진입: 켬/); assert.match(card, /📚 bt 봉 증명: 켬/);
   assert.ok(U);
+});
+
+test('🔧 v228.38 검사: ↩ _moved 이유에 방향 부호 · 📚 고른 손절/목표면 뒤 30% 줄만', async () => {
+  const { Broker } = await import('../../app/js/broker.js');
+  const b = new Broker({}, { approvalMaxMovePct: 0.3 });
+  const up = b._moved(1000, 1005, {}), dn = b._moved(1000, 995, {});
+  assert.match(up, /값이 \+0\.50% 움직여/); assert.match(dn, /값이 -0\.50% 움직여/);
+  assert.equal(R.reUpMiss(up), true); assert.equal(R.reUpMiss(dn, { ask: 1010, ref: 1000 }), false);
+  assert.equal(b._moved(1000, 1001, {}), '');
+  // 📚 deskProfile 이 앞 70% 끝(cut)을 줌 · 고른 배수면 그 뒤 줄만 셈 · 기본 배수면 전체
+  const Sx = bars(3000), t0 = (Sx.t[2999] + 10) * 60e3;
+  const p = await D.deskProfile(Sx, { rt: 0.18 }); assert.ok(Number.isFinite(p.cut));
+  const mk = () => { mem.clear(); const g = engine(); g.e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: {}, cand: [], hist: [], pm: 0 }; return g.e; };
+  const all = R.btRows(Sx, { sK: 1.2, tK: 2.5, rt: 0.18, cap: 1.2, end: t0 }), cut = all[Math.floor(all.length * 0.5)].t;
+  const a = mk().deskBtCalc('KRW-A', Sx, { sK: 1.2, tK: 2.5, cut }, t0, 0.18);
+  assert.equal(a.rows, all.filter(r => r.t > cut).length); assert.ok(a.rows < all.length);
+  const d = mk().deskBtCalc('KRW-A', Sx, { sK: D.DK.s0, tK: D.DK.t0, cut }, t0, 0.18);
+  assert.equal(d.rows, R.btRows(Sx, { sK: D.DK.s0, tK: D.DK.t0, rt: 0.18, cap: 1.2, end: t0 }).length, '기본 배수는 고른 게 아님 → 전체');
+  const n = mk().deskBtCalc('KRW-A', Sx, { sK: 1.2, tK: 2.5 }, t0, 0.18);
+  assert.equal(n.rows, R.btRows(Sx, { sK: D.DK.s0, tK: D.DK.t0, rt: 0.18, cap: 1.2, end: t0 }).length, '끝 모르면 기본 배수');
 });

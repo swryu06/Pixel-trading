@@ -314,7 +314,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   };
   // 🤝 v228.32 두 몫을 한 주문으로 판 매도 기록에 두 몫 id(lots)를 남기는 한 칸 → 빼고 비교
   const unLotB = x => cut(x, " ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.32 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)", " reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });");
-  for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(x))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
+  // ↩ v228.38 검사: 값이 움직인 이유에 방향 부호(+/−)만 넣은 두 줄 → 빼고 비교
+  const unReB = x => cut(x, "    const d = (ref / px0 - 1) * 100, mv = Math.abs(d); // 🔧 v228.38 검사: 방향(+/−)을 이유에 넣음 (↩ 재진입은 + 만)\n    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${d > 0 ? '+' : '-'}${mv.toFixed(2)}% 움직여", "    const mv = Math.abs(ref / px0 - 1) * 100;\n    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${mv.toFixed(2)}% 움직여");
+  for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(unReB(x)))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
   // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
   const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
     .replace('...(b.lc ? { lc: 1, lcs: b.lcs } : {}), ...(b.lcA ? { lcA: 1 } : {}), ', '')

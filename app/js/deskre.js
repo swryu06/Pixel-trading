@@ -23,7 +23,7 @@ export function reUpMiss(no = '', { ask = NaN, ref = NaN } = {}) {
   if (!w || /주문 직전|기대|감사/.test(w)) return false; // 관문·기대·감사로 막힌 건 아님
   if (/값이 신호보다 \+?\d+(\.\d+)?% 올라/.test(w)) return true;
   const m = w.match(/값이 움직임 \(([+−-]?\d+(\.\d+)?)%\)/); if (m) return +m[1].replace('−', '-') > 0;
-  if (/기다리는 사이 값이 [\d.]+% 움직여/.test(w)) return ask > 0 && ref > 0 && ask > ref;
+  const mv = w.match(/기다리는 사이 값이 ([+−-]?)\d+(\.\d+)?% 움직여/); if (mv) return mv[1] === '+'; // 🔧 v228.38 검사: 부호 있는 + 만 (부호 없거나 −면 안 기억)
   return false;
 }
 // 기억할 놓친 신호 (x: deskTry 신호 · 한 번만 → x.re 면 안 만듦)
