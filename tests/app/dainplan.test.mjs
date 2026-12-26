@@ -426,7 +426,7 @@ test('⚙ 다인 AI 계획 설정 칸 · 직무 글 · 이름', async () => {
   assert.deepEqual(S0.NAMES?.INSP ?? (await import('../../app/js/names.js')).NAMES.INSP, ['다인', '감사 · 계획 (코드)']);
 });
 
-// ── 📝 v228.21 검토 고침 ──────────────────────────────────────────────
+// ── 📝 v228.22 검토 고침 ──────────────────────────────────────────────
 test('📐 debatePlan·dainPlanOf: 손절을 좁혀도 su·suRaw 남음 → v196 손절 너무 멂·쉬는 자리 관문 그대로', () => {
   const sb = { ...BASE, stop_price: 990, target_price: 1020, su: 'S2x', suRaw: 1.6 };
   const r = D.debatePlan(sb, 1000, true, 0.2, { BEAR: { sug: { stop_suggest: 994 } } });
