@@ -304,10 +304,10 @@ test('💾 가상 모드는 예전 그대로: 잔고 조회·주문 기록 없�
 test('📏 지정가 걸 때 읽은 1호가를 체결 결과에 붙임 (조회 추가 없음) · 시장가만이면 없음', async () => {
   const api = liveApi(); let obN = 0; const ob0 = api.orderbook; api.orderbook = async m => { obN++; return ob0(m); };
   api.onOrder = async () => ({ state: 'done', trades: [{ volume: '99.96', funds: '99960' }], paid_fee: '40' });
-  const f = await new Broker(api, lcfg).buy({}, 'KRW-XRP', 100000, 1000);
+  const f = await new Broker(api, { ...lcfg, depthCap: 'off' }).buy({}, 'KRW-XRP', 100000, 1000); // 🌊 v228.46 깊이 충격 조회는 따로 (risk24 시험)
   assert.deepEqual(f.ob, { bid: 999, ask: 1000 }); assert.equal(obN, 1);
   assert.equal(api.calls.filter(c => ['limit', 'market'].includes(c[0])).length, 1, '주문은 그대로 한 번');
-  const f2 = await new Broker(api, { ...lcfg, limitBuy: false }).buy({}, 'KRW-XRP', 100000, 1000);
+  const f2 = await new Broker(api, { ...lcfg, limitBuy: false, depthCap: 'off' }).buy({}, 'KRW-XRP', 100000, 1000);
   assert.equal(f2.ob, undefined); assert.equal(obN, 1);
 });
 

@@ -26,7 +26,7 @@ export function topOf(units) {
 export function bookPut(market, units, at = Date.now(), src = 'ws') {
   const t = topOf(units);
   if (!t || typeof market !== 'string') return null;
-  const x = { ...t, at, src };
+  const x = { ...t, at, src, ...(units.length > 1 ? { units: units.slice(0, 30) } : {}) }; // 🌊 v228.46 호가 여러 칸 (깊이 충격 · 이미 받은 것 다시 씀)
   B.set(market, x);
   normAdd(market, t.sp, at);
   return x;
