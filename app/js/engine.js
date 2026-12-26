@@ -883,6 +883,7 @@ export class Engine {
       this.lastWaitCheck = Date.now();
       await this.checkWaits().catch(e => this.ui.say('GUARD', `눌림 대기 확인 중 문제: ${e.message}`));
     }
+    if (ph.phase === 'trade' && !free && this.st.waits?.length && Date.now() - (this.lastWaitTrack || 0) > (scalp ? 8e3 : 60e3)) { this.lastWaitTrack = Date.now(); this.waitTrack?.()?.catch?.(() => {}); } // ⏳🎯 v228.26 회의·결재·매수 중에도 대기 작전 닿음·바닥만 적음 (AI 0원 · 사지 않음 · 지우지 않음)
     // ⚡ 스캘핑: 1분마다 원화 코인 전체 시세 (공개 API, 0원) → 최근 1시간 거래대금 + 박스 돌파 감시
     if (scalp && Date.now() - (this.lastPoll || 0) > 60e3) { this.lastPoll = Date.now(); const pn = await this.pollAll().catch(() => 0); this.surgeWatch(); if (pn > 0) this.kimpPollTick?.(); } // 🎯 새 1분 시세에서 급등 기록 (측정만 · 요청 0) · 🌏 v175 김프: 빗썸 시세를 방금 받았을 때만 바이낸스 한 번
     // 📡 넓힌 감시 호가 조사 (⚡스캘핑 5분마다, 공개 시세 0원 · 기다리지 않음): 호가 좁은 코인을 선행 감시 목록 뒤에 붙임 (⚙ wideWatch)
@@ -1465,7 +1466,7 @@ export class Engine {
   async checkWaitsNow(now = Date.now()) {
     const ph = this.ph();
     let ws = this.st.waits || [];
-    let gone = ws.filter(w => now > w.expiresAt && !(w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3));
+    let gone = ws.filter(w => now > w.expiresAt && !(w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3) && !(w.hit && now - w.hit.at <= BOUNCE.maxMin * 60e3)); // ⏳🎯 v228.26 회의 중 닿은 작전(w.hit)은 회의가 끝난 뒤 재확인
     if (gone.length && !this.block(ph)) { // ⏳ v203 대기 작전 갱신 (실패하면 예전처럼 접음 · 막힘이면 갱신 요청 안 함)
       try { const rf = await this.waitRefresh?.(gone, now); if (rf?.size) gone = gone.filter(w => !rf.has(w)); } catch { /* 예전처럼 접음 */ }
       ws = this.st.waits || []; gone = gone.filter(w => ws.includes(w)); // 🔧 v203 검사: 기다린 사이 바뀐 목록을 다시 읽음 (새 작전 지우거나 지운 작전 되살리지 않게)
@@ -1483,6 +1484,7 @@ export class Engine {
     if (this.busy || this.st.pending || this.buyN > 0) return null; // 🔧 v209 시세를 받는 사이 회의·결재·매수가 시작됨 → 작전은 그대로 두고 다음에
     for (const w of ws) {
       const p = px[w.market]; if (!p || !(this.st.waits || []).includes(w)) continue;
+      if (w.hit) { delete w.hit; this.save(); } // ⏳🎯 v228.26 회의 중 닿음(w.hit)은 한가한 확인 한 번만 살림 (지금 값으로 다시 봤으니 지움 · 시간 끝 연장도 끝)
       if (w.kind === 'breakout') {
         if (p < w.entry) continue;
         this.st.waits = this.st.waits.filter(x => x !== w); this.save();
@@ -1506,6 +1508,7 @@ export class Engine {
   }
   // ⏳ 대기 작전 채점: 가격이 옴(먼저 남김: 재확인 안에서 바로 사면 approve 가 그 줄에 산 값을 붙임) → 재확인 결과 꼬리표 (실패해도 남김)
   async waitHit(w, p, now = Date.now()) {
+    if (this.busy || this.st.pending || this.buyN > 0) { if (!(this.st.waits || []).includes(w)) { this.st.waits = [...(this.st.waits || []), w]; this.save(); } return 'busy'; } // ⏳🎯 v228.26 바쁘면 작전을 버리지 않고 줄에 되돌림 (채점 'fill' 도 안 남김 · 한가할 때 다시)
     let tag = 'err';
     waitEnd(w.wl, 'fill', now, p);
     try { return (tag = await this.recheck(w, p)); } finally { waitTag(w.wl, tag); }
@@ -2331,6 +2334,7 @@ export class Engine {
     const autoBuy = this.autoOn && answer !== '승인' && !hand && !wasScout; // 🤖 v209 오토 모드 매수 1번 (🚩 선발대 채우기는 선발대 때 셈)
     if (autoBuy) { const aw = this.autoWhy(0, p.market); if (aw) { this.ui.say('GUARD', `${p.name}: ${aw}라 사지 않습니다.`); return; } }
     if (p.dca && !scoutPos && !this.dcaLive?.()) { this.log(`🐘 ${p.name}: 기다리는 사이 나눠 사기가 꺼져 한 번에 삽니다 (${p.dca.S.toLocaleString()}원)`, 'SIM'); p.krw = p.dca.S; delete p.dca; } // 🐘 v187
+    if (!hand && !scoutPos) { const cf = await this.cashFit?.(p); if (cf) { this.ui.say('GUARD', `${p.name}: ${cf}라 사지 않습니다.`); return; } } // 💰 v228.26 코드 길이 회의 중에도 사니 주문 직전 현금 다시 (보유 수·하루 횟수·손실은 위 block)
     if (!wasScout) this.dayNow().trades += 1; this.save(); // 주문을 내면 체결과 무관하게 1회 (선발대 채우기는 선발대와 합쳐 1회, 가진 코인 추가 매수는 1회)
     this.breaker.recordToolUse('FIRM', 'order', { market: p.market, side: 'bid' });
     if (scoutPos) scoutPos.adding = true; // 사는 동안 손절이 나면 일부만 팔지 않고, 다 산 뒤 전부 팖

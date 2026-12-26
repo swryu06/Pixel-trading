@@ -222,7 +222,7 @@ test('🎯 ⑤ 실전 매수: 증명 전엔 안 삼 · 증명되면 공통 길 (
   await e.deskTry('KRW-A', { ...X, mkt: true }); assert.ok(buys[0].krw > half * 1.5, `${buys[0].krw} vs ${half}`);
 });
 
-test('🎯 ⑤ 관문은 하나도 안 풂: block · 새 매수 멈춤 · 그림자만 · 데스크 보유 수 · 손절 폭 상한 · 쉼 · 회의 중', async () => {
+test('🎯 ⑤ 관문은 하나도 안 풂: block · 새 매수 멈춤 · 그림자만 · 데스크 보유 수 · 손절 폭 상한 · 쉼 · 같은 코인 회의 · 매수 잠금', async () => {
   mem.clear(); prove('KRW-A');
   const no = async (setup, re) => { const { e, buys } = engine(); setup(e); const r = await e.deskTry('KRW-A', X); assert.match(String(r.no), re); assert.equal(buys.length, 0); };
   await no(e => { e.block = () => '하루 손실 한도'; }, /하루 손실 한도/);
@@ -230,7 +230,8 @@ test('🎯 ⑤ 관문은 하나도 안 풂: block · 새 매수 멈춤 · 그림
   await no(e => { e.cfg.deskMode = 'shadow'; }, /그림자만/);
   await no(e => { e.cfg.deskMode = 'off'; }, /꺼짐/);
   await no(e => { e.cfg.deskMaxOpen = 1; e.st.positions = [{ market: 'KRW-Z', via: 'desk', qty: 1, entry: 1, stop: 0.9 }]; }, /보유는 1개까지/);
-  await no(e => { e.busy = true; }, /회의 중/);
+  await no(e => { e.apM = { m: 'KRW-A', at: Date.now() }; }, /회의가 방금 이 코인/); // 🎯 v228.26 회의 중엔 삼 (같은 코인을 회의가 사기 시작했으면 안 삼)
+  await no(e => { e.buyN = 1; }, /매수 주문이 도는 중/);
   await no(e => { e.cfg.mode = 'hand'; }, /직접 주문/);
   await no(e => { e.ph = () => ({ phase: 'off' }); }, /매매 시간 아님/);
   // 주문 직전 확인 (현금을 받는 사이 block 이 바뀜)
