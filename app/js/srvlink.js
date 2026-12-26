@@ -106,7 +106,7 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
 export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, ls = globalThis.localStorage, rand = Math.random, hidden = () => !!globalThis.document?.hidden, du = null,
   onFrame = () => {}, onBacklog = () => {}, onHi = () => {}, onStatus = () => {} } = {}) {
   // visAt: 화면이 보이기 시작한(또는 연결을 시작한) 시각 · 🔧 v228b 검사: '조용함'·🆘 는 이때부터 잼 (숨어 있던 동안은 셈하지 않음)
-  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false, resumeAt: 0, fastN: 0, wdAt: 0, pingCtrl: null, resumes: 0 };
+  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false, resumeAt: 0, fastN: 0, wdAt: 0, pingCtrl: null, resumes: 0, syncAt: 0 };
   // 🔧 v228 2회차: 이 페이지의 첫 연결은 늘 snap (아이폰이 앱을 죽였다 다시 열면 화면 상태가 비어 있음 · 이어 받기는 같은 페이지 안에서 다시 이을 때만)
   try { const o = JSON.parse(ls?.getItem(SEQ_KEY) || 'null'); if (o && typeof o.boot === 'string') { L.boot = o.boot; L.q = +o.q || 0; L.at = +o.at || 0; } } catch { /* 처음 */ }
   const base = () => relayBase(cfg()?.relayIP);
@@ -124,7 +124,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   }
   function drop(why) {
     const c = L.conn; if (!c) return;
-    L.conn = null; L.lastErr = why || ''; L.streamOkSince = 0; c.why = why || '';
+    L.conn = null; L.lastErr = why || ''; L.streamOkSince = 0; L.syncAt = 0; c.why = why || '';
     try { c.ctrl.abort(); } catch { /* 이미 끝 */ }
     saveSeq(true); st();
   }
@@ -137,6 +137,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       c.newBoot = false;
       if (typeof d.boot === 'string' && d.boot !== L.boot) { c.newBoot = !!L.boot; L.boot = d.boot; L.q = 0; }
       c.inReplay = L.head > (c.since || 0) && !!d.replay;
+      L.syncAt = d.replay && !c.inReplay ? now() : 0; // 🔄 v228.31 이어 받을 게 없음 → 지금 화면 상태 = 서버 상태 · 아니면 snap·이어 받기가 끝날 때
       if (d.mode && typeof d.mode === 'object') L.flat = d.mode.phase === 'flatten' && !d.mode.rs;
       try { onHi(d, { gapMs: c.prevAt ? now() - c.prevAt : 0, prevAt: c.prevAt }); } catch { /* 화면만 */ }
       return;
@@ -164,6 +165,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       // 이어 받기가 안 됨 → snap 이 지금 상태 · 끊긴 동안 일은 snap.cnt 로 요약
       c.inReplay = false; c.backlog = [];
       try { onFrame(f, { snap: true, prevAt: c.prevAt, gapMs: c.prevAt ? now() - c.prevAt : 0, newBoot: !!c.newBoot }); } catch (e) { console.error(e); }
+      if (L.conn === c) L.syncAt = now(); // 🔄 v228.31
       return;
     }
     if (c.inReplay) { c.backlog.push(f); if (f.q >= L.head) flushBacklog(c); return; }
@@ -178,9 +180,10 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   function flushBacklog(c) {
     c.inReplay = false;
     const fr = c.backlog; c.backlog = [];
-    if (!fr.length) return;
+    if (!fr.length) { if (L.conn === c) L.syncAt = now(); return; }
     const plan = planBacklog(fr, { now: now(), connectAt: c.at, gapMs: c.prevAt ? now() - c.prevAt : 0 });
     try { onBacklog(plan); } catch (e) { console.error(e); }
+    if (L.conn === c) L.syncAt = now(); // 🔄 v228.31 이어 받기 끝 → 화면 상태 = 서버 상태
   }
   // ☁️ v228.3 끊긴 동안 프레임 한 번 훑기: 다른 dev 이름으로 이어 받기만 (본 연결은 그대로) · 서버가 아직 갖고 있으면 head 까지 받고 끊음
   //  서버 보관(20분·3000개)보다 오래면 서버가 snap 을 주려 함 → hi 를 보고 바로 끊음 · 4초 넘으면 받은 것까지
@@ -212,7 +215,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     if (!L.on || L.conn || hidden()) return;
     const b = base(); if (!b) { L.lastErr = 'noip'; st(); return; }
     const ctrl = new AbortController(), c = { ctrl, at: now(), since: L.q, backlog: [], inReplay: false, prevAt: L.at };
-    L.conn = c; L.connectAt = c.at; L.byeDup = false; st();
+    L.conn = c; L.connectAt = c.at; L.byeDup = false; L.syncAt = 0; st();
     const snapNow = L.forceSnap; L.forceSnap = false;
     if (L.boot && L.q > 0) { c.pkBoot = L.boot; c.pkQ = L.q; } // ☁️ v228.3 snap 을 받아도 끊긴 동안 말은 peek 로 따로 (서버 20분 보관분)
     const qs = new URLSearchParams({ v: '1', dev, boot: L.boot || '', since: L.boot && !snapNow ? String(L.q) : '', at: String(L.at || '') });
@@ -234,7 +237,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       if (L.conn === c) L.lastErr = 'end';
     } catch (e) { if (L.conn === c) L.lastErr = String(e?.message || e).slice(0, 80); }
     if (c.inReplay) flushBacklog(c);
-    if (L.conn === c) { L.conn = null; L.streamOkSince = 0; }
+    if (L.conn === c) { L.conn = null; L.streamOkSince = 0; L.syncAt = 0; }
     if (!ok && !/^(resume|fast)/.test(c.why || '')) L.fails++; // 🔄 v228.31 복귀로 일부러 끊은 건 실패로 안 셈 (쉬는 시간이 늘지 않게)
     saveSeq(true); st(); sched();
   }
@@ -247,6 +250,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     // 🔄 v228.31 복귀 뒤 첫 연결이 fastMs 동안 한 바이트도 없음 → 얼었던 소켓 · 기다리지 말고 바로 다시 (두 번까지 · 실패 수에 안 셈)
     if (L.conn && L.resumeAt && L.conn.at >= L.resumeAt && !(L.lastByteAt >= L.conn.at) && t - L.conn.at > SL.fastMs && L.fastN < SL.fastN) { L.fastN++; drop('fast'); connect(); return; }
     if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.silentMs) { drop('silent'); L.fails++; sched(); }
+    if (L.on && !L.conn && !L.timer && !hidden()) sched(); // 🔄 v228.31 안전망: 보이는데 연결도 다시 잇기 예약도 없음 → 다시
+
     // 🔧 v228b 검사: 조용하면 서버 핑을 10초마다 (🆘 는 '보이는 동안 실제로 핑이 실패' 해야 켜짐)
     if (!hidden() && silent(t) > SL.silentMs && t - L.pingTryAt > 10e3) ping();
     st();
@@ -323,7 +328,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     resume(why = '') {
       if (!L.on || hidden()) return false;
       const t = now();
-      if (L.resumeAt && t - L.resumeAt < SL.resumeMinMs) return false;
+      // 🔄 v228.31 같은 복귀의 두 번째 사건: 쉬는 시간·핑은 그대로 · 그래도 연결이 없으면 꼭 다시 (나갔다 1.5초 안에 다시 오면 영영 안 이어지던 것)
+      if (L.resumeAt && t - L.resumeAt < SL.resumeMinMs) { if (!L.conn && !L.timer) connect(); return false; }
       L.resumes++;
       L.resumeAt = t; L.visAt = t; L.wdAt = t; L.fastN = 0;
       L.fails = 0; L.byeDup = false;
@@ -345,7 +351,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     status() {
       const t = now();
       // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)
-      return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps, stalledS: L.conn && L.ebAt && t - L.ebAt < 20e3 && !L.flat ? +L.eb || 0 : 0, flat: !!L.flat };
+      return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, syncAt: L.syncAt, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps, stalledS: L.conn && L.ebAt && t - L.ebAt < 20e3 && !L.flat ? +L.eb || 0 : 0, flat: !!L.flat };
     },
     chip() { return api.view(); },
     view() { return linkView({ on: L.on, lastByteAt: L.lastByteAt, visAt: L.visAt, resumeAt: L.resumeAt, conn: !!L.conn, rtt: L.rtt, now: now() }); },

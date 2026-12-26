@@ -236,6 +236,7 @@ test('보기 폰: 서버가 회의 중이면 update 안 보냄 · 콘솔에 "⏳
   const v = VW.makeViewer({ engine, ui: { result() {} }, doc: null, ls: globalThis.localStorage, dev: 'rc-u', appV: APP_V, now: () => t, fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: (w, x) => logs.push(x), confirm: () => true });
   v.link.cmd = async c => { sent.push(c); return { ok: true, msg: `새 앱으로 (${APP_V})` }; };
   v.V.on = true; v.V.newVer = APP_V;
+  v.link.L.conn = { at: t }; v.link.L.syncAt = t; // 이 연결의 snap 을 받음 (아래 시험: 받기 전엔 안 보냄)
   v.frame({ t: 'st', q: 1, d: { bz: '회의', v: 'v228.30' } });
   await v.watch(); await tick();
   assert.equal(sent.length, 0, '회의 중 → 안 보냄');
@@ -246,6 +247,117 @@ test('보기 폰: 서버가 회의 중이면 update 안 보냄 · 콘솔에 "⏳
   v.frame({ t: 'st', q: 3, d: { v: APP_V } }); t += 1e3; await v.watch();
   assert.ok(logs.includes(`✓ 서버 새 버전 ${APP_V} 적용됨`));
   mem.clear();
+});
+
+// ── 검사 뒤 고침 (5fe5898 검사) ─────────────────────────────────────────
+test('고침: 나갔다 1.5초 안에 다시 와도 꼭 다시 연결 (같은 복귀로 넘겨 영영 끊겨 있던 것) · 감시가 안전망', async () => {
+  const R = rig();
+  R.link.start();
+  assert.ok(await until(() => R.frames.some(f => f.t === 'snap')));
+  R.hidden = true; R.link.vis(); R.t += 60e3;
+  R.hidden = false; R.link.vis(); // 복귀 (resume 1)
+  assert.ok(await until(() => R.link.status().lastByteAt >= R.link.L.resumeAt), '받음');
+  R.t += 600; R.hidden = true; R.link.vis(); // 0.6초 뒤 다시 나감 (홈 쓸기·잠금)
+  await tick(20);
+  assert.equal(R.link.status().conn, false);
+  R.t += 600; R.hidden = false;
+  assert.equal(R.link.resume('vis'), false, '같은 복귀 (1.5초 안) → 쉬는 시간·핑은 그대로');
+  assert.equal(R.link.status().conn, true, '그래도 연결은 다시');
+  assert.ok(await until(() => R.link.status().lastByteAt > R.t - 1 || R.link.view().k === 'green'));
+  for (let i = 0; i < 40; i++) { R.t += 1e3; if (i % 5 === 0) R.F.hb(); R.watch(); await tick(1); } // 서버 hb 5초마다
+  assert.equal(R.link.status().conn, true);
+  assert.notEqual(R.link.view().down, true, '빨간 끊김으로 남지 않음');
+  // 안전망: 보이는데 연결도 예약도 없음 → 감시가 다시 잇기 예약
+  R.link.L.conn = null; R.link.L.timer = null; const tm0 = R.timers.length;
+  R.t += 1e3; R.watch();
+  assert.ok(R.timers.length > tm0 && R.link.L.timer, '다시 잇기 예약');
+  R.hidden = true; R.link.L.timer = null; const tm1 = R.timers.length; R.t += 1e3; R.watch();
+  assert.equal(R.timers.length, tm1, '숨어 있으면 안 함');
+  R.link.stop();
+});
+
+test('고침: 연결의 동기 시각(syncAt) · hi 만으론 0 · snap 이 오면 · 이어 받을 게 없으면 hi 에서 · 끊기면 0', async () => {
+  const R = rig();
+  R.link.start();
+  assert.ok(await until(() => R.frames.some(f => f.t === 'snap')));
+  assert.ok(R.link.status().syncAt > 0, 'snap 받음 → 동기');
+  R.hidden = true; R.link.vis();
+  assert.equal(R.link.status().syncAt, 0, '끊김 → 0');
+  R.t += 5e3; R.hidden = false; R.link.vis();
+  assert.ok(await until(() => R.link.status().syncAt > 0), '이어 받기 (놓친 것 없음) → 동기');
+  R.link.stop();
+});
+
+test('고침: 보기 폰은 이 연결의 snap(바쁨 bz)을 받기 전엔 update 안 보냄 · 예전 bz 로 회의 중에 보내지 않음', async () => {
+  mem.clear();
+  let t = 4e9; const logs = [], sent = [];
+  const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'live' }, st: { positions: [], day: {} }, prices: {}, timer: null, stop() {}, start() {}, reload() {} };
+  const v = VW.makeViewer({ engine, ui: { result() {} }, doc: null, ls: globalThis.localStorage, dev: 'rc-w', appV: APP_V, now: () => t, fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: (w, x) => logs.push(x), confirm: () => true });
+  v.link.cmd = async c => { sent.push(c); return { ok: true, msg: `새 앱으로 (${APP_V})` }; };
+  v.V.on = true;
+  // 앱을 막 엶: hi 만 옴 (newVer = 이 폰 버전) · bz 모름 (V.M 에 칸 없음)
+  v.link.L.conn = { at: t }; v.link.L.syncAt = 0;
+  v.V.newVer = APP_V;
+  await v.watch(); await tick();
+  assert.equal(sent.length, 0, 'snap 전 → 안 보냄 (예전엔 bz 없음 = 예전 서버로 보고 바로)');
+  assert.ok(!logs.some(x => /바꿔요/.test(x)), '"바꿔요" 거짓 줄 없음');
+  // 앱 나가기 전 값 (한가) 이 남아 있어도 새 연결 snap 전엔 안 씀
+  v.V.M.bz = ''; t += 40e3; await v.watch(); await tick();
+  assert.equal(sent.length, 0, '예전 bz 로 안 보냄');
+  // snap 이 옴: 회의 중
+  v.frame({ t: 'snap', q: 5, d: { bz: '회의', v: 'v228.30', pos: [], run: {}, day: {}, mode: {} } }); v.link.L.syncAt = t;
+  t += 1e3; await v.watch(); await tick();
+  assert.equal(sent.length, 0, '회의 중 → 안 보냄');
+  assert.ok(logs.includes(`⏳ 새 버전 ${APP_V} 준비됨 · 회의 끝나면 바꿈`));
+  v.frame({ t: 'st', q: 6, d: { bz: '' } });
+  t += 31e3; await v.watch(); await tick();
+  assert.deepEqual(sent, ['update'], '한가 → 보냄');
+  v.link.L.conn = null; v.link.stop();
+  mem.clear();
+});
+
+test('고침: 서버 새 버전 기록은 newVer 를 아직 모를 때(앱을 막 엶) 지우지 않음 → 20분 시계·"준비됨" 줄이 열 때마다 처음부터가 아님', async () => {
+  const ls = memLS(); let t = 1e9; const logs = [], sent = [];
+  const mk = () => U.makeSrvUpd({ appV: 'v9.2', ls, now: () => t, log: x => logs.push(x), send: async () => { sent.push(t); return { ok: true, msg: '새 앱으로 (v9.2)' }; } });
+  let u = mk();
+  u.step({ newVer: 'v9.2', bz: '회의', v: 'v9.1' });
+  const since = u.get().since;
+  assert.equal(logs.length, 1);
+  for (let k = 0; k < 5; k++) { // 앱을 5번 다시 엶 (각 5분)
+    u = mk(); t += 1e3;
+    assert.equal(u.step({ newVer: undefined, v: '' }).state, 'idle');
+    assert.equal(u.get()?.since, since, 'hi 전: 기록 그대로');
+    for (let i = 0; i < 10; i++) { u.step({ newVer: 'v9.2', bz: '회의', v: 'v9.1' }); t += 30e3; }
+  }
+  await tick();
+  assert.equal(logs.filter(x => /준비됨/.test(x)).length, 1, '"준비됨" 은 한 번만');
+  assert.equal(sent.length, 1, '처음 본 때부터 20분 넘음 → 회의라도 보냄');
+  // 서버가 '새 앱 없음' 이라고 알리면 지움
+  const ls2 = memLS(); const u2 = U.makeSrvUpd({ appV: 'v9.2', ls: ls2, now: () => t, log: () => {}, send: async () => ({ ok: true, msg: '' }) });
+  u2.step({ newVer: 'v9.2', bz: '회의', v: 'v9.1' }); assert.ok(u2.get());
+  u2.step({ newVer: '', v: 'v9.1' }); assert.equal(u2.get(), null);
+});
+
+test('고침: update 답이 시간 초과(lost) → 보낸 것으로 보고 "바꾸는 중" 그대로 (서버 버전이 바뀔 때까지 · 3분) · "아직 바빠요" 아님', async () => {
+  const ls = memLS(); let t = 1e9; const logs = [], sent = [];
+  let reply = { ok: false, msg: '☁️ 서버가 못 받았어요 · 다시 눌러 주세요', lost: true };
+  const u = U.makeSrvUpd({ appV: 'v1.2', ls, now: () => t, log: x => logs.push(x), send: async () => { sent.push(t); return reply; } });
+  u.step({ newVer: 'v1.2', bz: '', v: 'v1.1' }); await tick();
+  assert.equal(sent.length, 1);
+  assert.equal(u.going(), true, '시간 초과 → 그래도 바꾸는 중');
+  assert.equal(logs.at(-1), U.SU_MSG.sent);
+  assert.ok(!logs.some(x => /아직 바빠요/.test(x)));
+  t += 60e3; u.step({ newVer: 'v1.2', bz: '', v: 'v1.1' }); assert.equal(u.going(), true, '1분 뒤에도'); assert.equal(sent.length, 1, '다시 안 보냄');
+  t += 60e3; assert.equal(u.step({ newVer: 'v1.2', bz: '', v: 'v1.2' }).state, 'done');
+  assert.equal(logs.at(-1), '✓ 서버 새 버전 v1.2 적용됨'); assert.equal(u.going(), false);
+  // 진짜 '나중에' · 다른 실패는 바꾸는 중을 내림
+  const u2 = U.makeSrvUpd({ appV: 'v1.2', ls: memLS(), now: () => t, log: () => {}, send: async () => ({ ok: false, msg: 'http 500' }) });
+  u2.step({ newVer: 'v1.2', bz: '', v: 'v1.1' }); await tick();
+  assert.equal(u2.going(), false);
+  // 시간 초과여도 3분 넘게 버전이 안 바뀌면 내리고 다시 봄
+  const u3 = U.makeSrvUpd({ appV: 'v1.2', ls: memLS(), now: () => t, log: () => {}, send: async () => reply });
+  u3.step({ newVer: 'v1.2', bz: '', v: 'v1.1' }); await tick();
+  t += 3 * 60e3 + 1e3; assert.equal(u3.going(), false);
 });
 
 test('서버 페이지: 바쁜 이유(bz)·버전(v)을 폰에 · 예전 서버의 새로고침도 주문 도중엔 절대 안 함', () => {
