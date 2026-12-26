@@ -175,7 +175,7 @@ test('⚙ 설정 네 곳 · 💾 백업 · SW · 엔진·회의 고리 · README
   assert.match(read('app/sw.js'), /'js\/debcon\.js'/);
   const eng = read('app/js/engine.js'); assert.match(eng, /^import \{ methods as dcMethods \} from '\.\/debcon\.js';$/m); assert.match(eng, /this\.dcTick\?\.\(\)/);
   const ag = read('app/js/agents.js'); assert.match(ag, /dcSize\(ctx\.cfg, board, top\.market, dc,/); assert.match(ag, /a\.size_multiplier = dcApply\(a\.size_multiplier, dk\.k\)/);
-  const rd = read('app/README.md'); assert.ok(rd.split('\n## ').some(x => x.startsWith('v228.56 🔄 토론 기여도 채점 (토론이 바꾼 결정만 채점 · 손해면 토론 영향 자동 줄임)')));
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.56 🔄 토론 기여도 채점 (토론이 바꾼 결정만 채점 · 손해면 토론 영향 자동 줄임)') > 0); // 합친 뒤 🛑 v228.57 절이 위에
 });
 
 test('엔진: dvTick 감싸기 → dcTick 10분마다 · 바뀌면 한 줄', async () => {
