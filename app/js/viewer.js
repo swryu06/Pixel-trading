@@ -12,7 +12,7 @@ import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
-import { makeAutoUpd } from './srvview.js'; // 🐞 v228.16 v228 서버 모드에서도 폰이 서버 앱을 새 버전으로 (v228.10 · 예전 보기 모드에서만 돌던 것)
+import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 
 export const VMSG = Object.freeze({
@@ -94,11 +94,14 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
-  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; V.newVer = String(d?.newVer || ''); if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); autoUpdGo(); }, onStatus: () => {} });
-  // 🐞 v228.16 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같으면 '🆕 새 앱 받기' 를 대신 보냄 (srvview makeAutoUpd 그대로: 3분 간격 · 버전마다 20번 · 서버가 주문·회의 중이면 서버가 '나중에')
-  //  이 폰이 끄는 중·바꾸는 중·0 기다림·끄기 확인 중이면 안 보냄 · 보기 모드(V.on)일 때만
-  const autoUpd = makeAutoUpd({ appV, ls, now, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, busy: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
-  function autoUpdGo() { if (!V.on || !V.newVer || !appV) return; try { autoUpd({ newVer: V.newVer }).then(() => {}, () => {}); } catch { /* 다음에 */ } }
+  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; V.newVer = String(d?.newVer || ''); if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
+  // 🐞 v228.16 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같으면 '🆕 새 앱 받기' 를 대신 보냄
+  // 🔄 v228.35 서버가 알려 주는 바쁜 이유(st.bz)를 30초마다 봄 → 회의·결재·주문·대기 처리가 없을 때만 · 20분 넘게 회의·결재면 그래도 (주문 중엔 절대 안 함) · srvupd.js
+  //  이 폰이 끄는 중·바꾸는 중·0 기다림·끄기 확인 중이면 안 보냄 · 보기 모드(V.on)일 때만 · 보낸 뒤 서버 버전(st.v)이 바뀔 때까지 칩 '🔄 서버 새 버전으로 바꾸는 중'
+  const srvUpd = makeSrvUpd({ appV, ls, now, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, local: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
+  // 🔄 v228.35 이 연결의 hi 뒤 snap(또는 이어 받기)이 와서 서버 바쁨(bz)을 지금 값으로 알 때만 (hi 는 snap 보다 먼저 옴 · 예전 bz·빈 bz 로 회의 중에 보내던 것)
+  //  bz 칸이 아예 없는 snap = 예전 서버 (그때만 undefined)
+  function autoUpdGo() { if (!V.on || !appV) return; try { const ls1 = link.status(); if (!ls1.conn || !(ls1.syncAt > 0)) return; srvUpd.step({ newVer: V.newVer, bz: 'bz' in V.M ? V.M.bz : undefined, v: V.M.v }); } catch { /* 다음에 */ } }
   // ☁️ v228.3 끊긴 동안 회의 기록: 서버 대화 기록(/srv/console)에서 마지막으로 본 뒤의 줄을 받아 제 시각 자리에 (말풍선·소리 없음)
   //  conAt = 이 폰이 본 서버 말의 마지막 시각 (실시간 say 프레임으로도 올림) · 예전 서버(길 없음)면 조용히 넘어감 (밀린 프레임 say 로만)
   const CON_KEY = 'pt.srvConAt';
@@ -327,7 +330,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const t0 = now();
     const gap = V.lastWatchAt ? t0 - V.lastWatchAt : 0; V.lastWatchAt = t0;
     if (doc?.hidden) { if (V.sos !== 'off') { V.sos = 'off'; paint(); } return; } // 화면이 꺼짐: 🆘 판단 안 함
-    if (gap > 5e3) woke(t0); // 아이폰이 앱을 멈췄다 깨움 (visibilitychange 보다 먼저 올 수 있음)
+    if (gap > 5e3) { woke(t0); link.resume('gap'); } // 아이폰이 앱을 멈췄다 깨움 (visibilitychange 보다 먼저 올 수 있음) · 🔄 v228.35 바로 다시 잇기
     let st = sosSt(t0), t = t0;
     if (st.silentMs > SL.silentMs && t - V.lastHealthAt > 10e3) {
       V.lastHealthAt = t;
@@ -345,9 +348,17 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (!doc?.hidden && t - V.fenceAt > (loadOn(ls).offing || V.checkOff ? SM.offPollMs : 60e3)) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지) · 끄는 중이면 5초마다
     paint();
   }
+  // 🔄 v228.35 연결 보기: 앱 복귀 20초 · 짧은 끊김 30초까지는 빨강 대신 '🔄 다시 잇는 중 · 서버는 매매 중' (srvlink linkView)
+  //  서버가 새 버전으로 다시 켜지는 중이면 '🔄 서버 새 버전으로 바꾸는 중' (90초 넘게 말이 없으면 진짜 끊김) · 🆘 는 sos.js 그대로 (1분 조용 + 핑 실패)
+  function linkNow() {
+    const v = link.view();
+    if (srvUpd.going() && (v.reconn || (v.down && !(link.status().silentMs > 90e3)))) return { k: 'blue', t: SU_MSG.chip, down: false, reconn: true, upd: true };
+    if (srvUpd.going() && !v.down) return { ...v, t: `${SU_MSG.chip} · ${String(v.t).replace(/^☁️ /, '')}`, upd: true };
+    return v;
+  }
   function bannerText() {
-    const st = link.status();
-    if (st.silentMs > SL.silentMs) return { k: 'red', t: V.net.phone === false || globalThis.navigator?.onLine === false ? MSG.offline : `${MSG.silent} · 다시 연결 중…` };
+    const v = linkNow();
+    if (v.down) return { k: 'red', t: V.net.phone === false || globalThis.navigator?.onLine === false ? MSG.offline : `${MSG.silent} · 다시 연결 중…` };
     if (V.alert) return { k: 'yellow', t: V.alert.x, audit: V.alert.k === 'audit' };
     return null;
   }
@@ -356,7 +367,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const chip = el('srv-chip');
     if (chip) {
       chip.classList.toggle('hide', !V.on);
-      if (V.on) { const c = link.chip(); const sh = String(c.t).split(' · ')[0]; if (chip.textContent !== sh) chip.textContent = sh; chip.className = `chip srvchip srv-${c.k}`; const g = du?.get?.(); chip.title = c.t + (g ? ` · ${dataLine(g)}` : ''); } // 📱 v228.2 머리 칩은 짧게 (☁️ 정상/느림/끊김 · 색으로 · 자세한 건 title·⚙) — 좁은 폰에서 제목을 덮지 않게
+      if (V.on) { const c = linkNow(); const sh = String(c.t).split(' · ')[0]; if (chip.textContent !== sh) chip.textContent = sh; chip.className = `chip srvchip srv-${c.k}`; const g = du?.get?.(); chip.title = c.t + (g ? ` · ${dataLine(g)}` : ''); } // 📱 v228.2 머리 칩은 짧게 (☁️ 정상/느림/끊김 · 색으로 · 자세한 건 title·⚙) — 좁은 폰에서 제목을 덮지 않게
     }
     const bn = el('srv-banner');
     if (bn) {
@@ -377,7 +388,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const bs = el('b-start'); if (bs) { bs.classList.toggle('running', !!run.on); bs.classList.toggle('pending', pend && ['start', 'stop'].includes(V.pend?.cmd)); const t = run.on ? '● 서버 근무 중' : '▶ 서버 근무 시작'; if (bs.textContent !== t) bs.textContent = t; }
     const bk = el('b-kill'); if (bk) bk.classList.toggle('pending', pend && ['pause', 'resume'].includes(V.pend?.cmd));
     const ba = el('b-auto'); if (ba) ba.classList.toggle('pending', pend && V.pend?.cmd === 'auto');
-    const bm = el('bar-msg'); if (bm) { const b = bannerText(); const t = b?.k === 'red' ? b.t : `${VMSG.bar}${run.exitOnly ? ' · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
+    const bm = el('bar-msg'); if (bm) { const b = bannerText(), lv = linkNow(); const t = b?.k === 'red' ? b.t : lv.reconn ? lv.t : `${VMSG.bar}${run.exitOnly ? ' · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' : run.kill ? ' · ⏸ 새 매수 멈춤' : ''}${V.M.down ? ` · 🚧 ${V.M.down}` : ''}`; if (bm.textContent !== t) bm.textContent = t; }
     // 보유 '지금 매도' → 서버가 팖
     doc.querySelectorAll?.('[data-sell]')?.forEach(b => { if (String(b.dataset.sell).startsWith('srv:')) b.onclick = () => { B.sell(String(b.dataset.sell).slice(4).split('|')[0]); }; }); // 🤝 v228.32 몫 표시(|…)는 빼고 코인으로 (서버 'sell' = 두 몫 다)
   }
@@ -563,8 +574,11 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   });
   let onEnterHook = () => {};
   if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); vd.kick('vis', 1500); } paint(); } }); }
-  globalThis.addEventListener?.('online', () => { if (V.on) link.kick(); });
-  globalThis.addEventListener?.('pageshow', () => { if (V.on) { woke(now()); link.kick(); } });
+  // 🔄 v228.35 앱 복귀 (pageshow · focus · 인터넷 돌아옴): 쉬는 시간 없이 바로 다시 잇기 + 빠른 상태 확인 (같은 복귀에 여러 번 와도 link.resume 이 한 번만)
+  const back = why => { if (!V.on || doc?.hidden) return; if (!link.resume(why)) return; woke(now()); syncEngine(); paint(); };
+  globalThis.addEventListener?.('online', () => back('online'));
+  globalThis.addEventListener?.('pageshow', () => back('pageshow'));
+  globalThis.addEventListener?.('focus', () => back('focus'));
   try { el('srv-banner')?.addEventListener('click', onBanner); } catch { /* 화면 없음 */ }
   try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
 
@@ -698,7 +712,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   }
   return {
     resetDayAi() { try { const d = V.M.day; if (d) d.ai = 0; const j = ls?.getItem(DAY_KEY); if (j) { const o = JSON.parse(j); o.ai = 0; ls.setItem(DAY_KEY, JSON.stringify(o)); } } catch { /* 메모리만 */ } }, // 🧹 v228.34 오늘 AI 비용 0원 (폰이 이어받는 값도)
-    get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
+    get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, srvUpd, linkNow, bannerText, back, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
     estimate: full => { try { return snapshot({ ls, S, run: { run: !!engine.timer, auto: !!engine.st.auto?.on, kill: !!engine.st.kill }, full, cfg: cfg() }).total; } catch { return 0; } },

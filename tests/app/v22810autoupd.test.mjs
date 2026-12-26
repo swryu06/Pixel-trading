@@ -135,6 +135,7 @@ test('v228 서버 모드 폰: 서버 newVer = 이 폰 버전이면 update 명령
     const v = VW.makeViewer({ engine, ui: { result() {} }, doc: null, ls: globalThis.localStorage, dev: 'ph-8', appV, fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: () => {}, confirm: () => true });
     const sent = []; v.link.cmd = async (c, a) => { sent.push([c, a]); return { ok: true, msg: '주문·회의 중이라 나중에' }; };
     v.V.on = true; v.V.newVer = newVer;
+    v.link.L.conn = { at: 1 }; v.link.L.syncAt = 1; // 🔄 v228.35 이 연결의 snap 을 받은 뒤에만 판단 (bz 칸 없음 = 예전 서버 → 바로)
     return { v, sent };
   };
   const tick = () => new Promise(r => setTimeout(r, 0));

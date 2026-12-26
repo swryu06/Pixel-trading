@@ -857,6 +857,7 @@ body.kbd .sui-bar{bottom:0!important}
 .chip.srvchip.srv-green { background: #d9f2dc; color: #1d5b27; }
 .chip.srvchip.srv-yellow { background: #fff1c2; color: #6a4c00; }
 .chip.srvchip.srv-red { background: #ffd6d2; color: #8a1c12; }
+.chip.srvchip.srv-blue { background: #dbe8ff; color: #1f3f7a; } /* 🔄 v228.35 다시 잇는 중 (끊김 아님) */
 .srvbanner { position: fixed; left: 8px; right: 8px; top: calc(env(safe-area-inset-top) + 4px); z-index: 95; display: grid; gap: 6px; }
 .srvbanner.hide { display: none; }
 .srvbanner .srvb { border-radius: 10px; padding: 8px 12px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
