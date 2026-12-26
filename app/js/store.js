@@ -581,7 +581,7 @@ export const DEFAULT_SETTINGS = {
   bithumbKey: '', bithumbSecret: '', claudeKey: '',
   style: 'scalp',                 // ⚡ 보유 스타일: scalp(20분 점검·최대 60분, 결재 없이 바로 매수) · swing(몇 시간 단타)
   simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
-  tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
+  tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, tgMiss: 'on' /* 🎯 v228.50 유진 못 삼 알림 'on'|'off' (10분 1번 · 하루 60) */, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
   vdCap: 0,                       // 📶 v228.50 서버 기록 하루 받기 한도 MB (0 = 무제한 · 25·50·100)
   srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
@@ -650,6 +650,7 @@ export const DEFAULT_SETTINGS = {
   cgRescue: 'auto',              // 🔓 v228.44 ④ 🎚 확신도 구제: 'auto' 문턱 바로 아래(−6 안) ×0.5 (유형 쉼 · 최근 15번 합 < 0 → 3일 끔) · 'off' 끔
   deskRty: 'auto',               // 🔓 v228.44 ⑥ 유진 60초 재시도: 'auto' 잠깐 막힘·주문 놓침이면 같은 신호 한 번 더 · 단계별 매수 목표 % 그대로 · 'off' 예전
   deskBt: 'auto',                 // 📚 v228.38 90일 봉으로 증명 미리 채우기: 'auto' 켬 (봉 줄 ×0.5 · 기준의 절반까지 · 봉 증명 매수 15번 손해면 3일 끔) · 'off' 끔
+  yjStop: 'auto',                 // 🛑 v228.47 유진 신호별 손절 위치 학습: 'auto' 그림자 → 증명(30묶음 · 평균 > 0 · t > 1) 뒤 새 매수만 학습 손절 (상한 그대로 · 20번 손해면 3일 기본) · 'shadow' 기록만 · 'off' 끔
   deskWide: 'auto',               // 📏 유진 손절 폭 상한 ATR 맞춤: 'auto' 켬 (1.2% 넘으면 clamp(1.2, 2.5×ATR5m%, 2.5) · 손실 한도 안 · 크기 ×1.2÷손절% · 최근 15번 합 < 0 이면 3일 1.2% 고정) · 'off' 예전 1.2%
   deskTrial: 'auto',              // 🟡 유진 시험 매수: 'auto' 켬 (🟢 아닌 코인 중 손해 아님 + 줄인 점수 > 0 → ×0.5 · 하루 6번 · 최근 시험 15번 합 < 0 이면 3일 쉼) · 'off' 끔
   deskLoose: 'auto',              // 🎯 v226.31 유진 사는 조건 완화: 'auto' 켬 (최근 실전 완화 15번 합 < 0 이면 자동으로 원래 조건) · 'on' 늘 켬 · 'off' 끔 (그림자만)
