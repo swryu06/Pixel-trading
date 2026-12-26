@@ -140,3 +140,37 @@ test('🗂 회의: 머리 줄 #N → ▶ 후보 1/2 → 📝 다인 계획 줄(�
   await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH }] }, P), ctx(P), o2);
   assert.ok(o2.said.some(([a, t]) => a === 'ZEN' && /^🗂 오늘 회의 #2 시작/.test(t)), '다음 회의 #2');
 });
+
+// ── v228.19 고침 (검사 결과) ──
+test('🔧 v228.19 대기인데 AI 대기 가격이 범위 밖(entry 없음) → "대기 가격은 코드 대기 작전" (진입 현재가 아님)', () => {
+  const d = { decision: 'WAIT', entry: null, sp: 1.5, tp: 3, size: 0.6, plan: { stop_price: 985, target_price: 1030 } };
+  const t = M.planLine('헤데라', d, { verdict: 'HOLD', conviction: 55, wait: 1 }, 1000);
+  assert.equal(t, '📝 헤데라 다인 계획: 🪝 대기 · 확신 55% · 대기 가격은 코드 대기 작전 (현재가 1,000원) · 손절 985원(−1.5%) · 목표 1,030원(+3%) · 크기 ×0.6');
+  assert.doesNotMatch(t, /진입 1,000원/);
+});
+test('🔧 v228.19 코드 계획 줄: 이유(오류 글)의 ". " 에서 안 끊겨 접힌 줄에도 코드 계획 가격이 보임', () => {
+  const why = '오류: Request failed. Retry later! socket hang up?';
+  const f = M.planFbLine('헤데라', why, { stop_price: 1234.5, target_price: 1290 }, 1260, false) + ' ' + '다른 설명이 이어집니다. '.repeat(6);
+  assert.doesNotMatch(f.split(' → ')[0], /[.!?]/, '이유에 문장 끝 기호 없음');
+  const sh = N.shortLine(f); assert.ok(sh, '길면 접힘');
+  for (const k of ['다인 계획 AI 못 씀', '현재가 1,260원', '손절 1,235원', '목표 1,290원']) assert.ok(sh.includes(k), `접힌 줄에 ${k}: ${sh}`);
+  assert.match(M.planFbLine('x', '', null, 0, true), /AI 못 씀 \(이유 모름\)/);
+});
+test('🔧 v228.19 150자 접기는 회의 기록 줄만 (📝 BLITZ 계획서 · 📝 회의 순서 같은 예전 📝 줄은 70자)', () => {
+  for (const s of ['🗂 오늘 회의 #3 시작', '🗂 오늘 회의 #2 (M-12) · 심사할 후보 없음', '▶ 후보 1/2 헤데라 (점수 1.2)', '📝 헤데라 다인 계획: 관망', '📝 엑스알피[리플] 다인 계획 AI 못 씀 (x)']) assert.ok(N.HEAD_RE.test(s), s);
+  for (const s of ['📝 헤데라 계획서: 손절 98', '📝 회의 순서: 토론 → 다인 계획 (확신·손절·목표) → 리스크', '📝 헤데라: 증명된 🛡 리스크 팀 최종 계획', '📝 교훈 후보: x', '▶ 근무 시작']) assert.ok(!N.HEAD_RE.test(s), s);
+  const old = '📝 헤데라 계획서: 진입 100원 · 손절 98원 · 목표 104원 · 크기 ×1 · 대기 없음 · 분할 없음 · 시간 손절 40분. (지금 실전 규칙 그대로 · 리스크 팀이 숫자를 고쳐요)';
+  assert.ok(old.length > 70 && old.length < 150); assert.ok(N.shortLine(old), '예전 📝 줄은 70자 넘으면 접힘 (예전 그대로)');
+});
+test('🔧 v228.19 기록 줄 키: 같은 ms·같은 사람 줄도 키가 다름 (펼침 하나가 여럿을 펼치지 않게) · e2e 흐름 검사는 멈춘 이유 줄 제외', () => {
+  const main = read('app/js/main.js');
+  const m = main.match(/const logKey = (l => \{[^\n]*?\});/); assert.ok(m, 'logKey');
+  const esc = s => String(s); const logKey = new Function('esc', `return ${m[1]}`)(esc);
+  const t = 1700000000000, ks = ['🗂 오늘 회의 #3 시작 · 후보 2개 (헤데라 → 엑스알피)', '헤데라은(는) 승우 최종 판정에서 멈췄습니다. 다음 후보…', '▶ 후보 2/2 엑스알피 (점수 1.1)'].map(text => logKey({ t, who: 'ZEN', text }));
+  assert.equal(new Set(ks).size, 3);
+  assert.equal(logKey({ t, who: 'ZEN', text: 'a' }), logKey({ t, who: 'ZEN', text: 'a' }), '같은 줄은 다시 그려도 같은 키');
+  const e2e = read('tests/app/e2e.cjs');
+  const re = new Function(`return ${e2e.match(/zen: at\('ZEN', (\/[^\n]*?\/)\)/)[1]}`)();
+  assert.ok(!re.test('헤데라은(는) 승우 최종 판정에서 멈췄습니다. 다음 후보 엑스알피(점수 1)를 심사합니다.'));
+  assert.ok(re.test('도현 판정: 매수 · 확신 70%'));
+});

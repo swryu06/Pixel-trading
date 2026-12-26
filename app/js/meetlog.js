@@ -50,7 +50,7 @@ const DEC_KO = Object.freeze({ BUY: '매수', HOLD: '관망', WAIT: '🪝 대기
 export function planLine(name, d, z, px) {
   const dec = d?.decision === 'WAIT' ? DEC_KO.WAIT : z?.verdict === 'BUY' ? DEC_KO.BUY : DEC_KO.HOLD;
   const conf = Number.isFinite(+z?.conviction) && z?.conviction !== null ? `${Math.round(+z.conviction)}%` : '—';
-  const at = d?.decision === 'WAIT' && +d.entry > 0 ? `대기 ${won(d.entry)}원 (현재가 ${won(px)}원)` : `진입 ${won(px)}원`;
+  const at = d?.decision === 'WAIT' ? (+d.entry > 0 ? `대기 ${won(d.entry)}원 (현재가 ${won(px)}원)` : `대기 가격은 코드 대기 작전 (현재가 ${won(px)}원)`) : `진입 ${won(px)}원`; // 🔧 v228.19 AI 대기 가격이 범위 밖(entry 없음)이면 '진입 현재가' 아님
   const head = `📝 ${name} 다인 계획: ${dec}${z?.forced ? ' (⚖ 근거 없는 반대라 매수로)' : ''} · 확신 ${conf} · ${at} · 손절 ${won(d?.plan?.stop_price)}원(−${d?.sp ?? '—'}%) · 목표 ${won(d?.plan?.target_price)}원(+${d?.tp ?? '—'}%) · 크기 ×${d?.size ?? '—'}`;
   const sm = String(z?.summary || '').replace(/^📝\s*/, '').trim();
   return sm && !/^다인 계획: (BUY|HOLD|WAIT)$/.test(sm) ? `${head}. ${sm}` : head;
@@ -59,7 +59,8 @@ export function planLine(name, d, z, px) {
 export function planFbLine(name, why, base, px, fast) {
   const p = +px, s = +base?.stop_price, t = +base?.target_price;
   const sp = p > 0 && s > 0 ? +((1 - s / p) * 100).toFixed(2) : '—', tp = p > 0 && t > 0 ? +((t / p - 1) * 100).toFixed(2) : '—';
-  return `📝 ${name} 다인 계획 AI 못 씀 (${why}) → 코드 계획: 현재가 ${won(p)}원 · 손절 ${won(s)}원(−${sp}%) · 목표 ${won(t)}원(+${tp}%) · ${fast ? '승우가 계획을 직접 봐요' : '승우가 토론을 직접 봐요'}`;
+  const w = String(why ?? '').replace(/[.!?]+/g, ' ').replace(/\s+/g, ' ').trim() || '이유 모름'; // 🔧 v228.19 이유(오류 글)의 '. ' 에서 접힌 줄이 끊겨 코드 계획 가격이 숨지 않게
+  return `📝 ${name} 다인 계획 AI 못 씀 (${w}) → 코드 계획: 현재가 ${won(p)}원 · 손절 ${won(s)}원(−${sp}%) · 목표 ${won(t)}원(+${tp}%) · ${fast ? '승우가 계획을 직접 봐요' : '승우가 토론을 직접 봐요'}`;
 }
 
 // 앞 후보가 멈춘 이유 (다음 후보 줄 앞에) · r: 심사 결과 또는 { name, reason }
