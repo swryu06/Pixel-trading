@@ -3,8 +3,9 @@
 //  배우기: 코인 성적을 길 성적 쪽으로 당김 (k=10) → 후보 목표 0.3~4% 중 '찍으면 목표 − 비용, 못 찍으면 실제 결과' 평균이 가장 큰 값
 //          범위 [비용 + 0.15%, 지금 목표 × 2] (비용 밑으로는 절대 안 감)
 //  그림자: 새 매수마다 학습 목표를 적고, 보유 중 실제 값 길로 '학습 목표로 팔았다면'을 채점 (보유 카드 📏 줄)
-//  증명: 그림자 30번↑ · (학습 − 실제) 평균 > 0 · t > 1 → 새 매수의 목표만 학습 목표로 (손절·추적·본전·시간·급한 매도는 그대로)
-//        실전 최근 20번 합계(학습 − 예전 목표 그림자) < 0 이면 3일 예전 목표로 되돌림
+//  증명 (길마다 따로): 그 길 그림자 30번↑ · (학습 − 실제) 평균 > 0 · t > 1 → 그 길 새 매수의 목표만 학습 목표로 (손절·추적·본전·시간·급한 매도는 그대로)
+//        그 길 실전 최근 20번 합계(학습 − 예전 목표 그림자) < 0 이면 그 길만 3일 예전 목표로 되돌림
+//  🔧 v228.45 검사: 목표가가 진짜 파는 자리인 보유만 (📈 3단계 익절 · 🗜 막대 · 🏃 더 들고 가기 · 📦 박스 · 나눠 사기·🐘 나눠 사기 · 매도 회의 '더 들고 가기' 는 뺌)
 //  ⚙ mfeTgt: 'auto'(기본: 증명 전엔 그림자) | 'shadow'(기록만) | 'off' · 저장 'mfeTgtLog' · 어떤 오류도 매매로 안 던짐
 import { load, save, srvView, roWatch } from './store.js';
 import { costOf } from './slippage.js';
@@ -23,13 +24,13 @@ export const mtMode = cfg => (MT_MODES.includes(cfg?.mfeTgt) ? cfg.mfeTgt : 'aut
 export const laneOf = p => (p?.big4 || p?.big ? 'big' : String(p?.via || 'meet').slice(0, 16));
 
 // ── 저장 ──────────────────────────────────────────────────────────────────
-const blank = () => ({ v: 1, rows: [], sh: [], pend: [], st: { live: 0, liveAt: 0, offUntil: 0 }, bf: 0 });
+const blank = () => ({ v: 1, rows: [], sh: [], pend: [], st: { lns: {} }, bf: 0 });
 export function mtLoad() {
   try {
     const v = load(MT.key, null);
     if (!v || typeof v !== 'object') return blank();
     const b = blank();
-    return { ...b, ...v, rows: Array.isArray(v.rows) ? v.rows : [], sh: Array.isArray(v.sh) ? v.sh : [], pend: Array.isArray(v.pend) ? v.pend : [], st: { ...b.st, ...(v.st && typeof v.st === 'object' ? v.st : {}) } };
+    return { ...b, ...v, rows: Array.isArray(v.rows) ? v.rows : [], sh: Array.isArray(v.sh) ? v.sh : [], pend: Array.isArray(v.pend) ? v.pend : [], st: { lns: v.st?.lns && typeof v.st.lns === 'object' ? v.st.lns : {} } }; // 🔧 예전 한 묶음 증명(st.live)은 버림: 길마다 다시
   } catch { return blank(); }
 }
 export function mtSave(v) {
@@ -107,20 +108,34 @@ export function pendStep(p, px, now) {
 // 그림자 줄 하나 (dl = 학습 목표 결과 − 예전 목표 결과)
 export const shRow = ({ at, ln, m, act, cu, alt, net, an }) => ({ at, ln, m, act: act ? 1 : 0, cu, alt, net: r2(net), an: r2(an), dl: r2(act ? net - an : an - net) });
 
-// 증명 · 되돌림 → 'live' | 'revert' | null
-export function proofStep(v, now = Date.now()) {
-  const s = v.st;
+// 목표가에 닿으면 정말 파는 보유인가 (아니면 학습 목표를 안 적고 그림자도 안 채점)
+//  📈 tp3 · 🗜 막대(sqzh) · 📦 grid 는 제 규칙으로 팖 · 🏃 ride · 매도 회의 '더 들고 가기'(met.target) 는 목표에서 안 팖
+//  ✂ 실전 나눠 사기(ssp.live) · 🐘 나눠 사기(dca) · 나눠 사기(split) 는 다음 체결이 평균·목표를 예전 목표로 다시 씀
+export const tgtExit = p => !!p && !p.grid && !p.tp3 && p.via !== 'sqzh' && !p.sqh && p.exitStyle !== 'ride' && !p.met?.target && !p.ssp?.live && !p.dca && !p.split && !p.splitDone && !p.adding;
+// 한 길 증명 · 되돌림 (s: 그 길 상태 · xs: 그 길 그림자 줄) → 'live' | 'revert' | null
+export function proofLane(s, xs, now = Date.now()) {
   if (s.live) {
-    const xs = v.sh.filter(r => r.act && r.at >= s.liveAt);
-    if (xs.length >= MT.actN && xs.slice(-MT.actN).reduce((a, r) => a + r.dl, 0) < 0) { Object.assign(s, { live: 0, offUntil: now + MT.offMs, why: 'revert', at: now }); return 'revert'; }
+    const a = xs.filter(r => r.act && r.at >= s.liveAt);
+    if (a.length >= MT.actN && a.slice(-MT.actN).reduce((q, r) => q + r.dl, 0) < 0) { Object.assign(s, { live: 0, offUntil: now + MT.offMs, why: 'revert', at: now }); return 'revert'; }
     return null;
   }
   if (now < (+s.offUntil || 0)) return null;
-  const ts = tStat(v.sh.filter(r => !r.act).map(r => r.dl));
+  const ts = tStat(xs.filter(r => !r.act).map(r => r.dl));
   s.last = ts;
   if (ts.n >= MT.proofN && ts.mean > 0 && ts.t > MT.tMin) { Object.assign(s, { live: 1, liveAt: now, why: 'proof', at: now }); return 'live'; }
   return null;
 }
+// 길마다 증명 → [[길, 'live'|'revert'], ...] (바뀐 길만)
+export function proofStep(v, now = Date.now()) {
+  const lns = (v.st.lns ||= {}), by = new Map(), out = [];
+  for (const r of v.sh) { const k = String(r.ln || '?'); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  for (const k of new Set([...by.keys(), ...Object.keys(lns)])) {
+    const s = (lns[k] ||= { live: 0, liveAt: 0, offUntil: 0 }), r = proofLane(s, by.get(k) || [], now);
+    if (r) out.push([k, r]);
+  }
+  return out;
+}
+export const laneLive = (v, ln) => !!v?.st?.lns?.[ln]?.live;
 
 // 보유 카드 한 줄 (폰 · 서버 보기 둘 다: p.mft = { L, act, t0 })
 export function mfeLine(p) {
@@ -143,11 +158,11 @@ export const methods = {
         const e = +pos.entry, t0 = +pos.target > 0 ? r2((pos.target / e - 1) * 100) : null;
         m = pos.mft = { o: pos.openedAt, e, t0, h: e, l: e, h0: 0 };
         const mode = mtMode(this.cfg);
-        if (mode !== 'off' && t0 > 0 && !pos.grid) {
+        if (mode !== 'off' && t0 > 0 && tgtExit(pos)) {
           const v = this.mfeV(), c = costOf(pos.market, this.cfg, { book: false }), ln = laneOf(pos);
           const lt = learnTarget(v.rows, { ln, m: pos.market, cur: t0, cost: c });
           if (lt) {
-            const act = mode === 'auto' && !!v.st.live && now - (+pos.openedAt || now) < MT.firstMs && !pos.partialDone && !pos.checked && !pos.ran && !pos.ride && !pos.halfDone;
+            const act = mode === 'auto' && laneLive(v, ln) && now - (+pos.openedAt || now) < MT.firstMs && !pos.partialDone && !pos.checked && !pos.ran && !pos.ride && !pos.halfDone;
             Object.assign(m, { L: lt.L, p: lt.p, n: lt.n, nc: lt.nc, c, ln, act: act ? 1 : 0 });
             if (act) pos.target = e * (1 + lt.L / 100);
             m.cu = act ? lt.L : t0; m.alt = act ? t0 : lt.L;
@@ -187,11 +202,15 @@ export const methods = {
     } catch { /* 기록만 */ }
   },
   mfeProof(now, v = this.mfeV()) {
-    if (mtMode(this.cfg) !== 'auto') { if (v.st.live) { v.st.live = 0; return 'off'; } return null; }
-    const r = proofStep(v, now);
-    if (r === 'live') this.ui?.say?.('WATCH', `📏 학습 목표가 증명됨 (그림자 ${v.st.last?.n}번 · 평균 +${v.st.last?.mean}%p · t ${v.st.last?.t}): 이제 새 매수 목표만 코인별 학습 목표로 (손절·추적·본전·시간 정리는 그대로).`);
-    if (r === 'revert') this.ui?.say?.('WATCH', `📏 학습 목표 실전 최근 ${MT.actN}번이 예전 목표보다 못해서 3일 동안 예전 목표로 되돌립니다 (그림자 기록은 계속).`);
-    return r;
+    const lns = (v.st.lns ||= {});
+    if (mtMode(this.cfg) !== 'auto') { let ch = null; for (const s of Object.values(lns)) if (s?.live) { s.live = 0; ch = 'off'; } return ch; }
+    const rs = proofStep(v, now);
+    for (const [ln, r] of rs) {
+      const s = lns[ln];
+      if (r === 'live') this.ui?.say?.('WATCH', `📏 [${ln}] 학습 목표가 증명됨 (그림자 ${s.last?.n}번 · 평균 +${s.last?.mean}%p · t ${s.last?.t}): 이제 이 길 새 매수 목표만 코인별 학습 목표로 (손절·추적·본전·시간 정리는 그대로).`);
+      if (r === 'revert') this.ui?.say?.('WATCH', `📏 [${ln}] 학습 목표 실전 최근 ${MT.actN}번이 예전 목표보다 못해서 이 길만 3일 동안 예전 목표로 되돌립니다 (그림자 기록은 계속).`);
+    }
+    return rs.length ? rs : null;
   },
   // 거래 끝 (addCum 앞): 일지에 mfe·mae · 배울 줄 · 그림자 채점
   mfeClose(t, now = Date.now()) {
@@ -206,7 +225,9 @@ export const methods = {
       Object.assign(t, { mfe, mae, ...(m.t0 > 0 ? { mfeHit: hi >= e * (1 + m.t0 / 100) || m.h0 ? 1 : 0 } : {}), ...(m.L > 0 ? { mt: { L: m.L, t0: m.t0, act: m.act ? 1 : 0 } } : {}), ...(fin(m.c) ? { mtc: m.c } : {}) });
       const v = this.mfeV(), row = rowOfTrade({ ...t, maxPct: mfe });
       if (row) v.rows.push({ ...row, at: now });
-      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct)) {
+      // 🔧 v228.45 검사: 보유 중 목표가 파는 자리가 아니게 됐거나(📈·🏃·회의 더 들고 가기) 평균값이 바뀌었으면(더 사기) 그림자·증명에 안 넣음
+      const same = m.e > 0 && Math.abs(e / m.e - 1) < 1e-4 && (!m.act || Math.abs((+pos.target || 0) / (m.e * (1 + m.cu / 100)) - 1) < 1e-4);
+      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct) && same && tgtExit(pos)) {
         const base = { at: now, ln: m.ln, m: t.market, act: m.act, cu: m.cu, alt: m.alt, net: +t.pct };
         const s = simAlt({ cu: m.cu, alt: m.alt, net: +t.pct, c: m.c, hA: !!m.hA, hC: !!m.hC, e: m.e, x: +t.exit, sl: +pos.stop });
         if (s.an != null) v.sh.push(shRow({ ...base, an: s.an }));

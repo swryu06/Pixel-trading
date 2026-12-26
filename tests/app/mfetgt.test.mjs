@@ -72,20 +72,21 @@ test('그림자 채점: 더 좁은 학습 목표는 보유 중 찍었으면 목�
 });
 
 test('증명: 그림자 30번 · 평균 > 0 · t > 1 → 실전 · 실전 20번 합계 < 0 → 3일 되돌림 · 3일 뒤 다시 증명', () => {
-  const v = { rows: [], sh: [], pend: [], st: { live: 0, liveAt: 0, offUntil: 0 } };
-  v.sh = Array.from({ length: 29 }, (_, i) => ({ at: i, act: 0, dl: i % 3 ? 0.4 : -0.1 }));
-  assert.equal(M.proofStep(v, 100), null, '29번');
-  v.sh.push({ at: 29, act: 0, dl: 0.4 });
-  assert.equal(M.proofStep(v, 100), 'live'); assert.equal(v.st.live, 1); assert.equal(v.st.liveAt, 100);
-  for (let i = 0; i < 19; i++) v.sh.push({ at: 200 + i, act: 1, dl: -0.1 });
-  assert.equal(M.proofStep(v, 300), null, '실전 19번');
-  v.sh.push({ at: 300, act: 1, dl: -0.1 });
-  assert.equal(M.proofStep(v, 400), 'revert'); assert.equal(v.st.live, 0); assert.equal(v.st.offUntil, 400 + 3 * 864e5);
-  assert.equal(M.proofStep(v, 500), null, '3일 동안 쉼');
-  assert.equal(M.proofStep(v, 400 + 3 * 864e5), 'live', '3일 뒤 다시');
+  const v = { rows: [], sh: [], pend: [], st: { lns: {} } };
+  v.sh = Array.from({ length: 29 }, (_, i) => ({ at: i, ln: 'meet', act: 0, dl: i % 3 ? 0.4 : -0.1 }));
+  assert.deepEqual(M.proofStep(v, 100), [], '29번');
+  v.sh.push({ at: 29, ln: 'meet', act: 0, dl: 0.4 });
+  assert.deepEqual(M.proofStep(v, 100), [['meet', 'live']]); const s = v.st.lns.meet; assert.equal(s.live, 1); assert.equal(s.liveAt, 100);
+  assert.ok(M.laneLive(v, 'meet')); assert.ok(!M.laneLive(v, 'scalp'), '증명 안 된 길은 그대로');
+  for (let i = 0; i < 19; i++) v.sh.push({ at: 200 + i, ln: 'meet', act: 1, dl: -0.1 });
+  assert.deepEqual(M.proofStep(v, 300), [], '실전 19번');
+  v.sh.push({ at: 300, ln: 'meet', act: 1, dl: -0.1 });
+  assert.deepEqual(M.proofStep(v, 400), [['meet', 'revert']]); assert.equal(s.live, 0); assert.equal(s.offUntil, 400 + 3 * 864e5);
+  assert.deepEqual(M.proofStep(v, 500), [], '3일 동안 쉼');
+  assert.deepEqual(M.proofStep(v, 400 + 3 * 864e5), [['meet', 'live']], '3일 뒤 다시');
   // 평균은 + 인데 흔들려 t ≤ 1 이면 안 됨
-  const w = { sh: Array.from({ length: 40 }, (_, i) => ({ at: i, act: 0, dl: i % 2 ? 3 : -2.9 })), st: { live: 0 } };
-  assert.equal(M.proofStep(w, 1), null); assert.ok(w.st.last.t <= 1);
+  const w = { sh: Array.from({ length: 40 }, (_, i) => ({ at: i, ln: 'meet', act: 0, dl: i % 2 ? 3 : -2.9 })), st: { lns: {} } };
+  assert.deepEqual(M.proofStep(w, 1), []); assert.ok(w.st.lns.meet.last.t <= 1);
 });
 
 test('보유 카드 줄: 그림자 · 실전', () => {
@@ -130,7 +131,7 @@ test('엔진 그림자: 새 보유에 학습 목표(목표는 그대로) · 길 
 
 test('엔진 실전: 증명된 뒤 새 매수(3분 안)는 목표만 학습 목표로 · 오래된 보유·끔·그림자는 안 바꿈 · 손절선 그대로', async () => {
   mem.clear(); seed();
-  const v0 = M.mtLoad(); v0.st = { live: 1, liveAt: Date.now() - 1000, offUntil: 0 }; M.mtSave(v0);
+  const v0 = M.mtLoad(); v0.st = { lns: { meet: { live: 1, liveAt: Date.now() - 1000, offUntil: 0 } } }; M.mtSave(v0);
   const { e } = await engine('auto');
   const p = posX(); e.mfeSync(p, 1000);
   assert.equal(p.mft.act, 1); assert.equal(Math.round(p.target), 1010); assert.equal(p.stop, 980); assert.equal(p.mft.cu, 1); assert.equal(p.mft.alt, 2);
@@ -178,4 +179,50 @@ test('설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js 는 끝에�
   assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.45 📏 지훈 학습 목표가 (코인별 보통 오르는 폭 · 그림자 → 증명 후 실전)'));
   const eng = read('app/js/engine.js');
   assert.ok(eng.trimEnd().endsWith("import { installMfe } from './mfetgt.js';\ninstallMfe(Engine.prototype);"));
+});
+
+// 🔧 v228.45 검사 1: 목표가에서 안 파는 보유(📈 tp3 · 🗜 막대 · 🏃 ride · 📦 grid · 매도 회의 더 들고 가기)는 학습 목표·그림자·실전 모두 없음
+test('검사 1: 목표가에서 안 파는 보유는 학습 목표를 안 적고 실전도 안 함 · 증명은 길마다 따로 (다른 길 증명으로 바꾸지 않음)', async () => {
+  mem.clear(); seed();
+  const v0 = M.mtLoad(); v0.st = { lns: { meet: { live: 1, liveAt: Date.now() - 1000, offUntil: 0 } } }; M.mtSave(v0);
+  const { e } = await engine('auto');
+  const cases = [{ tp3: { t1: 1010, t2: 1020 } }, { via: 'sqzh', sqh: { maxMin: 120 } }, { exitStyle: 'ride', scalp: true }, { grid: { a: 1 } }];
+  cases.forEach((o, i) => {
+    const p = posX({ id: 'n' + i, ...o }); e.mfeSync(p, 1000);
+    assert.equal(p.mft.L, undefined, JSON.stringify(o)); assert.ok(!p.mft.act); assert.equal(p.target, 1020, '목표 그대로');
+    assert.equal(M.mfeLine(p), '', '보유 카드 줄 없음');
+  });
+  // 길마다 증명: meet 만 증명됨 → scalp 길은 그림자만
+  const sc = posX({ id: 'n9', via: 'scalp', scalp: true }); e.mfeSync(sc, 1000);
+  assert.ok(!sc.mft.act); assert.equal(sc.target, 1020);
+  // 다른 길(sqzh·tp3) 그림자 줄만으로는 meet 가 증명되지 않음: 줄 자체가 안 생김
+  const tp = posX({ id: 'n10', tp3: { t1: 1010 } }); e.mfeSync(tp, 1000); e.mfeSync(tp, 1015);
+  e.addCum({ pid: 'n10', market: 'KRW-XRP', mode: 'dry', pnl: 500, pct: 0.5, exit: 1007, targetPct0: 2, at: new Date().toISOString() });
+  assert.equal(M.mtLoad().sh.length, 0, 'tp3 보유는 그림자 채점 안 함');
+  // 보유 중 매도 회의가 '더 들고 가기' → 그림자 채점 안 함
+  const { e: e2 } = await engine('shadow'); const mt = posX({ id: 'n11' }); e2.mfeSync(mt, 1000); assert.equal(mt.mft.L, 1);
+  e2.mfeSync(mt, 1012); mt.met = { target: true };
+  e2.addCum({ pid: 'n11', market: 'KRW-XRP', mode: 'dry', pnl: -300, pct: -0.3, exit: 999, targetPct0: 2, at: new Date().toISOString() });
+  assert.equal(M.mtLoad().sh.length, 0, '회의로 더 들고 감');
+  // 다른 길 그림자 30줄이 좋아도 meet 길은 증명 안 됨
+  const v = { sh: Array.from({ length: 30 }, (_, i) => ({ at: i, ln: 'sqzh', act: 0, dl: 0.5 + (i % 2) * 0.1 })), st: { lns: {} } };
+  assert.deepEqual(M.proofStep(v, 1), [['sqzh', 'live']]); assert.ok(!M.laneLive(v, 'meet'));
+});
+
+// 🔧 v228.45 검사 2: 나눠 사기(✂ 실전 · 🐘 dca · split)는 다음 체결이 평균·목표를 예전 목표로 다시 씀 → 실전 안 함 · 평균이 바뀐 거래는 그림자에서 뺌
+test('검사 2: 나눠 사기 보유는 학습 목표를 실전으로 안 씀 · 평균값이 바뀐 거래는 그림자·되돌림 줄에 안 들어감', async () => {
+  mem.clear(); seed();
+  const v0 = M.mtLoad(); v0.st = { lns: { meet: { live: 1, liveAt: Date.now() - 1000, offUntil: 0 } } }; M.mtSave(v0);
+  const { e } = await engine('auto');
+  for (const [i, o] of [{ ssp: { live: true, st: 'wait', tp: 2 } }, { dca: { legs: [] } }, { split: { rest: 1 } }].entries()) {
+    const p = posX({ id: 'd' + i, ...o }); e.mfeSync(p, 1000);
+    assert.ok(!p.mft.act, JSON.stringify(o)); assert.equal(p.target, 1020, '목표 그대로'); assert.equal(p.mft.L, undefined);
+  }
+  const sh = posX({ id: 'd9', ssp: { live: false, tp: 2 } }); e.mfeSync(sh, 1000); assert.equal(sh.mft.act, 1, '✂ 그림자 짝(실전 아님)은 평균 안 바뀜 → 그대로 실전');
+  // 실전 적용 뒤 다른 더 사기로 평균·목표가 바뀜 → 그 거래는 그림자에 안 넣음 (되돌림 판단 오염 막기)
+  const p = posX({ id: 'd10' }); e.mfeSync(p, 1000); assert.equal(p.mft.act, 1);
+  Object.assign(p, { entry: 1005, target: 1005 * 1.02 });
+  e.addCum({ pid: 'd10', market: 'KRW-XRP', mode: 'dry', pnl: 500, pct: 0.5, exit: 1015, targetPct0: 2, at: new Date().toISOString() });
+  const v = M.mtLoad(); assert.equal(v.sh.length, 0); assert.equal(v.pend.length, 0);
+  assert.equal(v.rows.length, 21, 'MFE 배울 줄은 그대로 적음');
 });
