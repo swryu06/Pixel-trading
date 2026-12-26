@@ -15,8 +15,8 @@ const fakeLS = init => { const m = new Map(Object.entries(init)); return { m, ge
 
 test('🎯 감시 코인 15개 · 매수 기준·상한은 그대로', () => {
   assert.equal(D.DK.n, 15); assert.equal(D.DK.pool, 30); assert.equal(D.DK.spMax, 0.1);
-  assert.equal(D.DK.maxOpen, 3); assert.equal(D.DK.maxDay, 40); assert.equal(D.deskMaxOf({}), 3);
-  assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 3);
+  assert.equal(D.DK.maxOpen, 5); assert.equal(D.DK.maxDay, 40); assert.equal(D.deskMaxOf({}), 5); // 🎯 3 → 5
+  assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 5); // 🎯 데스크 동시 보유 기본 3 → 5
   // 고르기: 기본 n = 15 · 버티기·📌 고정 그대로
   const c = Array.from({ length: 30 }, (_, i) => ({ m: `KRW-C${i}`, s: 0.3 - i * 0.01, se: 0.05 }));
   let r = D.deskPick(c, [], []); assert.equal(r.coins.length, 15); assert.deepEqual(r.coins, c.slice(0, 15).map(x => x.m));

@@ -639,10 +639,11 @@ export const DEFAULT_SETTINGS = {
   livePrice: true,                // ⚡ 보유 코인 실시간 시세 (빗썸 웹소켓) · 끄면 v197 실시간도 꺼짐
   multiJudge: 3,                  // 🧾 v202 회의 한 번에 여러 코인 결재: 1등이 통과해도 다음 후보를 같은 관문으로 (회의당 최대 1~3개 · 1 = 예전)
   deskMode: 'auto',               // 🎯 v212 전담 코인 데스크(유진): 'auto' 바로 실전 · 'shadow' 기록만 · 'off'
+  deskWide: 'auto',               // 📏 유진 손절 폭 상한 ATR 맞춤: 'auto' 켬 (1.2% 넘으면 clamp(1.2, 2.5×ATR5m%, 2.5) · 손실 한도 안 · 크기 ×1.2÷손절% · 최근 15번 합 < 0 이면 3일 1.2% 고정) · 'off' 예전 1.2%
   deskTrial: 'auto',              // 🟡 유진 시험 매수: 'auto' 켬 (🟢 아닌 코인 중 손해 아님 + 줄인 점수 > 0 → ×0.5 · 하루 6번 · 최근 시험 15번 합 < 0 이면 3일 쉼) · 'off' 끔
   deskLoose: 'auto',              // 🎯 v226.31 유진 사는 조건 완화: 'auto' 켬 (최근 실전 완화 15번 합 < 0 이면 자동으로 원래 조건) · 'on' 늘 켬 · 'off' 끔 (그림자만)
   deskEntry: 'step',              // 🎯 v225 유진 매수 방식: 'step' 지정가 20초 → 새 매수호가 다시 2번 → 조건 맞으면 남은 돈 시장가 · 'maker' 예전 (지정가 20초만)
-  deskMaxOpen: 3,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀)
+  deskMaxOpen: 5,                 // 🎯 v212 데스크 동시 보유 (전체 maxOpen·하루 손실은 같이 씀) · 예전 기본 3 → 5 (desk5Fix)
   debateReasonW: 'auto',          // 🗣📏 v225.7 근거별 무게: 'auto' 증명된 근거만 토론 넣은 합의(📏 재기용)에 ×0·×1.25 · 'shadow' 계산만 · 'off' 모두 ×1 (실제 매수는 안 바뀜)
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
@@ -650,6 +651,7 @@ export const DEFAULT_SETTINGS = {
   deskSwap: 'auto',               // 🎯 v226.19 유진 1시간 교체: 'auto' 증명되면 근무 중 1시간마다 확실히 나은 후보로 교체 (🎯 v226.24 기본 · 안전 장치 그대로) · 'shadow' 교체할 뻔만 기록·채점 (예전 기본) · 'off'
   sqzHist: 'auto',               // 🗜 v226.29 유진 히스토그램 매매: 'auto' 그림자 → 증명되면 실전 (기본) · 'off' 끔 · 'on' 증명 안 기다리고 바로 실전 (안전 장치 그대로)
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
+  desk5V: 1,                      // 🎯 새로 설치한 폰은 데스크 동시 보유 3 → 5 옮기기(desk5) 필요 없음 (기본이 5 · 직접 고른 3 을 안 바꿈)
   fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
   lowCut: 'auto',                 // 🤖 v226.32 코드 점수(점수판 cs) 1점 이하 회의 후보는 토론·승우 안 부르고 코드가 관망 · 'auto' 거른 후보 그림자가 잘 오르면 0.5점으로 (내리기만) · 'off' 예전처럼
@@ -957,6 +959,26 @@ export function swap226(ls = LS) {
   } catch { return ''; }
 }
 swap226();
+// 🎯 유진 데스크 동시 보유 기본 3 → 5 (대표님 결정 · 한 번만 · desk5V): 저장된 값이 예전 기본 3 이거나 없으면 5 · 직접 고른 1·2·4 는 그대로
+//  ⚙ 저장 때 3 이 같이 저장돼 직접 고른 3 과 구별 못 함 → 바꿨으면 대화에 한 번 알림(desk5Say · main.js) · 폰 설정·예전 백업 불러오기(backup.js) 둘 다 같은 규칙
+export const DESK5_SAY = '🎯 유진 데스크 동시 보유를 3개 → 5개로 바꿨어요 (전체 보유 수·하루 손실 한도는 그대로) · 3개로 두려면 ⚙에서 다시 골라 주세요';
+export function desk5Fix(v) {
+  const was = v.deskMaxOpen ?? null;
+  if (was == null || +was === 3) v.deskMaxOpen = 5;
+  if (was != null && +was === 3) v.desk5Say = 1;
+  v.desk5V = 1;
+  return v;
+}
+export function desk5(ls = LS) {
+  if (!ls) return 0;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return 0;
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.desk5V >= 1) return 0;
+    desk5Fix(v); ls.setItem('pt.settings', JSON.stringify(v));
+    return v.deskMaxOpen;
+  } catch { return 0; }
+}
+desk5();
 // 🧠 v226.34 승우 Fable 5.2 (대표님 결정 · 한 번만 · fabTierV): v226.17 기본값(Opus 5.6) 그대로거나 칸이 없으면 Fable 로
 //  직접 고른 다른 모델(Opus 5.5·Sonnet 등)은 그대로 · 실제로 바뀌면 aceEra(바뀐 시각) → 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 (Opus 줄과 안 섞음)
 //  폰 설정·v226.34 전 백업 불러오기(backup.js) 둘 다 같은 규칙. 생각 깊이는 회의 결재마다 코드 점수로 (fabtier.js)

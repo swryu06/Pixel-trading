@@ -15,12 +15,14 @@
 //     · 매수호가 지정가 20초 → 하나도 안 사지면 안 삼 · 조금 사졌으면 나머지는 시장가로 마저 삼 (A·B·C 모두 + 호가 차이 1호가면 지금 방식)
 //     · 20초 동안 코드 매수 자리(codeIn·매수 잠금)를 잡음 → 그 사이 회의 결재·선발대 매수는 기다리고 ⚡ 빠른 돌파는 안 삼
 //     · 빗썸 유의 목록을 2분마다 읽어 둠 · 못 읽었거나(10분↑) 유의 종목이면 안 삼 · 다인 감사를 기다렸으면 지금 매도호가가 0.3% 넘게 움직였을 때 안 삼
-//  ⑥ 손절: 구조(5분 저점·매수벽) 아래 · 최소 폭 max(0.3%, 호가 차이×2, 비용) · 1.2% 넘으면 안 삼 · 목표 = 성격 배수 × ATR · 0.6R 에서 본전 · 30분까지
+//  ⑥ 손절: 구조(5분 저점·매수벽) 아래 · 최소 폭 max(0.3%, 호가 차이×2, 비용) · 1.2% 넘으면 안 삼
+//     📏 (deskwide.js · ⚙ deskWide): 1.2% 넘으면 상한 clamp(1.2, 2.5×ATR5m%, 2.5) · 손실 한도 안 → 크기 ×(1.2÷손절%) (잃는 돈 그대로 · dk.wide · 그림자 wd 는 증명에 안 셈)
+//        최근 넓은 손절 15번 합 < 0 → 3일 1.2% 고정 · 목표 = 성격 배수 × ATR · 0.6R 에서 본전 · 30분까지
 //     · 이긴 뒤엔 다음 신호에 다시 · 진 뒤 15분 쉼 · 오늘 연속 2번 지면 오늘 쉼 · 최근 실전 15번 합계 < 0 이면 3일 쉼
 //  ⑦ 증명: 코인마다 그림자 먼저 (매수호가 아래로 체결이 찍혀야 지정가 체결 · 손절·본전·시간 청산은 미끄러짐 포함)
 //     → 그 코인이 데스크에 들어온 뒤(고르기에 쓴 줄 말고) 줄만 · 30분 안 겹치는 줄은 한 묶음 → 30묶음↑ · 평균 > 0 · t ≥ 2
 //     · 그 코인 🧪 운 거르기 통과 · 데스크 전체 🧪 '안 됨' 아님 → 🟢 실전
-//     · 실전 첫 20번은 크기 ×0.5 · 데스크 동시 보유 3개 (⚙ deskMaxOpen) · 전체 보유 수·하루 손실은 같이 씀 · ⚙ deskMode 'auto'|'shadow'|'off'
+//     · 실전 첫 20번은 크기 ×0.5 · 데스크 동시 보유 5개 (⚙ deskMaxOpen · 예전 3) · 전체 보유 수·하루 손실은 같이 씀 · ⚙ deskMode 'auto'|'shadow'|'off'
 //  (⑦ 현재: 🔧 v212 대표님 결정으로 손해 아닌 코인은 바로 🟢 실전 · 확실히 손해인 코인·데스크 전체 ⛔ 만 그림자 → coinProof)
 //  🟡 v228.30 시험 매수 (desktrial.js · ⚙ deskTrial): 🟢 아닌 코인도 그 코인 기록이 손해 쪽 아님(묶음 15↑ · t ≤ −1 아님 · ⛔ 아님) + 고르기와 같은 줄인 점수(k=20) > 0
 //     → 원래 규칙 신호만 ×0.5 실전 (pos.dk.trial · 데스크 하루 6번) · 최근 시험 15번 합 < 0 → 3일 쉼 (채팅 · 작동 불빛 · 📋) · 🟢 코인은 그대로
@@ -40,6 +42,7 @@ import { deskPrep, deskScan, btDeskTech, DT_BAR, DT_SHADOW, DT_BY, DT_VOTE } fro
 import { DP, flowLiveDk, topenTrim } from './deskplus.js'; // 🔥🌒⚡ v213 유진 강화
 import { DL, deskLooseOf, looseConf, looseGate, looseSay, looseSizeK, looseTick } from './deskloose.js'; // 🎯 v226.31 사는 조건 완화 (원래 규칙 못 넘은 신호만)
 import { TRL, deskTrialOf, trialElig, ownStat, trialTick, trialCapNo, trialSizeK, trialSay } from './desktrial.js'; // 🟡 유진 시험 매수 (증명 전 · 손해 아닌 코인 ×0.5)
+import { DW, deskWideOf, wideCap, wideK, wideTick, wideCapNo } from './deskwide.js'; // 📏 유진 손절 폭 상한 ATR 맞춤 (넓으면 크기 줄임)
 import { DX, techPool, techEv, techSlim, techOk, bestTech, barFams, voteMatch, flowProof, flowRows, dnStep, dnText } from './desktechx.js';
 
 export const DK = Object.freeze({
@@ -48,7 +51,7 @@ export const DK = Object.freeze({
   evalMs: 1000, bookMs: 3000, bookTop: 5, sigMs: 5 * 60e3, sayMs: 5 * 60e3, pxDrift: 0.3, aMs: 6 * 60e3,
   netK: 1.5, badHourK: 2, makerMs: 20e3, rpN: 2, rpMs: 10e3, stepDrift: 0.15, /* 🎯 v225 단계별 매수 */ maxMin: 30, beR: 0.6, minDist: 0.3, slip0: 0.1,
   sinceKeepMs: 30 * 86400e3, /* 🔧 v226.16 빠진 코인 기록 남기는 기간 */ coolMs: 15 * 60e3, stopsDay: 2, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
-  minRows: 30, poolWinMs: 14 * 86400e3, /* 🎯 v228.26 데스크 전체 ⛔ 는 최근 14일로만 */ tMin: 2, halfN: 20, half: 0.5, maxOpen: 3, maxDay: 40,
+  minRows: 30, poolWinMs: 14 * 86400e3, /* 🎯 v228.26 데스크 전체 ⛔ 는 최근 14일로만 */ tMin: 2, halfN: 20, half: 0.5, maxOpen: 5, /* 🎯 데스크 동시 보유 3 → 5 (⚙ deskMaxOpen · 전체 보유 수·하루 손실은 같이 씀) */ maxDay: 40,
   clusterMs: 30 * 60e3, m1Ms: 2 * 60e3, dMs: 6 * 60e3, warnMs: 2 * 60e3, warnMax: 10 * 60e3, saveMs: 30e3, profNear: 0.25, // 🔧 v212 검사
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
   stops: Object.freeze([0.8, 1.0, 1.2]), tgts: Object.freeze([1.5, 2, 2.5]), s0: 1.0, t0: 2.0, hold: 6, warm: 60,
@@ -121,7 +124,7 @@ export function deskPool(tickers, { warn = new Set(), spreads = {}, n = DK.pool,
 }
 // 코인 증거: 데스크 결과(그림자 net · 실전 pct) + 받아 둔 5분봉 자리 시험(전체 자리 합 · 최대 60줄 무게)
 export function coinEvidence(m, rows = [], trades = [], st = null) {
-  const xs = [...rows.filter(r => r.m === m && fin(r.net) && r.ev !== 0 /* 🔧 v228.31 검사: 관문 전 그림자는 고르기 증거에 안 섞음 */).map(r => r.net), ...trades.filter(t => t.via === 'desk' && !t.hot && !t.recon && !t.dk?.loose /* 🎯 v226.31 완화 매수는 고르기 증거에 안 섞음 */ && t.market === m && fin(t.pct) && !t.gone).map(t => t.pct)];
+  const xs = [...rows.filter(r => r.m === m && fin(r.net) && r.ev !== 0 /* 🔧 v228.31 검사: 관문 전 그림자는 고르기 증거에 안 섞음 */ && !r.wd /* 📏 넓은 손절 그림자도 안 섞음 */).map(r => r.net), ...trades.filter(t => t.via === 'desk' && !t.hot && !t.recon && !t.dk?.loose /* 🎯 v226.31 완화 매수는 고르기 증거에 안 섞음 */ && !t.dk?.wide /* 📏 넓은 손절 실전도 (손절 폭이 달라 pct 척도가 다름) */ && t.market === m && fin(t.pct) && !t.gone).map(t => t.pct)];
   const d = statA(aggSum(xs.map(x => [1, x, x * x])));
   let bn = 0, bs = 0;
   try { for (const id of SU_IDS) { const a = coinArr(st, m, id); if (a[0] > 0) { bn += a[0]; bs += a[2]; } } } catch { bn = 0; bs = 0; }
@@ -366,7 +369,7 @@ export function deskClusters(R = [], gap = DK.clusterMs) {
 // 🎯 v228.26 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려"): 데스크 전체 🧪 는 '증명 못 함'(wfTest 'fail' = 뒤 구간 t < 1 등)으로 모든 코인을 끄지 않음
 //  전체로 끄는 건 코인 하나와 같은 규칙: 최근 14일 · 코인별 30분 묶음을 합쳐 30묶음↑ · 평균 < 0 · t ≤ −1 (확실히 손해) 일 때만 st 'fail' · 아니면 'ok'(증명 안 됐어도 실전)
 export function deskPooled(rows = [], o = {}) {
-  const R = (rows || []).filter(r => r && fin(r.net) && fin(r.t) && r.ev !== 0 /* 🚀⑤ */), win = o.winMs ?? DK.poolWinMs;
+  const R = (rows || []).filter(r => r && fin(r.net) && fin(r.t) && r.ev !== 0 /* 🚀⑤ */ && !r.wd /* 📏 */), win = o.winMs ?? DK.poolWinMs;
   const end = fin(o.now) ? o.now : R.reduce((a, r) => Math.max(a, r.t), 0), by = new Map();
   for (const r of R) if (!(r.t < end - win)) (by.get(r.m) || by.set(r.m, []).get(r.m)).push(r);
   const C = []; for (const L of by.values()) C.push(...deskClusters(L));
@@ -375,7 +378,7 @@ export function deskPooled(rows = [], o = {}) {
   return { st: 'ok', n: st.n, m: st.m, t: st.t, why: st.n ? `최근 14일 ${st.n}묶음 평균 ${st.m}% (증명 안 됐어도 실전)` : '기록 쌓는 중' };
 }
 export function coinProof(rows = [], m, pooled = null, since = 0) {
-  const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && r.ev !== 0 /* 🚀⑤ 기대 관문 전 그림자는 증명에 안 셈 */ && !(r.t <= (since || 0))), C = deskClusters(R), st = statA(aggSum(C.map(r => [1, r.net, r.net * r.net])));
+  const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && r.ev !== 0 /* 🚀⑤ 기대 관문 전 그림자는 증명에 안 셈 */ && !r.wd /* 📏 넓은 손절 그림자도 안 셈 (예전 1.2% 기준 그대로) */ && !(r.t <= (since || 0))), C = deskClusters(R), st = statA(aggSum(C.map(r => [1, r.net, r.net * r.net])));
   if (st.n >= DK.minRows && fin(st.t) && st.t <= -1) return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 기록 ${st.n}묶음 평균 ${st.m}% (확실히 손해)` };
   const v = pooled || deskPooled(rows);
   if (v.st === 'fail') return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 데스크 전체 🧪 ${v.why}` };
@@ -383,7 +386,7 @@ export function coinProof(rows = [], m, pooled = null, since = 0) {
 }
 // 🟡 시험 자격 (🟢 실전 아닌 코인만 씀): 그 코인 since 뒤 30분 묶음 (coinProof 와 같은 줄) · 고르기와 같은 줄인 점수 (coinEvidence → deskShrink · 풀 평균 ds.pm · k=20)
 export function trialCoin({ rows = [], trades = [], ds = {}, m, st = null } = {}) {
-  const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && !(r.t <= (ds.since?.[m] || 0))), own = ownStat(deskClusters(R));
+  const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && !r.wd /* 📏 */ && !(r.t <= (ds.since?.[m] || 0))), own = ownStat(deskClusters(R));
   let sh = null; try { sh = deskShrink(coinEvidence(m, rows, trades, st), fin(ds.pm) ? ds.pm : 0); } catch { sh = null; }
   return { ...trialElig({ own, sh, banned: deskBanOf(ds, rows, m) }), n: own.n, t: own.t, s: sh?.s ?? null };
 }
@@ -475,7 +478,7 @@ export function fuBump(ds, kind, why = '', m = '', now = Date.now()) {
   if (why) { let k = fuKey(why); if (!(k in f.w) && Object.keys(f.w).length >= 12) k = '기타'; f.w[k] = (f.w[k] || 0) + 1; f.last = { at: now, m: m || '', why: String(why).slice(0, 60) }; }
   return f;
 }
-// 작동 불빛: s = { now, running, ro, deskMode, mode, phase, beatAt, tickAt, coins, kill, brake, autoBuy, warnNo, proofFail, liveN, trialN, trialNo, restN, dataFresh, capNo, codeNo }
+// 작동 불빛: s = { now, running, ro, deskMode, mode, phase, beatAt, tickAt, coins, kill, brake, autoBuy, warnNo, proofFail, liveN, trialN, trialNo, wideNo, restN, dataFresh, capNo, codeNo }
 //  → { k: 'g'|'y'|'r', t: '🟢 작동 중 · 코인 15 감시' }
 export function deskLight(s = {}) {
   const now = s.now ?? Date.now(), n = s.coins || 0, age = s.beatAt > 0 ? now - s.beatAt : Infinity;
@@ -501,7 +504,7 @@ export function deskLight(s = {}) {
   if (s.capNo) return Y('쉼', s.capNo);
   if (s.codeNo) return Y('못 삼', s.codeNo); // 🔧 v224 검사: 코드 매수 관문이 코인 모두를 막음
   if (s.dataFresh === false) return Y('준비 중', '시세·호가가 안 들어옴');
-  return { k: 'g', t: `🟢 작동 중 · 코인 ${n} 감시${fin(s.liveN) && s.liveN < n ? ` (실전 ${s.liveN}${s.trialN > 0 ? ` · 🟡 시험 ${s.trialN}` : ''})` : ''}${s.trialNo ? ` · ${s.trialNo}` : ''}${s.restN > 0 ? ` · 😴 쉼 ${s.restN}${s.probeN ? ` (🧪 맛보기 ${s.probeN})` : ''}` : ''}` }; // 🚀④ 쉼을 불빛에
+  return { k: 'g', t: `🟢 작동 중 · 코인 ${n} 감시${fin(s.liveN) && s.liveN < n ? ` (실전 ${s.liveN}${s.trialN > 0 ? ` · 🟡 시험 ${s.trialN}` : ''})` : ''}${s.trialNo ? ` · ${s.trialNo}` : ''}${s.wideNo ? ` · ${s.wideNo}` : ''}${s.restN > 0 ? ` · 😴 쉼 ${s.restN}${s.probeN ? ` (🧪 맛보기 ${s.probeN})` : ''}` : ''}` }; // 🚀④ 쉼을 불빛에
 }
 // 왜 아직 안 샀나 (오늘): 깔때기 수 · 막힌 이유 위 3개 · 마지막 신호 · 마지막 거절
 export function deskWhy(ds = {}, now = Date.now()) {
@@ -539,7 +542,7 @@ export const methods = {
       const wn = this.deskWarnNo('', now);
       let brake = false; try { brake = ['constrained', 'stopped'].includes(this.brakeLevel); } catch { brake = false; }
       const s = { now, running: !!this.timer, ro: this.deskRO(), deskMode: deskModeOf(this.cfg), mode: this.cfg?.mode, phase: ph, beatAt: Math.max(this.dkTickAt || 0, this.dkFastAt || 0), tickAt: this.dkTickAt || 0, coins: coins.length,
-        kill: !!this.st?.kill, brake, autoBuy: !!(this.autoOn || this.scalpAuto), warnNo: /못 읽음/.test(wn) ? wn : '', proofFail: pf ? `${pf}${trialNo ? ` · ${trialNo}` : ''}` : '', liveN, trialN, trialNo, restN, probeN, capNo, dataFresh: coins.length ? now - dataAt <= 60e3 : true };
+        kill: !!this.st?.kill, brake, autoBuy: !!(this.autoOn || this.scalpAuto), warnNo: /못 읽음/.test(wn) ? wn : '', proofFail: pf ? `${pf}${trialNo ? ` · ${trialNo}` : ''}` : '', liveN, trialN, trialNo, wideNo: (() => { try { const z = this.deskWideLive(now); return !z.live ? (z.md === 'auto' ? z.why : '') : wideCapNo(ds, now); } catch { return ''; } })() /* 📏 자동 되돌림 → 불빛에 */, restN, probeN, capNo, dataFresh: coins.length ? now - dataAt <= 60e3 : true };
       v = deskLight(s);
       if (v.k === 'g') { s.codeNo = this.deskCodeNo(coins, now); if (s.codeNo) v = deskLight(s); }
     } catch (e) { v = { k: 'y', t: `🟡 확인 못 함 · ${String(e?.message || e).slice(0, 40)}` }; }
@@ -858,14 +861,14 @@ export const methods = {
     if (v.open?.length) {
       let ch = false;
       for (const sh of v.open) { const q = Pq[sh.m], px = this.prices?.[sh.m]; if (!(px > 0)) { if (now - sh.at > (DK.maxMin + 10) * 60e3) { sh.st = 'done'; sh.net = null; sh.why = '시세 끊김'; ch = true; } continue; } /* 시세를 못 받는 그림자는 40분 뒤 버림 (안 셈) */ const was = sh.st; shStep(sh, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: sh.rt ?? rt0 }); if (sh.st !== was) ch = true; }
-      const fin0 = v.open.filter(s => s.st === 'done'); if (fin0.length) { v.open = v.open.filter(s => s.st !== 'done'); for (const s of fin0) v.rows.push({ t: s.at, m: s.m, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, f: s.f, mk: s.mk ? 1 : 0, ...(s.dn ? { dn: s.dn, dpv: s.dpv ?? null } : {}), ...(s.tk ? { tk: s.tk } : {}), ...(s.lg ? { lg: 1 } : {}), ...(s.hot ? { hot: 1 } : {}), ...(s.sx ? { sx: s.sx } : {}), ...(s.dp ? { dp: s.dp } : {}), ...(s.ev === 0 ? { ev: 0 } : {}) }); ch = true; }
+      const fin0 = v.open.filter(s => s.st === 'done'); if (fin0.length) { v.open = v.open.filter(s => s.st !== 'done'); for (const s of fin0) v.rows.push({ t: s.at, m: s.m, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, f: s.f, mk: s.mk ? 1 : 0, ...(s.dn ? { dn: s.dn, dpv: s.dpv ?? null } : {}), ...(s.tk ? { tk: s.tk } : {}), ...(s.lg ? { lg: 1 } : {}), ...(s.hot ? { hot: 1 } : {}), ...(s.sx ? { sx: s.sx } : {}), ...(s.dp ? { dp: s.dp } : {}), ...(s.ev === 0 ? { ev: 0 } : {}), ...(s.wd ? { wd: 1 } : {}) /* 📏 끝난 줄에도 넓은 손절 표시 (증명·고르기·적중률에 안 셈) */ }); ch = true; }
       if (ch) this.dkLogDirty = true;
     }
     // 🎯 v226.31 완화 그림자 걸음 (같은 shStep · 끝나면 v.lrows · 원래 v.rows 에 안 섞음)
     if (v.lopen?.length) {
       let ch = false;
       for (const sh of v.lopen) { const q = Pq[sh.m], px = this.prices?.[sh.m]; if (!(px > 0)) { if (now - sh.at > (DK.maxMin + 10) * 60e3) { sh.st = 'done'; sh.net = null; sh.why = '시세 끊김'; ch = true; } continue; } const was = sh.st; shStep(sh, { px, lo: q?.lo ?? px, hi: q?.hi ?? px, now, rt: sh.rt ?? rt0 }); if (sh.st !== was) ch = true; }
-      const fin1 = v.lopen.filter(s => s.st === 'done'); if (fin1.length) { v.lopen = v.lopen.filter(s => s.st !== 'done'); v.lrows ||= []; for (const s of fin1) v.lrows.push({ t: s.at, m: s.m, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, f: s.f, mk: s.mk ? 1 : 0, lw: s.lw || '', ...(s.lv ? { lv: 1 } : {}) }); ch = true; }
+      const fin1 = v.lopen.filter(s => s.st === 'done'); if (fin1.length) { v.lopen = v.lopen.filter(s => s.st !== 'done'); v.lrows ||= []; for (const s of fin1) v.lrows.push({ t: s.at, m: s.m, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, f: s.f, mk: s.mk ? 1 : 0, lw: s.lw || '', ...(s.lv ? { lv: 1 } : {}), ...(s.wd ? { wd: 1 } : {}) }); ch = true; }
       if (ch) this.dkLogDirty = true;
     }
     try { this.deskLooseLive?.(now); } catch { /* 🎯 v226.31 자동 되돌리기 확인 (30초마다) */ }
@@ -932,9 +935,11 @@ export const methods = {
     if (!cf.ok) return null;
     const tks = [...TF.A, ...TF.D, ...TF.E, ...fl.B, ...fl.C, ...(sg?.hits || [])];
     // 계획 · 기대
-    const prof = this.deskS().prof?.[m] || {}, rt = costOf(m, this.cfg, { spreadPct: sp }), cap = Math.min(capOf(this.cfg), suCapOf(this.cfg));
+    const prof = this.deskS().prof?.[m] || {}, rt = costOf(m, this.cfg, { spreadPct: sp }), cap0 = Math.min(capOf(this.cfg), suCapOf(this.cfg));
     const mkt = fO.A && fO.B && fO.C && ask - bid <= tickOf(bid) * 1.0001, entry = mkt ? ask : bid;
-    const sto = deskStop({ px: entry, atrPct: prof.atrPct, sK: prof.sK || DK.s0, swingLow: c.swing, wallP, sp, rt, cap });
+    let sto = deskStop({ px: entry, atrPct: prof.atrPct, sK: prof.sK || DK.s0, swingLow: c.swing, wallP, sp, rt, cap: cap0 }), cap = cap0, wide = 0;
+    // 📏 손절 자리가 1.2% 보다 멀면: 상한을 그 코인 ATR 에 맞춤 (clamp(1.2, 2.5×ATR, 2.5) · 손실 한도 안) → 크기는 codeBuy 가 ×(1.2÷손절%) · ⚙ deskWide · 자동 되돌리기
+    if (sto.no && sto.far > 0) { const wc = this.deskWideCap(prof.atrPct, now); if (wc > cap0 + 1e-9) { const s2 = deskStop({ px: entry, atrPct: prof.atrPct, sK: prof.sK || DK.s0, swingLow: c.swing, wallP, sp, rt, cap: wc }); if (!s2.no) { sto = s2; cap = wc; wide = s2.stopPct > cap0 + 1e-9 ? wc : 0; } } }
     const why0 = famWhy(f, A, fC, fE) + (tks.length ? ` · ${tks.slice(0, 3).map(h => `${h.emoji} ${h.ko}`).join(' · ')}` : '');
     const sig = !(now - ((lx ? c.lsigAt : c.sigAt) || 0) < DK.sigMs); // 같은 코인 신호(그림자 기록)는 5분에 한 번 (🎯 v226.31 완화는 따로 셈 · 원래 신호를 안 막음)
     const note = why => { if (lx) { if (sig && !(now - (c.lnoteAt || 0) < DK.sigMs)) { c.lnoteAt = now; dayBump(this.deskS(), 'lsig', now); this.dkSaveLater(); } return null; } /* 🎯 v226.31 완화: 깔때기·원래 신호 수 안 셈 */ if (c.fuSt === 'cf') { c.fuSt = 'cfx'; fu(null, why); } if (sig && !(now - (c.noteAt || 0) < DK.sigMs)) { c.noteAt = now; /* 기대가 모자란 신호는 깔때기에만 (5분에 한 번 · 진짜 신호는 안 막음) */ const ds = this.deskS(); dayBump(ds, 'sig', now); try { this.fnLaneHit?.('desk', 'sig'); this.fnLaneHit?.('desk', null, why); } catch { /* 기록만 */ } this.dkSaveLater(); } return null; };
@@ -942,17 +947,17 @@ export const methods = {
     const tg = r3((prof.tK || DK.t0) * (prof.atrPct > 0 ? prof.atrPct : sto.stopPct / (prof.sK || DK.s0)));
     const sAtr = (prof.sK || DK.s0) * (prof.atrPct || 0), pNear = sAtr > 0 && Math.abs(sto.stopPct / sAtr - 1) <= DK.profNear; // 🔧 v212 검사: 성격 칸 승률은 손절 폭이 비슷할 때만
     // 🚀⑤ 기대: 본전(0.6R)·30분 시간 청산을 넣은 기대 · 비용 ×1.0 (나쁜 시간 ×2 그대로 · 실전 20번↑ t < −1.5 면 ×1.5 로 자동 되돌림 · ⚙ deskEvLoose 끔 = 예전)
-    const rowsM = this.deskL().rows.filter(r => r.m === m), evx = this.cfg?.deskEvLoose !== false;
+    const rowsM = this.deskL().rows.filter(r => r.m === m && !r.wd /* 📏 넓은 손절 그림자는 적중률·기대에 안 섞음 (예전 1.2% 기준) */), evx = this.cfg?.deskEvLoose !== false;
     const p = hitEst(pNear ? prof : null, rowsM.filter(r => r.ev !== 0), sto.stopPct, tg), en = evx ? AL.expNetX(p, sto.stopPct, tg, rt, rowsM, DK.beR) : expNet(p, sto.stopPct, tg, rt), need = r3(rt * ((prof.bad || []).includes(kstHour(now)) ? DK.badHourK : evx ? this.deskNetK(now) : DK.netK));
     if (!(en >= need)) { if (!lx) this.deskEvShadow(m, now, c, { bid, ask, mkt, sto, tg, rt, f, tks, LG, sg }); return note(`기대 ${en}% < ${need}%`); }
-    if (lx) return this.deskLooseSig(m, now, { lx, sig, c, f, A, fC, fE, tks, bid, ask, px, sp, entry, mkt, sto, tg, rt, need, cap, prof, pNear, en, b, LG, sg });
+    if (lx) return this.deskLooseSig(m, now, { lx, sig, c, f, A, fC, fE, tks, bid, ask, px, sp, entry, mkt, sto, tg, rt, need, cap, wide, prof, pNear, en, b, LG, sg });
     if (c.fuSt === 'cf') { c.fuSt = 'ev'; fu('ev'); }
     if (!sig) { if (c.fuSt === 'ev') { c.fuSt = 'evx'; fu(null, '같은 코인 5분 안 (그림자 쉼)'); } return null; }
     c.sigAt = now;
     // 그림자 (늘 · 실전이어도 같이 적음)
     const v = this.deskL(), ds = this.deskS();
     v.open = (v.open || []).filter(s => !(s.m === m && s.st === 'wait'));
-    const sh = { at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}), ...(LG?.fresh ? { lg: 1 } : {}), ...(sg?.tag ? { sx: sg.tag } : {}) };
+    const sh = { at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}), ...(LG?.fresh ? { lg: 1 } : {}), ...(sg?.tag ? { sx: sg.tag } : {}), ...(wide ? { wd: 1 } : {}) };
     v.open.push(sh);
     let dx = null; try { dx = this.deepTag?.(m, sh, now, { entry, ask, bid, px, rt }) || null; } catch { dx = null; } // 🔬📓🗺 v218 거르기 표시 · 증명된 것만 실전
     this.deskLogSave(now); dayBump(ds, 'sig', now); dayBump(ds, 'sh', now); this.dkSaveLater();
@@ -965,7 +970,7 @@ export const methods = {
     if (!live) fu(null, deskModeOf(this.cfg) !== 'auto' ? '⚙ 그림자만' : `이 코인 뺌 (${pr.why})`);
     if (!live && now - (c.sayAt || 0) > DK.sayMs) { c.sayAt = now; this.ui?.say?.('DESK', `🎯 ${name}: ${why0} → 그림자 기록 (${pr.why})`); }
     if (live && dx?.no) { if (now - (c.dxAt || 0) > DK.sayMs) { c.dxAt = now; this.ui?.say?.('DESK', `🎯 ${name}: ${why0} → 안 삼 (${dx.no})`); } try { this.fnLaneHit?.('desk', null, dx.no); } catch { /* 기록만 */ } fu(null, dx.no); }
-    else if (live) this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, sg, tk: tks.map(h => h.id), ...(trial ? { trial: trial.why } : {}) }, now).catch(() => null);
+    else if (live) this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, sg, tk: tks.map(h => h.id), ...(trial ? { trial: trial.why } : {}), ...(wide ? { wide } : {}) }, now).catch(() => null);
     return { f, en, live, ...(trial ? { trial: 1 } : {}) };
   },
   // 🚀⑤ 기대 관문에 막힌 원래 신호도 그림자 (ev:0 · 코인마다 5분에 한 번 · 열린 줄 45개까지) → 기대 관문이 맞는지 증거가 쌓임 (증명·⛔·적중 추정엔 안 씀)
@@ -989,7 +994,7 @@ export const methods = {
   // 🎯 v226.31 완화 신호 (원래 규칙 못 넘음 · 기대 ≥ 비용 기준은 넘음): 그림자는 v.lopen → v.lrows 따로 · 🟢 실전 코인 + ⚙ 완화 켜짐이면 ×0.5 실전
   //  원래 신호의 그림자·증명·깔때기·5분 간격·다인 감사 그림자는 안 건드림 (완화 그림자는 말 없이 기록만)
   deskLooseSig(m, now, o = {}) {
-    const { lx, sig, c, f, A, fC, fE, tks = [], bid, ask, px, sp, entry, mkt, sto, tg, rt, need, cap, prof, pNear, en, b } = o;
+    const { lx, sig, c, f, A, fC, fE, tks = [], bid, ask, px, sp, entry, mkt, sto, tg, rt, need, cap, wide = 0, prof, pNear, en, b } = o;
     if (!sig) return null;
     c.lsigAt = now;
     const v = this.deskL(), ds = this.deskS(), name = this.names?.[m] || nm(m);
@@ -997,15 +1002,33 @@ export const methods = {
     const pr = coinProof(v.rows, m, null, ds.since?.[m] || 0); // 원래 그림자로만 (완화 줄은 안 씀)
     let lz = { live: false, why: '' }; try { lz = this.deskLooseLive(now); } catch { lz = { live: false, why: '확인 실패' }; }
     const live = !!(pr.live && deskModeOf(this.cfg) === 'auto' && lz.live);
-    const sh = { at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), lw: lx.tags.join('·'), ...(live ? { lv: 1 } : {}), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}) };
+    const sh = { at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), lw: lx.tags.join('·'), ...(live ? { lv: 1 } : {}), ...(wide ? { wd: 1 } : {}), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}) };
     v.lopen.push(sh);
     let dx = null; try { dx = this.deepTag?.(m, sh, now, { entry, ask, bid, px, rt, loose: 1 }) || null; } catch { dx = null; } // 증명된 깊은 거르기는 그대로 (완화는 깊은 그림자 안 만듦)
     this.dkLogDirty = true; dayBump(ds, 'lsig', now); dayBump(ds, 'lsh', now); this.dkSaveLater(); // 저장은 다음 걸음 때 (원래 신호 저장 때를 안 밀어냄)
     if (!live) return { f, en, live, loose: 1 };
     const why0 = famWhy(f, A, fC, fE) + (tks.length ? ` · ${tks.slice(0, 3).map(h => `${h.emoji} ${h.ko}`).join(' · ')}` : '');
     if (dx?.no) { if (now - (c.dxAt || 0) > DK.sayMs) { c.dxAt = now; this.ui?.say?.('DESK', `🎯 ${name}: 완화 ${why0} → 안 삼 (${dx.no})`); } return { f, en, live: false, loose: 1 }; }
-    this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, loose: lx.tags, tk: tks.map(h => h.id) }, now).catch(() => null);
+    this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, loose: lx.tags, tk: tks.map(h => h.id), ...(wide ? { wide } : {}) }, now).catch(() => null);
     return { f, en, live, loose: 1 };
+  },
+  // 📏 넓은 손절 켜짐 (⚙ deskWide · 자동 되돌리기 3일 · 30초 메모 · fresh 면 메모 안 씀 · 끌 때·다시 켤 때 한 번 말함)
+  deskWideLive(now = Date.now(), fresh = false) {
+    const md = deskWideOf(this.cfg);
+    if (!fresh && this.dkWz && now - this.dkWz.at < DW.tickMs && now >= this.dkWz.at && this.dkWz.md === md) return this.dkWz.v;
+    let tr = []; try { tr = J.trades(); } catch { tr = []; }
+    const ds = this.deskS(), r = wideTick(ds, this.cfg || {}, tr, now);
+    if (r.ch) this.deskSaveS(ds);
+    if (r.say) this.ui?.say?.('DESK', r.say);
+    this.dkWz = { at: now, v: r, md };
+    return r;
+  },
+  // 📏 지금 이 코인 손절 폭 상한 (넓은 손절 꺼졌으면 0 · 손실 한도 capOf 보다 넓히지 않음)
+  deskWideCap(atrPct, now = Date.now()) {
+    let z = null; try { z = this.deskWideLive(now); } catch { z = null; }
+    if (!z?.live) return 0;
+    try { if (wideCapNo(this.deskS(), now)) return 0; } catch { return 0; } // 📏 하루 6번 다 썼으면 예전 1.2%
+    try { return wideCap(atrPct, capOf(this.cfg)); } catch { return 0; }
   },
   // 🟡 시험 매수 켜짐 (⚙ deskTrial · 자동 되돌리기 3일 · 30초 메모 · fresh 면 메모 안 씀 · 끌 때·다시 켤 때 한 번 말함)
   deskTrialLive(now = Date.now(), fresh = false) {
@@ -1022,6 +1045,11 @@ export const methods = {
   deskTrialBump(now = Date.now()) {
     const ds = this.deskS(); dayBump(ds, 'tbuy', now); this.deskSaveS(ds);
     return () => { const d = this.deskS(); const k = d.days?.[kstDay(now)]; if (k?.tbuy > 0) { k.tbuy -= 1; this.deskSaveS(d); } };
+  },
+  // 📏 넓은 손절 하루 6번도 주문 내기 전에 셈 · 안 사졌으면(nofill) 돌려줌
+  deskWideBump(now = Date.now()) {
+    const ds = this.deskS(); dayBump(ds, 'wbuy', now); this.deskSaveS(ds);
+    return () => { const d = this.deskS(); const k = d.days?.[kstDay(now)]; if (k?.wbuy > 0) { k.wbuy -= 1; this.deskSaveS(d); } };
   },
   // 🟡 이 코인 지금 시험 매수 되나 (🟢 실전 아닌 코인에만 부름) → { ok, why }
   deskTrialOk(m, now = Date.now(), fresh = false) {
@@ -1093,15 +1121,16 @@ export const methods = {
         if (a > 0 && ref > 0 && Math.abs(a / ref - 1) * 100 > DK.pxDrift) { const why = `값이 움직임 (${r2((a / ref - 1) * 100)}%)`; try { lane('desk', null, why); } catch { /* 기록만 */ } fu(null, why); return { no: why }; } }
       // 🎯 v226.31 고침 1: 완화 매수는 주문 바로 전에 자동 되돌리기를 다시 봄 (30초 메모 안 씀 · 방금 닫힌 거래까지)
       if (x.loose) { let lz = null; try { this.dkLz = null; lz = this.deskLooseLive(Date.now()); } catch { lz = null; } if (!lz?.live) return { no: lz?.why || '완화 꺼짐' }; }
+      if (x.wide) { let wz = null; try { wz = this.deskWideLive(Date.now(), true); } catch { wz = null; } if (!wz?.live) { fu(null, wz?.why || '넓은 손절 꺼짐'); return { no: wz?.why || '넓은 손절 꺼짐' }; } const wn = wideCapNo(this.deskS(), Date.now()); if (wn) { fu(null, wn); return { no: wn }; } } // 📏 주문 바로 전에 자동 되돌리기·하루 6번 다시 봄
       fu('gate'); // 🟢 v224 관문(데스크·코드 매수 점검) 통과 → 주문 길로
       let tr = []; try { tr = J.trades(); } catch { tr = []; }
       const rp = (r0 => r0?.kind === '3d' && !r0.also)(coinRest(tr, m, now, this.cfg.mode)); // 🚀④ 3일 쉼 중 🧪 맛보기 (×0.5 · 일지 ai.rp)
-      const n = liveCount(tr, m, this.cfg.mode), sizeK0 = deskSizeK(tr, m, this.cfg.mode) * (x.dsz > 0 && x.dsz < 1 ? x.dsz : 1) * (rp ? AL.AI.probe.k : 1), sizeK = x.trial ? trialSizeK(x.dsz) * (rp ? AL.AI.probe.k : 1) /* 🟡 시험 ×0.5 (깊은 거르기 ×0.5 면 곱함) */ : x.loose ? looseSizeK(sizeK0) : sizeK0; // 🎯 v226.31 완화 매수 ×0.5 (곱함 · 5,000원 아래면 codeBuy 가 안 삼) // 🔧 v212 첫 20번 ×0.5 · 그 뒤 최근 20번 합계 ≥ 0 이면 ×1 (🔥 v219 급등은 하준)
+      const n = liveCount(tr, m, this.cfg.mode), sizeK0 = deskSizeK(tr, m, this.cfg.mode) * (x.dsz > 0 && x.dsz < 1 ? x.dsz : 1) * (rp ? AL.AI.probe.k : 1), sizeK1 = x.trial ? trialSizeK(x.dsz) * (rp ? AL.AI.probe.k : 1) /* 🟡 시험 ×0.5 (깊은 거르기 ×0.5 면 곱함) */ : x.loose ? looseSizeK(sizeK0) : sizeK0, sizeK = x.wide ? r3(sizeK1 * DW.half) /* 📏 새 실전 길 ×0.5 (그 위에 codeBuy 가 ×1.2÷손절%) */ : sizeK1; // 🎯 v226.31 완화 매수 ×0.5 (곱함 · 5,000원 아래면 codeBuy 가 안 삼) // 🔧 v212 첫 20번 ×0.5 · 그 뒤 최근 20번 합계 ≥ 0 이면 ×1 (🔥 v219 급등은 하준)
       const depth = (() => { try { const u = this.dkBk?.[m]?.units || []; return u.slice(0, 3).reduce((a, q) => a + (+q.ask_price || 0) * (+q.ask_size || 0), 0) || undefined; } catch { return undefined; } })();
       let sn = null; if (!x.loose) try { sn = this.deskStudySnap?.(m, x, now) || null; } catch { sn = null; } // 🎯 v226.31 완화 매수는 공부 기록에 안 넣음 // 🎓 v215 오답노트용 산 때 표시
-      let r = null; try { r = await this.codeBuy({ m, name: x.name, px: x.entry, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'desk', tag: '🎯', who: 'DESK', text: x.trial ? trialSay(x.name || nm(m), x.why) : x.loose ? looseSay(x.name || nm(m), x.loose) /* 🎯 v226.31 고침 1: 짧게 (이유는 thesis) */ : `🎯 ${nm(m)}: ${x.why} → ${rp ? '🧪 쉼 맛보기 ' : ''}매수${sizeK < 1 ? ` (×${sizeK} · 실전 ${n + 1}/${DK.halfN})` : ''}`,
-        sizeK, ...(x.trial ? { trial: 1 } : {}), ...(rp ? { ai: { rp: 1, lane: 'desk' } } : {}), su: x.su || undefined, spread: x.sp, depth, maxMove: DK.pxDrift, /* 🔧 v222 호가·매수호가를 기다린 뒤에도 ±0.3% */ ...(x.mkt ? {} : { maker: this.deskMaker(m, x) }), thesis: `🎯 전담 데스크${x.trial ? ` (🟡 시험 ×${TRL.half} · ${x.trial})` : ''}${x.loose ? ' (완화 매수 ×0.5)' : ''}: ${x.why} · 기대 ${x.en}%`,
-        extra: (f = null) => ({ maxMin: DK.maxMin, beR: DK.beR, dk: { f: Object.keys(x.f).filter(k => x.f[k] && k !== 'F').join(''), en: x.en, ...(sn ? { sn } : {}), ...entTag(f), ...(x.loose ? { loose: 1, lw: x.loose.join('·') } : {}), ...(x.trial ? { trial: 1 } : {}) }, ...entRebase(f, { entry: x.entry, stopPct: x.stopPct, tg: x.tg }) }) }, now, x.trial ? () => this.deskTrialBump(now) : null); } catch (e) { fu(null, '주문 오류'); throw e; } // 🔧 v224 검사: 오류도 셈 · 🎯 v225 산 방식 · 비싸게 사졌으면 목표는 신호 때 값
+      let r = null; try { r = await this.codeBuy({ m, name: x.name, px: x.entry, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'desk', tag: '🎯', who: 'DESK', text: (x.trial ? trialSay(x.name || nm(m), x.why) : x.loose ? looseSay(x.name || nm(m), x.loose) /* 🎯 v226.31 고침 1: 짧게 (이유는 thesis) */ : `🎯 ${nm(m)}: ${x.why} → ${rp ? '🧪 쉼 맛보기 ' : ''}매수${sizeK1 < 1 ? ` (×${sizeK1} · 실전 ${n + 1}/${DK.halfN})` : ''}`) + (x.wide ? ` · 📏 손절 −${x.stopPct}% (ATR 맞춤) → 크기 ×${DW.half}×${wideK(x.stopPct)}` : ''),
+        sizeK, ...(x.trial ? { trial: 1 } : {}), ...(x.wide ? { wide: x.wide } : {}), ...(rp ? { ai: { rp: 1, lane: 'desk' } } : {}), su: x.su || undefined, spread: x.sp, depth, maxMove: DK.pxDrift, /* 🔧 v222 호가·매수호가를 기다린 뒤에도 ±0.3% */ ...(x.mkt ? {} : { maker: this.deskMaker(m, x) }), thesis: `🎯 전담 데스크${x.trial ? ` (🟡 시험 ×${TRL.half} · ${x.trial})` : ''}${x.loose ? ' (완화 매수 ×0.5)' : ''}${x.wide ? ` (📏 넓은 손절 −${x.stopPct}% · 크기 ×${DW.half}×${wideK(x.stopPct)})` : ''}: ${x.why} · 기대 ${x.en}%`,
+        extra: (f = null) => ({ maxMin: DK.maxMin, beR: DK.beR, dk: { f: Object.keys(x.f).filter(k => x.f[k] && k !== 'F').join(''), en: x.en, ...(sn ? { sn } : {}), ...entTag(f), ...(x.loose ? { loose: 1, lw: x.loose.join('·') } : {}), ...(x.trial ? { trial: 1 } : {}), ...(x.wide ? { wide: 1 } : {}) }, ...entRebase(f, { entry: x.entry, stopPct: x.stopPct, tg: x.tg }) }) }, now, x.trial || x.wide ? () => { const u1 = x.trial ? this.deskTrialBump(now) : null, u2 = x.wide ? this.deskWideBump(now) : null; return () => { u1?.(); u2?.(); }; } : null); } catch (e) { fu(null, '주문 오류'); throw e; } // 🔧 v224 검사: 오류도 셈 · 🎯 v225 산 방식 · 비싸게 사졌으면 목표는 신호 때 값
       if (r?.miss) { const ds = this.deskS(); if (x.loose) dayBump(ds, 'lmiss', Date.now()); else dayBump(ds, 'miss', Date.now()); /* 🔧 v225 검사: 안 산 게 정해진 때 (최대 ~1분 뒤) */ this.dkSaveLater(); try { lane('desk', null, String(r.no || '안 사짐').replace(/^.*\((.*)\)$/, '$1')); } catch { /* 기록만 */ } } // 🎯 v225 안 산 이유 셈
       if (r?.pos && rp) { try { AL.probeUse('desk', m, now); } catch { /* 셈만 */ } } // 🚀④ 맛보기 하루 2번
       if (r?.pos) { try { this.deskStudyBuy?.(r.pos, sn); } catch { /* 🎓 기록만 */ } const ds = this.deskS(); dayBump(ds, x.loose ? 'lbuy' : 'buy', now); this.deskSaveS(ds); try { lane('desk', 'buy'); } catch { /* 기록만 */ } fu('buy'); }
@@ -1113,7 +1142,7 @@ export const methods = {
   deskMaker(m, x) {
     const paper = !this.broker?.live, T = DK.makerMs / 1e3;
     if (deskEntryOf(this.cfg) === 'maker') return { T, skip: true, ...(paper ? { paperFill: () => this.deskPaperFill(m, x.entry) } : {}) };
-    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m); } catch { return []; } })(), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR }).no; // 🔧 v228.31 검사: 다시 걸기·시장가 따라 사기도 관문과 같은 기대 공식
+    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m && !r.wd /* 📏 */); } catch { return []; } })(), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR }).no; // 🔧 v228.31 검사: 다시 걸기·시장가 따라 사기도 관문과 같은 기대 공식
     const pre = () => { const md = deskModeOf(this.cfg); if (md !== 'auto') return md === 'off' ? '전담 데스크 꺼짐' : '전담 데스크 그림자만'; return this.deskStepNo(m); }; // 🔧 v225 검사: 다시 걸기·시장가 전 길 관문
     return { T, skip: true, step: { ref: x.entry, rp: DK.rpN, rpT: DK.rpMs / 1e3, drift: DK.stepDrift, down: DK.pxDrift, ev, pre },
       ...(paper ? { paperFill: (bid = x.entry, ms = DK.makerMs) => this.deskPaperFill(m, bid, ms), book: () => { const b = bookNow(m), k = this.dkBk?.[m]; return b?.bid > 0 ? b : k && Date.now() - k.at <= 6e3 ? { bid: +k.units?.[0]?.bid_price, ask: +k.units?.[0]?.ask_price } : null; } } : {}) };

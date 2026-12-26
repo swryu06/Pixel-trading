@@ -294,7 +294,7 @@ test('🔒 임시 규칙은 실전 거부권·다른 기록 줄·도현 비교�
 });
 
 test('📦 v192.1: 서비스 워커 · README', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.39';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.40';$/m);
   const md = read('app/README.md');
   assert.match(md, /v192\.1/); assert.match(md, /임시 규칙/);
 });
