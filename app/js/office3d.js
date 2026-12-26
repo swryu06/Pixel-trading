@@ -43,7 +43,8 @@ const DK_DOT = { g: '🟢', y: '🟡', r: '🔴' }; // 🟢 v224
 export const DOT_COL = { work: '#2fbf71', talk: '#f0a830', walk: '#3b82f6', meet: '#3b82f6', idle: '#b9b0a6' };
 
 // ── 이름표 겹침 풀기: items [{ k, x, y, w, h }] (x 가운데 · y 아래) → [{ k, left, top, w, h }] · 틀(bw×bh) 안 · 서로 안 겹침
-export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40, up = 0.75 } = {}) {
+//  📱 v228.71 prev = 지난 그림의 자리 { k: { left, top } } → 겹친 두 이름표의 위·아래(왼·오른) 순서를 지난번 그대로 (순서가 프레임마다 뒤집혀 흔들리지 않게)
+export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40, up = 0.75, prev = null } = {}) {
   const r = items.map(it => ({ k: it.k, w: it.w, h: it.h, left: it.x - it.w / 2, top: it.y - it.h }));
   const clamp = b => { b.left = Math.max(pad, Math.min(bw - pad - b.w, b.left)); b.top = Math.max(pad, Math.min(bh - pad - b.h, b.top)); };
   r.forEach(clamp);
@@ -55,8 +56,9 @@ export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40, up = 0.
       const oy = Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + gap;
       if (ox <= 0 || oy <= 0) continue;
       moved = true;
-      if (oy <= ox) { const d = oy + 0.5, s = a.top < b.top || (a.top === b.top && i < j) ? -1 : 1; a.top += s * d * (s < 0 ? up : 1 - up); b.top -= s * d * (s < 0 ? 1 - up : up); } // 위쪽 것을 더 올림 (아래 사람 머리를 덜 가림)
-      else { const d = ox / 2 + 0.25, s = a.left < b.left || (a.left === b.left && i < j) ? -1 : 1; a.left += s * d; b.left -= s * d; }
+      const pa = prev?.[a.k], pb = prev?.[b.k];
+      if (oy <= ox) { const d = oy + 0.5, s = (pa && pb && Math.abs(pa.top - pb.top) > 0.5 ? pa.top < pb.top : a.top < b.top || (a.top === b.top && i < j)) ? -1 : 1; a.top += s * d * (s < 0 ? up : 1 - up); b.top -= s * d * (s < 0 ? 1 - up : up); } // 위쪽 것을 더 올림 (아래 사람 머리를 덜 가림)
+      else { const d = ox / 2 + 0.25, s = (pa && pb && Math.abs(pa.left - pb.left) > 0.5 ? pa.left < pb.left : a.left < b.left || (a.left === b.left && i < j)) ? -1 : 1; a.left += s * d; b.left -= s * d; }
     }
     r.forEach(clamp);
     if (!moved) break;
@@ -64,6 +66,37 @@ export function pillLayout(items, bw, bh, { gap = 2, pad = 3, iter = 40, up = 0.
   return r;
 }
 export const overlaps = (a, b) => a.left < b.left + b.w && b.left < a.left + a.w && a.top < b.top + b.h && b.top < a.top + a.h;
+// 📱 v228.71 이름표 흔들림 막기 (hysteresis): 새 자리가 지난 자리에서 eps px 안이면 지난 자리 그대로 둠
+//  (단, 그대로 두면 다른 이름표와 겹치는 것은 새 자리로) · lay = pillLayout 결과 · prev = { k: { left, top } }
+export function tagSettle(lay, prev = {}, eps = 1.5) {
+  const out = lay.map(b => { const p = prev?.[b.k]; return p && Math.abs(p.left - b.left) < eps && Math.abs(p.top - b.top) < eps ? { ...b, left: p.left, top: p.top, kept: true } : { ...b, kept: false }; });
+  for (let n = 0; n < 4; n++) {
+    let ch = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i]; if (!a.kept) continue;
+      if (out.some((o, j) => j !== i && overlaps(a, o))) { const b = lay[i]; out[i] = { ...b, kept: false }; ch = true; }
+    }
+    if (!ch) break;
+  }
+  return out;
+}
+// 📱 v228.71 말풍선이 덮는 이름표: tags [{ k, left, top, w, h }] · bubbles [{ k, left, top, w, h }] → Set(k)
+//  말하는 사람 자기 이름표는 빼고 · min px 넘게 겹칠 때만 (가장자리 스침은 그대로)
+export function tagsUnder(tags, bubbles, min = 2) {
+  const hit = new Set();
+  for (const t of tags) for (const b of bubbles) {
+    if (!b || b.k === t.k) continue;
+    const ox = Math.min(t.left + t.w, b.left + b.w) - Math.max(t.left, b.left), oy = Math.min(t.top + t.h, b.top + b.h) - Math.max(t.top, b.top);
+    if (ox > min && oy > min) { hit.add(t.k); break; }
+  }
+  return hit;
+}
+// 📱 v228.71 이름 옆 🟢🟡🔴 뜻 (누르면 안 보이는 아이폰용 aria-label · title)
+export const LIGHT_TIP = Object.freeze({
+  DESK: Object.freeze({ g: '유진 전담 데스크: 작동 중', y: '유진 전담 데스크: 쉼·준비 중 (그림자만이거나 새 매수 쉬는 중)', r: '유진 전담 데스크: 멈춤 (근무 시작 전 · 데스크 꺼짐 · 오래 안 돎)' }),
+  WATCH: Object.freeze({ g: '지훈 보유 감시: 보유 코인 가격 감시 중', y: '지훈 보유 감시: 보유 코인 없음 (또는 보기만 창)', r: '지훈 보유 감시: 멈춤 (근무 시작 전이거나 보유 코인 가격이 30초 넘게 안 들어옴)' }),
+});
+export const lightTip = (k, c) => LIGHT_TIP[k]?.[c] || (c === 'r' ? '빨간 불: 멈춤' : c === 'y' ? '노란 불: 쉼·준비 중' : c === 'g' ? '초록 불: 작동 중' : '');
 
 // ── WebGL 되는지 (소프트웨어 렌더러면 배터리·속도 때문에 픽셀 사무실 · force 면 그래도 켬)
 export function glInfo(doc = globalThis.document) {
@@ -1467,9 +1500,9 @@ function makeRenderer(office, host, wrap, renderer) {
   const pills = {}, tags = {};
   const mkPill = k => {
     const e = document.createElement('div'); e.className = 'o3pill' + (k === 'ACE' ? ' gold' : ''); e.dataset.k = k;
-    e.innerHTML = '<i></i><b></b><span class="t"></span>';
+    e.innerHTML = '<i></i><b></b><span class="lt" role="img" hidden></span><span class="t"></span>'; // 📱 v228.71 🟢🟡🔴 는 따로 (크게 · 뜻 aria-label)
     layer.appendChild(e);
-    return { e, dot: e.firstChild, nm: e.children[1], tm: e.children[2], w: 0, h: 0, txt: '', col: '', left: 0, top: 0 };
+    return { e, dot: e.firstChild, nm: e.children[1], lt: e.children[2], tm: e.children[3], w: 0, h: 0, txt: '', col: '', left: 0, top: 0 };
   };
   const mkTag = k => { const e = document.createElement('div'); e.className = 'o3tag'; layer.appendChild(e); return { e, txt: '', cls: '', k }; };
   // 누르기: 사람(가장 가까운 머리~몸) · 화이트보드 · 고양이
@@ -1668,6 +1701,7 @@ function makeRenderer(office, host, wrap, renderer) {
   }
   // 이름표 (이름 · 상태 점 · 일하는 시간) + 겹침 풀기 → 말풍선은 이름표 위
   const anchors = {};
+  let lastLay = {}, lastUnderAt = 0; // 📱 v228.71 지난 이름표 자리 · 말풍선 덮임 검사 시각
   function overlay(ot) {
     const o = office, items = [], now = Date.now(), cnOn = !!(o.cn && o.cn.until > ot), tagW = {};
     // 🤝 합의 팻말을 먼저 채워서 이름표+팻말을 한 덩어리로 겹침 풀기 (팻말이 옆 이름표를 덮지 않게)
@@ -1687,24 +1721,38 @@ function makeRenderer(office, host, wrap, renderer) {
       const pl = pills[k] || (pills[k] = mkPill(k));
       const st = c.path.length ? 'walk' : o.status(k), col = DOT_COL[!c.path.length && (p.atMeet || p.atSell) ? (p.busy ? 'work' : 'meet') : st] || DOT_COL.idle;
       const tm0 = p.carry && p.carry.ph === 'go' ? carryTag(k) : p.busy && p.busyAt ? fmtElapsed(now - p.busyAt) : p.away?.spot === 'wc' ? AWAY.wc[0] : ''; // 🚶 v228.18 쉬러 간 곳은 아이콘 대신 3D 로 걸어가서 보임 (화장실 안만 🚻)
-      const dot = DK_DOT[o.lightOf?.(k)], tm = dot ? `${dot}${tm0 ? ' ' + tm0 : ''}` : tm0; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름 옆)
-      const txt = nameOf(k) + '|' + tm;
-      if (pl.txt !== txt) { pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm; pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight; }
+      const dot = DK_DOT[o.lightOf?.(k)], tm = tm0, tip = dot ? lightTip(k, o.lightOf(k)) : ''; // 🟢 v224 유진 · 📡 v226.30 지훈 작동 불빛 (이름 옆) · 📱 v228.71 불빛은 따로 크게 + 뜻
+      const txt = nameOf(k) + '|' + tm + '|' + (dot || '');
+      if (pl.txt !== txt) {
+        pl.txt = txt; pl.nm.textContent = nameOf(k); pl.tm.textContent = tm;
+        pl.lt.textContent = dot || ''; pl.lt.hidden = !dot;
+        if (tip) { pl.lt.setAttribute('aria-label', tip); pl.lt.title = tip; pl.e.title = `${nameOf(k)} · ${tip}`; } else { pl.lt.removeAttribute('aria-label'); pl.lt.removeAttribute('title'); pl.e.removeAttribute('title'); }
+        pl.w = pl.e.offsetWidth; pl.h = pl.e.offsetHeight;
+      }
       if (pl.col !== col) { pl.col = col; pl.dot.style.background = col; pl.e.classList.toggle('dim', st === 'idle' && !p.atMeet && !p.atSell); }
       const pw = pl.w || 40, tw = tagW[k] || 0;
       items.push({ k, x: q.x + tw / 2, y: q.y, w: pw + tw, h: pl.h || 14 });
     }
-    const lay = pillLayout(items, BW, BH, { pad: 3, gap: 2 });
+    const lay = tagSettle(pillLayout(items, BW, BH, { pad: 3, gap: 2, prev: lastLay }), lastLay); // 📱 v228.71 지난 순서·자리 기억 (흔들림 없음)
+    lastLay = {}; for (const b of lay) lastLay[b.k] = { left: b.left, top: b.top };
     for (const b of lay) {
       const pl = pills[b.k]; pl.left = b.left; pl.top = b.top;
       pl.e.style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
-      const a = anchors[b.k] || (anchors[b.k] = { x: 0, y: 0 }), nx = b.left + (pl.w || 40) / 2, ny = b.top - 1;
+      const a = anchors[b.k] || (anchors[b.k] = { x: 0, y: 0, h: 0 }), nx = b.left + (pl.w || 40) / 2, ny = b.top - 1; a.h = (pl.h || 14) + 2; // 📱 v228.71 h: 말풍선이 아래로 갈 때 자기 이름표를 덮지 않게
       if (Math.abs(a.x - nx) > 0.5 || Math.abs(a.y - ny) > 0.5) { a.x = nx; a.y = ny; const bb = o.bubbles[b.k]; if (bb?.classList.contains('show')) o.place(b.k); }
     }
     // 🤝 합의 팻말 (이름표 바로 오른쪽 · 자리는 위 겹침 풀기에서 같이 잡음)
     if (cnOn) for (const k of CN_STAFF) {
       const pl = pills[k], tg = tags[k]; if (!pl || !tg?.on) continue;
       tg.e.style.transform = `translate(${(pl.left + pl.w + 2).toFixed(1)}px,${(pl.top + (pl.h - (tg.h || pl.h)) / 2).toFixed(1)}px)`;
+    }
+    // 📱 v228.71 말풍선이 덮는 다른 사람 이름표는 잠깐 흐리게 (초당 5번 · 말하는 사람 자기 이름표는 그대로)
+    if (now - lastUnderAt > 200) {
+      lastUnderAt = now;
+      const bubs = [];
+      for (const [bk, bb] of Object.entries(o.bubbles || {})) if (bb?.classList?.contains('show')) bubs.push({ k: bk, left: parseFloat(bb.style.left) || 0, top: parseFloat(bb.style.top) || 0, w: bb.offsetWidth || 0, h: bb.offsetHeight || 0 });
+      const under = bubs.length ? tagsUnder(lay, bubs) : new Set();
+      for (const b of lay) { const pl = pills[b.k], u = under.has(b.k); if (pl.under !== u) { pl.under = u; pl.e.classList.toggle('under', u); tags[b.k]?.e.classList.toggle('under', u); } }
     }
     if (now - lastPillAt > 1000) { lastPillAt = now; for (const z of zones) z.e.remove(); }
   }

@@ -154,8 +154,8 @@ test('⏸ 기억은 메모리·작게: 10분 지난 코인은 지움 · 최대 H
 });
 
 test('🆕 버전 v226.28', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.70';$/m);
-  assert.match(read('app/js/update.js'), /export const APP_V = 'v228\.70';/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.71';$/m);
+  assert.match(read('app/js/update.js'), /export const APP_V = 'v228\.71';/);
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/fx3d.js'") && sw.includes("'js/main.js'") && sw.includes("'js/engine.js'"));
   assert.match(read('app/README.md'), /v226\.28/);
 });

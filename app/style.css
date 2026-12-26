@@ -1,7 +1,7 @@
 @font-face{font-family:Galmuri11;src:url(fonts/Galmuri11.woff2) format('woff2');font-display:swap}
 @font-face{font-family:Galmuri11;font-weight:700;src:url(fonts/Galmuri11-Bold.woff2) format('woff2');font-display:swap}
 @font-face{font-family:PTSignRound;font-weight:700 900;src:url(fonts/PTSignRound-Bold.woff2) format('woff2');font-display:swap} /* 🪧 v226.13 결과 간판 (나눔스퀘어라운드 Bold 일부 · OFL) */
-:root{--bg:#f3ece3;--panel:#fffdf9;--panel2:#f5efe7;--well:#f7f2eb;--ink:#2a231e;--ink2:#5d544c;--mute:#6f6359;--line:#e9e0d3;--line2:#ddd1c2;--acc:#a0522d;--acc2:#8a4526;--accs:#f4e6db;--up:#d9363e;--dn:#2f6fdf;--cup:#e5484d;--cdn:#3b82f6;--ok:#1a7f45;--gold:#9a5f0c;--dark:#2b2420;--r:18px;--rs:12px;--sh:0 1px 0 rgba(255,255,255,.8) inset,0 6px 18px -10px rgba(90,60,30,.28);--font:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Noto Sans KR','Malgun Gothic',sans-serif}
+:root{--bg:#f3ece3;--panel:#fffdf9;--panel2:#f5efe7;--well:#f7f2eb;--ink:#2a231e;--ink2:#5d544c;--mute:#6f6359;--line:#e9e0d3;--line2:#ddd1c2;--acc:#9d502c;--sub:#70675e;--acc2:#8a4526;--accs:#f4e6db;--up:#d9363e;--dn:#2f6fdf;--cup:#e5484d;--cdn:#3b82f6;--ok:#1a7f45;--gold:#9a5f0c;--dark:#2b2420;--r:18px;--rs:12px;--sh:0 1px 0 rgba(255,255,255,.8) inset,0 6px 18px -10px rgba(90,60,30,.28);--font:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Noto Sans KR','Malgun Gothic',sans-serif}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow-x:clip;padding-bottom:calc(132px + env(safe-area-inset-bottom))}
@@ -360,14 +360,14 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .o3layer{position:absolute;inset:0;pointer-events:none;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif}
 .o3pill{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;display:flex;align-items:center;gap:3px;background:rgba(255,255,255,.96);border:1px solid rgba(60,40,20,.1);border-radius:999px;padding:1px 5px 1px 4px;font:800 7.5px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#2a231e;box-shadow:0 3px 8px -3px rgba(60,40,20,.35);will-change:transform;-webkit-font-smoothing:antialiased}
 .o3pill i{width:4px;height:4px;border-radius:50%;background:#b9b0a6;display:block;flex:none}
-.o3pill .t{font-weight:700;color:#8a7f75}
+.o3pill .t{font-weight:700;color:var(--sub)}
 .o3pill .t:empty{display:none}
 .o3pill.dim{color:#6d645c}
 .o3pill.gold{background:#fff4cf;border-color:#e8b830}
 .o3tag{position:absolute;left:0;top:0;font:800 7px/1.2 'Apple SD Gothic Neo',sans-serif;border-radius:6px;padding:1px 4px;box-shadow:0 2px 5px -2px rgba(0,0,0,.25);white-space:nowrap;-webkit-font-smoothing:antialiased}
 .o3meow{position:absolute;left:0;top:0;font:800 8px/1.2 'Apple SD Gothic Neo',sans-serif;background:#fffaf0;color:#b8642a;border-radius:7px;padding:1px 4px;box-shadow:0 2px 5px -2px rgba(0,0,0,.3);white-space:nowrap;pointer-events:none}
 .o3bang{position:absolute;left:0;top:0;font:900 13px/1 'Apple SD Gothic Neo',sans-serif;color:#e8462f;background:#fffaf0;border:1.5px solid #e8462f;border-radius:50%;width:15px;height:15px;text-align:center;line-height:13px;box-shadow:0 2px 5px -2px rgba(0,0,0,.35);pointer-events:none;transform-origin:50% 100%} /* 🏃 v228.38 회의! (뛰기 시작) */
-.o3tag.y{background:#e3f4ea;color:#23864f}.o3tag.n{background:#fbe4df;color:#c4402f}.o3tag.z{background:#efebe6;color:#7d746b}
+.o3tag.y{background:#e3f4ea;color:#23864f}.o3tag.n{background:#fbe4df;color:#c4402f}.o3tag.z{background:#efebe6;color:var(--sub)}
 .o3zone{position:absolute;left:0;top:0;font:800 7px/1.2 'Apple SD Gothic Neo',sans-serif;letter-spacing:1px;color:rgba(90,64,44,.8);white-space:nowrap;background:rgba(255,251,244,.66);border-radius:5px;padding:1px 5px;-webkit-font-smoothing:antialiased}
 #overlay .o3zoom{position:absolute;right:8px;top:8px;z-index:5;pointer-events:auto;cursor:pointer;min-height:32px;padding:4px 10px;border-radius:9px;border:1px solid #e9e0d3;background:rgba(255,253,249,.94);color:#2a231e;font:800 11px/1 'Apple SD Gothic Neo',sans-serif;box-shadow:0 4px 12px -8px rgba(80,50,20,.5)}
 .o3d #overlay .bubble{max-width:48%;font-size:9px;border:0;border-radius:10px;box-shadow:0 6px 14px -6px rgba(60,40,20,.5);padding:4px 8px;color:#3a322c;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif;font-weight:700;-webkit-font-smoothing:antialiased;transition:opacity .15s,transform .15s}
@@ -437,7 +437,7 @@ main{padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-ar
 .chead{padding:12px 14px 10px;border-bottom:1px solid #f0e9df}
 .chead b{color:var(--ink);font-size:13px;font-weight:800;letter-spacing:.9px}
 .filters{background:#f2ebe1;border-radius:11px;padding:3px;gap:2px}
-.filters button{background:transparent;border:0;border-radius:9px;min-height:34px;padding:4px 12px;font-size:13.5px;font-weight:700;color:#7b7067}
+.filters button{background:transparent;border:0;border-radius:9px;min-height:34px;padding:4px 12px;font-size:13.5px;font-weight:700;color:var(--sub)}
 .filters button.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(60,40,20,.14)}
 .log{padding:12px 14px}
 .msg{gap:4px 8px;margin-bottom:14px;border-left:3px solid var(--c,#b9ada0);border-left-color:color-mix(in srgb,var(--c,#b9ada0) 60%,#fff);padding-left:10px}
@@ -497,7 +497,7 @@ form input:focus,form select:focus,#sui-q:focus,#settings textarea:focus{outline
 button:focus-visible{outline:3px solid rgba(160,82,45,.45);outline-offset:2px}
 .btnrow{gap:8px}
 .btnrow button{background:var(--panel);border:1px solid var(--line);border-radius:14px;font-weight:700;color:var(--ink);box-shadow:0 2px 8px -6px rgba(90,60,30,.5)}
-.primary{background:linear-gradient(180deg,#b0633b,#9a4f2b)!important;color:#fff!important;border-color:#9a4f2b!important;box-shadow:0 6px 14px -8px rgba(140,70,30,.8),inset 0 1px 0 rgba(255,255,255,.22)!important}
+.primary{background:linear-gradient(180deg,#ad613a,#9a4f2b)!important;color:#fff!important;border-color:#9a4f2b!important;box-shadow:0 6px 14px -8px rgba(140,70,30,.8),inset 0 1px 0 rgba(255,255,255,.22)!important}
 .out{background:var(--well);border:1px solid #efe6da;border-radius:12px;color:var(--ink2);padding:10px}
 fieldset.am,fieldset.coins,fieldset.relay{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 fieldset.am legend,fieldset.coins legend,fieldset.relay legend{color:var(--acc);font-weight:800}
@@ -517,6 +517,7 @@ fieldset.am legend,fieldset.coins legend,fieldset.relay legend{color:var(--acc);
 .bar .kill{font-weight:800;font-size:12.5px;color:var(--ink)}
 .bar .kill small{font-weight:500;color:var(--mute);font-size:9px}
 .bar .kill.on{background:var(--up);color:#fff;border-color:var(--up)}.bar .kill.on small{color:#fff}
+footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 둘째 줄 11px 을 담게 조금 넓게 (오토·지금 분석이 조금 좁아짐) */
 
 /* 아래에서 올라오는 창 (직원 노트 · 결산 · 오토 · 한 장 요약) */
 .sheet{background:rgba(42,35,30,.36);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
@@ -538,7 +539,7 @@ fieldset.am legend,fieldset.coins legend,fieldset.relay legend{color:var(--acc);
 .auto-card .warn{background:#fdeeed;border:1px solid #f4cdca;border-radius:12px;color:#7d1f24}
 .auto-card .warn input{accent-color:var(--up)}
 .auto-card .go button{border:0;border-radius:15px;font-weight:800;background:#efe7dc;color:var(--ink)}
-.auto-card .go .start{background:linear-gradient(180deg,#b0633b,#9a4f2b);color:#fff}
+.auto-card .go .start{background:linear-gradient(180deg,#ad613a,#9a4f2b);color:#fff}
 .auto-card .go .stop{background:var(--up);color:#fff}
 .auto-card .stat div{background:var(--well);border:1px solid #efe6da;border-radius:12px}
 
@@ -631,9 +632,9 @@ body[data-tab=office] .top .tabs{display:none}
 main{padding-top:4px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .ctabs{display:flex;gap:2px;background:#f3ece2;border:1px solid var(--line);border-radius:14px;padding:3px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .ctabs::-webkit-scrollbar{display:none}
-.ctabs button{flex:1 0 auto;border:0;background:transparent;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700;color:#7b7067;white-space:nowrap;cursor:pointer}
+.ctabs button{flex:1 0 auto;border:0;background:transparent;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700;color:var(--sub);white-space:nowrap;cursor:pointer}
 .ctabs button.on{background:#2b2420;color:#fff;box-shadow:0 2px 6px -2px rgba(0,0,0,.4)}
-.lbl{font-size:11px;color:#a0968b;font-weight:500}
+.lbl{font-size:11px;color:var(--sub);font-weight:500}
 #tab-office .card,.stepcard,.feed{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 6px 18px -10px rgba(90,60,30,.25)}
 .frow{display:flex;gap:9px;margin-bottom:9px}
 .frow .card{margin:0}
@@ -643,7 +644,7 @@ main{padding-top:4px;padding-left:max(16px,env(safe-area-inset-left));padding-ri
 .pc-px{margin-top:7px;font-size:18px;font-weight:800;letter-spacing:-.6px;white-space:nowrap;line-height:1.2}
 .pc-px small{font-size:12px;margin-left:1px;font-weight:700}
 .pc-ch{margin-top:6px;display:flex;align-items:center;gap:6px}
-.pchip{font-size:11.5px;font-weight:800;border-radius:8px;padding:3px 7px;background:#efebe6;color:#7d746b}
+.pchip{font-size:11.5px;font-weight:800;border-radius:8px;padding:3px 7px;background:#efebe6;color:var(--sub)}
 .pchip.up{background:#fde5e4;color:#d9363e}.pchip.dn{background:#e3edfd;color:#2f6fdf}
 .pc-hl{display:flex;justify-content:space-between;margin-top:auto;padding-top:9px}
 .pc-hl b{display:block;font-size:12.5px;font-weight:700;margin-top:1px}
@@ -651,7 +652,7 @@ main{padding-top:4px;padding-left:max(16px,env(safe-area-inset-left));padding-ri
 .cc-h{display:flex;justify-content:space-between;align-items:center;gap:4px}
 .cc-h b{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seg2{display:flex;background:#f4eee6;border-radius:9px;padding:2px;flex:none}
-.seg2 button{border:0;background:transparent;font-size:10.5px;font-weight:700;color:#8a7f75;padding:4px 5px;border-radius:7px;cursor:pointer}
+.seg2 button{border:0;background:transparent;font-size:10.5px;font-weight:700;color:var(--sub);padding:4px 5px;border-radius:7px;cursor:pointer}
 .seg2 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 #cc-cv{display:block;width:100%;height:100px;margin-top:6px}
 .officebox{margin-bottom:9px}
@@ -689,7 +690,7 @@ main{padding-top:4px;padding-left:max(16px,env(safe-area-inset-left));padding-ri
 .steps .step.done .ring{background:var(--acc);border-color:var(--acc)}
 .steps .step.done .ring::after{content:'✓';color:#fff;font-size:9px;font-weight:900;line-height:1}
 .steps .step b{display:block;font-size:11.5px;font-weight:800;color:var(--ink);white-space:nowrap}
-.steps .step.off b{color:#8f857b}
+.steps .step.off b{color:var(--sub)}
 .steps .step small{display:block;font-size:10px;color:var(--mute);white-space:nowrap;margin-top:1px}
 .steps .step.on small{color:var(--acc);font-weight:700}
 .steps .line{flex:1;height:1.5px;background:#e4dbcf;margin-top:8px;min-width:3px}
@@ -904,7 +905,7 @@ p.sid{margin:0 0 4px}
 .fxpill .nm{flex:0 1 auto;min-width:2.5em;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#3a2e26;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif} /* 코인 이름은 폰 글꼴 하나로 (섞이면 … 자리가 어긋나 빈칸) */
 .fxpill .am{flex:none;font-weight:800;letter-spacing:.1px}
 .fxpill.t-up .am{color:#d9363e}.fxpill.t-dn .am{color:#2f6fdf}.fxpill.t-buy .am,.fxpill.t-buy .r2{color:#2f7f62}.fxpill.t-pass .am{color:#6c7a8e}
-.fxpill .r2{margin-top:2px;font-size:12px;font-weight:700;color:#8a7f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fxpill .r2{margin-top:2px;font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fxpill .r2{display:flex;justify-content:center;min-width:0}.fxpill .r2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}.fxpill .r2 span+span::before{content:'\a0·\a0'}.fxpill .r2 .wy{flex-shrink:100}.fxpill .r2 .sc,.fxpill .r2 .ex{flex-shrink:0} /* 이유가 먼저 줄고 점수·목표는 통째로 */
 .fxpill.pass,.fxpill.hold{background:#f7f4f0}
 .fxpill.out{animation:fxpOut .3s ease both}
@@ -929,3 +930,33 @@ p.sid{margin:0 0 4px}
 .abbox .ab-row span{flex:1 1 180px}
 /* ⏳ v228.52 대기 매수: 진입 칸 보라 점선 */
 .vbox.wait{border:1.5px dashed #c08cff;background:#f7f1ff}.vbox.wait span{color:#8a5cc7}
+/* 📱 v228.71 아이폰 글자·대비 정리: 기능 글자 11px 이상 · 회색 글자 대비 4.5:1 (--sub) · 누르는 곳 44px · 3D 이름표 11px (모양·색은 그대로) */
+.bname small{font-size:10px;letter-spacing:.14em}
+.ver{font-size:11px}
+.ctabs button{font-size:12px;min-height:44px}
+.seg2 button{font-size:12px;min-height:44px;padding:4px 6px}
+@media (max-width:400px){.seg2 button{padding:4px 3.5px;letter-spacing:-.3px}.brand{gap:6px}.brand .ver{padding:3px 5px;letter-spacing:-.3px;flex:none}.brand .chip.ebchip{padding:3px 7px}}
+.pc-h .lbl,.pc-hl .lbl,.pchip{font-size:11px}
+.officebox .ohead{font-size:11px}
+.officebox .elapsed{font-size:11px}
+.o3pill{font-size:11px;padding:2px 7px 2px 6px;gap:4px}.o3pill i{width:6px;height:6px}
+.o3pill .lt{font-size:12.5px;line-height:1;font-weight:400}
+.o3pill .lt[hidden]{display:none}
+.o3pill.gold{background:#ffe9a6;border-color:#c99a12;color:#3a2a06}
+.o3pill.gold.dim{color:#4a3a14}
+.o3pill,.o3tag{transition:opacity .15s}
+.o3pill.under,.o3tag.under{opacity:.15}
+.o3tag{font-size:11px}
+#overlay .o3zoom{font-size:12px;min-height:44px;min-width:44px;padding:4px 12px}
+.o3d #overlay .bubble{font-size:11px}
+.o3d #overlay .bubble .bw{color:#8f4f2e}
+.o3d #overlay .bubble .more::after{font-size:11px}
+.st-sub{font-size:11px}
+.steps .step b{font-size:11px}.steps .step small{font-size:10px}
+.fd-txt{font-size:11px}
+.crew small{font-size:11px}
+.bar .kill small{font-size:11px;opacity:1;color:var(--mute);letter-spacing:-.5px}
+.bar .kill.on small{color:#fff}
+footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 둘째 줄 11px 을 담게 조금 넓게 (오토·지금 분석이 조금 좁아짐) */
+.menu-card h3.mh{margin:12px 0 6px;font-size:13px;font-weight:700;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.o3pill,.o3tag{transition:none}}
