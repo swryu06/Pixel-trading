@@ -54,7 +54,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.doesNotMatch(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.doesNotMatch(read('app/js/settingsui.js'), /zenOff: \[/);
   localStorage.setItem('pt.settings', JSON.stringify({ zenOff: false })); S.zenOffAlways(); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).zenOff, true, '📝 v229 저장된 끔 → 켬');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.18';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.19';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 
@@ -67,7 +67,7 @@ test('🧑‍⚖️ 도현 빼기: 도현(ZEN) 안 부름 · 토론 → 다인 �
   assert.equal(r.zen.zo, 1); assert.equal(r.zo.ia, 'B'); assert.equal(r.zo.b, 1);
   const ace = llm.reqs.find(q => q.who === 'ACE');
   assert.match(ace.user, /토론:\n/); assert.match(ace.user, /📝 다인 계획/); assert.match(ace.user, /🔍 감사관 다인: 통과/);
-  assert.ok(!llm.calls.includes('INSP'), '📝 v228.18 다인 계획은 코드 (AI 0원 · ⚙ dainAi 켜야 AI)'); assert.ok(!/도현/.test(ace.user.split('토론:')[1] || ''), '승우 user 뒤쪽에 도현 없음');
+  assert.ok(!llm.calls.includes('INSP'), '📝 v228.19 다인 계획은 코드 (AI 0원 · ⚙ dainAi 켜야 AI)'); assert.ok(!/도현/.test(ace.user.split('토론:')[1] || ''), '승우 user 뒤쪽에 도현 없음');
   assert.match(ace.user, /🗣 최근 숫자 토론 적중/); assert.match(ace.user, /📈 1년 비슷한 장면/);
   assert.ok(!/도현 빼기/.test(ace.system), '캐시되는 system 은 그대로');
   assert.match(ace.user, /다인 계획: \{/); assert.ok(!/ZEN 판정:/.test(ace.user));
@@ -141,7 +141,7 @@ test('📝 v229 코드 성안 끔이어도 성안 AI 계획은 안 부름 · 다
   mem.clear();
   const llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   const r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B' } })), io());
-  assert.ok(!llm.calls.includes('BLITZ'), llm.calls.join(',')); assert.ok(!llm.calls.includes('INSP'), '📝 v228.18 다인 계획은 코드'); assert.equal(r.plan.dsrc, 'code');
+  assert.ok(!llm.calls.includes('BLITZ'), llm.calls.join(',')); assert.ok(!llm.calls.includes('INSP'), '📝 v228.19 다인 계획은 코드'); assert.equal(r.plan.dsrc, 'code');
   assert.equal(r.decision, 'BUY'); assert.ok(r.plan.stop_price > 0 && r.plan.stop_price < 1000 && r.plan.target_price > 1000, JSON.stringify(r.plan));
 });
 

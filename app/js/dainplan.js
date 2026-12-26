@@ -10,7 +10,7 @@ export const DP = Object.freeze({
   haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 50e3, sideTimeoutMs: 40e3, // 🛡 리스크 위원회 (깊게 생각 · 차례로 · 태오·민호 40초 · 서진 50초 넘으면 그 사람만 코드 판정 → 최대 약 2분 10초)
   hardSize: 0.5, // 🛡 민호가 안전(유동성·뉴스·손절 폭) 때문에 반대하면 서진이 찬성해도 조건부: 크기 ×0.5 까지
   planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로) · ⚙ dainAi 켰을 때만 (기본은 코드 계획 · 0원)
-  sugMaxPct: 15, stopRtX: 2, // 📝 v228.18 토론 가격 제안: 지금 값에서 15% 넘게 먼 값은 버림 · 손절 폭은 왕복 비용 × 2 이상 (그리고 손절 범위 바닥 이상)
+  sugMaxPct: 15, stopRtX: 2, // 📝 v228.19 토론 가격 제안: 지금 값에서 15% 넘게 먼 값은 버림 · 손절 폭은 왕복 비용 × 2 이상 (그리고 손절 범위 바닥 이상)
   swingStop: [0.6, 5], swingTgtX: 1.5, swingTgtMax: 15, sizeMin: 0.25, sizeMax: 1, waitMinPct: 0.1,
 });
 export const RISK_WHO = Object.freeze(['AGGR', 'NEUT', 'CONS']);
@@ -96,7 +96,7 @@ export function dainPlanOf(j, base, px, sc, rt = null) {
   return { ok: true, src: keep ? (src === 'BLITZ' ? 'BLITZ' : 'INSP') : 'INSP', decision, conf, size, entry: decision === 'WAIT' ? entry : px, sp: r2(sp), tp: r2(tp), plan, fixes };
 }
 
-// 📝 v228.18 다인 계획 (코드 · AI 0원): 성안 코드 계획에서 출발 · 강혁·동헌 숫자 토론의 가격 제안(같은 답 안 · 추가 AI 없음)으로
+// 📝 v228.19 다인 계획 (코드 · AI 0원): 성안 코드 계획에서 출발 · 강혁·동헌 숫자 토론의 가격 제안(같은 답 안 · 추가 AI 없음)으로
 //  손절: 좁히기만 — 지금 값 아래 · 성안 손절 위 · 최소 손절 폭(손절 범위 바닥과 왕복 비용 × DP.stopRtX 중 큰 값) 이상인 제안 중 가장 높은 값
 //  목표: 낮추기만 — min(성안 목표, 동헌 target_cap, 강혁 target_suggest) · 목표 바닥(손익 비율 · 비용 × 3) 아래로는 안 감 → 바닥 유지 + ⚠ 경고 (리스크 위원회가 봄)
 //  버림: 숫자 아님 · 지금 값 반대쪽 · DP.sugMaxPct% 넘게 멂 · 그 쪽 숫자 근거(claims)가 대부분 ❌ 틀림

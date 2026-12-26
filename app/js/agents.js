@@ -507,7 +507,7 @@ const NUM_RULE = ` 상대 쪽 의견은 보지 않고 서로 따로 냅니다: �
 // 주장 키 = 토론 숫자표 키 (기록만 숫자 rec 는 뺌: v167 새 숫자는 증명 전이라 실전 판단 근거로 안 씀)
 const NUM_KEYS = [...DEBATE_KEYS], OP_S = { type: 'string', enum: ['>=', '<='] };
 const NUM_DEBATE0 = obj({ conclusion: str, text: str, claims: arr(obj({ metric: { type: 'string', enum: NUM_KEYS }, op: OP_S, thr: num, and: obj({ metric: { type: 'string', enum: ['none', ...NUM_KEYS] }, op: OP_S, thr: num }) })) });
-// 📝 v228.18 가격 제안 칸 (선택 · 강혁·동헌 같은 형식 → 캐시 그대로): 다인 코드가 손절 좁히기 · 목표 낮추기에만 씀 (dainplan.js debatePlan)
+// 📝 v228.19 가격 제안 칸 (선택 · 강혁·동헌 같은 형식 → 캐시 그대로): 다인 코드가 손절 좁히기 · 목표 낮추기에만 씀 (dainplan.js debatePlan)
 export const NUM_DEBATE_SCHEMA = { ...NUM_DEBATE0, properties: { ...NUM_DEBATE0.properties, stop_suggest: num, target_suggest: num, target_cap: num } };
 // 🗣 강혁·동헌 숫자 토론 요청 (💾 v225.4 캐시 순서: 공통 규칙(lead · 1시간 캐시) → 회의 자료(shared · 5분 캐시) → 직원 머리말 + 역할)
 //  예전: 자료 → [머리말 + 공통 규칙 + 역할] → 강혁이 늘 먼저 자료를 올리느라 캐시 읽기 ≈ 0 (동헌만 읽음). 글 내용은 그대로, 순서만 바꿈
@@ -542,7 +542,7 @@ export function analystText(reps, market, v, star = []) {
 // 글 안의 JSON 한 덩어리 (형식 없이 다시 물었을 때 · 코드 블록 · 앞뒤 말) → 객체 | null
 const jsonIn = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { const o = JSON.parse(t.slice(a, b + 1)); return o && typeof o === 'object' && !Array.isArray(o) && ('conclusion' in o || 'text' in o || 'claims' in o) ? o : null; } catch { return null; } }; // 우리 모양(결론·근거·주장)일 때만
 // AI 답 → { conclusion, text, claims } (JSON 을 못 받았으면 글 속 JSON · 아니면 글 첫 줄을 결론으로 · 숫자 주장 없음)
-//  side 를 주면 가격 제안(📝 v228.18 · 없으면 칸 없음)도 sug 로
+//  side 를 주면 가격 제안(📝 v228.19 · 없으면 칸 없음)도 sug 로
 export function numSide(r, side = null) {
   const raw = String(r?.text ?? '').trim(), j = r?.json && typeof r.json === 'object' ? r.json : jsonIn(raw);
   const conclusion = String(j?.conclusion ?? '').trim() || raw.split('\n')[0].slice(0, 80) || '(의견 없음)';
@@ -1046,9 +1046,9 @@ export async function runResearch(llm, ctx, io) {
     const fast = strong && ctx.cfg.strongFast !== false;
     // 📝 v229 다인 계획 (도현 자리 + 성안을 합침): 성안 코드 계산표(손절·목표·ATR)를 받아 토론을 보고 확신·진입·손절·목표·크기를 정함
     //  도현 모델·생각 깊이 그대로 (비용 안 늘게) · 숫자는 코드가 다시 조임 (dainplan.js) · 예산 다 씀·오류·시간 초과·이상한 답 → 예전 길 (성안 코드 계획 · 승우가 토론을 직접 봄)
-    //  📝 v228.18 기본은 코드 (AI 0원 · dainPlanCode): ⚙ dainAi 켰을 때만 아래 AI 길 (예전 v229 그대로 · 비용)
+    //  📝 v228.19 기본은 코드 (AI 0원 · dainPlanCode): ⚙ dainAi 켰을 때만 아래 AI 길 (예전 v229 그대로 · 비용)
     const dainPlan = async (z0, debateTxt) => (ctx.cfg.dainAi === true ? dainPlanAi(z0, debateTxt) : dainPlanCode(z0));
-    // 📝 v228.18 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
+    // 📝 v228.19 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
     //  매수·관망은 안 정함 (z.verdict BUY · 확신 없음 = 예전 도현 빼기 자리표와 같은 모양) → 리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함
     const dainPlanCode = z0 => {
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
@@ -1193,7 +1193,7 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v229 다인 계획 (도현 빼기 회의 · ⭐ 빠른 길 포함: 토론 생략 표시를 그대로 봄)
     let dp = null;
     if (zx) { dp = await dainPlan(z, debate); if (dp.z) z = dp.z; }
-    const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: 'a' } : {}) } : null; // 📝 v228.18 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
+    const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: 'a' } : {}) } : null; // 📝 v228.19 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong, ...(dc ? { dc } : {}), ...gz, ...(cf ? { cf: 1 } : {}), ...(zi ? { zo: zi } : {}) };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
     let preNo = null; // 🛡 작전 사전 검토가 막은 코인 → ⏱ 타이밍 맛보기도 안 삼 (엔진)

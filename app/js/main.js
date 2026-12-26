@@ -238,7 +238,7 @@ function logRow(l) {
   if (l.gr) return `<div class="msg grv" data-k="${logKey(l)}" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">단체 복기 · <span class="t">${time}</span></span><div class="txt"><details class="more"><summary>${esc(l.gr)} <small class="muted">＋</small></summary><div class="grtx">${esc(l.text).replace(/\n/g, '<br>')}</div>${l.grAt ? `<button type="button" class="grplay" data-grat="${+l.grAt}">🎬 다시 보기</button>` : ''}</details></div></div>`; // 🗣 v220 접힌 카드
   return l.who === 'SYS'
     ? `<div class="msg sys" data-k="${logKey(l)}"><span class="who">SYS</span><span class="t">${time}</span><div class="txt muted">${esc(l.text)}</div></div>`
-    : `<div class="msg" data-k="${logKey(l)}" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(ROSTER[w] || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
+    : `<div class="msg" data-k="${logKey(l)}" style="--c:${a ? (isDark(a.shirt) ? a.acc : a.shirt) : '#888'}"><span class="who" data-who="${esc(w)}">${esc(nameOf(w))}</span><span class="role">${esc(rosterUi(w) || (w === 'GUARD' ? '코드 안전장치' : ''))} · <span class="t">${time}</span></span><div class="txt">${txtHtml(koNames(l.text))}</div></div>`;
 }
 // add: 방금 들어온 한 줄 (같은 거르기로 그려져 있으면 그 줄만 붙임) · 없으면 전체 (펼쳐 둔 줄은 다시 펼침)
 function renderLog(add = null) {
@@ -340,7 +340,7 @@ function openSheet(k) {
   card.style.setProperty('--c', c);
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
-  card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(ROSTER[k] || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+  card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(rosterUi(k) || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
     + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) : '') /* 📡 v226.30 지훈 작동 불빛 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
@@ -662,7 +662,7 @@ const ui = {
   stage: (name, step) => {
     if (step < 0) office.endMeeting(); // 회의 끝 → 회의실 인원 자리로
     const nm = dw(name); // 🔧 v192
-    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${ROSTER[nm] ? '· ' + ROSTER[nm] : ''}` : '분석 중';
+    $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${rosterUi(nm) ? '· ' + rosterUi(nm) : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
     try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
   },
@@ -776,6 +776,8 @@ function render(e = engine) {
 const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'DESK', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🎯 v212 유진(전담 데스크)은 BLITZ 다음 // 🔍 다인(감사관) 다음 승우
 // 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
 function zoUi() { return true; } // 📝 v229 도현 빼기가 유일한 길 (⚙ 칸 없앰)
+// 📝 v228.19 화면 직책: 다인 계획이 코드면 (⚙ dainAi 끔 · 기본) 그렇게 보여 줌 (AI 지시문 ROSTER 는 그대로)
+const rosterUi = k => (k === 'INSP' && engine?.cfg?.dainAi !== true ? '감사관 · 매매 계획 (코드 · 토론 손절·목표 반영)' : ROSTER[k]);
 const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN' && k !== 'BLITZ') : CREW); // 📝 v229 성안도 다인에 합침
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏 v206 crewNg: 오늘 직원별 수치 근거 비율
@@ -1582,7 +1584,7 @@ function fillForm(over = null) {
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
-  if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.18 다인 AI 계획 (기본 끔 · 코드)
+  if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.19 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.inspTerrCap) f.elements.inspTerrCap.value = String(Math.round(capOf(c) * 100));
   if (f.elements.aceCap) f.elements.aceCap.value = String(aceCapOf(c)); // 🧑‍⚖️ v226.33 승우 하루 결재 한도
   if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
@@ -1692,7 +1694,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
-  if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.18
+  if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.19
   if (f.elements.inspTerrCap) { const raw = String(f.elements.inspTerrCap.value ?? '').trim(), v = +raw; if (raw !== '' && Number.isFinite(v)) c.inspTerrCap = Math.round(capOf({ inspTerrCap: Math.min(100, Math.max(5, v)) }) * 100); } // 🐞 v228.16 빈칸이면 그대로 · 5~100 밖이면 가까운 끝 (예전: 말없이 25)
   if (f.elements.aceCap) c.aceCap = aceCapOf({ aceCap: f.elements.aceCap.value }); // 🧑‍⚖️ v226.33 20~200 · 비우면 80
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195

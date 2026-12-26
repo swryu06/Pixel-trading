@@ -97,7 +97,7 @@ function fakeLLM(script, picks, opt = {}) {
       const { who } = q; calls.push(who); reqs.push(q);
       const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
       let j;
-      if (opt[who]) return opt[who](q); // 📝 v228.18 강혁·동헌 답도 바꿀 수 있게 (먼저 봄)
+      if (opt[who]) return opt[who](q); // 📝 v228.19 강혁·동헌 답도 바꿀 수 있게 (먼저 봄)
       else if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
       else if (who === 'BULL') j = { conclusion: '사자', text: '숫자 근거', claims: [{ metric: 'r15', op: '>=', thr: 1, and: none }] };
@@ -295,7 +295,7 @@ test('🔕 다인 관망은 도현 거절 팝업 안 띄움 · 유진 일 글 �
   assert.match(read('app/js/main.js'), /INSP: '[^']+', DESK: '🎯 전담 코인 15개 보는 중',/);
 });
 
-// ── 📝 v228.18 다인 계획 = 코드 (AI 0원) · 토론 가격 제안으로 손절 좁히기 · 목표 낮추기 (바닥 위) ─────────────
+// ── 📝 v228.19 다인 계획 = 코드 (AI 0원) · 토론 가격 제안으로 손절 좁히기 · 목표 낮추기 (바닥 위) ─────────────
 const OK = { ok: 'ok' }, WR = { ok: 'wrong' }, ND = { ok: 'nodata' };
 test('📝 debatePlan: 손절은 좁히기만 (가장 높은 유효 제안 · 최소 손절 폭) · 성안보다 넓은 제안 버림', () => {
   // 스윙: 성안 손절 985(−1.5%) · 목표 1030 · 최소 손절 폭 max(0.6, 0.2×2)=0.6%
