@@ -108,6 +108,8 @@ export const fmtPx = v => v >= 1000 ? Math.round(v).toLocaleString('ko-KR') : v 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // 빗썸 분봉 시각(KST 문자열)을 그대로 UTC처럼 넣어서 축에 한국 시각이 보이게
 export const kstSec = t => Math.floor(Date.parse(t + 'Z') / 1000);
+// 📐📈 v228.70 추세선 값을 봉마다 (선 첫 피벗 봉부터 · tline.js lnPoints 와 같은 셈)
+export const tlPts = (ms, L) => { const k = (L.p2 - L.p1) / (L.t2 - L.t1), out = []; for (let i = 0; i < ms.length; i++) if (ms[i] >= L.t1) out.push([i, L.p1 + k * (ms[i] - L.t1)]); return out; };
 // 실제 시각(ms) → 그 시각이 들어 있는 봉의 시작 (차트 시간 단위)
 export const barSec = (ms, unit) => { const s = Math.floor((ms + 9 * 3600e3) / 1000); return s - s % (unit * 60); };
 // 🧹 받은 봉 정리: 시간 순서대로, 같은 시각은 마지막 것만, 숫자가 아닌 봉은 버림 (차트 라이브러리가 순서가 어긋나면 멈춤)
@@ -217,6 +219,10 @@ export class ChartView {
     // 📊 v228.70 오늘 VWAP · 0시 첫 60분 고점 (유진 새 지표와 같은 기준)
     this.vwL = this.chart.addSeries(L.LineSeries, { color: '#8a4fd8bb', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.orL = this.chart.addSeries(L.LineSeries, { ...box, color: '#d99a00aa', lineStyle: L.LineStyle.Dotted });
+    // 📐📈 v228.70 추세선: 📐 돌파 신호의 하락선(파랑) · 남은 몫의 오르는 선(주황)
+    const tln = { lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
+    this.tlDn = this.chart.addSeries(L.LineSeries, { ...tln, color: '#3b82f6' });
+    this.tlUp = this.chart.addSeries(L.LineSeries, { ...tln, color: '#f59e0b' });
     // 📍 v174: 표시(●▲▼)를 누르면 그 봉의 이유 한 줄 (차트 아래)
     if (!this.whyEl && this.info?.after && globalThis.document) { this.whyEl = document.createElement('div'); this.whyEl.className = 'chwhy hide'; this.whyEl.id = 'ch-why'; this.info.after(this.whyEl); }
     this.chart.subscribeClick?.(p => this.showWhy(p?.time, p?.point?.x)); // 손가락 폭(±16px) 안 가장 가까운 표시
@@ -248,6 +254,7 @@ export class ChartView {
     this.e20.setData(cs.map((c, i) => ({ time: kstSec(c.t), value: e[i] })));
     const m = sma(cs.map(c => c.close), 50);
     this.m50.setData(cs.map((c, i) => m[i] == null ? null : { time: kstSec(c.t), value: m[i] }).filter(Boolean));
+    try { const ms = cs.map(c => Date.parse(String(c.t).slice(0, 19) + '+09:00')); for (const [k, ser] of [['dn', this.tlDn], ['up', this.tlUp]]) { const L0 = extra.tl?.[k]; ser?.setData(L0 ? tlPts(ms, L0).map(([i, v]) => ({ time: kstSec(cs[i].t), value: v })) : []); } } catch { this.tlDn?.setData([]); this.tlUp?.setData([]); } // 📐📈 v228.70 추세선 (봉 시각에 맞춤)
     // 보유 코인: 매수·손절·익절 점선 · 대기 작전·큰 코인: 눌림·반등 대기
     this.dropLines();
     const lc = { buy: css('--acc'), stop: this.dn, tp: css('--ok') }, lots = Array.isArray(extra.lots) && extra.lots.length > 1 ? extra.lots : null;
@@ -313,7 +320,7 @@ export class ChartView {
     this.candles.priceScale().applyOptions({ autoScale: true });
     this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.evs = []; this.showWhy(null); this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.vwL, this.orL, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.evs = []; this.showWhy(null); this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.vwL, this.orL, this.sqz, this.sqZone, this.tlDn, this.tlUp]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;
