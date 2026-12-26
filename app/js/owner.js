@@ -18,7 +18,7 @@ const ago = (ms, now) => { const m = Math.max(0, Math.round((now - ms) / 60e3));
 
 // ⏸ 아래 버튼 (안쪽 이름 kill 그대로 · 예전 상태도 그대로 읽힘)
 export const KILL_WORD = Object.freeze({ on: '▶ 새 매수 다시', off: '⏸ 새 매수 멈춤', sub: '보유 손절·정리는 계속' });
-// ⏸ v228.32 why: 자동 멈춤 이유 ({by, why} 또는 서버 {by, w}) → 버튼 아래 '자동 멈춤 · 이유' (대표님이 멈춘 것은 예전 글)
+// ⏸ v228.34 why: 자동 멈춤 이유 ({by, why} 또는 서버 {by, w}) → 버튼 아래 '자동 멈춤 · 이유' (대표님이 멈춘 것은 예전 글)
 const escK = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const killSub = (on, why) => on && why && typeof why === 'object' && why.by && why.by !== 'owner' ? `자동 멈춤 · ${String(why.w || why.why || why.by).slice(0, 60)}` : KILL_WORD.sub;
 export const killHtml = (on, why = null) => `${on ? KILL_WORD.on : KILL_WORD.off}<small>${escK(killSub(on, why))}</small>`;

@@ -105,7 +105,7 @@ test('🔧 ⑧ 시장 폭 유령은 실제 매수 시도(blockOrd)에서만 · �
   assert.equal(e.brdOrd, undefined, '끝나면 되돌림');
   const src = f => read('app/js/' + f);
   assert.match(src('engine.js'), /block = this\.blockOrd\(this\.ph\(\), w\.market\)/);
-  assert.match(src('engine.js'), /const block = this\.blockOrd\(ph, p\.market, scoutPos, wasScout\)/);
+  assert.match(src('engine.js'), /const block = this\.blockOrd\(ph, p\.market, scoutPos \|\| lotOf, wasScout\)/); // 🤝 v228.32 코드 몫
   assert.match(src('engine.js'), /const block = this\.blockOrd\(ph, res\.market/);
   assert.match(src('codebuy.js'), /this\.brdOrd = true; let no; try \{ no = this\.codeNo\(o\.m, now, o\.via\)/);
   assert.match(src('codebuy.js'), /try \{ return this\.block\(this\.ph\(\), m\) \|\| ''; \}/, '데스크 불빛(codeNo)은 그대로 block');

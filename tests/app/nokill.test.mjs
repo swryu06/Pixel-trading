@@ -1,4 +1,4 @@
-// ⏸ v228.32 서버 새 버전·다시 열기 뒤 새 매수가 저절로 멈추던 것 고침 · 자동 멈춤은 이유를 꼭 알림
+// ⏸ v228.34 서버 새 버전·다시 열기 뒤 새 매수가 저절로 멈추던 것 고침 · 자동 멈춤은 이유를 꼭 알림
 //  진짜 엔진(engine.js)으로 '다시 열기' = 같은 저장소에서 새 Engine 을 만듦 (잠깐 멈춤(drain)이 저장한 state 를 읽음)
 import test from 'node:test';
 import assert from 'node:assert/strict';
