@@ -15,6 +15,7 @@ import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackA
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
+import { wbOut, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 (결정 카드·차트 · 보기만)
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
@@ -169,6 +170,7 @@ export function resultLite(r, at = Date.now()) {
   const o = { decision: s(r.decision), market: MKT_RE.test(String(r.market || '')) ? r.market : null, name: s(r.name), need: finN(r.need), regime: s(r.regime), sat: +at || 0, board: rows };
   if (finN(r.needBase) != null) o.needBase = finN(r.needBase);
   if (r.pre || r.reason === 'precheck') o.pre = {};
+  { let pl = null; try { pl = planOf(r); } catch { pl = null; } if (pl) o.pl = pl; } // ⏳ v228.52 BUY 계획 값 (진입·손절·목표 숫자만) → 폰 결정 카드
   while (resBytes(o) > EMIT.resMax && o.board.length) o.board = o.board.slice(0, -1);
   return o;
 }
@@ -263,6 +265,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
     wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
+    wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30) } : null, // 📈 v228.9 결재 대기 칩
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
