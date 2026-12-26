@@ -846,8 +846,8 @@ export class Office {
     const a3 = this.r3?.anchor?.(k); // 🏢 3D: 이름표 바로 위
     const ax = a3 ? a3.x : p.x / W * box.width, ay = a3 ? a3.y : (p.y - 54) / H * box.height; // 이름표 위
     const left = Math.min(box.width - bw - 4, Math.max(4, ax - bw / 2));
-    const top0 = a3 ? 34 : 4; // 🎨 v194 3D: 위쪽 TRADING FLOOR 표 아래로
-    let top = ay - bh - 6 < top0 ? Math.max(top0, ay + 4) : ay - bh - 6, nudged = false;
+    const top0 = a3 ? 38 : 4; // 🎨 v194 3D: 위쪽 TRADING FLOOR 표 아래로 (📱 v228.71 표 글자 11px → 38)
+    let top = ay - bh - 6 < top0 ? Math.max(top0, ay + 4 + (a3?.h || 0)) : ay - bh - 6, nudged = false; // 📱 v228.71 3D 에서 아래로 가면 자기 이름표(높이 h) 밑으로 (자기 이름을 덮지 않게)
     // 🎨 v194 말풍선 두 개가 겹치면 오래된 쪽을 비켜 놓음 (새 말이 제자리)
     for (const o of Object.values(this.bubbles)) {
       if (o === b || !o.classList.contains('show') || (o._at || 0) < (b._at || 0)) continue;
