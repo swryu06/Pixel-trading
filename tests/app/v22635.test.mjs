@@ -261,8 +261,8 @@ test('🔒 전달 서버 /news/coinness: 비밀번호 검사 뒤 · 고정 주�
   assert.ok(N.CN_FEED.path === '/news/coinness' && !N.CN_FEED.params, '앱은 쿼리를 안 붙임');
 });
 test('🗂 버전 · SW · README', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.71';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.71'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.74';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.74'/);
   const r = read('app/README.md'); assert.match(r, /## ⚡ v228\.11: 코인니스/); assert.match(r, /코인니스/);
 });
 

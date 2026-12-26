@@ -10,6 +10,7 @@
 //  · 저장: pt.deskRes (오늘 셈 · 텔레그램 하루 수 · 💾 LEVER_KEYS)
 import { load, save } from './store.js';
 import { tgSend, tgReady, tgMuted } from './notify.js';
+import { scTag } from './deskscore.js'; // 🧠 v228.70
 
 export const DR = Object.freeze({ key: 'deskRes', dogMs: 90e3, tgGapMs: 10 * 60e3, tgDay: 60, whyMax: 30, top: 3 });
 export const tgMissOf = cfg => (cfg?.tgMiss === 'off' ? 'off' : 'on');
@@ -93,7 +94,7 @@ export function drTg(cfg, coin, krw, why, now = Date.now()) {
 
 // ── 엔진 고리
 const say = (eng, t) => { try { eng.ui?.say?.('DESK', t); } catch { /* 말만 */ } };
-const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : '') + (x?.fam ? ' (종류 증명)' : ''); // 🟢 v228.68 종류 증명 매수 · 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
+const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : '') + (x?.fam ? ' (종류 증명)' : '') + scTag(x?.sc); // 🧠 v228.70 점수 매수 "(🧠 점수 +0.4%)" // 🟢 v228.68 종류 증명 매수 · 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
 const later = (fn, ms) => { const t = setTimeout(fn, ms); try { t?.unref?.(); } catch { /* 그대로 */ } return t; };
 // 90초 지켜보기 (결정 때 다시 맞춤)
 function arm(eng, a) { try { clearTimeout(a.dog); a.dog = later(() => dog(eng, a), +eng.drDogMs > 0 ? +eng.drDogMs : DR.dogMs); } catch { /* 지켜보기만 */ } }
