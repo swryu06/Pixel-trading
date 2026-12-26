@@ -2577,6 +2577,7 @@ export class Engine {
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
       if (pos.dk?.loose) trade.dk = { ...(trade.dk || {}), loose: 1, ...(pos.dk.lw ? { lw: pos.dk.lw } : {}) }; // 🎯 v226.31 유진 완화 매수 (일지 표시 · 자동 되돌리기 · 증명·고르기 증거에서 뺌)
       if (pos.dk?.trial) trade.dk = { ...(trade.dk || {}), trial: 1 }; // 🟡 유진 시험 매수 (증명 전 코인 ×0.5 · 자동 되돌리기 셈)
+      if (pos.dk?.re || pos.dk?.bt) trade.dk = { ...(trade.dk || {}), ...(pos.dk.re ? { re: 1 } : {}), ...(pos.dk.bt ? { bt: 1 } : {}) }; // ↩📚 v228.38 눌림 재진입 · 봉 증명 (자동 되돌리기 셈)
       if (pos.dk?.wide) trade.dk = { ...(trade.dk || {}), wide: 1 }; // 📏 유진 넓은 손절 (ATR 맞춤 · 크기 ×1.2÷손절% · 자동 되돌리기 셈)
       if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       { const ai = { ...(pos.ai || {}), ...(AL.brdOf(pos) ? { brd: 1 } : {}) }; if (Object.keys(ai).length) trade.ai = ai; } // 🚀 거래량 늘리기 꼬리표 (rp 쉼 맛보기 · dw 눌림 실전 · brd 시장 폭 20~30%) → 자동 되돌리기
@@ -2706,3 +2707,23 @@ import { avMark } from './acevo.js';
 Object.assign(Engine.prototype, lotMethods); installLots(Engine.prototype);
 import { waitLog, waitClusters } from './waitscore.js'; // 🚀 거래량 늘리기 (위 줄들은 v226.8 비교 시험 때문에 그대로 · import 는 어디 있어도 먼저 읽힘)
 import * as AL from './allin.js'; // 🚀 ① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%
+// 💸 v228.41 진짜 하루 AI 상한 (맨 끝에 붙임 · 위 본문은 그대로): AI 창구에 문지기 · 비용이 날 때 st.day.aiTrue 에도 더함 (🧹 초기화로 안 줄어듦)
+import { aiTrueAdd, aiTrueGate, aiTrueOf } from './aitrue.js';
+{
+  const r0 = Engine.prototype.reload;
+  Engine.prototype.reload = function (...a) {
+    const out = r0.apply(this, a);
+    try {
+      const llm = this.llm, c = llm?.claude;
+      if (llm) llm.gate = () => aiTrueGate(this);
+      if (this.st?.day) this.st.day.aiTrue = aiTrueOf(this.st.day); // 💸 업그레이드 날: 이미 쓴 aiKRW 를 먼저 박아 둠 (초기화가 예산을 다시 못 열게)
+      if (llm && !llm.onCost?.aiTrue) { // 💸 llm.onCost(묶음 반성 비용)와 claude.onCost 둘 다 같은 감싼 함수로
+        const oc = llm.onCost || c?.onCost || (() => {});
+        const w = Object.assign((usd, u, who) => { oc(usd, u, who); try { aiTrueAdd(this.st?.day, (+usd || 0) * (+this.cfg?.usdKrw || 0)); } catch { /* 기록만 */ } }, { aiTrue: 1 });
+        llm.onCost = w; if (c) c.onCost = w;
+      } else if (c && !c.onCost?.aiTrue) c.onCost = llm.onCost;
+    } catch { /* 없으면 예전 그대로 */ }
+    return out;
+  };
+}
+import './slipfill.js'; // 📏 v228.41 실전 체결마다 실제 미끄러짐 기록 (브로커를 바깥에서 감쌈)

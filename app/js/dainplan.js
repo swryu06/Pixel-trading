@@ -3,6 +3,7 @@
 //   → 🛡 리스크 위원회 (TradingAgents 순서 · Haiku 깊게 생각): 태오(공격형) → 민호(보수형 · 태오를 반박) → 서진(중립 · 둘을 보고 위원회 결론)
 //   → 🧱 코드 리스크 팀 바닥(코드가 막으면 늘 막음) → 승우 최종 승인 (승인 · 수정승인 · 기각)
 //  숫자는 늘 코드가 다시 검사·조임: 손절은 진입 아래 · 목표는 진입 위 · 범위 밖이면 범위 안으로 · 말이 안 되면 성안 코드 계획 그대로
+import { aiTrueOut } from './aitrue.js'; // 💸 v228.41
 import { SCALP } from './sim.js';
 import { ZO } from './zenoff.js';
 
@@ -31,7 +32,7 @@ const r2 = x => +(+x).toFixed(2);
 const pct = x => clamp(x > 0 && x < 1 ? x * 100 : x, 0, 100); // 0.66 → 66 (agents pct100 과 같음)
 
 // 💸 하루 AI 예산을 다 썼나 (예산 0·없음이면 막지 않음: 시험·옛 설정)
-export const budgetOut = (day, cfg) => { const b = +cfg?.aiDailyBudgetKRW || 0; return b > 0 && (+day?.aiKRW || 0) >= b; };
+export const budgetOut = (day, cfg) => { const b = +cfg?.aiDailyBudgetKRW || 0; return b > 0 && ((+day?.aiKRW || 0) >= b || !!aiTrueOut(day, cfg)); }; // 💸 v228.41 진짜 하루 상한도 (예산 0 = 예전처럼 안 막음)
 
 // ⏱ 늦은 답을 기다리지 않음 (늦게 온 답의 돈은 onCost 로 그대로 셈)
 export function withTimeout(p, ms) {

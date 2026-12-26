@@ -6,6 +6,8 @@ import { simTrade } from './backtest.js';
 import { chaseWhy } from './meetgate.js';
 import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
 import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
+import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
+import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -158,6 +160,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const ps = preds();
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
+  try { await dhScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 📝 v228.39 그림자 채점만 · 실패해도 예측 채점은 그대로 */ }
   if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};
@@ -366,7 +369,10 @@ export function recordSlip(market, side, ref, avg, now = Date.now(), why) {
 }
 const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length; // 유리하게 체결된 건 0으로 (보수적)
 // 배운 미끄러짐(%, 한쪽): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균. 기록이 모자라면 null (설정값을 씀)
-export function slipLearned(cfg, market) {
+// 📏 v228.41 실제 미끄러짐(slipreal · 전체 5건부터 · ⚙ slipAuto)은 여기선 안 섞음 → roundTrip·slipPct 에서만 '더 큰 쪽' (호가 차이 더하기가 빠지지 않게)
+export function slipLearned(cfg, market) { return slipLearned0(cfg, market); }
+const slipReal = (cfg, market) => { try { const a = slipFor(cfg, market); return Number.isFinite(a) ? a : null; } catch { return null; } };
+function slipLearned0(cfg, market) {
   if (cfg.slipLearn === false) return null;
   { const m = slipModel(cfg, market); if (m.n > 0) return m.v; } // 🔬 v200 체결 기록(fills)이 있으면 튼튼한 평균 → 설정값 쪽으로 당김 (코인별 10건부터 · 모든 모드)
   if (cfg.mode !== 'live') return null;
@@ -374,12 +380,12 @@ export function slipLearned(cfg, market) {
   const v = mine.length >= SLIP.min ? avgSlip(mine) : xs.length >= SLIP.min ? avgSlip(xs.slice(-SLIP.recent)) : null;
   return v == null ? null : +Math.min(SLIP.cap, Math.max(cfg.slippagePct, v)).toFixed(3);
 }
-export const slipPct = (cfg, market) => slipLearned(cfg, market) ?? cfg.slippagePct;
+export const slipPct = (cfg, market) => { const v = slipLearned(cfg, market) ?? cfg.slippagePct, a = slipReal(cfg, market); return a == null ? v : +Math.max(v, a).toFixed(3); };
 // 왕복 비용(%): 수수료 + 체결 밀림. 배운 미끄러짐은 "직전 체결가 대비 실제 체결가"라 호가 차이가 이미 들어 있으므로
 // 호가 차이와 더하지 않고 둘 중 큰 쪽만 (예전엔 둘 다 더해 비용을 두 번 셌음). 기록이 없으면 설정 미끄러짐 + 호가 차이
 export function roundTrip(cfg, market, spreadPct = 0) {
-  const sp = Math.max(0, spreadPct || 0), l = slipLearned(cfg, market);
-  return +(cfg.feePct * 2 + (l == null ? cfg.slippagePct * 2 + sp : Math.max(l * 2, sp))).toFixed(3);
+  const sp = Math.max(0, spreadPct || 0), l = slipLearned(cfg, market), a = slipReal(cfg, market) ?? 0; // 📏 v228.41 실제 미끄러짐은 큰 쪽만 (예전 식 그대로 · 비용은 올라가기만)
+  return +(cfg.feePct * 2 + (l == null ? Math.max(cfg.slippagePct, a) * 2 + sp : Math.max(Math.max(l, a) * 2, sp))).toFixed(3);
 }
 export function slipStats() {
   const xs = slips(), by = {};
@@ -635,7 +641,7 @@ export function cacheWrites(u) {
 }
 // 🧾 v228.20 직원 장부 나눔: 다인 교훈(거래 뒤) · 승우 복기는 따로 적음 (회의 비용과 안 섞이게 · 모델은 원래 직원 설정 그대로)
 //  하루 합계·예산은 모든 키를 더하므로 그대로 · baseWho 로 원래 직원을 알 수 있음
-export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE' });
+export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE', INSPH: 'INSP' }); // 📝 v228.39 INSPH: 다인 Haiku 계획 장부
 export const baseWho = k => SUB_WHO[k] || k;
 export function addCache(date, who, u, krw = 0, usd = 0) {
   const cw = cacheWrites(u);

@@ -270,8 +270,8 @@ export class Broker {
     if (!(ref > 0) || !(px0 > 0)) return '';
     const lim = plan.maxMove > 0 ? +plan.maxMove : +this.cfg.approvalMaxMovePct > 0 ? +this.cfg.approvalMaxMovePct : 0;
     if (!(lim > 0)) return '';
-    const mv = Math.abs(ref / px0 - 1) * 100;
-    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${mv.toFixed(2)}% 움직여 사지 않았어요 (한도 ${lim}%)` : '';
+    const d = (ref / px0 - 1) * 100, mv = Math.abs(d); // 🔧 v228.38 검사: 방향(+/−)을 이유에 넣음 (↩ 재진입은 + 만)
+    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${d > 0 ? '+' : '-'}${mv.toFixed(2)}% 움직여 사지 않았어요 (한도 ${lim}%)` : '';
   }
   // 결과를 모르는 매수: 아직 걸린 주문은 취소하고, 코인 잔고가 늘어난 만큼을 체결로 봄. 안 늘었으면 null
   async reconcileBuy(it, price) {

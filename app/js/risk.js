@@ -1,6 +1,7 @@
 // 코드 안전장치. AI가 무엇을 말해도 여기를 넘을 수 없습니다.
 import { SCALP, scalpTrail } from './sim.js';
 import { ownExit } from './tp3.js'; // 📈📦 v204
+import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -25,11 +26,13 @@ export function entryBlock({ ph, st, cfg, equity, unrealized = 0, market }) {
 export const AI_SIDE = Object.freeze({ k: 0.25, brake: 1.5 }); // 🔧 v199 검토: 브레이커 ×2 → ×1.5 (예산 밑에서 시작한 회의 한 번 넘침은 덮고, 새는 고장은 덜 씀)
 export function aiMeetOut(day = {}, cfg = {}) {
   const b = +cfg.aiDailyBudgetKRW || 0;
-  return (+day.aiKRW || 0) >= b ? `오늘 AI 비용 한도 ${b.toLocaleString()}원 도달 (AI 회의만 쉼 · 코드 매수·손절·매도는 그대로)` : '';
+  if ((+day.aiKRW || 0) >= b) return `오늘 AI 비용 한도 ${b.toLocaleString()}원 도달 (AI 회의만 쉼 · 코드 매수·손절·매도는 그대로)`;
+  return aiTrueOut(day, cfg); // 💸 v228.41 초기화해도 실제 사용액이 상한을 넘으면 오늘은 끝
 }
 export function aiSideOut(day = {}, cfg = {}) {
   const b = +cfg.aiDailyBudgetKRW || 0, cap = Math.round(b * AI_SIDE.k);
   if ((+day.aiKRW || 0) >= b) return '오늘 AI 예산 다 씀';
+  { const t = aiTrueOut(day, cfg); if (t) return t; } // 💸 v228.41
   return (+day.aiSide || 0) >= cap ? `복기·보고 몫(하루 예산의 ${Math.round(AI_SIDE.k * 100)}% · ${cap.toLocaleString()}원) 다 씀` : '';
 }
 
