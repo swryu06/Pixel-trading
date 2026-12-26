@@ -569,6 +569,15 @@ export const claimReal = c => (c.ok === 'ok' || c.ok === 'wrong' ? `실제 ${val
 // 도현·승우에게 가는 한 줄: 한국어 조건만 ([키 >= 값] 겹쳐 쓰기 없음 · 노트 화면은 claimKo 그대로)
 const claimShort = c => { try { return CAT[c.metric] ? ruleKo(c) : '(읽지 못한 주장)'; } catch { return '(읽지 못한 주장)'; } };
 export const claimLine = c => `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimShort(c)}${claimReal(c) ? ` (${claimReal(c)})` : ''}`;
+// 📊 v228.22 말풍선·로그 한 줄에 검산된 숫자 근거 (✅ 맞은 것만 · 최대 2개 · 값은 코드 숫자표 · AI 지시문 그대로)
+const numLbl = k => String(CAT[k]?.ko || k).replace(/\s*\([^)]*\)\s*$/, '');
+export const numSay = (s, max = 2) => {
+  try {
+    const ok = (Array.isArray(s?.claims) ? s.claims : []).filter(c => c && c.ok === 'ok' && CAT[c.metric] && c.v != null).slice(0, max);
+    const t = ok.map(c => `${numLbl(c.metric)} ${valU(c.metric, c.v)}${c.and && CAT[c.and.metric] && c.v2 != null ? ` · ${numLbl(c.and.metric)} ${valU(c.and.metric, c.v2)}` : ''}`);
+    return `${s.conclusion}${t.length ? ` (📊 ${t.join(' · ')})` : ''}`;
+  } catch { return String(s?.conclusion ?? ''); }
+};
 // 한 사람 발언 (도현·승우에게 가는 글 · 거래 일지 강혁·동헌 의견)
 export const numSideText = s => `${s.conclusion}\n근거: ${s.text || '없음'}\n숫자 근거: ${s.claims.length ? s.claims.map(claimLine).join(' / ') : '없음'}`;
 const SIDE_KO = { BULL: '사자', BEAR: '사지 말자' };
@@ -1108,7 +1117,7 @@ export async function runResearch(llm, ctx, io) {
         for (const [side, s] of said) {
           hist.push({ who: side, text: numSideText(s), num: s });
           note(side, { summary: s.conclusion, sections: [{ h: `${pick.name} 🗣 숫자 토론 (${SIDE_KO[side]})`, items: [{ t: '결론', body: s.conclusion }, { t: '근거', body: s.text }, ...s.claims.map(c => ({ t: `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimKo(c)}`, sub: claimReal(c) }))] }] });
-          io.busy(side, false); io.say(side, s.conclusion);
+          io.busy(side, false); io.say(side, numSay(s));
         }
         numOn = true;
         try { dc = dcOf(hist); } catch { dc = null; }
@@ -1404,7 +1413,7 @@ export async function runResearch(llm, ctx, io) {
     const rn = ri + lcut.length; // 🤖 v226.32 고침 2: 🗣 토론 항상 열기(앞 5개 중 3개 심사)에선 🤖 거른 후보도 심사 자리를 차지함 (거른 만큼 4·5번째 후보가 대신 심사받지 않게 · AI 정말 아낌) · 점수 관문도 같은 셈 (고침 3: ⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · reviewStop)
     if (od) { // 🗣 v188: 심사는 최대 3개 (♻·🚦 로 건너뛴 후보는 안 셈) · 2번째부터 시간·AI 예산 멈춤은 그대로 (점수 경계선 멈춤은 참고라 안 씀)
       if (rn >= OPEN.top) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: 한 회의에 최대 ${OPEN.top}개까지`; }); break; }
-      const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = ctx.odNoReuse ? null : reuseOf(ctx.odMemo, c.market, px); // 🔁 재회의는 ♻ 안 씀 (방금 토론한 코인을 다시 보려고 연 회의)
+      const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = ctx.odNoReuse || ctx.cfg?.odReuse !== true ? null : reuseOf(ctx.odMemo, c.market, px); // ♻ v228.21 20분 거르기 ⚙ odReuse 기본 끔 // 🔁 재회의는 ♻ 안 씀 (방금 토론한 코인을 다시 보려고 연 회의)
       if (rr) { const t = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; notes[c.market] = t; odSkip.push(c.market); io.say('ZEN', `${c.name}: ${t}`); continue; }
       const stop = rn ? reviewStop(rn, ctx, Date.now() - t0) : '';
       if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${rn + 1}번째에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${rn + 1}번째 후보 ${c.name}은(는) ${stop}이라 여기서 마칩니다.`); break; }
@@ -1453,7 +1462,7 @@ export async function runResearch(llm, ctx, io) {
         const ri = results.length + lcut.length, el = Date.now() - t0; // 🤖 v226.32 고침 2: 🗣 토론 항상 열기면 거른 후보도 3개 자리에 셈 · 고침 3: 점수 관문도 같은 셈 (⚙ 끔이면 심사한 수에 들어갔을 후보)
         const stop = (od && ri >= OPEN.top ? `한 회의에 최대 ${OPEN.top}개` : '') || (od ? reviewStop(ri, ctx, el) : reviewStop(ri, ctx, el, c, need)) || mjStop(ctx, el, wins.map(r => r.market));
         if (stop) { notes[c.market] = `심사 안 함: 🧾 여러 코인 결재 멈춤 (${stop})`; io.say('ZEN', `🧾 ${c.name}: ${stop} → 여러 코인 결재는 여기까지`); break; }
-        if (od && !ctx.odNoReuse) { const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = reuseOf(ctx.odMemo, c.market, px); if (rr) { notes[c.market] = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; odSkip.push(c.market); continue; } }
+        if (od && !ctx.odNoReuse && ctx.cfg?.odReuse === true) { const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = reuseOf(ctx.odMemo, c.market, px); if (rr) { notes[c.market] = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; odSkip.push(c.market); continue; } }
         { const nb = noBuy(c); if (nb) { skipIt(c, nb, true); continue; } }
         if (lcSkip(c)) continue; // 🤖 v226.32 (고침 3: 🚦 먼저)
         io.say('ZEN', `🧾 ${wins.length + 1}/${mx}번째 후보 결재: ${c.name} (점수 ${c.total}) · 앞 후보가 통과해도 같은 관문으로 심사해요.`);
