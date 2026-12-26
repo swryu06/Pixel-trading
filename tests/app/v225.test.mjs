@@ -169,7 +169,7 @@ test('⑩ ⚙ deskEntry: 기본 step (단계별 계획) · maker = 예전 · 보
   await e.deskTry('KRW-A', X);
   assert.equal(buys[0].plan.maker.step, undefined, '예전: 지정가 20초만'); assert.equal(buys[0].plan.maker.skip, true);
   // 보유: dk.ent · 비싸게(mt) 샀으면 손절 = 신호 때 구조 자리
-  ({ e } = engine({ buy: async (st, m, krw) => ({ qty: krw / 1001.2, avg: 1001.2, cost: krw, fee: 0, mk: { ent: 'mt' } }) }));
+  ({ e } = engine({ cfg: { deskRty: 'off' } /* 🔓 v228.44 ⑥ 끄면 예전 (목표 = 신호 값) */, buy: async (st, m, krw) => ({ qty: krw / 1001.2, avg: 1001.2, cost: krw, fee: 0, mk: { ent: 'mt' } }) }));
   const r = await e.deskTry('KRW-A', X);
   assert.equal(r.pos.dk.ent, 'mt'); assert.ok(Math.abs(r.pos.stop - 1001.2 * 0.994) < 1e-9, `${r.pos.stop}`); assert.ok(Math.abs(r.pos.target - 1012) < 1e-9); assert.equal(r.pos.initStop, r.pos.stop);
   assert.ok((1 - r.pos.stop / r.pos.entry) * 100 <= 0.6 + 1e-9, '손절 폭 ≤ 크기 계산 폭');

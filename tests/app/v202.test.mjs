@@ -219,7 +219,8 @@ test('📐 엔진: AI 회의 없이 삼 (via codeLane · 자리 계획 손절·�
   mem.clear();
   const now = Date.now(), { e, said } = await clEngine(now);
   const c = () => ({ m: 'KRW-AAA', s: SUX(), at: now, px: 1000 });
-  e.busy = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '회의 중'); e.busy = false;
+  e.busy = true; assert.equal(e.clNo('KRW-AAA', now), '', '🔓 v228.44 ① 회의 중에도 삼'); e.busy = false; // 회의 중 막기 → v228.44 에서 풂 (같은 코인 결재 대기는 막음)
+  e.st.pending = { market: 'KRW-AAA' }; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '이 코인 결재·매수 대기 중'); e.st.pending = null;
   e.block = () => '서킷 브레이커 멈춤 단계'; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '서킷 브레이커 멈춤 단계'); e.block = () => '';
   e.st.kill = true; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.equal(e.clL.at(-1).why, '새 매수 멈춤'); e.st.kill = false;
   e.sp = 0.9; assert.equal(await e.clTry(c(), e.ph(), now), null); assert.match(e.clL.at(-1).why, /호가 차이/); e.sp = 0.1;
@@ -325,7 +326,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.46';$/m);
+  assert.match(sw, /^const V = 'pt-v228.49';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });

@@ -6,6 +6,7 @@
 //  📐 코드 매수 길(codelane.js clSizeK: 20번↑ · 합계 ≥ 0 → ×1)을 본뜸 · 손절·하루 손실·브레이커·막힘은 하나도 안 바꿈 (크기만)
 import { load, save } from './store.js';
 import { verdict } from './robust.js';
+import { rbNewOk, rbText } from './randbase.js'; // 🎲 v228.45 새 졸업은 무작위 비교도 (짝 20개↑)
 
 const fin = Number.isFinite;
 const r3 = x => Math.round(x * 1e3) / 1e3;
@@ -58,6 +59,7 @@ export function gradJudge(lane, trades, mode, s0 = {}, now = Date.now()) {
       // 🔧 v222 검사: 40번↑인데 기본 검사가 표본 부족이면 20번 기준 검사 + t ≥ 2 로 (경계에서 후보가 지워져 멈추지 않게 · 더 느슨해지지 않음)
       if (big && rb?.st === 'few' && st.t >= GRAD.tSmall) { try { rb = verdict(since.map(t => ({ t: tOf(t), net: t.pct })), GRAD.small); } catch { rb = null; } }
       if (rb?.st !== 'ok') why = `🧪 앞학습·뒤시험 ${rb?.st === 'fail' ? '✗' : '표본 부족'} (${rb?.why || '확인 실패'})`;
+      else if (!rbNewOk(lane, mode)) why = rbText(lane, mode); // 🎲 v228.45 무작위보다 나아야 졸업
       else pass = true;
     }
   }
