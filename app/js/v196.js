@@ -11,6 +11,7 @@ import { bsKnobs, bsLevel, confNb, BS } from './buystr.js'; // 💪 v196 매수 
 import { calOf, calMaybe } from './confcal.js'; // 🎯 v206 확신도 눈금 (그림자 → 증명되면 관문 값)
 import { whyLine, whyNote } from './confwhy.js'; // 🔍 v206 깎인 이유 (보여 주기만)
 import { nmMaybe, NM } from './nearmiss.js'; // ⏳ v206 아깝게 떨어진 코인
+import { G5, cgBand, cgState } from './gate5.js'; // 🔓 v228.44 ④ 확신도 구제
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 매매법 17개 바로 실전 (자리별 3일 쉼 · 첫 20번 ×0.5)
 
 const fin = Number.isFinite;
@@ -42,6 +43,16 @@ export const methods = {
       res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}), ...(cal ? { cal: { v: cal.cv, d: cal.d, on: cal.on ? 1 : 0, ...(cal.held ? { held: 1 } : {}), ...(fin(cal.ev) ? { ev: cal.ev, w: cal.w } : {}) }, cc: [c.v, cal.cv, thr, cal.on && cgReady(c) && auto && cgOn(this.cfg) && res.via !== 'rescue' ? 1 : 0] } : {}), ...(why ? { why } : {}), ...(gv !== c.v ? { g: gv } : {}) }; // 💪 매수 강도 문턱
       if (cgReady(c)) whyNote({ v: gv, parts: c.parts }, thr, now); // 📋 오늘 가장 많이 깎은 칸
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
+      if (gv < res.cfd.thr && cgBand(gv, res.cfd.thr) && !res.extra) { // 🔓 v228.44 ④ 문턱 바로 아래(−6 안) → ×0.5 구제 (다른 관문은 다 지난 뒤 · 아래 관문도 그대로) · 유형 쉼·자동 되돌리기
+        let ok = false, why0 = ''; try { const cs = cgState(this.cfg, J.trades(), now); if (cs.say) this.ui.say('ACE', cs.say); ok = cs.on; why0 = cs.why; } catch { ok = false; }
+        const off = ok ? J.entryOff(this.cfg, G5.cg.type, now, () => this.ghostOf?.(res.pick, res.plan)) : null;
+        if (ok && !off) {
+          res.cfd.cgr = 1; res.cfd.cc = [...(Array.isArray(res.cfd.cc) ? res.cfd.cc.slice(0, 4) : [c.v, gv, res.cfd.thr, 0]), 1]; // 일지 cfc[4] = 1
+          this.ui.say('GUARD', `🎚 ${res.name}: 확신도 ${gv} < 문턱 ${res.cfd.thr} 이지만 바로 아래라 🎚 확신도 구제 ×${G5.cg.half} 로 삽니다 (${why0} · 다른 관문은 그대로).`);
+          return '';
+        }
+        if (off) this.log?.(`🎚 ${res.name}: 확신도 구제 쉬는 중 (${off.why})`);
+      }
       if (gv < res.cfd.thr) {
         const g = this.ghostOf?.(res.pick, res.plan), xo = g && res.plan?.su ? this.suXoOf?.(g.stopPct, J.roundTrip(this.cfg, res.market, res.pick?.book?.spreadPct)) : null; // 🔧 v199 📐 자리 계획이면 실제 매도 규칙으로 채점 (pg)
         if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(res.cfd.vv ? { cfw: res.cfd.vv } : {}), ...(res.cfd.cc ? { cfc: res.cfd.cc } : {}), ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}), ...(xo ? { xo } : {}), pg: 1 }, now, CG.ghost);
@@ -58,7 +69,10 @@ export const methods = {
   },
   // 🟢 v208 새 매매법(공부 자리 17개) 첫 20번 실제 거래 ×0.5 → { m, why } | null (덜 사게만)
   s2SizeX(res) {
-    try { const id = res?.plan?.su; if (!isS2(id)) return null; const g = s2Gate(id, J.trades(), this.cfg.mode); return g?.half ? { m: g.m, why: g.why } : null; } catch { return { m: 0.5, why: '🟢 새 매매법 (기록을 못 읽어 ×0.5)' }; }
+    let x = null;
+    try { const id = res?.plan?.su; if (isS2(id)) { const g = s2Gate(id, J.trades(), this.cfg.mode); x = g?.half ? { m: g.m, why: g.why } : null; } } catch { x = { m: 0.5, why: '🟢 새 매매법 (기록을 못 읽어 ×0.5)' }; }
+    if (res?.cfd?.cgr) x = { m: +(((x?.m > 0 ? x.m : 1) * G5.cg.half).toFixed(3)), why: [x?.why, `🎚 확신도 구제 (문턱 바로 아래) ×${G5.cg.half}`].filter(Boolean).join(' · ') }; // 🔓 v228.44 ④ (찔끔 바닥도 같은 비율)
+    return x;
   },
   // 🎚 문턱 학습 (10분마다 · 채점된 줄 40개↑ · 20개 늘 때마다 · 지금 모드 줄만)
   cgTick(now = Date.now()) {

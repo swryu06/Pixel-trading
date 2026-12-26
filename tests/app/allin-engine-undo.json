@@ -142,5 +142,13 @@
 [
 "  // ⏸ v228.34 why: 누가 멈췄나 {by:'owner'|'drain'|'lease'|'guard'..., why} (없으면 대표님) → st.killWhy · 자동 멈춤이면 이유를 말함\n  toggleKill(why = null) {\n    this.st.kill = !this.st.kill;\n    const w = why && typeof why === 'object' && typeof why.by === 'string' ? why : null;\n    this.st.killWhy = this.st.kill ? { by: w?.by || 'owner', why: String(w?.why || '').slice(0, 80), at: Date.now(), ...(w?.auto ? { auto: true, ...(w.ac ? { ac: w.ac } : {}) } : {}) } : null;\n    if (!this.st.kill) this.cancelFlat(); this.save();\n    const auto = this.st.kill && this.st.killWhy.by !== 'owner';\n    this.ui.say('GUARD', !this.st.kill ? '▶ 새 매수를 다시 합니다.' : auto ? `⏸ 새 매수 자동 멈춤: ${this.st.killWhy.why || this.st.killWhy.by} · 보유 손절·정리는 계속` : '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.');\n    if (auto && this.st.killWhy.by !== 'drain') { try { this.ui.alert?.(); } catch { /* 알림만 */ } }\n  }",
 "  toggleKill() { this.st.kill = !this.st.kill; if (!this.st.kill) this.cancelFlat(); this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }"
+],
+[
+"unchanged(lm, snap, this.everyMin() /* 🔓 v228.44 ① 실제 회의 간격 × 3 */)",
+"unchanged(lm, snap, this.cfg.analysisEveryMin)"
+],
+[
+"      if (pos.dk?.wide) trade.dk = { ...(trade.dk || {}), wide: 1 }; // 📏 유진 넓은 손절 (ATR 맞춤 · 크기 ×1.2÷손절% · 자동 되돌리기 셈)\n      if (pos.dk?.evx) trade.dk = { ...(trade.dk || {}), evx: 1 }; // 🔓 v228.44 ② 유진 새 문턱 덕분에만 산 매수 (첫 20번 ×0.5 · 자동 되돌리기 셈)",
+"      if (pos.dk?.wide) trade.dk = { ...(trade.dk || {}), wide: 1 }; // 📏 유진 넓은 손절 (ATR 맞춤 · 크기 ×1.2÷손절% · 자동 되돌리기 셈)"
 ]
 ]
