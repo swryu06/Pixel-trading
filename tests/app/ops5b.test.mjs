@@ -69,9 +69,9 @@ test('🔗 채점: 산 뒤 봉만 · 손절 먼저 · 비용 0.18% 뺌', () => {
 });
 
 test('🔗 증명: 30줄↑ · 평균 > 0 · 신호 묶음별 t > 2 (같은 신호 여러 줄은 한 묶음)', () => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i, net: 0.3 + (i % 3) * 0.05 }));
+  const many = Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i * 3700e3, net: 0.3 + (i % 3) * 0.05 }));
   assert.equal(blProof(many).ok, true);
-  const two = Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i < 15 ? 1 : 2, net: i < 15 ? 1 : -0.2 }));
+  const two = Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i < 15 ? 1 : 1 + 3700e3, net: i < 15 ? 1 : -0.2 }));
   const p2 = blProof(two); assert.equal(p2.ok, false); assert.equal(p2.ev, 2); assert.match(p2.why, /^t /);
   assert.equal(blProof(many.slice(0, 29)).ok, false);
   assert.equal(blProof(many.map(r => ({ ...r, net: -r.net }))).ok, false);
@@ -82,7 +82,7 @@ test('🔗 되돌리기: 실전 최근 20번(5번↑) 합 < 0 → 3일 그림자
   assert.equal(blRevert({}, [tr(-1, 1), tr(-1, 2), tr(0.5, 3), tr(0.2, 4)], now), null, '4번은 아직');
   const rv = blRevert({}, [tr(-1, 1), tr(-1, 2), tr(0.5, 3), tr(0.2, 4), tr(0.1, 5), { via: 'btclead', mode: 'dry', pct: 9, at: new Date(T0).toISOString() }], now);
   assert.ok(rv && rv.off === now + 3 * 86400e3 && rv.sum === -1.2);
-  const g = { rows: Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i, net: 0.3 + (i % 3) * 0.05 })), off: rv.off };
+  const g = { rows: Array.from({ length: 30 }, (_, i) => ({ at: i, ev: i * 3700e3, net: 0.3 + (i % 3) * 0.05 })), off: rv.off };
   assert.equal(blStage({ btcLead: 'auto' }, g, now), 'rest');
   assert.equal(blStage({ btcLead: 'auto' }, { ...g, off: 0 }, now), 'live');
   assert.equal(blStage({}, { ...g, off: 0 }, now), 'live', '기본 auto');
@@ -105,7 +105,7 @@ function fakeEng(cfg, g) {
   return { eng, now, calls };
 }
 test('🔗 실전: 증명 + auto → 코드 매수 길 (via btclead · ×0.5) · 그림자면 안 삼', async () => {
-  const proven = () => ({ stats: { 'KRW-A': st(0.8) }, rows: Array.from({ length: 30 }, (_, i) => ({ at: T0 + i, ev: T0 + i, net: 0.3 + (i % 3) * 0.05 })) });
+  const proven = () => ({ stats: { 'KRW-A': st(0.8) }, rows: Array.from({ length: 30 }, (_, i) => ({ at: T0 + i, ev: T0 - (30 - i) * 3700e3, net: 0.3 + (i % 3) * 0.05 })) });
   const a = fakeEng({ btcLead: 'auto' }, proven()); await blRun(a.eng, a.now);
   assert.equal(a.calls.length, 1); assert.equal(a.calls[0].via, 'btclead'); assert.equal(a.calls[0].sizeK, 0.5); assert.equal(a.calls[0].m, 'KRW-A');
   assert.equal(a.eng.__blG.rows.at(-1).live, 1); assert.equal(a.eng.st.day.btcl, 1);

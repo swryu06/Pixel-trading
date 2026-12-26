@@ -156,6 +156,11 @@ export function ewInstall(eng, o = {}) {
   wrap('fastCheck', f0 => async function (pos, ...a) { try { return await f0.call(this, pos, ...a); } finally { try { ewSee(pos); } catch { /* 기록만 */ } } });
   wrap('exitAct', x0 => function (pos, ...a) { try { ewSee(pos); } catch { /* 기록만 */ } return x0.call(this, pos, ...a); });
   for (const [name, hint] of [['jhRaise', 'jh'], ['csAtTarget', 'cs']]) wrap(name, f0 => function (pos, ...a) { try { ewSee(pos); } catch { /* 앞 */ } const r = f0.call(this, pos, ...a); try { ewSee(pos, hint); } catch { /* 기록만 */ } return r; });
+  // ⏳ 타임머신 '팔기' 제안은 sellMeeting 안에서 표시 없이 손절선을 올림 → 앞뒤로 봄 (회의가 새로 잠갔으면 회의 잠금 · 타임머신 표시가 바뀌었으면 ewSrc 가 고름)
+  wrap('sellMeeting', f0 => async function (pos, ...a) {
+    let lk = false, js = 0; try { ewSee(pos); lk = !!pos?.locked; js = ewMarks(pos).js; } catch { /* 앞 */ }
+    try { return await f0.call(this, pos, ...a); } finally { try { const j2 = ewMarks(pos).js; ewSee(pos, j2 && j2 !== js ? '' : pos?.locked && !lk ? 'lock' : 'jhtm'); } catch { /* 기록만 */ } }
+  });
   wrap('btcWatch', f0 => function (...a) { seeAll(this); const r = f0.apply(this, a); seeAll(this, 'btc'); return r; });
   wrap('close', c0 => async function (pos, ...a) {
     try { ewSee(pos); } catch { /* 기록만 */ }

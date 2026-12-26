@@ -77,7 +77,11 @@ export const kcNext = r => (!r ? 0 : +r.at + (r.err === 'net' || r.err === 'othe
 // 위험이면 새 매수만 멈춤 (이미 멈춤이면 그대로 · toggleKill 은 뒤집기라 먼저 확인) · 실전만
 export function kcApply(eng, r) {
   if (!r?.danger || !eng?.st || eng.cfg?.mode !== 'live') return false;
-  if (eng.st.kill) return false;
+  if (eng.st.kill) {
+    // 비우기(drain) 멈춤이면 키 점검 멈춤으로 바꿔 둠 → undrain 이 풀지 않음
+    if (eng.st.killWhy?.by !== 'drain') return false;
+    try { eng.st.killWhy = { ...eng.st.killWhy, by: 'keychk', auto: true, why: `🔐 키 점검: ${r.why}`.slice(0, 80), at: Date.now() }; eng.save?.(); return true; } catch { return false; }
+  }
   try { eng.toggleKill({ by: 'keychk', why: `🔐 키 점검: ${r.why}`.slice(0, 80), auto: true }); return true; } catch { return false; }
 }
 // 텔레그램 한 줄 (같은 날 같은 이유는 한 번 · 키 값 없음)

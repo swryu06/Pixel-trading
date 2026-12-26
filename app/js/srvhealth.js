@@ -20,6 +20,24 @@ export function shMeter({ now = () => Date.now(), t0 = now() } = {}) {
   return m;
 }
 
+// 최근 1시간 ❌ 오류 수: 오류함의 n 은 48시간 누적이라 그대로 더하면 안 됨
+//  meter 있음 → 칸(k|s|m)마다 지난번 n 을 기억하고 늘어난 만큼만 1시간 동안 셈 (처음 본 칸은 처음 생긴 a 가 1시간 안일 때만 n 전부)
+//  meter 없음 → 처음 생긴 a 가 1시간 안인 칸만
+export function shErrH(errs, m, now = Date.now()) {
+  const lim = now - 3600e3, es = (errs || []).filter(x => x && x.k === 'e');
+  const nOf = x => Math.max(1, Math.round(+x.n || 1)), aOf = x => +x.a || +x.b || 0;
+  if (!m) return es.filter(x => aOf(x) > lim).reduce((a, x) => a + nOf(x), 0);
+  const seen = (m.errSeen ||= new Map()), add = (m.errAdd ||= []);
+  for (const x of es) {
+    const k = `${x.k}|${x.s}|${x.m}`, n = nOf(x), was = seen.get(k);
+    const d = was == null ? (aOf(x) > lim ? n : 0) : n >= was ? n - was : (aOf(x) > lim ? n : 0); // 줄었으면 지워졌다 새로 생긴 것
+    seen.set(k, n);
+    if (d > 0) add.push([now, d]);
+  }
+  while (add.length && add[0][0] <= lim) add.shift();
+  if (seen.size > 500) { const keep = new Set(es.map(x => `${x.k}|${x.s}|${x.m}`)); for (const k of [...seen.keys()]) if (!keep.has(k)) seen.delete(k); }
+  return add.reduce((a, x) => a + x[1], 0);
+}
 // 지금 숫자 (모르는 것은 null)
 //  o: { meter, mem: performance.memory, usage: S.storeUsage(), errs: ebList(), bxOk: 빗썸 마지막 정상 시각, running }
 export function shSample(o = {}, now = Date.now()) {
@@ -29,7 +47,7 @@ export function shSample(o = {}, now = Date.now()) {
   const idb = est && +est.quota > 0 ? Math.round(+est.usage / +est.quota * 100) : null;
   const ls = u && fin(+u.pct) ? Math.round(+u.pct) : null;
   const store = ls == null && idb == null ? null : Math.max(ls ?? 0, idb ?? 0);
-  const errH = Array.isArray(o.errs) ? o.errs.filter(x => x && x.k === 'e' && +x.b > now - 3600e3).reduce((a, x) => a + Math.max(1, +x.n || 1), 0) : null;
+  const errH = Array.isArray(o.errs) ? shErrH(o.errs, m, now) : null;
   const bx = +o.bxOk > 0 ? Math.max(0, Math.round((now - +o.bxOk) / 1e3)) : null;
   return { at: now, heap, lag: m ? m.lagS() : null, long: m ? m.long.length : null, store, upH: m ? Math.round((now - m.t0) / 3600e3 * 10) / 10 : null, errH, bx, run: o.running ? 1 : 0 };
 }

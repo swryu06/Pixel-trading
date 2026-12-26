@@ -112,12 +112,18 @@ export function blGrade(bars, row, P = BL) {
   if (out == null) { if (xs.at(-1).ms - row.at < (P.maxMin - 1) * 60e3) return null; out = xs.at(-1).close; }
   return r3((out / e - 1) * 100 - blRt(P));
 }
+// 채점할 줄 (순수): 안 채점 · 포기 안 함 · 다시 볼 때 됨 · 앞에서 3줄
+export const blDue = (rows, now = Date.now(), P = BL) => (rows || []).filter(r => r.net == null && !r.x && !(+r.nt > now) && now - r.at >= P.gradeMin * 60e3).slice(0, P.perGrade);
+// 채점 실패 (순수): 10분 뒤 다시 · 3번 또는 16시간 지나면 포기 (x=1 · 뒤 줄이 막히지 않게)
+export function blMiss(r, now = Date.now()) { r.tn = (+r.tn || 0) + 1; r.nt = now + 10 * 60e3; if (r.tn >= 3 || now - r.at > 16 * 3600e3) r.x = 1; return r; }
 // ── ④ 증명 (순수): 줄 ≥ 30 · 평균 > 0 · 신호 묶음 평균들의 t > 2
 export function blProof(rows, P = BL) {
   const g = (rows || []).filter(r => fin(r?.net)), n = g.length;
   const mean = n ? g.reduce((s, r) => s + r.net, 0) / n : null;
-  const ev = new Map(); for (const r of g) { const k = r.ev ?? r.at; const c = ev.get(k) || { s: 0, k: 0 }; c.s += r.net; c.k++; ev.set(k, c); }
-  const cs = [...ev.values()].map(c => c.s / c.k), en = cs.length, cm = en ? cs.reduce((a, b) => a + b, 0) / en : 0;
+  // 묶음: 채점 길(maxMin 분)이 겹치는 신호는 한 묶음 (첫 신호부터 maxMin 안) → 같은 상승에 걸친 줄을 따로 세지 않음
+  const ev = []; let cur = null;
+  for (const r of [...g].sort((a, b) => +(a.ev ?? a.at) - +(b.ev ?? b.at))) { const k = +(r.ev ?? r.at); if (!cur || !(k - cur.t0 < P.maxMin * 60e3)) { cur = { t0: k, s: 0, k: 0 }; ev.push(cur); } cur.s += r.net; cur.k++; }
+  const cs = ev.map(c => c.s / c.k), en = cs.length, cm = en ? cs.reduce((a, b) => a + b, 0) / en : 0;
   const sd = en > 1 ? Math.sqrt(cs.reduce((a, b) => a + (b - cm) ** 2, 0) / (en - 1)) : 0, t = en > 1 && sd > 1e-12 ? r2(cm / (sd / Math.sqrt(en))) : 0;
   let why = '', ok = false;
   if (n < P.proofN) why = `${n}/${P.proofN}줄`;
@@ -208,9 +214,10 @@ export async function blRun(eng, now = Date.now()) {
     try { ch = (await blLearnStep(eng, g, now)) || ch; } catch { /* 다음에 */ }
   }
   // ③ 채점 (65분 지난 것 3줄)
-  for (const r of g.rows.filter(r => r.net == null && !r.x && now - r.at >= BL.gradeMin * 60e3).slice(0, BL.perGrade)) {
-    try { const v = blGrade(barsMs(await eng.api.candles(r.m, 1, 200, kstTo(Math.min(now, r.at + 130 * 60e3)))), r); if (v == null) r.x = (r.x || 0) + 1; else r.net = v; } catch { r.x = (r.x || 0) + 1; }
-    if (r.x && r.x < 3 && now - r.at < 16 * 3600e3) delete r.x; // 몇 번은 다시
+  for (const r of blDue(g.rows, now)) {
+    let v = null;
+    try { v = blGrade(barsMs(await eng.api.candles(r.m, 1, 200, kstTo(Math.min(now, r.at + 130 * 60e3)))), r); } catch { v = null; }
+    if (v == null) blMiss(r, now); else r.net = v;
     ch = true;
   }
   // ⑤ 되돌리기

@@ -111,7 +111,7 @@ test('🩺 서버 건강: 틱 지연 · 기준 · 종류마다 30분 1번 · �
   for (let i = 0; i < 10; i++) { m.tick(t); t += 5000; }
   m.tick(t + 35000); t += 35000; // 35초 늦음
   assert.equal(m.lagS(), 35);
-  const s = H.shSample({ meter: m, mem: { usedJSHeapSize: 1600 * 1048576 }, usage: { pct: 40, big: { est: { usage: 90, quota: 100 } } }, errs: [{ k: 'e', b: t - 60e3, n: 31 }, { k: 'w', b: t, n: 99 }, { k: 'e', b: t - 7200e3, n: 50 }], bxOk: t - 400e3, running: true }, t);
+  const s = H.shSample({ meter: m, mem: { usedJSHeapSize: 1600 * 1048576 }, usage: { pct: 40, big: { est: { usage: 90, quota: 100 } } }, errs: [{ k: 'e', m: 'x', b: t - 60e3, n: 31 }, { k: 'w', b: t, n: 99 }, { k: 'e', m: 'y', b: t - 7200e3, n: 50 }], bxOk: t - 400e3, running: true }, t);
   assert.equal(s.heap, 1600); assert.equal(s.store, 90); assert.equal(s.errH, 31); assert.equal(s.bx, 400); assert.equal(s.upH, 5);
   assert.deepEqual(H.shAlerts(s).map(x => x.k).sort(), ['bx', 'err', 'heap', 'lag', 'store']);
   const sent = [];
