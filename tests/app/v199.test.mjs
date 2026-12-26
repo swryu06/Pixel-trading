@@ -237,13 +237,13 @@ test('13 동시 보유 수에 맞춘 크기: 바닥 = min(평소 × minSizePct, 
 
 test('9 확신도 새 식: 겹친 📐 칸 빼고 승우 (확신 − 40)/40 · 그림자로 둘 다 남김 · 예전 식으로 판단 · 👻 비교 30줄↑ 못하지 않으면 자동으로 바꿈 (모드 따로)', () => {
   mem.clear(); U.RD.clear();
-  const inp = { su: { id: 'pb', ev: -0.2, st: { w: 40 }, strength: 0.3 }, cnK: 5, ip: { P: 2, C: 1 }, ace: 65, mtf: 1 };
+  const inp = { su: { id: 'pb', ev: 0, st: { w: 20 }, strength: 0 }, cnK: 5, ip: { P: 2, C: 1 }, ace: 65, mtf: 1 }; // 🔓 v228.44 ④ 기대 < 0 칸은 빠지므로 예전 식이 막는 예는 승률·세기 낮은 자리로
   const o = CG.confOf(inp), n = CG.confOf2(inp);
   assert.equal(n.parts.map(p => p.k).join(), 'cons,dain,ac2,mtf'); assert.ok(n.v > o.v, `${n.v} > ${o.v}`);
   assert.equal(n.v, Math.round((15 * 5 / 6 + 10 * 0.75 + 20 * 0.625 + 10 * 4 / 6) / 55 * 100));
   assert.deepEqual(CG.confMerge2({ parts: [{ k: 'ev', s: 1 }, { k: 'cons', s: 0.5 }, { k: 'ace', s: 1 }] }, { parts: [{ k: 'ac2', s: 0.5, w: 20 }] }).parts.map(p => p.k).sort(), ['ac2', 'cons']);
   // 엔진: 예전 식으로 막고 둘 다 남김
-  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
+  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', cgRescue: 'off', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
   const res = () => ({ market: 'KRW-A', name: '에이', pick: { market: 'KRW-A', su: inp.su }, plan: {}, board: [{ market: 'KRW-A', cnK: 5, mtf: 1 }], ip: { P: 2, C: 1 }, ace: { confidence: 65 } });
   const r = res(); assert.equal(e.v196Pre(r, 100), 'lowconf', '예전 식 ' + r.cfd.v);
   assert.deepEqual(r.cfd.vv, [o.v, n.v, 50]); assert.equal(r.cfd.nf, 0);
@@ -418,7 +418,7 @@ test('F3 새 식 칸이 모자라면(다인·차트 방향 없음) 관문을 끄
   assert.equal(CG.cgReady(CG.confOf2(inp)), false); assert.equal(CG.cgReady(CG.confOf(inp)), true);
   const o = CG.confOf(inp);
   localStorage.setItem('pt.confGate2', JSON.stringify({ dry: { on: true, at: T0 } }));
-  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
+  const said = [], e = { cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', cgRescue: 'off', maxLossPct: 1.5, buyStrength: 'normal' }, scalpAuto: true, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods };
   const r = { market: 'KRW-A', name: '에이', pick: { market: 'KRW-A', su: inp.su }, plan: {}, board: [{ market: 'KRW-A', cnK: 5 }], ace: { confidence: 65 } };
   assert.equal(e.v196Pre(r, 100), 'lowconf', '새 식 사용 중이어도 칸이 모자라면 예전 식으로 막음 (예전엔 통째로 통과)');
   assert.deepEqual(r.cfd.vv, [o.v, o.v, 50]); assert.equal(r.cfd.v, o.v);
