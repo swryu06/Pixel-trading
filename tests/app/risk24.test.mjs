@@ -64,7 +64,7 @@ test('🔧 그림자 → 증명 → 적용 → 손해면 기본값 3일 · ⚙ �
   // 그 뒤 후보: 기본은 막고(≥2) 조정은 통과(<2.1) → 돈이 됨
   const t1 = t0 + 3600e3;
   for (let i = 0; i < 32; i++) preds.push(row(100 + i, t1 + i, { r15: 2 + (i % 9) * 0.01 }, 0.2 + (i % 4) * 0.1));
-  st = FTm.ftState(); st.seen.chase15 = 1e9; st.seen.rsiHot = 1e9; FTm.ftSave(st); // 이번엔 증명만 보려고 한 칸 더 안 움직이게
+  st = FTm.ftState(); st.seenAt.chase15 = 1e15; st.seenAt.rsiHot = 1e15; FTm.ftSave(st); // 이번엔 증명만 보려고 한 칸 더 안 움직이게
   ch = FTm.ftRun(preds, 'shadow', t1 + 60e3);
   assert.equal(ch.length, 0, '⚙ 그림자만이면 증명돼도 안 씀');
   assert.equal(FTm.ftState().proof.n, 32);
@@ -129,7 +129,7 @@ test('🌊 브로커 감싸기: 실전·호가 건넘만 · 줄임 · 안 삼(bo
   assert.ok(r.krw < 30000 && r.krw >= 15000, String(r.krw)); assert.ok(r.dc.from === 30000 && r.dc.to === r.krw && r.dc.imp > 0.1 && r.dc.imp2 <= 0.1);
   assert.ok(evs.some(e => e.cut && e.name === '에이'));
   await assert.rejects(mk().buy({}, 'KRW-AAA', 40000, 100, {}), e => e.bookSkip && e.nofill && /호가 얇음 \(충격/.test(e.message));
-  r = await mk().buy({}, 'KRW-AAA', 40000, 100, { maker: { T: 20 } }); assert.equal(r.krw, 40000, '매수호가 대기는 안 건넘');
+  r = await mk().buy({}, 'KRW-AAA', 40000, 100, { maker: { T: 20, skip: true } }); assert.equal(r.krw, 40000, '매수호가 대기(skip)는 안 건넘');
   r = await mk({ live: false }).buy({}, 'KRW-AAA', 40000, 100, {}); assert.equal(r.krw, 40000, '모의');
   r = await mk({ cfg: { depthCap: 'off' } }).buy({}, 'KRW-AAA', 40000, 100, {}); assert.equal(r.krw, 40000, '끔');
   r = await mk({ api: { orderbook: async () => { throw new Error('x'); } } }).buy({}, 'KRW-AAA', 40000, 100, {}); assert.equal(r.krw, 40000, '호가 못 읽음 → 예전');
@@ -179,4 +179,68 @@ test('🌊 이미 받은 호가(5초 안)가 주문을 덮으면 조회 안 함 
   let r = await b.buy({}, 'KRW-BBB', 8000, 100, {}); assert.equal(n, 0); assert.equal(r.krw, 8000);
   BK.bookPut('KRW-BBB', [{ ap: 100, bp: 99.9, as: 10, bs: 5 }, { ap: 100.01, bp: 99.8, as: 10, bs: 5 }]); // 얇은 실시간 2칸 → 조회
   r = await b.buy({}, 'KRW-BBB', 8000, 100, {}); assert.equal(n, 1); assert.equal(r.krw, 8000);
+});
+
+// ── v228.46 검사 고침 ─────────────────────────────────────────────────
+test('🐞 🌊 유진 단계별·P1 매수호가는 남은 돈을 시장가로 → 깊이 확인함 · skip 대기만 안 봄', async () => {
+  class FB3 { async buy(st, m, krw) { return { krw }; } }
+  DCm.installDepthCap(FB3.prototype);
+  const units = [{ ask_price: 100, ask_size: 100 }, { ask_price: 100.3, ask_size: 1000 }];
+  const mk = () => Object.assign(new FB3(), { live: true, cfg: { limitBuy: true }, api: { orderbook: async () => [{ orderbook_units: units }], buyLimit: () => {} } });
+  for (const maker of [{ T: 20, step: { ref: 100 } }, { T: 20, skip: true, step: { ref: 100 } }, { T: 20, skip: false }, { T: 20 }]) {
+    const r = await mk().buy({}, 'KRW-AAA', 30000, 100, { maker }); assert.ok(r.krw < 30000 && r.dc?.from === 30000, JSON.stringify(maker));
+    await assert.rejects(mk().buy({}, 'KRW-AAA', 40000, 100, { maker }), e => e.bookSkip && /호가 얇음/.test(e.message), JSON.stringify(maker));
+  }
+  assert.equal(DCm.crosses(mk(), { maker: { T: 20, skip: true } }), false);
+  assert.equal(DCm.crosses(mk(), { maker: { T: 20, step: {} } }), true);
+});
+
+test('🐞 🌊 preBuy(넓은 호가 대기)를 먼저 돌리고 그 뒤 호가로 잼 · 브로커 안 preBuy 는 두 번 안 돎', async () => {
+  class FB4 { async buy(st, m, krw, price, plan = {}) { const g = this.preBuy ? await this.preBuy(m, krw, price, plan) : null; if (typeof g === 'string' && g) throw Object.assign(new Error(g), { bookSkip: true }); return { krw: g?.krw > krw ? g.krw : krw, px: g?.px, plan }; } }
+  DCm.installDepthCap(FB4.prototype);
+  const thick = [{ ask_price: 100, ask_size: 1000 }], thin = [{ ask_price: 100, ask_size: 100 }, { ask_price: 100.3, ask_size: 1000 }];
+  let book = thick, calls = 0;
+  const mk = pre => Object.assign(new FB4(), { live: true, cfg: {}, api: { orderbook: async () => [{ orderbook_units: book }] }, preBuy: pre });
+  // 기다리는 사이 호가가 얇아짐 → 기다린 뒤 호가로 줄임
+  let r = await mk(async () => { calls++; book = thin; return { px: 101 }; }).buy({}, 'KRW-CCC', 20000, 100, {});
+  assert.equal(calls, 1, 'preBuy 한 번만'); assert.ok(r.krw < 20000 && r.krw >= 10000, String(r.krw)); assert.equal(r.px, 101, '기다린 뒤 값은 그대로 넘김');
+  book = thick; calls = 0;
+  await assert.rejects(mk(async () => { calls++; book = thin; return null; }).buy({}, 'KRW-CCC', 40000, 100, {}), e => e.bookSkip && /호가 얇음/.test(e.message));
+  assert.equal(calls, 1);
+  // preBuy 가 안 산다고 하면 그대로 안 삼 (호가 안 읽음)
+  book = thick; let ob = 0; const b = mk(async () => '호가 넓음'); b.api.orderbook = async () => { ob++; return [{ orderbook_units: thick }]; };
+  await assert.rejects(b.buy({}, 'KRW-CCC', 8000, 100, {}), e => e.bookSkip && e.message === '호가 넓음'); assert.equal(ob, 0);
+  // 벽 관문이 키운 크기: 원래 크기 기준 50% · 한도 안 최대로
+  book = thin; r = await mk(async (m, k) => ({ krw: k * 3 })).buy({}, 'KRW-CCC', 8000, 100, {});
+  assert.ok(r.krw > 8000 && r.krw <= DCm.maxKrwAt(DCm.asksOf(thin), 0.1), String(r.krw));
+});
+
+test('🐞 🔧 풀어도 실제 한계(RSI·1시간 범위 ≤ 99 · KNOBS.RISK min·max) 밖으로 안 감', () => {
+  const D = FTm.ftDefaults();
+  for (const k of Object.keys(FTm.FT_KEYS)) {
+    let T = D[k]; for (let i = 0; i < 20; i++) T = FTm.ftStep(k, T, 1, D[k]);
+    let L = D[k]; for (let i = 0; i < 20; i++) L = FTm.ftStep(k, L, -1, D[k]);
+    const R = CC.KNOBS.RISK[k];
+    for (const v of [T, L]) { if (R) assert.ok(v >= R.min && v <= R.max, `${k} ${v}`); assert.ok(v >= D[k] * 0.8 - 1e-9 && v <= D[k] * 1.3 + 1e-9, `${k} ${v}`); }
+    if (k === 'posTop' || k === 'rsiHot') assert.ok(T <= 99, `${k} ${T}`);
+  }
+  assert.equal(FTm.ftRange('rsiHot')[0], 65); assert.equal(FTm.ftRange('rsiHot')[1], 85);
+  assert.equal(FTm.ftRange('posTop')[1], 99);
+  assert.equal(FTm.ftK({ ...CC.knobDefaults('RISK') }, { posTop: 123.5, rsiHot: 97.5 }).posTop, 99, '저장된 값도 범위 안');
+  assert.equal(FTm.ftK({ ...CC.knobDefaults('RISK') }, { rsiHot: 97.5 }).rsiHot, 85);
+});
+
+test('🐞 🔧 채점 줄 저장소가 꽉 차도(줄 수 그대로) · 줄어도 새 줄이면 계속 배움', () => {
+  mem.clear(); FTm.ftSave({ tuned: {}, seen: {}, hist: [], act: null, lock: 0, since: 0, log: [] });
+  const mkRows = (t, n) => { const out = []; for (let i = 0; i < n / 2; i++) out.push(row(t + i, t + i, { r15: 2.1 + (i % 20) * 0.015 }, 0.6)); for (let i = 0; i < n / 2; i++) out.push(row(t + 1000 + i, t + 1000 + i, { r15: 1.6 + (i % 20) * 0.015 }, -0.3)); return out.sort((a, b) => a.at - b.at); };
+  let preds = mkRows(1e6, 40);
+  let ch = FTm.ftRun(preds, 'shadow', 2e6); assert.equal(ch.filter(c => /15분/.test(c.why)).length, 1);
+  // 같은 줄 수(40)로 굴러감: 옛 줄 빠지고 새 줄 들어옴 → 새 줄 10개 넘으면 한 칸 더
+  preds = mkRows(3e6, 40);
+  ch = FTm.ftRun(preds, 'shadow', 4e6); assert.equal(ch.filter(c => /15분/.test(c.why)).length, 1, '꽉 찬 저장소에서도 움직임');
+  // 줄어듦(20줄)이어도 새 줄이면 셈
+  preds = mkRows(5e6, 40).slice(-20).concat(mkRows(5e6, 40).slice(0, 20)).sort((a, b) => a.at - b.at);
+  assert.equal(FTm.ftRun(preds, 'shadow', 5.5e6).length >= 0, true);
+  assert.ok(FTm.ftState().seenAt.chase15 >= 5e6, String(FTm.ftState().seenAt.chase15));
+  assert.equal(FTm.ftRun(preds, 'shadow', 6e6).filter(c => /15분/.test(c.why)).length, 0, '같은 줄로는 다시 안 움직임');
 });

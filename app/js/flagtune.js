@@ -2,21 +2,21 @@
 //  큰 위험 깃발(SERIOUS: 매도 쏠림·호가 얇음·꼭대기 추격·하락 추세·BTC 급락) 뒤의 숫자 기준만 봄
 //  · 배우기: 채점된 회의 후보(TEAM · rk · xr = 규칙대로 팔았으면 비용 뺀 %) 중 기준 ±25% 띠 안
 //     걸린 쪽(막힌 후보) 평균 > 안 걸린 쪽 평균이고 + 면 풀어 줌 · 안 걸린 쪽 평균이 − 면 조임
-//     깃발마다 새 채점 10줄마다 한 칸(기본값의 5%) · 띠 안 40줄 이상 · 범위 [0.8×기본, 1.3×기본]
+//     깃발마다 새 채점 10줄마다 한 칸(기본값의 5%) · 띠 안 40줄 이상 · 범위 [0.8×기본, 1.3×기본] ∩ 실제 한계 (KNOBS.RISK · 1시간 범위·RSI ≤ 99)
 //     BTC 급락은 조이기만 (기본보다 안 풀림) · 멈춤·브레이커·하루 손실·유의 코인은 여기서 안 건드림
 //  · 그림자: 조정한 기준은 따로 둠 (회의는 기본 기준 그대로) · 그 뒤 후보마다 '그때 조정 기준이었다면' 막음/통과를 채점
 //  · 증명: 조정·기본 판정이 다른 후보 30줄 이상 · 조정 판정 합이 + · t > 1 → ⚙ 'auto' 면 실제 회의에 씀
 //  · 적용 뒤: 판정이 다른 최근 20줄 합 < 0 → 기본값으로 되돌리고 3일 쉼
 import { load, save, isEvidenceTeam } from './store.js';
-import { riskRows, knobs, knobDefaults, setRiskLive, SERIOUS } from './codecrew.js';
+import { riskRows, knobs, knobDefaults, setRiskLive, SERIOUS, KNOBS } from './codecrew.js';
 
 export const FT = Object.freeze({ key: 'flagTune', band: 0.25, every: 10, minN: 40, minSide: 8, step: 0.05, lo: 0.8, hi: 1.3, recent: 400, proofN: 30, proofT: 1, actN: 20, lockMs: 3 * 86400e3, keepHist: 80, keepLog: 30, runMs: 15 * 60e3 });
 const fin = Number.isFinite;
 // 기준마다: 깃발 · 짧은 이름 · 단위 · s(+1: 값 ≥ 기준이면 걸림 · −1: 값 ≤ 기준이면 걸림) · 이 기준이 보는 값(rk → 숫자) · tight(조이기만)
 export const FT_KEYS = Object.freeze({
   chase15: { code: 'chasing_top', ko: '꼭대기 추격 15분', u: '%', s: 1, get: x => (x.sc ? x.r15 : null) },
-  rsiHot: { code: 'chasing_top', ko: '꼭대기 추격 RSI', u: '', s: 1, get: x => (x.sc ? x.rsi : null) },
-  posTop: { code: 'chasing_top', ko: '꼭대기 추격 1시간 범위', u: '%', s: 1, def: 95, get: x => (x.sc && x.r5 >= 1 ? x.pos : null) },
+  rsiHot: { code: 'chasing_top', ko: '꼭대기 추격 RSI', u: '', s: 1, max: 99, get: x => (x.sc ? x.rsi : null) },
+  posTop: { code: 'chasing_top', ko: '꼭대기 추격 1시간 범위', u: '%', s: 1, def: 95, max: 99, get: x => (x.sc && x.r5 >= 1 ? x.pos : null) },
   r1hTop: { code: 'chasing_top', ko: '꼭대기 추격 1시간', u: '%', s: 1, def: 5, get: x => (!x.sc ? x.r1h : null) },
   sell: { code: 'sell_pressure', ko: '매도 쏠림', u: '%', s: -1, get: x => x.buy },
   spread: { code: 'thin_book', ko: '호가 얇음', u: '%', s: 1, get: x => x.spread },
@@ -29,7 +29,7 @@ const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 export const tStat = xs => { if (xs.length < 2) return 0; const m = mean(xs), v = xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1); return v > 1e-12 ? +(m / Math.sqrt(v / xs.length)).toFixed(2) : m > 0 ? 99 : m < 0 ? -99 : 0; };
 
 // ── 저장 ─────────────────────────────────────────────────────────────
-const blank = () => ({ tuned: {}, seen: {}, hist: [], act: null, lock: 0, since: 0, log: [] });
+const blank = () => ({ tuned: {}, seen: {}, seenAt: {}, hist: [], act: null, lock: 0, since: 0, log: [] });
 let CACHE = null, CACHE_AT = 0;
 export function ftState() { try { const s = load(FT.key, null); return s && typeof s === 'object' && s.tuned && typeof s.tuned === 'object' ? { ...blank(), ...s } : blank(); } catch { return blank(); } }
 export function ftSave(s) { try { save(FT.key, s); } catch { /* 기록만 */ } CACHE = s; CACHE_AT = Date.now(); }
@@ -47,8 +47,8 @@ const atOf = r => (typeof r.at === 'number' ? r.at : Date.parse(r.at) || 0);
 export const blockedBy = (x, K) => riskRows(x, K).some(c => c.on && SERIOUS.includes(c.code));
 // 기본·조정 기준 (조정은 기본 위에 덮음 · BTC 급락은 기본보다 안 풀림)
 export function ftK(base, tuned = {}) {
-  const K = { ...base };
-  for (const [k, v] of Object.entries(tuned || {})) if (FT_KEYS[k] && fin(v)) K[k] = v;
+  const K = { ...base }, D = ftDefaults();
+  for (const [k, v] of Object.entries(tuned || {})) if (FT_KEYS[k] && fin(v)) K[k] = fin(D[k]) ? ftClamp(k, v, D[k]) : v; // 🐞 v228.46 검사: 저장된 값도 범위 안
   if (fin(tuned?.btc) && fin(base.btc)) K.btc = Math.min(base.btc, tuned.btc);
   return K;
 }
@@ -66,13 +66,22 @@ export function ftBand(rows, key, T) {
   const tighten = !loosen && off.length >= FT.minSide && P < 0;
   return { n: on.length + off.length, nB: on.length, nP: off.length, B, P, dir: on.length + off.length < FT.minN ? 0 : loosen ? 1 : tighten ? -1 : 0 };
 }
+// 🐞 v228.46 검사: 범위 = [0.8×, 1.3×] 와 실제 한계(KNOBS.RISK min·max · 1시간 범위·RSI ≤ 99) 중 좁은 쪽
+//  (안 그러면 1시간 범위 123.5% · RSI 97.5 처럼 깃발이 사실상 꺼짐)
+export function ftRange(key, def = ftDefaults()[key]) {
+  const c = FT_KEYS[key], R = KNOBS.RISK[key];
+  let lo = def * FT.lo, hi = c?.tight ? def : def * FT.hi;
+  if (fin(R?.min)) lo = Math.max(lo, R.min);
+  if (fin(R?.max)) hi = Math.min(hi, R.max);
+  if (fin(c?.max)) hi = Math.min(hi, c.max);
+  return [lo, Math.max(lo, hi)];
+}
+export const ftClamp = (key, v, def = ftDefaults()[key]) => { const [lo, hi] = ftRange(key, def); return rnd(Math.max(lo, Math.min(hi, v)), def); };
 // 한 칸 움직인 새 기준 (범위 안 · 조이기만인 기준은 풀지 않음)
 export function ftStep(key, T, dir, def = ftDefaults()[key]) {
   const c = FT_KEYS[key]; if (!dir || !c || !fin(def)) return T;
   if (c.tight && dir > 0) return T;
-  const lo = def * FT.lo, hi = c.tight ? def : def * FT.hi;
-  const v = T + dir * c.s * def * FT.step;
-  return rnd(Math.max(Math.min(lo, hi), Math.min(Math.max(lo, hi), v)), def);
+  return ftClamp(key, T + dir * c.s * def * FT.step, def);
 }
 
 // 증명: since 뒤 채점 줄마다 '그때 조정 기준'(hist) vs 기본 → 판정이 다른 줄만 (조정이 통과시킨 줄 = +xr · 조정이 막은 줄 = −xr)
@@ -104,6 +113,7 @@ export function ftRun(preds, mode = MODE, now = Date.now(), base = knobs('RISK')
   mode = mode === 'off' || mode === 'shadow' ? mode : 'auto';
   if (mode === 'off') return [];
   const st = ftState(), out = [], at = new Date(now).toISOString(), D = ftDefaults();
+  st.seenAt = st.seenAt && typeof st.seenAt === 'object' ? st.seenAt : {};
   const logIt = (kind, why) => { st.log.unshift({ at, kind, why }); out.push({ kind, why }); };
   if (st.lock && now < st.lock) return [];
   if (st.lock && now >= st.lock) st.lock = 0;
@@ -123,9 +133,10 @@ export function ftRun(preds, mode = MODE, now = Date.now(), base = knobs('RISK')
     // 그림자: 깃발마다 새 채점 10줄마다 한 칸
     let moved = false;
     for (const [k, c] of Object.entries(FT_KEYS)) {
-      const N = all.filter(r => fin(c.get(r.rk || {}))).length;
-      if (N - (st.seen[k] || 0) < FT.every) continue;
-      st.seen[k] = N;
+      // 🐞 v228.46 검사: 줄 수가 아니라 시간으로 셈 (채점 줄 저장소가 꽉 차거나 줄면 줄 수가 안 늘어 멈췄음)
+      const fresh = all.filter(r => fin(c.get(r.rk || {})) && atOf(r) > (st.seenAt[k] || 0));
+      if (fresh.length < FT.every) continue;
+      st.seenAt[k] = Math.max(...fresh.map(atOf));
       const T = fin(st.tuned[k]) ? st.tuned[k] : fin(base[k]) ? base[k] : D[k];
       const b = ftBand(rows, k, T); if (!b.dir) continue;
       const v = ftStep(k, T, b.dir, D[k]); if (v === T) continue;

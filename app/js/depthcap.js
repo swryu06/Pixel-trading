@@ -2,7 +2,7 @@
 //  실전 매수 주문 직전 (회의·유진 데스크·코드 길 모두 · broker.buy 를 바깥에서 감쌈 · broker.js 는 비교 시험 때문에 그대로)
 //  빗썸 호가(기존 조회 · 새 주소 없음)의 매도호가를 차례로 먹으며 주문 금액의 평균 체결가 → 충격 = (평균 − 최우선 매도호가) ÷ 최우선 매도호가
 //  충격 > 0.10% → 충격 ≤ 0.10% 인 가장 큰 금액으로 줄임 · 그게 5,000원(빗썸 최소) 미만이거나 원래의 50% 미만이면 안 삼 ('호가 얇음 (충격 x%)' · 깔때기)
-//  매수호가에 거는 지정가(유진 단계별·매수호가 대기)는 호가를 건너지 않으니 안 봄 · 호가를 못 읽으면 예전 그대로
+//  매수호가 대기(skip)만 호가를 건너지 않으니 안 봄 (유진 단계별·P1 은 남은 돈을 시장가로 → 봄) · 호가를 못 읽으면 예전 그대로
 //  ⚙ depthCap 'on'(기본)|'off' · 한도 depthCapPct (기본 0.10 · 0.02~1)
 import { Broker, noFill } from './broker.js';
 import { load, save } from './store.js';
@@ -38,16 +38,18 @@ export function maxKrwAt(asks, cap) {
   return Math.floor(lo);
 }
 // 주문 하나 → { imp, krw(보낼 금액), max(한도 안 최대), cut, skip(안 살 이유) } · 호가 없으면 null
-export function dcPlan(units, krw, cap = DC.cap) {
+//  base: 50% 를 잴 원래 크기 (🧱 벽 관문이 키운 크기 말고 길이 정한 크기)
+export function dcPlan(units, krw, cap = DC.cap, base = krw) {
   const asks = asksOf(units), w = walkAsks(asks, krw);
   if (!w) return null;
   const imp = +w.imp.toFixed(3), max = maxKrwAt(asks, cap);
   if (w.full && w.imp <= cap + 1e-9) return { imp, krw, max: Math.max(max, Math.floor(krw)), cut: false, skip: null };
-  if (max < DC.minKRW || max < krw * DC.minShare) return { imp, krw: 0, max, cut: false, skip: `호가 얇음 (충격 ${imp.toFixed(2)}%)` };
+  if (max < DC.minKRW || max < Math.min(krw, base) * DC.minShare) return { imp, krw: 0, max, cut: false, skip: `호가 얇음 (충격 ${imp.toFixed(2)}%)` };
   return { imp, krw: max, max, cut: true, skip: null, imp2: +walkAsks(asks, max).imp.toFixed(3) };
 }
-// 호가를 건너는 주문인지 (매수호가 지정가 대기 = 안 건넘)
-export const crosses = (b, plan = {}) => !(plan?.maker && b.cfg?.limitBuy !== false && b.api?.buyLimit);
+// 호가를 건널 수 있는 주문인지 · 🐞 v228.46 검사: 매수호가 대기(skip · 단계별 아님)만 안 건넘
+//  유진 단계별(maker.step)·P1 매수호가(skip 아님)는 남은 돈을 매도호가 지정가·시장가로 삼 → 건넘
+export const crosses = (b, plan = {}) => !(plan?.maker?.skip && !plan.maker.step && b.cfg?.limitBuy !== false && b.api?.buyLimit);
 
 // ── 기록 (📋 현황판 · 하루 칸 14일 · 최근 30건) ─────────────────────────
 export function dcLoad() { try { const s = load(DC.key, null); return s && typeof s === 'object' && s.days ? s : { days: {}, last: [] }; } catch { return { days: {}, last: [] }; } }
@@ -70,11 +72,12 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 export const dcHtml = (cfg, now = Date.now()) => { try { return `<p class="note depthcap">${esc(dcLine(cfg, now))}</p>`; } catch { return ''; } };
 
 // ── 브로커 감싸기 ─────────────────────────────────────────────────────
-//  preBuy(🧱 벽 손절)가 크기를 키워도 한도 안 최대(plan.dcMax)를 안 넘게 한 번만 감쌈
+//  🐞 v228.46 검사: preBuy(📖 넓은 호가 30초 대기 · 🧱 벽 손절)를 먼저 한 번 돌린 뒤 그때 호가로 잼 (기다리기 전 호가는 낡음)
+//  broker.buy 안의 preBuy 는 그 결과(plan.dcG)를 그대로 돌려줌 (두 번 안 기다림 · krw 는 여기서 정함)
 function wrapPre(b) {
   if (b.preBuy?.dcW || typeof b.preBuy !== 'function') return;
   const p0 = b.preBuy;
-  b.preBuy = Object.assign(async (m, krw, px, plan) => { const g = await p0(m, krw, px, plan); if (g && typeof g === 'object' && g.krw > krw && plan?.dcMax > 0) return { ...g, krw: Math.max(krw, Math.min(g.krw, plan.dcMax)) }; return g; }, { dcW: 1 });
+  b.preBuy = Object.assign(async (m, krw, px, plan) => (plan?.dcPre ? plan.dcG : p0(m, krw, px, plan)), { dcW: 1 });
 }
 const hookSay = (b, ev) => { try { b.dcHook?.(ev); } catch { /* 알림만 */ } };
 export function installDepthCap(P = Broker.prototype) {
@@ -82,19 +85,28 @@ export function installDepthCap(P = Broker.prototype) {
   const b0 = P.buy;
   P.buy = async function (st, market, krw, price, plan = {}) {
     if (!this.live || !dcOn(this.cfg) || !crosses(this, plan) || !(krw > 0)) return b0.call(this, st, market, krw, price, plan);
+    let g, pl = plan;
+    if (typeof this.preBuy === 'function') {
+      wrapPre(this);
+      g = await this.preBuy(market, krw, price, plan);
+      pl = { ...plan, dcPre: 1, dcG: g };
+      if (typeof g === 'string' && g) return b0.call(this, st, market, krw, price, pl); // 안 삼 (broker 가 bookSkip 으로)
+    }
+    const want = g && typeof g === 'object' && g.krw > krw ? Math.floor(g.krw) : krw; // 🧱 벽 관문이 키운 크기까지 잼
     // 이미 받은 호가(5초 안 · 실시간·조회)가 주문을 다 덮으면 그걸로 · 아니면 빗썸 호가 조회 한 번 (기존 주소)
-    const cached = bookNow(market)?.units || null, cw = cached ? walkAsks(asksOf(cached), krw) : null;
+    const cached = bookNow(market)?.units || null, cw = cached ? walkAsks(asksOf(cached), want) : null;
     let units = cw?.full ? cached : null;
     if (!units) { try { const [ob] = await this.api.orderbook(market); units = ob?.orderbook_units || null; } catch { units = null; } }
     if (!units && cached) units = cached;
-    const d = units ? dcPlan(units, krw, dcCap(this.cfg)) : null;
-    if (!d) return b0.call(this, st, market, krw, price, plan); // 호가를 못 읽으면 예전 그대로
-    const ev = { market, name: plan?.name || market.slice(4), via: plan?.via || '', imp: d.imp, from: Math.floor(krw), to: d.krw, cut: d.cut, skip: d.skip, imp2: d.imp2 };
+    const d = units ? dcPlan(units, want, dcCap(this.cfg), krw) : null;
+    if (!d) return b0.call(this, st, market, krw, price, pl); // 호가를 못 읽으면 예전 그대로
+    const ev = { market, name: plan?.name || market.slice(4), via: plan?.via || '', imp: d.imp, from: Math.floor(want), to: d.krw, cut: d.cut, skip: d.skip, imp2: d.imp2 };
     dcNote(ev);
     if (d.skip) { hookSay(this, ev); throw noFill(Object.assign(new Error(d.skip), { bookSkip: true, depthSkip: true })); }
-    wrapPre(this);
     if (d.cut) hookSay(this, ev);
-    const r = await b0.call(this, st, market, d.krw, price, { ...plan, dcMax: d.max });
+    // 보낼 금액은 krw 인자로 (broker 는 preBuy 의 더 큰 krw 만 받음 → dcG 에선 krw 뺌)
+    if (pl.dcPre && g && typeof g === 'object') { const { krw: _k, ...g2 } = g; pl = { ...pl, dcG: g2 }; }
+    const r = await b0.call(this, st, market, d.cut ? d.krw : want, price, pl);
     if (r && typeof r === 'object') { r.dc = { imp: d.imp, ...(d.cut ? { from: ev.from, to: d.krw, imp2: d.imp2 } : {}) }; hookSay(this, { ...ev, done: true }); }
     return r;
   };
