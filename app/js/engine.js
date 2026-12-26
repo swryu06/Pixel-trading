@@ -2727,3 +2727,6 @@ import { aiTrueAdd, aiTrueGate, aiTrueOf } from './aitrue.js';
   };
 }
 import './slipfill.js'; // 📏 v228.41 실전 체결마다 실제 미끄러짐 기록 (브로커를 바깥에서 감쌈)
+// 📏 v228.45 지훈 학습 목표가 (맨 끝에 붙임 · 위 본문은 그대로): 틱·빠른 감시 앞에서 보유 길(최고·최저) · 누적 기록 앞에서 MFE·MAE·그림자 채점 · 증명되면 새 매수 목표만
+import { installMfe } from './mfetgt.js';
+installMfe(Engine.prototype);
