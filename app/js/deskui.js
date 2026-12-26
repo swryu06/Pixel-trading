@@ -7,6 +7,7 @@ import { leadOn } from './leadlane.js';
 import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
 import { looseCardHtml } from './deskloose.js'; // 🎯 v226.31 완화 매수 (원래 vs 완화)
 import { deepCardHtml } from './deskdeep.js';
+import { i4Chip, ind4ModeOf } from './ind4.js'; // 📊 v228.70 새 지표 4개
 import { BT, btCtx, deskBtOf, deskReOf, RE } from './deskre.js'; // ↩📚 v228.38 // 🔬📓🗺 v218 유진 개인 트레이더
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -55,7 +56,8 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const ent = `<p class="note">🎯 매수 방식: ${deskEntryOf(cfg) === 'maker' ? '예전 (지정가 20초만)' : '단계별 (지정가 → 재호가 → 조건 맞으면 시장가)'}${miss ? ` · 오늘 안 사진 신호 ${miss}번` : ''}</p><table class="sb dk-ent"><tr><th>산 방식</th><th>횟수</th><th>승률</th><th>합계</th></tr>${es.map(e => `<tr><td>${esc(e.ko)}</td><td>${e.n}</td><td>${e.win == null ? '—' : `${Math.round(e.win * 100)}%`}</td><td>${e.n ? pc(e.sum) : '—'}</td></tr>`).join('')}</table>`;
   const rb = `<p class="note">↩ 눌림 재진입: ${deskReOf(cfg) === 'off' ? '⚙ 끔' : `켬 (값이 올라 놓친 신호 ${RE.ms / 60e3}분 · 한 번)`}${d.remiss || d.rebuy ? ` · 오늘 놓침 ${d.remiss || 0} · 다시 산 ${d.rebuy || 0}` : ''} · 📚 bt 봉 증명: ${deskBtOf(cfg) === 'off' ? '⚙ 끔' : ds.btOff && now < (+ds.btOff.until || 0) ? `⛔ ${kstDay(ds.btOff.until).slice(5)} 까지 끔 (최근 ${BT.n}번 ${Math.round(ds.btOff.sum || 0).toLocaleString()}원)` : `켬 (90일 봉 ×${BT.w} · 기준의 절반까지 · 코인 ${Object.keys(ds.bt || {}).filter(k => ds.coins.includes(k)).length}개 셈)`}</p>`; // ↩📚 v228.38
   let lz = ''; try { lz = looseCardHtml({ cfg, ds, v, trades, now, esc }); } catch { lz = ''; } // 🎯 v226.31
-  const hotNote = ent + rb + lz + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
+  let i4c = ''; try { const d4 = d.i4 || {}; i4c = `<p class="note">📊 새 지표 4개 (그림자 → 40줄↑ 증명된 것만 가족 표): ${ind4ModeOf(cfg) === 'off' ? '⚙ 끔' : esc(i4Chip(v.i4rows || []))}${Object.keys(d4).length ? ` · 오늘 신호 ${esc(Object.entries(d4).map(([k, n]) => `${k} ${n}`).join(' · '))}` : ''}</p>`; } catch { i4c = ''; } // 📊 v228.70
+  const hotNote = ent + rb + lz + i4c + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
   if (!ds.coins.length) return head + head2 + hotNote + stu + `<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 ${DK.pool}개 중 ${DK.n}개를 고릅니다.</p>`;
   const rows = ds.coins.map(m => {

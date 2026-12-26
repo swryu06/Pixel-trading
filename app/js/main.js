@@ -7,6 +7,7 @@ import { autoSleepDue } from './office3d.js';
 import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
+import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
 import { rvParse } from './rvroom.js'; // 📚 v228.41 복기 결과 → 복기·매도실 화이트보드 (그림만)
@@ -115,6 +116,7 @@ import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 �
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
 import { jhInstall as jhTmInstall, jhTick, jhHtml } from './jhtm.js'; // ⏳ v228.48 지훈 팔기 전 타임머신 (매도 회의 고리 · 현황판)
 import { plInstall, plSum, plHtml } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (고리 · 📋 한 줄)
+import { tlArm, tlSumOf, tlHtml, tlChart } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (고리 · 📋 세 줄 · 차트 선)
 import { kcInstall, kcSum, kcHtml } from './keychk.js'; // 🔐 v228.69 키 권한 자동 점검 (읽기만)
 import { shInstall, shSum, shHtml } from './srvhealth.js'; // 🩺 v228.69 서버 건강
 import { blInstall, blSum, blLoad, blHtml } from './btclead.js'; // 🔗 v228.69 비트코인 따라잡기 (그림자 → 증명 → 작게 실전)
@@ -126,6 +128,7 @@ import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { dhHtml, dhDeps } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 한 줄 · 브레이커 단계
+import { i4Html, i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 (📋 한 줄 · ☁️ 서버 보기면 서버 것)
 import { drHtml as drgHtml, drLineNow } from './deskrg.js';
 import { scHtml, scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 (장치 현황판 한 줄 · ☁️ 서버 보기면 서버 것) // 📉 v228.53 유진 상황별 신호 (장치 현황판 한 줄 · ☁️ 서버 보기면 서버 것)
 import { ncHtml } from './newscat.js'; import { rgHtml, rgChip } from './regime.js'; // 📰🧭 v228.46 장치 현황판 두 줄 · 🧭 상황 칩
@@ -809,6 +812,7 @@ try { jhTmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn)
 try { tmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) tmTick(engine).catch(() => { /* 다음 분 */ }); }, 60e3); } catch { /* ⏳🎲 v228.45 타임머신·무작위 비교: 고리를 못 달면 예전 그대로 매수 */ }
 try { drInstall(engine); } catch { /* 🎯 v228.50 유진 결과 한 줄: 고리를 못 달면 예전 그대로 (매매는 안 바뀜) */ }
 try { plInstall(engine); } catch { /* 🔒 v228.66 고리를 못 달면 잠금은 그대로 (risk.js) · 말·채점만 빠짐 */ }
+try { tlArm(engine); } catch { /* 📐✅📈 v228.70 고리 (🔒 잠금 고리 위에 감쌈 · 못 달면 틱에서 다시) */ }
 try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (없으면 표가 어림) */ }
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
 try { blInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔗 v228.69 비트코인 따라잡기 (서버 페이지 · 서버 없는 폰) */ }
@@ -917,6 +921,9 @@ let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏
 let faces = null, faceBusy = false, faceDead = false, faceGl = null, faceT = 0, faceTry = 0;
 const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } };
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
+// 🧪 v228.76 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
+const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
+let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
   if (!faceGl) faceGl = glInfo();
@@ -1380,10 +1387,12 @@ function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoard
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
 function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.v206Lines?.() || [])].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
 function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 */ } try { h += pruneHtml(engine.cfg, Date.now()); } catch { /* 화면 */ } return h; } // 🩺🗂 v217
+function i4Board() { try { return i4Html(S.srvView?.() ? engine.st?.i4View : i4LineNow(engine.cfg, () => engine.deskS?.() || {}, () => engine.deskL?.()?.i4rows || [], Date.now())); } catch { return ''; } } // 📊 v228.70
 function dscBoard() { try { return scHtml(S.srvView?.() ? engine.st?.dscView : scLineNow(engine.cfg, () => J.trades(), engine, Date.now())); } catch { return ''; } } // 🧠 v228.70
 function drgBoard() { try { return drgHtml(S.srvView?.() ? engine.st?.drgView : drLineNow(engine.cfg, () => engine.deskL?.()?.rows || [], Date.now())); } catch { return ''; } } // 📉 v228.53
 function spBoard() { try { const x = S.srvView?.() ? engine.st?.spView : spSum(engine.cfg, Date.now()); return x ? spHtml(x) : ''; } catch { return ''; } } // 🎯 v228.51 시완 통과 순서 (☁️ 서버 모드면 서버 값)
 function sgBoard() { try { const t = Date.now(), x = S.srvView?.() ? engine.st?.sgView : engine.softSum?.(t); return x ? sgHtml(x, t, esc) : ''; } catch { return ''; } } // 🟠🏜 v228.43
+function tlnBoard() { try { const x = S.srvView?.() ? engine.st?.tlView : tlSumOf(engine, Date.now()); return x ? tlHtml(x, esc) : ''; } catch { return ''; } } // 📐✅📈 v228.70 추세선 묶음 세 줄
 function dlkBoard() { try { const x = S.srvView?.() ? engine.st?.dlkView : [dlBoard(engine.cfg, engine.dlV ? engine.dlV() : undefined, Date.now()), mfeBoard(engine.cfg, engine.mfeV ? engine.mfeV() : undefined, Date.now()), tlBoard(engine.cfg, engine.tlV ? engine.tlV() : undefined, Date.now())].join('\n'); return x ? `<p class="note">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (☁️ 서버 모드면 서버 값)
 function blBoard() { try { const x = S.srvView?.() ? engine.st?.blView : blSum(engine.cfg, engine.__blG || blLoad(), J.trades()); return x ? blHtml(x, esc) : ''; } catch { return ''; } } // 🔗 v228.69 비트코인 따라잡기
 function kcBoard() { try { return kcHtml(S.srvView?.() ? engine.st?.kcView : kcSum(engine.cfg), esc); } catch { return ''; } } // 🔐 v228.69 키 점검
@@ -1396,7 +1405,7 @@ function yjmBoard() { try { return yjmHtml(S.srvView?.() ? engine.st?.yjmView : 
 function daBoard() { try { const x = S.srvView?.() ? engine.st?.daView : daSum(Date.now(), undefined, engine.cfg?.mode, J.trades(), engine.cfg ? (engine.cfg.feePct + engine.cfg.slippagePct) * 2 : 0.18); return x ? daHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // ➕ v228.62 유진 추가 매수
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
 function auBoardH() { try { const x = S.srvView?.() ? engine.st?.auView : auBoard(engine.cfg, J.preds(), J.trades(), Date.now()); return x ? `<p class="note aceup">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // ⏳📊📝 v228.67 승우 승인률 세 줄 (☁️ 서버 보기면 서버 것)
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + blBoard() /* 🔗 v228.69 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + i4Board() /* 📊 v228.70 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + tlnBoard() /* 📐✅📈 v228.70 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + blBoard() /* 🔗 v228.69 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 const dcSv = () => { try { return S.srvView?.() && engine.st?.dcb ? engine.st.dcb : null; } catch { return null; } }; // ☁️ 서버 보기 폰: 서버가 보낸 요약
@@ -1623,7 +1632,7 @@ async function renderChart(fresh = false) {
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m), mine = engine.st.positions.filter(p => p.market === m && p.mode !== 'hand'); // 🤝 v228.32 같은 코인 두 몫이면 몫마다 선
   wbH = null;
-  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
+  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })(), tl: (() => { try { return tlChart(m, S.srvView?.() ? engine.st?.tlView : tlSumOf(engine, Date.now())); } catch { return null; } })() /* 📐📈 v228.70 추세선 */ }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }
@@ -1799,6 +1808,9 @@ function fillForm(over = null) {
   if (f.elements.tgMiss) f.elements.tgMiss.value = c.tgMiss === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.deskAdd) f.elements.deskAdd.value = c.deskAdd === 'off' ? 'off' : 'on'; // ➕ v228.62 보유 코인 추가 매수
   if (f.elements.posLock) f.elements.posLock.value = ['on', 'shadow', 'off'].includes(c.posLock) ? c.posLock : 'on'; // 🔒 v228.66 보유 이익 잠금
+  if (f.elements.deskTl) f.elements.deskTl.value = c.deskTl === 'off' ? 'off' : 'on'; // 📐 v228.70 추세선 돌파
+  if (f.elements.brkClose) f.elements.brkClose.value = ['on', 'shadow', 'off'].includes(c.brkClose) ? c.brkClose : 'on'; // ✅ v228.70 돌파 마감 확인
+  if (f.elements.runTl) f.elements.runTl.value = ['on', 'shadow', 'off'].includes(c.runTl) ? c.runTl : 'on'; // 📈 v228.70 남은 몫 추세선 매도
   for (const k of ['keyChk', 'srvHealth', 'monthRep']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🔐🩺📅 v228.69
   if (f.elements.btcLead) f.elements.btcLead.value = ['auto', 'shadow', 'off'].includes(c.btcLead) ? c.btcLead : 'auto'; // 🔗 v228.69
   if (f.elements.replayChk) f.elements.replayChk.value = c.replayChk === 'off' ? 'off' : 'on'; // ⏩ v228.69 과거 기록 검사
@@ -1832,6 +1844,7 @@ function fillForm(over = null) {
   if (f.elements.yjStop) f.elements.yjStop.value = ['auto', 'shadow', 'off'].includes(c.yjStop) ? c.yjStop : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) f.elements.deskWide.value = c.deskWide === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskRg) f.elements.deskRg.value = ['auto', 'shadow', 'off'].includes(c.deskRg) ? c.deskRg : 'auto'; // 📉 v228.53
+  if (f.elements.ind4) f.elements.ind4.value = c.ind4 === 'off' ? 'off' : 'on'; // 📊 v228.70
   if (f.elements.deskLoose) f.elements.deskLoose.value = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; // 🎯 v226.31
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String(DMX_OPTS.includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 10); // 🎯 v212 · 📦 v228.68 기본 10 (예전 5)
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
@@ -1856,6 +1869,7 @@ function fillForm(over = null) {
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.lab3d) f.elements.lab3d.value = c.lab3d === 'off' ? 'off' : 'on'; // 🧪 v228.76
   if (f.elements.vdCap) f.elements.vdCap.value = [0, 25, 50, 100].includes(+c.vdCap) ? String(+c.vdCap) : '0'; // 📶 v228.50
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) f.elements.autoBak.value = String(c.autoBak !== false); // 💾 v228.17
@@ -1960,6 +1974,9 @@ $('#settings').onsubmit = ev => {
   if (f.elements.tgMiss) c.tgMiss = f.elements.tgMiss.value === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.deskAdd) c.deskAdd = f.elements.deskAdd.value === 'off' ? 'off' : 'on'; // ➕ v228.62 보유 코인 추가 매수
   if (f.elements.posLock) c.posLock = ['on', 'shadow', 'off'].includes(f.elements.posLock.value) ? f.elements.posLock.value : 'on'; // 🔒 v228.66 보유 이익 잠금
+  if (f.elements.deskTl) c.deskTl = f.elements.deskTl.value === 'off' ? 'off' : 'on'; // 📐 v228.70 추세선 돌파
+  if (f.elements.brkClose) c.brkClose = ['on', 'shadow', 'off'].includes(f.elements.brkClose.value) ? f.elements.brkClose.value : 'on'; // ✅ v228.70 돌파 마감 확인
+  if (f.elements.runTl) c.runTl = ['on', 'shadow', 'off'].includes(f.elements.runTl.value) ? f.elements.runTl.value : 'on'; // 📈 v228.70 남은 몫 추세선 매도
   for (const k of ['keyChk', 'srvHealth', 'monthRep']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🔐🩺📅 v228.69
   if (f.elements.btcLead) c.btcLead = ['auto', 'shadow', 'off'].includes(f.elements.btcLead.value) ? f.elements.btcLead.value : 'auto'; // 🔗 v228.69
   if (f.elements.replayChk) c.replayChk = f.elements.replayChk.value === 'off' ? 'off' : 'on'; // ⏩ v228.69 과거 기록 검사
@@ -1993,6 +2010,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.yjStop) c.yjStop = ['auto', 'shadow', 'off'].includes(f.elements.yjStop.value) ? f.elements.yjStop.value : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) c.deskWide = f.elements.deskWide.value === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskRg) c.deskRg = ['auto', 'shadow', 'off'].includes(f.elements.deskRg.value) ? f.elements.deskRg.value : 'auto'; // 📉 v228.53
+  if (f.elements.ind4) c.ind4 = f.elements.ind4.value === 'off' ? 'off' : 'on'; // 📊 v228.70
   if (f.elements.deskLoose) { const pv = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; c.deskLoose = ['auto', 'on', 'off'].includes(f.elements.deskLoose.value) ? f.elements.deskLoose.value : 'auto'; if (c.deskLoose !== pv) c.deskLooseAt = Date.now(); } // 🎯 v226.31 · 고침 2: 바꾼 때 적음 (자동 되돌리기 뒤 '자동' 다시 고르면 엔진이 안 돌 때 바꿔도 다시 켬)
   if (f.elements.deskMaxOpen) c.deskMaxOpen = DMX_OPTS.includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 10; // 🎯 v212 · 📦 v228.68 기본 10
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
@@ -2007,6 +2025,7 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.lab3d) c.lab3d = f.elements.lab3d.value === 'off' ? 'off' : 'on'; // 🧪 v228.76 B1 픽셀 랩스 3D
   if (f.elements.vdCap) c.vdCap = [0, 25, 50, 100].includes(+f.elements.vdCap.value) ? +f.elements.vdCap.value : 0; // 📶 v228.50
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) c.autoBak = f.elements.autoBak.value !== 'false'; // 💾 v228.17 자동 백업
@@ -2040,6 +2059,7 @@ $('#settings').onsubmit = ev => {
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
+  lab?.sync(); // 🧪 v228.76
   faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (numKept ? ` 빈 칸·0 이하 ${numKept}개는 예전 값 그대로예요.` : '') + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
@@ -2262,7 +2282,7 @@ function enterSleep(by = 'manual') {
 }
 function exitSleep() {
   if ($('#sleep').classList.contains('hide')) return;
-  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
+  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); lab?.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
 }
 function drawSleep() {
   const st = engine.st, au = st.auto?.on ? st.auto : null, box = $('#sleep-box');

@@ -34,7 +34,7 @@ export const NEVER_LIST = Object.freeze([
 export const NEVER = new Set([...NEVER_LIST, ...Object.keys(FIELDS).filter(k => FIELDS[k][0] === 'safe')]);
 const NEVER_KIND = new Set(['buy-less', 'exit', 'info']);
 // 장치 → 끄는 칸 [설정, 끈 값] (🗂 OFF 표 + 📏)
-export const SW = Object.freeze({ ...OFF, mfeTgt: ['mfeTgt', 'off'], btcLead: ['btcLead', 'off'] }); // 🔗 v228.69 비트코인 따라잡기 (그림자 오래 · 증명 쪽 아님 → 정리 후보 · 뒤에만 더함)
+export const SW = Object.freeze({ ...OFF, mfeTgt: ['mfeTgt', 'off'], btcLead: ['btcLead', 'off'], deskTl: ['deskTl', 'off'], brkClose: ['brkClose', 'off'], runTl: ['runTl', 'off'] }); // 📐✅📈 v228.75 추세선 묶음도 정리 명부 (터널 번호는 뒤에만) // 🔗 v228.69 비트코인 따라잡기 (그림자 오래 · 증명 쪽 아님 → 정리 후보 · 뒤에만 더함)
 // 터널 번호 (서버·폰 같은 순서 · 뒤에만 더함)
 export const SP_IDS = Object.freeze(Object.keys(SW));
 export const spCode = (op, key) => { const i = SP_IDS.indexOf(key); return i < 0 || !['K', 'U'].includes(op) ? '' : `KRW-ZZSP${op}${String(i).padStart(2, '0')}`; };
@@ -54,6 +54,20 @@ export function mfeRow(cfg = {}, v = mtLoad()) {
     return { key: 'mfeTgt', ko: '📏 지훈 학습 목표가', kind: 'exit-tgt', mode: m === 'off' ? 'off' : m, state: m === 'off' ? 'off' : m === 'shadow' ? 'shadow' : live ? 'open' : 'wait', ev: { n: best.n, minN: MT.proofN, mean: best.mean, dir: 1 }, at: null };
   } catch { return null; }
 }
+// 📐✅📈 v228.73 추세선 묶음 세 줄 (저장 'tline' 만 읽음 · tline.js 를 안 불러옴 = 데스크 안 끌어옴)
+const TLN = Object.freeze({ bcN: 40, rnN: 30, sigN: 30 });
+const tlnSt = L => { const d = (Array.isArray(L) ? L : []).map(r => +r?.d).filter(fin); const n = d.length; return { n, mean: n ? r2(d.reduce((a, x) => a + x, 0) / n) : null }; };
+export function tlnRows(cfg = {}, now = Date.now(), v = null) {
+  try {
+    const t = v || load('tline', null) || {}, off = t.off && typeof t.off === 'object' ? t.off : {}, out = [];
+    const md = k => { const x = cfg?.[k] ?? DEFAULT_SETTINGS[k]; return x === 'off' ? 'off' : x === 'shadow' ? 'shadow' : 'on'; };
+    const st = (k, o) => (md(k) === 'off' ? 'off' : md(k) === 'shadow' || +o > now ? 'shadow' : 'open');
+    const dl = md('deskTl'); out.push({ key: 'deskTl', ko: '📐 유진 추세선 돌파', kind: 'buy', mode: dl, state: dl === 'off' ? 'off' : 'open', ev: { n: Math.max(0, +t.n || 0), minN: TLN.sigN, mean: null, dir: 1 }, at: null });
+    const bs = tlnSt(t.br); out.push({ key: 'brkClose', ko: '✅ 돌파 마감 확인', kind: 'buy', mode: md('brkClose'), state: st('brkClose', off.bc), ev: { n: bs.n, minN: TLN.bcN, mean: bs.mean, dir: 1 }, at: null });
+    const rs = tlnSt(t.rr); out.push({ key: 'runTl', ko: '📈 남은 몫 추세선 매도', kind: 'exit-tgt', mode: md('runTl'), state: st('runTl', off.rn), ev: { n: rs.n, minN: TLN.rnN, mean: rs.mean, dir: 1 }, at: null });
+    return out;
+  } catch { return []; }
+}
 // 🔗 v228.69 비트코인 따라잡기 한 줄 (📋 장치 줄 모양 · 그림자 줄 n/30 · 평균)
 export function blRow(cfg = {}, g = null) {
   try {
@@ -64,7 +78,7 @@ export function blRow(cfg = {}, g = null) {
 // 명부: 장치 줄 + 📏 + ⚙ 🧪 'auto'·'shadow' 칸 (진행 못 읽음 · 후보 안 됨)
 export function spRegistry(cfg = {}, now = Date.now(), rows = null) {
   let rs = rows; if (!rs) { try { rs = leverSync(cfg, now).rows || []; } catch { rs = []; } }
-  const out = [...rs.filter(r => r?.key)], mf = mfeRow(cfg); if (mf && !out.some(r => r.key === 'mfeTgt')) out.push(mf); const bl = blRow(cfg); if (bl && !out.some(r => r.key === 'btcLead')) out.push(bl);
+  const out = [...rs.filter(r => r?.key)], mf = mfeRow(cfg); if (mf && !out.some(r => r.key === 'mfeTgt')) out.push(mf); const bl = blRow(cfg); if (bl && !out.some(r => r.key === 'btcLead')) out.push(bl); for (const r of tlnRows(cfg, now)) if (!out.some(x => x.key === r.key)) out.push(r); // 📐✅📈 v228.75
   const have = new Set(out.map(r => SW[r.key]?.[0]).filter(Boolean));
   for (const [k, f] of Object.entries(FIELDS)) {
     if (f[0] !== 'proof' || have.has(k) || out.some(r => r.key === k)) continue;

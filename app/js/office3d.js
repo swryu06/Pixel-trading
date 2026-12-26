@@ -1801,3 +1801,5 @@ function makeRenderer(office, host, wrap, renderer) {
   office._o3w = (office._o3w || 0) + 1; office.wanderOff = true;
   return api;
 }
+// 🧪 v228.76 B1 픽셀 랩스 (lab3d.js) 가 같은 모양·같은 사람 모델을 쓰게 도구만 빌려줌 (사무실 동작은 그대로)
+export function kit3(three) { if (!T) T = three; return { T, C, M, mesh, at, rbox, cyl, sphere, capsule, person, pose, chair3, desk3, plant, canvasTex, glowTex, glassWall, glassMat, glassBox, roundTable, bake, rnd, floorTex, rugTex }; }
