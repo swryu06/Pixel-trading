@@ -46,6 +46,8 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
+import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
+import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 붙인 M-n)
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
@@ -1072,7 +1074,43 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v229 다인 계획 (도현 자리 + 성안을 합침): 성안 코드 계산표(손절·목표·ATR)를 받아 토론을 보고 확신·진입·손절·목표·크기를 정함
     //  도현 모델·생각 깊이 그대로 (비용 안 늘게) · 숫자는 코드가 다시 조임 (dainplan.js) · 예산 다 씀·오류·시간 초과·이상한 답 → 예전 길 (성안 코드 계획 · 승우가 토론을 직접 봄)
     //  📝 v228.20 기본은 코드 (AI 0원 · dainPlanCode): ⚙ dainAi 켰을 때만 아래 AI 길 (예전 v229 그대로 · 비용)
-    const dainPlan = async (z0, debateTxt) => (ctx.cfg.dainAi === true ? dainPlanAi(z0, debateTxt) : dainPlanCode(z0));
+    //  📝 v228.39 ⚙ dainHk (dainhk.js): 'shadow'(기본) 실전은 코드 · Haiku 깊게 계획은 뒤에서 기록만 (기다리지 않음) · 증명되면/'on' 이면 실전 Haiku (실패하면 코드) · dainAi===true 면 예전 Sonnet 이 이김
+    const dainPlan = async (z0, debateTxt) => {
+      if (ctx.cfg.dainAi === true) return dainPlanAi(z0, debateTxt);
+      const mode = dhMode(ctx.cfg);
+      if (mode === 'off') return dainPlanCode(z0);
+      const keyOk = !!(llm?.ready ?? ctx.cfg?.claudeKey);
+      if (dhLive(ctx.cfg)) {
+        const why = dhSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, live: true });
+        if (!why) {
+          const h = await dainPlanAi(z0, debateTxt, true);
+          if (h.ok) { dhRec(h.d, 'hk'); return h; }
+          io.say('INSP', `📝 Haiku 계획 못 씀 (${h.why}) → 코드 계획`);
+        } else io.say('INSP', `📝 Haiku 계획 안 부름 (${why}) → 코드 계획`);
+        return dainPlanCode(z0);
+      }
+      const c = dainPlanCode(z0);
+      try { dhShadow(z0, debateTxt, c, keyOk); } catch { /* 그림자만 */ }
+      return c;
+    };
+    // 📝 v228.39 쌍 기록: 실전 쪽 계획 + 다른 쪽 (코드는 늘 바로 계산 · 0원) → 회의 번호(M-n) + 코인
+    const dhCodeD = () => { try { const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })(); const dpl = debatePlan(blitzPlan(pick, sc), px, sc, rtv, Object.fromEntries(hist.filter(h => h.num && (h.who === 'BULL' || h.who === 'BEAR')).map(h => [h.who, h.num]))); return dpl?.plan ? { decision: dpl.hold ? 'HOLD' : 'BUY', size: 1, conf: null, entry: px, plan: dpl.plan } : null; } catch { return null; } };
+    const dhRow = live => ({ at: Date.now(), mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), m: pick.market, px: +pick.ticker.price, sc: sc ? 1 : 0, live });
+    const dhRec = (hd, live) => { try { const c = dhPlan(dhCodeD()); if (c) dhAdd({ ...dhRow(live), c, h: dhPlan(hd) }); } catch { /* 기록만 */ } };
+    const dhShadow = (z0, debateTxt, c, keyOk) => {
+      const why = dhSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, fly: dhFly.n });
+      if (why) return null;
+      const id = dhAdd({ ...dhRow('code'), c: dhPlan(c.d), h: null });
+      if (!id) return null;
+      dhFly.n++;
+      // 기다리지 않음 (회의·승우는 그대로 감) · 시간 초과 · 오류는 기록만
+      const p = withTimeout(dainPlanAi(z0, debateTxt, 'shadow'), dhTimeoutMs())
+        .then(h => { dhFill(id, h?.ok ? dhPlan(h.d) : { err: String(h?.why || '답 없음').slice(0, 40) }); return h; })
+        .catch(e => { try { dhFill(id, { err: e?.timeout ? '시간 초과' : String(e?.message || e).slice(0, 40) }); } catch { /* 기록만 */ } return null; })
+        .finally(() => { dhFly.n = Math.max(0, dhFly.n - 1); });
+      dhFly.last = p;
+      return p;
+    };
     // 📝 v228.20 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
     //  매수는 안 정함 (z.verdict BUY · 확신 없음 = 예전 도현 빼기 자리표와 같은 모양) → 리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함 · 관망은 동헌 매도벽이 목표 바닥 아래일 때만 (dpl.hold · 0원)
     const dainPlanCode = z0 => {
@@ -1093,13 +1131,16 @@ export async function runResearch(llm, ctx, io) {
       io.say('INSP', `📝 ${pick.name} 다인 계획 (코드 · 0원): ${nums}${dpl.warn.length ? ` · ${dpl.warn.join(' · ')}` : ''}`);
       return { ok: true, code: 1, z: z1, plan: dpl.plan, base, d };
     };
-    const dainPlanAi = async (z0, debateTxt) => {
+    // 📝 v228.39 hk: true = 실전 Haiku 깊게 · 'shadow' = 그림자 (말·노트·바쁨 표시 없음 · 결과만 돌려줌 · 곁 일 몫)
+    const dainPlanAi = async (z0, debateTxt, hk = false) => {
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
-      const base = blitzPlan(pick, sc);
-      const fb = why => { io.say('INSP', planFbLine(pick.name, why, base, px, fast)); /* 🗂 v228.18 코드 계획 숫자도 원으로 */ return { ok: false, why, z: null, plan: base, base }; };
+      const base = blitzPlan(pick, sc), sh = hk === 'shadow';
+      const fb = why => { if (!hk) io.say('INSP', planFbLine(pick.name, why, base, px, fast)); /* 🗂 v228.18 코드 계획 숫자도 원으로 */ return { ok: false, why, z: null, plan: base, base }; };
       if (budgetOut(ctx.day, ctx.cfg)) return fb('⏳ 오늘 AI 예산 다 씀');
-      if (ctx.cfg?.dainAi !== true) return fb('🧮 코드로 계획 · AI 0원'); // 🧯 v228.25 대표님 '다인 폭주': 다인 계획 AI 기본 끔 → 성안 코드 계획 그대로 (⚙ dainAi 켜면 예전 AI 계획)
-      io.busy('INSP', true);
+      if (!hk && ctx.cfg?.dainAi !== true) return fb('🧮 코드로 계획 · AI 0원'); // 🧯 v228.25 대표님 '다인 폭주': 다인 계획 AI 기본 끔 → 성안 코드 계획 그대로 (⚙ dainAi 켜면 예전 AI 계획)
+      const mOpt = hk ? { model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens, timeoutMs: sh ? dhTimeoutMs() : DP.planTimeoutMs, who: 'INSP', bill: DH.who, ...(sh ? { side: true } : {}) } // 🧠 Haiku 깊게 (장부는 INSPH 따로 · 하루 1,000원 한도)
+        : { effort: ZEN_EFFORT, maxTokens: DP.planMaxTokens, timeoutMs: DP.planTimeoutMs, who: 'INSP', model: ctx.cfg.agentModels?.INSP || ctx.cfg.agentModels?.ZEN || 'claude-sonnet-5-6' }; // 도현이 쓰던 모델 (⚙ 도현 모델을 바꿨으면 그 값)
+      if (!sh) io.busy('INSP', true);
       try {
         const sp0 = +((1 - base.stop_price / px) * 100).toFixed(2), tp0 = +((base.target_price / px - 1) * 100).toFixed(2);
         const sheet = `성안 코드 계산표 (출발점 · 이 숫자에서 고치세요):\n현재가 ${px}원 · 손절 ${base.stop_price}원(−${sp0}%) · 목표 ${base.target_price}원(+${tp0}%) · 왕복 비용 약 ${rtv ?? '?'}%\n${(base.calc || []).slice(-6).join('\n')}`;
@@ -1107,11 +1148,11 @@ export async function runResearch(llm, ctx, io) {
           system: withGuide(preamble('INSP', ctx)) + `\n당신은 감사관이자 매매 계획 담당입니다 (예전 판정 도현·트레이더 성안 자리). 강혁·동헌 토론과 분석 결과, 성안 코드 계산표를 보고 이 코인을 지금 살지(BUY) · 관망(HOLD) · 더 낮은 가격을 기다릴지(WAIT) 정하고 확신(confidence 0~100)·진입(entry)·손절(stop)·목표(target)·크기(size 0.25~1)를 숫자로 냅니다. 가격은 지어내지 말고 성안 코드 계산표에서 출발해 근거가 있을 때만 고치세요. 손절은 진입보다 아래 ${sc ? `${SCALP.stopMin}~${SCALP.stopMax}%` : '0.6~5%'}, 목표는 진입보다 위이고 손절 폭의 ${sc ? SCALP.targetMult : 1.5}배 이상. BUY 면 entry 는 현재가 (위로 쫓지 않음). WAIT 은 근거는 좋은데 지금 꼭대기라 비쌀 때만, entry 는 현재가보다 0.1~${ZO.pctMax}% 아래. 리스크 팀(태오·서진·민호)이 당신 계획을 검토하고, 승우가 최종 결재합니다. 코드 안전장치가 손절·손실 한도를 지킵니다.` + FAIR_RULE + RISK_RULE.replace('HOLD·AVOID', 'HOLD·WAIT') + (sc ? SCALP_JUDGE : '') + (numOn ? NUM_JUDGE : '') + strongRule,
           user: `${dataText}\n\n토론:\n${debateTxt}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}\n\n${sheet}`,
           schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD', 'WAIT'] }, confidence: num, entry: num, stop: num, target: num, size: num, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, thesis: str, invalidation: str, key_evidence: arr(str), summary: str }),
-          effort: ZEN_EFFORT, maxTokens: DP.planMaxTokens, timeoutMs: DP.planTimeoutMs, who: 'INSP',
-          model: ctx.cfg.agentModels?.INSP || ctx.cfg.agentModels?.ZEN || 'claude-sonnet-5-6', // 도현이 쓰던 모델 (⚙ 도현 모델을 바꿨으면 그 값)
-        }), DP.planTimeoutMs + 5e3);
+          ...mOpt,
+        }), mOpt.timeoutMs + 5e3);
         const j = r?.json, d = dainPlanOf(j, base, px, sc, rtv);
         if (!d.ok) return fb(`답을 못 씀: ${d.why}`);
+        if (sh) return { ok: true, d, base }; // 👻 그림자: 기록만 (회의 z·말·노트 안 바꿈)
         const ids = new Set(myEv.map(e => e.id)), kev = (Array.isArray(j.key_evidence) ? j.key_evidence : []).filter(x => ids.has(x));
         const z1 = { verdict: d.decision === 'BUY' ? 'BUY' : 'HOLD', conviction: d.conf ?? z0?.conviction ?? null, zo: 1, dain: 1, ...(z0?.skipped ? { skipped: true } : {}),
           risk_codes: cleanRisks(j.risk_codes), risk_evidence: String(j.risk_evidence || ''), bull_best: '', bear_best: '',
@@ -1120,9 +1161,9 @@ export async function runResearch(llm, ctx, io) {
         else enforceRisk(z1, 'verdict', io, 'INSP'); // ⚖ 근거 없는 관망은 낮은 확신의 매수로 (도현 때와 같은 규칙)
         note('INSP', { summary: z1.summary, sections: [{ h: `${pick.name} 📝 다인 계획: ${d.decision} · 확신 ${z1.conviction ?? '—'}%`, items: [{ t: `손절 ${d.plan.stop_price}원(−${d.sp}%) · 목표 ${d.plan.target_price}원(+${d.tp}%) · 크기 ×${d.size}${d.decision === 'WAIT' && d.entry ? ` · 대기 ${d.entry}원` : ''}`, body: z1.thesis }, ...(z1.risk_codes.length ? [{ t: `이유: ${riskKo(z1.risk_codes)}`, body: z1.risk_evidence }] : []), { t: '이렇게 되면 틀린 것', body: z1.invalidation }, ...(d.fixes.length ? [{ t: '🧮 코드가 조인 숫자', body: d.fixes.join(' / ') }] : [])] }, { h: '📏 성안 코드 계산표 (출발점)', items: (base.calc || []).map(x => ({ t: x })) }] });
         io.say('INSP', planLine(pick.name, d, z1, px)); // 🗂 v228.18 결정·확신·가격(원)이 맨 앞 문장 (콘솔이 접어도 보임 · 예전엔 AI 요약 첫 문장만 보여 계획이 안 보였음)
-        return { ok: true, z: z1, plan: { ...d.plan, summary: d.plan.summary || z1.summary }, base, d };
+        return { ok: true, z: z1, plan: { ...d.plan, summary: d.plan.summary || z1.summary }, base, d, ...(hk ? { hk: 1 } : {}) };
       } catch (e) { if (isCreditErr(e)) throw e; return fb(e?.timeout ? '⏱ 시간 초과' : `오류: ${String(e?.message || e).slice(0, 30)}`); }
-      finally { io.busy('INSP', false); }
+      finally { if (!sh) io.busy('INSP', false); }
     };
     const hist = []; let z, debate, dc = null, numOn = false; // dc: 🗣 숫자 토론 주장 검산 기록 (도현 예측에 짧게) · numOn: 숫자 토론으로 했음 (승우 지시문에 검산 표시 설명)
     if (fast) {
@@ -1222,7 +1263,7 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v229 다인 계획 (도현 빼기 회의 · ⭐ 빠른 길 포함: 토론 생략 표시를 그대로 봄)
     let dp = null;
     if (zx) { dp = await dainPlan(z, debate); if (dp.z) z = dp.z; }
-    const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: 'a' } : {}) } : null; // 📝 v228.20 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
+    const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: dp.hk ? 'h' : 'a' } : {}) } : null; // 📝 v228.20 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong, ...(dc ? { dc } : {}), ...gz, ...(cf ? { cf: 1 } : {}), ...(zi ? { zo: zi } : {}) };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
     let preNo = null; // 🛡 작전 사전 검토가 막은 코인 → ⏱ 타이밍 맛보기도 안 삼 (엔진)
@@ -1479,6 +1520,7 @@ export async function runResearch(llm, ctx, io) {
   if (zo && cands.length) { // 🔮👔 v228.34 자동 되돌리기 점검 (회의마다 · 쉬게 됐으면 한 번 말함)
     try { const t = dprTick(ctx.cfg, () => preds()); if (t?.say) io.say('INSP', t.say); } catch { /* 말만 */ }
     try { const t = avTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 말만 */ }
+    try { const t = dhTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 📝 v228.39 Haiku 계획 전환·되돌림 (한 번 말함) */ }
   }
   for (const [i, c] of cands.entries()) {
     const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
@@ -1591,6 +1633,10 @@ export async function runResearch(llm, ctx, io) {
 // ⏱ 🧑‍⚖️ v191 성안 타이밍 그림자: 승우가 매수로 통과시킨 후보만 · 짧은 지시문 · 실제 주문은 안 바꿈 (기록 'zoTiming' → 엔진 zoScore 가 1분봉으로 채점)
 //  AI 예산을 다 썼으면 안 부름 · 비용은 성안(BLITZ) 몫으로 셈 · 회의는 기다리지 않음 (zoTimingWait 은 시험용)
 let zoTP = Promise.resolve(null);
+// 📝 v228.39 날아가는 다인 Haiku 그림자 (회의는 안 기다림 · 시험은 dhShadowWait 으로 기다림)
+const dhFly = { n: 0, last: null };
+export const dhShadowWait = () => dhFly.last || Promise.resolve(null);
+export const dhFlyN = () => dhFly.n;
 export const zoTimingWait = () => zoTP;
 export async function zoTiming(llm, ctx, pick, plan, now = Date.now()) {
   const bud = +ctx.cfg?.aiDailyBudgetKRW || 0, used = +ctx.day?.aiKRW || 0;
