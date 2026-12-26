@@ -6,6 +6,7 @@
 //  · 되돌림: b·c 가 손절선을 실제로 올린 최근 20번 (잠금 − 안 잠금) 합 < 0 → 그 몫만 3일 그림자 (한 줄)
 import { load, save } from './store.js';
 import { PL, PLX, plMode, plOk, roundTripPct, exitRules, plSnap } from './risk.js';
+import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
 
 export const PLK = Object.freeze({ key: 'posLock', keep: 200, gridKeep: 300, waitMin: 2, maxAgeMin: 190, minN: 30, shrinkK: 10, tMin: 1, revN: 20, offDays: 3, xs: [0.6, 0.7, 0.8], ys: [0.3, 0.5, 0.7], everyMs: 60e3 });
 const fin = Number.isFinite, r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 1e4) / 1e4;
@@ -106,16 +107,16 @@ export function plGrade(it, bars, now = Date.now()) {
 }
 
 // 칸 고르기: 지금 칸 대비 차이의 줄인 평균 > 0 · t > 1 · 30건↑ 일 때만
-export function plPick(grid, cur = { x: PLX.x, y: PLX.y }) {
-  const rows = grid.filter(r => r?.g), n = rows.length, ck = cellOf(cur.x, cur.y);
-  if (n < PLK.minN) return { n, why: `그림자 ${n}/${PLK.minN}건` };
+export function plPick(grid, cur = { x: PLX.x, y: PLX.y }, a = replayAdj('posLock')) { // ⏩ v228.69 a: 과거 기록 검사 조정
+  const rows = grid.filter(r => r?.g), n = rows.length, ck = cellOf(cur.x, cur.y), minN = rpMinN(PLK.minN, a), tMin = rpT(PLK.tMin, a);
+  if (n < minN) return { n, why: `그림자 ${n}/${minN}건` };
   let best = null;
   for (const x of PLK.xs) for (const y of PLK.ys) {
     const k = cellOf(x, y); if (k === ck) continue;
-    const ds = rows.map(r => r.g[k] - r.g[ck]).filter(fin); if (ds.length < PLK.minN) continue;
+    const ds = rows.map(r => r.g[k] - r.g[ck]).filter(fin); if (ds.length < minN) continue;
     const m = ds.reduce((s, d) => s + d, 0) / ds.length, sd = Math.sqrt(ds.reduce((s, d) => s + (d - m) ** 2, 0) / Math.max(1, ds.length - 1)), t = sd > 1e-9 ? m / (sd / Math.sqrt(ds.length)) : 0;
     const ms = m * ds.length / (ds.length + PLK.shrinkK);
-    if (ms > 0 && t > PLK.tMin && (!best || ms > best.ms)) best = { x, y, ms: r4(ms), t: +t.toFixed(2), n: ds.length };
+    if (ms > 0 && t > tMin && (!best || ms > best.ms)) best = { x, y, ms: r4(ms), t: +t.toFixed(2), n: ds.length };
   }
   return best ? { n, best, why: `x ${best.x} · y ${best.y} 이 지금(${ck})보다 평균 +${best.ms}%p (t ${best.t})` } : { n, why: `지금 칸(${ck})보다 확실히 나은 칸 없음` };
 }

@@ -10,6 +10,7 @@
 //  저장 'deskLockLog' · 어떤 오류도 매매로 안 던짐
 import { load, save, srvView, roWatch } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
+import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
 
 export const DL = Object.freeze({
   key: 'deskLockLog', X: 0.7, Y: 0.5, XS: [0.6, 0.7, 0.8], YS: [0.3, 0.5, 0.7], proofN: 30, tMin: 1, actN: 20, offMs: 3 * 864e5, k: 10,
@@ -127,7 +128,7 @@ export function dlPick(rows) {
   return ok.length ? ok.reduce((b, c) => (c.est > b.est + 1e-9 ? c : b)) : cs[DL_DEF];
 }
 // 상태 갱신 (순수 · st 바꿈) → 'live' | 'revert' | 'back' | null
-export function dlProof(v, mode = 'auto', now = Date.now()) {
+export function dlProof(v, mode = 'auto', now = Date.now(), a = replayAdj('deskLock', now)) {
   const S = (v.st ||= {});
   if (mode !== 'auto') { if (S.live) { S.live = 0; return 'off'; } return null; }
   if (S.live) {
@@ -137,8 +138,8 @@ export function dlProof(v, mode = 'auto', now = Date.now()) {
     return null;
   }
   if (now < (+S.offUntil || 0)) return null;
-  const c = dlPick(v.rows); S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y };
-  if (c.n >= DL.proofN && c.mean > 0 && c.t > DL.tMin) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; }
+  const c = dlPick(v.rows); S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y, ...(a?.vd ? { rp: a.vd } : {}) };
+  if (c.n >= rpMinN(DL.proofN, a) && c.mean > 0 && c.t > rpT(DL.tMin, a)) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; } // ⏩ v228.69 과거 기록 검사 조정 (실전 증명은 늘 평균 > 0 · t > 1)
   return null;
 }
 export const dlLive = (v, cfg) => dlModeOf(cfg) === 'auto' && !!v?.st?.live;
