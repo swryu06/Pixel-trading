@@ -443,9 +443,9 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.18';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.19';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.18'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.19'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

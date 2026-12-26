@@ -11,7 +11,7 @@ import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
-import { ebSum, isEbM, ebTunnel, ebAdd } from './errbox.js'; // 🧯 v228.18 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
+import { ebSum, isEbM, ebTunnel, ebAdd } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -764,7 +764,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
     vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {
-      if (name === 'ackAudit' && isEbM(arg?.m)) return ebTunnel(arg.m); // 🧯 v228.18 오류함 한 쪽 (잔고 대조 상태는 안 건드림 · 빗썸에 없는 코인 이름)
+      if (name === 'ackAudit' && isEbM(arg?.m)) return ebTunnel(arg.m); // 🧯 v228.19 오류함 한 쪽 (잔고 대조 상태는 안 건드림 · 빗썸에 없는 코인 이름)
       if (name === 'ackAudit' && isVdM(arg?.m)) return vd().tunnel(arg.m); // ☁️ v228.6 빗썸에 없는 코인 이름 = 화면용 기록 요청 (잔고 대조 상태는 안 건드림)
       try {
         const st = engine.st;
@@ -852,7 +852,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         office: { meet: tap.office.meet, stage: tap.office.stage, busy: [...tap.office.busy], sell: !!tap.office.sell, ...(tap.office.cn ? { cn: tap.office.cn } : {}), ...(tap.office.lo ? { lo: tap.office.lo } : {}), ...(tap.office.res ? { res: tap.office.res } : {}) }, // ☁️ v228.7 마지막 회의 후보(res) // ☁️ v228.5 합의 카드·마지막 회의 결과 // 폰이 안 쓰는 대화·데스크 글은 뺌 (LTE)
         cnt: tap.cnt.filter(x => x[0] > cut).slice(-EMIT.cntMax),
         mism: Object.keys(mism),
-        eb: ebOf(t), // 🧯 v228.18
+        eb: ebOf(t), // 🧯 v228.19
       };
     },
   };
@@ -863,7 +863,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     try {
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
-      sl.eb = ebOf(now()); // 🧯 v228.18 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
+      sl.eb = ebOf(now()); // 🧯 v228.19 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
       if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
       { const t = now(), j = JSON.stringify(sl.eq); if (last.eq !== j && eqDue(sl.eq, lastEqV, lastEqAt, t, Object.keys(d).length > 0)) { d.eq = sl.eq; last.eq = j; lastEqV = sl.eq; lastEqAt = t; } }

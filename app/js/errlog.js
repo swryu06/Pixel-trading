@@ -18,7 +18,7 @@ export const errDays = () => { if (!dbuf) { const d = S.load('errdays', {}); dbu
 // 🔧 v226.15 kind 'net'(실시간 시세 끊김·다시 연결) · 'warn'(튄 체결 등 앱이 처리한 경고)은 그대로 남기되 숨은 오류 개수(날짜별·수빈 보고·카드)에는 안 셈
 export const ERR_SOFT = new Set(['net', 'warn']);
 export const errHard = x => !ERR_SOFT.has(x?.k);
-// 🧯 v228.18 서버 오류함(errbox.js)도 같은 오류를 받음 (main.js 가 붙임 · 실패해도 여기 기록은 그대로)
+// 🧯 v228.19 서버 오류함(errbox.js)도 같은 오류를 받음 (main.js 가 붙임 · 실패해도 여기 기록은 그대로)
 let tap = null;
 export const errTap = fn => { tap = typeof fn === 'function' ? fn : null; };
 export function errAdd(kind, msg, where = '', now = Date.now()) {

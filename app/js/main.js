@@ -24,7 +24,7 @@ import { linkWake } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복�
 import { setupOwner, killHtml, downMsg, maxPromptCell, onePageOwnerHtml } from './owner.js'; // 👔 v170 대표 화면 정리 (불빛 · 🔔 · 접기 · 관망 이유 · 💾 상자)
 import { setupDash } from './dash.js'; // 📱 v174 화면: 보유 코인 카드 · 자산 곡선 · 손익 달력 · 이때 샀다면 (보여 주기만)
 import { installErrLog, errTap } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (키는 지우고 · 최근 50개)
-import { installErrBox, ebAdd, ebFromErrlog, ebFromLog, ebSetSecrets, ebSetKnownIp, setupEbBox } from './errbox.js'; // 🧯 v228.18 서버 오류함 (오류·경고 200줄 · 48시간)
+import { installErrBox, ebAdd, ebFromErrlog, ebFromLog, ebSetSecrets, ebSetKnownIp, setupEbBox } from './errbox.js'; // 🧯 v228.19 서버 오류함 (오류·경고 200줄 · 48시간)
 import { secretVals } from './migrate.js';
 installErrLog();
 try { errTap((k, m, w, t) => { const x = ebFromErrlog(k, m, w); ebAdd(x.k, x.s, x.m, t); }); installErrBox(); } catch { /* 🧯 오류함만 */ }
@@ -178,7 +178,7 @@ if (!SRV_HOST && typeof globalThis.fetch === 'function') {
 }
 if (SRV_HOST) sidPfx(true); // 🧾 v226.11 검사: 서버 앱의 매매·회의 번호는 '☁T-12' (폰 번호와 따로 셈)
 let cncard = null; // 🤝 v197
-let ebBox = null; // 🧯 v228.18
+let ebBox = null; // 🧯 v228.19
 const floorCoin = c => { try { floor?.coin?.(c?.name); } catch { /* 🎨 v194 화면만: 이번 회의 코인 */ } };
 
 // ── 사운드 (8비트 삐뽀)
@@ -225,7 +225,7 @@ function pushLog(who, text, at = null) {
   const timed = at != null && Number.isFinite(+at) && +at > 0;
   const tx = redact(text), t = timed ? Math.min(+at, Date.now()) : Date.now();
   if (timed && logs.slice(-800).some(l => l && l.who === who && l.text === tx && Math.abs((+l.t || 0) - t) < 180e3)) return false;
-  if (!timed) { try { let vo = false; try { vo = !!viewer?.on; } catch { vo = false; } if (!vo) { const x = ebFromLog(who, tx); if (x) ebAdd(x.k, x.s, tx); } } catch { /* 🧯 v228.18 오류함만 (서버 모드 폰은 서버 글이라 안 셈) */ } }
+  if (!timed) { try { let vo = false; try { vo = !!viewer?.on; } catch { vo = false; } if (!vo) { const x = ebFromLog(who, tx); if (x) ebAdd(x.k, x.s, tx); } } catch { /* 🧯 v228.19 오류함만 (서버 모드 폰은 서버 글이라 안 셈) */ } }
   const item = { who, text: tx, t };
   logs.push(item); logPend.push(item); if (logs.length > 5000) logs.splice(0, logs.length - 5000); // 저장이 계속 실패해도 화면 기록은 한도 안
   if (timed) { logSort = true; logs.sort((x, y) => (+x?.t || 0) - (+y?.t || 0)); logTimer ||= setTimeout(flushLog, 2000); return true; }
@@ -670,7 +670,7 @@ const ui = {
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${ROSTER[nm] ? '· ' + ROSTER[nm] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
     try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
-    try { cncard?.stage(name, step); } catch { /* 🔄 v228.18 합의 카드 머리 '회의 중 · 단계' (그림만) */ }
+    try { cncard?.stage(name, step); } catch { /* 🔄 v228.19 합의 카드 머리 '회의 중 · 단계' (그림만) */ }
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   // ☁️ v228.7 sat: 서버 시각 (서버 모드 폰 · 점수판 위 8줄만) · 차트 탭이면 새 후보 칩 바로
@@ -694,11 +694,11 @@ const ui = {
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
-  meetEnd: o => { try { cncard?.end(); } catch { /* 🔄 v228.18 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
+  meetEnd: o => { try { cncard?.end(); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
-try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return secretVals(engine.cfg); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.18 오류함만 */ }
+try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return secretVals(engine.cfg); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.19 오류함만 */ }
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
 try { if (engine.cfg?.fabTierSay) { ui.say('ACE', S.FAB226.say); const c = S.settings(); delete c.fabTierSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.fabTierSay; } } catch { /* 🧠 v226.34 승우 Fable 옮김 알림만 (한 번) */ }
 try { if (engine.cfg?.swap226Say) { ui.say('DESK', S.SWAP226_SAY); const c = S.settings(); delete c.swap226Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.swap226Say; } } catch { /* 🎯 v226.24 고침: 1시간 교체 자동으로 옮김 알림만 (한 번) */ }
@@ -774,7 +774,7 @@ function render(e = engine) {
   renderCrew();
   try { floor?.render(); } catch { /* 🎨 v194 화면만 */ }
   try { cncard?.render(); } catch { /* 🤝 v197 'n분 전' */ }
-  try { ebBox?.chip(); } catch { /* 🧯 v228.18 새 오류 칩 */ }
+  try { ebBox?.chip(); } catch { /* 🧯 v228.19 새 오류 칩 */ }
   try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
   try { viewer?.paint(); } catch { /* ☁️ v228 화면만 */ }
@@ -2227,7 +2227,7 @@ function srvModeBox() {
   try { $('#du-line').textContent = du ? dataLine(du.get()) : ''; } catch { /* 화면만 */ }
 }
 setInterval(() => { if (document.body?.dataset.tab === 'settings') { srvModeBox(); try { ebBox?.render(); } catch { /* 🧯 화면만 */ } } }, 5000);
-// 🧯 v228.18 서버 오류함 (서버 모드면 서버 것 · 아니면 이 폰 것) · 🧯 칩을 누르면 여기로
+// 🧯 v228.19 서버 오류함 (서버 모드면 서버 것 · 아니면 이 폰 것) · 🧯 칩을 누르면 여기로
 try {
   ebBox = setupEbBox({ $, getViewer: () => viewer, appV: APP_V, onChip: () => { showTab('settings'); setTimeout(() => { try { $('#eb-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); } });
   ebBox.render(); ebBox.chip();

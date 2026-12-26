@@ -1,4 +1,4 @@
-// 🧯 v228.18 서버 오류함: 오류·경고 고리 (200줄 · 48시간 · 같은 글은 횟수) · 키·메일·IP 지움 · st 'eb' 요약 · ackAudit 터널 쪽 · 폰 카드·칩·복사
+// 🧯 v228.19 서버 오류함: 오류·경고 고리 (200줄 · 48시간 · 같은 글은 횟수) · 키·메일·IP 지움 · st 'eb' 요약 · ackAudit 터널 쪽 · 폰 카드·칩·복사
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -71,9 +71,9 @@ test('🧯 어디서 오나: errlog 고리 · 기록 줄(SYS·GUARD 만) · cons
 test('🧯 요약(st eb)·쪽(터널)·받은 값 다듬기 · 크기 한도', () => {
   fresh();
   for (let i = 0; i < 120; i++) E.ebAdd(i % 3 ? 'w' : 'e', 'app', `경고 ${i} ${'가'.repeat(150)}`, T0 + i * 60e3);
-  E.ebAdd('i', 'start', '앱 시작 v228.18', T0 + 200 * 60e3);
-  const now = T0 + 200 * 60e3, sm = E.ebSum(now, { v: 'v228.18' });
-  assert.equal(sm.n, 120, 'ℹ 시작은 안 셈'); assert.equal(sm.e, 40); assert.equal(sm.w, 80); assert.equal(sm.v, 'v228.18');
+  E.ebAdd('i', 'start', '앱 시작 v9.1', T0 + 200 * 60e3);
+  const now = T0 + 200 * 60e3, sm = E.ebSum(now, { v: 'v9.1' });
+  assert.equal(sm.n, 120, 'ℹ 시작은 안 셈'); assert.equal(sm.e, 40); assert.equal(sm.w, 80); assert.equal(sm.v, 'v9.1');
   assert.equal(sm.top.length, 3); assert.equal(sm.top[0].k, 'i'); assert.ok(sm.top.every(x => x.m.length <= E.EB.topLen));
   assert.ok(JSON.stringify(sm).length < 1200, 'st 에 넣어도 작음');
   assert.equal(E.ebSum(now + 25 * 3600e3).n < 120, true, '24시간 밖은 개수에서 빠짐');
@@ -96,14 +96,14 @@ test('🧯 카드·복사 글: 글은 escape · 서버/이 폰 · 키 없음 · 
   const SEC = 'claudeKeyValue-1234567890abcdef';
   E.ebSetSecrets(() => [SEC]);
   const list = Array.from({ length: 70 }, (_, i) => ({ k: i % 2 ? 'w' : 'e', s: 'order', m: i === 0 ? `<script>alert(1)</script> ${SEC}` : `줄 ${i}`, n: i === 1 ? 4 : 1, a: T0, b: T0 + i * 1000 }));
-  const srv = { n: 12, e: 5, w: 7, v: 'v228.18', top: list.slice(0, 3), lastE: T0 };
+  const srv = { n: 12, e: 5, w: 7, v: 'v9.1', top: list.slice(0, 3), lastE: T0 };
   const h = E.ebCardHtml({ srv, list, own: { n: 1, e: 1, w: 0 }, open: true });
   assert.ok(h.includes('🧯 서버 오류 12건 (최근 24시간)')); assert.ok(h.includes('❌ 5 · ⚠ 7')); assert.ok(!h.includes('<script>')); assert.ok(h.includes('&lt;script&gt;'));
   assert.ok(h.includes('×4')); assert.ok(h.includes('data-eb="copy"')); assert.ok(h.includes('📱 이 폰 오류 1건'));
   assert.ok(h.includes('12-25 10:00'), 'KST 시각');
   assert.ok(E.ebCardHtml({ list: [], own: { n: 0, e: 0, w: 0 } }).includes('🧯 이 폰 오류 0건'));
-  const r = E.ebReport({ appV: 'v228.18', srvV: 'v228.17', mode: 'srv', srvList: list, srvSum: srv, ownList: [{ k: 'e', s: 'js', m: '폰 오류', n: 1, a: T0, b: T0 }], now: T0 });
-  assert.ok(r.includes('폰 앱 v228.18 · 서버 앱 v228.17')); assert.ok(!r.includes(SEC)); assert.ok(r.includes('[서버]')); assert.ok(r.includes('폰 오류'));
+  const r = E.ebReport({ appV: 'v9.1', srvV: 'v9.0', mode: 'srv', srvList: list, srvSum: srv, ownList: [{ k: 'e', s: 'js', m: '폰 오류', n: 1, a: T0, b: T0 }], now: T0 });
+  assert.ok(r.includes('폰 앱 v9.1 · 서버 앱 v9.0')); assert.ok(!r.includes(SEC)); assert.ok(r.includes('[서버]')); assert.ok(r.includes('폰 오류'));
   assert.equal(r.split('\n').filter(l => /^\d\d-\d\d \d\d:\d\d [❌⚠]/.test(l)).length, 51, '서버 50 + 폰 1');
 });
 
@@ -115,14 +115,14 @@ test('🧯 서버 페이지: ackAudit 터널은 오류함 쪽만 (잔고 대조 
   ls.setItem('pt.srvHost', '1');
   const engine = { cfg: { mode: 'paper' }, st: { positions: [], orderIntents: [], day: {} }, prices: {}, timer: null, tick: async () => {}, start() {}, stop() {}, reload() {} };
   const sent = []; let loop = null;
-  const host = H.makeSrvHost({ engine, S: { load: () => null, rawOf: () => null }, ls, ver: () => 'v228.18', emit: e => sent.push(e), ui: {}, setI: f => { loop = f; return 0; } });
+  const host = H.makeSrvHost({ engine, S: { load: () => null, rawOf: () => null }, ls, ver: () => 'v9.1', emit: e => sent.push(e), ui: {}, setI: f => { loop = f; return 0; } });
   await host.api.cmd('mismatch', { m: 'KRW-BTC' });
   const r = await host.api.cmd('ackAudit', { m: E.ebM(0) });
   assert.equal(r.ok, true); assert.equal(r.run.eb, 1); assert.equal(r.run.list.at(-1)?.m ?? r.run.list[0].m, '매도 주문 실패');
   assert.deepEqual(host.api.status().mism, ['KRW-BTC'], '대조 상태 그대로');
   loop();
   const st = sent.filter(e => e.t === 'st' && e.d.eb);
-  assert.equal(st.length, 1); assert.equal(st[0].d.eb.e, 1); assert.equal(st[0].d.eb.v, 'v228.18');
+  assert.equal(st.length, 1); assert.equal(st[0].d.eb.e, 1); assert.equal(st[0].d.eb.v, 'v9.1');
   loop(); assert.equal(sent.filter(e => e.t === 'st' && e.d.eb).length, 1, '바뀔 때만');
   E.ebAdd('w', 'guard', '⚠ 새 경고', Date.now()); loop();
   assert.equal(sent.filter(e => e.t === 'st' && e.d.eb).length, 2);
@@ -136,12 +136,12 @@ test('🧯 폰 카드: 서버 모드 요약 → 펼치면 전체 쪽 받기 · �
   const $ = sel => els[sel.slice(1)] || null;
   // 서버 쪽 고리 (터널은 진짜 ebTunnel 로 · 다른 고리처럼 쓰려고 지금 고리에서 만듦)
   for (let i = 0; i < 40; i++) E.ebAdd(i % 4 ? 'w' : 'e', 'order', `서버 줄 ${i}`, T0 + i * 1000);
-  const srvSum = E.ebSum(T0 + 50e3, { v: 'v228.18' }), srvPages = Array.from({ length: E.ebPage(0, { now: T0 + 50e3 }).of }, (_, i) => E.ebPage(i, { now: T0 + 50e3 }));
+  const srvSum = E.ebSum(T0 + 50e3, { v: 'v9.1' }), srvPages = Array.from({ length: E.ebPage(0, { now: T0 + 50e3 }).of }, (_, i) => E.ebPage(i, { now: T0 + 50e3 }));
   fresh(); // 폰 고리는 비움
   let old = false, posts = 0, copied = '';
   const viewer = { on: true, V: { M: { eb: srvSum } }, link: { vdPost: async m => { posts++; return old ? { status: 200, j: { ok: true, msg: '확인했어요' } } : { status: 200, j: { ok: true, msg: '', run: srvPages[parseInt(m.slice(-2), 36)] } }; } } };
   let chipped = 0;
-  const box = E.setupEbBox({ $, getViewer: () => viewer, appV: 'v228.18', now: () => T0 + 60e3, copy: async t => { copied = t; }, onChip: () => chipped++ });
+  const box = E.setupEbBox({ $, getViewer: () => viewer, appV: 'v9.1', now: () => T0 + 60e3, copy: async t => { copied = t; }, onChip: () => chipped++ });
   box.render(); box.chip();
   assert.ok(els['eb-box'].innerHTML.includes('🧯 서버 오류 40건')); assert.ok(els['eb-box'].innerHTML.includes('🔄 전체 받기'));
   assert.equal(els['eb-chip'].classList.contains('hide'), false); assert.ok(els['eb-chip'].textContent.startsWith('🧯 '));
@@ -155,7 +155,7 @@ test('🧯 폰 카드: 서버 모드 요약 → 펼치면 전체 쪽 받기 · �
   box.st.open = false; box.chip(); assert.equal(els['eb-chip'].classList.contains('hide'), false);
   // 복사
   els['eb-box'].h.click({ target: { closest: () => ({ dataset: { eb: 'copy' } }) } }); await new Promise(r => setTimeout(r, 0));
-  assert.ok(copied.includes('서버 앱 v228.18')); assert.ok(copied.includes('[서버]'));
+  assert.ok(copied.includes('서버 앱 v9.1')); assert.ok(copied.includes('[서버]'));
   // 예전 서버 앱 (run 없음) → 최근 몇 줄만
   old = true; box.st.full = null; await box.full();
   assert.ok(box.st.msg.includes('예전 버전'));
