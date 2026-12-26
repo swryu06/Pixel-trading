@@ -797,6 +797,9 @@ html{background:var(--bg)}
 .cncard .cn-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
 .cncard .cn-h b{font-size:14px;font-weight:800;color:var(--ink)}
 .cncard .cn-rows{display:flex;flex-direction:column;gap:4px}
+.cncard .cn-live{color:#b5651d;font-weight:800}
+.cncard .cn-prev{margin:0 0 6px;padding:5px 8px;border-radius:9px;background:#fff6e6;color:#8a5a14;font-size:12px}
+.cncard .cn-rows.cn-old{opacity:.6}
 .cncard .cn-row{display:flex;align-items:center;gap:7px;width:100%;min-height:36px;padding:6px 9px;border:1px solid #efe6da;border-radius:12px;background:var(--well,#faf6f0);font:inherit;font-size:12.5px;color:var(--ink);text-align:left;cursor:pointer;flex-wrap:wrap}
 .cncard .cn-row.on{border-color:#d9b89f;background:#fdf8f3}
 .cncard .cn-nm{font-weight:800;max-width:7.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -867,6 +870,13 @@ body.kbd .sui-bar{bottom:0!important}
 button.pending { opacity: .7; outline: 2px dashed #ffd24a; }
 .srvmode { border: 2px solid #2a231e; border-radius: 10px; padding: 8px; margin: 8px 0; }
 .srvmode.hide { display: none; }
+/* 🧯 v228.19 서버 오류함 · 새 ❌ 칩 */
+.chip.ebchip { font-size: 11px; white-space: nowrap; background: #ffd6d2; color: #8a1c12; font-weight: 800; cursor: pointer; flex: 0 0 auto; }
+.chip.ebchip.hide { display: none; }
+.ebox summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ebox .eb-t td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ebox .eb-t td { vertical-align: top; word-break: break-word; }
+.ebox .eb-t tr.eb-e td:nth-child(2) { color: #8a1c12; }
 /* 🆕 v226.11 새 버전 알림 띠 · 🧾 매매·회의 번호 */
 .upd{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;right:8px;z-index:9999;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--dark);color:#fff7ee;font-size:14px;box-shadow:0 6px 18px -8px rgba(0,0,0,.45)}
 .upd.hide{display:none}
