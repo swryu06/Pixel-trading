@@ -328,6 +328,7 @@ export function spTick(cfg, { now = Date.now(), list = null, trs = null } = {}) 
 // ── 엔진에 붙이기 (engine.js 맨 끝 한 줄) : 훑기 자료에 들고 있는·대기·막힌 코인 ─────
 export function installSp(Engine) {
   const P = Engine?.prototype; if (!P || P.spInst) return;
+  try { import('./acecond.js').then(m => m.acInstall(Engine)).catch(() => {}); } catch { /* ⏳ v228.67 승우 조건부 승인 (같은 설치 자리 · engine.js 안 바꿈 · 돌아가며 읽는 고리를 피해 나중에 읽음) · 없어도 통과 순서는 그대로 */ }
   const w0 = P.v175Wide;
   P.spInst = 1;
   P.v175Wide = function (...a) {

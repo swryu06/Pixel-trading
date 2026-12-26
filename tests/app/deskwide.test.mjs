@@ -128,21 +128,21 @@ test('④ 자동 되돌리기: 최근 넓은 손절 15번 합 < 0 → 3일 1.2% 
 });
 
 test('⑤ 데스크 동시 보유 3 → 5: 기본 · 막힘 · 예전 기본 3 만 옮김 (한 번 알림) · 백업도 같은 규칙', () => {
-  assert.equal(D.DK.maxOpen, 5); assert.equal(D.deskMaxOf({}), 5); assert.equal(D.deskMaxOf({ deskMaxOpen: 3 }), 3); assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 5);
+  assert.equal(D.DK.maxOpen, 10); assert.equal(D.deskMaxOf({}), 10); assert.equal(D.deskMaxOf({ deskMaxOpen: 3 }), 3); assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 10); // 📦 v228.68 기본 10
   assert.deepEqual(S.desk5Fix({ deskMaxOpen: 3 }), { deskMaxOpen: 5, desk5Say: 1, desk5V: 1 });
   assert.deepEqual(S.desk5Fix({}), { deskMaxOpen: 5, desk5V: 1 });
   assert.deepEqual(S.desk5Fix({ deskMaxOpen: 2 }), { deskMaxOpen: 2, desk5V: 1 }, '직접 고른 2 는 그대로');
   assert.deepEqual(S.desk5Fix({ deskMaxOpen: 4 }), { deskMaxOpen: 4, desk5V: 1 });
   mem.clear(); mem.set('pt.settings', JSON.stringify({ deskMaxOpen: 3 })); assert.equal(S.desk5(), 5); assert.equal(JSON.parse(mem.get('pt.settings')).desk5Say, 1);
   mem.set('pt.settings', JSON.stringify({ deskMaxOpen: 3, desk5V: 1 })); assert.equal(S.desk5(), 0, '옮긴 뒤 다시 3 을 고르면 그대로'); assert.equal(JSON.parse(mem.get('pt.settings')).deskMaxOpen, 3);
-  // 엔진: 데스크 보유 4개면 아직 삼 · 5개면 막음
+  // 엔진: 데스크 보유 9개면 아직 삼 · 10개면 막음 (📦 v228.68 기본 10)
   mem.clear(); const { e } = engine({ cfg: { deskMaxOpen: undefined } }); delete e.cfg.deskMaxOpen;
   e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: {}, cand: [], hist: [], pm: 0 };
   const P = n => Array.from({ length: n }, (_, i) => ({ market: `KRW-Z${i}`, via: 'desk', qty: 1, entry: 1, stop: 0.9 }));
-  e.st.positions = P(4); assert.doesNotMatch(e.deskNo('KRW-A', Date.now()) || '', /보유는/);
-  e.st.positions = P(5); assert.match(e.deskNo('KRW-A', Date.now()), /보유는 5개까지/);
+  e.st.positions = P(9); assert.doesNotMatch(e.deskNo('KRW-A', Date.now()) || '', /보유는/);
+  e.st.positions = P(10); assert.match(e.deskNo('KRW-A', Date.now()), /보유는 10개까지/);
   // ⚙ · 알림 · 백업
-  assert.match(read('app/index.html'), /<option value="5">5개 \(추천\)<\/option>/);
+  assert.match(read('app/index.html'), /<option value="10">10개 \(추천\)<\/option>/);
   assert.match(read('app/index.html'), /<select name="deskWide"><option value="auto">/);
   assert.equal(S.DEFAULT_SETTINGS.deskWide, 'auto');
   assert.match(read('app/js/main.js'), /c\.deskWide = f\.elements\.deskWide\.value === 'off' \? 'off' : 'auto'/);

@@ -76,5 +76,5 @@ test('💸 승우 전후 값: 예전 Opus 결재 ≈ 70원 vs Fable 깊이별 ·
   assert.match(S.FAB226.say, /예전 Opus 결재 1번 ≈ 70원 → Fable 얕게 90 · 보통 140 · 깊게 230원 \(보통이 약 2배\) · 값을 낮추려면 ⚙ 승우를 Opus 5\.6 으로 \(같은 점수별 깊이 · 45 · 70 · 115원\)/);
   const m = read('app/index.html').match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
   assert.match(m[1], /<option value="claude-opus-5-6">Opus 5\.6 \(같은 점수별 깊이 · Fable 의 약 절반 값: 얕게 약 45원 · 보통 약 70원 · 깊게 약 115원 · 예전 결재 약 70원\)<\/option>/);
-  assert.equal([...m[1].matchAll(/value="([^"]+)"/g)][0][1], 'claude-fable-5-2', '기본은 대표님이 고른 Fable 그대로');
+  assert.equal([...m[1].matchAll(/value="([^"]+)"/g)][1][1], 'claude-fable-5-2', 'Fable 칸 그대로 (👔 v228.68 Haiku 칸이 맨 앞)');
 });
