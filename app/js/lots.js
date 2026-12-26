@@ -6,12 +6,14 @@
 //  · 한 몫을 팔면 다른 몫이 6,000원 아래로 남거나 (빗썸 5,000원 최소에 여유) 이 몫이 그 아래면 → 두 몫을 한 주문으로 같이 팔고 말함 (찌꺼기 안 남김)
 //  · 급한 정리(유의·업비트 공지·반납 전·수동 매도·오토 종료·서버 끄기)는 두 몫 다 팖 (그 매도 하나가 두 몫을 같이)
 //  · 일지는 몫마다 따로 (via 그대로 → 유진 코인별 증명·길별 성적에 회의 거래가 안 섞임) · 같이 판 다른 몫은 why 'lotmerge'
-//  · 같은 코인 주문은 한 번에 하나 (매수 잠금 그대로 · 다른 몫이 파는 중이면 끝나길 기다림 · 결과 모르는 매도가 남은 몫은 같이 안 팖)
+//  · 같은 코인 주문은 한 번에 하나 (매수 잠금 그대로 · 다른 몫이 파는 중이면 어느 이유든 끝나길 기다림 · 결과 모르는 매도가 남은 몫은 같이 안 팖)
+//  · 두 몫을 같이 판 주문의 결과를 모르면 (기록에 두 몫 id = lots) 다시 볼 때도 두 몫을 같이 맞춤 · 그 사이 한 몫만 혼자 팔지 않음
+//  · 회의 몫은 6,000원 이상일 때만 삼 (그 아래면 혼자 못 팔아 늘 코드 몫과 같이 팔리므로)
 import { codeLane } from './codebuy.js';
 import { roundTripPct } from './risk.js';
 import * as S from './store.js';
 
-export const LOT = Object.freeze({ minSell: 6000, minBuy: 5000, waitMs: 30e3 });
+export const LOT = Object.freeze({ minSell: 6000, minBuy: 6000, waitMs: 30e3 }); // minBuy: 회의 몫 최소 (빗썸 최소 5,000원 + 여유 = 혼자 팔 수 있는 6,000원 · 그 아래면 안 삼)
 // 두 몫을 다 파는 이유 (sellAll·유의 점검·반납 정리 등은 몫마다 부르지만 한 주문으로 같이 · 'lotmerge' = 같이 판 몫이 다시 팔 때)
 export const LOT_ALL = new Set(['warning', 'upwarning', 'cutoff', 'manual', 'autoend', 'srvoff', 'lotmerge']);
 export const isCodeLot = p => !!p && p.mode !== 'hand' && codeLane(p.via);
@@ -33,8 +35,8 @@ export const methods = {
   lotRoom(lot) { return Math.floor(this.lotCap() - this.lotUsed(lot)); },
   lotFullSay(lot, name) {
     const cap = this.lotCap(), room = Math.max(0, this.lotRoom(lot));
-    this.ui.say('GUARD', `🤝 ${name}: 코드 몫 ${won(this.lotUsed(lot))}원이 이미 있어 한 코인 한도 ${won(cap)}원까지 남은 게 ${won(room)}원 (빗썸 최소 5,000원 아래) → 회의 몫은 안 삽니다 (오늘 매수 횟수 안 셈).`);
-    this.log?.(`🤝 ${name} 회의 몫 안 삼: 한 코인 한도 ${won(cap)}원 − 코드 몫 ${won(this.lotUsed(lot))}원 = ${won(room)}원 < 5,000원`, 'GUARD');
+    this.ui.say('GUARD', `🤝 ${name}: 코드 몫 ${won(this.lotUsed(lot))}원이 이미 있어 한 코인 한도 ${won(cap)}원까지 남은 게 ${won(room)}원 (혼자 팔 수 있는 6,000원 아래 · 빗썸 최소 5,000원 + 여유) → 회의 몫은 안 삽니다 (오늘 매수 횟수 안 셈).`);
+    this.log?.(`🤝 ${name} 회의 몫 안 삼: 한 코인 한도 ${won(cap)}원 − 코드 몫 ${won(this.lotUsed(lot))}원 = ${won(room)}원 < ${won(LOT.minBuy)}원`, 'GUARD');
   },
   // propose: 회의 몫 크기를 한도 안으로 (안 되면 'block')
   lotCapSz(sz, lot, name, quiet = false) {
@@ -68,9 +70,27 @@ export const methods = {
     try { if ((this.broker?.leftover?.(this.st) || []).some(x => x?.side === 'ask' && x.posId === p.id)) return 'ask'; } catch { /* 모르면 안 섞음 */ return 'ask'; }
     return '';
   },
+  // 결과를 모르는 '두 몫 같이' 매도 기록 (lots = 그 몫들 id) 중 이 몫들이 걸린 것 · 맨 앞 몫(posId)이 장부에 없으면 남은 몫으로 옮김
+  lotComb(ps) {
+    let xs; try { xs = this.broker?.leftover?.(this.st) || []; } catch { return null; }
+    const ids = new Set(ps.map(p => String(p.id)));
+    const r = xs.find(x => isComb(x) && (ids.has(String(x.posId)) || x.lots.some(i => ids.has(String(i))))) || null;
+    if (r) lotHead(this, r);
+    return r;
+  },
 };
 
+const isComb = x => x?.side === 'ask' && Array.isArray(x.lots) && x.lots.length > 1;
+// 두 몫 같이 매도 기록의 맨 앞 몫(posId)이 장부에 없으면 남은 몫으로 옮김 (broker.sell 은 posId 로 기록을 찾음 · 💾 settleIntents 는 posId 가 없으면 기록을 지움)
+function lotHead(eng, r) {
+  const ps = eng.st.positions || [];
+  if (ps.some(p => String(p.id) === String(r.posId))) return;
+  const h = ps.find(p => p.market === r.market && r.lots.some(i => String(i) === String(p.id)));
+  if (h) { r.posId = h.id; eng.save?.(); }
+}
 // 두 몫을 한 주문으로: 주문 1번 → 양 비율로 나눠 몫마다 close (일지·말·성적은 몫마다 · 돈은 한 번)
+//  매도 기록에 두 몫 id(lots)를 남김 → 결과를 모르면 다시 볼 때도 sellBoth 로 (그 결과를 한 몫에만 적지 않게)
+const sibWhy = why => (LOT_ALL.has(why) ? why : 'lotmerge');
 async function sellBoth(eng, c0, pos, sibs, why, px, fraction) {
   const all = [pos, ...sibs], tot = all.reduce((a, p) => a + (+p.qty || 0), 0);
   eng.closing ||= new Set();
@@ -78,10 +98,12 @@ async function sellBoth(eng, c0, pos, sibs, why, px, fraction) {
   let f;
   try {
     eng.exitTrack?.(pos, why);
-    f = await eng.broker.sell(eng.st, { ...pos, qty: tot }, px, why, { whole: true, pxNow: m => eng.pxFresh(m) });
+    f = await eng.broker.sell(eng.st, { ...pos, qty: tot, lots: all.map(p => p.id) }, px, why, { whole: true, pxNow: m => eng.pxFresh(m) });
   } catch (e) {
     for (const p of all) eng.closing.delete(p.id);
-    pos.sellAgain = { why, at: Date.now() }; (eng.sellFailAt ||= {})[pos.id] = Date.now(); eng.save?.();
+    const t = Date.now(), fa = (eng.sellFailAt ||= {});
+    for (const p of all) { p.sellAgain = { why: p === pos ? why : sibWhy(why), at: t }; fa[p.id] = t; } // 두 몫 다 다시 (결과 모르는 기록은 두 몫 것)
+    eng.save?.();
     eng.ui.say('WATCH', `${pos.name} 매도 실패 (🤝 코드 몫·회의 몫 같이): ${eng.fail ? eng.fail(e).message : e?.message || e}. 다시 시도합니다.`);
     eng.exitFailed?.(pos, e);
     return;
@@ -93,8 +115,8 @@ async function sellBoth(eng, c0, pos, sibs, why, px, fraction) {
   for (const p of all) {
     const r = tot > 0 ? (+p.qty || 0) / tot : 0;
     const share = f.gone ? { ...f } : { ...f, qty: (+p.qty || 0) * k, proceeds: (+f.proceeds || 0) * r, fee: (+f.fee || 0) * r, ...(f.dustQty ? { dustQty: f.dustQty * r } : {}) };
-    if (p !== pos) delete p.sellAgain; // 같이 팔았으니 그 몫의 다시 팔기는 끝
-    const w = p === pos ? why : LOT_ALL.has(why) ? why : 'lotmerge';
+    if (p !== pos) { delete p.sellAgain; delete share.why; } // 같이 팔았으니 그 몫의 다시 팔기는 끝 · 💾 맞춘 매도의 원래 이유는 맨 앞 몫 것 (다른 몫은 lotmerge)
+    const w = p === pos ? why : sibWhy(why);
     b.sell = async () => share; // close 는 broker.sell 까지 기다리는 곳이 없음 (srvhost extsellBook 과 같은 방법)
     try { jobs.push(c0.call(eng, p, w, px, p === pos ? fraction : 1)); } finally { if (own) b.sell = s0; else delete b.sell; }
   }
@@ -104,25 +126,44 @@ async function sellBoth(eng, c0, pos, sibs, why, px, fraction) {
 export function installLots(P) {
   if (P.__lots) return;
   P.__lots = true;
-  const c0 = P.close;
+  const c0 = P.close, si0 = P.settleIntents;
+  // 💾 앱이 다시 켜졌을 때: 두 몫 같이 매도 기록은 맨 앞 몫에 '다시 팔기' → 그 close 가 ② 로 두 몫 같이 맞춤
+  if (typeof si0 === 'function') P.settleIntents = async function (...a) {
+    try { for (const it of this.broker?.leftover?.(this.st) || []) if (isComb(it)) lotHead(this, it); } catch { /* 원래 맞추기는 그대로 */ }
+    return si0.apply(this, a);
+  };
   P.close = async function (pos, why, px, fraction = 1) {
     if (!pos || pos.mode === 'hand' || why === 'sos' || S.roWatch() || this.roOn || !(px > 0)) return c0.call(this, pos, why, px, fraction);
     if (!(this.st.positions || []).includes(pos) || this.closing?.has(pos.id) || pos.adding) return c0.call(this, pos, why, px, fraction);
     const sibs = (this.lotsOf?.(pos.market, pos.mode) || []).filter(p => p !== pos && p.id !== pos.id);
     if (!sibs.length) return c0.call(this, pos, why, px, fraction);
-    const full = fraction >= 1 || pos.qty * (1 - fraction) * px < LOT.minSell || pos.qty * fraction * px < LOT.minSell; // close 의 6,000원 규칙과 같음
-    const small = pos.qty * px < LOT.minSell || sibs.some(s => s.qty * px < LOT.minSell);
-    if (!(LOT_ALL.has(why) || (full && small))) return c0.call(this, pos, why, px, fraction); // 몫마다 따로 (이 몫 양만)
-    if (this.lotBusy(pos) === 'ask') return c0.call(this, pos, why, px, fraction); // 이 몫의 결과 모르는 매도를 먼저 맞춤 (그 결과를 다른 몫에 나눠 적지 않게)
-    // 다른 몫이 파는 중이면 끝나길 기다림 (같은 코인 매도 주문을 한꺼번에 두 개 안 냄)
+    // ① 다른 몫이 파는 중이면 (어느 이유든) 끝나길 기다림 → 같은 코인 매도 주문을 한꺼번에 두 개 안 냄
     if (sibs.some(s => this.closing?.has(s.id))) {
       this.lotWait ||= new Set();
       if (this.lotWait.has(pos.id)) return;
       this.lotWait.add(pos.id);
+      this.exitTrack?.(pos, why); // 🚨 손절류: 기다리는 시간도 매도 시작부터 셈
       try { for (const t0 = Date.now(); sibs.some(s => this.closing?.has(s.id)) && Date.now() - t0 < LOT.waitMs;) await sleep(100); } finally { this.lotWait.delete(pos.id); }
-      if (sibs.some(s => this.closing?.has(s.id))) { pos.sellAgain = { why, at: Date.now() }; this.save?.(); this.log?.(`🤝 ${pos.name}: 같은 코인 다른 몫을 파는 중이라 10초 뒤 다시`, 'WATCH'); return; }
+      if (sibs.some(s => this.closing?.has(s.id))) { pos.sellAgain = { why, at: Date.now(), ...(fraction < 1 ? { frac: fraction } : {}) }; this.save?.(); this.log?.(`🤝 ${pos.name}: 같은 코인 다른 몫을 파는 중이라 10초 뒤 다시`, 'WATCH'); return; }
       return P.close.call(this, pos, why, this.pxFresh?.(pos.market) || px, fraction); // 다시 봄 (다른 몫이 팔렸으면 이 몫만)
     }
+    // ② 결과를 모르는 '두 몫 같이' 매도가 남았으면: 그 기록을 두 몫 같이 맞춤 (한 몫만 맞추면 다른 몫이 유령으로 남음)
+    const cr = this.lotComb?.([pos, ...sibs]);
+    if (cr) {
+      const all = [pos, ...sibs], ids = cr.lots.map(String), inv = all.filter(p => ids.includes(String(p.id))), head = inv.find(p => String(p.id) === String(cr.posId));
+      const busy = inv.filter(p => p !== pos).map(p => { const b = this.lotBusy(p); return b === 'ask' && p === head ? '' : b; }).find(Boolean); // 맨 앞 몫의 'ask' 는 이 기록 자체
+      if (head && inv.includes(pos) && !busy) {
+        this.log?.(`🤝 ${pos.name}: 결과를 모르던 두 몫 같이 매도부터 두 몫 같이 맞춥니다`, 'WATCH');
+        return sellBoth(this, c0, head, inv.filter(p => p !== head), head === pos ? why : cr.reason || why, px, 1);
+      }
+      if (!pos.sellAgain) this.ui.say('WATCH', `🤝 ${pos.name}: 두 몫을 같이 판 지난 매도의 결과를 확인하는 중이라 이 몫만 따로 팔지 않아요 (곧 다시).`);
+      pos.sellAgain = { why, at: Date.now() }; this.save?.();
+      return;
+    }
+    const full = fraction >= 1 || pos.qty * (1 - fraction) * px < LOT.minSell || pos.qty * fraction * px < LOT.minSell; // close 의 6,000원 규칙과 같음
+    const small = pos.qty * px < LOT.minSell || sibs.some(s => s.qty * px < LOT.minSell);
+    if (!(LOT_ALL.has(why) || (full && small))) return c0.call(this, pos, why, px, fraction); // 몫마다 따로 (이 몫 양만)
+    if (this.lotBusy(pos) === 'ask') return c0.call(this, pos, why, px, fraction); // 이 몫의 결과 모르는 매도를 먼저 맞춤 (그 결과를 다른 몫에 나눠 적지 않게)
     const busy = sibs.map(s => this.lotBusy(s)).find(Boolean);
     if (busy) {
       if (LOT_ALL.has(why) || pos.qty * px >= LOT.minSell) { this.log?.(`🤝 ${pos.name}: 다른 몫이 ${busy === 'ask' ? '결과 모르는 매도를 확인하는 중' : busy === 'meeting' ? '매도 회의 중' : '더 사는 중'}이라 이 몫만 팝니다`, 'WATCH'); return c0.call(this, pos, why, px, fraction); }

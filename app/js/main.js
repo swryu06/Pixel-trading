@@ -1522,8 +1522,8 @@ async function renderChart(fresh = false) {
   // 🐞 받는 중에 코인을 바꾸면 끝난 뒤 바로 한 번 더 받음 (예전엔 15초 동안 빈 차트·엉뚱한 코인)
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
-  const m = chSel.market, pos = engine.st.positions.find(p => p.market === m);
-  try { await chart.load(engine.api, m, chSel.unit, pos, { waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
+  const m = chSel.market, pos = engine.st.positions.find(p => p.market === m), mine = engine.st.positions.filter(p => p.market === m && p.mode !== 'hand'); // 🤝 v228.28 같은 코인 두 몫이면 몫마다 선
+  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }

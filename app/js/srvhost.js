@@ -462,7 +462,8 @@ export async function offSell(engine, { id = '', dustKrw = 5000 } = {}, { log = 
   if (!p) return { ok: true, gone: true };
   if (p.mode === 'hand') return { ok: false, msg: '직접 주문 보유는 빗썸 앱에서 팔아 주세요' };
   if (engine.closing?.has?.(p.id)) return { ok: false, msg: '파는 중 · 잠시 뒤' };
-  const sib = (st.positions || []).filter(x => x !== p && x.market === p.market && x.mode === p.mode && !engine.closing?.has?.(x.id)); // 🤝 v228.28 같은 코인 다른 몫: 'srvoff' 는 두 몫을 한 주문으로 (먼지도 두 몫 합으로 봄)
+  const sib = (st.positions || []).filter(x => x !== p && x.market === p.market && x.mode === p.mode); // 🤝 v228.28 같은 코인 다른 몫: 'srvoff' 는 두 몫을 한 주문으로 (먼지도 두 몫 합으로 봄)
+  if (sib.some(x => engine.closing?.has?.(x.id))) return { ok: false, msg: '같은 코인 다른 몫을 파는 중 · 잠시 뒤' }; // 기다리는 사이 아래 broker.sell 바꿔치기(먼지·묶인 양 확인)가 풀리므로 지금은 안 팖
   const px = +engine.prices?.[p.market] || +p.entry || 0, q = (+p.qty || 0) + sib.reduce((a, x) => a + (+x.qty || 0), 0), coin = p.market.slice(4), name = p.name || coin;
   let have = q;
   const live = isLive(engine) && typeof engine.api?.accounts === 'function';

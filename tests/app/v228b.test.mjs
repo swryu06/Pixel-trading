@@ -312,7 +312,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     x = x.split('\n').filter(l => !/^import \{ methods as epMethods|^    \/\/ 🧑‍💼🛡 v228\.13 주문 방식 고르기 \(⚙ execPick|^    Object\.assign\(this\.broker, \{ pickBuy|^Object\.assign\(Engine\.prototype, epMethods\)/.test(l)).join('\n');
     return cut(x, /      for \(const pos of ps\) \{\n        const job = this\.fastCheck[\s\S]*?\n      \}\n(?=    \} finally \{ this\.fastBusy = false; \})/, '      for (const pos of ps) await this.fastCheck(pos, this.prices[pos.market]);\n');
   };
-  for (const [f, un] of [['app/js/broker.js', unEpB], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
+  // 🤝 v228.28 두 몫을 한 주문으로 판 매도 기록에 두 몫 id(lots)를 남기는 한 칸 → 빼고 비교
+  const unLotB = x => cut(x, " ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.28 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)", " reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });");
+  for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(x))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
   // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
   const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
     .replace('...(b.lc ? { lc: 1, lcs: b.lcs } : {}), ...(b.lcA ? { lcA: 1 } : {}), ', '')
