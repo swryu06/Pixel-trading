@@ -179,3 +179,33 @@ test('⑥ ⚙ 네 곳 · 💾 백업 · ☁️ 서버 보유 카드 · SW · REA
   // engine.js · broker.js 안 바뀜 (desk.js 에 섞음)
   assert.doesNotMatch(read('app/js/engine.js'), /deskstop/);
 });
+
+test('⑨ 🔧 v228.47 검사: 학습 손절이 기본보다 넓으면 크기 줄임 (손절까지 잃는 돈 늘지 않음) · 넓은 손절(📏)은 codeBuy 가 맞춤', async () => {
+  const X0 = { name: '에이', why: 'VWAP 눌림', entry: 1000, ask: 1001, last: 1000, sp: 0.1, tg: 2.4, mkt: true, su: null, f: { A: 1, B: 1, C: 1, F: 1 }, en: 0.4, rt: 0.2 };
+  fresh(); let { e, buys } = engine(); let r = await e.deskTry('KRW-A', { ...X0, stopPct: 0.5 }); assert.ok(r.pos, JSON.stringify(r));
+  const k0 = buys[0].krw, s0 = buys[0].plan.stopPct; assert.equal(s0, 0.5);
+  fresh(); let said; ({ e, buys, said } = engine());
+  e.ysOpen({ at: 5, m: 'KRW-A', f: 'AB', bid: 1000, ask: 1001, mk: 1, s0: 0.5, sL: 1.2, tg: 2.4, rt: 0.2, act: 1 });
+  r = await e.deskTry('KRW-A', { ...X0, stopPct: 1.2, ys: { s: 1.2, s0: 0.5, at: 5, a: 1 } }); assert.ok(r.pos, JSON.stringify(r));
+  const kL = buys[0].krw, sL = buys[0].plan.stopPct; assert.equal(sL, 1.2);
+  assert.ok(kL < k0, `크기 줄어야 ${kL} vs ${k0}`);
+  assert.ok(kL * (sL + 0.2) <= k0 * (s0 + 0.2) * 1.001 + 2, `손절까지 잃는 돈 늘면 안 됨 ${kL}×${sL + 0.2} vs ${k0}×${s0 + 0.2}`);
+  assert.ok(said.some(s => /🛑 학습 손절 −1\.2% \(기본 −0\.5%\)/.test(s)), said.join('\n'));
+  // 그림자(a 없음)는 크기 그대로
+  fresh(); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, stopPct: 0.5, ys: { s: 1.2, s0: 0.5, at: 5 } }); assert.equal(buys[0].krw, k0);
+  // desk.js: 넓은 손절은 ysK 안 곱함 (codeBuy wideK 와 두 번 안 줄임)
+  assert.match(read('app/js/desk.js'), /x\.ys\?\.a && !x\.wide .*x\.ys\.s > x\.ys\.s0/);
+});
+
+test('⑩ 🔧 v228.47 검사: 학습 손절은 SCALP.stopMin(0.5) 아래로 안 감 (risk.js 가 실제로 쓰는 손절로 채점·표시)', async () => {
+  const { SCALP } = await import('../../app/js/sim.js');
+  assert.equal(SCALP.stopMin, 0.5);
+  assert.ok(Y.ysRange(0, 1.2).every(i => G[i] >= 0.5 - 1e-9), '칸 0.5↑');
+  assert.equal(G[Y.ysRange(0, 1.2)[0]], 0.5);
+  // 0.4 가 가장 좋은 기록이어도 0.5
+  const rows = peakRows('A', 30, 0.4);
+  assert.equal(Y.ysLearn(rows, { m: 'KRW-Z', k: 'A', minD: 0, cap: 1.2 }).s, 0.5);
+  fresh(); const { e } = engine(); e.ysVv = { rows, open: [], st: {} };
+  const p = e.ysPlan('KRW-Z', Date.now(), { f: 'AB', s0: 1.0, cap: 1.2, minD: 0 });
+  assert.ok(p.sL >= 0.5, JSON.stringify(p)); assert.equal(p.sL, 0.5);
+});
