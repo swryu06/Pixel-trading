@@ -275,7 +275,7 @@ test('🔢 하준 그대로 · 다인·유진·지훈·토론·리스크 안 건
   const m = read('app/js/main.js'); assert.match(m, /f\.elements\.mixA\.value = \['shadow', 'off'\]\.includes\(c\.mixA\)/); assert.match(m, /c\.mixA = \['shadow', 'off'\]\.includes\(f\.elements\.mixA\.value\)/);
   assert.ok(B.LEVER_KEYS.includes('mixaSt'));
   assert.match(read('app/sw.js'), /'js\/mixa\.js'/);
-  const R = read('app/README.md'); assert.ok(R.indexOf('## v228.84 🤝 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)') >= 0 && R.indexOf('## v228.84 🤝') <= R.indexOf('\n## ') + 1);
+  const R = read('app/README.md'); assert.ok(R.indexOf('\n## v228.85 🤝 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)') >= 0);
   assert.equal(N.nameOf('TAROH'), '민재 해석 (Haiku)'); assert.equal(N.nameOf('DIANAH'), '재윤 해석 (Haiku)'); assert.equal(N.nameOf('LEVIH'), '헌재 해석 (Haiku)');
   assert.equal(J.baseWho('LEVIH'), 'LEVI');
   const src = read('app/js/mixa.js');

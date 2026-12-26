@@ -126,7 +126,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·민호·�
   const iI = llm.calls.indexOf('INSP'), iA = llm.calls.indexOf('ACE');
   for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i > iI && i < iA, `${w} 는 다인 뒤 · 승우 앞: ${llm.calls.join(',')}`); }
   for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) {
-    assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'max', '🧠 v228.76 1층 모델: 아주 깊게'); assert.equal(q.maxTokens, 32000); assert.ok(q.timeoutMs > 0);
+    assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high', '🧠 v228.76 1층 모델 · ⚡ v228.84 깊게'); assert.equal(q.maxTokens, 16000); assert.ok(q.timeoutMs > 0);
     assert.match(q.user, /다인 계획/);
   }
   const ins = llm.reqs.find(q => q.who === 'INSP'); assert.equal(ins.effort, 'medium'); assert.equal(ins.model, S.DEFAULT_SETTINGS.agentModels?.ZEN || 'claude-sonnet-5-6', '도현 모델 그대로');
@@ -197,8 +197,16 @@ test('💸 예산 다 씀 · ⏱ 시간 초과 · 오류 → 그 사람만 코�
   llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, {
     NEUT: q => { nN++; if (nN === 1) throw Object.assign(new Error('시간 초과'), { timeout: true }); q.onCost?.(0.001, {}, 'NEUT'); return { json: HV('approve') }; },
   });
-  r = await A.runResearch(llm, ctx(P), o);
+  r = await A.runResearch(llm, ctx(P, { stfPlan: 'off' }), o); // 예전 길 (⚡ v228.84 1층 모델은 이미 깊게라 시간 초과면 다시 안 부름 · 아래)
   assert.equal(nN, 2); assert.ok(llm.calls.includes('ACE'), '회의는 계속'); assert.equal(r.decision, 'BUY');
+  // ⚡ v228.84 1층 모델(깊게 · 90초)이 시간 초과 → 같은 깊이로 또 안 부름 → 위원회 기각 (안전 쪽)
+  mem.clear(); o = io(); nN = 0;
+  llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, {
+    NEUT: q => { nN++; if (nN === 1) throw Object.assign(new Error('시간 초과'), { timeout: true }); q.onCost?.(0.001, {}, 'NEUT'); return { json: HV('approve') }; },
+  });
+  r = await A.runResearch(llm, ctx(P), o);
+  assert.equal(nN, 1, '서진 한 번만'); assert.ok(!o.said.some(([a, t]) => a === 'NEUT' && /한 번 더/.test(t)));
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /위원회 결론: 기각/.test(t))); assert.notEqual(r.decision, 'BUY');
   // 다인 AI 오류 → 성안 코드 계획
   mem.clear();
   llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, { INSP: () => { throw new Error('통신'); } });
@@ -248,7 +256,7 @@ test('🪝 대기 작전 결재도 같은 길: Haiku 셋 → 코드 바닥 → �
   let llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [{ ...HV('modify'), size: 0.5 }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]); // 🛡 위원회 크기는 서진 결론
   let r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
   assert.ok(D.RISK_WHO.every(x => llm.calls.includes(x)) && llm.calls.at(-1) === 'ACE', llm.calls.join(','));
-  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'max'); } // 🧠 v228.76 1층 모델: 아주 깊게
+  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); assert.equal(q.maxTokens, 16000); } // ⚡ v228.84 깊게 · v228.76 1층 모델: 아주 깊게
   assert.match(llm.reqs.find(q => q.who === 'ACE').user, /다인/);
   assert.equal(r.decision, 'BUY'); assert.ok(r.size_multiplier <= 0.5 + 1e-9); assert.ok(r.plan);
   // 🛡 v229 위원회: 서진이 결론 → 태오·민호가 (안전 이유 없이) 반대해도 서진 승인이면 승우에게 감 · 서진 기각이면 승우 없이 접음

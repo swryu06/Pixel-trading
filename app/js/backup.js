@@ -2,7 +2,7 @@
 //  폰 안에만 있는 기록(거래 일지 · 직원 성적 · 📚 수칙 · 그림자 채점 · 설정)을 파일 하나로.
 //  빗썸·Claude 키와 전달 서버 비밀번호는 절대 넣지 않음. 불러올 때는 지금 폰의 키를 그대로 둠.
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
-import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix, desk5Fix, desk10Fix, stfFix } from './store.js';
+import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix, desk5Fix, desk10Fix, stfFix, stfHiFix } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
@@ -93,6 +93,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
         delete o.desk10Say; if (!(o.desk10V >= 1)) desk10Fix(o); // 📦 v228.68 5 → 10 (store.js desk10 과 같은 규칙)
         // 🧠 v226.34 v226.34 전 백업(fabTierV 없음)은 폰 옮기기(store.js fabTier)와 같은 규칙: Opus 5.6 기본값이면 Fable · 바뀌면 aceEra
         delete o.stfSay; if (!(o.stfV1 >= 1)) stfFix(o); // 🧠 v228.76 1층 모델 전 백업: 폰 옮기기(store.js stfMigrate)와 같은 규칙 (토론·리스크·기찬·영민 Haiku · stfPlan on)
+        if (!(o.stfV2 >= 1)) stfHiFix(o); // ⚡ v228.84 토론·리스크 깊이 정리 (store.js stfHiMigrate 와 같은 규칙)
         delete o.fabTierSay;
         if (!(o.fabTierV >= 1)) eraFix = fabTierFix(o); // 승우 모델이 바뀌면 aceEra 도 같이 씀 (백업의 옛 aceEra 대신 · 아래)
         if (o.schedule && typeof o.schedule === 'object') { o.schedule = { ...o.schedule, extra: Array.isArray(cur.schedule?.extra) ? cur.schedule.extra : [] }; } // 옛 임시 근무는 안 살림
