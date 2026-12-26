@@ -219,7 +219,7 @@ test('📋 ☁️ 서버 모드: stSlice.sg → 폰 sgIn · 두 줄 · 예전 �
   assert.match(read('app/js/viewer.js'), /st\.sgView = M\.sg \? sgIn\(M\.sg\) : undefined;/);
   assert.match(read('app/js/main.js'), /S\.srvView\?\.\(\) \? engine\.st\?\.sgView : engine\.softSum\?\.\(t\)/);
   // 서버 페이지도 같은 엔진 (설치는 engine.js 맨 끝)
-  assert.match(read('app/js/engine.js'), /\nimport \{ installSoft \} from '\.\/softgate\.js';[^\n]*\ninstallSoft\(Engine\);\n$/);
+  assert.match(read('app/js/engine.js'), /\nimport \{ installSoft \} from '\.\/softgate\.js';[^\n]*\ninstallSoft\(Engine\);\n(import \{ installSp \} from '\.\/simpass\.js';[^\n]*\ninstallSp\(Engine\);\n)?$/); // 🎯 v228.51 simpass 한 줄만 뒤에
 });
 
 test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 회의 기준 낮추기는 agents 에서 원래 기준(needN)과 나눔', () => {

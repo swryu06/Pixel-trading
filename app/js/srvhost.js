@@ -16,6 +16,7 @@ import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
+import { spSum, spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
@@ -249,6 +250,8 @@ export function killWhyOf(st) { const w = st?.kill ? st.killWhy : null; return w
 export function acctOut(a) { const f = v => Math.round(+v); if (!a || typeof a !== 'object' || !(+a.at > 0) || !Number.isFinite(+a.total) || !Number.isFinite(+a.krw)) return null; return { at: f(a.at), krw: f(a.krw), coin: Number.isFinite(+a.coin) ? f(a.coin) : 0, total: f(a.total), n: Number.isFinite(+a.n) ? f(a.n) : 0, ...(a.est ? { est: 1 } : {}) }; }
 // 🟠🏜 v228.43 요약 (작게 · 실패하면 null)
 export function sgOut(engine, trades = [], now = Date.now()) { try { return sgIn(engine?.softSum?.(now, trades)); } catch { return null; } }
+// 🎯 v228.51 시완 통과 순서 요약 (작게 · 실패하면 null)
+export function spOut(engine, now = Date.now()) { try { return spIn(spSum(engine?.cfg || {}, now)); } catch { return null; } }
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
@@ -258,6 +261,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper', ...killWhyOf(st) },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), ...(+day.aiTrue > 0 ? { at: Math.round(Math.max(+day.aiTrue, +day.aiKRW || 0)) } : {}) /* 💸 v228.41 오늘 진짜 AI 사용 (초기화로 안 줄어듦) */, real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    sp: spOut(engine, now), // 🎯 v228.51 시완 통과 순서 → 폰 📋 장치 현황판
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
     acct: acctOut(st.acct), // 💰 v228.34 빗썸 실제 계좌 (원화·코인·합계) → 폰 '원화 확인 중'이 안 풀리던 것
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
