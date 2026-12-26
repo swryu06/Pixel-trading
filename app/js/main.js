@@ -86,7 +86,7 @@ import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 �
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
 import { slipBoardText } from './slippage.js'; // 🔬 v200 실제 슬리피지 한 줄
-import { aiTrueNote, trueCapKRW } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
+import { aiTrueNote, trueCapKRW, aiTrueOf } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 import { slipRealText } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐
 import { rtBoardText } from './realtime.js'; // ⚡ v197 실시간 시세 현황 한 줄
 import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 한 줄
@@ -1610,7 +1610,7 @@ function ai0Send(show = false) {
   const msg = t => { if (show || t.startsWith('✓')) { const el = $('#stats-reset-msg'); if (el) el.textContent = t; } };
   viewer.link.cmd('ackAudit', { m: 'KRW-ZZSRST' }).then(x => {
     const r = x?.run || {};
-    if (r.sr && !r.err && 'ai0' in r) { try { localStorage.removeItem(AI0_KEY); } catch { /* 그대로 */ } try { if (engine.st.day) engine.st.day.aiKRW = +r.ai0 || 0; viewer?.resetDayAi?.(); } catch { /* 칸만 */ } msg('✓ 서버도 직원 AI 비용 기록 · 오늘 AI 비용을 0원으로 지웠어요 (하루 예산 30,000원도 지금부터).'); }
+    if (r.sr && !r.err && 'ai0' in r) { try { localStorage.removeItem(AI0_KEY); } catch { /* 그대로 */ } try { if (engine.st.day) { engine.st.day.aiTrue = aiTrueOf(engine.st.day); engine.st.day.aiKRW = +r.ai0 || 0; } /* 💸 지우기 전에 진짜 사용액 박아 둠 */ viewer?.resetDayAi?.(); } catch { /* 칸만 */ } msg('✓ 서버도 직원 AI 비용 기록 · 오늘 AI 비용을 0원으로 지웠어요 (하루 예산 30,000원도 지금부터).'); }
     else if (r.sr && !r.err) msg('⏳ 서버가 아직 옛 버전이라 오늘 AI 비용은 그대로예요 · 서버가 새 버전이 되면 저절로 다시 지워요.');
     else msg(`✗ 서버 초기화 실패${r.err ? ` (${r.err})` : ''} · 30초 뒤 다시 해 봐요.`);
   }).catch(() => msg('✗ 서버 연결이 안 돼요 · 30초 뒤 다시 해 봐요.')).finally(() => { ai0Busy = false; });
@@ -1619,7 +1619,7 @@ setInterval(() => { try { ai0Send(false); } catch { /* 다음 번 */ } }, 30e3);
 $('#stats-reset').onclick = () => {
   if (!confirm(`직원별 AI 비용 기록과 오늘 AI 비용을 0원으로 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인은 그대로 · 하루 AI 예산은 지금부터 다시 셈 · 💸 진짜 하루 상한 ${Math.round(trueCapKRW(engine.cfg)).toLocaleString()}원은 그대로)`)) return;
   J.resetCostLog(); // 🧹 v228.33 직원 AI 비용만 (적중률은 그대로)
-  try { if (engine.st.day) { engine.st.day.aiKRW = 0; engine.save?.(); } viewer?.resetDayAi?.(); } catch { /* 칸만 */ } // 🧹 v228.34 대표님 '초기화하면 0원': 오늘 AI 비용(맨 위 칸·AI 오늘 칩·하루 예산 셈)도 0 부터
+  try { if (engine.st.day) { engine.st.day.aiTrue = aiTrueOf(engine.st.day); engine.st.day.aiKRW = 0; engine.save?.(); } viewer?.resetDayAi?.(); /* 💸 v228.41 지우기 전에 진짜 사용액(aiTrue) 박아 둠 */ } catch { /* 칸만 */ } // 🧹 v228.34 대표님 '초기화하면 0원': 오늘 AI 비용(맨 위 칸·AI 오늘 칩·하루 예산 셈)도 0 부터
   if (viewer?.on) { // 서버 모드: 비용 카드는 서버 값 → 서버 기록도 지움
     $('#stats-reset-msg').textContent = '⏳ 서버 기록 지우는 중…';
     try { localStorage.setItem(AI0_KEY, JSON.stringify({ d: engine.st.day?.date || '', n: 0 })); } catch { /* 한 번만 */ }

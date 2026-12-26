@@ -8,6 +8,7 @@ import { redact } from './redact.js';
 import { cnClean } from './cncard.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
+import { aiTrueOf } from './aitrue.js'; // 💸 v228.41 초기화 전 진짜 사용액
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackAudit 'KRW-ZZBK…')
@@ -828,7 +829,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
     vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {
-      if (name === 'ackAudit' && arg?.m === SR_M) { try { const J = await import('./journal.js'); J.resetCostLog(); try { if (engine.st?.day) { engine.st.day.aiKRW = 0; engine.save?.(); } } catch { /* 기록만 */ } log('🧹 폰에서 직원 AI 비용 기록 · 오늘 AI 비용 0원으로 초기화'); return { ok: true, msg: '초기화', run: { sr: 1, ai0: Math.round(+engine.st?.day?.aiKRW || 0) } }; /* 🧹 v228.38 ai0 = 오늘 AI 비용도 지운 새 서버 (옛 서버는 없음) */ } catch (e) { return { ok: true, msg: '', run: { sr: 1, err: String(e?.message || e).slice(0, 60) } }; } } // 🧹 v228.33 폰의 '비용·적중률 기록 초기화'를 서버에도 (빗썸에 없는 코인 이름 터널 · 서버 프로그램 안 바꿈)
+      if (name === 'ackAudit' && arg?.m === SR_M) { try { const J = await import('./journal.js'); J.resetCostLog(); try { if (engine.st?.day) { engine.st.day.aiTrue = aiTrueOf(engine.st.day); engine.st.day.aiKRW = 0; engine.save?.(); } } catch { /* 기록만 */ } /* 💸 v228.41 지우기 전에 진짜 사용액 박아 둠 */ log('🧹 폰에서 직원 AI 비용 기록 · 오늘 AI 비용 0원으로 초기화'); return { ok: true, msg: '초기화', run: { sr: 1, ai0: Math.round(+engine.st?.day?.aiKRW || 0) } }; /* 🧹 v228.38 ai0 = 오늘 AI 비용도 지운 새 서버 (옛 서버는 없음) */ } catch (e) { return { ok: true, msg: '', run: { sr: 1, err: String(e?.message || e).slice(0, 60) } }; } } // 🧹 v228.33 폰의 '비용·적중률 기록 초기화'를 서버에도 (빗썸에 없는 코인 이름 터널 · 서버 프로그램 안 바꿈)
       if (name === 'ackAudit' && isEbM(arg?.m)) return ebTunnel(arg.m); // 🧯 v228.19 오류함 한 쪽 (잔고 대조 상태는 안 건드림 · 빗썸에 없는 코인 이름)
       if (name === 'ackAudit' && isBkM(arg?.m)) { try { const b = bak(); return b ? await b.tunnel(arg.m) : { ok: true, msg: '', run: { bk: 1, err: 'off' } }; } catch { return { ok: true, msg: '', run: { bk: 1, err: 'fail' } }; } } // 💾 v228.17 폰이 서버 자동 백업을 조각으로 받음 (읽기만 · 잔고 대조 상태는 안 건드림)
       if (name === 'ackAudit' && isVdM(arg?.m)) return vd().tunnel(arg.m); // ☁️ v228.6 빗썸에 없는 코인 이름 = 화면용 기록 요청 (잔고 대조 상태는 안 건드림)

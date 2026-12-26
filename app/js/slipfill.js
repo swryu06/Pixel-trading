@@ -5,6 +5,8 @@ import { Broker } from './broker.js';
 import { slipNote } from './slipreal.js';
 
 export function slipNoteFill(side, market, ref, f, why = '', mode = 'live') {
+  const mk = side === 'buy' ? f?.mk?.qty > 0 || f?.ex?.lq > 0 : f?.ex?.sty === 'lim' && f.ex.share > 0; // 💱 지정가(매수호가) 몫은 시장가 미끄러짐이 아님 → 안 적음 (slippage.js noteFill 과 같은 규칙)
+  if (mk) return null;
   try { if (f?.uuid && f.qty > 0 && f.avg > 0 && ref > 0) return slipNote({ side, market, ref, avg: f.avg, mode, why }); } catch { /* 측정만 */ }
   return null;
 }

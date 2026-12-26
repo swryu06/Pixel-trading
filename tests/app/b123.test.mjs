@@ -208,3 +208,49 @@ test('📏 ⚙ slipAuto 네 곳 (기본 · 설정 화면 줄 · index.html · ma
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.41 💸 진짜 하루 AI 상한 · ⏳ 서버 새 버전 30분 간격 · 📏 실제 미끄러짐으로 비용 보정') >= 0 && rd.indexOf('## v228.41') < rd.indexOf('\n## ', rd.indexOf('## v228.41') + 5));
   assert.equal(UP.APP_V, 'v228.41');
 });
+
+// ── v228.41 검사 고침 ──
+test('🔧 📏 roundTrip: 호가 차이가 있어도 예전(v228.40) 값보다 절대 안 낮아짐 (유리·0 미끄러짐 기록이 쌓여도)', () => {
+  const cfg = { feePct: 0.04, slippagePct: 0.05, mode: 'live' };
+  mem.clear(); SR.srReset();
+  const before = [0, 0.05, 0.1, 0.3].map(sp => J.roundTrip(cfg, 'KRW-XRP', sp));
+  assert.equal(before[2], 0.28);
+  for (let i = 0; i < 6; i++) SR.slipNote({ side: 'buy', market: 'KRW-XRP', ref: 100, avg: 100 });
+  assert.equal(SR.slipFor(cfg, 'KRW-XRP'), 0.05);
+  [0, 0.05, 0.1, 0.3].forEach((sp, i) => assert.ok(J.roundTrip(cfg, 'KRW-XRP', sp) >= before[i], `sp ${sp}`));
+  assert.equal(J.roundTrip(cfg, 'KRW-XRP', 0.1), 0.28);
+  assert.equal(J.slipLearned(cfg, 'KRW-XRP'), null, 'slipLearned 는 예전 그대로 (실제 미끄러짐은 roundTrip 에서만)');
+  mem.clear(); SR.srReset();
+  for (let i = 0; i < 6; i++) SR.slipNote({ side: 'buy', market: 'KRW-XRP', ref: 100, avg: 100.06 });
+  assert.equal(J.roundTrip(cfg, 'KRW-XRP', 0.1), +(0.08 + 0.06 * 2 + 0.1).toFixed(3), '높으면 설정값 대신 + 호가 차이');
+  assert.equal(J.slipPct(cfg, 'KRW-XRP'), 0.06);
+  mem.clear(); SR.srReset();
+});
+
+test('🔧 📏 지정가(매수호가) 체결은 실제 미끄러짐에 안 적음', async () => {
+  mem.clear(); SR.srReset();
+  const SF = await import('../../app/js/slipfill.js');
+  assert.equal(SF.slipNoteFill('buy', 'KRW-BTC', 100, { uuid: 'u', qty: 1, avg: 99.9, mk: { qty: 0.5 } }), null);
+  assert.equal(SF.slipNoteFill('buy', 'KRW-BTC', 100, { uuid: 'u', qty: 1, avg: 99.9, ex: { lq: 1 } }), null);
+  assert.equal(SF.slipNoteFill('sell', 'KRW-BTC', 100, { uuid: 'u', qty: 1, avg: 100.1, ex: { sty: 'lim', share: 1 } }), null);
+  assert.equal(SR.srLoad(true).all.length, 0);
+  assert.equal(SF.slipNoteFill('buy', 'KRW-BTC', 100, { uuid: 'u', qty: 1, avg: 100.1 }), 0.1);
+  mem.clear(); SR.srReset();
+});
+
+test('🔧 💸 묶음 반성 비용(llm.onCost)도 aiTrue 에 · 업그레이드 날 초기화 전에 aiTrue 를 박아 둠', () => {
+  const src = read('app/js/engine.js');
+  assert.match(src, /llm\.onCost = w; if \(c\) c\.onCost = w;/, 'llm.onCost 와 claude.onCost 둘 다 감쌈');
+  assert.match(src, /this\.st\.day\.aiTrue = aiTrueOf\(this\.st\.day\)/, 'reload 때 박아 둠');
+  // 감싼 함수 흉내: 같은 함수를 둘 다에 → 어느 길로 와도 aiTrue 에 더함
+  const day = { date: 'd', aiKRW: 0 }; const llm = { onCost: usd => { day.aiKRW += usd * 1400; } }; llm.claude = { onCost: llm.onCost };
+  const oc = llm.onCost, w = Object.assign((usd, u, who) => { oc(usd, u, who); T.aiTrueAdd(day, usd * 1400); }, { aiTrue: 1 });
+  llm.onCost = w; llm.claude.onCost = w;
+  llm.onCost(10); assert.equal(day.aiTrue, 14000);
+  // 업그레이드 날: aiTrue 없이 이미 3만원 → 초기화 전에 박아 둠 → 예산이 다시 안 열림 수준으로 기억
+  const old = { aiKRW: 30000 }; old.aiTrue = T.aiTrueOf(old); old.aiKRW = 0;
+  assert.equal(T.aiTrueOf(old), 30000);
+  const hsrc = read('app/js/srvhost.js'), msrc = read('app/js/main.js');
+  assert.match(hsrc, /engine\.st\.day\.aiTrue = aiTrueOf\(engine\.st\.day\); engine\.st\.day\.aiKRW = 0;/);
+  assert.equal((msrc.match(/engine\.st\.day\.aiTrue = aiTrueOf\(engine\.st\.day\); engine\.st\.day\.aiKRW = /g) || []).length, 2, '폰 두 곳 (버튼 · 서버 회신)');
+});
