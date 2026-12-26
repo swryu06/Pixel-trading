@@ -94,10 +94,24 @@ export const cnNwText = r => (r?.nw ? `⚠ 뉴스 경고 (막지 않음): ${Stri
 const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 
+// 🔄 v228.19 회의 단계 이름 (ui.stage 의 직원 키 → 짧은 단계 · 모르는 이름은 '분석') · 대표님: "회의 여러 번 하면 순서가 어케 되는 건지 모르겠네"
+const STAGE_OF = { SIM: '시완 시뮬', NOVA: '분석', TARO: '분석', DIANA: '분석', VIBE: '분석', LEVI: '분석', TAPE: '분석', TARO_CODE: '분석',
+  BULL: '토론', BEAR: '토론', ZEN: '다인 계획', BLITZ: '다인 계획', INSP: '다인 계획', AGGR: '리스크 점검', NEUT: '리스크 점검', CONS: '리스크 점검', GUARD: '리스크 점검', ACE: '승우 결재', WATCH: '보유 감시' };
+export const cnStageLabel = name => { const n = String(name ?? '').trim(); return n === '시장 스캔' ? '시장 스캔' : STAGE_OF[n] || '분석'; };
+export const CN_LIVE = Object.freeze({ staleMs: 10 * 60e3 }); // 신호 없이 10분 → '회의 중' 지움 (멈춰 보이지 않게)
+// 카드 머리 오른쪽 글 (순수): live = { n, met, fresh } 회의 중 · endAt = 이 화면이 본 회의 끝 시각
+export function cnHeadText(d, { now = Date.now(), live = null, endAt = 0 } = {}) {
+  if (live) return live.met ? `🔄 회의 중 · ${cnStageLabel(live.n)}` : '🔄 시장 스캔 중'; // 스캔만 하고 회의 없이 끝나는 바퀴가 많음 → 회의 말(step ≥ 1)이 나와야 '회의 중'
+  if (endAt > 0) return `✔ 끝 · ${ago(endAt, now)}`;
+  return d?.at ? ago(d.at, now) : '';
+}
 // 카드 HTML (순수) · open: 펼친 코인 Set · noneOpen: 'AI 안 봄' 펼침
-export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, lastOpen = false, clean = false } = {}) {
+//  🔄 v228.19 live: { n, met, fresh } 회의 중이면 머리에 단계 · 새 합의(fresh)가 오기 전엔 아래 줄이 '지난 회의' 것이라고 표시
+export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen = false, lastOpen = false, clean = false, live = null, endAt = 0 } = {}) {
   const d = clean ? data : cnClean(data);
-  const t = d?.at ? `<span class="lbl">${esc(ago(d.at, now))}</span>` : '';
+  const ht = cnHeadText(d, { now, live, endAt });
+  const t = ht ? `<span class="lbl${live ? ' cn-live' : ''}">${esc(ht)}</span>` : '';
+  const prev = !!(live && live.met && !live.fresh && d && (d.rows.length || d.none.length));
   let chip = ''; try { chip = c67Chip(); } catch { chip = ''; }
   const head = `<div class="cn-h"><b>🤝 합의 (후보 ${d ? d.rows.length : 0}개)</b>${t}${chip ? ` <span class="cn-67 lbl">${esc(chip)}</span>` : ''}</div>`;
   if (!d || (!d.rows.length && !d.none.length)) return `${head}<div class="cn-empty lbl">아직 합의 기록이 없어요 · 다음 회의 뒤에 나와요</div>`;
@@ -122,19 +136,24 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
     const lab = oo.ko || (oo.r ? `이유 기록 없음 (${oo.r})` : '이유 기록 없음');
     return `<button type="button" class="cn-last lbl${lastOpen ? ' on' : ''}" data-last="1" aria-expanded="${lastOpen}">🔍 마지막 회의: ${esc(lab)}${rs.map(r => ` · ${esc(r.nm)}: ${esc(whyOf(r, oo, d.at).w)}`).join('')}</button>`;
   })() : '';
-  return `${head}${mr}<div class="cn-rows">${rows}</div>${nr}${none}`;
+  const pv = prev ? `<div class="cn-prev lbl">⏳ 아래는 지난 회의${d.at ? ` (${esc(ago(d.at, now))})` : ''} 합의예요 · 이번 회의 합의가 오면 바뀌어요</div>` : '';
+  return `${head}${pv}${prev ? '' : mr}<div class="cn-rows${prev ? ' cn-old' : ''}">${rows}</div>${nr}${none}`;
 }
 
 // 화면 연결: 메모리 + 가벼운 저장 (다시 켜도 마지막 회의)
 export function setupCnCard({ $, S, now = () => Date.now() }) {
   let data = null; try { data = cnClean(S?.load?.(CN_KEY_ALL, null)); } catch { data = null; }
   const open = new Set(); let noneOpen = false, lastOpen = false, last = '', ver = 0, key = '';
+  // 🔄 v228.19 회의 상태 (메모리만): live = { n: 단계 직원, at: 시작, sig: 마지막 신호, fresh: 이번 회의 합의 받음 } · endAt: 끝난 시각 (이 화면이 본 것)
+  let live = null, endAt = 0;
   const box = () => $('#cncard');
+  const expire = t => { if (live && t - live.sig > CN_LIVE.staleMs) { live = null; endAt = 0; ver++; } }; // 신호가 끊김 (서버 재시작·놓친 프레임) → 끝 시각은 모르니 예전처럼 'n분 전'
   // 매초 render 에서 불려도: 상태가 같고 'n분 전' 글이 같으면 HTML 을 다시 만들지 않음
   function render() {
     const el = box(); if (!el) return;
-    const t = now(), k = `${ver}|${data?.at ? ago(data.at, t) : ''}`; if (k === key) return; key = k;
-    const h = cnCardHtml(data, { now: t, open, noneOpen, lastOpen, clean: true });
+    const t = now(); expire(t);
+    const k = `${ver}|${cnHeadText(data, { now: t, live, endAt })}|${data?.at ? ago(data.at, t) : ''}`; if (k === key) return; key = k;
+    const h = cnCardHtml(data, { now: t, open, noneOpen, lastOpen, clean: true, live, endAt });
     if (h !== last) { el.innerHTML = h; last = h; }
   }
   box()?.addEventListener('click', ev => {
@@ -153,10 +172,24 @@ export function setupCnCard({ $, S, now = () => Date.now() }) {
     const c = cnClean(d); if (!c) return;
     if (data && fin(data.at) && fin(c.at) && +c.at < +data.at) return; // 🤝 v228.17 예전 회의 합의가 늦게 와도 지금 것을 덮지 않음
     if (data && +c.at === +data.at && data.wv && !c.wv) return; // 같은 회의: 끝난 것(wv)을 처음 것으로 되돌리지 않음
+    const newer = !data || !fin(data.at) || +c.at > +data.at;
     data = c; fresh = !!c.wv; for (const m of [...open]) if (!c.rows.some(r => r.m === m)) open.delete(m);
+    if (live && (newer || (fin(c.at) && +c.at >= live.at))) live.fresh = true; // 🔄 v228.20 같은 합의를 다시 받아도(앱 다시 열기 · snap) 회의 시작 뒤 것이면 이번 회의 것 // 🔄 v228.19 이번 회의 합의가 옴 → '지난 회의' 표시 지움
     try { S?.save?.(CN_KEY_ALL, c); } catch { /* 그림만 */ }
     ver++; render();
   }
+  // 🔄 v228.19 ui.stage(name, step) · ui.meetEnd 에서 (서버 모드 폰은 viewer callUi 로 같은 신호) · 단계 이름이 같으면 다시 안 그림
+  // at: 회의 시작 시각 (서버 모드 snap · 없으면 처음 본 때)
+  function stage(name, step, at = 0) {
+    const t = now();
+    if (!(+step >= 0)) { end(); return; }
+    const n = String(name ?? '').slice(0, 20);
+    const met = +step > 0;
+    if (!live) { const a0 = fin(at) && +at > 0 && +at <= t ? +at : t; live = { n, at: a0, sig: t, fresh: !!(data && fin(data.at) && +data.at >= a0), met }; ver++; }
+    else { live.sig = t; if (fin(at) && +at > 0 && +at < live.at) live.at = +at; if (cnStageLabel(live.n) !== cnStageLabel(n) || (met && !live.met)) ver++; live.n = n; live.met ||= met; }
+    render();
+  }
+  function end(at = 0) { if (!live) return; const met = live.met, t = now(); live = null; if (met) endAt = fin(at) && +at > 0 ? Math.min(+at, t) : t; ver++; render(); } // 🔄 v228.20 at: 회의 끝 프레임 시각 (밀린 장면을 늦게 틀어도 '방금' 이 아니게) // 스캔만 한 바퀴는 끝 시각을 안 바꿈
   render();
-  return { set, render, out, get: () => data };
+  return { set, render, out, stage, end, get: () => data, get live() { return live ? { ...live } : null; }, get endAt() { return endAt; } };
 }
