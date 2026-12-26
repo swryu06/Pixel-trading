@@ -32,7 +32,7 @@ const CNS = { 'KRW-AAA': { k: 3, n: 6, ev: 0.1, d: 0.5, g: [0.1, -0.2, 0.3, 0, -
   'KRW-BBB': { k: 5, n: 6, ev: 0.3, d: 0.2, g: [0.1, 0.1, 0.2, 0.1, 0, 0.1], dirs: [1, 1, 1, 1, 0, 1], raw: true },
   'KRW-CCC': { k: 3, n: 6, ev: 0.2, d: 0.5, g: [0, 0, 0, 0, 0, 0], dirs: [1, 1, 1, -1, -1, -1], raw: false } };
 const ctx = (w, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-21', weights: Wt(w), agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, consensus: board => new Map(board.filter(b => CNS[b.market]).map(b => [b.market, { ...CNS[b.market] }])), ...extra,
 });

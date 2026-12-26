@@ -373,7 +373,7 @@ function fakeLLM(score, regime = 'risk_off') {
   } };
 }
 const mctx = (o = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, relayUrl: '', style: 'swing', debateNumeric: false, maxReview: 1 }, snap: { picks: [mk('KRW-AAA', '에이', 1000), mk('KRW-BBB', '비비', 2000)], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, relayUrl: '', style: 'swing', debateNumeric: false, maxReview: 1 }, snap: { picks: [mk('KRW-AAA', '에이', 1000), mk('KRW-BBB', '비비', 2000)], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: { TARO: { n: 20, w: 1.2 } }, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...o,
 });
@@ -417,7 +417,7 @@ test('📏 회의: 실제 기준 = 기본 + 🛑 브레이크 (ctx.bar) · need�
 test('📏 계산 보기: 코드 점검만 한 회의(분위기 판정 전) · 예전 회의(계산 기록 없음) · 깨진 값은 빼고 그림', async () => {
   const calls = [], llm = { async ask({ who }) { calls.push(who); throw new Error('불리면 안 됨'); } };
   const pick = m => ({ market: m, name: m.slice(4), ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, sf: { m5: { atrPct: 0.4 } }, q: -20, sim: null, book: null }); // 코드 −10 + AI 최고 가정 6 → 1점 못 닿음
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp' }, snap: { picks: [pick('KRW-A'), pick('KRW-B')], market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [{ market: 'KRW-A', score: 1 }], data: {} }), codeVeto: () => null };
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp' }, snap: { picks: [pick('KRW-A'), pick('KRW-B')], market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [{ market: 'KRW-A', score: 1 }], data: {} }), codeVeto: () => null };
   const r = await A.runResearch(llm, ctx, io());
   assert.equal(r.reason, 'precheck'); assert.equal(calls.length, 0);
   assert.deepEqual(r.pre, { min: 1 }); assert.equal(r.need, 1); assert.equal(r.needBase, 1);
@@ -512,7 +512,7 @@ test('엔진 연결 (소스): 실제 기준 needOf · 점수판 줄에 need·nee
   assert.match(M, /\$\('#board'\)\?\.addEventListener\('click', calcToggle\)/);
   assert.match(H, /<div id="barcard"><\/div>/); assert.match(H, /<select name="passBrake"><option value="auto">/);
   assert.equal(S.DEFAULT_SETTINGS.passBrake, 'auto'); assert.equal(S.SHRINK_FLOOR.scoreDaily, 60);
-  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v228.75';$/m);
+  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v228.76';$/m);
 });
 
 test('💾 백업: 하루 요약·브레이크 상태는 들어가고 키·비밀번호는 안 들어감 · 저장 공간이 꽉 차면 하루 요약은 오래된 날부터 (60일 바닥)', () => {
@@ -546,7 +546,7 @@ test('S1: ⚙ 가산점 끔 → 하루 틱이 ⭐를 "성적 나빠서" 잠그�
   reset();
   try {
     S.save('preds', seedDays('2026-11-01', 11));
-    const cfg = { ...S.DEFAULT_SETTINGS, strongBonus: false, passBrake: 'auto' };
+    const cfg = { ...S.DEFAULT_SETTINGS, stfPlan: 'off', strongBonus: false, passBrake: 'auto' };
     // 엔진처럼 예전 규칙을 그대로 넘김 (strongOn 은 ⚙ 끔이면 false)
     const r = SB.barTick(cfg, ms('2026-11-11', 9), { oldOn: () => J.strongOn(cfg) });
     assert.equal(r.star, null, '⚙ 끔 때문에 꺼진 건 ⭐ 잠금 아님');

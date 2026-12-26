@@ -66,7 +66,7 @@ const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 // 둘 다 민재 2점 × 1.5 = 3점 (기준 1 · 2순위도 경계선 아님)
 const W = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 1.5 } };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: W, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -132,7 +132,7 @@ const feed = items => `<rss><channel>${items.join('')}</channel></rss>`;
 const fetchOf = titles => async url => { const u = new URL(url); return { ok: true, status: 200, text: async () => (u.pathname === '/news/blockmedia' ? feed(titles.map(t => item(t, 1))) : feed([])) }; };
 const novaCtx = (picks, cache, titles, extra = {}) => {
   const saved = [], aiSaved = [];
-  return { saved, aiSaved, ctx: { cfg: { ...S.DEFAULT_SETTINGS, relayIP: '1.2.3.4', relayKey: 'k', style: 'swing' }, today: '2026-12-21', snap: { picks: picks.map(p => ({ ...p, ticker: { price: 1 } })), market: {} }, day: {}, newsCache: cache, saveNews: c => saved.push(c), aiSaved: k => aiSaved.push(k), newsFetch: fetchOf(titles), weights: {}, agentLessons: () => [], ...extra } };
+  return { saved, aiSaved, ctx: { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', relayIP: '1.2.3.4', relayKey: 'k', style: 'swing' }, today: '2026-12-21', snap: { picks: picks.map(p => ({ ...p, ticker: { price: 1 } })), market: {} }, day: {}, newsCache: cache, saveNews: c => saved.push(c), aiSaved: k => aiSaved.push(k), newsFetch: fetchOf(titles), weights: {}, agentLessons: () => [], ...extra } };
 };
 test('📰 기찬: 기사 없는 새 후보 → AI 안 부르고 0점 · 캐시에 더함(60분 시각 그대로) · 아낀 수 · 기사 있는 새 후보 → AI', async () => {
   mem.clear();
@@ -227,7 +227,7 @@ test('📋 화면 연결: 트레이딩 탭 칩 · 기록 탭에서 현황판만 
   assert.match(main, /function openLevers\(\) \{\s*showTab\('record'\);\s*const card = owner\?\.openOnly\?\.\('leverscard'\);/);
   assert.match(main, /if \(name !== prev && name === 'record'\) owner\?\.collapseAll\?\.\(\);/);
   assert.match(own, /const openOnly = key => \{[\s\S]*?F = \{ \[key\]: 1 \}; applyFold\(\);/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.75';$/m); assert.ok(sw.includes("'js/v183.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.76';$/m); assert.ok(sw.includes("'js/v183.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🚦📰📋 v183 비용 줄이기 · 증명 D-n/); assert.ok(md.indexOf('## 🚦📰📋 v183') < md.indexOf('## 🤝 v182'));
   assert.match(md, /서비스 워커 `pt-v198`/);
 });

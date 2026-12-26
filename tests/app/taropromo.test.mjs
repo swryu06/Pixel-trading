@@ -8,7 +8,7 @@ import { agentStats } from '../../app/js/journal.js';
 import { save, load, DEFAULT_SETTINGS } from '../../app/js/store.js';
 import { runResearch } from '../../app/js/agents.js';
 
-const SCALP_CFG = { ...DEFAULT_SETTINGS, style: 'scalp' };
+const SCALP_CFG = { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp' };
 // 가짜 짝 기록: 회의마다 후보 3개 · y(xr) = 0.3 × 실제 신호 + 잡음 · AI·코드 점수는 신호를 q 만큼 봄 (flip: 뒤 절반은 코드가 거꾸로)
 //  다른 직원 점수·후보 품질(Q)은 따로 뽑은 잡음 (🚦 기준 지키기가 보는 점수판 합계용 · AI·코드·결과 숫자는 그대로) · codeAdd: 코드 점수 수준을 통째로 올림
 const rng = seed => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };

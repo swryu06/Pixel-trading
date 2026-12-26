@@ -33,7 +33,7 @@ function fakeLLM(sc, picks = PICKS) {
   } };
 }
 const Wt = w => ({ ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w } });
-const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, ...o });
+const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, ...o });
 const ctx = (extra = {}, cfg = {}, picks = PICKS) => ({
   cfg: cfg0(cfg), snap: { picks: picks.map(p => ({ ...p, ticker: { ...p.ticker } })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: Wt(0.45), agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
@@ -316,7 +316,7 @@ test('🪧 그리기: 합의 없으면 안 그림 · 새 합의면 바로 새 �
 // ── ⑤ 버전 · 설정 · 저장 ───────────────────────────────────────────────────
 test('📦 v190: SW pt-v198 + chartfeat.js · ⚙ chartFeat (증명 묶음 · 기본 자동 · 화면 칸) · 💾 LEVER_KEYS · FAM.all 19 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.75';$/m); assert.ok(sw.includes("'js/chartfeat.js'"));
+  assert.match(sw, /^const V = 'pt-v228.76';$/m); assert.ok(sw.includes("'js/chartfeat.js'"));
   assert.equal(U.FIELDS.chartFeat[0], 'proof'); assert.equal(S.DEFAULT_SETTINGS.chartFeat, 'auto');
   assert.ok(read('app/index.html').includes('<select name="chartFeat">'));
   assert.match(read('app/js/main.js'), /c\.chartFeat = CF_MODES\.includes\(v\) \? v : 'auto'/);

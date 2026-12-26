@@ -272,7 +272,7 @@ test('✋ 막힌 관망 이유만 대면 도현 관망이 매수로 바뀜', asy
     if (a.who === 'VIBE') j = { regime: 'risk_on', summary: '', evidence: [] }; else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(a.who)) j = { summary: '', items: a.who === 'NOVA' ? [] : items };
     else if (a.who === 'BULL' || a.who === 'BEAR') return { text: 'x', json: null }; else j = script[a.who].shift(); return { json: j, text: JSON.stringify(j) }; } };
   const said = [];
-  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1 }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1 }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65, zenBlock: ['resistance'] };
   const r = await runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
   assert.equal(r.zen.verdict, 'BUY'); assert.equal(r.zen.forced, 'HOLD'); assert.deepEqual(r.zen.zb, ['resistance']);
@@ -303,7 +303,7 @@ test('🔍 검산에서 이유가 다 빠지면 도현 관망이 매수로', asy
     if (a.who === 'VIBE') j = { regime: 'risk_on', summary: '', evidence: [] }; else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(a.who)) j = { summary: '', items: a.who === 'NOVA' ? [] : items };
     else if (a.who === 'BULL' || a.who === 'BEAR') return { text: 'x', json: null }; else j = script[a.who].shift(); return { json: j, text: JSON.stringify(j) }; } };
   const said = [];
-  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1 }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1 }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
   const r = await runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
   assert.equal(r.zen.verdict, 'BUY'); assert.deepEqual(r.zen.zc, ['sell_pressure', 'downtrend']);

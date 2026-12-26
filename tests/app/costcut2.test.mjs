@@ -157,7 +157,7 @@ test('💾 캐시 기억 유지: 앱이 다시 켜져도 두 번째 호출부터
 test('💸 태오·서진 기본 Haiku: 예전 기본값(Sonnet)이면 한 번만 바꾸고, 직접 고른 Opus 는 둠', async () => {
   const { riskHaiku, DEFAULT_SETTINGS } = await import('../../app/js/store.js');
   assert.equal(DEFAULT_SETTINGS.agentModels.AGGR, 'claude-haiku-5-5');
-  assert.equal(DEFAULT_SETTINGS.agentModels.CONS, 'claude-sonnet-5-6', '민호(보수)는 그대로');
+  assert.equal(DEFAULT_SETTINGS.agentModels.CONS, 'claude-haiku-5-5', '🧠 v228.76 민호(보수)도 Haiku (1층 모델)');
   if (!globalThis.localStorage) return;
   localStorage.setItem('pt.settings', JSON.stringify({ agentModels: { AGGR: 'claude-sonnet-5-5', NEUT: 'claude-opus-5-5', CONS: 'claude-sonnet-5-5' } }));
   riskHaiku();

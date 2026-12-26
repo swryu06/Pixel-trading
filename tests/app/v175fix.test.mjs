@@ -49,7 +49,7 @@ test('🔟 회의: 10개 모두 기준에 닿아도 AI 직원(민재·영민)은
   mem.clear(); S.save('preds', []);
   const flat = [-2, -1, 0, 0, 0];
   const picks = Array.from({ length: 10 }, (_, i) => pick(`KRW-P${i}`, i)), llm = fakeLLM(picks), said = [];
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 3, candidates: 10 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', relayUrl: '', maxReview: 3, candidates: 10 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65, calib: { mix: 1, TARO: flat, NOVA: flat, VIBE: flat },
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: i === 9 ? 2 : 1 })), data: {} }) };

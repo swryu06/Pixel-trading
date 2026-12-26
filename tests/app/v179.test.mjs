@@ -132,7 +132,7 @@ const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: 
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
 const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -277,7 +277,7 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.match(read('app/js/jobs.js'), /evgate: \{ label: '🎯 기대 수익 관문', kit: 'evgate' \}/);
   assert.match(read('app/index.html'), /<select name="evGate"><option value="auto">/); assert.match(read('app/index.html'), /<div id="evcard"><\/div>/);
   assert.equal(S.DEFAULT_SETTINGS.evGate, 'auto');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.75';$/m); assert.match(sw, /'js\/evgate\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.76';$/m); assert.match(sw, /'js\/evgate\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /## 🎯 기대 수익 관문 \(v179\)/); assert.match(rd, /evGate/);
 });
 

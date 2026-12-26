@@ -25,7 +25,7 @@ function fakeLLM(script) {
   };
 }
 const ctx = extra => ({
-  cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '' }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '' }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -161,7 +161,7 @@ test('🛡 리스크 팀: 태오·서진·민호가 각자 찬반·크기 → �
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /크기 ×0.6/.test(t)));
   const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.user; return a2(a); };
-  const r2 = await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false } }), io());
+  const r2 = await runResearch(off, ctx({ cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.ok(!off.calls.some(c => ['AGGR', 'NEUT', 'CONS', 'GUARD'].includes(c)));
   assert.match(p2.ACE, /리스크 팀 회의는 꺼져 있음/);
   assert.equal(r2.guard.size_multiplier, 1);                                  // 크기를 안 주면 1
@@ -173,7 +173,7 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   const ask = llm.ask.bind(llm);
   llm.ask = async a => { prompts[a.who] = a.system + a.user; return ask(a); };
   const o = io();
-  const r = await runResearch(llm, ctx({ strongOn: true, cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false, strongFast: false } }), o);
+  const r = await runResearch(llm, ctx({ strongOn: true, cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false, strongFast: false } }), o);
   assert.equal(r.strong, true);
   assert.match(prompts.ZEN, /⭐ 이번 후보는 애널리스트 팀 점수 6점으로 기준\(1점\)/);
   assert.match(prompts.ACE, /이번엔 BUY 가 기본입니다\. HOLD 는/);
@@ -182,7 +182,7 @@ test('⭐ 압도적 점수: 판정·리스크·최종에 "매수가 기본" 규�
   assert.equal(passes({ ...r, strong: false }, { cfg: { probeBand: 10 }, needConf: 65 }), false);
   const off = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], GUARD: [GUARD], ACE: [{ decision: 'BUY', confidence: 70, summary: '산다' }] });
   const p2 = {}; const a2 = off.ask.bind(off); off.ask = async a => { p2[a.who] = a.system; return a2(a); };
-  const r2 = await runResearch(off, ctx({ strongOn: false, cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false } }), io());
+  const r2 = await runResearch(off, ctx({ strongOn: false, cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', riskTeam: false } }), io());
   assert.equal(r2.strong, false); assert.doesNotMatch(p2.ZEN, /⭐/);
 });
 

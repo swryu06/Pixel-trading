@@ -133,7 +133,7 @@ function fakeLLM(picks) {
   };
 }
 const mctx = (picks, o = {}) => ({
-  cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'scalp', relayUrl: '', relayIP: '', riskTeam: false, maxReview: 1, debateRounds: 1, ...o }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'scalp', relayUrl: '', relayIP: '', riskTeam: false, maxReview: 1, debateRounds: 1, ...o }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], btc15: 0.1,
   newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65,
 });

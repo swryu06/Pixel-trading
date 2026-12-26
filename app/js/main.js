@@ -131,6 +131,7 @@ import { scHtml, scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점�
 import { ncHtml } from './newscat.js'; import { rgHtml, rgChip } from './regime.js'; // 📰🧭 v228.46 장치 현황판 두 줄 · 🧭 상황 칩
 import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67 승우 승인률 (현황판 세 줄)
+import { stfHtml, stfOn, stfLive, STF_SAY, STF_AM } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
 import { ahHtml, ahCard, ahUse } from './acehk.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
@@ -819,6 +820,7 @@ try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); retu
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
 try { if (engine.cfg?.fabTierSay) { ui.say('ACE', S.FAB226.say); const c = S.settings(); delete c.fabTierSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.fabTierSay; } } catch { /* 🧠 v226.34 승우 Fable 옮김 알림만 (한 번) */ }
 try { if (engine.cfg?.swap226Say) { ui.say('DESK', S.SWAP226_SAY); const c = S.settings(); delete c.swap226Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.swap226Say; } } catch { /* 🎯 v226.24 고침: 1시간 교체 자동으로 옮김 알림만 (한 번) */ }
+try { if (engine.cfg?.stfSay) { ui.say('ZEN', STF_SAY); const c = S.settings(); delete c.stfSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.stfSay; } } catch { /* 🧠 v228.76 알림만 (한 번) */ }
 try { if (engine.cfg?.desk10Say) { ui.say('DESK', S.DESK10_SAY); const c = S.settings(); delete c.desk10Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.desk10Say; } } catch { /* 📦 v228.68 데스크 동시 보유 5 → 10 알림만 (한 번) */ }
 try { if (engine.cfg?.desk5Say) { ui.say('DESK', S.DESK5_SAY); const c = S.settings(); delete c.desk5Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.desk5Say; } } catch { /* 🎯 데스크 동시 보유 3 → 5 알림만 (한 번) */ }
 try { if (engine.cfg?.lossNullSay) { ui.say('GUARD', '🛑 손실 한도 칸에 남아 있던 1.5%(예전 기본값)를 비워 💪 매수 강도를 따라가게 했어요. 직접 1.5%로 정하신 거면 ⚙ 손실 한도에 다시 적어 주세요.'); const c = S.settings(); delete c.lossNullSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.lossNullSay; } } catch { /* 🔧 v199 알림만 */ }
@@ -1245,7 +1247,7 @@ function rankHtml() {
 function tutorHtml() {
   const v = tutorTips();
   if (!v.n) return '';
-  const code = new Set(['TAPE', ...(engine.cfg.codeCrew !== false ? ['DIANA', 'LEVI'] : [])]); // 지시문을 안 받는 코드 직원
+  const sA = stfLive(engine.cfg, 'ana'), code = new Set(['TAPE', ...(engine.cfg.codeCrew !== false || sA ? ['DIANA', 'LEVI'] : []), ...(sA ? ['TARO'] : [])]); // 지시문을 안 받는 코드 직원 · 🧠 v228.76 1층 모델이면 재윤·헌재·민재도
   const rows = tutorCard(v, tutorState(), tutorRows(), code);
   return `<h3>🎯 직원별 맞춤 과외 (같은 회의 후보끼리 · 규칙대로 팔았으면)</h3><table class="sb"><tr><th>직원</th><th>과외</th></tr>${rows.map(r => `<tr><td style="white-space:nowrap">${esc(nameOf(r.a))}</td><td>${r.lines.map(esc).join('<br>')}</td></tr>`).join('')}</table>
 <p class="note">직원이 +1점 이상 준 코인이 어떤 상황(15분 급등·1시간 꼭대기/바닥·거래대금·매수 쏠림·RSI·EMA20·비트 하락·밤)에서 같은 회의 후보 평균보다 꾸준히 덜 올랐는지 찾아, 그 직원 회의 지시문에 한 줄 넣어요 (무게·순위는 안 알려 줌 · AI 비용 0원). 우연을 거르려고 그 상황 ${TUTOR.minN}건·회의 ${TUTOR.minM}번·코인 ${TUTOR.minE}개 이상, 직원 6명 × 상황 10개 × 2방향 = ${TUTOR.tests}번 시험을 합쳐 ${Math.round(TUTOR.alpha * 100)}% 기준(묶음 수에 따라 t 약 3.4~4.9), 앞뒤 절반 같은 방향일 때만이에요. 한 번 시작한 과외는 느슨한 기준(t −${TUTOR.keepT} · 차이 −${TUTOR.keepGap}%p, 또는 직원이 따라서 그 상황 표본이 줄어듦)으로 계속하고, 끝난 뒤 ${TUTOR.rejoinH}시간 안에 다시 잡히면 이어 붙여요. 확실히 잘 맞는 상황도 같은 기준으로 한 줄 알려 줘요.</p>`;
@@ -1394,7 +1396,7 @@ function yjmBoard() { try { return yjmHtml(S.srvView?.() ? engine.st?.yjmView : 
 function daBoard() { try { const x = S.srvView?.() ? engine.st?.daView : daSum(Date.now(), undefined, engine.cfg?.mode, J.trades(), engine.cfg ? (engine.cfg.feePct + engine.cfg.slippagePct) * 2 : 0.18); return x ? daHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // ➕ v228.62 유진 추가 매수
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
 function auBoardH() { try { const x = S.srvView?.() ? engine.st?.auView : auBoard(engine.cfg, J.preds(), J.trades(), Date.now()); return x ? `<p class="note aceup">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // ⏳📊📝 v228.67 승우 승인률 세 줄 (☁️ 서버 보기면 서버 것)
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + blBoard() /* 🔗 v228.69 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + blBoard() /* 🔗 v228.69 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 const dcSv = () => { try { return S.srvView?.() && engine.st?.dcb ? engine.st.dcb : null; } catch { return null; } }; // ☁️ 서버 보기 폰: 서버가 보낸 요약
@@ -1788,6 +1790,7 @@ function fillForm(over = null) {
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.aceHk) f.elements.aceHk.value = c.aceHk === 'off' ? 'off' : 'on'; // 👔 v228.46
+  if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.aceCond) f.elements.aceCond.value = ['shadow', 'off'].includes(c.aceCond) ? c.aceCond : 'auto'; // ⏳ v228.67
   if (f.elements.aceFlow) f.elements.aceFlow.value = c.aceFlow === 'off' ? 'off' : 'on'; // 📊 v228.67
   if (f.elements.aceNote) f.elements.aceNote.value = c.aceNote === 'off' ? 'off' : 'auto'; // 📝 v228.67
@@ -1843,6 +1846,7 @@ function fillForm(over = null) {
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'fastStop', 'limitBuy', 'execPick', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.aceCode.value = String(c.aceCode === true); /* 🧠 v226.17 승우 코드 판정은 직접 켜야 켜짐 */ f.elements.dipWait.value = c.dipWait === true ? 'true' : (c.dipWait === 'shadow' || c.dipShadow !== false) ? 'shadow' : 'false'; /* 🚀⑥ */ for (const k of ['restProbe', 'deskEvLoose', 'waitKeep', 'brdBand']) if (f.elements[k]) f.elements[k].value = String(c[k] !== false); /* 🚀 */ f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
+  if (stfOn(c)) for (const a of Object.keys(STF_AM)) if (f.elements['am-' + a]) f.elements['am-' + a].value = 'stf'; // 🧠 v228.76 1층 모델 칸 (stfPlan 과 같이 움직임)
   if (f.elements['am-ACE'] && c.aceHk !== 'off') f.elements['am-ACE'].value = 'hk'; // 👔 v228.68 승우 Haiku 도 모델 고르기에 (aceHk 와 같이 움직임)
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
@@ -1882,12 +1886,17 @@ $('#settings').elements.favorites.addEventListener('change', drawCoins);
 // 👔 v228.68 승우 모델 칸 ↔ Haiku 결재 칸 같이 움직임 (Haiku 고르면 켬 · 다른 모델 고르면 끔)
 { const f = $('#settings'), am = f.elements['am-ACE'], hk = f.elements.aceHk;
   if (am && hk) { am.addEventListener('change', () => { hk.value = am.value === 'hk' ? 'on' : 'off'; }); hk.addEventListener('change', () => { if (hk.value === 'on') am.value = 'hk'; else if (am.value === 'hk') am.value = S.settings().agentModels?.ACE && S.settings().agentModels.ACE !== 'hk' ? S.settings().agentModels.ACE : S.DEFAULT_SETTINGS.agentModels.ACE; }); } }
+// 🧠 v228.76 1층 모델 칸 ↔ ⚙ stfPlan 같이 움직임 ('1층 모델' 고르면 켬 · 그 칸들 중 하나라도 다른 모델 고르면 끔 → 나머지 칸은 저장된 모델로)
+{ const f = $('#settings'), sp = f.elements.stfPlan, K = Object.keys(STF_AM).filter(a => f.elements['am-' + a]);
+  const stored = a => { const v = S.settings().agentModels?.[a]; return v && v !== 'stf' ? v : S.DEFAULT_SETTINGS.agentModels[a]; };
+  const all = on => { for (const a of K) { const el = f.elements['am-' + a]; if (on) el.value = 'stf'; else if (el.value === 'stf') el.value = stored(a); } };
+  if (sp) { sp.addEventListener('change', () => all(sp.value !== 'off')); for (const a of K) f.elements['am-' + a].addEventListener('change', ev => { if (ev.target.value === 'stf') { sp.value = 'on'; all(true); } else if (sp.value !== 'off') { sp.value = 'off'; all(false); } }); } }
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'mode']) c[k] = f.elements[k].value.trim();
   c.style = f.elements.style.value === 'swing' ? 'swing' : 'scalp';
-  c.agentModels = Object.fromEntries(AM.map(a => [a, f.elements['am-' + a].value === 'hk' ? (S.settings().agentModels?.[a] && S.settings().agentModels[a] !== 'hk' ? S.settings().agentModels[a] : S.DEFAULT_SETTINGS.agentModels[a]) : f.elements['am-' + a].value])); // 👔 v228.68 'hk' 는 aceHk 로 (모델 칸엔 Fable 그대로 · 되돌릴 때 씀)
+  c.agentModels = Object.fromEntries(AM.map(a => [a, ['hk', 'stf'].includes(f.elements['am-' + a].value) ? (S.settings().agentModels?.[a] && !['hk', 'stf'].includes(S.settings().agentModels[a]) ? S.settings().agentModels[a] : S.DEFAULT_SETTINGS.agentModels[a]) : f.elements['am-' + a].value])); // 🧠 v228.76 'stf' 도 (stfPlan 으로 · 모델 칸엔 저장된 값 그대로) // 👔 v228.68 'hk' 는 aceHk 로 (모델 칸엔 Fable 그대로 · 되돌릴 때 씀)
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
@@ -1942,6 +1951,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.aceHk) c.aceHk = f.elements.aceHk.value === 'off' ? 'off' : 'on'; // 👔 v228.46
+  if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.aceCond) c.aceCond = ['shadow', 'off'].includes(f.elements.aceCond.value) ? f.elements.aceCond.value : 'auto'; // ⏳ v228.67
   if (f.elements.aceFlow) c.aceFlow = f.elements.aceFlow.value === 'off' ? 'off' : 'on'; // 📊 v228.67
   if (f.elements.aceNote) c.aceNote = f.elements.aceNote.value === 'off' ? 'off' : 'auto'; // 📝 v228.67

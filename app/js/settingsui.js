@@ -2,6 +2,7 @@
 //  화면에서만 7개 묶음(접기)으로 옮기고 · 짧은 이름 + 회색 한 줄 · 기본값과 다르면 '바뀜' 점 · 찾기 · 저장 안 한 변경 수를 보여 줌.
 //  저장·불러오기는 예전처럼 main.js(fillForm · onsubmit)가 form.elements 로 함 → 칸을 어디로 옮겨도 그대로 동작.
 import { DEFAULT_SETTINGS } from './store.js';
+import { STF_AM } from './stf.js'; // 🧠 v228.76 1층 모델 칸
 import { MACRO_2027 } from './macro.js';
 
 export const GROUPS = [
@@ -73,6 +74,7 @@ export const FIELDS = {
   debateNumeric: ['crew', '숫자 토론', '강혁·동헌이 숫자 근거로 한 번씩'],
   dainAi: ['crew', '📝 다인 AI 계획 (끔 · 켜면 비용)', '끔: 코드 0원 (위원회·승우 호출↑ 가능) / 켬: 예전 AI'],
   dainHk: ['crew', '🧠 다인 Haiku 계획', '그림자: 20번 비교 → 나으면 자동 전환 · 하루 1천원'],
+  stfPlan: ['crew', '🧠 1층 모델 (하이쿠·코드)', '토론·리스크 아주 깊게·기찬영민 깊게·나머지 코드'],
   aceHk: ['crew', '👔 승우 Haiku 결재', '1.5점 아래 깊게 · 이상 아주 깊게 · 손해면 Fable'],
   aceFlow: ['crew', '📊 승우 체결 힘 먼저', '자료 맨 앞 체결 숫자 · 나빠지면 3일 뺌'],
   inspTerr: ['crew', '⛔ 다인 입뺀은 형편없는 코인만', '위험 2개↑·유의만 막음 · 나머지 ⚠ 경고 ×0.5'],
@@ -279,6 +281,7 @@ const SCHED = ['noEntryMin', 'flattenMin'];
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
 export function formDefault(name, D = DEFAULT_SETTINGS) {
   if (NODIFF.has(name)) return null;
+  if (name.startsWith('am-') && D.stfPlan !== 'off' && Object.prototype.hasOwnProperty.call(STF_AM, name.slice(3))) return 'stf'; // 🧠 v228.76 1층 모델 칸
   if (name === 'am-ACE' && D.aceHk !== 'off') return 'hk'; // 👔 v228.68 승우 기본은 Haiku (aceHk 켬)
   if (name.startsWith('am-')) return D.agentModels?.[name.slice(3)] ?? null;
   const sch = D.schedule || {};

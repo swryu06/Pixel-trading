@@ -25,6 +25,7 @@ import { plIn } from './poslock.js'; // 🔒 v228.66
 import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
+import { stfIn } from './stf.js'; // 🧠 v228.76
 import { ahIn } from './acehk.js'; // 👔 v228.46
 import { rpIn } from './replay.js'; import { spIn as shpIn } from './shprune.js'; // ⏩🧹 v228.69
 
@@ -180,6 +181,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
+    st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
     st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.xwView = M.xw ? ewIn(M.xw) : undefined; /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)

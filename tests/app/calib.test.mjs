@@ -213,7 +213,7 @@ function fakeLLM(picks, sc) {
   } };
 }
 const mctx = (picks, extra = {}) => ({
-  cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
   newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), ...extra,
 });
@@ -239,7 +239,7 @@ test('📏 회의 전 코드 점검(⚡스캘핑)도 같은 환산: AI 직원이
   try {
     const run = async calib => {
       const calls = [], llm = { ask({ who }) { calls.push(who); return new Promise(() => {}); } }; // AI 를 부르면 기록만 (답 없음)
-      const picks = PICKS(), c = { ...mctx(picks), cfg: { ...DEFAULT_SETTINGS, style: 'scalp' }, ...(calib ? { calib } : {}),
+      const picks = PICKS(), c = { ...mctx(picks), cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp' }, ...(calib ? { calib } : {}),
         tapeRead: async () => ({ summary: '', items: picks.map(p => ({ market: p.market, score: 0 })), data: {} }) };
       const r = await Promise.race([runResearch(llm, c, io()), new Promise(ok => setTimeout(() => ok({ pending: true }), 80))]);
       return { r, calls };

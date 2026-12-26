@@ -244,7 +244,7 @@ const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 // 에이 = 민재 2점 × 0.45 = 0.9 · 비비 = 0.45 · 위험 선호 기준 1 → 에이만 0.9 < 1 ≤ 1.2
 const W = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 0.45 } };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: W, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, consensus: board => new Map(board.map(b => [b.market, { k: 5, n: 6, ev: 0.2, d: 0.1, raw: false }])), ...extra,
 });
@@ -297,6 +297,6 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   assert.match(eng, /const tt = cfBase\(b\); recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
   assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.75';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.76';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🤝 v182 합의 가점/); assert.match(md, /그림자/); assert.match(md, /10일/);
 });

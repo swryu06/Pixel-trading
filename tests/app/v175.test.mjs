@@ -302,7 +302,7 @@ test('🔭 스캔 한 번 (가짜 빗썸 원화 코인 400개): 봉은 깊게 �
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
   try {
-    const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', favorites: [], coinMode: 'auto', squeeze: false, fut5: false, mcap: false };
+    const cfg = { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', favorites: [], coinMode: 'auto', squeeze: false, fut5: false, mcap: false };
     const logs = [], snap = await snapshot(api, cfg, t => logs.push(t), { hourValue: null });
     assert.equal(snap.wide.all, 401); assert.ok(snap.wide.deep <= 31, String(snap.wide.deep));
     assert.ok(seen.size <= 32, `봉 받은 코인 ${seen.size}개 (BTC 포함)`);
@@ -368,7 +368,7 @@ test('🔟 AI 직원은 기준에 닿을 수 있는 후보만: 후보 10개여�
   const flat = [-2, -1, 0, 0, 0]; // AI 직원 + 점수는 0 으로 환산 → 코드 점수만으로 기준 판단
   const run = async (n, alive) => {
     const picks = Array.from({ length: n }, (_, i) => pick(`KRW-P${i}`, i)), llm = fakeLLM(picks), said = [];
-    const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 1, candidates: n }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+    const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', relayUrl: '', maxReview: 1, candidates: n }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
       window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65, calib: { mix: 1, TARO: flat, NOVA: flat, VIBE: flat },
       newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
       tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: i < alive ? 2 : -2 })), data: {} }) };
@@ -396,7 +396,7 @@ test('🔟 AI 직원은 기준에 닿을 수 있는 후보만: 후보 10개여�
   // 코드 점검이 없으면(⚙ preCheck 끔) AI 직원은 앞 5개만 · 코드·점수판은 10개
   assert.equal(AI_PICKS, 5);
   const picks = Array.from({ length: 10 }, (_, i) => pick(`KRW-Z${i}`, i)), llm = fakeLLM(picks);
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'swing', codeCrew: false, relayUrl: '', maxReview: 1 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'swing', codeCrew: false, relayUrl: '', maxReview: 1 }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) };
   const rz = await runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
   assert.equal(ctx.snap.picks.length, 10); assert.ok(!String(llm.users.TARO || '').includes('KRW-Z7')); assert.ok(String(llm.users.TARO || '').includes('KRW-Z4'));
@@ -502,13 +502,13 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.match(ix, /id="macrochip"/); assert.match(ix, /id="v175card"/);
   // 백업: 새 상태는 들어가고 키는 안 들어감
   S.save('kimp175', { pen: { on: true } }); S.save('feeLearn175', { t: {} }); S.save('combo175', { c: {} }); S.save('macroGhost', []);
-  S.save('settings', { ...S.DEFAULT_SETTINGS, claudeKey: 'sk-secret', bithumbSecret: 'sec' });
+  S.save('settings', { ...S.DEFAULT_SETTINGS, stfPlan: 'off', claudeKey: 'sk-secret', bithumbSecret: 'sec' });
   const b = makeBackup(globalThis.localStorage);
   for (const k of ['kimp175', 'feeLearn175', 'combo175', 'macroGhost']) assert.ok(k in b.data, k);
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.75'/);
+  assert.match(sw, /const V = 'pt-v228.76'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);
