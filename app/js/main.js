@@ -1,5 +1,6 @@
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { mfeLine, mfeBoard } from './mfetgt.js'; // 📏 v228.45 보유 카드 학습 목표 줄 · v228.64 장치 현황판 길별 줄
+import { tlLine, tlBoard } from './tplimit.js'; // 🎯 v228.69 목표가 미리 걸기 (보유 카드 · 장치 현황판)
 import { dlLine, dlBoard } from './desklock.js'; // 🔒 v228.64 유진 이익 잠금 (보유 카드 · 장치 현황판)
 import { autoSleepDue } from './office3d.js';
 import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
@@ -1087,7 +1088,7 @@ function renderTrade(e) {
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
     const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `${p.exitStyle === 'ride' ? '📐' : '⭐'}${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
     const two = p.mode !== 'hand' && st.positions.some(q => q !== p && q.market === p.market && q.mode === p.mode); // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
-    const info = `<b>${esc(p.name)}</b>${sidHtml(tTag(p.no), esc)} <span class="muted">${ML(p.mode)}${two ? ` · 🤝 ${lotLabel(p)}` : ''}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}${[p.via === 'desk' ? ysNote(p) : '', daNote(p) /* ➕ v228.62 */, mfeLine(p), p.via === 'desk' ? dlLine(p) : ''].filter(Boolean).map(t => `<br><small class="muted">${esc(t)}</small>`).join('')}`; // 🛑 v228.47 학습 손절 · 📏 v228.45 학습 목표
+    const info = `<b>${esc(p.name)}</b>${sidHtml(tTag(p.no), esc)} <span class="muted">${ML(p.mode)}${two ? ` · 🤝 ${lotLabel(p)}` : ''}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}${[p.via === 'desk' ? ysNote(p) : '', daNote(p) /* ➕ v228.62 */, mfeLine(p), p.via === 'desk' ? dlLine(p) : '', tlLine(p) /* 🎯 v228.69 */].filter(Boolean).map(t => `<br><small class="muted">${esc(t)}</small>`).join('')}`; // 🛑 v228.47 학습 손절 · 📏 v228.45 학습 목표
     const id = esc(p.id);
     if (p.mode !== 'hand') { const sl = selling.has(p.id), fl = p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''; return { id, rid: p.id, k: `s|${p.id}|${sl}|${!!fl}|${two}`, info: info + fl, html: `<div class="row"><div data-pi="${id}">${info}${fl}</div><button data-sell="${id}"${sl ? ' disabled' : ''}${two ? ' title="같은 코인 코드 몫·회의 몫을 같이 팝니다"' : ''}>${sl ? '매도 중…' : two ? '지금 매도 (두 몫)' : '지금 매도'}</button></div>` }; } // 🚨 손절류 매도가 안 됨: 빨간 줄
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
@@ -1362,7 +1363,7 @@ function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 *
 function drgBoard() { try { return drgHtml(S.srvView?.() ? engine.st?.drgView : drLineNow(engine.cfg, () => engine.deskL?.()?.rows || [], Date.now())); } catch { return ''; } } // 📉 v228.53
 function spBoard() { try { const x = S.srvView?.() ? engine.st?.spView : spSum(engine.cfg, Date.now()); return x ? spHtml(x) : ''; } catch { return ''; } } // 🎯 v228.51 시완 통과 순서 (☁️ 서버 모드면 서버 값)
 function sgBoard() { try { const t = Date.now(), x = S.srvView?.() ? engine.st?.sgView : engine.softSum?.(t); return x ? sgHtml(x, t, esc) : ''; } catch { return ''; } } // 🟠🏜 v228.43
-function dlkBoard() { try { const x = S.srvView?.() ? engine.st?.dlkView : [dlBoard(engine.cfg, engine.dlV ? engine.dlV() : undefined, Date.now()), mfeBoard(engine.cfg, engine.mfeV ? engine.mfeV() : undefined, Date.now())].join('\n'); return x ? `<p class="note">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (☁️ 서버 모드면 서버 값)
+function dlkBoard() { try { const x = S.srvView?.() ? engine.st?.dlkView : [dlBoard(engine.cfg, engine.dlV ? engine.dlV() : undefined, Date.now()), mfeBoard(engine.cfg, engine.mfeV ? engine.mfeV() : undefined, Date.now()), tlBoard(engine.cfg, engine.tlV ? engine.tlV() : undefined, Date.now())].join('\n'); return x ? `<p class="note">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (☁️ 서버 모드면 서버 값)
 function plBoard() { try { const x = S.srvView?.() ? engine.st?.plView : plSum(Date.now(), undefined, engine.st?.day); return x ? plHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // 🔒 v228.66 보유 이익 잠금
 function daBoard() { try { const x = S.srvView?.() ? engine.st?.daView : daSum(Date.now(), undefined, engine.cfg?.mode, J.trades(), engine.cfg ? (engine.cfg.feePct + engine.cfg.slippagePct) * 2 : 0.18); return x ? daHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // ➕ v228.62 유진 추가 매수
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
@@ -1786,6 +1787,7 @@ function fillForm(over = null) {
   for (const k of ['yjUp', 'yjFlow', 'yjTune', 'yjLadder']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : 'auto'; // 👀⚡🔧🪜 v228.45 유진 업그레이드
   for (const k of ['deskEvNet', 'cgRescue', 'deskRty']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'auto'; // 🔓 v228.44
   if (f.elements.deskLock) f.elements.deskLock.value = ['auto', 'shadow', 'off'].includes(c.deskLock) ? c.deskLock : 'auto'; // 🔒 v228.64 유진 이익 잠금
+  if (f.elements.tpLimit) f.elements.tpLimit.value = ['auto', 'shadow', 'off'].includes(c.tpLimit) ? c.tpLimit : 'auto'; // 🎯 v228.69 목표가 미리 걸기
   if (f.elements.yjStop) f.elements.yjStop.value = ['auto', 'shadow', 'off'].includes(c.yjStop) ? c.yjStop : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) f.elements.deskWide.value = c.deskWide === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskRg) f.elements.deskRg.value = ['auto', 'shadow', 'off'].includes(c.deskRg) ? c.deskRg : 'auto'; // 📉 v228.53
@@ -1930,6 +1932,7 @@ $('#settings').onsubmit = ev => {
   for (const k of ['yjUp', 'yjFlow', 'yjTune', 'yjLadder']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 👀⚡🔧🪜 v228.45 유진 업그레이드
   for (const k of ['deskEvNet', 'cgRescue', 'deskRty']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'auto'; // 🔓 v228.44
   if (f.elements.deskLock) c.deskLock = ['auto', 'shadow', 'off'].includes(f.elements.deskLock.value) ? f.elements.deskLock.value : 'auto'; // 🔒 v228.64 유진 이익 잠금
+  if (f.elements.tpLimit) c.tpLimit = ['auto', 'shadow', 'off'].includes(f.elements.tpLimit.value) ? f.elements.tpLimit.value : 'auto'; // 🎯 v228.69 목표가 미리 걸기
   if (f.elements.yjStop) c.yjStop = ['auto', 'shadow', 'off'].includes(f.elements.yjStop.value) ? f.elements.yjStop.value : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) c.deskWide = f.elements.deskWide.value === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskRg) c.deskRg = ['auto', 'shadow', 'off'].includes(f.elements.deskRg.value) ? f.elements.deskRg.value : 'auto'; // 📉 v228.53
