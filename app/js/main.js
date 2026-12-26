@@ -1596,9 +1596,14 @@ $('#aut-run').onclick = async () => {
   renderAutopsy();
 };
 $('#stats-reset').onclick = () => {
-  if (!confirm('직원별 AI 비용 · 직원 적중률 기록만 지울까요?\n(매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인 · 오늘 AI 예산은 그대로)')) return;
-  const r = J.resetStatsLog();
-  $('#stats-reset-msg').textContent = `✓ 초기화했어요 (적중률 기록 ${r.preds}건 · 직원 비용 기록). 직원 가중치는 새 기록 8건까지 지금 값 유지.`;
+  if (!confirm('직원별 AI 비용 기록만 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인 · 오늘 AI 예산은 그대로)')) return;
+  J.resetCostLog(); // 🧹 v228.33 직원 AI 비용만 (적중률은 그대로)
+  if (viewer?.on) { // 서버 모드: 비용 카드는 서버 값 → 서버 기록도 지움
+    $('#stats-reset-msg').textContent = '⏳ 서버 기록 지우는 중…';
+    viewer.link.cmd('ackAudit', { m: 'KRW-ZZSRST' }).then(x => { const ok = x?.run?.sr && !x.run.err; $('#stats-reset-msg').textContent = ok ? '✓ 서버도 직원 AI 비용 기록을 지웠어요. 오늘 AI 예산(맨 위 AI 비용)은 그대로예요.' : `✗ 서버 초기화 실패${x?.run?.err ? ` (${x.run.err})` : ''} · 서버가 새 버전(v228.33)인지 확인해 주세요`; renderRecord(); }, e => { $('#stats-reset-msg').textContent = `✗ 서버에 못 보냄: ${String(e?.message || e).slice(0, 60)}`; });
+    return;
+  }
+  $('#stats-reset-msg').textContent = '✓ 직원 AI 비용 기록을 지웠어요. 오늘 AI 예산(맨 위 AI 비용)은 그대로예요.';
   renderRecord();
 };
 $('#bk-save').onclick = () => saveBackup().catch(e => { $('#bk-msg').textContent = `✗ ${e.message}`; });

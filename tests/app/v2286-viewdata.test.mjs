@@ -299,8 +299,8 @@ test('보기만 폰 전체: 들어가 받기 → 화면은 서버 값 → 끄기
 test('파일: 서비스 워커에 viewdata.js · 판 번호', () => {
   const sw = fs.readFileSync(new URL('../../app/sw.js', import.meta.url), 'utf8');
   assert.match(sw, /'js\/viewdata\.js'/);
-  assert.match(sw, /^const V = 'pt-v228\.32';$/m);
-  assert.match(fs.readFileSync(new URL('../../app/js/update.js', import.meta.url), 'utf8'), /APP_V = 'v228\.32'/);
+  assert.match(sw, /^const V = 'pt-v228\.33';$/m);
+  assert.match(fs.readFileSync(new URL('../../app/js/update.js', import.meta.url), 'utf8'), /APP_V = 'v228\.33'/);
   const m = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(m, /viewer\.vd\?\.kick\('tab', 300\)/);
   assert.match(fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8'), /id="vd-line"/);

@@ -315,6 +315,8 @@ export function agentStats(list = preds(), carry = load('weightCarry', null)) {
 //  지우는 것: 직원별 AI 비용(aicost) · 캐시 통계(aicache) · 분석가·도현·승우 예측 채점(preds 중 그 직원 것)
 //  남기는 것: 팀 점수판 예측(TEAM: 매수 기준 자동 보정에 씀) · 시완 기록 · 오늘 AI 사용액(하루 예산 30,000원 지키는 값)
 export const RESET_SRCS = [...ANALYSTS, 'ZEN', 'ACE'];
+// 🧹 v228.33 대표님 '직원 AI 비용만 초기화': 직원별 AI 비용·캐시 통계만 (적중률·가중치·존버 비교·오늘 AI 예산은 그대로)
+export function resetCostLog(now = Date.now()) { save('aicost', {}); save('aicache', {}); save('costReset', new Date(now).toISOString()); return { ok: true }; }
 export function resetStatsLog(now = Date.now()) {
   const carry = Object.fromEntries(Object.entries(agentStats()).map(([a, x]) => [a, x.w]));
   const before = preds(), kept = before.filter(p => !RESET_SRCS.includes(p.src));
