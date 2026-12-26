@@ -41,6 +41,7 @@ import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v1
 import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
 import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
 import { TRL, deskTrialOf, trialRecent, trialDayN } from './desktrial.js'; // 🟡 유진 시험 매수
+import { DW, deskWideOf, wideRecent } from './deskwide.js'; // 📏 유진 손절 폭 ATR 맞춤
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
 
 const fin = Number.isFinite;
@@ -139,6 +140,10 @@ export const LEVERS = [
   { key: 'deskTrial', ko: '🟡 유진 시험 매수', who: 'DESK', kind: 'buy-more', fam: false, sep: true, eff: `증명 전·손해 아닌 코인도 줄인 점수 > 0 이면 ×${TRL.half} 실전 (하루 ${TRL.day}번 · 최근 ${TRL.n}번 합계 < 0 이면 3일 쉼)`,
     read: cfg => { const ds = load('deskSt', null) || {}, T = ds.trial || {}, md = deskTrialOf(cfg), on = md === 'auto' && !(T.off && Date.now() < (+T.off.until || 0)); let r = { n: 0, sum: 0 }; try { r = trialRecent(load('journal', []), { mode: cfg?.mode || null, from: T.from || 0 }); } catch { /* 못 읽음 */ }
       return { mode: md === 'off' ? 'off' : 'auto', on, was: !!(T.off || T.was), ev: ev({ n: r.n }), at: null, look: '', sub: `${T.off && !on ? `${kday(+T.off.until)} 까지 쉼 (합계 ${Math.round(T.off.sum || 0).toLocaleString()}원) · ` : ''}최근 ${r.n}/${TRL.n}번 ${Math.round(r.sum).toLocaleString()}원 · 오늘 ${trialDayN(ds)}/${TRL.day}번` }; } },
+  // 📏 유진 손절 폭 ATR 맞춤 (⚙ deskWide · 기본 켬 · 1.2% 넘으면 상한 clamp(1.2, 2.5×ATR, 2.5) · 크기 ×1.2÷손절% · 최근 넓은 손절 15번 합 < 0 → 3일 1.2% 고정) · 📋 묶음 K 밖
+  { key: 'deskWide', ko: '📏 유진 손절 폭 ATR 맞춤', who: 'DESK', kind: 'buy-more', fam: false, sep: true, eff: `손절 자리가 ${DW.base}%보다 멀어도 ${DW.atrK}×ATR(최대 ${DW.max}% · 손실 한도 안)까지 삼 · 크기 ×(${DW.base}÷손절%)로 잃는 돈 그대로 (최근 ${DW.n}번 합계 < 0 이면 3일 ${DW.base}% 고정)`,
+    read: cfg => { const ds = load('deskSt', null) || {}, W = ds.wide || {}, md = deskWideOf(cfg), on = md === 'auto' && !(W.off && Date.now() < (+W.off.until || 0)); let r = { n: 0, sum: 0 }; try { r = wideRecent(load('journal', []), { mode: cfg?.mode || null, from: W.from || 0 }); } catch { /* 못 읽음 */ }
+      return { mode: md === 'off' ? 'off' : 'auto', on, was: !!(W.off || W.was), ev: ev({ n: r.n }), at: null, look: '', sub: `${W.off && !on ? `${kday(+W.off.until)} 까지 ${DW.base}% 고정 (합계 ${Math.round(W.off.sum || 0).toLocaleString()}원) · ` : ''}최근 ${r.n}/${DW.n}번 ${Math.round(r.sum).toLocaleString()}원` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
   // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (⚙ 기본 그림자 · 📋 묶음 · 🎯 v226.24 1시간 교체만 기본 자동)
   { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',
