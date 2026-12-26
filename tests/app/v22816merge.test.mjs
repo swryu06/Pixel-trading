@@ -5,8 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 
 test('v228.16 합침: 서비스 워커 V 와 APP_V 가 같음', () => {
-  assert.match(read('app/sw.js'), /const V = 'pt-v228\.47'/);
-  assert.match(read('app/js/update.js'), /export const APP_V = 'v228\.47'/);
+  assert.match(read('app/sw.js'), /const V = 'pt-v228\.49'/);
+  assert.match(read('app/js/update.js'), /export const APP_V = 'v228\.49'/);
 });
 
 test('v228.16 합침: app/js 파일이 하나도 빠짐없이 캐시 목록에 (두 줄기 새 파일 포함)', () => {
