@@ -127,6 +127,7 @@ export function installLots(P) {
   if (P.__lots) return;
   P.__lots = true;
   const c0 = P.close, si0 = P.settleIntents;
+  try { Object.defineProperty(P, '__close0', { value: c0, configurable: true }); } catch { /* 🎯 v228.69 목표가 지정가 체결 기록용 (몫 나누기 없이 이 몫만) */ }
   // 💾 앱이 다시 켜졌을 때: 두 몫 같이 매도 기록은 맨 앞 몫에 '다시 팔기' → 그 close 가 ② 로 두 몫 같이 맞춤
   if (typeof si0 === 'function') P.settleIntents = async function (...a) {
     try { for (const it of this.broker?.leftover?.(this.st) || []) if (isComb(it)) lotHead(this, it); } catch { /* 원래 맞추기는 그대로 */ }

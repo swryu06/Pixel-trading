@@ -192,6 +192,8 @@ export const methods = {
   tlSleep(ms) { return (this._tlSleep || dSleep)(ms); },
   tlNow() { return this._tlNowF ? this._tlNowF() : Date.now(); },
   tlActing() { return this.cfg?.mode === 'live' && tlLive(this.tlV(), this.cfg); },
+  // 🤝 같은 코인 두 몫이면 안 검 (걸린 지정가 체결이 두 몫에 나눠 적히지 않게)
+  tlOk(p) { return tlElig(p, this.cfg) && !((this.lotsOf?.(p.market, p.mode) || []).length > 1); },
   tlReg() { return (this.st.tlReg = Array.isArray(this.st.tlReg) ? this.st.tlReg : []); },
   tlUnreg(id, pid) { if (!this.st) return; this.st.tlReg = this.tlReg().filter(r => !(r.pid === pid && (r.u === id || r.u === '?' || id === '?'))); },
   // 같은 코인 · 걸린 주문이 있는 실전 보유 (🤝 두 몫이면 둘 다 먼저 취소)
@@ -201,9 +203,9 @@ export const methods = {
     try {
       if (!p || p.srv || p.mode === 'hand' || quiet() || tlModeOf(this.cfg) === 'off') return;
       let k = p.tls;
-      if (!k || k.o !== p.openedAt) { if (!tlElig(p, this.cfg)) return; k = p.tls = tlSeeInit(p); if (!k) return; (this._tlP ||= new Map()).set(p.id, p); }
+      if (!k || k.o !== p.openedAt) { if (!this.tlOk(p)) return; k = p.tls = tlSeeInit(p); if (!k) return; (this._tlP ||= new Map()).set(p.id, p); }
       if (k.end) return;
-      if (!tlElig(p, this.cfg)) { k.end = now; return; } // 목표가가 파는 자리가 아니게 됨 (실전이면 여기서 취소) → 그 뒤는 실제와 같음
+      if (!this.tlOk(p)) { k.end = now; return; } // 목표가가 파는 자리가 아니게 됨 (실전이면 여기서 취소) → 그 뒤는 실제와 같음
       this._tlP?.set(p.id, p);
       const w = tlPrice(p.target);
       if (!k.fAt && w && w !== k.px) { k.px = w; k.tk = tickOf(w); k.tn = 0; } // 목표 바뀜: 새 값으로 다시 걸었다고 봄
@@ -317,7 +319,7 @@ export const methods = {
     const acting = this.tlActing(); let polls = 0;
     for (const p of [...(this.st.positions || [])]) {
       if (p.mode !== 'live' || p.srv || this.closing?.has(p.id) || !this.st.positions.includes(p)) continue;
-      const t = p.tl, want = acting && tlElig(p, this.cfg) && !(now < (+p.tlNo || 0)), wpx = want ? tlPrice(p.target) : 0;
+      const t = p.tl, want = acting && this.tlOk(p) && !(now < (+p.tlNo || 0)), wpx = want ? tlPrice(p.target) : 0;
       try {
         if (t) {
           if (t.fin) { await this.tlSettle(p); continue; }
@@ -386,6 +388,15 @@ async function buyGuard(b, st, market) {
     const id = p.tl.id; delete p.tl; s.tlReg = (Array.isArray(s.tlReg) ? s.tlReg : []).filter(r => !(r.pid === p.id && (r.u === id || r.u === '?')));
   }
   b._save?.();
+  // 취소한 코인이 잔고(쓸 수 있는 양)에 풀릴 때까지 (바로 읽으면 묶인 채 보여 '산 뒤 − 산 전' · 대표님 기준량이 어긋남) · 안 풀리면 이번엔 안 삼
+  const need = (s?.positions || []).filter(p => p.market === market && p.mode === 'live' && !p.srv).reduce((a, p) => a + (+p.qty || 0), 0) * 0.999;
+  if (!(need > 0) || typeof b.api?.accounts !== 'function') return;
+  for (let i = 0; i < TL.freeTries; i++) {
+    if (i) await (b._tlSleep || dSleep)(TL.freeMs);
+    let acc; try { acc = await b.api.accounts(); } catch { continue; }
+    const a = (acc || []).find(x => x.currency === market.slice(4)); if (+a?.balance >= need) return;
+  }
+  throw noFill(new Error(`🎯 ${market.slice(4)} 취소한 목표가 매도의 코인이 아직 잔고에 안 풀려서 이번엔 안 삼`));
 }
 
 // 설치 (mfetgt installMfe 안에서 한 번 · engine.js·broker.js 는 안 바꿈)
@@ -393,7 +404,7 @@ async function buyGuard(b, st, market) {
 export function installTpLimit(P) {
   if (P.__tpl) return; P.__tpl = 1;
   Object.assign(P, methods);
-  const c0 = P.close, t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum, b0 = P.balanceCheck, r0 = P.reload;
+  const c0 = P.close, cRaw = P.__close0 || c0, t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum, b0 = P.balanceCheck, r0 = P.reload;
   P.close = async function (pos, why, px, fraction = 1, ...a) {
     const b = this.broker, ov = hasOwn(b, 'sell') ? b.sell : null;
     let real = pos, ms = [];
@@ -407,7 +418,7 @@ export function installTpLimit(P) {
     try {
       if (why === 'target' && fraction >= 1 && real.tl && !real.tl.fin) await this.tlGrace(real);
       for (const p of ms) await clearTl(this.api, p.tl, { sleep: x => this.tlSleep(x), now: this.tlNow() });
-      if (real.tl) await this.tlFree(real);
+      if (real.tl && why !== 'sos') await this.tlFree(real); // 🆘 폰이 이미 판 것 (장부만): 코인은 안 돌아옴 → 기다리지 않음
     } catch (e) { err = e; } finally { for (const p of ms) this.closing.delete(p.id); }
     if (err) {
       if (!real.sellAgain) real.sellAgain = { why, at: Date.now(), ...(fraction < 1 ? { frac: fraction } : {}) };
@@ -415,15 +426,16 @@ export function installTpLimit(P) {
       this.save?.();
       if (Date.now() - (real.tlWarn || 0) > 60e3) { real.tlWarn = Date.now(); this.ui?.say?.('WATCH', `${real.name || real.market} ${String(err.message || err).slice(0, 80)} → 팔지 않고 곧 다시 (두 번 안 팖)`); }
       try { this.exitFailed?.(real, err); } catch { /* 알림만 */ }
+      if (why === 'sos') { delete real.sellAgain; throw err; } // 🆘 장부만: 못 맞췄다고 폰에 알림 (폰이 다시 보냄 · 다시 팔기 없음)
       return;
     }
     // 걸린 지정가로 팔린 것부터 기록 (같은 코인 다른 몫도) · 안 팔렸으면 기록만 지움
     for (const p of [...ms.filter(x => x !== real), real]) {
       if (!p.tl?.fin) continue;
-      if (p.tl.fv > 0) { try { await this.tlBook(p, c0); } catch { /* 다음에 */ } } else this.tlDrop(p);
+      if (p.tl.fv > 0) { try { await this.tlBook(p, cRaw); } catch { /* 다음에 */ } } else this.tlDrop(p);
     }
     if (!this.st.positions.some(p => p.id === real.id)) return; // 목표가 지정가로 다 팔림 → 다시 안 팖
-    if (real.tl) return; // 기록 못 함 → 다음에 (두 번 안 팖)
+    if (real.tl) { if (why === 'sos') throw unk('🎯 걸어 둔 목표가 매도 체결을 아직 기록 못 했어요'); return; } // 기록 못 함 → 다음에 (두 번 안 팖)
     return withSell(b, ov, () => c0.call(this, real, why, px, fraction, ...a)); // 원래 매도 (남은 양)
   };
   if (t0) P.tick = function (...a) { try { this.tlTick()?.catch?.(() => {}); } catch { /* 기록만 */ } return t0.apply(this, a); };

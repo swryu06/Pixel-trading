@@ -284,3 +284,69 @@ test('폰(서버 보기) 보유·직접 주문 보유는 취소·주문을 안 �
   const q = pos(); e.st.positions.push(q); e.cfg.tpLimit = 'shadow'; await e.close(q, 'stop', 985);
   assert.deepEqual(sells.map(s => s.why), ['stop']); assert.equal(api.calls.filter(c => c[0] !== 'orders').length, 0);
 });
+
+// ── v228.69 검사 고침 ──────────────────────────────────────────────────
+test('검사 1: 폰 🆘 가 걸린 주문을 취소하고 판 것 → 코인이 안 돌아와도 장부를 닫음 (유령 보유 없음) · 확인 못 하면 ok:false', async () => {
+  const H = await import('../../app/js/srvhost.js');
+  const api = fakeApi(); const { e, sells } = engine({ api });
+  const p = pos(); e.st.positions.push(p); await e.tlTick(Date.now()); assert.equal(p.tl.id, 'L1');
+  api.ords.L1.state = 'cancel'; api.free = 0; // 폰이 L1 취소 → 시장가 30개 (S1)
+  api.ords.S1 = { uuid: 'S1', state: 'done', side: 'ask', executed_volume: '30', trades: [{ volume: '30', funds: '29700' }], paid_fee: '12' };
+  const r = await H.extsellBook(e, p, { uuid: 'S1' });
+  assert.equal(r.ok, true); assert.equal(e.st.positions.length, 0, '장부 닫힘'); assert.equal(sells.length, 0, '다시 안 팖');
+  assert.equal(J.trades().at(-1).why, 'sos'); assert.equal(e.st.tlReg.length, 0); assert.ok(e.st.sosDone.includes('S1'));
+  // 걸린 주문 상태를 확인 못 함 → ok:false (폰이 다시 보냄 · sosDone 에 안 넣음)
+  const a2 = fakeApi({ stuck: true }); const z = engine({ api: a2 }); const q = pos(); z.e.st.positions.push(q); await z.e.tlTick(Date.now());
+  a2.ords.S2 = { uuid: 'S2', state: 'done', side: 'ask', executed_volume: '30', trades: [{ volume: '30', funds: '29700' }], paid_fee: '12' };
+  const r2 = await H.extsellBook(z.e, q, { uuid: 'S2' });
+  assert.equal(r2.ok, false); assert.equal(z.e.st.positions.length, 1); assert.ok(!(z.e.st.sosDone || []).includes('S2')); assert.equal(z.sells.length, 0);
+});
+
+test('검사 2: 🤝 두 몫 코인은 안 검 (걸린 것은 취소) · 이미 팔린 지정가는 그 몫만 목표가로 기록 (두 몫에 안 나눔)', async () => {
+  const { e, sells } = engine();
+  const a = pos(), b = pos({ qty: 5, cost: 5002, via: 'meet', dk: undefined, scalp: false });
+  e.st.positions.push(a); await e.tlTick(Date.now()); assert.equal(a.tl.id, 'L1');
+  e.st.positions.push(b); assert.equal(e.tlOk(a), false);
+  await e.tlTick(Date.now() + 5e3); assert.equal(a.tl, undefined, '두 번째 몫이 생기면 취소'); assert.ok(e.api.calls.some(c => c[0] === 'cancel' && c[1] === 'L1'));
+  // 이미 걸려 있던 주문이 다 팔림 → 손절 신호: A 만 목표가 1021 · B 는 그대로
+  const f = engine(); const A = pos(), B = pos({ qty: 5, cost: 5002, via: 'meet', dk: undefined, scalp: false });
+  f.e.st.positions.push(A); await f.e.tlTick(Date.now()); f.e.st.positions.push(B);
+  Object.assign(f.api.ords.L1, { state: 'done', executed_volume: '30', trades: [{ volume: '30', funds: '30630' }], paid_fee: '12' });
+  await f.e.close(A, 'stop', 990);
+  const t = J.trades().at(-1); assert.equal(t.why, 'target'); assert.equal(t.exit, 1021);
+  assert.equal(f.sells.length, 0, '시장가 안 팖'); assert.deepEqual(f.e.st.positions.map(p => [p.id, p.qty]), [[B.id, 5]]);
+});
+
+test('검사 3: 48시간 넘게 걸린 목표가 매도도 서버 것 (끄기 취소 · 폰 🆘 ask)', async () => {
+  const H = await import('../../app/js/srvhost.js');
+  const old = Date.now() - 50 * 3600e3, iso = new Date(old).toISOString();
+  const p = pos({ openedAt: old - 60e3, tl: { id: 'L5', m: M, px: 1021, qty: 30, at: old } });
+  assert.ok(posOf(p, []).ask.some(x => x.u === 'L5'), '폰 🆘 가 취소할 주문'); assert.ok(!posOf({ ...p, tl: { ...p.tl, fin: 1 } }, []).ask.length);
+  assert.deepEqual(posOf({ ...p, tl: { id: '?', px: 1021, qty: 30, at: old } }, []).ask, [{ at: old, p: 1021, v: 30 }]);
+  let waits = [{ uuid: 'L5', market: M, side: 'ask', ord_type: 'limit', price: '1021', volume: '30', created_at: iso }]; const cx = [];
+  const e = { cfg: { mode: 'live' }, st: { positions: [p], orderIntents: [], srvOrd: [], coinBase: { [M]: { at: old - 1e3, base: 0 } }, tlReg: [{ u: 'L5', m: M, pid: p.id, px: 1021, q: 30, at: old }] },
+    api: { orders: async ({ market }) => waits.filter(o => o.market === market), cancel: async u => { cx.push(u); waits = waits.filter(o => o.uuid !== u); } } };
+  const r = await H.offCancel(e, { markets: [M] });
+  assert.equal(r.ok, true); assert.deepEqual(cx, ['L5']);
+  // 기록 없이 보유의 p.tl 만 있어도
+  waits = [{ uuid: 'L6', market: M, side: 'ask', price: '1021', volume: '30', created_at: iso }]; e.st.tlReg = []; p.tl.id = 'L6';
+  assert.equal((await H.offCancel(e, { markets: [M] })).ok, true); assert.deepEqual(cx, ['L5', 'L6']);
+});
+
+test('검사 4: 더 사기 전 취소한 코인이 잔고에 풀릴 때까지 기다림 · 안 풀리면 이번엔 안 삼 (nofill)', async () => {
+  const mk = o => { const api = fakeApi(o); api.buyMarketKRW = async (m, krw) => { api.calls.push(['buy', m, krw]); return { uuid: 'B1' }; }; api.ords.B1 = { uuid: 'B1', state: 'done', trades: [{ volume: '10', funds: '10000' }], paid_fee: '4' }; return api; };
+  const run = async (o, frees) => {
+    const api = mk(o), p = pos({ tl: { id: 'L1', m: M, px: 1021, qty: 30, at: Date.now() } }), st = { positions: [p], orderIntents: [], coinBase: {}, tlReg: [] };
+    api.ords.L1 = { uuid: 'L1', state: 'wait', side: 'ask', price: '1021', volume: '30', executed_volume: '0', trades: [] };
+    let k = 0; const a0 = api.accounts; api.accounts = async () => { api.free = frees[Math.min(k++, frees.length - 1)]; api.calls.push(['acc', api.free]); return a0(); };
+    const b = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0.1, capitalKRW: 1e6 }, { state: () => st, save() {} }); b._tlSleep = async () => {};
+    return { api, p, st, b };
+  };
+  const x = await run({}, [0, 0, 30]);
+  await x.b.buy(x.st, M, 10000, 1000, { posId: x.p.id });
+  const ib = x.api.calls.findIndex(c => c[0] === 'buy'), ia = x.api.calls.findIndex(c => c[0] === 'acc' && c[1] === 30);
+  assert.ok(ia >= 0 && ib > ia, '풀린 뒤에 삼');
+  const y = await run({}, [0]);
+  await assert.rejects(y.b.buy(y.st, M, 10000, 1000, { posId: y.p.id }), e => e.nofill === true);
+  assert.equal(y.api.calls.filter(c => c[0] === 'buy').length, 0); assert.equal(y.p.tl, undefined);
+});
