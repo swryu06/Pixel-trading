@@ -19,7 +19,9 @@ import { tickOf } from './wall.js';
 import { tgSend } from './notify.js';
 import { plSnap, isRunner } from './risk.js';
 import { plWalk } from './poslock.js';
-import { DK, hitEst, expNet, coinProof, deskModeOf } from './desk.js';
+import { DK, hitEst, expNet, coinProof, deskModeOf, stepEv, stepNeed } from './desk.js';
+import { deskRtyOf } from './gate5.js';
+import { FAST } from './fastlane.js';
 
 export const TL = Object.freeze({
   key: 'tline', k1: 5, k5: 5, kRun: 5, look: 120, volN: 20, volK: 1.5, gapMax: 1.0, freshMs: 90e3, sigMs: 5 * 60e3,
@@ -37,6 +39,18 @@ export const isBrk = x => !!x && (x.sk === 'tl' || BRK_SU.includes(x.su) || (Arr
 // 남은 몫 보유 (일부 익절 뒤): 📈 3단계 T1 지남(2·3단계) · 절반 익절 뒤 · 직접 주문은 안 씀 (risk.js 와 같은 규칙)
 export { isRunner };
 export const rtOf = () => 2 * (TL.fee + TL.slip); // 왕복 비용 % (양쪽 수수료 + 미끄러짐)
+// 🔧 v228.70 검사: 마감 확인 기준선 = 진짜 돌파 기준 (📐 = 추세선 값 · 유진 5분 돌파 자리 = 자리 봉 종가 c.A.px) · 기준 없는 돌파형(봉 기술만)은 확인 안 함 (null)
+export const lvOf = x => (+x?.lvl > 0 && (x.sk === 'tl' || BRK_SU.includes(x.su)) ? +x.lvl : null);
+// ⚡ 박스 위 +0.1~0.6% 띠 (engine-fast inBand 와 같은 셈)
+export const fastBand = (px, hi) => px >= hi * FAST.upLo && px <= hi * FAST.upHi;
+// 🔧 v228.70 검사: 기다린 뒤 데스크 매수 다시 봄 ('' 이면 됨): 신호 때 값보다 ±0.3% 넘게 움직임 · 📐 선 위 1% 넘게 뜸 · 지금 값으로 기대 모자람
+export function bcLateNo(x, ask, lv, ev = null) {
+  const ref = +x?.ask > 0 ? +x.ask : +x?.entry;
+  if (!(ask > 0) || !(ref > 0)) return '호가 모름';
+  const mv = (ask / ref - 1) * 100; if (Math.abs(mv) > DK.pxDrift) return `기다린 사이 값이 움직임 (${r2(mv)}%)`;
+  if (x?.sk === 'tl' && lv > 0) { const d = (ask / lv - 1) * 100; if (d > TL.gapMax) return `선 위로 ${r2(d)}% 떠 있음`; }
+  return typeof ev === 'function' ? ev(ask) || '' : '';
+}
 
 const fin = Number.isFinite, r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3), r4 = x => +(+x).toFixed(4);
 const kst = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
@@ -57,8 +71,10 @@ export function pivots(S, k, upto, hi = true, look = TL.look) {
   for (let j = Math.max(k, upto - look); j + k <= upto && j < S.n; j++) if (isPiv(S, j, k, hi)) out.push(j);
   return out;
 }
-const lineOf = (S, j1, j2, hi) => { const a = hi ? S.h : S.l, p1 = a[j1], p2 = a[j2]; return { i1: j1, p1, i2: j2, p2, slope: (p2 - p1) / (j2 - j1), t1: S.t[j1] * 60e3, t2: S.t[j2] * 60e3 }; };
-export const lineAt = (L, i) => L.p2 + L.slope * (i - L.i2);
+// 🔧 v228.70 검사: x = 봉 시각(분) · 거래 없는 분이 빠진 봉도 차트(시각 기준)와 같은 선 · slope = 분당
+const lineOf = (S, j1, j2, hi) => { const a = hi ? S.h : S.l, p1 = a[j1], p2 = a[j2], x1 = S.t[j1], x2 = S.t[j2]; return { i1: j1, p1, i2: j2, p2, x1, x2, slope: (p2 - p1) / (x2 - x1), t1: x1 * 60e3, t2: x2 * 60e3 }; };
+// tm = 봉 시각(분 · S.t[i])
+export const lineAt = (L, tm) => L.p2 + L.slope * (tm - L.x2);
 // 하락 추세선: 마지막 두 고점 피벗이 내려감 · 오르는 추세선: 마지막 두 저점 피벗이 올라감 (아니면 null)
 export function fallLine(S, k, upto) { const P = pivots(S, k, upto, true); if (P.length < 2) return null; const [j1, j2] = P.slice(-2); return S.h[j2] < S.h[j1] ? lineOf(S, j1, j2, true) : null; }
 export function riseLine(S, k, upto) { const P = pivots(S, k, upto, false); if (P.length < 2) return null; const [j1, j2] = P.slice(-2); return S.l[j2] > S.l[j1] ? lineOf(S, j1, j2, false) : null; }
@@ -70,8 +86,8 @@ export function tlSig(S, o = {}) {
   const k = o.k ?? TL.k5, volK = o.volK ?? TL.volK, gapMax = o.gapMax ?? TL.gapMax, cap = o.cap ?? 1.2;
   if (!S || S.n < TL.volN + 2 * k + 3) return null;
   const i = S.n - 1, L = fallLine(S, k, i - 1); if (!L) return null;
-  for (let x = L.i2 + 1; x < i; x++) if (S.c[x] > lineAt(L, x)) return null; // 이미 뚫은 선
-  const lv = lineAt(L, i); if (!(lv > 0) || !(S.c[i] > lv) || !(S.c[i] > S.o[i])) return null;
+  for (let x = L.i2 + 1; x < i; x++) if (S.c[x] > lineAt(L, S.t[x])) return null; // 이미 뚫은 선
+  const lv = lineAt(L, S.t[i]); if (!(lv > 0) || !(S.c[i] > lv) || !(S.c[i] > S.o[i])) return null;
   let sum = 0; for (let x = i - TL.volN; x < i; x++) sum += S.v[x];
   const avg = sum / TL.volN, vr = avg > 0 ? r2(S.v[i] / avg) : 0;
   const base = { tf: S.u, t: S.t[i] * 60e3, at: (S.t[i] + S.u) * 60e3, c: S.c[i], lv: r4(lv), sl: r4(L.slope / lv * 100), vr, ...lnOut(L) };
@@ -85,7 +101,7 @@ export function tlSig(S, o = {}) {
 export function runBreak(S, k = TL.kRun) {
   if (!S || S.n < 2 * k + 4) return null;
   const i = S.n - 1, L = riseLine(S, k, i - 1); if (!L) return null;
-  const lv = lineAt(L, i), lv0 = lineAt(L, i - 1);
+  const lv = lineAt(L, S.t[i]), lv0 = lineAt(L, S.t[i - 1]);
   return { brk: S.c[i] < lv && S.c[i - 1] >= lv0, lv: r4(lv), c: S.c[i], t: S.t[i] * 60e3, u: S.u, ln: lnOut(L) };
 }
 
@@ -109,7 +125,7 @@ export function walkArm(bars, { e, from, s, tg, maxMin = TL.maxMin, rt = rtOf() 
 // 짝 하나 채점: 신호 때 산 팔(예전) · 마감 확인 팔 (확인 실패 = 안 삼 = 0) → { unc, conf, d } | null
 export function gradePair(it, bars) {
   const unc = walkArm(bars, { e: it.e0, from: it.at, s: it.s, tg: it.tg }); if (unc == null) return null;
-  let ok = it.ok, e1 = it.e1, t1 = it.t1;
+  let ok = it.ok, e1 = it.e1, t1 = Math.floor(+it.t1 / 60e3) * 60e3; // 🔧 v228.70 검사: 실전 확인 매수는 산 그 봉부터 채점 (예전 팔과 같은 봉 b0+60 · 올림으로 한 봉 건너뛰지 않게)
   if (ok == null) { // 그림자: 신호 든 1분봉 마감으로 판정 (마감 값에 삼)
     const b0 = Math.floor(it.at / 60e3) * 60e3, b = bars.find(x => x.t === b0); if (!b) return null;
     ok = b.c > it.lv ? 1 : 0; e1 = b.c; t1 = b0 + 60e3;
@@ -224,13 +240,15 @@ export const tlMethods = {
     const tl = { tf: g.tf, sl: g.sl, d, vr: g.vr, lv: g.lv, p1: g.p1, t1: g.t1, p2: g.p2, t2: g.t2 };
     const sh = { at: now, m, bid, ask, mk: 0, s: s0, tg, rt, st: 'wait', f: 'tl', sk: 'tl', tl, ...(ev ? {} : { ev: 0 }) };
     (v.open ||= []).push(sh); this.dkLogDirty = true;
+    let dx = null; try { dx = this.deepTag?.(m, sh, now, { entry, ask, bid, px, rt }) || null; } catch { dx = null; } // 🔧 v228.70 검사: 🔬 증명된 깊은 거르기도 다른 신호와 똑같이 (안 삼 · ×0.5 · 목표)
     try { if (ys) this.ysOpen?.({ at: now, m, f: 'tl', bid, ask, mk: false, s0, sL: ys.sL, tg, rt, act: ys.act }, now); } catch { /* 🛑 기록만 */ }
     const t = tlLoad(), td = kst(now); if (t.d !== td) { t.d = td; t.n = 0; } t.n += 1; t.dn[m] = { ...tl, at: now }; tlSave(t);
     const name = this.names?.[m] || nm(m), why = `📐 추세선 돌파 (${g.tf}분봉 · 거래량 ${g.vr}배 · 선 위 ${d}%)`;
     if (!ev || tlMode(this.cfg) !== 'on' || deskModeOf(this.cfg) !== 'auto') { this.log?.(`🎯 ${name}: ${why} → 그림자 기록 (${!ev ? `기대 ${en}% < ${need}%` : '실전 아님'})`); return { sh, live: false }; }
     let pr = null; try { pr = coinProof(v.rows, m, null, ds.since?.[m] || 0, this.deskBtFor?.(m, now)); } catch { pr = null; }
     if (!pr?.live) { this.log?.(`🎯 ${name}: ${why} → 그림자 기록 (${pr?.why || '증명 모름'})`); return { sh, live: false }; }
-    this.deskTry?.(m, { at: now, name, why, entry, ask, last: px, sp: r2(sp), stopPct: s, ...(ys?.sL ? { ys: { s: ys.sL, s0, at: now, ...(ys.act ? { a: 1 } : {}) } } : {}), tg, mkt: false, rt, need, need0: need, cap, prof: pNear ? prof : null, f: { tl: 1 }, en, sk: 'tl', su: null, sh, tk: [], lvl: g.lv, ...(pr.bt ? { bt: 1 } : {}) }, now)?.catch?.(() => null);
+    if (dx?.no) { this.log?.(`🎯 ${name}: ${why} → 안 삼 (${dx.no})`); try { this.fnLaneHit?.('desk', null, dx.no); } catch { /* 기록만 */ } return { sh, live: false, no: dx.no }; }
+    this.deskTry?.(m, { at: now, name, why, entry, ask, last: px, sp: r2(sp), stopPct: s, ...(ys?.sL ? { ys: { s: ys.sL, s0, at: now, ...(ys.act ? { a: 1 } : {}) } } : {}), tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt: false, rt, need, need0: need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), f: { tl: 1 }, en, sk: 'tl', su: null, sh, tk: [], lvl: g.lv, ...(pr.bt ? { bt: 1 } : {}) }, now)?.catch?.(() => null);
     return { sh, live: true };
   },
   // 10초마다 (exitWatch 뒤 · 기다리지 않음): ③ 남은 몫 선 보기 · ②③ 채점 · 되돌림
@@ -358,9 +376,9 @@ export function tlArm(eng) {
   // ② 유진 돌파형 매수: 신호 든 1분봉 마감 확인
   const d0 = eng.deskTry;
   if (typeof d0 === 'function') eng.deskTry = async function (m, x, now = Date.now(), ...rest) {
-    let md = 'off'; try { md = isBrk(x) && !x.re && !x.rty && !x.bc ? bcEff(this.cfg, tlLoad(), now) : 'off'; } catch { md = 'off'; }
+    let md = 'off'; try { md = isBrk(x) && !x.re && !x.rty && !x.bc && lvOf(x) ? bcEff(this.cfg, tlLoad(), now) : 'off'; } catch { md = 'off'; }
     if (md === 'off') return d0.call(this, m, x, now, ...rest);
-    const lv = +x.lvl > 0 ? +x.lvl : +x.ask > 0 ? +x.ask : +x.entry, at = +x.at || now, fam = x.sk || x.su || (x.tk || []).find(t => BRK_TK.includes(t)) || '';
+    const lv = lvOf(x), at = +x.at || now, fam = x.sk || x.su || (x.tk || []).find(t => BRK_TK.includes(t)) || '';
     const base = { lane: 'desk', m, at, lv, e0: +x.ask > 0 ? +x.ask : +x.entry, s: +x.stopPct, tg: +x.tg, fam };
     if (md === 'shadow') { M('tlPair').call(this, { ...base, live: 0 }); return d0.call(this, m, x, now, ...rest); }
     const W = (this.__bcWait ||= new Set()); if (W.has(m)) return { no: '✅ 같은 코인 마감 확인 중' };
@@ -373,9 +391,18 @@ export function tlArm(eng) {
       this.log?.(`✅ ${name}: 돌파 봉이 기준선(${lv}) 위로 마감 못 함 → 안 삼 (마감 확인)`);
       return { no: '✅ 돌파 봉 마감 확인 실패' };
     }
+    // 🔧 v228.70 검사: 기다린 사이 값이 ±0.3% 넘게 움직였거나 · 📐 선 위로 1% 넘게 떴거나 · 지금 값으로 기대가 모자라면 안 삼 (늦은 돌파)
+    const ev = Number.isFinite(+stepNeed(x)) ? a => { try { return stepEv({ ask: a, entry: x.entry, stopPct: x.ys?.a ? x.ys.s0 : x.stopPct, tg: x.tg, rt: x.rt, need: stepNeed(x), cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (this.deskL?.()?.rows || []).filter(z => z.m === m && !z.wd), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR, pr: x.hp || null, keepTg: deskRtyOf(this.cfg) !== 'off' }).no || ''; } catch { return '기대 모름'; } } : null;
+    const late = bcLateNo(x, q.ask, lv, ev);
+    if (late) {
+      M('tlPair').call(this, { ...base, live: 1, ok: 0, t1, why: late });
+      this.log?.(`✅ ${name}: 마감 확인 뒤 ${late} → 안 삼 (늦음)`);
+      return { no: `✅ 마감 확인 뒤 ${late}` };
+    }
     M('tlPair').call(this, { ...base, live: 1, ok: 1, e1: q.ask, t1 });
     const sp = (q.ask - q.bid) / ((q.ask + q.bid) / 2) * 100;
-    return d0.call(this, m, { ...x, bc: 1, ask: q.ask, entry: x.mkt ? q.ask : q.bid, last: +this.prices?.[m] || q.ask, sp: r2(sp), why: `${x.why} · ✅ 1분봉 마감 확인` }, t1, ...rest); // 기다린 뒤 지금 값으로 (0.3% 움직임 검사가 신호 값과 비교하지 않게)
+    // ask 는 신호 때 값 그대로 (데스크의 ±0.3% 움직임 검사가 신호 값과 비교) · 지정가·마지막 값만 지금 값
+    return d0.call(this, m, { ...x, bc: 1, entry: x.mkt ? q.ask : q.bid, last: +this.prices?.[m] || q.ask, sp: r2(sp), why: `${x.why} · ✅ 1분봉 마감 확인` }, t1, ...rest);
   };
   // ② ⚡ 빠른 돌파: 기다리는 동안 15초 감시(엔진 틱)를 막지 않게 뒤에서 기다렸다가 원래 길로
   const f0 = eng.fastBuy;
@@ -391,6 +418,7 @@ export function tlArm(eng) {
       const t1 = Date.now(), name = this.names?.[c.m] || nm(c.m);
       let ask = null; if (r.ok) { try { ask = +(await this.api.orderbook([c.m]))?.[0]?.orderbook_units?.[0]?.ask_price || null; } catch { ask = null; } if (!(ask > 0)) ask = r.close; }
       if (!r.ok || !(ask > 0)) { M('tlPair').call(this, { ...base, live: 1, ok: 0, t1 }); this.log?.(`✅ ⚡ ${name}: 돌파 봉이 박스 위로 마감 못 함 → 안 삼 (마감 확인)`); return; }
+      if (!fastBand(ask, base.lv)) { M('tlPair').call(this, { ...base, live: 1, ok: 0, t1, why: '늦음' }); this.log?.(`✅ ⚡ ${name}: 마감 확인 뒤 매도호가가 박스 위 띠(+0.1~0.6%) 밖 → 안 삼 (늦음)`); return; } // 🔧 v228.70 검사: 손절 폭은 박스 근처 값 기준 계획
       M('tlPair').call(this, { ...base, live: 1, ok: 1, e1: ask, t1 });
       try { await f0.call(this, c, { ...e, px: ask, bc: 1 }, t1, ...rest); } catch { /* 빠른 길이 스스로 말함 */ }
     })().catch(() => {});

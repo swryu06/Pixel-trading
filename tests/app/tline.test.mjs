@@ -50,11 +50,11 @@ test('선 셈: 하락선(내려가는 두 고점) · 오르는 선(올라가는 
   const S1 = cols(60, fallBase, FALL);
   const L = TL.fallLine(S1, 5, 49);
   assert.equal(L.i1, 20); assert.equal(L.i2, 32); assert.ok(Math.abs(L.slope + 100 / 12) < 1e-9);
-  assert.ok(Math.abs(TL.lineAt(L, 50) - 10050) < 1e-6);
+  assert.ok(Math.abs(TL.lineAt(L, S1.t[50]) - 10050) < 1e-6);
   assert.equal(L.t2 - L.t1, 12 * 60e3);
   assert.equal(TL.fallLine(cols(60, fallBase, { 20: { h: 10200 }, 32: { h: 10300 } }), 5, 49), null, '올라가는 고점 = 하락선 아님');
   const S2 = cols(60, riseBase, RISE), L2 = TL.riseLine(S2, 5, 49);
-  assert.ok(Math.abs(TL.lineAt(L2, 50) - 10050) < 1e-6);
+  assert.ok(Math.abs(TL.lineAt(L2, S2.t[50]) - 10050) < 1e-6);
   assert.equal(TL.riseLine(cols(60, riseBase, { 20: { l: 9900 }, 32: { l: 9800 } }), 5, 49), null);
   // 차트: 봉 시각마다 선 값 (첫 피벗 봉부터)
   const ms = Array.from({ length: 60 }, (_, i) => T0 + i * 60e3), pts = TL.lnPoints(ms, { p1: L.p1, t1: L.t1, p2: L.p2, t2: L.t2 });
@@ -137,11 +137,11 @@ test('② 유진 돌파형 deskTry: 켬 → 1분봉 마감 확인 뒤 지금 호
   const calls = [];
   const mk = cfg => ({ cfg, prices: { 'KRW-X': 101 }, deskBook: () => ({ bid: 100.9, ask: 101 }), log() {}, deskTry: async (m, x, now) => { calls.push({ m, x, now }); return { pos: 1 }; } });
   let e = mk({ brkClose: 'on' }); e.tlBarClose = async () => ({ ok: true, close: 100.8 }); TL.tlArm(e);
-  const x = { at: Date.now(), name: 'X', why: '📐 자리', entry: 100, ask: 100.1, stopPct: 1, tg: 2, su: 'bo', f: { A: 1 }, mkt: false };
+  const x = { at: Date.now(), name: 'X', why: '📐 자리', entry: 100.85, ask: 100.95, lvl: 100.5, stopPct: 1, tg: 2, su: 'bo', f: { A: 1 }, mkt: false };
   assert.deepEqual(await e.deskTry('KRW-X', x), { pos: 1 });
-  assert.equal(calls.length, 1); assert.equal(calls[0].x.bc, 1); assert.equal(calls[0].x.ask, 101); assert.equal(calls[0].x.entry, 100.9, '지정가는 지금 매수호가');
+  assert.equal(calls.length, 1); assert.equal(calls[0].x.bc, 1); assert.equal(calls[0].x.ask, 100.95, '신호 때 매도호가 그대로 (데스크 ±0.3% 검사가 신호 값과 비교)'); assert.equal(calls[0].x.entry, 100.9, '지정가는 지금 매수호가');
   assert.match(calls[0].x.why, /마감 확인/);
-  let v = TL.tlLoad(); assert.equal(v.bq.length, 1); assert.equal(v.bq[0].live, 1); assert.equal(v.bq[0].ok, 1); assert.equal(v.bq[0].e1, 101); assert.equal(v.bq[0].lv, 100.1); assert.equal(v.bq[0].fam, 'bo');
+  let v = TL.tlLoad(); assert.equal(v.bq.length, 1); assert.equal(v.bq[0].live, 1); assert.equal(v.bq[0].ok, 1); assert.equal(v.bq[0].e1, 101); assert.equal(v.bq[0].lv, 100.5); assert.equal(v.bq[0].fam, 'bo');
   e.tlBarClose = async () => ({ ok: false, close: 99 });
   const r = await e.deskTry('KRW-X', { ...x, at: Date.now() });
   assert.match(r.no, /마감 확인 실패/); assert.equal(calls.length, 1, '안 삼');
@@ -164,15 +164,15 @@ test('② 유진 돌파형 deskTry: 켬 → 1분봉 마감 확인 뒤 지금 호
 test('② ⚡ 빠른 돌파 fastBuy: 바로 돌아오고(15초 감시 안 막음) 뒤에서 마감 확인 → 지금 매도호가로 원래 길', async () => {
   reset();
   const got = [];
-  const e = { cfg: { brkClose: 'on' }, names: {}, prices: {}, log() {}, api: { orderbook: async () => [{ orderbook_units: [{ ask_price: 205 }] }] }, fastBuy: async (c, ex, now) => { got.push({ c, ex, now }); return { id: 1 }; } };
+  const e = { cfg: { brkClose: 'on' }, names: {}, prices: {}, log() {}, api: { orderbook: async () => [{ orderbook_units: [{ ask_price: 201 }] }] }, fastBuy: async (c, ex, now) => { got.push({ c, ex, now }); return { id: 1 }; } };
   let done; const p = new Promise(r => { done = r; });
   e.tlBarClose = async () => { await new Promise(r => setTimeout(r, 20)); setTimeout(done, 20); return { ok: true, close: 204 }; };
   TL.tlArm(e);
   const out = await e.fastBuy({ m: 'KRW-Y', hi: 200 }, { at: Date.now(), m: 'KRW-Y', px: 201, stopPct: 1, targetPct: 2 });
   assert.equal(out, null); assert.equal(got.length, 0, '아직 안 삼');
   await p;
-  assert.equal(got.length, 1); assert.equal(got[0].ex.px, 205); assert.equal(got[0].ex.bc, 1);
-  const q = TL.tlLoad().bq[0]; assert.equal(q.lane, 'fast'); assert.equal(q.lv, 200); assert.equal(q.e0, 201); assert.equal(q.e1, 205);
+  assert.equal(got.length, 1); assert.equal(got[0].ex.px, 201); assert.equal(got[0].ex.bc, 1);
+  const q = TL.tlLoad().bq[0]; assert.equal(q.lane, 'fast'); assert.equal(q.lv, 200); assert.equal(q.e0, 201); assert.equal(q.e1, 201);
 });
 
 test('① 📐 tlFire: 그림자 줄(v.open sk tl · tl 특징) · 기대 넘고 🟢 코인이면 deskTry (sk tl · f {tl:1} · 관문 그대로) · 기대 모자라면 ev:0 그림자만', () => {
@@ -281,4 +281,83 @@ test('엔진 설치: tlInstall 은 한 번 · 프로토타입 메서드 · 데�
   const o = { deskTry: async () => 1 }; TL.tlArm(o); assert.equal(({}).tlBars, undefined); assert.equal(o.__tlArm, 1);
   // 틱 일: 보기만 창이면 안 함 · 바쁘면 겹치지 않음
   const e = Object.assign({ roOn: true }, TL.tlMethods); assert.equal(await e.tlTickE(Date.now()), null);
+});
+
+// ── v228.70 검사 고침 (회귀) ────────────────────────────────────────
+test('검사 1·3: 마감 확인 뒤 ±0.3% 움직임 · 📐 선 위 1% · 지금 값 기대 다시 셈 → 안 삼 · 기준선은 진짜 돌파 기준(lvl) · 기준 없으면 확인 안 함', async () => {
+  reset();
+  const calls = [];
+  let book = { bid: 100.9, ask: 101 };
+  const e = { cfg: { brkClose: 'on' }, prices: { 'KRW-X': 101 }, deskBook: () => book, deskL: () => ({ rows: [] }), log() {}, deskTry: async (m, x) => { calls.push(x); return { pos: 1 }; } };
+  e.tlBarClose = async () => ({ ok: true, close: 100.8 }); TL.tlArm(e);
+  const x = { at: Date.now(), name: 'X', why: '자리', entry: 100, ask: 100.1, lvl: 100, stopPct: 1, tg: 2, su: 'bo', f: { A: 1 }, mkt: false };
+  // 신호 때 100.1 → 기다린 뒤 101 (+0.9%) → 안 삼 · 짝 줄 ok 0 (이유)
+  let r = await e.deskTry('KRW-X', x);
+  assert.match(r.no, /값이 움직임/); assert.equal(calls.length, 0);
+  let q = TL.tlLoad().bq.at(-1); assert.equal(q.live, 1); assert.equal(q.ok, 0); assert.match(q.why, /움직임/);
+  // 📐: 선 위로 1% 넘게 뜸 (신호 값 근처여도)
+  book = { bid: 101.05, ask: 101.1 };
+  r = await e.deskTry('KRW-X', { ...x, sk: 'tl', su: null, lvl: 100, ask: 101.05, entry: 101 });
+  assert.match(r.no, /선 위로 1\.1% 떠 있음/); assert.equal(calls.length, 0);
+  // 기대 다시 셈: 지금 값으로 기대 모자람 → 안 삼
+  book = { bid: 100.05, ask: 100.1 };
+  r = await e.deskTry('KRW-X', { ...x, need: 50, need0: 50, rt: 0.18 });
+  assert.match(r.no, /기대/); assert.equal(calls.length, 0);
+  // 다 됨 → 원래 길 (ask 는 신호 때 값)
+  r = await e.deskTry('KRW-X', x); assert.deepEqual(r, { pos: 1 }); assert.equal(calls.at(-1).ask, 100.1); assert.equal(calls.at(-1).bc, 1);
+  // 기준선이 없거나 봉 기술만이면 기다리지 않고 그대로 (기준 = 신호 매도호가로 보지 않음)
+  e.tlBarClose = async () => { throw new Error('부르면 안 됨'); };
+  const n0 = TL.tlLoad().bq.length;
+  await e.deskTry('KRW-X', { ...x, lvl: undefined }); await e.deskTry('KRW-X', { ...x, su: null, tk: ['o1'] });
+  assert.equal(calls.length, 3); assert.equal(TL.tlLoad().bq.length, n0);
+  assert.equal(TL.lvOf({ su: 'bo', lvl: 5 }), 5); assert.equal(TL.lvOf({ su: 'pb', lvl: 5 }), null); assert.equal(TL.lvOf({ su: 'bo', ask: 5 }), null);
+  // 데스크가 자리 봉 종가를 기준선으로 넘김 (두 곳)
+  assert.equal(read('app/js/desk.js').split('...(A?.px > 0 ? { lvl: A.px } : {})').length - 1, 2);
+});
+
+test('검사 2: ⚡ 빠른 돌파 마감 확인 뒤 매도호가가 박스 위 띠 밖이면 안 삼 (짝 줄 ok 0 · 늦음)', async () => {
+  reset();
+  const got = [];
+  const e = { cfg: { brkClose: 'on' }, names: {}, prices: {}, log() {}, api: { orderbook: async () => [{ orderbook_units: [{ ask_price: 206 }] }] }, fastBuy: async (c, ex) => { got.push(ex); return { id: 1 }; } };
+  let done; const p = new Promise(res => { done = res; });
+  e.tlBarClose = async () => { setTimeout(done, 20); return { ok: true, close: 205 }; };
+  TL.tlArm(e);
+  assert.equal(await e.fastBuy({ m: 'KRW-Y', hi: 200 }, { at: Date.now(), m: 'KRW-Y', px: 201, stopPct: 1, targetPct: 2 }), null);
+  await p;
+  assert.equal(got.length, 0, '+3% 뛴 뒤엔 안 삼');
+  const q = TL.tlLoad().bq.at(-1); assert.equal(q.ok, 0); assert.equal(q.why, '늦음'); assert.equal(q.live, 1);
+  assert.equal(TL.fastBand(200.5, 200), true); assert.equal(TL.fastBand(201.3, 200), false); assert.equal(TL.fastBand(200.1, 200), false);
+});
+
+test('검사 4: 실전 확인 매수 채점은 산 그 봉부터 (t1 을 분 단위로 내림 · 그 봉 손절을 건너뛰지 않음)', () => {
+  const at = T0 + 30e3, B = [];
+  for (let i = 0; i < 40; i++) B.push({ t: T0 + i * 60e3, o: 100, h: 100.2, l: 99.9, c: 100 });
+  B[1] = { t: T0 + 60e3, o: 100.4, h: 100.4, l: 98.5, c: 99 }; // 확인 매수 봉(b0+60)에서 손절
+  const g = TL.gradePair({ at, lv: 100.2, e0: 100.1, s: 1, tg: 2, ok: 1, e1: 100.4, t1: T0 + 62.5e3 }, B);
+  assert.equal(g.conf, +(-1 - 0.18).toFixed(3), '산 봉의 손절이 들어감');
+  assert.equal(g.unc, +(-1 - 0.18).toFixed(3), '예전 팔도 같은 봉부터');
+});
+
+test('검사 5: 📐 tlFire 도 🔬 증명된 깊은 거르기를 따름 (안 삼 · ×0.5 · 목표)', () => {
+  reset();
+  const tries = [];
+  const v = { rows: [], open: [] }, ds = { prof: { 'KRW-X': { atrPct: 0.5, sK: 1, tK: 2 } }, since: {} };
+  for (let i = 0; i < 40; i++) v.rows.push({ t: i, m: 'KRW-Z', net: 0.8, fill: 1, win: 1, f: 'tl', sk: 'tl' });
+  const mk = dx => Object.assign({ cfg: { deskTl: 'on', deskMode: 'auto', feePct: 0.04, slippagePct: 0.05 }, names: {}, prices: { 'KRW-X': 10090 }, dkC: {}, log() {}, deskBook: () => ({ bid: 10080, ask: 10090 }), deskS: () => ds, deskL: () => v, deskNetK: () => 0.1, deskBtFor: () => null, deepTag: () => dx, deskTry: async (m, x) => { tries.push(x); return {}; } }, TL.tlMethods);
+  const g = TL.tlSig(cols(51, fallBase, FALL), { k: 5, cap: 1.2 });
+  const o = mk({ no: '4시간 내림 (증명됨)' }).tlFire('KRW-X', g, Date.now());
+  assert.equal(o.live, false); assert.match(o.no, /증명됨/); assert.equal(tries.length, 0);
+  mk({ half: true, tg: 0.3 }).tlFire('KRW-X', g, Date.now());
+  assert.equal(tries.length, 1); assert.equal(tries[0].dsz, 0.5); assert.equal(tries[0].tg, 0.3);
+});
+
+test('검사 6: 추세선 x = 봉 시각 (거래 없는 분이 빠진 봉도 차트 선과 같은 값)', () => {
+  const S1 = cols(51, fallBase, FALL);
+  for (let i = 33; i < 51; i++) S1.t[i] += 6; // 32번 뒤 6분 빠짐
+  const L = TL.fallLine(S1, 5, 49);
+  assert.ok(Math.abs(L.slope - (10200 - 10300) / (S1.t[32] - S1.t[20])) < 1e-9, '분당 기울기');
+  const ms = Array.from(S1.t, t => t * 60e3), pts = TL.lnPoints(ms, { p1: L.p1, t1: L.t1, p2: L.p2, t2: L.t2 });
+  assert.ok(Math.abs(TL.lineAt(L, S1.t[50]) - pts.find(p => p[0] === 50)[1]) < 1e-6, '차트 선과 같음');
+  const g = TL.tlSig(S1, { k: 5, cap: 1.2 });
+  assert.ok(Math.abs(g.lv - +TL.lineAt(L, S1.t[50]).toFixed(4)) < 1e-6, '신호도 시각 기준 선');
 });
