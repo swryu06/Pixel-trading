@@ -63,7 +63,8 @@ export const methods = {
     try {
       if (K.kpMode(this.cfg) === 'off' || !snap?.picks?.length) return;
       for (const p of snap.picks) { const x = K.premFeat(p.market, now); if (x) p.kp = x; }
-      const r = K.kimpApply(snap.picks, this.cfg);
+      const r = K.kimpApply(snap.picks, this.cfg, undefined, !!this.softLet?.('kimp', now));
+      if (r.soft?.length) { const m = (this.kpSoftM ||= {}); for (const p of r.soft) m[p.market] = now + 20 * 60e3; this.ui.say('DIANA', `🌏 ${r.soft.map(p => `${p.name}(김프 15분 ${sgn(p.kp?.dm15)}%p)`).join(', ')}: 김프가 갑자기 뛴 코인 → 빼지 않고 후보 맨 뒤 · 사면 🟠 절반 크기`); } // 🟠 v228.43
       if (r.cut.length) this.ui.say('DIANA', `🌏 ${r.cut.map(p => `${p.name}(김프 15분 ${sgn(p.kp?.dm15)}%p)`).join(', ')}: 김프가 갑자기 뛴 코인은 기록상 덜 올라 회의 후보에서 빼요 (증명됨).`);
       if (r.up.length) this.log(`🌏 바이낸스 먼저 오르고 빗썸이 늦은 코인을 회의 후보 앞으로: ${r.up.map(p => p.name).join(', ')} (증명됨)`, 'DIANA');
       snap.picks = r.picks;
@@ -74,7 +75,7 @@ export const methods = {
   // 점수판 줄: 24시간 거래대금(억 원 · 💸 비용 문턱 규모)
   v175Team(snap, market) { try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1) } : {}; } catch { return {}; } },
   // 📅 지금 쉬는 창이면 이유 (block 이 부름 · 보유·손절·매도는 block 을 안 거침)
-  macroBlock(now = Date.now()) { try { this.macroHit = M.macroNow(this.cfg, now); return this.macroHit ? M.macroWhy(this.macroHit) : ''; } catch { this.macroHit = null; return ''; } },
+  macroBlock(now = Date.now()) { try { this.macroHit = M.macroNow(this.cfg, now); if (this.macroHit && this.softLet?.('econ', now)) { this.macroHit = null; return ''; } return this.macroHit ? M.macroWhy(this.macroHit) : ''; } catch { this.macroHit = null; return ''; } }, // 🟠 v228.43 ⚙ softGate 자동: 막지 않음 (주문 때 ×0.5)
   // 📅 쉬는 동안 15분에 한 번: 회의라면 올라갔을 1등을 '샀다면' 유령으로 (시세만 · AI 0원)
   async macroSkip(ph, e = this.macroHit, now = Date.now()) {
     if (!e || this.down || this.cfg.mode === 'hand' || this.busy || now - (this.macroAt || 0) < M.MACRO.ghostEveryMin * 60e3) return null;
