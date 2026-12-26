@@ -111,7 +111,8 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
   for (const k of RESTORE_CLEAR) try { ls.removeItem?.(PREFIX + k); } catch { /* 그대로 */ }
   // 🔧 v178 백업에 없는 증명 장치 상태는 지움 (위 LEVER_KEYS 설명) · 자리도 미리 비워짐
   const reset = [];
-  for (const k of LEVER_KEYS) if (!Object.prototype.hasOwnProperty.call(obj.data, k)) try { if (ls.getItem(PREFIX + k) != null) { ls.removeItem(PREFIX + k); reset.push(k); } } catch { /* 그대로 */ }
+  const trim = new Set(Array.isArray(obj.trim) ? obj.trim.filter(k => typeof k === 'string') : []); // 🔧 v228.18 💾 자동 백업이 크기 때문에 뺀 기록은 '없음'이 아님 → 지금 폰 값 그대로
+  for (const k of LEVER_KEYS) if (!trim.has(k) && !Object.prototype.hasOwnProperty.call(obj.data, k)) try { if (ls.getItem(PREFIX + k) != null) { ls.removeItem(PREFIX + k); reset.push(k); } } catch { /* 그대로 */ }
   // 미리 크기 셈: 덮어쓰지 않는 폰 기록 + 불러올 기록
   const names = new Set(items.map(x => PREFIX + x.name));
   let other = 0;

@@ -146,7 +146,8 @@ const sphere = (r, mat, cast = true) => mesh(new T.SphereGeometry(r, 14, 10), ma
 const cyl = (r1, r2, h, mat, seg = 16) => mesh(new T.CylinderGeometry(r1, r2, h, seg), mat);
 
 // ── 그림판 (텍스처)
-function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+// s: 실제 그림판 크기 배율 (그리는 좌표는 w×h 그대로 · 📱 폰 GPU 메모리 아끼기)
+function canvasTex(w, h, draw, s = 1) { const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s); const g = c.getContext('2d'); if (s !== 1) g.scale(s, s); draw(g, c); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function candles(n, seed) {
   const r = rnd(seed * 9973 + 1), out = []; let p = 100;
@@ -191,7 +192,7 @@ function screenTex(kind, seed) {
     else { g.fillStyle = '#2b4a57'; for (let i = 0; i < 9; i++) g.fillRect(14, 16 + i * 15, 60 + ((i * 53 + seed * 31) % 150), 6); g.fillStyle = '#3fbf86'; g.fillRect(14, 16, 40, 6); }
   });
 }
-// 🖥 직무별 화면 (폰 폭에서도 모양으로 알아보게 굵고 단순하게) · 320×200
+// 🖥 직무별 화면 (폰 폭에서도 모양으로 알아보게 굵고 단순하게) · 그리는 좌표 320×200 (실제 256×160) · 한 번만 그리고 안 바꿈
 function jobTex(kind, seed = 1) {
   return canvasTex(320, 200, g => {
     const r = rnd(seed * 131 + kind.length * 17);
@@ -267,7 +268,7 @@ function jobTex(kind, seed = 1) {
       for (let i = 0; i < 12; i++) { const x = 10 + (i % 4) * 77, y = 44 + Math.floor(i / 4) * 52, p = (r() - 0.45) * 9; g.fillStyle = p >= 0 ? `rgba(47,191,113,${0.35 + Math.min(0.6, p / 8)})` : `rgba(210,76,60,${0.35 + Math.min(0.6, -p / 8)})`; g.fillRect(x, y, 72, 46); g.fillStyle = '#ffffff'; g.fillText((p >= 0 ? '+' : '') + p.toFixed(1), x + 8, y + 24); }
     }
     g.fillStyle = light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.06)'; g.fillRect(0, 196, 320, 4);
-  });
+  }, 0.8); // 📱 실제 256×160 (화면이 작게 보여 충분 · 직무 화면 수십 장이라 GPU 메모리 아낌)
 }
 const jobMat = (kind, seed = 1) => {
   const key = 'job:' + kind + seed;
@@ -736,6 +737,8 @@ const EXIT3 = {
   INSP: [[[8.9, -2.1], [6.9, -2.0]], 'D1'],
 };
 export const WC3 = [-9.67, -FZ3];
+// 🪴 화분 [x, z, 크기] — 걷는 길(왼쪽 통로 x −13.2 · 방 앞 복도 x 4.4)에서 비켜 놓음 (사람이 화분을 뚫고 지나가지 않게)
+export const PLANTS3 = [[-13.1, -9.1, 1.25], [2.6, -9.3, 1.0], [3.3, -1.2, 0.75], [-5.9, 9.45, 0.9], [3.2, 3.9, 0.8], [-12.2, 3.2, 0.9], [-7.4, 4.0, 0.7]];
 const COOL3 = [-0.2, 9.25], RECEP3 = [-2.2, 9.31]; // 정수기 · 안내 데스크 (앞 가운데)
 export const SPOT3 = { water: ['W0', [], [-0.2, 8.44], COOL3], coffee: ['CF', [[-2.9, 6.4]], [-2.9, 8.44], [-2.9, 9.31]], window: ['A0', [], [-13.2, -8.0], [-FX3, -8.0]], wc: ['A0', [[-9.67, -7.5]], [-9.67, -9.06], WC3] };
 // 유리방: 회의실 1 · 회의실 2 · 대표실 [x0, z0, x1, z1, 문 위치, 문 폭] · 큰 차트 가운데 x
@@ -1031,7 +1034,7 @@ function buildRoom() {
     // 오른쪽: 거래량 막대 + 작은 선 차트 3개
     const r = rnd(11); g.fillStyle = '#1a2a33'; g.fillRect(1440, 84, 578, 400);
     for (let j = 0; j < 3; j++) { const y0 = 100 + j * 128; g.fillStyle = '#9fb3bf'; g.font = '22px sans-serif'; g.fillText(['후보 A', '후보 B', '후보 C'][j], 1456, y0 + 22); g.strokeStyle = ['#2fbf71', '#d8b46a', '#d24c3c'][j]; g.lineWidth = 3; g.beginPath(); let v = 60; for (let i = 0; i <= 40; i++) { v += (r() - 0.45 + (j === 2 ? -0.12 : 0)) * 14; v = Math.max(10, Math.min(100, v)); const xx = 1560 + i * 11, yy = y0 + 108 - v; i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); }
-  });
+  }, 0.5); // 📱 실제 1024×256 (2048 은 폰 GPU 메모리만 4배)
   const tv = mesh(new T.PlaneGeometry(11.0, 2.5), new T.MeshStandardMaterial({ map: tvTex, emissive: '#ffffff', emissiveMap: tvTex, emissiveIntensity: 0.9, roughness: 0.25 }), false, false);
   at(tv, TVX, 1.78, -FZ + 0.08); tv.userData.dyn = true; dyn.add(tv);
   stat.add(at(rbox(11.2, 2.68, 0.05, 0.03, '#111416'), TVX, 1.78, -FZ + 0.05));
@@ -1150,7 +1153,7 @@ function buildRoom() {
     d.add(at(sphere(0.045, '#c9a24a', false), 0.36, 1.05, 0.1));
     const sg = mesh(new T.PlaneGeometry(0.42, 0.26), new T.MeshStandardMaterial({ map: wcTex(), roughness: 0.6 }), false, false); at(sg, 0, 1.72, 0.085); d.add(sg);
     d.position.set(WC3[0], 0, WC3[1] + 0.06); stat.add(d); }
-  for (const [x, z, s] of [[-13.1, -9.1, 1.25], [2.6, -9.3, 1.0], [4.6, -1.0, 0.75], [-5.9, 9.45, 0.9], [3.2, 3.9, 0.8], [-13.1, 2.4, 0.9], [-7.4, 4.0, 0.7]]) stat.add(at(plant(s), x, 0, z));
+  for (const [x, z, s] of PLANTS3) stat.add(at(plant(s), x, 0, z));
   // 🛋 앞 가운데 손님 대기 소파 (트레이딩룸 문 쪽 · 빈 바닥 채움) · 작은 탁자 · 신문
   { const s = new T.Group(), sm = '#4f6f8a'; s.add(at(rbox(1.9, 0.4, 0.8, 0.12, sm), 0, 0.24, 0)); s.add(at(rbox(1.9, 0.5, 0.22, 0.1, sm), 0, 0.6, 0.3)); for (const sx of [-1, 1]) s.add(at(rbox(0.2, 0.55, 0.8, 0.08, sm), sx * 0.95, 0.36, 0)); s.add(at(rbox(0.4, 0.3, 0.12, 0.06, '#e8c25a'), 0.45, 0.58, 0.18)); s.position.set(4.2, 0, 9.3); stat.add(s);
     stat.add(at(cyl(0.32, 0.32, 0.04, '#f2ede6', 20), 2.75, 0.46, 9.2)); stat.add(at(cyl(0.04, 0.04, 0.44, '#2f2f2f', 8), 2.75, 0.23, 9.2)); stat.add(at(rbox(0.32, 0.015, 0.22, 0.005, '#e9e4da'), 2.72, 0.49, 9.18)); stat.add(at(plant(0.75), 5.6, 0, 9.45)); }
@@ -1262,6 +1265,7 @@ function makeRenderer(office, host, wrap, renderer) {
   let desks = null, deskZo = null;
   const syncDesks = () => {
     if (deskZo === office.zo && desks) return;
+    if (desks) { const keep = new Set(Object.values(SCREENS)); desks.g.traverse(o => { for (const m of [].concat(o.material || [])) if (m.map && !keep.has(m.map)) m.map.dispose(); }); } // 👔 명패 그림처럼 책상만 쓰는 그림도 정리 (직무 화면 그림은 SCREENS 공유라 남김)
     if (desks) { scene.remove(desks.g); disposeTree(desks.g, isShared); } // 화면 재료(모니터마다 새것)도 정리 · 그림은 SCREENS 공유
     const d = buildDesks(office.L); deskZo = office.zo;
     const bk = bake(d.g); const all = new T.Group(); all.add(bk, d.g);
