@@ -195,7 +195,7 @@ test('돌파 작전: 가격을 넘으면 리스크 팀(코드) 검토 → 승우
   assert.equal(tag, 'buy', said.join('\n'));
   assert.deepEqual(asked.slice().sort(), ['ACE', 'AGGR', 'CONS', 'NEUT']); // 📝 v229 리스크 팀은 Haiku(깊게 생각) 셋 → 결재는 승우
   assert.equal(asked.at(-1), 'ACE');
-  for (const q of reqs.filter(x => x.who !== 'ACE')) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'max'); } // 🧠 v228.76 1층 모델: 아주 깊게
+  for (const q of reqs.filter(x => x.who !== 'ACE')) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); assert.equal(q.maxTokens, 16000); } // 🧠 v228.76 1층 모델 · ⚡ v228.84 깊게
   assert.equal(e.st.pending, null);
   assert.equal(e.st.positions.length, 1);
   const p = e.st.positions[0];

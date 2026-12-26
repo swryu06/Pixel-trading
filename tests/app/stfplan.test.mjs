@@ -1,4 +1,4 @@
-// 🧠 v228.76 1층 직원 모델 (stfPlan): 토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드 · 옮기기 한 번 · 자동 복귀 · ⚙ 끔 = 예전
+// 🧠 v228.76 1층 직원 모델 (stfPlan): 토론·리스크 Haiku 깊게 (⚡ v228.84 high · 16000 · 예전 아주 깊게) · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드 · 옮기기 한 번 · 자동 복귀 · ⚙ 끔 = 예전
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -51,21 +51,21 @@ const ctx = (picks, cfg = {}, extra = {}) => ({
 const io = () => { const said = [], notes = []; return { said, notes, say: (a, t) => said.push([a, t]), busy() {}, note: (a, n) => notes.push([a, n]), recall: () => [] }; };
 const P2 = () => [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 50)];
 
-test('📨 실제 요청 몸통: 강혁·동헌·태오·민호·서진 Haiku 아주 깊게(max · adaptive · 32000) · 기찬·영민 깊게(high · adaptive) · budget_tokens·temperature 없음', async () => {
+test('📨 실제 요청 몸통: 강혁·동헌·태오·민호·서진 Haiku 깊게(high · adaptive · 16000) · 기찬·영민 깊게(high · adaptive) · budget_tokens·temperature 없음', async () => {
   mem.clear(); A.novaFailReset?.();
   const { l, sent, costs } = realLLM();
   const r = await A.runResearch(l, ctx(P2()), io());
   const by = w => sent.filter(x => x.who === w);
   for (const w of ['BULL', 'BEAR', 'AGGR', 'CONS', 'NEUT', 'NOVA', 'VIBE']) assert.ok(by(w).length >= 1, `${w} 불림: ${sent.map(x => x.who).join(',')}`);
   for (const w of ['BULL', 'BEAR', 'AGGR', 'CONS', 'NEUT']) for (const { b } of by(w)) {
-    assert.equal(b.model, 'claude-haiku-5-5', w); assert.equal(b.output_config.effort, 'max', w); assert.deepEqual(b.thinking, { type: 'adaptive' }, w); assert.equal(b.max_tokens, 32000, w);
+    assert.equal(b.model, 'claude-haiku-5-5', w); assert.equal(b.output_config.effort, 'high', w); assert.deepEqual(b.thinking, { type: 'adaptive' }, w); assert.equal(b.max_tokens, 16000, w);
   }
   for (const w of ['NOVA', 'VIBE']) for (const { b } of by(w)) { assert.equal(b.model, 'claude-haiku-5-5', w); assert.equal(b.output_config.effort, 'high', w); assert.deepEqual(b.thinking, { type: 'adaptive' }, w); assert.ok(b.max_tokens >= 16000, w); }
   for (const { b, who } of sent) { assert.equal(b.temperature, undefined, who); assert.equal(b.thinking?.budget_tokens, undefined, who); assert.ok(!JSON.stringify(b).includes('budget_tokens'), who); }
   // 강혁·동헌은 같은 칸 (캐시)
   assert.deepEqual([by('BULL')[0].b.output_config.effort, by('BULL')[0].b.max_tokens, by('BULL')[0].b.model], [by('BEAR')[0].b.output_config.effort, by('BEAR')[0].b.max_tokens, by('BEAR')[0].b.model]);
-  // 리스크 시간 초과: 태오·민호 90초 · 서진 120초 (SDK 재시도 없음)
-  assert.equal(by('AGGR')[0].o.timeout, 90e3); assert.equal(by('CONS')[0].o.timeout, 90e3); assert.equal(by('NEUT')[0].o.timeout, 120e3); assert.equal(by('NEUT')[0].o.maxRetries, 0);
+  // 리스크 시간 초과: 태오·민호 75초 · 서진 90초 (⚡ v228.84) (SDK 재시도 없음) · 토론 120초
+  assert.equal(by('AGGR')[0].o.timeout, 75e3); assert.equal(by('CONS')[0].o.timeout, 75e3); assert.equal(by('NEUT')[0].o.timeout, 90e3); assert.equal(by('BULL')[0].o.timeout, 120e3); assert.equal(by('NEUT')[0].o.maxRetries, 0);
   // 🔢 코드 직원: AI 요청 0 · 비용 기록 0
   for (const w of ['TARO', 'DIANA', 'LEVI', 'TAPE']) { assert.equal(by(w).length, 0, w); assert.ok(!costs.includes(w), w + ' 비용'); }
   assert.ok(r.board?.length, '점수판');
@@ -87,17 +87,18 @@ test('🔢 민재 코드: 엔진이 승격 taroUse 를 줘도 AI 비교 회의 �
   assert.ok(c2.weights.TARO_CODE && Number.isFinite(c2.weights.TARO_CODE.w));
 });
 
-test('⏱ 아주 깊게가 시간 초과 → 깊게로 한 번 더 (리스크 · 토론) · 회의는 계속', async () => {
+test('⏱ 깊게(1층 모델)가 시간 초과 → 같은 깊이로 또 안 부름 · 태오는 코드 판정 · 서진은 위원회 기각 (⚡ v228.84)', async () => {
   mem.clear();
-  const { l, sent } = realLLM({ fail: { NEUT: b => b.output_config.effort === 'max', BULL: b => b.output_config.effort === 'max' } }), o = io();
+  const { l, sent } = realLLM({ fail: { NEUT: () => true, AGGR: () => true } }), o = io();
   await A.runResearch(l, ctx(P2()), o);
-  const n = sent.filter(x => x.who === 'NEUT');
-  assert.deepEqual(n.map(x => x.b.output_config.effort), ['max', 'high'], '서진 max → high 한 번');
-  assert.equal(n[1].b.max_tokens, D.DP.maxTokens); assert.equal(n[1].o.timeout, D.DP.timeoutMs);
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /깊게로 한 번 더/.test(t)));
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /위원회 결론: (승인|조건부)/.test(t)), '두 번째 답으로 결론');
-  const bu = sent.filter(x => x.who === 'BULL');
-  assert.deepEqual(bu.map(x => x.b.output_config.effort), ['max', 'high'], '강혁 max → high');
+  const n = sent.filter(x => x.who === 'NEUT'), ag = sent.filter(x => x.who === 'AGGR');
+  assert.ok(n.length >= 1 && ag.length >= 1);
+  assert.equal(n.length, sent.filter(x => x.who === 'CONS').length, '서진: 후보마다 한 번만 (두 번째 요청 없음)');
+  assert.equal(ag.length, sent.filter(x => x.who === 'CONS').length, '태오: 후보마다 한 번만');
+  for (const { b } of [...n, ...ag]) { assert.equal(b.output_config.effort, 'high'); assert.equal(b.max_tokens, 16000); }
+  assert.ok(!o.said.some(([, t]) => /한 번 더/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'NEUT')));
+  assert.ok(o.said.some(([a, t]) => a === 'AGGR' && /코드 계산/.test(t)), '태오는 코드 판정');
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /위원회 결론: 기각/.test(t)), '서진 실패 → 위원회 기각');
   assert.ok(F.stfTimeout({ timeout: true }) && F.stfTimeout(new Error('AI 응답을 읽지 못했습니다 (응답이 잘림)')) && !F.stfTimeout({ status: 500, message: 'x' }));
 });
 
@@ -143,7 +144,7 @@ test('📦 옮기기 한 번 (stfV1): 저장된 모델 → Haiku · 예전 값 s
 });
 
 const T = (i, pct, at, o = {}) => ({ mode: 'live', mno: i + 1, market: 'KRW-A' + i, pct, opened: new Date(at).toISOString(), at: new Date(at + 600e3).toISOString(), ...o });
-test('↩ 자동 복귀: 바꾼 뒤 20건↑ · 평균 < 전 평균 · t < −1 → 묶음마다 3일 예전 모델 → 3일 뒤 다시 (그 뒤 거래만)', () => {
+test('↩ 자동 복귀 (⚡ v228.84 기찬·영민 묶음만): 바꾼 뒤 20건↑ · 평균 < 전 평균 · t < −1 → 3일 예전 모델 → 3일 뒤 다시 (그 뒤 거래만) · 토론·리스크는 안 쉼', () => {
   mem.clear();
   const at = Date.parse('2026-12-20T00:00:00Z'), cfg = { stfPlan: 'on' };
   localStorage.setItem('pt.stfSt', JSON.stringify({ at }));
@@ -152,23 +153,22 @@ test('↩ 자동 복귀: 바꾼 뒤 20건↑ · 평균 < 전 평균 · t < −1 
   const desk = Array.from({ length: 30 }, (_, i) => T(300 + i, -5, at + i * 60e3, { via: 'desk' }));
   // 19건: 아직
   assert.equal(F.stfTick(cfg, [...before, ...bad(19), ...desk], at + 30 * DAY / 30), null);
-  assert.ok(F.stfLive(cfg, 'dbt'));
-  // 20건: 🔧 v228.76 검사 · 한 번에 한 묶음만 (토론 먼저) · 리스크·분석은 그대로 1층 모델
+  assert.ok(F.stfLive(cfg, 'ana'));
+  // 20건: 분석 묶음만 쉼 · 토론·리스크는 그대로 1층 모델 (예전 모델도 Haiku 깊게라 돌아갈 일 없음)
   const now = at + 2 * DAY, t = F.stfTick(cfg, [...before, ...bad(20), ...desk], now);
-  assert.equal(t.say.length, 1); assert.match(t.say[0], /토론 묶음.*20건.*3일 예전 모델/);
-  assert.equal(F.stfLive(cfg, 'dbt', now + 1), false); assert.equal(F.stfOpt(cfg, 'dbt', 'NEUT', now + 1), null);
-  for (const g of ['risk', 'ana']) { assert.ok(F.stfLive(cfg, g, now + 1), g); assert.ok(F.stfOpt(cfg, g, 'NEUT', now + 1), g); }
-  assert.match(F.stfLine(cfg, [], now + 1), /↩ 토론 예전 모델로 쉬는 중/);
-  assert.equal(F.stfTick(cfg, [...before, ...bad(20)], now + 1), null, '쉬는 중엔 조용 · 다른 묶음은 쉼 시작 뒤 거래로만 봄');
-  // 토론이 쉬는 동안에도 나쁜 거래 20건 더 → 그때 리스크 (그 뒤 거래로만) · 분석은 또 그 뒤
-  const bad2 = Array.from({ length: 20 }, (_, i) => T(400 + i, i % 2 ? -0.9 : -0.1, now + (i + 1) * 3600e3));
-  const now2 = now + 1.5 * DAY, t1 = F.stfTick(cfg, [...before, ...bad(20), ...bad2], now2);
-  assert.equal(t1.say.length, 1); assert.match(t1.say[0], /리스크 묶음.*20건/);
-  assert.equal(F.stfLive(cfg, 'risk', now2 + 1), false); assert.ok(F.stfLive(cfg, 'ana', now2 + 1));
-  // 3일 뒤: 토론 다시 · from = until (앞 거래는 안 셈)
+  assert.equal(t.say.length, 1); assert.match(t.say[0], /분석 묶음.*20건.*3일 예전 모델/);
+  assert.equal(F.stfLive(cfg, 'ana', now + 1), false); assert.deepEqual(F.stfAna(cfg, 8000, now + 1), {});
+  for (const g of ['dbt', 'risk']) { assert.ok(F.stfLive(cfg, g, now + 1), g); assert.ok(F.stfOpt(cfg, g, 'NEUT', now + 1), g); }
+  assert.match(F.stfLine(cfg, [], now + 1), /↩ 분석 예전 모델로 쉬는 중/);
+  assert.equal(F.stfTick(cfg, [...before, ...bad(20)], now + 1), null, '쉬는 중엔 조용');
+  // 더 나쁜 거래가 쌓여도 토론·리스크는 쉬지 않음
+  const bad2 = Array.from({ length: 30 }, (_, i) => T(400 + i, i % 2 ? -0.9 : -0.1, now + (i + 1) * 3600e3));
+  assert.equal(F.stfTick(cfg, [...before, ...bad(20), ...bad2], now + 1.5 * DAY), null);
+  assert.ok(F.stfLive(cfg, 'dbt', now + 1.5 * DAY) && F.stfLive(cfg, 'risk', now + 1.5 * DAY));
+  // 3일 뒤: 분석 다시 · from = until (앞 거래는 안 셈)
   const back = now + 3 * DAY + 1, t2 = F.stfTick(cfg, [...before, ...bad(20), ...bad2], back);
-  assert.equal(t2.say.length, 1); assert.match(t2.say[0], /토론 묶음 3일 쉼 끝.*다시 1층 모델/);
-  assert.ok(F.stfLive(cfg, 'dbt', back)); assert.equal(F.stfLive(cfg, 'risk', back), false);
+  assert.equal(t2.say.length, 1); assert.match(t2.say[0], /분석 묶음 3일 쉼 끝.*다시 1층 모델/);
+  assert.ok(F.stfLive(cfg, 'ana', back));
   assert.equal(F.stfTick(cfg, [...before, ...bad(20), ...bad2], back + 1), null, '그 뒤 거래만 셈');
   // 좋으면 안 쉼 · 꺼짐이면 점검 안 함
   mem.clear(); localStorage.setItem('pt.stfSt', JSON.stringify({ at }));
@@ -191,10 +191,10 @@ test('⚙ 설정 4곳 · 모델 칸 stf · 📋 한 줄 · 서버 → 폰', () =
   const [g, label, hint] = U.FIELDS.stfPlan; assert.equal(g, 'crew'); assert.ok([...label].length <= 24 && [...hint].length <= 40, `${label} ${hint}`);
   assert.match(main, /f\.elements\.stfPlan\.value = c\.stfPlan === 'off'/); assert.match(main, /c\.stfPlan = f\.elements\.stfPlan\.value === 'off'/);
   assert.match(main, /\['hk', 'stf'\]\.includes/);
-  assert.match(F.stfLine({ stfPlan: 'on' }, []), /^🧠 1층 모델: 토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드/);
+  assert.match(F.stfLine({ stfPlan: 'on' }, []), /^🧠 1층 모델: 토론·리스크·기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드/);
   assert.match(F.stfLine({ stfPlan: 'off' }, []), /끔/); assert.match(F.stfLine({}, []), /끔/, '칸 없는 옛 설정 조각 = 예전 길');
-  const sv = F.stfIn({ rest: { risk: Date.now() + DAY, bad: 1 }, n: 3, mean: -0.2 });
-  assert.deepEqual(Object.keys(sv.rest), ['risk']); assert.match(F.stfLine({ stfPlan: 'on' }, [], Date.now(), sv), /리스크 예전 모델로 쉬는 중/);
+  const sv = F.stfIn({ rest: { ana: Date.now() + DAY, risk: Date.now() + DAY, bad: 1 }, n: 3, mean: -0.2 });
+  assert.deepEqual(Object.keys(sv.rest), ['ana'], '⚡ v228.84 토론·리스크 쉼은 안 받음'); assert.match(F.stfLine({ stfPlan: 'on' }, [], Date.now(), sv), /분석 예전 모델로 쉬는 중/); assert.doesNotMatch(F.stfLine({ stfPlan: 'on' }, [], Date.now(), sv), /리스크 예전 모델/);
   assert.match(read('app/js/srvhost.js'), /sf: \(\(\) => \{ try \{ return stfSlim/); assert.match(read('app/js/viewer.js'), /st\.sf = stfIn\(M\.sf\)/);
   assert.match(read('app/js/kit.js'), /add\('stf', '🧠 1층 모델'/);
 });
@@ -230,10 +230,10 @@ test('🧪 e2e.cjs 는 예전 모델 흐름을 봄 (stfPlan off · stfV1 이미 
   assert.match(read('tests/app/e2e.cjs'), /codeCrew: false, stfPlan: 'off', stfV1: 1/);
 });
 
-test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.83', () => {
+test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.84', () => {
   const rd = read('app/README.md');
   assert.ok(rd.includes('\n## v228.80 🧠 1층 직원 모델 정리 (토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드)'));
-  assert.match(read('app/sw.js'), /pt-v228\.83/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
+  assert.match(read('app/sw.js'), /pt-v228\.84/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
   // 고정 파일은 안 건드림
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.ok(!/stfPlan|from '\.\/stf\.js'/.test(read('app/js/engine.js')), 'engine.js 그대로'); assert.ok(!read('app/js/broker.js').includes('stfPlan'));

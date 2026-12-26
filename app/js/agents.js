@@ -49,7 +49,7 @@ import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 
 import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된 매매법만 · 고정 지시문)
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
-import { stfLive, stfOpt, stfAna, stfAsk, stfTick, stfTimeout } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드)
+import { stfLive, stfOpt, stfAna, stfAsk, stfTick, stfTimeout } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (⚡ v228.84 토론·리스크·기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 아주 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
@@ -537,7 +537,7 @@ export function numDebateReq(side, ctx, shared) {
     system: head + '\n' + NUM_ROLE[side],
     shared, fix: NUM_GUIDE, // 💾 v226.27 build 가 자료가 이 글로 시작할 때만 떼어 1시간 캐시 쪽 블록으로 (자료 글은 그대로)
     user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
-    schema: NUM_DEBATE_SCHEMA, ...(stfOpt(ctx?.cfg, 'dbt') || { model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens }), tier: 'debate', who: side, // 🧠 v228.76 1층 모델: Haiku 아주 깊게 (강혁·동헌 같은 칸 → 캐시 그대로) // 🧠 v228.30 대표님: 토론팀도 Haiku 깊게 (⚙ 직원 모델과 상관없이 · 리스크 위원회와 같은 설정 · 비용 약 90%↓)
+    schema: NUM_DEBATE_SCHEMA, ...(stfOpt(ctx?.cfg, 'dbt') || { model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens }), tier: 'debate', who: side, // 🧠 v228.76 1층 모델: ⚡ v228.84 Haiku 깊게 · 16000 · 120초 (강혁·동헌 같은 칸 → 캐시 그대로) // 🧠 v228.30 대표님: 토론팀도 Haiku 깊게 (⚙ 직원 모델과 상관없이 · 리스크 위원회와 같은 설정 · 비용 약 90%↓)
   };
 }
 // 도현·승우 지시문(캐시되는 쪽)에 한 번만: 토론 글마다 같은 설명을 다시 붙이지 않음
@@ -1230,7 +1230,7 @@ export async function runResearch(llm, ctx, io) {
           const req = numDebateReq(side, ctx, nd.shared);
           // 🩹 형식 있는 답을 못 읽으면(길어서 잘림 등) 회의를 멈추지 않고 형식 없이 한 번 더 → 글로 받음 (예전 토론처럼 계속) · 돈·연결·거절 오류는 그대로 위로
           let r1;
-          try { r1 = await stfAsk(llm, req, req.effort === 'max' ? stfOpt(ctx.cfg, 'dbt') : null); } catch (e) { if (!/응답을 읽지 못했습니다/.test(String(e?.message || ''))) throw e; r1 = await llm.ask({ ...req, schema: undefined, ...(req.effort === 'max' ? { effort: 'high', maxTokens: 16000 } : {}) }); } // 🧠 v228.76 아주 깊게 시간 초과·잘림 → 깊게 한 번
+          try { r1 = await llm.ask(req); } catch (e) { if (!/응답을 읽지 못했습니다/.test(String(e?.message || ''))) throw e; r1 = await llm.ask({ ...req, schema: undefined }); } // ⚡ v228.84 1층 모델도 이미 깊게(req 에 들어 있음) → 깊이 내려 다시 묻기 없음 · 시간 초과는 그대로 위로 · 형식 답 잘림은 예전 길(형식 없이 글로 한 번)
           let s; try { s = numSide(r1, side); } catch { s = { conclusion: '(답을 읽지 못함)', text: '', claims: [] }; }
           let ck; try { ck = checkClaims(s.claims, nd.table); } catch { ck = []; } // 검산이 망가져도 회의는 그대로 (숫자 근거 없음으로)
           return [side, { ...s, claims: ck }];
@@ -1250,12 +1250,12 @@ export async function runResearch(llm, ctx, io) {
           io.busy(side, true);
           if (i && !r && llm.caches) await sleep(SHARED_STAGGER_MS); // 🤝 첫 라운드: 강혁이 회의 자료를 캐시에 올린 뒤 동헌이 읽게 (의견은 서로 안 봄)
           const role = side === 'BULL' ? '지금 사야 하는 이유를 강하게 주장합니다. 상대 반론의 약점을 근거로 반박합니다.' : '지금 사면 안 되는 이유를 강하게 주장합니다. 상대 주장의 약점과 하락 위험을 근거로 반박합니다.';
-          const dO = stfOpt(ctx.cfg, 'dbt'); // 🧠 v228.76 1층 모델: Haiku 아주 깊게 (꺼짐·쉬는 중 → 예전 Haiku 깊게)
+          const dO = stfOpt(ctx.cfg, 'dbt'); // 🧠 v228.76 1층 모델: ⚡ v228.84 Haiku 깊게 · 16000 · 120초 (꺼짐 → 예전 Haiku 깊게)
           const r1 = await stfAsk(llm, {
             system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
             shared: `${DATA_GUIDE}\n${dataText}`,
             user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
-            ...(dO || { model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens }), tier: 'debate', who: side, // 🧠 v228.30 토론팀도 Haiku 깊게 · v228.76 아주 깊게
+            ...(dO || { model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens }), tier: 'debate', who: side, // 🧠 v228.30 토론팀도 Haiku 깊게 · ⚡ v228.84 1층 모델도 깊게
           }, dO);
           return [side, r1.text];
         }));
@@ -1387,7 +1387,7 @@ export async function runResearch(llm, ctx, io) {
     const riskData = `${dataText}\n${riskMore}`;
     const scRisk = sc ? SC_RISK : '';
     const rpSh0 = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, null, io) : null; // 📝 v226.9 성안 계획서 (코드 · 그림자)
-    const hkOn = zx && (ctx.cfg.riskHaiku !== false || stfLive(ctx.cfg, 'risk')); // 🛡 v229 리스크 팀 Haiku (깊게 생각) + 코드 바닥 · 🧠 v228.76 1층 모델이면 늘 Haiku 위원회 (아주 깊게)
+    const hkOn = zx && (ctx.cfg.riskHaiku !== false || stfLive(ctx.cfg, 'risk')); // 🛡 v229 리스크 팀 Haiku (깊게 생각) + 코드 바닥 · 🧠 v228.76 1층 모델이면 늘 Haiku 위원회 (⚡ v228.84 깊게)
     const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong, plan, dataText, riskMore, scRisk, rpSh: rpSh0, hk: hkOn }) : null;
     const hk = views?.hk || null;
     if (hk) plan = hk.plan; // 🛡 v229 리스크 팀이 고친 계획 (서진 코드 다시 계획 포함 · 좁히기만)
@@ -2073,20 +2073,18 @@ async function riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataT
     if (budgetOut(ctx.day, ctx.cfg)) return fbv('budget', '오늘 AI 예산 다 씀');
     const prev = RISK_SEQ.slice(0, RISK_SEQ.indexOf(who)).map(k => riskLineOf(k, views[k])).join('\n');
     const tmo = who === 'NEUT' ? DP.timeoutMs : DP.sideTimeoutMs; // ⏱ 태오·민호는 짧게 (늦으면 있는 의견으로 계속) · 결론을 내는 서진은 조금 더
-    const so = stfOpt(ctx.cfg, 'risk', who); // 🧠 v228.76 1층 모델: Haiku 아주 깊게 (태오·민호 90초 · 서진 120초) → 시간 초과·잘림이면 예전 깊게(DP)로 한 번 더 · 꺼짐·쉬는 중 → 예전 깊게
+    const so = stfOpt(ctx.cfg, 'risk', who); // 🧠 v228.76 1층 모델: ⚡ v228.84 Haiku 깊게 · 16000 (태오·민호 75초 · 서진 90초) → 이미 깊게라 시간 초과·잘림이면 다시 안 부름 (그 사람만 코드 판정 · 서진은 위원회 기각) · 꺼짐 → 예전 깊게
     try {
       const call = (t, o = null) => withTimeout(llm.ask({
         system: withGuide(preamble(who, ctx)) + `\n리스크 위원회의 ${HK_STANCE[who]} 다인이 세운 매매 계획([다인 계획]: 진입·손절·목표·크기)을 검토합니다. 순서는 태오(공격형) → 민호(보수형) → 서진(중립 · 결론)이고, 앞 사람 의견이 있으면 [리스크 위원회 앞 사람 의견]에 있습니다. verdict: approve(그대로 찬성) · modify(고치면 찬성: stop·target 에 고친 가격(원), size 에 크기 배수(0.25~1)를 적음 · 손절은 좁히기만, 목표는 낮추기만, 크기는 줄이기만 반영됨 · 안 고치는 칸은 0) · reject(반대: risk_codes 에서 데이터로 확인된 위험을 고르고 reasons 에 근거 ID와 숫자 · 못 고르면 반대가 아니라 modify 로 크기를 줄이세요). reasons 는 한두 문장. 코드 안전장치(손절 폭·크기·하루 손실·보유 수)가 위원회 뒤에서 따로 지키고, 최종 승인은 승우가 위원회 결론을 듣고 내립니다.` + RISK_LIST + scRisk + (strong ? ' ⭐ 이번 후보는 팀 점수가 압도적입니다: 반대보다 크기 줄이기를 먼저 쓰세요.' : ''),
         user: `${dataText}\n${riskMore}${prev ? `\n\n[리스크 위원회 앞 사람 의견]\n${prev}` : ''}\n\n${nameOf(who)} 코드 위험 점검표 (참고 · 코드 계산):\n${(cv.calc || []).slice(0, 16).join('\n')}`,
         schema: obj({ verdict: { type: 'string', enum: ['approve', 'modify', 'reject'] }, reasons: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), stop: num, target: num, size: num, ...(who === 'CONS' ? { premortem: str, hard: { type: 'string', enum: ['', ...HARD_KINDS] } } : {}) }),
-        model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens, ...(o || {}), timeoutMs: t, who, // 🧠 Haiku 고정 (⚙ 직원 모델과 상관없이) · v228.76 o = 1층 모델 아주 깊게
+        model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens, ...(o || {}), timeoutMs: t, who, // 🧠 Haiku 고정 (⚙ 직원 모델과 상관없이) · v228.76 o = 1층 모델 (⚡ v228.84 깊게 · 16000)
       }), t + 5e3);
       let r, dn = 0;
-      const first = so ? async () => { // 🧠 v228.76 아주 깊게 먼저 · 시간 초과·잘림 → 예전 깊게 (DP · 예전 시간) 한 번 · 서진은 그 뒤 예전 한 번 더도 그대로
-        try { return await call(so.timeoutMs, so); } catch (e) { if (budgetOut(ctx.day, ctx.cfg) || isCreditErr(e) || !stfTimeout(e)) throw e; io.say?.(who, `${ROLE_TAG[who]}: ${e?.timeout ? '⏱ 아주 깊게 시간 초과' : '아주 깊게 답이 잘림'} → 깊게로 한 번 더 봅니다`); dn = 1; return call(tmo); }
-      } : () => call(tmo);
-      try { r = await first(); } catch (e0) { // 🚀③ 결론을 내는 서진만: 오류·시간 초과면 짧게 한 번 더 (그래도 안 되면 위원회 기각)
-        if (who !== 'NEUT' || dn || budgetOut(ctx.day, ctx.cfg) || isCreditErr(e0)) throw e0; // 🧠 v228.76 아주 깊게 → 깊게 한 번 더 를 이미 했으면 또 안 함 (회의가 너무 길어지지 않게)
+      try { r = await (so ? call(so.timeoutMs, so) : call(tmo)); } catch (e0) { // 🚀③ 결론을 내는 서진만: 오류·시간 초과면 짧게 한 번 더 (그래도 안 되면 위원회 기각)
+        if (so && stfTimeout(e0)) dn = 1; // ⚡ v228.84 1층 모델(이미 깊게)이 시간 초과·잘림 → 같은 깊이로 또 안 부름 (회의가 너무 길어지지 않게 · 바로 예전 실패 길)
+        if (who !== 'NEUT' || dn || budgetOut(ctx.day, ctx.cfg) || isCreditErr(e0)) throw e0; // 🧠 1층 모델 시간 초과·잘림이면 또 안 부름
         dn = 1;
         try { addOutcome('neutRetry'); } catch { /* 셈만 */ }
         io.say?.('NEUT', `${ROLE_TAG.NEUT}: ${e0?.timeout ? '⏱ 시간 초과' : 'AI 오류'} → 한 번 더 봅니다 (${Math.round(DP.retryMs / 1e3)}초)`);
@@ -2100,7 +2098,7 @@ async function riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataT
       const size = Math.min(h.size != null ? Math.min(h.size, cv.size_multiplier) : cv.size_multiplier, h.verdict === 'approve' ? Infinity : 1); // ×1 위는 코드 태오만 · Haiku 는 줄이기만 · 🔧 v229 검토: Haiku 가 찬성 아니면 ×1 위 권유 없음
       const v = { ...cv, view: h.reasons || cv.view, approve: h.verdict !== 'reject', risk_codes: h.verdict === 'reject' ? h.risk_codes : [], risk_evidence: h.verdict === 'reject' ? h.reasons : '', size_multiplier: +(+size).toFixed(2), haiku: { verdict: h.verdict, stop: h.stop, target: h.target, size: h.size, ...(h.hard ? { hard: h.hard } : {}), ...(h.forced ? { forced: 1 } : {}) }, ...(h.premortem ? { premortem: h.premortem } : {}), code: false };
       const mods = hkMods(h);
-      note(who, { summary: v.view, sections: [{ h: `${pick.name} · ${ROLE_TAG[who]} · ${VERDICT_KO2[h.verdict]}${mods ? ` (${mods})` : ''} · Haiku ${so && !dn ? '아주 깊게' : '깊게'}`, items: [{ t: '의견', body: v.view }, ...(v.risk_codes.length ? [{ t: `위험: ${riskKo(v.risk_codes)}`, body: v.risk_evidence }] : []), ...(h.hard ? [{ t: '안전 때문에 반대', body: HARD_KO[h.hard] }] : []), ...(v.premortem ? [{ t: '실패한다면 이유는', body: v.premortem }] : [])] }, ...(prev ? [{ h: '앞 사람 의견 (받은 것)', items: prev.split('\n').map(x => ({ t: x })) }] : []), { h: '📏 코드 위험 점검표 (참고)', items: (cv.calc || []).map(x => ({ t: x })) }] });
+      note(who, { summary: v.view, sections: [{ h: `${pick.name} · ${ROLE_TAG[who]} · ${VERDICT_KO2[h.verdict]}${mods ? ` (${mods})` : ''} · Haiku 깊게`, items: [{ t: '의견', body: v.view }, ...(v.risk_codes.length ? [{ t: `위험: ${riskKo(v.risk_codes)}`, body: v.risk_evidence }] : []), ...(h.hard ? [{ t: '안전 때문에 반대', body: HARD_KO[h.hard] }] : []), ...(v.premortem ? [{ t: '실패한다면 이유는', body: v.premortem }] : [])] }, ...(prev ? [{ h: '앞 사람 의견 (받은 것)', items: prev.split('\n').map(x => ({ t: x })) }] : []), { h: '📏 코드 위험 점검표 (참고)', items: (cv.calc || []).map(x => ({ t: x })) }] });
       return [v, `${ROLE_TAG[who]}: ${v.view} (${VERDICT_KO2[h.verdict]}${h.forced ? ' ⚖ 위험 근거가 없어 반대 대신' : ''}${mods ? ` · ${mods}` : ''}${v.risk_codes.length ? ` · ${riskKo(v.risk_codes)}` : ''}${h.hard ? ` · 안전 반대: ${HARD_KO[h.hard]}` : ''})`];
     } catch (e) { if (who === 'NEUT' && isCreditErr(e)) throw e; /* 🚀③ 충전금 부족은 기각으로 덮지 않음 (회의 쉼으로) */ return fbv(e?.timeout ? 'timeout' : 'error', e?.timeout ? '⏱ 시간 초과' : `AI 오류 (${String(e?.message || e).slice(0, 30)})`); }
   };

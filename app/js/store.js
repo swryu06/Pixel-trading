@@ -692,6 +692,7 @@ export const DEFAULT_SETTINGS = {
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
   desk5V: 1,                      // 🎯 새로 설치한 폰은 데스크 동시 보유 3 → 5 옮기기(desk5) 필요 없음 (기본이 5 · 직접 고른 3 을 안 바꿈)
   stfV1: 1,                       // 🧠 v228.76 새로 설치한 폰은 1층 모델 옮기기(stfMigrate) 필요 없음 (기본이 1층 모델)
+  stfV2: 1,                       // ⚡ v228.84 새로 설치한 폰은 토론·리스크 깊이 정리(stfHiMigrate) 필요 없음
   desk10V: 1,                     // 📦 v228.68 새로 설치한 폰은 데스크 동시 보유 5 → 10 옮기기(desk10) 필요 없음
   fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
@@ -810,7 +811,7 @@ export const DEFAULT_SETTINGS = {
   newsCal: 'auto',               // 📰 v228.46 뉴스 종류별 실제 영향 (코드 · AI 0원): 'auto' 그림자로 기록 → 뉴스 후보 30↑ · 회의 1등 xr 차이 t>1 이면 기찬 점수 몫을 종류별로 ×0.5~1.5 (부호 그대로 · 해킹·유의는 안 좋게) · 뉴스 매수 20번 합 < 0 이고 원래보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (newscat.js)
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
-  stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 아주 깊게 · 기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 3일 예전 모델 (stf.js) · 'off' 예전 모델
+  stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 깊게 (⚡ v228.84 high · 16000 · 예전 아주 깊게) · 기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 3일 예전 모델 (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 아주 깊게(max) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
   aceFlow: 'on',                // 📊 v228.67 승우 자료 맨 앞 체결 힘 묶음 (≤400자 · AI 0원): 'on' (켠 뒤 승인 실전 20건 합 < 0 이고 전보다 나쁘면 3일 뺌) · 'off' (aceflow.js)
@@ -1107,6 +1108,30 @@ export function stfMigrate(ls = LS, now = Date.now()) {
   } catch { return false; }
 }
 stfMigrate();
+// ⚡ v228.84 토론·리스크 깊이 정리 (대표님 결정 · 한 번만 · stfV2): 강혁·동헌·태오·서진·민호는 Haiku 깊게(high)
+//  깊이는 stf.js 상수라 저장된 설정은 그대로 새 값을 씀 · 혹시 칸에 깊이 글자가 남아 있으면 정리:
+//  모델 칸(agentModels)엔 모델 이름·'stf'·'hk' 만 와야 함 → 깊이 글자면 기본 모델 (Haiku) · 깊이 칸(agentEffort)이 있으면 'high'
+export const STF_HI_KEYS = Object.freeze(['BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS']);
+export function stfHiFix(v) {
+  if (!v || typeof v !== 'object') return v;
+  const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : null, ae = v.agentEffort && typeof v.agentEffort === 'object' ? v.agentEffort : null;
+  for (const k of STF_HI_KEYS) {
+    if (am && typeof am[k] === 'string' && !/^claude-/.test(am[k]) && !['stf', 'hk'].includes(am[k])) am[k] = DEFAULT_SETTINGS.agentModels[k];
+    if (ae && ae[k] != null && ae[k] !== 'high') ae[k] = 'high';
+  }
+  v.stfV2 = 1;
+  return v;
+}
+export function stfHiMigrate(ls = LS) {
+  if (!ls) return false;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return false;
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.stfV2 >= 1) return false;
+    stfHiFix(v); ls.setItem('pt.settings', JSON.stringify(v));
+    return true;
+  } catch { return false; }
+}
+stfHiMigrate();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
