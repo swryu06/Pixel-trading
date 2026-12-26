@@ -50,7 +50,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { stfLive, stfOpt, stfAna, stfAsk, stfTick, stfTimeout } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드)
-import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku (1.5 아래 깊게 · 이상 아주 깊게 · 손해면 Fable 로 복귀)
+import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 아주 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
@@ -1447,7 +1447,7 @@ export async function runResearch(llm, ctx, io) {
     let aceM = null; // 🧠 v226.17 실제로 답한 승우 모델 (기록 · 눈금이 Fable·Opus 를 섞지 않게)
     // 🧠 v226.34 생각 깊이 = 이 회의 점수판 줄의 화면 코드 점수 (🔁 재회의는 새 회의 줄) · 깊이는 요청 끝 칸으로만 (지시문·회의 자료는 깊이와 상관없이 같음 → 캐시 그대로)
     const ft = ftPick(top); let aceUsd = 0;
-    const ah = !skip && ahUse(ctx.cfg) ? ahPick(top) : null; let ahE = null; // 👔 v228.46 승우 Haiku (점수 < 1.5 깊게 · ≥ 1.5 아주 깊게)
+    const ah = !skip && ahUse(ctx.cfg) ? ahPick(top, { cheap: budgetOut(ctx.day, ctx.cfg) }) : null; let ahE = null; // 👔 v228.46 승우 Haiku → 🔀 v228.79 섞어 쓰기 (점수 < 1.5 Haiku 아주 깊게 · ≥ 1.5 Sonnet 5.6 보통 · ahE = 기록 글자 x·s·h)
     // ⏳📊📝 v228.67 승우 승인률: 조건부 칸·한 문장(⚙ 켬이면 늘 같게 · 캐시 그대로) · 체결 힘 묶음(자료 맨 앞) · 오답노트(A/B 짝수 회의 · 가끔 바뀌는 칸)
     const auMno = (() => { try { return sidSeq().m || 0; } catch { return 0; } })();
     const acOn = !skip && !!hk && acMode(ctx.cfg) !== 'off', afOn = !skip && !!hk && afUse(ctx.cfg);
@@ -1460,7 +1460,7 @@ export async function runResearch(llm, ctx, io) {
       schema: hk ? ACE_HK_SCHEMA(acOn) : obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE', aceCache: true,
     }, ft));
-    if (ahE) { a.ace = 'hk'; a.aH = ahE === 'max' ? 'x' : 'h'; if (!veto) ahMark({ m: pick.market, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), e: ahE, cs: top?.cs }); } // 👔 v228.46 Haiku 결재 표시 · 기록 (산 것만 거래와 이어짐 · 🎲 표본 감사는 못 사니 안 적음)
+    if (ahE) { a.ace = 'hk'; a.aH = ahE; if (!veto) ahMark({ m: pick.market, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), e: ahE, cs: top?.cs }); } // 👔 v228.46 Haiku 결재 표시 · 기록 (산 것만 거래와 이어짐 · 🎲 표본 감사는 못 사니 안 적음)
     if (zx && !skip) { try { capTake(); } catch { /* 세기 실패해도 회의는 그대로 */ } } // 🧑‍⚖️ v191 승우 하루 한도 (답을 받은 결재만 · 🎲 표본 감사 포함)
     a.confidence = pct100(a.confidence);
     const av = hk ? aceApply(a, { hk, plan, ref: +pick.ticker.price, sc, upMax }) : null; // 👔 v229 승인 · 수정승인 · 기각 (숫자는 코드가 조임)
@@ -1890,14 +1890,14 @@ export function waitBase(out, w, p, by, now, scalp) {
 
 // 눌림 가격에 왔을 때 ACE가 짧게 다시 확인 (새 수치로). 계획·크기까지 한 번에
 export async function recheckWait(llm, ctx, w, pick) {
-  const ah = ahUse(ctx?.cfg) ? ahPick({ cs: w?.cs }) : null; // 👔 v228.46 눌림 재확인도 Haiku (점수별 깊이)
+  const ah = ahUse(ctx?.cfg) ? ahPick({ cs: w?.cs }, { cheap: budgetOut(ctx?.day, ctx?.cfg) }) : null; // 👔 v228.46 눌림 재확인도 Haiku (점수별 깊이)
   const r0 = await (ah ? q => ahAsk(llm, q, ah) : q => llm.ask(q))({
     system: withGuide(preamble('ACE', ctx)) + '\n아까 회의에서 "근거는 괜찮지만 가격이 비싸다"며 더 낮은 가격을 기다리기로 한 코인이 그 가격에 왔습니다. 새 수치로 다시 확인합니다. 내려온 이유가 근거를 깨는 것(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 시장 전체 급락)이면 HOLD. 원래 논리가 살아 있고 단지 가격만 좋아진 것이면 BUY. 손절가와 목표가는 새 수치(최근 저점·VWAP·ATR)로 정하고, 목표는 손절 폭의 1.5배 이상. size_multiplier 는 0.25~1 (위험이 보이면 줄임). confidence 는 나중에 실제 결과로 채점되니 과신하지 마세요.' + ACE_CONF,
     user: `대상: ${pick.name} (${pick.market})\n아까 회의 (${Math.round((Date.now() - w.setAt) / 60e3)}분 전, 그때 가격 ${w.ref}원, 기다린 가격 ${w.entry}원):\n판정 논리: ${w.zen?.thesis || ''}\n이렇게 되면 틀린 것: ${w.zen?.invalidation || ''}\n강세: ${w.bull}\n약세: ${w.bear}\n\n지금 수치: ${cj(fmtPick(pick))}`,
     schema: obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, stop_price: num, target_price: num, size_multiplier: num, premortem: str, summary: str }),
     effort: 'high', who: 'ACE', aceCache: true,
   }), r = r0.json;
-  if (r0?.ah) { r.ace = 'hk'; r.aH = r0.ah === 'max' ? 'x' : 'h'; ahMark({ m: pick.market, e: r0.ah, cs: w?.cs }); } // 👔 v228.46 · 🔧 검사: 재확인은 새 회의 번호가 없어 mno 안 적음 (남의 회의 거래와 안 엮음 · 되돌림 10건 셈에는 안 들어감)
+  if (r0?.ah) { r.ace = 'hk'; r.aH = r0.ah; ahMark({ m: pick.market, e: r0.ah, cs: w?.cs }); } // 👔 v228.46 · 🔧 검사: 재확인은 새 회의 번호가 없어 mno 안 적음 (남의 회의 거래와 안 엮음 · 되돌림 10건 셈에는 안 들어감)
   try { capTake(); } catch { /* 세기만 */ } // 🧑‍⚖️ v191 승우 하루 한도에 셈 (막지는 않음 · 회의 결재가 그만큼 줄어듦) · 📝 v229 늘 셈
   r.confidence = pct100(r.confidence);
   r.size_multiplier = clamp(r.size_multiplier, 0.25, 1);
@@ -2162,7 +2162,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
     let aceM = null; // 🧠 v226.17 실제로 답한 승우 모델
     // 🧠 v226.34 고침 1: 대기 작전 결재도 BUY 면 실제로 삼 → 작전을 만든 회의의 코드 점수(w.cs)로 깊이 (예전 작전·점수 없음 → 보통)
     const ft = ftPick({ cs: w?.cs }); let aceUsd = 0;
-    const ah = !skip && ahUse(ctx.cfg) ? ahPick({ cs: w?.cs }) : null; let ahE = null; // 👔 v228.46 대기 작전 결재도 Haiku
+    const ah = !skip && ahUse(ctx.cfg) ? ahPick({ cs: w?.cs }, { cheap: budgetOut(ctx.day, ctx.cfg) }) : null; let ahE = null; // 👔 v228.46 대기 작전 결재도 Haiku
     const a = skip ? { ...code } : (r => { aceM = r?.model || null; aceUsd = +r?.usd || 0; ahE = r?.ah || null; return r.json; })(await (ah ? (q, f) => ahAsk(llm, q, ah) : (q, f) => ftAsk(llm, q, f))({
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 결재를 합니다. 아까 회의에서 근거는 괜찮지만 타이밍 때문에 관망하고 ' + (zx ? '다인' : '트레이더 성안') + '이 대기 작전(눌림·돌파 가격)을 걸었는데, 지금 그 가격에 왔습니다. 새 수치와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 그 가격까지 온 과정이 원래 근거를 깨면(무효화 조건에 닿음, 거래대금 없이 계속 밀림, 체결이 매도 쪽으로 쏠림, 시장 전체 급락) HOLD. 원래 논리가 살아 있고 가격만 좋아졌거나 거래량과 함께 저항을 넘었으면 BUY. 크기는 세 의견의 평균을 기계적으로 내지 말고 데이터가 받쳐 주는 의견을 따르고, 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로. confidence 는 0~100 이며 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요. 스캘핑이라 빨리 정해야 하니 답은 짧게.' + ACE_CONF + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + (hk ? ACE_VERDICT : '') + sceneDyn(aScn),
       user: `${hk && afUse(ctx.cfg) ? (b => (b ? `${b}\n\n` : ''))((() => { try { return afBlock(pick); } catch { return ''; } })()) : ''}${dataText}\n\n${riskMore}${teamTextOf(views, upMax)}\n\n${barText(bar)}`, // 📊 v228.67 체결 힘 먼저 (대기 작전 도착 결재도 · 기록은 회의만)
@@ -2177,7 +2177,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (mid ?? 1), 0.25, upMax);
     if (hk?.size) a.size_multiplier = Math.max(0.25, Math.min(a.size_multiplier, hk.size)); // 🛡 v229 리스크 팀이 줄인 크기 위로는 못 감
     if (aceM) a.model = aceM;
-    if (ahE) { a.ace = 'hk'; a.aH = ahE === 'max' ? 'x' : 'h'; ahMark({ m: pick.market, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), e: ahE, cs: w?.cs }); } // 👔 v228.46
+    if (ahE) { a.ace = 'hk'; a.aH = ahE; ahMark({ m: pick.market, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), e: ahE, cs: w?.cs }); } // 👔 v228.46
     if (!skip && !ahE) { a.aT = ft.key; ftRecord(ft.key, a.decision === 'BUY', aceUsd * (ctx.cfg?.usdKrw || 1450)); } // 🧠 v226.34 점수대 성적 (대기 작전 결재도)
     logAce(aceRow({ market: pick.market, code, a, skip, need: ctx.needConf ?? ctx.cfg.minConfidence, probeBand: ctx.cfg.probeBand || 0, via: 'wait', model: aceM })); // 대기 작전은 ⭐ 완화 없음 (엔진도 같음)
     const bh = barHold(a, bar); if (bh) barGhost(ctx, a, bar, pick, plan); // 🎚 기준 아래 매수 의견 → 관망 (✅ 최종 계획서 결재 줄을 안 씀)

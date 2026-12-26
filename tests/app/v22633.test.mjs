@@ -58,6 +58,6 @@ test('⚙ 칸 · 저장/불러오기 · 글에 40번 없음', () => {
   const m = read('app/js/main.js');
   assert.match(m, /f\.elements\.aceCap\.value = String\(aceCapOf\(c\)\)/); assert.match(m, /c\.aceCap = aceCapOf\(\{ aceCap: f\.elements\.aceCap\.value \}\)/);
   for (const f of ['app/js/jobs.js', 'app/js/settingsui.js', 'app/js/journal.js', 'app/index.html']) assert.doesNotMatch(read(f), /하루 40번|결재 40번/, f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.79';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.79'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.80';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.80'/);
 });
