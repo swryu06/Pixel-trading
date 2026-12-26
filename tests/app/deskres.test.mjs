@@ -94,7 +94,7 @@ test('✗ 못 삼: 실패 길마다 정확히 한 줄 (주문 길 · 관문 · �
     ['깊이', e => { e.dkBk = { 'KRW-A': { at: Date.now(), units: [{ ask_price: 1001, ask_size: 1, bid_price: 1000, bid_size: 1 }] } }; }, /못 삼: 호가 깊이 모자람 · 다시 안 함$/],
     ['최소', e => { e.cfg.capitalKRW = 20000; e.equity = () => 20000; }, /못 삼: 최소 주문 금액\(5,000원\) 미만 · 다시 안 함$/],
     ['감사', e => { e.deskS().dn = { live: true }; e.deskAudit = async () => ({ v: 'N' }); }, /못 삼: 🔍 다인 감사: 안 사기 · 다시 안 함$/],
-    ['완화 꺼짐', e => { e.deskLooseLive = () => ({ live: false, why: '완화 꺼짐 (자동 되돌림)' }); e.__x = { loose: ['B'] }; }, /못 삼: 완화 꺼짐 \(자동 되돌림\) · 다시 안 함$/],
+    ['완화 꺼짐', e => { e.deskLooseLive = () => ({ live: false, why: '완화 꺼짐 (자동 되돌림)' }); e.__x = { loose: ['B'] }; }, /못 삼: 완화 꺼짐 \(자동 되돌림\) · 다시 안 함 \(완화\)$/],
     ['오류', e => { e.codeBuy = async () => { throw new Error('boom'); }; }, /못 삼: 오류: boom · 다시 안 함$/],
   ];
   for (const [nm, f, re] of pre) {
@@ -111,7 +111,7 @@ test('↩ 값이 올라 놓침 → 재진입 감시 · 다른 데스크 매수 �
   let o = outs(said); assert.equal(o.length, 1, said.join('\n')); assert.match(o[0], /못 삼: 값이 움직임 \(0\.9%\) · ↩ 재진입 감시$/);
   assert.ok(e.dkRe?.['KRW-A'], '재진입 기억');
   fresh(); ({ e, said } = engine());
-  const at = Date.now(); e.dkC = { 'KRW-A': { sigAt: at } }; e.dkBuying = true;
+  const at = Date.now(); e.dkC = { 'KRW-A': { sigAt: at } }; e.dkBuying = true; e.dkWaitMs = 0; /* ⏳ v228.60 기다림은 busyrt 시험 */
   await e.deskTry('KRW-A', { ...X0, at });
   o = outs(said); assert.equal(o.length, 1); assert.match(o[0], /^DESK: ✗ 에이 못 삼: 다른 데스크 매수 중 · 60초 뒤 다시$/);
   e.dkBuying = false;
