@@ -32,12 +32,13 @@ test('🪑 토론팀 자리: 강혁·동헌 책상이 3D·픽셀 둘 다 있음 
       assert.notDeepEqual(L.seats[k], L.meet[k]);
     }
   }
+  // 🗣 3D 새 배치: 강혁·동헌은 회의실 1 탁자에 늘 앉아 있음 (자리 = 회의 자리 · 책상 없음)
   for (const k of ['BULL', 'BEAR']) {
-    assert.ok(O3.SEAT3[k], `${k} 3D 책상`);
+    assert.ok(O3.SEAT3[k], `${k} 3D 자리`);
     const s = O3.seatSpot(k), m = O3.spotOf(k, { atMeet: true });
-    assert.equal(s.desk, true); assert.ok(inside3(s));
-    assert.equal(m.key, 'meet'); assert.ok(Math.hypot(s.x - m.x, s.z - m.z) > 2, '회의실은 자리에서 떨어져 있음');
-    assert.ok(m.z < -4.5, '토론방은 위쪽');
+    assert.equal(s.desk, false); assert.ok(inside3(s));
+    assert.equal(m.key, 'meet'); assert.ok(Math.hypot(s.x - m.x, s.z - m.z) < 1e-9, '자리가 곧 회의실 1');
+    assert.ok(m.z < -4.5 && m.x > 5.2, '회의실 1 은 오른쪽 뒤');
   }
   // 토론 자리는 서로 마주 봄 (탁자 가운데를 봄)
   const b = O3.spotOf('BULL', { atMeet: true }), e = O3.spotOf('BEAR', { atMeet: true });
@@ -59,7 +60,7 @@ test('🗣 토론이 열리면 강혁·동헌이 길을 따라 회의실로 → 
     run(o, 20000);
     for (const k of ['BULL', 'BEAR']) assert.deepEqual([o.people[k].x, o.people[k].y], o.L.seats[k], `${k} 자리로 돌아옴`);
   }
-  for (const k of ['BULL', 'BEAR']) {
+  for (const k of ['INSP']) { // 3D: 회의 때 걸어가는 사람은 다인 (리스크방 → 회의실 1) · 강혁·동헌은 이미 회의실 1
     const s = { key: 'seat', ...O3.seatSpot(k) }, m = O3.spotOf(k, { atMeet: true });
     const go = O3.route3(k, s, 'seat', m), back = O3.route3(k, m, 'meet', s);
     assert.ok(go.length >= 3, '3D 길 (여러 토막)'); assert.deepEqual(go.at(-1), { x: m.x, z: m.z }); assert.deepEqual(back.at(-1), { x: s.x, z: s.z });
@@ -99,6 +100,7 @@ test('🚶 장소마다 길이 바닥 안 · 화장실은 안 보였다가 다�
       const w = spot === 'chat' ? (k === 'NOVA' ? 'TARO' : 'NOVA') : null;
       const r = OF.pxAwayRoute(k, spot, L, w); assert.ok(r?.length, `${k} ${spot}`);
       for (const q of r) assert.ok(inside(q), `${k} ${spot} ${q}`);
+      if (O3.GONE3.has(k) || O3.GONE3.has(w)) continue; // 도현·성안은 3D 에 없음
       const s3 = O3.spotOf(k, { away: { spot, phase: 'go', with: w } });
       assert.equal(s3.key, 'away:' + spot); assert.ok(inside3(s3), `${k} ${spot} 3D 자리`);
       for (const q of s3.way) assert.ok(inside3(q), `${k} ${spot} 3D 길`);
@@ -147,15 +149,16 @@ const segRect = (a, b, [x0, z0, x1, z1]) => { // 선분이 상자 안을 지나�
   for (let i = 0; i <= 60; i++) { const t = i / 60, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
   return false;
 };
-const desks = Object.entries(O3.SEAT3).map(([k, [x, z, dir, o = {}]]) => {
+const desks = Object.entries(O3.SEAT3).filter(([, [, , dir]]) => /^[+-][xz]$/.test(dir)).map(([k, [x, z, dir, o = {}]]) => {
   const w = (o.w || 1.6) / 2 - 0.05, d = (o.d || 0.85) / 2 - 0.05, along = dir === '+x' || dir === '-x';
   return [k, along ? [x - d, z - w, x + d, z + w] : [x - w, z - d, x + w, z + d]];
 });
 // 유리벽: [x0, z0, x1, z1] 얇은 상자 (문 자리는 뺌)
-const TW = 0.04, walls = [ // 🏢 v214 넓은 사무실 (28×20)
-  [-7.13 - TW, -10, -7.13 + TW, -5.5], [-0.76 - TW, -10, -0.76 + TW, -5.5], [-7.13, -5.5 - TW, -2.8, -5.5 + TW], [-1.4, -5.5 - TW, -0.76, -5.5 + TW], // 토론방 (문: 남쪽 x −2.8~−1.4)
-  [7.89 - TW, -10, 7.89 + TW, -5.5], [7.89 - TW, -4.1, 7.89 + TW, -3.75], [7.89, -3.75 - TW, 14, -3.75 + TW], // 대표실 (문: 서쪽 z −5.5~−4.1)
-  [6.87 - TW, -2.0, 6.87 + TW, -1.62], [6.87 - TW, -0.24, 6.87 + TW, 4.75], [6.87, -2.0 - TW, 14, -2.0 + TW], [6.87, 4.75 - TW, 14, 4.75 + TW], // 리스크팀 (문: 서쪽 z −1.62~−0.24)
+const TW = 0.04, walls = [ // 🏢 3D 새 배치 (28×20): 회의실 1 · 회의실 2(리스크) · 트레이딩룸 · 대표실
+  [5.2 - TW, -10, 5.2 + TW, -4.5], [5.2, -4.5 - TW, 6.2, -4.5 + TW], [7.6, -4.5 - TW, 14, -4.5 + TW], // 회의실 1 (문: 남쪽 x 6.2~7.6)
+  [5.2, -2.8 - TW, 6.2, -2.8 + TW], [7.6, -2.8 - TW, 14, -2.8 + TW], [5.2 - TW, -2.8, 5.2 + TW, 3.2], [5.2, 3.2 - TW, 14, 3.2 + TW], // 회의실 2 (문: 북쪽 x 6.2~7.6)
+  [7.0, 5.0 - TW, 14, 5.0 + TW], [7.0 - TW, 5.0, 7.0 + TW, 6.0], [7.0 - TW, 7.4, 7.0 + TW, 10], // 트레이딩룸 (문: 서쪽 z 6.0~7.4)
+  [-14, 5.4 - TW, -6.4, 5.4 + TW], [-6.4 - TW, 5.4, -6.4 + TW, 5.9], [-6.4 - TW, 7.3, -6.4 + TW, 10], // 대표실 (문: 동쪽 z 5.9~7.3)
 ];
 // 앉은 사람 (자리 · 반지름 0.22): 지나가면 안 됨
 const bodies = Object.keys(O3.SEAT3).map(k => { const s = O3.seatSpot(k); return [k, [s.x - 0.22, s.z - 0.22, s.x + 0.22, s.z + 0.22]]; });
@@ -250,4 +253,41 @@ test('🚶 산책 중 매도 회의: 길이 이어지게 (자리 거쳐서) · �
   const o2 = mk(1); let n = 0; const f = o2.awayStep.bind(o2); o2.awayStep = (...a) => { n++; f(...a); };
   o2.goWander('SIM', 'water'); o2.wanderOff = true; run(o2, 1000, 33);
   assert.ok(n >= 3 && n <= 5, `${n}`);
+});
+
+test('🚶 3D 복기·📄 보고서 들고 가기 길: 누구든 (승우 결재 포함) 책상·유리벽을 안 뚫고 회의실 1 로 · 돌아오는 길 끝은 자리', () => {
+  for (const k of Object.keys(O3.SEAT3)) {
+    const s = O3.seatSpot(k);
+    const spots = [...[0, 1, 2, 3, 4, 5].map(i => O3.spotOf(k, { atReview: { i } })), ...[0, 1].map(slot => O3.spotOf(k, { carry: { ph: 'go', slot } }))];
+    for (const a of spots) {
+      assert.ok(a.key === 'away:review' || a.key === 'away:carry', `${k} ${a.key}`);
+      assert.ok(a.x > 5.2 && a.z < -4.5 && inside3(a), `${k} 회의실 1 안`);
+      const pts = [{ x: s.x, z: s.z }, ...a.way, { x: a.x, z: a.z }];
+      for (let i = 1; i < pts.length; i++) {
+        for (const [dk, r] of desks) if (dk !== k) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${a.key}: ${dk} 책상 (${i})`);
+        for (const r of walls) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${a.key}: 유리벽 (${i}) ${JSON.stringify(pts[i - 1])}→${JSON.stringify(pts[i])}`);
+      }
+      const back = O3.route3(k, a, a.key, { key: 'seat', ...s }, a.way);
+      assert.deepEqual(back.at(-1), { x: s.x, z: s.z });
+    }
+  }
+  for (const k of O3.GONE3) assert.ok(!O3.SEAT3[k], `${k} 3D 자리 없음`);
+});
+
+test('🪴 3D 화분은 걷는 길 밖 (산책·수다·회의·매도 회의·복기·보고서 길 모두 · 누구든)', () => {
+  const near = (a, b, [px, pz, s]) => { for (let i = 0; i <= 40; i++) { const t = i / 40, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (Math.hypot(x - px, z - pz) < 0.3 * s + 0.25) return true; } return false; };
+  const ks = Object.keys(O3.SEAT3).filter(k => !O3.GONE3.has(k));
+  let n = 0;
+  for (const k of ks) {
+    const s = O3.seatSpot(k), home = { key: 'seat', ...s };
+    const ps = [{ atMeet: true }, { atSell: true }, ...['water', 'coffee', 'window', 'wc'].map(spot => ({ away: { spot, phase: 'go' } })), ...ks.filter(w => w !== k).map(w => ({ away: { spot: 'chat', phase: 'go', with: w } })), ...[0, 1, 2, 3, 4, 5].map(i => ({ atReview: { i } })), { carry: { ph: 'go', slot: 0 } }, { carry: { ph: 'go', slot: 1 } }];
+    for (const p of ps) {
+      const a = O3.spotOf(k, p); if (a.key === 'seat') continue;
+      for (const pts of [[{ x: s.x, z: s.z }, ...O3.route3(k, home, 'seat', a)], [{ x: a.x, z: a.z }, ...O3.route3(k, a, a.key, home, a.way)]]) {
+        n++;
+        for (let i = 1; i < pts.length; i++) for (const pl of O3.PLANTS3) assert.ok(!near(pts[i - 1], pts[i], pl), `${k} ${a.key}: 화분 ${pl} (${i})`);
+      }
+    }
+  }
+  assert.ok(n > 400, `${n}`);
 });
