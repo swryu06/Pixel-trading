@@ -307,7 +307,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 18 · ⚙ 
   const card = D.dcaCard({ cfg: {} });
   assert.match(card, /한 번에/); assert.match(card, /나눠서/); assert.match(card, /승률/); assert.match(card, /최악/); assert.match(card, /그림자/);
   assert.match(D.dcaCard({ cfg: { bigDca: 'off' } }), /꺼짐/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.53';$/m); assert.match(sw, /'js\/bigdca\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.55';$/m); assert.match(sw, /'js\/bigdca\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v187 큰 코인 나눠 사기/); assert.match(md, /한 번에 금액을 넘지 않아요/); assert.match(md, /계속 내리는 날/); assert.match(md, /증명될 때만/);
 });
