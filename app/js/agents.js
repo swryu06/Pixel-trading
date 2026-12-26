@@ -47,6 +47,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
+import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
 import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 붙인 M-n)
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
@@ -862,6 +863,11 @@ export async function runResearch(llm, ctx, io) {
     return { market: p.market, name: p.name, total, cs: +(total - aiT).toFixed(2), ...(bc ? { t0, bc } : {}), ...(suD ? { suD } : {}), ...(suO && (p.focus || p.fav) ? { suK: 1 } : {}), ...(cfo && p.cf ? cfRec(p.cf) : {}), ...(ca ? { cfA: ca } : {}), ...(burstOn ? { sv: 171 } : {}), price: p.ticker.price,
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(sb ? { s2b: sb } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
+  // 📰🧭 v228.46 분석팀 업그레이드 (코드 · AI 0원 · 실패해도 합계 그대로): 뉴스 종류별 기찬 몫 맞춤 · 시장 상황별 직원 무게 (그림자 → 증명 후 실전)
+  try { const one = (m, a) => score(m, false, new Set([a === 'TARO' && tu ? 'TARO_CODE' : a]), aiOut.has(m) ? aiSet : null);
+    const pl = ctx.cfg?.newsCal === 'off' && ctx.cfg?.regimeW === 'off' ? [] : preds(); for (const tk of [ncTick(ctx.cfg, Date.now(), pl), rgTick(ctx.cfg, Date.now(), pl)]) if (tk?.say) io.say(tk.say.startsWith('📰') ? 'NOVA' : 'VIBE', tk.say);
+    ncBoard(board, n, ctx.cfg, m => one(m, 'NOVA')); rgBoard(board, ctx.snap, ctx.btc15 ?? null, ctx.cfg, one);
+  } catch { /* 예전 합계 그대로 */ }
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로
   // 📈 기록(parts): 코드 점수는 늘 TC (원래 점수 · 같은 회의 짝 비교용) · TARO 는 AI 민재를 실제로 부른 회의만 (승격 중 안 부른 회의엔 없음 →

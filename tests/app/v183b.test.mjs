@@ -227,7 +227,7 @@ test('📋 화면 연결: 트레이딩 탭 칩 · 기록 탭에서 현황판만 
   assert.match(main, /function openLevers\(\) \{\s*showTab\('record'\);\s*const card = owner\?\.openOnly\?\.\('leverscard'\);/);
   assert.match(main, /if \(name !== prev && name === 'record'\) owner\?\.collapseAll\?\.\(\);/);
   assert.match(own, /const openOnly = key => \{[\s\S]*?F = \{ \[key\]: 1 \}; applyFold\(\);/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.45';$/m); assert.ok(sw.includes("'js/v183.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.46';$/m); assert.ok(sw.includes("'js/v183.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🚦📰📋 v183 비용 줄이기 · 증명 D-n/); assert.ok(md.indexOf('## 🚦📰📋 v183') < md.indexOf('## 🤝 v182'));
   assert.match(md, /서비스 워커 `pt-v198`/);
 });
