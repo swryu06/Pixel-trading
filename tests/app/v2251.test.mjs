@@ -32,7 +32,7 @@ test('🔧 숫자·시간 그대로 · 다른 곳 글', () => {
   assert.ok(!/지훈이 급등|지훈이 찾은 급등/.test(read('app/js/settingsui.js') + read('app/js/jobs.js')));
   const rd = read('app/README.md');
   assert.match(rd, /v225\.1 급등 찾기 → 하준/); assert.match(rd, /\*\*하준\*\*이 1분마다 급등을 찾음/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.45';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.48';$/m);
 });
 
 test('📋 오늘 한 일: 급등 찾은 수는 하준 칸 · 지훈 칸에 없음', () => {

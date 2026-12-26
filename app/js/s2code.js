@@ -20,6 +20,7 @@ import { sprGate, SPR } from './entry.js';
 import { depthOf } from './thincoin.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { rbPromo } from './randbase.js'; // 🎲 v228.45
 import { S2_VIA, S2_DAY, S2_OPEN } from './codebuy.js';
 
 const fin = Number.isFinite;
@@ -36,7 +37,7 @@ export function s2Demoted(id) {
 //  (매매법별 첫 20번 ×0.5 는 회의 길 거래로도 차니, 새 길은 따로 첫 거래부터 작게)
 export function s2cSizeK(trades = [], mode = 'dry') {
   const xs = (trades || []).filter(x => x?.via === S2C.via && !x.gone && mdOf(x.mode) === mdOf(mode === 'live' ? 'live' : 'dry') && fin(x.pct));
-  return { k: xs.length >= CL.warmN && xs.reduce((a, x) => a + x.pct, 0) >= 0 ? 1 : CL.size0, n: xs.length };
+  return { k: rbPromo(S2C.via, xs.length >= CL.warmN && xs.reduce((a, x) => a + x.pct, 0) >= 0, mode) ? 1 : CL.size0, n: xs.length }; // 🎲 v228.45
 }
 // 📋 현황판 한 줄
 export function s2cBoard(cfg = {}, trades = [], now = Date.now()) {
