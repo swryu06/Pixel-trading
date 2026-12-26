@@ -159,6 +159,8 @@ const TW = 0.04, walls = [ // 🏢 3D 새 배치 (28×20): 회의실 1 · 회의
   [5.2, -2.8 - TW, 6.2, -2.8 + TW], [7.6, -2.8 - TW, 14, -2.8 + TW], [5.2 - TW, -2.8, 5.2 + TW, 3.2], [5.2, 3.2 - TW, 14, 3.2 + TW], // 회의실 2 (문: 북쪽 x 6.2~7.6)
   [7.0, 5.0 - TW, 14, 5.0 + TW], [7.0 - TW, 5.0, 7.0 + TW, 6.0], [7.0 - TW, 7.4, 7.0 + TW, 10], // 트레이딩룸 (문: 서쪽 z 6.0~7.4)
   [-14, 5.4 - TW, -6.4, 5.4 + TW], [-6.4 - TW, 5.4, -6.4 + TW, 5.9], [-6.4 - TW, 7.3, -6.4 + TW, 10], // 대표실 (문: 동쪽 z 5.9~7.3)
+  [-12.7, 1.5 - TW, -6.1, 1.5 + TW], [-12.7 - TW, 1.5, -12.7 + TW, 4.35], [-6.1 - TW, 1.5, -6.1 + TW, 4.35], [-12.7, 4.35 - TW, -7.65, 4.35 + TW], [-6.55, 4.35 - TW, -6.1, 4.35 + TW], // 📚 v228.41 복기·매도실 (문: 남쪽 x −7.65~−6.55)
+  [-10.8, 2.52, -7.9, 3.32], // 📚 긴 탁자
 ];
 // 앉은 사람 (자리 · 반지름 0.22): 지나가면 안 됨
 const bodies = Object.keys(O3.SEAT3).map(k => { const s = O3.seatSpot(k); return [k, [s.x - 0.22, s.z - 0.22, s.x + 0.22, s.z + 0.22]]; });
@@ -255,13 +257,14 @@ test('🚶 산책 중 매도 회의: 길이 이어지게 (자리 거쳐서) · �
   assert.ok(n >= 3 && n <= 5, `${n}`);
 });
 
-test('🚶 3D 복기·📄 보고서 들고 가기 길: 누구든 (승우 결재 포함) 책상·유리벽을 안 뚫고 회의실 1 로 · 돌아오는 길 끝은 자리', () => {
+test('🚶 3D 복기(📚 복기·매도실)·📄 보고서 들고 가기(회의실 1) 길: 누구든 (승우 결재 포함) 책상·유리벽을 안 뚫음 · 돌아오는 길 끝은 자리', () => {
   for (const k of Object.keys(O3.SEAT3)) {
     const s = O3.seatSpot(k);
     const spots = [...[0, 1, 2, 3, 4, 5].map(i => O3.spotOf(k, { atReview: { i } })), ...[0, 1].map(slot => O3.spotOf(k, { carry: { ph: 'go', slot } }))];
     for (const a of spots) {
       assert.ok(a.key === 'away:review' || a.key === 'away:carry', `${k} ${a.key}`);
-      assert.ok(a.x > 5.2 && a.z < -4.5 && inside3(a), `${k} 회의실 1 안`);
+      if (a.key === 'away:carry') assert.ok(a.x > 5.2 && a.z < -4.5 && inside3(a), `${k} 회의실 1 안`);
+      else assert.ok(a.x > O3.RVR[0] && a.x < O3.RVR[2] && a.z > O3.RVR[1] && a.z < O3.RVR[3], `${k} 복기·매도실 안`);
       const pts = [{ x: s.x, z: s.z }, ...a.way, { x: a.x, z: a.z }];
       for (let i = 1; i < pts.length; i++) {
         for (const [dk, r] of desks) if (dk !== k) assert.ok(!segRect(pts[i - 1], pts[i], r), `${k} ${a.key}: ${dk} 책상 (${i})`);

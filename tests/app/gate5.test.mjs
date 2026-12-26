@@ -244,7 +244,7 @@ test('🔓 ⚙ 설정 4곳 · 💾 백업 gate5 · SW · README', () => {
   assert.match(main, /for \(const k of \['deskEvNet', 'cgRescue', 'deskRty'\]\) if \(f\.elements\[k\]\) c\[k\] = f\.elements\[k\]\.value === 'off' \? 'off' : 'auto';/);
   assert.ok(B.LEVER_KEYS.includes('gate5'));
   assert.ok(read('app/sw.js').includes("'js/gate5.js'"));
-  const rd = read('app/README.md'), i = rd.indexOf('## v228.44 🔓 매수 관문 고침 (회의 건너뛰기 45분 · 회의 중 📐 매수 · 유진 비용 한 번만 · 걸러진 후보는 자리 안 씀 · 확신 44~49 절반 · 유진 60초 재시도)');
+  const rd = read('app/README.md'), i = rd.indexOf('## v228.46 🔓 매수 관문 고침 (회의 건너뛰기 45분 · 회의 중 📐 매수 · 유진 비용 한 번만 · 걸러진 후보는 자리 안 씀 · 확신 44~49 절반 · 유진 60초 재시도)');
   assert.ok(i > 0 && i === rd.indexOf('\n## ') + 1, 'README 맨 위 절');
   assert.match(G.g5Line({}), /유진 비용 ×0\.3 · 🎚 확신도 구제 켬 · 🎯 유진 재시도 켬/);
 });

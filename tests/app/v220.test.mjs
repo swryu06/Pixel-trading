@@ -230,12 +230,12 @@ test('🗣 검사: 이름표 · 수동 정리 알림 · 절반 매도 나머지 
   assert.match(html, /data-grat="20"/); assert.doesNotMatch(html, /data-gr="/);
 });
 
-test('🗣 3D: 복기 자리는 토론방 · 회의가 먼저 · 길은 통로로', () => {
-  const sp = O3.spotOf('DESK', { atReview: { i: 0 } });
+test('🗣 3D: 복기 자리는 📚 복기·매도실 (v228.41) · 회의가 먼저 · 길은 통로로', () => {
+  const sp = O3.spotOf('DESK', { atReview: { i: 0 } }), [x0, z0, x1, z1] = O3.RVR, inR = r => r.x > x0 && r.x < x1 && r.z > z0 && r.z < z1;
   assert.equal(sp.key, 'away:review');
-  assert.ok(sp.x > 5.2 && sp.x < O3.FX3 && sp.z < -4.5 && sp.z > -O3.FZ3, '토론방(회의실 1) 안');
+  assert.ok(inR(sp), '복기·매도실 안');
   assert.ok(sp.way.length >= 3);
-  for (let i = 0; i < 6; i++) { const r = O3.reviewSpot('ACE', { i }); assert.ok(r && r.x > 5.2 && r.x < O3.FX3 && r.z < -4.5 && r.z > -O3.FZ3); }
+  for (let i = 0; i < 6; i++) { const r = O3.reviewSpot('ACE', { i }); assert.ok(r && inR(r)); }
   assert.equal(O3.spotOf('WATCH', { atReview: { i: 1 }, atSell: true }).key, 'sell');
   assert.equal(O3.spotOf('CHIEF', { atReview: null }).key, 'seat');
 });
