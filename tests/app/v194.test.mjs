@@ -69,7 +69,7 @@ test('머리 · ☰ 메뉴 · 사무실 위쪽 카드 · 예전 칩은 메뉴 �
 
 test('서비스 워커 pt-v198 · 모든 js · vendor 파일이 목록에', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.47'/);
+  assert.match(sw, /const V = 'pt-v228.48'/);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   for (const f of readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`vendor/${f}`), f);
 });
