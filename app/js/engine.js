@@ -2728,6 +2728,34 @@ import { aiTrueAdd, aiTrueGate, aiTrueOf } from './aitrue.js';
   };
 }
 import './slipfill.js'; // 📏 v228.41 실전 체결마다 실제 미끄러짐 기록 (브로커를 바깥에서 감쌈)
+// 🛡 v228.46 리스크팀 (맨 끝에 붙임 · 위 본문은 그대로): 🔧 깃발 기준 자동 조정 (그림자 → 증명 → 적용) · 🌊 호가 깊이 충격 (실전 매수 크기 줄이기)
+import { ftSync, ftRun, FT } from './flagtune.js';
+import { dcHookOf, dcPopWrap } from './depthcap.js';
+{
+  const r0 = Engine.prototype.reload;
+  Engine.prototype.reload = function (...a) {
+    const out = r0.apply(this, a);
+    try { ftSync(this.cfg); if (this.broker) this.broker.dcHook = dcHookOf(this); dcPopWrap(this); } catch { /* 없으면 예전 그대로 */ }
+    return out;
+  };
+  // 15분에 한 번 (매도 뒤 자동 조정 · 회의 돌 때) · 서버 보기 폰은 안 돎 (서버가 함)
+  Engine.prototype.flagTuneMaybe = function (now = Date.now()) {
+    try {
+      ftSync(this.cfg);
+      if (S.srvView() || now - (this.ftAt || 0) < FT.runMs) return null;
+      this.ftAt = now;
+      const ch = ftRun(J.preds(), this.cfg.flagTune, now);
+      if (ch?.length) this.ui.say('SIM', `🔧 리스크팀 깃발 기준: ${ch.map(c => c.why).join(' / ')}`);
+      return ch;
+    } catch (e) { try { this.log(`깃발 기준 조정 오류: ${e.message}`); } catch { /* 기록만 */ } return null; }
+  };
+  const t0 = Engine.prototype.tuneMaybe;
+  Engine.prototype.tuneMaybe = function (...a) { const out = t0.apply(this, a); this.flagTuneMaybe(); return out; };
+  const c0 = Engine.prototype.cycle;
+  Engine.prototype.cycle = async function (...a) { const out = await c0.apply(this, a); this.flagTuneMaybe(); return out; };
+}
 // 📏 v228.45 지훈 학습 목표가 (맨 끝에 붙임 · 위 본문은 그대로): 틱·빠른 감시 앞에서 보유 길(최고·최저) · 누적 기록 앞에서 MFE·MAE·그림자 채점 · 증명되면 새 매수 목표만
 import { installMfe } from './mfetgt.js';
 installMfe(Engine.prototype);
+import { installSoft } from './softgate.js'; // 🟠🏜 v228.43 쉼 시간엔 절반 크기로 · 가뭄 모드 (맨 끝에 붙임 · 위 본문은 그대로)
+installSoft(Engine);

@@ -144,13 +144,15 @@ export function kimpTick(cfg, list, now = Date.now()) {
 export const kpOn = (cfg, lv, st = kpState()) => kpMode(cfg) === 'auto' && st?.[lv]?.on === true;
 // 회의 후보에 적용 (엔진 · 증명 + ⚙ 자동일 때만): 벌점 → 급등 코인 뺌 (sample 개 중 1개는 증거로 남김) · 가점 → 늦은 코인을 앞으로
 let sampleN = 0;
-export function kimpApply(picks, cfg, st = kpState()) {
-  let out = picks || [], cut = [], up = [];
+//  🟠 v228.43 soft: 빼지 않고 맨 뒤로 (kpSoft · 엔진이 주문 때 ×0.5) · 증거는 그대로 남음
+export function kimpApply(picks, cfg, st = kpState(), soft = false) {
+  let out = picks || [], cut = [], up = [], sf = [];
   if (kpOn(cfg, 'pen', st)) {
-    out = out.filter(p => { if (p?.kp?.f !== 1) return true; if (++sampleN % KP.sample === 0) { p.kpSample = 1; return true; } cut.push(p); return false; });
+    if (soft) { sf = out.filter(p => p?.kp?.f === 1); for (const p of sf) p.kpSoft = 1; if (sf.length) out = [...out.filter(p => !sf.includes(p)), ...sf]; }
+    else out = out.filter(p => { if (p?.kp?.f !== 1) return true; if (++sampleN % KP.sample === 0) { p.kpSample = 1; return true; } cut.push(p); return false; });
   }
   if (kpOn(cfg, 'bon', st)) { up = out.filter(p => p?.kp?.f === -1); if (up.length) out = [...up, ...out.filter(p => !up.includes(p))]; }
-  return { picks: out, cut, up };
+  return { picks: out, cut, up, soft: sf };
 }
 const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}`);
 export function kpText(c) {
