@@ -6,7 +6,7 @@ import { pickBuy, pickSell, bookOf, tickFloor, urgentOf, EP, methods as EPM, exL
 import { bookPut, bookClear, bookNow } from '../../app/js/book.js';
 import { limitSellFlow } from '../../app/js/exitx.js';
 
-const cfg0 = { mode: 'live', feePct: 0.04, slippagePct: 0.05, capitalKRW: 1e6, approvalMaxMovePct: 0.7 };
+const cfg0 = { mode: 'live', feePct: 0.04, slippagePct: 0.05, capitalKRW: 1e6, approvalMaxMovePct: 0.7, depthCap: 'off' }; // 🌊 v228.46 일부러 얇은 호가로 주문 방식만 보는 시험 → 깊이 충격은 끔 (tests/app/risk24.test.mjs)
 const U = (bid, ask, askSz = 1e6, bidSz = 1e6, n = 3) => Array.from({ length: n }, (_, i) => ({ bid_price: String(bid - i), ask_price: String(ask + i), bid_size: String(bidSz), ask_size: String(askSz) }));
 
 // 가짜 빗썸: 지정가는 매도호가 이상이면 다 체결 · 아래면 bidFill 만큼(나머지 걸림) · 시장가는 매도호가에

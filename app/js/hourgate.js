@@ -178,7 +178,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ── 엔진 메서드 ──────────────────────────────────────────────────────────
 export const methods = {
-  hourPaused(now = Date.now()) { try { return hourPause(this.cfg, now)?.why || ''; } catch { return ''; } },
+  hourPaused(now = Date.now(), raw = false) { try { const w = hourPause(this.cfg, now)?.why || ''; return w && !raw && this.softLet?.('hour', now) ? '' : w; } catch { return ''; } }, // 🟠 v228.43 raw: 쉼 그대로 (🌵 가뭄 셈) · 아니면 ⚙ softGate 자동이면 안 막음 (주문 때 ×0.5)
   hourTick(now = Date.now()) {
     if (this.hrLm !== hourMode(this.cfg)) this.hourModeSay();
     if (now - (this.hourPolled || 0) < HOUR.everyMin * 60e3) return null;

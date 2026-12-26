@@ -177,7 +177,7 @@ test('📅 엔진: 쉬는 창이면 새 매수 막고 칩 · 보유·매도는 b
   reset();
   const { Engine } = await import('../../app/js/engine.js');
   const e = new Engine(new Proxy({}, { get: () => () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, softGate: 'off' }); // 🟠 v228.43 ⚙ 끔 = 예전 막기 (기본 자동은 ×0.5 · softgate.test.mjs)
   const now = Date.now(), hm = new Date(now + 9 * 3600e3).toISOString();
   e.cfg.macroList = `${hm.slice(0, 10)} ${hm.slice(11, 16)} FOMC`;
   assert.match(e.block(e.ph()), /📅 FOMC 발표 전후 새 매수 쉼/);
@@ -508,7 +508,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.48'/);
+  assert.match(sw, /const V = 'pt-v228.51'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);
