@@ -68,7 +68,7 @@ export function rbPromo(lane, baseOk, mode, { st = null, log = null } = {}) {
     const key = `${mdOf(mode)}:${lane}`, s = st || rbSt();
     if (!s.gf || typeof s.gf !== 'object') s.gf = {};
     if (!(key in s.gf)) { s.gf[key] = baseOk ? 1 : 0; if (!st) save(RB.stKey, s); }
-    if (!baseOk) return false;
+    if (!baseOk) { if (s.gf[key] === 1) { s.gf[key] = 0; if (!st) save(RB.stKey, s); } return false; } // 한 번 떨어지면 다음 승격은 새 승격 (면제 끝)
     if (s.gf[key] === 1) return true; // 🧓 이미 켜져 있던 길: 첫날 새 기준으로 안 내림
     return rbNewOk(lane, mode, log);
   } catch { return !!baseOk; }

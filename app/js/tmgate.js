@@ -21,10 +21,13 @@ export const TMG = Object.freeze({ key: 'tmLog', stKey: 'tmSt', keep: 400, minN:
 export const TM_MODES = ['shadow', 'act', 'off'];
 export const tmModeOf = cfg => (TM_MODES.includes(cfg?.tmMode) ? cfg.tmMode : 'shadow');
 const mdOf = m => (m === 'live' ? 'live' : 'dry');
-export const tmSt = () => { try { const s = load(TMG.stKey, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
+// 증명 상태는 모드마다 따로 { dry:{…}, live:{…} } (모의 증명이 실전을 켜지 않게 · 예전 한 덩어리 저장은 버리고 다시 셈)
+const slotOk = x => x && typeof x === 'object' && !Array.isArray(x);
+export const tmSt = () => { try { const s = load(TMG.stKey, null); return slotOk(s) ? { dry: slotOk(s.dry) ? s.dry : {}, live: slotOk(s.live) ? s.live : {} } : { dry: {}, live: {} }; } catch { return { dry: {}, live: {} }; } };
+export const tmSlot = (cfg, st = tmSt()) => (slotOk(st?.[mdOf(cfg?.mode)]) ? st[mdOf(cfg?.mode)] : {});
 export const tmRows = () => { try { const l = load(TMG.key, []); return Array.isArray(l) ? l : []; } catch { return []; } };
-// 실전으로 거르나: ⚙ act 이거나 · ⚙ shadow 인데 증명됨
-export const tmActOn = (cfg, st = tmSt()) => { const m = tmModeOf(cfg); return m === 'act' || (m === 'shadow' && st.on === true); };
+// 실전으로 거르나: ⚙ act 이거나 · ⚙ shadow 인데 지금 모드에서 증명됨
+export const tmActOn = (cfg, st = tmSt()) => { const m = tmModeOf(cfg); return m === 'act' || (m === 'shadow' && tmSlot(cfg, st).on === true); };
 // 기대 → 'take' | 'half' | 'skip'
 export const tmDecide = (ev, act) => (!act || !fin(ev) ? 'take' : ev < TMG.skipEv ? 'skip' : ev < 0 ? 'half' : 'take');
 export function tmAddRow(row) { try { const l = tmRows(); l.push(row); if (l.length > TMG.keep) l.splice(0, l.length - TMG.keep); save(TMG.key, l); } catch { /* 기록만 */ } }
@@ -62,10 +65,10 @@ export function tmProof(rows, trades, mode, st0 = {}, now = Date.now()) {
 // 안 산 후보의 실제 결과 (순수): 1분봉 열 S · 줄 r { at, px, sp, tp, h } · 비용 rt → 손익 % | null (봉이 아직 모자람)
 export function tmRealized(S, r, rt = 0.18) {
   if (!S?.n || !(r?.px > 0)) return null;
-  const a = Math.floor(r.at / 60e3), u = S.u > 0 ? S.u : 1, end = a + (r.h || TM.hMin), up = r.px * (1 + r.tp / 100), dn = r.px * (1 - r.sp / 100);
+  const a = Math.ceil(r.at / 60e3), u = S.u > 0 ? S.u : 1, end = a + (r.h || TM.hMin), up = r.px * (1 + r.tp / 100), dn = r.px * (1 - r.sp / 100);
   let last = null, seen = 0;
   for (let i = 0; i < S.n; i++) {
-    const t = S.t[i]; if (t < a) continue; if (t >= end) break; // 산 그 분 봉부터 · 시간 끝까지
+    const t = S.t[i]; if (t < a) continue; if (t >= end) break; // 정한 뒤 처음 온전한 봉부터 (그 분 봉은 앞 가격이 섞임) · 시간 끝까지
     seen++; if (S.l[i] <= dn) return -r.sp - rt; if (S.h[i] >= up) return r.tp - rt; last = S.c[i];
   }
   if (!seen || !(S.t[S.n - 1] + u >= end)) return null;
@@ -159,7 +162,7 @@ export async function tmTick(eng, now = Date.now()) {
     }
     if (!(now - (eng.__tmPf || 0) < TMG.proofMs)) {
       eng.__tmPf = now;
-      if (tmModeOf(cfg) === 'shadow') { const p = tmProof(tmRows(), J.trades(), cfg.mode, tmSt(), now); save(TMG.stKey, p.s); if (p.changed) { eng.ui?.say?.('GUARD', p.why); eng.log?.(p.why); } }
+      if (tmModeOf(cfg) === 'shadow') { const all = tmSt(), md = mdOf(cfg.mode), p = tmProof(tmRows(), J.trades(), cfg.mode, all[md], now); all[md] = p.s; save(TMG.stKey, all); if (p.changed) { eng.ui?.say?.('GUARD', p.why); eng.log?.(p.why); } }
     }
   } finally { eng.__tmBusy = false; }
 }
@@ -172,9 +175,9 @@ export { tmLine };
 // 📋 장치 현황판 줄
 export function tmHtml(cfg = {}, now = Date.now(), esc = s => String(s)) {
   try {
-    const m = tmModeOf(cfg), s = tmSt(), rows = tmRows(), md = mdOf(cfg.mode), mine = rows.filter(r => r.md === md);
+    const m = tmModeOf(cfg), all = tmSt(), s = tmSlot(cfg, all), rows = tmRows(), md = mdOf(cfg.mode), mine = rows.filter(r => r.md === md);
     const nb = mine.filter(r => r.k === 'buy').length, nk = mine.filter(r => r.k === 'skip').length, nbk = mine.filter(r => r.k === 'blk').length, ms = mine.slice(-20).map(r => r.ms).filter(fin);
-    const st = m === 'off' ? '끔' : tmActOn(cfg, s) ? (m === 'act' ? '실전 (⚙)' : '실전 (증명됨)') : '그림자';
+    const st = m === 'off' ? '끔' : tmActOn(cfg, all) ? (m === 'act' ? '실전 (⚙)' : '실전 (증명됨)') : '그림자';
     const c = s.chk || {}, ev = c.neg ? ` · 기대− ${c.neg.n}번 평균 ${c.neg.m ?? '—'}% (t ${c.neg.t ?? '—'}) · 기대+ ${c.pos?.n || 0}번 평균 ${c.pos?.m ?? '—'}%` : c.skip ? ` · 안 산 ${c.skip.n}개 평균 ${c.skip.m ?? '—'}% vs 산 ${c.took?.m ?? '—'}%` : '';
     const last = mine.at(-1), lt = last ? ` · 마지막 ${esc(String(last.m).slice(4))} ${tmLine(last)} · 기대 ${last.ev}%` : '';
     return `<p class="note">⏳ 타임머신 ${st}: 기록 매수 ${nb} · 막힌 ${nbk} · 안 산 ${nk} · 증명 ${c.n ?? 0}/${TMG.minN}${ev}${lt}${ms.length ? ` · 계산 ${Math.max(...ms)}ms` : ''}</p>` + rbHtml(cfg, esc);

@@ -71,7 +71,7 @@ test('⏳ 증명: 실제 거래 40개 · 기대 − 손해(합 < 0 · t < −1) 
   assert.equal(G.tmProof(rows, trades, 'dry', {}).changed, '', '다른 모드 거래는 안 셈');
   const good = trades.map((t, i) => ({ ...t, pct: i % 2 === 0 ? 0.4 : 0.1 }));
   assert.equal(G.tmProof(rows, good, 'live', {}).changed, '', '기대 − 거래가 벌었으면 안 켬');
-  assert.equal(G.tmActOn({ tmMode: 'shadow' }, p.s), true); assert.equal(G.tmActOn({ tmMode: 'off' }, p.s), false); assert.equal(G.tmActOn({ tmMode: 'act' }, {}), true);
+  assert.equal(G.tmActOn({ mode: 'live', tmMode: 'shadow' }, { live: p.s }), true); assert.equal(G.tmActOn({ mode: 'live', tmMode: 'off' }, { live: p.s }), false); assert.equal(G.tmActOn({ tmMode: 'act' }, {}), true);
   assert.equal(G.tmDecide(-0.2, true), 'skip'); assert.equal(G.tmDecide(-0.1, true), 'half'); assert.equal(G.tmDecide(0.05, true), 'take'); assert.equal(G.tmDecide(-0.9, false), 'take');
 });
 
@@ -217,4 +217,54 @@ test('⚙ 설정 네 곳 · 💾 백업 · 카드 · 엔진·브로커 그대로
   assert.doesNotMatch(read('app/js/broker.js'), /tmgate|randbase|timemachine/);
   assert.match(G.tmHtml({ mode: 'live' }), /⏳ 타임머신 그림자/);
   const sw = read('app/sw.js'); for (const f of ['timemachine', 'randbase', 'tmgate']) assert.ok(sw.includes(`'js/${f}.js'`), f);
+});
+
+// v228.45 검사 고침
+test('⏳ 모의 증명은 실전을 켜지 않음 (모드마다 따로 저장)', async () => {
+  reset();
+  const t0 = Date.UTC(2026, 11, 1), rows = [], trades = [];
+  for (let i = 0; i < 40; i++) {
+    const at = t0 + i * 3600e3, neg = i % 2 === 0;
+    rows.push({ id: `KRW-A|${at}`, m: 'KRW-A', at, md: 'dry', k: 'buy', ev: neg ? -0.1 : 0.2 });
+    trades.push({ market: 'KRW-A', opened: new Date(at + 30e3).toISOString(), pct: neg ? -0.5 + (i % 4) * 0.05 : 0.3, mode: 'dry' });
+  }
+  S.save('tmLog', rows); S.save('journal', trades);
+  await G.tmTick({ cfg: { mode: 'dry', tmMode: 'shadow' } }, t0 + 99 * 3600e3);
+  const st = G.tmSt();
+  assert.equal(st.dry.on, true, '모의는 증명됨');
+  assert.equal(G.tmActOn({ mode: 'dry', tmMode: 'shadow' }), true);
+  assert.equal(G.tmActOn({ mode: 'live', tmMode: 'shadow' }), false, '실전은 아직 그림자');
+  assert.notEqual(st.live.on, true);
+  // 예전 한 덩어리 저장 (on: true) 은 실전을 켜지 않음
+  S.save('tmSt', { on: true, at: 1 });
+  assert.equal(G.tmActOn({ mode: 'live', tmMode: 'shadow' }), false);
+  assert.match(G.tmHtml({ mode: 'live', tmMode: 'shadow' }), /타임머신 그림자/);
+});
+
+test('🎲 이미 켜진 길도 한 번 떨어지면 다음 승격은 무작위 비교 거침', () => {
+  reset();
+  const st = {};
+  assert.equal(R.rbPromo('codeLane', true, 'live', { st }), true);
+  assert.equal(st.gf['live:codeLane'], 1);
+  assert.equal(R.rbPromo('codeLane', false, 'live', { st }), false);
+  assert.equal(st.gf['live:codeLane'], 0, '면제 끝');
+  const log = { rows: Array.from({ length: 20 }, (_, i) => ({ id: 'z' + i, l: 'codeLane', md: 'live', d: -0.2 + (i % 3) * 0.05 })), tries: {} };
+  assert.equal(R.rbPromo('codeLane', true, 'live', { st, log }), false, '다시 승격은 새 기준');
+  // 저장 판도 같게
+  reset(); S.save('rbLog', log);
+  R.rbPromo('codeLane', true, 'live'); assert.equal(R.rbSt().gf['live:codeLane'], 1);
+  R.rbPromo('codeLane', false, 'live'); assert.equal(R.rbSt().gf['live:codeLane'], 0);
+  assert.equal(R.rbPromo('codeLane', true, 'live'), false);
+});
+
+test('⏳ 안 산 후보 채점은 정한 뒤 첫 온전한 봉부터 (그 분 봉 안 씀)', () => {
+  const m0 = Math.floor(Date.UTC(2026, 11, 7) / 60e3), n = 40;
+  const S1 = { n, u: 1, t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n) };
+  for (let i = 0; i < n; i++) { S1.t[i] = m0 + i; S1.o[i] = S1.c[i] = 100; S1.h[i] = 100.05; S1.l[i] = 99.95; }
+  S1.h[0] = 110; // 정한 순간 앞 가격 (그 분 봉 안) 에만 목표 닿음
+  const at = (m0 + 0.5) * 60e3;
+  const o = G.tmRealized(S1, { at, px: 100, sp: 5, tp: 5, h: 30 }, 0.18);
+  assert.ok(Math.abs(o - -0.18) < 1e-9, `그 분 봉 목표는 안 셈: ${o}`);
+  S1.l[0] = 90; assert.ok(Math.abs(G.tmRealized(S1, { at, px: 100, sp: 5, tp: 5, h: 30 }, 0.18) - -0.18) < 1e-9, '손절도 안 셈');
+  S1.h[1] = 110; assert.ok(Math.abs(G.tmRealized(S1, { at, px: 100, sp: 5, tp: 5, h: 30 }, 0.18) - 4.82) < 1e-9, '다음 봉은 셈');
 });
