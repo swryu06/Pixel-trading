@@ -94,7 +94,7 @@ test('새 설치: 기본 설정에 model56V → 처음 저장 뒤에도 옮기�
 });
 
 test('칩: Sonnet 5.6 만 못 쓰면 승우(Opus 5.6) 칩에 ⚠ 안 붙임', () => {
-  const c = { ...S.DEFAULT_SETTINGS, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ACE: 'claude-opus-5-6' } }; // 🧠 v226.34 기본은 Fable · 이 시험은 Opus 5.6 을 고른 폰
+  const c = { ...S.DEFAULT_SETTINGS, aceHk: 'off', agentModels: { ...S.DEFAULT_SETTINGS.agentModels, ACE: 'claude-opus-5-6' } }; // 🧠 v226.34 기본은 Fable · 이 시험은 Opus 5.6 을 고른 폰 · 👔 v228.46 Haiku 끔
   const chip = ctx => (kitRows(c, ctx).find(x => x[x.length - 1] === 'acemodel') || [])[1];
   assert.match(String(chip({ down56: [] })), /^Opus 5\.6/);
   assert.doesNotMatch(String(chip({ down56: ['claude-sonnet-5-6'] })), /⚠/);

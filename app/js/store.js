@@ -762,6 +762,7 @@ export const DEFAULT_SETTINGS = {
   zenOff: true,                  // 📝 v229 늘 켬 (⚙ 칸 없앰 · 키만 남김) · 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 ⚙ aceCap 번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
   dainAi: false,                 // 📝 v228.20 다인 AI 계획: false = 코드 (AI 0원 · 성안 계산 + 토론 가격 제안으로 손절 좁히기·목표 낮추기만 · 매수 여부는 리스크 위원회·승우) / true = 예전 v229 AI 계획 (도현 모델 · 회의마다 비용)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
+  aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재: 'on' 코드 점수 < 1.5 깊게(high) · ≥ 1.5 아주 깊게(max) · Haiku 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   inspTerr: true,                // ⛔ v228.16 다인 입뺀은 형편없는 코인만 (inspterr.js): 숫자로 본 심한 위험 2개↑·유의 종목만 회의를 끝냄 · 나머지 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5) / false = 예전처럼 다인 판정대로 막음
   inspTerrCap: 25,               // ⛔ v228.16 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑·유의만 막음 · 5~100)
   aceCap: 80,                    // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 · zenoff.js aceCapOf)

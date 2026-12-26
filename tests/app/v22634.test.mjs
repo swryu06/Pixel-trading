@@ -127,7 +127,7 @@ test('⚡ 대기 작전 결재(waitReview): 작전의 cs 로 깊이 · 끝 칸 e
     mem.clear();
     const bodies = [];
     const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return ok(ACE_JSON); });
-    const ctx = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000 }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
+    const ctx = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000, aceHk: 'off' /* 👔 v228.46 Haiku 끔 = Fable 깊이 길 */ }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
     const w = { market: 'KRW-AAA', name: '에이', entry: 995, ref: 1000, kind: 'dip', setAt: Date.now() - 60e3, conf: 72, zen: { thesis: 't', invalidation: 'i', conviction: 72 }, ...(cs === undefined ? {} : { cs }) };
     const io = { say() {}, busy() {}, note() {} };
     const r = await A.waitReview(l, ctx, w, PKw, { stop_price: 985, target_price: 1010 }, io);
@@ -258,8 +258,8 @@ test('깊이를 안 주는 다른 승우 요청(대기 작전 결재 · 눌림 �
   assert.deepEqual(seen.map(b => [b.output_config.effort, b.messages.length, b.max_tokens, (b.betas || []).includes(L.EFFORT_BETA)]), [['medium', 1, 16000, false], ['medium', 1, 16000, false]]);
   for (const b of seen) assert.equal(b.thinking, undefined);
   const src = read('app/js/agents.js');
-  assert.equal((src.match(/ftAsk\(llm, \{/g) || []).length, 2, '🔧 고침 1: 점수별 깊이는 매수 결재 두 곳 (회의 결재 · 대기 작전 도착 결재)');
-  assert.match(src, /effort: 'high', who: 'ACE', aceCache: true,\n  \}\)\)\.json;/, '눌림 재확인 그대로');
+  assert.equal((src.match(/ftAsk\(llm, q, f\)\)\(\{/g) || []).length, 2, '🔧 고침 1: 점수별 깊이는 매수 결재 두 곳 (회의 결재 · 대기 작전 도착 결재) · 👔 v228.46 Haiku 끔일 때');
+  assert.match(src, /effort: 'high', who: 'ACE', aceCache: true,\n  \}\), r = r0\.json;/, '눌림 재확인 그대로 (👔 v228.46 Haiku 끔이면 llm.ask)');
   assert.match(src, /effort: 'medium', who: 'ACE', aceCache: true,\n    \}, ft\)\);/, '대기 작전 결재: 작전을 만든 회의 점수로 깊이');
   assert.match(src, /const ft = ftPick\(\{ cs: w\?\.cs \}\)/);
 });
@@ -306,7 +306,7 @@ async function meeting(scoreFor, n = 1) {
   const ai = { caches: true, models: w => llm.modelFor(w), ask: o => { cur = o.who; return llm.ask(o); } };
   const PK = p => ({ market: 'KRW-AAA', name: '에이', ticker: { price: p, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: p }, q: 0.5, sim: null, book: { spreadPct: 0.05 },
     sf: { price: p, ret5m: 0.4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 64, paceX: 1.3, depthRatio: 1.2 }, kimchi: 1.1 });
-  const ctx = k => ({ cfg: { ...S.DEFAULT_SETTINGS, relayUrl: '', relayIP: '', strongFast: false, usdKrw: 1000 }, snap: { picks: [PK(1000 + k * 7)], market: { btcKimchi: 0.9 } }, day: { trades: 2, realized: 0 }, openCount: 0,
+  const ctx = k => ({ cfg: { ...S.DEFAULT_SETTINGS, relayUrl: '', relayIP: '', strongFast: false, usdKrw: 1000, aceHk: 'off' /* 👔 v228.46 Haiku 끔 = Fable 깊이 길 (켬은 acehk.test) */ }, snap: { picks: [PK(1000 + k * 7)], market: { btcKimchi: 0.9 } }, day: { trades: 2, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-25', btc15: 0.1, needConf: 65, reMin: () => null, weights: {}, agentLessons: () => [], agentRules: () => [], talkLines: [],
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
   const io = { say() {}, busy() {}, note() {}, recall: () => [] }, res = [];
@@ -443,21 +443,21 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.45';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.46';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.45'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.46'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 
 test('📋 kit: 승우 생각 깊이 장치 한 줄 (기록 없음 · Fable 대신 Opus 표시)', async () => {
   mem.clear();
   const K = await import('../../app/js/kit.js');
-  const rows = K.kitRows({ ...S.DEFAULT_SETTINGS }, { today: '2026-12-25' });
+  const rows = K.kitRows({ ...S.DEFAULT_SETTINGS, aceHk: 'off' }, { today: '2026-12-25' }); // 👔 v228.46 Haiku 끔 = Fable 줄
   const r = rows.find(x => x[3] === 'acetier');
   assert.ok(r, JSON.stringify(rows.map(x => x[3])));
   assert.match(r[1], /1~1\.5 얕게 · 1\.5~2\.5 보통 · 2\.5↑ 깊게/);
   assert.match(r[2], /점수대 성적/);
-  const r2 = K.kitRows({ ...S.DEFAULT_SETTINGS }, { today: '2026-12-25', fableBad: 'x' }).find(x => x[3] === 'acetier');
+  const r2 = K.kitRows({ ...S.DEFAULT_SETTINGS, aceHk: 'off' }, { today: '2026-12-25', fableBad: 'x' }).find(x => x[3] === 'acetier');
   assert.match(r2[1], /Opus로 대신 · 같은 깊이/);
 });
 
