@@ -787,6 +787,9 @@ export const DEFAULT_SETTINGS = {
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재: 'on' 코드 점수 < 1.5 깊게(high) · ≥ 1.5 아주 깊게(max) · Haiku 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
+  aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
+  aceFlow: 'on',                // 📊 v228.67 승우 자료 맨 앞 체결 힘 묶음 (≤400자 · AI 0원): 'on' (켠 뒤 승인 실전 20건 합 < 0 이고 전보다 나쁘면 3일 뺌) · 'off' (aceflow.js)
+  aceNote: 'auto',              // 📝 v228.67 놓친 수익 오답노트: 'auto' A/B(짝수 회의만 노트) → 회의 40번씩 증명되면 모든 회의 (나빠지면 3일 쉼) · 'off' (acenote.js)
   tmMode: 'shadow',             // ⏳ v228.45 타임머신 (tmgate.js · AI 0원): 'shadow' 매수 직전 1000번 굴려 기록만 → 실제 거래 40개↑로 증명되면 저절로 실전 (기대 −0.15%↓ 안 삼 · 0 아래 ×0.5 · 안 산 후보가 더 나으면 되돌림) · 'act' 늘 실전 · 'off' 끔
   jhTm: 'auto',                // ⏳ v228.48 지훈 팔기 전 타임머신 (jhtm.js · AI 0원): 'auto' 매도 회의 직전 15분 1,000번 굴려 그림자 제안 → 지금 모드 채점 40개↑ 평균 이득 > 0 · t > 1 이면 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림) · 'shadow' 기록만 · 'off' 끔
   inspTerr: true,                // ⛔ v228.16 다인 입뺀은 형편없는 코인만 (inspterr.js): 숫자로 본 심한 위험 2개↑·유의 종목만 회의를 끝냄 · 나머지 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5) / false = 예전처럼 다인 판정대로 막음
