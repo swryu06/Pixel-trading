@@ -20,7 +20,7 @@ import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대
 import { spSum, spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { plSum, plIn } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (📋 한 줄 → 폰)
-import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
+import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { ewSumC, ewIn } from './exitwho.js'; // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
@@ -282,7 +282,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     sp: spOut(engine, now), // 🎯 v228.51 시완 통과 순서 → 폰 📋 장치 현황판
     da: (() => { try { return daIn(daSum(now, undefined, cfg.mode, trades, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18)); } catch { return null; } })(), // ➕ v228.62 유진 추가 매수 → 폰 📋
     pk: (() => { try { return plIn(plSum(now, undefined, day)); } catch { return null; } })(), // 🔒 v228.66 보유 이익 잠금 → 폰 📋
-    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
+    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
     dr: (() => { try { return drIn(drSum(now)); } catch { return null; } })(), // 🎯 v228.50 유진 결과 셈 → 폰 📋 장치 현황판
     ...dcbOf(), // 🔄 v228.46 토론 기여도 요약 (서버가 채점 · 10분마다)
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
