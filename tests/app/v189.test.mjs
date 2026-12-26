@@ -322,7 +322,7 @@ test('💾 백업엔 1년 차트가 안 들어감 · 기록 DB 와 따로', asyn
 
 test('📦 v189: SW pt-v198 + 새 파일 · ⚙ yearTest 기본 켬 · 카드 · 도현 한 줄 · 점수판 yr · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.54';$/m);
+  assert.match(sw, /^const V = 'pt-v228.56';$/m);
   for (const f of ['chartcache', 'yeartest', 'wrongnote']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.equal(S.DEFAULT_SETTINGS.yearTest, true);
   const html = read('app/index.html');

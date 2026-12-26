@@ -296,7 +296,7 @@ test('🔌 연결: main 은 popup → fxPop (3D면 줄 · 아니면 pxPop) · px
 
 test('📦 v226.13: SW pt-v226.13 + js/fx3d.js · ⚙ fx3d 기본 켬 · README', async () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.54';$/m); assert.ok(sw.includes("'js/fx3d.js'"));
+  assert.match(sw, /^const V = 'pt-v228.56';$/m); assert.ok(sw.includes("'js/fx3d.js'"));
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   const S = await import('../../app/js/store.js'), U = await import('../../app/js/settingsui.js');
   assert.equal(S.DEFAULT_SETTINGS.fx3d, true); assert.equal(U.FIELDS.fx3d[0], 'base'); assert.equal(U.formDefault('fx3d'), 'true');

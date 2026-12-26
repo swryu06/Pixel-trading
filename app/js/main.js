@@ -11,6 +11,8 @@ import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
+import { jhInstall, jhMode, jhSheetHtml } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드 (엔진에 기록 훅만 붙임 · engine.js 그대로)
+jhInstall(Engine.prototype);
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER, socialLine, riskKo } from './agents.js';
 import { social, _resetSocial, relayVersion } from './social.js';
@@ -360,7 +362,7 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(rosterUi(k) || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) : '') /* 📡 v226.30 지훈 작동 불빛 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) + jhSheetHtml(engine.cfg, esc) : '') /* 📡 v226.30 지훈 작동 불빛 · 📡 v228.45 업그레이드 상태 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -1710,6 +1712,7 @@ function fillForm(over = null) {
   if (f.elements.aceVeto) f.elements.aceVeto.value = c.aceVeto === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.flagTune) f.elements.flagTune.value = ['shadow', 'off'].includes(c.flagTune) ? c.flagTune : 'auto'; // 🔧 v228.46
   if (f.elements.depthCap) f.elements.depthCap.value = c.depthCap === 'off' ? 'off' : 'on'; // 🌊 v228.46
+  for (const k of ['jhUp', 'jhCal', 'jhFlow']) if (f.elements[k]) f.elements[k].value = jhMode(c, k); // 📡 v228.45
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
@@ -1840,6 +1843,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.aceVeto) c.aceVeto = f.elements.aceVeto.value === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.flagTune) c.flagTune = ['shadow', 'off'].includes(f.elements.flagTune.value) ? f.elements.flagTune.value : 'auto'; // 🔧 v228.46
   if (f.elements.depthCap) c.depthCap = f.elements.depthCap.value === 'off' ? 'off' : 'on'; // 🌊 v228.46
+  for (const k of ['jhUp', 'jhCal', 'jhFlow']) if (f.elements[k]) c[k] = jhMode({ [k]: f.elements[k].value }, k); // 📡 v228.45
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
