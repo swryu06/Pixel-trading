@@ -220,7 +220,7 @@ test('📋 장치 현황판 줄 · 보유 카드 · ☁️ 서버 보기 (posOf 
   assert.match(vw, /st\.dlkView = typeof M\.dlk === 'string'/);
   assert.match(read('app/js/srvhost.js'), /dlk: \(\(\) => \{ try \{ return \[dlBoard\(cfg, engine\?\.dlV\?\.\(\), now\), mfeBoard\(/);
   const main = read('app/js/main.js');
-  assert.match(main, /p\.via === 'desk' \? dlLine\(p\) : ''/); assert.match(main, /\+ dlkBoard\(\); \}/);
+  assert.match(main, /p\.via === 'desk' \? dlLine\(p\) : ''/); assert.match(main, /\+ dlkBoard\(\)( \+ daBoard\(\))?; \}/);
   assert.equal(L.dlLine({ entry: 1000, dlk: { lsv: 998, X: 0.8, act: 1 } }), '🔒 이익 잠금 −0.2% (목표 80% 넘음)');
   assert.equal(L.dlLine({ entry: 1000, dlk: {} }), '');
 });
@@ -235,7 +235,7 @@ test('설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js·broker.js 
   assert.equal(L.dlModeOf({}), 'auto'); assert.equal(L.dlModeOf({ deskLock: 'x' }), 'auto'); assert.equal(L.dlModeOf({ deskLock: 'shadow' }), 'shadow');
   assert.ok(B.LEVER_KEYS.includes('deskLockLog'));
   assert.ok(read('app/sw.js').includes("'js/desklock.js'"));
-  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.64 🔒 유진 목표 근처 이익 잠금 · 📏 유진 학습 목표가 (그림자 → 증명 후 실전)'));
+  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.66 🔒 유진 목표 근처 이익 잠금 · 📏 유진 학습 목표가 (그림자 → 증명 후 실전)')));
   assert.equal(read('app/js/engine.js').includes('desklock'), false, 'engine.js 는 그대로 (mfetgt 설치 안에서)');
   assert.equal(read('app/js/broker.js').includes('desklock'), false);
   assert.match(read('app/js/mfetgt.js'), /installDeskLock\(P\)/);

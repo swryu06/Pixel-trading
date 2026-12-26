@@ -217,7 +217,7 @@ test('🔌 엔진: 공부 메서드 · 데스크 연결 (관문 뒤 · 산 때 �
   assert.match(src, /deskStudyGate\?\.\(m, now/); assert.match(src, /sg\?\.no/); assert.match(src, /sg\?\.strict/);
   assert.ok(src.indexOf('deskStudyGate?.(') < src.indexOf('if (!cf.ok) return null;'), '관문은 합의 판단 앞');
   assert.match(src, /\.\.\.\(sn \? \{ sn \} : \{\}\)/); assert.match(src, /deskStudyBuy\?\.\(r\.pos, sn\)/);
-  assert.ok(src.includes("this.deskNo(m, now, { trial: !!x.trial }) || this.codeNo?.(m, now, 'desk', x.trial ? { trial: 1 } : {})"), '관문 그대로 (🟡 v228.30 시험 표시만 넘김)');
+  assert.ok(src.includes("this.deskNo(m, now, { trial: !!x.trial, ...ao }) || this.codeNo?.(m, now, 'desk', { ...(x.trial ? { trial: 1 } : {}), ...ao })") && src.includes('const ao = add ? { add } : {};'), '관문 그대로 (🟡 v228.30 시험 표시만 넘김 · ➕ v228.62 추가 매수 보유만 넘김 · 🔓 v228.64 잠금 기다림 안에서)');
   // 쉴 때만
   e.busy = true; assert.equal(e.deskStudyIdle(), false); e.busy = false; e.codeIn = { m: 'x' }; assert.equal(e.deskStudyIdle(), false); e.codeIn = null;
   // 오답노트 한 바퀴: 산 때 표시 → 판 거래 → 부검 줄

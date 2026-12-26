@@ -189,7 +189,7 @@ test('🔓 ⑥ 재시도 이유: 잠깐 막힘·주문 놓침만 (값 오름 = �
 test('🔓 ⑥ 엔진: 다른 데스크 매수 중이면 60초 뒤 같은 신호 한 번 더 (sigAt 되돌림) · 신호마다 한 번 · 값 오름·⚙ 끔·재진입은 안 함', async () => {
   mem.clear(); book(1001);
   const now = Date.now(), { e } = engine();
-  e.dkC = { 'KRW-A': { sigAt: now } }; e.dkBuying = true;
+  e.dkC = { 'KRW-A': { sigAt: now } }; e.dkBuying = true; e.dkWaitMs = 0; /* ⏳ v228.60 기다림은 busyrt 시험 */
   const x = { ...X0, at: now, sh: { at: now, m: 'KRW-A' } };
   const r = await e.deskTry('KRW-A', x);
   assert.equal(r.no, '다른 데스크 매수 중');
@@ -209,7 +209,7 @@ test('🔓 ⑥ 엔진: 다른 데스크 매수 중이면 60초 뒤 같은 신호
   await k.e.deskTry('KRW-A', { ...X0, at: now }); assert.equal(k.e.dkC['KRW-A'].rty?.st, 'wait'); assert.equal(k.e.dkRe?.['KRW-A'], undefined, '재진입과 안 겹침');
   // ⚙ 끔
   mem.clear(); book(1001);
-  const o = engine({ cfg: { deskRty: 'off' } }); o.e.dkC = { 'KRW-A': { sigAt: now } }; o.e.dkBuying = true;
+  const o = engine({ cfg: { deskRty: 'off' } }); o.e.dkC = { 'KRW-A': { sigAt: now } }; o.e.dkBuying = true; o.e.dkWaitMs = 0;
   await o.e.deskTry('KRW-A', { ...X0, at: now }); assert.equal(o.e.dkC['KRW-A'].rty, undefined); assert.equal(o.e.dkC['KRW-A'].sigAt, now);
   // deskEval: 다시 난 신호는 첫 신호의 그림자·감사를 그대로 (두 번 안 셈)
   const src = read('app/js/desk.js');
@@ -261,5 +261,5 @@ test('🔓 검사: 재시도 끔 · evx 아닌 신호는 다시 세기 때 예�
   assert.match(ev(100.35), /다시 센 기대 .* < 0\.18%/, 'evx 아님 → 예전 문턱으로 막음'); assert.equal(ev(100), '');
   assert.equal(e.deskMaker('KRW-A', { ...x, evx: 1 }).step.ev(100.35), '', 'evx (×0.5·표시) 는 새 문턱');
   const src = read('app/js/desk.js');
-  assert.match(src, /mkt, rt, need, need0: r3\(rt \* kOld\), cap/); assert.equal((src.match(/need: stepNeed\(x\)/g) || []).length, 2, 'deskMaker · ↩ 재진입 둘 다');
+  assert.match(src, /mkt, rt, need, need0: r3\(rt \* kOld\), cap/); assert.equal((src.match(/need: stepNeed\(x\)/g) || []).length, 3, 'deskMaker · ↩ 재진입 · ⏳ 기다린 뒤 (v228.60) 셋 다');
 });

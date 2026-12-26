@@ -1,6 +1,6 @@
 // 🎯 v228.50 유진 결과 한 줄 (대표님: "삽니다 하고 안 샀는데 아무 말이 없어" · 코드 · AI 0원 · 매매는 그대로)
 //  · 유진 매수 시도(deskTry: 신호 · 🔁 60초 재시도 · ↩ 재진입)마다 결과를 정확히 한 줄 (유진 말):
-//    '✅ {코인} 체결 {원}원 (평균 {값})' | '✗ {코인} 못 삼: {이유} · {60초 뒤 다시 | ↩ 재진입 감시 | 다시 안 함}'
+//    '✅ {코인} 체결 {원}원 (평균 {값})' | '✅ {코인} 추가 체결 {원}원 (평균 {전}→{후})' (➕ v228.62) | '✗ {코인} 못 삼: {이유} · {60초 뒤 다시 | ↩ 재진입 감시 | 다시 안 함}'
 //  · 이유는 모든 실패 길에서: 지정가 안 사짐 · 값 움직임 · 다른 데스크 매수 중 · 주문 직전 확인(멈춤·쉼·유의·한도) · 다인 감사 ·
 //    ⏳ 타임머신 거름 · 거래소 거절(최소 주문·잔고·API) · 호가 깊이 · 결과 모름 · 오류
 //  · 90초 지켜보기: 결정(주문 길로 넘어간 때) 뒤 90초 안에 결과가 없으면 '✗ 못 삼: 결과 확인 안 됨' (늦게 체결이 오면 ✅ 한 줄 더)
@@ -30,6 +30,7 @@ export function drReason(no, e = null) {
   if ((m = s.match(/값이 ([+-]?[\d.]+)% 움직여/))) return `값이 움직임 (${m[1]}%)`;
   if ((m = s.match(/^값이 움직임 \((.*)\)$/))) return `값이 움직임 (${m[1]})`;
   if (/최소 주문/.test(s)) return '최소 주문 금액(5,000원) 미만';
+  if (s === '이미 보유') return '이미 보유 중'; // 🔓 v228.60 다른 매수 중보다 먼저 보는 진짜 이유
   if (s === '호가 깊이' || /호가 깊이/.test(s)) return '호가 깊이 모자람';
   if (s === '손실 한도' || /손절 −[\d.]+% > 한도/.test(s)) return '손절 폭이 손실 한도보다 큼';
   if (/주문 결과를 아직 몰라요|결과를 아직 확인 중/.test(s)) return '주문 결과 확인 중 (잔고로 다시 맞춤)';
@@ -92,7 +93,7 @@ export function drTg(cfg, coin, krw, why, now = Date.now()) {
 
 // ── 엔진 고리
 const say = (eng, t) => { try { eng.ui?.say?.('DESK', t); } catch { /* 말만 */ } };
-const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '');
+const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : ''); // 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
 const later = (fn, ms) => { const t = setTimeout(fn, ms); try { t?.unref?.(); } catch { /* 그대로 */ } return t; };
 // 90초 지켜보기 (결정 때 다시 맞춤)
 function arm(eng, a) { try { clearTimeout(a.dog); a.dog = later(() => dog(eng, a), +eng.drDogMs > 0 ? +eng.drDogMs : DR.dogMs); } catch { /* 지켜보기만 */ } }
@@ -117,6 +118,7 @@ function end(eng, a, r, err) {
     return;
   }
   a.done = true;
+  if (got && r?.add) { say(eng, `✅ ${a.name} 추가 체결 ${won(got.krw)}원 (평균 ${pxS(r.add.a0)}→${pxS(r.add.a1)})${tagOf(a.x)}`); drBump('a'); return; } // ➕ v228.62 보유 코인 추가 매수
   if (got) { say(eng, `✅ ${a.name} 체결 ${won(got.krw)}원 (평균 ${pxS(got.avg)})${got.odd ? ' · 보유 기록 확인 필요' : ''}${tagOf(a.x)}`); drBump('a'); return; }
   const why = err ? `오류: ${cut(err?.message || err, 60)}` : r == null ? '결과 없음 (주문 안 됨)' : drReason(r.no || (r.miss ? '지정가 안 사짐' : ''), a.err);
   const nt = eng.__drNote?.get(a.x) || {};

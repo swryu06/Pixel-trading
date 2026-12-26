@@ -108,7 +108,7 @@ test('🔧 ⑧ 시장 폭 유령은 실제 매수 시도(blockOrd)에서만 · �
   assert.match(src('engine.js'), /const block = this\.blockOrd\(ph, p\.market, scoutPos \|\| lotOf, wasScout\)/); // 🤝 v228.32 코드 몫
   assert.match(src('engine.js'), /const block = this\.blockOrd\(ph, res\.market/);
   assert.match(src('codebuy.js'), /this\.brdOrd = true; let no; try \{ no = this\.codeNo\(o\.m, now, o\.via[,)]/); // 🟡 v228.32 유진 시험 표시도 넘김
-  assert.match(src('codebuy.js'), /try \{ return this\.block\(this\.ph\(\), m\) \|\| ''; \}/, '데스크 불빛(codeNo)은 그대로 block');
+  assert.match(src('codebuy.js'), /try \{ return \(add \? this\.block\(this\.ph\(\), m, add, false\) : this\.block\(this\.ph\(\), m\)\) \|\| ''; \}/, '데스크 불빛(codeNo)은 그대로 block'); // ➕ v228.62 추가 매수만 그 보유를 빼고 봄
   for (const f of ['chartsig.js', 'codelane.js', 'engine-fast.js']) assert.match(src(f), /this\.blockOrd\(/, f);
 });
 
