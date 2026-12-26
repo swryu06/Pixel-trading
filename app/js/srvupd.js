@@ -1,0 +1,78 @@
+// 🔄 v228.31 서버 앱 새 버전은 한가할 때만 (폰이 정함 · 서버 프로그램(runner)은 그대로)
+//  · 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같을 때만 (폰이 먼저 새 앱)
+//  · 서버가 st.bz 로 알려 주는 바쁜 이유: '주문' · '대기'(대기 작전 맞음 처리) · '회의' · '결재' · '' = 한가
+//  · 30초마다 봄 → 한가하면 'update' 보냄 (runner 가 새 매수를 잠깐 막고 주문이 끝나길 기다린 뒤 다시 엶)
+//  · 20분 넘게 회의·결재만 계속이면 그래도 보냄 · 주문·대기 처리 중엔 20분이 지나도 절대 안 보냄
+//  · 보낸 뒤엔 서버 버전(st.v)이 새 버전이 될 때까지 '🔄 서버 새 버전으로 바꾸는 중' (최대 3분)
+//  · 예전 서버(bz 없음)는 예전처럼 바로 보냄 (runner 가 주문·회의를 기다림)
+export const SU = Object.freeze({ checkMs: 30e3, forceMs: 20 * 60e3, gapMs: 90e3, max: 20, goingMs: 3 * 60e3, key: 'pt.srvUpdQ' });
+export const SU_MSG = Object.freeze({
+  ready: (v, why) => `⏳ 새 버전 ${v} 준비됨 · ${why === '주문' || why === '대기' ? '주문' : '회의'} 끝나면 바꿈`,
+  go: (v, force) => `🆕 서버 앱을 새 버전(${v})으로 바꿔요${force ? ' (20분 넘게 기다려서 · 주문 없을 때)' : ' (회의·주문 없을 때)'}`,
+  done: v => `✓ 서버 새 버전 ${v} 적용됨`,
+  later: m => `⏳ 서버가 아직 바빠요 · 다시 볼게요 (${m})`,
+  chip: '🔄 서버 새 버전으로 바꾸는 중',
+});
+// 20분이 지나도 기다리는 바쁨 (주문 도중엔 절대 안 바꿈)
+export const NO_FORCE = new Set(['주문', '대기']);
+const vnorm = v => String(v ?? '').trim().replace(/^pt-/, '').replace(/[^\w.-]/g, '').slice(0, 24);
+const load = ls => { try { const r = JSON.parse(ls?.getItem?.(SU.key) || 'null'); return r && typeof r === 'object' ? r : null; } catch { return null; } };
+const save = (ls, r) => { try { if (r) ls?.setItem?.(SU.key, JSON.stringify(r)); else ls?.removeItem?.(SU.key); } catch { /* 메모리만 */ } };
+
+// 지금 보낼까? (순수) → { go, force, why }
+//  bz: 서버 바쁜 이유 (undefined = 예전 서버 · 모름) · since: 이 버전을 처음 본 때
+export function srvUpdWant({ bz, since = 0, now = Date.now(), forceMs = SU.forceMs } = {}) {
+  if (bz === undefined || bz === null) return { go: true, force: false, why: 'old' };
+  const why = String(bz || '');
+  if (!why) return { go: true, force: false, why: '' };
+  if (NO_FORCE.has(why)) return { go: false, force: false, why };
+  if (since > 0 && now - since >= forceMs) return { go: true, force: true, why };
+  return { go: false, force: false, why };
+}
+
+// o: { appV, send(): Promise<{ok,msg}>, log(text), ls, now(), local(): 이 폰이 바쁨 (서버 모드 바꾸는 중 등) }
+export function makeSrvUpd({ appV = '', send, log = () => {}, ls = globalThis.localStorage, now = () => Date.now(), local = () => false, checkMs = SU.checkMs, forceMs = SU.forceMs, gapMs = SU.gapMs, max = SU.max, goingMs = SU.goingMs } = {}) {
+  let r = load(ls); // { v, since, n, at, said, going }
+  let checkAt = 0, inFlight = false;
+  const put = x => { r = x; save(ls, r); };
+  const api = {
+    // srv: { newVer, bz, v } (서버가 알려 준 것) · 1초마다 불러도 됨 (30초마다만 봄)
+    step(srv = {}) {
+      const t = now(), mine = vnorm(appV), nv = vnorm(srv.newVer), cur = vnorm(srv.v);
+      // 서버가 새 버전으로 바뀜 → 끝
+      if (r?.v && !r.done && cur && cur === r.v) { if (r.going || r.n) log(SU_MSG.done(r.v)); put({ v: r.v, done: 1 }); return { state: 'done' }; }
+      if (r?.going && t - r.going > goingMs) put({ ...r, going: 0 }); // 3분 넘게 소식 없음 → 다시 기다림 (칩은 내림)
+      if (!nv || !mine || nv !== mine || (cur && cur === nv)) { if (r && !r.going && !r.done) put(null); return { state: 'idle' }; }
+      if (r?.done && r.v === nv) return { state: 'idle' }; // 이 버전은 끝 (스트림을 다시 잇기 전까지 newVer 가 남아 있어도 다시 안 보냄)
+      if (!r || r.v !== nv) put({ v: nv, since: t, n: 0, at: 0, said: '', going: 0 });
+      if (inFlight || r.going) return { state: 'going' };
+      if (checkAt && t - checkAt < checkMs && t >= checkAt) return { state: 'wait' };
+      checkAt = t;
+      let busyHere = false; try { busyHere = !!local(); } catch { busyHere = true; }
+      if (busyHere) return { state: 'wait', why: 'local' };
+      const w = srvUpdWant({ bz: srv.bz, since: r.since, now: t, forceMs });
+      if (!w.go) {
+        if (r.said !== nv) { log(SU_MSG.ready(nv, w.why)); put({ ...r, said: nv }); }
+        return { state: 'wait', why: w.why };
+      }
+      if ((+r.n || 0) >= max) return { state: 'max' };
+      if (r.at && t - r.at < gapMs && t >= r.at) return { state: 'wait', why: 'gap' };
+      put({ ...r, n: (+r.n || 0) + 1, at: t, going: t });
+      log(SU_MSG.go(nv, w.force));
+      inFlight = true;
+      Promise.resolve().then(() => send()).then(x => x, e => ({ ok: false, msg: String(e?.message || e) })).then(x => {
+        inFlight = false;
+        const msg = String(x?.msg || '').slice(0, 80);
+        // runner: '새 앱으로 (v…)' · '주문·회의 중이라 나중에' · '이미 새 앱이에요' · 그 밖 (끊김 등)
+        if (!x?.ok || /나중에|바꾸는 중|다시 여는 중/.test(msg)) { if (r?.v === nv) put({ ...r, going: 0 }); log(SU_MSG.later(msg || '답 없음')); return; }
+        if (/이미 새 앱/.test(msg)) { log(SU_MSG.done(nv)); put({ v: nv, done: 1 }); return; }
+        log(`🆕 서버 앱 바꾸기: ✓ ${msg}`); // going 은 서버 버전(st.v)이 바뀔 때까지 그대로 (최대 3분)
+      });
+      return { state: 'going', force: w.force };
+    },
+    // 칩·띠: 서버가 새 버전으로 다시 켜지는 중
+    going() { return !!(inFlight || (r?.going && !r.done && now() - r.going <= goingMs)); },
+    get() { return r ? { ...r } : null; },
+  };
+  return api;
+}

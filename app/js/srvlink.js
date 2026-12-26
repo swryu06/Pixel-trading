@@ -7,12 +7,15 @@
 import { relayBase } from './bithumb.js';
 import { u8len } from './datause.js';
 
-export const SL = Object.freeze({ sayMax: 400, conMax: 400, conFirstMs: 6 * 3600e3, hbMs: 5e3, silentMs: 15e3, sosMs: 60e3, cmdMs: 8e3, pingMs: 30e3, backoff: [1e3, 2e3, 4e3, 8e3, 15e3], shortN: 12, shortAgeMs: 45e3, playGapMs: 450, oldMs: 3e3, quietGapMs: 5 * 60e3, seqSaveMs: 1e3, healthyMs: 10e3, maxBuf: 64 * 1024 });
+export const SL = Object.freeze({ sayMax: 400, conMax: 400, conFirstMs: 6 * 3600e3, hbMs: 5e3, silentMs: 15e3, sosMs: 60e3, cmdMs: 8e3, pingMs: 30e3, backoff: [1e3, 2e3, 4e3, 8e3, 15e3], shortN: 12, shortAgeMs: 45e3, playGapMs: 450, oldMs: 3e3, quietGapMs: 5 * 60e3, seqSaveMs: 1e3, healthyMs: 10e3, maxBuf: 64 * 1024,
+  // 🔄 v228.31 앱 복귀: graceMs 안엔 '끊김' 대신 '다시 잇는 중' · blipMs 보이는 동안 짧은 끊김도 · fastMs 복귀 뒤 첫 연결이 이만큼 말이 없으면 바로 다시 (iOS 가 얼린 소켓) · gapMs 시계가 이만큼 멈췄으면 복귀로 봄
+  graceMs: 20e3, blipMs: 30e3, fastMs: 5e3, fastN: 2, gapMs: 5e3, resumeMinMs: 1500 });
 export const SEQ_KEY = 'pt.srvSeq';
 export const MSG = Object.freeze({
   lost: '☁️ 서버가 못 받았어요 · 다시 눌러 주세요',
   silent: '☁️ 서버 응답 없음 · 매매는 서버 책임',
   offline: '📶 폰 인터넷 끊김 · 서버는 계속 매매해요',
+  reconn: '🔄 다시 잇는 중 · 서버는 매매 중', // 🔄 v228.31 앱 복귀·짧은 끊김 (빨간 끊김 아님)
   quiet: '끊긴 동안 별일 없었어요',
 });
 // 상태를 바꾸는 프레임 (긴 공백 뒤에도 조용히 적용)
@@ -47,6 +50,17 @@ export function chipState({ lastByteAt = 0, rtt = NaN, now = Date.now() } = {}) 
   if (!(age <= SL.silentMs)) return { k: 'red', t: `☁️ 끊김 · ${lastByteAt ? agoText(age) : '연결 중'}` };
   if (rtt > 1500 || age > 8e3) return { k: 'yellow', t: `☁️ 느림 · ${secs(rtt)} · ${agoText(age)}` };
   return { k: 'green', t: `☁️ 정상 · ${secs(rtt)} · ${agoText(age)}` };
+}
+// 🔄 v228.31 연결 보기: down = 진짜 끊김 (빨강·알림) · reconn = 다시 잇는 중 (중립 · 서버는 매매 중)
+//  앱 복귀(resumeAt) 뒤 아직 한 바이트도 못 받았으면 graceMs(20초)까지 중립 · 보이는 동안 짧은 끊김은 blipMs(30초)까지 중립
+//  (🆘 판단은 sos.js 그대로: 1분 조용 + 핑 실패 → 이것과 따로)
+export function linkView({ on = true, lastByteAt = 0, visAt = 0, resumeAt = 0, conn = false, rtt = NaN, now = Date.now() } = {}) {
+  const silent = now - Math.max(+lastByteAt || 0, +visAt || 0);
+  const back = resumeAt > 0 && !(lastByteAt >= resumeAt); // 돌아온 뒤 아직 못 받음
+  const lim = back ? SL.graceMs : SL.blipMs;
+  if (on && silent > lim) return { k: 'red', t: `☁️ 끊김 · ${lastByteAt ? agoText(now - lastByteAt) : '연결 중'}`, down: true, reconn: false };
+  if (on && (back || !conn || !lastByteAt || silent > SL.silentMs)) return { k: 'blue', t: MSG.reconn, down: false, reconn: true };
+  return { ...chipState({ lastByteAt, rtt, now }), down: false, reconn: false };
 }
 
 // ── 끊긴 동안 요약
@@ -92,7 +106,7 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
 export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, ls = globalThis.localStorage, rand = Math.random, hidden = () => !!globalThis.document?.hidden, du = null,
   onFrame = () => {}, onBacklog = () => {}, onHi = () => {}, onStatus = () => {} } = {}) {
   // visAt: 화면이 보이기 시작한(또는 연결을 시작한) 시각 · 🔧 v228b 검사: '조용함'·🆘 는 이때부터 잼 (숨어 있던 동안은 셈하지 않음)
-  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false };
+  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false, resumeAt: 0, fastN: 0, wdAt: 0, pingCtrl: null, resumes: 0 };
   // 🔧 v228 2회차: 이 페이지의 첫 연결은 늘 snap (아이폰이 앱을 죽였다 다시 열면 화면 상태가 비어 있음 · 이어 받기는 같은 페이지 안에서 다시 이을 때만)
   try { const o = JSON.parse(ls?.getItem(SEQ_KEY) || 'null'); if (o && typeof o.boot === 'string') { L.boot = o.boot; L.q = +o.q || 0; L.at = +o.at || 0; } } catch { /* 처음 */ }
   const base = () => relayBase(cfg()?.relayIP);
@@ -110,7 +124,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   }
   function drop(why) {
     const c = L.conn; if (!c) return;
-    L.conn = null; L.lastErr = why || ''; L.streamOkSince = 0;
+    L.conn = null; L.lastErr = why || ''; L.streamOkSince = 0; c.why = why || '';
     try { c.ctrl.abort(); } catch { /* 이미 끝 */ }
     saveSeq(true); st();
   }
@@ -221,12 +235,17 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     } catch (e) { if (L.conn === c) L.lastErr = String(e?.message || e).slice(0, 80); }
     if (c.inReplay) flushBacklog(c);
     if (L.conn === c) { L.conn = null; L.streamOkSince = 0; }
-    if (!ok) L.fails++;
+    if (!ok && !/^(resume|fast)/.test(c.why || '')) L.fails++; // 🔄 v228.31 복귀로 일부러 끊은 건 실패로 안 셈 (쉬는 시간이 늘지 않게)
     saveSeq(true); st(); sched();
   }
   // 15초 동안 바이트가 없으면 끊고 다시 (서버 hb 5초)
   function watch() {
     const t = now();
+    // 🔄 v228.31 시계가 멈췄다 옴 (아이폰이 앱을 얼렸다 깨움 · visibilitychange 가 안 올 때도) → 복귀로 봄
+    const wg = L.wdAt ? t - L.wdAt : 0; L.wdAt = t;
+    if (wg > SL.gapMs && !hidden()) { api.resume('gap'); return; }
+    // 🔄 v228.31 복귀 뒤 첫 연결이 fastMs 동안 한 바이트도 없음 → 얼었던 소켓 · 기다리지 말고 바로 다시 (두 번까지 · 실패 수에 안 셈)
+    if (L.conn && L.resumeAt && L.conn.at >= L.resumeAt && !(L.lastByteAt >= L.conn.at) && t - L.conn.at > SL.fastMs && L.fastN < SL.fastN) { L.fastN++; drop('fast'); connect(); return; }
     if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.silentMs) { drop('silent'); L.fails++; sched(); }
     // 🔧 v228b 검사: 조용하면 서버 핑을 10초마다 (🆘 는 '보이는 동안 실제로 핑이 실패' 해야 켜짐)
     if (!hidden() && silent(t) > SL.silentMs && t - L.pingTryAt > 10e3) ping();
@@ -237,12 +256,16 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
   async function ping() {
     const b = base(); if (!b || hidden()) return null;
     const t0 = now(); L.pingTryAt = t0;
+    // 🔄 v228.31 내 AbortController (복귀 때 얼어 있던 핑을 끊음 · 끊은 건 실패로 안 셈 → 🆘 판단을 흐리지 않음)
+    const ctrl = new AbortController(); L.pingCtrl = ctrl;
+    const tm = setTimeout(() => { try { ctrl.abort(); } catch { /* 그대로 */ } }, SL.cmdMs); // 진짜 시계 (예전 AbortSignal.timeout 처럼)
     try {
-      const r = await fetchImpl(`${b}/srv/ping`, { headers: hdr(), cache: 'no-store', signal: AbortSignal.timeout(SL.cmdMs) });
+      const r = await fetchImpl(`${b}/srv/ping`, { headers: hdr(), cache: 'no-store', signal: ctrl.signal });
       const tx = await r.text(); du?.req('c', 0, u8len(tx));
       if (!r.ok) throw new Error(`http ${r.status}`);
+      if (ctrl.stale) return null;
       ewma(now() - t0); L.pingOkAt = now(); return L.rtt;
-    } catch { L.pingFailAt = now(); return null; }
+    } catch { if (!ctrl.stale) L.pingFailAt = now(); return null; } finally { clearTimeout(tm); if (L.pingCtrl === ctrl) L.pingCtrl = null; }
   }
   // ☁️ v228.6 opt: rtt false = 속도(칩)에 안 넣음 · kind = 📶 데이터 종류 ('d' 서버 기록 보기)
   async function post(path, body, ms = SL.cmdMs, { rtt = true, kind = 'c' } = {}) {
@@ -294,9 +317,26 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     stop() { L.on = false; drop('stop'); if (L.timer) clrT(L.timer); L.timer = null; try { clearInterval(wdT); clearInterval(pingT); } catch { /* 시험 */ } wdT = pingT = null; },
     // 화면이 다시 보이거나 인터넷이 돌아옴 → 바로 다시
     kick() { if (!L.on || hidden()) return; if (L.timer) { clrT(L.timer); L.timer = null; } if (!L.conn) L.visAt = now(); L.fails = 0; L.byeDup = false; if (!L.conn) connect(); ping(); },
+    // 🔄 v228.31 앱 복귀 (visibilitychange·pageshow·focus·online·시계 멈춤): 기다림 없이 바로 다시 잇기
+    //  · 쉬는 시간(backoff)·실패 수 0 · 얼어 있던 스트림(5초+ 말 없음)·핑은 끊고 새로 · 핑 한 번 (빠른 상태 확인)
+    //  · 같은 복귀에 여러 사건이 와도(1.5초 안) 한 번만 · 서버가 꺼지는 중(bye stop)이면 그 쉬는 시간은 지킴
+    resume(why = '') {
+      if (!L.on || hidden()) return false;
+      const t = now();
+      if (L.resumeAt && t - L.resumeAt < SL.resumeMinMs) return false;
+      L.resumes++;
+      L.resumeAt = t; L.visAt = t; L.wdAt = t; L.fastN = 0;
+      L.fails = 0; L.byeDup = false;
+      if (L.timer && !L.byeStop) { clrT(L.timer); L.timer = null; }
+      if (L.pingCtrl) { L.pingCtrl.stale = true; try { L.pingCtrl.abort(); } catch { /* 그대로 */ } L.pingCtrl = null; }
+      if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.hbMs + 1e3) drop('resume:' + why);
+      if (!L.conn && !L.timer) connect();
+      ping();
+      return true;
+    },
     // 화면이 안 보임 → 번호 저장 · 끊음 (아이폰은 어차피 멈춤)
     sleep() { saveSeq(true); drop('hidden'); if (L.timer) { clrT(L.timer); L.timer = null; } },
-    vis() { if (hidden()) api.sleep(); else api.kick(); },
+    vis() { if (hidden()) api.sleep(); else api.resume('vis'); },
     // 새로 켠 서버 모드: 예전 번호로 이어 받지 않고 지금 상태(snap)부터 (끄기·켜기 전 프레임이 다시 오지 않게)
     reset() { L.boot = ''; L.q = 0; L.at = 0; saveSeq(true); },
     cmd, ping, post, get, peek,
@@ -307,7 +347,8 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       // 🔧 v228b 검사: silentMs = 마지막 바이트부터 (다시 연결 시도마다 0 으로 돌아가 빨간 줄이 깜빡이던 것 고침) · 숨어 있던 시간은 빼고(visAt)
       return { on: L.on, conn: !!L.conn, hidden: hidden(), visAt: L.visAt, lastByteAt: L.lastByteAt, connectAt: L.connectAt, silentMs: L.on ? silent(t) : Infinity, rtt: L.rtt, pingOkAt: L.pingOkAt, pingFailAt: L.pingFailAt, streamOkSince: L.streamOkSince, err: L.lastErr, boot: L.boot, q: L.q, at: L.at, fails: L.fails, gaps: L.gaps, stalledS: L.conn && L.ebAt && t - L.ebAt < 20e3 && !L.flat ? +L.eb || 0 : 0, flat: !!L.flat };
     },
-    chip() { return chipState({ lastByteAt: L.lastByteAt, rtt: L.rtt, now: now() }); },
+    chip() { return api.view(); },
+    view() { return linkView({ on: L.on, lastByteAt: L.lastByteAt, visAt: L.visAt, resumeAt: L.resumeAt, conn: !!L.conn, rtt: L.rtt, now: now() }); },
     get L() { return L; },
   };
   return api;

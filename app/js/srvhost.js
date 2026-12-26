@@ -86,6 +86,20 @@ export function srvIdle(engine) {
   try { return !engine.busy && !engine.closing?.size && !engine.sellBusy?.size && !engine.broker?.busy?.() && !(engine.broker?.exWaitN > 0) && !engine.gapBusy && !(engine.buyN > 0) && !engine.waitIn && !engine.fastBusy; } catch { return false; }
 }
 
+// 🔄 v228.31 서버가 지금 바쁜 이유 → 폰 (st.bz) · 폰이 서버 새 버전을 한가할 때만 보냄 (srvupd.js)
+//  '주문' 주문·매도·결과 모르는 주문 · '대기' 대기 작전 맞음 처리 · '회의' · '결재' 결재 기다림 · '' 한가 (모르면 '주문')
+export function srvBusy(engine) {
+  try {
+    if (!engine) return '';
+    const st = engine.st || {};
+    if (engine.closing?.size || engine.sellBusy?.size || engine.broker?.busy?.() || engine.broker?.exWaitN > 0 || engine.gapBusy || engine.buyN > 0 || engine.fastBusy || engine.settling || (st.orderIntents || []).length) return '주문';
+    if (engine.waitIn) return '대기';
+    if (engine.busy) return '회의';
+    if (st.pending?.market) return '결재';
+    return '';
+  } catch { return '주문'; }
+}
+
 // ── 지난 근무 상태 저장·되살리기
 export function runOf(engine) { return { run: !!engine.timer, auto: !!engine.st?.auto?.on, kill: !!engine.st?.kill, at: Date.now() }; }
 export function saveRun(engine, ls) { try { const l = lsOf(ls); if (!l) return; const r = runOf(engine), o = loadRun(l); if (o && o.run === r.run && o.auto === r.auto && o.kill === r.kill) return; l.setItem(SRV_RUN_KEY, JSON.stringify(r)); } catch { /* 그대로 */ } }
@@ -586,6 +600,15 @@ export function guardBroker(broker, { sleep = ms => new Promise(r => setTimeout(
 }
 
 export const DUR = Object.freeze({ waitMs: 3000 });
+// 🔄 v228.31 예전 서버의 'reload'·'update' (1초마다 n) → 'go' · 'wait' · 'give'
+//  한가하면 바로 · 2분 넘으면 회의·결재는 기다리지 않음 · 주문·대기 처리 중엔 절대 안 함 (예전엔 2분 넘으면 주문 도중에도 새로고침) · 30분 넘게 주문이면 그만둠
+export function legacyReloadGo(idle, bz, n) {
+  if (idle && !bz) return 'go';
+  const order = !bz ? true : bz === '주문' || bz === '대기'; // idle 이 아닌데 이유가 없으면 결과 모르는 주문 (orderIntents)
+  if (!order && n > 120) return 'go';
+  if (n > 1800) return 'give';
+  return 'wait';
+}
 // ── 서버 페이지 안 고리 (main.js 가 엔진과 함께 만듦)
 //  emit: 사건 보내기 (없으면 v226 처럼) · legacy: 예전 서버 프로그램(__ptEmit 없음) → 켤 때 근무 되살림 · 모드 검사 없음
 export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], trades = () => [], desk = () => null, start = () => engine.start(), stop = () => engine.stop(), render = () => {}, reload = () => globalThis.location?.reload?.(), log = () => {},
@@ -822,7 +845,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
           case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
-          case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { if (api.idle() || n > 120) { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
+          case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { const go = legacyReloadGo(api.idle(), srvBusy(engine), n); if (go === 'go') { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else if (go === 'wait') setTimeout(() => wait(n + 1), 1000); else log('⏳ 서버 새로고침을 30분 기다렸지만 주문이 계속이라 그만둠 (다시 보내 주세요)'); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만 · 🔄 v228.31 주문 도중엔 절대 안 함 (legacyReloadGo)
           case 'settings': {
             const inc = stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg);
             if (!Object.keys(inc).length) return { ok: false, msg: '보낼 설정이 없어요' };
@@ -869,6 +892,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         ...(acNow() ? { ac: acVal } : {}), // 💾 v228.20 새로 붙은 폰도 캐시 요약을 바로
         ...(awNow() ? { aw: awVal } : {}), // 🧾 v228.26 비용(원) 요약도 (이게 있으면 폰은 새 서버로 앎)
         eb: ebOf(t), // 🧯 v228.19
+        v: String(ver() || '').slice(0, 24), bz: srvBusy(engine), // 🔄 v228.31
       };
     },
   };
@@ -882,6 +906,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
       if (awNow()) sl.aw = awVal; // 🧾 v228.26 비용(원) 요약 (바뀔 때만 · 따로 보냄)
       sl.eb = ebOf(now()); // 🧯 v228.19 서버 오류함 요약 (바뀔 때만 감 · ≤ 1KB)
+      sl.v = String(ver() || '').slice(0, 24); sl.bz = srvBusy(engine); // 🔄 v228.31 서버 앱 버전 · 바쁜 이유 → 폰이 새 버전을 한가할 때만 (srvupd.js)
       if (tap.office.res) sl.res = tap.office.res; // ☁️ v228.7 회의 후보 → 폰 (runner 가 ui 'result' 의 점수판을 버려서 st 로 · 바뀔 때만)
       for (const k of Object.keys(sl)) { if (k === 'eq') continue; const j = JSON.stringify(sl[k]); if (last[k] !== j) { d[k] = sl[k]; last[k] = j; } }
       { const t = now(), j = JSON.stringify(sl.eq); if (last.eq !== j && eqDue(sl.eq, lastEqV, lastEqAt, t, Object.keys(d).length > 0)) { d.eq = sl.eq; last.eq = j; lastEqV = sl.eq; lastEqAt = t; } }
