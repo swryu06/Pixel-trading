@@ -915,3 +915,7 @@ p.sid{margin:0 0 4px}
 /* 📱 v228.2 상태 카드 머리: 긴 코인 이름이 '스캘핑 · 10분 주기' 와 겹치지 않게 (이름 먼저 · 넘치면 … ) */
 .st-h b{flex:0 1 auto;min-width:0;max-width:62%;overflow:hidden;text-overflow:ellipsis}
 .st-h .lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* 💾 v228.17 자동 백업 목록 */
+.abbox .ab-list{display:flex;flex-direction:column;gap:4px;margin:4px 0}
+.abbox .ab-row{font-size:12px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.abbox .ab-row span{flex:1 1 180px}

@@ -55,6 +55,7 @@ export const FIELDS = {
   maxTradesPerDay: ['safe', '하루 최대 매수 횟수', '하루에 새로 사는 횟수 상한'],
   breakerHardStop: ['safe', '브레이크 마지막 단계', '손실이 이어지면 어디까지 멈출지'],
   protect: ['safe', '보호 장치', '연속 손실·손실 난 코인이면 잠깐 쉼'],
+  autoBak: ['safe', '💾 자동 백업 (매일 · 키 안 넣음)', '매일·새 버전 전·되돌리기 전 · 💾 백업에서 보기'],
   btcGuard: ['safe', 'BTC 급락 필터', 'BTC 15분 −0.7%면 새로 안 삼'],
   breadth: ['safe', '시장 폭 필터', '5분 새 오른 코인 30% 미만이면 안 삼'],
   feeGate: ['safe', '수수료 못 넘는 매수 막기', '목표 − 왕복 비용이 0.1% 안 되면 안 삼'],

@@ -66,7 +66,7 @@ test('🧯 rev: 저장 전에 다시 켜져도 뒤로 안 감 · ebFlush · 새�
   E.ebAdd('e', 'js', 'c', T0 + 3000); E.ebFlush(); E.ebReset();
   assert.equal(E.ebList().at(-1).m, 'c', 'flush 로 저장됨');
   const sh = read('app/js/srvhost.js');
-  assert.ok(/새로고침'\} 요청`\); ebFlush\(\);/.test(sh), 'reload·update 전에 저장');
+  assert.ok(/새로고침'\} 요청`\); ebFlush\(\); \} catch \{[^}]*\} setTimeout\(function wait/.test(sh), 'reload·update 전에 저장 (새로고침은 그대로)');
 });
 
 test('🧯 지우기: 300자에서 잘린 키 조각 · 짧은 채팅 번호 · IPv6 (시각은 그대로)', () => {

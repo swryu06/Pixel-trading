@@ -75,6 +75,7 @@ export function makeUpdater(o) {
     s.state = 'going'; emit();
     try { await Promise.race([Promise.resolve(o.flush?.()), new Promise(r => setT(r, 1500))]); } catch { /* 그래도 새로고침 */ }
     if (s.state !== 'going') return; // 그 사이 취소됨
+    if (o.pre) { try { await Promise.race([Promise.resolve(o.pre()), new Promise(r => setT(r, 8000))]); } catch { /* 그래도 */ } if (s.state !== 'going') return; } // 💾 v228.17 새 버전 전 자동 백업 (한가할 때만 · 최대 8초)
     { const why = updBusy(o.engine); if (why) { wait(why, keep); return; } } // 저장하는 사이 바빠졌으면 다시 기다림 (🔧 검사: 최대 대기 시계를 꼭 켬)
     let inf = {}; try { inf = o.info?.() || {}; } catch { inf = {}; }
     try { o.halt?.(); } catch { /* 그래도 */ }
