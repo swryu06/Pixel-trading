@@ -43,6 +43,7 @@ import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // �
 import { TRL, deskTrialOf, trialRecent, trialDayN } from './desktrial.js'; // 🟡 유진 시험 매수
 import { DW, deskWideOf, wideRecent, wideDayN } from './deskwide.js'; // 📏 유진 손절 폭 ATR 맞춤
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
+import { jhLever } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -52,7 +53,7 @@ const sgn = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−'
 const lookDay = v => { const x = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(5, 10).replace('-', '/') : x; };
 const kday = ms => (fin(ms) && ms > 0 ? new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/') : '');
 const mode3 = v => (['auto', 'shadow', 'off'].includes(v) ? v : 'auto');
-export const KIND_KO = { 'buy-more': '더 삼', size: '크기↑', 'buy-less': '덜 삼', info: '방식', order: '주문 방식' };
+export const KIND_KO = { 'buy-more': '더 삼', size: '크기↑', 'buy-less': '덜 삼', info: '방식', order: '주문 방식', exit: '보유 감시' }; // 📡 v228.45 exit: 손절선 올리기만
 export const STATE_KO = { off: '꺼짐', shadow: '그림자', wait: '대기', open: '켜짐', closed: '다시 증명', base: '기본', blk: '막힘' }; // 🔧 v183 blk: 켜졌지만 지금은 아무것도 못 들임 (🏆 🎯 관문에 막힘 등)
 export const LV = { probDays: FAM.probMax, look: 10 * 60e3 };
 
@@ -177,6 +178,10 @@ export const LEVERS = [
   { key: 'voteSize', ko: '🗳 다수결 크기', who: 'ACE', kind: 'size', fam: true, eff: `분석 직원 찬성 ≥5/6 ×${VS.hi} (6/6 ×${VS.all}) · ≤2/6 ×${VS.lo} · 승우가 산 매수만 · 한도 안`,
     read: cfg => { const s = vsState().a || {}, l = s.look || {}; return { mode: vsMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, VS.minDays, VS.minN), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${VS.looks}번 연속` : '' }; } },
   // ── 방식 (매수 수는 그대로 지킴 · 자기 기준) ──
+  // 📡 v228.45 지훈 업그레이드 (보유 감시 · 손절선 올리기만 · 매수 수 그대로 → 자기 기준)
+  { key: 'jhUp', ko: '👀 지훈 업비트 먼저 보기', who: 'WATCH', kind: 'exit', fam: false, eff: '보유 코인이 업비트에서 먼저 빠지면 손절선을 현재가 바로 아래로 (증명 뒤 · 시장가 매도 없음)', read: cfg => jhLever('jhUp', cfg) },
+  { key: 'jhCal', ko: '📊 지훈 결정 성적 보정', who: 'WATCH', kind: 'exit', fam: false, eff: '채점상 나쁜 매도 회의 결정 칸 → 손절선 올림 (그림자 15건 이기면)', read: cfg => jhLever('jhCal', cfg) },
+  { key: 'jhFlow', ko: '⚡ 지훈 체결 흐름', who: 'WATCH', kind: 'exit', fam: false, eff: '30초 매도 쏠림 + 거래 급증 → 손절선을 30초 저가 아래로 (증명 뒤)', read: cfg => jhLever('jhFlow', cfg) },
   { key: 'taroPromo', ko: '📈 민재 코드 승격', who: 'TARO', kind: 'info', fam: false, eff: '민재 AI 점수 대신 코드 점수 (기준 넘는 비율 5%p 안으로 지킴)',
     read: cfg => { const s = load(PROMO_KEY, null) || {}; return { mode: cfg?.taroPromote === false ? 'off' : 'auto', on: s.on === true, was: !s.on && s.since != null, ev: ev({ B: s.blocks, n: s.n, m: s.mean, t: s.t, crit: PROMO.t }, PROMO.minM, PROMO.minN, 1, '2시간 칸'), at: s.on ? s.since : null, look: '' }; } },
   { key: 'taroLearn', ko: '🔧 민재 코드 학습 공식', who: 'TARO', kind: 'info', fam: false, eff: '배운 무게로 코드 점수 (새 회의로 한 번 더 확인한 뒤)',
