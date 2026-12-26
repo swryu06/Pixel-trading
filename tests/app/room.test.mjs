@@ -20,6 +20,7 @@ const mem = {}; globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : n
 const OF = await import('../../app/js/office.js');
 const O3 = await import('../../app/js/office3d.js');
 const RV = await import('../../app/js/rvroom.js');
+const { NAMES: NM } = await import('../../app/js/names.js');
 
 const [X0, Z0, X1, Z1, DAT, DW] = O3.RVR;
 const inR = ({ x, z }, m = 0) => x > X0 + m && x < X1 - m && z > Z0 + m && z < Z1 - m;
@@ -117,7 +118,7 @@ test('📝 복기 결과 → 쪽지 (✅·🗑 만) · 폰에 저장 (다음 복
   const o2 = mk(); assert.equal(o2.rvBoard.notes.length, 4, '다시 켜도 쪽지 남음'); assert.equal(RV.rvView(o2).mode, 'notes');
   const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /if \(who === 'ACE' && \/\^📚 복기 회의\/\.test\(text\)\) try \{ office\.reviewBoard\?\.\(rvParse\(text\), text\); \}/);
-  assert.match(main, /sellMeet: on => \{ office\.sellMeeting\(on\); try \{ office\.sellBoard\?\.\(on \? sellInfo\(\) : null\); \}/);
+  assert.match(main, /sellMeet: on => \{ office\.sellMeeting\(on\); try \{ office\.sellBoard\?\.\(on \? sellInfo : null\); \}/, '함수째 넘김 (2초마다 다시 부름)');
 });
 
 test('📝 수칙 메모: ✅ 받은 직원만 · 방에 와서 받고 → 들고 자리로 → 자리에 앉으면 사라짐 · 다른 일이 먼저', () => {
@@ -136,7 +137,8 @@ test('📝 수칙 메모: ✅ 받은 직원만 · 방에 와서 받고 → 들�
   o.t += 100; o.step(10); assert.ok(o.people.TARO.memo, '아직 걷는 중');
   arrived.add('TARO|seat'); o.t += 100; o.step(10); assert.equal(o.people.TARO.memo, null, '자리에 앉으면 메모 사라짐');
   // 다른 일이 먼저 (매도 회의) · 오래 멈추면 끝
-  o.sellMeeting(true); o.step(10); assert.ok(o.people.TAPE.memo, '매도 회의에 안 가는 사람은 그대로');
+  o.sellMeeting(true); o.step(10); assert.equal(o.people.TAPE.memo, null, '받으러 가던 사람은 방이 차면 메모 없이 자리로');
+  o.people.TAPE.memo = { ph: 'back', i: 1, at: o.t, t0: o.t }; o.step(10); assert.ok(o.people.TAPE.memo, '들고 가는 사람은 그대로');
   o.people.TAPE.carry = { ph: 'go', slot: 0 }; o.step(10); assert.equal(o.people.TAPE.memo, null, '다른 일(보고서)이 먼저'); o.people.TAPE.carry = null;
   assert.deepEqual(RV.memoStart(o, RV.rvParse(SAY), { calm: false }), [], '매도 회의가 방을 쓰는 중이면 안 감');
   o.sellMeeting(false);
@@ -149,4 +151,42 @@ test('📝 수칙 메모: ✅ 받은 직원만 · 방에 와서 받고 → 들�
   // 3D 그리기: 받는 중·들고 걷는 중만 보임
   const s = fs.readFileSync(new URL('../../app/js/office3d.js', import.meta.url), 'utf8');
   assert.match(s, /if \(!ch \|\| !\(pick \|\| \(memoHeld\(p\) && ch\.path\.length\)\)\) continue;/);
+});
+
+// v228.41 검사 고침
+test('📝 메모 걷는 사람과 매도·복기 회의가 같은 자리 안 씀 (가던 사람은 돌아가고 · 받던 사람은 들고 자리로)', () => {
+  const SAY5 = '📚 복기 회의\n✅ 적용 ' + ['DIANA', 'LEVI', 'TAPE', 'NOVA', 'TARO'].map(k => `${NM[k][0]}: 수칙 ${k}`).join('\n✅ 적용 ');
+  for (const meet of ['sell', 'review']) {
+    const o = mk(); o.wanderOff = true; const arrived = new Set(); o.r3 = { walking: () => false, at: (k, key) => arrived.has(k + '|' + key) };
+    const st = RV.memoStart(o, RV.rvParse(SAY5), { calm: false }); assert.ok(st.length >= 3, st.join());
+    const [a, b] = st; arrived.add(a + '|away:memo'); o.t += 100; o.step(10); assert.equal(o.people[a].memo.ph, 'pick');
+    if (meet === 'sell') o.sellMeeting(true); else assert.ok(o.reviewStart(['INSP']));
+    o.t += 100; o.step(10);
+    assert.equal(o.people[b].memo, null, `${meet}: 가던 사람은 메모 없이`); assert.notEqual(O3.spotOf(b, o.people[b]).key, 'away:memo');
+    assert.equal(o.people[a].memo.ph, 'back', `${meet}: 받던 사람은 들고 자리로`); assert.equal(O3.spotOf(a, o.people[a]).key, 'seat');
+    for (const k of st) assert.ok(!o.people[k].memo || o.people[k].memo.ph === 'back');
+    assert.deepEqual(RV.memoStart(o, RV.rvParse(SAY5), { calm: false }), [], `${meet}: 방을 쓰는 중이면 안 감`);
+  }
+});
+
+test('📡 매도 화이트보드: 함수로 받으면 2초마다 다시 봄 · 코인이 바뀌면 이름·산 값·선 새로 · 없으면 그대로', () => {
+  const o = mk(); o.sellMeeting(true);
+  let cur = { name: '비트코인', entry: 100, px: 101, get: () => 103 };
+  o.sellBoard(() => cur); assert.equal(o.sellBd.name, '비트코인'); assert.deepEqual(o.sellBd.pts, [101]);
+  o.t += 2100; o.step(10); assert.deepEqual(o.sellBd.pts, [101, 103]);
+  cur = { name: '이더리움', entry: 50, px: 51, get: () => 52 };
+  o.t += 2100; o.step(10); assert.equal(o.sellBd.name, '이더리움'); assert.equal(o.sellBd.entry, 50); assert.deepEqual(o.sellBd.pts, [51], '선 새로');
+  o.t += 2100; o.step(10); assert.deepEqual(o.sellBd.pts, [51, 52]);
+  cur = null; o.t += 2100; o.step(10); assert.equal(o.sellBd.name, '이더리움', '못 찾으면 그대로');
+  o.sellBoard(() => { throw new Error('x'); }); assert.equal(o.sellBd.name, ''); o.t += 2100; o.step(10);
+  // main.js sellInfo: 가장 늦게 시작한 회의 · 서버 보기 폰은 보유 하나면 그 코인
+  const main = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
+  const src = main.slice(main.indexOf('function sellInfo()'), main.indexOf('const ui = {'));
+  const sellInfo = (engine) => new Function('engine', src + '\nreturn sellInfo();')(engine);
+  const P = (id, name, mode) => ({ id, name, market: 'KRW-' + id, entry: 10, ...(mode ? { mode } : {}) });
+  const ps = [P('A', '가'), P('B', '나'), P('C', '다')];
+  assert.equal(sellInfo({ sellBusy: new Set(['B', 'A']), st: { positions: ps }, prices: {} }).name, '가', '나중에 시작한 회의');
+  assert.equal(sellInfo({ sellBusy: new Set(['B']), st: { positions: ps }, prices: { 'KRW-B': 12 } }).px, 12);
+  assert.equal(sellInfo({ sellBusy: new Set(), st: { positions: [P('S', '서버', 'live'), P('H', '손', 'hand')] }, prices: {} }).name, '서버', '서버 보기: 보유 하나');
+  assert.equal(sellInfo({ sellBusy: new Set(), st: { positions: ps }, prices: {} }), null, '여럿이면 코인 없이');
 });

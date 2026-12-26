@@ -721,9 +721,14 @@ $('#recap-btn').onclick = () => openRecap();
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
 // 📚 v228.41 매도 회의 화이트보드: 지금 회의 중인 보유 (엔진이 이미 가진 값만 읽음 · 새 요청 없음)
+//  · 회의가 겹치면 가장 늦게 시작한 회의 코인 (sellBusy 넣은 순서) · 그 회의가 끝나면 남은 회의 코인으로 (sellTick 이 2초마다 다시 부름)
+//  · ☁️ 서버 보기 폰은 sellBusy 가 비어 있음 → 보유가 하나면 그 코인 (여럿이면 코인 없이 '매도 회의'만)
 function sellInfo() {
   const ids = engine?.sellBusy, ps = engine?.st?.positions || [];
-  const pos = ids?.size ? ps.filter(p => ids.has(p.id)).at(-1) : null; if (!pos) return null;
+  let pos = null;
+  if (ids?.size) for (const id of [...ids].reverse()) { pos = ps.find(p => p.id === id); if (pos) break; }
+  else { const own = ps.filter(p => p.mode !== 'hand'); if (own.length === 1) pos = own[0]; }
+  if (!pos) return null;
   return { name: pos.name || String(pos.market || '').slice(4), entry: +pos.entry || 0, px: +engine.prices?.[pos.market] || +pos.entry || 0, get: () => engine?.prices?.[pos.market] };
 }
 const ui = {
@@ -759,7 +764,7 @@ const ui = {
   render: e => render(e),
   recap: d => openRecap(d || undefined), // 🕛 v226.10 근무가 있던 날짜로
   levels: l => office.setLevels(l),
-  sellMeet: on => { office.sellMeeting(on); try { office.sellBoard?.(on ? sellInfo() : null); } catch { /* 📚 v228.41 화이트보드만 */ } },
+  sellMeet: on => { office.sellMeeting(on); try { office.sellBoard?.(on ? sellInfo : null); } catch { /* 📚 v228.41 화이트보드만 */ } },
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
   meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)

@@ -58,13 +58,21 @@ export function mkBoard(draw) {
 }
 // 매도 회의 가격 (2초에 한 번 · 바뀌면 점 추가) → 바뀌었는지
 export function sellTick(o) {
-  const s = o?.sellBd; if (!s || typeof s.get !== 'function') return false;
+  const s = o?.sellBd; if (!s) return false;
   if (o.t - (s.last ?? -1e9) < RVB.poll) return false;
   s.last = o.t;
+  if (typeof s.src === 'function') { let i = null; try { i = s.src(); } catch { /* 그대로 */ } if (i && String(i.name || '').slice(0, 20) !== s.name) { sellSet(s, i); return true; } } // 코인이 바뀜 → 새로
+  if (typeof s.get !== 'function') return false;
   let px; try { px = +s.get(); } catch { return false; }
   if (!(px > 0) || px === s.pts.at(-1)) return false;
   s.pts.push(px); if (s.pts.length > RVB.pts) s.pts.splice(0, s.pts.length - RVB.pts);
   return true;
+}
+// 매도 회의 코인 정하기 (이름·산 값·가격 선 새로)
+export function sellSet(s, info) {
+  if (!s || !info) return;
+  const px = +info.px > 0 ? +info.px : 0;
+  s.name = String(info.name || '').slice(0, 20); s.entry = +info.entry || 0; s.pts = px ? [px] : []; s.get = typeof info.get === 'function' ? info.get : null;
 }
 
 // ── 그리기 (2D 캔버스 · RVB.w × RVB.h)
@@ -120,10 +128,10 @@ export function drawBoard(g, v) {
 
 // ── 수칙 메모 들고 자리로 (p.memo = { ph: 'go'|'pick'|'back', i, at, t0 })
 const reduced = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-// ✅ 받은 직원만 · 자리에 있고 할 일 없는 사람만 · 매도 회의가 방을 쓰는 중이면 안 감 · 🧘 동작 줄이기면 안 감
+// ✅ 받은 직원만 · 자리에 있고 할 일 없는 사람만 · 매도·복기 회의가 방을 쓰는 중이면 안 감 · 🧘 동작 줄이기면 안 감
 export function memoStart(o, notes, { calm = reduced() } = {}) {
   if (!o?.people || calm) return [];
-  for (const p of Object.values(o.people)) if (p.atSell) return [];
+  for (const p of Object.values(o.people)) if (p.atSell || p.atReview) return []; // 방을 쓰는 중이면 안 감
   const used = new Set(Object.values(o.people).filter(p => p.memo).map(p => p.memo.i));
   const out = [];
   for (const n of notes || []) {
@@ -137,8 +145,12 @@ export function memoStart(o, notes, { calm = reduced() } = {}) {
 }
 // 매 step (메모 든 사람이 없으면 바로 끝) · 3D 가 있으면 3D 사람이 도착해야 다음 단계
 export function memoStep(o) {
+  let room = null; // 매도·복기 회의가 방을 쓰는 중? (메모 자리와 회의 자리가 붙어 있음 → 가던 사람은 메모 없이 자리로 · 받던 사람은 들고 자리로)
   for (const [k, p] of Object.entries(o.people)) {
     const m = p.memo; if (!m) continue;
+    if (room === null) room = Object.values(o.people).some(q => q.atSell || q.atReview);
+    if (room && m.ph === 'go') { p.memo = null; continue; }
+    if (room && m.ph === 'pick') { m.ph = 'back'; m.at = o.t; }
     const t = o.t, r3 = o.r3, at = key => (r3 ? !!r3.at?.(k, key) : t - m.at >= MEMO.flat);
     if (p.atMeet || p.atSell || p.atReview || p.away || p.carry || p.hidden || t - m.t0 > MEMO.stuck) { p.memo = null; continue; } // 다른 일이 먼저
     if (m.ph === 'go') { if (p.busy) p.memo = null; else if (at('away:memo')) { m.ph = 'pick'; m.at = t; } }

@@ -11,7 +11,7 @@ try { globalThis.document?.fonts?.load?.(`8px ${FONT}`)?.catch?.(() => {}); glob
 
 import { NAMES, nameOf, roleOf } from './names.js';
 import { carryMeet, carryStep, carryDraw, carryTag } from './carry.js'; // 📄 v226.18 보고서 들고 가기
-import { rvLoad, rvSave, rvHash, memoStart, memoStep, sellTick } from './rvroom.js'; // 📚 v228.41 복기·매도실 (화이트보드 · 수칙 메모)
+import { rvLoad, rvSave, rvHash, memoStart, memoStep, sellTick, sellSet } from './rvroom.js'; // 📚 v228.41 복기·매도실 (화이트보드 · 수칙 메모)
 export { NAMES, nameOf, roleOf };
 
 // 캐릭터 틀 (12x16). h 머리 s 피부 e 눈 m 입 c 옷 a 포인트 p 바지 k 신발 g 안경 o 뿔/귀 w 흰색
@@ -933,11 +933,13 @@ export class Office {
     rvSave(this.rvBoard);
     return again ? [] : memoStart(this, this.rvBoard.notes);
   }
-  // 📡 매도 회의 코인 (info: { name, entry, px, get() → 지금 값 } · null 이면 내림) · 가격은 2초에 한 번 (바뀌면 점 추가)
+  // 📡 매도 회의 코인 (info: { name, entry, px, get() → 지금 값 } 또는 그걸 돌려주는 함수 · null 이면 내림) · 가격은 2초에 한 번 (바뀌면 점 추가)
+  //  함수면 2초마다 다시 불러 코인이 바뀌면 (겹친 회의 중 하나가 끝남) 이름·산 값·가격 선을 새로
   sellBoard(info) {
     if (!info) { this.sellBd = null; return; }
-    const px = +info.px > 0 ? +info.px : 0;
-    this.sellBd = { name: String(info.name || '').slice(0, 20), entry: +info.entry || 0, pts: px ? [px] : [], get: typeof info.get === 'function' ? info.get : null, last: this.t };
+    const src = typeof info === 'function' ? info : null;
+    this.sellBd = { name: '', entry: 0, pts: [], get: null, src, last: this.t };
+    sellSet(this.sellBd, src ? (() => { try { return src(); } catch { return null; } })() : info);
   }
   gather(froms, to, perEach = 1) {
     for (const k of new Set([].concat(to).map(x => this.who(x)))) this.toMeeting(k);
