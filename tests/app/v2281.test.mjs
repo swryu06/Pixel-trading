@@ -26,5 +26,5 @@ test('☁️ 서버 근무 꺼짐이면 🔴 서버 근무 전 · 연결 끊김�
   assert.match(src, /function deskLt\(\) \{ try \{ const l = srvLt\('DESK'\) \|\| engine\.deskLightNow/);
   assert.match(src, /function watchLt\(\) \{ try \{ const l = srvLt\('WATCH'\) \|\| engine\.watchLightNow/);
   assert.match(src, /if \(!e\.timer && !srvLt\('DESK'\)\) office\.deskLight = office\.watchLight = 'r';/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.49';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.52';$/m);
 });
