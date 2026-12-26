@@ -297,6 +297,6 @@ test('🤝 엔진 연결 (소스): ctx.cnBonus · 10분 틱 · 점수판 줄 cbn
   assert.match(eng, /const tt = cfBase\(b\); recTeam\(\{ at, market: b\.market, name: b\.name, price: b\.price, verdict: tt >= need && !b\.ai0 \? 'BUY' : tt <= -needBase \? 'AVOID' : 'HOLD', conf: null, total: tt, need, needBase, \.\.\.\(b\.market === topM \? \{ fb: fbOf\(tt\) \} : \{\}\)/);
   assert.match(eng, /SB\.inGray\(tt, need\) \? \{ gz: 1 \}/);
   assert.match(eng, /Object\.assign\(Engine\.prototype, cnbMethods\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.52';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.53';$/m); assert.ok(sw.includes("'js/cnbonus.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🤝 v182 합의 가점/); assert.match(md, /그림자/); assert.match(md, /10일/);
 });
