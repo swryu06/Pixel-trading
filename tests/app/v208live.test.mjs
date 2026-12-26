@@ -120,7 +120,7 @@ test('⑧ 연결: 엔진 크기 ×0.5 + 찔끔 바닥 · 🔁·🆕·⏳ 코드 
   const cl = read('app/js/codelane.js'); assert.match(cl, /note\('😴 새 매매법 쉼'\)/); assert.match(cl, /clSizeK\(J\.trades\(\), this\.cfg\.mode\) \* s2h/);
   assert.match(read('app/js/funnel.js'), /s2rest: '😴 새 매매법 쉼'/);
   assert.match(read('app/js/main.js'), /suSubs\(undefined, esc, J\.trades\(\), engine\.cfg\?\.mode\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.83';$/m); assert.match(sw, /'js\/s2live\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.84';$/m); assert.match(sw, /'js\/s2live\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /v208 매매법 17개 바로 실전/); assert.match(rd, /첫 20번/); assert.match(rd, /1년 시험 손해라 뺌/);
   // 안전 장치는 그대로
   const v6 = read('app/js/v196.js');

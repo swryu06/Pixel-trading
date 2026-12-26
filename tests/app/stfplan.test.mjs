@@ -230,10 +230,10 @@ test('🧪 e2e.cjs 는 예전 모델 흐름을 봄 (stfPlan off · stfV1 이미 
   assert.match(read('tests/app/e2e.cjs'), /codeCrew: false, stfPlan: 'off', stfV1: 1/);
 });
 
-test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.83', () => {
+test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.84', () => {
   const rd = read('app/README.md');
   assert.ok(rd.includes('\n## v228.80 🧠 1층 직원 모델 정리 (토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드)'));
-  assert.match(read('app/sw.js'), /pt-v228\.83/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
+  assert.match(read('app/sw.js'), /pt-v228\.84/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
   // 고정 파일은 안 건드림
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.ok(!/stfPlan|from '\.\/stf\.js'/.test(read('app/js/engine.js')), 'engine.js 그대로'); assert.ok(!read('app/js/broker.js').includes('stfPlan'));

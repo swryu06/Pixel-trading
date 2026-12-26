@@ -647,7 +647,7 @@ export function cacheWrites(u) {
 }
 // 🧾 v228.20 직원 장부 나눔: 다인 교훈(거래 뒤) · 승우 복기는 따로 적음 (회의 비용과 안 섞이게 · 모델은 원래 직원 설정 그대로)
 //  하루 합계·예산은 모든 키를 더하므로 그대로 · baseWho 로 원래 직원을 알 수 있음
-export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE', INSPH: 'INSP' }); // 📝 v228.39 INSPH: 다인 Haiku 계획 장부
+export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE', INSPH: 'INSP', TAROH: 'TARO', DIANAH: 'DIANA', LEVIH: 'LEVI' }); // 🤝 v228.84 민재·재윤·헌재 Haiku 해석 장부 // 📝 v228.39 INSPH: 다인 Haiku 계획 장부
 export const baseWho = k => SUB_WHO[k] || k;
 export function addCache(date, who, u, krw = 0, usd = 0) {
   const cw = cacheWrites(u);
