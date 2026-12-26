@@ -169,6 +169,20 @@ export async function flushExtsell({ log, cmd }) {
   return n;
 }
 
+// 🤝 v228.28 같은 코인에 서버 몫이 둘(코드 몫 · 회의 몫)이면 🆘 는 코인 하나로 (양 = 합 · 산 값 = 양 가중 평균 · 생긴 때 = 먼저 · 서버 매도 기록 = 합침)
+//  → 한 번에 그 코인 서버 몫 전부를 팖 (예전엔 첫 몫 양만 팔고 둘째 줄이 카드에서 빠졌음)
+export function lotsByCoin(list) {
+  const out = [], at = new Map();
+  for (const p of Array.isArray(list) ? list : []) {
+    if (!p || typeof p.m !== 'string') continue;
+    const k = at.get(p.m);
+    if (k == null) { at.set(p.m, out.length); const { i, l, ...o } = p; out.push(o); continue; }
+    const a = out[k], qa = +a.q || 0, qb = +p.q || 0, q = qa + qb;
+    out[k] = { ...a, q, e: q > 0 ? ((+a.e || 0) * qa + (+p.e || 0) * qb) / q : a.e, o: Math.min(+a.o || Infinity, +p.o || Infinity) || 0, ...(Array.isArray(a.ask) && Array.isArray(p.ask) ? { ask: [...a.ask, ...p.ask] } : { ask: undefined }), lots: (a.lots || 1) + 1 };
+    if (out[k].ask === undefined) delete out[k].ask;
+  }
+  return out;
+}
 const won = n => (Number.isFinite(+n) ? Math.round(+n).toLocaleString('ko-KR') : '—');
 // 카드 (보유 · 지금 값 · 손익 · 팔기 · 모두 팔기 · 빗썸 앱)
 export function sosCardHtml({ state = 'arm', pos = [], prices = {}, esc = s => String(s ?? ''), msg = '', unknown = false, cachedAt = 0 } = {}) {

@@ -94,6 +94,7 @@ import { noteFill, costOf } from './slippage.js'; // 🔬 v200 실제 슬리피�
 import { methods as bookMethods } from './book.js'; // 📖 v200 실시간 호가 · 매수 관문
 import { methods as xxMethods } from './exitx.js'; // ⏱🪤💸 v211B 매도 쪽 (그림자 → 증명)
 import { methods as epMethods, EP as EPX } from './execpick.js'; // 🧑‍💼🛡 v228.13 주문 방식 고르기 (코드 승우 매수 · 지훈 매도)
+import { methods as lotMethods, installLots, isCodeLot } from './lots.js'; // 🤝 v228.28 같은 코인 코드 몫 · 회의 몫
 import { methods as rpMethods, rpLiveFor } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자 → 증명)
 import { methods as wallMethods } from './wall.js'; // 🧱 v210 호가 벽 매매
 import { methods as deskMethods } from './desk.js'; // 🎯 v212 전담 코인 데스크 (유진)
@@ -1084,7 +1085,7 @@ export class Engine {
     const bd = isScalp(this.cfg) && this.cfg.btcGuard !== false ? this.btc15() : null;
     if (bd != null && bd <= BTC_GUARD.dropPct) return `BTC가 15분 사이 ${bd.toFixed(2)}% 급락 중 (회복할 때까지 새로 안 삼)`;
     const pend = this.pendBids?.() || [], st0 = pend.length ? { ...this.st, positions: [...this.st.positions, ...pend] } : this.st; // 🔧 v222 결과를 모르는 매수도 보유로 셈
-    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0;
+    const st = skipPos ? { ...st0, positions: st0.positions.filter(p => p !== skipPos && !this.lotSib?.(p, skipPos)), day: { ...this.st.day, trades: this.st.day.trades - (sameTrade ? 1 : 0) } } : st0; // 🤝 v228.28 같은 코인 다른 몫도 뺌 (그 몫이 제 계획대로 ✂·🐘 더 사도 '이미 보유'로 안 막힘 · 같은 코인 한 자리)
     const eb = entryBlock({ ph, st, cfg: this.cfg, equity: this.equity(), unrealized: this.dayUnreal(), market });
     if (eb || ph.phase !== 'trade') return eb;
     this.protHit = this.protNow(market).find(h => !h.off) || null; // 지금 모드 거래만 · 👻 성적으로 풀린 규칙은 안 막음
@@ -1622,7 +1623,7 @@ export class Engine {
     if (this.cfg.extraBuy === false || this.cfg.mode === 'hand' || !(this.autoOn || this.scalpAuto)) return '오토 모드가 아님';
     const held = pending && !!win && this.st.positions.some(p => p.market === win);
     const scouted = held && this.st.positions.some(p => p.market === win && p.scout);
-    const slots = this.st.positions.length + (pending && !held ? 1 : 0) + 1;
+    const slots = new Set(this.st.positions.map(p => p.market)).size + (pending && !held ? 1 : 0) + 1; // 🤝 v228.28 코인 수 (같은 코인 두 몫은 한 자리)
     if (slots > this.cfg.maxOpen) return `동시 보유 한도(${this.cfg.maxOpen}개)`;
     const trades = this.st.day.trades + (pending && !scouted ? 1 : 0) + 1;
     if (trades > this.cfg.maxTradesPerDay) return `오늘 매수 한도(${this.cfg.maxTradesPerDay}회, 지금 ${this.st.day.trades}회)`;
@@ -1902,7 +1903,7 @@ export class Engine {
   }
 
   // 🚩➕ 더 사기 대상: 같은 모드로 들고 있는 코인 (직접 주문 모드로 산 건 제외). propose·회의 전 점검이 같이 씀
-  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand'); }
+  heldOf(market) { return this.st.positions.find(p => p.market === market && p.mode === this.cfg.mode && p.mode !== 'hand' && !isCodeLot(p)); } // 🤝 v228.28 코드 몫(CODE_LANES)은 회의가 ➕ 하지 않음 → 회의 승인은 따로 '회의 몫' (lots.js)
   // 🔬 매수 때 숫자 (부검 규칙 입력): 매수 직전(propose)과 회의 전 점검(preVeto)이 같은 값을 씀
   entOf(pick) { try { return { ...entSnap(rkInp(pick, isScalp(this.cfg), { btc15: this.btc15() }), pick), ...(this.cfg.re60 !== false ? this.reOf(pick.market) : {}) }; } catch { return null; } } // 기록용이라 실패해도 매수는 그대로
   mcapKeep() { try { const px = this.polls?.at?.(-1)?.px, ms = Object.keys(px || this.names || {}); return new Set(ms.filter(m => /^KRW-/.test(m)).map(m => m.slice(4))); } catch { return new Set(); } } // 📊 빗썸 원화 코인 기호 (시총 캐시를 짧게)
@@ -1977,10 +1978,12 @@ export class Engine {
     if (res.ace.confidence < need && !probe) { this.ui.say('GUARD', `승우 매수 확신 ${res.ace.confidence}%가 기준 ${need}${res.strong ? '(⭐ 가산점 −5 반영)' : ''}보다 낮아 ${this.autoOn ? '사지 않습니다' : '제안하지 않습니다'}.`); return 'conf'; }
     // 🚩 선발대 채우기 · ➕ 가진 코인 추가 매수 (직접 주문 모드로 산 건 제외)
     const scoutPos = this.heldOf(res.market);
+    const lotOf = !scoutPos && this.cfg.mode !== 'hand' ? this.codeLotOf(res.market) : null; // 🤝 v228.28 코드 몫만 있는 코인 → 회의 몫 (한 코인 한도 − 코드 몫)
+    if (scoutPos && this.codeLotOf(res.market)) { this.ui.say('GUARD', `➕ ${res.name}: 코드 몫·회의 몫이 다 있어 회의가 더 사지 않습니다 (한 코인 한도).`); return 'block'; } // 🤝 v228.28
     if (scoutPos && isHuntPos(scoutPos)) { this.ui.say('GUARD', `➕ ${res.name}: 🔥 급등 사냥(하준) 보유라 회의가 더 사지 않습니다 (늘 ×${HU.half} · 성적 따로).`); return 'block'; } // 🔧 v219 검사
     if (scoutPos && !scoutPos.scout && !meetAddOk(scoutPos)) { this.ui.say('GUARD', `➕ ${res.name}: ${J.ENTRY_LABEL[scoutPos.via] || scoutPos.via || '코드 매수'} 보유라 회의가 더 사지 않습니다 (그 길의 매도 규칙·성적 따로).`); return 'block'; } // 🔧 v222 회의로 산 보유에만 ➕
     if (scoutPos && !scoutPos.scout && price < scoutPos.entry * (1 - ADD.maxDipPct / 100)) { this.ui.say('GUARD', `➕ ${res.name}: 이미 들고 있는데 지금 손실 중(${((price / scoutPos.entry - 1) * 100).toFixed(2)}%)이라 물타기는 하지 않습니다.`); return 'block'; }
-    const block = this.block(ph, res.market, scoutPos, !!scoutPos?.scout);
+    const block = this.block(ph, res.market, scoutPos || lotOf, !!scoutPos?.scout); // 🤝 v228.28 코드 몫은 '이미 보유'·보유 수에서 뺌 (같은 코인 한 자리 · 오늘 매수 횟수는 +1)
     if (block) { this.ui.say('GUARD', `매수 제안을 막았습니다: ${block}`); return 'block'; }
     { const aw = !scoutPos?.scout ? this.autoWhy(0, res.market) : ''; if (aw) { this.ui.say('GUARD', `${res.name}: ${aw}라 사지 않습니다.`); return 'block'; } } // 🤖 v209 ⭐·🧾 추가 매수 · 대기 작전도 오토 모드 한도 (🚩 선발대 채우기는 선발대와 합쳐 1번)
     this.bigTag?.(res, !!scoutPos); // 🐘 v186 큰 코인 4시간 길로 연 회의의 그 코인 (다른 길로 들어왔거나 가진 코인이면 안 붙음)
@@ -2064,6 +2067,7 @@ export class Engine {
     if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
+    if (lotOf && !sz.reject) { const w = this.lotCapSz(sz, lotOf, res.name); if (w) return w; } // 🤝 v228.28 회의 몫 = 한 코인 한도 − 코드 몫 (5,000원 아래면 안 삼)
     const dca = res.bigIn && res.big4 && !sz.reject && !scoutPos && (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand' ? this.dcaPlanBuy?.(sz.krw, res.big4) || null : null; // 🔧 v188 검사: 바로 사는 때만 (결재 카드는 한 번에 금액 그대로 · 승인 안 받은 2·3차 없음) // 🐘 v187 나눠 사기 (증명 + ⚙ 자동 + 🐘 실전): 1차 = 한 번에 금액(S)의 50%
     if (dca) { sz.krw = dca.k1; sz.maxLossKRW = Math.round(dca.k1 * (sz.stopPct + roundTripPct(this.cfg)) / 100); this.ui.say('SIM', `🐘 ${res.name}: 나눠 사기 (증명됨) → 먼저 ${dca.k1.toLocaleString()}원 (계획 ${dca.S.toLocaleString()}원의 반) · −${dca.d1}% 내리면 ${dca.k2.toLocaleString()}원 더${dca.l3 ? ` · −${dca.d2}% 면 나머지` : ''} (1시간 오름세일 때만 · 합계는 계획 이하 · 손절선 그대로)`); }
     // 🔧 v178 ✖ 조합: 바닥·계획 크기·현금 때문에 ×1.5 를 붙여도 금액이 같으면 ×1 (하루 3번·연속 손실·카드에 안 셈) · 그림자(cbe)도 실제로 붙었을 때만
@@ -2084,6 +2088,7 @@ export class Engine {
       if (vsR?.live && vsR.sz) { Object.assign(sz, vsR.sz); mult *= vsR.rec.r; multWhy.push(vsR.why); }
       if (vsR?.say) this.log?.(`${res.name}: ${vsR.say}`, 'ACE'); // 실제로 맞춘 배수 (한도·위험 줄이기 뒤)
     }
+    if (lotOf && !sz.reject) this.lotCapSz(sz, lotOf, res.name, true); // 🤝 v228.28 🗳 키운 뒤에도 한도 안
     if (multWhy.length && !sz.reject) this.ui.say('GUARD', `크기 조정 ×${+mult.toFixed(2)}: ${multWhy.join(', ')}`);
     if (sz.raisedFrom && !sz.reject) this.ui.say('GUARD', `🚫 찔끔 매수 방지: 줄이는 조건이 겹쳐 평소의 ${Math.round(sz.raisedFrom * 100)}%까지 작아졌지만, 최소 ${Math.round(sz.sizeK * 100)}%로 삽니다 (손절 때 손실 약 ${sz.maxLossKRW.toLocaleString()}원).`);
     if (scalp && !res.bigIn && !sz.reject && sz.stopPct > capOf(this.cfg) + 1e-9) { this.ui.say('GUARD', `🛑 ${res.name}: 손절이 너무 멀어 안 삼 (손절 −${sz.stopPct}% > 손실 한도 ${capOf(this.cfg)}% · 넓히지 않음).`); return 'sufar'; } // 🛑 v196
@@ -2130,6 +2135,7 @@ export class Engine {
       createdAt: Date.now(), expiresAt: Date.now() + this.cfg.approvalTimeoutMin * 60e3, scalp, via: res.via || this.viaFor(res.market), ...(this.viaW && (res.via || this.via) === this.via ? { w: 1 } : {}), ...(scoutPos ? { topUp: scoutPos.id } : {}), ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ...(res.dw ? { dw: res.dw } : {}), ...(res.zen?.zb?.length && res.zen.verdict === 'BUY' ? { zb: res.zen.zb } : {}), // ✋ zb: 막힌 관망 이유 때문에 매수로 바뀐 거래 (실제 결과로 막기를 풀지 판단)
       status: 'blocked', humanQA: [{ q: `${res.extra ? '⭐ 추가 ' : ''}${probe ? '🧪 맛보기 ' : ''}${res.name} ${sz.krw.toLocaleString()}원 매수 (손절 -${sz.stopPct}%, 목표 +${sz.targetPct}%${Number.isFinite(res.cfd?.v) ? `, 확신도 ${res.cfd.v}` : ''})`, askedAt: new Date().toISOString() }],
     };
+    if (lotOf && this.st.pending) { this.st.pending.lot = lotOf.id; this.st.pending.humanQA[0].q += ' · 🤝 회의 몫 (코드 몫과 따로)'; } // 🤝 v228.28
     this.save();
     const tag = probe ? 'probe' : 'buy';
     if (probe && !res.forceProbe) this.ui.say('GUARD', `매수 확신 ${res.ace.confidence}%는 기준 ${need}에 조금 못 미쳐서 🧪 맛보기로 평소의 ${Math.round(sz.sizeK * 100)}% 금액만 제안합니다.`);
@@ -2318,8 +2324,11 @@ export class Engine {
     const ph = this.ph();
     let scoutPos = p.topUp ? this.st.positions.find(x => x.id === p.topUp) : null;
     if (p.topUp && !scoutPos) { this.ui.say('GUARD', `🚩 ${p.name}은 그사이 이미 정리돼서 더 사지 않습니다.`); return; }
+    const lotOf = !scoutPos && this.cfg.mode !== 'hand' ? this.codeLotOf(p.market) : null; // 🤝 v228.28 지금 코드 몫이 있으면 (결재를 기다리는 사이 샀어도) 회의 몫으로
+    if (lotOf && this.meetLotOf(p.market)) { this.ui.say('GUARD', `🤝 ${p.name}: 코드 몫·회의 몫이 이미 다 있어 더 사지 않습니다.`); return; } // 🤝 v228.28
+    if (lotOf && this.lotGate(p, lotOf) === false) return; // 🤝 v228.28 한 코인 한도 − 코드 몫 < 5,000원 → 안 삼 (오늘 매수 횟수 안 셈)
     const wasScout = !!scoutPos?.scout;
-    const block = this.block(ph, p.market, scoutPos, wasScout);
+    const block = this.block(ph, p.market, scoutPos || lotOf, wasScout); // 🤝 v228.28 코드 몫은 '이미 보유'·보유 수에서 뺌
     if (block) { this.ui.say('GUARD', `승인하셨지만 지금은 살 수 없습니다: ${block}`); return; }
     { const gg = this.gateGone(p); if (gg) { this.ui.say('GUARD', `승인하셨지만 ${p.name}: ${gg.replace('회의 중에', '기다리는 사이')} → 기준 아래 후보라 사지 않습니다.`); return; } } // 🔧 v183 검사: 승인을 기다리는 사이 관문이 꺼지거나 닫힘
     const hand = this.cfg.mode === 'hand';
@@ -2328,6 +2337,7 @@ export class Engine {
     const move = Math.abs(now / p.price - 1) * 100;
     // ⏱ 오른 쪽은 ⚙ driftWait 가 lateCheck 에서 이미 대기로 돌림. 내린 쪽 취소 기준은 따로 재는 게 없어 예전 0.7% 그대로
     if (!hand && move > this.cfg.approvalMaxMovePct) { this.ui.say('GUARD', `기다리는 사이 가격이 ${move.toFixed(2)}% 움직여 계획이 맞지 않습니다. 취소합니다.`); return; }
+    if (scoutPos && this.codeLotOf(p.market)) { this.ui.say('GUARD', `➕ ${p.name}: 코드 몫·회의 몫이 다 있어 회의가 더 사지 않습니다 (한 코인 한도).`); return; } // 🤝 v228.28
     if (scoutPos && !hand && this.addBlocked(scoutPos)) { this.ui.say('GUARD', `${wasScout ? '🚩' : '➕'} ${p.name}은 파는 중이라 더 사지 않습니다.`); return; }
     if (scoutPos && !hand && this.sspBusy?.has(scoutPos.id)) { this.ui.say('GUARD', `➕ ${p.name}은 지금 ✂ 나머지 반을 사는 중이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v226.26 고침 1: ✂ 나머지 주문과 겹치지 않게
     if (scoutPos && !hand && (scoutPos.adding || this.dcaBusy?.has(scoutPos.id))) { this.ui.say('GUARD', `➕ ${p.name}은 지금 더 사는 중(🐘 나눠 사기)이라 이번엔 더 사지 않습니다.`); return; } // 🔧 v188 검사: 두 추가 매수가 함께 코인 한도를 넘지 않게
@@ -2371,6 +2381,7 @@ export class Engine {
       const meas = lagS != null && lagS >= 0 ? { ...(meas0 || {}), eLag: lagS } : meas0; // 📏 eLag: 회의가 가격을 본 시각 → 주문까지 초
       this.st.positions.push({ id: p.id, ...(p.mno ? { mno: p.mno } : {}), ...(meas ? { meas } : {}), ...(p.scalp ? { beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()) } : {}), auto: answer !== '승인', scalp: !!p.scalp, market: p.market, name: p.name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: p.conf, ...(p.noCal ? { noCal: true } : {}), probe: !!p.probe, via: p.via || 'meet', ...(p.w ? { w: 1 } : {}), thesis: p.thesis, invalidation: p.invalidation, regime: p.regime, views: p.views, gap: p.gap ?? null, fast: !!p.fast, sit: p.sit || [], lessonIds: p.lessonIds || [], ...(p.ent ? { ent: p.ent } : {}), ...(p.plan?.kn ? { kn: p.plan.kn, planSrc: p.plan.planSrc } : {}), ...(p.plan?.su ? { su: p.plan.su } : {}), ...(p.plan?.su ? this.suExitFields?.(p, f.avg, stop) || {} : {}) /* 🪤 v196 */, ...(Number.isFinite(p.cfd?.v) ? { cfv: p.cfd.v, ...(p.cfd.vv ? { cfw: p.cfd.vv } : {}), ...(p.cfd.cc ? { cfc: p.cfd.cc } : {}) } : {}), ...(p.px0 ? { px0: p.px0, t0: p.t0, ...(p.dipD ? { dipD: p.dipD } : {}), ...(p.ch ? { ch: 1 } : {}) } : {}), ...(p.sp0 ? { sp0: p.sp0, tp0: p.tp0 } : {}), ...styleFields(p.exitStyle), ...(p.xp && p.exitStyle ? { xp: 1 } : {}), ...(p.cb ? { cb: p.cb, ...(p.cbx ? { cbx: p.cbx } : p.cbe ? { cbe: p.cbe } : {}) } : {}), ...(p.vs ? { vs: { ...p.vs } } : {}), ...([0, 1, 2].includes(p.vsE) ? { vsE: p.vsE } : {}), ...(p.aT ? { aT: p.aT } : {}), ...(p.split ? { split: { rest: p.split.rest, at: Date.now() + p.split.afterMin * 60e3, stopPct: p.stopPct } } : {}), ...(p.zb ? { zb: p.zb } : {}), ...(p.cbA ? { cbA: 1 } : {}), ...(p.od ? { od: 1, og: p.og ? 1 : 0 } : {}), ...(p.big4 ? { big4: { ...p.big4 }, maxMin: p.big4.maxMin || 240 } : {}), ...(p.big4 && p.dca && !hand ? { dca: dcaInit(p.dca, f.avg, f.cost) } : {}) }); // 🐘 v186 이 보유만 4시간 계획으로 팖 · 🐘 v187 나눠 사기 계획 (1차만 삼)
       this.prices[p.market] = now;
+      if (lotOf) { const np = this.st.positions.find(x => x.id === p.id); if (np) np.lotOf = lotOf.id; } // 🤝 v228.28 회의 몫 표시 (매도·성적은 몫마다 따로)
       if (ssp) { const np = this.st.positions.at(-1); if (np?.id === p.id) this.sspAttach?.(np, ssp, f, p.targetPct); } // ✂ v226.26 나눠 사기 계획 (실전: 나머지 반 대기 · 그림자: 짝 채점용)
       { const np = this.st.positions.at(-1); if (p.rp && np?.id === p.id) { np.rp = p.rp; if (p.rp.live && p.rp.f?.time > 0) np.maxMin = Math.min(np.maxMin || SCALP.maxMin, p.rp.f.time); } } // 📝🛡 v226.9 계획서 (실전이면 시간 한도)
       try { this.tp3Init?.(this.st.positions.at(-1)); } catch { /* 📈 v204 분할 익절 3단계 (스윙 보유만) */ }
@@ -2599,3 +2610,5 @@ for (const k of ['start', 'startAuto', 'toggleKill']) {
     return c0.apply(this, a);
   };
 }
+// 🤝 v228.28 같은 코인 코드 몫 · 회의 몫 (몫마다 매도 · 찌꺼기는 같이 · 급한 정리는 둘 다)
+Object.assign(Engine.prototype, lotMethods); installLots(Engine.prototype);

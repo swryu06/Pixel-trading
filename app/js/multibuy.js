@@ -20,7 +20,7 @@ export const methods = {
     if (mjMax(this.cfg) < 2) return '⚙ 한 개만';
     if (this.cfg.mode === 'hand' || !(this.autoOn || this.scalpAuto)) return '오토 모드가 아님';
     const held = new Set(this.st.positions.map(p => p.market)), add = wins.filter(m => !held.has(m)).length;
-    if (this.st.positions.length + add + 1 > this.cfg.maxOpen) return `동시 보유 한도(${this.cfg.maxOpen}개)`;
+    if (held.size + add + 1 > this.cfg.maxOpen) return `동시 보유 한도(${this.cfg.maxOpen}개)`; // 🤝 v228.28 코인 수 (같은 코인 두 몫은 한 자리)
     if (this.st.day.trades + wins.length + 1 > this.cfg.maxTradesPerDay) return `오늘 매수 한도(${this.cfg.maxTradesPerDay}회)`;
     { const sc = new Set(this.st.positions.filter(p => p.scout).map(p => p.market)), aw = this.autoWhy?.(wins.filter(m => !sc.has(m)).length); if (aw) return aw; } // 🤖 v209 오토 모드 매수 횟수 (🚩 선발대 코인은 이미 셈)
     const eq = this.equity(), base = this.st.day.startEquity || eq;
