@@ -216,7 +216,7 @@ test('⑨ 관문 안 풂: 자리(A) 없으면 증명 전 vw 신호로는 안 삼
   const src = read('app/js/desk.js'), a = src.indexOf('this.i4Add?.('), g = src.indexOf('this.deskStudyGate?.(m, now'), c = src.indexOf('let cf = deskConf(f, fv);');
   assert.ok(a > 0 && a < g && g < c);
   assert.equal((src.match(/this\.i4Add\?\.\(/g) || []).length, 1);
-  assert.ok(src.includes("...(s.i4 ? { i4: s.i4 } : {}) /* 📊 v228.70 */, ...drRow(s)"));
+  assert.equal((src.match(/\.\.\.\(s\.i4 \? \{ i4: s\.i4 \} : \{\}\) \/\* 📊 v228\.70 \*\/, \.\.\.\(s\.sf/g) || []).length, 2, '끝난 줄(rows·lrows)에 i4 꼬리표');
   assert.ok(!/\.codeBuy\(|broker\.\w+\(|deskTry\(/.test(read('app/js/ind4.js')), '새 지표는 주문 길을 안 부름');
 });
 
@@ -243,7 +243,7 @@ test('⑩ 📋 한 줄 · ☁️ 서버 stSlice i4 → 폰 i4View · 카드 · �
   const cs = Array.from({ length: 90 }, (_, i) => { const h = String(Math.floor(i / 60)).padStart(2, '0'), m = String(i % 60).padStart(2, '0'), c = i < 60 ? 100 + (i === 10 ? 1 : 0) : 100.5; return { t: `2026-12-20T${h}:${m}:00`, open: c, high: c, low: c, close: c, value: 1e6 }; });
   const vo = CH.vwapOr(cs); assert.equal(vo.vw.length, 90); assert.equal(vo.orh.length, 30); assert.equal(vo.orh[0].value, 101);
   assert.ok(CH.IND_DEF.vw); assert.deepEqual(CH.IND.map(x => x[0]), Object.keys(CH.IND_DEF));
-  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.73 📊 유진 새 지표 4개/.test(x)));
+  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.74 📊 유진 새 지표 4개/.test(x)));
 });
 
 test('⑪ v228.70 검사 고침: 22시 범위 돌파가 한국 0시 넘어서도 보임 · 차트 VWAP는 0시 봉 있는 날만', () => {
@@ -266,4 +266,18 @@ test('⑪ v228.70 검사 고침: 22시 범위 돌파가 한국 0시 넘어서도
   // 어제 중간부터 + 오늘 0시부터 → 오늘 몫만
   const cs2 = [...Array.from({ length: 30 }, (_, i) => ({ t: `2026-12-19T23:${String(30 + i).padStart(2, '0')}:00`, open: 100, high: 100, low: 100, close: 100, value: 1e6 })), ...cs.slice(0, 0), ...Array.from({ length: 20 }, (_, i) => ({ t: `2026-12-20T00:${String(i).padStart(2, '0')}:00`, open: 90, high: 90, low: 90, close: 90, value: 1e6 }))];
   const v2 = CH.vwapOr(cs2).vw; assert.equal(v2.length, 20); assert.equal(v2[0].value, 90);
+});
+
+test('⑫ v228.74 합치기: 🧠 유진 점수(deskscore) 특징에 새 지표 4개 신호(vw·cvd·orb·fp) + 숫자 값이 들어감', async () => {
+  const C = await import('../../app/js/deskscore.js');
+  assert.equal(C.FEAT.length, C.NF); assert.equal(C.SC.ver, 3, '특징 바뀜 → 예전 모델 다시 배움');
+  for (const k of ['i_vw', 'i_cvd', 'i_orb', 'i_fp', 'vwD', 'vwD_', 'cvz', 'orW', 'fpN', 'fpD_']) assert.ok(C.FEAT.some(f => f[0] === k), k);
+  const at = k => C.FEAT.findIndex(f => f[0] === k);
+  const x = C.scFeat({ t: Date.now(), f: 'AB', i4: 'vw,orb', tv: { Bq: 0.5, vwD: 2.5, orW: 5 } });
+  assert.equal(x[at('i_vw')], 1); assert.equal(x[at('i_orb')], 1); assert.equal(x[at('i_cvd')], 0); assert.equal(x[at('i_fp')], 0);
+  assert.equal(x[at('vwD')], 0.5); assert.equal(x[at('vwD_')], 1); assert.equal(x[at('orW')], 0.5); assert.equal(x[at('cvz_')], 0);
+  assert.equal(x[at('Bq')], 0.5, '예전 특징 자리 그대로'); assert.equal(x.length, C.NF);
+  const src = read('app/js/desk.js');
+  assert.ok(src.includes('Object.assign(evRowOf(m, now, o), this.i4Row?.(m, now))'), '기대 관문 그림자 줄에도 i4 꼬리표');
+  assert.ok(/lw: lx\.tags\.join\('·'\), \.\.\.this\.i4Row\?\.\(m, now\)/.test(src), '완화 줄에도');
 });

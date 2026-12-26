@@ -17,6 +17,7 @@ import { roundTripPct } from './risk.js';
 import { FC, flowBurst, flowBase30 } from './flowcalc.js';
 import { TUNE_SPEC, tuneBounds, thrOf, tuneTick, tunedKinds, yjModeOf } from './desktune.js';
 import * as J from './journal.js';
+import { scSf } from './deskscore.js'; // 🧠 v228.70 유진 점수 그때 값
 
 export const YU = Object.freeze({
   pollMs: 3000, winMs: 30e3, keepMs: 120e3, follow: 0.5, extra: 0.1, spMax: 0.2, depthMin: 1e6, upFresh: 8e3, maxN: 15,
@@ -113,7 +114,7 @@ export const methods = {
     const done = v.yjOpen.filter(s => s.st === 'done');
     if (done.length) {
       v.yjOpen = v.yjOpen.filter(s => s.st !== 'done'); v.yjRows ||= [];
-      for (const s of done) if (fin(s.net)) v.yjRows.push({ t: s.at, m: s.m, k: s.k, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, ev: s.ev, tv: s.tv, ...(s.lv ? { lv: 1 } : {}) });
+      for (const s of done) if (fin(s.net)) v.yjRows.push({ t: s.at, m: s.m, k: s.k, net: s.net, fill: s.fill || 0, win: s.win || 0, why: s.why, ev: s.ev, tv: s.tv, ...(s.lv ? { lv: 1 } : {}), ...(s.sf ? { sf: s.sf } : {}), ...(s.sc ? { sc: 1, sev: s.sev } : {}) /* 🧠 v228.70 */ });
       if (v.yjRows.length > YU.keep) v.yjRows = v.yjRows.slice(-YU.keep);
       ch = true;
     }
@@ -197,11 +198,17 @@ export const methods = {
     let K = 1.5; try { K = this.deskNetK?.(now) ?? 1.5; } catch { K = 1.5; }
     const need = r3(rt * K), ev = en >= need ? 1 : 0, lv = yjPass(kind, o.tv, Y.tn, this.cfg, now);
     if ((v.yjOpen ||= []).length >= YU.openMax) v.yjOpen.shift();
-    const sh = { k: kind, at: now, m, bid: o.q.bid, ask: o.q.ask, mk: o.mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', ev, tv: o.tv, ...(lv && ev ? { lv: 1 } : {}) };
+    let sf = null; try { sf = scSf({ sp: o.sp, atr: prof.atrPct, s: sto.stopPct, tg, rt, gap: en - need, btc: this.deskBtc5?.(now) }); } catch { sf = null; } // 🧠 v228.70 그때 값
+    const sh = { k: kind, at: now, m, bid: o.q.bid, ask: o.q.ask, mk: o.mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', ev, tv: o.tv, ...(lv && ev ? { lv: 1 } : {}), ...(sf ? { sf } : {}) };
     v.yjOpen.push(sh); this.dkLogDirty = true;
     try { const d = ((ds.days ||= {})[new Date(now + 9 * 3600e3).toISOString().slice(0, 10)] ||= { sig: 0, sh: 0, buy: 0 }); d[`yj_${kind}`] = (d[`yj_${kind}`] || 0) + 1; this.dkSaveLater?.(); } catch { /* 셈만 */ }
-    if (!lv || !ev) return { kind, sh, live: false };
     const L = this.yjLive(kind, now), name = this.names?.[m] || nm(m), K0 = YJ_KINDS[kind].ko;
+    // 🧠 v228.70 증명 전·기준 못 넘음·기대 모자람 → 점수 (⚙ 그림자만·끔 · 3일 되돌림 · 데스크 auto 아님이면 안 함) · 기대 모자라면 점수가 그 문턱도 넘어야
+    if (!lv || !ev || !L.live) {
+      const S = Y[kind] || {}, md = yjModeOf(this.cfg, YJ_KINDS[kind].set);
+      if (md === 'auto' && !(S.off && now < +S.off.until) && YJ_FN.deskModeOf?.(this.cfg) === 'auto') { try { this.scTry?.(m, now, { kind, row: sh, need: ev ? 0 : need, x: { at: now, name, why: `${K0} · ${o.why}`, entry: o.entry, ask: o.q.ask, last: o.px, sp: r2(o.sp), stopPct: sto.stopPct, tg, mkt: !!o.mkt, rt, need: Math.min(need, en), cap, prof: null, f: { [kind]: 1 }, en, sk: kind } }); } catch { /* 점수만 */ } }
+    }
+    if (!lv || !ev) return { kind, sh, live: false };
     if (!L.live) { if (now - ((this.yjSaid ||= {})[kind] || 0) > YU.sayMs) { this.yjSaid[kind] = now; this.log?.(`🎯 ${name} ${K0}: ${o.why} → 그림자 기록 (${L.why})`); } return { kind, sh, live: false };}
     if (this.dkBuying) return { kind, sh, live: false };
     let tr = []; try { tr = J.trades(); } catch { tr = []; }

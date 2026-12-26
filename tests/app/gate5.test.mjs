@@ -215,7 +215,7 @@ test('🔓 ⑥ 엔진: 다른 데스크 매수 중이면 60초 뒤 같은 신호
   const src = read('app/js/desk.js');
   assert.match(src, /const rty = c\.rty\?\.st === 'wait' && now - c\.rty\.sig <= DK\.sigMs && deskRtyOf\(this\.cfg\) !== 'off' \? c\.rty : null;/);
   assert.match(src, /let sh = rty\?\.sh \|\| null, dx = rty \? rty\.dx \|\| null : null;\n    if \(!rty\) \{/);
-  assert.match(src, /\.\.\.\(rty \? \{ rty: 1 \} : \{\}\) \}, now\)\.catch/);
+  assert.match(src, /\.\.\.\(rty \? \{ rty: 1 \} : \{\}\) \};\n\s*if \(live\) this\.deskTry\(m, xp, now\)\.catch/); // 🧠 v228.70 값은 xp 로 (점수도 같은 값)
 });
 
 test('🔓 ⑥ 단계별 매수 다시 세기: 신호 때 목표 % 그대로 (낮춘 목표로 다시 안 셈) · 목표 값을 넘으면 그래도 안 삼 · 보유 목표도 산 값 × 목표 %', async () => {
