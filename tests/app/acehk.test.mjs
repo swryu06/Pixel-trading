@@ -346,7 +346,7 @@ test('⚡ v228.87 Haiku 갈래: effort xhigh · 16000 토큰 · 90초 · 깊이 
   for (const e of [H.AH_ARM.hk.effort, H.AH_ARM.sn.effort, 'high']) { assert.ok(Number.isFinite(H.AH.maxTok[e]), e); assert.ok(Number.isFinite(H.AH.tmo[e]), e); assert.ok(H.AH_KO[e], e); assert.ok(H.AH_KEY[e], e); }
   assert.deepEqual([H.AH.maxTok.xhigh, H.AH.tmo.xhigh], [16000, 90e3]);
   const src = read('app/js/acehk.js');
-  assert.doesNotMatch(src, /'max'|"max"|effort: 'max'/, 'acehk.js 에 max 깊이 없음'); assert.doesNotMatch(src, /32000|180e3/);
+  for (const t of [H.AH.maxTok, H.AH.tmo, H.AH_KO, H.AH_KEY]) assert.ok(!Object.hasOwn(t, 'max'), 'max 깊이 없음'); for (const a of Object.values(H.AH_ARM)) assert.notEqual(a.effort, 'max'); assert.doesNotMatch(src, /32000|180e3/);
   const l = fake([{ json: {}, usd: 0.001, model: 'claude-haiku-5-5' }]);
   const r = await H.ahAsk(l, { who: 'ACE' }, H.ahPick({ cs: 1.2 }));
   assert.deepEqual([l.calls[0].model, l.calls[0].effort, l.calls[0].maxTokens, l.calls[0].timeoutMs, l.calls[0].think], ['claude-haiku-5-5', 'xhigh', 16000, 90e3, 'adaptive']);
@@ -390,5 +390,5 @@ test('⚡ v228.87 값 어림: Haiku 매우 깊게 최악(입력 2천 + 출력 16
   assert.match(read('app/js/store.js'), /aceHk: 'on',.*Haiku 매우 깊게\(xhigh/);
   assert.match(read('app/js/main.js'), /1\.5점 아래 claude-haiku-5-5 매우 깊게 · 이상 claude-sonnet-5-6 보통/);
   for (const f of ['app/index.html', 'app/js/settingsui.js', 'app/js/kit.js', 'app/js/main.js', 'app/js/store.js']) assert.ok(!read(f).split('\n').some(l => /승우|aceHk|am-ACE|ahUse/.test(l) && /Haiku 아주 깊게|claude-haiku-5-5 아주 깊게/.test(l)), f);
-  assert.match(read('app/README.md'), /^[\s\S]*?\n## v228\.87 👔 승우 Haiku 매우 깊게 \(더 빠르게\)/);
+  assert.match(read('app/README.md').split('\n## ')[1] || '', /^v228\.87 👔 승우 Haiku 매우 깊게 \(더 빠르게\)/, 'README 첫 칸이 v228.87');
 });
