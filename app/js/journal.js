@@ -624,12 +624,25 @@ export function netPnl(mode, today) {
 }
 // 💾 직원별 캐시 적중률: 입력 토큰 중 캐시에서 싸게 읽은 비율 (0%가 계속이면 캐시가 깨지는 중)
 // 📤 출력 비중: 그 직원 비용 중 출력(답·생각) 값이 차지하는 비율 (usdKrw 로 바꾼 krw 기준)
+// 💾 v228.19 캐시 저장 토큰을 5분·1시간으로 나눠 읽기 (llm.js 는 cache_creation_5m/1h · Batch 는 usage.cache_creation 그대로)
+//  저장 합계는 둘 중 큰 것 (cache_creation_input_tokens 가 빠진 답도 저장을 0 으로 안 셈)
+export function cacheWrites(u) {
+  const cm = u?.cache_creation && typeof u.cache_creation === 'object' ? u.cache_creation : null;
+  const h1 = +u?.cache_creation_1h || +cm?.ephemeral_1h_input_tokens || 0, m5 = +u?.cache_creation_5m || +cm?.ephemeral_5m_input_tokens || 0;
+  return { all: Math.max(+u?.cache_creation_input_tokens || 0, h1 + m5), h1, m5 };
+}
+// 🧾 v228.19 직원 장부 나눔: 다인 교훈(거래 뒤) · 승우 복기는 따로 적음 (회의 비용과 안 섞이게 · 모델은 원래 직원 설정 그대로)
+//  하루 합계·예산은 모든 키를 더하므로 그대로 · baseWho 로 원래 직원을 알 수 있음
+export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE' });
+export const baseWho = k => SUB_WHO[k] || k;
 export function addCache(date, who, u, krw = 0, usd = 0) {
-  const inTok = (u?.input_tokens || 0) + (u?.cache_read_input_tokens || 0) + (u?.cache_creation_input_tokens || 0);
+  const cw = cacheWrites(u);
+  const inTok = (u?.input_tokens || 0) + (u?.cache_read_input_tokens || 0) + cw.all;
   if (!(inTok > 0)) return;
   const all = load('aicache', {}), c = ((all[date] ||= {})[who] ||= { in: 0, read: 0, n: 0 });
   c.in += inTok; c.read += u?.cache_read_input_tokens || 0; c.n++;
-  c.wr = (c.wr || 0) + (u?.cache_creation_input_tokens || 0); // 💾 v225.4 캐시 저장 토큰 (📅 판정용) · v225.5 캐시 저장 비율 (보기만)
+  c.wr = (c.wr || 0) + cw.all; // 💾 v225.4 캐시 저장 토큰 (📅 판정용) · v225.5 캐시 저장 비율 (보기만)
+  if (cw.h1 > 0 || cw.m5 > 0 || 'w1h' in c) { c.w1h = (c.w1h || 0) + cw.h1; c.w5 = (c.w5 || 0) + cw.m5; } // 💾 v228.19 1시간 저장(값 2배) · 5분 저장(1.25배)
   c.max = Math.max(c.max || 0, u?.maxPrompt || inTok); // 📏 v170: 그 직원이 한 번에 보낸 가장 긴 입력 (Haiku 는 10만 토큰 넘으면 값 5배)
   if (krw > 0 && usd > 0 && Number.isFinite(u?.svUSD)) c.sv = (c.sv || 0) + u.svUSD * krw / usd; // 💾 v228.15 캐시로 아낀 값 (원 · 캐시 안 썼을 때 대비 추정)
   if (u?.marked > 0) { c.mk = (c.mk || 0) + 1; if (!(u.cache_read_input_tokens > 0) && !(u.cache_creation_input_tokens > 0)) c.mk0 = (c.mk0 || 0) + 1; } // 표시했는데 저장·읽기 0 = 앞부분이 너무 짧음
@@ -640,9 +653,9 @@ export function addCache(date, who, u, krw = 0, usd = 0) {
 }
 export function cacheByAgent(fromDate) {
   const all = load('aicache', {}), out = {};
-  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); o.sv = (o.sv || 0) + (c.sv || 0); o.mk = (o.mk || 0) + (c.mk || 0); o.mk0 = (o.mk0 || 0) + (c.mk0 || 0); }
+  for (const [d, m] of Object.entries(all)) if (d >= fromDate) for (const [w, c] of Object.entries(m)) { const o = (out[w] ||= { in: 0, read: 0, wr: 0, inW: 0, n: 0, krw: 0, outKrw: 0, max: 0, days: 0 }); o.days++; o.in += c.in; o.read += c.read; o.wr += c.wr || 0; if ('wr' in c) o.inW += c.in; o.n += c.n; o.krw += c.krw || 0; o.outKrw += c.outKrw || 0; o.max = Math.max(o.max, c.max || 0); if ('w1h' in c) { o.w1h = (o.w1h || 0) + (c.w1h || 0); o.w5 = (o.w5 || 0) + (c.w5 || 0); } o.sv = (o.sv || 0) + (c.sv || 0); o.mk = (o.mk || 0) + (c.mk || 0); o.mk0 = (o.mk0 || 0) + (c.mk0 || 0); }
   // 🔧 v226.27 저장 %: 저장 토큰(wr)은 v225.4 부터만 기록 → 기록이 있는 날의 입력으로만 나눔 (예전엔 7일 전체로 나눠 몇 분의 1로 작게 보였음)
-  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; }
+  for (const o of Object.values(out)) { o.pct = o.in ? Math.round(o.read / o.in * 100) : null; o.wrPct = o.inW ? Math.round(o.wr / o.inW * 100) : null; o.outPct = o.krw ? Math.round(o.outKrw / o.krw * 100) : null; o.h1Pct = o.w1h + o.w5 > 0 ? Math.round(o.w1h / (o.w1h + o.w5) * 100) : null; }
   return out;
 }
 // 🕛 v226.10 그날(한국 날짜) AI 비용 합계 (지난 날 결산용)
