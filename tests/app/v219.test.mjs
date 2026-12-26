@@ -239,7 +239,7 @@ test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · �
   assert.match(read('app/js/v204.js'), /this\.huntBoard\?\.\(now\)/);
   assert.match(read('app/js/hunt.js'), /ui\?\.say\?\.\('TAPE', `🔥 .* 급등 찾음/);
   assert.ok(!/claude-|anthropic|https?:\/\//.test(read('app/js/hunt.js').replace(/\/\/.*$/gm, '')), 'AI·새 주소 없음');
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.35';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.36';$/m);
   assert.match(read('app/README.md'), /v219 급등 사냥은 하준에게/);
 });
 
