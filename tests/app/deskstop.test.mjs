@@ -175,7 +175,7 @@ test('⑥ ⚙ 네 곳 · 💾 백업 · ☁️ 서버 보유 카드 · SW · REA
   const back = V.toPos(q); assert.equal(Y.ysNote(back), '🛑 학습 손절 −0.6% 적용 (기본 −1.04%)');
   assert.equal(V.toPos(H.posOf({ ...p, dk: { ys: { s: 0.8, s0: 1.1 } } })).dk.ys.a, undefined);
   assert.ok(read('app/sw.js').includes("'js/deskstop.js'"));
-  const md = read('app/README.md'); assert.ok(md.indexOf('## v228.53 🛑 유진 신호별 손절 위치 학습 (그림자 → 증명 후 실전 · 손절 상한 그대로)') === md.indexOf('\n## ') + 1);
+  const md = read('app/README.md'); assert.ok(md.indexOf('## v228.54 🛑 유진 신호별 손절 위치 학습 (그림자 → 증명 후 실전 · 손절 상한 그대로)') === md.indexOf('\n## ') + 1);
   // engine.js · broker.js 안 바뀜 (desk.js 에 섞음)
   assert.doesNotMatch(read('app/js/engine.js'), /deskstop/);
 });
