@@ -2062,6 +2062,7 @@ export class Engine {
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
     if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X;
     if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
+    if (res.ace?.av && res.ace.avX > 0 && res.ace.avX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * res.ace.avX; // 👔 v228.30 승우 거절권만 ×0.5 매수: 찔끔 바닥도 같은 비율 (바닥이 ×0.5 를 지우지 않게)
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     const dca = res.bigIn && res.big4 && !sz.reject && !scoutPos && (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand' ? this.dcaPlanBuy?.(sz.krw, res.big4) || null : null; // 🔧 v188 검사: 바로 사는 때만 (결재 카드는 한 번에 금액 그대로 · 승인 안 받은 2·3차 없음) // 🐘 v187 나눠 사기 (증명 + ⚙ 자동 + 🐘 실전): 1차 = 한 번에 금액(S)의 50%

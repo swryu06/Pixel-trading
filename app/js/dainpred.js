@@ -7,10 +7,13 @@
 //  배우는 기록 dprLog: 토론까지 간 후보만 { at, m, y(1 거절 · 0 통과), f } · 처음엔 점수판 기록(DEB·TEAM 줄)에서 한 번 만듦 (거른 후보는 DEB 줄을 안 남겨 스스로 배우는 고리 없음)
 //  🕯 그림자: 거른 후보 { s:1 } → 같은 코인 점수판 줄(TEAM)의 xr (우리 매도 규칙대로 팔았으면 · 비용 뺌)로 채점 · 산(통과) 후보와 비교
 //  ↩ 자동 되돌리기: 최근 거른 후보 30건(최소 shadowMin) 평균 > 0 이고 통과 후보 평균보다 나으면 3일 쉼 (한 번 말함 · 📋 한 줄) → 3일 뒤 다시 켜고 새로 거른 것만 셈
+//  🔧 검토 고침: (1) 👔 승우 거절권만이 켜져 있으면 '구체적 위험 없는 승우 기각'(v:1)은 이제 ×0.5 매수라 거절로 안 셈 (줄에 y·v 를 따로 두어 ⚙ 바꿔도 다시 셈)
+//   (2) 기준이 기록 전체 거절률보다 뚜렷이 높을 때만: 이웃 거절률의 윌슨 아래 끝(z) ≥ 전체 거절률 + lift (전체가 거의 다 거절이면 숫자 신호가 없어 안 거름)
+//   (3) 처음 기록(boot)도 회의 때와 같은 거르기 (🎲 표본 감사·다인 N·🏦 대형 코인 빼고 · 다인 W 포함 · 차트 특징 조정 합계 cfT) · 라벨 판(lv)이 바뀌면 다시 만듦
 import { load, save } from './store.js';
 
 export const DPR = Object.freeze({
-  minNb: 12, rej: 0.9, k: 30, maxD: 4, minRows: 80, minDays: 3, minShared: 3,
+  minNb: 12, rej: 0.9, z: 1.645, lift: 0.05, lv: 2, k: 30, maxD: 4, minRows: 80, minDays: 3, minShared: 3,
   coinMinN: 4, coinMaxRate: 0.75, keep: 800, shadowN: 30, shadowMin: 15, offDays: 3, chkMin: 10, joinMin: 15, keepDays: 30,
   w: Object.freeze({ g: 1, r30: 2, pos: 40, vw: 1.5, sp: 0.2, by: 25, hr: 4 }), rgPen: 1, mkPen: 0.5,
   log: 'dprLog', st: 'dprSt',
@@ -54,20 +57,31 @@ export function dprDist(a, b, ma = null, mb = null) {
   return d;
 }
 const isRow = r => r && (r.y === 0 || r.y === 1) && !r.s && r.f && r.m;
-// 판단: { skip, n, m(거절 수), why, rows, days, coin }
-export function dprJudge(f, market, hist = dprLog(), { now = Date.now(), st = dprState() } = {}) {
-  const H = (hist || []).filter(isRow), days = new Set(H.map(r => dprDay(r.at))).size;
+// 거절로 셀까: y 1 이어도 v(구체적 위험 없는 승우 기각)면 👔 거절권만이 켜진 동안엔 매수가 됐을 후보라 0
+export const dprLab = (r, av = true) => (r.y === 1 && !(av && r.v) ? 1 : 0);
+// 윌슨 아래 끝 (m/n 의 보수적인 값)
+export function wilsonLo(m, n, z = DPR.z) {
+  if (!(n > 0)) return 0;
+  const p = m / n, z2 = z * z, c = p + z2 / (2 * n), h = z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n));
+  return Math.max(0, (c - h) / (1 + z2 / n));
+}
+// 판단: { skip, n, m(거절 수), why, rows, days, coin, base(전체 거절률), lo(윌슨 아래 끝) }
+//  av: 👔 승우 거절권만이 켜져 있나 (v 줄을 거절로 셀지)
+export function dprJudge(f, market, hist = dprLog(), { now = Date.now(), st = dprState(), av = true } = {}) {
+  const H = (hist || []).filter(isRow), days = new Set(H.map(r => dprDay(r.at))).size, L = r => dprLab(r, av);
   const out = { skip: false, n: 0, m: 0, rows: H.length, days, why: '' };
   if (fin(st?.offUntil) && now < st.offUntil) return { ...out, why: 'off' };
   if (H.length < DPR.minRows || days < DPR.minDays) return { ...out, why: 'thin' };
   const nb = H.map(r => ({ r, d: dprDist(f, r.f, market, r.m) })).filter(x => x.d <= DPR.maxD).sort((x, y) => x.d - y.d).slice(0, DPR.k);
-  const n = nb.length, m = nb.filter(x => x.r.y === 1).length;
-  const own = H.filter(r => r.m === market), ownRate = own.length ? own.filter(r => r.y === 1).length / own.length : null;
+  const n = nb.length, m = nb.filter(x => L(x.r) === 1).length;
+  const own = H.filter(r => r.m === market), ownRate = own.length ? own.filter(r => L(r) === 1).length / own.length : null;
   const coin = { n: own.length, rate: ownRate == null ? null : r3(ownRate) };
-  if (n < DPR.minNb) return { ...out, n, m, coin, why: 'few' };
-  if (m / n < DPR.rej - 1e-9) return { ...out, n, m, coin, why: 'rate' };
-  if (own.length >= DPR.coinMinN && ownRate < DPR.coinMaxRate) return { ...out, n, m, coin, why: 'coin' };
-  return { ...out, skip: true, n, m, coin, why: '' };
+  const base = r3(H.filter(r => L(r) === 1).length / H.length), lo = n ? r3(wilsonLo(m, n)) : 0;
+  if (n < DPR.minNb) return { ...out, n, m, coin, base, lo, why: 'few' };
+  if (m / n < DPR.rej - 1e-9) return { ...out, n, m, coin, base, lo, why: 'rate' };
+  if (lo < base + DPR.lift - 1e-9) return { ...out, n, m, coin, base, lo, why: 'base' }; // 전체 거절률보다 뚜렷이 높지 않음 (숫자 신호 없음)
+  if (own.length >= DPR.coinMinN && ownRate < DPR.coinMaxRate) return { ...out, n, m, coin, base, lo, why: 'coin' };
+  return { ...out, skip: true, n, m, coin, base, lo, why: '' };
 }
 // 이 회의·이 후보에 쓸 수 있나 (안 되면 이유 · 되면 '')
 export function dprBlock({ cfg, dpr, market, strong = false, cf = false, big = false, sure = false } = {}) {
@@ -83,28 +97,35 @@ export function dprBlock({ cfg, dpr, market, strong = false, cf = false, big = f
 }
 export const dprSay = (n, m) => `🔮 다인: 비슷한 후보 ${n}번 중 ${m}번 거절 → 토론 생략 (0원)`;
 
-// 처음 한 번: 점수판 기록에서 배우는 기록 만들기 (다인 판정 B·없음 · 한도 아님 · 같은 회의 TEAM 줄과 이어 붙임)
+// 처음 한 번: 점수판 기록에서 배우는 기록 만들기 (같은 회의 TEAM · ACE 줄과 이어 붙임)
+//  회의 때 기록(dprNote)과 같은 거르기: 한도(cap) · 🎲 표본 감사(TEAM ip.cf · 다인 N 인데 ⚠ 경고로 넘긴 것(dw)만 남김) · 🏦 대형 코인 줄(big) 빼고 · 다인 W 는 남김
+//  y 1 = 안 삼 · v 1 = 승우가 위험 코드 없이 안 삼 (코드 판정 아님 · 이유 글은 기록에 없어 코드 유무로만) · 승우 줄이 없으면 리스크 위원회·다인 계획에서 멈춤 → v 없음
+//  점수 여유는 회의 때처럼 차트 특징 조정 합계(cfT · 없으면 total)
 export function dprBoot(list = []) {
-  const team = new Map();
-  for (const p of list || []) if (p?.src === 'TEAM' && p.at && p.market) team.set(`${p.at}|${p.market}`, p);
+  const team = new Map(), ace = new Map();
+  for (const p of list || []) if (p?.at && p.market) { if (p.src === 'TEAM') team.set(`${p.at}|${p.market}`, p); else if (p.src === 'ACE') ace.set(`${p.at}|${p.market}`, p); }
   const out = [];
   for (const p of list || []) {
-    if (p?.src !== 'DEB' || !p.zo || p.cap || !(p.ia == null || p.ia === 'B')) continue;
-    const t = team.get(`${p.at}|${p.market}`); if (!t) continue;
+    if (p?.src !== 'DEB' || !p.zo || p.cap) continue;
+    const k = `${p.at}|${p.market}`, t = team.get(k); if (!t || t.big) continue;
+    if (t.ip?.cf || ((p.ia === 'N' || t.ip?.v === 'N') && !t.ip?.dw)) continue;
     const at = Date.parse(p.at); if (!fin(at)) continue;
-    const f = dprFeat({ total: t.total, need: t.need, rk: t.rk || {}, at });
-    out.push({ at, m: p.market, y: p.b ? 0 : 1, f, bt: 1 });
+    const f = dprFeat({ total: fin(+t.cfT) ? t.cfT : t.total, need: t.need, rk: t.rk || {}, at });
+    const a = ace.get(k), v = !p.b && a && !a.code && !(Array.isArray(a.codes) && a.codes.length);
+    out.push({ at, m: p.market, y: p.b ? 0 : 1, ...(v ? { v: 1 } : {}), f, bt: 1 });
   }
   return out.sort((a, b) => a.at - b.at).slice(-DPR.keep);
 }
+//  라벨 판(lv)이 예전이면 거른 그림자 줄(s)만 남기고 다시 만듦
 export function dprHist(list) {
-  const a = dprLog();
-  if (a.length) return a;
-  const st = dprState(); if (st.boot) return a;
+  const a = dprLog(), st = dprState();
+  if (st.lv === DPR.lv && (a.length || st.boot)) return a;
   let b = []; try { b = dprBoot(typeof list === 'function' ? list() : list); } catch { b = []; }
-  try { save(DPR.st, { ...st, boot: Date.now() }); } catch { /* 기록만 */ }
-  if (b.length) putLog(b);
-  return b;
+  const keep = st.lv === DPR.lv ? [] : a.filter(r => r?.s);
+  try { save(DPR.st, { ...st, boot: Date.now(), lv: DPR.lv }); } catch { /* 기록만 */ }
+  const out = [...b, ...keep].sort((x, y) => x.at - y.at);
+  if (out.length || a.length) putLog(out);
+  return out.slice(-DPR.keep);
 }
 
 // 오늘 몇 번 · 얼마 아꼈나
@@ -154,6 +175,6 @@ export function dprLine(cfg, list = [], now = Date.now()) {
   const off = fin(st.offUntil) && now < st.offUntil ? ` · ↩ 거른 후보가 올라 쉬는 중 ~${new Date(st.offUntil + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/')}` : '';
   const thin = H.length < DPR.minRows || days < DPR.minDays ? ` · 기록 부족 (${H.length}/${DPR.minRows}줄 · ${days}/${DPR.minDays}일)` : '';
   const perf = g?.n ? ` · 거른 후보 ${g.n}건 평균 ${pc(g.avg)} (산 후보 ${pc(g.bavg)})` : ' · 거른 후보 채점 전';
-  return `🔮 다인 거절 예측: 오늘 ${d.n}회 · 약 ₩${Math.round(d.krw || 0).toLocaleString()} 아낌${perf}${off}${thin} · 비슷한 ${DPR.minNb}번↑ 중 ${Math.round(DPR.rej * 100)}%↑ 거절일 때만`;
+  return `🔮 다인 거절 예측: 오늘 ${d.n}회 · 약 ₩${Math.round(d.krw || 0).toLocaleString()} 아낌${perf}${off}${thin} · 비슷한 ${DPR.minNb}번↑ 중 ${Math.round(DPR.rej * 100)}%↑ 거절 · 평소 거절률보다 뚜렷이 높을 때만`;
 }
 export const dprHtml = (cfg, list, now = Date.now()) => { try { return `<p class="note dainpred">${esc(dprLine(cfg, list, now))}</p>`; } catch { return ''; } };

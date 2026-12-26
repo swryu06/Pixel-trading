@@ -25,10 +25,12 @@ export function avConcrete(a, keys) {
   return codes.length > 0 && ev.length >= AV.evMin && AV.evRe.test(ev);
 }
 // 바꿀 후보인가: 'reject'(근거 없음) · 'low'(기준 아래 승인) · '' (그대로)
-export function avKind(a, av, bar, keys) {
+//  🔧 검토 고침: 'low' 는 🧪 맛보기가 쉬는 중(bar.po · 그 폭의 승인은 관망 + 👻 유령 기록)이거나 📏 이유에 숫자가 없어 확신을 깎았으면(cut) 안 씀
+//   → 쉬는 맛보기 길을 다시 열지 않고 · 숫자 근거 없는 승인을 기준 확신으로 사지 않음
+export function avKind(a, av, bar, keys, { cut = false } = {}) {
   if (!a || !av || av.unread) return '';
   if (av.verdict === 'reject') return avConcrete(a, keys) ? '' : 'reject';
-  if (AV.lowConf && a.decision === 'BUY' && bar && fin(+a.confidence) && +a.confidence < bar.min) return 'low';
+  if (AV.lowConf && !cut && !bar?.po && a.decision === 'BUY' && bar && fin(+a.confidence) && +a.confidence < bar.min) return 'low';
   return '';
 }
 // 지금 쓸 수 있나 (안 되면 이유)

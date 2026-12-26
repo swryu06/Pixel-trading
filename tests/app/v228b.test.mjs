@@ -341,7 +341,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   // ⏳🎯💰 v228.26 유진 매수 가뭄 고침이 엔진에 넣은 줄 (회의 중 대기 작전 지켜보기 · 회의 중 닿은 작전 안 접음 · 바쁘면 작전을 줄에 되돌림 · 주문 직전 현금) → 빼고 비교
   const unYj = s => s.replace(" && !(w.hit && now - w.hit.at <= BOUNCE.maxMin * 60e3)); // ⏳🎯 v228.26 회의 중 닿은 작전(w.hit)은 회의가 끝난 뒤 재확인", ');')
     .split('\n').filter(l => !/^\s*if \(.*\/\/ (⏳🎯 v228\.26 (회의·결재·매수 중에도|바쁘면 작전을|회의 중 닿음\(w\.hit\)은 한가한 확인)|💰 v228\.26 코드 길이)/.test(l)).join('\n');
-  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(read('app/js/engine.js')))))))))), old = at('app/js/engine.js');
+  // 👔 v228.30 승우 거절권만 ×0.5 매수의 찔끔 바닥 한 줄도 빼고 비교
+  const unAv = s => s.split('\n').filter(l => !/^\s*if \(res\.ace\?\.av && .*👔 v228\.30 승우 거절권만/.test(l)).join('\n');
+  const eng = unAv(unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(read('app/js/engine.js'))))))))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {

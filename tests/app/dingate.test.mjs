@@ -45,19 +45,23 @@ const OK3 = () => ({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('ap
 const DEBATERS = ['BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS', 'ACE'];
 const said = (o, re) => o.said.some(([, t]) => re.test(t));
 
-// 비슷한 지난 후보 기록 n 줄 (rej 비율만큼 거절) · 4일에 걸침 · 지금 후보와 같은 숫자
+// 비슷한 지난 후보 기록 n 줄 (rej 비율만큼 거절) · 4일에 걸침 · 지금 후보와 같은 숫자 + 숫자가 먼 통과 후보 n/2 줄 (전체 거절률이 100%가 아니게)
+const farF = f => ({ ...f, r30: f.r30 + 20, pos: 5, vw: -5 });
 const seed = (p, { n = 100, rej = 1, m = p.market } = {}) => {
   const f = P.dprFeat({ pick: p, at: Date.now() }), now = Date.now(), rows = [];
   for (let i = 0; i < n; i++) rows.push({ at: now - 3600e3 - (i % 4) * 86400e3 - i * 1000, m, y: i < Math.round(n * rej) ? 1 : 0, f });
-  S.save(P.DPR.log, rows);
+  for (let i = 0; i < Math.round(n / 2); i++) rows.push({ at: now - 3600e3 - (i % 4) * 86400e3 - i * 1000 - 500, m: 'KRW-ZZZ', y: 0, f: farF(f) });
+  S.save(P.DPR.log, rows); S.save(P.DPR.st, { boot: 1, lv: P.DPR.lv });
 };
 
 // ── 🔮 단위 ──
 test('🔮 dprJudge: 비슷한 12번↑ 중 90%↑ 거절이면 거름 · 기록 부족·비율 모자람·그 코인 자기 기록이 반대·쉬는 중이면 안 거름', () => {
   mem.clear();
   const p = pick('KRW-AAA', '에이', 1000), f = P.dprFeat({ pick: p, total: 3, need: 2 });
-  const mk = (n, rej, m = 'KRW-AAA', days = 4) => Array.from({ length: n }, (_, i) => ({ at: Date.now() - (i % days) * 86400e3 - i * 1000, m, y: i < n * rej ? 1 : 0, f }));
-  let j = P.dprJudge(f, 'KRW-AAA', mk(100, 1)); assert.equal(j.skip, true); assert.equal(j.n, P.DPR.k); assert.equal(j.m, P.DPR.k);
+  const mk0 = (n, rej, m = 'KRW-AAA', days = 4) => Array.from({ length: n }, (_, i) => ({ at: Date.now() - (i % days) * 86400e3 - i * 1000, m, y: i < n * rej ? 1 : 0, f }));
+  const pass = (n, days = 4) => Array.from({ length: n }, (_, i) => ({ at: Date.now() - (i % days) * 86400e3 - i * 1000 - 500, m: 'KRW-ZZZ', y: 0, f: { ...f, r30: f.r30 + 20, pos: 5, vw: -5 } }));
+  const mk = (n, rej, m, days = 4) => [...mk0(n, rej, m, days), ...(n >= 80 ? pass(n, days) : [])]; // 전체 거절률 ~50%
+  let j = P.dprJudge(f, 'KRW-AAA', mk(100, 1)); assert.equal(j.skip, true); assert.equal(j.n, P.DPR.k); assert.equal(j.m, P.DPR.k); assert.equal(j.base, 0.5); assert.ok(j.lo > 0.9);
   assert.equal(P.dprJudge(f, 'KRW-AAA', mk(60, 1)).why, 'thin', '80줄 아래');
   assert.equal(P.dprJudge(f, 'KRW-AAA', mk(100, 1, 'KRW-AAA', 2)).why, 'thin', '3일 아래');
   // 가까운 30개 중 거절 80% → 안 거름
@@ -72,6 +76,37 @@ test('🔮 dprJudge: 비슷한 12번↑ 중 90%↑ 거절이면 거름 · 기록
   assert.equal(P.dprJudge(f, 'KRW-AAA', mk(100, 1), { st: { offUntil: Date.now() + 1e6 } }).why, 'off');
   // 그림자 줄(s)은 배우지 않음
   assert.equal(P.dprJudge(f, 'KRW-AAA', mk(100, 1).map(r => ({ ...r, s: 1 }))).why, 'thin');
+});
+
+test('🔧 🔮 전체 거절률이 이미 높으면(숫자 신호 없음) 안 거름 · 👔 거절권만이면 근거 없는 승우 관망(v)은 거절로 안 셈', () => {
+  mem.clear();
+  // 검토 재현: 274 줄 · 40 코인 · 무작위 숫자 · 94.5% 거절 → 예전엔 500 중 392 거름
+  let sd = 1; const rnd = () => ((sd = (sd * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const now = Date.parse('2026-12-20T00:00:00Z'), coins = Array.from({ length: 40 }, (_, i) => 'KRW-C' + i);
+  const mkF = () => ({ g: +(rnd() * 3 - 1).toFixed(2), r30: +(rnd() * 4 - 1).toFixed(2), pos: Math.round(rnd() * 100), vw: +(rnd() * 3 - 1).toFixed(2), sp: +(rnd() * 0.3).toFixed(2), by: Math.round(30 + rnd() * 40), hr: Math.floor(rnd() * 24) });
+  const hist = Array.from({ length: 274 }, (_, i) => ({ at: now - i * 25 * 60e3, m: coins[i % 40], y: rnd() < 0.945 ? 1 : 0, f: mkF() }));
+  let sk = 0; for (let i = 0; i < 500; i++) if (P.dprJudge(mkF(), coins[Math.floor(rnd() * 40)], hist, { now, st: {} }).skip) sk++;
+  assert.equal(sk, 0, '무작위 라벨에선 안 거름');
+  // 전부 거절이어도 (신호 없음) 안 거름
+  const f = { g: 1, r30: 1, pos: 50, vw: 0.2, sp: 0.1, by: 60, hr: 10 };
+  const all = Array.from({ length: 100 }, (_, i) => ({ at: Date.now() - (i % 4) * 86400e3 - i * 1000, m: 'KRW-B', y: 1, f }));
+  assert.equal(P.dprJudge(f, 'KRW-A', all).why, 'base');
+  // 거절 중 v(구체적 위험 없는 승우 관망) → 👔 켜짐이면 통과로 셈 · 끄면 거절
+  const vv = all.map((r, i) => (i % 2 ? { ...r, v: 1 } : r));
+  const on = P.dprJudge(f, 'KRW-A', vv), off = P.dprJudge(f, 'KRW-A', vv, { av: false });
+  assert.equal(on.skip, false); assert.equal(on.m, 15); assert.equal(on.base, 0.5); assert.equal(on.why, 'rate');
+  assert.equal(off.m, 30); assert.equal(off.why, 'base');
+  assert.equal(P.dprLab({ y: 1, v: 1 }), 0); assert.equal(P.dprLab({ y: 1, v: 1 }, false), 1); assert.equal(P.dprLab({ y: 1 }), 1); assert.equal(P.dprLab({ y: 0 }), 0);
+  assert.ok(Math.abs(P.wilsonLo(30, 30) - 30 / (30 + P.DPR.z ** 2)) < 1e-9);
+});
+
+test('🔧 🔮 라벨 판이 예전이면 거른 그림자 줄만 남기고 점수판에서 다시 만듦', () => {
+  mem.clear();
+  S.save(P.DPR.log, [{ at: 1, m: 'KRW-OLD', y: 1, f: { r30: 1 } }, { at: 2, m: 'KRW-S', s: 1, px: 10 }]); S.save(P.DPR.st, { boot: 5 });
+  const at = new Date().toISOString(), rk = { r30: 1, pos: 50, vw: 0.2, spread: 0.1, buy: 60 };
+  const h = P.dprHist([{ src: 'TEAM', at, market: 'KRW-A', total: 3, need: 2, rk }, { src: 'DEB', at, market: 'KRW-A', zo: 1, ia: 'B' }]);
+  assert.deepEqual(h.map(r => r.m), ['KRW-S', 'KRW-A']); assert.equal(P.dprState().lv, P.DPR.lv);
+  assert.equal(P.dprHist([]).length, 2, '그 뒤엔 다시 안 만듦');
 });
 
 test('🔮 dprBlock: ⚙ 끔 · 엔진 정보 없음 · 긴급 회의 · 들고 있는 코인 · ⭐ · 🎲 표본 감사 · 🏦 · 다인 확실은 안 씀', () => {
@@ -95,9 +130,16 @@ test('🔮 dprBoot: 점수판 DEB·TEAM 줄에서 처음 기록 (다인 안 사�
     { src: 'TEAM', at, market: 'KRW-B', total: 2, need: 2, rk }, { src: 'DEB', at, market: 'KRW-B', zo: 1, ia: null },
     { src: 'TEAM', at, market: 'KRW-C', total: 2, need: 2, rk }, { src: 'DEB', at, market: 'KRW-C', zo: 1, ia: 'N' },
     { src: 'TEAM', at, market: 'KRW-D', total: 2, need: 2, rk }, { src: 'DEB', at, market: 'KRW-D', zo: 1, ia: 'B', cap: 1 },
+    // 🔧 검토 고침: 다인 W 는 회의 때처럼 남김 · 🎲 표본 감사(ip.cf) · 🏦 대형(big) 뺌 · 다인 N 인데 ⚠ 경고로 넘긴 것(dw)은 남김 · 승우 코드 없는 관망 = v · 점수는 cfT
+    { src: 'TEAM', at, market: 'KRW-E', total: 2, need: 2, rk }, { src: 'DEB', at, market: 'KRW-E', zo: 1, ia: 'W' }, { src: 'ACE', at, market: 'KRW-E', verdict: 'HOLD' },
+    { src: 'TEAM', at, market: 'KRW-F', total: 2, need: 2, rk, ip: { v: 'N', cf: 1 } }, { src: 'DEB', at, market: 'KRW-F', zo: 1, ia: null },
+    { src: 'TEAM', at, market: 'KRW-G', total: 2, need: 2, rk, big: 1 }, { src: 'DEB', at, market: 'KRW-G', zo: 1, ia: 'B' },
+    { src: 'TEAM', at, market: 'KRW-H', total: 2, need: 2, rk, ip: { v: 'N', dw: 1 } }, { src: 'DEB', at, market: 'KRW-H', zo: 1, ia: 'N' }, { src: 'ACE', at, market: 'KRW-H', verdict: 'HOLD', codes: ['sell_pressure'] },
+    { src: 'TEAM', at, market: 'KRW-I', total: 1, need: 2, cfT: 2.5, rk }, { src: 'DEB', at, market: 'KRW-I', zo: 1, ia: 'B' }, { src: 'ACE', at, market: 'KRW-I', verdict: 'HOLD', code: true },
   ];
   const b = P.dprBoot(list);
-  assert.deepEqual(b.map(r => [r.m, r.y]), [['KRW-A', 0], ['KRW-B', 1]]);
+  assert.deepEqual(b.map(r => [r.m, r.y, r.v || 0]), [['KRW-A', 0, 0], ['KRW-B', 1, 0], ['KRW-E', 1, 1], ['KRW-H', 1, 0], ['KRW-I', 1, 0]]);
+  assert.equal(b.find(r => r.m === 'KRW-I').f.g, 0.5, '차트 특징 조정 합계');
   assert.equal(b[0].f.g, 1); assert.equal(b[0].f.r30, 1); assert.equal(b[0].f.sp, 0.1); assert.equal(b[0].bt, 1);
 });
 
@@ -136,7 +178,7 @@ test('🔮 회의: 들고 있는 코인 · 긴급 회의 · 기록 부족 · ⚙
 });
 
 test('🔮 회의 기록: 정기 회의에서 토론까지 간 후보는 결과를 배움 (y 1 거절 · 0 통과) · 긴급 회의는 안 배움', async () => {
-  mem.clear(); S.save(P.DPR.st, { boot: 1 });
+  mem.clear(); S.save(P.DPR.st, { boot: 1, lv: P.DPR.lv });
   const Pk = [pick('KRW-AAA', '에이', 1000)];
   let llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')] }, Pk);
   await A.runResearch(llm, ctx(Pk), io());
@@ -147,6 +189,14 @@ test('🔮 회의 기록: 정기 회의에서 토론까지 간 후보는 결과�
   llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'approve', confidence: 80, reason: '좋음 T1 64%' }] }, Pk);
   await A.runResearch(llm, ctx(Pk, {}, { dpr: { via: 'surge', held: [] } }), io());
   assert.equal(P.dprLog().length, 2, '긴급 회의는 안 셈');
+  // 🔧 승우 근거 없는 기각: 👔 거절권만이 켜져 있으면 매수가 되어 y 0 · ⚙ 끄면 y 1 + v (켜면 통과로 셈) · 구체적 위험이면 y 1 (v 없음)
+  const REJ = (codes = [], ev = '') => ({ ...OK3(), ACE: [{ verdict: 'reject', confidence: 30, reason: '불확실', risk_codes: codes, risk_evidence: ev }] });
+  await A.runResearch(fakeLLM(REJ(), Pk), ctx(Pk), io());
+  L = P.dprLog(); assert.equal(L.at(-1).y, 0); assert.ok(!L.at(-1).v);
+  await A.runResearch(fakeLLM(REJ(), Pk), ctx(Pk, { aceVeto: 'off' }), io());
+  L = P.dprLog(); assert.equal(L.at(-1).y, 1); assert.equal(L.at(-1).v, 1);
+  await A.runResearch(fakeLLM(REJ(['sell_pressure'], 'T1 시장가 매수 32%'), Pk), ctx(Pk), io());
+  L = P.dprLog(); assert.equal(L.at(-1).y, 1); assert.ok(!L.at(-1).v);
 });
 
 test('🔮 그림자 채점 · ↩ 자동 되돌리기: 거른 후보가 산 후보보다 잘 오르면 3일 쉼 (한 번 말함 · 📋 줄) · 그 뒤 거른 것만 셈', () => {
@@ -184,6 +234,12 @@ test('👔 위원회 통과 후보: 위험 코드 없는 기각 → ×0.5 매수
   assert.ok(A.passes(r, ctx(Pk)));
   assert.equal(V.avToday(), 1);
   const ace = llm.reqs.find(q => q.who === 'ACE'); assert.match(ace.system, /위원회까지 통과한 후보는 매수가 기본/);
+  // 🔧 지시문이 규칙과 맞음: '기준 아래 승인 → 기각' 문장 대신 ×0.5 매수 · 회의 자료의 🎚 줄도
+  assert.match(ace.system, /낮은 approve·modify 는 코드가 ×0\.5 매수로/); assert.ok(!/approve·modify 를 해도 코드가 기각으로/.test(ace.system));
+  assert.match(ace.user, /구체적 위험 없는 기각은 코드가 ×0\.5 크기로 삽니다/); assert.ok(!/기준 아래 매수는 코드가 사지 않습니다/.test(ace.user));
+  // 🔧 승우 한 줄: '✅ 승인'이 아니라 '⚖ 승우 기각 → 거절권만'
+  assert.ok(o.said.some(([w, t]) => w === 'ACE' && /^⚖ 승우 기각 → 거절권만 ×0\.5 매수 \(승우: 불확실\)/.test(t)), o.said.map(x => x[1]).join('\n'));
+  assert.ok(!o.said.some(([w, t]) => w === 'ACE' && /✅ 승우 승인/.test(t)));
   // 코드는 있지만 숫자 근거 없음 → 매수
   mem.clear();
   const l2 = fakeLLM({ ...OK3(), ACE: [{ verdict: 'reject', confidence: 30, reason: '매도 쏠림', risk_codes: ['sell_pressure'], risk_evidence: '매도가 많음' }] }, Pk), o2 = io();
@@ -222,6 +278,7 @@ test('👔 하루 한도 · ⚙ 끔 · 쉬는 중이면 승우 기각이 최종 
   llm = fakeLLM(REJ(), Pk); o = io();
   assert.deepEqual(seeB(await A.runResearch(llm, ctx(Pk, { aceVeto: 'off' }), o), o), ['HOLD', 'ace', false, false]);
   assert.ok(!/위원회까지 통과한 후보는 매수가 기본/.test(llm.reqs.find(q => q.who === 'ACE').system));
+  assert.match(llm.reqs.find(q => q.who === 'ACE').system, /approve·modify 를 해도 코드가 기각으로/); assert.match(llm.reqs.find(q => q.who === 'ACE').user, /기준 아래 매수는 코드가 사지 않습니다/);
   mem.clear(); S.save(V.AV.st, { offUntil: Date.now() + 86400e3 });
   llm = fakeLLM(REJ(), Pk); o = io();
   assert.deepEqual(seeB(await A.runResearch(llm, ctx(Pk), o), o), ['HOLD', 'ace', false, false]);
@@ -256,4 +313,47 @@ test('👔🔮 배선: 엔진 맨 끝에 회의 종류·보유 코인 · 거절�
   const sw = read('app/sw.js'); for (const f of ['js/dainpred.js', 'js/acevo.js']) assert.ok(sw.includes(`'${f}'`), f);
   const bk = read('app/js/backup.js'); for (const k of ['dprSt', 'dprLog', 'acevoSt', 'acevoLog']) assert.ok(bk.includes(`'${k}'`), k);
   assert.match(A.verdictLine({ reason: 'orc', orc: { n: 20, m: 19 } }, { cfg: S.DEFAULT_SETTINGS }), /20번 중 19번 거절 · 토론 생략/);
+});
+
+test('🔧 👔 기준 아래 승인(low)은 🧪 맛보기가 쉬는 중이거나 📏 이유에 숫자가 없어 깎였으면 안 삼 (예전처럼 관망)', async () => {
+  const Pk = [pick('KRW-AAA', '에이', 1000)];
+  // 숫자 있는 이유 · 확신 40 (기준 65 · 맛보기 폭 아래) → ×0.5 매수
+  mem.clear();
+  let llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'approve', confidence: 40, reason: '매수 쏠림 T1 64%' }] }, Pk), o = io();
+  let r = await A.runResearch(llm, ctx(Pk), o);
+  assert.deepEqual(seeB(r, o), ['BUY', 'ace', true, true]); assert.equal(r.ace.forced, 'low');
+  assert.ok(o.said.some(([w, t]) => w === 'ACE' && /^⚖ 승우 기준 아래 승인 → 거절권만/.test(t)));
+  // 숫자 없는 이유 → 📏 깎임 → low 안 씀 → 관망
+  mem.clear();
+  const NG = await import('../../app/js/numground.js'); NG.ngSetLive(true);
+  llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'approve', confidence: 70, reason: '좋아 보임', summary: '좋아 보임' }] }, Pk); o = io();
+  try { r = await A.runResearch(llm, ctx(Pk, { probeBand: 0 }), o); } finally { NG.ngSetLive(false); }
+  assert.ok(said(o, /📏 제 이유에 숫자 근거가 없어/), o.said.map(x => x[1]).join('\n'));
+  assert.equal(r.decision, 'HOLD'); assert.ok(!r.ace?.av);
+  // 🧪 맛보기 쉬는 중 (probeOff) → 맛보기 폭 승인은 관망 + 👻 (low 로 안 삼)
+  mem.clear();
+  llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'approve', confidence: 62, reason: '매수 쏠림 T1 64%' }] }, Pk); o = io();
+  r = await A.runResearch(llm, ctx(Pk, { probeBand: 5 }, { probeOff: () => true }), o);
+  assert.equal(r.decision, 'HOLD'); assert.ok(!r.ace?.av); assert.equal(r.bh, 1);
+  assert.equal(V.avKind({ decision: 'BUY', confidence: 40 }, { verdict: 'approve' }, { need: 65, min: 60 }, null), 'low');
+  assert.equal(V.avKind({ decision: 'BUY', confidence: 40 }, { verdict: 'approve' }, { need: 65, min: 65, po: true }, null), '');
+  assert.equal(V.avKind({ decision: 'BUY', confidence: 40 }, { verdict: 'approve' }, { need: 65, min: 60 }, null, { cut: true }), '');
+  assert.equal(V.avKind({ decision: 'HOLD', risk_codes: [] }, { verdict: 'reject' }, { need: 65, min: 65, po: true }, null, { cut: true }), 'reject', '근거 없는 기각은 그대로 바꿈');
+});
+
+test('🔧 👔 ×0.5 매수는 찔끔 바닥도 ×0.5 (엔진 szIn · sizePlan 으로 확인)', async () => {
+  const R = await import('../../app/js/risk.js');
+  const eng = read('app/js/engine.js');
+  assert.match(eng, /if \(res\.ace\?\.av && res\.ace\.avX > 0 && res\.ace\.avX < 1\) szIn\.floorMult = \(szIn\.floorMult \?\? 1\) \* res\.ace\.avX;/);
+  assert.ok(eng.indexOf('res.ace.avX') < eng.indexOf('const sz = sizePlan(szIn)'), 'sizePlan 앞');
+  const cfg = { ...S.DEFAULT_SETTINGS, minSizePct: 100 }, base = { price: 1000, plan: { stop_price: 990, target_price: 1020, size_pct: 70 }, atrPct: 0.5, cfg, equity: 1e7, cash: 1e7, scalp: true };
+  const n = R.sizePlan({ ...base, guardMult: 1 }), b0 = R.sizePlan({ ...base, guardMult: 0.5 }), b = R.sizePlan({ ...base, guardMult: 0.5, floorMult: 0.5 });
+  assert.ok(n.krw > 0 && b.krw > 0);
+  assert.ok(b0.krw > n.krw * 0.6, '바닥을 안 곱하면 ×0.5 가 지워짐 (검토 재현)');
+  assert.ok(Math.abs(b.krw / n.krw - 0.5) < 0.05, `${b.krw} / ${n.krw}`);
+  // 회의 결과에 avX 가 실림
+  mem.clear();
+  const Pk = [pick('KRW-AAA', '에이', 1000)];
+  const r = await A.runResearch(fakeLLM({ ...OK3(), ACE: [{ verdict: 'reject', confidence: 30, reason: '불확실', risk_codes: [] }] }, Pk), ctx(Pk), io());
+  assert.equal(r.ace.av, 1); assert.equal(r.ace.avX, V.AV.size);
 });

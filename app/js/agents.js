@@ -47,7 +47,7 @@ import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.30 다인 거절 예측 거르기 (코드 · 0원)
-import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff } from './acevo.js'; // 👔 v228.30 승우 거절권만
+import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.30 승우 거절권만
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x < 1 ? x * 100 : x, 0, 100); // 🩹 v226.15 정수 1 은 1% (예전엔 100%로 바뀜 → 관망 확신 1 이 100 으로 기록)
 const VERDICT_KO = { BUY: '매수', HOLD: '관망', AVOID: '회피' };
@@ -1033,7 +1033,7 @@ export async function runResearch(llm, ctx, io) {
     //  비슷한 지난 후보 12번↑ 중 90%↑가 거절됐으면 토론·다인 계획·리스크 위원회·승우를 안 부르고 관망 (결과 'orc' · zo 안 붙임 → DEB 줄 없음 · 스스로 배우는 고리 없음)
     if (zx && !dprBlock({ cfg: ctx.cfg, dpr: ctx.dpr, market: pick.market, strong, cf, big: isBigCap(pick.market), sure: zoc && a0.act === 'B' && zoSure(a0.ip) })) {
       let pj = null, f = null;
-      try { f = dprFeat({ total: top.total, need, pick, regime: v?.regime || null }); pj = dprJudge(f, pick.market, dprHist(() => preds())); } catch { pj = null; }
+      try { f = dprFeat({ total: top.total, need, pick, regime: v?.regime || null }); pj = dprJudge(f, pick.market, dprHist(() => preds()), { av: avMode(ctx.cfg) !== 'off' }); } catch { pj = null; }
       if (pj?.skip) {
         io.say('INSP', dprSay(pj.n, pj.m));
         note('INSP', { summary: dprSay(pj.n, pj.m), sections: [{ h: `${pick.name} 🔮 다인 거절 예측`, items: [{ t: `비슷한 후보 ${pj.n}번 중 ${pj.m}번 거절 (${Math.round(pj.m / pj.n * 100)}%) · 기록 ${pj.rows}줄 · ${pj.days}일`, body: `점수 여유 ${f.g ?? '—'} · 30분 ${f.r30 ?? '—'}% · 1시간 위치 ${f.pos ?? '—'}% · VWAP ${f.vw ?? '—'}% · 호가 차이 ${f.sp ?? '—'}% · ${f.hr}시${pj.coin?.n ? ` · 이 코인 ${pj.coin.n}번 중 거절 ${Math.round(pj.coin.rate * 100)}%` : ''}` }] }] });
@@ -1360,6 +1360,7 @@ export async function runResearch(llm, ctx, io) {
     if (veto && !au.audit) return { ...out, plan, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
     if (big && !skip && !veto) io.say('ACE', `${BIG_SAY} (${pick.name}${bigWhy.size ? ` · ${[...bigWhy].join(' · ')}` : ''})`);
     const bar = buyBar(ctx, strong); // 🎚 이번 회의 매수 기준 (엔진 propose 와 같은 값 · 승우에게 알려 줌)
+    const avP = !!hk && avMode(ctx.cfg) !== 'off' && !avOff(); // 👔 v228.30 승우 거절권만이 이번 지시문에 들어가나 (켜짐 · 쉬는 중 아님 → 고정 문장 · 캐시 그대로)
     io.busy('ACE', true);
     const aScn = skip ? [] : sceneNotes('ACE', ctx, [pick]);
     const zoU = zx ? `\n\n${dp?.code ? `📝 다인 계획 (코드 · 성안 계산 + 토론 가격 제안으로 손절 좁히기·목표 낮추기만 · 매수 여부·확신·크기는 당신이 정함): 손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원${dp.d?.warn?.length ? ` · ${dp.d.warn.join(' · ')}` : ''}${hk ? ` · 🛡 리스크 위원회 결론(서진): ${COMM_KO[hk.verdict]}${hk.size ? ` (크기 ×${hk.size} 까지)` : ''}` : ''}` : dp?.ok ? `📝 다인 계획 (위 데이터의 '다인 계획' · 리스크 팀이 검토함): ${dainV.decision} · 확신 ${dainV.confidence ?? '—'}% · 손절 ${plan.stop_price}원 · 목표 ${plan.target_price}원 · 크기 ×${dainV.size}${hk ? ` · 🛡 리스크 위원회 결론(서진): ${COMM_KO[hk.verdict]}${hk.size ? ` (크기 ×${hk.size} 까지)` : ''}` : ''}` : '📝 다인 계획을 못 세워 성안 코드 계획입니다. 위 토론을 직접 보고 정하세요.'}${!veto ? (zoAz ? (zoAz.act === 'W' || zoAz.warn ? '' : `\n🔍 감사관 다인: 통과 (사기 ${zoAz.ip?.P ?? 0} vs 안 사기 ${zoAz.ip?.C ?? 0}${zoSure1 ? ' · 확실' : ''}) — 막을 이유가 없다는 뜻이지 사는 근거는 아님`) : `\n🔍 감사관 다인: 이번엔 못 봄 (${zWhy})`) : ''}${accOnce() ? `\n${accOnce()}` : ''}${yrP ? `\n${yrP}` : ''}` : ''; // 도현에게 가던 참고 줄 (🗣 적중률 · 📈 1년) · 📊 참고 점수는 아래 refP
@@ -1367,8 +1368,8 @@ export async function runResearch(llm, ctx, io) {
     // 🧠 v226.34 생각 깊이 = 이 회의 점수판 줄의 화면 코드 점수 (🔁 재회의는 새 회의 줄) · 깊이는 요청 끝 칸으로만 (지시문·회의 자료는 깊이와 상관없이 같음 → 캐시 그대로)
     const ft = ftPick(top); let aceUsd = 0;
     const a = skip ? { ...code } : (r => { aceM = r?.model || null; aceUsd = +r?.usd || 0; return r.json; })(await ftAsk(llm, {
-      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + (zx ? ' 당신은 매수 여부·확신·크기만 정합니다. 진입·손절·목표는 다인이 정했고 리스크 팀이 검토했습니다.' : ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.') + (numOn ? late(NUM_JUDGE) : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + (hk ? ACE_VERDICT + (avMode(ctx.cfg) !== 'off' && !avOff() ? ACE_VETO : '') : '') + sceneDyn(aScn), // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
-      user: `${riskData}\n\n${barText(bar)}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
+      system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + (zx ? ' 당신은 매수 여부·확신·크기만 정합니다. 진입·손절·목표는 다인이 정했고 리스크 팀이 검토했습니다.' : ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.') + (numOn ? late(NUM_JUDGE) : '') + strongRule.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + (hk ? (avP ? ACE_VERDICT_AV + ACE_VETO : ACE_VERDICT) : '') + sceneDyn(aScn), // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
+      user: `${riskData}\n\n${barText(bar, avP && zx && !veto && !cf)}\n\n토론:\n${debate}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: hk ? ACE_HK_SCHEMA() : obj({ decision: { type: 'string', enum: ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE', aceCache: true,
     }, ft));
@@ -1385,18 +1386,19 @@ export async function runResearch(llm, ctx, io) {
     if (!skip) { a.aT = ft.key; ftRecord(ft.key, !veto && a.decision === 'BUY', aceUsd * (ctx.cfg.usdKrw || 1450)); } // 🧠 v226.34 점수대 성적 (깊이 · 매수 · 원) · 🎲 표본 감사(기록만 · 못 삼)는 부른 수·비용만 셈 (매수율엔 '살 수 있던 결재'만)
     logAce(aceRow({ market: pick.market, code, a, skip, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (strong ? STRONG.confRelief : 0), probeBand: ctx.cfg.probeBand || 0, via, model: aceM }));
     // 📏 v206 승우 이유 글에 숫자가 하나도 없으면 매수 확신도를 50 쪽으로 절반 (낮추기만 · 맛보기·🎚 문턱 판정 포함 · 그림자 기록은 위에서 원래 답으로)
-    if (!skip) { try { const gA = aceGround(a); if (gA.cut) { Object.assign(a, gA.a); ngCutNote('ACE', 1, 0); io.say('ACE', `📏 제 이유에 숫자 근거가 없어 매수 확신을 ${gA.cut.from}% → ${gA.cut.to}%로 낮춰 봅니다 (${gA.cut.why}).`); } else { if (gA.a?.ng !== undefined) a.ng = gA.a.ng; if (Number.isFinite(gA.a?.ngShadow)) a.ngS = gA.a.ngShadow; } // 📉 v214 그림자 깎기 값도 남김 (점수 진단)
+    let ngCut = false; // 📏 이유에 숫자가 없어 확신을 깎았나 (👔 거절권만 'low' 를 안 씀)
+    if (!skip) { try { const gA = aceGround(a); ngCut = !!gA.cut; if (gA.cut) { Object.assign(a, gA.a); ngCutNote('ACE', 1, 0); io.say('ACE', `📏 제 이유에 숫자 근거가 없어 매수 확신을 ${gA.cut.from}% → ${gA.cut.to}%로 낮춰 봅니다 (${gA.cut.why}).`); } else { if (gA.a?.ng !== undefined) a.ng = gA.a.ng; if (Number.isFinite(gA.a?.ngShadow)) a.ngS = gA.a.ngShadow; } // 📉 v214 그림자 깎기 값도 남김 (점수 진단)
       // 📏 v211 증명: 깎기가 결정을 바꿨을(BUY → HOLD) 회의만 적음 (그림자: 실제로 산 결과 · 실전: 계획으로 다시 셈)
       try { const fl = ngFlips(gA.cut ? a : gA.a, (ctx.needConf ?? ctx.cfg.minConfidence) - (strong ? STRONG.confRelief : 0)); const px = +pick.ticker?.price; if (fl && !veto) ngFlipNote({ m: pick.market, ...fl, px, sp: plan?.stop_price > 0 && px > plan.stop_price ? (px - plan.stop_price) / px * 100 : null, tp: plan?.target_price > px ? (plan.target_price / px - 1) * 100 : null }); } catch { /* 기록만 */ }
     } catch { /* 확신 그대로 */ } }
     // 👔 v228.30 승우 거절권만 (acevo.js 주석): 리스크 위원회까지 통과한 후보 → 구체적 위험(코드 + 숫자 근거) 없는 기각 · 기준 아래 승인은 ×0.5 매수 (태그 av · 눈금 학습 안 씀)
     if (av && hk && zx && !skip && !veto && !cf) {
-      const kind = avKind(a, av, bar, RISK_KEYS);
+      const kind = avKind(a, av, bar, RISK_KEYS, { cut: ngCut });
       if (kind && !avBlock(ctx.cfg)) {
         try { avTake(); } catch { /* 세기만 */ }
-        a.decision = 'BUY'; a.verdict = 'approve'; a.forced = a.forced || (kind === 'low' ? 'low' : 'reject'); a.av = 1; a.noCal = true;
+        a.decision = 'BUY'; a.verdict = 'approve'; a.forced = a.forced || (kind === 'low' ? 'low' : 'reject'); a.av = 1; a.avX = AV.size; a.noCal = true; // avX: 엔진 찔끔 바닥에도 곱함 (바닥이 ×0.5 를 지우지 않게)
         a.confidence = bar.need; a.size_multiplier = Math.max(0.25, Math.min(+a.size_multiplier || 1, AV.size)); a.risk_codes = [];
-        av.reason = `⚖ 거절권만 → ×${a.size_multiplier} 매수${av.reason ? ` (승우: ${String(av.reason).slice(0, 80)})` : ''}`; av.verdict = 'approve'; av.avk = kind;
+        av.reason = String(av.reason || '').slice(0, 80); av.verdict = 'approve'; av.avk = kind; // 승우 한 줄은 aceSayLine 이 '⚖ 승우 기각 → 거절권만' 으로
         io.say('ACE', avSay(kind));
       }
     }
@@ -1404,7 +1406,7 @@ export async function runResearch(llm, ctx, io) {
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
     const vsL = (() => { try { if (!vsv) return ''; const vi = ctx.voteInfo?.() || {}, m = vsMode(ctx.cfg) === 'off' ? null : vsMult(vsv); return [m ? vsText(m, !!vi.sizeLive, a.decision === 'BUY') : `🗳 ${vsv.k}/${vsv.nv} 찬성`, vsE ? `⚖ ${ESC_KO[vsE]} → ${vsUp ? 'AI 승우가 다시 봄' : 'AI 승우였으면 (그림자 · 코드 판정 그대로)'}` : ''].filter(Boolean).join(' · '); } catch { return ''; } })(); // 🗳 v226.12
-    note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${av ? `${bh ? ACE_KO.reject : ACE_KO[av.verdict]}${av.changes.length && !bh && a.decision === 'BUY' ? ` (${av.changes.join(' · ')})` : ''} · ` : ''}${VERDICT_KO[a.decision] || a.decision} · 매수 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: RISK_SEQ.map(k => [k, ROLE_TAG[k]]).map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : []), ...(vsL ? [{ t: '🗳 다수결', body: vsL }] : []), ...(!skip ? [{ t: '🧠 생각 깊이', body: ft.say }] : [])] }, ...(rp ? [rpNote(rp, a.decision === 'BUY', rpOnNow(ctx))] : []), ...scnSection(aScn)] });
+    note('ACE', { summary: a.summary, sections: [{ h: `${skip ? '🤖 코드 판정 · ' : ''}최종: ${av ? `${bh ? ACE_KO.reject : av.avk ? '⚖ 거절권만' : ACE_KO[av.verdict]}${av.changes.length && !bh && a.decision === 'BUY' ? ` (${av.changes.join(' · ')})` : ''} · ` : ''}${VERDICT_KO[a.decision] || a.decision} · 매수 확신 ${Math.round(pct100(a.confidence))}% · 크기 ×${a.size_multiplier}`, items: [{ t: pick.name, body: a.summary }, ...(views ? [{ t: '리스크 팀', body: RISK_SEQ.map(k => [k, ROLE_TAG[k]]).map(([w, n]) => views[w] ? `${n} ${views[w].approve === false ? '반대' : '찬성'} ×${views[w].size_multiplier}` : `${n} 없음`).join(' · ') }] : []), { t: '실패한다면 이유는', body: g.premortem }, ...(cnP ? [{ t: '🤝 합의실 (참고)', body: cnP }] : []), ...(vsL ? [{ t: '🗳 다수결', body: vsL }] : []), ...(!skip ? [{ t: '🧠 생각 깊이', body: ft.say }] : [])] }, ...(rp ? [rpNote(rp, a.decision === 'BUY', rpOnNow(ctx))] : []), ...scnSection(aScn)] });
     if (rp) io.say('ACE', rpAceLine(rp, a.decision === 'BUY', rpOnNow(ctx)));
     io.busy('ACE', false); io.say('ACE', av && !veto ? aceSayLine(av, a, bh) : bh ? `${a.sum0 ? `${a.sum0} → ` : ''}${bh}` : `${veto ? '🎲 표본 감사 (기록만 · 안 삼): ' : ''}${a.summary} (최종: ${VERDICT_KO[a.decision] || a.decision}, 매수 확신 ${Math.round(pct100(a.confidence))}%${a.decision === 'BUY' ? `, 크기 ×${a.size_multiplier}` : ''})`); // 👔 v229 ✅ 승인 · ✏️ 수정승인 · ❌ 기각 (기각·기준 아래는 매수 줄 없음)
     if (av?.floorUndo && !veto) io.say('GUARD', `${pick.name}: 승우 수정 숫자를 🧱 코드 바닥이 막아 위원회 계획 그대로 (${av.floorUndo})`);
@@ -1427,7 +1429,8 @@ export async function runResearch(llm, ctx, io) {
       if (!zo || !r || r.cf || !['ace', 'risk', 'zen'].includes(r.reason) || (ctx.dpr?.via || '') !== 'meet' || r.strong) return;
       const pick = r.pick || ctx.snap.picks.find(p => p.market === c.market);
       dprHist(() => preds()); // 처음이면 점수판 기록에서 먼저 만듦
-      dprAdd({ at: Date.now(), m: c.market, y: passes(r, ctx) ? 0 : 1, f: dprFeat({ total: c.total, need, pick, regime: v?.regime || null }) });
+      const y = passes(r, ctx) ? 0 : 1, vg = y === 1 && r.reason === 'ace' && !!r.ace && !r.ace.code && !avConcrete(r.ace, RISK_KEYS); // v: 구체적 위험 없는 승우 관망 (👔 거절권만이면 매수가 됐을 후보 → 거절로 안 셈)
+      dprAdd({ at: Date.now(), m: c.market, y, ...(vg ? { v: 1 } : {}), f: dprFeat({ total: c.total, need, pick, regime: v?.regime || null }) });
     } catch { /* 기록만 */ }
   };
   // 🩹 v226.15 한 후보 심사 중 AI 오류(잘린 답·과부하·통신 끊김)가 나도 회의 전체를 버리지 않음: 그 후보만 관망(reason 'error') · 앞에서 승우가 결재한 매수·점수판·직원 기록은 그대로
@@ -1654,7 +1657,8 @@ export function barGhost(ctx, a, b, pick, plan) {
     if (g) entryOff(ctx.cfg, 'probe', Date.now(), () => g);
   } catch { /* 기록만 */ }
 }
-export const barText = b => `🎚 이번 매수 기준: 매수 확신 ${b.need}%${b.min < b.need ? ` (${b.min}~${b.need}%는 맛보기 크기)` : ''}. 확신이 ${b.min}%보다 낮으면 BUY 가 아니라 HOLD(관망)로 정하세요. 기준 아래 매수는 코드가 사지 않습니다.`;
+//  av: 👔 승우 거절권만이 이 후보에 쓰임 → 기준 아래 승인은 ×0.5 매수 (🧪 맛보기가 쉬는 중이면 예전처럼 관망)
+export const barText = (b, av = false) => `🎚 이번 매수 기준: 매수 확신 ${b.need}%${b.min < b.need ? ` (${b.min}~${b.need}%는 맛보기 크기)` : ''}. ${av && !b.po ? `확신이 ${b.min}%보다 낮은 승인과 구체적 위험 없는 기각은 코드가 ×${AV.size} 크기로 삽니다. 사면 안 되는 위험이 데이터로 보이면 reject 에 risk_codes·숫자 근거를 적으세요.` : `확신이 ${b.min}%보다 낮으면 BUY 가 아니라 HOLD(관망)로 정하세요. 기준 아래 매수는 코드가 사지 않습니다.`}`;
 // 승우가 기준 아래인데 BUY 면 HOLD 로 바꿈 (a 를 고침) · 바꿨으면 승우 한 줄 끝말을 돌려줌
 export function barHold(a, b) {
   if (!a || a.decision !== 'BUY' || !b || !(+a.confidence < b.min)) return null;
@@ -1804,6 +1808,8 @@ const FB_KO = { budget: '예산 다 씀', timeout: '시간 초과', error: 'AI �
 const teamTextOf = (views, upMax = 1) => views?.hk ? hkTeamText(views, upMax) : views ? `\n\n리스크 팀 의견 (결정은 당신이 함):\n${[['AGGR', '태오(공격형)'], ['NEUT', '서진(중립형)'], ['CONS', '민호(보수형)']].map(([w, nm]) => views[w] ? `- ${nm}: ${views[w].haiku || views[w].fb ? hkTag(views[w]) : views[w].approve === false ? `반대 [${views[w].risk_codes.join(',')}] ${views[w].risk_evidence || ''}` : '찬성'} / ${views[w].view} / 핵심 위험: ${views[w].key_risk} / 권하는 크기 ×${views[w].size_multiplier}${views[w].premortem ? ` / 사전 부검: ${views[w].premortem}` : ''}` : `- ${nm}: 의견 없음`).join('\n')}${views.hk ? `\n→ 셋 합친 판정: ${VERDICT_KO2[views.hk.verdict] || views.hk.verdict}${views.hk.changed?.length ? ` (고침: ${views.hk.changed.map(x => x.replace(/^(AGGR|NEUT|CONS)/, k => nameOf(k))).join('·')})` : ''}${views.hk.size ? ` · 크기 ×${views.hk.size} 까지` : ''} · 🧱 코드 리스크 바닥 통과 (손절 ${views.hk.plan?.stop_price}원 · 목표 ${views.hk.plan?.target_price}원)` : ''}${upMax > 1 ? `\n(이번엔 태오가 위험 0·상승 힘 강함으로 ×${upMax}를 권했으니, 데이터가 받쳐 주면 size_multiplier 를 ${upMax}까지 써도 됩니다. 아니면 평소처럼 1 이하)` : ''}` : '\n\n(리스크 팀 회의는 꺼져 있음: 크기와 위험은 당신이 직접 판단)';
 // 👔 v229 승우 최종 승인 (TradingAgents 포트폴리오 매니저 · 리스크 위원회가 있을 때): 승인 · 수정승인 · 기각
 const ACE_VERDICT = ' 👔 최종 승인 양식 (이번 답은 decision·size_multiplier 대신 verdict·size): 다인 계획 + 리스크 위원회 세 줄(태오 공격형 · 민호 보수형 · 서진 중립 · 위원회 결론)을 보고 verdict 를 정합니다: approve(승인: 계획 그대로 매수) · modify(수정승인: 매수하되 size 에 크기 배수, stop·target 에 고친 가격(원) · 손절은 좁히기만, 목표는 낮추기만, 크기는 줄이기만 반영되고 코드가 다시 검사함 · 안 고치는 칸은 0) · reject(기각: 관망 · risk_codes 에 데이터로 확인된 위험). reason 에 결정 이유를 한두 문장으로. 확신(confidence)이 매수 기준보다 낮으면 approve·modify 를 해도 코드가 기각으로 바꿉니다.';
+// 👔 v228.30 승우 거절권만이 켜져 있을 때의 양식 (끝 문장만 다름 · 고정 문장이라 캐시 그대로)
+const ACE_VERDICT_AV = ACE_VERDICT.replace(' 확신(confidence)이 매수 기준보다 낮으면 approve·modify 를 해도 코드가 기각으로 바꿉니다.', ' 확신(confidence)이 매수 기준보다 낮은 approve·modify 는 코드가 ×0.5 매수로 바꿉니다 (맛보기가 쉬는 중이거나 이유에 숫자 근거가 없으면 기각).');
 // 👔 v228.30 승우 거절권만 (켜져 있을 때만 붙는 고정 문장 · 모드마다 같아 캐시 그대로)
 const ACE_VETO = ' 위원회까지 통과한 후보는 매수가 기본입니다. reject 는 risk_codes 에 데이터로 확인된 위험을 고르고 risk_evidence 에 근거 ID·숫자를 적을 때만 인정되며, 아니면 코드가 ×0.5 매수로 바꿉니다.';
 const ACE_HK_SCHEMA = () => obj({ verdict: { type: 'string', enum: ['approve', 'modify', 'reject'] }, confidence: num, size: num, stop: num, target: num, reason: str, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str });
