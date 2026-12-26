@@ -150,7 +150,7 @@ function kitRows0(c, ctx) {
   add('acemodel', '🤖 승우 모델', () => { if (ahUse(c)) return [`Haiku 5.5+Sonnet 5.6${c.aceCode === true ? '' : ' · AI로만'}`, '👔 v228.79 ⚙ 승우 섞어 쓰기 켬: 1.5 아래 Haiku · 이상 Sonnet 5.6 (끄면 설정 모델)']; const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)
     return [(/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : `Fable ${v}`) : /opus/.test(m) ? (d56 ? '⚠ Opus 5.5로 대신' : `Opus ${v}`) : /sonnet/.test(m) ? (d56 ? '⚠ Sonnet 5.5로 대신' : `Sonnet ${v}`) : '—') + ai, '']; });
   add('acetier', '🧠 승우 생각 깊이 (점수별)', () => ahUse(c) ? ['👔 1.5 아래 Haiku 아주 깊게 · 1.5↑ Sonnet 5.6 보통', ahLine(c, J.trades())] : [`화면 코드 점수: 1~1.5 얕게 · 1.5~2.5 보통 · 2.5↑ 깊게${/fable/.test({ ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '') ? (ctx.fableBad ? ' (⚠ Opus로 대신 · 같은 깊이)' : '') : ' (Fable 아님 · 깊이 규칙 같음)'}`, ftLine(J.trades())]); // 🧠 v226.34
-  add('stf', '🧠 1층 모델', () => stfOn(c) ? ['토론·리스크·기찬·영민 깊게 · 4명 코드', stfLine(c, J.trades())] : ['⚙ 끔', '예전 모델']); // 🧠 v228.76
+  add('stf', '🧠 1층 모델', () => stfOn(c) ? ['토론·리스크·기찬·영민 보통 · 4명 코드', stfLine(c, J.trades())] : ['⚙ 끔', '예전 모델']); // 🧠 v228.76
   add('chief', '🧑‍💼 실장 보고', () => {
     if (c.chiefReport === false) return ['⚙ 끔', ''];
     const r = lastChief(), today = ctx.today || kstDate();

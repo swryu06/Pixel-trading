@@ -127,7 +127,7 @@ test('🗣 눈가림: 강혁·동헌은 점수판 합계·문턱·⭐·지난 �
     for (const s of ['민재(차트): TARO-VIEW', '[T1] TARO-EV', '재윤(수급·김프): DIANA-VIEW', 'DIANA-EV', '헌재(파생): LEVI-VIEW', 'LEVI-EV', '영민(시장 분위기): 위험 선호 · VIBE-SUM', 'VIBE-MKT-EV']) assert.ok(x.shared.includes(s), `${x.who}: '${s}' 보여야`);
     // 숫자표 (코드 계산) · 직원 점수 키 · 판 지 몇 분
     for (const s of ['[숫자표 읽는 법]', '대상: 에이 (KRW-AAA)', 'r15 (15분 등락, %): 1.1', 'buy (3분 체결 중 시장가 매수, %): 64', 'sc_TARO (민재 점수, 점): 1.5', 'reMin (이 코인 판 지, 분): 37', 'kgap (김프 − BTC 김프, %p): 0.2']) assert.ok(x.shared.includes(s), `${x.who}: 숫자표 '${s}'`);
-    assert.equal(x.schema, A.NUM_DEBATE_SCHEMA); assert.equal(x.tier, 'debate'); assert.equal(x.effort, 'high'); assert.equal(x.model, 'claude-haiku-5-5', '🧠 v228.30 토론팀 Haiku 깊게'); assert.equal(x.think, 'adaptive');
+    assert.equal(x.schema, A.NUM_DEBATE_SCHEMA); assert.equal(x.tier, 'debate'); assert.equal(x.effort, 'medium'); assert.equal(x.model, 'claude-haiku-5-5', '🧠 v228.30 토론팀 Haiku · ⚡ v228.87 보통'); assert.equal(x.think, 'adaptive');
   }
   assert.equal(deb[0].shared, deb[1].shared, '같은 회의 자료 (캐시 나눠 씀)');
   assert.ok(!c.seen.includes('BULL') && !c.seen.includes('BEAR'), '강혁·동헌에겐 교훈을 꺼내지도 않음 (교훈 채점에도 안 셈)');
@@ -364,7 +364,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.86'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.87'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {
@@ -405,6 +405,6 @@ test('⏱ v228.85 토론 한 쪽 40초: 늦거나 또 실패해도 회의는 안
   c.ask = (ask => async q => { if (q.who === 'BEAR') { c.calls.push(q); throw new Error('연결 끊김'); } if (q.who === 'BULL' && !q.schema) { c.calls.push(q); return { text: '사자 한 줄' }; } return ask(q); })(c.ask);
   const r3 = await runResearch(c, nctx({ strongOn: false, debateNumeric: false }), nio());
   assert.equal(r3.decision, 'BUY');
-  for (const q of c.calls.filter(x => x.who === 'BULL' || x.who === 'BEAR')) { assert.equal(q.timeoutMs, 40e3); assert.equal(q.maxTokens, 8000); assert.equal(q.effort, 'high'); }
+  for (const q of c.calls.filter(x => x.who === 'BULL' || x.who === 'BEAR')) { assert.equal(q.timeoutMs, 40e3); assert.equal(q.maxTokens, 8000); assert.equal(q.effort, 'medium'); }
   assert.ok(c.calls.find(x => x.who === 'ZEN').user.includes('답을 읽지 못함 · AI 오류'));
 });

@@ -126,7 +126,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·민호·�
   const iI = llm.calls.indexOf('INSP'), iA = llm.calls.indexOf('ACE');
   for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i > iI && i < iA, `${w} 는 다인 뒤 · 승우 앞: ${llm.calls.join(',')}`); }
   for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) {
-    assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high', '🧠 v228.76 1층 모델 · ⚡ v228.84 깊게'); assert.equal(q.maxTokens, 8000, '⏱ v228.85'); assert.ok(q.timeoutMs > 0);
+    assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'medium', '🧠 v228.76 1층 모델 · ⚡ v228.87 보통'); assert.equal(q.maxTokens, 8000, '⏱ v228.85'); assert.ok(q.timeoutMs > 0);
     assert.match(q.user, /다인 계획/);
   }
   const ins = llm.reqs.find(q => q.who === 'INSP'); assert.equal(ins.effort, 'medium'); assert.equal(ins.model, S.DEFAULT_SETTINGS.agentModels?.ZEN || 'claude-sonnet-5-6', '도현 모델 그대로');
@@ -256,7 +256,7 @@ test('🪝 대기 작전 결재도 같은 길: Haiku 셋 → 코드 바닥 → �
   let llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [{ ...HV('modify'), size: 0.5 }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]); // 🛡 위원회 크기는 서진 결론
   let r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
   assert.ok(D.RISK_WHO.every(x => llm.calls.includes(x)) && llm.calls.at(-1) === 'ACE', llm.calls.join(','));
-  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); assert.equal(q.maxTokens, 8000); } // ⏱ v228.85 8000 · ⚡ v228.84 깊게 · v228.76 1층 모델: 아주 깊게
+  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'medium'); assert.equal(q.maxTokens, 8000); } // ⚡ v228.87 보통 · ⏱ v228.85 8000 · ⚡ v228.84 깊게 · v228.76 1층 모델: 아주 깊게
   assert.match(llm.reqs.find(q => q.who === 'ACE').user, /다인/);
   assert.equal(r.decision, 'BUY'); assert.ok(r.size_multiplier <= 0.5 + 1e-9); assert.ok(r.plan);
   // 🛡 v229 위원회: 서진이 결론 → 태오·민호가 (안전 이유 없이) 반대해도 서진 승인이면 승우에게 감 · 서진 기각이면 승우 없이 접음

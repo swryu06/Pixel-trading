@@ -58,7 +58,7 @@ test('👻 그림자: 실전 계획은 코드 그대로 (Haiku 답이 달라도)
   assert.equal(S.DEFAULT_SETTINGS.dainHk, 'shadow');
   assert.ok(llm.calls.includes('INSPH'));
   const q = llm.reqs.find(x => x.bill === 'INSPH');
-  assert.equal(q.model, D.DP.haiku); assert.equal(q.effort, D.DP.effort); assert.equal(q.think, D.DP.think); assert.equal(q.maxTokens, 10000, '다인은 그대로 (v228.85 빼기)'); assert.equal(q.maxTokens, D.DP.dhMaxTokens); assert.equal(q.side, true); assert.equal(q.who, 'INSP');
+  assert.equal(q.model, D.DP.haiku); assert.equal(q.effort, D.DP.dhEffort); assert.equal(q.effort, 'high', '📝 v228.87 다인은 깊게 그대로'); assert.equal(q.think, D.DP.think); assert.equal(q.maxTokens, 10000, '다인은 그대로 (v228.85 빼기)'); assert.equal(q.maxTokens, D.DP.dhMaxTokens); assert.equal(q.side, true); assert.equal(q.who, 'INSP');
   assert.match(q.user, /성안 코드 계산표/); assert.ok(q.schema?.properties?.decision, '같은 답 모양');
   assert.equal(r.plan.stop_price, off.r.plan.stop_price, '실전 손절은 코드'); assert.equal(r.plan.target_price, off.r.plan.target_price);
   assert.equal(r.decision, off.r.decision); assert.equal(r.zo.dp, 'c'); assert.equal(r.zen.code, 1);

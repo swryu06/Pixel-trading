@@ -123,7 +123,7 @@ test('🛡 차례: 태오 → 민호 → 서진 · 뒤 사람 지시문에 앞 �
   assert.match(q('AGGR').system, /기회비용/); assert.match(q('CONS').system, /최악의 시나리오/); assert.match(q('NEUT').system, /위원회 결론/);
   assert.ok(q('CONS').schema.properties.hard, '민호만 안전 반대 칸'); assert.ok(!q('AGGR').schema.properties.hard);
   assert.equal(q('AGGR').timeoutMs, D.DP.sideTimeoutMs); assert.equal(q('CONS').timeoutMs, D.DP.sideTimeoutMs); assert.equal(q('NEUT').timeoutMs, D.DP.timeoutMs);
-  for (const w of D.RISK_WHO) { assert.equal(q(w).model, 'claude-haiku-5-5'); assert.equal(q(w).think, 'adaptive'); assert.equal(q(w).effort, 'high'); }
+  for (const w of D.RISK_WHO) { assert.equal(q(w).model, 'claude-haiku-5-5'); assert.equal(q(w).think, 'adaptive'); assert.equal(q(w).effort, 'medium'); } // ⚡ v228.87 보통
   assert.ok(o.said.some(([a, t]) => a === 'AGGR' && t.startsWith('태오 (공격형): ')));
   assert.ok(o.said.some(([a, t]) => a === 'CONS' && t.startsWith('민호 (보수형): ')));
   assert.ok(o.said.some(([a, t]) => a === 'NEUT' && t.startsWith('서진 (중립 · 최종): ') && /위원회 결론: 조건부 승인/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'NEUT')));

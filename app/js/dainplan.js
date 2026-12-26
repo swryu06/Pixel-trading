@@ -1,6 +1,6 @@
 // 📝 v229 다인 계획 + 🛡 리스크 팀 Haiku (순수 함수 · 시험하기 쉽게 agents.js 밖에)
 //  회의: 분석 → 강혁·동헌 토론 → 📝 다인(성안을 합침)이 성안 코드 계산표를 받아 확신·진입·손절·목표·크기를 정함
-//   → 🛡 리스크 위원회 (TradingAgents 순서 · Haiku 깊게 생각): 태오(공격형) → 민호(보수형 · 태오를 반박) → 서진(중립 · 둘을 보고 위원회 결론)
+//   → 🛡 리스크 위원회 (TradingAgents 순서 · Haiku 보통 생각 · v228.87): 태오(공격형) → 민호(보수형 · 태오를 반박) → 서진(중립 · 둘을 보고 위원회 결론)
 //   → 🧱 코드 리스크 팀 바닥(코드가 막으면 늘 막음) → 승우 최종 승인 (승인 · 수정승인 · 기각)
 //  숫자는 늘 코드가 다시 검사·조임: 손절은 진입 아래 · 목표는 진입 위 · 범위 밖이면 범위 안으로 · 말이 안 되면 성안 코드 계획 그대로
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41
@@ -8,8 +8,9 @@ import { SCALP } from './sim.js';
 import { ZO } from './zenoff.js';
 
 export const DP = Object.freeze({
-  haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, sideTimeoutMs: 30e3, retryMs: 20e3, /* 🚀③ 서진 한 번 더 (짧게 · 딱 한 번) */ // 🛡 리스크 위원회 (깊게 생각 · 차례로 · ⏱ v228.85 8000 토큰 · 태오·민호 30초 · 서진 40초 (+20초 한 번) 넘으면 그 사람만 코드 판정 → 최대 약 2분)
+  haiku: 'claude-haiku-5-5', effort: 'medium', /* ⚡ v228.87 토론·리스크 Haiku 보통 (⚙ 1층 모델 꺼짐 길도) */ think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, sideTimeoutMs: 30e3, retryMs: 20e3, /* 🚀③ 서진 한 번 더 (짧게 · 딱 한 번) */ // 🛡 리스크 위원회 (⚡ v228.87 보통 생각 · 차례로 · ⏱ v228.85 8000 토큰 · 태오·민호 30초 · 서진 40초 (+20초 한 번) 넘으면 그 사람만 코드 판정 → 최대 약 2분)
   dbtTimeoutMs: 40e3, dbtRetryMs: 25e3, // ⏱ v228.85 🗣 토론 한 쪽 40초 · 형식 답이 잘려 글로 다시 물으면 25초 (늦으면 그 쪽만 '(답을 읽지 못함)' → 다인 코드 계획)
+  dhEffort: 'high', // 📝 v228.87 다인 Haiku 계획 깊이는 따로 (대표님: 다인은 빼기 → 깊게 그대로)
   dhMaxTokens: 10000, // 📝 다인 Haiku 계획만 (⏱ v228.85 대표님: 다인은 빼기 → 예전 10000 그대로 · 시간은 planTimeoutMs · 그림자 DH.timeoutMs)
   hardSize: 0.5, // 🛡 민호가 안전(유동성·뉴스·손절 폭) 때문에 반대하면 서진이 찬성해도 조건부: 크기 ×0.5 까지
   planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로) · ⚙ dainAi 켰을 때만 (기본은 코드 계획 · 0원)

@@ -18,10 +18,10 @@ const BASE = '4c991a9';
 const ON = { ...S.DEFAULT_SETTINGS, stfPlan: 'on' };
 
 test('⏱ 자리마다 8000 토큰 · 시간: 토론 40초(+25초) · 태오·민호 30초 · 서진 40초(+20초) · 기찬·영민 30초 (웹 검색 40초) · 깊이는 그대로', () => {
-  for (const g of ['dbt', 'risk', 'ana']) { assert.equal(F.STF[g].maxTokens, 8000, g); assert.equal(F.STF[g].effort, 'high', g); assert.equal(F.STF[g].think, 'adaptive', g); }
-  assert.deepEqual(F.stfOpt(ON, 'dbt', '', 0, {}), { model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, retryMs: 25e3 });
-  for (const [w, t] of [['AGGR', 30e3], ['CONS', 30e3], ['NEUT', 40e3]]) assert.deepEqual(F.stfOpt(ON, 'risk', w, 0, {}), { model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: t, retryMs: 20e3 });
-  assert.deepEqual(F.stfAna(ON, 0, 0, {}), { model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3 });
+  for (const g of ['dbt', 'risk', 'ana']) { assert.equal(F.STF[g].maxTokens, 8000, g); assert.equal(F.STF[g].effort, 'medium', g); /* ⚡ v228.87 보통 */ assert.equal(F.STF[g].think, 'adaptive', g); }
+  assert.deepEqual(F.stfOpt(ON, 'dbt', '', 0, {}), { model: 'claude-haiku-5-5', effort: 'medium', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, retryMs: 25e3 });
+  for (const [w, t] of [['AGGR', 30e3], ['CONS', 30e3], ['NEUT', 40e3]]) assert.deepEqual(F.stfOpt(ON, 'risk', w, 0, {}), { model: 'claude-haiku-5-5', effort: 'medium', think: 'adaptive', maxTokens: 8000, timeoutMs: t, retryMs: 20e3 });
+  assert.deepEqual(F.stfAna(ON, 0, 0, {}), { model: 'claude-haiku-5-5', effort: 'medium', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3 });
   assert.equal(F.stfAna(ON, 8000, 0, {}).maxTokens, 8000, '기찬 원래 칸 8000 그대로');
   assert.equal(F.stfAna(ON, 12000, 0, {}).maxTokens, 12000, '원래 칸이 더 크면 그 값 (출력 크기)');
   assert.equal(F.stfAna(ON, 0, 0, {}, true).timeoutMs, 40e3, '기찬 웹 검색 길');
@@ -30,9 +30,9 @@ test('⏱ 자리마다 8000 토큰 · 시간: 토론 40초(+25초) · 태오·�
   assert.deepEqual([D.DP.maxTokens, D.DP.timeoutMs, D.DP.sideTimeoutMs, D.DP.retryMs, D.DP.dbtTimeoutMs, D.DP.dbtRetryMs], [8000, 40e3, 30e3, 20e3, 40e3, 25e3]);
   for (const cfg of [ON, { ...ON, stfPlan: 'off' }]) for (const side of ['BULL', 'BEAR']) {
     const q = A.numDebateReq(side, { cfg, snap: { picks: [] } }, 'x');
-    assert.deepEqual([q.model, q.effort, q.think, q.maxTokens, q.timeoutMs, q.retryMs], ['claude-haiku-5-5', 'high', 'adaptive', 8000, 40e3, 25e3], `${cfg.stfPlan} ${side}`);
+    assert.deepEqual([q.model, q.effort, q.think, q.maxTokens, q.timeoutMs, q.retryMs], ['claude-haiku-5-5', 'medium', 'adaptive', 8000, 40e3, 25e3], `${cfg.stfPlan} ${side}`);
   }
-  assert.deepEqual([...F.STF_REV], ['ana'], '토론·리스크 자동 복귀는 계속 끔');
+  assert.deepEqual([...F.STF_REV], ['dbt', 'risk', 'ana'], '⚡ v228.87 셋 다 자동 복귀 (깊게로)');
 });
 
 // 가짜 llm: 순서대로 답 (함수면 불러서 던지거나 값)
@@ -134,7 +134,7 @@ test('📝 다인은 빼기: 다인 Haiku 요청 값·시간이 v228.84 그대�
     assert.match(dp0, /maxTokens: 10000/); assert.match(dp0, /planTimeoutMs: 120e3, planMaxTokens: 6000/);
     const ag0 = at(BASE, 'app/js/agents.js'), ag = read('app/js/agents.js');
     const mo = s => s.split('\n').find(l => /const mOpt = hk \?/.test(l)).replace(/\s*\/\/.*$/, '');
-    assert.equal(mo(ag), mo(ag0).replace('maxTokens: DP.maxTokens', 'maxTokens: DP.dhMaxTokens'), '다인 요청 줄은 토큰 칸 이름만 다름 (값은 같은 10000)');
+    assert.equal(mo(ag), mo(ag0).replace('maxTokens: DP.maxTokens', 'maxTokens: DP.dhMaxTokens').replace('effort: DP.effort', 'effort: DP.dhEffort'), '다인 요청 줄은 칸 이름만 다름 (값은 같은 10000 · ⚡ v228.87 깊이 칸 따로 = 같은 high)'); assert.equal(D.DP.dhEffort, 'high');
     const dh = s => s.split('\n').find(l => /timeoutMs: \d+e3, maxFly/.test(l));
     assert.equal(dh(read('app/js/dainhk.js')), dh(at(BASE, 'app/js/dainhk.js')));
   }
@@ -151,5 +151,5 @@ test('📘 README · 화면 글: v228.85 줄 · 8000 · 시간', () => {
   for (const s of ['8000', '40초', '30초', '20초', '25초', '다인은 빼요', 'Haiku 응답 시간']) assert.ok(sec.includes(s), s);
   assert.ok(top.length > 0);
   assert.match(F.STF_LINE, /8000 토큰 · 30~40초/); assert.match(F.STF_SAY, /8000 토큰/);
-  assert.match(read('app/index.html'), /Haiku 깊게 \(8000 토큰 · 30~40초/);
+  assert.match(read('app/index.html'), /Haiku 보통 \(8000 토큰 · 30~40초/); // ⚡ v228.87
 });
