@@ -30,6 +30,7 @@ export function drReason(no, e = null) {
   if ((m = s.match(/값이 ([+-]?[\d.]+)% 움직여/))) return `값이 움직임 (${m[1]}%)`;
   if ((m = s.match(/^값이 움직임 \((.*)\)$/))) return `값이 움직임 (${m[1]})`;
   if (/최소 주문/.test(s)) return '최소 주문 금액(5,000원) 미만';
+  if (s === '이미 보유') return '이미 보유 중'; // 🔓 v228.60 다른 매수 중보다 먼저 보는 진짜 이유
   if (s === '호가 깊이' || /호가 깊이/.test(s)) return '호가 깊이 모자람';
   if (s === '손실 한도' || /손절 −[\d.]+% > 한도/.test(s)) return '손절 폭이 손실 한도보다 큼';
   if (/주문 결과를 아직 몰라요|결과를 아직 확인 중/.test(s)) return '주문 결과 확인 중 (잔고로 다시 맞춤)';
@@ -92,7 +93,7 @@ export function drTg(cfg, coin, krw, why, now = Date.now()) {
 
 // ── 엔진 고리
 const say = (eng, t) => { try { eng.ui?.say?.('DESK', t); } catch { /* 말만 */ } };
-const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '');
+const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : ''); // 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
 const later = (fn, ms) => { const t = setTimeout(fn, ms); try { t?.unref?.(); } catch { /* 그대로 */ } return t; };
 // 90초 지켜보기 (결정 때 다시 맞춤)
 function arm(eng, a) { try { clearTimeout(a.dog); a.dog = later(() => dog(eng, a), +eng.drDogMs > 0 ? +eng.drDogMs : DR.dogMs); } catch { /* 지켜보기만 */ } }

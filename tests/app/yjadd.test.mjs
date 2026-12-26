@@ -139,7 +139,7 @@ test('설정 네 곳 · 백업 · 서버 보유 카드 · 현황판', () => {
   assert.match(read('app/index.html'), /<select name="deskAdd"><option value="on">/);
   const main = read('app/js/main.js');
   assert.match(main, /f\.elements\.deskAdd\.value = c\.deskAdd === 'off' \? 'off' : 'on'/); assert.match(main, /c\.deskAdd = f\.elements\.deskAdd\.value === 'off' \? 'off' : 'on'/);
-  assert.match(main, /daNote\(p\)/); assert.match(main, /drBoard\(\) \+ daBoard\(\)/);
+  assert.match(main, /daNote\(p\)/); assert.match(main, /drBoard\(\) \+ (spBoard\(\) \+ )?daBoard\(\)/); // 합친 뒤: 🎯 v228.62 spBoard 사이
   assert.ok(B.LEVER_KEYS.includes('deskAdd'));
   const o = SH.posOf({ market: 'KRW-A', qty: 1, entry: 1005, stop: 990, target: 1030, via: 'desk', dka: { n: 1, a0: 1000, a1: 1005 } });
   assert.deepEqual(o.da, [1, 1000, 1005]);

@@ -178,7 +178,7 @@ test('설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js 는 끝에�
   assert.ok(read('app/sw.js').includes("'js/mfetgt.js'"));
   assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.48 📏 지훈 학습 목표가 (코인별 보통 오르는 폭 · 그림자 → 증명 후 실전)')));
   const eng = read('app/js/engine.js');
-  assert.ok(eng.includes("import { installMfe } from './mfetgt.js';\ninstallMfe(Engine.prototype);\nimport { installSoft } from './softgate.js';") && eng.trimEnd().endsWith('installSoft(Engine);') /* 합친 뒤: 🟠🏜 softgate 가 맨 끝 */);
+  assert.ok(eng.includes("import { installMfe } from './mfetgt.js';\ninstallMfe(Engine.prototype);\nimport { installSoft } from './softgate.js';") && /installSoft\(Engine\);\n(import \{ installSp \} from '\.\/simpass\.js';[^\n]*\ninstallSp\(Engine\);\n)?$/.test(eng) /* 합친 뒤: 🟠🏜 softgate 가 맨 끝 · 🎯 v228.51 simpass 한 줄만 뒤에 */);
 });
 
 // 🔧 v228.45 검사 1: 목표가에서 안 파는 보유(📈 tp3 · 🗜 막대 · 🏃 ride · 📦 grid · 매도 회의 더 들고 가기)는 학습 목표·그림자·실전 모두 없음

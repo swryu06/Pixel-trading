@@ -7,6 +7,7 @@ import { roundTrip, noiseFactor, anCalibrate } from './journal.js';
 import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
+import { spWideList, spWide, spBars } from './simpass.js'; // 🎯🔭 v228.51 넓게 훑기 (그림자 → 증명 → 실전 · 받은 봉만)
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
@@ -71,7 +72,7 @@ function evictHist(now) { for (const [m, h] of hist5) if (now - (h.used ?? h.at)
 export async function history5(api, market, fresh, now = Date.now()) {
   evictHist(now);
   const h = hist5.get(market);
-  if (h && now - h.at < HIST.ttlMin * 60e3) { h.used = now; return mergeBars(h.bars, fresh).slice(-HIST.maxBars); }
+  if (h && now - h.at < HIST.ttlMin * 60e3) { h.used = now; h.bars = mergeBars(h.bars, fresh).slice(-HIST.maxBars); return h.bars; } // 🔧 v228.51 검사: 합친 봉을 기억에도 (🔭 그림자 채점이 최신 봉을 봄)
   let bars = fresh.slice();
   try {
     for (let i = 0; i < HIST.pages && bars.length; i++) {
@@ -86,6 +87,7 @@ export async function history5(api, market, fresh, now = Date.now()) {
   return bars;
 }
 export function _resetHist() { hist5.clear(); }
+spBars(m => hist5.get(m)?.bars || null); // 🔭 v228.51 넓게 훑기 그림자 채점 (5분봉 기억 · 요청 0)
 // 시뮬에 넣을 코인별 호가 비용: 못 받았으면 보수적으로 상한값
 //  🔧 v199: 못 받았으면 최근(6시간 안) 받은 값 · 그것도 없으면 0 (설정 미끄러짐이 비용에 이미 들어감 · 예전엔 상한 0.5%를 넣어 📐 기대가 늘 0.5%p 깎였음)
 const SP_LAST = new Map(), SP_TTL = 6 * 3600e3;
@@ -213,16 +215,18 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   else log(`빗썸 원화 코인 ${tickers.length}개 중 ${pool.length}개를 시완이 시뮬레이션합니다 (코인마다 실제 호가 차이를 비용에 넣음)` + (why ? `. 뺀 코인: ${why}` : '') + '.');
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
+  let spXs = []; if (scalp && w1 && !ghost) { try { spXs = spWideList(w1, pool, cfg, wide?.sp, { skip: lstWatching() }); } catch { spXs = []; } } // 🔭 v228.51 깊게 볼 자리 밖 다음 30개 중 10개씩 (들고 있는·막힌·🆕 신규 감시 코인 뺌 · 🔧 검사: 신규 코인이 📐 자리 검사 없이 들어오지 않게)
+  const spSet = new Set(spXs), scoredX = [];
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];
   const scored = [], allBars = [], series = [];
   let suS = null; const suSt = () => (suS ||= suState()); // 📐 1년 성적은 스캔마다 한 번만 읽음
   const rtOf = (spc, m) => roundTrip(cfg, m, spc); // 미끄러짐은 실전 체결 기록으로 (코인별, 호가 차이와 중복 없이)
-  await mapLimit(pool, 6, async m => {
+  await mapLimit([...pool, ...spXs], 6, async m => {
     try {
       const c15 = normCandles(await api.candles(m, 15, 200));
       const c60 = normCandles(await api.candles(m, 60, 120));
-      if (!ghost) try { bigSeen(m, c15, c60); } catch { /* 🐘 v186 큰 코인이면 봉만 기억 */ }
+      if (!ghost && !spSet.has(m)) try { bigSeen(m, c15, c60); } catch { /* 🐘 v186 큰 코인이면 봉만 기억 */ }
       if (c15.length < 60 || c60.length < 50) return;
       const f = features(c15, c60);
       const cf = cfg.chartFeat !== 'off' ? cfOf(c15, c60, Date.now()) : null; // 📊 v190 여러 봉 방향 · 지지·저항 (그림자 기록)
@@ -230,6 +234,13 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       if (scalp) { // ⚡ 스캘핑: 시완은 관문이 아니라 참고 자료 (5분봉 최근 약 3일의 실제 움직임)
         const c5 = normCandles(await api.candles(m, 5, 200));
         const bars = await history5(api, m, c5);
+        if (spSet.has(m)) { // 🔭 v228.51 더 본 코인: 따로 둠 (장면·스퀴즈·연구·1분봉 요청엔 안 넣음 → 그림자일 땐 지금 후보가 한 글자도 안 바뀜)
+          const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: false, top: false };
+          let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) }); } catch { su = null; } }
+          if (su && f.price > 0) su.price = f.price;
+          scoredX.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: false, focus: false, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
+          return;
+        }
         allBars.push(bars); series.push({ market: m, bars });
         const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: !!sp?.hot.includes(m), top: !!sp?.top.includes(m) };
         const fo = focus.find(x => x.market === m);
@@ -300,6 +311,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     } catch (e) { log(`📐 차트 자리 후보 계산 실패 (예전 후보 그대로): ${e.message}`); }
   }
   if (scalp) { try { const ev = bsKnobs(cfg).ev; picks = picks.filter(p => !(p.thin || p.listing) || (suGo && suWorth(p.su, ev))); } catch { picks = picks.filter(p => !(p.thin || p.listing)); } } // 🪙🆕 v203 하위·신규 코인은 📐 살 자리(기대 ≥ 문턱)가 있을 때만
+  if (spXs.length && scoredX.length) { try { if (!suGo) for (const s of scoredX) delete s.su; picks = spWide(picks, scoredX, cfg, { log }); } catch (e) { log(`🔭 넓게 훑기 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🔭 v228.51 그림자면 기록만 · 증명 뒤 낮은 후보를 더 나은 코인으로
   const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();
