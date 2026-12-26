@@ -130,3 +130,54 @@ test('main · 보기만: 카드·차트에 연결 · 매매 코드(engine·broke
   const ws = read('app/js/waitshow.js');
   assert.ok(!/approve|broker|\.buy\(|save\(/.test(ws.replace(/\/\/.*$/gm, '')), '매매·저장 안 부름');
 });
+
+// v228.52 검사 고침 ① 대기로 산 코인을 나중에 팔아도 '✗ 안 옴' 안 뜸 (보유 중에도 wbTrack 이 돎)
+test('검사 고침 ①: 대기 → 보유(산 것) → 판 뒤에도 miss 없음 · renderVerdict 는 pos 보다 먼저 wbTrack', () => {
+  const w = W.waitBuyOf({ pending: dipAut });
+  const a = W.wbTrack(w, null, { now: T + 60e3, held: ['KRW-ME'] });
+  assert.equal(a.miss, null); assert.equal(a.last, null);
+  const b = W.wbTrack(a.last, null, { now: T + 900e3, held: [] });
+  assert.equal(b.miss, null, '판 뒤 안 옴 안 뜸');
+  // 서버 스냅샷이 wb:null 과 새 pos 를 같이 보낸 경우도 같음
+  const c = W.wbTrack(w, null, { now: T + 400e3, held: ['KRW-ME'] });
+  assert.equal(c.miss, null);
+  const src = read('app/js/main.js'), rv = src.slice(src.indexOf('function renderVerdict()'));
+  const iT = rv.indexOf('wbTrack(wbLast'), iP = rv.indexOf('if (pos) {');
+  assert.ok(iT > 0 && iP > 0 && iT < iP, 'wbTrack 이 if (pos) 앞');
+});
+
+// ② 서버 모드 결재 대기: 카드는 sizePlan 뒤 손절·목표 (회의 계획 raw 값 아님)
+test('검사 고침 ②: stSlice pd 에 크기 맞춘 px·s·t → viewer pdView → waitCard 가 pl 보다 먼저', () => {
+  const sl = H.stSlice({ st: { positions: [], day: {}, pending: pend({ price: 1000, stop: 988, target: 1015 }) }, cfg: { mode: 'live' } }, { now: T });
+  assert.deepEqual(sl.pd, { m: 'KRW-ME', n: '매직에덴', px: 1000, s: 988, t: 1015 });
+  const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'live' }, st: { positions: [], day: {}, watch: { coins: [] } }, prices: {}, timer: null, stop() {}, start() {}, reload() {} };
+  const v = VW.makeViewer({ engine, ui: {}, doc: null, ls: globalThis.localStorage, dev: 'ph-8', fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: () => {}, confirm: () => true, lastRes: () => null });
+  v.V.on = true;
+  v.frame({ t: 'st', q: 1, d: { pos: [], pd: { ...sl.pd, evil: 'x' } } });
+  assert.deepEqual(engine.st.pdView, { market: 'KRW-ME', name: '매직에덴', price: 1000, stop: 988, target: 1015 });
+  const fmt = x => String(+(+x).toFixed(3));
+  const lr = { decision: 'BUY', market: 'KRW-ME', pl: { e: 1000, s: 970, t: 1060 } }; // 회의 raw: -3%
+  const c = W.waitCard({ lr, pd: engine.st.pdView, fmt });
+  assert.deepEqual([c.entry, c.stop, c.target], ['1000', '988', '1015']);
+  // 다른 코인 결재면 pl 그대로 · 값 없는 예전 서버 pd 도 pl
+  assert.equal(W.waitCard({ lr, pd: { market: 'KRW-X', price: 5, stop: 4, target: 6 }, fmt }).stop, '970');
+  assert.equal(W.waitCard({ lr, pd: { market: 'KRW-ME', name: 'x' }, fmt }).stop, '970');
+  assert.match(read('app/js/main.js'), /waitCard\(\{[^)]*pd: engine\.st\.pdView/);
+});
+
+// ③ 차트: 샀거나 취소·새 대기면 15초 기다리지 않고 5초 안에 다시 그림
+test('검사 고침 ③: wbStale', () => {
+  const w = W.waitBuyOf({ pending: dipAut }), h = { line: {}, w };
+  assert.equal(W.wbStale(h, w, 'KRW-ME'), false, '같은 대기면 그대로');
+  assert.equal(W.wbStale(h, null, 'KRW-ME'), true, '샀거나 취소');
+  assert.equal(W.wbStale(h, { ...w, s: w.s + 1 }, 'KRW-ME'), true, '새 대기');
+  assert.equal(W.wbStale(h, { ...w, m: 'KRW-X' }, 'KRW-ME'), true);
+  assert.equal(W.wbStale(null, w, 'KRW-ME', T + 60e3), true, '이 코인에 새 대기 → 선 그림');
+  assert.equal(W.wbStale(null, w, 'KRW-BTC'), false);
+  assert.equal(W.wbStale(null, null, 'KRW-ME'), false);
+  assert.equal(W.wbStale(null, w, null), false, '보유 코인 차트');
+  assert.equal(W.wbStale(null, w, 'KRW-ME', w.u + 1), false, '끝난 대기 → 다시 그리기 안 돎');
+  const src = read('app/js/main.js'), lv = src.slice(src.indexOf('chLive = setInterval'));
+  const iS = lv.indexOf('wbStale(wbH, curWb(),'), iK = lv.indexOf('tickWb(wbH');
+  assert.ok(iS > 0 && iS < iK, 'chLive 에서 tickWb 앞');
+});

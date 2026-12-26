@@ -50,7 +50,8 @@ export function wbTrack(prev, cur, { now = Date.now(), held = [], busyM = null, 
 
 // 결정 카드 (순수): → { side, cls, entry, stop, target, label, wait } (null: 예전 그대로)
 //  pos 보유가 있으면 null (LONG 그대로) · wb 대기 매수 · miss 방금 끝난 대기 · w 이 결정 코인의 대기 작전 (⏱ 회의 가격 대기 등) · lr 마지막 결정 (pl: 서버가 보낸 계획 값)
-export function waitCard({ wb = null, miss = null, waits = [], lr = null, now = Date.now(), fmt = v => String(v) } = {}) {
+//  pd 서버 결재 대기 (pdView: 크기 맞춘 price·stop·target · 같은 코인이면 pl 보다 먼저)
+export function waitCard({ wb = null, miss = null, waits = [], lr = null, pd = null, now = Date.now(), fmt = v => String(v) } = {}) {
   if (wb) {
     const s = wbStop(wb), t = wbTarget(wb);
     return { side: 'BUY', cls: 'long', entry: `⏳ ${fmt(wb.px)}`, stop: s ? fmt(s) : '—', target: t ? fmt(t) : '—', label: wb.u > 0 ? `대기 ${wbLeft(wb, now)}` : '대기', wait: 1, m: wb.m };
@@ -62,6 +63,7 @@ export function waitCard({ wb = null, miss = null, waits = [], lr = null, now = 
     const left = +w.expiresAt > 0 ? mss(+w.expiresAt - now) : '';
     return { side: 'BUY', cls: 'long', entry: `⏳ ${fmt(+w.entry)}`, stop: +w.plan?.stop_price > 0 ? fmt(+w.plan.stop_price) : '—', target: +w.plan?.target_price > 0 ? fmt(+w.plan.target_price) : '—', label: left ? `대기 ${left}` : '대기', wait: 1, m: w.market };
   }
+  if (pd && pd.market === lr.market && fin(pd.price) > 0) return { side: 'BUY', cls: 'hold', entry: fmt(+pd.price), stop: fin(pd.stop) > 0 ? fmt(+pd.stop) : '—', target: fin(pd.target) > 0 ? fmt(+pd.target) : '—', label: '진입', m: lr.market };
   const pl = lr.pl;
   if (pl && +pl.e > 0) return { side: 'BUY', cls: 'hold', entry: fmt(+pl.e), stop: +pl.s > 0 ? fmt(+pl.s) : '—', target: +pl.t > 0 ? fmt(+pl.t) : '—', label: '진입', m: lr.market };
   return null;
@@ -103,6 +105,12 @@ export function drawWb(ch, w, { now = Date.now(), fmt = v => String(v), col = {}
     if (!main) main = ln;
   }
   return { line: main, w };
+}
+// 그린 선이 지금 대기와 다르면 true (샀거나·취소됨 · 이 코인에 새 대기) → 차트 다시 그림
+//  selM: 지금 차트 코인 (보유 코인이면 null: 선 안 그리니 다시 그릴 일 없음) · 끝난 대기는 안 그림 (5초마다 다시 그리지 않게)
+export function wbStale(h, cw, selM, now = Date.now()) {
+  if (h) return !cw || cw.m !== h.w?.m || (cw.s || 0) !== (h.w?.s || 0);
+  return !!cw && !!selM && cw.m === selM && !(cw.u > 0 && now > cw.u);
 }
 // 5초마다 남은 시간만 고침 · 끝났으면 false
 export function tickWb(h, now = Date.now(), fmt = v => String(v)) {

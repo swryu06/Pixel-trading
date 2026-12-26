@@ -61,7 +61,7 @@ import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 �
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
-import { waitBuyOf, waitCard, wbTrack, wbChip, drawWb, tickWb, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 표시 (보기만)
+import { waitBuyOf, waitCard, wbTrack, wbChip, drawWb, tickWb, wbStale, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 표시 (보기만)
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -1018,14 +1018,14 @@ function fitVerdict() { for (const id of ['#v-entry', '#v-stop', '#v-target']) $
 function renderVerdict() {
   const side = $('#v-side'), r = lastResult;
   const pos = engine.st.positions[0];
+  const wb = curWb(), held = engine.st.positions.map(x => x.market), busyM = engine.st.pending?.market || engine.st.pdView?.market || null;
+  ({ last: wbLast, miss: wbMiss } = wbTrack(wbLast, wb, { now: Date.now(), held, busyM, miss: wbMiss })); // ⏳ v228.52 끝난 대기 → '✗ 안 옴' 잠깐 · 보유 중에도 늘 봄 (산 대기를 '안 옴'으로 안 보이게)
   if (pos) {
     side.textContent = 'LONG'; side.className = 'side long'; $('#v-entry').closest('.vbox')?.classList.remove('wait'); { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = '진입'; }
     $('#v-entry').textContent = price(pos.entry); $('#v-stop').textContent = price(pos.stop); $('#v-target').textContent = price(pos.target);
     fitVerdict(); return;
   }
-  const wb = curWb(), held = engine.st.positions.map(x => x.market), busyM = engine.st.pending?.market || engine.st.pdView?.market || null;
-  ({ last: wbLast, miss: wbMiss } = wbTrack(wbLast, wb, { now: Date.now(), held, busyM, miss: wbMiss })); // ⏳ v228.52 끝난 대기 → '✗ 안 옴' 잠깐
-  const vc = waitCard({ wb, miss: wbMiss, waits: engine.st.waits, lr: r, now: Date.now(), fmt: wpx });
+  const vc = waitCard({ wb, miss: wbMiss, waits: engine.st.waits, lr: r, pd: engine.st.pdView, now: Date.now(), fmt: wpx });
   $('#v-entry').closest('.vbox')?.classList.toggle('wait', !!vc?.wait);
   { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = vc?.label || '진입'; }
   if (vc && (vc.wait || !engine.st.pending)) { side.textContent = vc.side; side.className = 'side ' + vc.cls; $('#v-entry').textContent = vc.entry; $('#v-stop').textContent = vc.stop; $('#v-target').textContent = vc.target; fitVerdict(); return; }
@@ -1574,6 +1574,7 @@ async function renderChart(fresh = false) {
   chLive = setInterval(async () => {
     if (!$('#tab-chart').classList.contains('on') || chBusy || document.hidden) return;
     try {
+      if (wbStale(wbH, curWb(), (engine.st.positions || []).some(p => p.market === chSel.market) ? null : chSel.market, Date.now())) { wbH = null; return renderChart(); } // ⏳ v228.52 샀거나·취소·새 대기 → 바로 다시 그림
       if (wbH && !tickWb(wbH, Date.now(), wpx)) { wbH = null; return renderChart(); } // ⏳ v228.52 남은 시간 · 끝나면 선 지움
       const [t] = await engine.api.ticker(chSel.market);
       if (t && !chart.live(t.market, +t.trade_price)) renderChart();

@@ -210,6 +210,8 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
 }
 // 폰이 보는 보유 P (가격 없음 · 폰이 실시간 시세로 계산)
 const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
+// ⏳ v228.52 결재 대기의 크기 맞춘 진입·손절·목표 (sizePlan 뒤 값 · 숫자 있을 때만)
+const pdNums = p => { const o = {}; for (const [k, f] of [['px', 'price'], ['s', 'stop'], ['t', 'target']]) { const v = +p?.[f]; if (Number.isFinite(v) && v > 0) o[k] = nn(v); } return o; };
 // 🔧 v228 z5회차: ask = 이 보유가 생긴 뒤 서버 페이지가 낸 그 코인 매도 주문 기록 (srvOrd · uuid 또는 모양) → 폰 🆘 가 서버 것만 취소 (대표님 지정가 매도는 그대로)
 const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; return (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); };
 // 📈 v228.9 차트 선: t1 = 1차 익절 값 (tp3 1단계 전) · dc = 남은 추가 매수(눌림) 값 최대 2개 (🐘 bigdca)
@@ -266,7 +268,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
-    pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30) } : null, // 📈 v228.9 결재 대기 칩
+    pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
