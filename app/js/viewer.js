@@ -143,7 +143,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // ☁️ v228.6 '모든 내용을 폰에도': 화면이 읽는 기록을 서버 것으로 (화면용 · 메모리만 · 바뀐 것만 · 📶 'd')
   let vdT = null;
   const vdSoon = () => { renderSoon(); if (vdT) return; vdT = setT(() => { vdT = null; if (V.on) { try { onViewData(); } catch (e) { console.error(e); } } }, 400); }; // 받은 기록으로 기록 탭 등 다시 그림 (여러 기록이면 한 번)
-  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)) });
+  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)), capMB: () => cfg().vdCap });
   const pullConsoleSoon = (ms = 1500) => { try { setT(() => { pullConsole().catch(() => {}); }, ms); } catch { /* 시험 */ } };
   const slog = sosLog(ls);
   const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
