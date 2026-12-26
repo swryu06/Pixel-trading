@@ -236,7 +236,7 @@ test('⚙ 네 곳 (기본 · 설정 줄 · 화면 칸 · 읽기/저장) · v177 
   assert.match(read('app/js/review.js'), /who: 'ACE', bill: 'ACE_REV'/, '복기는 그대로 (설정 모델)');
   assert.equal((ag.match(/ahAsk\(llm, q, ah\)/g) || []).length, 3, '회의 결재 · 대기 작전 결재 · 눌림 재확인');
   assert.ok(!/ahAsk/.test(read('app/js/review.js')));
-  assert.match(read('app/README.md').split('\n## ')[1], /^v228\.58 👔 승우 Haiku \(코드 점수 1\.5 아래 깊게 · 1\.5 이상 아주 깊게 · 손해면 Fable 로 자동 복귀\)/);
+  assert.match(read('app/README.md').split('\n## ')[1], /^v228\.59 👔 승우 Haiku \(코드 점수 1\.5 아래 깊게 · 1\.5 이상 아주 깊게 · 손해면 Fable 로 자동 복귀\)/);
 });
 
 test('🔧 v228.46 검사: 승우 카드 · Fable 로 쉬는 중이면 Haiku 라고 안 씀 (폰 · ☁️ 서버 값)', () => {
