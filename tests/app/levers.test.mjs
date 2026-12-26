@@ -214,7 +214,7 @@ test('📋 장치 목록: 모든 장치 · 종류 · 담당 · K(끔 빼고 · �
   assert.match(read('app/js/main.js'), /renderLevers\(\); \/\/ 📋 v176/);
   const eng = read('app/js/engine.js'); assert.ok(eng.indexOf('this.leverTick?.()') > 0 && eng.indexOf('this.leverTick?.()') < eng.indexOf('this.barTick(); //'), '증명 검사 앞에서 K');
   assert.match(read('app/style.css'), /\.lvh\{display:flex;flex-wrap:wrap/);
-  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v228.42'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v228.43'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
   assert.match(read('app/README.md'), /## 📋 v176 장치 현황판/);
   F.setFamK(null); mem.clear();
 });

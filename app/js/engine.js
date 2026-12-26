@@ -2707,3 +2707,5 @@ import { avMark } from './acevo.js';
 Object.assign(Engine.prototype, lotMethods); installLots(Engine.prototype);
 import { waitLog, waitClusters } from './waitscore.js'; // 🚀 거래량 늘리기 (위 줄들은 v226.8 비교 시험 때문에 그대로 · import 는 어디 있어도 먼저 읽힘)
 import * as AL from './allin.js'; // 🚀 ① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%
+import { installSoft } from './softgate.js'; // 🟠🏜 v228.43 쉼 시간엔 절반 크기로 · 가뭄 모드 (맨 끝에 붙임 · 위 본문은 그대로)
+installSoft(Engine);

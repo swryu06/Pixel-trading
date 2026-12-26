@@ -505,14 +505,14 @@ test('엔진 연결 (소스): 실제 기준 needOf · 점수판 줄에 need·nee
   assert.match(E, /bar: this\.barOf\(\),/); assert.match(E, /this\.barTick\(\); \/\/ 📏/);
   assert.match(E, /return SB\.starGate\(this\.cfg, old\);/);
   assert.match(AG, /\.\.\.\(Number\.isFinite\(out\.need\) \? \{ need: out\.need \} : \{\}\)/);
-  assert.match(AG, /const need = \+\(needBase \+ bAdd\)\.toFixed\(2\);/);
+  assert.match(AG, /const needN = \+\(needBase \+ bAdd\)\.toFixed\(2\);/); // 🏜 v228.43 원래 기준 needN (가뭄 모드면 need 만 낮춤)
   // 화면: 줄 누르면 계산 · 코드 점검 회의 머리 · 카드 · ⚙
   const M = read('js/main.js'), H = read('index.html');
   assert.match(M, /data-calc="\$\{esc\(b\.market\)\}"/); assert.match(M, /calcLines\(r, b\.market\)\.map\(esc\)/); assert.match(M, /boardHead\(r\)/);
   assert.match(M, /\$\('#board'\)\?\.addEventListener\('click', calcToggle\)/);
   assert.match(H, /<div id="barcard"><\/div>/); assert.match(H, /<select name="passBrake"><option value="auto">/);
   assert.equal(S.DEFAULT_SETTINGS.passBrake, 'auto'); assert.equal(S.SHRINK_FLOOR.scoreDaily, 60);
-  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v228.42';$/m);
+  assert.match(read('sw.js'), /'js\/scorebar\.js'/); assert.match(read('sw.js'), /^const V = 'pt-v228.43';$/m);
 });
 
 test('💾 백업: 하루 요약·브레이크 상태는 들어가고 키·비밀번호는 안 들어감 · 저장 공간이 꽉 차면 하루 요약은 오래된 날부터 (60일 바닥)', () => {
