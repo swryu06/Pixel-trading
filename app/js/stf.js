@@ -83,9 +83,12 @@ export function stfTick(cfg, trades, now = Date.now()) {
   let st = stfState(), dirty = false;
   if (!fin(st.at)) { st = { ...st, at: now }; dirty = true; } // 옮기기 없이 새로 깐 폰: 지금부터
   let T = null; const tr = () => { if (T) return T; try { T = typeof trades === 'function' ? trades() : trades || []; } catch { T = []; } return T; };
-  // ⚡ v228.84 토론·리스크 옛 쉼 기록 지움 (복귀 안 함) · 그 쉼이 남긴 cut 도 (분석은 자기 from 으로 셈 · 분석이 쉬었으면 from = until ≥ cut)
+  // ⚡ v228.84 토론·리스크 옛 쉼 기록 지움 (복귀 안 함) · cut 은 분석이 이미 그 뒤부터 셀 때만 지움 (분석이 쉰 적 없으면 cut 을 남겨 예전에 뺀 거래로 다시 판정하지 않게)
   const old = STF_GROUPS.filter(g => !STF_REV.includes(g) && st[g]);
-  if (old.length) { st = Object.fromEntries(Object.entries(st).filter(([k]) => !old.includes(k) && k !== 'cut')); dirty = true; }
+  if (old.length) {
+    const a = st.ana || {}, dropCut = !fin(st.cut) || a.ph === 'rest' || (fin(a.from) && a.from >= st.cut);
+    st = Object.fromEntries(Object.entries(st).filter(([k]) => !old.includes(k) && !(k === 'cut' && dropCut))); dirty = true;
+  }
   const say = [];
   for (const g of STF_REV) {
     const s = st[g] || {};

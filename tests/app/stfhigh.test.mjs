@@ -101,7 +101,17 @@ test('↩ 자동 복귀: 토론·리스크는 안 봄 (저장된 쉼 기록은 �
   assert.doesNotMatch(F.stfLine(cfg, [], now), /토론 예전 모델|리스크 예전 모델/);
   assert.equal(F.stfTick(cfg, [], now), null);
   const saved = JSON.parse(localStorage.getItem('pt.stfSt'));
-  assert.deepEqual(saved, { at, ana: { ph: 'on', from: at } }, '옛 쉼 기록·cut 지움 · 분석은 그대로');
+  assert.deepEqual(saved, { at, cut: at + DAY, ana: { ph: 'on', from: at } }, '옛 쉼 기록 지움 · 분석이 cut 앞부터 세면 cut 은 남김 · 분석은 그대로');
+  // 분석이 cut 뒤부터 세면(쉬고 돌아옴) cut 도 지움
+  localStorage.setItem('pt.stfSt', JSON.stringify({ ...st, ana: { ph: 'on', from: at + 1.5 * DAY } }));
+  assert.equal(F.stfTick(cfg, [], now), null);
+  assert.deepEqual(JSON.parse(localStorage.getItem('pt.stfSt')), { at, ana: { ph: 'on', from: at + 1.5 * DAY } });
+  // 분석이 쉰 적 없으면(from 없음) cut 남김 → 분석 비교 구간이 cut 뒤로 그대로 (예전에 뺀 거래로 다시 판정 안 함)
+  localStorage.setItem('pt.stfSt', JSON.stringify({ at, cut: at + DAY, dbt: { ph: 'rest', until: now + DAY } }));
+  const tr = Array.from({ length: 24 }, (_, i) => ({ mode: 'live', mno: 900 + i, pct: i % 2 ? -0.9 : -0.1, opened: new Date(at + 0.5 * DAY + i * 60e3).toISOString() })); // 전부 cut 앞 · 나쁜 거래 24건 (cut 을 지우면 분석이 쉼)
+  F.stfTick(cfg, tr, now);
+  const s3 = JSON.parse(localStorage.getItem('pt.stfSt'));
+  assert.equal(s3.cut, at + DAY, 'cut 남김'); assert.equal(s3.dbt, undefined); assert.notEqual(s3.ana?.ph, 'rest', 'cut 앞 거래로 분석을 쉬게 하지 않음');
   // 분석 쉼은 그대로 보임
   localStorage.setItem('pt.stfSt', JSON.stringify({ at, ana: { ph: 'rest', until: now + DAY } }));
   assert.equal(F.stfLive(cfg, 'ana', now), false); assert.deepEqual(F.stfAna(cfg, 8000, now), {});
