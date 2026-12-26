@@ -350,3 +350,44 @@ test('검사 4: 더 사기 전 취소한 코인이 잔고에 풀릴 때까지 �
   await assert.rejects(y.b.buy(y.st, M, 10000, 1000, { posId: y.p.id }), e => e.nofill === true);
   assert.equal(y.api.calls.filter(c => c[0] === 'buy').length, 0); assert.equal(y.p.tl, undefined);
 });
+
+test('검사 2-1: 같은 코인을 사는 중(새 몫 · 취소 확인부터 사기 끝까지) · 결과 모르는 주문 · 다른 주문이 도는 중엔 새로 안 검 (잔고 맞추기 안 어긋남)', async () => {
+  const api = fakeApi(); api.buyMarketKRW = async (m, krw) => { api.calls.push(['buy', m, krw]); return { uuid: 'B1' }; }; api.ords.B1 = { uuid: 'B1', state: 'done', trades: [{ volume: '10', funds: '10000' }], paid_fee: '4' };
+  const { e } = engine({ api });
+  const p = pos({ tl: { id: 'L0', m: M, px: 1021, qty: 30, at: Date.now() - 120e3 }, tlAt: Date.now() - 120e3 }); e.st.positions.push(p); e._tlBooted = 1;
+  api.ords.L0 = { uuid: 'L0', state: 'wait', side: 'ask', price: '1021', volume: '30', executed_volume: '0', trades: [] };
+  const st = e.st, b = new Broker(api, { mode: 'live', feePct: 0.04, slippagePct: 0.1, capitalKRW: 1e6 }, { state: () => st, save() {} }); b._tlSleep = async () => {};
+  let during = -1;
+  b.preBuy = async () => { await e.tlManage(Date.now()); during = api.calls.filter(c => c[0] === 'lim').length; return ''; }; // 호가 기다리는 사이 5초 점검
+  await b.buy(st, M, 10000, 1000, {}); // 새 몫 (p 는 더 사는 중 아님)
+  assert.equal(p.tl, undefined, '사기 전 취소'); assert.equal(during, 0, '사는 사이 다시 안 검');
+  await e.tlManage(Date.now()); assert.equal(api.calls.filter(c => c[0] === 'lim').length, 1, '다 산 뒤엔 다시 검');
+  // 결과 모르는 주문 · 다른 주문이 도는 중
+  const u = engine(); const q = pos(); u.e.st.positions.push(q); u.e._tlBooted = 1; u.e.st.orderIntents = [{ id: 'i1', side: 'bid', market: M }];
+  await u.e.tlManage(Date.now()); assert.equal(u.api.calls.filter(c => c[0] === 'lim').length, 0);
+  u.e.st.orderIntents = []; u.e.broker.busy = () => true; await u.e.tlManage(Date.now()); assert.equal(u.api.calls.filter(c => c[0] === 'lim').length, 0);
+  u.e.broker.busy = () => false; await u.e.tlManage(Date.now()); assert.equal(u.api.calls.filter(c => c[0] === 'lim').length, 1);
+});
+
+test('검사 2-2: 💾 잔고 비교 중에 새로 걸릴 수 있는 보유 · 취소했지만 아직 안 풀린 코인도 빼서 기준량을 안 낮춤', async () => {
+  const now = Date.now();
+  const api = fakeApi({ free: 70, locked: 0 }); // 대표님 40 + 앱 30
+  const { e } = engine({ api });
+  const p = pos(); e.st.positions.push(p); e.st.coinBase = { [M]: { base: 40, at: now - 60e3, alertAt: 0 } };
+  const t0 = e.api.ticker; e.api.ticker = async ms => { api.free = 40; api.locked = 30; return t0(ms); }; // 비교하는 사이 걸림
+  e.prices = {}; await e.balanceCheck(now);
+  assert.equal(e.st.coinBase[M].base, 40, '실전 중 걸 수 있는 보유 코인은 비교에서 뺌');
+  const g = engine({ api: fakeApi({ free: 40, locked: 30 }), live: false }); const q = pos({ tl: { id: 'L1', m: M, px: 1021, qty: 30, at: now, fin: 1, st: 'cancel', fv: 0 } }); g.e.st.positions.push(q);
+  g.e.st.coinBase = { [M]: { base: 40, at: now - 60e3, alertAt: 0 } }; await g.e.balanceCheck(now);
+  assert.equal(g.e.st.coinBase[M].base, 40, '취소 확인 뒤 아직 안 풀림');
+});
+
+test('검사 2-3: 다시 켜짐 · 방금 보낸 결과 모르는 주문 기록은 지우지 않고 30초 뒤 다시 맞춤 (늦게 보이는 고아도 취소)', async () => {
+  const now = Date.now(), api = fakeApi();
+  const { e } = engine({ api }); e._tlNowF = () => now;
+  e.st.tlReg = [{ u: '?', m: M, pid: 'gone', px: 1021, q: 30, at: now - 5e3 }];
+  assert.equal(await e.tlBoot(), false); assert.equal(e.st.tlReg.length, 1, '기록 남김');
+  api.wait = [{ uuid: 'LZ', side: 'ask', price: '1021', volume: '30', created_at: new Date(now - 5e3).toISOString() }]; api.ords.LZ = { ...api.wait[0], state: 'wait', executed_volume: '0', trades: [] };
+  e._tlNowF = () => now + 40e3; assert.equal(await e.tlBoot(), true);
+  assert.deepEqual(api.calls.filter(c => c[0] === 'cancel').map(c => c[1]), ['LZ'], '늦게 보인 고아 취소'); assert.equal(e.st.tlReg.length, 0);
+});

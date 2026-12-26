@@ -67,6 +67,7 @@ export async function findTl(api, t) {
   }
   return null;
 }
+const BUYING = new Map(); // 🔧 검사 2: 지금 사는 중인 코인 (실전 broker.buy 앞뒤) → 그사이 새로 걸지 않음 (잔고 '산 뒤 − 산 전' 이 묶인 코인으로 어긋나지 않게)
 const CLR = new WeakMap(), PLC = new WeakMap(); // 취소 중 (같은 주문을 두 곳이 동시에 취소하지 않게) · 거는 중
 // 걸린 주문 취소 → 끝(취소·체결) 확인 → t 에 체결량 (fin=1) · 확인 못 하면 throw (unknown: 팔지 말고 다음에)
 export function clearTl(api, t, { sleep = dSleep, now = Date.now() } = {}) {
@@ -230,6 +231,8 @@ export const methods = {
     if (!p.tlSaid) { p.tlSaid = 1; this.ui?.say?.('WATCH', `🎯 ${name}: 목표가 ${fmtPx(px)}원에 전량 매도를 미리 걸었어요 (다른 매도 전엔 꼭 먼저 취소).`); }
     return t;
   },
+  // 🔧 검사 2: 지금 걸면 잔고 맞추기가 어긋나는 때 (더 사는 중 · 그 코인 사는 중 · 결과 모르는 주문 · 다른 주문이 도는 중) → 이번엔 안 검
+  tlHold(p) { return !!p.adding || (BUYING.get(p.market) || 0) > 0 || (this.st.orderIntents || []).some(x => x?.market === p.market) || !!this.broker?.busy?.(); },
   tlDrop(p) { const t = p?.tl; if (!t) return; delete p.tl; this.tlUnreg(t.id, p.id); this.save?.(); },
   // 걸린 지정가로 팔린 양을 평소 매도 길로 기록 (close 가 broker.sell 대신 이 체결을 받음 · 다 팔렸으면 '목표가' · 일부면 일부 매도)
   tlBook(p, c0) {
@@ -283,6 +286,7 @@ export const methods = {
   // 다시 켜짐: 빗썸 대기 주문 ↔ 기록 (다시 붙임 · 고아 취소) → 다 봤으면 true
   async tlBoot() {
     const reg = this.tlReg(), ps = this.st.positions || [];
+    let again = 0;
     const ms = [...new Set([...reg.map(r => r.m), ...ps.filter(p => p.tl && p.mode === 'live' && !p.srv).map(p => p.market)].filter(m => typeof m === 'string'))];
     for (const m of ms) {
       let w; try { w = await this.api.orders({ market: m, state: 'wait', limit: 100 }); } catch { return false; }
@@ -296,7 +300,8 @@ export const methods = {
           try { await clearTl(this.api, Object.assign(tt, { id: String(o.uuid) }), { sleep: ms2 => this.tlSleep(ms2), now: this.tlNow() }); } catch { continue; } // 다음에 다시
           if (tt.fv > 0) this.tlIncident('double', `${m.slice(4)} 보유가 없는데 걸린 목표가 매도가 ${r2(tt.fv)}개 팔림`);
           else this.tlIncident('orphan', `${m.slice(4)} 보유가 없는데 목표가 매도가 빗썸에 남아 있어 취소했어요`);
-        } else if (r.u !== '?') {
+        } else if (r.u === '?' && this.tlNow() - (+r.at || 0) < TL.unkMs) { again = 1; continue; } // 🔧 검사 2: 방금 보낸 결과 모름 → 빗썸 목록에 늦게 보일 수 있음 (지우면 고아로 남음) · 다음에 다시
+        else if (r.u !== '?') {
           let x = null; try { x = await this.api.order(r.u); } catch { continue; }
           if (x?.state === 'wait') continue; // 목록엔 없지만 아직 걸림 → 다음에
           if (x && fillOf(x, r.px).fv > 0 && !p) this.tlIncident('double', `${m.slice(4)} 목표가 매도가 팔렸는데 보유는 다른 길로 이미 정리됨`);
@@ -306,7 +311,7 @@ export const methods = {
     }
     this.st.tlReg = this.tlReg().filter(r => !r.x);
     this.save?.();
-    return true;
+    return !again; // 방금 보낸 것이 남았으면 30초 뒤 다시 맞춤
   },
   // 걸린 주문 하나 정리 (점검이 부름): 취소 확인 → 팔렸으면 평소 매도 길로 '목표가' · 아니면 기록 지움
   async tlSettle(p) {
@@ -332,7 +337,7 @@ export const methods = {
           }
           continue;
         }
-        if (want && wpx && now - (+p.tlAt || 0) >= TL.replaceMs && p.qty * wpx >= TL.minKRW) await this.tlPlace(p, wpx, now);
+        if (want && wpx && now - (+p.tlAt || 0) >= TL.replaceMs && p.qty * wpx >= TL.minKRW && !this.tlHold(p)) await this.tlPlace(p, wpx, now);
       } catch { /* 다음 점검에 다시 */ }
     }
   },
@@ -443,7 +448,9 @@ export function installTpLimit(P) {
   if (a0) P.addCum = function (t, ...a) { try { this.tlClose(t); } catch { /* 기록만 */ } return a0.call(this, t, ...a); };
   // 💾 잔고 비교: 목표가 매도에 묶인 코인은 '잔고' 에 안 보임 → 그 코인은 이번 비교에서 뺌 (대표님 기준량을 잘못 낮추거나 알림 안 하게)
   if (b0) P.balanceCheck = async function (...a) {
-    const ms = [...new Set((this.st?.positions || []).filter(p => p.tl && !p.tl.fin).map(p => p.market))], base = this.st?.coinBase, held = {};
+    // 🔧 검사 2: 취소했지만 아직 안 풀린 것(fin) · 비교하는 사이 새로 걸 수 있는 보유(실전 중 · 걸 수 있음)도 뺌
+    let act = false; try { act = this.tlActing(); } catch { act = false; }
+    const ms = [...new Set((this.st?.positions || []).filter(p => p.mode === 'live' && !p.srv && (p.tl || (act && this.tlOk(p)))).map(p => p.market))], base = this.st?.coinBase, held = {};
     if (!ms.length || !base) return b0.apply(this, a);
     for (const m of ms) if (base[m]) { held[m] = base[m]; delete base[m]; }
     try { return await b0.apply(this, a); } finally { const b2 = (this.st.coinBase ||= {}); let ch = 0; for (const [m, x] of Object.entries(held)) if (!b2[m]) { b2[m] = x; ch = 1; } if (ch) this.save?.(); }
@@ -453,6 +460,10 @@ export function installTpLimit(P) {
   if (!B.__tpl) {
     B.__tpl = 1;
     const by0 = B.buy;
-    B.buy = async function (st, market, ...a) { await buyGuard(this, st, market); return by0.call(this, st, market, ...a); };
+    B.buy = async function (st, market, ...a) {
+      if (!this.live) return by0.call(this, st, market, ...a);
+      BUYING.set(market, (BUYING.get(market) || 0) + 1); // 취소 확인 전부터 사기 끝까지 (그사이 다시 걸지 않음)
+      try { await buyGuard(this, st, market); return await by0.call(this, st, market, ...a); } finally { const n = (BUYING.get(market) || 1) - 1; if (n > 0) BUYING.set(market, n); else BUYING.delete(market); }
+    };
   }
 }
