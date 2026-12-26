@@ -289,7 +289,7 @@ export class LLM {
     try { this.onWarn(WARN56, `${model} → ${DOWN56[model]}: ${emsg(e).slice(0, 120)}`); } catch { /* 알림 실패해도 요청은 그대로 */ }
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
-  // bill: 🧾 v228.19 비용·캐시 장부 키만 따로 (예: 다인 교훈 INSP_REFL · 승우 복기 ACE_REV · 모델은 who 설정 그대로)
+  // bill: 🧾 v228.20 비용·캐시 장부 키만 따로 (예: 다인 교훈 INSP_REFL · 승우 복기 ACE_REV · 모델은 who 설정 그대로)
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
   async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, think = '', timeoutMs = 0, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null, bill = '' }) { // 🧠 v229 think 'adaptive': 깊게 생각 (리스크 팀 Haiku) · timeoutMs: 이 요청만 시간 초과 // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)

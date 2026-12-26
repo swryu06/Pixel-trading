@@ -7,7 +7,7 @@ export const NAMES = {
   INSP: ['다인', '감사관 · 매매 계획'], // 📝 v229 도현·성안 자리를 합침
   DESK: ['유진', '전담 코인 데스크'], // 🎯 v212 코드 직원 (AI 0원 · 회의·투표·채점엔 안 들어감) // 🔍 코드 검사원 4명을 합친 직원 (AI 0원 · 투표·채점·AI 비용표엔 안 들어감)
 };
-// 🧾 v228.19 비용 장부에만 따로 적는 일 (직원 명단·AI 지시문·회의엔 안 들어감 · 모델은 원래 직원 설정)
+// 🧾 v228.20 비용 장부에만 따로 적는 일 (직원 명단·AI 지시문·회의엔 안 들어감 · 모델은 원래 직원 설정)
 export const SUB_NAMES = Object.freeze({ INSP_REFL: ['다인 교훈', '거래 뒤 교훈 쓰기 (다인 몫)'], ACE_REV: ['승우 복기', '수칙 복기 (승우 몫)'] });
 export const nameOf = k => NAMES[k]?.[0] || SUB_NAMES[k]?.[0] || k;
 export const roleOf = k => NAMES[k]?.[1] || SUB_NAMES[k]?.[1] || '';

@@ -1977,7 +1977,7 @@ export const reflectReq = trade => ({
 });
 export async function reflect(llm, trade) {
   const q = reflectReq(trade);
-  const r = await llm.ask({ ...q, who: 'INSP', bill: 'INSP_REFL', side: true }); // 🔧 v199 곁 일 몫 · 📝 v229 비용은 다인 몫 (도현 자리) · 🧾 v228.19 장부는 '📝 다인 교훈'으로 따로
+  const r = await llm.ask({ ...q, who: 'INSP', bill: 'INSP_REFL', side: true }); // 🔧 v199 곁 일 몫 · 📝 v229 비용은 다인 몫 (도현 자리) · 🧾 v228.20 장부는 '📝 다인 교훈'으로 따로
   return r.json;
 }
 
