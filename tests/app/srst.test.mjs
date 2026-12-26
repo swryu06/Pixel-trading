@@ -15,3 +15,11 @@ test('🧹 직원 AI 비용만 지움 · 적중률은 그대로', () => {
   assert.match(b, /save\('aicost', \{\}\); save\('aicache', \{\}\)/); assert.doesNotMatch(b, /preds|weightCarry|hodl/);
   const m = src('main.js'); const k = m.indexOf("$('#stats-reset').onclick"); const blk = m.slice(k, k + 1600); assert.ok(blk.includes('J.resetCostLog()') && !blk.includes('resetStatsLog'));
 });
+test('🧹 v228.34 초기화하면 오늘 AI 비용도 0 · 💰 계좌 요약 서버→폰', async () => {
+  const s = src('srvhost.js'); assert.match(s, /J\.resetCostLog\(\); try \{ if \(engine\.st\?\.day\) \{ engine\.st\.day\.aiKRW = 0/);
+  const m = src('main.js'); assert.match(m, /engine\.st\.day\.aiKRW = 0; engine\.save\?\.\(\); \} viewer\?\.resetDayAi\?\.\(\)/);
+  const { acctOut } = await import('../../app/js/srvhost.js');
+  assert.deepEqual(acctOut({ at: 5, krw: 1000.4, coin: 2000, total: 3000.4, n: 2, est: true }), { at: 5, krw: 1000, coin: 2000, total: 3000, n: 2, est: 1 });
+  assert.equal(acctOut(null), null); assert.equal(acctOut({ at: 0, krw: 1, total: 1 }), null);
+  const v = src('viewer.js'); assert.match(v, /if \(M\.acct && \+M\.acct\.at > 0/);
+});
