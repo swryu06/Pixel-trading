@@ -55,7 +55,7 @@ import { makeBackup, restoreBackup, restoreMsg, SECRET_KEYS } from './backup.js'
 import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 칸은 예전 값
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
-import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF } from './chart.js';
+import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -1045,8 +1045,9 @@ function renderTrade(e) {
     engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
   };
   const r = lastResult;
-  const ws = st.waits || [];
-  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${new Date(w.expiresAt).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}까지</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  const ws = liveWaits(st.waits, { held: st.positions || [] }); // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
+  const waitWhen = w => waitWhenKo(w, Date.now());
+  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + boardRows(r.board).map(b => b.hd ? `<p class="note boardout">${esc(b.hd)}</p>` : `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}${aiSplit(b) ? `<br><small class="muted">${esc(aiSplit(b))}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();

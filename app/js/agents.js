@@ -568,6 +568,15 @@ export const claimReal = c => (c.ok === 'ok' || c.ok === 'wrong' ? `실제 ${val
 // 도현·승우에게 가는 한 줄: 한국어 조건만 ([키 >= 값] 겹쳐 쓰기 없음 · 노트 화면은 claimKo 그대로)
 const claimShort = c => { try { return CAT[c.metric] ? ruleKo(c) : '(읽지 못한 주장)'; } catch { return '(읽지 못한 주장)'; } };
 export const claimLine = c => `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimShort(c)}${claimReal(c) ? ` (${claimReal(c)})` : ''}`;
+// 📊 v228.22 말풍선·로그 한 줄에 검산된 숫자 근거 (✅ 맞은 것만 · 최대 2개 · 값은 코드 숫자표 · AI 지시문 그대로)
+const numLbl = k => String(CAT[k]?.ko || k).replace(/\s*\([^)]*\)\s*$/, '');
+export const numSay = (s, max = 2) => {
+  try {
+    const ok = (Array.isArray(s?.claims) ? s.claims : []).filter(c => c && c.ok === 'ok' && CAT[c.metric] && c.v != null).slice(0, max);
+    const t = ok.map(c => `${numLbl(c.metric)} ${valU(c.metric, c.v)}${c.and && CAT[c.and.metric] && c.v2 != null ? ` · ${numLbl(c.and.metric)} ${valU(c.and.metric, c.v2)}` : ''}`);
+    return `${s.conclusion}${t.length ? ` (📊 ${t.join(' · ')})` : ''}`;
+  } catch { return String(s?.conclusion ?? ''); }
+};
 // 한 사람 발언 (도현·승우에게 가는 글 · 거래 일지 강혁·동헌 의견)
 export const numSideText = s => `${s.conclusion}\n근거: ${s.text || '없음'}\n숫자 근거: ${s.claims.length ? s.claims.map(claimLine).join(' / ') : '없음'}`;
 const SIDE_KO = { BULL: '사자', BEAR: '사지 말자' };
@@ -1107,7 +1116,7 @@ export async function runResearch(llm, ctx, io) {
         for (const [side, s] of said) {
           hist.push({ who: side, text: numSideText(s), num: s });
           note(side, { summary: s.conclusion, sections: [{ h: `${pick.name} 🗣 숫자 토론 (${SIDE_KO[side]})`, items: [{ t: '결론', body: s.conclusion }, { t: '근거', body: s.text }, ...s.claims.map(c => ({ t: `${CLAIM_MARK[c.ok] || CLAIM_MARK.fail} ${claimKo(c)}`, sub: claimReal(c) }))] }] });
-          io.busy(side, false); io.say(side, s.conclusion);
+          io.busy(side, false); io.say(side, numSay(s));
         }
         numOn = true;
         try { dc = dcOf(hist); } catch { dc = null; }
