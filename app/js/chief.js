@@ -52,7 +52,9 @@ export function chiefData(e, now = Date.now()) {
   const d = onePageData(c, ctx), s = d.s || {};
   const r2 = v => Number.isFinite(v) ? +(+v).toFixed(2) : null;
   const week = new Date(Date.parse(today + 'T00:00:00Z') - 6 * 86400e3).toISOString().slice(0, 10);
-  const costT = Object.fromEntries(J.costByAgent(today)), costW = J.costByAgent(week);
+  // 🧾 다인 교훈·승우 복기 장부(INSP_REFL·ACE_REV)는 수빈 자료에선 원래 직원에 다시 합침 (AI 가 보는 자료 모양 그대로)
+  const fold = rows => { const m = {}; for (const [w, k] of rows) { const b = J.baseWho(w); m[b] = (m[b] || 0) + (+k || 0); } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const costT = Object.fromEntries(fold(J.costByAgent(today))), costW = fold(J.costByAgent(week));
   const out = {
     date: today, mode: modeOf(c),
     perf: { n: s.n ?? 0, winRate: s.winRate ?? null, pf: s.pf === Infinity ? 'inf' : s.pf ?? null, avgWin: d.avgWin, avgLoss: d.avgLoss, pnlKRW: Math.round(s.pnl || 0) },

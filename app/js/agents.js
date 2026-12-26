@@ -1056,6 +1056,7 @@ export async function runResearch(llm, ctx, io) {
       const base = blitzPlan(pick, sc);
       const fb = why => { io.say('INSP', planFbLine(pick.name, why, base, px, fast)); /* 🗂 v228.18 코드 계획 숫자도 원으로 */ return { ok: false, why, z: null, plan: base, base }; };
       if (budgetOut(ctx.day, ctx.cfg)) return fb('⏳ 오늘 AI 예산 다 씀');
+      if (ctx.cfg?.dainAi !== true) return fb('🧮 코드로 계획 · AI 0원'); // 🧯 v228.25 대표님 '다인 폭주': 다인 계획 AI 기본 끔 → 성안 코드 계획 그대로 (⚙ dainAi 켜면 예전 AI 계획)
       io.busy('INSP', true);
       try {
         const sp0 = +((1 - base.stop_price / px) * 100).toFixed(2), tp0 = +((base.target_price / px - 1) * 100).toFixed(2);
@@ -1990,7 +1991,7 @@ export const reflectReq = trade => ({
 });
 export async function reflect(llm, trade) {
   const q = reflectReq(trade);
-  const r = await llm.ask({ ...q, who: 'INSP', side: true }); // 🔧 v199 곁 일 몫 · 📝 v229 비용은 다인 몫 (도현 자리)
+  const r = await llm.ask({ ...q, who: 'INSP', bill: 'INSP_REFL', side: true }); // 🔧 v199 곁 일 몫 · 📝 v229 비용은 다인 몫 (도현 자리) · 🧾 v228.20 장부는 '📝 다인 교훈'으로 따로
   return r.json;
 }
 

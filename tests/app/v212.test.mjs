@@ -230,7 +230,7 @@ test('🎯 ⑤ 관문은 하나도 안 풂: block · 새 매수 멈춤 · 그림
   await no(e => { e.cfg.deskMode = 'shadow'; }, /그림자만/);
   await no(e => { e.cfg.deskMode = 'off'; }, /꺼짐/);
   await no(e => { e.cfg.deskMaxOpen = 1; e.st.positions = [{ market: 'KRW-Z', via: 'desk', qty: 1, entry: 1, stop: 0.9 }]; }, /보유는 1개까지/);
-  await no(e => { e.apM = { m: 'KRW-A', at: Date.now() }; }, /회의가 방금 이 코인/); // 🎯 v228.24 회의 중엔 삼 (같은 코인을 회의가 사기 시작했으면 안 삼)
+  await no(e => { e.apM = { m: 'KRW-A', at: Date.now() }; }, /회의가 방금 이 코인/); // 🎯 v228.26 회의 중엔 삼 (같은 코인을 회의가 사기 시작했으면 안 삼)
   await no(e => { e.buyN = 1; }, /매수 주문이 도는 중/);
   await no(e => { e.cfg.mode = 'hand'; }, /직접 주문/);
   await no(e => { e.ph = () => ({ phase: 'off' }); }, /매매 시간 아님/);

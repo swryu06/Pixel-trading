@@ -181,7 +181,7 @@ test('3 AI 예산: 다 써도 코드 매수(entryBlock)는 안 막음 · AI 회�
   assert.match(eng, /sellMeetOn\(\) \{ return [^}]*!aiMeetOut\(/, '매도 회의 대신 코드 매도 규칙');
   assert.match(eng, /AI 재확인을 못 해 접습니다/); assert.match(eng, /AI 결재를 못 받아 접습니다/);
   assert.match(sh, /aiSideOut\(this\.st\.day, this\.cfg\)\) return null/, '📝 복기 회의');
-  for (const [f, re] of [['app/js/review.js', /who: 'ACE', side: true/], ['app/js/chief.js', /who: 'CHIEF', side: true/], ['app/js/talk.js', /talkReq\(c, crew, table\), side: true/], ['app/js/agents.js', /who: 'INSP', side: true/], ['app/js/llm.js', /const tok = side \? \{ side: 1 \} : \{\}/]]) assert.match(read(f), re, f);
+  for (const [f, re] of [['app/js/review.js', /who: 'ACE', (bill: 'ACE_REV', )?side: true/], ['app/js/chief.js', /who: 'CHIEF', side: true/], ['app/js/talk.js', /talkReq\(c, crew, table\), side: true/], ['app/js/agents.js', /who: 'INSP', (bill: 'INSP_REFL', )?side: true/], ['app/js/llm.js', /const tok = side \? \{ side: 1 \} : \{\}/]]) assert.match(read(f), re, f);
   { const ag = read('app/js/agents.js'), i = ag.indexOf('export const reflectReq'); assert.doesNotMatch(ag.slice(i, ag.indexOf('\n});', i)), /side/, 'Batch 요청 본문엔 side 를 안 넣음'); }
 });
 

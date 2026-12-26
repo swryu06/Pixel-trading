@@ -1,4 +1,4 @@
-// v228.24 🎯 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려 · 총동원")
+// v228.26 🎯 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려 · 총동원")
 //  ① 데스크 전체 🧪: '증명 못 함'(wfTest fail)으로 15코인 전부 끄지 않음 · 최근 14일 묶음 t ≤ −1 · 평균 < 0 (확실히 손해)만 전체 ⛔
 //  ② 코드 길(🎯·🔥·🗜·🟢·⏳)은 회의 중·다른 코인 결재 대기에도 삼 · 같은 코인·buyN·멈춤·한도는 그대로 · 회의 결재 매수는 주문 직전 보유 수·현금 다시
 //  ③ 대기 작전: 회의 중에도 닿음·바닥을 적음 · 회의 중 닿은 작전은 안 접고 끝나면 재확인 · 바쁘다고 작전을 버리지 않음
@@ -183,6 +183,25 @@ test('③ 돌파 작전(기본 켬): 회의 중 넘은 작전은 시간이 끝�
   // 넘지 않은 채 시간이 끝난 작전은 예전처럼 접음
   const c = dip({ market: 'KRW-C', kind: 'breakout', expiresAt: Date.now() - 1 }); e.st.waits = [c]; px = 990; calls.length = 0;
   await e.checkWaits(); assert.deepEqual(e.st.waits, []); assert.equal(calls.length, 0);
+});
+
+test('③ 회의 중 닿음(w.hit)은 한가한 확인 한 번만: 다시 봤는데 안 맞으면 지움 → 시간 끝이면 다음 확인에서 접힘 (10분 연장 안 함)', async () => {
+  const { e } = await engine();
+  const b = dip({ market: 'KRW-K', kind: 'breakout' }); e.st.waits = [b]; e.busy = true;
+  let px = 1001; e.api.ticker = async ms => [].concat(ms).map(market => ({ market, trade_price: String(px) }));
+  await e.waitTrack(); assert.equal(b.hit?.p, 1001);
+  b.expiresAt = Date.now() - 1;
+  const calls = []; e.recheck = async (ww, p) => { calls.push([ww.market, p]); return 'buy'; };
+  e.busy = false; px = 999; // 회의가 끝났을 때는 다시 아래로
+  await e.checkWaits(); assert.equal(calls.length, 0); assert.equal(b.hit, undefined, '한가한 확인이 본 닿음은 지움'); assert.deepEqual(e.st.waits, [b], '이번 확인은 아직 접지 않음');
+  px = 1002; // 시간 끝 + 닿음 없음 → 새로 넘어도 사지 않고 접힘
+  await e.checkWaits(); assert.equal(calls.length, 0, '시간 끝난 뒤 새로 넘은 건 안 삼'); assert.deepEqual(e.st.waits, []);
+  // 눌림(dipBounce 끔)도 같음
+  const d = dip({ market: 'KRW-D' }); e.cfg.dipWait = true; e.cfg.dipBounce = false; e.st.waits = [d]; e.busy = true; px = 999;
+  await e.waitTrack(); assert.equal(d.hit?.p, 999); d.expiresAt = Date.now() - 1; e.busy = false; px = 1003;
+  await e.checkWaits(); assert.equal(d.hit, undefined); px = 998; await e.checkWaits(); assert.equal(calls.length, 0); assert.deepEqual(e.st.waits, []);
+  // 엔진: 루프에서 지움 (v228b unYj 가 이 줄을 빼고 v226.8 본문과 비교)
+  assert.match(read('app/js/engine.js'), /      if \(w\.hit\) \{ delete w\.hit; this\.save\(\); \} \/\/ ⏳🎯 v228\.26 회의 중 닿음\(w\.hit\)은 한가한 확인 한 번만/);
 });
 
 test('③ 엔진 틱: 회의·결재·매수 중에도 대기 작전 지켜보기 (AI 0원 · 기다리지 않음)', () => {

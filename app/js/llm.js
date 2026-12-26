@@ -289,8 +289,9 @@ export class LLM {
     try { this.onWarn(WARN56, `${model} → ${DOWN56[model]}: ${emsg(e).slice(0, 120)}`); } catch { /* 알림 실패해도 요청은 그대로 */ }
   }
   // schema 가 있으면 JSON 으로 받습니다. tools 가 있으면(웹 검색) 텍스트로 받습니다.
+  // bill: 🧾 v228.20 비용·캐시 장부 키만 따로 (예: 다인 교훈 INSP_REFL · 승우 복기 ACE_REV · 모델은 who 설정 그대로)
   // who: 직원 이름. ⚙에서 직원별로 고른 모델이 있으면 그걸 씁니다 (자료 수집 직원만)
-  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, think = '', timeoutMs = 0, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null }) { // 🧠 v229 think 'adaptive': 깊게 생각 (리스크 팀 Haiku) · timeoutMs: 이 요청만 시간 초과 // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
+  async ask({ system, user, schema, effort = 'medium', tools, maxTokens = 16000, tier, who, model: force, noThink = false, think = '', timeoutMs = 0, shared = '', lead = '', fix = '', side = false, aceCache = false, tierEffort = null, bill = '' }) { // 🧠 v229 think 'adaptive': 깊게 생각 (리스크 팀 Haiku) · timeoutMs: 이 요청만 시간 초과 // 🔧 v199 side: 복기·잡담·보고·교훈 (하루 예산의 곁 일 몫으로 셈)
     if (srvView()) throw new Error('srv-view'); // ☁️ v228 서버 모드: 이 폰은 AI 를 안 부름 (돈이 두 번 나가지 않게)
     let model = this.modelFor(who, tier, force);
     if (!this.client) throw new Error('Claude API 키가 없습니다');
@@ -369,12 +370,12 @@ export class LLM {
       messages.push({ role: 'assistant', content: res.content }); // 웹 검색이 길어지면 이어서
     }
     } catch (e) {
-      if (usd > 0) { try { tok.outUSD = outUSD; this.onCost(usd, tok, who || '기타'); } catch { /* 비용 기록 실패는 원래 오류를 가리지 않음 */ } }
+      if (usd > 0) { try { tok.outUSD = outUSD; this.onCost(usd, tok, bill || who || '기타'); } catch { /* 비용 기록 실패는 원래 오류를 가리지 않음 */ } }
       if (usd > 0 && e && typeof e === 'object') try { e.usd = usd; } catch { /* 읽기 전용 오류 */ } // 부른 쪽(🗣 대화 한도)이 쓴 돈을 셈
       throw e;
     }
     tok.outUSD = outUSD; // 출력(생각 포함) 값: 어디서 돈이 나가는지 보기용
-    this.onCost(usd, tok, who || '기타');
+    this.onCost(usd, tok, bill || who || '기타');
     this.lastUsage = tok;
     const paid = e => Object.assign(e, { usd }); // 🔧 v178: 돈은 이미 씀 (부른 쪽 한도 셈용)
     if (res.stop_reason === 'refusal') throw paid(new Error('AI가 이 요청을 거절했습니다'));
