@@ -391,6 +391,6 @@ test('연결 사건·파일·판 번호', () => {
   const rm = read('app/README.md');
   assert.ok(rm.indexOf('## v228.35 🔄 앱 복귀 즉시 재연결 · 서버 업데이트는 회의 끝나고') > 0);
   assert.ok(rm.indexOf('## v228.35') < rm.indexOf('## v228.30'));
-  assert.equal(APP_V, 'v228.47');
+  assert.equal(APP_V, 'v228.50');
   assert.ok(!/sk-ant|relayKey/.test(read('app/js/srvupd.js')), '키 없음');
 });
