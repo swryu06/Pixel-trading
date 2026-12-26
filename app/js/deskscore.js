@@ -11,11 +11,12 @@ import { load, save } from './store.js';
 import { statA, aggSum } from './robust.js';
 import { tgSend } from './notify.js';
 import * as J from './journal.js';
+import { I4_FEAT, i4FeatX } from './ind4.js'; // 📊 v228.73 새 지표 4개 (vw·cvd·orb·fp 신호 + 숫자 값) → 점수 특징
 
 export const SC = Object.freeze({
   key: 'deskScoreSt', winMs: 30 * 86400e3, retrainMs: 6 * 3600e3, retryMs: 20 * 60e3, folds: 5, first: 0.4, purgeMs: 30 * 60e3 + 20e3 /* 30분 청산 + 20초 지정가 */, gap: 30 * 60e3,
   minTrain: 150, minTest: 20, minOosClu: 20, tMin: 1, halfN: 30, half: 0.5, revN: 20, revMin: 10, revDays: 3, sigN: 30, banN: 15, banT: -1,
-  lam: 30, minNz: 30, evCap: 1, shareK: 2, ver: 2, clip: 3, cpK: 20, sigMs: 5 * 60e3, stepMs: 20, chunk: 400, memoMs: 60e3, liveMs: 30e3,
+  lam: 30, minNz: 30, evCap: 1, shareK: 2, ver: 3 /* 📊 v228.73 새 지표 특징 붙임 → 예전 모델 다시 배움 */, clip: 3, cpK: 20, sigMs: 5 * 60e3, stepMs: 20, chunk: 400, memoMs: 60e3, liveMs: 30e3,
 });
 export const scModeOf = cfg => (cfg?.deskScore === 'off' ? 'off' : 'on');
 const fin = Number.isFinite;
@@ -36,8 +37,11 @@ export const FEAT = [
   ['h0', '시간대'], ['h1', '시간대'], ['h2', '시간대'], ['h3', '시간대'],
   ['sf_', '새 기록'], ['sp', '스프레드'], ['atr', '변동성'], ['s', '손절 폭'], ['tg', '목표 폭'], ['rt', '비용'], ['gap', '기대 여유'], ['btc', 'BTC'],
   ['cp', '코인 성적'], ['cpn', '코인 성적'],
+  ['k_tl', '추세선 돌파'], ['tld', '추세선 돌파'], ['tlv', '추세선 돌파'], // 📐 v228.75 'tl' 가족 (sk 'tl' · 선 위 거리 % · 거래량 배수 log) · 뒤에만 더함
+  ...I4_FEAT, // 📊 v228.73 i_vw·i_cvd·i_orb·i_fp + vwD…fpD 값·있음
 ];
 export const NF = FEAT.length;
+const I4_AT = NF - I4_FEAT.length; // 📊 새 지표 칸은 맨 뒤
 // 줄 종류: 업비트 선행·체결 몰림 · 완화 · 기대 관문 전 · 원래
 export const kindOf = r => (r?.k === 'uplead' || r?.k === 'flow' ? r.k : r?.lw != null ? 'loose' : r?.ev === 0 ? 'ev0' : 'main');
 // 새 줄 그때 값 (짧게 · 소수 3자리): [호가 차이 %, ATR %, 손절 %, 목표 %, 비용 %, 기대 − 문턱, BTC 5분 %]
@@ -48,7 +52,7 @@ export function scFeat(r = {}, cp = [0, 0]) {
   const x = new Array(NF).fill(0), K = kindOf(r), f = String(r.f || ''), tv = r.tv || {};
   x[{ main: 0, ev0: 1, loose: 2, uplead: 3, flow: 4 }[K]] = 1;
   'ABCDEG'.split('').forEach((c, i) => { if (f.includes(c)) x[5 + i] = 1; });
-  x[11] = f.replace(/F/g, '').length / 3; x[12] = Math.min(5, r.tk ? String(r.tk).split(',').length : 0) / 5;
+  x[11] = f.replace(/[^A-Z]/g, '').replace(/F/g, '').length / 3; // 📐 v228.75 'tl' 같은 소문자 가족 이름은 가족 수에 안 셈 x[12] = Math.min(5, r.tk ? String(r.tk).split(',').length : 0) / 5;
   x[13] = r.mk ? 1 : 0; x[14] = r.lg ? 1 : 0; x[15] = r.sx ? 1 : 0; x[16] = r.wd ? 1 : 0;
   if (fin(tv.Bq)) { x[17] = tv.Bq; x[18] = 1; } if (fin(tv.Cq)) { x[19] = tv.Cq; x[20] = 1; } if (fin(tv.Ersi)) { x[21] = tv.Ersi / 100; x[22] = 1; }
   if (K === 'uplead' && fin(tv.x)) x[23] = Math.max(-3, Math.min(3, tv.x));
@@ -57,6 +61,8 @@ export function scFeat(r = {}, cp = [0, 0]) {
   const t = fin(r.t) ? r.t : r.at; if (fin(t)) x[29 + Math.floor(((Math.floor(t / 3600e3) + 9) % 24) / 6)] = 1;
   if (Array.isArray(r.sf)) { x[33] = 1; for (let i = 0; i < 7; i++) { const v = r.sf[i]; if (fin(v)) x[34 + i] = Math.max(-5, Math.min(5, v)); } }
   x[41] = cp[0]; x[42] = cp[1];
+  if (r.sk === 'tl' || f === 'tl') { const tl = r.tl || {}; x[43] = 1; if (fin(+tl.d)) x[44] = Math.max(-3, Math.min(3, +tl.d)); if (fin(+tl.vr) && +tl.vr > 0) x[45] = Math.min(3, Math.log(+tl.vr)); } // 📐 v228.75 추세선 돌파 줄도 🧠 점수 특징
+  const xi = i4FeatX(r); for (let i = 0; i < xi.length; i++) x[I4_AT + i] = xi[i]; // 📊 v228.73
   return x;
 }
 // 배울 줄: 원래(기대 관문 전 포함) + 완화 + 👀⚡ · 사진 줄 · 비용 뺀 net · 최근 30일 · 🔥 예전 급등 뺌 · 시간 순

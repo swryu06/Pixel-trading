@@ -241,7 +241,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     await page.click('#ch-ind [data-i=sqz]'); await page.click('#ch-ind [data-i=box]'); await page.click('#ch-ind [data-i=sig]'); await page.waitForTimeout(300);
     await page.click('#ch-ind [data-i=box]'); await page.click('#ch-ind [data-i=sig]'); await page.waitForTimeout(300);
     const n2 = await panes();
-    if (!(chips === 3 && n1 < n0 && n2 === n0 && saved === false)) { console.log('ind', { n0, n1, n2, chips, saved }); return false; }
+    if (!(chips === 4 && n1 < n0 && n2 === n0 && saved === false)) { console.log('ind', { n0, n1, n2, chips, saved }); return false; }
     return true;
   })();
   // 🐞 세로축을 끌어 자동 맞춤을 끈 뒤 다른 코인으로 바꿔도 캔들이 보여야 함 (예전엔 예전 코인 가격 범위가 남음)

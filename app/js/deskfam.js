@@ -1,6 +1,6 @@
 // 🟢 v228.68 유진 신호 종류 증명 · 📦 유진 자리 5 → 10 (대표님: "유진 매수률 폭등" · 코드 · AI 0원)
 //  🟢 종류 증명 (⚙ deskFam 'on' 기본 | 'off'):
-//   · 종류 = 진입 가족 (A 📐 자리 · E 눌림 반등 · AE 둘 다 · deskstop sigKind 와 같은 이름) · 👀 uplead · ⚡ flow
+//   · 종류 = 진입 가족 (A 📐 자리 · E 눌림 반등 · AE 둘 다 · deskstop sigKind 와 같은 이름) · 👀 uplead · ⚡ flow · 📐 tl (v228.73 추세선 돌파)
 //   · 데스크 전체 코인을 합쳐 최근 14일 (그림자 체결 줄 + 실전 거래 · 같은 코인 30분 안은 한 묶음 → 겹침 안 셈)
 //     → 60묶음↑ · 코인 8개↑ · 비용 뺀 평균 > 0 · t > 2 면 그 종류는 '증명됨'
 //   · 🟢 실전이 아닌 코인(🟡 시험도 아님)에서 증명된 종류 신호만 크기 ×0.5 실전 (원래 크기 규칙 위에 곱함 · 절대 안 키움 · pos.dk.fam = 1 · dk.fk = 종류)
@@ -21,12 +21,13 @@ export const FM = Object.freeze({ winMs: 14 * 86400e3, minN: 60, minCoins: 8, tM
 export const SL = Object.freeze({ base: 5, def: 10, max: 20, revN: 20, revMin: 10, restMs: 3 * 86400e3, memoMs: 30e3 });
 export const FAM_MODES = Object.freeze(['on', 'off']);
 export const deskFamOf = cfg => (cfg?.deskFam === 'off' ? 'off' : 'on');
-export const FK_KO = Object.freeze({ A: '📐 자리', E: '눌림 반등', AE: '📐 자리+눌림', uplead: '👀 업비트 먼저', flow: '⚡ 체결 몰림' });
+export const FK_KO = Object.freeze({ A: '📐 자리', E: '눌림 반등', AE: '📐 자리+눌림', uplead: '👀 업비트 먼저', flow: '⚡ 체결 몰림', tl: '📐 추세선 돌파' }); // 📐 v228.73 추세선 돌파도 종류
 export const famKo = k => FK_KO[k] || String(k || '');
 
 // 신호 → 종류 키 (x.sk 가 있으면 그것 · 아니면 진입 가족) · 'X' 는 종류 아님
 export function famKeyOf(f, sk = null) {
-  if (sk === 'uplead' || sk === 'flow') return sk;
+  if (sk === 'uplead' || sk === 'flow' || sk === 'tl') return sk;
+  if (f === 'tl' || (f && typeof f === 'object' && f.tl && !f.A && !f.E)) return 'tl'; // 📐 v228.73 추세선 돌파 그림자 줄 (f 'tl')
   const k = sigKind(f); return k === 'X' ? '' : k;
 }
 // 일지 거래의 종류 증명 꼬리표 (엔진은 pos.ai 를 일지 trade.ai 로 그대로 옮김 · pos.dk.fam 은 보유 카드용)
@@ -35,12 +36,12 @@ export const xsOfT = t => !!(t?.ai?.xs || t?.dk?.xs);
 // 증명 줄 모으기 { m, t, net, k } · rows: 데스크 그림자 (v.rows) · yj: v.yjRows · trades: 일지
 export function famRows({ rows = [], yj = [], trades = [], mode = null, now = Date.now(), winMs = FM.winMs } = {}) {
   const from = now - winMs, out = [];
-  for (const r of rows || []) { if (!r || !fin(r.net) || !fin(r.t) || r.t < from || r.t > now || r.ev === 0 || r.wd || r.hot || !r.fill) continue; const k = famKeyOf(r.f); if (k) out.push({ m: r.m, t: r.t, net: r.net, k }); }
+  for (const r of rows || []) { if (!r || !fin(r.net) || !fin(r.t) || r.t < from || r.t > now || r.ev === 0 || r.wd || r.hot || !r.fill) continue; const k = famKeyOf(r.f, r.sk); if (k) out.push({ m: r.m, t: r.t, net: r.net, k }); }
   for (const r of yj || []) { if (!r || !fin(r.net) || !fin(r.t) || r.t < from || r.t > now || r.ev === 0 || !r.fill || !(r.k === 'uplead' || r.k === 'flow')) continue; out.push({ m: r.m, t: r.t, net: r.net, k: r.k }); }
   for (const t of trades || []) {
     if (t?.via !== 'desk' || t.hot || t.gone || t.recon || t.dk?.loose || t.dk?.wide || !fin(t.pct) || (mode && t.mode !== mode)) continue;
     const at = Date.parse(t.openedAt || t.at); if (!fin(at) || at < from || at > now) continue;
-    const k = famOfT(t) || (t.ai?.yk === 'uplead' || t.ai?.yk === 'flow' ? t.ai.yk : ''); if (k) out.push({ m: t.market, t: at, net: t.pct, k }); // 일지엔 종류 증명(ai.fm)·👀⚡(ai.yk)만 종류가 남음 · 나머지 실전 신호는 그림자 줄이 같이 있음
+    const k = famOfT(t) || (t.ai?.yk === 'uplead' || t.ai?.yk === 'flow' || t.ai?.yk === 'tl' ? t.ai.yk : ''); if (k) out.push({ m: t.market, t: at, net: t.pct, k }); // 일지엔 종류 증명(ai.fm)·👀⚡(ai.yk)만 종류가 남음 · 나머지 실전 신호는 그림자 줄이 같이 있음
   }
   return out;
 }
