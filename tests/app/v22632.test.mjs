@@ -156,8 +156,8 @@ test('💸 아낀 돈 = 실제 직원 평균 비용(7일 비용 ÷ 부른 수) �
 });
 
 test('🤖 버전 · SW · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.48';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.48'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.49';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.49'/);
   assert.match(read('app/README.md'), /v228\.4/);
   assert.match(read('app/js/journal.js'), /lowcut: \['🤖 코드 점수 1점 이하'/);
 });
