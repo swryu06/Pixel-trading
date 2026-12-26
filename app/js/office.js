@@ -807,9 +807,10 @@ export class Office {
     if (p.atMeet) p.meetUntil = this.t + MEET_HOLD;
     this.showBubble(k, text, 9000);
   }
-  showBubble(k, text, ms, work = false) {
+  showBubble(k, text, ms, work = false, now = false) {
     k = this.who(k); if (!this.people[k]) return;
-    if (!this._bubGo && (this._bubQ?.length || this.r3?.rushing?.())) { // 🏃 그림만 기다림 (같은 사람 옛 말풍선은 버림)
+    if (now && this._bubQ?.length) this._bubQ = this._bubQ.filter(b => b.k !== k); // 👆 누르면 바로 (기다리던 옛 말은 버림)
+    if (!now && !this._bubGo && (this._bubQ?.length || this.r3?.rushing?.())) { // 🏃 그림만 기다림 (같은 사람 옛 말풍선은 버림)
       this._bubQ = [...(this._bubQ || []).filter(b => b.k !== k), { k, text, ms, work, at: Date.now() }];
       this.bubPump(); return;
     }
@@ -880,7 +881,7 @@ export class Office {
     if (!this.people[best]) return;
     const b = this.bubbles[best];
     if (b && b.classList.contains('show') && !b.classList.contains('work') && this.hasNote?.(best)) this.onOpen?.(best);
-    else this.showBubble(best, this.people[best].last || `${roleOf(best)} 담당입니다. 대기 중이에요.`, 6000);
+    else this.showBubble(best, this.people[best].last || `${roleOf(best)} 담당입니다. 대기 중이에요.`, 6000, false, true);
   }
   tapCat() { this.cat.sit = 3000; this.fx.burst(this.cat.x, this.cat.y - 12, 'buy', this.cat.y); }
   clearBubbles() { this._bubQ = []; for (const b of Object.values(this.bubbles)) b.classList.remove('show'); }

@@ -50,6 +50,9 @@ test('🏃 뛰기는 회의로 부를 때만 (2배) · 그냥 돌아올 땐 걷�
   assert.match(src, /walk3\(c, dt \/ 1000 \* SPEED \* rushMul\(ru, t\)\)/);
   assert.equal((src.match(/c\.rush = /g) || []).length, 2, '만들기 · 끝내기 두 곳뿐');
   assert.match(src, /run: c\.runAmt/);
+  // 몸 좌우 흔들기(rotation.z)는 주석 안에 묻히면 안 됨 (반응 포즈 기울기를 되돌림)
+  const zl = src.split('\n').find(l => l.includes('c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt;'));
+  assert.ok(zl, 'rotation.z 줄'); assert.ok(!zl.slice(0, zl.indexOf('c.body.rotation.z = Math.sin(ph)')).includes('//'), '주석 안에 있으면 안 됨');
 });
 
 test("❗ 머리 위 '!' 는 뛰기 시작부터 1초만", () => {
@@ -102,6 +105,9 @@ test('💬 말풍선은 뛰는 사람이 앉을 때까지 최대 2초만 기다�
     // 같은 사람 옛 말풍선은 버림 · 일 끝나면 기다리던 일 말풍선 버림
     o.clearBubbles(); rushing = true; o.showBubble(k, '하나', 9000); o.showBubble(k, '둘', 9000); assert.equal(o._bubQ.length, 1); assert.equal(o._bubQ[0].text, '둘');
     o.clearBubbles(); o.showBubble(k, '일하는 중', 9000, true); o.setBusy(k, false); assert.equal(o._bubQ.length, 0);
+    // 👆 사람을 누르면 뛰는 중이어도 바로 · 기다리던 그 사람 옛 말은 버림
+    o.clearBubbles(); o.showBubble(k, '옛 말', 9000); assert.equal(o._bubQ.length, 1);
+    o.tapWho(k); assert.equal(o.bubbles[k].classList.contains('show'), true, '누르면 바로'); assert.equal(o._bubQ.length, 0);
   } finally { mock.timers.reset(); }
   // 엔진·회의 쪽 코드는 말풍선 기다림을 모름 (office.js 안에서만)
   for (const f of ['app/js/main.js', 'app/js/engine.js']) { let s = ''; try { s = readFileSync(new URL('../../' + f, import.meta.url), 'utf8'); } catch { continue; } assert.ok(!/rushing|bubbleHold|_bubQ/.test(s), f); }

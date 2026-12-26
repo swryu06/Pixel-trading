@@ -478,7 +478,7 @@ function pose(c, { sit, walkAmt, ph, type, talk, t, seed, crouch = 0, look = nul
   }
   if (reach && reach.amt > 0) { const A = c.arms.find(a => a.s === reach.s) || c.arms[0], k = reach.amt; A.sh.rotation.x += (-1.15 + Math.sin(t * 0.009) * 0.22 - A.sh.rotation.x) * k; A.el.rotation.x += (-0.25 - A.el.rotation.x) * k; A.sh.rotation.z = A.s * (0.1 + 0.15 * k); }
   c.body.position.y = (walkAmt > 0.1 ? Math.abs(Math.sin(ph)) * (0.06 + 0.05 * run) * walkAmt : Math.sin(t * 0.0021 + seed) * 0.012) - 0.05 * tr - 0.25 * crouch;
-  c.body.rotation.x = 0.3 * tr + 0.32 * crouch + (0.05 + 0.17 * run) * walkAmt; // 🏃 뛰면 몸을 앞으로 숙임 c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt;
+  c.body.rotation.x = 0.3 * tr + 0.32 * crouch + (0.05 + 0.17 * run) * walkAmt; c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt; // 🏃 뛰면 몸을 앞으로 숙임
   c.head.rotation.x = type ? 0.12 + Math.sin(t * 0.004 + seed) * 0.03 : talk ? Math.sin(t * 0.012) * 0.08 : Math.sin(t * 0.0013 + seed) * 0.04;
   c.head.rotation.y = type ? 0 : Math.sin(t * 0.0007 + seed * 3) * 0.18;
   if (nod) c.head.rotation.x += Math.sin(t * 0.007 + seed) * 0.1 * nod;
