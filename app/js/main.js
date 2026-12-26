@@ -96,6 +96,7 @@ import { allinHtml } from './allin.js'; // 🚀 거래량 늘리기 (장치 현�
 import { clText } from './codelane.js'; // 📐 v202 코드 매수 한 줄
 import { huntCardHtml } from './hunt.js'; // 🔥 v219 하준 급등 사냥 카드
 import { deskCardHtml, deskLogHtml, deskLightHtml } from './deskui.js'; // 🎯 v212 전담 데스크 (유진 카드 · 📋 전담 일지)
+import { ysNote } from './deskstop.js'; // 🛑 v228.47 보유 카드 학습 손절 한 줄
 import { staleText } from './stale.js'; // 😴 v202 제자리 정리 한 줄
 import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js';
@@ -1053,7 +1054,7 @@ function renderTrade(e) {
     const age = Math.floor((Date.now() - p.openedAt) / 60e3);
     const sc = p.scalp ? ` <span class="muted">${p.exitStyle ? `${p.exitStyle === 'ride' ? '📐' : '⭐'}${STYLE_KO[p.exitStyle]} ` : ''}${p.split ? '✂ ' : ''}⚡ ${p.checked ? `점검 통과 · ${(p.maxMin || 60) - age}분 안에 정리` : `${Math.max(0, 20 - age)}분 뒤 점검`}</span>` : '';
     const two = p.mode !== 'hand' && st.positions.some(q => q !== p && q.market === p.market && q.mode === p.mode); // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
-    const info = `<b>${esc(p.name)}</b>${sidHtml(tTag(p.no), esc)} <span class="muted">${ML(p.mode)}${two ? ` · 🤝 ${lotLabel(p)}` : ''}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}`;
+    const info = `<b>${esc(p.name)}</b>${sidHtml(tTag(p.no), esc)} <span class="muted">${ML(p.mode)}${two ? ` · 🤝 ${lotLabel(p)}` : ''}</span>${sc}<br><span class="${signCls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span> · 진입 ${price(p.entry)} · 손절 ${price(p.stop)} · 목표 ${price(p.target)}${(t => t ? `<br><span class="muted">${esc(t)}</span>` : '')(p.via === 'desk' ? ysNote(p) : '')}`; // 🛑 v228.47 학습 손절
     const id = esc(p.id);
     if (p.mode !== 'hand') { const sl = selling.has(p.id), fl = p.exitFail?.alarmAt ? `<p class="sellnow">${esc(e.exitFailLine(p))}</p>` : ''; return { id, rid: p.id, k: `s|${p.id}|${sl}|${!!fl}|${two}`, info: info + fl, html: `<div class="row"><div data-pi="${id}">${info}${fl}</div><button data-sell="${id}"${sl ? ' disabled' : ''}${two ? ' title="같은 코인 코드 몫·회의 몫을 같이 팝니다"' : ''}>${sl ? '매도 중…' : two ? '지금 매도 (두 몫)' : '지금 매도'}</button></div>` }; } // 🚨 손절류 매도가 안 됨: 빨간 줄
     const ask = p.sellAsk ? `<p class="sellnow">🚨 지금 빗썸 앱에서 전량 파세요 (${esc(EXIT_LABEL[p.sellAsk.why] || p.sellAsk.why)})</p>` : '';
@@ -1723,6 +1724,7 @@ function fillForm(over = null) {
   if (f.elements.deskRe) f.elements.deskRe.value = c.deskRe === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) f.elements.deskBt.value = c.deskBt === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명
   for (const k of ['deskEvNet', 'cgRescue', 'deskRty']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'auto'; // 🔓 v228.44
+  if (f.elements.yjStop) f.elements.yjStop.value = ['auto', 'shadow', 'off'].includes(c.yjStop) ? c.yjStop : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) f.elements.deskWide.value = c.deskWide === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskLoose) f.elements.deskLoose.value = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; // 🎯 v226.31
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 5); // 🎯 v212 · 기본 5 (예전 3)
@@ -1844,6 +1846,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.deskRe) c.deskRe = f.elements.deskRe.value === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) c.deskBt = f.elements.deskBt.value === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명
   for (const k of ['deskEvNet', 'cgRescue', 'deskRty']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'auto'; // 🔓 v228.44
+  if (f.elements.yjStop) c.yjStop = ['auto', 'shadow', 'off'].includes(f.elements.yjStop.value) ? f.elements.yjStop.value : 'auto'; // 🛑 v228.47 유진 손절 위치 학습
   if (f.elements.deskWide) c.deskWide = f.elements.deskWide.value === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskLoose) { const pv = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; c.deskLoose = ['auto', 'on', 'off'].includes(f.elements.deskLoose.value) ? f.elements.deskLoose.value : 'auto'; if (c.deskLoose !== pv) c.deskLooseAt = Date.now(); } // 🎯 v226.31 · 고침 2: 바꾼 때 적음 (자동 되돌리기 뒤 '자동' 다시 고르면 엔진이 안 돌 때 바꿔도 다시 켬)
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 5; // 🎯 v212 · 기본 5
