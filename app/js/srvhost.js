@@ -20,6 +20,7 @@ import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
+import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { rgChip } from './regime.js'; // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
@@ -278,6 +279,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
+    ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
