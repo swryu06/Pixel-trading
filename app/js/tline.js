@@ -246,10 +246,11 @@ export const tlMethods = {
     const name = this.names?.[m] || nm(m), why = `📐 추세선 돌파 (${g.tf}분봉 · 거래량 ${g.vr}배 · 선 위 ${d}%)`;
     if (!ev || tlMode(this.cfg) !== 'on' || deskModeOf(this.cfg) !== 'auto') { this.log?.(`🎯 ${name}: ${why} → 그림자 기록 (${!ev ? `기대 ${en}% < ${need}%` : '실전 아님'})`); return { sh, live: false }; }
     let pr = null; try { pr = coinProof(v.rows, m, null, ds.since?.[m] || 0, this.deskBtFor?.(m, now)); } catch { pr = null; }
-    if (!pr?.live) { this.log?.(`🎯 ${name}: ${why} → 그림자 기록 (${pr?.why || '증명 모름'})`); return { sh, live: false }; }
+    let fz = null; if (!pr?.live) { try { fz = this.deskFamOk?.(m, 'tl', now) || null; } catch { fz = null; } } // 🟢 v228.73 📐 도 종류 증명 (데스크 전체 tl 증명 → 🟢 아닌 코인 ×0.5 · deskTry 가 표시)
+    if (!pr?.live && !fz?.ok) { this.log?.(`🎯 ${name}: ${why} → 그림자 기록 (${pr?.why || '증명 모름'})`); return { sh, live: false }; }
     if (dx?.no) { this.log?.(`🎯 ${name}: ${why} → 안 삼 (${dx.no})`); try { this.fnLaneHit?.('desk', null, dx.no); } catch { /* 기록만 */ } return { sh, live: false, no: dx.no }; }
-    this.deskTry?.(m, { at: now, name, why, entry, ask, last: px, sp: r2(sp), stopPct: s, ...(ys?.sL ? { ys: { s: ys.sL, s0, at: now, ...(ys.act ? { a: 1 } : {}) } } : {}), tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt: false, rt, need, need0: need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), f: { tl: 1 }, en, sk: 'tl', su: null, sh, tk: [], lvl: g.lv, ...(pr.bt ? { bt: 1 } : {}) }, now)?.catch?.(() => null);
-    return { sh, live: true };
+    this.deskTry?.(m, { at: now, name, why, entry, ask, last: px, sp: r2(sp), stopPct: s, ...(ys?.sL ? { ys: { s: ys.sL, s0, at: now, ...(ys.act ? { a: 1 } : {}) } } : {}), tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt: false, rt, need, need0: need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), f: { tl: 1 }, en, sk: 'tl', su: null, sh, tk: [], lvl: g.lv, ...(pr?.bt ? { bt: 1 } : {}) }, now)?.catch?.(() => null);
+    return { sh, live: true, ...(fz?.ok ? { fam: 1 } : {}) };
   },
   // 10초마다 (exitWatch 뒤 · 기다리지 않음): ③ 남은 몫 선 보기 · ②③ 채점 · 되돌림
   async tlTickE(now = Date.now()) {

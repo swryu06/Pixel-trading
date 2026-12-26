@@ -247,7 +247,7 @@ test('되돌림: 실전 20번 합 < 0 → 3일 예전 방식 (채팅 GUARD 한 �
   assert.equal(TL.tlIn({ n: 1, dn: { bad: { p1: 1, t1: 1, p2: 1, t2: 2 }, 'KRW-A': { p1: 'x' } } }).dn['KRW-A'], undefined);
   const ch = read('app/js/chart.js'); assert.ok(ch.includes("color: '#3b82f6'") && ch.includes("color: '#f59e0b'")); assert.match(ch, /this\.tlDn, this\.tlUp\]\) x\?\.setData\(\[\]\)/);
   assert.match(read('app/js/main.js'), /tl: \(\(\) => \{ try \{ return tlChart\(m, S\.srvView/);
-  assert.match(read('app/js/main.js'), /\+ tlBoard\(\) \/\* 📐✅📈 v228\.70 \*\/ \+ sgBoard\(\)/);
+  assert.match(read('app/js/main.js'), /\+ tlnBoard\(\) \/\* 📐✅📈 v228\.70 \*\/ \+ jhHtml\(/);
 });
 
 test('설정 네 곳 · 기본값 on · 증명 묶음 아님 · 백업 LEVER_KEYS · sw · 설치 자리 · engine/broker/server 안 바꿈', () => {
@@ -262,10 +262,10 @@ test('설정 네 곳 · 기본값 on · 증명 묶음 아님 · 백업 LEVER_KEY
   if (d) for (const k of ['deskTl', 'brkClose', 'runTl']) assert.equal(d[k], 'on');
   assert.equal(TL.tlMode({}), 'on'); assert.equal(TL.bcMode({}), 'on'); assert.equal(TL.rnMode({ runTl: 'x' }), 'on'); assert.equal(TL.bcMode({ brkClose: 'shadow' }), 'shadow');
   assert.ok(B.LEVER_KEYS.includes('tline'));
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/tline.js'")); assert.match(sw, /^const V = 'pt-v228.70';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/tline.js'")); assert.match(sw, /^const V = 'pt-v228.73';$/m);
   assert.match(read('app/js/simpass.js'), /import\('\.\/tline\.js'\)\.then\(m => m\.tlInstall\(Engine\)\)/);
   assert.match(read('app/js/main.js'), /try \{ tlArm\(engine\); \}/);
-  assert.ok(read('app/README.md').indexOf('## v228.70 📐 추세선 돌파 · ✅ 돌파 마감 확인 · 📈 상승 추세선 매도') < read('app/README.md').indexOf('\n## v228.69'));
+  assert.ok(read('app/README.md').indexOf('## v228.73 📐 추세선 돌파 · ✅ 돌파 마감 확인 · 📈 상승 추세선 매도') < read('app/README.md').indexOf('\n## v228.69'));
   // engine.js · broker.js · server/*.mjs 는 이 묶음에서 안 바꿈
   let diff = ''; try { diff = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'app/js/engine.js', 'app/js/broker.js', 'server'], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }); } catch { diff = ''; }
   assert.equal(diff.trim(), '');

@@ -74,7 +74,7 @@ export const methods = {
       if (this.busy && !codeLane(via)) return '회의 중'; // 🎯 v228.26 코드 길(🎯·🔥·🗜·🟢·⏳)은 회의 중에도 삼 (AI 0원 · 같은 코인 잠금·보유 수·하루 횟수·손실은 그대로)
       if (this.st.pending && !codeLane(via)) return '결재·매수 대기 중'; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 삼 · 🤝 v228.32 같은 코인도 (회의 몫은 lots.js 가 한도 안으로)
       if (this.cfg.coinMode === 'only' && !(this.cfg.favorites || []).includes(m.replace(/^KRW-/, ''))) return '⚙ 고른 코인만 모드에서 고른 코인이 아님'; // 🔧 v203 검사
-      if (via === 'desk') { const dn = typeof this.deskNo === 'function' ? this.deskNo(m, now, { ...(o.trial ? { trial: 1 } : {}), ...(add ? { add } : {}) }) /* 🟡 유진 시험 매수 · ➕ 추가 매수 */ : '전담 데스크 없음'; if (dn) return dn; } // 🎯 v212 데스크 보유 수·코인 쉼·증명
+      if (via === 'desk') { const dn = typeof this.deskNo === 'function' ? this.deskNo(m, now, { ...(o.trial ? { trial: 1 } : {}), ...(o.fam ? { fam: o.fam } : {}), ...(add ? { add } : {}) }) /* 🟡 유진 시험 매수 · 🟢 v228.68 종류 증명 · ➕ 추가 매수 */ : '전담 데스크 없음'; if (dn) return dn; } // 🎯 v212 데스크 보유 수·코인 쉼·증명
       else if (via === 'sqzh') { const sn = typeof this.sqzhNo === 'function' ? this.sqzhNo(m, now) : '🗜 히스토그램 없음'; if (sn) return sn; } // 🗜 v226.29 유진 히스토그램: 보유 2·하루 8·증명·유의 (데스크 보유 수·증명과 따로)
       else if (via === 'hunt') { const hn = typeof this.huntNo === 'function' ? this.huntNo(m, now) : '급등 사냥 없음'; if (hn) return hn; } // 🔥 v219 하준 급등 사냥: 보유 2·하루 20·쉼·관문·늦은 추격·유의
       else if (via === NM.via) { // ⏳ v206 검토: 하루 횟수·보유 수 따로 (🔁 재진입·🆕 신규 상장 몫을 안 뺏음)
@@ -94,7 +94,7 @@ export const methods = {
   //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수 · 되돌리는 함수를 돌려주면 nofill 때 부름) · 돌려줌: { pos, id, krw } | { no }
   async codeBuy(o, now = Date.now(), onBuy = null) {
     const name = o.name || this.names?.[o.m] || o.m.slice(4), strict = codeStrict(o.via), tg = o.tag === 'listing' ? '🆕' : o.tag === 'reentry' ? '🔁' : o.tag || '🤖';
-    const bo0 = this.brdOrd; this.brdOrd = true; let no; try { no = this.codeNo(o.m, now, o.via, { ...(o.trial && o.via === 'desk' ? { trial: 1 } : {}), ...(o.add && o.via === 'desk' ? { add: o.add } : {}) }); } finally { this.brdOrd = bo0; } // 🔧 v228.31 검사: 실제 매수 시도만 🌊 시장 폭 유령 · 🟡 유진 시험 매수 (데스크 몫 자격을 다시 봄)
+    const bo0 = this.brdOrd; this.brdOrd = true; let no; try { no = this.codeNo(o.m, now, o.via, { ...(o.trial && o.via === 'desk' ? { trial: 1 } : {}), ...(o.fam && o.via === 'desk' ? { fam: o.fam } : {}), ...(o.add && o.via === 'desk' ? { add: o.add } : {}) }); } finally { this.brdOrd = bo0; } // 🔧 v228.31 검사: 실제 매수 시도만 🌊 시장 폭 유령 · 🟡 유진 시험 매수 (데스크 몫 자격을 다시 봄)
     if (no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${no})`); return { no }; }
     const add = o.via === 'desk' && o.add ? o.add : null; // ➕ v228.62 (codeNo 가 그 보유 하나뿐인지 봄)
     if (!(o.px > 0) || !(o.stopPct > 0) || !(o.targetPct > 0)) return { no: '계획 없음' };

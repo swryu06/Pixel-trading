@@ -5,7 +5,7 @@
 //  · 새로고침 전에 '적용 요청'을 폰에 남김 (근무 · 절전 화면) → 다시 켜지면 '✓ vX 적용됨' + 근무 그대로 이어서
 //  · 새 버전 확인: 화면을 다시 볼 때 + 보이는 동안 10분마다
 // 🔧 v226.11 검사: 지금 도는 코드의 버전 (캐시 이름이 아니라 코드 안에 박음 · sw.js V 와 같은지 시험이 확인)
-export const APP_V = 'v228.70';
+export const APP_V = 'v228.73';
 // ⏳ v228.41 이 버전이 급한가 (true 면 서버 새 버전 30분 간격을 안 기다림 · 보통 false · 급한 고침 빌드에서만 true)
 export const APP_URGENT = false;
 export const UPD = Object.freeze({ checkMs: 10 * 60e3, pollMs: 1000, waitMaxMs: 10 * 60e3, reqTtlMs: 30 * 60e3, doneShowMs: 8000, key: 'pt.updReq' });
