@@ -669,7 +669,7 @@ export class Engine {
       try { res = await this.llm.batchFetch(it.batchId); } catch { res = null; }
       if (!res) { if (now - it.at < 26 * 3600e3) keep.push(it); continue; }
       for (const x of res) {
-        if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'INSP'); // 📝 v229 교훈 쓰기 비용은 다인 몫 (도현 자리)
+        if (x.usd) this.llm.onCost(x.usd, { ...(x.usage || {}), side: 1 }, 'INSP_REFL'); // 📝 v229 교훈 쓰기 비용은 다인 몫 (도현 자리) · 🧾 v228.20 장부는 '📝 다인 교훈'으로 따로
         if (x.json) this.applyReflect(x.json, it.info);
         else if (x.err && it.trade) { // 🔧 v226.17 검사: Batch 실패(예: 5.6 을 못 씀) → 바로 호출로 (5.6 못 쓰면 거기서 5.5 · 알림)
           try { this.applyReflect(await reflect(this.llm, it.trade), it.info); } catch { /* 교훈 하나는 건너뜀 */ }

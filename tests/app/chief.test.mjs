@@ -161,3 +161,13 @@ test('🧑‍💼 저장 공간이 꽉 차도 오늘 보고는 남김 (최신이
   assert.equal(C.chiefSkip({ ...base, log: [{ date: '2026-12-19' }, { date: DAY }] }), '오늘 보고 끝');
   assert.equal(C.chiefSkip({ ...base, log: [{ date: '2026-12-19' }], tries: {} }), '');
 });
+
+test('🧾 다인 교훈·승우 복기 장부는 수빈 자료에선 원래 직원에 다시 합침 (자료 모양 그대로)', () => {
+  fresh();
+  S.save('aicost', { [DAY]: { INSP: 10, INSP_REFL: 5, ACE: 20, ACE_REV: 7, BULL: 3 } });
+  const { e } = fakeEngine();
+  const d = C.chiefData(e);
+  assert.deepEqual(d.aiCostKRW.today, { ACE: 27, INSP: 15, BULL: 3 });
+  assert.deepEqual(Object.keys(d.aiCostKRW.week), ['ACE', 'INSP', 'BULL'], '큰 순서 그대로');
+  assert.ok(!/INSP_REFL|ACE_REV/.test(JSON.stringify(d)));
+});
