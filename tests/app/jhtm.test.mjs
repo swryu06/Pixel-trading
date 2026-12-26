@@ -208,11 +208,11 @@ test('⏳ 설정 4곳 · 백업 · 서비스 워커 · 고리는 main.js (engine
   assert.equal(S.DEFAULT_SETTINGS.jhTm, 'auto');
   const f = SU.FIELDS.jhTm; assert.ok(f && f[0] === 'proof' && f[1].length <= 24 && f[2].length <= 40, JSON.stringify(f));
   const html = read('app/index.html'); assert.match(html, /<select name="jhTm"><option value="auto">[^<]+<\/option><option value="shadow">[^<]+<\/option><option value="off">/);
-  const main = read('app/js/main.js'); assert.match(main, /f\.elements\.jhTm\.value = \['shadow', 'off'\]/); assert.match(main, /c\.jhTm = \['shadow', 'off'\]/); assert.match(main, /jhInstall\(engine\)/); assert.match(main, /jhHtml\(engine\.cfg/);
+  const main = read('app/js/main.js'); assert.match(main, /f\.elements\.jhTm\.value = \['shadow', 'off'\]/); assert.match(main, /c\.jhTm = \['shadow', 'off'\]/); assert.match(main, /jhTmInstall\(engine\)/) /* 합친 뒤: 📡 jhwatch 도 jhInstall 이라 이름만 바꿈 */; assert.match(main, /jhHtml\(engine\.cfg/);
   for (const k of ['jhTmLog', 'jhTmSt']) assert.ok(B.LEVER_KEYS.includes(k), k);
   assert.ok(read('app/sw.js').includes("'js/jhtm.js'"));
   assert.doesNotMatch(read('app/js/engine.js'), /jhtm|jhTm/); assert.doesNotMatch(read('app/js/broker.js'), /jhtm|jhTm/); assert.doesNotMatch(read('app/js/exitx.js'), /jhtm|jhTm/);
   assert.match(read('app/js/engine-sell.js'), /timeMachine: pos\.jhTm\.line/, '회의 자료에 한 줄');
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.54 ⏳ 지훈 팔기 전 타임머신 (15분 1,000번 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1, 'README 맨 위');
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.55 ⏳ 지훈 팔기 전 타임머신 (15분 1,000번 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1, 'README 맨 위');
   const src = read('app/js/jhtm.js'); assert.doesNotMatch(src, /\bllm\b|\.ask\(|\.close\(|sellOrAsk|broker\.(buy|sell)/, 'AI 0원 · 시장가 매도 없음');
 });

@@ -11,6 +11,8 @@ import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
 import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
+import { jhInstall, jhMode, jhSheetHtml } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드 (엔진에 기록 훅만 붙임 · engine.js 그대로)
+jhInstall(Engine.prototype);
 const ML = m => MODE_LABEL[m] || '가상';
 import { ROSTER, socialLine, riskKo } from './agents.js';
 import { social, _resetSocial, relayVersion } from './social.js';
@@ -103,7 +105,7 @@ import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js';
 import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 (💸 카드 한 줄)
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
-import { jhInstall, jhTick, jhHtml } from './jhtm.js'; // ⏳ v228.48 지훈 팔기 전 타임머신 (매도 회의 고리 · 현황판)
+import { jhInstall as jhTmInstall, jhTick, jhHtml } from './jhtm.js'; // ⏳ v228.48 지훈 팔기 전 타임머신 (매도 회의 고리 · 현황판)
 import { ftHtml } from './flagtune.js'; import { dcHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { dhHtml, dhDeps } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 한 줄 · 브레이커 단계
@@ -360,7 +362,7 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(rosterUi(k) || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) : '') /* 📡 v226.30 지훈 작동 불빛 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}` : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) + jhSheetHtml(engine.cfg, esc) : '') /* 📡 v226.30 지훈 작동 불빛 · 📡 v228.45 업그레이드 상태 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -781,7 +783,7 @@ const ui = {
 const engine = new Engine(ui);
 try { dhDeps({ brake: () => engine.brakeLevel || 'healthy' }); } catch { /* 📝 v228.39 다인 Haiku 그림자: 브레이커가 걸리면 안 부름 */ }
 try { const p0 = ui.popup, pw = function (o, ...a) { try { tmPop(engine, o); } catch { /* 카드 한 줄만 */ } return p0.call(this, o, ...a); }; if (p0.__fwd) pw.__fwd = p0.__fwd; ui.popup = pw; } catch { /* ⏳ v228.45 매수 카드 '목표 먼저 · 손절 먼저' (서버 모드면 이 내용이 폰으로) */ }
-try { jhInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) jhTick(engine).catch(() => { /* 다음 번 */ }); }, 20e3); } catch { /* ⏳ v228.48 지훈 타임머신: 고리를 못 달면 예전 그대로 매도 회의 */ }
+try { jhTmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) jhTick(engine).catch(() => { /* 다음 번 */ }); }, 20e3); } catch { /* ⏳ v228.48 지훈 타임머신: 고리를 못 달면 예전 그대로 매도 회의 */ }
 try { tmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) tmTick(engine).catch(() => { /* 다음 분 */ }); }, 60e3); } catch { /* ⏳🎲 v228.45 타임머신·무작위 비교: 고리를 못 달면 예전 그대로 매수 */ }
 try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string'); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.19 오류함만 · v228.20 설정 키 값을 그대로 (6글자 이상은 ebClean 이 지움 · 짧은 텔레그램 채팅 번호도) */ }
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
@@ -1708,6 +1710,7 @@ function fillForm(over = null) {
   if (f.elements.aceVeto) f.elements.aceVeto.value = c.aceVeto === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.flagTune) f.elements.flagTune.value = ['shadow', 'off'].includes(c.flagTune) ? c.flagTune : 'auto'; // 🔧 v228.46
   if (f.elements.depthCap) f.elements.depthCap.value = c.depthCap === 'off' ? 'off' : 'on'; // 🌊 v228.46
+  for (const k of ['jhUp', 'jhCal', 'jhFlow']) if (f.elements[k]) f.elements[k].value = jhMode(c, k); // 📡 v228.45
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
@@ -1838,6 +1841,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.aceVeto) c.aceVeto = f.elements.aceVeto.value === 'off' ? 'off' : 'auto'; // 👔 v228.34
   if (f.elements.flagTune) c.flagTune = ['shadow', 'off'].includes(f.elements.flagTune.value) ? f.elements.flagTune.value : 'auto'; // 🔧 v228.46
   if (f.elements.depthCap) c.depthCap = f.elements.depthCap.value === 'off' ? 'off' : 'on'; // 🌊 v228.46
+  for (const k of ['jhUp', 'jhCal', 'jhFlow']) if (f.elements[k]) c[k] = jhMode({ [k]: f.elements[k].value }, k); // 📡 v228.45
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선

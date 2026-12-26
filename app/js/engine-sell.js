@@ -192,9 +192,10 @@ export const methods = {
       if (!cur.nml || cur.nml.code) cur.nml = { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값 · 코드가 그대로 둔 값보다 우선)
       a = { act: 'hold', want: a.act, note: '🔬 손실 부검 규칙: 손실 중엔 회의로 팔지 않고 손절·시간 규칙에 맡김 (지난 거래 백테스트 통과)' };
     }
+    if (cur) try { a = this.jhCalHook?.(a, { dec, sig, kind, cur, px: nowPx, data }) || a; } catch { /* 📊 v228.45 보정 실패 → 원래 결정 그대로 */ }
     // 📏 pid: 실제 경로 채점용 (들고 간 결정은 그 포지션이 실제로 판 값 · 판 결정은 alt: 안 팔았다면 걸었을 규칙으로 1분봉 재시뮬)
     const alt = cur && ACT_SELLS.has(a.act) ? holdAlt(sig, cur, nowPx, roundTripPct(this.cfg), Date.now(), { ride: this.rideOn(cur) }) : null; // 🏃 ride 방식이면 안 팔았다면 목표가에서도 더 들고 감
-    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ret20: null, good: null });
+    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ...(a.jx ? { jx: a.jx } : {}), ...(a.jc ? { jc: a.jc } : {}), ret20: null, good: null }); // 📊 v228.45 jx 칸 맥락 · jc 보정
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
     {
