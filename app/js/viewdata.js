@@ -180,10 +180,12 @@ export function makeVdHost({ S, ls = globalThis.localStorage, engine = null, now
 
 // ── 폰 쪽 (viewer.js 가 부름) ─────────────────────────────────────────────
 //  link: srvlink (get · vdPost) · S: store.js (setViewData · onViewRead) · du: datause ('d' 기록)
-export const VD_MSG = Object.freeze({ fail: '서버 기록을 못 받아 이 폰 기록을 보여 줘요', old: '서버 앱이 예전 버전이라 이 폰 기록을 보여 줘요', cap: '오늘 기록 받기 한도(25MB)를 넘어 🔄 로만 받아요', local: '(이 폰 기록)' });
-export function makeViewData({ link, S, du = null, now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, clrI = clearInterval, hidden = () => !!globalThis.document?.hidden, isOn = () => true, renderSoon = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)), log = () => {} } = {}) {
+export const VD_MSG = Object.freeze({ fail: '서버 기록을 못 받아 이 폰 기록을 보여 줘요', old: '서버 앱이 예전 버전이라 이 폰 기록을 보여 줘요', cap: '오늘 기록 받기 한도를 넘어 🔄 로만 받아요 (⚙ 기록 받기 한도)', local: '(이 폰 기록)' });
+export function makeViewData({ link, S, du = null, now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, clrI = clearInterval, hidden = () => !!globalThis.document?.hidden, isOn = () => true, renderSoon = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, capMB = () => null } = {}) {
   const have = new Map(), want = new Map();
   const D = { on: false, gen: 0, busy: false, route: 'unk', routeAt: 0, offUntil: 0, mt: '', man: null, manAt: 0, okAt: 0, err: '', timer: null, poll: null, again: '', bytes: 0, lastWhy: '' };
+  // 📶 v228.50 하루 받기 한도 (⚙ vdCap · MB · 0 = 무제한 · 없으면 예전 25MB)
+  const dayCapB = () => { let v = null; try { v = capMB(); } catch { v = null; } if (v == null || v === '') return VD.dayCap; v = Number(v); return v === 0 ? Infinity : Number.isFinite(v) && v > 0 ? v * 1024 * 1024 : VD.dayCap; };
   const dayBytes = () => { try { return +du?.get?.()?.today?.d || 0; } catch { return 0; } };
   const alive = g => D.on && g === D.gen && isOn();
   const runOf = r => { const j = r?.j; return j && typeof j === 'object' && j.run && typeof j.run === 'object' && j.run.vd ? j.run : null; };
@@ -273,7 +275,7 @@ export function makeViewData({ link, S, du = null, now = () => Date.now(), setT 
   async function pull(why = 'poll') {
     if (!D.on || D.busy || !isOn()) return { skip: 'busy' };
     if (hidden() && why !== 'manual') return { skip: 'hidden' };
-    if (why !== 'manual' && dayBytes() > VD.dayCap) { D.err = VD_MSG.cap; return { skip: 'cap' }; }
+    if (why !== 'manual' && dayBytes() > dayCapB()) { D.err = VD_MSG.cap; return { skip: 'cap' }; }
     D.busy = true; D.lastWhy = why;
     const g = D.gen; let bytes = 0, n = 0, again = false;
     try {
