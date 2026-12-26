@@ -16,6 +16,7 @@ import { APP_URGENT } from './update.js'; // ⏳ v228.41 급한 버전이면 30�
 import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
+import { drIn } from './deskres.js'; // 🎯 v228.50
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 
 export const VMSG = Object.freeze({
@@ -31,7 +32,7 @@ const dcbNums = o => { if (!o || typeof o !== 'object') return null; const r = {
 export const dcbIn = d => (d && typeof d === 'object' && d.d30 ? { at: +d.at || 0, mode: ['auto', 'show', 'off'].includes(d.mode) ? d.mode : 'auto', k: Math.min(1, Math.max(0.25, +d.k || 1)), day: dcbNums(d.day) || dcbNums({}), d30: dcbNums(d.d30) } : undefined);
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.32 같은 코인 두 몫은 줄 id 따로
-   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}) }); // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
+   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(Array.isArray(p.ys) && +p.ys[0] > 0 && +p.ys[1] > 0 ? { dk: { ys: { s: +p.ys[0], s0: +p.ys[1], ...(p.ys[2] ? { a: 1 } : {}) } } } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}) }); // 🛑 v228.47 학습 손절 // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
 // 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
 export const waitIn = w => {
   const { sp, tp, tch, at, ...o } = w; // end: 📈 v228.14 서버가 센 끝나는 시각 (그대로 둠)
@@ -169,9 +170,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(now() > waitEndAt(waitIn(w)))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
+    st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
-    st.drView = drOk(M.dr); // 📉 v228.53 서버의 유진 상황별 신호 줄
+    st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
     st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}), ...(M.day && typeof M.day === 'object' ? { aiTrue: +M.day.at > 0 ? +M.day.at : 0 } : {}) }; // 💸 v228.41 서버의 오늘 진짜 AI 사용 (없으면 0 · 어제 값이 남지 않게) // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)

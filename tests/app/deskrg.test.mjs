@@ -166,7 +166,7 @@ test('⑥ 데스크 평가: 새 그림자 줄에 상황·판정 (실전 신호 x
   assert.equal((src.match(/drTag\(this, sh, now\)/g) || []).length, 1);
 });
 
-test('⑦ 📋 장치 현황판 한 줄 · ☁️ 서버 stSlice dr → 폰 drView', () => {
+test('⑦ 📋 장치 현황판 한 줄 · ☁️ 서버 stSlice drg → 폰 drgView', () => {
   mem.clear(); R._resetDrLine(); const now = Date.now(); rgOn('r', now - 60e3);
   const bad = rows(12, 'AB', 'r', -0.2, { rgD: 's' });
   assert.equal(R.drLine({}, bad, now), '📉 유진 상황별 신호: 지금 횡보장 · 그림자 12/30 · 거른 신호 평균 -0.2%');
@@ -179,10 +179,10 @@ test('⑦ 📋 장치 현황판 한 줄 · ☁️ 서버 stSlice dr → 폰 drVi
   assert.equal(R.drHtml(''), '');
   // 서버 → 폰
   R._resetDrLine(); const e = { st: { positions: [], day: {} }, cfg: {}, deskL: () => ({ rows: bad }), equity: () => 0 };
-  const sl = H.stSlice(e, { now }); assert.match(sl.dr, /^📉 유진 상황별 신호/);
-  assert.match(read('app/js/viewer.js'), /st\.drView = drOk\(M\.dr\);/);
-  assert.match(read('app/js/main.js'), /drHtml\(S\.srvView\?\.\(\) \? engine\.st\?\.drView : drLineNow\(/);
-  assert.match(read('app/js/main.js'), /\+ drBoard\(\) \/\* 📉 v228\.53 \*\//);
+  const sl = H.stSlice(e, { now }); assert.match(sl.drg, /^📉 유진 상황별 신호/);
+  assert.match(read('app/js/viewer.js'), /st\.drgView = drOk\(M\.drg\);/);
+  assert.match(read('app/js/main.js'), /drgHtml\(S\.srvView\?\.\(\) \? engine\.st\?\.drgView : drLineNow\(/);
+  assert.match(read('app/js/main.js'), /\+ drgBoard\(\) \/\* 📉 v228\.53 \*\//);
 });
 
 test('⑧ ⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js·broker.js 안 건드림', () => {
@@ -194,7 +194,7 @@ test('⑧ ⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js·br
   assert.ok(main.includes("c.deskRg = ['auto', 'shadow', 'off'].includes(f.elements.deskRg.value) ? f.elements.deskRg.value : 'auto'"));
   assert.ok(B.LEVER_KEYS.includes('deskRgSt'));
   assert.ok(read('app/sw.js').includes("'js/deskrg.js'"));
-  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.57 📉 유진 시장 상황별 신호 고르기 (🧭 추세장·횡보장·급변장 성적으로 지는 신호 반만/쉼 · 그림자 → 증명 후 실전)')));
-  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.57 📉 유진 시장 상황별 신호 고르기'), '📉 절 있음');
+  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.59 📉 유진 시장 상황별 신호 고르기 (🧭 추세장·횡보장·급변장 성적으로 지는 신호 반만/쉼 · 그림자 → 증명 후 실전)')));
+  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.59 📉 유진 시장 상황별 신호 고르기'), '📉 절 있음');
   assert.ok(!read('app/js/engine.js').includes('deskrg') && !read('app/js/broker.js').includes('deskrg'));
 });

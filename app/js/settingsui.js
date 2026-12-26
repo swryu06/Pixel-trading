@@ -195,6 +195,7 @@ export const FIELDS = {
   sqzHist: ['proof', '🗜 유진 히스토그램 매매', '막대 2봉 오름·풀림·1시간 위 → 삼 · 유진 데스크 켜져야 돎'],
   inspRule: ['proof', '📏 다인 규칙 하나씩 채점', '이긴 후보 막는 임시 규칙만 끔 · 기본 그림자'],
   inspGray: ['proof', '🌫 다인 회색 구간 ×0.5', '문턱 근처 후보 ×0.5 · 기본 그림자'],
+  yjStop: ['proof', '🛑 유진 손절 위치 학습', '신호별 손절 그림자 → 증명 뒤 새 매수만'],
   deskWide: ['proof', '📏 유진 손절 폭 ATR 맞춤', '1.2%↑면 2.5×ATR까지 · 크기 줄임 · 손해면 3일 1.2%'],
   deskTrial: ['proof', '🟡 유진 시험 매수', '증명 전 코인 ×0.5 · 하루 6번 · 15번 손해면 3일 쉼'],
   deskRe: ['proof', '↩ 유진 눌림 재진입', '값 올라 놓친 신호 10분 · 눌리면 한 번 다시'],
@@ -247,6 +248,7 @@ export const FIELDS = {
   tgSell: ['tg', '🔴 매도 알림', '절반 매도 포함'],
   tgRisk: ['tg', '⚠ 위험 알림', '하루 손실 한도 · 브레이크 · 새 매수 멈춤 · 손절 안 됨'],
   tgDaily: ['tg', '📊 하루 요약', '자정 지나 어제 것 · 지금 모드만'],
+  tgMiss: ['tg', '✗ 유진 못 삼 알림', '사려다 못 산 이유 · 같은 것 10분 1번 · 하루 60'], // 🎯 v228.50
 };
 // '바뀜' 표시 안 함 (키·주소는 원래 비어 있는 값)
 const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'relayKey', 'tgToken', 'tgChat']);
