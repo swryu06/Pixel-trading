@@ -61,6 +61,7 @@ test('📨 실제 요청: 민재·재윤·헌재 Haiku 깊게 (haiku-5-5 · high
   mem.clear();
   const { l, sent, costs } = realLLM(), o = io();
   const r = await A.runResearch(l, ctx(P2()), o);
+  await X.mxPending(); // 🧪 연습: 회의는 안 기다림 → 답이 오면 기록에 붙음
   for (const w of ['TARO', 'DIANA', 'LEVI']) {
     const q = by(sent, w); assert.equal(q.length, 1, `${w} 한 번: ${sent.map(x => x.who).join(',')}`);
     const { b, o: op } = q[0];
@@ -79,7 +80,7 @@ test('📨 실제 요청: 민재·재윤·헌재 Haiku 깊게 (haiku-5-5 · high
   for (const b of r.board) { assert.ok(['MXT', 'MXD', 'MXL'].every(k => Number.isFinite(b.parts[k])), JSON.stringify(b.parts)); assert.equal(b.parts.MXU, undefined); assert.ok(!('MXK' in b.parts)); }
   assert.ok(o.said.some(([a, t]) => a === 'DIANA' && /🤝 Haiku 해석 \(🧪 연습/.test(t)), '회의 기록에 한 줄');
   assert.ok(o.notes.some(([a, n]) => a === 'LEVI' && n.sections?.some(s => /Haiku 깊게 해석/.test(s.h))), '노트에 칸');
-  assert.ok(r.analysts.mx?.TARO?.ok, '재회의용 보관');
+  assert.equal(r.analysts.mx, undefined, '연습만: 회의가 안 기다려 재회의용 해석 없음 (재회의는 기록도 안 함)');
 });
 
 test('🧾 답 검사: 받은 후보만 · −2~+2 · 0.25 단위 · 의견 60자 · 이상한 답 null', () => {
@@ -136,7 +137,7 @@ test('🧪 연습: 매매 점수판 합계는 ⚙ 끔과 똑같음 (Haiku 점수
 });
 
 // 짝 기록 만들기: n 회의 (30분 간격) · 후보 3개 · Haiku 가 결과와 같은 쪽 (good) / 반대 (bad)
-function team(who, n, { t0 = Date.parse('2026-12-01T00:00:00Z'), good = true, step = 30 * 60e3 } = {}) {
+function team(who, n, { t0 = Date.parse('2026-12-01T00:00:00Z'), good = true, step = 2 * 3600e3 } = {}) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const at = new Date(t0 + i * step).toISOString();
@@ -156,7 +157,7 @@ test('📏 증명 (직원마다): 짝 회의 30번↑ · 평균 > 0 · t > 1.5 �
   assert.equal(X.mxPass(X.mxEvidence('TARO', L29)), false);
   assert.equal(X.mxPass(X.mxEvidence('TARO', team('TARO', 40, { good: false }))), false, '못하면 안 됨');
   assert.equal(X.mxEvidence('DIANA', L30).n, 0, '직원마다 따로');
-  const now = Date.parse('2026-12-03T00:00:00Z');
+  const now = Date.parse('2026-12-04T00:00:00Z');
   assert.equal(X.mxTick({ mixA: 'shadow' }, L30, now), null, '연습만: 안 바뀜'); assert.equal(X.mxPhase('TARO', now), 'shadow');
   const t = X.mxTick({ mixA: 'auto' }, L30, now);
   assert.equal(t.say.length, 1); assert.equal(t.say[0].who, 'TARO'); assert.match(t.say[0].text, /실전/);
@@ -200,9 +201,9 @@ test('↩ 되돌림: 실전 뒤 짝 회의 20번↑ 평균 < 0 · t < −1 → 3
   mem.clear();
   const at = Date.parse('2026-12-10T00:00:00Z');
   localStorage.setItem('pt.' + X.MXA.st, JSON.stringify({ LEVI: { ph: 'live', at } }));
-  const old = team('LEVI', 40, { t0: at - 40 * 30 * 60e3 }); // 실전 전 좋은 기록 (안 셈)
+  const old = team('LEVI', 40, { t0: at - 40 * 2 * 3600e3 }); // 실전 전 좋은 기록 (안 셈)
   const bad19 = team('LEVI', 19, { t0: at + 60e3, good: false }), bad = team('LEVI', 22, { t0: at + 60e3, good: false });
-  const now = at + 2 * DAY;
+  const now = at + 3 * DAY;
   assert.equal(X.mxTick({ mixA: 'auto' }, [...old, ...bad19], now), null, '19번은 아직');
   const t = X.mxTick({ mixA: 'auto' }, [...old, ...bad], now);
   assert.match(t.say[0].text, /3일 코드/); assert.equal(X.mxPhase('LEVI', now), 'rest'); assert.equal(X.mxLive({}, 'LEVI', now), false);
@@ -256,7 +257,7 @@ test('☁️ 서버 → 폰: 작은 칸 (mxSlim → mxIn) · 📋 직원별 줄 
   assert.equal(X.mxIn({ s: { T: { p: 'hack', n: -5 } }, v: { T: 'x' }, m: 'evil' }).s.T.p, 'shadow');
   const lines = X.mxLines({ mixA: 'auto' }, now, s);
   assert.equal(lines.length, 4);
-  assert.match(lines[0], /📈 민재 해석: 🧪 연습 12\/30 · 평균 .* · t /); assert.match(lines[1], /💰 재윤 해석: 🟢 실전/); assert.match(lines[2], /📉 헌재 해석: ↩ 쉼 ~/);
+  assert.match(lines[0], /📈 민재 해석: 🧪 연습 12\/30 · 12\/20칸 · 평균 .* · t /); assert.match(lines[1], /💰 재윤 해석: 🟢 실전/); assert.match(lines[2], /📉 헌재 해석: ↩ 쉼 ~/);
   assert.match(X.mxHtml({ mixA: 'off' }), /끔/);
   assert.match(X.mxCard({ mixA: 'auto' }, now, s), /📈 민재[\s\S]*💰 재윤[\s\S]*📉 헌재/);
   assert.match(read('app/js/srvhost.js'), /mx: \(\(\) => \{ try \{ return mxSlim\(cfg, now\)/);
@@ -281,4 +282,105 @@ test('🔢 하준 그대로 · 다인·유진·지훈·토론·리스크 안 건
   assert.ok(!/budget_tokens|temperature/.test(src)); assert.ok(!/claude-(opus|sonnet|fable)/.test(src));
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/mixa/.test(read(f2)), f2);
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
+});
+
+// ── 🩹 검사 뒤 고침 ──────────────────────────────────────────────
+test('🩹 영민(VIBE)·하준(TAPE) 근거 꼬리표: 근거 장부에 C·K 번호 · 점수 −2~+2 로 자름', async () => {
+  mem.clear();
+  const v0 = ANS.VIBE;
+  ANS.VIBE = () => ({ regime: 'risk_on', summary: '좋음', evidence: [], items: [{ market: 'KRW-AAA', score: 7, view: '강세 투표 80%', evidence: ['강세 투표 80%'] }] });
+  try {
+    const tapeRead = async () => ({ summary: '', data: {}, items: [{ market: 'KRW-AAA', score: 9, view: '매수 체결 70%', evidence: ['매수 체결 70%'] }, { market: 'KRW-BBB', score: -6, evidence: ['매도 체결 80%'] }] });
+    const r = await A.runResearch(realLLM().l, ctx(P2(), { mixA: 'off' }, { tapeRead }), io());
+    const ids = r.evidence.map(e => e.id);
+    assert.ok(ids.some(i => /^K\d+$/.test(i)), '하준 근거 ' + ids.join(','));
+    assert.ok(r.analysts.v.items?.length && r.analysts.v.items.every(i => Array.isArray(i.ids)), '영민 후보도 꼬리표 (커뮤니티 자료 없음 → 근거 0개)');
+    for (const i of r.analysts.k.items) { assert.ok(i.score >= -2 && i.score <= 2, String(i.score)); assert.ok(Array.isArray(i.ids) && i.ids.length); }
+    for (const i of r.analysts.v.items || []) assert.ok(i.score >= -2 && i.score <= 2, String(i.score));
+    for (const b of r.board) for (const a of ['VIBE', 'TAPE']) if (a in b.parts) assert.ok(Math.abs(b.parts[a]) <= 2, `${a} ${b.parts[a]}`);
+  } finally { ANS.VIBE = v0; }
+  assert.match(read('app/js/agents.js'), /tagEvidence\('L', lU, ev\); tagEvidence\('C', v, ev\); if \(k\) tagEvidence\('K', k, ev\);/);
+});
+
+test('🩹 증명은 2시간 칸 수도 봄: 바쁜 오후 30번(칸 몇 개)은 실전 아님 · 되돌림도 칸 10개↑', () => {
+  mem.clear();
+  const busy = team('TARO', 30, { step: 5 * 60e3 }); // 2시간 반 = 칸 2~3개
+  const e = X.mxEvidence('TARO', busy);
+  assert.equal(e.n, 30); assert.ok(e.blocks < X.MXA.minB, String(e.blocks)); assert.equal(X.mxPass(e), false);
+  assert.equal(X.mxPass({ n: 30, blocks: 19, mean: 1, t: 5, h1: 1, h2: 1 }), false);
+  assert.equal(X.mxPass({ n: 30, blocks: 20, mean: 1, t: 5, h1: 1, h2: 1 }), true);
+  assert.equal(X.mxBad({ n: 25, blocks: 1, mean: -1, t: -99 }), false, '칸 하나면 t −99 라도 안 되돌림');
+  assert.equal(X.mxBad({ n: 25, blocks: 10, mean: -1, t: -3 }), true);
+  const bad = team('LEVI', 22, { step: 5 * 60e3, good: false });
+  assert.equal(X.mxBad(X.mxEvidence('LEVI', bad)), false);
+  assert.equal(X.mxTick({ mixA: 'auto' }, busy, Date.parse('2026-12-02T00:00:00Z')), null);
+  // 📋 줄에 칸 수
+  X.mxMemoReset();
+  const s = X.mxSlim({ mixA: 'auto' }, Date.parse('2026-12-02T00:00:00Z'), { list: busy, force: true });
+  assert.equal(s.s.T.b, e.blocks); assert.equal(X.mxIn(JSON.parse(JSON.stringify(s))).s.T.b, e.blocks);
+  assert.match(X.mxLines({ mixA: 'auto' }, 0, s)[0], new RegExp(`30/30 · ${e.blocks}/20칸`));
+  // ai0 줄(AI 직원이 안 본 후보)은 짝에서 뺌
+  const L = team('TARO', 3).map(p => ({ ...p, ai0: 1 }));
+  assert.equal(X.mxPairs('TARO', L).length, 0);
+});
+
+test('🩹 🧪 연습만이면 회의는 Haiku 를 안 기다림 · 답이 오면 이 회의 기록에만 나중에 붙음 (재회의 줄은 안 건드림)', async () => {
+  mem.clear();
+  const { l } = realLLM(), base = l.ask.bind(l), D = 2500;
+  l.ask = q => (q.bill && X.MX_WHO.includes(q.who) ? new Promise(res => setTimeout(() => res({ json: { items: JSON.parse(q.user.slice(q.user.indexOf('자료(JSON): ') + 10)).cands.map((c, i) => ({ market: c.m, score: i ? -1 : 1.5, view: '거래대금 2배' })) } }), D)) : base(q));
+  const t0 = Date.now(), r = await A.runResearch(l, ctx(P2()), io());
+  assert.ok(Date.now() - t0 < D, `회의가 기다림 ${Date.now() - t0}ms`);
+  for (const b of r.board) assert.ok(!('MXT' in b.parts) && !('MXD' in b.parts), '아직 없음');
+  // 엔진이 회의 줄을 적음 (복사본) · 뒤에 재회의 줄
+  const at = new Date().toISOString(), at2 = new Date(Date.now() + 1000).toISOString();
+  for (const b of r.board) J.recordPrediction({ at, market: b.market, src: 'TEAM', total: b.total, parts: JSON.parse(JSON.stringify(b.parts)) });
+  for (const b of r.board) J.recordPrediction({ at: at2, market: b.market, src: 'TEAM', total: b.total, parts: JSON.parse(JSON.stringify(b.parts)) });
+  const m = await X.mxPending();
+  assert.ok(m?.TARO?.ok || m?.DIANA?.ok, '답 옴');
+  const P = J.preds();
+  const first = P.filter(p => p.at === at), later = P.filter(p => p.at === at2);
+  assert.ok(first.length === 2 && first.every(p => p.parts.MXD === (p.market === 'KRW-AAA' ? 1.5 : -1)), JSON.stringify(first.map(p => p.parts)));
+  assert.ok(later.every(p => !('MXD' in p.parts) && !('MXT' in p.parts)), '재회의 줄은 그대로');
+  assert.ok(r.board.every(b => Number.isFinite(b.parts.MXD)), '점수판에도 붙음');
+  // 🟢 실전 직원이 있으면 기다림
+  mem.clear(); localStorage.setItem('pt.' + X.MXA.st, JSON.stringify({ DIANA: { ph: 'live', at: Date.now() } }));
+  const t1 = Date.now(), r2 = await A.runResearch(l, ctx(P2()), io());
+  assert.ok(Date.now() - t1 >= D - 100); assert.ok(r2.board.every(b => Number.isFinite(b.parts.MXT) && Number.isFinite(b.parts.MXD)));
+});
+
+test('🩹 재회의: 아까 Haiku 점수를 새 짝 기록(MXT·MXD·MXL)으로 또 적지 않음 · 실전 점수는 그대로 씀', async () => {
+  mem.clear();
+  const now = Date.now();
+  localStorage.setItem('pt.' + X.MXA.st, JSON.stringify({ TARO: { ph: 'live', at: now }, DIANA: { ph: 'live', at: now } }));
+  const r = await A.runResearch(realLLM().l, ctx(P2()), io());
+  assert.ok(r.analysts.mx?.DIANA?.ok);
+  const { l, sent } = realLLM();
+  const r2 = await A.runResearch(l, ctx(P2(), {}, { prior: { ...r.analysts, v: { ...r.analysts.v, reused: true } } }), io());
+  assert.equal(sent.filter(x => X.MX_WHO.includes(x.who) && x.b.model === X.MXA.model && /해석 담당/.test(JSON.stringify(x.b))).length, 0, '다시 안 부름');
+  const x = r2.board.find(b => b.market === 'KRW-AAA');
+  assert.ok(x, JSON.stringify(r2.board.map(b => b.market)));
+  for (const k of ['MXT', 'MXD', 'MXL']) assert.ok(!(k in x.parts), k);
+  assert.equal(x.parts.MXU & X.MX_BIT.DIANA, X.MX_BIT.DIANA, '실전 표시는 그대로');
+});
+
+test('🩹 하루 한도: 부르기 전에 예상 비용을 잡음 (넘지 않음) · 하루에 나눠 씀', async () => {
+  mem.clear();
+  const cfg = { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 0 };
+  const late = Date.parse('2026-12-22T14:00:00Z'), day = '2026-12-22'; // 한국 23시
+  localStorage.setItem('pt.aicost', JSON.stringify({ [day]: { TAROH: 1490 } }));
+  assert.equal(X.mxSkip({ cfg, keyOk: true, now: late }), '');
+  localStorage.setItem('pt.aicost', JSON.stringify({ [day]: { TAROH: 1495 } }));
+  assert.match(X.mxSkip({ cfg, keyOk: true, now: late }), /1,500원 다 씀/, '한 번 더 부르면 넘음');
+  localStorage.setItem('pt.aicost', JSON.stringify({ [day]: { TAROH: 1488 } }));
+  let n = 0; const rep = { items: [{ market: 'KRW-A', score: 0 }] };
+  const ps = X.mxStart({ ask: async () => { n++; assert.ok(X.mxFly() > 0, '보낸 요청 예상 비용'); return { json: { items: [] } }; } }, { cfg, day: {} }, { TARO: rep, DIANA: rep, LEVI: rep }, { keyOk: true, now: late });
+  const r = await X.mxDone(ps);
+  assert.equal(n, 2, '1488 + 6 + 6 = 1500 · 세 번째는 넘음'); assert.equal(r.LEVI.skip, 1);
+  assert.equal(X.mxFly(), 0, '끝나면 풀림');
+  // 하루 나눠 쓰기: 한국 0시 30분엔 아직 하루 몫의 일부만
+  const early = Date.parse('2026-12-21T15:30:00Z');
+  assert.ok(X.mxPace(early) < 250 && X.mxPace(late) === X.MXA.capKRW, `${X.mxPace(early)} ${X.mxPace(late)}`);
+  localStorage.setItem('pt.aicost', JSON.stringify({ [day]: { TAROH: 300 } }));
+  assert.equal(X.mxSkip({ cfg, keyOk: true, now: early }), '하루 나눠 쓰는 중');
+  assert.equal(X.mxSkip({ cfg, keyOk: true, now: late }), '');
 });

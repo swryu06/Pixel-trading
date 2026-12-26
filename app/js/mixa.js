@@ -5,16 +5,17 @@
 //     내는 것: 후보마다 { 점수(코드와 같은 −2~+2) · 한 줄 의견 } · 지표를 새로 계산하지 말고 숫자 사이 관계를 해석하라고 함
 //     엄격한 JSON 모양 · 검사 · 점수는 −2~+2 · 0.25 단위로 자름
 //  2) 세 직원 요청은 코드 숫자가 나오자마자 같이 시작 (다른 분석 직원과 나란히) · 30초 시간 초과 · 실패·이상한 답 → 그 회의는 코드 점수 (다시 안 부름)
+//     🟢 실전 직원이 있을 때만 회의가 기다림 · 모두 연습이면 안 기다리고 답이 오면 기록에 나중에 붙임 (mxLater) · 재회의는 짝 기록 안 함
 //  3) ⚙ mixA: 'auto'(기본) · 'shadow'(연습만) · 'off'
 //     🧪 연습: 매매는 코드 점수 그대로 · Haiku 점수는 같은 회의 후보 옆에 기록만 (점수판 parts MXT·MXD·MXL)
 //     증명(직원마다): 같은 회의 짝 비교 (📈 민재 AI vs 코드 taropromo 와 같은 돈 기준: 규칙대로 팔았으면 xr · 비용 뺌 ·
 //      회의 평균 빼고 · 표준 점수 × 결과 = 실력 · d = Haiku 실력 − 코드 실력 · t 는 2시간 칸)
-//      → 짝 회의 30번↑ · 평균 > 0 · t > 1.5 · 앞·뒤 절반 모두 + 이면 그 직원 🟢 실전 ('auto' 일 때만)
+//      → 짝 회의 30번↑ · 2시간 칸 20개↑ · 평균 > 0 · t > 1.5 · 앞·뒤 절반 모두 + 이면 그 직원 🟢 실전 ('auto' 일 때만)
 //     🟢 실전: 점수판엔 Haiku 점수 (짝 기록으로 코드 점수 크기에 맞춤 → 코드와 같은 환산·무게) · 실패한 회의는 코드 · 코드 점수도 늘 같이 기록 (비교 계속)
-//     ↩ 되돌림: 실전 뒤 짝 회의 20번↑(최근 40번까지)이 평균 < 0 · t < −1 → 그 직원만 3일 코드 → 다시 🧪 연습 (그 뒤 회의만 셈)
-//  4) 비용: 직원별 장부 TAROH·DIANAH·LEVIH (비용표 '민재 해석 (Haiku)' 등) · 이 기능 하루 1,500원 · AI 하루 예산 · 연습은 곁 일 몫
+//     ↩ 되돌림: 실전 뒤 짝 회의 20번↑ · 칸 10개↑(최근 40번까지)이 평균 < 0 · t < −1 → 그 직원만 3일 코드 → 다시 🧪 연습 (그 뒤 회의만 셈)
+//  4) 비용: 직원별 장부 TAROH·DIANAH·LEVIH (비용표 '민재 해석 (Haiku)' 등) · 이 기능 하루 1,500원 (부르기 전 예상 비용을 잡음 · 하루에 나눠 씀) · AI 하루 예산 · 연습은 곁 일 몫
 //  5) 📐 민재 학습(tarolearn)은 코드 입력(ti)·코드 점수(TC)로만 배움 → Haiku 점수는 안 섞임 (MXT 칸에만)
-import { load, save } from './store.js';
+import { load, save, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { meetStat } from './scorelearn.js';
 import { taroMap, taroScale } from './taropromo.js';
@@ -23,7 +24,7 @@ import { aiSideOut } from './risk.js';
 
 export const MXA = Object.freeze({
   model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3,
-  capKRW: 1500, minN: 30, t: 1.5, revN: 20, revT: -1, revLast: 40, offDays: 3, blockH: 2,
+  capKRW: 1500, estKRW: 6, paceLead: 0.1, minN: 30, minB: 20, t: 1.5, revN: 20, revB: 10, revT: -1, revLast: 40, offDays: 3, blockH: 2,
   maxCand: 10, st: 'mixaSt', last: 'mixaLast', memoMs: 60e3,
 });
 export const MX_WHO = Object.freeze(['TARO', 'DIANA', 'LEVI']);
@@ -60,17 +61,25 @@ export function mxPhase(who, now = Date.now(), st = mxState()) {
 }
 export const mxLive = (cfg, who, now = Date.now(), st = mxState()) => mxMode(cfg) === 'auto' && mxPhase(who, now, st) === 'live';
 
+let fly = 0; // 💸 보냈지만 아직 비용이 안 적힌 요청 (예상 비용 합)
+export const mxFly = () => fly;
 // 💸 이 기능 오늘 비용 (세 직원 장부 합)
 export function mxCost(now = Date.now(), who = null) {
   try { const d = load('aicost', {})?.[kstDay(now)] || {}; return (who ? [who] : MX_WHO).reduce((s, w) => s + (+d[MX_BILL[w]] || 0), 0); } catch { return 0; }
 }
-// 안 부를 이유 ('' 이면 부름) · live: 실전 (곁 일 몫은 안 봄)
-export function mxSkip({ cfg, day = {}, keyOk = false, now = Date.now(), cost = mxCost(now), live = false } = {}) {
+// ⏳ 하루 나눠 쓰기: 한국 하루가 지난 만큼 (+ 앞당김 paceLead) 까지만 · 아침에 다 쓰고 남은 하루 0번이 되지 않게
+export function mxPace(now = Date.now()) {
+  const f = ((now + 9 * 3600e3) % 86400e3) / 86400e3;
+  return Math.round(MXA.capKRW * Math.min(1, f + MXA.paceLead));
+}
+// 안 부를 이유 ('' 이면 부름) · live: 실전 (곁 일 몫은 안 봄) · cost: 오늘 쓴 돈 + 아직 안 끝난 요청 예상 비용
+export function mxSkip({ cfg, day = {}, keyOk = false, now = Date.now(), cost = mxCost(now) + fly, live = false } = {}) {
   if (mxMode(cfg) === 'off') return '끔';
   if (!keyOk) return '키 없음';
   if (budgetOut(day, cfg)) return '오늘 AI 예산 다 씀';
   if (!live && +cfg?.aiDailyBudgetKRW > 0) { let w = ''; try { w = aiSideOut(day, cfg); } catch { w = ''; } if (w) return '곁 일 몫 다 씀'; } // 예산 0 = 안 막음 (budgetOut 과 같음)
-  if (cost >= MXA.capKRW) return `오늘 ${MXA.capKRW.toLocaleString()}원 다 씀`;
+  if (cost + MXA.estKRW > MXA.capKRW) return `오늘 ${MXA.capKRW.toLocaleString()}원 다 씀`; // 한 번 더 부르면 넘음 → 안 부름 (예상 비용 미리 잡음)
+  if (cost + MXA.estKRW > mxPace(now)) return '하루 나눠 쓰는 중';
   return '';
 }
 
@@ -150,7 +159,7 @@ export async function mxAsk(llm, who, rep, ctx = {}, { live = false, timeoutMs =
 export function mxStart(llm, ctx = {}, reps = {}, { keyOk = false, now = Date.now(), timeoutMs = MXA.timeoutMs, st = mxState() } = {}) {
   if (mxMode(ctx.cfg) === 'off') return null;
   const out = {};
-  let cost = mxCost(now);
+  let cost = mxCost(now) + fly;
   for (const who of MX_WHO) {
     const rep = reps[who]; if (!rep?.items?.length) continue;
     const ph = mxPhase(who, now, st);
@@ -158,9 +167,48 @@ export function mxStart(llm, ctx = {}, reps = {}, { keyOk = false, now = Date.no
     const live = mxLive(ctx.cfg, who, now, st);
     const why = mxSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, now, cost, live });
     if (why) { out[who] = Promise.resolve({ ok: false, why, skip: 1, live }); continue; }
-    out[who] = mxAsk(llm, who, rep, ctx, { live, timeoutMs }).then(r => ({ ...r, live })).catch(e => ({ ok: false, why: short(e?.message || e, 40), live }));
+    cost += MXA.estKRW; fly += MXA.estKRW; // 💸 부르기 전에 예상 비용을 잡음 (한 회의 세 요청이 한도를 넘지 않게)
+    let back = false; const done = () => { if (!back) { back = true; fly = Math.max(0, fly - MXA.estKRW); } };
+    out[who] = mxAsk(llm, who, rep, ctx, { live, timeoutMs }).then(r => { done(); return { ...r, live }; }, e => { done(); return { ok: false, why: short(e?.message || e, 40), live }; });
   }
   return Object.keys(out).length ? out : null;
+}
+// 이번 회의에 🟢 실전 직원이 있나 (없으면 회의는 안 기다림)
+export const mxAnyLive = (cfg, ps, now = Date.now(), st = mxState()) => !!ps && Object.keys(ps).some(w => mxLive(cfg, w, now, st));
+// 🧪 연습만인 회의: 답이 오면 점수판(board parts)과 이미 적힌 기록(preds)에 MXT·MXD·MXL 를 나중에 붙임 · 매매는 기다리지 않음
+//  t0: 회의 시작 (그 뒤에 적힌 TEAM 줄 · 이 회의 후보만)
+let pend = null;
+export const mxPending = () => pend;
+export function mxLateRec(board, mx, t0 = 0) {
+  if (!mx || !board?.length) return 0;
+  mxParts(board, mx);
+  const ms = new Set(board.map(b => b?.market)), at0 = fin(t0) ? t0 : 0;
+  let n = 0;
+  try {
+    const L = load('preds', []);
+    if (!Array.isArray(L)) return 0;
+    // 이 회의 줄 = 회의 시작 뒤 이 후보들의 가장 이른 TEAM 줄 (같은 at) · 뒤에 온 재회의 줄은 안 건드림 (같은 답을 두 번 세지 않게)
+    const hit = [];
+    for (let i = L.length - 1; i >= Math.max(0, L.length - 1500); i--) {
+      const p = L[i], t = Date.parse(p?.at);
+      if (!fin(t) || t < at0 || p?.src !== 'TEAM' || !ms.has(p.market) || !p.parts || typeof p.parts !== 'object') continue;
+      hit.push([t, p]);
+    }
+    if (!hit.length) return 0;
+    const first = Math.min(...hit.map(x => x[0]));
+    for (const [t, p] of hit) {
+      if (t !== first) continue;
+      for (const who of MX_WHO) { const h = mx[who]?.ok ? mx[who].map?.[p.market] : null; if (h) { p.parts[MX_PART[who]] = h.s; n++; } }
+    }
+    if (n) save('preds', L);
+  } catch { /* 기록만 */ }
+  return n;
+}
+export function mxLater(ps, board, t0, show = null) {
+  if (!ps) return null;
+  const p = mxDone(ps).then(m => { try { show?.(m); } catch { /* 말만 */ } try { mxLateRec(board, m, t0); } catch { /* 기록만 */ } return m; }).catch(() => null);
+  pend = p;
+  return p;
 }
 // 기다리기 (각 요청은 이미 시간 초과가 있음 · 던지지 않음)
 export async function mxDone(ps) {
@@ -174,7 +222,7 @@ export async function mxDone(ps) {
 export function mxPairs(who, list = preds()) {
   const hk = MX_PART[who], ck = MX_CODE[who], g = new Map();
   for (const p of list || []) {
-    if (p?.src !== 'TEAM' || !p.parts || !fin(p.xr)) continue;
+    if (!isEvidenceTeam(p) || !p.parts || !fin(p.xr)) continue; // AI 직원이 안 본 후보(ai0) 줄은 뺌 (taropromo 와 같음)
     const h = num(p.parts[hk]), c = num(p.parts[ck]);
     if (h == null || c == null) continue;
     if (!g.has(p.at)) g.set(p.at, []);
@@ -196,8 +244,8 @@ export function mxEvidence(who, list = preds(), { from = 0, until = Infinity, la
   const s = meetStat(meets, MXA.blockH);
   return { n: meets.length, blocks: s.m, mean: s.mean, t: s.t, h1: s.h1, h2: s.h2 };
 }
-export const mxPass = ev => !!ev && ev.n >= MXA.minN && ev.mean > 0 && ev.t > MXA.t && ev.h1 > 0 && ev.h2 > 0;
-export const mxBad = ev => !!ev && ev.n >= MXA.revN && ev.mean < 0 && ev.t < MXA.revT;
+export const mxPass = ev => !!ev && ev.n >= MXA.minN && ev.blocks >= MXA.minB && ev.mean > 0 && ev.t > MXA.t && ev.h1 > 0 && ev.h2 > 0;
+export const mxBad = ev => !!ev && ev.n >= MXA.revN && ev.blocks >= MXA.revB && ev.mean < 0 && ev.t < MXA.revT;
 // 🔁 점검 (회의마다 · 바뀌면 { say: [{ who, text }] })
 export function mxTick(cfg, list = null, now = Date.now()) {
   const mode = mxMode(cfg);
@@ -219,13 +267,13 @@ export function mxTick(cfg, list = null, now = Date.now()) {
       if (!mxBad(ev)) continue;
       const until = now + MXA.offDays * 86400e3;
       st = { ...st, [who]: { ph: 'rest', until, offAt: now, n: ev.n, mean: ev.mean, t: ev.t } }; dirty = true;
-      say.push({ who, text: `↩ 🤝 ${nm} 해석: 실전 뒤 짝 회의 ${ev.n}번 평균 ${sg(ev.mean)} · t ${ev.t} → ${MXA.offDays}일 코드 점수 (${md(until)} 뒤 다시 연습)` });
+      say.push({ who, text: `↩ 🤝 ${nm} 해석: 실전 뒤 짝 회의 ${ev.n}번 (${ev.blocks}칸) 평균 ${sg(ev.mean)} · t ${ev.t} → ${MXA.offDays}일 코드 점수 (${md(until)} 뒤 다시 연습)` });
       continue;
     }
     const ev = mxEvidence(who, ls(), { from: fin(s.from) ? s.from : 0 });
     if (!mxPass(ev)) continue;
     st = { ...st, [who]: { ph: 'live', at: now, from: s.from ?? null, n: ev.n, mean: ev.mean, t: ev.t } }; dirty = true;
-    say.push({ who, text: `🟢 🤝 ${nm} 해석이 코드보다 잘 골라 실전 (짝 회의 ${ev.n}번 · 평균 ${sg(ev.mean)} · t ${ev.t} · 앞뒤 절반 모두 +) → 점수판에 Haiku 점수` });
+    say.push({ who, text: `🟢 🤝 ${nm} 해석이 코드보다 잘 골라 실전 (짝 회의 ${ev.n}번 · ${ev.blocks}칸 · 평균 ${sg(ev.mean)} · t ${ev.t} · 앞뒤 절반 모두 +) → 점수판에 Haiku 점수` });
   }
   if (dirty) save(MXA.st, st);
   return say.length ? { say } : null;
@@ -259,7 +307,8 @@ export function mxUse(cfg, mx, reps = {}, { now = Date.now(), st = mxState(), li
   return out;
 }
 // 점수판 기록: Haiku 원래 점수(MXT·MXD·MXL) · 실전 직원 표시(MXU) · 재윤·헌재 칸은 늘 코드 점수 (짝 · 성적표 · 환산표가 코드로 배움)
-export function mxParts(board, mx, code = {}, live = new Set()) {
+//  rec: false = 재회의 (아까 해석이라 MXT·MXD·MXL 은 안 적음 · 실전 표시·코드 칸만)
+export function mxParts(board, mx, code = {}, live = new Set(), { rec = true } = {}) {
   if (!mx) return;
   const sc = (r, m) => num((r?.items || []).find(i => i.market === m)?.score) ?? 0;
   for (const b of board || []) {
@@ -267,7 +316,7 @@ export function mxParts(board, mx, code = {}, live = new Set()) {
     let u = 0;
     for (const who of MX_WHO) {
       const h = mx[who]?.ok ? mx[who].map?.[b.market] : null;
-      if (h) b.parts[MX_PART[who]] = h.s;
+      if (h && rec) b.parts[MX_PART[who]] = h.s;
       if (live.has(who) && h) u |= MX_BIT[who];
       if (live.has(who) && who !== 'TARO' && code[who]) b.parts[who] = sc(code[who], b.market);
     }
@@ -311,9 +360,9 @@ export function mxSlim(cfg, now = Date.now(), { list = null, force = false } = {
   let L = null; const ls = () => { if (L) return L; try { L = list || preds(); } catch { L = []; } return L; };
   for (const who of MX_WHO) {
     const ph = mxPhase(who, now, st), x = st[who] || {};
-    let ev = { n: 0, mean: null, t: null };
+    let ev = { n: 0, blocks: 0, mean: null, t: null };
     try { ev = ph === 'live' ? mxEvidence(who, ls(), { from: fin(x.at) ? x.at : 0, last: MXA.revLast }) : ph === 'shadow' ? mxEvidence(who, ls(), { from: fin(x.from) ? x.from : 0 }) : ev; } catch { /* 숫자만 */ }
-    s[SHORT[who]] = { p: ph, n: ev.n || 0, ...(fin(ev.mean) ? { a: ev.mean } : {}), ...(fin(ev.t) ? { t: ev.t } : {}), ...(fin(ev.h1) ? { h1: ev.h1 } : {}), ...(fin(ev.h2) ? { h2: ev.h2 } : {}), ...(ph === 'rest' ? { u: x.until } : {}), c: Math.round(mxCost(now, who)) };
+    s[SHORT[who]] = { p: ph, n: ev.n || 0, b: ev.blocks || 0, ...(fin(ev.mean) ? { a: ev.mean } : {}), ...(fin(ev.t) ? { t: ev.t } : {}), ...(fin(ev.h1) ? { h1: ev.h1 } : {}), ...(fin(ev.h2) ? { h2: ev.h2 } : {}), ...(ph === 'rest' ? { u: x.until } : {}), c: Math.round(mxCost(now, who)) };
   }
   const lv = lastOf();
   const v = { m: mxMode(cfg), s, ...(lv?.v ? { v: lv.v, at: lv.at } : {}) };
@@ -327,7 +376,7 @@ export function mxIn(M) {
   const s = {};
   for (const k of ['T', 'D', 'L']) {
     const x = M.s?.[k]; if (!x || typeof x !== 'object') continue;
-    s[k] = { p: ['shadow', 'live', 'rest'].includes(x.p) ? x.p : 'shadow', n: Math.max(0, Math.round(+x.n || 0)), ...(fin(+x.a) && x.a !== null ? { a: +x.a } : {}), ...(fin(+x.t) && x.t !== null ? { t: +x.t } : {}), ...(fin(+x.h1) && x.h1 !== null ? { h1: +x.h1 } : {}), ...(fin(+x.h2) && x.h2 !== null ? { h2: +x.h2 } : {}), ...(fin(+x.u) && x.u !== null ? { u: +x.u } : {}), c: Math.max(0, Math.round(+x.c || 0)) };
+    s[k] = { p: ['shadow', 'live', 'rest'].includes(x.p) ? x.p : 'shadow', n: Math.max(0, Math.round(+x.n || 0)), b: Math.max(0, Math.round(+x.b || 0)), ...(fin(+x.a) && x.a !== null ? { a: +x.a } : {}), ...(fin(+x.t) && x.t !== null ? { t: +x.t } : {}), ...(fin(+x.h1) && x.h1 !== null ? { h1: +x.h1 } : {}), ...(fin(+x.h2) && x.h2 !== null ? { h2: +x.h2 } : {}), ...(fin(+x.u) && x.u !== null ? { u: +x.u } : {}), c: Math.max(0, Math.round(+x.c || 0)) };
   }
   const v = {};
   if (M.v && typeof M.v === 'object') for (const k of ['T', 'D', 'L']) if (Array.isArray(M.v[k])) v[k] = M.v[k].slice(0, 3).filter(r => Array.isArray(r)).map(r => [short(r[0], 12), num(r[1]) ?? 0, short(r[2], 40)]);
@@ -336,11 +385,11 @@ export function mxIn(M) {
 
 // ── 📋 장치 현황판 줄 · 카드 ─────────────────────────────────────────
 const stateTxt = (x, mode, now) => {
-  if (!x) return '🧪 연습 0/30';
+  if (!x) return `🧪 연습 0/${MXA.minN} · 0/${MXA.minB}칸`;
   if (x.p === 'rest') return `↩ 쉼 ~${fin(x.u) ? md(x.u) : '—'} (코드)`;
   const nums = `평균 ${sg(x.a)} · t ${x.t ?? '—'}`;
-  if (x.p === 'live') return mode === 'auto' ? `🟢 실전 · 실전 뒤 ${x.n}번 ${nums}` : `🟢 증명됨 · ⚙ 연습만이라 코드 · ${nums}`;
-  return `🧪 연습 ${x.n}/${MXA.minN} · ${nums}`;
+  if (x.p === 'live') return mode === 'auto' ? `🟢 실전 · 실전 뒤 ${x.n}번 (${x.b || 0}칸) ${nums}` : `🟢 증명됨 · ⚙ 연습만이라 코드 · ${nums}`;
+  return `🧪 연습 ${x.n}/${MXA.minN} · ${x.b || 0}/${MXA.minB}칸 · ${nums}`;
 };
 export function mxLines(cfg, now = Date.now(), sv = null) {
   const mode = mxMode(cfg);
@@ -350,11 +399,11 @@ export function mxLines(cfg, now = Date.now(), sv = null) {
   const cost = MX_WHO.reduce((t, w) => t + (S.s[SHORT[w]]?.c || 0), 0);
   return [
     ...MX_WHO.map(w => `🤝 ${MX_ICON[w]} ${MX_KO[w]} 해석: ${stateTxt(S.s[SHORT[w]], mode, now)}`),
-    `🤝 해석 오늘 ₩${cost.toLocaleString()}/${MXA.capKRW.toLocaleString()} · ${mode === 'shadow' ? '⚙ 연습만' : `짝 ${MXA.minN}번↑ · t > ${MXA.t} · 앞뒤 절반 + 면 실전`}`,
+    `🤝 해석 오늘 ₩${cost.toLocaleString()}/${MXA.capKRW.toLocaleString()} · ${mode === 'shadow' ? '⚙ 연습만' : `짝 ${MXA.minN}번↑ · 2시간 칸 ${MXA.minB}개↑ · t > ${MXA.t} · 앞뒤 절반 + 면 실전`}`,
   ];
 }
 export const mxHtml = (cfg, now = Date.now(), sv = null) => { try { return mxLines(cfg, now, sv).map(l => `<p class="note mixa">${esc(l)}</p>`).join(''); } catch { return ''; } };
-export const MX_RULE = `코드가 숫자를 계산하고 Haiku 깊게가 그 숫자를 해석해요. 같은 회의 후보 중 실제로 더 오른 코인(비용 뺌)을 누가 더 잘 골랐는지 비교해서, 짝 회의 ${MXA.minN}번↑ · t > ${MXA.t} · 앞뒤 절반 모두 + 면 그 직원만 실전. 실전 뒤 ${MXA.revN}번↑ 평균 − · t < ${MXA.revT} 이면 ${MXA.offDays}일 코드로 돌아가요.`;
+export const MX_RULE = `코드가 숫자를 계산하고 Haiku 깊게가 그 숫자를 해석해요. 같은 회의 후보 중 실제로 더 오른 코인(비용 뺌)을 누가 더 잘 골랐는지 비교해서, 짝 회의 ${MXA.minN}번↑ · 2시간 칸 ${MXA.minB}개↑ · t > ${MXA.t} · 앞뒤 절반 모두 + 면 그 직원만 실전. 실전 뒤 ${MXA.revN}번↑ (${MXA.revB}칸↑) 평균 − · t < ${MXA.revT} 이면 ${MXA.offDays}일 코드로 돌아가요.`;
 export function mxCard(cfg, now = Date.now(), sv = null) {
   const mode = mxMode(cfg), S = sv ? mxIn(sv) : mxSlim(cfg, now);
   if (!S) return '<p class="empty">아직 기록이 없어요</p>';
@@ -364,6 +413,6 @@ export function mxCard(cfg, now = Date.now(), sv = null) {
     const x = S.s[SHORT[w]] || { p: 'shadow', n: 0 }, lv = S.v?.[SHORT[w]] || [];
     return `<div><span>${esc(`${MX_ICON[w]} ${MX_KO[w]}`)}</span><b class="${cls(x.a)}">${esc(stateTxt(x, mode, now))}</b><span>${esc(`앞·뒤 ${sg(x.h1)} · ${sg(x.h2)} · 오늘 ₩${(x.c || 0).toLocaleString()}`)}</span>${lv.length ? `<small class="muted">${esc(lv.map(r => `${r[0]} ${sg(r[1])} ${r[2]}`).join(' / '))}</small>` : ''}</div>`;
   }).join('');
-  return `<p><b>${esc(head)}</b></p><div class="grid3">${rows}</div><p class="note">${esc(MX_RULE)} 하준(체결)은 실시간이라 코드 그대로. 하루 ${MXA.capKRW.toLocaleString()}원까지 · AI 하루 예산을 넘으면 안 불러요.</p>`;
+  return `<p><b>${esc(head)}</b></p><div class="grid3">${rows}</div><p class="note">${esc(MX_RULE)} 하준(체결)은 실시간이라 코드 그대로. 하루 ${MXA.capKRW.toLocaleString()}원까지 (하루에 나눠 씀) · AI 하루 예산을 넘으면 안 불러요.</p>`;
 }
 export { LONG as MX_LONG };
