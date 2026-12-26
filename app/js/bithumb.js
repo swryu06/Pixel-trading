@@ -168,6 +168,7 @@ export class Bithumb {
   // ── 계좌·주문 (키 필요)
   accounts() { return this._do('GET', '/v1/accounts', { auth: true }); }
   chance(market) { return this._do('GET', '/v1/orders/chance', { params: { market }, auth: true }); }
+  apiKeys() { return this._do('GET', '/v1/api_keys', { auth: true }); } // 🔐 v228.69 키 목록·만료일 (읽기만 · 키 점검 keychk.js)
   order(uuid) { return this._do('GET', '/v1/order', { params: { uuid }, auth: true }); }
   // 주문 목록 (state: wait·done·cancel). 결과를 모르는 주문을 찾아 정리할 때만 씀
   orders({ market, state = 'wait', limit = 20 } = {}) { return this._do('GET', '/v1/orders', { params: { market, state, limit }, auth: true }); }
