@@ -25,7 +25,7 @@ export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;
 // 🗂 v228.18 회의 머리·후보·📝 다인 계획 줄은 첫 문장(결정·확신·가격)이 길어도 접힌 줄에 다 보이게
-//  🔧 v228.20 회의 기록 줄만 (📝 BLITZ 계획서 · 📝 회의 순서 같은 예전 📝 줄은 70자 그대로)
+//  🔧 v228.21 회의 기록 줄만 (📝 BLITZ 계획서 · 📝 회의 순서 같은 예전 📝 줄은 70자 그대로)
 export const HEAD_RE = /^(?:🗂 오늘 회의 #|▶ 후보 \d|📝 .{1,40}? 다인 계획(?::| AI 못 씀))/u;
 export const HEAD_MAX = 150;
 export function shortLine(text) {

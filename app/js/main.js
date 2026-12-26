@@ -232,7 +232,7 @@ function pushLog(who, text, at = null) {
 const txtHtml = text => foldHtml(text, esc); // 🔧 v228.18 펼치면 전체 글만 한 번 (names.js)
 const LOG_ROWS = 120;
 const logPass = l => logPassOf(filter, l.who); // ☁️ v228.7 토론 탭에 승우 결재도 (names.js)
-const logKey = l => { const x = String(l.text ?? l.gr ?? ''); return esc(`${l.t}|${l.who}|${x.length}|${x.slice(0, 24)}`); }; // 🔧 v228.20 같은 ms·같은 사람 줄(🗂 머리·멈춘 이유·▶)이 키를 나눠 갖지 않게 (펼침 하나가 여럿을 펼치던 것)
+const logKey = l => { const x = String(l.text ?? l.gr ?? ''); return esc(`${l.t}|${l.who}|${x.length}|${x.slice(0, 24)}`); }; // 🔧 v228.21 같은 ms·같은 사람 줄(🗂 머리·멈춘 이유·▶)이 키를 나눠 갖지 않게 (펼침 하나가 여럿을 펼치던 것)
 function logRow(l) {
   const w = dw(l.who), a = AGENTS[w]; // 🔧 v192 도현 빼기면 도현 몫 말은 다인 이름·직책·색으로 (기록 키는 그대로)
   const time = new Date(l.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });

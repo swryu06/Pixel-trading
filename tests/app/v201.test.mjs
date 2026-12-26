@@ -324,7 +324,7 @@ test('🛡 안전망 카드: 켜짐이면 빨간 상자 + 한 번 끄기 버튼 
 // ── 📦 ────────────────────────────────────────────────────────────────────────
 test('📦 v201: SW 새 파일 · ⚙ research (기본 on · 화면 칸) · 기록 탭 카드 · 비용표 이름 · 수빈 보고에 연구 요약 · README · 버전 그대로', () => {
   const sw = read('app/sw.js'); for (const f of ['research', 'fulltest', 'safetynet']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(sw, /const V = 'pt-v228.20'/);
+  assert.match(sw, /const V = 'pt-v228.21'/);
   assert.equal(S.DEFAULT_SETTINGS.research, 'on');
   const html = read('app/index.html'); assert.match(html, /<select name="research"><option value="on">/); for (const id of ['rscard', 'ftcard', 'sncard']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(read('app/js/settingsui.js'), /research: \['crew', '🔬 수빈 전략 연구'/);
