@@ -595,6 +595,7 @@ export const DEFAULT_SETTINGS = {
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
+  lab3d: 'on',                    // 🧪 v228.73 B1 픽셀 랩스 3D ('on'|'off' · 끄면 칩 목록)
   fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)
   autoBak: true,                  // 💾 v228.17 자동 백업 (매일 · 새 버전 전 · 되돌리기 전 · 키 안 넣음 · 이 기기 큰 저장소 'ptbak')
   groupReview: true,              // 🗣 v220 단체 복기 회의 (밤 10시 넘어 하루 한 번 · 코드만 · 그림만)

@@ -7,6 +7,7 @@ import { autoSleepDue } from './office3d.js';
 import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
+import { mountLab } from './labui.js'; // 🧪 v228.73 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
 import { rvParse } from './rvroom.js'; // 📚 v228.41 복기 결과 → 복기·매도실 화이트보드 (그림만)
@@ -903,6 +904,9 @@ let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏
 let faces = null, faceBusy = false, faceDead = false, faceGl = null, faceT = 0, faceTry = 0;
 const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } };
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
+// 🧪 v228.73 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
+const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
+let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
   if (!faceGl) faceGl = glInfo();
@@ -1831,6 +1835,7 @@ function fillForm(over = null) {
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.lab3d) f.elements.lab3d.value = c.lab3d === 'off' ? 'off' : 'on'; // 🧪 v228.73
   if (f.elements.vdCap) f.elements.vdCap.value = [0, 25, 50, 100].includes(+c.vdCap) ? String(+c.vdCap) : '0'; // 📶 v228.50
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) f.elements.autoBak.value = String(c.autoBak !== false); // 💾 v228.17
@@ -1973,6 +1978,7 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.lab3d) c.lab3d = f.elements.lab3d.value === 'off' ? 'off' : 'on'; // 🧪 v228.73 B1 픽셀 랩스 3D
   if (f.elements.vdCap) c.vdCap = [0, 25, 50, 100].includes(+f.elements.vdCap.value) ? +f.elements.vdCap.value : 0; // 📶 v228.50
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) c.autoBak = f.elements.autoBak.value !== 'false'; // 💾 v228.17 자동 백업
@@ -2006,6 +2012,7 @@ $('#settings').onsubmit = ev => {
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18
   o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
+  lab?.sync(); // 🧪 v228.73
   faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)
   $('#t-out').textContent = '저장했습니다.' + (numKept ? ` 빈 칸·0 이하 ${numKept}개는 예전 값 그대로예요.` : '') + (c.mode === 'live' && !wasLive ? ' ⚠ 이제부터 승인하면 실제 주문이 나갑니다.' : '');
@@ -2228,7 +2235,7 @@ function enterSleep(by = 'manual') {
 }
 function exitSleep() {
   if ($('#sleep').classList.contains('hide')) return;
-  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
+  $('#sleep').classList.add('hide'); office.paused = false; fxq.kick(); lab?.kick(); clearInterval(sleepT); sleepT = null; lastTouch = Date.now(); render(); // 🌙 깨면(알람·오토 끝 포함) 자동 절전 시간 처음부터
 }
 function drawSleep() {
   const st = engine.st, au = st.auto?.on ? st.auto : null, box = $('#sleep-box');

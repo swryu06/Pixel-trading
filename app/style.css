@@ -929,3 +929,32 @@ p.sid{margin:0 0 4px}
 .abbox .ab-row span{flex:1 1 180px}
 /* ⏳ v228.52 대기 매수: 진입 칸 보라 점선 */
 .vbox.wait{border:1.5px dashed #c08cff;background:#f7f1ff}.vbox.wait span{color:#8a5cc7}
+/* 🧪 v228.73 B1 픽셀 랩스 (사무실 바로 아래 · 위층 3D 사무실과 같은 카드·머리표 모양 · 이름표 11px 이상) */
+#tab-office .card.labcard,.labcard{position:relative;padding:0;overflow:hidden;border:0;border-radius:16px;margin-bottom:9px;background:radial-gradient(120% 90% at 50% 40%,#f6f0e6 0%,#ece3d5 70%,#e5dbcb 100%);box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 8px 22px -10px rgba(0,0,0,.55);color:var(--ink)}
+.labhead{position:absolute;left:9px;right:9px;top:9px;z-index:6;pointer-events:none;display:flex;align-items:center;gap:6px}
+.labttl{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,253,249,.95);border:1px solid var(--line);border-radius:10px;padding:5px 9px;font:800 11px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:var(--ink);letter-spacing:-.1px;box-shadow:0 4px 12px -8px rgba(80,50,20,.4)}
+.labcnt{flex:none;margin-left:auto;background:rgba(255,253,249,.95);border:1px solid var(--line);border-radius:10px;padding:5px 9px;font:800 11px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#9a5f0c;box-shadow:0 4px 12px -8px rgba(80,50,20,.4);white-space:nowrap}
+.labbox{position:relative}
+.labflat .labbox{padding-top:42px}
+.labhost{position:relative;width:100%;touch-action:manipulation}
+.labhost canvas{display:block;width:100%;height:100%}
+.lablayer{position:absolute;inset:0;pointer-events:none;font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif}
+.labtag{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:2px;margin:0;background:rgba(255,253,249,.97);border:1px solid #e3d8c8;border-radius:999px;padding:1px 6px 1px 4px;font:800 11px/1.3 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#3a322c;box-shadow:0 4px 10px -5px rgba(60,40,20,.55);will-change:transform;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.labtag i{width:6px;height:6px;border-radius:50%;display:block;flex:none;margin-right:1px}
+.labtag .le{font-size:11px}
+.labsign{display:none}
+.labwait{height:240px;display:grid;place-items:center;font:800 13px/1 'Apple SD Gothic Neo',sans-serif;color:#8a7a68}
+.labchips{display:grid;gap:8px;padding:6px 10px 12px}
+.labzn{font:800 11px/1.2 'Apple SD Gothic Neo',sans-serif;color:#a65f3a;margin:0 0 4px;letter-spacing:.3px}
+.labzr{display:flex;flex-wrap:wrap;gap:6px}
+.labchip{display:flex;align-items:center;gap:4px;min-height:32px;padding:4px 9px 4px 7px;border-radius:999px;border:1px solid #e3d8c8;background:rgba(255,253,249,.95);color:#3a322c;font:700 12px/1.2 'Apple SD Gothic Neo',sans-serif;cursor:pointer}
+.labchip i{width:7px;height:7px;border-radius:50%;flex:none}
+.labchip .lr{color:#8a7a68;font-weight:600;font-size:11px}
+.labpop{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;background:#fffdf9;color:#2a231e;border-radius:14px;padding:12px 14px 11px;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);font:600 13px/1.45 'Apple SD Gothic Neo','Noto Sans KR',sans-serif}
+.labpop .lph{display:flex;align-items:baseline;gap:6px;padding-right:30px}
+.labpop .lph .le{font-size:18px}.labpop .lph b{font-size:16px;font-weight:800}.labpop .lph .lr{color:#6f6359;font-size:12px;font-weight:700}
+.labpop .lpd{margin:5px 0 7px;color:#3d342d}
+.labpop .lps{display:flex;align-items:center;gap:6px;font-weight:800;color:#9a5f0c;background:#fff4dc;border-radius:9px;padding:5px 8px}
+.labpop .lps i{width:8px;height:8px;border-radius:50%;flex:none}
+.labpop .lpm{display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-size:12px;color:#6f6359;font-weight:700}
+.labpop .labx{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:9px;border:1px solid #e9e0d3;background:#fff;color:#2a231e;font:800 14px/1 sans-serif;cursor:pointer}
