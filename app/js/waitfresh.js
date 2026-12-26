@@ -7,6 +7,7 @@
 import { normCandles } from './ta.js';
 import { colsOf, prep, liveSetup, suState, suWorth, evFloor, capOf, stopCapOf, suOn, SU_KO } from './setups.js';
 import { roundTripPct } from './risk.js';
+import { BOUNCE, bounceStep } from './engine-rules.js'; // ⏳🎯 v228.22 회의 중 대기 작전 지켜보기
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2);
@@ -71,4 +72,69 @@ export const methods = {
     if (out.size) this.save?.();
     return out;
   },
+  // 회의·결재·매수가 도는 중에도 (엔진 틱 · 기다리지 않음): 대기 작전 시세 한 번 → 닿음·바닥·돌파만 적음
+  async waitTrack(now = Date.now()) {
+    const ws = (this.st?.waits || []).filter(w => w?.market && waitLive(w, now) && (w.kind === 'breakout' || w.dw || this.cfg?.dipWait !== false)); // ⏳ 눌림 대기 꺼짐이면 checkWaits 가 접을 작전은 안 봄
+    if (!ws.length || this.wtIn) return null;
+    this.wtIn = true;
+    try {
+      const ts = await this.api.ticker([...new Set(ws.map(w => w.market))]);
+      const px = Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price]));
+      let n = 0;
+      for (const w of ws) {
+        if (!(this.st.waits || []).includes(w)) continue; // 그사이 한가한 점검이 접었거나 샀음
+        const k = waitWatch(w, px[w.market], now, this.cfg?.dipBounce !== false);
+        if (!k) continue;
+        n++;
+        if (k !== '바닥') this.log?.(`⏳ ${w.name || w.market}: 회의 중 ${k} (${(+px[w.market]).toLocaleString()}원) → 작전 그대로 두고 회의 끝나면 재확인`, 'SIM');
+      }
+      if (n) this.save?.();
+      return n;
+    } catch { return null; } finally { this.wtIn = false; }
+  },
+  // 주문 직전 현금 확인 (회의 결재 매수): '' 이면 그대로 · 줄였으면 p.krw 를 바꾸고 '' · 못 사면 이유
+  async cashFit(p) {
+    if (!p || !(p.krw > 0) || typeof this.broker?.cashKRW !== 'function') return '';
+    let cash; try { cash = await this.broker.cashKRW(this.st); } catch { return ''; } // 못 읽으면 예전처럼 (거래소가 거절하면 nofill)
+    if (!fin(cash) || cash >= p.krw) return '';
+    const k = Math.floor(cash * WK.cashPad);
+    if (k < WK.minKRW) return `남은 현금 ${Math.max(0, Math.round(cash)).toLocaleString()}원 (다른 매수가 먼저 씀)`;
+    this.ui?.say?.('GUARD', `💰 ${p.name || p.market}: 회의 사이 다른 매수가 현금을 써서 ${p.krw.toLocaleString()}원 → ${k.toLocaleString()}원으로 줄여 삽니다.`);
+    p.krw = k;
+    return '';
+  },
 };
+
+// ⏳🎯 v228.22 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려 · 총동원") · AI 0원
+//  ① 대기 작전 지켜보기 (waitTrack): 예전엔 회의·결재·매수가 도는 동안 대기 작전(st.waits)을 아예 안 봐서
+//     그사이 닿은 가격(눌림 바닥·돌파)을 놓치고, 시간이 끝난 줄도 모름 → 회의 중에도 시세 한 번(공개 API)으로 닿음·바닥만 적어 둠
+//     · 사지 않음 · AI 안 부름 · 작전을 지우지 않음 (시간 끝·갱신·접기·재확인·매수는 예전처럼 한가할 때 checkWaits 가)
+//     · 회의 중 닿은 작전(w.hit)은 닿은 뒤 BOUNCE.maxMin 분 동안 시간 끝으로 안 접음 → 회의가 끝나면 그 자리에서 재확인
+//     · 눌림: bounceStep 그대로 (닿음 w.touch · 바닥 w.touch.low) · 닿기 전에 칼처럼 뚫으면 바닥을 적어 둠(한가할 때 '칼'로 접힘)
+//  ② 주문 직전 현금 (cashFit): 회의가 정한 금액(p.krw)이 회의가 도는 사이 코드 길 매수로 줄어든 현금보다 크면
+//     남은 현금 안으로 줄임 (5,000원 아래면 안 삼) · 손절·한도·잠금은 그대로 (block 이 보유 수·하루 횟수·하루 손실을 이미 다시 봄)
+
+export const WK = Object.freeze({ hitKeepMs: BOUNCE.maxMin * 60e3, cashPad: 0.995, minKRW: 5000 });
+
+// 지금 시간이 끝난 작전인가 (닿은 뒤 기다리는 중·회의 중 닿음은 안 끝남)
+export function waitLive(w, now = Date.now()) {
+  if (!w) return false;
+  if (!(now > w.expiresAt)) return true;
+  if (w.touch && now - w.touch.at <= BOUNCE.maxMin * 60e3) return true;
+  return !!(w.hit && now - w.hit.at <= WK.hitKeepMs);
+}
+
+// 한 작전을 지금 값으로 지켜봄 (바뀌었으면 '닿음'·'바닥'·'돌파' 같은 짧은 말 · 아니면 '')
+export function waitWatch(w, p, now = Date.now(), dipBounce = true) {
+  if (!w || !(p > 0) || !(w.entry > 0) || !waitLive(w, now)) return '';
+  if (w.kind === 'breakout') {
+    if (p >= w.entry && !w.hit) { w.hit = { at: now, p }; return '돌파'; }
+    return '';
+  }
+  if (!dipBounce) { if (p <= w.entry && !w.hit) { w.hit = { at: now, p }; return '닿음'; } return ''; }
+  const had = !!w.touch, low0 = w.touch?.low, bt = bounceStep(w, p, now);
+  if (bt === 'knife' && !w.touch) w.touch = { at: now, low: p }; // 한가할 때 '칼'로 접히게 바닥을 남김
+  if (['buy', 'late', 'knife', 'timeout'].includes(bt) && !w.hit) { w.hit = { at: now, p, bt }; return bt; }
+  if (!had && w.touch) return '닿음';
+  return fin(low0) && w.touch?.low < low0 ? '바닥' : '';
+}

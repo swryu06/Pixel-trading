@@ -164,7 +164,8 @@ test('🟢 엄한 codeBuy 길: s2code 는 codeStrict · 하루 6번·보유 2개
   assert.match(CB.methods.codeNo.call(e, 'KRW-A', Date.now(), 's2code'), /보유는 2개까지/);
   e.st.positions = []; e.st.day.code = 4;
   assert.equal(CB.methods.codeNo.call(e, 'KRW-A', Date.now(), 's2code'), '', '🔁·🆕 몫은 안 씀');
-  e.busy = true; assert.equal(CB.methods.codeNo.call(e, 'KRW-A', Date.now(), 's2code'), '회의 중');
+  e.busy = true; assert.equal(CB.methods.codeNo.call(e, 'KRW-A', Date.now(), 's2code'), '', '🎯 v228.22 코드 길은 회의 중에도 삼');
+  assert.equal(CB.methods.codeNo.call(e, 'KRW-A', Date.now(), 'reentry'), '회의 중', '🔁·🆕 은 예전처럼');
 });
 
 test('🟢 s2cTry: 막힘을 다 거친 뒤 codeBuy(엄한 길 · ×1 × 첫 20번 ×0.5 는 codeBuy 가) · 쉼·막힘이면 안 삼', async () => {
