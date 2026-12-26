@@ -81,5 +81,5 @@ test('폰 기록: 시각 붙은 줄은 시간순 자리 · 3분 안 같은 말�
   const v = src('app/js/viewer.js');
   assert.match(v, /pullConsoleSoon\(3000\); \/\/ ☁️ v228\.3 앱을 다시 연 뒤/);
   assert.match(v, /if \(f\.d\?\.f === 'say' && !meta\.replay\) conSee/);
-  assert.match(src('app/sw.js'), /^const V = 'pt-v228\.77';$/m);
+  assert.match(src('app/sw.js'), /^const V = 'pt-v228\.78';$/m);
 });
