@@ -6,7 +6,7 @@
 //   · 모든 코드 매수: 직접 주문 · 매매 시간 · 새 매수 멈춤 · 자동 매수(오토 모드·스캘핑)만 · ⚡ 빠른 돌파·📐 코드 매수·다른 코드 매수 중 · 매수 잠금 · 보유 · 🧨 · 결재 대기 · 회의가 방금 삼 · 오토 모드 한도 · block
 //   · 🔁·🆕 (via 없거나 reentry·newlist): 회의 중 · 어떤 결재 대기든 · ⚙ 고른 코인만 · 하루 RE.codeDay 번 · 동시 RE.codeOpen 개 · 사기 직전 1~3호가 깊이 · 📐 손절 폭 상한 1.2% (🔧 v199 suCapOf)
 //   · 🔧 v199: 하루 손실 남은 돈은 dayUnreal · 안 사졌으면(nofill) 오늘 매수 횟수·오토 모드 횟수·코드 횟수를 돌려줌 · AI 예산은 안 봄 (코드 매수는 AI 0원)
-import { sizePlan } from './risk.js';
+import { sizePlan, roundTripPct } from './risk.js';
 import { uid, styleFields } from './engine-rules.js';
 import { capOf, suCapOf, rdBlocked, suOn } from './setups.js';
 import { isScalp } from './sim.js';
@@ -17,6 +17,7 @@ import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
 import { NM } from './nearmiss.js'; // ⏳ v206 한 봉 더 보기: 하루 횟수 따로 (🔁·🆕 몫을 안 뺏음)
 import * as AL from './allin.js'; // 🚀④ 쉼 맛보기
+import { DW, wideK } from './deskwide.js'; // 📏 유진 넓은 손절 (크기 ×1.2÷손절%)
 
 const fin = Number.isFinite;
 // 크기: 평소 계획 × k (빗썸 최소 5,000원 아래면 안 삼)
@@ -94,7 +95,10 @@ export const methods = {
     const bo0 = this.brdOrd; this.brdOrd = true; let no; try { no = this.codeNo(o.m, now, o.via, o.trial && o.via === 'desk' ? { trial: 1 } : {}); } finally { this.brdOrd = bo0; } // 🔧 v228.31 검사: 실제 매수 시도만 🌊 시장 폭 유령 · 🟡 유진 시험 매수 (데스크 몫 자격을 다시 봄)
     if (no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${no})`); return { no }; }
     if (!(o.px > 0) || !(o.stopPct > 0) || !(o.targetPct > 0)) return { no: '계획 없음' };
-    const cap = strict ? Math.min(capOf(this.cfg), suCapOf(this.cfg)) : capOf(this.cfg); // 🔧 v199 📐 자리로 사는 🔁·🆕 은 손절 폭 상한 1.2%도
+    const cap0 = strict ? Math.min(capOf(this.cfg), suCapOf(this.cfg)) : capOf(this.cfg); // 🔧 v199 📐 자리로 사는 🔁·🆕 은 손절 폭 상한 1.2%도
+    // 📏 유진 넓은 손절 (via 'desk' · o.wide = ATR 맞춘 상한 ≤ 2.5): 상한은 손실 한도(capOf)보다 넓히지 않음 · 손절이 1.2% 보다 멀면 아래에서 크기 ×(1.2÷손절%)
+    const wcap = strict && o.via === 'desk' && fin(+o.wide) && +o.wide > 0 ? Math.min(capOf(this.cfg), +o.wide, DW.max) : 0, cap = Math.max(cap0, wcap);
+    const wide = wcap > 0 && o.stopPct > DW.base + 1e-9;
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
@@ -115,6 +119,11 @@ export const methods = {
       const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), (o.sizeK ?? o.size ?? 0.5) * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
+      if (wide) { // 📏 크기는 1.2% 손절로 정한 금액 × (1.2 ÷ 실제 손절%) → 손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절 (riskPerTradePct·하루 손실 그대로)
+        const s = Math.min(+(+o.stopPct).toFixed(2), cap), k = wideK(s);
+        sz.krw = Math.floor(sz.krw * k); sz.stopPct = s; sz.stop = px * (1 - s / 100); sz.wk = k; sz.maxLossKRW = Math.round(sz.krw * (s + roundTripPct(this.cfg)) / 100);
+        if (sz.krw < 5000) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (📏 넓은 손절 −${s}% → 크기 ×${k} = ${sz.krw.toLocaleString()}원 < 최소 주문)`); return { no: '최소 주문' }; }
+      }
       if (o.maxKRW > 0 && sz.krw > o.maxKRW) sz.krw = Math.floor(o.maxKRW);
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
