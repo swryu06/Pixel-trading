@@ -81,7 +81,7 @@ test('🧑 인터넷·AI 0 · 서비스 워커 · 버전 그대로', () => {
   const f = read('app/js/faces.js');
   assert.doesNotMatch(f, /fetch\(|https?:\/\/|XMLHttpRequest|claude|anthropic/i);
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.40';$/m);
+  assert.match(sw, /^const V = 'pt-v228.42';$/m);
   for (const n of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (n.endsWith('.js')) assert.ok(sw.includes(`'js/${n}'`), n);
   assert.match(read('app/README.md'), /v221/);
 });

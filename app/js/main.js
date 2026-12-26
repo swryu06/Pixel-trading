@@ -68,7 +68,7 @@ import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 �
 import { numCard, recalibrate, calMsg } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
-const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : nameOf(w)); // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
+const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : w === 'INSPH' ? '🧠 다인 Haiku 계획' : nameOf(w)); // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { csNote } from './cheapsh.js'; // 🧪 v204 싼 모델 그림자 (💸 AI 비용표 한 줄)
@@ -98,6 +98,7 @@ import { mjMax } from './multibuy.js'; // 🧾 v202
 import { leverCard, dnChip } from './levers.js';
 import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 (💸 카드 한 줄)
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
+import { dhHtml, dhDeps } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 한 줄 · 브레이커 단계
 import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
@@ -758,6 +759,7 @@ const ui = {
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
+try { dhDeps({ brake: () => engine.brakeLevel || 'healthy' }); } catch { /* 📝 v228.39 다인 Haiku 그림자: 브레이커가 걸리면 안 부름 */ }
 try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string'); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.19 오류함만 · v228.20 설정 키 값을 그대로 (6글자 이상은 ebClean 이 지움 · 짧은 텔레그램 채팅 번호도) */ }
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
 try { if (engine.cfg?.fabTierSay) { ui.say('ACE', S.FAB226.say); const c = S.settings(); delete c.fabTierSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.fabTierSay; } } catch { /* 🧠 v226.34 승우 Fable 옮김 알림만 (한 번) */ }
@@ -906,7 +908,7 @@ function renderCrew() {
     { const [lb, cl] = lt?.k ? (DK_ST[lt.k] || [label, cls]) : [label, cls], st = b.querySelector('.st'); if (st.textContent !== lb) { st.textContent = lb; st.className = 'st s-' + cl; } } // 🔧 v224 검사: 유진은 불빛과 같은 말
     const what = lt?.t ? lt.t : s === 'work' ? (WORK[k] || '').replace(/^\S+\s/, '') : p?.away ? office.awayText(k) : s === 'walk' ? (p?.atMeet ? '회의실로 가는 중' : '자리로 돌아가는 중') : p?.atMeet ? '회의실' : '자리에서 대기';
     { const w = b.querySelector('.what'); if (w.textContent !== what) w.textContent = what; const wc = lt ? `what dk-${lt.k}` : 'what'; if (w.className !== wc) w.className = wc; }
-    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? (engine.cfg?.dainAi === true ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `감사·계획 코드 · AI 0원${(crewCost.INSP || 0) + (crewCost.ZEN || 0) > 0 ? ` (오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원)` : ''}`) + (crewCost.INSP_REFL > 0 ? ` · 📝 교훈 ${won(Math.round(crewCost.INSP_REFL))}원` : '') : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${k === 'ACE' && crewCost.ACE_REV > 0 ? ` · 복기 ${won(Math.round(crewCost.ACE_REV))}원` : ''}${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
+    b.querySelector('.cost').textContent = k === 'DESK' ? '코드 · AI 0원 · 🎯 전담' : k === 'INSP' ? (engine.cfg?.dainAi === true ? `감사 코드 · 계획 AI 오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원` : `감사·계획 코드 · AI 0원${(crewCost.INSP || 0) + (crewCost.ZEN || 0) > 0 ? ` (오늘 ${won(Math.round((crewCost.INSP || 0) + (crewCost.ZEN || 0)))}원)` : ''}`) + (crewCost.INSP_REFL > 0 ? ` · 📝 교훈 ${won(Math.round(crewCost.INSP_REFL))}원` : '') + (crewCost.INSPH > 0 ? ` · 🧠 Haiku 계획 ${won(Math.round(crewCost.INSPH))}원` : '') : `오늘 AI ${won(Math.round(crewCost[k] || 0))}원${k === 'ACE' && crewCost.ACE_REV > 0 ? ` · 복기 ${won(Math.round(crewCost.ACE_REV))}원` : ''}${crewNg[k]?.n >= NG.minN ? ` · 📏 수치 ${crewNg[k].pct}%` : ''}`; // 🔍 다인은 코드 직원
     const lv = crewLv[k]; b.querySelector('.lvl').textContent = lv ? `${lv.title}${'★'.repeat(Math.max(0, lv.lv - 1))} · 적중 ${lv.hit ?? '—'}%` : '';
   }
 }
@@ -1309,7 +1311,7 @@ function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoard
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
 function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.v206Lines?.() || [])].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📢📦🚀⏱🧪 v204
 function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 */ } try { h += pruneHtml(engine.cfg, Date.now()); } catch { /* 화면 */ } return h; } // 🩺🗂 v217
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */; } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */; } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (el) { try { const ps = J.preds(); let dv = ''; try { dv = dvCard(ps, engine.cfg); } catch (e) { dv = `<p class="empty">📏 토론 가치를 못 그렸어요: ${esc(e.message)}</p>`; } el.innerHTML = debateCard(ps, engine.cfg) + dv; } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1687,6 +1689,7 @@ function fillForm(over = null) {
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
+  if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.inspTerrCap) f.elements.inspTerrCap.value = String(Math.round(capOf(c) * 100));
   if (f.elements.aceCap) f.elements.aceCap.value = String(aceCapOf(c)); // 🧑‍⚖️ v226.33 승우 하루 결재 한도
   if (f.elements.chartScalp) f.elements.chartScalp.value = c.chartScalp === 'off' ? 'off' : 'on'; // 📐 v195
@@ -1805,6 +1808,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
+  if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.inspTerrCap) { const raw = String(f.elements.inspTerrCap.value ?? '').trim(), v = +raw; if (raw !== '' && Number.isFinite(v)) c.inspTerrCap = Math.round(capOf({ inspTerrCap: Math.min(100, Math.max(5, v)) }) * 100); } // 🐞 v228.16 빈칸이면 그대로 · 5~100 밖이면 가까운 끝 (예전: 말없이 25)
   if (f.elements.aceCap) c.aceCap = aceCapOf({ aceCap: f.elements.aceCap.value }); // 🧑‍⚖️ v226.33 20~200 · 비우면 80
   if (f.elements.chartScalp) c.chartScalp = f.elements.chartScalp.value === 'off' ? 'off' : 'on'; // 📐 v195

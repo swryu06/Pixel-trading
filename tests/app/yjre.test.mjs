@@ -197,7 +197,7 @@ test('⚙ 설정 네 곳 · 📋 · README · sw', () => {
   for (const k of ['deskRe', 'deskBt']) { assert.match(main, new RegExp(`c\\.${k} = f\\.elements\\.${k}\\.value === 'off' \\? 'off' : 'auto'`)); assert.match(main, new RegExp(`f\\.elements\\.${k}\\.value = c\\.${k} === 'off'`)); }
   assert.match(read('app/js/settingsui.js'), /deskRe: \['proof', '↩ 유진 눌림 재진입'/); assert.match(read('app/js/settingsui.js'), /deskBt: \['proof', '📚 유진 90일 봉 증명'/);
   assert.ok(read('app/sw.js').includes("'js/deskre.js'"));
-  assert.match(read('app/README.md'), /^## v228\.40 ↩ 유진 놓친 신호 눌림 재진입 · 📚 90일 봉으로 증명 미리 채우기/m);
+  assert.match(read('app/README.md'), /^## v228\.42 ↩ 유진 놓친 신호 눌림 재진입 · 📚 90일 봉으로 증명 미리 채우기/m);
   const card = UI.deskCardHtml({ cfg: { deskMode: 'auto', mode: 'live' }, ds: { coins: [], days: {}, bt: {} }, v: { rows: [] }, trades: [] });
   assert.match(card, /↩ 눌림 재진입: 켬/); assert.match(card, /📚 bt 봉 증명: 켬/);
   assert.ok(U);
