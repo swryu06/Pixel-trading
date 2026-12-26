@@ -595,6 +595,7 @@ export const DEFAULT_SETTINGS = {
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
+  lab3d: 'on',                    // 🧪 v228.76 B1 픽셀 랩스 3D ('on'|'off' · 끄면 칩 목록)
   fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)
   autoBak: true,                  // 💾 v228.17 자동 백업 (매일 · 새 버전 전 · 되돌리기 전 · 키 안 넣음 · 이 기기 큰 저장소 'ptbak')
   groupReview: true,              // 🗣 v220 단체 복기 회의 (밤 10시 넘어 하루 한 번 · 코드만 · 그림만)
@@ -801,7 +802,7 @@ export const DEFAULT_SETTINGS = {
   newsCal: 'auto',               // 📰 v228.46 뉴스 종류별 실제 영향 (코드 · AI 0원): 'auto' 그림자로 기록 → 뉴스 후보 30↑ · 회의 1등 xr 차이 t>1 이면 기찬 점수 몫을 종류별로 ×0.5~1.5 (부호 그대로 · 해킹·유의는 안 좋게) · 뉴스 매수 20번 합 < 0 이고 원래보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (newscat.js)
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
-  aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.78 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 아주 깊게(max) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
+  aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 아주 깊게(max) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
   aceFlow: 'on',                // 📊 v228.67 승우 자료 맨 앞 체결 힘 묶음 (≤400자 · AI 0원): 'on' (켠 뒤 승인 실전 20건 합 < 0 이고 전보다 나쁘면 3일 뺌) · 'off' (aceflow.js)
   aceNote: 'auto',              // 📝 v228.67 놓친 수익 오답노트: 'auto' A/B(짝수 회의만 노트) → 회의 40번씩 증명되면 모든 회의 (나빠지면 3일 쉼) · 'off' (acenote.js)

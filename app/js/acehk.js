@@ -1,4 +1,4 @@
-// 👔 v228.46 승우 Haiku → 🔀 v228.78 승우 섞어 쓰기 (대표님 결정: "1.5까지 하이쿠 아주깊게 1.5 이상 소넷 5.6 보통")
+// 👔 v228.46 승우 Haiku → 🔀 v228.79 승우 섞어 쓰기 (대표님 결정: "1.5까지 하이쿠 아주깊게 1.5 이상 소넷 5.6 보통")
 //  회의 매수 결재(승우)를 Fable 대신: 화면 코드 점수(fabtier ftShown · 소수 둘째 자리) < 1.5 → Haiku 5.5 'max' 아주 깊게 · ≥ 1.5 → Sonnet 5.6 'medium' 보통
 //   · 점수 없음 → Haiku 아주 깊게 · 1점 이하는 lowcut 이 원래 AI 를 안 부름 (그래도 부르면 Haiku)
 //   · 적용: 회의 결재(🎲 표본 감사 포함) · 대기 작전 도착 결재 · 눌림 재확인 (승우 복기·교훈 등 다른 일은 그대로)
@@ -16,7 +16,7 @@ export const AH = Object.freeze({
   maxTok: Object.freeze({ high: 16000, max: 32000, medium: 16000 }), tmo: Object.freeze({ high: 120e3, max: 180e3, medium: 150e3 }),
   st: 'aceHkSt', log: 'aceHkLog',
 });
-// 🔀 v228.78 두 갈래: hk = Haiku 아주 깊게 (점수 < 1.5 · 없음) · sn = Sonnet 5.6 보통 (점수 ≥ 1.5)
+// 🔀 v228.79 두 갈래: hk = Haiku 아주 깊게 (점수 < 1.5 · 없음) · sn = Sonnet 5.6 보통 (점수 ≥ 1.5)
 export const AH_ARM = Object.freeze({
   hk: Object.freeze({ model: AH.model, effort: 'max', key: 'x' }),
   sn: Object.freeze({ model: AH.sonnet, effort: 'medium', key: 's' }),

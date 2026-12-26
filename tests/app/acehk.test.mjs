@@ -1,4 +1,4 @@
-// 👔 v228.46 승우 Haiku → 🔀 v228.78 섞어 쓰기 (코드 점수 < 1.5 Haiku 아주 깊게 · ≥ 1.5 Sonnet 5.6 보통 · 시간 초과면 Haiku 깊게로 한 번 더 · 손해면 3일 Fable · 값 · ⚙)
+// 👔 v228.46 승우 Haiku → 🔀 v228.79 섞어 쓰기 (코드 점수 < 1.5 Haiku 아주 깊게 · ≥ 1.5 Sonnet 5.6 보통 · 시간 초과면 Haiku 깊게로 한 번 더 · 손해면 3일 Fable · 값 · ⚙)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -287,8 +287,8 @@ test('🔧 v228.46 검사: 승우 카드 · Fable 로 쉬는 중이면 Haiku 라
   assert.match(rc, /ahMark\(\{ m: pick\.market, e: r0\.ah, cs: w\?\.cs \}\)/, '재확인 ahMark 에 mno 없음');
 });
 
-// ── 🔀 v228.78 섞어 쓰기 ───────────────────────────────────────────
-test('🔀 v228.78 모델별 성적 (Haiku · Sonnet 따로) · 되돌림은 두 모델 합친 최근 10건 · 현황판 줄', () => {
+// ── 🔀 v228.79 섞어 쓰기 ───────────────────────────────────────────
+test('🔀 v228.79 모델별 성적 (Haiku · Sonnet 따로) · 되돌림은 두 모델 합친 최근 10건 · 현황판 줄', () => {
   mem.clear();
   const fab = Array.from({ length: 20 }, (_, i) => tr(i, 0.1, { aT: 'm' }));
   const hk = Array.from({ length: 6 }, (_, i) => tr(50 + i, -0.1)), sn = Array.from({ length: 4 }, (_, i) => tr(60 + i, -0.3));
@@ -310,7 +310,7 @@ test('🔀 v228.78 모델별 성적 (Haiku · Sonnet 따로) · 되돌림은 두
   assert.equal(H.ahArmOf('h'), 'hk'); assert.equal(H.ahArmOf('x'), 'hk'); assert.equal(H.ahArmOf('s'), 'sn'); assert.equal(H.ahArmOf(undefined), 'hk');
 });
 
-test('🔀 v228.78 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 대신 Haiku 아주 깊게', async () => {
+test('🔀 v228.79 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 대신 Haiku 아주 깊게', async () => {
   mem.clear();
   H.ahMark({ m: 'KRW-A', mno: 3, e: 's', cs: 2 }); H.ahMark({ m: 'KRW-B', mno: 4, e: 'max' }); H.ahMark({ m: 'KRW-C', e: 'h' });
   assert.deepEqual(H.ahLog().map(x => x.e), ['s', 'x', 'h']);
@@ -332,9 +332,9 @@ test('🔀 v228.78 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 
   }
 });
 
-test('🔀 v228.78 README · 설정 글', () => {
-  assert.match(read('app/README.md'), /^[\s\S]*?\n## v228\.78 👔 승우 섞어 쓰기 \(1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통\)/);
+test('🔀 v228.79 README · 설정 글', () => {
+  assert.match(read('app/README.md'), /^[\s\S]*?\n## v228\.79 👔 승우 섞어 쓰기 \(1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통\)/);
   const html = read('app/index.html');
-  assert.match(html, /<option value="hk">Haiku\+Sonnet \(기본 · v228\.78 · 코드 점수 1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
+  assert.match(html, /<option value="hk">Haiku\+Sonnet \(기본 · v228\.79 · 코드 점수 1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
   assert.match(html, /<select name="aceHk"><option value="on">켬: 코드 점수 1\.5 아래 Haiku 아주 깊게/);
 });

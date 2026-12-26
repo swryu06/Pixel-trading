@@ -13,9 +13,9 @@ test('👔 승우 칸에 Haiku · 기본 · 저장은 aceHk 로', () => {
   assert.match(m, /value === 'hk' \? \(S\.settings\(\)\.agentModels/, "'hk' 는 모델 칸에 안 들어감");
   assert.match(m, /hk\.value = am\.value === 'hk' \? 'on' : 'off'/);
 });
-test('🔀 v228.78 승우 칸 hk = Haiku+Sonnet 섞어 쓰기 (값 hk 그대로 · 설정 읽기·저장 그대로)', () => {
+test('🔀 v228.79 승우 칸 hk = Haiku+Sonnet 섞어 쓰기 (값 hk 그대로 · 설정 읽기·저장 그대로)', () => {
   const h = rd('index.html'), sel = h.match(/<select name="am-ACE">([\s\S]*?)<\/select>/)[1];
-  assert.match(sel, /^<option value="hk">Haiku\+Sonnet \(기본 · v228\.78 · 코드 점수 1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
+  assert.match(sel, /^<option value="hk">Haiku\+Sonnet \(기본 · v228\.79 · 코드 점수 1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
   assert.equal((sel.match(/value="hk"/g) || []).length, 1);
   assert.equal(formDefault('am-ACE'), 'hk');
   assert.equal(formDefault('am-ACE', { aceHk: 'on', agentModels: { ACE: 'claude-fable-5-2' } }), 'hk');
