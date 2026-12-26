@@ -1,4 +1,4 @@
-// 💾 v228.22 다인 캐시: 서버 모드 폰 🧠 AI 비용 카드의 캐시 칸은 서버 요약으로 · 다인 교훈·승우 복기 장부 나눔 · 저장 5분/1시간
+// 💾 v228.23 다인 캐시: 서버 모드 폰 🧠 AI 비용 카드의 캐시 칸은 서버 요약으로 · 다인 교훈·승우 복기 장부 나눔 · 저장 5분/1시간
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();
