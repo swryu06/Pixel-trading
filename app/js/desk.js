@@ -43,7 +43,7 @@ export const DK = Object.freeze({
   evalMs: 1000, bookMs: 3000, bookTop: 5, sigMs: 5 * 60e3, sayMs: 5 * 60e3, pxDrift: 0.3, aMs: 6 * 60e3,
   netK: 1.5, badHourK: 2, makerMs: 20e3, rpN: 2, rpMs: 10e3, stepDrift: 0.15, /* 🎯 v225 단계별 매수 */ maxMin: 30, beR: 0.6, minDist: 0.3, slip0: 0.1,
   sinceKeepMs: 30 * 86400e3, /* 🔧 v226.16 빠진 코인 기록 남기는 기간 */ coolMs: 15 * 60e3, stopsDay: 2, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
-  minRows: 30, tMin: 2, halfN: 20, half: 0.5, maxOpen: 3, maxDay: 40,
+  minRows: 30, poolWinMs: 14 * 86400e3, /* 🎯 v228.26 데스크 전체 ⛔ 는 최근 14일로만 */ tMin: 2, halfN: 20, half: 0.5, maxOpen: 3, maxDay: 40,
   clusterMs: 30 * 60e3, m1Ms: 2 * 60e3, dMs: 6 * 60e3, warnMs: 2 * 60e3, warnMax: 10 * 60e3, saveMs: 30e3, profNear: 0.25, // 🔧 v212 검사
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
   stops: Object.freeze([0.8, 1.0, 1.2]), tgts: Object.freeze([1.5, 2, 2.5]), s0: 1.0, t0: 2.0, hold: 6, warm: 60,
@@ -356,12 +356,23 @@ export function deskClusters(R = [], gap = DK.clusterMs) {
   return out.map(x => ({ t: x.t, net: x.sum / x.k, k: x.k }));
 }
 // 코인 상태 (🔧 v212 대표님: "유진이 사게해 · 절반으로 성적 쌓자"): 바로 🟢 실전 (첫 20번 ×0.5)
-//  빼는 건 확실히 손해일 때만: 그 코인이 들어온 뒤 30분 묶음 30개↑ · 평균 + 표준오차 < 0 (t ≤ −1) · 또는 데스크 전체 🧪 ✗
+//  빼는 건 확실히 손해일 때만: 그 코인이 들어온 뒤 30분 묶음 30개↑ · 평균 + 표준오차 < 0 (t ≤ −1) · 또는 데스크 전체가 같은 규칙으로 확실히 손해 (🎯 v228.26 deskPooled · 증명 못 함 ≠ 손해)
 //  (예전 증명 길 '그림자 30 · t ≥ 2 · 🧪 통과'는 대표님 결정으로 씀 안 함 · 손절·한도·잠금·관문·쉼은 그대로)
+// 🎯 v228.26 유진 매수 가뭄 고침 (대표님: "유진이 3일째 매수가 없어 · 거래량 늘려"): 데스크 전체 🧪 는 '증명 못 함'(wfTest 'fail' = 뒤 구간 t < 1 등)으로 모든 코인을 끄지 않음
+//  전체로 끄는 건 코인 하나와 같은 규칙: 최근 14일 · 코인별 30분 묶음을 합쳐 30묶음↑ · 평균 < 0 · t ≤ −1 (확실히 손해) 일 때만 st 'fail' · 아니면 'ok'(증명 안 됐어도 실전)
+export function deskPooled(rows = [], o = {}) {
+  const R = (rows || []).filter(r => r && fin(r.net) && fin(r.t)), win = o.winMs ?? DK.poolWinMs;
+  const end = fin(o.now) ? o.now : R.reduce((a, r) => Math.max(a, r.t), 0), by = new Map();
+  for (const r of R) if (!(r.t < end - win)) (by.get(r.m) || by.set(r.m, []).get(r.m)).push(r);
+  const C = []; for (const L of by.values()) C.push(...deskClusters(L));
+  const st = statA(aggSum(C.map(c => [1, c.net, c.net * c.net])));
+  if (st.n >= DK.minRows && fin(st.t) && st.t <= -1 && st.m < 0) return { st: 'fail', n: st.n, m: st.m, t: st.t, why: `최근 14일 ${st.n}묶음 평균 ${st.m}% (확실히 손해)` };
+  return { st: 'ok', n: st.n, m: st.m, t: st.t, why: st.n ? `최근 14일 ${st.n}묶음 평균 ${st.m}% (증명 안 됐어도 실전)` : '기록 쌓는 중' };
+}
 export function coinProof(rows = [], m, pooled = null, since = 0) {
   const R = rows.filter(r => r.m === m && fin(r.net) && fin(r.t) && !(r.t <= (since || 0))), C = deskClusters(R), st = statA(aggSum(C.map(r => [1, r.net, r.net * r.net])));
   if (st.n >= DK.minRows && fin(st.t) && st.t <= -1) return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 기록 ${st.n}묶음 평균 ${st.m}% (확실히 손해)` };
-  const v = pooled || verdict(rows.filter(r => fin(r.net)).map(r => ({ t: r.t, net: r.net })));
+  const v = pooled || deskPooled(rows);
   if (v.st === 'fail') return { live: false, n: st.n, m: st.m, t: st.t, why: `⛔ 데스크 전체 🧪 ${v.why}` };
   return { live: true, n: st.n, m: st.m, t: st.t, why: st.n ? `🟢 실전 · 기록 ${st.n}묶음 평균 ${st.m}%` : '🟢 실전 (기록 쌓는 중)' };
 }
@@ -498,7 +509,7 @@ export const methods = {
       const ds = this.deskS(), coins = ds.coins || [], rows = this.deskL().rows || [];
       let ph = null; try { ph = this.ph?.()?.phase ?? null; } catch { ph = null; }
       let tr = []; try { tr = J.trades(); } catch { tr = []; }
-      const pooled = verdict(rows.filter(r => fin(r.net)).map(r => ({ t: r.t, net: r.net }))); // 🔧 v224 검사: 한 번만 계산
+      const pooled = deskPooled(rows); // 🔧 v224 검사: 한 번만 계산 · 🎯 v228.26 확실히 손해일 때만 전체 ⛔
       const P = coins.map(m => coinProof(rows, m, pooled, ds.since?.[m] || 0)), liveN = P.filter(p => p.live).length;
       const pf = coins.length && !liveN ? (P.find(p => /데스크 전체/.test(p.why))?.why || '') : '';
       const restN = coins.filter(m => coinRest(tr, m, now, this.cfg?.mode)).length;

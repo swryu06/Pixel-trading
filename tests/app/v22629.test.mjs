@@ -182,8 +182,9 @@ test('🗜 실전 길: 공통 코드 매수 잠금(codeIn·block·회의 중·�
   assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '');
   assert.equal(CB.codeStrict('sqzh'), true);
   e.codeIn = 'KRW-BBB'; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /다른 코드 매수 중/); e.codeIn = null;
-  e.busy = true; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '회의 중'); e.busy = false;
-  e.st.pending = { market: 'KRW-CCC' }; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /결재·매수 대기 중/); delete e.st.pending;
+  e.busy = true; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '', '🎯 v228.26 회의 중에도 삼'); e.busy = false;
+  e.st.pending = { market: 'KRW-CCC' }; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '', '🎯 v228.26 다른 코인 결재 대기는 안 막음');
+  e.st.pending = { market: 'KRW-AAA' }; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /결재·매수 대기 중/); delete e.st.pending;
   ({ e } = fakeEng({ ...live, block: '🛑 하루 손실 한도' })); assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '🛑 하루 손실 한도');
   ({ e } = fakeEng({ ...live, coins: ['KRW-ZZZ'] })); assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '유진 감시 코인 아님');
   ({ e } = fakeEng({ ...live, positions: [{ via: 'sqzh', market: 'KRW-X1', sqh: {} }, { via: 'sqzh', market: 'KRW-X2', sqh: {} }] })); assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /보유는 2개까지/);
