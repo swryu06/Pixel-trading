@@ -109,7 +109,7 @@ test('🧭 (A) 증명된 통과·🪝 대기 → 보통 회의 · 다인은 토�
     const o = io();
     const r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { live: true, act } })), o);
     assert.equal(r.reason, 'ace', act); assert.equal(r.decision, 'BUY', act);
-    const said = o.said.map(x => x[0]);
+    const said = o.said.filter(x => !/^(🗂|▶)/u.test(x[1])).map(x => x[0]); // 🗂 v228.18 회의 머리·후보 줄(말만)은 빼고 순서를 봄
     assert.equal(said.filter(a => a === 'INSP').length, 1, act);
     assert.ok(said.indexOf('INSP') < said.indexOf('ZEN'), `${act}: 토론 전에 말함 ${said.join(',')}`);
     assert.match(llm.reqs.find(q => q.who === 'ACE').user, /🔍 감사관 다인: /, act);
