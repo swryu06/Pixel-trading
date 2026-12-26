@@ -220,7 +220,7 @@ test('📋 장치 현황판 줄 · 보유 카드 · ☁️ 서버 보기 (posOf 
   assert.match(vw, /st\.dlkView = typeof M\.dlk === 'string'/);
   assert.match(read('app/js/srvhost.js'), /dlk: \(\(\) => \{ try \{ return \[dlBoard\(cfg, engine\?\.dlV\?\.\(\), now\), mfeBoard\(/);
   const main = read('app/js/main.js');
-  assert.match(main, /p\.via === 'desk' \? dlLine\(p\) : ''/); assert.match(main, /\+ dlkBoard\(\)( \+ daBoard\(\))?; \}/);
+  assert.match(main, /p\.via === 'desk' \? dlLine\(p\) : ''/); assert.match(main, /\+ dlkBoard\(\)( \+ daBoard\(\))?( \+ plBoard\(\))?; \}/);
   assert.equal(L.dlLine({ entry: 1000, dlk: { lsv: 998, X: 0.8, act: 1 } }), '🔒 이익 잠금 −0.2% (목표 80% 넘음)');
   assert.equal(L.dlLine({ entry: 1000, dlk: {} }), '');
 });

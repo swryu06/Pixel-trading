@@ -423,7 +423,7 @@ test('v226.34 전 백업 불러오기: 같은 규칙 (Opus 5.6 → Fable + aceEr
 test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 · 한 달 어림) · 📋 일 보드 장치 · 💸 카드 · 버전 v226.34', () => {
   const html = read('app/index.html');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
-  assert.equal([...m[1].matchAll(/value="([^"]+)"/g)][0][1], 'claude-fable-5-2');
+  assert.equal([...m[1].matchAll(/value="([^"]+)"/g)][1][1], 'claude-fable-5-2');
   assert.match(m[1], /1~1\.5점 얕게 약 90원 · 1\.5~2\.5점 보통 약 140원 · 2\.5점↑ 약간 깊게 약 230원/);
   assert.doesNotMatch(html, /약 30원 · 1\.5~2\.5점 보통 약 40원/, '예전 너무 낮은 값 없음');
   assert.match(m[1], /절반 비용/);
@@ -443,9 +443,9 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.67';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.69';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.67'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.69'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

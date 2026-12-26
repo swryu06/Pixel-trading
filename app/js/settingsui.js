@@ -211,6 +211,7 @@ export const FIELDS = {
   yjLadder: ['proof', '🪜 유진 나눠 사기', '반 지금 · 반 조금 아래 60초 · 증명 후 실전'],
   deskEvNet: ['proof', '🔓 유진 비용 한 번만', '문턱 비용×0.3 · 첫 20번 반 · 손해면 3일 예전'],
   cgRescue: ['proof', '🎚 확신도 구제 ×0.5', '문턱 바로 아래(−6 안) 반 크기 · 손해면 3일 끔'],
+  posLock: ['safe', '🔒 보유 이익 잠금', '본전 보호 · 목표 70% 넘으면 절반 지킴'], // 🔒 v228.66
   deskAdd: ['proof', '➕ 유진 보유 코인 추가 매수', '수익 중일 때만 1번 · ×0.5 · 손절 안 내림'], // ➕ v228.62
   deskRty: ['proof', '🔁 유진 60초 재시도', '잠깐 막힘·주문 놓침 → 같은 신호 한 번 더'],
   deskBt: ['proof', '📚 유진 90일 봉 증명', '봉 줄 반 무게 · 기준 절반까지 · 손해면 3일 끔'],
@@ -269,6 +270,7 @@ const SCHED = ['noEntryMin', 'flattenMin'];
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
 export function formDefault(name, D = DEFAULT_SETTINGS) {
   if (NODIFF.has(name)) return null;
+  if (name === 'am-ACE' && D.aceHk !== 'off') return 'hk'; // 👔 v228.68 승우 기본은 Haiku (aceHk 켬)
   if (name.startsWith('am-')) return D.agentModels?.[name.slice(3)] ?? null;
   const sch = D.schedule || {};
   switch (name) {

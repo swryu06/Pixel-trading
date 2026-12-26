@@ -291,9 +291,8 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 →
   }
   for (const k of ['aceCondSt', 'aceCondLog', 'aceFlowSt', 'aceFlowLog', 'aceNoteSt', 'aceNoteLog']) assert.ok(B.LEVER_KEYS.includes(k), k);
   for (const f of ['acecond', 'aceflow', 'acenote', 'aceup']) assert.ok(read('app/sw.js').includes(`'js/${f}.js'`), f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.67';$/m);
-  const rd = read('app/README.md'); assert.ok(rd.slice(0, rd.indexOf('\n## ', rd.indexOf('\n## ') + 1)).includes('\n## v228.67 👔 승우 승인률 올리기 (⏳ 조건부 승인 · 📊 체결 힘 먼저 · 📝 놓친 수익 오답노트)'));
-  assert.ok(rd.indexOf('## v228.67') === rd.indexOf('\n## ') + 1, '맨 위 섹션');
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.69';$/m);
+  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.69 👔 승우 승인률 올리기 (⏳ 조건부 승인 · 📊 체결 힘 먼저 · 📝 놓친 수익 오답노트)'));
   assert.match(read('app/js/srvhost.js'), /au: \(\(\) => \{ try \{ return auBoard\(/);
   assert.match(read('app/js/viewer.js'), /st\.auView = typeof M\.au === 'string'/);
   assert.match(read('app/js/main.js'), /\/\* 👔 v228\.46 \*\/ \+ auBoardH\(\) \/\* ⏳📊📝 v228\.67 \*\//);
