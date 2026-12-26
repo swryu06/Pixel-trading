@@ -167,6 +167,7 @@ export const methods = {
         thesis: pos.thesis || '', invalidation: pos.invalidation || '',
         last10x1m: (c1 || []).slice(0, 10).map(k => ({ t: String(k.candle_date_time_kst).slice(11, 16), close: +k.trade_price, chgPct: +((+k.trade_price / +k.opening_price - 1) * 100).toFixed(2), valueKRW: Math.round(+k.candle_acc_trade_price) })),
         book, btc5mPct: b0 && b1 ? +((b1 / b0 - 1) * 100).toFixed(2) : null,
+        ...(pos.jhTm?.line && Date.now() - pos.jhTm.at < 120e3 ? { timeMachine: pos.jhTm.line } : {}), // ⏳ v228.48 jhtm.js: 15분 1,000번 굴림 (방금 · 짧게)
       };
       // 🧪 매도 회의에서 보여 준 교훈도 이 거래 결과로 채점 (지훈·태오·서진·민호 개인 메모 + 같은 코인·상황 교훈)
       const seenL = ls => { pos.lessonIds = [...new Set([...(pos.lessonIds || []), ...ls.map(J.lessonKey)])]; return ls; };
