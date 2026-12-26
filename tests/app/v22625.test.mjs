@@ -84,8 +84,8 @@ test('🗣 말만: 합치기·카드·주문은 그대로 · 버전', () => {
   const ag = read('app/js/agents.js');
   const fn = ag.slice(ag.indexOf('function rpEditSay('), ag.indexOf('const rpAceLine'));
   assert.match(fn, /const rp = rpMerge\(sh, eds\);/); assert.match(fn, /rpEditLines\(rp, views, eds\)\.forEach/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.50';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.50'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.51';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.51'/);
   assert.match(read('app/README.md'), /## 🛡🗣 v226\.25: 리스크 팀이 숫자 고칠 때 각자 이유도 말하기/);
 });
 

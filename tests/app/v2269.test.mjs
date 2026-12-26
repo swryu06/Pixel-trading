@@ -213,7 +213,7 @@ test('연결: agents 회의·대기 작전 · 엔진 · ⚙ · 장치 현황판 
   assert.match(en, /rpLiveFor\(res\.rp, this\.cfg, price, scalp\)/);
   assert.match(read('app/index.html'), /<select name="riskPlan"><option value="shadow">/);
   assert.match(mn, /c\.riskPlan = RP_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(mn, /slipBoardHtml\(\) \+ rpBoardHtml\(\)/);
-  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.50'/);
+  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.51'/);
   assert.match(read('app/README.md'), /v226\.9: 📝 성안 계획서/);
 });
 

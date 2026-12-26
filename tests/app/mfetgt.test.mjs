@@ -176,7 +176,7 @@ test('설정 네 곳 · 💾 LEVER_KEYS · SW · README · engine.js 는 끝에�
   assert.equal(M.mtMode({}), 'auto'); assert.equal(M.mtMode({ mfeTgt: 'x' }), 'auto'); assert.equal(M.mtMode({ mfeTgt: 'off' }), 'off');
   assert.ok(B.LEVER_KEYS.includes('mfeTgtLog'));
   assert.ok(read('app/sw.js').includes("'js/mfetgt.js'"));
-  assert.ok(read('app/README.md').split('\n## ')[3].startsWith('v228.48 📏 지훈 학습 목표가 (코인별 보통 오르는 폭 · 그림자 → 증명 후 실전)'));
+  assert.ok(read('app/README.md').split('\n## ')[4].startsWith('v228.48 📏 지훈 학습 목표가 (코인별 보통 오르는 폭 · 그림자 → 증명 후 실전)'));
   const eng = read('app/js/engine.js');
   assert.ok(eng.includes("import { installMfe } from './mfetgt.js';\ninstallMfe(Engine.prototype);\nimport { installSoft } from './softgate.js';") && eng.trimEnd().endsWith('installSoft(Engine);') /* 합친 뒤: 🟠🏜 softgate 가 맨 끝 */);
 });
