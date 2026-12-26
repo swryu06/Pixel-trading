@@ -762,6 +762,7 @@ try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); retu
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
 try { if (engine.cfg?.fabTierSay) { ui.say('ACE', S.FAB226.say); const c = S.settings(); delete c.fabTierSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.fabTierSay; } } catch { /* 🧠 v226.34 승우 Fable 옮김 알림만 (한 번) */ }
 try { if (engine.cfg?.swap226Say) { ui.say('DESK', S.SWAP226_SAY); const c = S.settings(); delete c.swap226Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.swap226Say; } } catch { /* 🎯 v226.24 고침: 1시간 교체 자동으로 옮김 알림만 (한 번) */ }
+try { if (engine.cfg?.desk5Say) { ui.say('DESK', S.DESK5_SAY); const c = S.settings(); delete c.desk5Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.desk5Say; } } catch { /* 🎯 데스크 동시 보유 3 → 5 알림만 (한 번) */ }
 try { if (engine.cfg?.lossNullSay) { ui.say('GUARD', '🛑 손실 한도 칸에 남아 있던 1.5%(예전 기본값)를 비워 💪 매수 강도를 따라가게 했어요. 직접 1.5%로 정하신 거면 ⚙ 손실 한도에 다시 적어 주세요.'); const c = S.settings(); delete c.lossNullSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.lossNullSay; } } catch { /* 🔧 v199 알림만 */ }
 owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap(), autoDay: () => autoBak?.status().day || '' }); // 👔 v170
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
@@ -1596,13 +1597,31 @@ $('#aut-run').onclick = async () => {
   try { const r = await engine.autopsyMaybe({ max: 40 }); btn.textContent = r ? `🔬 다시 (이번에 ${r.done}건 부검)` : '🔬 이미 도는 중이에요'; } catch (e) { btn.textContent = `🔬 실패: ${e.message}`; }
   renderAutopsy();
 };
+// 🧹 v228.38 서버가 옛 버전이면 오늘 AI 비용이 안 지워짐 → 서버가 새 버전이 될 때까지 30초마다 다시 보냄 (같은 날 · 최대 40번)
+const AI0_KEY = 'pt.ai0Want';
+let ai0Busy = false;
+function ai0Send(show = false) {
+  let w = null; try { w = JSON.parse(localStorage.getItem(AI0_KEY) || 'null'); } catch { w = null; }
+  if (!w || !viewer?.on || ai0Busy) return;
+  if (w.d !== (engine.st.day?.date || '') || w.n >= 40) { try { localStorage.removeItem(AI0_KEY); } catch { /* 그대로 */ } return; }
+  ai0Busy = true; w.n++; try { localStorage.setItem(AI0_KEY, JSON.stringify(w)); } catch { /* 그대로 */ }
+  const msg = t => { if (show || t.startsWith('✓')) { const el = $('#stats-reset-msg'); if (el) el.textContent = t; } };
+  viewer.link.cmd('ackAudit', { m: 'KRW-ZZSRST' }).then(x => {
+    const r = x?.run || {};
+    if (r.sr && !r.err && 'ai0' in r) { try { localStorage.removeItem(AI0_KEY); } catch { /* 그대로 */ } try { if (engine.st.day) engine.st.day.aiKRW = +r.ai0 || 0; viewer?.resetDayAi?.(); } catch { /* 칸만 */ } msg('✓ 서버도 직원 AI 비용 기록 · 오늘 AI 비용을 0원으로 지웠어요 (하루 예산 30,000원도 지금부터).'); }
+    else if (r.sr && !r.err) msg('⏳ 서버가 아직 옛 버전이라 오늘 AI 비용은 그대로예요 · 서버가 새 버전이 되면 저절로 다시 지워요.');
+    else msg(`✗ 서버 초기화 실패${r.err ? ` (${r.err})` : ''} · 30초 뒤 다시 해 봐요.`);
+  }).catch(() => msg('✗ 서버 연결이 안 돼요 · 30초 뒤 다시 해 봐요.')).finally(() => { ai0Busy = false; });
+}
+setInterval(() => { try { ai0Send(false); } catch { /* 다음 번 */ } }, 30e3);
 $('#stats-reset').onclick = () => {
   if (!confirm('직원별 AI 비용 기록과 오늘 AI 비용을 0원으로 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인은 그대로 · 하루 AI 예산은 지금부터 다시 셈)')) return;
   J.resetCostLog(); // 🧹 v228.33 직원 AI 비용만 (적중률은 그대로)
   try { if (engine.st.day) { engine.st.day.aiKRW = 0; engine.save?.(); } viewer?.resetDayAi?.(); } catch { /* 칸만 */ } // 🧹 v228.34 대표님 '초기화하면 0원': 오늘 AI 비용(맨 위 칸·AI 오늘 칩·하루 예산 셈)도 0 부터
   if (viewer?.on) { // 서버 모드: 비용 카드는 서버 값 → 서버 기록도 지움
     $('#stats-reset-msg').textContent = '⏳ 서버 기록 지우는 중…';
-    viewer.link.cmd('ackAudit', { m: 'KRW-ZZSRST' }).then(x => { const ok = x?.run?.sr && !x.run.err; $('#stats-reset-msg').textContent = ok ? '✓ 서버도 직원 AI 비용 기록을 지웠어요. 오늘 AI 비용도 0원부터 다시 세요 (하루 예산 30,000원도 지금부터).' : `✗ 서버 초기화 실패${x?.run?.err ? ` (${x.run.err})` : ''} · 서버가 새 버전(v228.33)인지 확인해 주세요`; renderRecord(); }, e => { $('#stats-reset-msg').textContent = `✗ 서버에 못 보냄: ${String(e?.message || e).slice(0, 60)}`; });
+    try { localStorage.setItem(AI0_KEY, JSON.stringify({ d: engine.st.day?.date || '', n: 0 })); } catch { /* 한 번만 */ }
+    ai0Send(true);
     return;
   }
   $('#stats-reset-msg').textContent = '✓ 직원 AI 비용 기록을 지웠어요. 오늘 AI 비용도 0원부터 다시 세요 (하루 예산 30,000원도 지금부터).';
@@ -1684,8 +1703,9 @@ function fillForm(over = null) {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 (기본 그림자 · 🎯 v226.24 1시간 교체는 기본 자동)
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskTrial) f.elements.deskTrial.value = c.deskTrial === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
+  if (f.elements.deskWide) f.elements.deskWide.value = c.deskWide === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskLoose) f.elements.deskLoose.value = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; // 🎯 v226.31
-  if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 3); // 🎯 v212
+  if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 5); // 🎯 v212 · 기본 5 (예전 3)
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
@@ -1799,8 +1819,9 @@ $('#settings').onsubmit = ev => {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 · 🎯 v226.24
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskTrial) c.deskTrial = f.elements.deskTrial.value === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
+  if (f.elements.deskWide) c.deskWide = f.elements.deskWide.value === 'off' ? 'off' : 'auto'; // 📏 유진 손절 폭 ATR 맞춤
   if (f.elements.deskLoose) { const pv = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; c.deskLoose = ['auto', 'on', 'off'].includes(f.elements.deskLoose.value) ? f.elements.deskLoose.value : 'auto'; if (c.deskLoose !== pv) c.deskLooseAt = Date.now(); } // 🎯 v226.31 · 고침 2: 바꾼 때 적음 (자동 되돌리기 뒤 '자동' 다시 고르면 엔진이 안 돌 때 바꿔도 다시 켬)
-  if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 3; // 🎯 v212
+  if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 5; // 🎯 v212 · 기본 5
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196

@@ -334,7 +334,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     .split('\n').filter(l => !/^\s*if \(isSqzhPos\(pos\)/.test(l) && !/sqzhist\.js'|this\.sqzhTick\?\.\(\)|Engine\.prototype, sqzhMethods\)/.test(l))
     .map(l => l.replace(/^(\s*)else (this\.ui\.say\('WATCH')/, '$1$2')).join('\n');
   // 🎯 v228.13 유진 완화 매수(deskloose)가 엔진에 넣은 한 줄(일지에 dk.loose)도 빼고 비교
-  const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.(loose|trial)\) trade\.dk = /.test(l) /* 🟡 v228.30 유진 시험 매수 일지 표시도 */).join('\n');
+  const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.(loose|trial|wide)\) trade\.dk = /.test(l) /* 🟡 v228.30 유진 시험 매수 · 📏 넓은 손절 일지 표시도 */).join('\n');
   // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
   const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
   // 🐞 v228.16 버그 정리가 엔진에 고친 두 줄 (⭐ 빠른 길 다인 관망 간판 · ⚠ 다인 경고 반 크기 이유 글) → 예전 줄로 되돌려 비교
@@ -362,7 +362,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.38';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.40';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);
