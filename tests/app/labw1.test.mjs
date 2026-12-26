@@ -263,7 +263,7 @@ test('🔬 1분마다: 30분마다 훑기 · 02:30 실험 · 수첩은 서버 �
   await EH.ehTick(e, { now: now + 60e3, srv: true, ask, series: async () => ({ list: [], btc: null }) });
   assert.equal(asked, 1, '하루 한 번'); assert.equal(polled, 1); assert.equal(EH.ehLoad().miss.length, 1, '30분 안엔 다시 안 훑음');
   const s = L.labStaff('lead'); assert.equal(s.status, 'work'); assert.match(s.line, /^🟢 근무 중 · 놓친 급등 1 · 실험 0$/);
-  assert.match(EH.ehLines(EH.ehSum({}, EH.ehLoad(), now))[0], /^🧭 놓친 급등 \(7일 1건 · \d\d:\d\d 훑음\): 못 봄 \(기록 없음\) 1/);
+  assert.match(EH.ehLines(EH.ehSum({}, EH.ehLoad(), now))[0], /^🧭 놓친 급등 \(7일 1건 · \d\d:\d\d 훑음\): 확인 중 1/, '🔧 진단이 나누기 전 (65분) 이라 아직 모름');
 });
 
 // ── ☁️ 서버 → 폰 · 등록

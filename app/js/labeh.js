@@ -21,7 +21,7 @@ import { setLabStatus, labStats, labAt, labKst, LAB_OFF } from './lab.js';
 export const EH = Object.freeze({
   key: 'labEhSt', who: 'LAB_EH', model: 'claude-haiku-5-5', effort: 'high', maxTokens: 1500, capKRW: 300, estKRW: 20, timeoutMs: 120e3,
   scanMs: 30 * 60e3, upPct: 4, winMin: 60, minCover: 30, coolMin: 60, keepMiss: 300, missDays: 7,
-  expHm: 2 * 60 + 30, maxIdeas: 3, ideaCap: 20, pollMs: 60e3, oldMsgMs: 10 * 60e3,
+  expHm: 2 * 60 + 30, maxIdeas: 3, ideaCap: 20, pollMs: 60e3, oldMsgMs: 10 * 60e3, perPoll: 3, findMs: 5 * 60e3,
   days: 30, coins: 30, serMs: 60 * 60e3, fee: 0.04, slip: 0.05, split: 0.6, minN: 30, tPass: 1.5, keepPass: 20, keepIdeas: 20, sprDef: 0.15, loopMs: 60e3,
 });
 const fin = Number.isFinite;
@@ -128,13 +128,33 @@ export function ehScan(h, now = Date.now(), skip = () => false, P = EH) {
   return out.sort((a, b) => b.up - a.up).slice(0, 10);
 }
 // 놓친 이유: 놓친 급등 진단 기록(surgeLog · c)에서 그 코인 · 그 시간 · 없으면 '못 봄 (기록 없음)'
-export function ehWhy(ev, log = []) {
-  const e = (Array.isArray(log) ? log : []).filter(x => x && x.m === ev.m && x.c && +x.t1 >= ev.t0 - 10 * 60e3 && +x.t1 <= ev.t1 + 5 * 60e3).sort((a, b) => a.t1 - b.t1)[0];
-  return e ? CAT[e.c] || String(e.c) : '못 봄 (기록 없음)';
+//  🔧 진단은 급등 끝(t1) 65분 뒤에야 나눔 → 훑을 때는 아직 없음: now 를 주면 '아직 모름'(null)을 돌려주고 나중에 다시 채움 (ehFill)
+export const EH_NOSEE = '못 봄 (기록 없음)', EH_WAIT = '확인 중';
+export const EH_FILL = Object.freeze({ minMs: 70 * 60e3, noneMs: 2 * 3600e3, maxMs: 17 * 3600e3 });
+const ehNear = (x, ev) => x && x.m === ev.m && +x.t1 >= ev.t0 - 10 * 60e3 && +x.t1 <= ev.t1 + 5 * 60e3;
+export function ehWhy(ev, log = [], now = null) {
+  const L = Array.isArray(log) ? log : [];
+  const e = L.filter(x => ehNear(x, ev) && x.c).sort((a, b) => a.t1 - b.t1)[0];
+  if (e) return CAT[e.c] || String(e.c);
+  if (now == null) return EH_NOSEE;
+  const age = now - +ev.t1;
+  if (!(age >= EH_FILL.minMs)) return null; // 진단이 아직 안 나눔
+  if (age >= EH_FILL.maxMs) return EH_NOSEE; // 진단이 끝내 안 나눔
+  return L.some(x => ehNear(x, ev)) || age < EH_FILL.noneMs ? null : EH_NOSEE; // 나눌 기록이 남아 있으면 더 기다림 · 2시간 지나도 기록이 없으면 못 봄
+}
+// 아직 모르는 놓친 이유를 진단 기록에서 채움 → 바뀐 수
+export function ehFill(miss, log = [], now = Date.now()) {
+  let n = 0;
+  for (const x of Array.isArray(miss) ? miss : []) {
+    if (!x || x.why != null) continue;
+    if (!(+x.t0 > 0 && +x.t1 > 0)) { x.why = EH_NOSEE; n++; continue; }
+    const w = ehWhy(x, log, now); if (w != null) { x.why = w; n++; }
+  }
+  return n;
 }
 export function ehTally(miss, now = Date.now(), days = EH.missDays) {
   const c = {}; let n = 0;
-  for (const x of Array.isArray(miss) ? miss : []) if (x && now - +x.at <= days * 864e5) { c[x.why] = (c[x.why] || 0) + 1; n++; }
+  for (const x of Array.isArray(miss) ? miss : []) if (x && now - +x.at <= days * 864e5) { const w = x.why ?? EH_WAIT; c[w] = (c[w] || 0) + 1; n++; }
   return { n, why: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 6) };
 }
 
@@ -212,7 +232,8 @@ export async function ehExperiment(eng, now = Date.now(), { ask = ehAsk, series 
 let F = (...a) => globalThis.fetch(...a);
 export const ehDeps = o => { if (o?.fetch) F = o.fetch; };
 export const ehIdeaText = t => { const s = String(t || '').trim(); const m = s.match(/^(?:💡|아이디어)\s*[:：-]?\s*([\s\S]*)$/u); return m ? m[1].trim().slice(0, 500) : null; };
-export async function ehPoll(cfg, v, now = Date.now()) {
+//  🔧 한 번에 max 개 아이디어까지만 · 그 뒤 업데이트는 순번을 안 넘겨 다음 분에 다시 받음 (말없이 버리지 않음) · 10분 넘은 것은 매번 건너뜀
+export async function ehPoll(cfg, v, now = Date.now(), max = EH.perPoll) {
   const tok = tgTok(cfg?.tgToken); if (!tok || !tgReady(cfg)) return [];
   const chat = String(cfg.tgChat).trim(), first = !fin(+v.off);
   let j = null;
@@ -222,14 +243,18 @@ export async function ehPoll(cfg, v, now = Date.now()) {
   } catch { return []; }
   if (!j?.ok || !Array.isArray(j.result)) return [];
   const out = [];
-  for (const u of j.result) {
+  for (const u of [...j.result].sort((a, b) => (+a?.update_id || 0) - (+b?.update_id || 0))) {
+    const m = u?.message, mine = m && String(m.chat?.id) === chat; // 설정한 채팅에서 온 것만
+    const t = mine && now - (+m.date || 0) * 1e3 <= EH.oldMsgMs ? ehIdeaText(m.text) : null; // 10분 넘은 것은 건너뜀 (처음이든 아니든)
+    if (t && out.length >= max) break; // 이 분 몫 다 참 → 여기부터는 다음 분에
     if (fin(+u?.update_id)) v.off = Math.max(+v.off || 0, +u.update_id + 1);
-    const m = u?.message; if (!m || String(m.chat?.id) !== chat) continue; // 설정한 채팅에서 온 것만
-    if (first && now - (+m.date || 0) * 1e3 > EH.oldMsgMs) continue; // 처음 볼 때 오래된 것은 건너뜀
-    const t = ehIdeaText(m.text); if (t) out.push({ id: +u.update_id, text: t });
+    if (t) out.push({ id: +u.update_id, text: t });
   }
   return out;
 }
+// ⚙ '채팅 찾기' 누른 시각 (main.js 가 같은 페이지 버튼에 붙임 · 메모리만)
+export const ehFindMark = (t = Date.now()) => { globalThis.__ptTgFindAt = t; };
+export const ehFinding = (now = Date.now()) => now - (+globalThis.__ptTgFindAt || 0) < EH.findMs;
 export async function ehIdea(eng, idea, now = Date.now(), { ask = ehAsk, series = ehSeries, send = tgSend } = {}) {
   const cfg = eng?.cfg || {}, v = ehLoad(), d = labKst(now).day;
   if (v.ideaDay !== d) { v.ideaDay = d; v.ideaN = 0; }
@@ -263,12 +288,16 @@ export async function ehTick(eng, { now = Date.now(), srv = false, trades = [], 
     const evs = ehScan(eng.polls, now, (m, t0) => held.has(m) || bought(m, t0) || now - (+seen[m] || 0) < EH.coolMin * 60e3);
     v.scanAt = now;
     if (evs.length) {
-      let log = []; try { log = load('surgeLog', []); } catch { log = []; }
-      for (const e of evs) { seen[e.m] = now; (v.miss ||= []).push({ m: e.m, at: now, up: e.up, why: ehWhy(e, log) }); }
+      for (const e of evs) { seen[e.m] = now; (v.miss ||= []).push({ m: e.m, at: now, up: e.up, t0: e.t0, t1: e.t1, why: null }); } // 이유는 진단이 나눈 뒤 채움 (ehFill)
       v.miss = v.miss.filter(x => now - x.at <= EH.missDays * 864e5).slice(-EH.keepMiss);
     }
     for (const k of Object.keys(seen)) if (now - seen[k] > 3 * 3600e3) delete seen[k];
     v.seen = seen; ehSave(v);
+  }
+  // ①b 아직 모르는 놓친 이유 채우기 (진단은 급등 65분 뒤 나눔)
+  if (Array.isArray(v.miss) && v.miss.some(x => x && x.why == null && now - (+x.t1 || 0) >= EH_FILL.minMs)) {
+    let log = []; try { log = load('surgeLog', []); } catch { log = []; }
+    if (ehFill(v.miss, log, now)) ehSave(v);
   }
   // ② 02:30 실험
   const ed = labAt(now, EH.expHm, v.expDay || '');
@@ -278,11 +307,12 @@ export async function ehTick(eng, { now = Date.now(), srv = false, trades = [], 
     try { await ehExperiment(eng, now, { ask, series, bad: bad() }); } catch { /* 내일 */ } finally { eng.__ehBusy = false; }
   }
   // ③ 수첩 (서버 페이지만)
-  if (srv && tgReady(cfg) && !eng.__ehPoll && now - (+eng.__ehPollAt || 0) >= EH.pollMs - 1000) {
+  // 🔧 ⚙ '채팅 찾기'를 누른 뒤 5분은 안 받음 (서버가 먼저 받아 가면 채팅 찾기가 빈손)
+  if (srv && tgReady(cfg) && !eng.__ehPoll && now - (+eng.__ehPollAt || 0) >= EH.pollMs - 1000 && !ehFinding(now)) {
     eng.__ehPoll = true; eng.__ehPollAt = now;
     try {
       const w = ehLoad(), got = await ehPoll(cfg, w, now); ehSave({ ...ehLoad(), off: w.off });
-      for (const idea of got.slice(0, 3)) { try { await ehIdea(eng, idea, now, { ask, series, send }); } catch { /* 다음 */ } }
+      for (const idea of got.slice(0, EH.perPoll)) { try { await ehIdea(eng, idea, now, { ask, series, send }); } catch { /* 다음 */ } }
     } catch { /* 다음 분 */ } finally { eng.__ehPoll = false; }
   }
   v = ehLoad();

@@ -9,7 +9,7 @@
 //  ② 🩻 자가 진단: 새 버전이 서버에서 켜진 직후 + 매일 03:10 (한국) · 주문 없이 계산 함수만 정해진 값으로 시험
 //     · 돈이 걸린 계산(수수료·손절·크기)이 틀리면 새 매수만 멈춤 (toggleKill · 이미 멈춤이면 그대로) + 텔레그램 · 매도·손절은 계속
 //  ③ 🐞 버그 사냥: 매일 03:20 오류함·오류 기록 많은 것 + 이상한 거래(5초 안에 팜 · 손절선보다 1%↑ 아래서 손절 · 같은 보유 두 번 팜 · −3R 보다 나쁨) → 텔레그램 '버그 의심 목록' (10줄까지)
-import { load, save } from './store.js';
+import { load, save, roWatch } from './store.js';
 import { tgSend } from './notify.js';
 import { roundTripPct, sizePlan, stopHit, ratchet, beLine } from './risk.js';
 import { costUSD, PRICES } from './llm.js';
@@ -135,8 +135,11 @@ export function mjTell(v, it, cfg, now = Date.now(), send = tgSend) {
 }
 
 // ── 1분마다 (서버 페이지만)
+// 🪟 보기만 창(다른 창이 매매 중): 보유·잠금을 고치거나 저장·멈춤·알림 하지 않음 (매매하는 창의 장부를 옛것으로 덮지 않게)
+export const mjRo = eng => { try { return !!eng?.roOn || !!roWatch(); } catch { return !!eng?.roOn; } };
 export async function mjTick(eng, { now = Date.now(), ver = '', trades = [], errs = () => [], box = () => [], audit = null, send = tgSend } = {}) {
   const cfg = eng?.cfg || {};
+  if (mjRo(eng)) { setLabStatus('guard', 'wait', '⏸ 보기만 창 · 매매하는 창에서 근무'); return null; }
   if (mjMode(cfg) === 'off') { setLabStatus('guard', 'off', LAB_OFF); return null; }
   const v = mjLoad();
   // 🩻 자가 진단: 새 버전 직후 · 매일 03:10
@@ -182,7 +185,7 @@ export function mjInstall(eng, { ver = '', trades = () => [], errs = () => [], b
   if (!eng || eng.__mjOn) return false;
   eng.__mjOn = true;
   let aud = null;
-  const go = () => { try { aud ||= mjAuditWrap(srv()) || srv()?.__mjAud || null; mjTick(eng, { ver, trades: trades(), errs, box, audit: aud?.last || null }).catch(() => {}); } catch { /* 다음 분 */ } };
+  const go = () => { try { if (mjRo(eng)) return; aud ||= mjAuditWrap(srv()) || srv()?.__mjAud || null; mjTick(eng, { ver, trades: trades(), errs, box, audit: aud?.last || null }).catch(() => {}); } catch { /* 다음 분 */ } };
   setI(go, every); setTimeout(go, 15e3);
   return true;
 }

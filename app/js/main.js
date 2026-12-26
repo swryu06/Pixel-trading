@@ -7,7 +7,7 @@ import { autoSleepDue } from './office3d.js';
 import { frameMode } from './office3d.js'; // 🏆 v226.13 결과 연출 줄 (절전·숨김이면 멈춤)
 import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출 · 🎬 v226.28 팝업 뒤 회의 연출
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
-import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum, mjHtml, mjIdle } from './labmj.js'; import { ehInstall, ehSum, ehHtml } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호)
+import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum, mjHtml, mjIdle } from './labmj.js'; import { ehInstall, ehSum, ehHtml, ehFindMark } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호)
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
@@ -2063,6 +2063,7 @@ $('#settings').onsubmit = ev => {
 };
 // ✈️ v216 텔레그램: 보낼 때 엔진의 지금 설정 · ⚙ 버튼(채팅 찾기·시험 보내기) · 1분마다 하루 요약 확인
 tgDeps({ cfg: () => engine.cfg });
+try { $('#tg-find')?.addEventListener('click', () => ehFindMark(), true); } catch { /* 🔬 은호 수첩: 채팅 찾기 동안 쉼 */ }
 const tgUi = (() => { try { return tgSetup({ form: $('#settings'), out: $('#tg-out'), cfg: () => engine.cfg, trades: () => J.trades() }); } catch (e) { console.error(e); return null; } })();
 $('#reset-dry').onclick = () => {
   if (engine.cfg.mode !== 'dry') { $('#t-out').textContent = '가상 모드에서만 초기화할 수 있습니다.'; return; }
