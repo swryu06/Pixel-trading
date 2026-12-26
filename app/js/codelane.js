@@ -151,7 +151,7 @@ export const methods = {
     const r = clRate(clBuys(), m, now); if (r) return r;
     if ((this.openAll?.() || this.st.positions || []).filter(p => p.via === 'codeLane').length >= CL.maxOpen) return `코드 매수 보유는 ${CL.maxOpen}개까지`; // 🔧 v202 검사: 회의 매수 자리를 다 차지하지 않게 (⚡ 빠른 돌파처럼)
     if ((this.st.day.cl || 0) >= CL.maxDay) return `오늘 코드 매수 ${CL.maxDay}번을 다 씀`;
-    return this.block(ph, m) || '';
+    return (this.blockOrd ? this.blockOrd(ph, m) : this.block(ph, m)) || ''; // 🔧 v228.31 검사: 실제 매수 시도 → 🌊 유령
   },
   // 🔧 v202 검사: 거른 줄은 메모리에 쌓고 60초에 한 번만 저장 (매수 줄은 바로 · 따로 clBuys 에도)
   clNote(e) {

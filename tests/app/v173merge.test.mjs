@@ -26,9 +26,9 @@ test('🕒 시간대 쉼: 코인이 정해진 매수 길(회의 결재·lr·회�
   assert.match(Engine.prototype.block.call(fake, {}, 'KRW-AAA'), /🕒/);
   assert.throws(() => Engine.prototype.block.call(fake, {}, 'KRW-AAA', null, true, true), /시간대 지나 다음 검사/); // noHour: 쉼을 건너뛰고 다음 검사로
   const eng = read('js/engine.js');
-  assert.match(eng, /const block = this\.block\(ph, res\.market, scoutPos, !!scoutPos\?\.scout\);/); // propose (lr · 회색 · 시완 추천 · 구조 매수)
-  assert.match(eng, /const block = this\.block\(ph, p\.market, scoutPos, wasScout\);/); // approveNow
-  assert.match(eng, /const block = this\.block\(ph, w\.market\);/); // 대기 작전 (회색 후보 작전 포함)
+  assert.match(eng, /const block = this\.blockOrd\(ph, res\.market, scoutPos \|\| lotOf, !!scoutPos\?\.scout\);/); // 🤝 v228.32 코드 몫은 skipPos // propose (lr · 회색 · 시완 추천 · 구조 매수)
+  assert.match(eng, /const block = this\.blockOrd\(ph, p\.market, scoutPos \|\| lotOf, wasScout\);/); // 🤝 v228.32 // approveNow
+  assert.match(eng, /const block = this\.blockOrd\(ph, w\.market\);/); // 대기 작전 (회색 후보 작전 포함)
 });
 
 test('💾 저장 키 따로 · 바닥: 장면(scene2) · 매수호가 기록(makerLog) · 상태는 서로 안 겹침', () => {
@@ -39,7 +39,7 @@ test('💾 저장 키 따로 · 바닥: 장면(scene2) · 매수호가 기록(ma
 });
 
 test('📦 합친 버전: 서비스 워커 pt-v198 · v172·v173 모듈 · ⚙ 4개 + 2개', () => {
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.30';$/m);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.33';$/m);
   for (const f of ['scene2', 'simup', 'maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   const html = read('index.html');
   for (const n of ['simLow', 'scene2', 'simPick', 'makerBuy', 'hourGate', 'grayZone']) assert.match(html, new RegExp(`name="${n}"`));

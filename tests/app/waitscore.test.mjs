@@ -319,9 +319,13 @@ test('⏳ 엔진 결과: 안 옴 · 칼날 · 반등 없음 · 추격 · 가격 
   await a.e.checkWaits(T + 60e3).catch(() => {}); assert.equal(W.waitLog().at(-1).r, 'err');
   // ⚙ 눌림 대기 꺼짐 · 막힘
   a.e.st.waits = []; a.e.addWaits([mk('KRW-B1')]); a.e.cfg.dipWait = false; a.e.setPx(1000);
-  await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'dsw'); a.e.cfg.dipWait = true;
+  await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'dsw', '🚀⑥ 그림자 모드여도 남아 있던 실전 눌림은 접음');
+  a.e.addWaits([mk('KRW-B0')]); a.e.cfg.dipShadow = false;
+  await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'dsw', '완전히 끔'); a.e.cfg.dipWait = true; a.e.cfg.dipShadow = true;
+  // 🚀① 잠깐 막힘(나쁜 시간대 등)이면 대기 유지 · 멈춤·브레이커 정지·깨진 저장이면 접음 ('blk')
   a.e.addWaits([mk('KRW-B2')]); const blk = a.e.block; a.e.block = () => '시험 막힘';
-  await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'blk'); a.e.block = blk;
+  await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, undefined); assert.ok(a.e.st.waits.some(w => w.market === 'KRW-B2'));
+  a.e.st.kill = true; await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'blk'); a.e.st.kill = false; a.e.block = blk;
   // 같은 코인 새 작전이 덮음 · 3개 넘으면 오래된 것
   a.e.st.waits = []; a.e.addWaits([mk('KRW-C1')]); const c1 = W.waitLog().at(-1).id;
   a.e.addWaits([mk('KRW-C1', 995)]);

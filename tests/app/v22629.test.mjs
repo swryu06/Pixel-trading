@@ -184,7 +184,8 @@ test('🗜 실전 길: 공통 코드 매수 잠금(codeIn·block·회의 중·�
   e.codeIn = 'KRW-BBB'; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /다른 코드 매수 중/); e.codeIn = null;
   e.busy = true; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '', '🎯 v228.26 회의 중에도 삼'); e.busy = false;
   e.st.pending = { market: 'KRW-CCC' }; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '', '🎯 v228.26 다른 코인 결재 대기는 안 막음');
-  e.st.pending = { market: 'KRW-AAA' }; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /결재·매수 대기 중/); delete e.st.pending;
+  e.st.pending = { market: 'KRW-AAA' }; assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '', '🤝 v228.32 같은 코인 결재 대기도 코드 길은 삼 (회의 승인은 따로 회의 몫)'); delete e.st.pending;
+  e.apM = { m: 'KRW-AAA', at: now }; assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /회의가 방금 이 코인/); e.apM = null;
   ({ e } = fakeEng({ ...live, block: '🛑 하루 손실 한도' })); assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '🛑 하루 손실 한도');
   ({ e } = fakeEng({ ...live, coins: ['KRW-ZZZ'] })); assert.equal(e.codeNo('KRW-AAA', now, 'sqzh'), '유진 감시 코인 아님');
   ({ e } = fakeEng({ ...live, positions: [{ via: 'sqzh', market: 'KRW-X1', sqh: {} }, { via: 'sqzh', market: 'KRW-X2', sqh: {} }] })); assert.match(e.codeNo('KRW-AAA', now, 'sqzh'), /보유는 2개까지/);
@@ -353,8 +354,8 @@ test('🗜 ⚙ sqzHist · 📋 장치 줄 · 💾 백업 · 📸 SW · README', 
   assert.ok(!L.FAM_KEYS.includes('sqzHist') && row.sep === true && row.fam === false, '🔧 고침 2: 📋 묶음 K 밖'); // 유진 기존 매매·다른 장치 기준 그대로
   assert.equal(L.leverRows({ sqzHist: 'off' }).find(r => r.key === 'sqzHist').state, 'off');
   assert.equal(L.leverRows({ sqzHist: 'on' }).find(r => r.key === 'sqzHist').state, 'open');
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228\.30';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
-  assert.match(read('js/update.js'), /APP_V = 'v228\.30'/);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228\.33';$/m); assert.ok(sw.includes("'js/sqzhist.js'"));
+  assert.match(read('js/update.js'), /APP_V = 'v228\.33'/);
   assert.match(read('README.md'), /## 🗜 v228\.12: 🗜 스퀴즈 히스토그램 매매/);
   assert.match(read('js/engine.js'), /this\.sqzhTick\?\.\(\)/);
 });

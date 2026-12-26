@@ -278,9 +278,12 @@ test('⏳ ⑧b 검토: 관문 뒤쪽 점검(다인·수수료)·크기 상한 ·
   await e.nmTick(b0 + 606e3); assert.equal(S.load('nmGhost', []).length, 0); assert.match(S.load('nmLog', []).at(-1).why, /🛑 손절 −1.5% > 한도 1.2%/);
   // 그림자: 결재 대기 중이면 잠깐 기다렸다가(2분) 그래도 막히면 안 적음
   //  🎯 v228.26 코드 길: 다른 코인 결재 대기는 안 막음 (같은 코인 결재 대기만 막음)
+  //  🤝 v228.32 같은 코인 결재 대기도 안 막음 (코드 길이 먼저 삼 · 회의 승인은 따로 회의 몫) → 기다리지 않고 바로 적음
   e = mk(); e.st.pending = { market: 'KRW-A' }; e.nmW = [{ m: 'KRW-A', name: '에이', at: b0 + 10e3, px: 100, sup: 99, v: 57, thr: 60, stopPct: 1, targetPct: 2, md: 'dry' }];
-  assert.equal(await e.nmTick(b0 + 606e3), null); assert.equal(e.nmW.length, 1, '아직 기다림');
-  e.nmAt = 0; await e.nmTick(b0 + 600e3 + 3 * 60e3); assert.equal(e.nmW.length, 0); assert.equal(S.load('nmGhost', []).length, 0); assert.match(S.load('nmLog', []).at(-1).why, /결재·매수 대기/);
+  await e.nmTick(b0 + 606e3); assert.equal(e.nmW.length, 0, '안 기다림'); assert.equal(S.load('nmGhost', []).length, 1, '같은 코인 결재 대기여도 그림자');
+  S.save('nmGhost', []);
+  e = mk({ buyN: 1 }); e.nmW = [{ m: 'KRW-A', name: '에이', at: b0 + 10e3, px: 100, sup: 99, v: 57, thr: 60, stopPct: 1, targetPct: 2, md: 'dry' }];
+  assert.equal(await e.nmTick(b0 + 606e3), null); assert.equal(e.nmW.length, 1, '회의 결재 주문이 도는 중이면 아직 기다림 (같은 코인 주문 둘 안 냄)');
   assert.equal(CB.methods.codeNo.call(mk({ st: { positions: [], day: { trades: 0 }, pending: { market: 'KRW-B' } } }), 'KRW-A', Date.now(), 'nearMiss'), '', '다른 코인 결재 대기는 안 막음');
   // 자동 매수가 아니어도(결재 모드) 그림자는 적음 (자동 여부만 뺌)
   e = mk({ scalpAuto: false }); e.nmW = [{ m: 'KRW-A', name: '에이', at: b0 + 10e3, px: 100, sup: 99, v: 57, thr: 60, stopPct: 1, targetPct: 2, md: 'dry' }];

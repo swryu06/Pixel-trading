@@ -202,7 +202,7 @@ test('🎯 고침 3: v226.24 전 백업은 폰 옮기기와 같은 규칙 (그�
 test('🎯 고침 3: 열린 신호 그림자 상한 코인 수대로 (60 → 90) · 열린 기술 그림자 80 → 120', async () => {
   const X = await import('../../app/js/desktechx.js');
   assert.equal(D.DK.openMax, 6 * D.DK.n); assert.equal(X.DX.ftOpen, 8 * D.DK.n);
-  assert.match(read('js/desk.js'), /v\.open = \(v\.open \|\| \[\]\)\.slice\(-DK\.openMax\)/);
+  assert.match(read('js/desk.js'), /v\.open = evSplitCap\(v\.open \|\| \[\], DK\.openMax, AL\.AI\.ev\.openMax\)/); // 🔧 v228.31 ev:0 그림자는 따로 셈 (진짜 그림자 90 그대로)
   mem.clear(); const v = D.dkSave({ rows: [], open: Array.from({ length: 100 }, (_, i) => ({ at: i, m: 'KRW-A' + (i % 15), st: 'in' })) });
   assert.equal(v.open.length, 90); assert.equal(v.open[0].at, 10);
 });

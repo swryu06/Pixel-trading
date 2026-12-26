@@ -7,7 +7,7 @@ import { SCALP } from './sim.js';
 import { ZO } from './zenoff.js';
 
 export const DP = Object.freeze({
-  haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 50e3, sideTimeoutMs: 40e3, // 🛡 리스크 위원회 (깊게 생각 · 차례로 · 태오·민호 40초 · 서진 50초 넘으면 그 사람만 코드 판정 → 최대 약 2분 10초)
+  haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 50e3, sideTimeoutMs: 40e3, retryMs: 25e3, /* 🚀③ 서진 한 번 더 (짧게) */ // 🛡 리스크 위원회 (깊게 생각 · 차례로 · 태오·민호 40초 · 서진 50초 넘으면 그 사람만 코드 판정 → 최대 약 2분 10초)
   hardSize: 0.5, // 🛡 민호가 안전(유동성·뉴스·손절 폭) 때문에 반대하면 서진이 찬성해도 조건부: 크기 ×0.5 까지
   planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로) · ⚙ dainAi 켰을 때만 (기본은 코드 계획 · 0원)
   sugMaxPct: 15, stopRtX: 2, capHold: true, // 📝 v228.20 토론 가격 제안: 지금 값에서 15% 넘게 먼 값은 버림 · 손절 폭은 왕복 비용 × 2 이상 (그리고 손절 범위 바닥 이상)
@@ -254,7 +254,7 @@ export function aceVerdictOf(j, plan, ref, sc, rt = null, cap = 1) {
 export function aceSayLine(av, a, bh = '') {
   const c = Math.round(+a?.confidence || 0), why = String(av?.reason || a?.summary || '').trim();
   if (bh || a?.decision !== 'BUY' || !av || av.verdict === 'reject') return `❌ 승우 기각: ${bh || why || '관망'}${!bh && Number.isFinite(+a?.confidence) ? ` (매수 확신 ${c}%)` : ''}`;
-  if (av.avk) return `⚖ 승우 ${av.avk === 'low' ? '기준 아래 승인' : '기각'} → 거절권만 ×${a.size_multiplier} 매수${why ? ` (승우: ${why})` : ''}`; // 👔 v228.30 승우가 실제로는 안 사려 했음 (✅ 승인으로 안 보이게)
+  if (av.avk) return `⚖ 승우 ${av.avk === 'low' ? '기준 아래 승인' : '기각'} → 거절권만 ×${a.size_multiplier} 매수${why ? ` (승우: ${why})` : ''}`; // 👔 v228.33 승우가 실제로는 안 사려 했음 (✅ 승인으로 안 보이게)
   if (av.verdict === 'modify') return `✏️ 승우 수정승인: ${av.changes.join(' · ')}${why ? ` — ${why}` : ''} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
   return `✅ 승우 승인: ${why || '계획 그대로'} (매수 확신 ${c}% · 크기 ×${a.size_multiplier})`;
 }

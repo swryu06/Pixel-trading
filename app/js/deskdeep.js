@@ -363,7 +363,7 @@ export const methods = {
     const sto = deskStop({ px: bid, atrPct: prof.atrPct, sK: prof.sK || DK.s0, swingLow: c.swing, wallP: 0, sp, rt, cap }); if (sto.no) return null;
     const tg = r3((prof.tK || DK.t0) * (prof.atrPct > 0 ? prof.atrPct : sto.stopPct / (prof.sK || DK.s0)));
     const sAtr = (prof.sK || DK.s0) * (prof.atrPct || 0), pNear = sAtr > 0 && Math.abs(sto.stopPct / sAtr - 1) <= DK.profNear;
-    const p = hitEst(pNear ? prof : null, (this.deskL().rows || []).filter(r => r.m === m), sto.stopPct, tg), en = expNet(p, sto.stopPct, tg, rt), need = r3(rt * ((prof.bad || []).includes(kstHour(now)) ? DK.badHourK : DK.netK));
+    const p = hitEst(pNear ? prof : null, (this.deskL().rows || []).filter(r => r.m === m && r.ev !== 0 /* 🔧 v228.31 */), sto.stopPct, tg), en = expNet(p, sto.stopPct, tg, rt), need = r3(rt * ((prof.bad || []).includes(kstHour(now)) ? DK.badHourK : DK.netK));
     if (!(en >= need)) return null;
     return { bid, ask, s: sto.stopPct, tg, rt, px };
   },
