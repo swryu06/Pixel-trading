@@ -90,6 +90,7 @@ export function dhSim(plan, px, bars) {
     e = +plan.e; if (!(e > 0 && e < px)) return 0;
     i0 = bars.findIndex(k => k.low <= e); if (i0 < 0) return 0; // 안 닿음 → 안 삼
     const k = bars[i0]; if (k.open < e) e = k.open; // 갭으로 더 아래서 열림
+    if (s > 0 && e <= s) return r3((-RT) * z); // 갭이 손절 아래 → 사자마자 손절 (비용만 잃음 · 빼지 않음)
   }
   if (!(s > 0 && s < e && t > e)) return null;
   let out = null;
@@ -132,17 +133,21 @@ const kstMs = s => Date.parse(String(s).replace(' ', 'T') + '+09:00');
 export async function dhScore(api, trades = [], now = Date.now(), held = []) {
   const a = dhLog(); if (!a.length) return 0;
   const due = a.filter(r => r.sc === undefined && r.h && !r.h.err && r.c);
-  // 너무 오래된(봉이 없는) 줄은 채점 안 함으로 닫음
-  for (const r of a) if (r.sc === undefined && now - r.at > (DH.maxAgeH + 1) * 3600e3) r.sc = null;
-  const byM = {};
+  const byM = {}, out = {};
   for (const r of due) { const w = dhWindow(r, trades, now, held); if (w) (byM[r.m] ||= []).push([r, w]); }
-  let n = 0;
   for (const [m, list] of Object.entries(byM)) {
     let cs;
     try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstMs(k.candle_date_time_kst), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })); } catch { continue; }
-    for (const [r, w] of list) { const x = dhScoreRow(r, cs, w); if (x) { r.sc = x; n++; } }
+    for (const [r, w] of list) { const x = dhScoreRow(r, cs, w); if (x) out[r.id] = x; }
   }
-  putLog(a);
+  // 기다리는 동안 dhFill/dhAdd 가 쓴 걸 안 지움: 다시 읽고 점수만 합침
+  const b = dhLog(); let n = 0;
+  for (const r of b) {
+    if (r.sc !== undefined) continue;
+    if (out[r.id] !== undefined) { r.sc = out[r.id]; n++; }
+    else if (now - r.at > (DH.maxAgeH + 1) * 3600e3) r.sc = null; // 너무 오래된(봉이 없는) 줄은 채점 안 함으로 닫음
+  }
+  putLog(b);
   return n;
 }
 

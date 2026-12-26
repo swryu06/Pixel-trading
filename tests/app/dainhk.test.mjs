@@ -174,6 +174,44 @@ test('⏳ 채점 창: 산 회의는 거래가 닫힐 때까지 · 보유 중이�
   const sc = H.dhLog()[0].sc; assert.equal(sc.cr, -0.18, '회의 전 봉(2000·500)은 안 봄 · 비용만'); assert.equal(sc.hr, 0); assert.equal(sc.n, 12);
 });
 
+test('🏁 v228.39 검사: 채점이 봉을 기다리는 사이 dhFill·dhAdd 가 쓴 건 안 지워짐 · 오래된 줄은 닫음', async () => {
+  reset();
+  const at = Date.parse('2026-12-20T00:00:00Z');
+  const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const C = { d: 'BUY', s: 990, t: 1020, z: 1 };
+  const old = H.dhAdd({ at: at - 20 * 3600e3, mno: 9, m: 'KRW-Z', px: 1000, live: 'code', c: C, h: null }); // 17시간 넘음
+  H.dhAdd({ at, mno: 1, m: 'KRW-A', px: 1000, live: 'code', c: C, h: { d: 'HOLD', z: 1 } });
+  const id2 = H.dhAdd({ at: at + 60 * 60e3, mno: 2, m: 'KRW-B', px: 1000, live: 'code', c: C, h: null }); // Haiku 날아가는 중
+  const candles = [...Array(14)].map((_, i) => ({ candle_date_time_kst: kst(at + i * 5 * 60e3), opening_price: 1000, high_price: 1001, low_price: 999, trade_price: 1000 }));
+  let go; const gate = new Promise(r => { go = r; });
+  const api = { candles: async () => { await gate; return candles; } };
+  const p = H.dhScore(api, [], at + 70 * 60e3);
+  await new Promise(r => setTimeout(r, 0));
+  // 기다리는 사이: Haiku 답 도착 + 새 회의 쌍
+  assert.ok(H.dhFill(id2, { d: 'BUY', s: 980, t: 1030, z: 1 }));
+  const id3 = H.dhAdd({ at: at + 70 * 60e3, mno: 3, m: 'KRW-C', px: 1000, live: 'code', c: C, h: null });
+  go();
+  assert.equal(await p, 1);
+  const L = H.dhLog(), g = id => L.find(r => r.id === id);
+  assert.equal(L.length, 4, '새 줄 안 지워짐');
+  assert.deepEqual(g(id2).h, { d: 'BUY', s: 980, t: 1030, z: 1 }, 'Haiku 답 안 지워짐');
+  assert.equal(g(id2).sc, undefined); assert.ok(g(id3)); assert.equal(g(id3).sc, undefined);
+  assert.equal(L.find(r => r.mno === 1).sc.cr, -0.18, '채점은 합쳐짐');
+  assert.equal(g(old).sc, null, '오래된 줄은 닫음');
+});
+
+test('🏁 v228.39 검사: 대기 계획이 손절 아래 갭으로 체결 → 바로 손절 (빼지 않음)', () => {
+  const at = 1_000_000_000_000, M = 5 * 60e3;
+  const w = [bar(at, 1000, 1001, 996, 997), bar(at + M, 985, 986, 970, 975)];
+  assert.equal(H.dhSim({ d: 'WAIT', e: 995, s: 990, t: 1010, z: 1 }, 1000, w), -0.18);
+  assert.equal(H.dhSim({ d: 'WAIT', e: 995, s: 990, t: 1010, z: 0.5 }, 1000, w), -0.09);
+  // 손절과 같은 값에서 열려도 손절
+  assert.equal(H.dhSim({ d: 'WAIT', e: 995, s: 985, t: 1010, z: 1 }, 1000, w), -0.18);
+  // 쌍 채점도 됨 (Haiku 손실이 빠지지 않음)
+  const x = H.dhScoreRow({ at, px: 1000, c: { d: 'BUY', s: 900, t: 1100, z: 1 }, h: { d: 'WAIT', e: 995, s: 990, t: 1010, z: 1 } }, w, { end: at + 2 * M, real: 0 });
+  assert.ok(x); assert.equal(x.hr, -0.18);
+});
+
 // ── 자동 전환 · 되돌림 ──────────────────────────────────────────────────────
 const fill = (rows, t0 = Date.parse('2026-12-01T00:00:00Z')) => { S.save(H.DH.log, rows.map((x, i) => ({ id: `${i}`, at: t0 + i * 3600e3, m: 'KRW-A', mno: i + 1, live: x.live || 'code', c: {}, h: {}, sc: { cr: x.c, hr: x.h, real: x.real ? 1 : 0 } }))); };
 test('🧠 자동 전환: 20쌍↑ · 평균 더 높고 · 다른 쌍 55%↑ 이김 (한 번만 말함)', () => {
