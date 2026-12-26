@@ -15,7 +15,7 @@ import { hourPause } from './hourgate.js';
 import { macroNow } from './macro.js';
 import { trades as jTrades } from './journal.js';
 
-export const SG = Object.freeze({ key: 'softGate', k: 0.5, minKrw: 5000, last: 20, minN: 10, offDays: 3, kpMs: 20 * 60e3, pendMs: 15 * 60e3, dryMs: 30 * 60e3, tickMs: 5 * 60e3, types: Object.freeze(['hour', 'econ', 'kimp', 'rest']) });
+export const SG = Object.freeze({ key: 'softGate', k: 0.5, minKrw: 5000, last: 20, minN: 10, offDays: 3, kpMs: 20 * 60e3, pendMs: 60 * 60e3, tickMs: 5 * 60e3, types: Object.freeze(['hour', 'econ', 'kimp', 'rest']) });
 export const DR = Object.freeze({ startMs: 2 * 3600e3, stepMs: 30 * 60e3, step: 0.1, maxSteps: 3, absMin: 0.7, last: 15, minN: 8, offDays: 3, gapMs: 45 * 60e3, obsMs: 30e3 });
 export const SOFT_KO = Object.freeze({ hour: '🕒 나쁜 시간대', econ: '📅 경제 일정', kimp: '🌏 김프 급등', rest: '😴 코인 쉼' });
 export const sgMode = cfg => (cfg?.softGate === 'off' ? 'off' : 'auto');
@@ -133,6 +133,21 @@ export function sgHtml(x, now = Date.now(), esc = escD) {
   return `<div class="card-sub"><b>🟠🏜 매수 횟수 늘리기 (v228.43)</b><ul>${ls.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
 }
 
+// 가뭄 시계를 멈추는 단단한 관문 (엔진 · 이유 문자열 | '')
+export function dryHard(E, now = Date.now()) {
+  try {
+    const o = E.orderNo?.('', { autoN: 1 }) || ''; if (o) return o; // autoN: 다음 한 번을 살 수 있나 (오토 한도)
+    if (E.st?.day?.blocked) return String(E.st.day.blocked);
+    if (['constrained', 'stopped'].includes(E.brakeLevel)) return '브레이커';
+    if (E.down) return '빗썸 이상';
+    const mx = +E.cfg?.maxOpen, n = new Set((typeof E.openAll === 'function' ? E.openAll() : E.st?.positions || []).filter(p => p && p.market).map(p => p.market)).size; // 코인 수 (같은 코인 두 몫은 한 자리)
+    if (mx > 0 && n >= mx) return '동시 보유 꽉 참';
+    if (hourPause(E.cfg, now) && !E.softLet?.('hour', now)) return '🕒 시간대 쉼';
+    if (macroNow(E.cfg, now) && !E.softLet?.('econ', now)) return '📅 경제 일정 쉼';
+    return '';
+  } catch { return '확인 실패'; }
+}
+
 // ── 엔진 메서드 ──────────────────────────────────────────────────────────
 export const methods = {
   // block · 데스크 · 즉시 회의가 묻는 곳 (hourPaused · macroBlock): true 면 그 쉼은 막지 않음 (다른 관문은 그대로 · 주문 때 ×0.5)
@@ -150,10 +165,11 @@ export const methods = {
     try {
       if (!(krw > 0) || this.cfg?.mode === 'hand') return krw;
       const held = plan?.posId ? (this.st?.positions || []).find(p => p.id === plan.posId && p.market === m) : null;
-      let types = this.softTypes(m, now);
-      if (held?.soft?.length) types = [...new Set([...types, ...held.soft.filter(t => t !== 'rest')])]; // 쉼에 산 보유를 더 사는 것도 ×0.5
-      const dry = !held && this.sgDry?.m === m && now - this.sgDry.at <= SG.dryMs ? this.sgDry.steps : 0;
-      if (!held && (types.length || dry)) { this.sgPend = [...(this.sgPend || []).filter(x => now - x.at <= SG.pendMs && x.m !== m), { m, at: now, soft: types, ...(dry ? { dry } : {}) }]; }
+      // 🔧 v228.43 검사 ⑤: 가진 코인 더 사기(➕·✂ 나머지 반·🐘 추가)는 쉼이 막던 길이 아님 → 지금 쉼은 안 봄 · 쉼에 산 보유만 ×0.5 그대로
+      const types = held ? [...new Set((Array.isArray(held.soft) ? held.soft : []).filter(t => t !== 'rest' && SG.types.includes(t)))] : this.softTypes(m, now);
+      // 🔧 v228.43 검사 ④: 🏜 꼬리표는 이 결재(propose) 동안만 (30분 엔진 변수 아님)
+      const dry = !held && this.sgDry?.m === m ? this.sgDry.steps : 0;
+      if (!held) { const pend = (this.sgPend || []).filter(x => now - x.at <= SG.pendMs && x.m !== m); this.sgPend = types.length || dry ? [...pend, { m, at: now, soft: types, ...(dry ? { dry } : {}) }] : pend; } // 꼬리표 없는 새 주문은 그 코인의 옛 꼬리표를 지움
       if (!types.length) return krw;
       const k = softSize(krw, types);
       this.ui?.say?.('GUARD', `🟠 ${held?.name || m.replace('KRW-', '')}: 쉼 시간이지만 절반 크기로 (${types.map(t => SOFT_KO[t]).join(' · ')}) → ${k.toLocaleString()}원`);
@@ -184,7 +200,11 @@ export const methods = {
     try {
       if (drMode(this.cfg) !== 'auto' || this.cfg?.mode !== 'live' || this.st?.kill || !this.timer || this.roOn) return false;
       if (+sgNow(now).drOff > now) return false;
-      return this.ph?.().phase === 'trade';
+      if (this.ph?.().phase !== 'trade') return false;
+      // 🔧 v228.43 검사 ②: 단단한 관문이 막아 어차피 못 사는 동안은 가뭄으로 안 셈 (풀리자마자 낮춘 기준으로 시작하지 않게)
+      //  새 매수 멈춤 · 브레이커 · 빗썸 이상 · 하루 손실 한도 · 오토 한도 (orderNo) · 동시 보유 꽉 참 · 🕒📅 쉼이 아직 그대로 막는 중
+      if (dryHard(this, now)) return false;
+      return true;
     } catch { return false; }
   },
   dryObs(now = Date.now(), force = false) {
@@ -223,6 +243,23 @@ export const methods = {
   },
 };
 
+// 🏜 이 결재가 가뭄 기준으로만 통과했나 → 단계 (0 = 아님) · 회의 결과 res.dry 또는 대기 작전 w.dry
+export function dryOf(res, w = null) {
+  if (res?.dry) {
+    const b = res.board?.find(x => x.market === res.market), lo = fin(res.dry.need) ? res.dry.need : -Infinity;
+    return b && fin(b.total) && b.total < res.dry.needN && b.total >= lo - 1e-9 ? +res.dry.steps || 0 : 0;
+  }
+  return w && w.market === res?.market && +w.dry?.steps > 0 ? +w.dry.steps : 0;
+}
+// 🔧 v228.43 검사 ③: 가뭄 기준으로만 통과한 후보는 비용 뺀 기대 수익 > 0 이어야 함 (🎯 ev 없으면 시완 sim.mc.ev · 둘 다 없으면 안 됨)
+export const dryEv = (ev, simEv) => (fin(ev) ? ev : fin(simEv) ? simEv : null);
+export const dryEvOk = (ev, simEv) => { const e = dryEv(ev, simEv); return fin(e) && e > 0; };
+// 대기 작전에 실을 🏜 (회의 결과 out · 작전 코인 점수가 가뭄 기준으로만 통과했을 때만)
+export function dryForWait(out, tot) {
+  const d = out?.dry; if (!d || !fin(tot) || !(d.steps > 0)) return null;
+  return tot < d.needN && tot >= (fin(d.need) ? d.need : -Infinity) - 1e-9 ? { steps: d.steps, needN: d.needN } : null;
+}
+
 // 엔진에 붙임 (engine.js 맨 끝 · 위 본문은 그대로): 🌊 주문 금액 뒤 ×0.5 · 회의 자료 🏜 · ⭐ 고득점은 원래 기준 · 결재 후보가 가뭄 기준으로만 통과했나 · 일지 꼬리표 · 틱
 export function installSoft(Engine) {
   const P = Engine.prototype;
@@ -230,9 +267,12 @@ export function installSoft(Engine) {
   const b0 = P.brdKrw; P.brdKrw = function (m, krw, plan = {}) { const k = b0 ? b0.call(this, m, krw, plan) : krw; return this.softKrw(m, k, plan); };
   const c0 = P.meetCtx; P.meetCtx = function (...a) { const o = c0.apply(this, a); try { const d = this.dryCtx(); if (d) o.dry = d; } catch { /* 예전 기준 */ } return o; };
   const h0 = P.highScore; P.highScore = function (res, ...a) { return h0.call(this, res?.dry?.needN > 0 ? { ...res, need: res.dry.needN } : res, ...a); };
+  // 🔧 v228.43 검사 ④: 대기 작전 재확인(recheck) 동안 그 작전을 기억 → 작전에 실린 🏜 꼬리표(w.dry)를 결재로
+  const r0 = P.recheck; if (r0) P.recheck = Object.assign(async function (w, ...a) { const o = this.sgW; this.sgW = w; try { return await r0.call(this, w, ...a); } finally { this.sgW = o; } }, r0);
   const p0 = P.propose; P.propose = Object.assign(async function (res, ...a) {
-    try { const b = res?.dry ? res.board?.find(x => x.market === res.market) : null; this.sgDry = b && fin(b.total) && b.total < res.dry.needN ? { m: res.market, steps: res.dry.steps, at: Date.now() } : this.sgDry?.m === res?.market ? null : this.sgDry; } catch { /* 꼬리표만 */ }
-    return p0.call(this, res, ...a);
+    let mine = null;
+    try { const d = dryOf(res, this.sgW); mine = d ? { m: res.market, steps: d } : null; this.sgDry = mine; } catch { this.sgDry = null; } // 꼬리표만
+    try { return await p0.call(this, res, ...a); } finally { if (this.sgDry === mine) this.sgDry = null; }
   }, p0);
   const x0 = P.exitMeas; P.exitMeas = function (pos, ...a) { const m = x0 ? x0.call(this, pos, ...a) : {}; let t = {}; try { t = this.softTrade(pos); } catch { t = {}; } return { ...(m || {}), ...t }; };
   const a0 = P.allinTick; P.allinTick = function (...a) { const r = a0.apply(this, a); try { this.sgTick(); } catch { /* 다음 */ } return r; };

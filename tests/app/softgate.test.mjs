@@ -175,19 +175,21 @@ test('🏜 엔진: 실전·켜짐·근무 중·멈춤 아님일 때만 · 모의
 test('🏜 가뭄으로만 통과한 결재 → 꼬리표 trade.drought · 원래 기준 넘은 후보는 안 붙음', async () => {
   reset();
   const { e } = engine();
-  e.propose = Object.getPrototypeOf(e).propose; // 감싼 것 그대로
-  const p0 = Engine.prototype.propose; void p0;
-  // propose 본문은 막혀 끝나도 꼬리표 기억은 남음
-  e.block = () => 'x'; e.blockOrd = () => 'x';
-  const res = { market: 'KRW-A', name: 'A', pick: { ticker: { price: 1000 } }, ace: { confidence: 99 }, board: [{ market: 'KRW-A', total: 0.85 }], need: 0.8, dry: { steps: 2, needN: 1 } };
+  // 결재(propose) 동안 주문이 나간다고 치고 그때 금액·꼬리표를 봄 (🔧 v228.43 검사 ④: 결재가 끝나면 sgDry 는 지움)
+  let seen = null, krw = null;
+  e.block = e.blockOrd = function () { seen = this.sgDry; if (seen) krw = this.brdKrw('KRW-A', 50000, {}); return 'x'; };
+  const res = { market: 'KRW-A', name: 'A', pick: { ticker: { price: 1000 } }, ace: { confidence: 99 }, board: [{ market: 'KRW-A', total: 0.85 }], need: 1, dry: { steps: 2, needN: 1, need: 0.8 } };
   await e.propose(res);
-  assert.equal(e.sgDry?.m, 'KRW-A'); assert.equal(e.sgDry.steps, 2);
-  assert.equal(e.brdKrw('KRW-A', 50000, {}), 50000, '가뭄은 크기 안 줄임');
+  assert.equal(seen?.m, 'KRW-A'); assert.equal(seen.steps, 2);
+  assert.equal(krw, 50000, '가뭄은 크기 안 줄임');
+  assert.equal(e.sgDry, null, '결재가 끝나면 지움 (30분 변수 아님)');
   const pos = { id: 'd1', market: 'KRW-A', mode: 'live', openedAt: Date.now() + 5 };
   e.st.positions.push(pos);
   assert.deepEqual(e.exitMeas(pos, 'stop', 990), { drought: 2 });
-  await e.propose({ ...res, board: [{ market: 'KRW-A', total: 1.2 }] });
-  assert.equal(e.sgDry, null, '원래 기준 위 → 안 붙음');
+  seen = 'z'; await e.propose({ ...res, board: [{ market: 'KRW-A', total: 1.2 }] });
+  assert.equal(seen, null, '원래 기준 위 → 안 붙음');
+  seen = 'z'; await e.propose({ ...res, board: [{ market: 'KRW-A', total: 0.75 }] });
+  assert.equal(seen, null, '낮춘 기준 아래(🎯·🌫 같은 다른 길) → 안 붙음');
 });
 
 test('🏜 자동 끄기: 가뭄 매수 최근 15번(8번↑) 합계 < 0 원 → 3일 끔 · 모의 거래는 안 셈', () => {
@@ -234,4 +236,93 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 회의 기준 낮
   assert.match(ag, /const dry = !bAdd && ctx\.dry\?\.steps > 0 \? ctx\.dry : null, need = dry \? dryNeed\(needN, dry\.steps\) : needN/);
   assert.match(ag, /gLo = \+\(needN - GRAY_W\)/); assert.match(ag, /ctx\.simLow\?\.\(b, needN\)/); assert.equal((ag.match(/sT\(top\) >= needN \+ STRONG\.margin/g) || []).length, 2);
   assert.match(ag, /return dryOn \? \[\]/); assert.match(ag, /b\.dryNo = 1/);
+});
+
+// ── 🔧 v228.43 검사 고침 (돈 걸린 5개) ─────────────────────────────────────
+const AG = await import('../../app/js/agents.js');
+
+test('🔧① 가뭄은 크기 안전을 안 건드림: res.need = 원래 기준 · 낮춘 기준은 dry.need · ⭐·다인 예측·🚩 은 needN', () => {
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /board, regime: v\.regime, need: needN, needBase, \.\.\.\(dryOn \? \{ dry: \{ steps: dry\.steps, needN, need \} \} : \{\}\)/);
+  assert.equal((ag.match(/dprFeat\(\{ total: [^,]+, need: needN,/g) || []).length, 2, '다인 거절 예측: 배울 때·볼 때 모두 원래 기준');
+  assert.match(ag, /ctx\.scout\(pick, top\.total, needN\)/);
+  // 엔진 쪽 needOf(⭐ ×0.5 줄 · 재회의 · 의견 갈림 · 대기 작전)는 원래 기준
+  const res = { market: 'KRW-A', regime: 'risk_on', need: 1.5, dry: { steps: 3, needN: 1.5, need: 1.2 }, board: [{ market: 'KRW-A', total: 2.8 }] };
+  assert.equal(AG.needOf(res), 1.5);
+  const { e } = engine();
+  assert.equal(e.highScore(res, false, null), false, '2.8 < 1.5 + 1.5 → ⭐ 아님 (가뭄이 ⭐ 줄을 안 내림)');
+  // 대기 작전이 싣는 기준도 원래 기준
+  const w = AG.waitBase({ ...res, name: 'A', pick: { f: { atrPct: 1 }, ticker: { price: 1000 } }, analysts: {} }, 990, 1000, 'GUARD', Date.now(), false);
+  assert.equal(w.need, 1.5);
+});
+
+test('🔧② 단단한 관문이 막는 동안 가뭄 시계는 멈춤 (손실 한도·브레이커·빗썸 이상·보유 꽉 참·오토 한도·여전히 막는 🕒📅)', () => {
+  const now = Date.now();
+  const cases = [
+    ['하루 손실 한도', x => { x.st.day.blocked = '오늘 손실 한도'; }],
+    ['손실 한도 숫자', x => { x.st.day.startEquity = 1e6; x.cfg.dailyLossPct = 3; x.st.day.realized = -40000; }],
+    ['브레이커', x => { x.breaker.levelFor = () => 'stopped'; }],
+    ['브레이커 제한', x => { x.breaker.levelFor = () => 'constrained'; }],
+    ['빗썸 이상', x => { x.down = { why: 'x' }; }],
+    ['보유 꽉 참', x => { x.cfg.maxOpen = 2; x.st.positions.push({ id: 'a', market: 'KRW-A', mode: 'live', openedAt: now - 5 * 3600e3 }, { id: 'b', market: 'KRW-B', mode: 'live', openedAt: now - 5 * 3600e3 }); }],
+    ['오토 한도', x => { x.st.auto = { on: true, maxBuys: 3, bought: 3 }; }],
+    ['🕒 ⚙ 끔이라 막음', x => { hourOn(now); x.cfg.softGate = 'off'; }],
+    ['📅 자동 되돌림으로 막음', x => { x.cfg.macroList = macroAt(now); S.save('softGate', { ...S.load('softGate', {}), off: { econ: now + 1e6 } }); }],
+  ];
+  for (const [name, f] of cases) {
+    reset(); S.save('softGate', { dr: { since: now - 5 * 3600e3, seen: now - 1000 } });
+    const a = engine(); a.e.timer = 1; f(a.e);
+    assert.ok(SG.dryHard(a.e, now), name);
+    assert.equal(a.e.dryCtx(now), null, name);
+    assert.equal(a.e.drS.since, now, `${name}: 시계를 지금으로 (풀리면 0부터)`);
+  }
+  // 🕒 쉼이 ×0.5 로 풀린 동안(자동)은 셈 (살 수 있으니)
+  reset(); S.save('softGate', { dr: { since: now - 2.1 * 3600e3, seen: now - 1000 } }); hourOn(now);
+  const b = engine(); b.e.timer = 1;
+  assert.equal(SG.dryHard(b.e, now), ''); assert.equal(b.e.dryCtx(now)?.steps, 1);
+});
+
+test('🔧③ 가뭄으로만 통과: 비용 뺀 기대 > 0 이어야 함 · 🎯 ev 없으면 시완 기대 · 둘 다 없으면 보류', () => {
+  assert.equal(SG.dryEvOk(0.2, null), true);
+  assert.equal(SG.dryEvOk(0, 1), false, '🎯 ev 가 먼저');
+  assert.equal(SG.dryEvOk(-0.1, 1), false);
+  assert.equal(SG.dryEvOk(null, 0.3), true, '🎯 없음 → 시완');
+  assert.equal(SG.dryEvOk(undefined, -0.2), false);
+  assert.equal(SG.dryEvOk(null, null), false, '모르면 통과 안 함');
+  assert.equal(SG.dryEvOk(NaN, undefined), false);
+  assert.match(read('app/js/agents.js'), /b\.total >= need && b\.total < needN && !dryEvOkB\(b\)\) b\.dryNo = 1;/);
+});
+
+test('🔧④ 대기 작전으로 산 가뭄 매수도 꼬리표 (작전에 실음 · 재확인 동안 기억 · 30분 제한 없음)', async () => {
+  const out = { market: 'KRW-A', name: 'A', regime: 'risk_on', need: 1, dry: { steps: 2, needN: 1, need: 0.8 }, board: [{ market: 'KRW-A', total: 0.9 }], pick: { f: { atrPct: 1 }, ticker: { price: 1000 } }, analysts: {} };
+  const w = AG.waitBase(out, 990, 1000, 'GUARD', Date.now(), false);
+  assert.deepEqual(w.dry, { steps: 2, needN: 1 });
+  assert.equal(AG.waitBase({ ...out, board: [{ market: 'KRW-A', total: 1.1 }] }, 990, 1000, 'GUARD', Date.now(), false).dry, undefined, '원래 기준 위 → 안 실음');
+  assert.equal(AG.waitBase({ ...out, board: [{ market: 'KRW-A', total: 0.7 }] }, 990, 1000, 'GUARD', Date.now(), false).dry, undefined, '낮춘 기준 아래 (다른 길) → 안 실음');
+  assert.equal(SG.dryOf({ market: 'KRW-A' }, w), 2); assert.equal(SG.dryOf({ market: 'KRW-B' }, w), 0, '다른 코인');
+  // 작전 재확인 → 다시 만든 res(dry 없음)로 결재 → 꼬리표
+  reset();
+  const { e } = engine();
+  let seen = null;
+  e.block = e.blockOrd = function () { seen = this.sgDry; if (seen) this.brdKrw('KRW-A', 50000, {}); return 'x'; };
+  e.sgW = w; // recheck 감싸개가 하는 일
+  await e.propose({ market: 'KRW-A', name: 'A', pick: { ticker: { price: 1000 } }, ace: { confidence: 99 }, need: 1, decision: 'BUY', via: 'wait' });
+  e.sgW = null;
+  assert.equal(seen?.steps, 2);
+  const pos = { id: 'w1', market: 'KRW-A', mode: 'live', openedAt: Date.now() + 5 };
+  e.st.positions.push(pos);
+  assert.equal(e.exitMeas(pos, 'stop', 990).drought, 2);
+  // recheck 감싸개: 끝나면 작전 기억을 지움
+  const P = Engine.prototype; assert.ok(P.recheck.toString().includes('this.sgW = w'));
+});
+
+test('🔧⑤ 가진 코인 더 사기(➕·✂·🐘)는 쉼이 막던 길이 아님 → 🕒📅 쉼 중에도 그대로 · 쉼에 산 보유만 ×0.5', () => {
+  reset(); hourOn();
+  const { e, said } = engine({ cfg: { macroList: macroAt(Date.now()) } });
+  e.st.positions.push({ id: 'h1', market: 'KRW-H', mode: 'live', openedAt: Date.now() - 1e6 }, { id: 'h2', market: 'KRW-S', mode: 'live', openedAt: Date.now() - 1e6, soft: ['econ'] });
+  assert.equal(e.brdKrw('KRW-H', 40000, { posId: 'h1' }), 40000, '쉼 없이 산 보유 더 사기: 그대로');
+  assert.equal(e.brdKrw('KRW-S', 40000, { posId: 'h2' }), 20000, '쉼에 산 보유: ×0.5');
+  assert.equal(e.brdKrw('KRW-N', 40000, {}), 20000, '새 코인: ×0.5');
+  assert.equal(said.filter(t => /KRW-H|H:/.test(t) && /절반/.test(t)).length, 0);
+  assert.ok(!(e.sgPend || []).some(x => x.m === 'KRW-H'), '더 사기엔 꼬리표 안 남김');
 });
