@@ -163,6 +163,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
     st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}) }; // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)
     keepDay();
+    if (M.acct && +M.acct.at > 0 && Number.isFinite(+M.acct.total) && Number.isFinite(+M.acct.krw)) st.acct = { at: Math.min(+M.acct.at, now()), krw: +M.acct.krw, coin: +M.acct.coin || 0, total: +M.acct.total, n: +M.acct.n || 0, ...(M.acct.est ? { est: 1 } : {}) }; // 💰 v228.34 서버의 빗썸 계좌 → 원화·자산 칸
     if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;
     try { V.prices?.set(st.positions.map(p => p.market)); } catch { /* 시세만 */ }
   }
@@ -696,6 +697,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return 'normal';
   }
   return {
+    resetDayAi() { try { const d = V.M.day; if (d) d.ai = 0; const j = ls?.getItem(DAY_KEY); if (j) { const o = JSON.parse(j); o.ai = 0; ls.setItem(DAY_KEY, JSON.stringify(o)); } } catch { /* 메모리만 */ } }, // 🧹 v228.34 오늘 AI 비용 0원 (폰이 이어받는 값도)
     get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,
