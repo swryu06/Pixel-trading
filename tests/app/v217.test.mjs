@@ -210,7 +210,7 @@ test('🗂 실제 장치 목록으로 그림 (오류 없이)', () => {
 });
 test('🩺🗂 sw 목록 · 화면 연결', () => {
   const sw = read('app/sw.js'), main = read('app/js/main.js');
-  assert.match(sw, /'js\/health\.js'/); assert.match(sw, /'js\/prune\.js'/); assert.match(sw, /const V = 'pt-v228.51'/);
+  assert.match(sw, /'js\/health\.js'/); assert.match(sw, /'js\/prune\.js'/); assert.match(sw, /const V = 'pt-v228.57'/);
   assert.match(main, /setupHealth\(/); assert.match(main, /setupPrune\(/); assert.match(main, /v217Html\(\) \+ leverCard/);
 });
 
