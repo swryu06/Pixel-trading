@@ -99,11 +99,11 @@ test('💾 언제: 하루 한 번 (근무 끝 또는 24시간) · 주문·회의
   assert.equal(A.KIND_KO.ver, '새 버전 뒤 첫');
   // 폰: 적용 직전 사본 → 새 버전으로 다시 켜짐 → 또 안 만듦 (10분 뒤에도)
   g.c.t += 3600e3; assert.ok(await g.ab.before('upd')); const ids0 = g.ab.status().list.map(m => m.id).join();
-  g.c.ver = 'v228.44'; g.c.t += 60e3; await g.ab.tick(); g.c.t += 20 * 60e3; await g.ab.tick();
+  g.c.ver = 'v228.45'; g.c.t += 60e3; await g.ab.tick(); g.c.t += 20 * 60e3; await g.ab.tick();
   assert.equal(g.ab.status().list.map(m => m.id).join(), ids0, '새 사본 없음');
-  assert.equal(g.ab.idx.ver, 'v228.44');
+  assert.equal(g.ab.idx.ver, 'v228.45');
   // 주문 중이면 새 버전 사본도 미룸
-  const g2 = rig(); await g2.ab.tick(); g2.c.ver = 'v228.44'; g2.c.busy = '주문'; g2.c.t += 3600e3; await g2.ab.tick();
+  const g2 = rig(); await g2.ab.tick(); g2.c.ver = 'v228.45'; g2.c.busy = '주문'; g2.c.t += 3600e3; await g2.ab.tick();
   assert.equal(g2.ab.status().list.filter(m => m.kind !== 'day').length, 0);
 });
 
