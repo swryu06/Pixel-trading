@@ -143,7 +143,7 @@ test('📋 장치 현황판 두 줄 · ☁️ 서버 stSlice → 폰 · ⚙ 네 
   const sl = SH.stSlice(e, { now: Date.now() }); assert.equal(sl.yjm, s);
   assert.match(read('app/js/viewer.js'), /st\.yjmView = yjmOk\(M\.yjm\)/);
   assert.match(read('app/js/main.js'), /function yjmBoard\(\) \{ try \{ return yjmHtml\(S\.srvView\?\.\(\) \? engine\.st\?\.yjmView : engine\.deskYjmLine/);
-  assert.match(read('app/js/main.js'), /\/\* 🚀 거래량 늘리기 \*\/ \+ yjmBoard\(\) \/\* 🟢📦 v228\.68 \*\/ \+ sgBoard\(\)/);
+  assert.match(read('app/js/main.js'), /\/\* 🚀 거래량 늘리기 \*\/ \+ yjmBoard\(\) \/\* 🟢📦 v228\.68 \*\/ \+ (replayBoard\(\) \+ shpBoard\(\) \/\* ⏩🧹 v228\.69 \*\/ \+ )?sgBoard\(\)/); // ⏩🧹 v228.71 합침: 과거 기록 검사·그림자 정리 줄이 사이에 올 수 있음
   // ⚙ 네 곳 (기본 · 설정 줄 · 고르기 · 불러오기/저장)
   const row = U.SET_META?.deskFam || read('app/js/settingsui.js').match(/deskFam: \['proof', '([^']+)', '([^']+)'\]/).slice(1);
   const [lb, hint] = Array.isArray(row) && row.length === 2 ? row : [row[1], row[2]];
