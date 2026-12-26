@@ -24,6 +24,7 @@ import { uid, styleFields } from './engine-rules.js';
 import { lastNoOf } from './codebuy.js'; // 🔧 v222 주문 직전 마지막 확인
 import * as J from './journal.js';
 import * as S from './store.js';
+import { rbPromo } from './randbase.js'; // 🎲 v228.45 새 승격은 무작위 비교도
 
 export const CL = Object.freeze({ evK: 2, evMin: 0.1, perHour: 6, coinMin: 60, size0: 0.5, warmN: 20, scanMs: 90e3, scanN: 6, freshMs: 120e3, pxDrift: 0.3, badH: 16, key: 'clLog', keep: 300, buyKey: 'clBuys', buyKeep: 60, maxOpen: 2, maxDay: 8, cfMs: 5 * 60e3, sigMs: 30 * 60e3, saveMs: 60e3 });
 export const CL_MODES = ['on', 'off'];
@@ -64,7 +65,7 @@ export function clCheck(s, { need, conf, cap, mtf = null, needMtf = false, noCf 
 // 크기 배수: 이 길로 산 거래(지금 모드) 20번↑ · 합계 % ≥ 0 이면 1 · 아니면 0.5
 export function clSizeK(trades = [], mode = 'dry') {
   const xs = (trades || []).filter(t => t?.via === 'codeLane' && !t.gone && (t.mode || 'dry') === (mode === 'live' ? 'live' : 'dry') && fin(t.pct));
-  return xs.length >= CL.warmN && xs.reduce((s, t) => s + t.pct, 0) >= 0 ? 1 : CL.size0;
+  return rbPromo('codeLane', xs.length >= CL.warmN && xs.reduce((s, t) => s + t.pct, 0) >= 0, mode) ? 1 : CL.size0; // 🎲 v228.45 짝 20개↑면 무작위보다 나아야 (이미 ×1 이던 길은 그대로)
 }
 // 1시간 6번 · 같은 코인 60분 (🔧 v202 검사: 매수 줄은 따로 보관 clBuys · 거른 줄에 밀려나지 않게)
 export const clBuys = () => { try { const l = S.load(CL.buyKey, []); return Array.isArray(l) ? l : []; } catch { return []; } };
@@ -136,11 +137,11 @@ export const methods = {
     if (!(this.autoOn || this.scalpAuto)) return '자동 매수가 아님';
     if (this.st.kill) return '새 매수 멈춤';
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return '서킷 브레이커';
-    if (this.busy) return '회의 중';
+    // 🔓 v228.44 ① 회의 중·다른 코인 결재 대기에도 삼 (codeNo 코드 길과 같게 · AI 0원) · 같은 코인 결재 대기·apM·잠금·buyN·보유·하루 횟수·block 은 그대로
     if (this.fastIn || this.clIn) return '다른 빠른 매수 중';
     if (this.codeIn || this.csIn) return '다른 코드 매수 중'; // 🔀 v204 📢📦🔁🆕 코드 매수 길 · v205 ⚡ 차트 신호
     if (this.buyN > 0) return '다른 매수 주문이 도는 중';
-    if (this.st.pending) return '결재·매수 대기 중';
+    if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     const au = this.autoOn ? this.st.auto : null;
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
@@ -251,7 +252,7 @@ export const methods = {
       const sk = clSizeK(J.trades(), this.cfg.mode) * s2h, krw = Math.floor(sz0.krw * sk);
       if (krw < 5000) return miss('💰 최소 주문 미만');
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
-      if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;
+      if (this.st.positions.some(p => p.market === m) || this.st.pending?.market === m || this.buyN > 1 || this.fastIn || (this.codeIn && this.codeIn !== m)) return miss('그새 다른 길이 삼'); // 🔓 v228.44 ① 회의 중·다른 코인 결재 대기는 그대로 삼 · 조용히 안 끝내고 깔때기에
       { const ln = lastNoOf(this, m, 'codeIn'); if (ln) return miss(`주문 직전: ${ln}`); } // 🔧 v222 현금을 기다린 사이 새 매수 멈춤·브레이커·하루 손실·오토 한도가 바뀌었을 수 있음
       (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;

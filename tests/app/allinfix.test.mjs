@@ -124,7 +124,7 @@ test('🔧 ⑤ ev:0 그림자: 고르기·다시 세기·깊은 길 적중에서
   const need = +((old + nx) / 2).toFixed(3), a = { ask: 100, entry: 100, stopPct: 1, tg: 1.5, rt: 0.2, need };
   assert.match(D.stepEv(a).no, /다시 센 기대/, '예전 공식');
   assert.equal(D.stepEv({ ...a, evx: true }).no, '', '관문 공식이면 통과');
-  assert.match(read('app/js/desk.js'), /evx: this\.cfg\?\.deskEvLoose !== false, beR: DK\.beR \}\)\.no/);
+  assert.match(read('app/js/desk.js'), /evx: this\.cfg\?\.deskEvLoose !== false, beR: DK\.beR[^}]*\}\)\.no/);
   assert.match(read('app/js/deskdeep.js'), /r\.m === m && r\.ev !== 0/);
   // 저장 상한: ev:0 은 따로
   const open = [...Array.from({ length: 80 }, (_, i) => ({ at: i, ev: 0 })), ...Array.from({ length: 90 }, (_, i) => ({ at: 100 + i }))];

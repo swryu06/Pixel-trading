@@ -31,6 +31,7 @@ import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회�
 import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { ZO, zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
+import { odPick } from './gate5.js'; // 🔓 v228.44 ③ 🤖 걸러진 후보는 심사 자리를 안 씀
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
 import { dcSize, dcApply } from './debcon.js'; // 🔄 v228.46 토론 기여도 (토론이 사게 바꾼 매수 크기)
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, newsWarn, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
@@ -1493,7 +1494,7 @@ export async function runResearch(llm, ctx, io) {
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
   // 🎯 v179: 관문이 열려 있으면 회의 후보(🎲 빼고)를 기대 수익 높은 순으로 (증명한 '기대 높은 후보를 산다'와 실제 순서를 맞춤 · 2순위부터의 경계 규칙은 그대로)
   const evOrd = a => (evg?.open && a.length > 1 ? a.map((b, i) => [b, i]).sort((x, y) => (Number.isFinite(y[0].ev) ? y[0].ev : -Infinity) - (Number.isFinite(x[0].ev) ? x[0].ev : -Infinity) || x[1] - y[1]).map(x => x[0]) : a);
-  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? openRank(board.filter(b => odF(b))).slice(0, OPEN.pool) : over.slice(0, maxReview(ctx.cfg)); // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
+  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? odPick(openRank(board.filter(b => odF(b))), b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), OPEN.pool) : over.slice(0, maxReview(ctx.cfg)); /* 🔓 v228.44 ③ 앞 5개는 🤖 걸러질 후보 빼고 셈 · 코드 점수 1 넘는 후보 먼저 */ // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (!od && gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now(), pskip = [];
   // 🚦 v183 토론 전에 '어차피 못 사는' 후보인지 (엔진 ctx.canBuy: 주문 길과 같은 코인별 막기 중 회의가 끝나도 확실히 안 풀리는 것만 · 헷갈리면 안 거름)
@@ -1507,13 +1508,14 @@ export async function runResearch(llm, ctx, io) {
   // 🤖 v226.32 코드 점수(점수판 cs) ≤ 기준(엔진 ctx.lowCut · 기본 1 · ⚙ 끔이면 null)인 회의 후보: 토론·도현·승우 안 부르고 코드가 관망 (다음 후보로 · 🗣 토론 항상 열기면 3개 자리는 차지 · 🧾 여러 코인 결재 수엔 셈)
   //  거른 후보는 점수판 줄 lc:1 · lcs (엔진이 기록 줄에 붙임 → 관망 후보와 같은 채점 그림자) · 다 걸리면 결과 'lowcut' (AI 0원) · lowcut.js 주석
   const lcC = Number.isFinite(ctx.lowCut) ? ctx.lowCut : null, lcut = [], ocut = []; // 🔮 v228.34 ocut: 다인 거절 예측으로 토론 생략한 후보 (🤖 lcut 처럼 심사 자리는 차지 · 엔진 재회의·구조 매수도 안 함)
-  const lcSkip = c => { if (!isLowCut(c, lcC)) return false; if (lcut.some(x => x.market === c.market)) return true;
-    const w = lcWhy(c, lcC); notes[c.market] = w; c.lc = 1; c.lcs = lcScore(c); lcut.push({ market: c.market, name: c.name, cs: lcScore(c) });
+  const lcSkip = (c, late = false) => { if (!isLowCut(c, lcC)) return false; if (lcut.some(x => x.market === c.market)) return true;
+    const w = lcWhy(c, lcC); notes[c.market] = w; c.lc = 1; c.lcs = lcScore(c); lcut.push({ market: c.market, name: c.name, cs: lcScore(c), ...(late ? { late: 1 } : {}) });
+    if (late) return true; // 🔓 v228.44 ③ 심사 3개가 끝난 뒤 남은 🤖 후보: 관망 표시(채점 그림자)만 · 말·아낀 돈은 안 셈 (어차피 심사 못 받을 후보)
     io.say('ACE', `${c.name}: ${w} · 토론 없이 관망으로 정해요 (강혁·동헌 토론 안 함 · AI 0원)`); /* 🧑‍💼 v228.9 이 한 줄은 승우가 (대표님 요청) */ return true; };
   const lcEnd = () => { // 기준 위로 심사했는데 안 산 후보 = 비교 묶음 lcA · 오늘 몇 번 · 얼마 아꼈나 (직원 평균 비용)
     if (lcC == null) return;
     for (const r of results) if (r?.market && !passes(r, ctx)) { const b = board.find(x => x.market === r.market); if (b && !b.lc) b.lcA = 1; }
-    if (lcut.length) { try { lcRecord(lcut.length, lcut.length * lcSaveKrw(!zo, Date.now(), undefined, zo)); } catch { /* 숫자만 */ } }
+    if (lcut.length) { try { lcRecord(lcut.length, lcut.filter(x => !x.late).length * lcSaveKrw(!zo, Date.now(), undefined, zo)); } catch { /* 숫자만 */ } }
   };
   const orcEnd = () => { if (ocut.length) { try { dprRecord(ocut.length, ocut.length * lcSaveKrw(!zo, Date.now(), undefined, zo)); } catch { /* 숫자만 */ } } }; // 🔮 v228.34 오늘 몇 번 · 얼마 아꼈나
   const orcCut = (c, r) => { ocut.push({ market: c.market, name: c.name, orc: 1 }); notes[c.market] = verdictLine(r, ctx); }; // 🔮 v228.34
@@ -1528,13 +1530,13 @@ export async function runResearch(llm, ctx, io) {
   }
   for (const [i, c] of cands.entries()) {
     const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
-    const rn = ri + lcut.length + ocut.length; // 🤖 v226.32 고침 2: 🗣 토론 항상 열기(앞 5개 중 3개 심사)에선 🤖 거른 후보도 심사 자리를 차지함 (거른 만큼 4·5번째 후보가 대신 심사받지 않게 · AI 정말 아낌) · 점수 관문도 같은 셈 (고침 3: ⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · reviewStop)
+    const rn = ri + (od ? 0 : lcut.length) + ocut.length; // 🔓 v228.44 ③ 🗣 토론 항상 열기에선 🤖 거른 후보가 심사 자리(3개)를 안 씀 (AI 심사는 그대로 최대 3개 · 예산 멈춤 그대로) // 🤖 v226.32 고침 2: 🗣 토론 항상 열기(앞 5개 중 3개 심사)에선 🤖 거른 후보도 심사 자리를 차지함 (거른 만큼 4·5번째 후보가 대신 심사받지 않게 · AI 정말 아낌) · 점수 관문도 같은 셈 (고침 3: ⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · reviewStop)
     if (od) { // 🗣 v188: 심사는 최대 3개 (♻·🚦 로 건너뛴 후보는 안 셈) · 2번째부터 시간·AI 예산 멈춤은 그대로 (점수 경계선 멈춤은 참고라 안 씀)
-      if (rn >= OPEN.top) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: 한 회의에 최대 ${OPEN.top}개까지`; }); break; }
+      if (rn >= OPEN.top) { cands.slice(i).forEach(x => { if (!lcSkip(x, true)) notes[x.market] = `심사 안 함: 한 회의에 최대 ${OPEN.top}개까지`; }); break; } // 🔓 v228.44 ③ 뒤로 간 🤖 후보도 관망 표시
       const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = ctx.odNoReuse || ctx.cfg?.odReuse !== true ? null : reuseOf(ctx.odMemo, c.market, px); // ♻ v228.21 20분 거르기 ⚙ odReuse 기본 끔 // 🔁 재회의는 ♻ 안 씀 (방금 토론한 코인을 다시 보려고 연 회의)
       if (rr) { const t = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; notes[c.market] = t; odSkip.push(c.market); io.say('ZEN', `${c.name}: ${t}`); continue; }
       const stop = rn ? reviewStop(rn, ctx, Date.now() - t0) : '';
-      if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${rn + 1}번째에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${rn + 1}번째 후보 ${c.name}은(는) ${stop}이라 여기서 마칩니다.`); break; }
+      if (stop) { cands.slice(i).forEach(x => { if (!lcSkip(x, true)) notes[x.market] = `심사 안 함: ${x === c ? stop : `${rn + 1}번째에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${rn + 1}번째 후보 ${c.name}은(는) ${stop}이라 여기서 마칩니다.`); break; }
       if (prev && !isLowCut(c, lcC)) io.say('ZEN', `${prev.name}은(는) ${stopWhy(prev)}습니다. 다음 후보 ${c.name}(점수 ${c.total})를 심사합니다.`);
     } else if (i) {
       const stop = rn ? reviewStop(rn, ctx, Date.now() - t0, c, need) : ''; // 🤖 v226.32 고침 3: 점수 관문도 🤖 거른 후보를 '심사했는데 안 된 후보'로 셈 (⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · 경계선·🎲 기준 아래 후보가 1순위처럼 심사받지 않게)
@@ -1559,7 +1561,7 @@ export async function runResearch(llm, ctx, io) {
     if (ei && r) { r.evIn = 1; if (c.pkA) r.pkIn = 1; r.wait = null; } // 🏆 v180 토너먼트로 들인 후보는 pkIn (엔진 크기 pickSizeX) // 🎯 시험 기간 크기 (엔진 evSizeX) · 대기 작전은 안 세움 (작전엔 관문 크기가 안 따라감)
     results.push(r); prev = r;
     notes[c.market] = (lr ? '🎲 손절 위험 낮은 후보 · ' : '') + (c.cbA ? `🤝 합의 가점 +${CNB.bonus} · ` : '') + (ei ? (c.pkA ? `🏆 ${pg?.ko} · ` : `🎯 기대 수익 ${c.ev}% · `) : '') + verdictLine(r, ctx);
-    if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
+    if (passes(r, ctx)) { cands.slice(i + 1).forEach(x => { if (!(od && lcSkip(x, true))) notes[x.market] = '심사 안 함: 앞 순위가 통과'; }); break; }
     // 🔍 다인이 승우 결재 전에 거른 후보(또는 다인 🪝 대기를 들은 승우가 통과 안 시킨 후보)에서 심사를 멈춤 → 다음 순위·⭐ 추가 심사 없음
     //  불변식: 승우 결재 전 감사는 예전(매수 직전 거부권)보다 더 많은 후보를 심사하거나 AI를 더 쓰거나 더 사지 않음.
     //   예전 그 후보에서 승우가 (a) 매수 → 심사가 멈추고(+⭐ 추가 심사) 매수 직전에 거부됨 (⭐ 후보로 대신 살 수 있었음)
@@ -1575,10 +1577,10 @@ export async function runResearch(llm, ctx, io) {
       const pool = od ? cands : over, wi = pool.findIndex(c => c.market === w0.market);
       for (const c of wi < 0 ? [] : pool.slice(wi + 1)) {
         const wins = results.filter(r => passes(r, ctx));
-        if (wins.length >= mx || results.filter(Boolean).length + mjNul + lcut.length + ocut.length >= mx) break; // 🔧 v202 검사: 통과 수뿐 아니라 심사한 수도 회의당 multiJudge 개까지 (AI 비용)
+        if (wins.length >= mx || results.filter(Boolean).length + mjNul + (od ? 0 : lcut.length) + ocut.length >= mx) break; /* 🔓 v228.44 ③ */ // 🔧 v202 검사: 통과 수뿐 아니라 심사한 수도 회의당 multiJudge 개까지 (AI 비용)
         if (results.some(r => r?.market === c.market) || odSkip.includes(c.market) || pskip.some(x => x.market === c.market) || lcut.some(x => x.market === c.market) || ocut.some(x => x.market === c.market)) continue;
         if (!od && !inMeet(c)) continue; // 🎲 기준 아래 후보는 여기서 안 봄 (1순위 길에서만)
-        const ri = results.length + lcut.length + ocut.length, el = Date.now() - t0; // 🤖 v226.32 고침 2: 🗣 토론 항상 열기면 거른 후보도 3개 자리에 셈 · 고침 3: 점수 관문도 같은 셈 (⚙ 끔이면 심사한 수에 들어갔을 후보)
+        const ri = results.length + (od ? 0 : lcut.length) + ocut.length, el = Date.now() - t0; // 🔓 v228.44 ③ 🗣 에선 🤖 거른 후보가 자리를 안 씀 // 🤖 v226.32 고침 2: 🗣 토론 항상 열기면 거른 후보도 3개 자리에 셈 · 고침 3: 점수 관문도 같은 셈 (⚙ 끔이면 심사한 수에 들어갔을 후보)
         const stop = (od && ri >= OPEN.top ? `한 회의에 최대 ${OPEN.top}개` : '') || (od ? reviewStop(ri, ctx, el) : reviewStop(ri, ctx, el, c, need)) || mjStop(ctx, el, wins.map(r => r.market));
         if (stop) { notes[c.market] = `심사 안 함: 🧾 여러 코인 결재 멈춤 (${stop})`; io.say('ZEN', `🧾 ${c.name}: ${stop} → 여러 코인 결재는 여기까지`); break; }
         if (od && !ctx.odNoReuse && ctx.cfg?.odReuse === true) { const px = ctx.snap.picks.find(p => p.market === c.market)?.ticker?.price, rr = reuseOf(ctx.odMemo, c.market, px); if (rr) { notes[c.market] = `♻ 20분 안 같은 코인 · 지난 결론 ${rr.verdict} 재사용 (토론 생략)`; odSkip.push(c.market); continue; } }

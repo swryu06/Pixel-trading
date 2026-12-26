@@ -1269,7 +1269,7 @@ export class Engine {
       // 지난 회의 점수가 기준을 넘었으면(못 산 건 판정·리스크 때문) 다시 회의. 단 지금 코드 규칙(한도·현금·시간 등)에 막히면 다시 열어도 못 사니 건너뜀
       const lm = this.st.lastMeet, lmPass = !!lm && Number.isFinite(lm.top) && lm.top >= lm.need;
       const met = meetPicks(snap.picks); // 🔧 v178: '변화 없음' 비교 = 아래에서 빼기 전 목록 (unchanged 가 보는 것과 같게)
-      const same = !manual && !this.surging && unchanged(lm, snap, this.cfg.analysisEveryMin) && (!lmPass || !!this.block(ph, lm.topM || snap.picks[0]?.market));
+      const same = !manual && !this.surging && unchanged(lm, snap, this.everyMin() /* 🔓 v228.44 ① 실제 회의 간격 × 3 */) && (!lmPass || !!this.block(ph, lm.topM || snap.picks[0]?.market));
       if (same) {
         J.addOutcome('same');
         this.ui.say('SIM', `지난 회의(${Math.round((Date.now() - this.st.lastMeet.at) / 60e3)}분 전) 뒤로 후보와 가격이 거의 그대로라 같은 결론이 나올 거예요. 이번 회의는 건너뜁니다 (AI 0원). 가격이 움직이거나 새 후보가 생기면 바로 엽니다.`);
@@ -2579,6 +2579,7 @@ export class Engine {
       if (pos.dk?.trial) trade.dk = { ...(trade.dk || {}), trial: 1 }; // 🟡 유진 시험 매수 (증명 전 코인 ×0.5 · 자동 되돌리기 셈)
       if (pos.dk?.re || pos.dk?.bt) trade.dk = { ...(trade.dk || {}), ...(pos.dk.re ? { re: 1 } : {}), ...(pos.dk.bt ? { bt: 1 } : {}) }; // ↩📚 v228.38 눌림 재진입 · 봉 증명 (자동 되돌리기 셈)
       if (pos.dk?.wide) trade.dk = { ...(trade.dk || {}), wide: 1 }; // 📏 유진 넓은 손절 (ATR 맞춤 · 크기 ×1.2÷손절% · 자동 되돌리기 셈)
+      if (pos.dk?.evx) trade.dk = { ...(trade.dk || {}), evx: 1 }; // 🔓 v228.44 ② 유진 새 문턱 덕분에만 산 매수 (첫 20번 ×0.5 · 자동 되돌리기 셈)
       if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       { const ai = { ...(pos.ai || {}), ...(AL.brdOf(pos) ? { brd: 1 } : {}) }; if (Object.keys(ai).length) trade.ai = ai; } // 🚀 거래량 늘리기 꼬리표 (rp 쉼 맛보기 · dw 눌림 실전 · brd 시장 폭 20~30%) → 자동 되돌리기
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
@@ -2734,3 +2735,6 @@ Object.assign(Engine.prototype, dcMethods);
   const t0 = Engine.prototype.dvTick;
   Engine.prototype.dvTick = function (...a) { const r = t0.apply(this, a); try { this.dcTick?.(); } catch { /* 기록만 · 매매 그대로 */ } return r; };
 }
+// 📏 v228.45 지훈 학습 목표가 (맨 끝에 붙임 · 위 본문은 그대로): 틱·빠른 감시 앞에서 보유 길(최고·최저) · 누적 기록 앞에서 MFE·MAE·그림자 채점 · 증명되면 새 매수 목표만
+import { installMfe } from './mfetgt.js';
+installMfe(Engine.prototype);

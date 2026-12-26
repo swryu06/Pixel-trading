@@ -30,7 +30,8 @@ export function fxOf(o = {}, { zen = '' } = {}) {
   const pass = `${o.verdict || '관망'}${o.conf != null ? ` · 확신 ${o.conf}` : ''}`;
   const hold = o.conf != null ? `확신 ${o.conf}%` : '관망', hold2 = `${o.by ? o.by + ' ' : ''}관망${o.conf != null ? ` · 확신 ${o.conf}%` : ''}`; // ⏸ 알약 '코인 · 확신 22%'
   const l2 = fx === 'buy' ? `${wonS(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%` : fx === 'pass' ? pass : fx === 'hold' ? hold2 : [pct, amt(wonS)].filter(Boolean).join(' · ');
-  const s2 = fx === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%${o.targetPct != null ? ` · 목표 +${o.targetPct}%` : ''}`
+  const tmS = fx === 'buy' && o.tm && Number.isFinite(+o.tm.pt) && Number.isFinite(+o.tm.ps) ? ` · ⏳ 목표 먼저 ${Math.round(o.tm.pt)}% · 손절 먼저 ${Math.round(o.tm.ps)}%` : ''; // ⏳ v228.45 타임머신 (있을 때만)
+  const s2 = fx === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct ?? '—'}%${o.targetPct != null ? ` · 목표 +${o.targetPct}%` : ''}${tmS}`
     : fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : fx === 'hold' ? hold2 : [pct, amt(won)].filter(Boolean).join(' · ');
   const card = [`${big} ${name}`.trim(), l2];
   // 🪧 알약: 이름 · 금액(main) · 둘째 줄에 매수 목표(extra) · 거절 이유·점수(sub) · 색(tone: up 빨강 · dn 파랑 · buy 민트 · pass 회색)
@@ -39,7 +40,7 @@ export function fxOf(o = {}, { zen = '' } = {}) {
   const pill = {
     name: String(o.name || '').slice(0, 24), main: fx === 'pass' ? `${zen ? zen + ' ' : ''}${pass}` : fx === 'hold' ? hold : l2,
     extra: fx === 'buy' && o.targetPct != null ? `목표 +${o.targetPct}%` : '',
-    sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : fx === 'hold' ? String(o.why || '') : '', tone,
+    sub: fx === 'pass' ? [o.why, o.score].filter(Boolean).join(' · ') : fx === 'hold' ? String(o.why || '') : tmS ? tmS.slice(3) : '', tone,
     why: (fx === 'pass' || fx === 'hold') && o.why ? String(o.why) : '', score: fx === 'pass' && o.score ? String(o.score) : '', // 둘째 줄: 이유는 줄여도 점수는 통째로
   };
   const sr = `${big.replace('…', '')} ${name} ${s2}${o.why ? ` · ${o.why}` : ''}${fx === 'pass' && o.score ? ` · ${o.score}` : ''}`.replace(/\s+/g, ' ').trim();
