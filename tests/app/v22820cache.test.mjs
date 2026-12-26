@@ -121,3 +121,17 @@ test('폰: st·snap 의 ac 를 V.M 에 · 비용 카드는 서버 모드면 서�
   assert.match(m, /acSum: \(\) => \{[^\n]*acPack\(J\.cacheByAgent\(wk\), J\.cacheByAgent\(td\), td\)/);
   assert.match(read('app/js/viewdata.js'), /'aicache'/); // 폰 aicache 는 여전히 동기화 안 함 (서버가 요약을 보냄)
 });
+
+test("'기타' (who 없이 부른 AI) 캐시 줄도 서버 → 폰으로 감 (ASCII 키 ETC 로 보내고 다시 '기타')", () => {
+  const c = { n: 3, days: 1, pct: 40, wrPct: 10, h1Pct: null, outPct: 20, max: 900, read: 1, wr: 1, mk: 0, mk0: 0 };
+  const p = AC.acPack({ '기타': c, INSP: { ...c, n: 5 } }, { '기타': { n: 2, pct: 50, sv: 3 } }, D);
+  assert.ok('ETC' in p.w && !('기타' in p.w)); assert.equal(p.w.ETC[11], 2);
+  const u = AC.acUnpack(p);
+  assert.equal(u.cache['기타'].n, 3); assert.equal(u.cacheT['기타'].n, 2); assert.equal(u.cache.INSP.n, 5);
+  assert.ok(!('ETC' in u.cache));
+  // 진짜 ETC 키와 '기타' 가 같이 있으면 '기타' 쪽만 (덮어쓰지 않음)
+  const q = AC.acPack({ ETC: { ...c, n: 9 }, '기타': c }, {}, D);
+  assert.equal(Object.keys(q.w).length, 1); assert.equal(q.w.ETC[0], 3);
+  // 이상한 한글 키는 여전히 버림
+  assert.deepEqual(AC.acPack({ '다른': c }, {}, D).w, {});
+});
