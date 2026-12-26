@@ -59,6 +59,20 @@ export function daProfitNo(p, px, rt) {
   if (px < p.entry * (1 + rt / 100)) return `수익 ${r2((px / p.entry - 1) * 100)}% < 왕복 비용 ${r2(rt)}%`;
   return '';
 }
+// 🔧 v228.62 검사: 값 움직임 한도 안에서 평균 아래로 사지 않게 → 남은 수익 여유 % (사는 길 maxMove·단계 down 을 이 안으로 줄임)
+export const daRoom = (p, px, rt) => (px > 0 && p?.entry > 0 ? (px / (p.entry * (1 + rt / 100)) - 1) * 100 : 0);
+export const DA_ROOM_MIN = 0.05;
+// 🔧 v228.62 검사: 주문 전에 '한 번 더 삼' 표시 (결과를 모르면 그대로 남아 1번·30분 한도를 지킴 · 안 사짐(nofill)만 되돌림)
+export function daMark(p, { px = 0, krw = 0, md = null, now = Date.now() } = {}) {
+  const prev = p.dka ? { ...p.dka } : null;
+  p.dka = { ...(p.dka || {}), n: (+p.dka?.n || 0) + 1, pend: 1, at: now };
+  let rec = null;
+  try { const v = daLoad(); rec = { id: p.id, m: p.market, at: now, px: +px || 0, k: Math.round(+krw || 0), a0: p.entry, pend: 1, md }; v.adds.push(rec); daSave(v); } catch { /* 기록만 */ }
+  return () => { // 되돌리기 (안 사졌을 때만)
+    if (prev) p.dka = prev; else delete p.dka;
+    try { const v = daLoad(), i = v.adds.findIndex(a => a.pend && a.id === p.id && +a.at === +now); if (i >= 0) { v.adds.splice(i, 1); daSave(v); } } catch { /* 기록만 */ }
+  };
+}
 // ── 쉼 · 30분 간격 ('' = 됨)
 export function daRestNo(v = daLoad(), now = Date.now()) {
   if (v.off && now < +v.off.until) return `최근 ${DA.lastN}번 합 ${v.off.sum}% → ${kstDay(+v.off.until).slice(5)} 까지 쉼`;
@@ -81,7 +95,7 @@ export function daMerge(p, f, { stopPct, rt = 0, cfg = null, cap = 0, now = Date
   const tgPct = p.target > 0 && p.entry > 0 ? (p.target / p.entry - 1) * 100 : 0;
   const target = tgPct > 0 ? Math.max(p.target, entry * (1 + tgPct / 100)) : p.target; // 같은 % 를 새 평균에 (안 내림)
   const out = { qty, entry, cost: p.cost + f.cost, origCost: (p.origCost || p.cost) + f.cost, origQty: (p.origQty || p.qty) + f.qty, stop, stopHi: stop, target, initStop: Math.min(+p.initStop || stop, stop), meas: undefined,
-    dka: { n: (+p.dka?.n || 0) + 1, a0: p.entry, a1: entry, k: Math.round(f.cost), px: f.avg, at: now } };
+    dka: { n: p.dka?.pend ? Math.max(1, +p.dka.n || 0) : (+p.dka?.n || 0) + 1, a0: p.entry, a1: entry, k: Math.round(f.cost), px: f.avg, at: now } }; // 🔧 검사: 미리 표시(pend)한 건 다시 안 셈
   if (p.fd && cap > 0) out.fd = { ...p.fd, hard: Math.max(+p.fd.hard || 0, entry * (1 - cap / 100)) }; // 🪤 비상선은 새 평균 손실 한도 위로만
   return out;
 }
@@ -161,7 +175,7 @@ export const methods = {
     const a0 = cur.entry, nw = daMerge(cur, f, { stopPct, rt: roundTripPct(this.cfg), cfg: this.cfg, cap });
     Object.assign(cur, nw); if (nw.meas === undefined) delete cur.meas;
     cur.ai = { ...(cur.ai || {}), da: 1 };
-    try { const v = daLoad(); v.adds.push({ id: cur.id, m: cur.market, at: Date.now(), px: +f.avg, k: Math.round(f.cost), a0, a1: cur.entry, md: this.cfg.mode }); daSave(v); } catch { /* 기록만 */ }
+    try { const v = daLoad(), rec = { id: cur.id, m: cur.market, at: Date.now(), px: +f.avg, k: Math.round(f.cost), a0, a1: cur.entry, md: this.cfg.mode }, i = v.adds.findIndex(a => a.pend && a.id === cur.id); if (i >= 0) v.adds[i] = rec; else v.adds.push(rec); daSave(v); } catch { /* 기록만 */ } // 🔧 검사: 미리 남긴 기록(pend)을 체결로 바꿈
     return cur;
   },
 };

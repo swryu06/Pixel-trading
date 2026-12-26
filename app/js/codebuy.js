@@ -18,7 +18,7 @@ import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리�
 import { NM } from './nearmiss.js'; // ⏳ v206 한 봉 더 보기: 하루 횟수 따로 (🔁·🆕 몫을 안 뺏음)
 import * as AL from './allin.js'; // 🚀④ 쉼 맛보기
 import { DW, wideK } from './deskwide.js'; // 📏 유진 넓은 손절 (크기 ×1.2÷손절%)
-import { daHead, daProfitNo, daBeNo } from './deskadd.js'; // ➕ v228.62 유진 보유 코인 추가 매수
+import { daHead, daProfitNo, daBeNo, daRoom, DA_ROOM_MIN, daMark } from './deskadd.js'; // ➕ v228.62 유진 보유 코인 추가 매수
 
 const fin = Number.isFinite;
 // 크기: 평소 계획 × k (빗썸 최소 5,000원 아래면 안 삼)
@@ -113,7 +113,7 @@ export const methods = {
     if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
     this.codeIn = o.m;
     const lock = fn => (typeof this.buyLock === 'function' ? this.buyLock(fn) : fn()); // ⚡ 매수 잠금: 도는 동안 빠른 돌파는 안 삼
-    let counted = false, undo = null;
+    let counted = false, undo = null, addRoom = 0;
     try { return await lock(async () => {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
@@ -132,6 +132,9 @@ export const methods = {
         const az = this.daSizeFor(add, sz.krw, cash); if (az.no) { this.log?.(`${tg} ${name}: ${az.no}`); return { no: az.no }; }
         const pn = daProfitNo(add, px /* 사는 값 (데스크: 매수호가) */, roundTripPct(this.cfg)) || daBeNo(add, px, az.krw, this.cfg);
         if (pn) { this.log?.(`${tg} ${name}: ${daHead}: ${pn}`); return { no: `${daHead}: ${pn}` }; }
+        addRoom = daRoom(add, px, roundTripPct(this.cfg)); // 🔧 v228.62 검사: 값 움직임 한도(0.3%) 안에서 평균 아래로 사지 않게
+        if (!(addRoom > DA_ROOM_MIN)) { this.log?.(`${tg} ${name}: ${daHead}: 수익 여유 < 값 움직임 한도`); return { no: `${daHead}: 수익 여유 < 값 움직임 한도` }; }
+        if (lp) { this.log?.(`${tg} ${name}: ${daHead}: 성적 쉼 중`); return { no: `${daHead}: 성적 쉼 중` }; } // 🔧 검사: 쉼 맛보기 중엔 더 안 삼
         sz.krw = az.krw; sz.maxLossKRW = Math.round(sz.krw * (sz.stopPct + roundTripPct(this.cfg)) / 100);
       }
       if (sz.krw < 5000) return { no: '최소 주문' };
@@ -153,10 +156,14 @@ export const methods = {
       else if (head) this.ui?.say?.('BLITZ', `${head} ${name}: 회의 없이 코드 확인 → 작게 삽니다 (${amt}원 · ×${o.sizeK ?? o.size ?? 0.5} · 손절 −${sz.stopPct}% · 목표 +${sz.targetPct}%)${sx}.`);
       else if (ssp?.live) this.ui?.say?.('BLITZ', `✂ ${name}: 나눠 사요 → 먼저 ${ssp.k1.toLocaleString()}원 · 20분 안에 −${ssp.d}%까지 눌렸다 버티면 나머지 ${ssp.rest.toLocaleString()}원`);
       if (add) { // ➕ v228.62 가진 보유에 더 삼 (posId: 결과를 모르면 💾 잔고 확인이 그 보유에 합침 · 사는 동안 손절이 나면 다 산 뒤 전부 팖)
+        const mv = Math.floor((o.maxMove > 0 ? Math.min(+o.maxMove, addRoom) : addRoom) * 1000) / 1000; // 🔧 검사: 산 값이 평균 × (1 + 왕복 비용) 아래로 못 가게
+        const mk = o.maker?.step ? { ...o.maker, step: { ...o.maker.step, down: Math.min(+o.maker.step.down > 0 ? +o.maker.step.down : mv, mv) } } : o.maker;
+        const unMark = daMark(add, { px, krw: sz.krw, md: this.cfg.mode, now: Date.now() }); // 🔧 검사: 결과 모름 → 💾 잔고 확인이 합쳐도 1번·30분 한도 그대로
         add.adding = true; this.save();
         let f;
-        try { f = await this.broker.buy(this.st, o.m, sz.krw, px, { posId: add.id, stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: 'desk', ...(o.maxMove > 0 ? { maxMove: o.maxMove } : {}), ...(o.maker ? { maker: o.maker } : {}), noUp: 1 }); }
-        finally { delete add.adding; }
+        try { f = await this.broker.buy(this.st, o.m, sz.krw, px, { posId: add.id, stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: true, name, via: 'desk', maxMove: mv, ...(mk ? { maker: mk } : {}), noUp: 1 }); }
+        catch (e) { if (e?.nofill) { try { unMark(); } catch { /* 표시만 */ } } throw e; } // 안 사진 게 확실할 때만 되돌림
+        finally { delete add.adding; this.save(); }
         noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f);
         const a0 = add.entry, cur = this.daAfter(add, f, { stopPct: sz.stopPct, cap });
         if (!cur) { this.orphanBuy?.(add, f, sz.stopPct, sz.targetPct); this.save(); return { no: `${daHead}: 사는 사이 팔려 따로 기록` }; }

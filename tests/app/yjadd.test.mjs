@@ -147,3 +147,49 @@ test('설정 네 곳 · 백업 · 서버 보유 카드 · 현황판', () => {
   assert.equal(SH.posOf({ market: 'KRW-A', qty: 1, entry: 1 }).da, undefined);
   assert.deepEqual(A.daIn({ n: 2, sum: -0.4, rn: 10, off: '12-29' }), { n: 2, sum: -0.4, rn: 10, off: '12-29' });
 });
+
+// 🔧 v228.62 검사 고침
+test('검사 1: 값 움직임 한도 안에서 산 값이 신호보다 낮아도 평균 아래로 안 삼 (물타기 없음)', async () => {
+  // 신호 1002 (왕복 비용 0.18% 바로 위) → 수익 여유 < 0.05% → 안 삼
+  let { e, buys, p } = await held();
+  book(1002, 1003); let r = await e.deskTry('KRW-A', at(1002)); assert.match(r.no, /추가 매수 조건 아님: 수익 여유 < 값 움직임 한도/); assert.equal(buys.length, 1);
+  // 신호 1004: 여유 ≈ 0.22% → maxMove·단계 down 을 그 안으로 · 한도 끝까지 낮게 사져도 새 평균 ≥ 예전 평균 × (1 + 왕복 비용)
+  ({ e, buys, p } = await held());
+  e.broker.buy = async (st, m, krw, px, plan) => { buys.push({ m, krw, px, plan }); const a = px * (1 - plan.maxMove / 100); return { qty: krw / a, avg: a, cost: krw, fee: 0 }; };
+  const rt = 0.18, room = A.daRoom({ entry: 1000 }, 1004, rt);
+  book(1004, 1005); r = await e.deskTry('KRW-A', { ...at(1004), mkt: false }); assert.ok(r.add, JSON.stringify(r));
+  const pl = buys[1].plan; assert.ok(pl.maxMove <= room + 1e-3 && pl.maxMove < 0.3, String(pl.maxMove));
+  assert.ok(pl.maker?.step, '단계별 매수 계획'); assert.ok(pl.maker.step.down <= room + 1e-9 && pl.maker.step.down === pl.maxMove, String(pl.maker.step.down));
+  assert.ok(buys[1].px * (1 - pl.maxMove / 100) >= 1000 * (1 + rt / 100) - 1e-6, '가장 낮게 사져도 평균 × (1 + 왕복 비용) 이상');
+  assert.ok(p.entry >= 1000, `새 평균 ${p.entry} ≥ 예전 1000`);
+  // 순수
+  assert.ok(A.daRoom({ entry: 1000 }, 1002, rt) < A.DA_ROOM_MIN); assert.equal(A.daRoom({ entry: 0 }, 1002, rt), 0);
+});
+
+test('검사 2: 결과를 모르는 추가 매수도 1번·30분 한도에 셈 · 안 사짐(nofill)만 되돌림', async () => {
+  let { e, buys, p } = await held();
+  const buy0 = e.broker.buy;
+  e.broker.buy = async () => { throw new Error('주문 결과를 아직 몰라요 (timeout). 1분 뒤 잔고를 다시 확인해 맞추겠습니다'); };
+  book(1010, 1011); let r = await e.deskTry('KRW-A', at(1010)); assert.ok(r.no, JSON.stringify(r));
+  assert.equal(p.dka?.n, 1, '주문 전 표시 그대로'); assert.equal(p.dka.pend, 1); assert.equal(p.adding, undefined);
+  let v = A.daLoad(); assert.equal(v.adds.length, 1); assert.equal(v.adds[0].pend, 1); assert.match(A.daRestNo(v, Date.now()), /30분 간격/);
+  // 💾 잔고 확인이 합침 (settleIntents 모양: 수량·금액만) → 다음 신호는 안 삼
+  p.qty += 37; p.cost += 37 * 1010; e.broker.buy = buy0;
+  v.adds[0].at -= 31 * 60e3; A.daSave(v); // 30분 지나도
+  book(1030, 1031); r = await e.deskTry('KRW-A', at(1030)); assert.match(r.no, /한 번 이미 더 삼/); assert.equal(buys.length, 1, '두 번째 추가 없음');
+  // 안 사진 게 확실(nofill)하면 되돌림 → 다음 신호에 삼 · 체결 뒤 기록은 하나 · n = 1
+  ({ e, buys, p } = await held()); const b1 = e.broker.buy;
+  e.broker.buy = async () => { throw Object.assign(new Error('🎯 단계별 매수에 안 사져서 사지 않았어요 (호가 모름)'), { nofill: true, makerMiss: true }); };
+  book(1010, 1011); r = await e.deskTry('KRW-A', at(1010)); assert.ok(r.no); assert.equal(p.dka, undefined, '되돌림'); assert.equal(A.daLoad().adds.length, 0);
+  e.broker.buy = b1; r = await e.deskTry('KRW-A', at(1010)); assert.ok(r.add, JSON.stringify(r)); assert.equal(p.dka.n, 1); assert.equal(p.dka.pend, undefined);
+  v = A.daLoad(); assert.equal(v.adds.length, 1); assert.equal(v.adds[0].pend, undefined); assert.equal(v.adds[0].px, 1010);
+  // 순수: daMerge 는 미리 표시한 것을 다시 안 셈
+  assert.equal(A.daMerge({ qty: 1, entry: 100, cost: 100, stop: 99, target: 102, dka: { n: 1, pend: 1 } }, { qty: 1, avg: 101, cost: 101 }, { stopPct: 1.2 }).dka.n, 1);
+  assert.equal(A.daMerge({ qty: 1, entry: 100, cost: 100, stop: 99, target: 102 }, { qty: 1, avg: 101, cost: 101 }, { stopPct: 1.2 }).dka.n, 1);
+});
+
+test('검사 3: 성적 쉼 맛보기(🧪) 중엔 추가 매수 안 함 (맛보기 하루 횟수를 안 거침)', () => {
+  const s = read('app/js/codebuy.js');
+  assert.match(s, /if \(lp\) \{[^\n]*성적 쉼 중/);
+  const i = s.indexOf('성적 쉼 중'), j = s.indexOf('this.broker.buy(this.st, o.m, sz.krw, px, { posId: add.id'); assert.ok(i > 0 && j > i, '주문 전에 막음');
+});
