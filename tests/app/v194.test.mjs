@@ -46,9 +46,11 @@ test('3D 시안 배치: 자리 · 토론방 · 리스크팀 방 · 모두 바닥
   for (const k of Object.keys(SEAT3)) { const s = seatSpot(k); assert.ok(Math.abs(s.x) < FX3 && Math.abs(s.z) < FZ3, k); }
   for (const k of Object.keys(MEET3)) { const s = spotOf(k, { atMeet: true }); assert.equal(s.key, 'meet'); assert.ok(s.z < -4.5, k + ' 토론방은 위쪽'); }
   for (const k of Object.keys(SELL3)) { const s = spotOf(k, { atSell: true }); assert.equal(s.key, 'sell'); assert.ok(s.x > 5, k + ' 리스크팀 방은 오른쪽'); }
-  const zen = spotOf('ZEN', { atMeet: true }), path = route3('ZEN', seatSpot('ZEN'), 'seat', zen);
-  assert.deepEqual(path.at(-1), { x: zen.x, z: zen.z });
-  const back = route3('ZEN', zen, 'meet', spotOf('ZEN', {})); assert.deepEqual(back.at(-1), { x: seatSpot('ZEN').x, z: seatSpot('ZEN').z });
+  // 🗣 회의 때 다인이 리스크방 → 회의실 1 로 걸어갔다 옴 (도현·성안은 3D 에 없음)
+  const ins = spotOf('INSP', { atMeet: true }), path = route3('INSP', seatSpot('INSP'), 'seat', ins);
+  assert.ok(path.length >= 3); assert.deepEqual(path.at(-1), { x: ins.x, z: ins.z });
+  const back = route3('INSP', ins, 'meet', spotOf('INSP', {})); assert.deepEqual(back.at(-1), { x: seatSpot('INSP').x, z: seatSpot('INSP').z });
+  assert.equal(SEAT3.ZEN, undefined); assert.equal(SEAT3.BLITZ, undefined); assert.equal(MEET3.ZEN, undefined);
   assert.equal(spotOf('SIM', { atMeet: true }).key, 'seat'); // 회의 자리 없는 직원은 자기 자리
   assert.ok(Math.abs(CARD_RATIO - 300 / 358) < 1e-9);
 });
@@ -67,7 +69,7 @@ test('머리 · ☰ 메뉴 · 사무실 위쪽 카드 · 예전 칩은 메뉴 �
 
 test('서비스 워커 pt-v198 · 모든 js · vendor 파일이 목록에', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.20'/);
+  assert.match(sw, /const V = 'pt-v228.21'/);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   for (const f of readdirSync(new URL('../../app/vendor/', import.meta.url))) assert.ok(sw.includes(`vendor/${f}`), f);
 });
@@ -84,4 +86,18 @@ test('결재 대기 중에는 6단계가 승우 결재에 머묾 · 도현 말�
   const f = read('app/js/floor.js');
   assert.match(f, /pend \? \{ step: 4,/);
   assert.match(read('app/js/main.js'), /consensus: c => office\.consensus\?\.\(c\) \?\? floorCoin\(c\)/);
+});
+
+test('🏢 3D 새 배치: 다인은 리스크팀 유리방(회의실 2) 안 태오·서진·민호와 한 탁자 · 수빈은 승우를 마주 봄 · 승우는 대표실', () => {
+  const R2 = [5.2, -2.8, FX3, 3.2]; // 회의실 2 (리스크팀) [x0, z0, x1, z1]
+  const inR2 = s => s.x > R2[0] && s.x < R2[2] && s.z > R2[1] && s.z < R2[3];
+  for (const k of ['INSP', 'AGGR', 'NEUT', 'CONS']) assert.ok(inR2(seatSpot(k)), `${k} 리스크방 안`);
+  assert.equal(seatSpot('INSP').desk, false, '다인: 탁자 의자에 앉음');
+  const a = seatSpot('ACE'), c = seatSpot('CHIEF');
+  assert.ok(a.x < -6.4 && a.z > 5.4 && c.x < -6.4 && c.z > 5.4, '승우·수빈 둘 다 왼쪽 앞 대표실');
+  const to = Math.atan2(a.x - c.x, a.z - c.z), d = Math.abs(((c.yaw - to) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+  assert.ok(d < 0.2, `수빈이 승우 쪽을 봄 (${d})`);
+  const back = Math.atan2(c.x - a.x, c.z - a.z), d2 = Math.abs(((a.yaw - back) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+  assert.ok(d2 < 0.2, '승우도 수빈(문·카메라) 쪽을 봄');
+  const u = seatSpot('DESK'); assert.ok(u.x > 7 && u.z > 5, '유진: 오른쪽 앞 트레이딩룸');
 });
