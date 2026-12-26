@@ -16,6 +16,7 @@ import { APP_URGENT } from './update.js'; // ⏳ v228.41 급한 버전이면 30�
 import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
 import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
+import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 
@@ -175,7 +176,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
-    st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
+    st.wbView = wbIn(M.wb); // ⏳ v228.52 서버의 대기 매수 (예전 서버면 없음 → null)
+    st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)), ...(+M.pd.px > 0 ? { price: +M.pd.px } : {}), ...(+M.pd.s > 0 ? { stop: +M.pd.s } : {}), ...(+M.pd.t > 0 ? { target: +M.pd.t } : {}) } : null; // ⏳ v228.52 서버 결재 값 (결정 카드)
     st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}), ...(M.day && typeof M.day === 'object' ? { aiTrue: +M.day.at > 0 ? +M.day.at : 0 } : {}) }; // 💸 v228.41 서버의 오늘 진짜 AI 사용 (없으면 0 · 어제 값이 남지 않게) // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)
     keepDay();
     if (M.acct && +M.acct.at > 0 && Number.isFinite(+M.acct.total) && Number.isFinite(+M.acct.krw)) st.acct = { at: Math.min(+M.acct.at, now()), krw: +M.acct.krw, coin: +M.acct.coin || 0, total: +M.acct.total, n: +M.acct.n || 0, ...(M.acct.est ? { est: 1 } : {}) }; // 💰 v228.34 서버의 빗썸 계좌 → 원화·자산 칸
