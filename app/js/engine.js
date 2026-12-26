@@ -41,8 +41,7 @@ import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConf
 import { beTuneFor, bePlusPos } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { sprGate, driftFill } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { CHASE, chaseSet, chaseRk } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
-import { waitNew, waitEnd, waitBuy, waitTag, waitLog, waitClusters } from './waitscore.js';
-import * as AL from './allin.js'; // 🚀 거래량 늘리기 (① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%) // ⏳ 대기 작전 채점 + 깊이 자동 조정
+import { waitNew, waitEnd, waitBuy, waitTag } from './waitscore.js'; // ⏳ 대기 작전 채점 + 깊이 자동 조정
 import { beLine, BE_ARM, stopHit, fdActive, wcActive, fdHard, ratchet, splitHard, fdBarClose } from './risk.js'; // 🪤🛑 v196 종가 확인 손절 · 손절선 올리기만
 import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag } from './upgate.js';
 import { scalpFeatures } from './ta.js';
@@ -232,8 +231,8 @@ export class Engine {
     this.broker.preOrder = (m, plan) => this.orderNo(m, plan); // 🔧 v222 주문 직전 마지막 확인 (호가·매수호가를 기다린 뒤에도)
     // 🧑‍💼🛡 v228.13 주문 방식 고르기 (⚙ execPick · 끄면 예전 길) · 말은 승우·지훈 줄로 (서버 화면도 같은 줄이 폰으로)
     Object.assign(this.broker, { pickBuy: (m, krw, px, plan, ob) => this.epBuy?.(m, krw, px, plan, ob), pickSell: (pos, why, px) => this.epSell?.(pos, why, px), paperBuy: (m, krw, pk) => this.epPaperBuy?.(m, krw, pk), paperSell: (pos, sk) => this.epPaperSell?.(pos, sk), exSay: (who, t) => this.epSay?.(who, t) });
-    this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan);
-    { const b0 = this.broker.buy.bind(this.broker); this.broker.buy = (st, m, krw, px, plan = {}) => b0(st, m, this.brdKrw(m, krw, plan), px, plan); } // 🚀⑧ 시장 폭 20~30% 구간 매수 ×0.5 (broker.js 는 그대로) // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
+    this.broker.preBuy = (m, krw, px, plan) => this.preBuyGate?.(m, krw, px, plan); // 🧱 v210 벽 관문도 (계획 손절·목표) // 📖 v200 매수 관문 (매도는 안 거침 · 가진 코인 더 사기는 안 기다림)
+    { const b0 = this.broker.buy.bind(this.broker); this.broker.buy = (st, m, krw, px, plan = {}) => b0(st, m, this.brdKrw(m, krw, plan), px, plan); } // 🚀⑧ 시장 폭 20~30% 구간 매수 ×0.5 (broker.js 는 그대로)
     for (const p of this.st.positions || []) delete p.adding; // 더 사는 중에 앱이 꺼졌으면 표시가 남지 않게
   }
   save() { this.wallAttachAll(); this.sidStamp(); S.saveState(this.st); this.ui.render(this); try { tgWatch(this); } catch { /* ✈️ v216 새 보유·더 산 양 → 매수 알림 (줄에만 넣음) */ } }
@@ -1104,7 +1103,7 @@ export class Engine {
     for (const c of changed) this.ui.say('GUARD', c.off ? `🛡 ${J.PROT_LABEL[c.rule]}: 막았던 순간 샀다면 최근 ${c.n}건 평균 +${c.avg}% (비용 뺌)라 이 규칙을 자동으로 풉니다. 풀린 동안에도 계속 채점해서 마이너스가 되면 다시 켭니다.` : `🛡 ${J.PROT_LABEL[c.rule]}: 풀어 둔 동안 '막았을' 순간 최근 ${c.n}건 평균 ${c.avg}%로 마이너스가 되어 다시 켭니다.`);
     return off;
   }
-  // 🚀⑧ 시장 폭 20~30%: 증명 전엔 막고 그 코인 '샀다면' 유령(brdGhost · 같은 코인 30분에 한 번) · 증명돼 기준 20% 면 통과 (하루 10번 · 크기는 brdPre 가 ×0.5)
+  // 🚀⑧ 시장 폭 20~30%: 증명 전엔 막고 그 코인 '샀다면' 유령(brdGhost · 같은 코인 30분에 한 번) · 증명돼 기준 20% 면 통과 (하루 10번 · 크기는 brdKrw 가 ×0.5)
   brdLet(bo, market = '', now = Date.now()) {
     if (!bo || !(bo.pct >= AL.AI.brd.lo && bo.pct < AL.AI.brd.hi) || this.cfg.brdBand === false) return false;
     let v = {}; try { v = AL.aiLoad(); } catch { v = {}; }
@@ -2660,3 +2659,5 @@ for (const k of ['start', 'startAuto', 'toggleKill']) {
     return c0.apply(this, a);
   };
 }
+import { waitLog, waitClusters } from './waitscore.js'; // 🚀 거래량 늘리기 (위 줄들은 v226.8 비교 시험 때문에 그대로 · import 는 어디 있어도 먼저 읽힘)
+import * as AL from './allin.js'; // 🚀 ① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%

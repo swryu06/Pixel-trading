@@ -242,6 +242,7 @@ export function formDefault(name, D = DEFAULT_SETTINGS) {
     case 'favorites': return (D.favorites || []).join(', ');
     case 'macroList': return typeof D.macroList === 'string' && D.macroList.trim() ? D.macroList : MACRO_2027;
     case 'wideMinEok': return D.wideMinKRW == null ? null : String(D.wideMinKRW / 1e8);
+    case 'dipWait': return D.dipWait === true ? 'true' : D.dipWait === 'shadow' || D.dipShadow !== false ? 'shadow' : 'false'; // 🚀⑥ 기본 그림자 (main.js 와 같은 변환)
     case 'maxLossPct': return D.maxLossPct == null ? '' : String(D.maxLossPct); // 💪 v196 비움 = 매수 강도 따라감
   }
   if (SCHED.includes(name)) return sch[name] == null ? null : String(sch[name]);

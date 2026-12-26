@@ -280,7 +280,6 @@ test('⑧ 시장 폭 20~30%: 유령 → 30건↑ t > 0 이면 20% · 구간 ×0.
   // 엔진: 구간이면 통과 (하루 10번) · 매수 직전 ×0.5
   const { e } = engine(); e.cfg.breadth = true;
   assert.equal(e.brdLet({ pct: 25 }, 'KRW-A', now), true);
-  const pre = e.brdPre; e.brHist = []; void pre;
   for (let i = 0; i < 10; i++) AL.brdBuy('KRW-' + i, now);
   assert.equal(e.brdLet({ pct: 25 }, 'KRW-A', now), false, '하루 10번');
   assert.equal(AL.brdOf({ market: 'KRW-3', openedAt: now + 60e3 }), true, '꼬리표: 같은 코인 3분 안');

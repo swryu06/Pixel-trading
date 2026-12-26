@@ -341,7 +341,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   // ⏳🎯💰 v228.26 유진 매수 가뭄 고침이 엔진에 넣은 줄 (회의 중 대기 작전 지켜보기 · 회의 중 닿은 작전 안 접음 · 바쁘면 작전을 줄에 되돌림 · 주문 직전 현금) → 빼고 비교
   const unYj = s => s.replace(" && !(w.hit && now - w.hit.at <= BOUNCE.maxMin * 60e3)); // ⏳🎯 v228.26 회의 중 닿은 작전(w.hit)은 회의가 끝난 뒤 재확인", ');')
     .split('\n').filter(l => !/^\s*if \(.*\/\/ (⏳🎯 v228\.26 (회의·결재·매수 중에도|바쁘면 작전을|회의 중 닿음\(w\.hit\)은 한가한 확인)|💰 v228\.26 코드 길이)/.test(l)).join('\n');
-  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(read('app/js/engine.js')))))))))), old = at('app/js/engine.js');
+  // 🚀 v228.29 거래량 늘리기(allin)가 엔진에 넣은 줄 → 그대로 되돌려 비교 (tests/app/allin-engine-undo.json: [넣은 글, 예전 글] · 하나라도 안 맞으면 실패)
+  const unAl = s => JSON.parse(fs.readFileSync(new URL('./allin-engine-undo.json', import.meta.url), 'utf8')).reduce((x, [a, b]) => { assert.ok(x.includes(a), `unAl: ${a.slice(0, 60)}`); return x.replace(a, () => b); }, s);
+  const eng = unEpE(unNw(unDl(unSq(unFt(unLc(un229(unBh(unYj(unAl(read('app/js/engine.js'))))))))))), old = at('app/js/engine.js');
   assert.ok(eng.startsWith(old.slice(0, old.indexOf("export * from './engine-rules.js';"))), '앞부분 그대로');
   assert.equal(eng.replace("export const SRV_VIEW_MSG = '☁️ 서버가 매매 중 · 버튼은 서버로 보내요'; // ☁️ v228\n", '').slice(0, old.trimEnd().length), old.trimEnd(), '본문 그대로 (끝에 안전망만)');
   for (const f of ['engine', 'broker', 'store', 'bithumb', 'exitx', 'notify', 'main', 'srvhost'].map(x => `app/js/${x}.js`)) {
@@ -349,7 +351,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.28';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.29';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);
