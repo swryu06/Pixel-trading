@@ -2136,6 +2136,7 @@ export class Engine {
     if (v3?.m > 0 && v3.m < 1) szIn.floorMult = (szIn.floorMult ?? 1) * v3.m; // 🔧 v203 검사: 바닥이 ×0.5 를 지우지 않게
     if (s2X < 1) szIn.floorMult = (szIn.floorMult ?? 1) * s2X;
     if (ihX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * ihX; // 🌫 v226.19 바닥이 다인 회색 ×0.5 를 지우지 않게 // 🟢 v208 바닥이 새 매매법 ×0.5 를 지우지 않게
+    if (res.ace?.av && res.ace.avX > 0 && res.ace.avX < 1) szIn.floorMult = (szIn.floorMult ?? 1) * res.ace.avX; // 👔 v228.34 승우 거절권만 ×0.5 매수: 찔끔 바닥도 같은 비율 (바닥이 ×0.5 를 지우지 않게)
     const sz = sizePlan(szIn), sz0 = plan0 && !sz.reject ? sizePlan({ ...szIn, plan: plan0 }) : null; // 🔬 넓히기 전 손절·목표 (부검이 두 번 넓히지 않게)
     if (res.bigIn && res.big4 && !sz.reject) { Object.assign(sz, bigSize(sz, res.big4, roundTripPct(this.cfg), price)); if (sz.krw < 5000) sz.reject = `🐘 4시간 계획 손절(−${res.big4.sl}%)에 맞춘 금액 ${sz.krw.toLocaleString()}원이 빗썸 최소 주문(5,000원)보다 작음`; } // 🐘 v186 넓은 손절이면 같은 손실 한도가 되게 금액을 줄임
     if (lotOf && !sz.reject) { const w = this.lotCapSz(sz, lotOf, res.name); if (w) return w; } // 🤝 v228.32 회의 몫 = 한 코인 한도 − 코드 몫 (혼자 팔 수 있는 6,000원 아래면 안 삼)
@@ -2682,6 +2683,14 @@ for (const k of ['start', 'startAuto', 'toggleKill']) {
     if (S.storeIssue.switchHold) return;
     return c0.apply(this, a);
   };
+}
+// 🔮👔 v228.34 (맨 끝에 붙임 · 위 본문은 그대로): 회의 자료에 이번 회의 종류·들고 있는 코인 (다인 거절 예측은 정기 회의·안 든 코인만) · 승우 거절권만으로 산 회의는 기록 (자동 되돌리기)
+import { avMark } from './acevo.js';
+{
+  const m0 = Engine.prototype.meetCtx;
+  Engine.prototype.meetCtx = function (...a) { const o = m0.apply(this, a); try { o.dpr = { via: this.via || 'meet', held: (this.st?.positions || []).map(p => p.market) }; } catch { /* 없으면 예측 안 씀 */ } return o; };
+  const p0 = Engine.prototype.propose;
+  Engine.prototype.propose = Object.assign(async function (res, ...a) { const o = await p0.call(this, res, ...a); try { if (res?.ace?.av && (o === 'buy' || o === 'probe')) avMark(res); } catch { /* 기록만 */ } return o; }, p0); // 표시(fnW 등) 그대로 → 📉 깔때기가 두 번 안 감쌈
 }
 // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫 (몫마다 매도 · 찌꺼기는 같이 · 급한 정리는 둘 다)
 Object.assign(Engine.prototype, lotMethods); installLots(Engine.prototype);

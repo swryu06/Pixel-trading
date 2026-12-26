@@ -31,7 +31,7 @@ function fakeLLM(ace, picks, score = () => 2) {
   } };
 }
 const ctx = (picks, extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, probeBand: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, probeBand: 0, aceVeto: 'off' /* 👔 v228.34 🎚 기준 아래 관망 장치 시험 (승우 거절권만이 쉬거나 끔일 때 그대로 · 켜면 ×0.5 매수는 dingate.test) */, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 64, zenOff: true, ...extra,
 });
