@@ -6,13 +6,16 @@ export const AC = Object.freeze({ ms: 5000, max: 3000, keys: 40 });
 const KEY_RE = /^[A-Z][A-Z0-9_]{0,23}$/;
 // '기타' (who 없이 부른 AI) 는 줄에서 ASCII 키 'ETC' 로 보냄 (키 검사를 지나도록) · 폰에서 다시 '기타'
 const ETC = Object.freeze({ ko: '기타', key: 'ETC' });
-const keyOut = k => (k === ETC.ko ? ETC.key : k), keyIn = k => (k === ETC.key ? ETC.ko : k);
+// 🧪 싼 모델 그림자 (cheapsh.js CS.costWho) 도 같은 식으로 ASCII 'CSHADOW' 로 보냄 · 폰에서 원래 이름으로 (안 그러면 '기타'에 섞임)
+export const CSH = Object.freeze({ ko: '🧪 싼 모델 그림자', key: 'CSHADOW' });
+const OUT = { [ETC.ko]: ETC.key, [CSH.ko]: CSH.key }, IN = { [ETC.key]: ETC.ko, [CSH.key]: CSH.ko };
+const keyOut = k => (Object.hasOwn(OUT, k) ? OUT[k] : k), keyIn = k => (Object.hasOwn(IN, k) ? IN[k] : k);
 const int = v => (Number.isFinite(+v) ? Math.round(+v) : null);
 const pct = v => (v == null || !Number.isFinite(+v) ? null : Math.max(0, Math.min(100, Math.round(+v))));
 
 // wk = cacheByAgent(7일 전) · td = cacheByAgent(오늘) (journal.js 와 같은 모양)
 export function acPack(wk = {}, td = {}, day = '') {
-  const rows = Object.entries(wk || {}).filter(([k, c]) => KEY_RE.test(keyOut(k)) && !(k === ETC.key && ETC.ko in (wk || {})) && c && c.n > 0).sort((a, b) => (b[1].n || 0) - (a[1].n || 0)).slice(0, AC.keys);
+  const rows = Object.entries(wk || {}).filter(([k, c]) => KEY_RE.test(keyOut(k)) && !(Object.hasOwn(IN, k) && IN[k] in (wk || {})) && c && c.n > 0).sort((a, b) => (b[1].n || 0) - (a[1].n || 0)).slice(0, AC.keys);
   const w = {};
   for (const [k, c] of rows) {
     const t = td?.[k] || null;
