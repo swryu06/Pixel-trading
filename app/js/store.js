@@ -1019,6 +1019,7 @@ export function desk10Fix(v) {
   const was = v.deskMaxOpen ?? null;
   if (was == null || +was === 5) v.deskMaxOpen = 10;
   if (was != null && +was === 5) v.desk10Say = 1;
+  delete v.desk5Say; // 3 → 5 → 10 한꺼번이면 알림 한 번만 (5 → 10)
   v.desk10V = 1;
   return v;
 }

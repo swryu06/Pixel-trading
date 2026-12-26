@@ -153,7 +153,7 @@ test('📋 장치 현황판 두 줄 · ☁️ 서버 stSlice → 폰 · ⚙ 네 
   assert.match(html, /<select name="deskMaxOpen">.*<option value="10">10개 \(추천\)<\/option>.*<option value="20">20개<\/option><\/select>/);
   const main = read('app/js/main.js');
   assert.match(main, /f\.elements\.deskFam\.value = c\.deskFam === 'off' \? 'off' : 'on'/); assert.match(main, /c\.deskFam = f\.elements\.deskFam\.value === 'off' \? 'off' : 'on'/);
-  assert.match(main, /DMX_OPTS = \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20\]/);
+  assert.match(main, /DMX_OPTS = Array\.from\(\{ length: 20 \}, \(_, i\) => i \+ 1\)/);
   assert.match(main, /engine\.cfg\?\.desk10Say\) \{ ui\.say\('DESK', S\.DESK10_SAY\)/);
   // 5 → 10 옮기기 (예전 기본 5 · 없음 → 10 · 직접 고른 값 그대로)
   assert.deepEqual(S.desk10Fix({ deskMaxOpen: 5 }), { deskMaxOpen: 10, desk10Say: 1, desk10V: 1 });
@@ -167,4 +167,20 @@ test('📋 장치 현황판 두 줄 · ☁️ 서버 stSlice → 폰 · ⚙ 네 
   assert.match(read('app/js/deskres.js'), /\(x\?\.fam \? ' \(종류 증명\)' : ''\)/);
   assert.ok(B.LEVER_KEYS.includes('deskRes'), '새 저장 칸 없음 (deskSt 안)');
   assert.match(read('app/README.md'), /^## v228\.68 🟢 유진 신호 종류 증명 \(안 증명된 코인도 절반 크기\) · 📦 유진 자리 5 → 10$/m);
+});
+
+// v228.68 검사 고침
+test('🔧 검사: 카드 상한 = 지금 상한 · ⚙ 1~20 모두 · 3 → 5 → 10 알림 한 번', async () => {
+  const { deskCardHtml } = await import('../../app/js/deskui.js');
+  const cfg = { deskMode: 'auto', deskMaxOpen: 10, mode: 'live' };
+  mem.clear();
+  assert.match(deskCardHtml({ cfg }), /동시 보유 10개까지 ·/);
+  const h5 = deskCardHtml({ cfg, cap: 5 });
+  assert.match(h5, /동시 보유 5개까지 \(📦 6번째↑ 자리 손해 → 3일 5개\)/);
+  assert.match(deskCardHtml({ cfg: { ...cfg, deskMaxOpen: 3 }, cap: 3 }), /동시 보유 3개까지 ·/);
+  assert.match(read('app/js/main.js'), /light: deskLt\(\), cap: \(\(\) => \{ try \{ return engine\.deskMaxNow\?\.\(\) \?\? null;/);
+  const html = read('app/index.html'), sel = html.match(/<select name="deskMaxOpen">(.*?)<\/select>/)[1];
+  assert.deepEqual([...sel.matchAll(/value="(\d+)"/g)].map(x => +x[1]), Array.from({ length: 20 }, (_, i) => i + 1));
+  assert.deepEqual(S.desk10Fix(S.desk5Fix({ deskMaxOpen: 3 })), { deskMaxOpen: 10, desk10Say: 1, desk5V: 1, desk10V: 1 });
+  assert.equal(S.desk10Fix({ deskMaxOpen: 4, desk5Say: 1 }).desk5Say, undefined);
 });
