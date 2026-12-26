@@ -266,7 +266,7 @@ test('📒 카드 · 배선 · SW · README', async () => {
   assert.match(read('app/js/instant.js'), /for \(const c of this\.csCand \|\| \[\]\)/);
   assert.match(read('app/js/chart.js'), /extra\.csEv/); assert.match(read('app/js/main.js'), /csEv: \(\(\) => \{ try \{ return csEvents\(csLog\(\), m, chSel\.unit\)/); assert.match(read('app/js/main.js'), /csCard\(engine\.cfg/);
   assert.match(read('app/index.html'), /<div id="cscard"><\/div>/);
-  const sw = read('app/sw.js'); assert.match(sw, /'js\/chartsig\.js'/); assert.match(sw, /^const V = 'pt-v228.55';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /'js\/chartsig\.js'/); assert.match(sw, /^const V = 'pt-v228.57';$/m);
   assert.match(read('app/README.md'), /## ⚡ v205 차트 신호/);
 });
 
