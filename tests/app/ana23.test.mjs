@@ -228,7 +228,7 @@ function fakeLLM(picks) {
 test('🧾 회의 점수판: 뉴스 종류·상황 칸이 붙고 그림자면 합계는 예전과 같음 · 끄면 칸 없음', async () => {
   reset();
   const { runResearch } = await import('../../app/js/agents.js');
-  const run = async extra => { const picks = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
+  const run = async extra => { const picks = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000), pick('KRW-CCC', '씨씨', 3000)]; // 🔧 검사: 상황은 후보 3개↑ 회의에서만 새로 읽음
     return runResearch(fakeLLM(picks), { cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, ...extra }, snap: { picks, market: { breadthUpPct: 70 } }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
       newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) }, { say() {}, busy() {}, note() {}, recall: () => [] }); };
   const on = await run({}), off = await run({ newsCal: 'off', regimeW: 'off' });
@@ -236,4 +236,82 @@ test('🧾 회의 점수판: 뉴스 종류·상황 칸이 붙고 그림자면 �
   assert.equal(A1.nc, 'listing'); assert.equal(A1.ncD, 0, '배운 것 없으면 0'); assert.equal(A1.mg, 't');
   assert.equal(A1.total, A0.total, '그림자: 합계 그대로'); assert.equal(A0.nc, undefined); assert.equal(A0.mg, undefined);
   assert.equal(on.board.find(b => b.market === 'KRW-BBB').nc, undefined, '뉴스 없는 코인');
+});
+
+// ── 🔧 v228.46 검사 고침 ──────────────────────────────────────
+test('🔧 검사 1: 지난 회의 뉴스·상황 칸이 다음 회의(뉴스 없음·끔·상황 못 읽음) 줄에 붙지 않음', () => {
+  reset();
+  const n1 = { news: [{ market: 'KRW-A', title: '빗썸 신규 상장' }], items: [] }, none = { news: [], items: [] };
+  NC.ncBoard([{ market: 'KRW-A', total: 2 }], n1, {}, () => 1, T0);
+  assert.equal(NC.ncTeam('KRW-A', T0).nc, 'listing');
+  const b = [{ market: 'KRW-A', total: 2 }]; NC.ncBoard(b, none, {}, () => 1, T0 + 10 * 60e3);
+  assert.equal(b[0].nc, undefined); assert.deepEqual(NC.ncTeam('KRW-A', T0 + 10 * 60e3), {}, '10분 뒤 뉴스 없는 회의');
+  NC.ncBoard([{ market: 'KRW-A', total: 2 }], n1, {}, () => 1, T0 + 11 * 60e3);
+  NC.ncBoard([{ market: 'KRW-A', total: 2 }], n1, { newsCal: 'off' }, () => 1, T0 + 12 * 60e3);
+  assert.deepEqual(NC.ncTeam('KRW-A', T0 + 12 * 60e3), {}, '끔');
+  NC.ncBoard([{ market: 'KRW-A', total: 2 }], n1, {}, () => 1, T0 + 13 * 60e3);
+  NC.ncBoard([{ market: 'KRW-A', total: 2, ai0: 1 }], n1, {}, () => 1, T0 + 14 * 60e3);
+  assert.deepEqual(NC.ncTeam('KRW-A', T0 + 14 * 60e3), {}, 'AI 밖 줄');
+  // 🧭 같은 새는 곳
+  const snap = { picks: [0, 1, 2].map(() => ({ f: { adx14: 30, atrPct: 0.5, trend1h: 'up' } })), market: { breadthUpPct: 70 } };
+  RG.rgBoard([{ market: 'KRW-A', total: 2 }], snap, 0.1, {}, () => 0, T0);
+  assert.equal(RG.rgTeam('KRW-A', T0).mg, 't');
+  RG.rgBoard([{ market: 'KRW-A', total: 2 }], snap, 0.1, { regimeW: 'off' }, () => 0, T0 + 60e3);
+  assert.deepEqual(RG.rgTeam('KRW-A', T0 + 60e3), {}, '끔');
+  RG.rgBoard([{ market: 'KRW-A', total: 2 }], snap, 0.1, {}, () => 0, T0 + 2 * 60e3);
+  S.save(RG.RG.st, { ph: 'shadow', from: 0 });
+  assert.equal(RG.rgBoard([{ market: 'KRW-A', total: 2 }], { picks: [] }, null, {}, () => 0, T0 + 10 * 60e3), null);
+  assert.deepEqual(RG.rgTeam('KRW-A', T0 + 10 * 60e3), {}, '상황 못 읽음');
+});
+
+test('🔧 검사 3: 재회의·후보 적은 회의·4분 안 회의는 상황을 새로 읽지 않음 (흔들림 막기·ATR 기록 그대로)', () => {
+  reset();
+  const calm = { picks: [0, 1, 2].map(() => ({ f: { adx14: 15, atrPct: 0.5, trend1h: 'up' } })), market: { breadthUpPct: 50 } };
+  const hot = { picks: [{ f: { adx14: 40, atrPct: 5, trend1h: 'up' } }], market: { breadthUpPct: 50 } };
+  const mk = () => [{ market: 'KRW-A', total: 1 }];
+  assert.equal(RG.rgBoard(mk(), calm, 0, {}, () => 0, T0), 'r');
+  const h0 = RG.rgState().atrH.length;
+  for (let i = 1; i <= 3; i++) assert.equal(RG.rgBoard(mk(), hot, 0, {}, () => 0, T0 + i * 10 * 60e3, { step: false }), 'r', '즉시 회의는 저장된 상황만');
+  assert.equal(RG.rgState().atrH.length, h0, 'ATR 기록 안 늘어남'); assert.equal(RG.rgState().cand, null);
+  // 정기 회의라도 4분 안이면 다시 안 읽음
+  const t1 = T0 + 60 * 60e3; assert.equal(RG.rgBoard(mk(), calm, 1.5, {}, () => 0, t1), 'r', '한 번은 그대로');
+  assert.equal(RG.rgBoard(mk(), calm, 1.5, {}, () => 0, t1 + 60e3), 'r', '1분 뒤 또 급변 → 안 읽음');
+  assert.equal(RG.rgBoard(mk(), calm, 1.5, {}, () => 0, t1 + 5 * 60e3), 'v', '5분 뒤 두 번째 → 바뀜');
+  // 회의 고리: 재회의(pr)·후보 3개 미만이면 step 끔
+  assert.match(read('app/js/agents.js'), /rgBoard\(board, ctx\.snap, ctx\.btc15 \?\? null, ctx\.cfg, one, Date\.now\(\), \{ step: !pr && ctx\.snap\.picks\.length >= 3 \}\)/);
+});
+
+// 회의 끝까지 (가짜 AI · 후보 여러 개)
+const runR = async (picks, llm, cfgX = {}, ctxX = {}) => { const { runResearch } = await import('../../app/js/agents.js');
+  return runResearch(llm, { cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, ...cfgX }, snap: { picks, market: { breadthUpPct: 70 } }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], needConf: 65,
+    newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), ...ctxX }, { say() {}, busy() {}, note() {}, recall: () => [] }); };
+const llmOf = (picks, nova) => ({ async ask({ who }) { let j;
+  if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
+  else if (who === 'NOVA') j = nova(picks);
+  else if (['TARO', 'DIANA', 'LEVI'].includes(who)) j = { summary: who, items: picks.map(p => ({ market: p.market, score: 1, view: '좋음', evidence: ['근거'] })) };
+  else if (who === 'ZEN') j = { verdict: 'AVOID', conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: ['sell_pressure'] };
+  else return { text: `${who} 의견`, json: null };
+  return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; } });
+
+test('🔧 검사 2: 📐 자리 후보는 합계와 같은 계산으로 기찬 몫을 봄 (해킹 −2 → 합계엔 −0.6 → 바뀔 몫 −0.3까지)', async () => {
+  reset();
+  const L = []; for (let i = 0; i < 16; i++) L.push(nrow(i, 'H', { nc: 'hack', n60: -3, parts: { NOVA: -1 } }), nrow(i, 'O', { nc: 'other', n60: 1 }));
+  S.save('preds', L); NC._resetNc();
+  const picks = [{ ...pick('KRW-AAA', '에이', 1000), su: { id: 'pb', ev: 5 } }, pick('KRW-BBB', '비비', 2000), pick('KRW-CCC', '씨씨', 3000)];
+  const r = await runR(picks, llmOf(picks, ps => ({ summary: '뉴스', mood: '', news: [{ title: '브릿지 해킹 탈취', market: 'KRW-AAA', url: '' }], items: ps.map((p, i) => ({ market: p.market, score: i ? 0 : -2, view: '나쁨', evidence: ['해킹'] })) })), { style: 'scalp' }, { snap: { picks, su: true, market: { breadthUpPct: 70 } } });
+  const A = r.board.find(b => b.market === 'KRW-AAA');
+  assert.ok(A.suD != null, '자리 후보'); assert.equal(A.nc, 'hack');
+  assert.ok(A.ncD < 0 && A.ncD >= -0.3 - 1e-9, `합계에 든 기찬 몫(−0.6)의 50% 넘게 못 바꿈: ${A.ncD}`);
+  assert.match(read('app/js/agents.js'), /cut = \+\(row\.get\(m\)\?\.bc\?\.cut \|\| \[\]\)\.find\(x => x\[0\] === k\)\?\.\[1\] \|\| 0; return c - cut;/, '🔁 몰림으로 뺀 몫은 빼고');
+});
+
+test('🔧 검사 4: AI 밖 후보(ai0)는 회의 중에도 상황 무게로 안 바뀜 (승격된 민재 코드 몫이 있어도)', async () => {
+  reset();
+  S.save('preds', world(80)); RG._resetRg();
+  const picks = Array.from({ length: 8 }, (_, i) => pick('KRW-X' + i, 'x' + i, 1000 + i));
+  const r = await runR(picks, llmOf(picks, ps => ({ summary: '뉴스', mood: '', news: [], items: ps.map(p => ({ market: p.market, score: 1, view: '좋음', evidence: ['근거'] })) })), {}, { taroUse: { code: true } });
+  const out = r.board.filter(b => b.ai0), inn = r.board.filter(b => !b.ai0);
+  assert.ok(out.length >= 1 && inn.length >= 1, 'AI 밖 후보 있음');
+  assert.ok(inn.some(b => b.mgD !== 0), '안 후보는 바뀔 몫 있음 (시험이 의미 있음)');
+  for (const b of out) { assert.equal(b.mgD, 0, b.market); assert.equal(b.nc, undefined); assert.ok(b.parts.TB != null, '민재 코드 몫은 있음'); }
 });

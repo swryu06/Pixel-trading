@@ -864,9 +864,12 @@ export async function runResearch(llm, ctx, io) {
     ...(suO && p.su ? { su: { id: p.su.id ?? null, ev: p.su.ev ?? null, part: suPart(p), ...(p.su.s2 === 1 ? { s2: 1 } : {}), ...(sb ? { s2b: sb } : {}), ...(p.su.st ? { st: p.su.st } : {}), ...(p.su.anti?.length ? { anti: p.su.anti } : {}) } } : {}),
     parts: { ...parts(p.market), Q: p.q, ...(sqB(p) ? { SQ: sqB(p) } : {}), ...(chB(p) ? { CH: chB(p) } : {}), ...(o ? { SETUP: suPart(p) } : {}) }, knn: knnEdge(p), ...(sc ? { rk: rkOf(p) } : {}), plan: p.sim?.scalp && p.sim.stopPct ? planRow(p) : null }; });
   // 📰🧭 v228.46 분석팀 업그레이드 (코드 · AI 0원 · 실패해도 합계 그대로): 뉴스 종류별 기찬 몫 맞춤 · 시장 상황별 직원 무게 (그림자 → 증명 후 실전)
-  try { const one = (m, a) => score(m, false, new Set([a === 'TARO' && tu ? 'TARO_CODE' : a]), aiOut.has(m) ? aiSet : null);
+  //  🔧 검사: ai0 먼저 표시 (AI 밖 줄 건너뜀) · 직원 몫 = 합계와 같은 계산 (📐 자리 후보 ov: 민재 ×1.5·기찬·영민 − 줄임) − 🔁 몰림 한 번만에서 뺀 몫
+  try { for (const b of board) if (aiOut.has(b.market)) b.ai0 = 1;
+    const pk = new Map(ctx.snap.picks.map(p => [p.market, p])), row = new Map(board.map(b => [b.market, b]));
+    const one = (m, a) => { const k = a === 'TARO' && tu ? 'TARO_CODE' : a, c = score(m, !!ov(pk.get(m)), new Set([k]), aiOut.has(m) ? aiSet : null), cut = +(row.get(m)?.bc?.cut || []).find(x => x[0] === k)?.[1] || 0; return c - cut; };
     const pl = ctx.cfg?.newsCal === 'off' && ctx.cfg?.regimeW === 'off' ? [] : preds(); for (const tk of [ncTick(ctx.cfg, Date.now(), pl), rgTick(ctx.cfg, Date.now(), pl)]) if (tk?.say) io.say(tk.say.startsWith('📰') ? 'NOVA' : 'VIBE', tk.say);
-    ncBoard(board, n, ctx.cfg, m => one(m, 'NOVA')); rgBoard(board, ctx.snap, ctx.btc15 ?? null, ctx.cfg, one);
+    ncBoard(board, n, ctx.cfg, m => one(m, 'NOVA')); rgBoard(board, ctx.snap, ctx.btc15 ?? null, ctx.cfg, one, Date.now(), { step: !pr && ctx.snap.picks.length >= 3 });
   } catch { /* 예전 합계 그대로 */ }
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로

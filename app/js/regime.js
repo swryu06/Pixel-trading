@@ -9,7 +9,7 @@
 import { load, save, isEvidenceTeam } from './store.js';
 import { pairT, proofOk, revertOf } from './newscat.js';
 
-export const RG = Object.freeze({ adxT: 25, btcV: 1, atrP: 0.8, atrMinHist: 20, atrFix: 1.5, brUp: 55, brDn: 45, upFr: 0.6, dnFr: 0.4, hist: 200, eta: 2, k: 20, minN: 30, wMin: 0.5, wMax: 1.5, dMax: 1, last: 800, proofN: 40, revN: 20, restDays: 3, memoMs: 10 * 60e3, teamMs: 20 * 60e3, st: 'regimeSt' });
+export const RG = Object.freeze({ adxT: 25, btcV: 1, atrP: 0.8, atrMinHist: 20, atrFix: 1.5, brUp: 55, brDn: 45, upFr: 0.6, dnFr: 0.4, hist: 200, eta: 2, k: 20, minN: 30, wMin: 0.5, wMax: 1.5, dMax: 1, last: 800, proofN: 40, revN: 20, restDays: 3, memoMs: 10 * 60e3, teamMs: 20 * 60e3, stepMs: 4 * 60e3, st: 'regimeSt' });
 export const RG_KO = { t: '추세장', r: '횡보장', v: '급변장' };
 export const RG_AG = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 const fin = Number.isFinite;
@@ -45,9 +45,11 @@ export function rgStep(st, read) {
   const k = s.cand === read ? s.k + 1 : 1;
   return k >= 2 ? { cur: read, cand: null, k: 0 } : { cur: s.cur, cand: read, k };
 }
-// 회의마다 한 번 읽고 저장 → 지금 상황
-export function rgRead(snap, btc15, now = Date.now()) {
-  const st = rgState(), x = rgInputs(snap, btc15), read = rgClassify(x, st.atrH || []);
+// 회의마다 한 번 읽고 저장 → 지금 상황 · step=false(재회의·후보 적은 즉시 회의·4분 안 다시)면 읽지 않고 저장된 상황만 (🔧 검사: 한 코인 급등 회의가 흔들림 막기·ATR 기록을 흔들지 않게)
+export function rgRead(snap, btc15, now = Date.now(), step = true) {
+  const st = rgState();
+  if (!step) return st.cur && RG_KO[st.cur] && now - (st.rAt || 0) <= 3 * 3600e3 ? st.cur : null;
+  const x = rgInputs(snap, btc15), read = rgClassify(x, st.atrH || []);
   const s = rgStep(st, read);
   const atrH = x.atr != null ? [...(st.atrH || []), x.atr].slice(-RG.hist) : (st.atrH || []);
   save(RG.st, { ...st, ...s, atrH, rAt: now, x });
@@ -124,9 +126,13 @@ export function rgTick(cfg, now = Date.now(), list = null) {
 }
 // 🧾 회의 점수판: 상황 읽기 → 줄마다 바뀔 몫 · 실전이면 합계에 더함 · contrib(m, a) = 그 직원이 합계에 실제로 더한 몫
 const team = new Map();
-export function rgBoard(board, snap, btc15, cfg, contrib, now = Date.now()) {
-  if (rgMode(cfg) === 'off' || !Array.isArray(board)) return null;
-  const reg = rgRead(snap, btc15, now);
+// o.step: 상황을 새로 읽어도 되는 회의 (정기 회의 · 후보 3개↑ · 재회의 아님) · 4분 안에 다시 읽지 않음
+export function rgBoard(board, snap, btc15, cfg, contrib, now = Date.now(), o = {}) {
+  if (!Array.isArray(board)) return null;
+  for (const b of board) if (b?.market) team.delete(b.market); // 🔧 검사: 지난 회의 칸이 남지 않게 먼저 지움
+  if (rgMode(cfg) === 'off') return null;
+  const step = o.step !== false && !(now - (rgState().rAt || 0) < RG.stepMs && now >= (rgState().rAt || 0));
+  const reg = rgRead(snap, btc15, now, step);
   if (!reg) return null;
   const W = learned(now).w?.[reg] || {}, act = rgAct(cfg, now);
   for (const b of board) {

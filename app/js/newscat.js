@@ -132,7 +132,9 @@ export function ncTick(cfg, now = Date.now(), list = null) {
 // 🧾 회의 점수판에 붙이기: board 줄마다 종류·바뀔 몫 · 실전이면 합계에 더함 · novaC(m) = 실제로 더한 기찬 몫
 const team = new Map();
 export function ncBoard(board, n, cfg, novaC, now = Date.now()) {
-  if (ncMode(cfg) === 'off' || !Array.isArray(board)) return 0;
+  if (!Array.isArray(board)) return 0;
+  for (const b of board) if (b?.market) team.delete(b.market); // 🔧 검사: 지난 회의 칸이 뉴스 없는 이번 줄에 붙지 않게 먼저 지움
+  if (ncMode(cfg) === 'off') return 0;
   const L = learned(now), act = ncAct(cfg, now);
   let k = 0;
   for (const b of board) {
