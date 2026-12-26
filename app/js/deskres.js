@@ -41,11 +41,14 @@ export function drReason(no, e = null) {
 export const drKey = why => cut(String(why ?? '').replace(/[+\-−]?\d[\d,.]*%?/g, '#'), 40);
 
 // ── 오늘 셈 (pt.deskRes) { d, n, a, b, why: {이유: 수}, tg: { n, stop } }
-const fresh = d => ({ d, n: 0, a: 0, b: 0, why: {}, tg: { n: 0, stop: 0 } });
+const fresh = d => ({ d, n: 0, a: 0, b: 0, why: {}, tg: { n: 0, stop: 0, last: {} } }); // tg.last: '코인|이유' → 보낸 때 (새로고침에도 10분 유지)
 export function drLoad(now = Date.now()) {
   const d = kstDay(now);
-  try { const v = load(DR.key, null); if (v && typeof v === 'object' && v.d === d) return { ...fresh(d), ...v, why: v.why && typeof v.why === 'object' ? v.why : {}, tg: { n: +v.tg?.n || 0, stop: v.tg?.stop ? 1 : 0 } }; } catch { /* 새로 */ }
-  return fresh(d);
+  let v = null;
+  try { v = load(DR.key, null); if (v && typeof v === 'object' && v.d === d) return { ...fresh(d), ...v, why: v.why && typeof v.why === 'object' ? v.why : {}, tg: { n: +v.tg?.n || 0, stop: v.tg?.stop ? 1 : 0, last: v.tg?.last && typeof v.tg.last === 'object' ? v.tg.last : {} } }; } catch { /* 새로 */ }
+  const f = fresh(d); // 날 바뀜: 10분 기억만 이어감 (자정 앞뒤 두 번 안 보냄)
+  try { for (const [k, t] of Object.entries(v?.tg?.last || {})) if (now - (+t || 0) < DR.tgGapMs) f.tg.last[k] = +t; } catch { /* 새로 */ }
+  return f;
 }
 export function drSave(v) { try { save(DR.key, v); } catch { /* 셈만 */ } return v; }
 export function drBump(kind, why = '', now = Date.now(), d = 1) {
@@ -67,19 +70,23 @@ export const drLineHtml = x => `🎯 유진 오늘: 결정 ${x.n} · 체결 ${x.
 export function drHtml(x, esc = s => String(s)) { try { const v = drIn(x); return v ? `<p class="note">${esc(drLineHtml(v))}</p>` : ''; } catch { return ''; } }
 
 // ── ✈️ 못 산 것 텔레그램 (줄에 넣기만 · 절대 throw 안 함)
-const tgLast = new Map(); // '코인|이유' → 보낸 때 (10분)
-export const drTgReset = () => tgLast.clear();
+// 10분 기억은 저장된 오늘 기록(tg.last)에 둠 (새로고침·서버 다시 띄워도 이어짐 · 고정 10분 칸이 아니라 마지막 보낸 때부터 10분)
+export const drTgReset = () => {}; // (옛 메모리 기억 · 시험용으로 이름만 남김)
 export function drTg(cfg, coin, krw, why, now = Date.now()) {
   try {
     if (tgMissOf(cfg) === 'off' || !tgReady(cfg || {}) || tgMuted()) return false;
     const k = `${coin}|${drKey(why)}`;
-    if (now - (tgLast.get(k) ?? -Infinity) < DR.tgGapMs) return false;
     const v = drLoad(now);
+    if (now - (+v.tg.last[k] || -Infinity) < DR.tgGapMs) return false;
     if (v.tg.stop) return false;
     if (v.tg.n >= DR.tgDay) { v.tg.stop = 1; drSave(v); tgSend('오늘 못 삼 알림이 많아 그만 보냄 (현황판에서 확인)', `xm:${v.d}:stop`, cfg); return false; }
-    tgLast.set(k, now); if (tgLast.size > 200) tgLast.delete(tgLast.keys().next().value);
-    v.tg.n += 1; drSave(v);
-    return tgSend(`✗ 유진 못 삼 ${coin}${krw > 0 ? ` ${won(krw)}원` : ''} · ${why}`, `xm:${k}:${Math.floor(now / DR.tgGapMs)}`, cfg);
+    const ok = tgSend(`✗ 유진 못 삼 ${coin}${krw > 0 ? ` ${won(krw)}원` : ''} · ${why}`, `xm:${v.d}:${k}:${now}`, cfg);
+    if (ok) { // 줄에 들어간 것만 셈 (버린 것은 하루 60에 안 셈)
+      v.tg.n += 1; delete v.tg.last[k]; v.tg.last[k] = now;
+      const ks = Object.keys(v.tg.last); if (ks.length > 200) for (const z of ks.slice(0, ks.length - 200)) delete v.tg.last[z];
+      drSave(v);
+    }
+    return ok;
   } catch { return false; }
 }
 

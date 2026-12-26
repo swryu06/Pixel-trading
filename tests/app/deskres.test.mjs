@@ -167,6 +167,34 @@ test('✈️ 못 삼 텔레그램: 같은 코인+이유 10분 1번 · 하루 60�
   N.tgReset();
 });
 
+test('✈️ v228.50 검사: 10분 기억은 저장에 둠 → 새로고침(칸 경계)에도 다시 안 보냄 · 버린 것은 하루 수에 안 셈 · 자정 넘어도 10분', async () => {
+  mem.clear(); R.drTgReset(); N.tgReset();
+  const sent = [];
+  const cfg = { tgOn: true, tgToken: '123456789:' + 'C'.repeat(35), tgChat: '999', mode: 'live' };
+  N.tgDeps({ fetch: async (u, o) => { sent.push(...JSON.parse(o.body).text.split('\n\n')); return { ok: true, status: 200, json: async () => ({ ok: true, result: {} }) }; }, cfg: () => cfg, later: (fn) => setTimeout(fn, 0) });
+  const slotEnd = Math.ceil(Date.parse('2026-12-26T03:05:00Z') / R.DR.tgGapMs) * R.DR.tgGapMs;
+  const t = slotEnd - 1000;
+  assert.equal(R.drTg(cfg, '에이', 9000, '지정가 안 사짐', t), true);
+  R.drTgReset(); N.tgReset(); // 페이지 새로고침 (메모리 비움 · 저장은 남음)
+  N.tgDeps({ fetch: async (u, o) => { sent.push(...JSON.parse(o.body).text.split('\n\n')); return { ok: true, status: 200, json: async () => ({ ok: true, result: {} }) }; }, cfg: () => cfg, later: (fn) => setTimeout(fn, 0) });
+  assert.equal(R.drTg(cfg, '에이', 9000, '지정가 안 사짐', t + 2 * 60e3), false, '새로고침 뒤 2분: 안 보냄');
+  assert.equal(R.drTg(cfg, '에이', 9000, '지정가 안 사짐', t + 10 * 60e3), true, '마지막 보낸 때부터 10분 뒤');
+  assert.equal(R.drLoad(t + 10 * 60e3).tg.n, 2);
+  // tgSend 가 겹침으로 버리면(false) 하루 수 안 늘어남: 같은 때 같은 열쇠 · 오늘 기록만 지움 (보낸 표시는 남음)
+  const t2 = t + 11 * 60e3;
+  assert.equal(R.drTg(cfg, '비', 1, '값이 움직임', t2), true);
+  S.save(R.DR.key, null);
+  assert.equal(R.drTg(cfg, '비', 1, '값이 움직임', t2), false, 'tgSend 가 겹침으로 버림');
+  assert.equal(R.drLoad(t2).tg.n, 0, '버린 것은 안 셈');
+  // 자정(KST) 앞뒤: 날이 바뀌어도 10분 기억은 이어감
+  mem.clear();
+  const mid = Date.parse('2026-12-26T15:00:00Z'); // KST 자정
+  assert.equal(R.drTg(cfg, '씨', 1, '호가 깊이 모자람', mid - 60e3), true);
+  assert.equal(R.drTg(cfg, '씨', 1, '호가 깊이 모자람', mid + 60e3), false, '자정 넘어 2분');
+  assert.equal(R.drLoad(mid + 60e3).tg.n, 0, '새 날 수는 0부터');
+  N.tgReset();
+});
+
 test('✈️ 유진 시도가 못 사면 텔레그램 줄에 들어감 (실제 매수 알림과 따로) · 매매는 그대로 · 말이 깨져도 결과는 그대로', async () => {
   fresh(); const sent = [];
   const tg = { tgOn: true, tgToken: '123456789:' + 'B'.repeat(35), tgChat: '777' };
