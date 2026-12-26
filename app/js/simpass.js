@@ -21,7 +21,7 @@ export const SP = Object.freeze({
   top: 3, ex: 0.02, pBase: 0.25,
   proofN: 40, tMin: -0.5, realMin: 8, outMin: 3, joinMin: 15, gradeMin: 70, doneMin: 180,
   actN: 20, offDays: 3, chkMin: 10, memoMs: 10 * 60e3,
-  wideBand: 30, wideX: 10, swapMax: 3, wideN: 40, anMin: 60,
+  wideBand: 30, wideX: 10, swapMax: 3, wideN: 40, anMin: 60, dueMax: 3, wCover: 0.9,
 });
 const fin = Number.isFinite, r3 = x => Math.round(x * 1000) / 1000, r2 = x => Math.round(x * 100) / 100;
 const KF = ['g', 'r30', 'pos', 'vw', 'sp', 'by', 'hs', 'hc'], KS = ['r30', 'pos', 'vw', 'hs', 'hc']; // 회의 · 훑기(점수 여유·호가·체결 모름)
@@ -79,7 +79,7 @@ export function spRows(dl = dprLog(), sl = spLog()) {
 export function spTrain(rows, keys = KF, now = Date.now()) {
   let R = (rows || []).filter(r => r && r.f && (r.y === 0 || r.y === 1));
   const hkR = R.filter(r => r.hk); let hk = 0;
-  if (hkR.length >= SP.hkMin) { R = hkR; hk = 1; }
+  if (hkR.length >= Math.max(SP.hkMin, SP.minRows)) { R = hkR; hk = 1; } // 🔧 v228.51 검사: Haiku 줄만으로 무게를 맞출 수 있을 때만 (30~39줄이면 P 가 모두 같아짐)
   const W = R.map(r => Math.pow(0.5, Math.max(0, now - r.at) / SP.half)), sw = W.reduce((s, x) => s + x, 0);
   const base = sw > 0 ? (R.reduce((s, r, i) => s + W[i] * r.y, 0) + SP.pBase * 2) / (sw + 2) : SP.pBase;
   if (R.length < SP.minRows || !(sw > 0)) return { base: r3(base), n: R.length, hk, w: null };
@@ -178,13 +178,21 @@ export function spSeen(market, pass, { now = Date.now(), hk = false } = {}) {
 // ── ② 넓게 훑기 ─────────────────────────────────────────────────────────
 let rot = 0, barsOf = null;
 export const spBars = fn => { barsOf = typeof fn === 'function' ? fn : null; }; // market.js 가 5분봉 기억(hist5)을 읽는 함수를 넘김 (그림자 채점 · 요청 0)
-// 이번 스캔에 더 볼 코인: 1단계 점수 순 깊게 볼 자리 밖 다음 30개 중 10개씩 돌아가며 (들고 있는·대기·막힌 코인 뺌)
-export function spWideList(w1, pool = [], cfg = {}, sp = null) {
+// 이번 스캔에 더 볼 코인: 1단계 점수 순 깊게 볼 자리 밖 다음 30개 중 10개씩 돌아가며 (들고 있는·대기·막힌·🆕 신규 감시 코인 뺌)
+// 🔧 v228.51 검사: 바꿔 넣은 코인 중 65분 지나도 채점 못 한 것은 최대 3개 먼저 (5분봉 기억을 새로 받아 오른 코인만 채점되는 쏠림 막기)
+export function spWideList(w1, pool = [], cfg = {}, sp = null, { skip = [], log = null, now = Date.now() } = {}) {
   if (spMode(cfg) === 'off' || !w1?.list?.length || !sp) return [];
-  const inP = new Set(pool), held = new Set(sp.held || []), blk = new Set(sp.blk || []);
-  const band = w1.list.map(x => x.market).filter(m => !inP.has(m) && !held.has(m) && !blk.has(m)).slice(0, SP.wideBand);
-  if (!band.length) return [];
-  const n = Math.min(SP.wideX, band.length), out = [];
+  const inP = new Set(pool), held = new Set(sp.held || []), blk = new Set(sp.blk || []), sk = new Set(skip || []);
+  const okM = m => !inP.has(m) && !held.has(m) && !blk.has(m) && !sk.has(m);
+  const all = w1.list.map(x => x.market).filter(okM), band = all.slice(0, SP.wideBand);
+  const allS = new Set(all), due = [];
+  for (const r of log || spLog()) {
+    if (r?.k !== 'w' || now - r.at < (SP.anMin + 5) * 60e3 || now - r.at > 16 * 3600e3) continue;
+    for (const x of r.x || []) if (x.xn === undefined && allS.has(x.m) && !due.includes(x.m)) due.push(x.m);
+  }
+  const out = due.slice(0, SP.dueMax);
+  if (!band.length) return out;
+  const n = Math.min(SP.wideX, band.length);
   for (let i = 0; i < n; i++) out.push(band[(rot + i) % band.length]);
   rot = (rot + n) % Math.max(1, band.length);
   return [...new Set(out)];
@@ -257,12 +265,14 @@ export function spEval({ log = spLog(), list = null, trs = null, now = Date.now(
   const W = (log || []).filter(r => r?.k === 'w' && r.at >= from && now - r.at >= SP.gradeMin * 60e3), wd = [];
   let sc = []; try { sc = simcal(); } catch { sc = []; }
   const scI = new Map(); for (const s of sc || []) if (s?.market && fin(s.xn)) { const t = Date.parse(s.at); if (fin(t)) (scI.get(s.market) || scI.set(s.market, []).get(s.market)).push([t, s.xn]); }
+  let xAll = 0, xOk = 0; // 🔧 v228.51 검사: 채점 못 한 코인(16시간 넘어 null · 아직 없음)은 빠진 것으로 셈 → 90% 넘게 채점돼야 증명
   for (const r of W) {
+    for (const x of r.x || []) { xAll++; if (fin(x.xn)) xOk++; }
     const xa = (r.x || []).map(x => (fin(x.xn) ? x.xn : null)).filter(fin), oa = (r.o || []).map(o => near(scI, o.m, r.at, 10)).filter(fin);
     if (xa.length && oa.length) wd.push(mean(xa) - mean(oa));
   }
-  const wt = pairT(wd), wProven = wd.length >= SP.wideN && fin(wt) && wt > SP.tMin;
-  return { n: diff.length, all: M.length, ds: ds.length, md: md == null ? null : r3(md), t, pn: mpn == null ? null : r3(mpn), pc: mpc == null ? null : r3(mpc), rn: rn == null ? null : r3(rn), rc: rc == null ? null : r3(rc), inN, outN, proven, wn: wd.length, wmd: wd.length ? r3(mean(wd)) : null, wt, wProven, trs };
+  const wc = xAll ? xOk / xAll : 0, wt = pairT(wd), wProven = wd.length >= SP.wideN && wc >= SP.wCover && fin(wt) && wt > SP.tMin;
+  return { n: diff.length, all: M.length, ds: ds.length, md: md == null ? null : r3(md), t, pn: mpn == null ? null : r3(mpn), pc: mpc == null ? null : r3(mpc), rn: rn == null ? null : r3(rn), rc: rc == null ? null : r3(rc), inN, outN, proven, wn: wd.length, wmd: wd.length ? r3(mean(wd)) : null, wc: r3(wc), wt, wProven, trs };
 }
 // 넓게 훑기 코인 채점: 5분봉 기억에서 산 뒤 60분 (규칙대로 팔았으면 · 비용 뺌 · 시완 xn 과 같은 계산)
 export function spGradeWide(log = spLog(), now = Date.now()) {

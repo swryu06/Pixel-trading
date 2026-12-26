@@ -72,7 +72,7 @@ function evictHist(now) { for (const [m, h] of hist5) if (now - (h.used ?? h.at)
 export async function history5(api, market, fresh, now = Date.now()) {
   evictHist(now);
   const h = hist5.get(market);
-  if (h && now - h.at < HIST.ttlMin * 60e3) { h.used = now; return mergeBars(h.bars, fresh).slice(-HIST.maxBars); }
+  if (h && now - h.at < HIST.ttlMin * 60e3) { h.used = now; h.bars = mergeBars(h.bars, fresh).slice(-HIST.maxBars); return h.bars; } // 🔧 v228.51 검사: 합친 봉을 기억에도 (🔭 그림자 채점이 최신 봉을 봄)
   let bars = fresh.slice();
   try {
     for (let i = 0; i < HIST.pages && bars.length; i++) {
@@ -215,7 +215,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   else log(`빗썸 원화 코인 ${tickers.length}개 중 ${pool.length}개를 시완이 시뮬레이션합니다 (코인마다 실제 호가 차이를 비용에 넣음)` + (why ? `. 뺀 코인: ${why}` : '') + '.');
   if (!pool.length) log('고른 코인이 없거나 빗썸에서 거래할 수 없습니다. 설정에서 코인을 골라 주세요.');
 
-  let spXs = []; if (scalp && w1 && !ghost) { try { spXs = spWideList(w1, pool, cfg, wide?.sp); } catch { spXs = []; } } // 🔭 v228.51 깊게 볼 자리 밖 다음 30개 중 10개씩 (들고 있는·막힌 코인 뺌)
+  let spXs = []; if (scalp && w1 && !ghost) { try { spXs = spWideList(w1, pool, cfg, wide?.sp, { skip: lstWatching() }); } catch { spXs = []; } } // 🔭 v228.51 깊게 볼 자리 밖 다음 30개 중 10개씩 (들고 있는·막힌·🆕 신규 감시 코인 뺌 · 🔧 검사: 신규 코인이 📐 자리 검사 없이 들어오지 않게)
   const spSet = new Set(spXs), scoredX = [];
   const usdt = byM['KRW-USDT'] ? +byM['KRW-USDT'].trade_price : null;
   const btc = byM['KRW-BTC'];

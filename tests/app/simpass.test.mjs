@@ -25,7 +25,7 @@ test('모드: 기본 auto · shadow · off · 이상한 값은 auto', () => {
   assert.equal(S.DEFAULT_SETTINGS.simPass, 'auto');
 });
 
-test('🎯 로지스틱: 통과 모양을 배움 · 줄이 모자라면 기본률 · Haiku 줄 30개↑면 그 줄만', () => {
+test('🎯 로지스틱: 통과 모양을 배움 · 줄이 모자라면 기본률 · Haiku 줄 40개↑(무게 맞출 만큼)면 그 줄만', () => {
   const now = Date.now();
   const m0 = SP.spTrain(dprRows(10, now).map(r => ({ ...r, y: 1 - r.y })), undefined, now);
   assert.equal(m0.w, null); assert.ok(m0.base > 0 && m0.base < 1);
@@ -36,9 +36,14 @@ test('🎯 로지스틱: 통과 모양을 배움 · 줄이 모자라면 기본�
   const pGood = SP.spProb(m, { g: 1.3, r30: 0.4, pos: 60, vw: 0.3, sp: 0.1, by: 55, hr: 10 }), pBad = SP.spProb(m, { g: -0.4, r30: 2.5, pos: 60, vw: 0.3, sp: 0.1, by: 55, hr: 10 });
   assert.ok(pGood > 0.7 && pBad < 0.3, `${pGood} ${pBad}`);
   // Haiku 줄 (꼬리표) 30개↑ → 그 줄만 (여기선 모두 거절 → 낮게)
-  const hk = Array.from({ length: 35 }, (_, i) => ({ at: now - i * 60e3, m: 'KRW-H', y: 0, hk: 1, f: { g: 1.3, r30: 0.4, hr: 10 } }));
+  // 🔧 검사: 30~39줄이면 Haiku 줄만으론 무게를 못 맞춤 → 전체 줄로 (P 가 모두 같아지지 않게)
+  const hk35 = Array.from({ length: 35 }, (_, i) => ({ at: now - i * 60e3, m: 'KRW-H', y: 0, hk: 1, f: { g: 1.3, r30: 0.4, hr: 10 } }));
+  const m35 = SP.spTrain([...rows, ...hk35], undefined, now);
+  assert.equal(m35.hk, 0); assert.ok(m35.w, '무게 있음'); assert.equal(m35.n, 235);
+  assert.notEqual(SP.spProb(m35, { g: 1.3, r30: 0.4, pos: 60, vw: 0.3, sp: 0.1, by: 55, hr: 10 }), SP.spProb(m35, { g: -0.4, r30: 2.5, pos: 60, vw: 0.3, sp: 0.1, by: 55, hr: 10 }));
+  const hk = Array.from({ length: 45 }, (_, i) => ({ at: now - i * 60e3, m: 'KRW-H', y: 0, hk: 1, f: { g: 1.3, r30: 0.4, hr: 10 } }));
   const m2 = SP.spTrain([...rows, ...hk], undefined, now);
-  assert.equal(m2.hk, 1); assert.equal(m2.n, 35); assert.ok(SP.spProb(m2, { g: 1.3, r30: 0.4, hr: 10 }) < 0.2);
+  assert.equal(m2.hk, 1); assert.equal(m2.n, 45); assert.ok(m2.w); assert.ok(SP.spProb(m2, { g: 1.3, r30: 0.4, hr: 10 }) < 0.2);
   // 최근 무게: 오래된 줄은 덜 셈 (반감기 2일)
   const old = Array.from({ length: 60 }, (_, i) => ({ at: now - 20 * 86400e3, m: 'KRW-O', y: 1, f: { g: 0, hr: 10 } })), fresh = Array.from({ length: 60 }, (_, i) => ({ at: now - i * 60e3, m: 'KRW-O', y: 0, f: { g: 0, hr: 10 } }));
   assert.ok(SP.spTrain([...old, ...fresh], undefined, now).base < 0.1);
@@ -173,6 +178,44 @@ test('🔭 넓게 훑기: 깊게 볼 자리 밖 다음 30개 중 10개씩 돌아
   assert.deepEqual(SP.spWideList(w1, pool, {}, null), [], '엔진 자료 없으면 (유령 스캔) 안 함');
 });
 
+test('🔧 검사: 🆕 신규 감시 코인은 넓게 훑기에 안 들어감 (📐 자리 검사·×0.5 없이 후보가 되지 않게)', () => {
+  reset();
+  const w1 = { list: Array.from({ length: 40 }, (_, i) => ({ market: `KRW-X${i}` })) }, pool = w1.list.slice(0, 30).map(x => x.market);
+  const skip = w1.list.slice(30, 35).map(x => x.market);
+  for (let k = 0; k < 3; k++) { const a = SP.spWideList(w1, pool, {}, { held: [], blk: [] }, { skip, log: [] }); assert.ok(a.length && !a.some(m => skip.includes(m)), a.join()); }
+  const mk = read('app/js/market.js');
+  assert.match(mk, /spXs = spWideList\(w1, pool, cfg, wide\?\.sp, \{ skip: lstWatching\(\) \}\)/);
+});
+
+test('🔧 검사: 채점 못 한 바꾼 코인은 65분 뒤 다음 훑기에 먼저 (최대 3개 · 들고 있는·막힌·목록 밖 코인 빼고) → 오른 코인만 채점되는 쏠림 없음', () => {
+  reset(); const now = Date.now();
+  const w1 = { list: Array.from({ length: 80 }, (_, i) => ({ market: `KRW-X${i}` })) }, pool = w1.list.slice(0, 30).map(x => x.market);
+  const xs = ms => ms.map(m => ({ m, px: 100, st: 0.8, tg: 1.6 }));
+  const log = [
+    { k: 'w', at: now - 70 * 60e3, x: xs(['KRW-X70', 'KRW-X71', 'KRW-X72', 'KRW-X73']) },
+    { k: 'w', at: now - 90 * 60e3, x: [{ m: 'KRW-X74', xn: 0.2 }, { m: 'KRW-X75', xn: null }, ...xs(['KRW-NOPE', 'KRW-X31'])] },
+    { k: 'w', at: now - 30 * 60e3, x: xs(['KRW-X76']) }, { k: 'w', at: now - 17 * H1, x: xs(['KRW-X77']) },
+  ];
+  const a = SP.spWideList(w1, pool, {}, { held: ['KRW-X31'], blk: [] }, { log, now });
+  assert.deepEqual(a.slice(0, 3), ['KRW-X70', 'KRW-X71', 'KRW-X72'], '최대 3개 먼저');
+  for (const m of ['KRW-X73', 'KRW-X74', 'KRW-X75', 'KRW-NOPE', 'KRW-X31', 'KRW-X76', 'KRW-X77']) assert.ok(a.indexOf(m) < 0 || a.indexOf(m) >= 3, m);
+  assert.ok(!a.includes('KRW-X31') && !a.includes('KRW-NOPE'));
+  assert.ok(a.length <= 13);
+});
+
+test('🔧 검사: 5분봉 기억은 1시간 안에 다시 받아도 합친 봉을 기억에 남김 (🔭 채점이 최신 봉을 봄)', async () => {
+  const MK = await import('../../app/js/market.js');
+  MK._resetHist();
+  const bar = (i, px = 100) => ({ t: new Date(Date.parse('2026-12-26T00:00:00Z') + i * 5 * 60e3 + 9 * H1).toISOString().slice(0, 19), open: px, high: px, low: px, close: px, volume: 1 });
+  const api = { candles: async () => [] };
+  const t0 = Date.now();
+  await MK.history5(api, 'KRW-Q', [bar(0), bar(1)], t0);
+  assert.equal(MK.hist5Bars('KRW-Q'), 2);
+  const got = await MK.history5(api, 'KRW-Q', [bar(1), bar(2), bar(3)], t0 + 10 * 60e3);
+  assert.equal(got.length, 4); assert.equal(MK.hist5Bars('KRW-Q'), 4, '합친 봉을 기억에도');
+  MK._resetHist();
+});
+
 test('🔭 바꾸기: 그림자면 후보 그대로(기록만) · 실전(①+② 증명)이면 낮은 후보를 더 나은 코인으로 · 고른·부른 코인·개수 그대로', () => {
   reset(); const now = Date.now();
   const mk = (m, ev, o = {}) => ({ market: m, name: m.slice(4), c5: c5(), f: { price: 100 }, sim: { price: 100, stopPct: 0.8, targetPct: 1.6, rtPct: 0.2 }, su: { ev }, ...o });
@@ -202,7 +245,11 @@ test('🔭 그림자 채점: 바꿀 코인 = 5분봉 기억으로 규칙대로 6
   const W = Array.from({ length: 42 }, (_, i) => ({ k: 'w', at: now - 3 * H1 - i * 60e3, x: [{ m: 'KRW-X', xn: 0.3 + (i % 3) * 0.1 }], o: [{ m: `KRW-O${i}` }] }));
   S.save('simcal', W.map((r, i) => ({ at: new Date(r.at).toISOString(), market: `KRW-O${i}`, xn: 0.1 })));
   const g = SP.spEval({ log: W, list: [], now });
-  assert.equal(g.wn, 42); assert.equal(g.wProven, true);
+  assert.equal(g.wn, 42); assert.equal(g.wProven, true); assert.equal(g.wc, 1);
+  // 🔧 검사: 채점 못 한 코인(null · 아직 없음)이 10% 넘으면 증명 안 됨 (오른 코인만 채점되는 쏠림)
+  const W2 = W.map((r, i) => (i % 5 === 0 ? { ...r, x: [{ m: 'KRW-X', xn: 0.5 }, { m: 'KRW-Z', xn: null }] } : i % 7 === 0 ? { ...r, x: [{ m: 'KRW-X', xn: 0.5 }, { m: 'KRW-Z' }] } : r));
+  const g2 = SP.spEval({ log: W2, list: [], now });
+  assert.equal(g2.wn, 42); assert.ok(g2.wc < 0.9, String(g2.wc)); assert.equal(g2.wProven, false);
 });
 
 test('🔌 엔진 고리: 훑기 자료에 들고 있는·대기·결재·업비트 막힘 코인 · ⚙ 끔이면 그대로', () => {
@@ -245,5 +292,41 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 엔진·회의·�
   assert.match(ag, /catch \{ return cs; \} \};/, '실패하면 예전 순서');
   const mk = read('app/js/market.js');
   assert.match(mk, /await mapLimit\(\[\.\.\.pool, \.\.\.spXs\], 6,/); assert.match(mk, /picks = spWide\(picks, scoredX, cfg, \{ log \}\)/);
-  assert.match(mk, /if \(scalp && w1 && !ghost\) \{ try \{ spXs = spWideList\(w1, pool, cfg, wide\?\.sp\)/);
+  assert.match(mk, /if \(scalp && w1 && !ghost\) \{ try \{ spXs = spWideList\(w1, pool, cfg, wide\?\.sp, /);
+});
+
+// 🔧 v228.51 검사: 회의 단위 — 실전 새 순서여도 심사(승우 판정)는 최대 3개 · 심사 받은 후보는 앞 5개(odPick) 안
+test('🔧 검사: runResearch 실전 새 순서 → 판정 ≤ 3번 · 심사 후보 ⊂ 앞 5개 · 순서는 통과 × 기대 순', async () => {
+  reset();
+  const { runResearch } = await import('../../app/js/agents.js');
+  S.save('simPassSt', { on: true, onAt: Date.now() - H1 });
+  const pk = (m, name, price, ev) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: { knn: { ev } }, book: null });
+  const PICKS = [pk('KRW-AAA', '에이', 1000, 0.1), pk('KRW-BBB', '비비', 2000, 0.2), pk('KRW-CCC', '씨씨', 3000, 0.3), pk('KRW-DDD', '디디', 4000, 0.8), pk('KRW-EEE', '이이', 5000, 0.9)];
+  const ZEN = { verdict: 'HOLD', conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: ['downtrend'], risk_evidence: 'x' };
+  const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
+  const calls = [], llm = { calls, async ask({ who }) {
+    calls.push(who);
+    const items = PICKS.map((p, i) => ({ market: p.market, score: [2, 1.5, 1, 0.5, 0.2][i], view: '좋음', evidence: ['근거'] }));
+    let j;
+    if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
+    else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
+    else if (who === 'BULL' || who === 'BEAR') return { text: `${who} 의견`, json: null };
+    else j = who === 'ZEN' ? ZEN : who === 'ACE' ? { decision: 'HOLD', confidence: 40, summary: '관망' } : PLAN;
+    return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' };
+  } };
+  const Wt = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 0.45 } };
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 3, zenCheck: false }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+    window: '21:00', minutesLeft: 150, today: '2026-12-26', weights: Wt, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    needConf: 65, openDebate: true, odMemo: {}, dpr: { via: 'meet', held: [] } };
+  const said = [], io = { busy() {}, say: (a, t) => said.push([a, t]), note() {}, recall: () => [], consensus() {} };
+  const r = await runResearch(llm, ctx, io);
+  assert.ok(calls.filter(w => w === 'ZEN').length <= 3, '판정 최대 3번');
+  const rec = SP.spLog().filter(x => x.k === 'm').at(-1);
+  assert.ok(rec && rec.live === 1, '실전 회의 기록');
+  assert.notDeepEqual(rec.cur, rec.nw, '순서가 바뀜');
+  const reviewed = [r, ...(r.others || [])].map(x => x.market).filter(Boolean);
+  assert.ok(reviewed.length >= 1 && reviewed.length <= 3, reviewed.join());
+  for (const m of reviewed) assert.ok(PICKS.some(p => p.market === m), m);
+  assert.deepEqual(reviewed, rec.nw.slice(0, reviewed.length), '심사 순서 = 새 순서');
+  assert.equal(rec.nw[0], 'KRW-EEE');
 });
