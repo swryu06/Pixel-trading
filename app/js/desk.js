@@ -1200,7 +1200,7 @@ export const methods = {
   },
   // ⏳ 기다림 계획 (⚙ deskRty 켬 · 코인마다 한 명 · 최대 45초 · 신호 5분 안) → { end } | null
   deskWaitPlan(m, x = {}, now = Date.now()) {
-    if (deskRtyOf(this.cfg) === 'off' || (this.dkWait ||= new Set()).has(m)) return null;
+    if (deskRtyOf(this.cfg) === 'off' || !this.timer || this.reloading || (this.dkWait ||= new Set()).has(m)) return null; // 근무 멈춤이면 안 기다림
     const end = Math.min(now + (+this.dkWaitMs >= 0 ? +this.dkWaitMs : BW.maxMs), (+x.at || now) + DK.sigMs);
     if (!(end - now >= BW.minMs)) return null;
     try { this.ui?.say?.('DESK', `⏳ ${x.name || nm(m)}: 다른 매수 끝나면 바로 (최대 ${Math.round((end - now) / 1e3)}초)`); } catch { /* 말만 */ }
@@ -1216,6 +1216,7 @@ export const methods = {
         await new Promise(r => setTimeout(r, Math.max(1, Math.min(+this.dkWaitStep > 0 ? +this.dkWaitStep : BW.stepMs, bw.end - Date.now()))));
         const t = Date.now();
         if (deskRtyOf(this.cfg) === 'off') return '';
+        if (!this.timer || this.reloading) return '근무 멈춤'; // 기다리는 사이 멈춤·설정 재시작·보기만 전환 → 주문 안 함
         const real = this.deskFreeNo(m, t, x); if (real) return real;
         if (!(this.dkBuying || this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0)) return 'go';
       }

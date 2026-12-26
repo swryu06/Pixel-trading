@@ -25,6 +25,7 @@ function engine(o = {}) {
   e.broker = { cashKRW: async () => 1e6, buy: async (st, m, krw, px, plan) => { buys.push({ m, krw, px, plan, at: Date.now(), lock: { codeIn: e.codeIn, csIn: e.csIn, buyN: e.buyN } }); return { qty: krw / px, avg: px, cost: krw, fee: 0 }; } };
   e.api = { ticker: async () => [], warnings: async () => [], candles: async () => [], orderbook: async () => [] };
   e.dkWaitMs = o.waitMs ?? 600; e.dkWaitStep = 20;
+  e.timer = { fake: 1 }; // 근무 중 (가짜 · clearInterval 해도 무해)
   assert.equal(R.drInstall(e), true);
   return { e, said, buys };
 }
@@ -105,6 +106,23 @@ test('⏳ 기다리는 사이 멈춤·데스크 꺼짐 → 그 이유로 그만 
     assert.match(String(r.no), re, nm); assert.equal(buys.length, 0, nm); assert.ok(Date.now() - t < 1000, `${nm}: 바로 그만`);
     const o = outs(said); assert.equal(o.length, 1, nm); assert.match(o[0], /^DESK: ✗ 에이 못 삼: .* · 다시 안 함$/, nm);
   }
+});
+
+test('⏳ 기다리는 사이 근무 멈춤·새로고침 멈춤 → 풀려도 주문 안 함 (결과 한 줄 · 근무 멈춤) · 멈춘 엔진은 아예 안 기다림', async () => {
+  for (const [nm, f] of [['stop', e => e.stop()], ['halt', e => e.haltForReload()]]) {
+    fresh(); const { e, said, buys } = engine({ waitMs: 2000 });
+    e.codeIn = 'KRW-Z'; setTimeout(() => f(e), 60); setTimeout(() => { e.codeIn = null; }, 120);
+    const t = Date.now(), r = await e.deskTry('KRW-A', { ...X0, at: t });
+    await sleep(80);
+    assert.match(String(r.no), /근무 멈춤/, nm); assert.equal(buys.length, 0, nm); assert.ok(Date.now() - t < 1000, `${nm}: 바로 그만`);
+    assert.equal(waits(said).length, 1, nm);
+    const o = outs(said); assert.equal(o.length, 1, `${nm}\n${said.join('\n')}`); assert.match(o[0], /^DESK: ✗ 에이 못 삼: 근무 멈춤 · 다시 안 함$/, nm);
+    assert.equal(e.dkWait.size, 0, nm);
+  }
+  fresh(); const { e, said, buys } = engine({ waitMs: 2000 });
+  e.stop(); e.codeIn = 'KRW-Z'; setTimeout(() => { e.codeIn = null; }, 60);
+  const t = Date.now(), r = await e.deskTry('KRW-A', { ...X0, at: t });
+  assert.equal(waits(said).length, 0, '멈춘 엔진은 안 기다림'); assert.equal(buys.length, 0); assert.ok(!r.pos); assert.ok(Date.now() - t < 300);
 });
 
 test('⏳ 풀린 뒤 관문 전부 다시: 값이 0.3% 넘게 움직였으면 · 기대가 모자라면 · 호가를 모르면 안 삼', async () => {
