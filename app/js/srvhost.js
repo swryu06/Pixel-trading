@@ -11,7 +11,7 @@ import { migKeys, rawOfKey } from './migrate.js';
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
-import { ebSum, isEbM, ebTunnel, ebAdd } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
+import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -808,7 +808,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
           case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
-          case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); } catch { /* 기록만 */ } setTimeout(function wait(n = 0) { if (api.idle() || n > 120) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
+          case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 */ } // 🧯 v228.20 새로고침 전에 오류함 저장 setTimeout(function wait(n = 0) { if (api.idle() || n > 120) reload(); else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
           case 'settings': {
             const inc = stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg);
             if (!Object.keys(inc).length) return { ok: false, msg: '보낼 설정이 없어요' };

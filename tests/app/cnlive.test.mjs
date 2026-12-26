@@ -70,8 +70,8 @@ test('🔄 멈춰 보이지 않게: step -1 · 10분 신호 없음 · 서버 모
 });
 test('🔄 연결: main ui.stage·meetEnd → 카드 · 서버 모드 폰도 같은 신호 (UI_FWD · snap)', () => {
   const main = read('app/js/main.js'), sh = read('app/js/srvhost.js'), vw = read('app/js/viewer.js');
-  assert.ok(main.includes('cncard?.stage(name, step)')); assert.ok(/meetEnd: o => \{ try \{ cncard\?\.end\(\); \}/.test(main));
+  assert.ok(main.includes('cncard?.stage(name, step, at)')); assert.ok(/meetEnd: o => \{ try \{ cncard\?\.end\(\+o\?\.at \|\| 0\); \}/.test(main));
   assert.ok(/UI_FWD = Object\.freeze\(\[[^\]]*'stage'[^\]]*'meetEnd'/.test(sh));
-  assert.ok(vw.includes("callUi('stage', [o.stage.n, o.stage.s])"));
+  assert.ok(vw.includes("callUi('stage', [o.stage.n, o.stage.s, +o.meet.id || 0])"));
   assert.ok(read('app/style.css').includes('.cncard .cn-prev'));
 });

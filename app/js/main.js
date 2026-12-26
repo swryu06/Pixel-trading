@@ -25,7 +25,6 @@ import { setupOwner, killHtml, downMsg, maxPromptCell, onePageOwnerHtml } from '
 import { setupDash } from './dash.js'; // 📱 v174 화면: 보유 코인 카드 · 자산 곡선 · 손익 달력 · 이때 샀다면 (보여 주기만)
 import { installErrLog, errTap } from './errlog.js'; // 🧯 v170 숨은 오류 기록 (키는 지우고 · 최근 50개)
 import { installErrBox, ebAdd, ebFromErrlog, ebFromLog, ebSetSecrets, ebSetKnownIp, setupEbBox } from './errbox.js'; // 🧯 v228.19 서버 오류함 (오류·경고 200줄 · 48시간)
-import { secretVals } from './migrate.js';
 installErrLog();
 try { errTap((k, m, w, t) => { const x = ebFromErrlog(k, m, w); ebAdd(x.k, x.s, x.m, t); }); installErrBox(); } catch { /* 🧯 오류함만 */ }
 import { bithumbFor, relayBase } from './bithumb.js';
@@ -664,13 +663,13 @@ const ui = {
   say: (who, text) => { text = koNames(text); office.say(who, redact(text)); pushLog(who, text); talkSfx(dw(who)); },
   busy: (who, on) => { office.setBusy(who, on, on ? WORK[who] : ''); if (on) beep(SFX.work, 0.02); },
   note: (who, n) => { notes[who] = { ...koDeep(n), at: Date.now() }; S.save('notes', notes); },
-  stage: (name, step) => {
+  stage: (name, step, at) => { // at: 🔄 v228.20 회의 시작 시각 (서버 모드 폰의 snap 에서만)
     if (step < 0) office.endMeeting(); // 회의 끝 → 회의실 인원 자리로
     const nm = dw(name); // 🔧 v192
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${ROSTER[nm] ? '· ' + ROSTER[nm] : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
     try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
-    try { cncard?.stage(name, step); } catch { /* 🔄 v228.19 합의 카드 머리 '회의 중 · 단계' (그림만) */ }
+    try { cncard?.stage(name, step, at); } catch { /* 🔄 v228.19 합의 카드 머리 '회의 중 · 단계' (그림만) */ }
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   // ☁️ v228.7 sat: 서버 시각 (서버 모드 폰 · 점수판 위 8줄만) · 차트 탭이면 새 후보 칩 바로
@@ -694,11 +693,11 @@ const ui = {
   levels: l => office.setLevels(l),
   sellMeet: on => office.sellMeeting(on),
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
-  meetEnd: o => { try { cncard?.end(); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
+  meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
-try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return secretVals(engine.cfg); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.19 오류함만 */ }
+try { ebSetSecrets(() => { ebSetKnownIp(String(engine.cfg?.relayIP || '')); return SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string'); }); ebAdd('i', 'start', `앱 시작 ${APP_V}${SRV_HOST ? ' (☁️ 서버 페이지)' : ''}`); } catch { /* 🧯 v228.19 오류함만 · v228.20 설정 키 값을 그대로 (6글자 이상은 ebClean 이 지움 · 짧은 텔레그램 채팅 번호도) */ }
 try { if (engine.cfg?.model56Say) { ui.say('ACE', S.MODEL56.say); const c = S.settings(); delete c.model56Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.model56Say; } } catch { /* 🧠 v226.17 알림만 (한 번) */ }
 try { if (engine.cfg?.fabTierSay) { ui.say('ACE', S.FAB226.say); const c = S.settings(); delete c.fabTierSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.fabTierSay; } } catch { /* 🧠 v226.34 승우 Fable 옮김 알림만 (한 번) */ }
 try { if (engine.cfg?.swap226Say) { ui.say('DESK', S.SWAP226_SAY); const c = S.settings(); delete c.swap226Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.swap226Say; } } catch { /* 🎯 v226.24 고침: 1시간 교체 자동으로 옮김 알림만 (한 번) */ }
@@ -1020,7 +1019,7 @@ function openRecap(date = engine.ph().kst.date) {
 // 회의 다시 보기: 지난 회의를 말풍선으로 재생
 let replayT = null;
 // 🔧 v226.15 다시 보기와 🗣 단체 복기 장면이 겹치지 않게: 다시 보기를 틀면 복기 장면을 멈추고, 복기 장면은 다시 보기가 끝난 뒤에
-function stopReplay() { if (replayT) { clearInterval(replayT); replayT = null; ui.stage('', -1); } }
+function stopReplay() { if (replayT) { clearInterval(replayT); replayT = null; if (!engine.busy) ui.stage('', -1); } } // 🔄 v228.20 진짜 회의 중이면 회의 표시를 끄지 않음
 function replay(m) {
   clearInterval(replayT); replayT = null; showTab('office');
   try { grPlayer?.stop(); } catch { /* 복기 장면 없음 */ }
@@ -1028,7 +1027,7 @@ function replay(m) {
   office.clearBubbles();
   let i = 0;
   const next = () => {
-    if (i >= m.lines.length || engine.busy) { clearInterval(replayT); replayT = null; ui.stage('', -1); return; }
+    if (i >= m.lines.length || engine.busy) { clearInterval(replayT); replayT = null; if (!engine.busy) ui.stage('', -1); return; } // 🔄 v228.20 진짜 회의가 시작됐으면 그 회의(합의 카드 '회의 중')를 끝내지 않음 · 단계 글은 엔진이 곧 덮음
     const l = m.lines[i++];
     office.say(dw(l.who), koNames(l.text)); talkSfx(dw(l.who));
     $('#stage-name').textContent = `▶ 회의 다시 보기${m.no ? ' ' + mTag(m.no) : ''} ${i}/${m.lines.length}`;

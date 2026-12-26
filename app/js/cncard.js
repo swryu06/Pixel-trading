@@ -174,21 +174,22 @@ export function setupCnCard({ $, S, now = () => Date.now() }) {
     if (data && +c.at === +data.at && data.wv && !c.wv) return; // 같은 회의: 끝난 것(wv)을 처음 것으로 되돌리지 않음
     const newer = !data || !fin(data.at) || +c.at > +data.at;
     data = c; fresh = !!c.wv; for (const m of [...open]) if (!c.rows.some(r => r.m === m)) open.delete(m);
-    if (live && newer) live.fresh = true; // 🔄 v228.19 이번 회의 합의가 옴 → '지난 회의' 표시 지움
+    if (live && (newer || (fin(c.at) && +c.at >= live.at))) live.fresh = true; // 🔄 v228.20 같은 합의를 다시 받아도(앱 다시 열기 · snap) 회의 시작 뒤 것이면 이번 회의 것 // 🔄 v228.19 이번 회의 합의가 옴 → '지난 회의' 표시 지움
     try { S?.save?.(CN_KEY_ALL, c); } catch { /* 그림만 */ }
     ver++; render();
   }
   // 🔄 v228.19 ui.stage(name, step) · ui.meetEnd 에서 (서버 모드 폰은 viewer callUi 로 같은 신호) · 단계 이름이 같으면 다시 안 그림
-  function stage(name, step) {
+  // at: 회의 시작 시각 (서버 모드 snap · 없으면 처음 본 때)
+  function stage(name, step, at = 0) {
     const t = now();
     if (!(+step >= 0)) { end(); return; }
     const n = String(name ?? '').slice(0, 20);
     const met = +step > 0;
-    if (!live) { live = { n, at: t, sig: t, fresh: false, met }; ver++; }
-    else { live.sig = t; if (cnStageLabel(live.n) !== cnStageLabel(n) || (met && !live.met)) ver++; live.n = n; live.met ||= met; }
+    if (!live) { const a0 = fin(at) && +at > 0 && +at <= t ? +at : t; live = { n, at: a0, sig: t, fresh: !!(data && fin(data.at) && +data.at >= a0), met }; ver++; }
+    else { live.sig = t; if (fin(at) && +at > 0 && +at < live.at) live.at = +at; if (cnStageLabel(live.n) !== cnStageLabel(n) || (met && !live.met)) ver++; live.n = n; live.met ||= met; }
     render();
   }
-  function end() { if (!live) return; const met = live.met; live = null; if (met) endAt = now(); ver++; render(); } // 스캔만 한 바퀴는 끝 시각을 안 바꿈
+  function end(at = 0) { if (!live) return; const met = live.met, t = now(); live = null; if (met) endAt = fin(at) && +at > 0 ? Math.min(+at, t) : t; ver++; render(); } // 🔄 v228.20 at: 회의 끝 프레임 시각 (밀린 장면을 늦게 틀어도 '방금' 이 아니게) // 스캔만 한 바퀴는 끝 시각을 안 바꿈
   render();
   return { set, render, out, stage, end, get: () => data, get live() { return live ? { ...live } : null; }, get endAt() { return endAt; } };
 }

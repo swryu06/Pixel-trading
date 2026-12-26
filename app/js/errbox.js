@@ -24,6 +24,8 @@ export function ebClean(t, n = EB.len) {
   s = scrubKeys(redact(s))
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[메일 지움]')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, ip => (knownIp && ip === knownIp ? ip : '[IP 지움]'))
+    .replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, m => (m.includes('::') || m.split(':').length >= 5 || /[a-f]/i.test(m) ? '[IP 지움]' : m)) // 🧯 v228.20 IPv6 (12:34:56 같은 시각은 그대로)
+    .replace(/(chat_?id["']?\s*[:=]\s*["']?)-?\d+/gi, '$1[키 지움]') // 🧯 v228.20 텔레그램 채팅 번호 (숫자만이라 다른 무늬에 안 걸림)
     .replace(/\b(?:0x)?[0-9a-fA-F]{16,}\b/g, '[긴 값 지움]')
     .replace(/[A-Za-z0-9+/_=-]{20,}/g, m => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 지움]' : m))
     .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s/)]+/gi, u => (knownIp && u.endsWith(knownIp) ? u : u.replace(/:\/\/.*/, '://…'))) // 주소의 서버 이름
@@ -38,6 +40,9 @@ export function ebList() {
   return buf;
 }
 export const ebRev = () => (ebList(), rev);
+// 🧯 v228.20 rev 는 벽시계 쪽으로만 감 (max(rev+1, 지금)) → 저장 전에 다시 켜져도(새로고침·멈춤) 폰이 가진 rev 보다 작아지지 않음
+const bump = now => { rev = Math.max(rev + 1, Math.floor(+now || 0), Date.now()); };
+export function ebFlush() { if (buf) saveNow(); } // 새로고침 직전 (srvhost reload·update · pagehide)
 function saveNow() { if (saveT) { clearTimeout(saveT); saveT = null; } lastSave = Date.now(); lsPut(EB.key, { rev, list: buf }); } // 저장 실패(꽉 참)는 무시 · 메모리엔 그대로
 function saveSoon(now) {
   if (now - lastSave >= EB.saveGapMs) { saveNow(); return; }
@@ -46,7 +51,8 @@ function saveSoon(now) {
 export function ebPrune(now = Date.now()) {
   const l = ebList(), cut = now - EB.keepMs;
   for (let i = l.length - 1; i >= 0; i--) if (+l[i].b < cut) l.splice(i, 1);
-  if (l.length > EB.max) l.splice(0, l.length - EB.max);
+  // 🧯 v228.20 꽉 차면 ℹ → ⚠ → ❌ 차례로 오래된 것부터 (리스크팀 경고가 진짜 ❌ 를 밀어내지 않게)
+  for (const k of ['i', 'w', 'e']) for (let i = 0; i < l.length && l.length > EB.max;) { if (l[i].k === k) l.splice(i, 1); else i++; }
   return l;
 }
 // k: 'e' ❌ · 'w' ⚠ · 'i' ℹ · s: EB_SRC 키 · 같은 (k·s·글) 이면 횟수만 더하고 맨 뒤로
@@ -60,11 +66,11 @@ export function ebAdd(k, s, msg, now = Date.now()) {
     let x;
     if (i >= 0) { x = l[i]; x.n = (+x.n || 1) + 1; x.b = now; if (i !== l.length - 1) { l.splice(i, 1); l.push(x); } }
     else { x = { k: kk, s: ss, m, n: 1, a: now, b: now }; l.push(x); }
-    rev++; ebPrune(now); saveSoon(now);
+    bump(now); ebPrune(now); saveSoon(now);
     return x;
   } catch { return null; } finally { busy = false; }
 }
-export function ebClear() { buf = []; rev++; saveNow(); }
+export function ebClear() { buf = []; bump(0); saveNow(); }
 export function ebReset() { buf = null; rev = 0; lastSave = 0; if (saveT) { clearTimeout(saveT); saveT = null; } } // 시험용: 저장소에서 다시 읽음
 
 // ── 요약 (st 'eb' · 바뀔 때만 감) · v: 그 기계 앱 버전
@@ -111,7 +117,7 @@ export function ebFromErrlog(kind, m, w = '') {
   return { k: sev, s, m: w ? `${t} @ ${w}` : t };
 }
 // 대화·기록 줄 → (k, s) 또는 null (순수) · 직원 대화(분석 글)는 안 봄 · SYS(엔진 기록)·GUARD(리스크팀)만
-const ERR_RE = /오류|실패|못 했|못했|에러|\berror\b|failed|🆘/i, WARN_RE = /⚠|⛔|🛑|🚨|🆘|멈춤|못 |막았|막음|끊김|한도/;
+const ERR_RE = /오류|실패|못 했|못했|에러|\berror\b|failed|🆘/i, WARN_RE = /⚠|⛔|🚨|🆘|멈춤|끊김|한도/; // 🧯 v228.20 '못 '·'막았'·'막음'·🛑 뺌 (보통 매수 거절이라 오류함을 채움)
 export function ebFromLog(who, text) {
   const t = String(text ?? ''); if (!t) return null;
   const w = String(who ?? '');
@@ -124,7 +130,7 @@ export function ebFromLog(who, text) {
 export function ebArgs(args) {
   return (Array.isArray(args) ? args : []).map(a => {
     if (a instanceof Error || (a && typeof a === 'object' && typeof a.message === 'string' && 'stack' in a)) return `${a.message}${String(a.stack || '').split('\n').slice(1, 2).map(l => ` ${l.trim()}`).join('')}`;
-    if (a && typeof a === 'object') { try { return JSON.stringify(a).slice(0, 300); } catch { return '[객체]'; } }
+    if (a && typeof a === 'object') { try { return ebClean(JSON.stringify(a), 300); } catch { return '[객체]'; } } // 🧯 v228.20 자르기 전에 지움 (잘린 키 조각이 남지 않게)
     return String(a);
   }).join(' ');
 }
@@ -132,6 +138,7 @@ export function ebArgs(args) {
 export function installErrBox({ con = globalThis.console } = {}) {
   if (!con || con.__ptEb) return false;
   con.__ptEb = true;
+  try { globalThis.addEventListener?.('pagehide', ebFlush); } catch { /* 저장만 */ }
   for (const [f, k] of [['error', 'e'], ['warn', 'w']]) {
     const o = con[f]; if (typeof o !== 'function') continue;
     con[f] = function (...a) { try { ebAdd(k, 'console', ebArgs(a)); } catch { /* 기록만 */ } return o.apply(this, a); };
@@ -234,8 +241,10 @@ export function setupEbBox({ $, getViewer = () => null, appV = '', now = () => D
       st.full = { rev, list: out, at: now() }; st.fullAt = now(); st.msg = `✓ 서버 오류 ${out.length}줄 받음`;
       return true;
     } catch { st.msg = '서버가 지금 답을 못 해요 · 잠시 뒤 🔄'; return false; }
-    finally { st.busy = false; render(); chip(); }
+    finally { st.fullAt = now(); st.busy = false; render(); chip(); } // 🧯 v228.20 실패해도 시각을 남김 → 30초 안엔 저절로 다시 안 받음
   }
+  // 펼칠 때 저절로 받기: 서버 요약이 받은 것보다 새롭고 마지막 시도가 30초 넘었을 때만
+  function want() { const sv = srvSum(); if (sv && (!st.full || st.full.rev < sv.rev) && now() - st.fullAt > 30e3) full(); }
   function report() {
     const v = view();
     return ebReport({ appV, srvV: v.srv?.v || '', mode: v.srv ? 'srv' : 'own', srvList: v.srv ? v.list : null, srvSum: v.srv, ownList: ebList().slice().reverse(), now: now() });
@@ -252,9 +261,9 @@ export function setupEbBox({ $, getViewer = () => null, appV = '', now = () => D
   });
   box?.addEventListener('toggle', ev => {
     const d = ev.target; if (d?.id !== 'eb-det') return;
-    st.open = !!d.open;
-    if (st.open) { markSeen(); const sv = srvSum(); if (sv && (!st.full || (st.full.rev < sv.rev && now() - st.fullAt > 30e3))) full(); }
+    const was = st.open; st.open = !!d.open; // 🧯 v228.20 다시 그릴 때(innerHTML) 브라우저가 또 'toggle' 을 냄 → 닫힘→열림 일 때만 (끝없이 받던 것)
+    if (st.open && !was) { markSeen(); want(); }
   }, true);
-  $('#eb-chip')?.addEventListener('click', () => { st.open = true; try { onChip(); } catch { /* 화면만 */ } render(); markSeen(); const sv = srvSum(); if (sv && !st.full) full(); });
+  $('#eb-chip')?.addEventListener('click', () => { st.open = true; try { onChip(); } catch { /* 화면만 */ } render(); markSeen(); want(); });
   return { render, chip, full, report, markSeen, newCount, get st() { return st; } };
 }
