@@ -80,10 +80,10 @@ test('🔬 깊은 호가: 15개는 3묶음 (5개씩) · 10초 8번 예산 그대
   assert.equal(seen.size, 15); assert.equal(DD.DD.maxPer10, 8);
 });
 
-test('🎯 사무실 모니터 벽 = 감시 코인 수 (픽셀 5×3 · 3D 같은 판 안 5×3)', () => {
+test('🎯 사무실 모니터 벽 = 감시 코인 수 (픽셀 5×3 · 3D 는 트레이딩룸: 둥근 모니터 + 비디오 월)', () => {
   assert.equal(O.WALL_N, D.DK.n);
   const o3 = read('js/office3d.js');
-  assert.match(o3, /wall: 15 \}/); assert.doesNotMatch(o3, /wall10/);
+  assert.match(o3, /function tradeDesk\(/); assert.match(o3, /📺 비디오 월/); assert.doesNotMatch(o3, /wall10/);
   assert.match(read('js/main.js'), /전담 코인 15개 보는 중/);
   assert.match(read('index.html'), /전담 코인 15개만/);
 });
