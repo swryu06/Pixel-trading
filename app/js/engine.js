@@ -2766,3 +2766,5 @@ import { installMfe } from './mfetgt.js';
 installMfe(Engine.prototype);
 import { installSoft } from './softgate.js'; // 🟠🏜 v228.43 쉼 시간엔 절반 크기로 · 가뭄 모드 (맨 끝에 붙임 · 위 본문은 그대로)
 installSoft(Engine);
+import { installSp } from './simpass.js'; // 🎯🔭 v228.51 시완 통과 순서 · 넓게 훑기: 훑기 자료에 들고 있는·대기·막힌 코인 (맨 끝에 붙임 · 위 본문은 그대로)
+installSp(Engine);

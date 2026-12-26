@@ -77,7 +77,7 @@ export function tmRealized(S, r, rt = 0.18) {
 
 // ── 엔진 고리 ──────────────────────────────────────────────
 // 미리 셈 꺼내기: 기억(10분) → 유진 봉(1분·5분) · 데운 봉 → 1년 차트 저장 5분봉(80ms 안) · 없으면 null (뒤에서 데움)
-async function tmPrep(eng, m, now) {
+export async function tmPrep(eng, m, now) {
   const C = (eng.__tmP ||= new Map()), c = C.get(m);
   if (c && now - c.at < TMG.cacheMs) return c.P;
   const B = eng.dkBars?.[m] || {}, W = eng.__tmW?.[m];
@@ -94,7 +94,7 @@ async function tmPrep(eng, m, now) {
   return P;
 }
 // 뒤에서 데우기 (5분봉 200개 · 빗썸 봉 길 그대로 · 1분 6번까지 · 기다리지 않음)
-function tmWarm(eng, m, now) {
+export function tmWarm(eng, m, now) {
   const w = (eng.__tmWq ||= { min: 0, n: 0 }), mi = Math.floor(now / 60e3); if (w.min !== mi) { w.min = mi; w.n = 0; }
   if (w.n >= TMG.warmPerMin || !eng.api?.candles) return; w.n++;
   Promise.resolve().then(() => eng.api.candles(m, 5, 200)).then(raw => { (eng.__tmW ||= {})[m] = { at: Date.now(), S: colsOf(normCandles(raw || []), 5, Date.now()) }; }).catch(() => { /* 다음에 */ });

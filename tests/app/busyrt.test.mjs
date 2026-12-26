@@ -192,6 +192,6 @@ test('🔓 소스: 잠금은 잠깐만 빼고 봄 (동기 · finally 로 되돌�
   assert.match(src, /if \(w === 'go'\) \{ now = Date\.now\(\); bw\.went = 1; continue; \}/);
   assert.match(src, /this\.dkBuying = true;\n    try \{\n      \/\/ 🔍 v212 다인 감사/, '잠금은 관문을 다 지난 뒤 바로 (await 없이)');
   assert.ok(!read('app/js/engine.js').includes('deskWaitPlan') && !read('app/js/broker.js').includes('deskWaitPlan'));
-  assert.ok(read('app/README.md').split('\n## ')[1].startsWith("v228.60 🔓 유진 '다른 매수 중' 못 삼 고침 (끝나면 바로 다시 · 진짜 이유 · 완화 신호도 60초 재시도)"));
-  assert.ok(read('app/sw.js').includes('pt-v228.60'));
+  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith("v228.64 🔓 유진 '다른 매수 중' 못 삼 고침 (끝나면 바로 다시 · 진짜 이유 · 완화 신호도 60초 재시도)")));
+  assert.ok(read('app/sw.js').includes('pt-v228.64'));
 });
