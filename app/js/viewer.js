@@ -30,6 +30,7 @@ import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전�
 import { stfIn } from './stf.js'; // 🧠 v228.76
 import { ahIn } from './acehk.js'; // 👔 v228.46
 import { labIn } from './lab.js'; import { cwIn } from './labcw.js'; import { mjIn } from './labmj.js'; import { ehIn } from './labeh.js'; // 🧪 v228.79 B1 1차 출근
+import { iaIn } from './labia.js'; import { hrIn } from './labhr.js'; import { tyIn } from './labty.js'; import { syIn } from './labsy.js'; // 🧪 v228.82 B1 2차 출근
 import { rpIn } from './replay.js'; import { spIn as shpIn } from './shprune.js'; // ⏩🧹 v228.69
 
 export const VMSG = Object.freeze({
@@ -201,6 +202,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
     st.i4View = i4Ok(M.i4); // 📊 v228.70 서버의 새 지표 4개 줄
     st.lbView = M.lb && typeof M.lb === 'object' ? { cw: cwIn(M.lb.cw), mj: mjIn(M.lb.mj), eh: ehIn(M.lb.eh) } : undefined; if (M.lb && typeof M.lb === 'object') { try { labIn(M.lb.s); } catch { /* 그림만 */ } } // 🧪 v228.79 서버의 B1 직원 상태 · 📋 줄
+    st.lb2View = M.lb2 && typeof M.lb2 === 'object' ? { ia: iaIn(M.lb2.ia), hr: hrIn(M.lb2.hr), ty: tyIn(M.lb2.ty), sy: syIn(M.lb2.sy) } : undefined; // 🧪 v228.82 서버의 B1 이안·하람·태윤·소율 📋 줄 · 🧯 보고
     st.yjmView = yjmOk(M.yjm); // 🟢📦 v228.68 서버의 유진 종류 증명 · 자리 두 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.wbView = wbIn(M.wb); // ⏳ v228.52 서버의 대기 매수 (예전 서버면 없음 → null)

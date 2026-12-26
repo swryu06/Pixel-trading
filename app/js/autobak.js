@@ -21,7 +21,7 @@ export const AB = Object.freeze({
   rawCap: 48 * 1024 * 1024, zCap: 16 * 1024 * 1024, storeCap: 160 * 1024 * 1024,
   part: 30000, maxParts: 600, pullGapMs: 30 * 60e3, oldGapMs: 6 * 3600e3, tries: 3, verMs: 180e3,
 });
-export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', ver: '새 버전 뒤 첫', rst: '되돌리기 전', srv: '서버에서 받음' }); // 🔧 v228.18 ver: 다시 켜져 새 버전이 된 뒤 처음 (이미 새 버전으로 옮긴 기록)
+export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', ver: '새 버전 뒤 첫', rst: '되돌리기 전', srv: '서버에서 받음', sy: '🗂 정리 전' }); // 🗂 v228.82 sy: 소율이 오래된 기록을 줄이기 직전 // 🔧 v228.18 ver: 다시 켜져 새 버전이 된 뒤 처음 (이미 새 버전으로 옮긴 기록)
 // 너무 클 때 먼저 빼는 기록 (다시 쌓이거나 화면용 · 큰 순서로) — 거래 일지·보유·설정·교훈·수칙은 절대 안 뺌
 //  🔧 v228.18 증명 장치 기록(backup.js LEVER_KEYS · 🐘 bigLog 등)은 절대 안 뺌: 빠진 사본으로 되돌리면 지금 폰의 증명 기록이 지워짐
 export const AB_DROP = Object.freeze(['scene2', 'iftrail', 'newsLog', 'newsLogCn', 'themeLog', 'meetings', 'sellmeets', 'asks', 'chiefLog', 'makerLog', 'simcal', 'eqsnap', 'deskLog'].filter(k => !LEVER_KEYS.includes(k)));

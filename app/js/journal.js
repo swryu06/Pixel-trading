@@ -7,6 +7,7 @@ import { chaseWhy } from './meetgate.js';
 import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
 import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
+import { iaSlip } from './labia.js'; // 📏 v228.82 B1 이안 코인별 실제 미끄러짐 (10건↑ · 올리기만)
 import { ncRet } from './newscat.js'; // 📰 v228.46 뉴스 종류 후보 5·30·60분 수익
 import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
 import { isCgr } from './gate5.js'; // 🔓 v228.44 ④ 🎚 확신도 구제 매수 유형
@@ -374,7 +375,9 @@ const avgSlip = xs => xs.reduce((s, x) => s + Math.max(0, x.pct), 0) / xs.length
 // 배운 미끄러짐(%, 한쪽): 실전만. 이 코인 5건 이상이면 그 평균, 아니면 전체 5건 이상 평균. 기록이 모자라면 null (설정값을 씀)
 // 📏 v228.41 실제 미끄러짐(slipreal · 전체 5건부터 · ⚙ slipAuto)은 여기선 안 섞음 → roundTrip·slipPct 에서만 '더 큰 쪽' (호가 차이 더하기가 빠지지 않게)
 export function slipLearned(cfg, market) { return slipLearned0(cfg, market); }
-const slipReal = (cfg, market) => { try { const a = slipFor(cfg, market); return Number.isFinite(a) ? a : null; } catch { return null; } };
+const slipReal = (cfg, market) => { let a = null; try { a = slipFor(cfg, market); } catch { a = null; } const b = slipIa(cfg, market); if (b != null) a = Math.max(Number.isFinite(a) ? a : 0, b, Number.isFinite(+cfg?.slippagePct) ? +cfg.slippagePct : 0); return Number.isFinite(a) ? a : null; };
+// 📏 v228.82 B1 이안: 이 코인 최근 14일 실전 체결 10건↑ 평균 (⚙ labIa 끄면 안 씀 · 설정값보다 낮게는 안 함 · 0.6% 위로 안 감) → 위 '더 큰 쪽'에만 들어감 (비용은 올라가기만)
+const slipIa = (cfg, market) => { if (cfg?.labIa === 'off') return null; try { const v = iaSlip(market); return Number.isFinite(v) ? v : null; } catch { return null; } };
 function slipLearned0(cfg, market) {
   if (cfg.slipLearn === false) return null;
   { const m = slipModel(cfg, market); if (m.n > 0) return m.v; } // 🔬 v200 체결 기록(fills)이 있으면 튼튼한 평균 → 설정값 쪽으로 당김 (코인별 10건부터 · 모든 모드)

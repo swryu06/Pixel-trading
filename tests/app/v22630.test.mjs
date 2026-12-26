@@ -91,8 +91,8 @@ test('🖼 사무실 · 3D · 카드 · 자료 창 연결 (같은 색·같은 �
 
 test('📦 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228\.81';$/m); assert.match(sw, /'js\/wlight\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.81'/);
+  assert.match(sw, /^const V = 'pt-v228\.82';$/m); assert.match(sw, /'js\/wlight\.js'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.82'/);
   assert.match(read('app/README.md'), /## 📡 v226\.30: 지훈 작동 불빛/);
   assert.match(read('app/js/engine.js'), /Object\.assign\(Engine\.prototype, wlMethods\)/);
   assert.doesNotMatch(read('app/js/wlight.js'), /fetch\(|api\.|broker|sell|buy/, '요청·매매 없음');
