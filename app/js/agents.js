@@ -32,6 +32,7 @@ import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { ZO, zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { odPick } from './gate5.js'; // 🔓 v228.44 ③ 🤖 걸러진 후보는 심사 자리를 안 씀
+import { spMeet, spSeen, spTick, isHk } from './simpass.js'; // 🎯 v228.51 시완 통과 순서 (그림자 → 증명 → 실전)
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
 import { dcSize, dcApply } from './debcon.js'; // 🔄 v228.46 토론 기여도 (토론이 사게 바꾼 매수 크기)
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, newsWarn, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
@@ -1502,7 +1503,7 @@ export async function runResearch(llm, ctx, io) {
   };
   // 🩹 v226.15 한 후보 심사 중 AI 오류(잘린 답·과부하·통신 끊김)가 나도 회의 전체를 버리지 않음: 그 후보만 관망(reason 'error') · 앞에서 승우가 결재한 매수·점수판·직원 기록은 그대로
   //  (크레딧 부족은 엔진이 따로 처리하게 그대로 던짐)
-  const judgeSafe = async c => { try { const r = await judge(c); dprNote(r, c); return r; } catch (e) {
+  const judgeSafe = async c => { try { const r = await judge(c); dprNote(r, c); try { if (od && r && r.reason !== 'error' && (ctx.dpr?.via || '') === 'meet') spSeen(c.market, passes(r, ctx), { hk: isHk(r) || isHk(r.ace) }); } catch { /* 🎯 v228.51 기록만 */ } return r; } catch (e) {
     if (isCreditErr(e)) throw e;
     for (const a of ['ZEN', 'ACE', 'BLITZ', 'INSP', 'BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS']) { try { io.busy(a, false); } catch { /* 그림만 */ } }
     const msg = String(e?.message || e || '?').slice(0, 80);
@@ -1514,7 +1515,10 @@ export async function runResearch(llm, ctx, io) {
   // 최대 maxReview(1~3)개. 3순위는 하루 AI 예산이 30% 넘게 남았을 때만, 회의가 15분을 넘기면 다음 순위는 안 봄
   // 🎯 v179: 관문이 열려 있으면 회의 후보(🎲 빼고)를 기대 수익 높은 순으로 (증명한 '기대 높은 후보를 산다'와 실제 순서를 맞춤 · 2순위부터의 경계 규칙은 그대로)
   const evOrd = a => (evg?.open && a.length > 1 ? a.map((b, i) => [b, i]).sort((x, y) => (Number.isFinite(y[0].ev) ? y[0].ev : -Infinity) - (Number.isFinite(x[0].ev) ? x[0].ev : -Infinity) || x[1] - y[1]).map(x => x[0]) : a);
-  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? odPick(openRank(board.filter(b => odF(b))), b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), OPEN.pool) : over.slice(0, maxReview(ctx.cfg)); /* 🔓 v228.44 ③ 앞 5개는 🤖 걸러질 후보 빼고 셈 · 코드 점수 1 넘는 후보 먼저 */ // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
+  // 🎯 v228.51 시완 통과 순서: 정기 회의 🗣 후보를 (통과 가능성 × 기대 순수익) 순으로도 세워 그림자 기록 → 증명되면 그 순서로 심사 3자리 (자격·🤖 처리·최대 3개 그대로)
+  //  앞 5개(odPick · 🤖 처리 그대로) 안에서만 순서를 바꿈 · 코드 점수 1 넘는 후보 먼저(gate5)도 그대로 (묶음 안에서만)
+  const spOd = cs => { try { const cut = b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), o = spMeet({ ranked: cs, isCut: cut, grp: b => (Number.isFinite(b?.cs) && !(b.cs > 1) ? 1 : 0), top: OPEN.top, cfg: ctx.cfg, via: ctx.dpr?.via || '', feat: b => dprFeat({ need: needN, total: b.total, pick: ctx.snap.picks.find(p => p.market === b.market), regime: v?.regime || null }), pickOf: b => ctx.snap.picks.find(p => p.market === b.market) }); if (o.live && o.rec && JSON.stringify(o.rec.cur) !== JSON.stringify(o.rec.nw)) io.say('SIM', `🎯 심사 순서를 통과 가능성 × 기대 순수익 순으로: ${o.rec.nw.map(m => board.find(b => b.market === m)?.name || m).join(' → ')}`); return o.cands; } catch { return cs; } };
+  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? spOd(odPick(openRank(board.filter(b => odF(b))), b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), OPEN.pool)) : over.slice(0, maxReview(ctx.cfg)); /* 🔓 v228.44 ③ 앞 5개는 🤖 걸러질 후보 빼고 셈 · 코드 점수 1 넘는 후보 먼저 */ // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (!od && gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now(), pskip = [];
   // 🚦 v183 토론 전에 '어차피 못 사는' 후보인지 (엔진 ctx.canBuy: 주문 길과 같은 코인별 막기 중 회의가 끝나도 확실히 안 풀리는 것만 · 헷갈리면 안 거름)
@@ -1549,6 +1553,7 @@ export async function runResearch(llm, ctx, io) {
     try { const t = ahTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 👔 v228.46 Haiku → Fable 복귀 (한 번 말함) */ }
     try { const t = dhTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 📝 v228.39 Haiku 계획 전환·되돌림 (한 번 말함) */ }
   }
+  if (od && cands.length && (ctx.dpr?.via || '') === 'meet') { try { const t = spTick(ctx.cfg); if (t?.say) io.say('SIM', t.say); } catch { /* 🎯 v228.51 말만 */ } }
   for (const [i, c] of cands.entries()) {
     const ri = results.length; // 🔧 v183 검사: 실제로 심사한 수 (🚦 거른 후보는 안 셈 → 앞이 다 걸렀으면 이 후보가 1순위처럼 심사받음)
     const rn = ri + (od ? 0 : lcut.length) + ocut.length; // 🔓 v228.44 ③ 🗣 토론 항상 열기에선 🤖 거른 후보가 심사 자리(3개)를 안 씀 (AI 심사는 그대로 최대 3개 · 예산 멈춤 그대로) // 🤖 v226.32 고침 2: 🗣 토론 항상 열기(앞 5개 중 3개 심사)에선 🤖 거른 후보도 심사 자리를 차지함 (거른 만큼 4·5번째 후보가 대신 심사받지 않게 · AI 정말 아낌) · 점수 관문도 같은 셈 (고침 3: ⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · reviewStop)

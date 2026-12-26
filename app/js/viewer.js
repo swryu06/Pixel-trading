@@ -14,6 +14,7 @@ import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
 import { APP_URGENT } from './update.js'; // ⏳ v228.41 급한 버전이면 30분 간격 안 기다림
 import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
+import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
 import { wbIn } from './waitshow.js'; // ⏳ v228.52
@@ -172,6 +173,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(now() > waitEndAt(waitIn(w)))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
+    st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
