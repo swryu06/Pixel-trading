@@ -136,11 +136,11 @@ export const methods = {
     if (!(this.autoOn || this.scalpAuto)) return '자동 매수가 아님';
     if (this.st.kill) return '새 매수 멈춤';
     if (['constrained', 'stopped'].includes(this.brakeLevel)) return '서킷 브레이커';
-    if (this.busy) return '회의 중';
+    // 🔓 v228.44 ① 회의 중·다른 코인 결재 대기에도 삼 (codeNo 코드 길과 같게 · AI 0원) · 같은 코인 결재 대기·apM·잠금·buyN·보유·하루 횟수·block 은 그대로
     if (this.fastIn || this.clIn) return '다른 빠른 매수 중';
     if (this.codeIn || this.csIn) return '다른 코드 매수 중'; // 🔀 v204 📢📦🔁🆕 코드 매수 길 · v205 ⚡ 차트 신호
     if (this.buyN > 0) return '다른 매수 주문이 도는 중';
-    if (this.st.pending) return '결재·매수 대기 중';
+    if (this.st.pending?.market === m) return '이 코인 결재·매수 대기 중';
     const au = this.autoOn ? this.st.auto : null;
     if (au?.maxBuys && au.bought >= au.maxBuys) return `오토 모드 매수 ${au.maxBuys}번을 다 씀`;
     if (au?.coins?.length && !au.coins.includes(m.replace(/^KRW-/, ''))) return '오토 모드에서 고른 코인이 아님';
@@ -251,7 +251,7 @@ export const methods = {
       const sk = clSizeK(J.trades(), this.cfg.mode) * s2h, krw = Math.floor(sz0.krw * sk);
       if (krw < 5000) return miss('💰 최소 주문 미만');
       if (sz0.stopPct > capOf(this.cfg) + 1e-9 || sz0.stopPct > suCapOf(this.cfg) + 1e-9) return miss('🛑 손절 한도'); // 🔧 v199 손절 폭 상한 1.2%도
-      if (this.st.positions.some(p => p.market === m) || this.st.pending || this.buyN > 1 || this.fastIn || this.busy || (this.codeIn && this.codeIn !== m)) return null;
+      if (this.st.positions.some(p => p.market === m) || this.st.pending?.market === m || this.buyN > 1 || this.fastIn || (this.codeIn && this.codeIn !== m)) return miss('그새 다른 길이 삼'); // 🔓 v228.44 ① 회의 중·다른 코인 결재 대기는 그대로 삼 · 조용히 안 끝내고 깔때기에
       { const ln = lastNoOf(this, m, 'codeIn'); if (ln) return miss(`주문 직전: ${ln}`); } // 🔧 v222 현금을 기다린 사이 새 매수 멈춤·브레이커·하루 손실·오토 한도가 바뀌었을 수 있음
       (this.dayNow?.() || this.st.day).trades += 1; this.st.day.cl = (this.st.day.cl || 0) + 1; // 🔀 v204 합침: 🔁·🆕 의 day.code 와 따로 셈
       if (this.autoOn) this.st.auto.bought += 1;

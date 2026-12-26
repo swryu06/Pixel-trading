@@ -193,7 +193,7 @@ test('📡 화면·설정·백업·서버: ⚙ 네 곳 · 📋 장치 줄 · �
   S.save('sellmeets', Array.from({ length: 13 }, (_, i) => ({ act: 'sell', pnlPct: -0.4, rp: 0.3 + (i % 3) * 0.1, good: false })));
   assert.match(H.jhSheetHtml({ ...S.DEFAULT_SETTINGS }, s => s), /📊 보정: 팔기→손절선 올림 \(근거 13건\) · 팔기 · 손실 중 · 그림자 0\/15건/);
   assert.ok(read('app/sw.js').includes("'js/jhwatch.js'"));
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.45 📡 지훈 업그레이드 (👀 업비트 먼저 보기 · 📊 결정 성적 보정 · ⚡ 체결 흐름 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1);
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.47 📡 지훈 업그레이드 (👀 업비트 먼저 보기 · 📊 결정 성적 보정 · ⚡ 체결 흐름 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1);
 });
 
 // 📡 v228.45 검사 고침
