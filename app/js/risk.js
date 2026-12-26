@@ -343,28 +343,51 @@ export const plLimit = (pos, cfg) => (pos.scalp ? +pos.maxMin || SCALP.maxMin : 
 // 지금 각 잠금이 원하는 선 (0 = 아직) · 바닥 확인용 숫자도
 export function plLevels(pos, price, cfg, now = Date.now(), x = PLX.x, y = PLX.y) {
   const e = +pos.entry, s0 = pos.initStop > 0 ? +pos.initStop : +pos.stop, R = Math.max(0, e - s0), rt = roundTripPct(cfg);
-  const be = beLine(pos, cfg).be, mx = Math.max(+pos.maxPx || 0, price), T = +pos.target || 0, lim = plLimit(pos, cfg);
+  const be = beLine(pos, cfg).be, mx = plPeak(pos, price), T = +pos.target || 0, lim = plLimit(pos, cfg);
   const a = mx >= e + Math.max(PL.beR * R, e * PL.costK * rt / 100) - 1e-9 ? be : 0;
   const b = T > e && mx >= e + x * (T - e) - 1e-9 ? Math.max(be, e + y * (mx - e)) : 0;
   const age = now - pos.openedAt, c = lim > 0 && age >= (lim - PL.lateMin) * 60e3 && age < lim * 60e3 && price >= e * (1 + rt / 100) ? be : 0;
   const cap = price * (1 - PL.bufPct / 100) - plTick(price);
   return { a, b, c, be, mx, cap };
 }
+// 🔧 v228.66 검사 1: 최고가는 '지금 평균 단가로 산 뒤' 것만 (✂ 나머지 반·➕ 추가 매수로 평균이 바뀌면 예전 최고가 버림)
+//  plE = 최고가를 셀 때의 산 값 · plMx = 그 뒤 최고가 · plM0 = 바뀔 때의 maxPx (엔진 maxPx 는 안 내려가니 이보다 높을 때만 새 최고가로 씀)
+const plSame = pos => pos.plE != null && Math.abs(+pos.plE - +pos.entry) <= +pos.entry * 1e-9;
+export const plPeak = (pos, price) => (plSame(pos) ? Math.max(+pos.plMx || 0, price, +pos.maxPx > (+pos.plM0 || 0) ? +pos.maxPx : 0) : Math.max(+pos.maxPx || 0, price));
+export function plTrack(pos, price) {
+  const e = +pos.entry;
+  if (pos.plE == null) { pos.plE = e; pos.plMx = Math.max(+pos.maxPx || 0, price); return; } // 처음 봄: 엔진 최고가 그대로
+  if (!plSame(pos)) { // 평균이 바뀜 → 최고가·잠금 기록 새로 (오늘 셈 표시만 남김)
+    pos.plE = e; pos.plM0 = Math.max(+pos.maxPx || 0, +pos.plMx || 0); pos.plMx = price;
+    if (pos.pl) { if (pos.pl.cnt) pos.pl = { cnt: 1 }; else delete pos.pl; }
+    return;
+  }
+  pos.plMx = plPeak(pos, price);
+}
+// 🔧 v228.66 검사 2: '안 잠갔다면' 다시 걷기용 보유 모습 (예전 규칙 exitRules 가 보는 것만 · 작게)
+const PL_SN = ['entry', 'initStop', 'stop', 'stopHi', 'target', 'openedAt', 'scalp', 'maxMin', 'checked', 'peak', 'trailPct', 'ran', 'extendUntil', 'keepPct', 'beR', 'beSoon', 'beLvl', 'partialDone', 'xh', 'mode', 'via', 'locked', 'tp3'];
+export function plSnap(pos, stop = pos.stop) {
+  const o = {};
+  for (const k of PL_SN) if (pos[k] != null) o[k] = typeof pos[k] === 'object' ? JSON.parse(JSON.stringify(pos[k])) : pos[k];
+  o.stop = +stop; o.stopHi = +stop;
+  return o;
+}
 // 한 걸음: 손절선을 올렸으면 true · 그림자 몫은 pos.pl.sh 에 적기만
 export function plStep(pos, price, cfg, now = Date.now()) {
   if (!(price > 0) || !plOk(pos, cfg)) return false;
+  plTrack(pos, price);
   const L = plLevels(pos, price, cfg, now), md = plMode(cfg), on = { a: md === 'on', b: md === 'on' && PLX.b === 'on', c: md === 'on' && PLX.c === 'on' };
   const cur = +pos.stop || 0; let best = 0, k = '';
   if (L.cap < L.be) return false; // 지금 값이 본전선 + 버퍼 아래면 안 올림 (걸자마자 팔리지 않게 · 다시 오르면 그때)
   for (const p of ['a', 'c', 'b']) {
     if (!(L[p] > 0)) continue;
     const s = Math.min(L[p], L.cap);
-    if (!on[p]) { if (s > cur + 1e-9) { const pl = (pos.pl ||= {}), sh = (pl.sh ||= {}); if (!sh[p]) sh[p] = { s: +s.toFixed(8), t: now, b: cur }; else if (s > sh[p].s) sh[p].s = +s.toFixed(8); } continue; }
+    if (!on[p]) { if (s > cur + 1e-9) { const pl = (pos.pl ||= {}), sh = (pl.sh ||= {}); if (!sh[p]) sh[p] = { s: +s.toFixed(8), t: now, b: cur, sn: plSnap(pos, cur) }; else if (s > sh[p].s) sh[p].s = +s.toFixed(8); } continue; }
     if (s >= best) { best = s; k = p; }
   }
   if (!(best > cur * (1 + 1e-9))) return false;
   const pl = (pos.pl ||= {});
-  if (!pl.t1) { pl.t1 = now; pl.base = cur; }
+  if (!pl.t1) { pl.t1 = now; pl.base = cur; pl.sn = plSnap(pos, cur); } // sn: 잠그기 직전 모습 (채점 때 예전 규칙으로 다시 걸음)
   pos.stop = +best.toFixed(8); if (!(pos.stopHi >= pos.stop)) pos.stopHi = pos.stop;
   Object.assign(pl, { k, s: pos.stop, at: now, ...(k === 'b' ? { x: PLX.x, y: PLX.y } : {}), n: (pl.n || 0) + 1, ['k' + k]: 1, fresh: 1, ...(pl['t' + k] ? {} : { ['t' + k]: now, ['b' + k]: cur }) });
   return true;

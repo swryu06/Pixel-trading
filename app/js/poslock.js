@@ -5,7 +5,7 @@
 //  · b 목표 잠금 (x, y) 9칸 그림자: 같은 길을 칸마다 다시 걸어 봄 → 30건↑ · 줄인 평균 > 0 · t > 1 일 때만 가장 나은 칸으로 바꿈
 //  · 되돌림: b·c 가 손절선을 실제로 올린 최근 20번 (잠금 − 안 잠금) 합 < 0 → 그 몫만 3일 그림자 (한 줄)
 import { load, save } from './store.js';
-import { PL, PLX, plMode, plOk, roundTripPct } from './risk.js';
+import { PL, PLX, plMode, plOk, roundTripPct, exitRules, plSnap } from './risk.js';
 
 export const PLK = Object.freeze({ key: 'posLock', keep: 200, gridKeep: 300, waitMin: 2, maxAgeMin: 190, minN: 30, shrinkK: 10, tMin: 1, revN: 20, offDays: 3, xs: [0.6, 0.7, 0.8], ys: [0.3, 0.5, 0.7], everyMs: 60e3 });
 const fin = Number.isFinite, r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 1e4) / 1e4;
@@ -29,15 +29,28 @@ export function plSync(cfg, now = Date.now(), v = plLoad()) {
 }
 
 // ── 1분봉 길 걷기 (같은 규칙 · 손절 먼저 · 목표 · 시간 끝은 마지막 종가) → 판 값
-//  o: { e, from, stop, tg, end, be, rt, lock: null | { x, y, a, b, c, lim, open } }
+//  o: { e, from, stop, tg, end, be, rt, lock: null | { x, y, a, b, c, lim, open }, sn?, cf? }
+//  🔧 v228.66 검사 2: sn(보유 모습)·cf(비용·시간 손절 설정)가 있으면 예전 규칙(exitRules · 잠금 끔)도 봉마다 같이 돌림
+//   (1R·beR 본전 · ⚡ 20분 점검·추적 · 60분 정리 · 스윙 0.5R 시간 손절) → '안 잠갔다면'도 실제처럼 · 없으면(예전 줄) 손절선 그대로
+const PH_W = Object.freeze({ phase: 'trade' });
+const OUT = new Set(['target', 'partial']), STOPW = new Set(['stop', 'hard', 'close']);
 export function plWalk(bars, o) {
   let stop = +o.stop, mx = 0, last = null;
   const L = o.lock, cost = o.e * PL.costK * (o.rt || 0) / 100, R = Math.max(0, o.e - (o.s0 || o.stop));
+  const p = o.sn && typeof o.sn === 'object' ? { ...JSON.parse(JSON.stringify(o.sn)), stop, stopHi: stop } : null;
+  const cf = p ? { feePct: 0.04, slippagePct: 0.05, ...(o.cf || {}), posLock: 'off', fakeDropStop: 'off', wickConfirm: 'off' } : null;
   for (const k of bars) {
     if (k.t + 60e3 <= o.from) continue;
     if (k.t >= o.end) break;
     if (k.l <= stop) return { px: Math.min(stop, k.o), why: 'stop', t: k.t };
-    if (o.tg > 0 && k.h >= o.tg) return { px: o.tg, why: 'target', t: k.t };
+    if (p) { // 예전 규칙: 고가 → 종가 순서로 (손절은 위에서 저가로 먼저)
+      for (const [px, t] of [[k.h, k.t + 30e3], [k.c, k.t + 60e3]]) {
+        p.stop = stop; p.stopHi = stop;
+        let w = ''; try { w = exitRules(p, px, PH_W, cf, t); } catch { w = ''; }
+        if (p.stop > stop) stop = p.stop;
+        if (w && w !== 'trail') return { px: OUT.has(w) ? Math.min(px, +p.target || px) : STOPW.has(w) ? stop : k.c, why: w, t: k.t }; // 시간 정리 등은 그 봉 종가 (고가로 팔았다고 치지 않음) · 📈 반 익절은 목표가 전량으로 셈
+      }
+    } else if (o.tg > 0 && k.h >= o.tg) return { px: o.tg, why: 'target', t: k.t };
     mx = Math.max(mx, k.h); last = k;
     if (L) { // 봉 끝 값으로 잠금 (실전처럼 올리기만 · 지금 값 − 버퍼 위로는 안 올림)
       const cap = k.c * (1 - PL.bufPct / 100); let s = 0;
@@ -59,7 +72,9 @@ export function plQueue(pos, trade, cfg, now = Date.now(), v = plLoad()) {
   const be = pos.entry * (1 + Math.max(rt, +pos.beLvl > rt ? +pos.beLvl : 0) / 100), o = +pos.openedAt || now;
   const it = { pid: String(pos.id || ''), m: pos.market, e: +pos.entry, x: +trade.exit, q: +pos.qty || 0, o, c: now, end: lim > 0 ? o + lim * 60e3 : now + 60 * 60e3, lim, tg: +pos.target || 0, s0: +(pos.initStop || pos.stop), be: r4(be), rt,
     ...(pl.t1 ? { lk: { base: +pl.base, t1: +pl.t1, ka: pl.ka ? 1 : 0, kb: pl.kb ? 1 : 0, kc: pl.kc ? 1 : 0, n: +pl.n || 0, s: +pl.s, x: +pl.x || PLX.x, y: +pl.y || PLX.y } } : {}),
-    ...(pl.sh && Object.keys(pl.sh).length ? { sh: pl.sh } : {}) };
+    ...(pl.sh && Object.keys(pl.sh).length ? { sh: pl.sh } : {}),
+    ...(pl.sn ? { sn: pl.sn } : {}), s1: plSnap({ ...pos, checked: false, peak: null, ran: false, extendUntil: 0, partialDone: false, xh: undefined }, +(pos.initStop || pos.stop)), // 🔧 검사 2: 예전 규칙 다시 걷기 (잠그기 직전 · 처음 산 때)
+    cf: { feePct: +cfg.feePct, slippagePct: +cfg.slippagePct, timeStopMin: +cfg.timeStopMin || 0, partialTakePct: +cfg.partialTakePct || 0 } };
   if (pl.t1) trade.pl = { k: pl.k, n: +pl.n || 0, ...(pl.kb ? { b: 1 } : {}), ...(pl.kc ? { c: 1 } : {}) };
   v.q.push(it); plSave(v);
   return it;
@@ -72,18 +87,20 @@ export function plGrade(it, bars, now = Date.now()) {
   const act = (it.x / it.e - 1) * 100;
   // 실전 줄: 잠금이 실제로 손절선을 올림 → 실제 − 안 잠금 (잠금 전 손절선으로 그 뒤를 걸음)
   if (it.lk) {
-    const w = plWalk(bars, { ...base, from: it.lk.t1, stop: it.lk.base, lock: null });
+    const w = plWalk(bars, { ...base, from: it.lk.t1, stop: it.lk.base, lock: null, ...(it.sn ? { sn: it.sn, cf: it.cf } : {}) });
     if (w) { const d = r3((it.x - w.px) / it.e * 100); out.row = { at: now, d: kst(it.c), pid: it.pid, m: it.m, kb: it.lk.kb, kc: it.lk.kc, ka: it.lk.ka, dp: d, krw: Math.round((it.x - w.px) * it.q), act: r3(act), live: 1 }; }
   } else if (it.sh) { // 그림자 줄 (몫이 그림자였음): 잠갔다면 − 실제
+    out.rows = []; // 🔧 검사 4: 몫마다 한 줄 (a 도 a 를 켜고 걸음)
     for (const p of ['b', 'c', 'a']) {
       const sh = it.sh[p]; if (!sh) continue;
-      const w = plWalk(bars, { ...base, from: +sh.t, stop: +sh.b || it.s0, lock: { a: 0, b: p === 'b' ? 1 : 0, c: p === 'c' ? 1 : 0, x: PLX.x, y: PLX.y, lim: it.lim, open: it.o } });
-      if (w) { out.row = { at: now, d: kst(it.c), pid: it.pid, m: it.m, ['k' + p]: 1, dp: r3((w.px - it.x) / it.e * 100), krw: Math.round((w.px - it.x) * it.q), act: r3(act), sh: 1 }; break; }
+      const w = plWalk(bars, { ...base, from: +sh.t, stop: +sh.b || it.s0, lock: { a: p === 'a' ? 1 : 0, b: p === 'b' ? 1 : 0, c: p === 'c' ? 1 : 0, x: PLX.x, y: PLX.y, lim: it.lim, open: it.o }, ...(sh.sn ? { sn: sh.sn, cf: it.cf } : {}) });
+      if (w) out.rows.push({ at: now, d: kst(it.c), pid: it.pid, m: it.m, ['k' + p]: 1, dp: r3((w.px - it.x) / it.e * 100), krw: Math.round((w.px - it.x) * it.q), act: r3(act), sh: 1 });
     }
+    if (out.rows.length) out.row = out.rows[0]; else delete out.rows;
   }
   // b 칸 그림자: 처음부터 같은 길을 칸마다 (a·c 는 그대로 켬)
   const g = {};
-  for (const x of PLK.xs) for (const y of PLK.ys) { const w = plWalk(bars, { ...base, from: it.o, stop: it.s0, lock: { a: 1, b: 1, c: 1, x, y, lim: it.lim, open: it.o } }); if (w) g[cellOf(x, y)] = r3((w.px / it.e - 1) * 100); }
+  for (const x of PLK.xs) for (const y of PLK.ys) { const w = plWalk(bars, { ...base, from: it.o, stop: it.s0, lock: { a: 1, b: 1, c: 1, x, y, lim: it.lim, open: it.o }, ...(it.s1 ? { sn: it.s1, cf: it.cf } : {}) }); if (w) g[cellOf(x, y)] = r3((w.px / it.e - 1) * 100); }
   if (Object.keys(g).length === PLK.xs.length * PLK.ys.length) out.grid = { at: now, pid: it.pid, m: it.m, g, act: r3(act) };
   return out;
 }
@@ -140,10 +157,10 @@ export function plInstall(eng) {
     const pl = pos?.pl;
     if (why === 'trail' && pl?.fresh) {
       delete pl.fresh;
+      if (!pl.cnt) { pl.cnt = 1; try { this.st.day.plN = (+this.st.day.plN || 0) + 1; } catch { /* 셈만 */ } } // 🔧 검사 3: 오늘 n번 = 잠근 보유 수 (올릴 때마다 아님)
       if (pl.only) { // 잠금만 올림: 예전 본전 말·표시(beDone) 없이 🔒 한 줄
         delete pl.only;
         try { plSay(this, pos, px); } catch { /* 말만 */ }
-        try { this.st.day.plN = (+this.st.day.plN || 0) + 1; } catch { /* 셈만 */ }
         this.save?.();
         return undefined;
       }
@@ -184,7 +201,7 @@ export async function plTick(eng, now = Date.now()) {
       if (!out) continue; // 다음 1분에 다시
       v = plLoad();
       v.q = v.q.filter(x => !(x.pid === it.pid && x.c === it.c));
-      if (out.row) v.rows.push(out.row);
+      if (out.rows) v.rows.push(...out.rows); else if (out.row) v.rows.push(out.row);
       if (out.grid) v.grid.push(out.grid);
       plSave(v);
     }

@@ -174,3 +174,59 @@ test('설정 4곳 · 백업 · sw · 엔진·broker·서버 본문 그대로', (
   const d = execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'app/js/engine.js', 'app/js/broker.js', 'server'], { cwd: new URL('../../', import.meta.url) }).toString().trim();
   assert.equal(d, '', '엔진·broker·server 안 바꿈');
 });
+
+// ── v228.66 검사 고침 (회귀)
+test('검사 1: ✂ 나머지 반·➕ 추가 매수로 평균이 바뀌면 예전 최고가로 잠그지 않음 (새 평균 뒤 최고가만)', () => {
+  reset();
+  const cfg = { ...CFG, timeStopMin: 0 };
+  const pos = near({ scalp: false, entry: 3000, stop: 2982, initStop: 2982, target: 3060, maxPx: 3012 });
+  assert.equal(R.checkExit(pos, 3010, PH, cfg, M(5)), ''); assert.equal(pos.stop, 2982); assert.equal(pos.plMx, 3012, '처음 봄: 엔진 최고가 그대로');
+  pos.pl = { t1: M(4), base: 2982, k: 'a', cnt: 1, ka: 1 }; // (예전 잠금 기록이 있었다 치고)
+  pos.entry = 2992.5; // ✂ 나머지 반 2,985 → 평균 2,992.5 (새 트리거 ≈ 3,006 · maxPx 3,012 는 예전 평균 때 것)
+  assert.equal(R.checkExit(pos, 3001, PH, cfg, M(6)), '', '예전 최고가로 본전 잠금 안 함');
+  assert.equal(pos.stop, 2982); assert.deepEqual(pos.pl, { cnt: 1 }, '잠금 기록 새로 (오늘 셈만 남김)'); assert.equal(pos.plMx, 3001);
+  assert.equal(R.checkExit(pos, 3002.5, PH, cfg, M(7)), ''); assert.equal(pos.stop, 2982, 'maxPx 3,012 는 그대로여도 안 씀');
+  pos.maxPx = 3013; assert.equal(R.plPeak(pos, 3002.8), 3013, '평균 바뀐 뒤 새 최고가는 씀');
+  // 새 평균 뒤 진짜로 3,006 넘게 올랐다가 지금 3,002.8 (예전 1R 본전 3,003 전) → 🔒 본전 잠금
+  assert.equal(R.checkExit(pos, 3002.8, PH, cfg, M(8)), 'trail'); assert.equal(pos.pl.k, 'a'); assert.ok(Math.abs(pos.stop - 2992.5 * (1 + R.roundTripPct(cfg) / 100)) < 1e-6);
+});
+
+test('검사 2: 채점의 "안 잠갔다면"은 예전 규칙(⚡ 20분 점검·추적 · 1R 본전 · 시간 정리)도 같이 걸음', () => {
+  reset();
+  const bars = []; let px = 3011;
+  for (let i = 0; i < 60; i++) { const o = px; px += i < 24 ? 1.2 : -2; bars.push({ t: T0 + i * 60e3, o, h: Math.max(o, px) + 0.3, l: Math.min(o, px) - 0.3, c: px }); }
+  const pos = near({ maxMin: 60 }), sn = R.plSnap(pos, 2993);
+  assert.equal(sn.scalp, true); assert.equal(sn.stop, 2993); assert.equal(sn.pl, undefined);
+  const base = { e: 3011, tg: 3063, end: M(60), be: BE, rt: 0.18, s0: 2993, from: M(10), stop: 2993, lock: null };
+  const flat = P.plWalk(bars, base), real = P.plWalk(bars, { ...base, sn, cf: { feePct: 0.04, slippagePct: 0.05, timeStopMin: 60 } });
+  assert.ok(real.px > flat.px + 20, `예전 규칙 추적이 먼저 팖: ${real.px} vs 손절선 그대로 ${flat.px}`); assert.equal(real.why, 'stop');
+  assert.ok(real.px > 3020, `20분 점검 뒤 추적 손절 ${real.px}`);
+  // 실전 줄: 같은 잠금 결과(3,030 에 팔림)라도 지킨 % 가 부풀지 않음
+  const it = { pid: 'p', m: 'KRW-NEAR', e: 3011, x: 3030, q: 10, o: T0, c: M(40), end: M(60), lim: 60, tg: 3063, s0: 2993, be: BE, rt: 0.18, lk: { base: 2993, t1: M(10), ka: 1, kb: 0, kc: 0, n: 1, s: BE, x: 0.7, y: 0.5 } };
+  const old = P.plGrade(it, bars, M(70)).row.dp, now = P.plGrade({ ...it, sn, cf: { feePct: 0.04, slippagePct: 0.05, timeStopMin: 60 } }, bars, M(70)).row.dp;
+  assert.ok(now < old - 0.5, `지킨 % ${now} < 예전 셈 ${old}`);
+  // 판 때 줄에 모습·설정이 붙음
+  reset();
+  const lp = near({ scalp: false, initStop: 2980 }); assert.equal(R.checkExit(lp, 3035, PH, CFG, M(53)), 'trail');
+  assert.equal(lp.pl.sn.stop, 2993, '잠그기 직전 손절선'); assert.equal(lp.pl.sn.scalp, false);
+  const q = P.plQueue(lp, { exit: 3017 }, CFG, M(56));
+  assert.equal(q.sn.stop, 2993); assert.equal(q.s1.stop, 2980, '처음 산 때 모습 = 처음 손절선'); assert.equal(q.cf.timeStopMin, 60);
+});
+
+test('검사 3·4: 오늘 n번은 보유마다 한 번 · 그림자 a 는 a 를 켜고 걸음 · 몫마다 한 줄', async () => {
+  reset();
+  const said = [], e = { st: { day: {} }, cfg: CFG, ui: { say: (a, t) => said.push(t) }, save() {}, exitAct: async () => 'old', wallClose() {} };
+  assert.equal(P.plInstall(e), true);
+  const pos = near({ pl: { k: 'b', fresh: 1, only: 1 } });
+  for (let i = 0; i < 3; i++) { pos.pl.fresh = 1; pos.pl.only = 1; await e.exitAct(pos, 'trail', 3050, {}); }
+  assert.equal(e.st.day.plN, 1, '손절선을 세 번 올려도 한 보유');
+  const p2 = near({ id: 'n2', pl: { k: 'a', fresh: 1 } }); // 예전 규칙도 trail → 예전 길이지만 셈은 함
+  assert.equal(await e.exitAct(p2, 'trail', 3050, {}), 'old'); assert.equal(e.st.day.plN, 2);
+  // 그림자 a·b
+  const bars = []; let px = 3011;
+  for (let i = 0; i < 60; i++) { const o = px; px += i < 25 ? 1.5 : -2.5; bars.push({ t: T0 + i * 60e3, o, h: Math.max(o, px) + 0.3, l: Math.min(o, px) - 0.3, c: px }); }
+  const it = { pid: 'p', m: 'KRW-NEAR', e: 3011, x: 2993, q: 10, o: T0, c: M(45), end: M(60), lim: 60, tg: 3063, s0: 2993, be: BE, rt: 0.18, sh: { b: { s: 3030, t: M(18), b: 2993 }, a: { s: BE, t: M(14), b: 2993 } } };
+  const g = P.plGrade(it, bars, M(70));
+  assert.equal(g.rows.length, 2); const ra = g.rows.find(r => r.ka);
+  assert.ok(ra && ra.dp > 0.4, `a 를 켜면 본전 근처에서 팖: ${ra?.dp}`); assert.ok(g.rows.find(r => r.kb));
+});
