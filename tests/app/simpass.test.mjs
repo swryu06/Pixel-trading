@@ -284,7 +284,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 엔진·회의·�
   assert.match(read('app/js/viewer.js'), /st\.spView = M\.sp \? spIn\(M\.sp\) : undefined;/);
   for (const k of ['simPassSt', 'simPassLog']) assert.ok(B.LEVER_KEYS.includes(k), k);
   assert.match(read('app/sw.js'), /'js\/simpass\.js'/);
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.60 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') >= 0 && rd.indexOf('## v228.60 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') < rd.indexOf('\n## v228.50'));
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.62 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') >= 0 && rd.indexOf('## v228.62 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') < rd.indexOf('\n## v228.50'));
   const eng = read('app/js/engine.js'); assert.ok(eng.trimEnd().endsWith("installSp(Engine);"), '엔진 맨 끝');
   const ag = read('app/js/agents.js');
   assert.match(ag, /cands = od \? spOd\(odPick\(openRank\(board\.filter\(b => odF\(b\)\)\), b => isLowCut\(b, Number\.isFinite\(ctx\.lowCut\) \? ctx\.lowCut : null\), OPEN\.pool\)\) : over\.slice\(0, maxReview\(ctx\.cfg\)\)/, '앞 5개(🤖 처리 gate5)는 그대로 · 그 안에서 순서만');
