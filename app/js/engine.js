@@ -2599,3 +2599,11 @@ for (const k of ['start', 'startAuto', 'toggleKill']) {
     return c0.apply(this, a);
   };
 }
+// 🔮👔 v228.30 (맨 끝에 붙임 · 위 본문은 그대로): 회의 자료에 이번 회의 종류·들고 있는 코인 (다인 거절 예측은 정기 회의·안 든 코인만) · 승우 거절권만으로 산 회의는 기록 (자동 되돌리기)
+import { avMark } from './acevo.js';
+{
+  const m0 = Engine.prototype.meetCtx;
+  Engine.prototype.meetCtx = function (...a) { const o = m0.apply(this, a); try { o.dpr = { via: this.via || 'meet', held: (this.st?.positions || []).map(p => p.market) }; } catch { /* 없으면 예측 안 씀 */ } return o; };
+  const p0 = Engine.prototype.propose;
+  Engine.prototype.propose = Object.assign(async function (res, ...a) { const o = await p0.call(this, res, ...a); try { if (res?.ace?.av && (o === 'buy' || o === 'probe')) avMark(res); } catch { /* 기록만 */ } return o; }, p0); // 표시(fnW 등) 그대로 → 📉 깔때기가 두 번 안 감쌈
+}
