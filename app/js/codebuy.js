@@ -137,13 +137,14 @@ export const methods = {
       this.breaker?.recordToolUse?.('FIRM', 'order', { market: o.m, side: 'bid' });
       const head = o.tag === 'listing' ? '🆕 신규 상장' : o.tag === 'reentry' ? '🔁 익절 뒤 재진입' : '';
       const ssp = scalp ? this.sspPlanBuy?.({ lane: o.via || 'code', via: o.via || 'code', scalp: true, auto: true, maker: !!o.maker, krw: sz.krw, stopPct: sz.stopPct }) || null : null; // ✂ v226.26 스캘핑 나눠 사기 (🎯·📦·📢·🆕 은 안 함) · 실전이면 반만
+      const lad = o.lad && o.via === 'desk' && scalp && !ssp?.live ? this.ladPlanBuy?.(o.lad, sz.krw) || null : null; // 🪜 v228.45 유진 나눠 사기: 반은 지금 · 반은 조금 아래 (반이 최소 주문보다 작으면 null = 한 번에)
       const amt = (ssp?.live ? ssp.k1 : sz.krw).toLocaleString(), sx = this.sspSayKo?.(ssp) || ''; // 🔧 v226.26 고침 2: 🔥·⚡ 선행·🟢·⏳·🔁 말도 실제로 사는 금액 + ✂ 말 (먼저 말하고 반만 사지 않음)
-      if (o.text) this.ui?.say?.(o.who || 'BLITZ', `${o.text} (${amt}원 · 손절 −${sz.stopPct}%)${sx}`);
+      if (o.text) this.ui?.say?.(o.who || 'BLITZ', `${o.text} (${lad ? lad.k1.toLocaleString() : amt}원 · 손절 −${sz.stopPct}%)${sx}${lad ? ` · 🪜 반 먼저 (나머지 ${lad.rest.toLocaleString()}원은 조금 아래 지정가 60초)` : ''}`);
       else if (head) this.ui?.say?.('BLITZ', `${head} ${name}: 회의 없이 코드 확인 → 작게 삽니다 (${amt}원 · ×${o.sizeK ?? o.size ?? 0.5} · 손절 −${sz.stopPct}% · 목표 +${sz.targetPct}%)${sx}.`);
       else if (ssp?.live) this.ui?.say?.('BLITZ', `✂ ${name}: 나눠 사요 → 먼저 ${ssp.k1.toLocaleString()}원 · 20분 안에 −${ssp.d}%까지 눌렸다 버티면 나머지 ${ssp.rest.toLocaleString()}원`);
       let xr = o.extra && typeof o.extra === 'object' ? o.extra : null; // 🔧 v222 결과를 모르는 매수를 맞출 때 다시 붙일 길 규칙 (함수면 주문 값으로 미리 계산)
       if (typeof o.extra === 'function') { try { xr = o.extra({ avg: px, cost: sz.krw, qty: sz.krw / px }, px * (1 - sz.stopPct / 100)) || null; } catch { xr = null; } }
-      const f = await this.broker.buy(this.st, o.m, ssp?.live ? ssp.k1 : sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: o.scalp !== false, name, via: o.via, ...(o.tag ? { tag: o.tag } : {}), ...(xr || o.su ? { x: { ...(xr || {}), ...(o.su ? { su: o.su } : {}) } } : {}), ...(o.maxMove > 0 ? { maxMove: o.maxMove } : {}), ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크) · 🗜 v226.29 고침 1: scalp:false 길(🗜)은 결과 모르던 매수도 스캘핑 아님으로 맞춤
+      const f = await this.broker.buy(this.st, o.m, lad ? lad.k1 : ssp?.live ? ssp.k1 : sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: o.scalp !== false, name, via: o.via, ...(o.tag ? { tag: o.tag } : {}), ...(xr || o.su ? { x: { ...(xr || {}), ...(o.su ? { su: o.su } : {}) } } : {}), ...(o.maxMove > 0 ? { maxMove: o.maxMove } : {}), ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크) · 🗜 v226.29 고침 1: scalp:false 길(🗜)은 결과 모르던 매수도 스캘핑 아님으로 맞춤
       noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f); // 🔬 v200 체결 기록 (예전 📏 포함) · ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
       const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
@@ -155,6 +156,7 @@ export const methods = {
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
       if (aiTag) pos.ai = { ...(pos.ai || {}), ...aiTag }; // 🚀 rp 쉼 맛보기 (lane)
+      if (lad) this.ladAttach?.(pos, lad, f, sz.targetPct); // 🪜 v228.45 나머지 반은 데스크가 60초 동안 (손절선 그대로)
       if (lp) { try { AL.probeUse(o.via, '', now); } catch { /* 셈만 */ } }
       this.st.positions.push(pos);
       this.prices[o.m] = f.avg; this.save();

@@ -42,6 +42,8 @@ import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
 import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
 import { TRL, deskTrialOf, trialRecent, trialDayN } from './desktrial.js'; // 🟡 유진 시험 매수
 import { DW, deskWideOf, wideRecent, wideDayN } from './deskwide.js'; // 📏 유진 손절 폭 ATR 맞춤
+import { TU, tuneLine, yjModeOf } from './desktune.js'; // 🔧 v228.45 유진 기준 자동 조정
+import { LD } from './deskladder.js'; // 🪜 v228.45 유진 나눠 사기
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
 
 const fin = Number.isFinite;
@@ -145,6 +147,13 @@ export const LEVERS = [
     read: cfg => { const ds = load('deskSt', null) || {}, W = ds.wide || {}, md = deskWideOf(cfg), on = md === 'auto' && !(W.off && Date.now() < (+W.off.until || 0)); let r = { n: 0, sum: 0 }; try { r = wideRecent(load('journal', []), { mode: cfg?.mode || null, from: W.from || 0 }); } catch { /* 못 읽음 */ }
       return { mode: md === 'off' ? 'off' : 'auto', on, was: !!(W.off || W.was), ev: ev({ n: r.n }), at: null, look: '', sub: `${W.off && !on ? `${kday(+W.off.until)} 까지 ${DW.base}% 고정 (합계 ${Math.round(W.off.sum || 0).toLocaleString()}원) · ` : ''}최근 ${r.n}/${DW.n}번 ${Math.round(r.sum).toLocaleString()}원 · 오늘 ${wideDayN(ds)}/${DW.day}번 (×${DW.half})` }; } },
   // ── 덜 사게 하는 장치 (기준 그대로) ──
+  // 👀⚡🔧🪜 v228.45 유진 업그레이드 (⚙ yjUp · yjFlow · yjTune · yjLadder · 기본 자동 = 그림자 먼저 → 증명되면 실전 · 자동 되돌리기) · 📋 묶음 K 밖 (자기 증명)
+  ...[['yjUp', 'uplead', '👀 유진 업비트 먼저 오름', '업비트가 30초 안에 먼저 오르고 빗썸이 절반도 못 따라오면 바로 삼 (목표 = 남은 차이 + 0.1% · 데스크 손절)'], ['yjFlow', 'flow', '⚡ 유진 체결 몰림', '30초 매수 비율 70%↑ · 거래대금 평소 ×3↑ · 막 오르기 시작하면 매수호가에 삼 (데스크 목표·손절)']].map(([key, k, ko, eff]) => ({ key, ko, who: 'DESK', kind: 'buy-more', fam: false, sep: true, eff: `${eff} · 그림자 30묶음·t ≥ 2 증명 뒤 실전 · 첫 20번 ×0.5 · 최근 15번 손해면 3일 그림자`,
+    read: cfg => { const Y = (load('deskSt', null) || {}).yj || {}, S = Y[k] || {}, md = yjModeOf(cfg, key), off = S.off && Date.now() < +S.off.until, pf = S.pf || {}; return { mode: md, on: md === 'auto' && !!pf.ok && !off, was: !!(S.off || S.was), ev: ev({ n: pf.n, m: pf.m, t: pf.t, crit: 2 }), at: null, look: '', sub: `${off ? `${new Date(+S.off.until + 9 * 3600e3).toISOString().slice(5, 10)}까지 그림자 (합계 ${S.off.sum}%) · ` : ''}증명 ${pf.n ?? 0}묶음 평균 ${pf.m ?? '—'}% · t ${pf.t ?? '—'}` }; } })),
+  { key: 'yjTune', ko: '🔧 유진 신호 기준 자동 조정', who: 'DESK', kind: 'info', fam: false, sep: true, eff: `신호 종류마다 핵심 기준(체결 분위·호가 분위·RSI·업비트 %·몰림)을 그림자+실전 줄 ${TU.N}개마다 한 칸씩 비용 뺀 기대가 나은 쪽으로 (${TU.minN}줄↑ · 기본의 70~150% · 바뀐 기준 실전 20번 손해면 기본값)`,
+    read: cfg => { const T = ((load('deskSt', null) || {}).yj || {}).tn || {}, md = yjModeOf(cfg, 'yjTune'), ch = Object.values(T.k || {}).some(x => Object.keys(x?.v || {}).length); return { mode: md, on: md === 'auto' && ch, was: Object.values(T.k || {}).some(x => x?.off), ev: ev({}), at: null, look: '', sub: tuneLine(T, cfg) }; } },
+  { key: 'yjLadder', ko: '🪜 유진 나눠 사기', who: 'DESK', kind: 'order', fam: false, sep: true, eff: `데스크 지정가 매수를 반은 지금 · 반은 −${LD.k}×ATR(1분) 지정가 60초로 (손절선 그대로 · 반이 최소 주문보다 작으면 한 번에) · 그림자 ${LD.minN}번↑ 평균 > 0 · t > ${LD.tMin} 뒤 실전`,
+    read: cfg => { const S = (((load('deskSt', null) || {}).yj || {}).lad) || {}, md = yjModeOf(cfg, 'yjLadder'), off = S.off && Date.now() < +S.off.until, pf = S.pf || {}; return { mode: md, on: md === 'auto' && !!pf.ok && !off, was: !!(S.off || S.was), ev: ev({ n: pf.n, m: pf.m, t: pf.t, crit: LD.tMin }), at: null, look: '', sub: `${off ? '3일 그림자 · ' : ''}${pf.why || '기록 쌓는 중'}` }; } },
   // 🎯🔍 v226.19 유진 1시간 교체 · 다인 규칙 끄기 · 다인 회색 ×0.5 (⚙ 기본 그림자 · 📋 묶음 · 🎯 v226.24 1시간 교체만 기본 자동)
   { key: 'deskSwap', ko: '🎯 유진 1시간 교체', who: 'DESK', kind: 'buy-more', fam: true, eff: '근무 중 1시간마다 확실히 나은 후보 코인으로 바꿈 (보유·⛔ 코인 제외 · 1시간 2번)',
     read: cfg => { const s = swLoad(); const md = swapModeOf(cfg); return { mode: md, on: md === 'auto' && s.on === true, was: !!s.was, ev: ev(s.chk, SW.minDays, SW.minProof), at: s.on ? s.at : null, look: s.day }; } },
