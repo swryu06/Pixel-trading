@@ -134,5 +134,13 @@
 [
 "}\nimport { waitLog, waitClusters } from './waitscore.js'; // 🚀 거래량 늘리기 (위 줄들은 v226.8 비교 시험 때문에 그대로 · import 는 어디 있어도 먼저 읽힘)\nimport * as AL from './allin.js'; // 🚀 ① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%\n",
 "}\n"
+],
+[
+"      if (d.state.level === 'stopped' && (!this.st.kill || this.st.killWhy?.by === 'drain')) { this.st.kill = true; this.st.killWhy = { by: 'breaker', why: `서킷 브레이커 (${why})`, at: Date.now() }; this.save(); this.ui.say('GUARD', `⏸ 새 매수 자동 멈춤: 서킷 브레이커 (${why}) · 보유 손절·정리는 계속`); try { this.ui.alert?.(); } catch { /* 알림만 */ } } // ⏸ v228.34 자동 멈춤은 이유를 남김 (st.killWhy · 폰 버튼 아래 · 텔레그램)",
+"      if (d.state.level === 'stopped' && !this.st.kill) { this.st.kill = true; this.save(); }"
+],
+[
+"  // ⏸ v228.34 why: 누가 멈췄나 {by:'owner'|'drain'|'lease'|'guard'..., why} (없으면 대표님) → st.killWhy · 자동 멈춤이면 이유를 말함\n  toggleKill(why = null) {\n    this.st.kill = !this.st.kill;\n    const w = why && typeof why === 'object' && typeof why.by === 'string' ? why : null;\n    this.st.killWhy = this.st.kill ? { by: w?.by || 'owner', why: String(w?.why || '').slice(0, 80), at: Date.now(), ...(w?.auto ? { auto: true, ...(w.ac ? { ac: w.ac } : {}) } : {}) } : null;\n    if (!this.st.kill) this.cancelFlat(); this.save();\n    const auto = this.st.kill && this.st.killWhy.by !== 'owner';\n    this.ui.say('GUARD', !this.st.kill ? '▶ 새 매수를 다시 합니다.' : auto ? `⏸ 새 매수 자동 멈춤: ${this.st.killWhy.why || this.st.killWhy.by} · 보유 손절·정리는 계속` : '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.');\n    if (auto && this.st.killWhy.by !== 'drain') { try { this.ui.alert?.(); } catch { /* 알림만 */ } }\n  }",
+"  toggleKill() { this.st.kill = !this.st.kill; if (!this.st.kill) this.cancelFlat(); this.save(); this.ui.say('GUARD', this.st.kill ? '⏸ 새 매수 멈춤! 새로 사지 않습니다. 보유 코인 손절·정리는 계속 지킵니다.' : '▶ 새 매수를 다시 합니다.'); }"
 ]
 ]

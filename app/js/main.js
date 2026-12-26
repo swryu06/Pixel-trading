@@ -805,7 +805,7 @@ function render(e = engine) {
   const brake = e.brakeLevel;
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
   $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
-  $('#b-kill').classList.toggle('on', st.kill); { const k = killHtml(st.kill); if ($('#b-kill').innerHTML !== k) $('#b-kill').innerHTML = k; } // ⏸ v170 이름: 새 매수 멈춤 (안쪽 이름 kill 그대로)
+  $('#b-kill').classList.toggle('on', st.kill); { const k = killHtml(st.kill, st.killWhy); if ($('#b-kill').innerHTML !== k) $('#b-kill').innerHTML = k; } // ⏸ v170 이름: 새 매수 멈춤 (안쪽 이름 kill 그대로)
   const au = st.auto?.on ? st.auto : null;
   $('#b-auto').classList.toggle('on', !!au);
   const fa = !au && st.auto?.flatAt; // 🐞 v226.14 재검사: 멈춤으로 끝난 오토의 '종료 시각에 전부 팔기' 약속도 보이게
@@ -2204,7 +2204,7 @@ const srvOn0 = SRV_HOST ? { on: false } : loadOn(); // ☁️ v228 지난번에 
 const srvWait = !SRV_HOST && !!engine.cfg.relayIP;
 function bootLocal() { // v226.8 그대로: 보유·주문이 남았으면 바로 감시
 if (engine.st.positions.length || (engine.cfg.mode === 'live' && engine.st.orderIntents?.length)) {
-  const go = hold => { if (engine.timer) return; if (hold && !engine.st.kill) engine.toggleKill(); engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); if (hold) ui.say('GUARD', '☁️ 서버 보기 중이거나 서버 확인이 안 돼서, 새 매수는 멈추고 보유 감시만 합니다.'); };
+  const go = hold => { if (engine.timer) return; if (hold && !engine.st.kill) engine.toggleKill({ by: 'boot', why: '서버 확인이 안 됨 (폰 켜기)' }); engine.start(); ui.say('GUARD', engine.st.positions.length ? '보유 코인이 있어 감시를 바로 시작합니다.' : '주문 도중에 앱이 꺼졌어요. 잔고를 확인하고 감시를 시작합니다.'); if (hold) ui.say('GUARD', '☁️ 서버 보기 중이거나 서버 확인이 안 돼서, 새 매수는 멈추고 보유 감시만 합니다.'); };
   // ☁️ v226 보유 감시는 늘 함 (손절을 아무도 안 보면 안 됨) · 서버 보기 중·서버 실전 매매 중·확인 안 됨이면 새 매수만 멈춤
   if (!needGate()) go(false); else localStartGate({ cfg: engine.cfg, srvHost: SRV_HOST }).then(g => go(!g.ok), () => go(true));
 }
@@ -2230,7 +2230,7 @@ if (!SRV_HOST) {
   const gm = { leased: false }; let gBusy = false;
   setInterval(async () => {
     if (gBusy) return; gBusy = true;
-    try { await phoneGuardStep({ cfg: engine.cfg, running: !!engine.timer, killed: !!engine.st.kill, pause: () => { if (!engine.st.kill) engine.toggleKill(); render(); }, say: t => ui.say('GUARD', t), mem: gm }); } catch { /* 다음에 */ } finally { gBusy = false; }
+    try { await phoneGuardStep({ cfg: engine.cfg, running: !!engine.timer, killed: !!engine.st.kill, pause: () => { if (!engine.st.kill) engine.toggleKill({ by: 'guard', why: '폰 지킴이' }); render(); }, say: t => ui.say('GUARD', t), mem: gm }); } catch { /* 다음에 */ } finally { gBusy = false; }
   }, 15e3);
 }
 if (!SRV_HOST || srvHost?.legacy) tgMute(!SRV_HOST && viewOn(engine.cfg)); // ✈️ 서버 보기 중엔 이 폰 텔레그램 쉼 (서버가 보냄)

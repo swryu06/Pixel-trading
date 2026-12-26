@@ -18,7 +18,10 @@ const ago = (ms, now) => { const m = Math.max(0, Math.round((now - ms) / 60e3));
 
 // ⏸ 아래 버튼 (안쪽 이름 kill 그대로 · 예전 상태도 그대로 읽힘)
 export const KILL_WORD = Object.freeze({ on: '▶ 새 매수 다시', off: '⏸ 새 매수 멈춤', sub: '보유 손절·정리는 계속' });
-export const killHtml = on => `${on ? KILL_WORD.on : KILL_WORD.off}<small>${KILL_WORD.sub}</small>`;
+// ⏸ v228.34 why: 자동 멈춤 이유 ({by, why} 또는 서버 {by, w}) → 버튼 아래 '자동 멈춤 · 이유' (대표님이 멈춘 것은 예전 글)
+const escK = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const killSub = (on, why) => on && why && typeof why === 'object' && why.by && why.by !== 'owner' ? `자동 멈춤 · ${String(why.w || why.why || why.by).slice(0, 60)}` : KILL_WORD.sub;
+export const killHtml = (on, why = null) => `${on ? KILL_WORD.on : KILL_WORD.off}<small>${escK(killSub(on, why))}</small>`;
 // 🚧 빗썸 이상 한 줄 (아래 막대)
 export const downMsg = (down, now = Date.now()) => `🚧 빗썸 응답 이상 ${Math.max(1, Math.round((now - (down?.since || now)) / 60e3))}분째 · 새로 안 삼 · 보유 감시 계속`;
 

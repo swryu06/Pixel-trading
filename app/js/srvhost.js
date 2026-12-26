@@ -13,6 +13,7 @@ import { makeVdHost, isVdM } from './viewdata.js';
 import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackAudit 'KRW-ZZBK…')
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
+import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
@@ -101,7 +102,7 @@ export function restoreRun(engine, ls, { start = () => engine.start(), log = () 
     r = { ...r, kill: true, auto: false };
     log('☁️ 폰이 실전 매매 중이라 서버는 새 매수 멈춤으로 켭니다');
   }
-  try { if (!!engine.st.kill !== r.kill) engine.toggleKill(); } catch { /* 그대로 */ }
+  try { if (!!engine.st.kill !== r.kill) engine.toggleKill(r.kill && leaseHeld(ls, now) ? { by: 'lease', why: '폰이 실전 매매 중' } : null); } catch { /* 그대로 */ }
   if (r.auto && !engine.st.auto?.on && !r.kill) { try { autoResume(engine); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
   if (r.run && !engine.timer) start();
   return r;
@@ -226,13 +227,15 @@ export function watchOf(w) {
 export function bwOf(now = Date.now(), get, { held = [], cfg = null } = {}) {
   try { return bigWaitsOf(now, { ...(get ? { get } : {}), held, cfg }).filter(b => b && MKT_RE.test(String(b.m || ''))).slice(0, 11).map(b => ({ m: b.m, name: String(b.name || b.m.slice(4)).slice(0, 30), k: b.k === 'reb' ? 'reb' : 'dip', lv: nn(b.lv), ...(+b.lv2 > 0 ? { lv2: nn(b.lv2) } : {}), px: nn(b.px), ...(Number.isFinite(b.rsi) ? { rsi: b.rsi } : {}), ...(+b.at > 0 ? { at: Math.round(+b.at) } : {}) })); } catch { return []; }
 }
+// ⏸ v228.34 자동 멈춤 이유 (대표님이 멈춘 것은 없음) → 폰 '▶ 새 매수 다시' 아래 작은 글
+export function killWhyOf(st) { const w = st?.kill ? st.killWhy : null; return w && typeof w === 'object' && w.by && w.by !== 'owner' ? { why: { by: String(w.by).slice(0, 12), w: String(w.why || '').slice(0, 80) } } : {}; }
 export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = false } = {}) {
   const st = engine?.st || {}, cfg = engine?.cfg || {}, day = st.day || {};
   const d = kstDay(now), td = (trades || []).filter(t => t && t.mode === cfg.mode && Number.isFinite(t.pnl) && kstDay(Date.parse(t.at) || 0) === d);
   let eq = null; try { eq = engine.appEquity ? engine.appEquity() : engine.equity(); } catch { eq = null; }
   return {
     pos: (st.positions || []).map((p, _, a) => posOf(p, Array.isArray(st.srvOrd) ? st.srvOrd : [], a)), // 🤝 v228.32 같은 코인 두 몫
-    run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper' },
+    run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper', ...killWhyOf(st) },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
@@ -608,7 +611,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   let frozen = false, pendRun = null; // frozen: 쉼(park) · 서버 모드 꺼짐 (주문 문지기가 모든 주문을 막음 · 근무 상태 저장 안 함)
   const mism = {}; // 감사: 서버 보유와 빗썸 잔고가 다른 코인 (확인 전엔 새로 안 삼)
   const sosHold = new Set(), sosHoldSaid = {}; // 🔧 v228 z5회차: 장부에 못 맞춘 🆘 코인 (팔지도 새로 사지도 않음)
-  const save = () => { if (host && !drained && !frozen) saveRun(engine, ls); };
+  // ⏸ v228.34 started: runner 가 start 를 부르기 전 (페이지를 막 다시 엶) 의 엔진 값은 잠깐 멈춤(drain)이 저장한 값 (새 매수 멈춤 · 오토 끔)
+  //  → 그때는 근무 상태를 내보내지도(read 'run' · st) 저장하지도 않음 (예전엔 새 페이지가 서버 사본 'run' 을 kill:true 로 덮어 새 매수가 저절로 멈춤)
+  let started = legacy;
+  const openAt = now();
+  let kwSaid = engine?.st?.killWhy?.at ?? null; // 이미 알린 자동 멈춤 (다시 열어도 또 안 보냄)
+  const save = () => { if (host && started && !drained && !frozen) saveRun(engine, ls); };
   // 💾 v228.20 직원별 캐시 통계 요약 (acsum.js · ≤3KB) → 폰 🧠 AI 비용 카드 (폰 aicache 는 동기화 안 됨) · 5초마다만 계산 · 바뀔 때만 st 로
   let acVal = null, acAt = -Infinity;
   const acNow = () => { const t = now(); if (typeof acSum === 'function' && t - acAt >= EMIT.acMs) { acAt = t; try { const v = acSum(); if (v && typeof v === 'object' && JSON.stringify(v).length <= EMIT.acMax) acVal = v; } catch { /* 지난 것 그대로 */ } } return acVal; };
@@ -688,16 +696,16 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     if (!drained) return false;
     const d = drained; drained = null;
     try { S.storeIssue && (S.storeIssue.switchHold = 0); } catch { /* 그대로 */ }
-    if (!d.kill && engine.st.kill) engine.toggleKill();
-    if (d.auto && !d.kill && !engine.st.auto?.on) { try { autoResume(engine, d.autoCfg); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
+    if (!d.kill && engine.st.kill && (!engine.st.killWhy || engine.st.killWhy.by === 'drain')) engine.toggleKill(); // 서킷 브레이커 등 안전 멈춤은 그대로
+    if (d.auto && !d.kill && !engine.st.kill && !engine.st.auto?.on) { try { autoResume(engine, d.autoCfg); } catch (e) { log(`☁️ 오토를 못 되살림: ${e.message}`); } }
     return true;
   };
-  const drain = () => {
+  const drain = (why = '서버 업데이트·다시 열기 (끝나면 원래대로)') => {
     if (drained) return;
     drained = { kill: !!engine.st.kill, auto: !!engine.st.auto?.on, autoCfg: autoCopy(engine.st.auto) };
     try { if (S.storeIssue) S.storeIssue.switchHold = 1; } catch { /* 그대로 */ } // 새 회의 안 엶 (AI 안 부름)
     if (engine.st.auto?.on) { try { engine.stopAuto('☁️ 잠깐 새 매수 멈춤'); } catch { /* 그대로 */ } }
-    if (!engine.st.kill) engine.toggleKill();
+    if (!engine.st.kill) engine.toggleKill({ by: 'drain', why, ...(drained.auto ? { auto: true, ac: drained.autoCfg } : {}) });
   };
   const needMode = name => (!modeOn && ['start', 'auto', 'resume', 'analyze'].includes(name));
   const posBy = m => (engine.st?.positions || []).find(p => p.market === m);
@@ -727,12 +735,12 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       }
       return out;
     },
-    read(k) { return k === 'run' ? JSON.stringify(runNow()) : rawOfKey(String(k), { S, run: runNow() }); },
+    read(k) { if (k === 'run' && !started) return null; return k === 'run' ? JSON.stringify(runNow()) : rawOfKey(String(k), { S, run: runNow() }); }, // ⏸ v228.34 null → runner 가 사본 'run' 을 안 덮음
     // 폰에서 온 기록을 넣음 (엔진은 켜지 않음) · 서버 키·주소·fenceTok 는 그대로 · 돌려줌 {ok, h:{k:h}} (다시 읽은 지문)
     adopt({ items } = {}) {
       if (!Array.isArray(items)) return { ok: false, why: 'badsid', msg: '받은 기록이 없어요' };
       try { stop(); } catch { /* 그대로 */ }
-      drained = null; frozen = false; try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
+      drained = null; frozen = false; started = false; try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ } // ⏸ v228.34 start 전까지 받은 run 을 안 덮음
       const h = {};
       for (const it of items) {
         const k = String(it?.k || ''); let raw = it?.raw;
@@ -756,10 +764,16 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       if (!modeOn) return { ok: false, why: 'mode', msg: OFF_MSG };
       setOrderGate(null); frozen = false; undrain();
       try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ }
-      const x = r && typeof r === 'object' && 'run' in r ? r : r?.run && typeof r.run === 'object' ? r.run : pendRun || loadRun(ls) || { run: false, auto: false, kill: false };
-      pendRun = null;
+      let x = r && typeof r === 'object' && 'run' in r ? r : r?.run && typeof r.run === 'object' ? r.run : pendRun || loadRun(ls) || { run: false, auto: false, kill: false };
+      pendRun = null; started = true;
+      // ⏸ v228.34 받은 run(사본 = 잠깐 멈춤 전 값 · 끄기 이어서 = 새 매수 멈춤)이 그대로 근무 · drain 이 남긴 멈춤은 run 이 kill:false 면 풀림
+      //  run 이 kill:true 면 멈춤 그대로 (끄기 이어서 · 폰에서 멈춤 · 사본의 대표님 멈춤) → 이유는 '잠깐 멈춤' 이 아님 (undrain 이 풀지 않게)
+      const kw = engine.st?.killWhy;
+      if (x.kill && engine.st.kill && kw?.by === 'drain') { engine.st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
+      if (!x.kill && engine.st.kill && kw?.by === 'owner' && +kw.at >= openAt) x = { ...x, kill: true, auto: false }; // 페이지를 연 뒤 대표님이 누른 멈춤은 그대로
+      if (!x.kill && engine.st.kill && kw?.by === 'breaker') { x = { ...x, kill: true, auto: false }; log(`☁️ 서킷 브레이커 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
-      if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
+      if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine, kw?.by === 'drain' && kw.ac ? kw.ac : engine.st.auto); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘
       save(); render();
       return { ok: true, run: runNow() };
@@ -808,7 +822,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
             } else if (!want && st.auto?.on) engine.stopAuto('대표님이 멈춤 (☁️ 서버)');
             break;
           }
-          case 'pause': if (drained) { drained.kill = true; drained.auto = false; } else if (!st.kill) engine.toggleKill(); break;
+          case 'pause': if (drained) { drained.kill = true; drained.auto = false; st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } } else if (!st.kill) engine.toggleKill(); else if (st.killWhy?.by !== 'owner') { st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } } break;
           case 'resume': if (drained) { drained.kill = false; break; } if (st.kill) engine.toggleKill(); break;
           case 'analyze': if (drained || frozen) return { ok: false, msg: '지금은 새 분석을 안 해요 · 잠깐 새 매수 멈춤 (손절·매도는 그대로)' }; if (!engine.timer) start(); Promise.resolve().then(() => engine.cycle(true)).catch(() => {}); return { ok: true, msg: '지금 분석해요', run: runNow() };
           case 'sell': {
@@ -832,7 +846,8 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'auditHold': { const ms = new Set((Array.isArray(arg?.ms) ? arg.ms : []).map(String)); for (const k of Object.keys(mism)) if (!ms.has(k)) delete mism[k]; for (const m of ms) mism[m] ??= now(); return { ok: true, msg: ms.size ? `${ms.size}개 새 매수 쉼` : '대조 맞음' }; }
           case 'ackAudit': if (arg?.m) delete mism[String(arg.m)]; else for (const k of Object.keys(mism)) delete mism[k]; return { ok: true, msg: '확인했어요' };
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
-          case 'drain': case 'exitOnly': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
+          case 'drain': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
+          case 'exitOnly': drain('서버가 전부 팔고 끄는 중'); return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
           case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { if (api.idle() || n > 120) { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else setTimeout(() => wait(n + 1), 1000); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만: 나눠 사기(최대 ~87초)가 끝나기를 120초까지 기다림
           case 'settings': {
@@ -890,6 +905,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   const loop = () => {
     try {
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
+      if (!started) delete sl.run; // ⏸ v228.34 start 전 (잠깐 멈춤 값) 은 안 보냄
+      { const kw = started && engine.st?.kill ? engine.st.killWhy : null; // ⏸ v228.34 자동 멈춤(브레이커·폰 지킴이 등)은 콘솔 + 텔레그램에 이유 (대표님 멈춤 · 업데이트 잠깐 멈춤은 빼고)
+        if (kw && kw.by && kw.by !== 'owner' && kw.by !== 'drain' && kw.at !== kwSaid) { kwSaid = kw.at; const t = `⏸ 새 매수 자동 멈춤: ${String(kw.why || kw.by).slice(0, 80)}`; log(`${t} · 보유 손절·정리는 계속 (▶ 새 매수 다시로 풀어요)`); tgRisk(`${t} · 보유 손절·정리는 계속`, `kw:${kw.at}`, engine.cfg); } }
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
       if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
       if (awNow()) sl.aw = awVal; // 🧾 v228.26 비용(원) 요약 (바뀔 때만 · 따로 보냄)

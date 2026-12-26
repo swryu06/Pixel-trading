@@ -153,6 +153,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.positions = (M.pos || []).map(p => toPos(p, mode)); { const seen = new Set(); for (const [k, p] of st.positions.entries()) { if (seen.has(p.id)) p.id += '|' + k; seen.add(p.id); } } // 🤝 v228.32 예전 서버 snap 이 같은 코인 두 몫을 i 없이 보내도 줄 id 가 겹치지 않게
     const run = V.pend ? V.pend.run : M.run || {};
     st.kill = !!run.kill;
+    st.killWhy = run.kill && run.why && typeof run.why === 'object' ? run.why : null; // ⏸ v228.34 서버 자동 멈춤 이유 (버튼 아래)
     st.auto = run.auto ? { ...(st.auto?.on ? st.auto : {}), on: true, bought: st.auto?.bought || 0, maxBuys: st.auto?.maxBuys ?? null } : null;
     st.pending = null; st.orderIntents = [];
     if (Array.isArray(M.wc)) st.watch = { ...(st.watch && typeof st.watch === 'object' ? st.watch : {}), coins: M.wc.filter(c => c && typeof c.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(c.m)).slice(0, 6).map(c => ({ m: c.m, name: String(c.name || '') })) }; // ☁️ v228.7 서버 SIM 코인 (폰에 남은 옛 SIM 칩 대신) · 🔧 v228.10 wc 가 없는 예전 서버면 폰 코인 그대로 (비우면 차트에 비트코인만)
