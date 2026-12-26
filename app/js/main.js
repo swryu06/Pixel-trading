@@ -104,8 +104,10 @@ import { leverCard, dnChip } from './levers.js';
 import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 (💸 카드 한 줄)
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
+import { ftHtml } from './flagtune.js'; import { dcHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { dhHtml, dhDeps } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 한 줄 · 브레이커 단계
+import { ncHtml } from './newscat.js'; import { rgHtml, rgChip } from './regime.js'; // 📰🧭 v228.46 장치 현황판 두 줄 · 🧭 상황 칩
 import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
@@ -378,7 +380,7 @@ function popNext() {
   const win = o.kind !== 'buy' && o.kind !== 'nope' && o.kind !== 'hold' && o.pnl >= 0;
   const [big, color] = o.kind === 'nope' ? ['✋ PASS', '#9aa4b2'] : o.kind === 'hold' ? ['⏸ HOLD', '#9aa4b2'] : o.kind === 'buy' ? [o.tag === 'scout' ? '🚩 GO!' : o.tag === 'fast' ? '⚡ GO!' : o.tag === 'add' ? '➕ MORE!' : 'BUY!', '#5ad1ff']
     : o.kind === 'part' ? ['💰 BONUS!', '#ffd23f'] : win ? ['WIN!', '#ff5a5a'] : ['LOSE…', '#6b8cff'];
-  const sub = o.kind === 'nope' ? `${nameOf(dw('ZEN'))} ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'hold' ? `${o.by || nameOf('ACE')} 관망${o.conf != null ? ` · 확신 ${o.conf}%` : ''}${o.why ? ` · ${o.why}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%${o.tm ? ` · ${tmLine(o.tm)}` : ''}`
+  const sub = o.kind === 'nope' ? `${nameOf(dw('ZEN'))} ${o.verdict}${o.conf != null ? ` · 확신 ${o.conf}` : ''}${o.why ? ` · ${o.why}` : ''}${o.score ? ` · ${o.score}` : ''}` : o.kind === 'hold' ? `${o.by || nameOf('ACE')} 관망${o.conf != null ? ` · 확신 ${o.conf}%` : ''}${o.why ? ` · ${o.why}` : ''}` : o.kind === 'buy' ? `${won(o.krw)}원 · 손절 −${o.stopPct}% · 목표 +${o.targetPct}%${o.tm ? ` · ${tmLine(o.tm)}` : ''}${Number.isFinite(o.dc) ? ` · 🌊 충격 ${o.dc}%` : ''}`
     : `${o.pct != null ? sign(o.pct) + '% · ' : ''}${sign(won(o.pnl))}원${o.why ? ` · ${o.why}` : ''}`;
   const el = document.createElement('div');
   el.className = 'pxpop'; el.style.setProperty('--pc', color);
@@ -825,6 +827,7 @@ function render(e = engine) {
   const p = $('#phase'); p.className = 'chip ' + ph.phase;
   const roW = S.storeIssue.bigHold === 'ro'; { const rc = $('#rochip'); if (rc && rc.hidden === roW) rc.hidden = !roW; } // 🔧 v183 🪟 다른 창이 주인: 이 창은 보기만
   { const mc = $('#macrochip'), t = macroChipNow(cfg); if (mc) { mc.hidden = !t; if (mc.textContent !== t) mc.textContent = t; } } // 📅 v175 큰 경제 일정 전후 새 매수 쉼
+  { const rc = $('#rgchip'); if (rc) { let t = ''; try { t = cfg.regimeW === 'off' ? '' : S.srvView() ? (st.rgView || '') : rgChip(); } catch { t = ''; } rc.hidden = !t; if (rc.textContent !== t) rc.textContent = t; } } // 🧭 v228.46 시장 상황 칩 (☁️ 서버 보기면 서버 것)
   p.textContent = ph.always ? '♾ 매매 시간 · 시간 제한 없음' : ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
   $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + ((t => t ? ` (${t})` : '')(aiTrueNote(st.day))) /* 💸 v228.41 초기화로 칸이 작을 때 */ + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
@@ -1334,7 +1337,7 @@ function v204Html() { try { return [...(engine.v204Lines?.() || []), ...(engine.
 function v217Html() { let h = ''; try { h += healthHtml(); } catch { /* 화면 */ } try { h += pruneHtml(engine.cfg, Date.now()); } catch { /* 화면 */ } return h; } // 🩺🗂 v217
 function sgBoard() { try { const t = Date.now(), x = S.srvView?.() ? engine.st?.sgView : engine.softSum?.(t); return x ? sgHtml(x, t, esc) : ''; } catch { return ''; } } // 🟠🏜 v228.43
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + sgBoard() + drBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + dcHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + sgBoard() + drBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 function renderDebate() { const el = $('#debatecard'); if (el) { try { const ps = J.preds(); let dv = ''; try { dv = dvCard(ps, engine.cfg); } catch (e) { dv = `<p class="empty">📏 토론 가치를 못 그렸어요: ${esc(e.message)}</p>`; } el.innerHTML = debateCard(ps, engine.cfg) + dv; } catch (e) { el.innerHTML = `<p class="empty">숫자 토론 성적을 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1692,6 +1695,7 @@ function fillForm(over = null) {
   if (f.elements.hourGate) f.elements.hourGate.value = HOUR_MODES.includes(c.hourGate) ? c.hourGate : 'auto'; // 🕒 v173
   for (const k of ['softGate', 'drought']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'auto'; // 🟠🏜 v228.43
   if (f.elements.evGate) f.elements.evGate.value = EV_MODES.includes(c.evGate) ? c.evGate : 'auto'; // 🎯 v179
+  for (const k of ['newsCal', 'regimeW']) if (f.elements[k]) f.elements[k].value = ['shadow', 'off'].includes(c[k]) ? c[k] : 'auto'; // 📰🧭 v228.46
   if (f.elements.tourney) f.elements.tourney.value = TN_MODES.includes(c.tourney) ? c.tourney : 'auto'; // 🏆 v180
   if (f.elements.cnBonus) f.elements.cnBonus.value = CNB_MODES.includes(c.cnBonus) ? c.cnBonus : 'auto'; // 🤝 v182
   if (f.elements.chartFeat) f.elements.chartFeat.value = CF_MODES.includes(c.chartFeat) ? c.chartFeat : 'auto'; // 📊 v190
@@ -1703,6 +1707,8 @@ function fillForm(over = null) {
   if (f.elements.lowCut) f.elements.lowCut.value = c.lowCut === 'off' ? 'off' : 'auto'; // 🤖 v226.32
   if (f.elements.dainPred) f.elements.dainPred.value = c.dainPred === 'off' ? 'off' : 'auto'; // 🔮 v228.34
   if (f.elements.aceVeto) f.elements.aceVeto.value = c.aceVeto === 'off' ? 'off' : 'auto'; // 👔 v228.34
+  if (f.elements.flagTune) f.elements.flagTune.value = ['shadow', 'off'].includes(c.flagTune) ? c.flagTune : 'auto'; // 🔧 v228.46
+  if (f.elements.depthCap) f.elements.depthCap.value = c.depthCap === 'off' ? 'off' : 'on'; // 🌊 v228.46
   if (f.elements.consensusSplit) f.elements.consensusSplit.value = SPLIT_MODES.includes(c.consensusSplit) ? c.consensusSplit : 'auto'; // 🤝 v180
   if (f.elements.burstOnce) f.elements.burstOnce.value = String(c.burstOnce !== false); // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
@@ -1759,6 +1765,7 @@ function fillForm(over = null) {
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
   if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.vdCap) f.elements.vdCap.value = [0, 25, 50, 100].includes(+c.vdCap) ? String(+c.vdCap) : '0'; // 📶 v228.50
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) f.elements.autoBak.value = String(c.autoBak !== false); // 💾 v228.17
   if (f.elements.groupReview) f.elements.groupReview.value = String(c.groupReview !== false); // 🗣 v220
@@ -1817,6 +1824,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.hourGate) { const v = f.elements.hourGate.value; c.hourGate = HOUR_MODES.includes(v) ? v : 'auto'; } // 🕒 v173
   for (const k of ['softGate', 'drought']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'auto'; // 🟠🏜 v228.43
   if (f.elements.evGate) { const v = f.elements.evGate.value; c.evGate = EV_MODES.includes(v) ? v : 'auto'; } // 🎯 v179
+  for (const k of ['newsCal', 'regimeW']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = ['shadow', 'off'].includes(v) ? v : 'auto'; } // 📰🧭 v228.46
   if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
   if (f.elements.cnBonus) { const v = f.elements.cnBonus.value; c.cnBonus = CNB_MODES.includes(v) ? v : 'auto'; } // 🤝 v182
   if (f.elements.chartFeat) { const v = f.elements.chartFeat.value; c.chartFeat = CF_MODES.includes(v) ? v : 'auto'; } // 📊 v190
@@ -1828,6 +1836,8 @@ $('#settings').onsubmit = ev => {
   if (f.elements.lowCut) c.lowCut = f.elements.lowCut.value === 'off' ? 'off' : 'auto'; // 🤖 v226.32
   if (f.elements.dainPred) c.dainPred = f.elements.dainPred.value === 'off' ? 'off' : 'auto'; // 🔮 v228.34
   if (f.elements.aceVeto) c.aceVeto = f.elements.aceVeto.value === 'off' ? 'off' : 'auto'; // 👔 v228.34
+  if (f.elements.flagTune) c.flagTune = ['shadow', 'off'].includes(f.elements.flagTune.value) ? f.elements.flagTune.value : 'auto'; // 🔧 v228.46
+  if (f.elements.depthCap) c.depthCap = f.elements.depthCap.value === 'off' ? 'off' : 'on'; // 🌊 v228.46
   if (f.elements.consensusSplit) { const v = f.elements.consensusSplit.value; c.consensusSplit = SPLIT_MODES.includes(v) ? v : 'auto'; } // 🤝 v180
   if (f.elements.burstOnce) c.burstOnce = f.elements.burstOnce.value !== 'false'; // 🔁 v171 같은 몰림 한 번만
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
@@ -1876,6 +1886,7 @@ $('#settings').onsubmit = ev => {
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
   if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.vdCap) c.vdCap = [0, 25, 50, 100].includes(+f.elements.vdCap.value) ? +f.elements.vdCap.value : 0; // 📶 v228.50
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) c.autoBak = f.elements.autoBak.value !== 'false'; // 💾 v228.17 자동 백업
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기

@@ -11,6 +11,7 @@ import * as C from './combo.js';
 import { wideLog, wideOn, wideMin, WS } from './widescan.js';
 import { poolC, pairOf, barCrit, liveRows } from './proof175.js';
 import { dailyLoad, poolOf, REGS, REG_KO } from './scorebar.js';
+import { ncTeam } from './newscat.js'; import { rgTeam } from './regime.js'; // 📰🧭 v228.46
 
 const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
@@ -73,7 +74,7 @@ export const methods = {
   // 회의 화면 결과(계산 보기)에 김프 한 줄
   v175Res(res, snap) { try { const kp = Object.fromEntries((snap?.picks || []).filter(p => p.kp).map(p => [p.market, p.kp])); if (Object.keys(kp).length) res.kp = kp; } catch { /* 표시만 */ } },
   // 점수판 줄: 24시간 거래대금(억 원 · 💸 비용 문턱 규모)
-  v175Team(snap, market) { try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1) } : {}; } catch { return {}; } },
+  v175Team(snap, market) { let a = {}; try { a = { ...ncTeam(market), ...rgTeam(market) }; } catch { a = {}; } /* 📰🧭 v228.46 nc·ncD·mg·mgD 그림자 칸 */ try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1), ...a } : a; } catch { return a; } },
   // 📅 지금 쉬는 창이면 이유 (block 이 부름 · 보유·손절·매도는 block 을 안 거침)
   macroBlock(now = Date.now()) { try { this.macroHit = M.macroNow(this.cfg, now); if (this.macroHit && this.softLet?.('econ', now)) { this.macroHit = null; return ''; } return this.macroHit ? M.macroWhy(this.macroHit) : ''; } catch { this.macroHit = null; return ''; } }, // 🟠 v228.43 ⚙ softGate 자동: 막지 않음 (주문 때 ×0.5)
   // 📅 쉬는 동안 15분에 한 번: 회의라면 올라갔을 1등을 '샀다면' 유령으로 (시세만 · AI 0원)

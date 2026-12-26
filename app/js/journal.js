@@ -7,6 +7,7 @@ import { chaseWhy } from './meetgate.js';
 import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
 import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
+import { ncRet } from './newscat.js'; // 📰 v228.46 뉴스 종류 후보 5·30·60분 수익
 import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
 import { isCgr } from './gate5.js'; // 🔓 v228.44 ④ 🎚 확신도 구제 매수 유형
 
@@ -136,6 +137,7 @@ async function scoreTeamExit(api, ps, now) {
           p.xh = +((w[Math.min(11, w.length - 1)].close / p.price - 1) * 100 - (p.rt || 0)).toFixed(3); // 그냥 1시간 들고 있었으면 (비용 뺌)
           p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
           if (x.why === 'target') rideSet(p, w); else { delete p.xrd; delete p.xru; } // 🏃 목표가 후보만
+          if (p.nc) { try { ncRet(p, w); } catch { /* 📰 v228.46 기록만 */ } } // 📰 v228.46 뉴스 종류 후보: 같은 봉으로 5·30·60분 수익 (비용 뺌)
           n++;
         }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
