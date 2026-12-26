@@ -245,3 +245,25 @@ test('⑩ 📋 한 줄 · ☁️ 서버 stSlice i4 → 폰 i4View · 카드 · �
   assert.ok(CH.IND_DEF.vw); assert.deepEqual(CH.IND.map(x => x[0]), Object.keys(CH.IND_DEF));
   assert.match(read('app/README.md').split('\n## ')[1] || '', /^v228\.70 📊 유진 새 지표 4개/);
 });
+
+test('⑪ v228.70 검사 고침: 22시 범위 돌파가 한국 0시 넘어서도 보임 · 차트 VWAP는 0시 봉 있는 날만', () => {
+  // 22:00 ~ 22:29 범위 고점 101 · 22:30 ~ 다음 날 00:38 100 · 00:39 101.3 (거래 5배)
+  const a = D0 - 120, m1 = [];
+  for (let i = 0; i < 30; i++) m1.push(bar(a + i, 100, { h: i === 10 ? 101 : 100.2, l: 99.5 }));
+  for (let t = a + 30; t < D0 + 39; t++) m1.push(bar(t, 100));
+  m1.push(bar(D0 + 39, 101.3, { o: 100, v: 5e6 }));
+  const P = prep(m1), x = I.orbFeat(null, P.S1, P.I1);
+  assert.ok(x, '0시 뒤에도 어제 22시 범위'); assert.equal(x.sig, true, JSON.stringify(x)); assert.equal(x.k, 's22'); assert.equal(x.H, 101); assert.equal(x.A, 40 + 90);
+  // 같은 꼴을 23:39 에 두면 같은 결과
+  const m1b = m1.map(b => ({ ...b, t: b.t - 60 })), Pb = prep(m1b), xb = I.orbFeat(null, Pb.S1, Pb.I1);
+  assert.equal(xb.sig, true); assert.equal(xb.k, 's22');
+  // 어제 범위는 3시간 창 밖이면 버림 (01:31 → 0시 범위가 대신)
+  const m1c = [...m1]; for (let t = D0 + 40; t <= D0 + 91; t++) m1c.push(bar(t, 100));
+  const Pc = prep(m1c), xc = I.orbFeat(null, Pc.S1, Pc.I1); assert.equal(xc.k, 'd'); assert.equal(xc.sig, false);
+  // 차트: 11:00 ~ 13:59 만 (0시 봉 없음) → VWAP 안 그림
+  const cs = Array.from({ length: 180 }, (_, i) => { const h = String(11 + Math.floor(i / 60)).padStart(2, '0'), m = String(i % 60).padStart(2, '0'); return { t: `2026-12-20T${h}:${m}:00`, open: 100, high: 100, low: 100, close: 100, value: 1e6 }; });
+  assert.equal(CH.vwapOr(cs).vw.length, 0);
+  // 어제 중간부터 + 오늘 0시부터 → 오늘 몫만
+  const cs2 = [...Array.from({ length: 30 }, (_, i) => ({ t: `2026-12-19T23:${String(30 + i).padStart(2, '0')}:00`, open: 100, high: 100, low: 100, close: 100, value: 1e6 })), ...cs.slice(0, 0), ...Array.from({ length: 20 }, (_, i) => ({ t: `2026-12-20T00:${String(i).padStart(2, '0')}:00`, open: 90, high: 90, low: 90, close: 90, value: 1e6 }))];
+  const v2 = CH.vwapOr(cs2).vw; assert.equal(v2.length, 20); assert.equal(v2[0].value, 90);
+});

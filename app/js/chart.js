@@ -137,7 +137,7 @@ export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a',
 // 📊 보조 지표 (시완이 점수 매길 때와 같은 계산): 스퀴즈 모멘텀 막대 · 압축 구간 · 박스 채널(앞 12봉 최고·최저) · 지난 신호
 export const IND = [['sqz', '🗜 스퀴즈'], ['box', '📦 박스'], ['sig', '⚡ 신호'], ['vw', '📊 VWAP·범위']];
 export const IND_DEF = { sqz: true, box: true, sig: true, vw: true };
-// 📊 v228.70 오늘 VWAP (한국 0시부터 · 차트 봉 그대로 · 요청 없음) · 0시 첫 60분 고점 (범위가 끝난 뒤부터 그 날 끝까지) · 1시간봉보다 긴 봉이면 안 그림
+// 📊 v228.70 오늘 VWAP (한국 0시부터 · 차트 봉 그대로 · 요청 없음 · 0시 봉 없는 날은 안 그림) · 0시 첫 60분 고점 (범위가 끝난 뒤부터 그 날 끝까지) · 1시간봉보다 긴 봉이면 안 그림
 export function vwapOr(cs = []) {
   const vw = [], orh = [];
   if (cs.length < 2 || kstSec(cs[1].t) - kstSec(cs[0].t) > 3600) return { vw, orh };
@@ -147,7 +147,7 @@ export function vwapOr(cs = []) {
     if (d !== day) { day = d; sv = 0; sq = 0; H = -Infinity; ok = hm === 0; }
     const tp = (c.high + c.low + c.close) / 3, v = +c.value > 0 ? +c.value : (+c.volume || 0) * c.close;
     if (v > 0 && tp > 0) { sv += v; sq += v / tp; }
-    if (sq > 0) vw.push({ time: T, value: sv / sq });
+    if (ok && sq > 0) vw.push({ time: T, value: sv / sq }); // 0시 봉부터 있는 날만 (중간부터면 창 VWAP라 안 그림)
     if (hm < 60) { if (c.high > H) H = c.high; } else if (ok && H > 0) orh.push({ time: T, value: H });
   }
   return { vw, orh };

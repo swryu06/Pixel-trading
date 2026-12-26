@@ -75,7 +75,8 @@ function rangeOf(S5, S1, a, len, fill) {
 export function orbFeat(S5, S1, I1, o = I4.orb) {
   const n = S1?.n || 0; if (n < 22 || !I1) return null;
   const i = n - 1, t = S1.t[i], d0 = kstD0(t), va = I1.va?.[i], vx = va > 0 ? S1.v[i] / va : 0, R = [];
-  for (const [a, len, k] of [[d0, o.day, 'd'], ...o.anchors.map(h => [d0 + h, o.sess, `s${h / 60}`])]) if (t >= a + len) { const x = rangeOf(S5, S1, a, len, o.fill); if (x) R.push({ ...x, k }); }
+  // 어제 범위도 봄 (22시 범위는 22:30에 끝나 다음 날 01:30까지 돌파 창) · 어제 것은 창 안일 때만
+  for (const b of [d0, d0 - 1440]) for (const [a, len, k] of [[b, o.day, 'd'], ...o.anchors.map(h => [b + h, o.sess, `s${h / 60}`])]) if (t >= a + len && (b === d0 || t - (a + len) <= o.hours * 60)) { const x = rangeOf(S5, S1, a, len, o.fill); if (x) R.push({ ...x, k }); }
   if (!R.length) return null;
   let hit = null;
   for (const x of R) if (t - x.e <= o.hours * 60 && S1.c[i] > x.H && i > 0 && S1.c[i - 1] <= x.H && vx >= o.volX && (!hit || x.e > hit.e)) hit = x;
