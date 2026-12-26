@@ -76,6 +76,8 @@ export function entTag(f) {
 //  🔧 v225 검사: 손절 폭은 늘 정한 % (산 값 기준 · 손실 한도·크기 계산 그대로 · 넓히지 않음) · 신호보다 비싸면 목표는 신호 때 값 (남은 폭만) · 싸면 정한 목표 %
 //  돌려줌 { no: '' | 이유, en, need, s, tg } · 구조 손절 자리 아래면 안 삼
 export const entGeo = ({ ask, entry, stopPct, tg }) => ({ s: stopPct, t: ask > entry ? (entry * (1 + tg / 100) / ask - 1) * 100 : tg });
+// 🔓 v228.44 검사: 다시 세기 문턱 — 완화(evx·×0.5·표시)로 산 것만 새 문턱 · 아니면 예전 문턱 (need0)
+export const stepNeed = x => (x?.evx ? x.need : x?.need0 ?? x?.need);
 export function stepEv({ ask, entry, stopPct, tg, rt, need, cap = 1.2, prof = null, rows = [], evx = false, beR = DK.beR, pr = null, keepTg = false } = {}) { // 🔓 v228.44 ⑥ keepTg: 신호 때 목표 % 그대로 (보유도 entRebase keep) // 🔧 v228.31 검사: evx = 🚀⑤ 관문과 같은 기대(본전·30분 청산 · expNetX) · 적중 추정엔 ev:0 그림자 뺌
   if (!(ask > 0 && entry > 0 && stopPct > 0 && tg > 0)) return { no: '기대 모름' };
   const sL = entry * (1 - stopPct / 100), g = entGeo({ ask, entry, stopPct, tg }), s = r3(g.s), t = r3(keepTg && g.t > 0.1 ? tg : g.t); // ⑥ 신호 때 목표 값을 넘었으면 keepTg 여도 안 삼 (남은 폭으로 봄)
@@ -991,7 +993,7 @@ export const methods = {
     if (!live) fu(null, deskModeOf(this.cfg) !== 'auto' ? '⚙ 그림자만' : `이 코인 뺌 (${pr.why})`);
     if (!live && now - (c.sayAt || 0) > DK.sayMs) { c.sayAt = now; this.ui?.say?.('DESK', `🎯 ${name}: ${why0} → 그림자 기록 (${pr.why})`); }
     if (live && dx?.no) { if (now - (c.dxAt || 0) > DK.sayMs) { c.dxAt = now; this.ui?.say?.('DESK', `🎯 ${name}: ${why0} → 안 삼 (${dx.no})`); } try { this.fnLaneHit?.('desk', null, dx.no); } catch { /* 기록만 */ } fu(null, dx.no); }
-    else if (live) this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, sg, tk: tks.map(h => h.id), ...(trial ? { trial: trial.why } : {}), ...(wide ? { wide } : {}), ...(pr.bt ? { bt: 1 } : {}), ...(ep.evx ? { evx: 1 } : {}), ...(hp ? { hp } : {}), ...(rty ? { rty: 1 } : {}) }, now).catch(() => null);
+    else if (live) this.deskTry(m, { at: now, name, why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, need0: r3(rt * kOld), cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, f, en, b, sh, sg, tk: tks.map(h => h.id), ...(trial ? { trial: trial.why } : {}), ...(wide ? { wide } : {}), ...(pr.bt ? { bt: 1 } : {}), ...(ep.evx ? { evx: 1 } : {}), ...(hp ? { hp } : {}), ...(rty ? { rty: 1 } : {}) }, now).catch(() => null);
     return { f, en, live, ...(trial ? { trial: 1 } : {}) };
   },
   // 🚀⑤ 기대 관문에 막힌 원래 신호도 그림자 (ev:0 · 코인마다 5분에 한 번 · 열린 줄 45개까지) → 기대 관문이 맞는지 증거가 쌓임 (증명·⛔·적중 추정엔 안 씀)
@@ -1192,7 +1194,7 @@ export const methods = {
       if (this.dkBuying) return null;
       const q = this.deskBook(m, now), fs = flowStat(this.dkFl?.[m] || [], now), x = p.x;
       let evNo = '';
-      if (q?.ask > 0) { try { evNo = stepEv({ ask: q.ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: this.deskL().rows.filter(r => r.m === m), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR, pr: x.hp || null }).no || ''; } catch { evNo = '기대 모름'; } }
+      if (q?.ask > 0) { try { evNo = stepEv({ ask: q.ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: stepNeed(x), cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: this.deskL().rows.filter(r => r.m === m), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR, pr: x.hp || null }).no || ''; } catch { evNo = '기대 모름'; } }
       const c = reCheck(p, { now, ask: q?.ask, bid: q?.bid, imb: q?.imb, br: fs.br, evNo });
       if (c.drop) { delete R[m]; continue; }
       if (!c.go) continue;
@@ -1253,7 +1255,7 @@ export const methods = {
   deskMaker(m, x) {
     const paper = !this.broker?.live, T = DK.makerMs / 1e3;
     if (deskEntryOf(this.cfg) === 'maker') return { T, skip: true, ...(paper ? { paperFill: () => this.deskPaperFill(m, x.entry) } : {}) };
-    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: x.need, cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m && !r.wd /* 📏 */); } catch { return []; } })(), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR, pr: x.hp || null, keepTg: deskRtyOf(this.cfg) !== 'off' }).no; // 🔓 v228.44 ② 같은 적중 추정 · ⑥ 신호 때 목표 % // 🔧 v228.31 검사: 다시 걸기·시장가 따라 사기도 관문과 같은 기대 공식
+    const ev = ask => stepEv({ ask, entry: x.entry, stopPct: x.stopPct, tg: x.tg, rt: x.rt, need: stepNeed(x), cap: x.cap > 0 ? x.cap : 1.2, prof: x.prof || null, rows: (() => { try { return this.deskL().rows.filter(r => r.m === m && !r.wd /* 📏 */); } catch { return []; } })(), evx: this.cfg?.deskEvLoose !== false, beR: DK.beR, pr: x.hp || null, keepTg: deskRtyOf(this.cfg) !== 'off' }).no; // 🔓 v228.44 ② 같은 적중 추정 · ⑥ 신호 때 목표 % // 🔧 v228.31 검사: 다시 걸기·시장가 따라 사기도 관문과 같은 기대 공식
     const pre = () => { const md = deskModeOf(this.cfg); if (md !== 'auto') return md === 'off' ? '전담 데스크 꺼짐' : '전담 데스크 그림자만'; return this.deskStepNo(m); }; // 🔧 v225 검사: 다시 걸기·시장가 전 길 관문
     return { T, skip: true, step: { ref: x.entry, rp: DK.rpN, rpT: DK.rpMs / 1e3, drift: DK.stepDrift, down: DK.pxDrift, ev, pre },
       ...(paper ? { paperFill: (bid = x.entry, ms = DK.makerMs) => this.deskPaperFill(m, bid, ms), book: () => { const b = bookNow(m), k = this.dkBk?.[m]; return b?.bid > 0 ? b : k && Date.now() - k.at <= 6e3 ? { bid: +k.units?.[0]?.bid_price, ask: +k.units?.[0]?.ask_price } : null; } } : {}) };

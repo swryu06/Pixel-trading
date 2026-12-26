@@ -248,3 +248,18 @@ test('🔓 ⚙ 설정 4곳 · 💾 백업 gate5 · SW · README', () => {
   assert.ok(i > 0 && i === rd.indexOf('\n## ') + 1, 'README 맨 위 절');
   assert.match(G.g5Line({}), /유진 비용 ×0\.3 · 🎚 확신도 구제 켬 · 🎯 유진 재시도 켬/);
 });
+
+test('🔓 검사: 재시도 끔 · evx 아닌 신호는 다시 세기 때 예전 문턱 (새 낮은 문턱으로 ×1 매수 안 됨)', () => {
+  assert.equal(D.stepNeed({ need: 0.054, need0: 0.18 }), 0.18); assert.equal(D.stepNeed({ need: 0.054, need0: 0.18, evx: 1 }), 0.054);
+  assert.equal(D.stepNeed({ need: 0.18 }), 0.18, '예전 기록 (need0 없음)');
+  const x = { entry: 100, stopPct: 0.6, tg: 1.4, rt: 0.18, need: 0.054, need0: 0.18, cap: 1.2, prof: { p: 0.5, pn: 1000 } };
+  const { e } = engine({ cfg: { deskRty: 'off', deskEntry: 'step' } }); e.deskL = () => ({ rows: [] });
+  const o = { ...x, rows: [], evx: e.cfg?.deskEvLoose !== false };
+  const s0 = D.stepEv({ ...o, need: -5, ask: 100 }), s1 = D.stepEv({ ...o, need: -5, ask: 100.35 });
+  assert.ok(s0.en >= 0.18, `신호 때 예전 문턱 통과 ${s0.en}`); assert.ok(s1.en < 0.18 && s1.en >= 0.054, `다시 센 기대는 두 문턱 사이 ${s1.en}`);
+  const ev = e.deskMaker('KRW-A', x).step.ev;
+  assert.match(ev(100.35), /다시 센 기대 .* < 0\.18%/, 'evx 아님 → 예전 문턱으로 막음'); assert.equal(ev(100), '');
+  assert.equal(e.deskMaker('KRW-A', { ...x, evx: 1 }).step.ev(100.35), '', 'evx (×0.5·표시) 는 새 문턱');
+  const src = read('app/js/desk.js');
+  assert.match(src, /mkt, rt, need, need0: r3\(rt \* kOld\), cap/); assert.equal((src.match(/need: stepNeed\(x\)/g) || []).length, 2, 'deskMaker · ↩ 재진입 둘 다');
+});
