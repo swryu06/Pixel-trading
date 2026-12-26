@@ -726,17 +726,20 @@ export function seatSpot(k) {
   const [dx, dz] = DIRV[s[2]], bk = seatBack(s[3]);
   return { x: s[0] - dx * bk, z: s[1] - dz * bk, yaw: Math.atan2(dx, dz), desk: true };
 }
-// 🚶 길 그물: 뒤 통로 z −7.5 · 줄 사이 z −3.6 · 0.7 · 4.6 · 앞 통로 z 6.4 · 왼쪽 x −13.2 · 방 앞 복도 x 4.4 · 회의실 문 앞 (6.9, −3.6)
+// 🚶 길 그물: 뒤 통로 z −7.5 · 줄 사이 z −3.75 · 0.6 · 4.7 · 앞 통로 z 6.4 · 왼쪽 x −13.2 · 방 앞 복도 x 4.4 · 회의실 문 앞 (6.9, −3.6)
 // 🚶 왼쪽 앞은 대표실이 됨 → A4 없앰 · 3줄 통로 가운데 G · 대표실 문 앞 FL
+// 🚶 v228.45 복기·매도실 뒤로 안 다님: 왼쪽 통로 A2–A3 (방 서쪽 벽과 0.5 틈) 없앰 · 2줄 뒤 통로 z 1.1 → 0.6 (방 북쪽 유리에서 0.9)
+//  방 동쪽 N2(−5.7, 0.6) → G 로 내려가 문 앞 RD 로 (방 뒤·서쪽 틈은 아무도 안 지남)
+const ROW2Z = 0.6;
 const NET3 = mkNet({
-  A0: [-13.2, -7.5], A1: [-13.2, -3.75], A2: [-13.2, 1.1], A3: [-13.2, 4.7], G: [-5.7, 4.7], FL: [-5.7, 6.4],
-  B4: [4.4, -7.5], M1: [4.4, -3.75], M2: [4.4, 1.1], M3: [4.4, 4.7], F: [4.4, 6.4], D1: [6.9, -3.75],
+  A0: [-13.2, -7.5], A1: [-13.2, -3.75], A2: [-13.2, ROW2Z], N2: [-5.7, ROW2Z], G: [-5.7, 4.7], FL: [-5.7, 6.4],
+  B4: [4.4, -7.5], M1: [4.4, -3.75], M2: [4.4, ROW2Z], M3: [4.4, 4.7], F: [4.4, 6.4], D1: [6.9, -3.75],
   W0: [-0.2, 6.4], CF: [-3.6, 6.4], RD: [-7.1, 4.7], // 📚 RD: 복기·매도실 문 앞
-}, [['A0', 'A1'], ['A1', 'A2'], ['A2', 'A3'], ['A0', 'B4'], ['B4', 'M1'], ['M1', 'M2'], ['M2', 'M3'], ['M3', 'F'], ['A1', 'M1'], ['A2', 'M2'], ['A3', 'RD'], ['RD', 'G'], ['G', 'M3'], ['G', 'FL'], ['M1', 'D1'], ['FL', 'CF'], ['CF', 'W0'], ['W0', 'F']]);
-const rowExit = (x, z) => [[[x, z]], x < -5 ? (z < -3 ? 'A1' : z < 2 ? 'A2' : 'A3') : (z < -3 ? 'M1' : z < 2 ? 'M2' : 'M3')];
+}, [['A0', 'A1'], ['A1', 'A2'], ['A0', 'B4'], ['B4', 'M1'], ['M1', 'M2'], ['M2', 'M3'], ['M3', 'F'], ['A1', 'M1'], ['A2', 'N2'], ['N2', 'M2'], ['N2', 'G'], ['RD', 'G'], ['G', 'M3'], ['G', 'FL'], ['M1', 'D1'], ['FL', 'CF'], ['CF', 'W0'], ['W0', 'F']]);
+const rowExit = (x, z) => [[[x, z]], x < -5 ? (z < -3 ? 'A1' : z < 2 ? 'N2' : 'G') : (z < -3 ? 'M1' : z < 2 ? 'M2' : 'M3')]; // 왼쪽 2·3줄은 방 동쪽 길목으로
 const EXIT3 = {
   NOVA: rowExit(-10.0, -3.75), TARO: rowExit(-4.4, -3.75), VIBE: rowExit(1.2, -3.75),
-  DIANA: rowExit(-10.0, 1.1), LEVI: rowExit(-4.4, 1.1), SIM: rowExit(1.2, 1.1),
+  DIANA: rowExit(-10.0, ROW2Z), LEVI: rowExit(-4.4, ROW2Z), SIM: rowExit(1.2, ROW2Z),
   TAPE: [[[-4.4, 4.7]], 'G'], WATCH: rowExit(1.2, 4.7),
   BULL: [[[6.9, -5.3]], 'D1'], BEAR: [[[11.8, -8.22], [11.8, -5.6], [6.9, -5.3]], 'D1'],
   AGGR: [[[7.4, 1.5], [7.4, -0.4], [6.9, -2.0]], 'D1'], NEUT: [[[7.4, -0.3], [7.4, -1.0], [6.9, -2.0]], 'D1'], CONS: [[[11.1, -1.7], [9.0, -2.15], [6.9, -2.0]], 'D1'],
@@ -758,7 +761,7 @@ function awaySpot(k, a) {
   const P = ([x, z]) => ({ x, z }), head = ex[0].map(P);
   if (a.spot === 'chat') {
     const ey = EXIT3[a.with], n = seatSpot(a.with); if (!ey || !n) return null;
-    const way = [...head, ...(ex[1] === ey[1] ? [] : netPath(NET3, ex[1], ey[1]).map(P)), ...ey[0].slice().reverse().map(P)], l = way.at(-1) || s; // 같은 통로 점이면 문 밖까지 안 나감
+    const st = nearNode(ex[0].at(-1), ex[1], ey[1]), way = unback([...head, ...(st === ey[1] ? [] : netPath(NET3, st, ey[1]).map(P)), ...ey[0].slice().reverse().map(P)]), l = way.at(-1) || s; // 같은 통로 점이면 문 밖까지 안 나감 · 🚶 v228.45 가까운 길목 · 되돌아가는 꺾임 뺌
     const dx = Math.sin(n.yaw), dz = Math.cos(n.yaw), side = sg => [n.x - dx * 0.15 + sg * dz * 0.8, n.z - dz * 0.15 - sg * dx * 0.8]; // 의자 옆 (뒤가 벽인 자리도 있어서 거의 옆)
     const A = side(1), B = side(-1), [x, z] = a.with === 'CHIEF' ? [n.x + 0.1, n.z - 0.8] : // 수빈 자리 · 문 쪽 옆에서 말 걺
        Math.hypot(A[0] - l.x, A[1] - l.z) <= Math.hypot(B[0] - l.x, B[1] - l.z) ? A : B; // 옆 사람 의자 옆 (온 쪽 · 앉은 사람을 뚫고 지나가지 않게)
@@ -766,7 +769,7 @@ function awaySpot(k, a) {
   }
   const sp = SPOT3[a.spot]; if (!sp) return null;
   const [x, z] = sp[2];
-  return { x, z, yaw: face(x, z, sp[3]), way: [...head, ...netPath(NET3, ex[1], sp[0]).map(P), ...sp[1].map(P)] };
+  return { x, z, yaw: face(x, z, sp[3]), way: unback([...head, ...netPath(NET3, nearNode(ex[0].at(-1), ex[1], sp[0]), sp[0]).map(P), ...sp[1].map(P)]) };
 }
 // 🚶 v228.18 쉬는 시간 (life3d.js 가 누가 언제 어디로 · 여기는 어디·어떤 길): [길 그물 점(없으면 자기 자리에서 바로), 거쳐 갈 점, 서는 곳, 보는 곳, 앉음(보는 방향)]
 export const LIFE3 = {
@@ -786,12 +789,12 @@ export function lifeSpot3(k, spot, w = null, cat = null) {
   if (spot === 'pet') {
     const ex = EXIT3[k]; if (!cat || !ex) return null;
     const [x, z] = cat.at;
-    return { key: 'life:pet', x, z, yaw: face(x, z, cat.cat), desk: false, crouch: true, way: [...lifeHead(k), ...netPath(NET3, ex[1], cat.node).map(P), ...(cat.legs || []).map(P)] };
+    return { key: 'life:pet', x, z, yaw: face(x, z, cat.cat), desk: false, crouch: true, way: unback([...lifeHead(k), ...netPath(NET3, nearNode(ex[0].at(-1), ex[1], cat.node), cat.node).map(P), ...(cat.legs || []).map(P)]) };
   }
   const d = LIFE3[spot]; if (!d) return null;
   const [node, pts, [x, z], look, sit] = d;
   let way;
-  if (node) { const ex = EXIT3[k]; if (!ex) return null; way = [...lifeHead(k), ...netPath(NET3, ex[1], node).map(P), ...pts.map(P)]; }
+  if (node) { const ex = EXIT3[k]; if (!ex) return null; way = unback([...lifeHead(k), ...netPath(NET3, nearNode(ex[0].at(-1), ex[1], node), node).map(P), ...pts.map(P)]); }
   else way = pts.map(P);
   const to = spot === 'chief' ? seatSpot('CHIEF') : null;
   return { key: 'life:' + spot, x, z, yaw: sit != null ? sit : face(x, z, look || [to.x, to.z]), desk: false, sit: sit != null, way };
@@ -917,7 +920,7 @@ const carryMemo = new WeakMap(), NONE = [];
 export function carrySpot3(k, c) {
   let v = carryMemo.get(c); if (v !== undefined) return v;
   const r = CARRY3[c?.slot], ex = EXIT3[k]; v = null;
-  if (r && ex) { const P = ([x, z]) => ({ x, z }); v = { key: 'away:carry', x: r[0], z: r[1], yaw: face(r[0], r[1], DEB_T), desk: false, way: [...ex[0].map(P), ...netPath(NET3, ex[1], 'D1').map(P), P(D1_IN), ...r[2].map(P)] }; }
+  if (r && ex) { const P = ([x, z]) => ({ x, z }); v = { key: 'away:carry', x: r[0], z: r[1], yaw: face(r[0], r[1], DEB_T), desk: false, way: unback([...ex[0].map(P), ...netPath(NET3, nearNode(ex[0].at(-1), ex[1], 'D1'), 'D1').map(P), P(D1_IN), ...r[2].map(P)]) }; }
   carryMemo.set(c, v); return v;
 }
 // 📄 종이 두 장 (든 것 · 탁자 위) × 2자리 · 한 번만 만들고 매 프레임 자리만 옮김
