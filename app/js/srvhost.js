@@ -35,7 +35,7 @@ import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; i
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
 import { labOut } from './lab.js'; import { cwSum } from './labcw.js'; import { mjSum } from './labmj.js'; import { ehSum } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (직원 상태 · 📋 줄 → 폰 · stSlice lb)
 import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.js'; import { tySum } from './labty.js'; import { sySum } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📋 줄 · 🧯 보고 → 폰 · stSlice lb2)
-import { ldOut, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄)
+import { ldOut, ldSplit, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄 · 시각은 ldt)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -43,7 +43,7 @@ export const PROTO = 2;
 export const OFF_MSG = '☁️ 서버 모드가 꺼져 있어요';
 // 폰으로 보내는 사무실 그림 (나머지 render·recap·log 는 안 보냄)
 export const UI_FWD = Object.freeze(['say', 'busy', 'stage', 'fx', 'alert', 'toss', 'gather', 'levels', 'sellMeet', 'meetEnd', 'consensus', 'consensusAll', 'note', 'popup', 'wake', 'autoStopped', 'autoDone', 'deskSig', 'result']);
-export const EMIT = Object.freeze({ acMs: 5000, acMax: 3200, awMax: 2000, argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001 });
+export const EMIT = Object.freeze({ acMs: 5000, acMax: 3200, awMax: 2000, argMax: 8192, cnAllMax: 4000, resMax: 3000, resRows: 8, stMs: 250, cntMs: 24 * 3600e3, cntMax: 300, eqMs: 30e3, eqPct: 0.001, ldJoin: 12000 }); // ldJoin: 🧪 v228.83 st + 자세히 합 바이트가 이보다 작을 때만 한 프레임 (스트림 한 줄 16KB)
 // 🔧 v228 5회차: eq(자산 추정)는 시세마다 바뀜 → 250ms 마다 보내지 않음 (폰은 시세로 직접 계산 · LTE·링·백업 아낌)
 // 다른 것이 바뀌었거나 · 30초 지났거나 · 0.1% 넘게 움직였을 때만
 export function eqDue(eq, lastEq, lastAt, t, others) {
@@ -317,7 +317,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     i4: (() => { try { return i4LineNow(cfg, () => engine?.deskS?.() || {}, () => engine?.deskL?.()?.i4rows || [], now); } catch { return ''; } })(), // 📊 v228.70 새 지표 4개 (폰 📋)
     lb: (() => { try { return { s: labOut(), cw: cwSum(cfg, null, now), mj: mjSum(cfg), eh: ehSum(cfg, undefined, now) }; } catch { return null; } })(), // 🧪 v228.79 B1 채원·무진·은호 (상태 · 📋 줄 → 폰)
     lb2: (() => { try { return { ia: iaSum(cfg, now), hr: hrSum(cfg, undefined, now, { max: HR_EMIT_MAX }), ty: tySum(cfg, undefined, now), sy: sySum(cfg) }; } catch { return null; } })(), // 🧪 v228.82 B1 이안·하람·태윤·소율 (📋 줄 · 🧯 최근 보고 → 폰 · 직원 상태는 lb.s)
-    ld: (() => { try { return ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 }); } catch { return null; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 6000자 · 15초 기억 · 따로 보냄)
+    ...(() => { try { const x = ldSplit(ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 })); return { ld: x.b, ldt: x.t }; } catch { return { ld: null, ldt: null }; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 11000바이트 · 15초 기억 · 따로 보냄) · 1분마다 바뀌는 시각은 작은 ldt 로 (본문은 발견이 바뀔 때만 감)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -1019,7 +1019,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       const cn = d.cn; delete d.cn; // 🤝 v228.17 합의(≤4KB)도 따로
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
-      let ld = d.ld; if (ld) { delete d.ld; if (JSON.stringify(d).length + JSON.stringify(ld).length < 14000) { d.ld = ld; ld = null; } } // 🧪 v228.83 B1 직원 자세히(≤6000자): 같이 실으면 16000 넘을 때만 따로
+      let ld = d.ld; if (ld) { delete d.ld; if (resBytes(d) + resBytes(ld) < EMIT.ldJoin) { d.ld = ld; ld = null; } } // 🧪 v228.83 B1 직원 자세히(≤11000바이트): 바이트로 셈 (한글 3바이트) · 같이 실어 스트림 한 줄 16KB 넘을 것 같으면 따로
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)

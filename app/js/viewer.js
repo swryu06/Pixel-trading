@@ -204,7 +204,8 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.i4View = i4Ok(M.i4); // 📊 v228.70 서버의 새 지표 4개 줄
     st.lbView = M.lb && typeof M.lb === 'object' ? { cw: cwIn(M.lb.cw), mj: mjIn(M.lb.mj), eh: ehIn(M.lb.eh) } : undefined; if (M.lb && typeof M.lb === 'object') { try { labIn(M.lb.s); } catch { /* 그림만 */ } } // 🧪 v228.79 서버의 B1 직원 상태 · 📋 줄
     st.lb2View = M.lb2 && typeof M.lb2 === 'object' ? { ia: iaIn(M.lb2.ia), hr: hrIn(M.lb2.hr), ty: tyIn(M.lb2.ty), sy: syIn(M.lb2.sy) } : undefined; // 🧪 v228.82 서버의 B1 이안·하람·태윤·소율 📋 줄 · 🧯 보고
-    st.ldView = M.ld && typeof M.ld === 'object' ? ldIn(M.ld) || undefined : undefined; // 🧪 v228.83 서버의 B1 직원 자세히 (말풍선 누르면)
+    if (!V.ldc || V.ldc.ld !== M.ld || V.ldc.t !== M.ldt) V.ldc = { ld: M.ld, t: M.ldt, v: M.ld && typeof M.ld === 'object' ? ldIn(M.ld, M.ldt) || undefined : undefined }; // 🧪 v228.83 서버의 B1 직원 자세히 (말풍선 누르면) · 시각은 ldt · 바뀐 때만 다시 다듬음
+    st.ldView = V.ldc.v;
     st.yjmView = yjmOk(M.yjm); // 🟢📦 v228.68 서버의 유진 종류 증명 · 자리 두 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.wbView = wbIn(M.wb); // ⏳ v228.52 서버의 대기 매수 (예전 서버면 없음 → null)

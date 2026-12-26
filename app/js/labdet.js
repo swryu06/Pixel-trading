@@ -1,5 +1,5 @@
 // 🧪 v228.83 B1 연구소 직원 자세히 보기 (말풍선·이름표 누르면): 지금 하는 일 + 발견한 것
-//  ldOut: 각 직원 저장 값 → 작은 자세히 묶음 (☁️ 서버 → 폰은 max 글자 안 · 따로 st 프레임) · ldIn: 폰이 받은 값 다듬기 · ldHtml: 화면 글
+//  ldOut: 각 직원 저장 값 → 작은 자세히 묶음 (☁️ 서버 → 폰은 max 바이트 안 · 따로 st 프레임) · ldSplit: 시각(ldt)만 따로 · ldIn: 폰이 받은 값 다듬기 · ldHtml: 화면 글
 //  보기만 (매매·설정 안 바꿈) · 키·토큰은 안 넣음 (글마다 지움) · 폰 보기는 네트워크 안 씀
 import { labKst, LAB_DOT, labStaff, labStatusText } from './lab.js';
 import { cwLoad, cwSum, cwTable, cwBad, cwMode, CW } from './labcw.js';
@@ -11,7 +11,7 @@ import { tyLoad, tyStage, tyModeOf, TY } from './labty.js';
 import { syLoad, syMode, SY } from './labsy.js';
 import { scrubKeys, redact } from './redact.js';
 
-export const LD_MAX = 6000; // ☁️ 서버 → 폰 자세히 묶음 최대 글자 (따로 보냄 · st 16000 한도 안)
+export const LD_MAX = 11000; // ☁️ 서버 → 폰 자세히 묶음 최대 바이트 (한글은 글자당 3바이트 · 따로 보내도 스트림 한 줄 16KB 한도 안)
 const fin = Number.isFinite;
 const r2 = x => (fin(+x) ? +(+x).toFixed(2) : 0), r3 = x => (fin(+x) ? +(+x).toFixed(3) : 0);
 const tm = x => (fin(+x) && +x > 0 ? Math.round(+x) : 0);
@@ -111,7 +111,9 @@ function cfgOf(cfg, now) {
 }
 // 글마다 키 지우기
 const clean = x => (typeof x === 'string' ? redact(scrubKeys(x)) : Array.isArray(x) ? x.map(clean) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, clean(v)])) : x);
-const len = o => JSON.stringify(o).length;
+const enc = new TextEncoder();
+export const ldBytes = o => enc.encode(JSON.stringify(o)).length; // 스트림 한도는 바이트로 셈
+const len = ldBytes;
 // max 넘으면 이 순서로 줄임 (하람 보고 줄 → 오래된 보고 → 목록 길이)
 const SHRINK = [
   o => { for (const r of o.report?.reps || []) r.l = r.l.slice(0, 5); },
@@ -126,7 +128,7 @@ let memo = null;
 //  trades: 판 거래 (채원 표) · max > 0 이면 그 글자 안으로 · cacheMs: 서버 고리는 250ms 마다 부르므로 기억
 export function ldOut(cfg = {}, { trades = null, now = Date.now(), max = 0, srv = false, cacheMs = 0 } = {}) {
   if (cacheMs > 0 && memo && now - memo.at < cacheMs && now >= memo.at && memo.max === max) return memo.o;
-  const o = {}; // 시각은 안 넣음 (값이 바뀔 때만 폰으로)
+  const o = {}; // 마지막·다음 시각은 ldSplit 이 따로 뺌 (본문은 값이 바뀔 때만 폰으로)
   for (const [id, f] of [['lead', () => leadOf(cfg, now, srv)], ['acct', () => acctOf(cfg, trades, now)], ['fill', () => fillOf(cfg, now)], ['guard', () => guardOf(cfg, now)], ['report', () => reportOf(cfg, now)], ['stop', () => stopOf(cfg, now)], ['cfg', () => cfgOf(cfg, now)]]) {
     try { o[id] = clean(f()); } catch { o[id] = null; }
   }
@@ -138,11 +140,24 @@ export function ldOut(cfg = {}, { trades = null, now = Date.now(), max = 0, srv 
   return o;
 }
 export const ldReset = () => { memo = null; };
+// ☁️ 서버 → 폰: 1분마다 바뀌는 시각(마지막 일 · 다음 일)은 작은 ldt 로 · 본문 ld 는 발견이 바뀔 때만 바뀜
+//  b: 본문 (last 없음 · nx 시각 0) · t: { id: [last, nx 시각…] }
+export function ldSplit(o) {
+  const b = {}, t = {};
+  for (const [id, x] of Object.entries(o || {})) {
+    if (!x || typeof x !== 'object' || !x.on) { b[id] = x; continue; }
+    const { last, ...y } = x, nx = Array.isArray(x.nx) ? x.nx : [];
+    if (nx.length) y.nx = nx.map(n => [Array.isArray(n) ? n[0] : '', 0]);
+    t[id] = [tm(last), ...nx.map(n => tm(Array.isArray(n) ? n[1] : 0))];
+    b[id] = y;
+  }
+  return { b, t };
+}
 
 // ── 폰: 받은 값 다듬기 (모르는 칸 버림 · 글 길이 · 숫자)
 const A = (a, n) => (Array.isArray(a) ? a.slice(0, n) : []);
 const N = x => (x == null || !fin(+x) ? null : +x);
-const T = (x, n) => S(x, n).replace(/[<>]/g, '');
+const T = (x, n) => S(x, n); // < > 는 그대로 (btc60>1 · 화면은 ldHtml 의 esc 가 바꿈)
 const nxIn = a => A(a, 4).filter(Array.isArray).map(([l, t]) => [T(l, 24), tm(t)]);
 const rowsIn = a => A(a, 3).filter(Array.isArray).map(([nm, n, net, mean, t, bad]) => [T(nm, 24), Math.round(+n || 0), Math.round(+net || 0), r2(mean), r2(t), bad ? 1 : 0]);
 const hlIn = x => ({ hi: rowsIn(x?.hi), lo: rowsIn(x?.lo) });
@@ -156,12 +171,15 @@ const IN = {
   stop: x => ({ ...base(x), md: ['auto', 'shadow'].includes(x.md) ? x.md : 'auto', sg: T(x.sg, 8), k: r2(x.k), n: Math.round(+x.n || 0), mean: r3(x.mean), t: r2(x.t), pass: x.pass ? 1 : 0, by: A(x.by, 3).filter(Array.isArray).map(([k, n, m, t]) => [r2(k), Math.round(+n || 0), r3(m), r2(t)]), hs: Math.round(+x.hs || 0), hh: Math.round(+x.hh || 0), hunts: A(x.hunts, 5).filter(Array.isArray).map(([m, c]) => [T(m, 16), tm(c)]), ln: Math.round(+x.ln || 0), ls: r3(x.ls), off: tm(x.off), pend: Math.round(+x.pend || 0) }),
   cfg: x => ({ ...base(x), nx: nxIn(x.nx), use: Array.isArray(x.use) ? [Math.round(+x.use[0] || 0), Math.round(+x.use[1] || 0), tm(x.use[2])] : null, act: x.act && typeof x.act === 'object' ? { at: tm(x.act.at), cut: Math.round(+x.act.cut || 0), by: A(x.act.by, 6).filter(Array.isArray).map(([k, n]) => [T(k, 20), Math.round(+n || 0)]), hi: Math.round(+x.act.hi || 0), after: N(x.act.after) } : null, skip: Array.isArray(x.skip) ? [tm(x.skip[0]), T(x.skip[1], 40)] : null, rat: tm(x.rat), c: A(x.c, 6).map(s => T(s, 80)), dead: A(x.dead, 6).filter(Array.isArray).map(([k, a, n]) => [T(k, 30), Math.round(+a || 0), Math.round(+n || 0)]), dup: Math.round(+x.dup || 0) }),
 };
-export function ldIn(x) {
+//  t: 서버의 ldt (시각 · 없으면 본문의 last·nx 그대로 = 예전 서버)
+export function ldIn(x, t = null) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
-  const o = {};
+  const o = {}, tt = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
   for (const id of Object.keys(IN)) {
-    const v = x[id];
+    let v = x[id];
     if (!v || typeof v !== 'object') { o[id] = null; continue; }
+    const ts = Array.isArray(tt[id]) ? tt[id] : null;
+    if (v.on && ts) v = { ...v, last: ts[0], ...(Array.isArray(v.nx) ? { nx: v.nx.map((n, i) => [Array.isArray(n) ? n[0] : '', ts[i + 1]]) } : {}) };
     try { o[id] = v.on ? IN[id](v) : { on: 0 }; } catch { o[id] = null; }
   }
   return o;
@@ -245,12 +263,13 @@ const F = {
   },
 };
 // 자세히 (지금 하는 일 + 발견한 것) · d: ldOut/ldIn 값 (없으면 기다림)
-export function ldHtml(id, d, esc = s => String(s), now = Date.now(), { srv = false } = {}) {
+//  old: ☁️ 서버가 예전 버전 (lb 는 오는데 ld 없음)
+export function ldHtml(id, d, esc = s => String(s), now = Date.now(), { srv = false, old = false } = {}) {
   const s = labStaff(id); if (!s) return '';
   const x = d && typeof d === 'object' ? d[id] : null;
   const p = (t, c = '') => `<p class="ld-l${c}">${esc(t)}</p>`;
   let h = `<section class="ldsec"><h4>🛠 지금 하는 일</h4><div class="lps"><i style="background:${LAB_DOT[s.status] || '#999'}"></i>${esc(labStatusText(s))}</div>`;
-  if (!x) return `${h}${p(srv ? '☁️ 서버 값을 기다려요' : '아직 값이 없어요')}</section><section class="ldsec"><h4>🔎 발견한 것</h4>${p(EMPTY)}</section>`;
+  if (!x) return `${h}${p(srv ? (old ? '☁️ 서버 앱을 새 버전으로 올려 주세요' : '☁️ 서버 값을 기다려요') : '아직 값이 없어요')}</section><section class="ldsec"><h4>🔎 발견한 것</h4>${p(EMPTY)}</section>`;
   if (!x.on) return `${h}${p('⚙ 설정에서 꺼져 있어요 · 켜면 다시 일해요')}</section><section class="ldsec"><h4>🔎 발견한 것</h4>${p(EMPTY)}</section>`;
   h += p(`⚙ 설정: 켬${id === 'stop' ? (x.md === 'shadow' ? ' (기록만)' : ' (자동)') : ''}`);
   h += p(`🕐 마지막 일: ${x.last ? kst(x.last, now) : '아직 없음'}`);

@@ -928,7 +928,7 @@ const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
 // 🧪 v228.76 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
 const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
-function labDetail(id) { const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv }); } // 🧪 v228.83 말풍선 누르면 자세히
+function labDetail(id) { const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;

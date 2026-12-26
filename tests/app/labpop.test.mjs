@@ -11,6 +11,7 @@ const U = await import('../../app/js/labui.js');
 const H = await import('../../app/js/srvhost.js');
 const MJ = await import('../../app/js/labmj.js');
 const IA = await import('../../app/js/labia.js');
+const { Hub, STREAM } = await import('../../server/stream.mjs');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOK = '123456789:AAH' + 'abcdefghijklmnopqrstuvwxyz0123';
@@ -97,11 +98,11 @@ test('☁️ 서버 stSlice ld → 폰 viewer ldIn → 같은 판 · 키 없음 
   const e = { st: { positions: [], day: {} }, cfg: { mode: 'dry', tgToken: TOK }, equity: () => 0 };
   const sl = H.stSlice(e, { now: NOW, trades: Array.from({ length: 20 }, (_, i) => trade(i)) });
   assert.ok(sl.ld && typeof sl.ld === 'object');
-  assert.ok(JSON.stringify(sl.ld).length <= D.LD_MAX, `ld ${JSON.stringify(sl.ld).length}`);
+  assert.ok(D.ldBytes(sl.ld) <= D.LD_MAX, `ld ${D.ldBytes(sl.ld)}바이트`);
   assert.ok(sl.ld.report.reps.length >= 1, '최근 보고는 남김'); assert.equal(sl.ld.report.reps[0].nm, 'N29', '새 것부터');
   assert.ok(!JSON.stringify(sl).includes(TOK), '키·토큰 없음'); assert.ok(!JSON.stringify(sl.ld).includes('abcdefghijklmnopqrstuvwxyz0123'));
   // 폰: JSON 으로 오고 → ldIn → ldHtml
-  const v = D.ldIn(JSON.parse(JSON.stringify(sl.ld)));
+  const v = D.ldIn(JSON.parse(JSON.stringify(sl.ld)), JSON.parse(JSON.stringify(sl.ldt)));
   for (const id of IDS) { const h = D.ldHtml(id, v, esc, NOW, { srv: true }); assert.match(h, /🔎 발견한 것/, id); assert.ok(!h.includes(TOK), id); }
   assert.match(D.ldHtml('guard', v, esc, NOW), /❌ 왕복 비용/); assert.match(D.ldHtml('lead', v, esc, NOW), /거래대금 폭발/); assert.match(D.ldHtml('lead', v, esc, NOW), /💡 아이디어 수첩: 1분마다/);
   assert.equal(D.ldIn(null), null); assert.equal(D.ldIn([1]), null);
@@ -109,8 +110,8 @@ test('☁️ 서버 stSlice ld → 폰 viewer ldIn → 같은 판 · 키 없음 
   assert.equal(junk.acct, null); assert.deepEqual(junk.lead.miss, []); assert.equal(junk.fill.err[0][0], 'other');
   // 서버 → 폰 st 프레임: ld 는 따로 보냄 (16000 한도) · viewer 는 ldIn 만 (네트워크·일 없음)
   const sh = read('app/js/srvhost.js'), vw = read('app/js/viewer.js');
-  assert.match(sh, /let ld = d\.ld; if \(ld\) \{ delete d\.ld; if \(JSON\.stringify\(d\)\.length \+ JSON\.stringify\(ld\)\.length < 14000\)/); assert.match(sh, /if \(ld\) emit\(\{ t: 'st', d: \{ ld \} \}\)/);
-  assert.match(vw, /st\.ldView = M\.ld && typeof M\.ld === 'object' \? ldIn\(M\.ld\)/);
+  assert.match(sh, /let ld = d\.ld; if \(ld\) \{ delete d\.ld; if \(resBytes\(d\) \+ resBytes\(ld\) < EMIT\.ldJoin\)/); assert.match(sh, /if \(ld\) emit\(\{ t: 'st', d: \{ ld \} \}\)/);
+  assert.match(vw, /ldIn\(M\.ld, M\.ldt\)/); assert.match(vw, /st\.ldView = V\.ldc\.v;/);
   const det = read('app/js/labdet.js'); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(det), '자세히는 네트워크 안 씀');
   const emit = H.makeEmit({ send: () => {} }); assert.equal(emit({ t: 'st', d: { ld: sl.ld } }), true, 'ld 프레임은 한도 안');
 });
@@ -146,4 +147,90 @@ test('👀 무진: 알림·안전 고침·버그 목록을 남김 (자세히 보
   for (let i = 0; i < 12; i++) MJ.mjTell(v, { k: 'k' + i, m: '', t: 't' + i }, {}, NOW + i, () => {});
   assert.equal(v.al.length, 8);
   const src = read('app/js/labmj.js'); assert.match(src, /v\.fixes = \[/); assert.match(src, /v\.bug = \{ at: now, n: L\.length, L: /);
+});
+
+// ── v228.83 검사 고침
+const KO = n => '가나다라마바사아자차카타파하'.repeat(Math.ceil(n / 14)).slice(0, n);
+function seedKo() { // 한글만 · 모든 칸 최대 길이 (가장 큰 경우)
+  clear();
+  S.save('labEhSt', { scanAt: NOW - 60e3, miss: Array.from({ length: 12 }, (_, i) => ({ m: 'KRW-' + KO(12), at: NOW - i * 60e3, up: 4.4, why: KO(20) })),
+    exp: { at: NOW - 3600e3, coins: 30, skip: '', ideas: Array.from({ length: 5 }, () => ({ name: KO(30), oos: { n: 41, mean: 0.31, t: 2.1 }, pass: 1, bad: KO(40) })) },
+    ideas: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i * 60e3, txt: KO(60), name: KO(30), bad: KO(60), oos: { n: 3, mean: 0.1, t: 1 }, pass: 0 })), pass: Array.from({ length: 5 }, () => ({ name: KO(30), oos: { n: 41, mean: 0.31, t: 2.1 } })) });
+  S.save('labMjSt', { last: { at: NOW - 30e3, iss: Array.from({ length: 8 }, () => ({ k: 'x', t: KO(80) })) }, fixN: 9, fixes: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i, t: KO(80) })), al: Array.from({ length: 8 }, (_, i) => ({ at: NOW - i, t: KO(80) })),
+    diag: { v: 'v228.83', at: NOW - 3600e3, ok: 0, crit: 1, n: 6, bad: Array.from({ length: 6 }, (_, i) => ({ id: 'fee' + i, got: KO(40) })) }, bug: { at: NOW - 3600e3, n: 10, L: Array.from({ length: 10 }, () => KO(90)) } });
+  S.save('labHrSt', { from: 1, rep: Array.from({ length: 30 }, (_, i) => ({ at: NOW - (29 - i) * 60e3, kind: KO(30), nm: KO(16), pct: -4, pnl: -1000, r: -2, cause: KO(200), fixes: [KO(80), KO(80), KO(80)], lines: Array.from({ length: 14 }, () => KO(160)), ai: 1 })) });
+  S.save('labSySt', { stAt: NOW - 600e3, use: { at: NOW - 600e3, ls: 42, idb: 75 }, act: { at: NOW - 600e3, cut: 120, by: Array.from({ length: 6 }, () => [KO(20), 3]), hi: 75, after: 60 }, skip: { at: NOW, why: KO(40) },
+    rev: { at: NOW - 86400e3, c: Array.from({ length: 6 }, () => ({ t: KO(80) })), dead: Array.from({ length: 6 }, () => ({ ko: KO(30), age: 40, n: 0 })), dup: 1 } });
+}
+
+test('🧪 바이트로 셈: 한글만 가득한 자세히도 스트림 한 줄(16KB) 안 · 첫 고리(모든 칸)도 skip 없음', async () => {
+  seedKo();
+  const trades = Array.from({ length: 40 }, (_, i) => trade(i, { name: KO(24), market: 'KRW-K' + (i % 9) }));
+  const e = { st: { positions: [], day: {} }, cfg: { mode: 'dry' }, equity: () => 0 };
+  const sl = H.stSlice(e, { now: NOW, trades });
+  const b = D.ldBytes(sl.ld);
+  assert.ok(b <= D.LD_MAX, `ld ${b}바이트`); assert.ok(b > JSON.stringify(sl.ld).length * 1.5, '한글이라 바이트가 글자보다 훨씬 큼 (글자로 세면 틀림)');
+  const line = JSON.stringify({ q: 999999, t: 'st', at: NOW, d: { ld: sl.ld } }) + '\n';
+  assert.ok(Buffer.byteLength(line) < STREAM.lineMax, `따로 보낸 ld 한 줄 ${Buffer.byteLength(line)}바이트`);
+  const HRm = await import('../../app/js/labhr.js'); assert.ok(D.ldBytes(sl.lb2.hr) <= HRm.HR_EMIT_MAX, `하람 보고 ${D.ldBytes(sl.lb2.hr)}바이트 (바이트로 셈)`);
+  // 서버 고리 첫 번째 (last = {} → 모든 칸이 d 에): 나온 st 프레임마다 Hub 를 지나도 skip 이 아님
+  const sent = []; const ls = { getItem: k => (k === H.SRV_HOST_KEY ? '1' : null), setItem() {}, removeItem() {} };
+  const pos = Array.from({ length: 6 }, (_, i) => ({ id: 'p' + i, market: 'KRW-K' + i, name: KO(20), qty: 10, entry: 1000, stop: 980, at: NOW - 3600e3 }));
+  const eng = { st: { positions: pos, day: {} }, cfg: { mode: 'dry' }, tick: async () => {}, equity: () => 0, prices: {} };
+  const h = H.makeSrvHost({ engine: eng, S: { load: () => null }, ls, emit: f => sent.push(f), ui: {}, setI: () => 0, now: () => NOW, trades: () => trades });
+  h.emitLoop();
+  const st = sent.filter(f => f.t === 'st');
+  assert.ok(st.some(f => f.d.ld), 'ld 는 감'); assert.ok(st.some(f => f.d.ldt), '시각 ldt 도 감');
+  let T = NOW; const hub = new Hub({ noTimer: true, now: () => T, hbExtra: () => ({}) });
+  for (const f of st) hub.push('st', f.d);
+  for (const r of hub.ring) assert.ok(!r.line.includes('"t":"skip"'), `skip 됨 ${r.line.trim()} · ${st.map(f => Object.entries(f.d).map(([k, x]) => k + ':' + D.ldBytes(x ?? null)).join(',')).join(' / ')}`);
+  for (const f of st) if (f.d.ld) assert.ok(D.ldBytes(f.d) < STREAM.lineMax - 200, `ld 실은 프레임 ${D.ldBytes(f.d)}바이트`);
+});
+
+test('🧪 폰 글에 < > 그대로 (btc60>1 · rsi<30 · <200ms) · 화면은 esc 로', () => {
+  seed();
+  const sl = H.stSlice({ st: { positions: [], day: {} }, cfg: { mode: 'dry' }, equity: () => 0 }, { now: NOW, trades: [] });
+  const v = D.ldIn(JSON.parse(JSON.stringify(sl.ld)), JSON.parse(JSON.stringify(sl.ldt)));
+  assert.match(D.ldHtml('lead', v, esc, NOW, { srv: true }), /btc60&gt;1 → 손절 1%/);
+  const g = D.ldIn({ guard: { on: 1, last: NOW, iss: ['rsi<30 인데 안 삼'], bug: { at: NOW, n: 1, L: ['⚡ 응답 <200ms 아님'] } } });
+  const h = D.ldHtml('guard', g, esc, NOW);
+  assert.match(h, /rsi&lt;30 인데 안 삼/); assert.match(h, /응답 &lt;200ms 아님/); assert.ok(!h.includes('<200ms'));
+});
+
+test('☁️ 1분마다 바뀌는 시각은 작은 ldt 로 · 본문 ld 는 그대로 (폰으로 다시 안 감)', () => {
+  seed();
+  const e = { st: { positions: [], day: {} }, cfg: { mode: 'dry' }, equity: () => 0 };
+  const a = H.stSlice(e, { now: NOW, trades: [] });
+  // 무진이 1분 뒤 다시 점검 (내용 같음 · 시각만 바뀜) · 16초 뒤 (15초 기억 지남)
+  const v = S.load('labMjSt'); v.last.at = NOW + 60e3 - 30e3; S.save('labMjSt', v);
+  const b = H.stSlice(e, { now: NOW + 60e3, trades: [] });
+  assert.equal(JSON.stringify(b.ld), JSON.stringify(a.ld), '본문 같음 → srvhost 는 안 보냄');
+  assert.notEqual(JSON.stringify(b.ldt), JSON.stringify(a.ldt), '시각만 바뀜');
+  assert.ok(D.ldBytes(b.ldt) < 400, `ldt ${D.ldBytes(b.ldt)}바이트`);
+  assert.ok(!('last' in a.ld.guard)); assert.ok(a.ld.guard.nx.every(n => n[1] === 0));
+  // 폰: 본문 + ldt → 마지막·다음 시각 그대로
+  const w = D.ldIn(JSON.parse(JSON.stringify(b.ld)), b.ldt), hg = D.ldHtml('guard', w, esc, NOW + 60e3, { srv: true });
+  assert.match(hg, /🕐 마지막 일: 12:00/); assert.match(hg, /⏭ 1분 점검: 12:01/); assert.match(hg, /👀 지금 점검 12:00/);
+  // 예전 서버 (ldt 없음 · 본문에 last) 도 그대로 읽음
+  const old = D.ldIn({ guard: { on: 1, last: NOW, nx: [['1분 점검', NOW + 60e3]] } });
+  assert.equal(old.guard.last, NOW); assert.equal(old.guard.nx[0][1], NOW + 60e3);
+  // 꺼진 직원은 ldt 없음
+  const off = D.ldSplit({ lead: { on: 0 }, guard: null }); assert.deepEqual(off, { b: { lead: { on: 0 }, guard: null }, t: {} });
+});
+
+test('🧪 작은 고침: 예전 서버 안내 · 폰 viewer 는 ld 가 바뀐 때만 다시 · 폰 혼자 15초 기억 · 판 열면 뒤 스크롤 막음', () => {
+  assert.match(D.ldHtml('lead', null, esc, NOW, { srv: true, old: true }), /서버 앱을 새 버전으로 올려 주세요/);
+  const main = read('app/js/main.js'), ui = read('app/js/labui.js');
+  assert.match(main, /old: sv && !d && !!engine\.st\?\.lbView/); assert.match(main, /ldOut\(engine\.cfg, \{ trades: J\.trades\(\), now: t, cacheMs: 15e3 \}\)/);
+  assert.match(ui, /document\.body\.style\.overflow = 'hidden'/); assert.match(ui, /document\.body\.style\.overflow = ovf/); assert.match(ui, /e\.key === 'Tab'/);
+  // viewer: 같은 ld·ldt 면 ldIn 을 다시 안 부름 (같은 값 그대로)
+  const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'dry' }, st: { positions: [], day: {}, watch: { coins: [] } }, prices: {}, timer: null, stop() {}, start() {}, reload() {} };
+  return import('../../app/js/viewer.js').then(VW => {
+    const v = VW.makeViewer({ engine, ui: {}, doc: null, ls: globalThis.localStorage, dev: 'ph-9', fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: () => {}, confirm: () => true, lastRes: () => null });
+    v.V.on = true;
+    v.frame({ t: 'st', q: 1, d: { ld: { guard: { on: 1, iss: [], nx: [['1분 점검', 0]] } }, ldt: { guard: [NOW, NOW + 60e3] } } });
+    const a = engine.st.ldView; assert.equal(a.guard.last, NOW);
+    v.frame({ t: 'st', q: 2, d: { eq: 5 } }); assert.equal(engine.st.ldView, a, '같은 값이면 다시 안 다듬음');
+    v.frame({ t: 'st', q: 3, d: { ldt: { guard: [NOW + 60e3, NOW + 120e3] } } }); assert.notEqual(engine.st.ldView, a); assert.equal(engine.st.ldView.guard.last, NOW + 60e3);
+  });
 });

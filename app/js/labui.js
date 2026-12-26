@@ -30,8 +30,16 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
   if (labMode({ srv }) === 'off') { card.hidden = true; return stub; } // ☁️ 서버 페이지
   const box = card.querySelector('#labbox') || card;
   let r3 = null, busy = false, failed = false, glc = null, near = false, dead = false, pop = null, bg = null, tick = 0;
-  const close = () => { pop?.remove(); bg?.remove(); pop = bg = null; if (tick) { clearInterval(tick); tick = 0; } };
-  const onKey = e => { if (e.key === 'Escape' && pop) close(); };
+  let ovf = null; // 큰 판이 열린 동안 뒤 페이지 스크롤 막음 (iOS)
+  const close = () => { pop?.remove(); bg?.remove(); pop = bg = null; if (tick) { clearInterval(tick); tick = 0; } if (ovf != null) { try { document.body.style.overflow = ovf; } catch { /* 그대로 */ } ovf = null; } };
+  const onKey = e => {
+    if (e.key === 'Escape' && pop) close();
+    if (e.key === 'Tab' && pop?.classList.contains('labsheet')) { // 큰 판 안에서만 초점이 돎 (aria-modal)
+      const f = [...pop.querySelectorAll('button,[href],[tabindex]:not([tabindex="-1"])')], a = f[0], z = f.at(-1), at = document.activeElement;
+      if (!a) return;
+      if (!pop.contains(at) || (e.shiftKey && at === a) || (!e.shiftKey && at === z)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
+    }
+  };
   const show = (id, again = false) => {
     const s = labStaff(id); if (!s) return;
     let det = ''; if (typeof detail === 'function') { try { det = String(detail(id) || ''); } catch { det = ''; } }
@@ -46,6 +54,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
     if (det) {
       bg = document.createElement('div'); bg.className = 'labbg'; bg.addEventListener('click', close);
       document.body.append(bg, pop);
+      try { ovf = document.body.style.overflow || ''; document.body.style.overflow = 'hidden'; } catch { ovf = null; }
       tick = setInterval(() => { if (pop && !dead) show(id, true); }, 5000); // ☁️ 폰: 서버 값이 바뀌면 다시 씀
     } else card.appendChild(pop);
     pop.querySelector('[data-labx]')?.addEventListener('click', e => { e.stopPropagation(); close(); });
