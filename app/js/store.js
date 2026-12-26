@@ -583,6 +583,7 @@ export const DEFAULT_SETTINGS = {
   simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
   tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
+  vdCap: 0,                       // 📶 v228.50 서버 기록 하루 받기 한도 MB (0 = 무제한 · 25·50·100)
   srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
