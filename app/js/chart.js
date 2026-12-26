@@ -135,8 +135,23 @@ export function tradeMarks(trades, market, unit, fromSec, toSec, up = '#5ee07a',
   return out.sort((a, b) => a.time - b.time);
 }
 // 📊 보조 지표 (시완이 점수 매길 때와 같은 계산): 스퀴즈 모멘텀 막대 · 압축 구간 · 박스 채널(앞 12봉 최고·최저) · 지난 신호
-export const IND = [['sqz', '🗜 스퀴즈'], ['box', '📦 박스'], ['sig', '⚡ 신호']];
-export const IND_DEF = { sqz: true, box: true, sig: true };
+export const IND = [['sqz', '🗜 스퀴즈'], ['box', '📦 박스'], ['sig', '⚡ 신호'], ['vw', '📊 VWAP·범위']];
+export const IND_DEF = { sqz: true, box: true, sig: true, vw: true };
+// 📊 v228.70 오늘 VWAP (한국 0시부터 · 차트 봉 그대로 · 요청 없음) · 0시 첫 60분 고점 (범위가 끝난 뒤부터 그 날 끝까지) · 1시간봉보다 긴 봉이면 안 그림
+export function vwapOr(cs = []) {
+  const vw = [], orh = [];
+  if (cs.length < 2 || kstSec(cs[1].t) - kstSec(cs[0].t) > 3600) return { vw, orh };
+  let day = '', sv = 0, sq = 0, H = -Infinity, ok = false;
+  for (const c of cs) {
+    const d = String(c.t).slice(0, 10), hm = +String(c.t).slice(11, 13) * 60 + +String(c.t).slice(14, 16), T = kstSec(c.t);
+    if (d !== day) { day = d; sv = 0; sq = 0; H = -Infinity; ok = hm === 0; }
+    const tp = (c.high + c.low + c.close) / 3, v = +c.value > 0 ? +c.value : (+c.volume || 0) * c.close;
+    if (v > 0 && tp > 0) { sv += v; sq += v / tp; }
+    if (sq > 0) vw.push({ time: T, value: sv / sq });
+    if (hm < 60) { if (c.high > H) H = c.high; } else if (ok && H > 0) orh.push({ time: T, value: H });
+  }
+  return { vw, orh };
+}
 export function indicatorData(cs, up = '#ff5a5a', dn = '#4a8cff') {
   const T = c => kstSec(c.t), ss = squeezeSeries(cs);
   const sq = [], zone = [], hi = [], lo = [];
@@ -153,7 +168,8 @@ export function indicatorData(cs, up = '#ff5a5a', dn = '#4a8cff') {
   const sig = signalBars(cs.slice(0, -1)).map(({ i, kind }) => kind === 'sq'
     ? { time: T(cs[i]), position: 'belowBar', color: '#d99a00', shape: 'circle', size: 0.6, text: '🗜' }
     : { time: T(cs[i]), position: 'aboveBar', color: '#c08cff', shape: 'circle', size: 0.6, text: '⚡' });
-  return { sq, zone, hi, lo, sig, ss };
+  const vo = vwapOr(cs); // 📊 v228.70
+  return { sq, zone, hi, lo, sig, ss, vw: vo.vw, orh: vo.orh };
 }
 // 가격 크기에 맞춘 소수 자리 (작은 코인도 눈금이 뭉개지지 않게)
 export function pxFormat(v) {
@@ -198,6 +214,9 @@ export class ChartView {
     const box = { lineWidth: 1, lineType: L.LineType.WithSteps, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
     this.bHi = this.chart.addSeries(L.LineSeries, { ...box, color: '#0e8fb0cc' });
     this.bLo = this.chart.addSeries(L.LineSeries, { ...box, color: '#0e8fb066', lineStyle: L.LineStyle.Dashed });
+    // 📊 v228.70 오늘 VWAP · 0시 첫 60분 고점 (유진 새 지표와 같은 기준)
+    this.vwL = this.chart.addSeries(L.LineSeries, { color: '#8a4fd8bb', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.orL = this.chart.addSeries(L.LineSeries, { ...box, color: '#d99a00aa', lineStyle: L.LineStyle.Dotted });
     // 📍 v174: 표시(●▲▼)를 누르면 그 봉의 이유 한 줄 (차트 아래)
     if (!this.whyEl && this.info?.after && globalThis.document) { this.whyEl = document.createElement('div'); this.whyEl.className = 'chwhy hide'; this.whyEl.id = 'ch-why'; this.info.after(this.whyEl); }
     this.chart.subscribeClick?.(p => this.showWhy(p?.time, p?.point?.x)); // 손가락 폭(±16px) 안 가장 가까운 표시
@@ -264,6 +283,7 @@ export class ChartView {
     const L = this.L, on = this.ind, d = indicatorData(this.cs, this.up, this.dn);
     this.ss = d.ss;
     this.bHi.setData(on.box ? d.hi : []); this.bLo.setData(on.box ? d.lo : []);
+    this.vwL?.setData(on.vw ? d.vw : []); this.orL?.setData(on.vw ? d.orh : []); // 📊 v228.70
     this.markers?.setMarkers([...this.tmarks, ...(on.sig ? d.sig : [])].sort((a, b) => a.time - b.time));
     if (on.sqz && !this.sqz) {
       // 아래 칸: 압축 구간(노란 배경) 먼저, 그 위에 모멘텀 막대
@@ -293,7 +313,7 @@ export class ChartView {
     this.candles.priceScale().applyOptions({ autoScale: true });
     this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.cs.length - 90), to: this.cs.length + 3 });
   }
-  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.evs = []; this.showWhy(null); this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
+  clear() { this.seq++; this.cs = []; this.key = ''; this.marks = []; this.tmarks = []; this.evs = []; this.showWhy(null); this.ss = []; if (this.chart) { this.dropLines(); this.markers?.setMarkers([]); } if (this.chart) { for (const x of [this.candles, this.vol, this.e20, this.m50, this.bHi, this.bLo, this.vwL, this.orL, this.sqz, this.sqZone]) x?.setData([]); } this.info.textContent = '차트 불러오는 중…'; }
   showInfo(s) {
     if (!s) return;
     const chg = (s.close / s.open - 1) * 100;

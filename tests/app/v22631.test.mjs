@@ -225,8 +225,8 @@ test('⑧ ⚙ · 백업 · 버전', () => {
   assert.equal(JSON.parse(bk.data.settings).deskLoose, 'on'); assert.equal(JSON.parse(bk.data.settings).bithumbKey, undefined);
   assert.deepEqual(JSON.parse(bk.data.deskSt).loose, { off: { sum: -1 } });
   assert.ok(S.IDB_KEYS.includes('deskLog'), '완화 그림자(v.lrows)는 deskLog 안 · 큰 저장소 백업 그대로');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.69';$/m); assert.ok(sw.includes("'js/deskloose.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.69'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.70';$/m); assert.ok(sw.includes("'js/deskloose.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.70'/);
   assert.match(read('app/README.md'), /## 🎯 v228\.13: 유진 사는 조건 완화/);
 });
 
