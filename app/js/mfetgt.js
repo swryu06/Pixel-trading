@@ -13,6 +13,7 @@ import { trades as jTrades } from './journal.js';
 import { SCALP } from './sim.js';
 import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
 import { installDeskLock } from './desklock.js'; // 🔒 v228.64 유진 이익 잠금 (같은 설치 자리 · engine.js 안 바꿈)
+import { installTpLimit } from './tplimit.js'; // 🎯 v228.69 목표가 미리 걸기 (같은 설치 자리 · 매도 길 close 앞에서 먼저 취소)
 
 export const MT = Object.freeze({
   key: 'mfeTgtLog', keep: 600, shKeep: 300, pendMax: 40, k: 10, minLane: 10, lo: 0.3, hi: 4, step: 0.1, pad: 0.15,
@@ -268,6 +269,7 @@ export const methods = {
 export function installMfe(P) {
   if (P.__mfe) return; P.__mfe = 1;
   try { installDeskLock(P); } catch { /* 🔒 없어도 학습 목표는 그대로 */ }
+  try { installTpLimit(P); } catch { /* 🎯 없어도 학습 목표는 그대로 (예전처럼 목표가에 시장가) */ }
   Object.assign(P, methods);
   const t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum;
   P.tick = function (...a) { try { this.mfeTick()?.catch?.(() => {}); } catch { /* 기록만 (기다리지 않음: 판 뒤 시세는 뒤에서) */ } return t0.apply(this, a); };

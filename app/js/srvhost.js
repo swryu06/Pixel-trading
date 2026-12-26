@@ -26,7 +26,7 @@ import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
-import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; // 🔒📏 v228.64
+import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
 import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel, isSpM } from './shprune.js'; // ⏩🧹 v228.69 과거 기록 검사 · 그림자 정리 (폰 📋 · 유지/되돌리기 터널)
 import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
@@ -224,14 +224,17 @@ const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
 // ⏳ v228.52 결재 대기의 크기 맞춘 진입·손절·목표 (sizePlan 뒤 값 · 숫자 있을 때만)
 const pdNums = p => { const o = {}; for (const [k, f] of [['px', 'price'], ['s', 'stop'], ['t', 'target']]) { const v = +p?.[f]; if (Number.isFinite(v) && v > 0) o[k] = nn(v); } return o; };
 // 🔧 v228 z5회차: ask = 이 보유가 생긴 뒤 서버 페이지가 낸 그 코인 매도 주문 기록 (srvOrd · uuid 또는 모양) → 폰 🆘 가 서버 것만 취소 (대표님 지정가 매도는 그대로)
-const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; return (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); };
+const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; const xs = (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); const t = tlAsk(p); if (t && !xs.some(x => x.u && x.u === t.u)) xs.push(t); return xs; };
+// 🎯 v228.69 걸어 둔 목표가 매도 (서버 주문 기록 48시간이 지나도 서버 것) → 폰 🆘 · 끄기가 취소함
+const tlAsk = p => { const t = p?.tl; if (!t || t.fin || !(+t.px > 0)) return null; return t.id && t.id !== '?' ? { u: String(t.id).slice(0, 64) } : { at: +t.at || 0, p: +t.px, v: +t.qty }; };
+const tlPlaced = st => [...(Array.isArray(st?.tlReg) ? st.tlReg : []).map(r => r && typeof r.m === 'string' ? (r.u && r.u !== '?' ? { m: r.m, s: 'ask', u: String(r.u) } : { m: r.m, s: 'ask', t: 'limit', p: +r.px, v: +r.q, at: +r.at || 0 }) : null), ...(st?.positions || []).map(p => { const a = p?.tl && tlAsk(p); return a ? { m: p.market, s: 'ask', ...(a.u ? { u: a.u } : { t: 'limit', p: a.p, v: a.v, at: a.at }) } : null; })].filter(Boolean);
 // 📈 v228.9 차트 선: t1 = 1차 익절 값 (tp3 1단계 전) · dc = 남은 추가 매수(눌림) 값 최대 2개 (🐘 bigdca)
 const t1Of = p => { const t = p?.tp3; return t && Number.isFinite(+t.t1) && !(+t.s >= 1) && +p.entry > 0 ? nn(p.entry * (1 + t.t1 / 100)) : null; };
 const dcOf = p => { const d = p?.dca; if (!d || d.stop || !(+d.e0 > 0) || !Array.isArray(d.legs)) return []; return d.legs.filter((l, j) => j > 0 && l && !l.f && !l.off && Number.isFinite(+l.d)).slice(0, 2).map(l => nn(d.e0 * (1 - l.d / 100))).filter(v => v > 0); };
 // 🤝 v228.32 all: 같은 코인에 몫이 둘이면 i (몫 id 앞 12자 · 폰 화면 줄 구분) · l ('c' 코드 몫 · 'm' 회의 몫)
 // 🔒 v228.66 보유 카드가 서버와 같은 규칙 글을 쓰게: sc ⚡스캘핑 · is 처음 손절선 · mx 보유 한도(분) · ck 20분 점검 통과 · tr 추적 % · rn 더 들고 감 · pl [잠금 종류, 선, 목표 비율 x]
 const plOf = p => ({ ...(p.scalp ? { sc: 1 } : {}), ...(+p.initStop > 0 && +p.initStop !== +p.stop ? { is: nn(p.initStop) } : {}), ...(+p.maxMin > 0 ? { mx: +p.maxMin } : {}), ...(p.checked ? { ck: 1 } : {}), ...(+p.trailPct > 0 ? { tr: +(+p.trailPct).toFixed(3) } : {}), ...(p.ran ? { rn: 1 } : {}), ...(['a', 'b', 'c'].includes(p.pl?.k) && +p.pl.s > 0 ? { pl: [p.pl.k, nn(p.pl.s), +p.pl.x > 0 ? +p.pl.x : 0] } : {}) });
-export const posOf = (p, placed = null, all = null) => ({ ...(Array.isArray(all) && all.filter(x => x?.market === p.market).length > 1 ? { i: String(p.id ?? '').slice(0, 12), l: isCodeLot(p) ? 'c' : 'm' } : {}), m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}), ...(ysOf(p) ? { ys: ysOf(p) } : {}), ...(+p.mft?.L > 0 ? { mt: { L: nn(p.mft.L), a: p.mft.act ? 1 : 0, t0: nn(p.mft.t0) } } : {}), ...(+p.dlk?.lsv > 0 ? { lk: [nn(p.dlk.lsv), +p.dlk.X || 0.7, p.dlk.act ? 1 : 0] } : {}), ...(+p.dka?.n > 0 && +p.dka.a0 > 0 && +p.dka.a1 > 0 ? { da: [Math.round(+p.dka.n), nn(p.dka.a0), nn(p.dka.a1)] } : {}), ...plOf(p) }); // ➕ v228.62 추가 매수 (보유 카드) // 📏 v228.45 학습 목표 (보유 카드)
+export const posOf = (p, placed = null, all = null) => ({ ...(Array.isArray(all) && all.filter(x => x?.market === p.market).length > 1 ? { i: String(p.id ?? '').slice(0, 12), l: isCodeLot(p) ? 'c' : 'm' } : {}), m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}), ...(ysOf(p) ? { ys: ysOf(p) } : {}), ...(+p.mft?.L > 0 ? { mt: { L: nn(p.mft.L), a: p.mft.act ? 1 : 0, t0: nn(p.mft.t0) } } : {}), ...(+p.dlk?.lsv > 0 ? { lk: [nn(p.dlk.lsv), +p.dlk.X || 0.7, p.dlk.act ? 1 : 0] } : {}), ...(+p.tl?.px > 0 && !p.tl.fin ? { tl: [nn(p.tl.px), nn(p.tl.qty)] } : {}), ...(+p.dka?.n > 0 && +p.dka.a0 > 0 && +p.dka.a1 > 0 ? { da: [Math.round(+p.dka.n), nn(p.dka.a0), nn(p.dka.a1)] } : {}), ...plOf(p) }); // ➕ v228.62 추가 매수 (보유 카드) // 📏 v228.45 학습 목표 (보유 카드)
 // 🛑 v228.47 유진 학습 손절 (보유 카드 한 줄 · [학습 %, 기본 %, 적용 1|0])
 export const ysOf = p => { const y = p?.dk?.ys; return y && +y.s > 0 && +y.s0 > 0 ? [+(+y.s).toFixed(2), +(+y.s0).toFixed(2), y.a ? 1 : 0] : null; };
 // 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
@@ -297,7 +300,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     yjm: (() => { try { return engine?.deskYjmLine?.(now) || ''; } catch { return ''; } })(), // 🟢📦 v228.68 유진 신호 종류 증명 · 자리 (폰 📋 장치 현황판)
-    dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
+    dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now), tlBoard(cfg, engine?.tlV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
     rck: (() => { try { return rpOut(rpLoad(), !!engine?._rpJ); } catch { return null; } })(), // ⏩ v228.69 과거 기록 검사 → 폰 📋
     shp: (() => { try { return shpOut(); } catch { return null; } })(), // 🧹 v228.69 그림자 정리 후보 → 폰 📋
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
@@ -406,7 +409,7 @@ export async function extsellBook(engine, p, { uuid = '', at = 0, v = null, log 
     if (b) b.sell = async () => ({ ...share });
     try { done.push(engine.close(x, 'sos', f.avg || px)); } finally { if (b) { if (own) b.sell = s0; else delete b.sell; } }
   }
-  await Promise.all(done);
+  try { await Promise.all(done); } catch (e) { log(`🆘 ${p.name || p.market} 기록 맞추기 미룸: ${redact(String(e?.message || e)).slice(0, 80)}`); return { ok: false, msg: '서버가 걸어 둔 목표가 매도를 아직 확인 중 · 잠시 뒤 다시' }; } // 🎯 v228.69 장부를 못 닫았으면 폰이 다시 보냄
   if (uuid) { seen.push(uuid); if (seen.length > 50) seen.splice(0, seen.length - 50); }
   const still = posBy0(engine, p.market);
   try { for (const x of engine.st.positions || []) if (x.market === p.market) delete x.sellAgain; engine.save?.(); } catch { /* 다음 저장에 */ } // 일부만 팔림: 남은 양은 서버가 규칙대로 (바로 다시 팔지 않음)
@@ -499,7 +502,8 @@ const traded24 = (engine, now = Date.now()) => Object.entries(engine?.st?.coinBa
 // 볼 코인: 넘겨받은 코인(보유·24시간 거래·offMk) + 주문 기록 코인 + 24시간 안 거래한 코인
 const offMarkets = (engine, markets) => [...new Set([...(Array.isArray(markets) ? markets : []), ...srvMarkets(engine), ...traded24(engine)].filter(m => typeof m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(m)))].slice(0, 200);
 // 서버 것 · 모르는 것 (대표님 것은 뺌)
-const kindWaits = async (engine, ms) => { const its = (engine.st?.orderIntents || []).filter(Boolean), cb = engine.st?.coinBase || {}, pl = engine.st?.srvOrd || []; return (await waitOrders(engine, ms)).map(o => ({ o, k: ordKind(o, its, cb, pl) })).filter(x => x.k !== 'own'); };
+// 🎯 v228.69 걸어 둔 목표가 매도(tlReg · p.tl)도 서버 것 (주문 기록 48시간이 지나도)
+const kindWaits = async (engine, ms) => { const its = (engine.st?.orderIntents || []).filter(Boolean), cb = engine.st?.coinBase || {}, pl = [...(engine.st?.srvOrd || []), ...tlPlaced(engine.st)]; return (await waitOrders(engine, ms)).map(o => ({ o, k: ordKind(o, its, cb, pl) })).filter(x => x.k !== 'own'); };
 const srvWaits = async (engine, ms) => (await kindWaits(engine, ms)).filter(x => x.k === 'srv').map(x => x.o);
 // 미체결 주문 취소 → 다시 읽기 · {ok, n (취소한 수), left (남은 수), markets}
 export async function offCancel(engine, { markets = [] } = {}) {
