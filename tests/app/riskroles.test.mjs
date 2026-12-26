@@ -99,7 +99,7 @@ function fakeLLM(script, picks, opt = {}) {
   };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, dainAi: true, ...cfg }, // 📝 v228.19 이 시험들은 다인 AI 계획 숫자(DAIN)로 위원회·승우를 봄 (코드 다인은 dainplan.test)
+  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, dainAi: true, ...cfg }, // 📝 v228.20 이 시험들은 다인 AI 계획 숫자(DAIN)로 위원회·승우를 봄 (코드 다인은 dainplan.test)
   snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,

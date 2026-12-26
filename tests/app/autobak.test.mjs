@@ -103,7 +103,7 @@ test('💾 언제: 하루 한 번 (근무 끝 또는 24시간) · 주문·회의
   assert.equal(g.ab.status().list.map(m => m.id).join(), ids0, '새 사본 없음');
   assert.equal(g.ab.idx.ver, 'v228.20');
   // 주문 중이면 새 버전 사본도 미룸
-  const g2 = rig(); await g2.ab.tick(); g2.c.ver = 'v228.19'; g2.c.busy = '주문'; g2.c.t += 3600e3; await g2.ab.tick();
+  const g2 = rig(); await g2.ab.tick(); g2.c.ver = 'v228.20'; g2.c.busy = '주문'; g2.c.t += 3600e3; await g2.ab.tick();
   assert.equal(g2.ab.status().list.filter(m => m.kind !== 'day').length, 0);
 });
 
