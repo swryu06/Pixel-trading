@@ -384,6 +384,7 @@ export async function autopsyRun(api, trades, rtPct, { now = Date.now(), max = A
   await scoreGhosts(api, SPR_GHOST, rtPct, bias, so); // 📏 호가÷손절 막기 유령은 늘 실제 왕복 비용
   await scoreGhosts(api, 'macroGhost', rtPct, bias, go); // 📅 v175 큰 경제 일정 쉬는 동안 '샀다면' 유령도 같은 방식으로
   await scoreGhosts(api, 'cfGhost', rtPct, bias, go);
+  await scoreGhosts(api, 'brdGhost', rtPct, bias, go); // 🚀⑧ 시장 폭 20~30% 에 막힌 순간 '샀다면'
   await scoreGhosts(api, 'nmGhost', rtPct, bias, so); // ⏳ v206 한 봉 더 보기 '샀다면' (실제 왕복 비용 · 호가 차이 sp) // 🎚 v196 확신도 관문에 막힌 '샀다면' (문턱 학습)
   const gr = withGhosts(last, gs, mode), old = autRules(), prev = old.active || [], ev = evalRules(re60 ? reFill(gr, trades) : gr, aut, prev, { honest, re60, cand: old.cand, yr, cool: coolMap('aut', now), now }); // 📈 v189 이중 시험 · 📕 30일 쉼 // 🔁 re60: 매수 때 숫자 없는 거래·유령은 일지로 '판 뒤 몇 분'을 채움
   ev.since = Object.fromEntries(ev.active.map(id => [id, old.since?.[id] || now])); // 규칙을 켠 시각 (카드: 그 뒤 막은 매수)

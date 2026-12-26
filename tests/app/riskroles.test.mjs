@@ -156,18 +156,19 @@ test('👔 승우 수정승인: 크기·손절·목표를 코드가 조여 실�
   assert.equal(r.ace.verdict, 'approve');
 });
 
-test('👔 승우 기각: 관망 · 매수 줄 없음 · 위험 근거 없는 기각도 기각 그대로 · 기준 아래 확신이면 승인해도 기각', async () => {
-  for (const ans of [ACEV('reject'), ACEV('reject', { risk_codes: [], risk_evidence: '' })]) {
+test('👔 승우 기각: 관망 · 매수 줄 없음 · (⚙ 승우 거절권만 끔) 위험 근거 없는 기각도 기각 그대로 · 기준 아래 확신이면 승인해도 기각', async () => {
+  // 👔 v228.34 기본(자동)이면 근거 없는 기각·기준 아래 승인은 ×0.5 매수 (dingate.test) → 여기서는 ⚙ 끔일 때 예전 규칙 · 구체적 위험 기각은 자동에서도 그대로
+  for (const [ans, cfg] of [[ACEV('reject'), {}], [ACEV('reject'), { aceVeto: 'off' }], [ACEV('reject', { risk_codes: [], risk_evidence: '' }), { aceVeto: 'off' }]]) {
     mem.clear(); const P = P1();
     const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], NEUT: [HV('approve')], ACE: [ans] }, P), o = io();
-    const r = await A.runResearch(llm, ctx(P), o);
+    const r = await A.runResearch(llm, ctx(P, cfg), o);
     assert.equal(r.decision, 'HOLD'); assert.equal(r.ace.verdict, 'reject');
     assert.deepEqual(buyLine(o.said), []); assert.ok(o.said.some(([a, t]) => a === 'ACE' && /^❌ 승우 기각: /.test(t)));
     assert.ok(!o.said.some(([a, t]) => a === 'ACE' && /⚖ 규칙/.test(t)), '근거 없는 기각을 매수로 바꾸지 않음');
   }
   mem.clear(); const P = P1();
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], NEUT: [HV('approve')], ACE: [ACEV('approve', { confidence: 20 })] }, P), o = io();
-  const r = await A.runResearch(llm, ctx(P), o);
+  const r = await A.runResearch(llm, ctx(P, { aceVeto: 'off' }), o);
   assert.equal(r.decision, 'HOLD'); assert.deepEqual(buyLine(o.said), []);
   assert.ok(o.said.some(([a, t]) => a === 'ACE' && /^❌ 승우 기각: .*확신 20%/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'ACE')));
   // 이상한 답 → 기각 (안전 쪽)
@@ -213,12 +214,13 @@ test('⏱💸 태오·민호 시간 초과·예산 → 그 사람만 코드 판�
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /태오 \(공격형\): (찬성|반대) \(코드 판정 · 시간 초과\)/);
   assert.match(llm.reqs.find(q => q.who === 'NEUT').user, /민호 \(보수형\): (찬성|반대) \(코드 판정 · AI 오류\)/);
   assert.equal(r.decision, 'BUY');
-  // 서진 시간 초과 → 서진 코드 판정이 결론 (승인)
+  // 🚀③ 서진 시간 초과 → 짧게 한 번 더 → 또 시간 초과면 위원회 기각 (예전: 서진 코드 판정이 결론)
   mem.clear(); P = P1();
   llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], CONS: [HV('approve')], ACE: [ACEV('approve')] }, P, { NEUT: () => { throw Object.assign(new Error('시간 초과'), { timeout: true }); } }); o = io();
   r = await A.runResearch(llm, ctx(P), o);
-  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론/.test(t)));
-  assert.ok(llm.calls.includes('ACE'));
+  assert.equal(llm.calls.filter(w => w === 'NEUT').length, 2);
+  assert.ok(o.said.some(([a, t]) => a === 'NEUT' && /시간 초과[^]*위원회 결론: 기각/.test(t)));
+  assert.notEqual(r.decision, 'BUY');
   // 예산 다 씀 → 셋 다 코드 · 비용 0
   mem.clear(); P = P1();
   llm = fakeLLM({ ACE: [ACEV('approve')] }, P); o = io();

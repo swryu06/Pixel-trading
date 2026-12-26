@@ -52,7 +52,8 @@ test('⚙ v177: 기본값은 모두 store.js DEFAULT_SETTINGS 에서 (화면 값
     if (sel) assert.ok(sel[1].includes(`value="${d}"`), `${n} 기본값 ${d} 가 선택지에 없음`);
   }
   // 직접 DEFAULT_SETTINGS 에서
-  for (const n of formNames) if (n in D && typeof D[n] !== 'object' && !NODIFF.includes(n) && n !== 'macroList') assert.equal(U.formDefault(n), String(D[n]), n);
+  for (const n of formNames) if (n in D && typeof D[n] !== 'object' && !NODIFF.includes(n) && n !== 'macroList' && n !== 'dipWait') assert.equal(U.formDefault(n), String(D[n]), n);
+  assert.equal(U.formDefault('dipWait'), 'shadow', '🚀⑥ 눌림 대기 기본 = 그림자 (dipWait false + dipShadow true)'); assert.equal(U.formDefault('dipWait', { dipWait: false, dipShadow: false }), 'false'); assert.equal(U.formDefault('dipWait', { dipWait: true }), 'true');
   assert.equal(U.formDefault('am-ACE'), D.agentModels.ACE);
   assert.equal(U.formDefault('wdS'), D.schedule.weekday[0]); assert.equal(U.formDefault('weE'), D.schedule.weekend[1]);
   assert.equal(U.formDefault('noEntryMin'), String(D.schedule.noEntryMin));
@@ -86,7 +87,7 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
   assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.31';$/m); assert.match(sw, /'js\/settingsui\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.35';$/m); assert.match(sw, /'js\/settingsui\.js'/);
   const rd = read('app/README.md');
   assert.match(rd, /## ⚙ v177 설정 화면 정리/); assert.match(rd, /서비스 워커 `pt-v177`/);
   // 칸 이름은 그대로 (index.html 설정 칸 수 그대로)

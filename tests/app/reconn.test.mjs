@@ -1,4 +1,4 @@
-// 🔄 v228.31 앱 복귀 즉시 재연결 (끊김 대신 '서버는 매매 중') · 서버 새 버전은 회의·결재·주문 끝난 뒤
+// 🔄 v228.35 앱 복귀 즉시 재연결 (끊김 대신 '서버는 매매 중') · 서버 새 버전은 회의·결재·주문 끝난 뒤
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -170,23 +170,23 @@ test('보기 폰 화면: 복귀 중엔 빨간 띠 없음 · 진짜 끊기면 빨
 
 test('서버 새 버전: 회의·결재·주문·대기 중엔 기다림 ("⏳ 준비됨" 한 번) · 한가하면 보냄 · 20분 넘으면 회의라도 · 주문 중엔 절대 안 보냄', async () => {
   const ls = memLS(); let t = 1e9; const logs = [], sent = [];
-  let reply = { ok: true, msg: '새 앱으로 (v228.31)' };
-  const u = U.makeSrvUpd({ appV: 'v228.31', ls, now: () => t, log: x => logs.push(x), send: async () => { sent.push(t); return reply; } });
-  const S = bz => u.step({ newVer: 'v228.31', bz, v: 'v228.30' });
+  let reply = { ok: true, msg: '새 앱으로 (v228.35)' };
+  const u = U.makeSrvUpd({ appV: 'v228.35', ls, now: () => t, log: x => logs.push(x), send: async () => { sent.push(t); return reply; } });
+  const S = bz => u.step({ newVer: 'v228.35', bz, v: 'v228.30' });
   assert.equal(S('회의').state, 'wait');
-  assert.deepEqual(logs, ['⏳ 새 버전 v228.31 준비됨 · 회의 끝나면 바꿈']);
+  assert.deepEqual(logs, ['⏳ 새 버전 v228.35 준비됨 · 회의 끝나면 바꿈']);
   t += 10e3; S('회의'); assert.equal(logs.length, 1, '한 번만 · 30초마다만 봄');
   t += 30e3; assert.equal(S('결재').state, 'wait'); assert.equal(sent.length, 0);
   t += 30e3; assert.equal(S('주문').state, 'wait');
   t += 30e3; assert.equal(S('대기').state, 'wait'); assert.equal(sent.length, 0);
   t += 30e3; assert.equal(S('').state, 'going'); await tick();
   assert.equal(sent.length, 1, '한가 → 보냄');
-  assert.match(logs.at(-2), /^🆕 서버 앱을 새 버전\(v228\.31\)으로 바꿔요/);
+  assert.match(logs.at(-2), /^🆕 서버 앱을 새 버전\(v228\.35\)으로 바꿔요/);
   assert.equal(u.going(), true, '서버 버전이 바뀔 때까지 바꾸는 중');
-  t += 5e3; assert.equal(u.step({ newVer: 'v228.31', bz: '', v: 'v228.31' }).state, 'done');
-  assert.equal(logs.at(-1), '✓ 서버 새 버전 v228.31 적용됨');
+  t += 5e3; assert.equal(u.step({ newVer: 'v228.35', bz: '', v: 'v228.35' }).state, 'done');
+  assert.equal(logs.at(-1), '✓ 서버 새 버전 v228.35 적용됨');
   assert.equal(u.going(), false);
-  t += 60e3; assert.equal(u.step({ newVer: 'v228.31', bz: '', v: 'v228.31' }).state, 'idle', '다시 안 보냄');
+  t += 60e3; assert.equal(u.step({ newVer: 'v228.35', bz: '', v: 'v228.35' }).state, 'idle', '다시 안 보냄');
   assert.equal(sent.length, 1);
 
   // 20분 넘게 회의 → 그래도 (주문 없을 때)
@@ -377,7 +377,7 @@ test('서버 페이지: 바쁜 이유(bz)·버전(v)을 폰에 · 예전 서버�
   assert.equal(H.legacyReloadGo(false, '대기', 1801), 'give');
   const src = read('app/js/srvhost.js');
   assert.match(src, /sl\.v = String\(ver\(\) \|\| ''\)\.slice\(0, 24\); sl\.bz = srvBusy\(engine\);/);
-  assert.match(src, /v: String\(ver\(\) \|\| ''\)\.slice\(0, 24\), bz: srvBusy\(engine\), \/\/ 🔄 v228\.31/);
+  assert.match(src, /v: String\(ver\(\) \|\| ''\)\.slice\(0, 24\), bz: srvBusy\(engine\), \/\/ 🔄 v228\.35/);
   assert.doesNotMatch(src, /api\.idle\(\) \|\| n > 120/, '예전 2분 강제 새로고침 없음');
 });
 
@@ -389,8 +389,8 @@ test('연결 사건·파일·판 번호', () => {
   assert.ok(read('app/sw.js').includes("'js/srvupd.js'"));
   assert.match(read('app/style.css'), /\.chip\.srvchip\.srv-blue/);
   const rm = read('app/README.md');
-  assert.ok(rm.indexOf('## v228.31 🔄 앱 복귀 즉시 재연결 · 서버 업데이트는 회의 끝나고') > 0);
-  assert.ok(rm.indexOf('## v228.31') < rm.indexOf('## v228.30'));
-  assert.equal(APP_V, 'v228.31');
+  assert.ok(rm.indexOf('## v228.35 🔄 앱 복귀 즉시 재연결 · 서버 업데이트는 회의 끝나고') > 0);
+  assert.ok(rm.indexOf('## v228.35') < rm.indexOf('## v228.30'));
+  assert.equal(APP_V, 'v228.35');
   assert.ok(!/sk-ant|relayKey/.test(read('app/js/srvupd.js')), '키 없음');
 });

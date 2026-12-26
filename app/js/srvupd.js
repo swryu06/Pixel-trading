@@ -1,4 +1,4 @@
-// 🔄 v228.31 서버 앱 새 버전은 한가할 때만 (폰이 정함 · 서버 프로그램(runner)은 그대로)
+// 🔄 v228.35 서버 앱 새 버전은 한가할 때만 (폰이 정함 · 서버 프로그램(runner)은 그대로)
 //  · 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같을 때만 (폰이 먼저 새 앱)
 //  · 서버가 st.bz 로 알려 주는 바쁜 이유: '주문' · '대기'(대기 작전 맞음 처리) · '회의' · '결재' · '' = 한가
 //  · 30초마다 봄 → 한가하면 'update' 보냄 (runner 가 새 매수를 잠깐 막고 주문이 끝나길 기다린 뒤 다시 엶)
@@ -11,7 +11,7 @@ export const SU_MSG = Object.freeze({
   go: (v, force) => `🆕 서버 앱을 새 버전(${v})으로 바꿔요${force ? ' (20분 넘게 기다려서 · 주문 없을 때)' : ' (회의·주문 없을 때)'}`,
   done: v => `✓ 서버 새 버전 ${v} 적용됨`,
   later: m => `⏳ 서버가 아직 바빠요 · 다시 볼게요 (${m})`,
-  sent: '🔄 서버가 새 버전으로 바꾸는 중 (답은 아직 · 서버 버전이 바뀌면 끝)', // 🔄 v228.31 runner 는 바꾸기를 마친 뒤에야 답함 (최대 몇 분) → 폰 명령이 먼저 시간 초과
+  sent: '🔄 서버가 새 버전으로 바꾸는 중 (답은 아직 · 서버 버전이 바뀌면 끝)', // 🔄 v228.35 runner 는 바꾸기를 마친 뒤에야 답함 (최대 몇 분) → 폰 명령이 먼저 시간 초과
   chip: '🔄 서버 새 버전으로 바꾸는 중',
 });
 // 20분이 지나도 기다리는 바쁨 (주문 도중엔 절대 안 바꿈)
@@ -43,7 +43,7 @@ export function makeSrvUpd({ appV = '', send, log = () => {}, ls = globalThis.lo
       // 서버가 새 버전으로 바뀜 → 끝
       if (r?.v && !r.done && cur && cur === r.v) { if (r.going || r.n) log(SU_MSG.done(r.v)); put({ v: r.v, done: 1 }); return { state: 'done' }; }
       if (r?.going && t - r.going > goingMs) put({ ...r, going: 0 }); // 3분 넘게 소식 없음 → 다시 기다림 (칩은 내림)
-      // 🔄 v228.31 newVer 를 아직 모름 (이 연결의 hi 전 · 앱을 막 엶) → 기록을 지우지 않음 (20분 시계·'준비됨' 줄이 열 때마다 처음부터이던 것)
+      // 🔄 v228.35 newVer 를 아직 모름 (이 연결의 hi 전 · 앱을 막 엶) → 기록을 지우지 않음 (20분 시계·'준비됨' 줄이 열 때마다 처음부터이던 것)
       if (srv.newVer == null || !mine) return { state: 'idle' };
       // 지우는 건: 서버가 '새 앱 없음' 이라고 알림 · 또는 서버가 이미 그 버전 · 폰보다 다른 버전이면 그냥 기다림 (폰이 먼저 새 앱)
       if (!nv || (cur && cur === nv)) { if (r && !r.going && !r.done) put(null); return { state: 'idle' }; }
@@ -69,7 +69,7 @@ export function makeSrvUpd({ appV = '', send, log = () => {}, ls = globalThis.lo
         inFlight = false;
         const msg = String(x?.msg || '').slice(0, 80);
         // runner: '새 앱으로 (v…)' · '주문·회의 중이라 나중에' · '이미 새 앱이에요' · 그 밖 (끊김 등)
-        // 🔄 v228.31 시간 초과(lost) = 보냈지만 답 모름 (runner 는 기다림·다시 열기를 마친 뒤에 답함) → 바꾸는 중 그대로 (st.v 가 바뀌거나 3분)
+        // 🔄 v228.35 시간 초과(lost) = 보냈지만 답 모름 (runner 는 기다림·다시 열기를 마친 뒤에 답함) → 바꾸는 중 그대로 (st.v 가 바뀌거나 3분)
         if (x?.lost) { log(SU_MSG.sent); return; }
         if (!x?.ok || /나중에|바꾸는 중|다시 여는 중/.test(msg)) { if (r?.v === nv) put({ ...r, going: 0 }); log(SU_MSG.later(msg || '답 없음')); return; }
         if (/이미 새 앱/.test(msg)) { log(SU_MSG.done(nv)); put({ v: nv, done: 1 }); return; }

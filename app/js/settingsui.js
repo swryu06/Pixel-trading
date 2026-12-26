@@ -159,7 +159,11 @@ export const FIELDS = {
   nearFill: ['rules', '아깝게 탈락 채우기', '🟡로 3개까지 채움'],
   maxReview: ['rules', '최대 심사 수', '1순위가 떨어지면 다음 순위도 심사'],
   waitEntry: ['rules', '눌림 대기', '좋은데 비싸면 낮은 가격을 기다림'],
-  dipWait: ['rules', '눌림 대기 작전', '성적이 나빠 기본 끔'],
+  dipWait: ['rules', '눌림 대기 작전', '기본 그림자: 주문 없이 기록만 · 증명되면 자동 실전 ×0.5'],
+  restProbe: ['rules', '🧪 쉼 맛보기', '쉬는 동안 ×0.5 · 하루 2~3번 · 손해면 3일 끔'],
+  deskEvLoose: ['rules', '🎯 유진 기대 관문 ×1.0', '실전 20번↑ t < −1.5 면 ×1.5 로'],
+  waitKeep: ['rules', '⏳ 잠깐 막힘엔 대기 유지', '멈춤·브레이커·깨진 저장만 접음'],
+  brdBand: ['rules', '🌊 시장 폭 20~30% 유령', '증명되면 기준 20% · 손해면 30%'],
   limitBuy: ['rules', '지정가 먼저 매수 (실전)', '5초 지정가, 남으면 시장가'],
   execPick: ['rules', '🧑‍💼🛡 주문 방식 고르기', '승우: 바로/지정가/나눠 사기 · 지훈: 손절 바로, 익절 지정가'],
   splitBuy: ['rules', '고득점 나눠 사기', '70% 먼저, 10분 버티면 30% 더'],
@@ -182,6 +186,8 @@ export const FIELDS = {
   inspGray: ['proof', '🌫 다인 회색 구간 ×0.5', '문턱 근처 후보 ×0.5 · 기본 그림자'],
   deskLoose: ['proof', '🎯 유진 사는 조건 완화', '완화 매수는 반만 · 15번 합계 마이너스면 원래대로'],
   lowCut: ['proof', '🤖 1점 이하 AI 안 부름', '코드 점수 ≤1 후보는 코드가 관망 · 잘 오르면 0.5점'],
+  dainPred: ['proof', '🔮 다인 거절 예측 거르기', '비슷한 후보 90%↑ 거절이면 토론 생략'],
+  aceVeto: ['proof', '👔 승우 거절권만', '근거 없는 기각은 ×0.5 매수 · 15번 손해면 3일 쉼'],
   deskEntry: ['rules', '🎯 유진 매수 방식', '단계별: 지정가 → 재호가 → 조건 맞으면 시장가 · 예전: 지정가만'],
   deskMaxOpen: ['rules', '🎯 데스크 동시 보유', '전체 동시 보유·하루 손실 한도는 같이 씀'],
   exitHold: ['rules', '⏱ 60분 정리 예외 (v211)', '증명되면 손절선 ≥ 본전일 때 120분까지 · 끄면 늘 60분'],
@@ -238,6 +244,7 @@ export function formDefault(name, D = DEFAULT_SETTINGS) {
     case 'favorites': return (D.favorites || []).join(', ');
     case 'macroList': return typeof D.macroList === 'string' && D.macroList.trim() ? D.macroList : MACRO_2027;
     case 'wideMinEok': return D.wideMinKRW == null ? null : String(D.wideMinKRW / 1e8);
+    case 'dipWait': return D.dipWait === true ? 'true' : D.dipWait === 'shadow' || D.dipShadow !== false ? 'shadow' : 'false'; // 🚀⑥ 기본 그림자 (main.js 와 같은 변환)
     case 'maxLossPct': return D.maxLossPct == null ? '' : String(D.maxLossPct); // 💪 v196 비움 = 매수 강도 따라감
   }
   if (SCHED.includes(name)) return sch[name] == null ? null : String(sch[name]);

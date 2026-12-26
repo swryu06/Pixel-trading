@@ -64,7 +64,7 @@ export function planFbLine(name, why, base, px, fast) {
 }
 
 // 앞 후보가 멈춘 이유 (다음 후보 줄 앞에) · r: 심사 결과 또는 { name, reason }
-export const STOP_TXT = Object.freeze({ lowcut: '🤖 코드 점수가 기준 이하라 AI 없이 관망했', error: '🩹 AI 오류로 심사하지 못했', zocap: '🧑‍⚖️ 승우 한도 · 다인 확실 아님이라 건너뛰었', pskip: '🚦 어차피 못 사서 건너뛰었', zen: '도현 판정에서 멈췄', guard: '리스크 검토에서 멈췄', risk: '🛡 리스크 팀·코드 바닥에서 멈췄', ace: '승우 최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' });
+export const STOP_TXT = Object.freeze({ lowcut: '🤖 코드 점수가 기준 이하라 AI 없이 관망했', orc: '🔮 다인 거절 예측으로 토론 없이 관망했', error: '🩹 AI 오류로 심사하지 못했', zocap: '🧑‍⚖️ 승우 한도 · 다인 확실 아님이라 건너뛰었', pskip: '🚦 어차피 못 사서 건너뛰었', zen: '도현 판정에서 멈췄', guard: '리스크 검토에서 멈췄', risk: '🛡 리스크 팀·코드 바닥에서 멈췄', ace: '승우 최종 판정에서 멈췄', insp: '🔍 감사관 다인이 걸렀' });
 export function stopWhy(r) {
   if (!r) return '통과하지 못했';
   if (r.reason === 'zen' && (r.zen?.dain || r.zen?.zo)) {

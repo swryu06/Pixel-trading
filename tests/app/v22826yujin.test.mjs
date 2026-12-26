@@ -64,7 +64,7 @@ test('② 코드 길은 회의 중·다른 코인 결재 대기에도 삼 · �
   for (const via of CB.CODE_LANES) {
     assert.equal(no(fakeEng({ busy: true }), 'KRW-A', via), '', `${via} 회의 중`);
     assert.equal(no(fakeEng({ st: { kill: false, day: {}, positions: [], pending: { market: 'KRW-B' } } }), 'KRW-A', via), '', `${via} 다른 코인 결재`);
-    assert.match(no(fakeEng({ st: { kill: false, day: {}, positions: [], pending: { market: 'KRW-A' } } }), 'KRW-A', via), /이 코인 결재/, `${via} 같은 코인 결재`);
+    assert.equal(no(fakeEng({ st: { kill: false, day: {}, positions: [], pending: { market: 'KRW-A' } } }), 'KRW-A', via), '', `${via} 같은 코인 결재 (🤝 v228.32 코드 길이 먼저 삼 · 회의 승인은 따로 회의 몫)`);
     assert.match(no(fakeEng({ busy: true, buyN: 1 }), 'KRW-A', via), /매수 주문이 도는 중/, `${via} buyN`);
     assert.match(no(fakeEng({ busy: true, apM: { m: 'KRW-A', at: Date.now() } }), 'KRW-A', via), /회의가 방금 이 코인/, `${via} apM`);
     assert.match(no(fakeEng({ busy: true, st: { kill: false, day: {}, positions: [{ market: 'KRW-A' }] } }), 'KRW-A', via), /이미 보유/);
