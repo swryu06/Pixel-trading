@@ -256,7 +256,7 @@ test('🕒 엔진: 쉬는 칸이면 코인이 정해진 매수만 막음 (회의
   const e = new Engine(new Proxy({}, { get: () => () => {} }));
   const b = HG.blockOf(Date.now());
   S.save('hourBar', { bl: { [b]: { off: true } } });
-  e.cfg = { ...e.cfg, hourGate: 'auto' };
+  e.cfg = { ...e.cfg, hourGate: 'auto', softGate: 'off' }; // 🟠 v228.43 기본(자동)은 ×0.5 로 삼 → 예전 막기는 ⚙ 끔으로 확인 (softgate.test.mjs)
   const ph = e.ph();
   assert.equal(e.block(ph, 'KRW-BTC'), HG.hourMsg(b));
   assert.notEqual(e.block(ph), HG.hourMsg(b), '회의 자체는 안 막음 (기록이 쌓이게)');
@@ -286,7 +286,7 @@ test('📦 v173: ⚙ · 카드 · 칩 · 📸 줄 · 📋 장치 · 서비스 �
   for (const k of ['makerBuy', 'hourGate']) assert.match(html, new RegExp(`name="${k}"`));
   for (const id of ['makercard', 'hourcard', 'hourchip']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(main, /renderV173\(\)/); assert.match(main, /hourPause(Now)?\(cfg\)/);
-  assert.match(sw, /const V = 'pt-v228.46'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
+  assert.match(sw, /const V = 'pt-v228.50'/); for (const f of ['maker', 'hourgate']) assert.match(sw, new RegExp(`'js/${f}\\.js'`));
   assert.match(readme, /## v173 /);
   const { kitRows } = await import('../../app/js/kit.js'), { JOBS } = await import('../../app/js/jobs.js'), { FOLD_KIT } = await import('../../app/js/owner.js');
   const kit = Object.fromEntries(kitRows({ ...S.DEFAULT_SETTINGS, mode: 'dry' }).map(r => [r[3], r]));
@@ -411,7 +411,7 @@ test('🔧 🕒 쉬는 시간에도 빠른 돌파·뉴스·테마 후보 기록�
   const { Engine } = await import('../../app/js/engine.js');
   const e = new Engine(new Proxy({}, { get: () => () => {} }));
   const b = HG.blockOf(Date.now());
-  S.save('hourBar', { bl: { [b]: { off: true } } }); e.cfg = { ...e.cfg, hourGate: 'auto' };
+  S.save('hourBar', { bl: { [b]: { off: true } } }); e.cfg = { ...e.cfg, hourGate: 'auto', softGate: 'off' }; // 🟠 v228.43 ⚙ 끔 = 예전 막기
   const ph = e.ph();
   assert.equal(e.block(ph, 'KRW-BTC'), HG.hourMsg(b));
   assert.notEqual(e.block(ph, 'KRW-BTC', null, true, true), HG.hourMsg(b));
