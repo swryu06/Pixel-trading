@@ -103,7 +103,7 @@ const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: 
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
 const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -357,7 +357,7 @@ test('📋 장치 줄: 🏆 토너먼트 (더 삼 · 📋 · 칸 4) · 🤝 의�
   assert.match(read('app/index.html'), /<h2>🏆 알고리즘 토너먼트<\/h2>.*<div id="tncard"><\/div>/);
   assert.ok(read('app/index.html').indexOf('id="evcard"') < read('app/index.html').indexOf('id="tncard"'));
   assert.match(read('app/js/main.js'), /tnCard\(engine\.cfg, Date\.now\(\)\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.79';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.81';$/m); for (const f of ['js/consensus.js', 'js/tourney.js']) assert.ok(sw.includes(`'${f}'`), f);
   const md = read('app/README.md'); assert.match(md, /## 🏆🤝 v180 토너먼트 · 합의실/); assert.match(md, /pt-v198/); assert.match(md, /10일/);
   assert.match(read('app/js/engine.js'), /this\.tnTick\?\.\(\)/);
 });

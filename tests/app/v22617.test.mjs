@@ -36,8 +36,8 @@ test('기본 모델: 승우 Fable 5.2 (🧠 v226.34 · v226.17 은 Opus 5.6) · 
   const D = S.DEFAULT_SETTINGS;
   assert.equal(D.model, 'claude-opus-5-6');
   assert.equal(D.agentModels.ACE, 'claude-fable-5-2');
-  for (const k of ['ZEN', 'TARO', 'BULL', 'BEAR', 'BLITZ', 'CONS']) assert.equal(D.agentModels[k], 'claude-sonnet-5-6', k);
-  for (const k of ['NOVA', 'DIANA', 'VIBE', 'LEVI', 'AGGR', 'NEUT']) assert.equal(D.agentModels[k], 'claude-haiku-5-5', k);
+  for (const k of ['ZEN', 'TARO', 'BLITZ']) assert.equal(D.agentModels[k], 'claude-sonnet-5-6', k);
+  for (const k of ['NOVA', 'DIANA', 'VIBE', 'LEVI', 'AGGR', 'NEUT', 'BULL', 'BEAR', 'CONS']) assert.equal(D.agentModels[k], 'claude-haiku-5-5', k); // 🧠 v228.76 토론·리스크 Haiku (1층 모델)
   assert.ok(!Object.values(D.agentModels).includes('claude-sonnet-5-5'));
   assert.equal(REFLECT_MODEL, 'claude-sonnet-5-6'); assert.equal(SELL_MODEL, 'claude-sonnet-5-6');
   assert.equal(REVIEW_MODEL, 'claude-sonnet-5-6'); assert.equal(CHIEF_MODEL, 'claude-sonnet-5-6');

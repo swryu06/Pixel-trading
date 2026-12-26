@@ -54,7 +54,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.doesNotMatch(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.doesNotMatch(read('app/js/settingsui.js'), /zenOff: \[/);
   localStorage.setItem('pt.settings', JSON.stringify({ zenOff: false })); S.zenOffAlways(); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).zenOff, true, '📝 v229 저장된 끔 → 켬');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.79';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.81';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 

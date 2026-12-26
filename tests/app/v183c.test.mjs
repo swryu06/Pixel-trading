@@ -67,16 +67,16 @@ test('🪟 이어받은 순간(다음 점검 전): 빠른 감시·실시간 시�
 });
 
 test('🪟 이어받으면 ⚙ 설정(모드·한도·방식)도 주인 창이 쓴 값으로 · 보기만 동안에도 화면용으로 다시 읽음', async () => {
-  S.save('settings', { ...S.DEFAULT_SETTINGS, maxTradesPerDay: 9, style: 'scalp' });
+  S.save('settings', { ...S.DEFAULT_SETTINGS, stfPlan: 'off', maxTradesPerDay: 9, style: 'scalp' });
   const { e } = await engine();
   e.cfg = S.settings();
   try {
     S.storeIssue.bigHold = 'ro';
     assert.equal(e.roTick(), true);
-    S.save('settings', { ...S.DEFAULT_SETTINGS, maxTradesPerDay: 3, style: 'swing' });
+    S.save('settings', { ...S.DEFAULT_SETTINGS, stfPlan: 'off', maxTradesPerDay: 3, style: 'swing' });
     e.roTick();
     assert.deepEqual([e.cfg.maxTradesPerDay, e.cfg.style], [3, 'swing'], '보기만: 화면용');
-    S.save('settings', { ...S.DEFAULT_SETTINGS, maxTradesPerDay: 1, style: 'swing', mode: 'dry' });
+    S.save('settings', { ...S.DEFAULT_SETTINGS, stfPlan: 'off', maxTradesPerDay: 1, style: 'swing', mode: 'dry' });
     S.storeIssue.bigHold = '';
     assert.equal(e.roTick(), false);
     assert.deepEqual([e.cfg.maxTradesPerDay, e.cfg.style, e.cfg.mode], [1, 'swing', 'dry']);
@@ -128,7 +128,7 @@ const SC = () => ({ ZEN: [ZEN('HOLD'), ZEN('HOLD')], BLITZ: [PLAN, PLAN], ACE: [
 const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정', risk_codes: [] });
 const W = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 1.5 } };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: W, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });

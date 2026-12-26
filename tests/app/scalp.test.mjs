@@ -37,7 +37,7 @@ function c5(n, drift, seed = 3) {
   return out;
 }
 test('스캘핑 시뮬은 5분봉으로 최대 60분을 봄', () => {
-  const cfg = { ...DEFAULT_SETTINGS, simPaths: 3000, simMinWin: 40 };
+  const cfg = { ...DEFAULT_SETTINGS, stfPlan: 'off', simPaths: 3000, simMinWin: 40 };
   const up = simCoin(c5(250, 0.002), { atrPct: 1 }, cfg, 240, null, 0.05, c5(250, 0.002));
   const down = simCoin(c5(250, -0.002), { atrPct: 1 }, cfg, 240, null, 0.05, c5(250, -0.002));
   assert.equal(up.scalp, true); assert.equal(up.bars, 12); assert.equal(up.barMin, 5);
@@ -119,7 +119,7 @@ function fakeLLM(script) {
   };
 }
 const ctx = () => ({
-  cfg: { ...DEFAULT_SETTINGS, codeCrew: false }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false }, snap: { picks: [pick('KRW-AAA', '에이', 1000)], market: { btcChg24h: 2, breadthUpPct: 60 } }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-18', weights: {}, agentLessons: () => [], needConf: 65, newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
 });
 const io = () => { const said = []; return { said, say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] }; };
@@ -145,7 +145,7 @@ test('스캘핑 회의: 직원 전원이 회의하고, ACE가 돌파 작전을 �
 test('🔢 코드 직원 회의: 재윤·헌재·성안·태오·서진·민호는 AI 안 부름, 결과 모양은 그대로', async () => {
   const ZEN = { verdict: 'BUY', conviction: 70, bull_best: '강세', bear_best: '약세', risk_codes: [], risk_evidence: '', thesis: '논리', key_evidence: [], invalidation: '무효', summary: '판정' };
   const llm = fakeLLM({ ZEN: [ZEN], ACE: [{ decision: 'BUY', confidence: 75, size_multiplier: 0.9, premortem: '', risk_codes: [], risk_evidence: '', summary: '삼' }] });
-  const c = ctx(); c.cfg = { ...DEFAULT_SETTINGS }; // codeCrew 기본 켬
+  const c = ctx(); c.cfg = { ...DEFAULT_SETTINGS, stfPlan: 'off' }; // codeCrew 기본 켬 · 🧠 v228.76 예전 길(민재 AI)을 시험 (1층 모델은 stfplan.test)
   c.snap.picks[0].sim = { stopPct: 0.8, targetPct: 1.4 };
   c.snap.picks[0].sf = { m5: { atrPct: 0.4, rsi14: 55, aboveEma20: true, macdHist: 1 }, ret5m: 0.3, ret15m: 0.6, upBars10m: 7, value5mVsAvg: 2.2, posIn60mRangePct: 70, ret60m: 1, hi60m: 1010, vsVwap60mPct: 0.4 };
   c.snap.picks[0].book = { imbalance: 0.4, spreadPct: 0.05 };
@@ -195,7 +195,7 @@ test('돌파 작전: 가격을 넘으면 리스크 팀(코드) 검토 → 승우
   assert.equal(tag, 'buy', said.join('\n'));
   assert.deepEqual(asked.slice().sort(), ['ACE', 'AGGR', 'CONS', 'NEUT']); // 📝 v229 리스크 팀은 Haiku(깊게 생각) 셋 → 결재는 승우
   assert.equal(asked.at(-1), 'ACE');
-  for (const q of reqs.filter(x => x.who !== 'ACE')) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'high'); }
+  for (const q of reqs.filter(x => x.who !== 'ACE')) { assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'max'); } // 🧠 v228.76 1층 모델: 아주 깊게
   assert.equal(e.st.pending, null);
   assert.equal(e.st.positions.length, 1);
   const p = e.st.positions[0];

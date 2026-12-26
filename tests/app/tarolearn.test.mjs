@@ -387,7 +387,7 @@ test('📐 폰 저장 · 10분 기억 · 기준 숫자가 바뀌면 다시 배�
 });
 
 // ── 회의 (가짜 AI) ──
-const SCALP_CFG = { ...DEFAULT_SETTINGS, style: 'scalp' };
+const SCALP_CFG = { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp' };
 const pick = (m, name, sf, extra = {}) => ({ market: m, name, ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: 1000 }, sf, q: 0, sim: { boxHi: 990, atr5: 0.4 }, book: { spreadPct: 0.06 }, ...extra });
 const SF = (vw) => ({ price: 1000, m5: { atrPct: 0.4, rsi14: 55, aboveEma20: true, macdHist: 1 }, ret5m: 0.3, ret15m: 0.6, ret30m: 0.9, upBars10m: 7, value5mVsAvg: 2.2, posIn60mRangePct: 70, vsVwap60mPct: vw });
 function fakeLLM() {
@@ -418,7 +418,7 @@ test('🔧 회의: 점수판 기록에 ti (⚡스캘핑) · 학습 공식(ctx.ta
   assert.ok(exp('KRW-AAA') < exp('KRW-BBB'), 'VWAP 보다 멀리 위인 코인이 낮게');
   const tn = o1.notes.filter(([a]) => a === 'TARO').at(-1)[1];
   assert.ok(tn.sections.some(s => /코드 그림자 점수/.test(s.h) && s.items.some(i => /× 학습 무게 1 =/.test(i.t)) && s.items.some(i => /학습 60% 섞음/.test(i.t))), '민재 계산표에 학습 무게');
-  const swing = await runResearch(fakeLLM(), mctx({ cfg: { ...DEFAULT_SETTINGS, style: 'swing', codeCrew: false } }), io());
+  const swing = await runResearch(fakeLLM(), mctx({ cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'swing', codeCrew: false } }), io());
   assert.ok(swing.board.every(x => !('ti' in x)), '스윙은 ti 안 남김');
   const eng = readFileSync(new URL('../../app/js/engine.js', import.meta.url), 'utf8');
   assert.match(eng, /src: 'TEAM'.*\.\.\.\(b\.ti \? \{ ti: b\.ti \} : \{\}\)/, '엔진이 점수판 기록에 ti 를 남김');

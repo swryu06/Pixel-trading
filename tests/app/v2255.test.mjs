@@ -9,7 +9,7 @@ const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
 
 // 승우 결재 회의 자료 (수칙·교훈·채점·과외·공유 기억 · 남은 시간 · ⭐ · 장면 · 숫자 토론)
 const ctxOf = minutesLeft => ({
-  cfg: { ...DEFAULT_SETTINGS, style: 'scalp', schedule: { ...DEFAULT_SETTINGS.schedule, always: false } }, window: '21:00', minutesLeft,
+  cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', schedule: { ...DEFAULT_SETTINGS.schedule, always: false } }, window: '21:00', minutesLeft,
   agentRules: () => [{ text: '거래대금 없는 돌파는 작게', label: '수칙 A', check: '30건' }],
   agentLessons: () => [{ support: 3, date: '2026-12-20', market: 'KRW-AAA', outcome: '손실', text: '꼭대기 추격 금지' }],
   weights: { ACE: { n: 12, up: { n: 6, hit: 60 }, down: { n: 6, hit: 40 }, rank: { ic: 0.05, n: 60 } } },
@@ -109,7 +109,7 @@ test('💾 실제 회의: 승우 결재만 aceCache 로 부름', async () => {
     else j = { ZEN: { verdict: 'BUY', conviction: 75, bull_best: '', bear_best: '', risk_codes: [], risk_evidence: '', thesis: '', key_evidence: [], invalidation: '', wait_price: 0, summary: '' }, BLITZ: { stop_price: 990, target_price: 1030, size_pct: 50, rationale: '', summary: '' }, ACE: { decision: 'BUY', confidence: 70, size_multiplier: 1, premortem: '', risk_codes: [], risk_evidence: '', summary: '' } }[who] || { aggressive: '', neutral: '', conservative: '', premortem: '', approve: true, risk_codes: [], risk_evidence: '', size_multiplier: 1, summary: '' };
     return { json: j, text: JSON.stringify(j) };
   } };
-  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, debateNumeric: false }, snap: { picks: [PK], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, debateNumeric: false }, snap: { picks: [PK], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
   await runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
   const ace = calls.filter(c => c.who === 'ACE');
@@ -133,7 +133,7 @@ async function realAce({ numeric, minutesLeft, price }) {
     return { json: j, text: JSON.stringify(j) };
   } };
   const base = ctxOf(minutesLeft);
-  const ctx = { ...base, cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, debateNumeric: numeric }, snap: { picks: [PK], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { ...base, cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, debateNumeric: numeric }, snap: { picks: [PK], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     today: '2026-12-17', newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
   await runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });
   assert.ok(ace?.aceCache, '승우 결재 요청');

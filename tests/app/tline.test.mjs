@@ -262,7 +262,7 @@ test('설정 네 곳 · 기본값 on · 증명 묶음 아님 · 백업 LEVER_KEY
   if (d) for (const k of ['deskTl', 'brkClose', 'runTl']) assert.equal(d[k], 'on');
   assert.equal(TL.tlMode({}), 'on'); assert.equal(TL.bcMode({}), 'on'); assert.equal(TL.rnMode({ runTl: 'x' }), 'on'); assert.equal(TL.bcMode({ brkClose: 'shadow' }), 'shadow');
   assert.ok(B.LEVER_KEYS.includes('tline'));
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/tline.js'")); assert.match(sw, /^const V = 'pt-v228.79';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/tline.js'")); assert.match(sw, /^const V = 'pt-v228.81';$/m);
   assert.match(read('app/js/simpass.js'), /import\('\.\/tline\.js'\)\.then\(m => m\.tlInstall\(Engine\)\)/);
   assert.match(read('app/js/main.js'), /try \{ tlArm\(engine\); \}/);
   assert.ok(read('app/README.md').indexOf('## v228.76 📐 추세선 돌파 · ✅ 돌파 마감 확인 · 📈 상승 추세선 매도') < read('app/README.md').indexOf('\n## v228.69'));

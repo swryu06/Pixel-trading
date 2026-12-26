@@ -68,7 +68,7 @@ async function meet(cfg, blitz, pk = calm()) {
     const j = who === 'VIBE' ? { regime: 'risk_on', summary: '', evidence: [] } : ['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who) ? { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : [{ market: 'KRW-A', score: 2, view: '', evidence: [] }] } : script[who].shift();
     return { json: j, text: JSON.stringify(j) };
   } };
-  const c = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, relayUrl: '', maxReview: 1, debateRounds: 1, preCheck: false, ...cfg }, snap: { picks: [{ ...pk, ticker: { ...pk.ticker, value24hKRW: 1e10 }, q: 0 }], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, btc15: 0,
+  const c = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, relayUrl: '', maxReview: 1, debateRounds: 1, preCheck: false, ...cfg }, snap: { picks: [{ ...pk, ticker: { ...pk.ticker, value24hKRW: 1e10 }, q: 0 }], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, btc15: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], needConf: 65, newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) };
   const r = await runResearch(llm, c, { say: (a, t) => said.push(`${a}: ${t}`), busy() {}, note() {}, recall: () => [] });
   return { r, pre: said.filter(t => /작전 사전 검토/.test(t)), said };

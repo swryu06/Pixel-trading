@@ -29,7 +29,7 @@ const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 const Wt = w => ({ ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w } });
 const CN = { k: 2, n: 6, ev: -0.05, d: 0.6, g: [0.1, -0.2, 0.3, 0, -0.1, -0.1], dirs: [1, -1, 1, 0, -1, -1], raw: false };
 const ctx = (w, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-21', weights: Wt(w), agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, consensus: board => new Map(board.map(b => [b.market, { ...CN }])), ...extra,
 });
@@ -100,6 +100,6 @@ test('🤝 사무실 한 줄 끝에 "· 관망" · 태그 없으면 안 붙음 (
   assert.match(of, /if \(this\.cn\) this\.cn\.until = Math\.min\(this\.cn\.until, this\.t \+ 8000\)/, '회의 끝 → 8초 뒤 내림 그대로');
 });
 test('📦 서비스 워커 pt-v198 · README v184', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.79';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.81';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v184 합의 장면 매 회의/); assert.ok(md.indexOf('## 🤝 v184') < md.indexOf('## 🔧 v183'));
 });

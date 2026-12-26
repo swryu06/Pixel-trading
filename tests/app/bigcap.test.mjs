@@ -31,7 +31,7 @@ function fakeLLM(ace, picks, score = () => 2) {
   } };
 }
 const ctx = (picks, extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, probeBand: 0, aceVeto: 'off' /* 👔 v228.34 🎚 기준 아래 관망 장치 시험 (승우 거절권만이 쉬거나 끔일 때 그대로 · 켜면 ×0.5 매수는 dingate.test) */, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, probeBand: 0, aceVeto: 'off' /* 👔 v228.34 🎚 기준 아래 관망 장치 시험 (승우 거절권만이 쉬거나 끔일 때 그대로 · 켜면 ×0.5 매수는 dingate.test) */, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 64, zenOff: true, ...extra,
 });
@@ -168,7 +168,7 @@ test('🎚 맛보기가 쉬는 중이라 폭 안의 매수 의견을 관망으�
   const now = Date.now();
   S.save('entryOff', { probe: { until: now + 3600e3, why: '시험' } });
   const p = ETH[0], plan = { stop_price: p.ticker.price * 0.99, target_price: p.ticker.price * 1.02 };
-  const c = { cfg: { ...S.DEFAULT_SETTINGS, probeBand: 10, mode: 'scalp' }, needConf: 64 };
+  const c = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', probeBand: 10, mode: 'scalp' }, needConf: 64 };
   const b = A.buyBar(c);
   assert.equal(b.po, true, '맛보기 쉬는 중'); assert.equal(b.min, 64);
   const a1 = { decision: 'BUY', confidence: 42, summary: 'x' }; assert.ok(A.barHold(a1, b)); A.barGhost(c, a1, b, p, plan);

@@ -64,7 +64,7 @@ async function capture(gapMin = 20, n = 2, cfg = {}) {
     const PK = p => ({ market: 'KRW-AAA', name: '에이', ticker: { price: p, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price: p }, q: 0.5, sim: null, book: { spreadPct: 0.05 },
       sf: { price: p, ret5m: 0.4 + p / 1e4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 64, paceX: 1.3, depthRatio: 1.2 }, kimchi: 1.1 });
     const ctx = k => ({
-      cfg: { ...DEFAULT_SETTINGS, relayUrl: '', relayIP: '', strongFast: false, ...cfg }, snap: { picks: [PK(1000 + k * 7)], market: { btcKimchi: 0.9 } }, day: { trades: 2, realized: 0 }, openCount: 0,
+      cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', relayUrl: '', relayIP: '', strongFast: false, ...cfg }, snap: { picks: [PK(1000 + k * 7)], market: { btcKimchi: 0.9 } }, day: { trades: 2, realized: 0 }, openCount: 0,
       window: '21:00', minutesLeft: 150 - k * 6, today: '2026-12-25', btc15: 0.1, needConf: 65, reMin: () => null,
       weights: { ACE: { n: 20, w: 1.1, rank: 2 }, BULL: { n: 20, w: 1 }, BEAR: { n: 20, w: 1 } },
       agentLessons: a => [{ date: '2026-12-20', market: 'KRW-BBB', outcome: '손실', text: `${a} 지난 교훈 문장 하나` }], agentRules: a => [{ text: `${a} 수칙`, label: 'x', check: 'y' }],

@@ -589,7 +589,7 @@ export const DEFAULT_SETTINGS = {
   model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
   favorites: ['BTC', 'ETH', 'XRP', 'SOL'],
   // 자료 수집 직원별 모델: 판단이 필요한 뉴스·차트는 Sonnet, 숫자를 읽는 수급·심리·파생은 Haiku (토론·결정은 model)
-  agentModels: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-sonnet-5-6' }, // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 Sonnet 직원 5.6 · 🧠 v226.34 승우 Fable 5.2 (코드 점수별 생각 깊이 · fabtier.js)
+  agentModels: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-6', NOVA: 'claude-haiku-5-5', TARO: 'claude-sonnet-5-6', DIANA: 'claude-haiku-5-5', VIBE: 'claude-haiku-5-5', LEVI: 'claude-haiku-5-5', BULL: 'claude-haiku-5-5', BEAR: 'claude-haiku-5-5', BLITZ: 'claude-sonnet-5-6', AGGR: 'claude-haiku-5-5', NEUT: 'claude-haiku-5-5', CONS: 'claude-haiku-5-5' }, // 🧠 v228.76 토론·리스크 Haiku (1층 모델 stfPlan · 민재·재윤·헌재 값은 ⚙ 끔·복귀 때만) // 💸 도현(판정)은 Sonnet(생각 medium) · 🧠 v226.17 Sonnet 직원 5.6 · 🧠 v226.34 승우 Fable 5.2 (코드 점수별 생각 깊이 · fabtier.js)
   timeStopMin: 150,               // 시간 손절: 이 시간(분) 지나도 0.5R 못 가면 정리 (0=끔)
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
@@ -687,6 +687,7 @@ export const DEFAULT_SETTINGS = {
   sqzHist: 'auto',               // 🗜 v226.29 유진 히스토그램 매매: 'auto' 그림자 → 증명되면 실전 (기본) · 'off' 끔 · 'on' 증명 안 기다리고 바로 실전 (안전 장치 그대로)
   swap226V: 1,                    // 🎯 v226.24 새로 설치한 폰은 1시간 교체 옮기기(swap226) 필요 없음
   desk5V: 1,                      // 🎯 새로 설치한 폰은 데스크 동시 보유 3 → 5 옮기기(desk5) 필요 없음 (기본이 5 · 직접 고른 3 을 안 바꿈)
+  stfV1: 1,                       // 🧠 v228.76 새로 설치한 폰은 1층 모델 옮기기(stfMigrate) 필요 없음 (기본이 1층 모델)
   desk10V: 1,                     // 📦 v228.68 새로 설치한 폰은 데스크 동시 보유 5 → 10 옮기기(desk10) 필요 없음
   fabTierV: 1,                    // 🧠 v226.34 새로 설치한 폰은 승우 Fable 옮기기(fabTier) 필요 없음 (기본이 Fable)
   inspRule: 'shadow',             // 📏 v226.19 다인 임시 규칙 하나씩 채점: 'shadow' 성적만 (기본) · 'auto' 이긴 후보를 확실히 막는 규칙만 끔 (되돌림 있음) · 'off'
@@ -805,7 +806,8 @@ export const DEFAULT_SETTINGS = {
   newsCal: 'auto',               // 📰 v228.46 뉴스 종류별 실제 영향 (코드 · AI 0원): 'auto' 그림자로 기록 → 뉴스 후보 30↑ · 회의 1등 xr 차이 t>1 이면 기찬 점수 몫을 종류별로 ×0.5~1.5 (부호 그대로 · 해킹·유의는 안 좋게) · 뉴스 매수 20번 합 < 0 이고 원래보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (newscat.js)
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
-  aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재: 'on' 코드 점수 < 1.5 깊게(high) · ≥ 1.5 아주 깊게(max) · Haiku 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
+  stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 아주 깊게 · 기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 3일 예전 모델 (stf.js) · 'off' 예전 모델
+  aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 아주 깊게(max) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
   aceFlow: 'on',                // 📊 v228.67 승우 자료 맨 앞 체결 힘 묶음 (≤400자 · AI 0원): 'on' (켠 뒤 승인 실전 20건 합 < 0 이고 전보다 나쁘면 3일 뺌) · 'off' (aceflow.js)
   aceNote: 'auto',              // 📝 v228.67 놓친 수익 오답노트: 'auto' A/B(짝수 회의만 노트) → 회의 40번씩 증명되면 모든 회의 (나빠지면 3일 쉼) · 'off' (acenote.js)
@@ -970,6 +972,7 @@ lossNull();
 export const MODEL56 = Object.freeze({
   old: { ACE: 'claude-fable-5-2', ZEN: 'claude-sonnet-5-5', TARO: 'claude-sonnet-5-5', BULL: 'claude-sonnet-5-5', BEAR: 'claude-sonnet-5-5', BLITZ: 'claude-sonnet-5-5', CONS: 'claude-sonnet-5-5' },
   oldModel: 'claude-opus-5-5', newModel: 'claude-opus-5-6', say: '🧠 직원 모델 바꿈: 승우 Opus 5.6 · Sonnet 직원 5.6',
+  to: Object.freeze({ ZEN: 'claude-sonnet-5-6', TARO: 'claude-sonnet-5-6', BULL: 'claude-sonnet-5-6', BEAR: 'claude-sonnet-5-6', BLITZ: 'claude-sonnet-5-6', CONS: 'claude-sonnet-5-6' }), // 🧠 v228.76 그때 결정 그대로 고정 (기본값이 Haiku 로 바뀌어도 이 옮기기는 Sonnet 5.6 · 뒤이어 stfMigrate 가 Haiku 로)
   aceTo: 'claude-opus-5-6', // 🧠 v226.34 그때 결정 그대로 고정 (기본값이 Fable 로 바뀌어도 이 옮기기는 Opus 5.6 · 뒤이어 fabTier 가 Fable 로)
 });
 export function model56(ls = LS, now = Date.now()) {
@@ -979,7 +982,7 @@ export function model56(ls = LS, now = Date.now()) {
     const v = JSON.parse(raw); if (v.model56V >= 1) return;
     const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : null;
     const aceWas = am?.ACE || MODEL56.old.ACE; // 저장 안 된 칸 = 예전 기본값 (엔진이 기본값을 합쳐 씀)
-    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = k === 'ACE' ? MODEL56.aceTo : DEFAULT_SETTINGS.agentModels[k];
+    if (am) for (const [k, old] of Object.entries(MODEL56.old)) if (am[k] === old) am[k] = k === 'ACE' ? MODEL56.aceTo : MODEL56.to[k] || DEFAULT_SETTINGS.agentModels[k];
     if (v.model == null || v.model === MODEL56.oldModel) v.model = MODEL56.newModel;
     const aceNow = am?.ACE || DEFAULT_SETTINGS.agentModels.ACE;
     if (aceNow !== aceWas) ls.setItem('pt.aceEra', JSON.stringify({ at: now, from: aceWas, to: aceNow }));
@@ -1077,6 +1080,29 @@ export function fabTier(ls = LS, now = Date.now()) {
   } catch { return ''; }
 }
 fabTier();
+// 🧠 v228.76 1층 직원 모델 (대표님 직접 지시 · 한 번만 · stfV1): 토론·리스크·기찬·영민 모델 칸을 Haiku 로 (직접 고른 값도 · 대표님 지시)
+//  예전 값은 stfPrev 에 남김 · stfPlan 'on' · 대화에 한 번 알림(stfSay · main.js) · 자동 복귀 기준 시각 pt.stfSt.at = 지금 (이 앞 40건이 비교 기준)
+//  폰 설정·예전 백업(backup.js) 같은 규칙 · 서버 화면도 같은 페이지라 열릴 때 옮김
+export const STF_KEYS = Object.freeze(['BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS', 'NOVA', 'VIBE']);
+export function stfFix(v) {
+  if (!v || typeof v !== 'object') return v;
+  const am = v.agentModels && typeof v.agentModels === 'object' ? v.agentModels : (v.agentModels = {});
+  v.stfPrev = { agentModels: Object.fromEntries(['BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS', 'NOVA', 'VIBE', 'TARO', 'DIANA', 'LEVI'].filter(k => am[k]).map(k => [k, am[k]])), ...(v.codeCrew !== undefined ? { codeCrew: v.codeCrew } : {}), ...(v.stfPlan !== undefined ? { stfPlan: v.stfPlan } : {}) };
+  for (const k of STF_KEYS) am[k] = 'claude-haiku-5-5';
+  v.stfPlan = 'on'; v.stfSay = 1; v.stfV1 = 1;
+  return v;
+}
+export function stfMigrate(ls = LS, now = Date.now()) {
+  if (!ls) return false;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return false;
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.stfV1 >= 1) return false;
+    stfFix(v); ls.setItem('pt.settings', JSON.stringify(v));
+    try { const o = JSON.parse(ls.getItem('pt.stfSt') || 'null'); if (!(o && Number.isFinite(o.at))) ls.setItem('pt.stfSt', JSON.stringify({ ...(o && typeof o === 'object' ? o : {}), at: now })); } catch { /* 복귀 기준은 첫 점검 때 */ }
+    return true;
+  } catch { return false; }
+}
+stfMigrate();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);

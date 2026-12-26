@@ -29,7 +29,7 @@ async function run({ tape, aiScore = 2, regime = 'risk_on', lowCut = 1, cfgX = {
   S.save('preds', []);
   const picks = tape.map((_, i) => pick(`KRW-P${i}`, i));
   const llm = fakeLLM(picks, aiScore, regime);
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview, candidates: picks.length, openDebate: false, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', relayUrl: '', maxReview, candidates: picks.length, openDebate: false, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, lowCut, openDebate: cfgX.openDebate === true, // 🗣 토론 항상 열기는 ctx·설정 둘 다 켜야 열림 (고침 2)
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: tape[i] })), data: {} }) };
@@ -156,8 +156,8 @@ test('💸 아낀 돈 = 실제 직원 평균 비용(7일 비용 ÷ 부른 수) �
 });
 
 test('🤖 버전 · SW · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.79';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.79'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.81';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.81'/);
   assert.match(read('app/README.md'), /v228\.4/);
   assert.match(read('app/js/journal.js'), /lowcut: \['🤖 코드 점수 1점 이하'/);
 });
@@ -211,7 +211,7 @@ test('🤖 고침 3: 🚦 어차피 못 사는 후보는 🚦 로 먼저 거름 
   S.save('aicache', { [d]: { BULL: { in: 10, read: 0, n: 3 }, BEAR: { in: 10, read: 0, n: 2 }, ACE: { in: 10, read: 0, n: 4 }, ZEN: { in: 10, read: 0, n: 4 } } });
   S.save('preds', []);
   const picks = [0.5, 0.8].map((_, i) => pick(`KRW-P${i}`, i)), llm = fakeLLM(picks, 2, 'risk_on'), before = L.lcState().days?.[d]?.n || 0;
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 3, candidates: 2, openDebate: false }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: d, weights: {}, agentLessons: () => [], needConf: 65, lowCut: 1, openDebate: false,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', relayUrl: '', maxReview: 3, candidates: 2, openDebate: false }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: d, weights: {}, agentLessons: () => [], needConf: 65, lowCut: 1, openDebate: false,
     canBuy: () => ({ why: '🕒 시간대 쉼' }), newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: [0.5, 0.8][i] })), data: {} }) };
   const r = await A.runResearch(llm, ctx, { say() {}, busy() {}, note() {}, recall: () => [] });

@@ -23,8 +23,8 @@ const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 const pick = (m, name, price) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null });
 const PICKS = () => [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
 const io = said => ({ say: (a, t) => said?.push([a, t]), busy() {}, note() {}, recall: () => [] });
-const baseCtx = (picks, o = {}) => ({ cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', ...(o.cfg || {}) }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
-  window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65, ...o, cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', ...(o.cfg || {}) } });
+const baseCtx = (picks, o = {}) => ({ cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', ...(o.cfg || {}) }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
+  window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65, ...o, cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', ...(o.cfg || {}) } });
 const fakeLLM = (picks, { fail = null, zenFail = 0 } = {}) => { let zenN = 0; const calls = []; return { calls, async ask({ who }) {
   calls.push(who);
   if (who === fail) throw new Error('AI가 이 요청을 거절했습니다');
@@ -153,7 +153,7 @@ function fakeApi(now, P = { 'KRW-BTC': 140000000, 'KRW-ONE': 30, 'KRW-ETH': 5000
     candles: async (m, unit, count, to) => candles(m, unit, count, to),
   };
 }
-const SCFG = { ...DEFAULT_SETTINGS, style: 'scalp', favorites: [], coinMode: 'auto', candidates: 3, analog: false, squeeze: false, fut5: false, mcap: false };
+const SCFG = { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', favorites: [], coinMode: 'auto', candidates: 3, analog: false, squeeze: false, fut5: false, mcap: false };
 
 test('🚨 ⑯ 빗썸 유의 목록을 못 읽으면 닫힘: 기억 없으면 새 후보 0 · 30분 안 기억이면 그 목록으로 · engine.block 도 막음 · 테마·뉴스·훑기도 같은 함수', async () => {
   M.warnReset(); mem.clear();

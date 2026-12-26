@@ -11,7 +11,7 @@ test('💸 AI 직원이 높은 점수를 다 줘도 기준 못 넘으면 AI 회�
   const calls = [];
   const llm = { async ask({ who }) { calls.push(who); throw new Error('불리면 안 됨'); } };
   const pick = q => ({ market: 'KRW-AAA', name: '에이', ticker: { price: 1000, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'down', price: 1000 }, sf: { m5: { atrPct: 0.4 } }, q, sim: null, book: null });
-  const ctx = q => ({ cfg: { ...DEFAULT_SETTINGS, style: 'scalp' }, snap: { picks: [pick(q)], market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [{ market: 'KRW-AAA', score: -1 }] }) });
+  const ctx = q => ({ cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp' }, snap: { picks: [pick(q)], market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [{ market: 'KRW-AAA', score: -1 }] }) });
   const said = [], io = { say: (a, t) => said.push(t), busy() {}, note() {}, recall: () => [] };
   const r = await runResearch(llm, ctx(-12), io);
   assert.equal(calls.length, 0); assert.equal(r.reason, 'precheck'); assert.equal(r.decision, 'HOLD');
@@ -92,7 +92,7 @@ test('🔁 재회의는 회의실만 (애널리스트 자료는 아까 것) · �
   const script = { ZEN: [{ verdict: 'HOLD', conviction: 60, risk_codes: ['resistance'], wait_price: 990, summary: '판정' }] };
   const llm = { async ask(a) { called.push(a.who); if (a.who === 'BULL' || a.who === 'BEAR') return { text: 'x', json: null }; const j = script[a.who].shift(); return { json: j, text: JSON.stringify(j) }; } };
   const said = [];
-  const ctx = { cfg: { ...DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, strongOn: false }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', maxReview: 1, debateRounds: 1, strongOn: false }, snap: { picks: [pick], market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-19', weights: {}, agentLessons: () => [], needConf: 65, prior: e.reMeetPrior.an, willReMeet: () => true };
   const r = await runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
   assert.ok(!called.some(w => ['TARO', 'NOVA', 'VIBE', 'DIANA', 'LEVI'].includes(w)), called.join(','));

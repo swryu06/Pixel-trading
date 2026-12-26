@@ -119,7 +119,7 @@ const PLAN = { stop_price: 1900, target_price: 2100, size_pct: 50, rationale: ''
 const GUARD = { aggressive: '', neutral: '', conservative: '', premortem: '부검', approve: true, size_multiplier: 1, summary: '' };
 const ACE = (c = 70) => ({ decision: 'BUY', confidence: c, summary: '산다' });
 const mctx = (extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, style: 'swing', relayUrl: '', ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '', ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -326,7 +326,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.79';$/m);
+  assert.match(sw, /^const V = 'pt-v228.81';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });

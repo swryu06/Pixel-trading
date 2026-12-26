@@ -134,18 +134,18 @@ test('👀 1분마다: 새 버전 진단 한 번 · 알림 같은 일 30분에 �
   const now = Date.parse('2026-12-21T18:20:30Z'); // 03:20 KST
   const e = engM({ st: { positions: [p] }, prices: { 'KRW-A': 100 }, pxAt: { 'KRW-A': { at: now + 40 * 60e3 } } });
   const trades = [{ at: iso(now - 3600e3), opened: iso(now - 3600e3 - 2000), market: 'KRW-A', name: 'A', why: 'stop', pid: 'x', entry: 100, exit: 95, stopPct0: 2, pct: -7, mode: 'live' }];
-  await MJ.mjTick(e, { now, ver: 'v228.79', trades, errs: () => [{ at: now - 60e3, k: 'error', m: 'boom', n: 3 }], box: () => [], send });
-  const v = MJ.mjLoad(); assert.equal(v.diag.v, 'v228.79'); assert.equal(v.diag.ok, 1); assert.equal(e.st.kill, false, '통과면 안 멈춤');
+  await MJ.mjTick(e, { now, ver: 'v228.81', trades, errs: () => [{ at: now - 60e3, k: 'error', m: 'boom', n: 3 }], box: () => [], send });
+  const v = MJ.mjLoad(); assert.equal(v.diag.v, 'v228.81'); assert.equal(v.diag.ok, 1); assert.equal(e.st.kill, false, '통과면 안 멈춤');
   assert.equal(sent.filter(s => /손절선 없음/.test(s[0])).length, 1);
   const bug = sent.find(s => s[1].startsWith('mj:bug:')); assert.ok(bug); assert.match(bug[0], /^🐞 무진 버그 의심 목록/); assert.match(bug[0], /boom ×3/); assert.match(bug[0], /2\.0초 만에 팜/); assert.match(bug[0], /아래서 팔림/); assert.match(bug[0], /−3R/);
-  await MJ.mjTick(e, { now: now + 10 * 60e3, ver: 'v228.79', trades, send });
+  await MJ.mjTick(e, { now: now + 10 * 60e3, ver: 'v228.81', trades, send });
   assert.equal(sent.filter(s => /손절선 없음/.test(s[0])).length, 1, '30분 안엔 다시 안 보냄');
   assert.equal(sent.filter(s => s[1].startsWith('mj:bug:')).length, 1);
-  await MJ.mjTick(e, { now: now + 31 * 60e3, ver: 'v228.79', trades, send });
+  await MJ.mjTick(e, { now: now + 31 * 60e3, ver: 'v228.81', trades, send });
   assert.equal(sent.filter(s => /손절선 없음/.test(s[0])).length, 2);
   assert.ok(!sent.some(s => /bot\d|AAH/.test(s[0] + s[1])), '키·토큰 없음');
   const g = L.labStaff('guard'); assert.equal(g.status, 'work'); assert.match(g.line, /^🟢 근무 중 · ⚠ 1건/);
-  const sm = MJ.mjSum({}); assert.equal(sm.dg.ok, 1); assert.match(MJ.mjLines(sm)[1], /^🩻 자가 진단 \(v228\.79\) 통과 6\/6/);
+  const sm = MJ.mjSum({}); assert.equal(sm.dg.ok, 1); assert.match(MJ.mjLines(sm)[1], /^🩻 자가 진단 \(v228\.81\) 통과 6\/6/);
 });
 
 test('👀 잔고 대조는 서버 프로그램 결과만 기억 (새 호출 없음)', async () => {
@@ -296,7 +296,7 @@ test('⚙ 네 곳 · SW · 백업 키 없음 · README · 고정 파일 그대�
   }
   for (const f of ['js/labcw.js', 'js/labmj.js', 'js/labeh.js']) assert.ok(sw.includes(`'${f}'`), f);
   assert.ok(!B.LEVER_KEYS.some(k => /^lab/.test(k)), '연구 기록은 증명 상태가 아님 (백업 묶음에 안 넣음)');
-  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.79 🧪 연구소 1차 출근 \(🧾 채원 · 👀 무진 · 🔬 은호\)/.test(x)));
+  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.81 🧪 연구소 1차 출근 \(🧾 채원 · 👀 무진 · 🔬 은호\)/.test(x)));
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   for (const f of ['labcw', 'labmj', 'labeh']) { const s = read(`app/js/${f}.js`); assert.ok(!/budget_tokens|temperature/.test(s), f); assert.ok(!/https?:\/\/(?!api\.telegram\.org)/.test(s.replace(/\$\{TG\.api\}/g, '')), f); }
 });

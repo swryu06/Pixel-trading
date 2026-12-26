@@ -1,4 +1,4 @@
-// 👔 v228.46 승우 Haiku (코드 점수 < 1.5 깊게 · ≥ 1.5 아주 깊게 · 시간 초과면 깊게로 한 번 더 · 손해면 3일 Fable · 값 · ⚙)
+// 👔 v228.46 승우 Haiku → 🔀 v228.79 섞어 쓰기 (코드 점수 < 1.5 Haiku 아주 깊게 · ≥ 1.5 Sonnet 5.6 보통 · 시간 초과면 Haiku 깊게로 한 번 더 · 손해면 3일 Fable · 값 · ⚙)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,40 +12,53 @@ const B = await import('../../app/js/backup.js');
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const DAY = 86400e3;
 
-test('📏 점수 → 깊이: 화면 점수(소수 둘째 자리) 1.49 깊게 · 1.5 아주 깊게 · 없음 깊게 · 토큰·시간', () => {
-  for (const [cs, e] of [[1.49, 'high'], [1.494, 'high'], [1.495, 'max'], [1.4999999, 'max'], [1.5, 'max'], [2.7, 'max'], [1.01, 'high'], [0.5, 'high'], [-1, 'high'], [undefined, 'high'], [null, 'high'], [NaN, 'high'], ['2', 'high']]) assert.equal(H.ahEffort(cs), e, String(cs));
-  const lo = H.ahPick({ cs: 1.49 }), hi = H.ahPick({ cs: 1.5 });
-  assert.deepEqual([lo.effort, lo.key, lo.maxTokens, lo.timeoutMs], ['high', 'h', 16000, 120e3]);
-  assert.deepEqual([hi.effort, hi.key, hi.maxTokens, hi.timeoutMs], ['max', 'x', 32000, 180e3]);
-  assert.ok(H.AH.tmo.max >= 120e3 && H.AH.tmo.high >= 120e3, '아주 깊게도 120초 이상');
-  assert.equal(H.AH.model, 'claude-haiku-5-5');
+test('📏 점수 → 모델·깊이: 화면 점수(소수 둘째 자리) 1.49 Haiku 아주 깊게 · 1.5 Sonnet 5.6 보통 · 없음 Haiku · 토큰·시간', () => {
+  const HK = ['hk', 'max'], SN = ['sn', 'medium'];
+  for (const [cs, [arm, e]] of [[1.49, HK], [1.494, HK], [1.495, SN], [1.4999999, SN], [1.5, SN], [2.7, SN], [1.01, HK], [0.5, HK], [-1, HK], [undefined, HK], [null, HK], [NaN, HK], ['2', HK]]) { assert.equal(H.ahEffort(cs), e, String(cs)); assert.equal(H.ahArm(cs), arm, String(cs)); }
+  const lo = H.ahPick({ cs: 1.49 }), hi = H.ahPick({ cs: 1.5 }), no = H.ahPick({});
+  assert.deepEqual([lo.arm, lo.model, lo.effort, lo.key, lo.maxTokens, lo.timeoutMs], ['hk', 'claude-haiku-5-5', 'max', 'x', 32000, 180e3]);
+  assert.deepEqual([hi.arm, hi.model, hi.effort, hi.key, hi.maxTokens, hi.timeoutMs], ['sn', 'claude-sonnet-5-6', 'medium', 's', 16000, 150e3]);
+  assert.deepEqual([no.model, no.effort], ['claude-haiku-5-5', 'max'], '점수 없음 → Haiku 아주 깊게');
+  assert.ok(H.AH.tmo.max >= 120e3 && H.AH.tmo.medium >= 120e3, '둘 다 120초 이상');
+  assert.equal(H.AH.model, 'claude-haiku-5-5'); assert.equal(H.AH.sonnet, 'claude-sonnet-5-6');
   assert.equal(H.ahHead('max', 2.1), '👔 승우 Haiku 아주 깊게 (점수 2.1)');
   assert.equal(H.ahHead('high', 1.2), '👔 승우 Haiku 깊게 (점수 1.2)');
+  assert.equal(H.ahHead('s', 2), '👔 승우 Sonnet 5.6 보통 (점수 2)'); assert.equal(H.ahHead('medium', 2), '👔 승우 Sonnet 5.6 보통 (점수 2)');
+  // 💸 예산 다 씀 → 비싼 Sonnet 대신 Haiku 아주 깊게
+  const ch = H.ahPick({ cs: 2.5 }, { cheap: true });
+  assert.deepEqual([ch.arm, ch.model, ch.effort, ch.cheap], ['hk', 'claude-haiku-5-5', 'max', 1]);
+  assert.equal(H.ahPick({ cs: 1.2 }, { cheap: true }).cheap, undefined);
 });
 
 const fake = steps => { const calls = []; return { calls, async ask(q) { calls.push(q); const s = steps.shift(); if (s instanceof Error) throw s; return s; } }; };
 const tmo = () => Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
 
-test('🧠 ahAsk: Haiku · adaptive · effort · max_tokens · 이 요청만 시간 초과 · Fable 깊이 칸 안 보냄', async () => {
-  const l = fake([{ json: { decision: 'BUY' }, usd: 0.002, model: 'claude-haiku-5-5' }]);
-  const r = await H.ahAsk(l, { system: 's', user: 'u', effort: 'high', who: 'ACE', aceCache: true, tierEffort: 'medium' }, H.ahPick({ cs: 2 }));
-  const q = l.calls[0];
-  assert.deepEqual([q.model, q.think, q.effort, q.maxTokens, q.timeoutMs, q.who, q.aceCache, 'tierEffort' in q], ['claude-haiku-5-5', 'adaptive', 'max', 32000, 180e3, 'ACE', true, false]);
-  assert.equal(r.ah, 'max'); assert.equal(r.usd, 0.002); assert.equal(r.json.decision, 'BUY');
+test('🧠 ahAsk: 점수별 모델 · adaptive · effort · max_tokens · 이 요청만 시간 초과 · Fable 깊이 칸 안 보냄', async () => {
+  let l = fake([{ json: { decision: 'BUY' }, usd: 0.02, model: 'claude-sonnet-5-6' }]);
+  let r = await H.ahAsk(l, { system: 's', user: 'u', effort: 'high', who: 'ACE', aceCache: true, tierEffort: 'medium' }, H.ahPick({ cs: 2 }));
+  let q = l.calls[0];
+  assert.deepEqual([q.model, q.think, q.effort, q.maxTokens, q.timeoutMs, q.who, q.aceCache, 'tierEffort' in q], ['claude-sonnet-5-6', 'adaptive', 'medium', 16000, 150e3, 'ACE', true, false]);
+  assert.equal(r.ah, 's'); assert.equal(r.arm, 'sn'); assert.equal(r.usd, 0.02); assert.equal(r.json.decision, 'BUY');
+  l = fake([{ json: { decision: 'HOLD' }, usd: 0.005, model: 'claude-haiku-5-5' }]);
+  r = await H.ahAsk(l, { who: 'ACE', tierEffort: 'low' }, H.ahPick({ cs: 1.3 }));
+  q = l.calls[0];
+  assert.deepEqual([q.model, q.think, q.effort, q.maxTokens, q.timeoutMs, 'tierEffort' in q], ['claude-haiku-5-5', 'adaptive', 'max', 32000, 180e3, false]);
+  assert.equal(r.ah, 'x'); assert.equal(r.arm, 'hk');
 });
 
-test('⏱ 아주 깊게 시간 초과·잘림 → 깊게로 한 번 더 (값 합침) · 그래도 실패면 던짐 · 깊게 실패는 다시 안 함', async () => {
+test('⏱ 시간 초과·잘림 → Haiku 깊게로 한 번 더 (값 합침) · 그래도 실패면 던짐 · 다른 오류는 그대로', async () => {
   let l = fake([tmo(), { json: { decision: 'HOLD' }, usd: 0.001 }]);
   let r = await H.ahAsk(l, { who: 'ACE' }, H.ahPick({ cs: 1.5 }));
-  assert.deepEqual(l.calls.map(q => [q.effort, q.maxTokens, q.timeoutMs]), [['max', 32000, 180e3], ['high', 16000, 120e3]]);
-  assert.equal(r.ah, 'high'); assert.equal(r.down, 1);
+  assert.deepEqual(l.calls.map(q => [q.model, q.effort, q.maxTokens, q.timeoutMs]), [['claude-sonnet-5-6', 'medium', 16000, 150e3], ['claude-haiku-5-5', 'high', 16000, 120e3]]);
+  assert.equal(r.ah, 'h'); assert.equal(r.arm, 'sn'); assert.equal(r.down, 1);
+  l = fake([tmo(), { json: {}, usd: 0.001 }]);
+  r = await H.ahAsk(l, {}, H.ahPick({ cs: 1.2 }));
+  assert.deepEqual(l.calls.map(q => [q.model, q.effort]), [['claude-haiku-5-5', 'max'], ['claude-haiku-5-5', 'high']]); assert.equal(r.ah, 'h');
   l = fake([Object.assign(new Error('AI 응답을 읽지 못했습니다 (응답이 잘림)'), { usd: 0.003 }), { json: {}, usd: 0.001 }]);
   r = await H.ahAsk(l, {}, H.ahPick({ cs: 3 }));
   assert.equal(r.usd, 0.004, '잘린 요청 값도 셈');
   l = fake([tmo(), Object.assign(tmo(), { usd: 0 })]);
   await assert.rejects(H.ahAsk(l, {}, H.ahPick({ cs: 3 })), /timed out/); assert.equal(l.calls.length, 2, '두 번에서 끝');
-  l = fake([tmo()]);
-  await assert.rejects(H.ahAsk(l, {}, H.ahPick({ cs: 1 })), /timed out/); assert.equal(l.calls.length, 1, '깊게는 다시 안 함 (예전 실패 길)');
   l = fake([Object.assign(new Error('overloaded'), { status: 529 })]);
   await assert.rejects(H.ahAsk(l, {}, H.ahPick({ cs: 3 })), /overloaded/); assert.equal(l.calls.length, 1, '다른 오류는 그대로');
 });
@@ -53,11 +66,11 @@ test('⏱ 아주 깊게 시간 초과·잘림 → 깊게로 한 번 더 (값 합
 const mkLLM = create => { const st = {}, s = k => ({ load: () => st[k] || {}, save: m => { st[k] = m; } }); const l = new L.LLM({ apiKey: '', model: 'claude-opus-5-6', agentModels: { ACE: 'claude-fable-5-2' }, seenStore: s('seen'), gapStore: s('gaps') }); l.client = { beta: { messages: { create } } }; l.netWaits = []; return l; };
 const ACE_JSON = JSON.stringify({ decision: 'BUY', confidence: 72, size_multiplier: 1, premortem: 'p', risk_codes: [], risk_evidence: '', summary: '산다 · 72' });
 
-test('📨 실제 요청 모양 (llm.js): Haiku 5.5 · output_config.effort max · thinking adaptive · 대체 모델 없음 · 시간 초과 180초 · SDK 재시도 없음 · 깊이 칸 없음', async () => {
+test('📨 실제 요청 모양 (llm.js): 1.5 아래 Haiku 5.5 · output_config.effort max · thinking adaptive · 대체 모델 없음 · 시간 초과 180초 · SDK 재시도 없음 · 깊이 칸 없음', async () => {
   const seen = [];
   const l = mkLLM(async (b, o) => { seen.push([JSON.parse(JSON.stringify(b)), o]); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 1e6, output_tokens: 1e6 } }; });
   let cost = null; l.onCost = (usd, tok, who) => { cost = [usd, who]; };
-  const r = await H.ahAsk(l, { system: 's', user: 'u', schema: { type: 'object' }, effort: 'high', who: 'ACE', aceCache: true }, H.ahPick({ cs: 1.5 }));
+  const r = await H.ahAsk(l, { system: 's', user: 'u', schema: { type: 'object' }, effort: 'high', who: 'ACE', aceCache: true }, H.ahPick({ cs: 1.49 }));
   const [b, o] = seen[0];
   assert.equal(b.model, 'claude-haiku-5-5'); assert.equal(b.output_config.effort, 'max'); assert.deepEqual(b.thinking, { type: 'adaptive' });
   assert.equal(b.max_tokens, 32000); assert.equal(b.fallbacks, undefined); assert.ok(!b.messages.some(m => m.role === 'system'), '끝 깊이 칸 없음');
@@ -67,6 +80,21 @@ test('📨 실제 요청 모양 (llm.js): Haiku 5.5 · output_config.effort max 
   assert.equal(+r.usd.toFixed(6), 3); assert.deepEqual(cost, [r.usd, 'ACE']);
 });
 
+test('📨 실제 요청 모양 (llm.js): 1.5 이상 Sonnet 5.6 · output_config.effort medium · thinking adaptive (budget_tokens·temperature 없음) · 150초 · 값 $2/$10 · 장부 ACE', async () => {
+  const seen = [];
+  const l = mkLLM(async (b, o) => { seen.push([JSON.parse(JSON.stringify(b)), o]); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 1e6, output_tokens: 1e6 } }; });
+  let cost = null; l.onCost = (usd, tok, who) => { cost = [usd, who]; };
+  const r = await H.ahAsk(l, { system: 's', user: 'u', schema: { type: 'object' }, effort: 'high', who: 'ACE', aceCache: true, tierEffort: 'high' }, H.ahPick({ cs: 1.5 }));
+  const [b, o] = seen[0];
+  assert.equal(b.model, 'claude-sonnet-5-6'); assert.equal(b.output_config.effort, 'medium'); assert.deepEqual(b.thinking, { type: 'adaptive' });
+  assert.equal(b.thinking.budget_tokens, undefined); assert.equal(b.temperature, undefined);
+  assert.equal(b.max_tokens, 16000); assert.ok(!b.messages.some(m => m.role === 'system'), '끝 깊이 칸 없음 (Fable 깊이 칸 안 보냄)');
+  assert.equal(o.timeout, 150e3); assert.equal(o.maxRetries, 0);
+  assert.equal(r.model, 'claude-sonnet-5-6'); assert.equal(r.ah, 's');
+  assert.deepEqual(L.PRICES['claude-sonnet-5-6'], [2, 10]);
+  assert.equal(+r.usd.toFixed(6), 12, 'Sonnet 5.6 값 (긴 입력 웃돈 없음)'); assert.deepEqual(cost, [r.usd, 'ACE']);
+});
+
 test('💸 값표: Haiku 5.5 $0.10/$0.50 · 10만 넘으면 $0.50/$2.50 · 캐시 읽기 10%', () => {
   assert.deepEqual(L.PRICES['claude-haiku-5-5'], [0.1, 0.5]);
   assert.deepEqual(L.LONG_PRICES['claude-haiku-5-5'], [0.5, 2.5]);
@@ -74,7 +102,9 @@ test('💸 값표: Haiku 5.5 $0.10/$0.50 · 10만 넘으면 $0.50/$2.50 · 캐�
   assert.equal(+L.costUSD('claude-haiku-5-5', { input_tokens: 100_001, output_tokens: 0 }).toFixed(6), +(100_001 * 0.5 / 1e6).toFixed(6));
   assert.equal(+L.costUSD('claude-haiku-5-5', { input_tokens: 0, cache_read_input_tokens: 10_000 }).toFixed(7), 0.0001);
   assert.equal(L.cacheReadX('claude-haiku-5-5'), 0.1);
-  assert.ok(H.AH_KRW.max < 140 / 10, '아주 깊게 어림도 Fable 보통(≈140원)의 1/10 아래');
+  assert.deepEqual(H.AH_KRW, { hk: 8, sn: 30 });
+  assert.ok(H.AH_KRW.hk < 140 / 10, 'Haiku 아주 깊게 어림은 Fable 보통(≈140원)의 1/10 아래');
+  assert.ok(H.AH_KRW.sn < 140 / 4, 'Sonnet 보통 어림은 Fable 보통의 1/4 아래');
 });
 
 // ── 회의 (가짜 AI · dainhk.test 와 같은 장면) ─────────────────────────────
@@ -117,13 +147,13 @@ test('🏛 실제 회의: ⚙ 켬(기본)이면 승우 결재가 Haiku · 점수
   const { r, llm, w } = await meet();
   const q = llm.reqs.filter(x => x.who === 'ACE');
   assert.equal(q.length, 1);
-  const row = r.board.find(b => b.market === 'KRW-AAA'), e = H.ahEffort(row?.cs);
-  assert.equal(q[0].model, 'claude-haiku-5-5'); assert.equal(q[0].think, 'adaptive'); assert.equal(q[0].effort, e); assert.equal(q[0].maxTokens, H.AH.maxTok[e]); assert.equal(q[0].timeoutMs, H.AH.tmo[e]);
+  const row = r.board.find(b => b.market === 'KRW-AAA'), pk = H.ahPick(row), e = pk.effort;
+  assert.equal(q[0].model, pk.model); assert.equal(q[0].think, 'adaptive'); assert.equal(q[0].effort, e); assert.equal(q[0].maxTokens, H.AH.maxTok[e]); assert.equal(q[0].timeoutMs, H.AH.tmo[e]);
   assert.equal(q[0].tierEffort, undefined, 'Fable 깊이 칸 없음');
-  assert.equal(r.ace.ace, 'hk'); assert.equal(r.ace.aH, H.AH_KEY[e]); assert.equal(r.ace.aT, undefined, 'Fable 깊이 글자 안 붙음 (점수대 성적 안 섞음)');
-  const lg = H.ahLog(); assert.equal(lg.length, 1); assert.equal(lg[0].m, 'KRW-AAA'); assert.equal(lg[0].e, H.AH_KEY[e]);
+  assert.equal(r.ace.ace, 'hk'); assert.equal(r.ace.aH, pk.key); assert.equal(r.ace.aT, undefined, 'Fable 깊이 글자 안 붙음 (점수대 성적 안 섞음)');
+  const lg = H.ahLog(); assert.equal(lg.length, 1); assert.equal(lg[0].m, 'KRW-AAA'); assert.equal(lg[0].e, pk.key);
   const n = w.notes.filter(([a]) => a === 'ACE').map(([, x]) => JSON.stringify(x)).join('\n');
-  assert.match(n, /👔 승우 Haiku (깊게|아주 깊게) \(점수 [^)]+\) · Haiku 결재 0건 합계 /);
+  assert.match(n, /👔 승우 (Haiku 아주 깊게|Sonnet 5\.6 보통) \(점수 [^)]+\) · 결재 0건 합계 /);
   // ⚙ 끔 → 예전 (설정 모델 · Fable 점수별 깊이)
   mem.clear();
   const off = await meet({ aceHk: 'off' });
@@ -135,21 +165,22 @@ test('🏛 실제 회의: ⚙ 켬(기본)이면 승우 결재가 Haiku · 점수
   assert.equal(rest.llm.reqs.find(x => x.who === 'ACE').model, undefined, '쉬는 중엔 Fable');
 });
 
-test('⚡ 대기 작전 결재 · 눌림 재확인도 Haiku (작전의 cs 로 깊이)', async () => {
+test('⚡ 대기 작전 결재 · 눌림 재확인도 섞어 쓰기 (작전의 cs 로 모델·깊이)', async () => {
   mem.clear();
   const PKw = { market: 'KRW-AAA', name: '에이', ticker: { price: 995, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, price: 995 }, sf: { price: 995, m5: { rsi14: 55, atrPct: 0.5 } }, book: { spreadPct: 0.05 } };
-  for (const [cs, e] of [[1.49, 'high'], [1.5, 'max'], [undefined, 'high']]) {
+  const HK = 'claude-haiku-5-5', SN = 'claude-sonnet-5-6';
+  for (const [cs, md, e] of [[1.49, HK, 'max'], [1.5, SN, 'medium'], [undefined, HK, 'max']]) {
     const bodies = [];
     const l = mkLLM(async (b, o) => { bodies.push([JSON.parse(JSON.stringify(b)), o]); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 100, output_tokens: 300 } }; });
     const c = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000 }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
     const w = { market: 'KRW-AAA', name: '에이', entry: 995, ref: 1000, kind: 'dip', setAt: Date.now() - 60e3, conf: 72, zen: { thesis: 't', invalidation: 'i', conviction: 72 }, bull: '', bear: '', ...(cs === undefined ? {} : { cs }) };
     const r = await A.waitReview(l, c, w, PKw, { stop_price: 985, target_price: 1010 }, { say() {}, busy() {}, note() {} });
-    const ace = bodies.filter(([b]) => b.model === 'claude-haiku-5-5');
+    const ace = bodies.filter(([b]) => b.model === md);
     assert.equal(ace.length, 1, `cs ${cs}`); assert.equal(ace[0][0].output_config.effort, e); assert.equal(ace[0][1].timeout, H.AH.tmo[e]);
     assert.equal(r.aT, undefined);
     const r2 = await A.recheckWait(l, c, w, PKw);
     const b2 = bodies.at(-1)[0];
-    assert.equal(b2.model, 'claude-haiku-5-5'); assert.equal(b2.output_config.effort, e); assert.equal(r2.ace, 'hk');
+    assert.equal(b2.model, md); assert.equal(b2.output_config.effort, e); assert.equal(r2.ace, 'hk'); assert.equal(r2.aH, md === SN ? 's' : 'x');
     assert.equal(H.ahLog().at(-1).mno, undefined, '🔧 재확인은 회의 번호 없음 (남의 회의 거래와 안 엮음)');
   }
 });
@@ -201,12 +232,14 @@ test('📋 현황판 · 승우 카드 한 줄 · ☁️ 서버 값 (stSlice ah �
   const hk = Array.from({ length: 3 }, (_, i) => tr(50 + i, 0.4));
   const all = seed(hk, []);
   S.save(H.AH.log, [...H.ahLog(), { at: T0, m: 'KRW-BBB', mno: 1, e: 'x', cs: 2.1 }]);
-  assert.match(H.ahLine({}, all, T0), /^👔 승우 Haiku 아주 깊게 \(점수 2\.1\) · Haiku 결재 3건 합계 \+1\.2%/);
-  assert.equal(H.ahSay('high', 1.2, all), '👔 승우 Haiku 깊게 (점수 1.2) · Haiku 결재 3건 합계 +1.2%');
+  assert.match(H.ahLine({}, all, T0), /^👔 승우 Haiku 아주 깊게 \(점수 2\.1\) · 결재 3건 합계 \+1\.2% \(Haiku 3건 \+1\.2% \/ Sonnet 0건 0%\)/);
+  assert.match(H.ahLine({}, all, T0), /1\.5 아래 Haiku 아주 깊게\(≈8원\) · 이상 Sonnet 5\.6 보통\(≈30원\)/);
+  assert.equal(H.ahSay('high', 1.2, all), '👔 승우 Haiku 깊게 (점수 1.2) · 결재 3건 합계 +1.2% (Haiku 3건 +1.2% / Sonnet 0건 0%)');
   assert.match(H.ahLine({ aceHk: 'off' }, all), /⚙ 끔/);
   const sl = H.ahSlim(all, T0);
-  assert.deepEqual(sl, { ph: 'on', n: 3, sum: 1.2, e: 'x', cs: 2.1 });
-  assert.match(H.ahLine({}, [], T0, sl), /아주 깊게 \(점수 2\.1\) · Haiku 결재 3건 합계 \+1\.2%/, '서버 모드 폰은 서버 값');
+  assert.deepEqual(sl, { ph: 'on', n: 3, sum: 1.2, hk: { n: 3, sum: 1.2 }, sn: { n: 0, sum: 0 }, e: 'x', cs: 2.1 });
+  assert.match(H.ahLine({}, [], T0, sl), /아주 깊게 \(점수 2\.1\) · 결재 3건 합계 \+1\.2% \(Haiku 3건/, '서버 모드 폰은 서버 값');
+  assert.deepEqual(H.ahIn(sl), sl, '서버 값 그대로');
   assert.equal(H.ahIn(null), null); assert.deepEqual(H.ahIn({ ph: 'x', n: 'a', sum: 'b' }), { ph: 'on', n: 0, sum: 0 });
   const SH = await import('../../app/js/srvhost.js');
   const out = SH.stSlice({ st: { positions: [], day: {} }, cfg: { mode: 'live' }, equity: () => 0 }, { trades: all, now: T0 });
@@ -216,7 +249,7 @@ test('📋 현황판 · 승우 카드 한 줄 · ☁️ 서버 값 (stSlice ah �
   assert.match(read('app/js/main.js'), /k === 'ACE' && engine\.cfg\?\.aceHk !== 'off'/, '승우 카드');
   const K = await import('../../app/js/kit.js');
   const chip = c => (K.kitRows(c, { today: '2026-12-25' }).find(x => x[x.length - 1] === 'acemodel') || [])[1];
-  assert.match(String(chip({ ...S.DEFAULT_SETTINGS })), /^Haiku 5\.5/);
+  assert.match(String(chip({ ...S.DEFAULT_SETTINGS })), /^Haiku 5\.5\+Sonnet 5\.6/);
   assert.match(String(chip({ ...S.DEFAULT_SETTINGS, aceHk: 'off' })), /^Fable 5\.2/);
 });
 
@@ -242,14 +275,66 @@ test('⚙ 네 곳 (기본 · 설정 줄 · 화면 칸 · 읽기/저장) · v177 
 test('🔧 v228.46 검사: 승우 카드 · Fable 로 쉬는 중이면 Haiku 라고 안 씀 (폰 · ☁️ 서버 값)', () => {
   const hk = Array.from({ length: 3 }, (_, i) => tr(50 + i, 0.4));
   const all = seed(hk, []);
-  assert.match(H.ahCard({}, all, T0), /^👔 승우 Haiku 아주 깊게 \(점수 —\) · Haiku 결재 3건 합계 \+1\.2%$/);
+  assert.match(H.ahCard({}, all, T0), /^👔 승우 Haiku 아주 깊게 \(점수 —\) · 결재 3건 합계 \+1\.2% \(Haiku 3건 \+1\.2% \/ Sonnet 0건 0%\)$/);
   assert.equal(H.ahCard({ aceHk: 'off' }, all, T0), '');
   const until = T0 + 3 * DAY;
   S.save(H.AH.st, { ph: 'rest', until, offAt: T0 });
   const c = H.ahCard({}, all, T0 + 1000);
-  assert.match(c, /^👔 승우 Fable 결재 \(Haiku 손해라 쉬는 중 ~.+\) · Haiku 결재 3건 합계 \+1\.2%$/); assert.doesNotMatch(c, /Haiku 깊게/);
+  assert.match(c, /^👔 승우 Fable 결재 \(Haiku\+Sonnet 손해라 쉬는 중 ~.+\) · 결재 3건 합계 \+1\.2% \(Haiku 3건 \+1\.2% \/ Sonnet 0건 0%\)$/); assert.doesNotMatch(c, /Haiku (아주 )?깊게|Sonnet 5\.6 보통/);
   assert.match(H.ahCard({}, [], T0, { ph: 'rest', until, n: 10, sum: -2 }), /^👔 승우 Fable 결재 .* 10건 합계 -2%$/, '서버 모드 폰');
   assert.match(read('app/js/main.js'), /ahCard\(engine\.cfg, J\.trades\(\), Date\.now\(\), S\.srvView\(\) \? engine\.st\.ah : null\)/);
   const ag = read('app/js/agents.js'), rc = ag.slice(ag.indexOf('export async function recheckWait'), ag.indexOf('export async function recheckWait') + 3000);
   assert.match(rc, /ahMark\(\{ m: pick\.market, e: r0\.ah, cs: w\?\.cs \}\)/, '재확인 ahMark 에 mno 없음');
+});
+
+// ── 🔀 v228.79 섞어 쓰기 ───────────────────────────────────────────
+test('🔀 v228.79 모델별 성적 (Haiku · Sonnet 따로) · 되돌림은 두 모델 합친 최근 10건 · 현황판 줄', () => {
+  mem.clear();
+  const fab = Array.from({ length: 20 }, (_, i) => tr(i, 0.1, { aT: 'm' }));
+  const hk = Array.from({ length: 6 }, (_, i) => tr(50 + i, -0.1)), sn = Array.from({ length: 4 }, (_, i) => tr(60 + i, -0.3));
+  S.save(H.AH.log, [...hk.map(t => ({ at: Date.parse(t.at) - 60e3, m: t.market, mno: t.mno, e: 'x', cs: 1.2 })), ...sn.map(t => ({ at: Date.parse(t.at) - 60e3, m: t.market, mno: t.mno, e: 's', cs: 2.2 }))]);
+  const all = [...fab, ...hk, ...sn];
+  const r = H.ahTrades(all);
+  assert.deepEqual([r.n, r.rn, r.rsum, r.hk, r.sn], [10, 10, -1.8, { n: 6, sum: -0.6 }, { n: 4, sum: -1.2 }]);
+  const now = T0 + 100 * 3600e3;
+  assert.match(H.ahLine({}, all, now), /^👔 승우 Sonnet 5\.6 보통 \(점수 2\.2\) · 결재 10건 합계 -1\.8% \(Haiku 6건 -0\.6% \/ Sonnet 4건 -1\.2%\)/);
+  const t = H.ahTick({}, all, now);
+  assert.match(t?.say || '', /^↩ 👔 승우 Haiku\+Sonnet 결재 최근 10건 합 -1\.8% .* 3일 Fable 로 돌아가요/);
+  assert.equal(H.ahUse({}, now + 1), false, '쉬는 중엔 Fable');
+  // 한 모델만 손해라도 합이 ≥ 0 이면 안 되돌림
+  mem.clear();
+  S.save(H.AH.log, [...hk.map(t => ({ at: Date.parse(t.at) - 60e3, m: t.market, mno: t.mno, e: 'x' })), ...sn.map(t => ({ at: Date.parse(t.at) - 60e3, m: t.market, mno: t.mno, e: 's' }))]);
+  const all2 = [...fab, ...hk.map(t => ({ ...t, pct: 0.5 })), ...sn];
+  assert.equal(H.ahTick({}, all2, now), null);
+  // 예전 기록 'h' (Haiku 깊게) 는 Haiku 쪽으로 셈
+  assert.equal(H.ahArmOf('h'), 'hk'); assert.equal(H.ahArmOf('x'), 'hk'); assert.equal(H.ahArmOf('s'), 'sn'); assert.equal(H.ahArmOf(undefined), 'hk');
+});
+
+test('🔀 v228.79 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 대신 Haiku 아주 깊게', async () => {
+  mem.clear();
+  H.ahMark({ m: 'KRW-A', mno: 3, e: 's', cs: 2 }); H.ahMark({ m: 'KRW-B', mno: 4, e: 'max' }); H.ahMark({ m: 'KRW-C', e: 'h' });
+  assert.deepEqual(H.ahLog().map(x => x.e), ['s', 'x', 'h']);
+  const ag = read('app/js/agents.js');
+  assert.equal((ag.match(/\{ cheap: budgetOut\(ctx\??\.day, ctx\??\.cfg\) \}\)/g) || []).length, 3, '세 곳 모두 예산 검사');
+  assert.equal((ag.match(/a\.aH = ahE;/g) || []).length, 2); assert.match(ag, /r\.aH = r0\.ah;/);
+  // 대기 작전 결재 · 눌림 재확인 (예산 다 씀) → 점수가 1.5 이상이어도 Haiku 아주 깊게 · 예산 남음 → Sonnet
+  const PKw = { market: 'KRW-AAA', name: '에이', ticker: { price: 995, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, price: 995 }, sf: { price: 995, m5: { rsi14: 55, atrPct: 0.5 } }, book: { spreadPct: 0.05 } };
+  const w = { market: 'KRW-AAA', name: '에이', entry: 995, ref: 1000, kind: 'dip', setAt: Date.now() - 60e3, conf: 72, zen: { thesis: 't', invalidation: 'i', conviction: 72 }, bull: '', bear: '', cs: 2.5 };
+  for (const [aiKRW, md, e] of [[2000, 'claude-haiku-5-5', 'max'], [10, 'claude-sonnet-5-6', 'medium']]) {
+    const bodies = [];
+    const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 100, output_tokens: 300 } }; });
+    const c = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000, aiDailyBudgetKRW: 1000 }, needConf: 65, day: { trades: 0, realized: 0, aiKRW }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
+    const r = await A.waitReview(l, c, w, PKw, { stop_price: 985, target_price: 1010 }, { say() {}, busy() {}, note() {} });
+    const ace = bodies.filter(b => b.model === md);
+    assert.equal(ace.length, 1, `aiKRW ${aiKRW}`); assert.equal(ace[0].output_config.effort, e); assert.equal(r.aH, md.includes('haiku') ? 'x' : 's');
+    const r2 = await A.recheckWait(l, c, w, PKw);
+    assert.equal(bodies.at(-1).model, md); assert.equal(r2.aH, md.includes('haiku') ? 'x' : 's');
+  }
+});
+
+test('🔀 v228.79 README · 설정 글', () => {
+  assert.match(read('app/README.md'), /^[\s\S]*?\n## v228\.79 👔 승우 섞어 쓰기 \(1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통\)/);
+  const html = read('app/index.html');
+  assert.match(html, /<option value="hk">Haiku\+Sonnet \(기본 · v228\.79 · 코드 점수 1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
+  assert.match(html, /<select name="aceHk"><option value="on">켬: 코드 점수 1\.5 아래 Haiku 아주 깊게/);
 });

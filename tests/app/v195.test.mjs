@@ -223,7 +223,7 @@ function fakeLLM(sc, picks, news = [], zv = 'HOLD') {
   } };
 }
 const W1 = Object.fromEntries(['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 1 }]));
-const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, buyStrength: 'safe', codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
+const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, stfPlan: 'off', buyStrength: 'safe', codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
 const ctx = (picks, extra = {}, cfg = {}, su = true) => ({
   cfg: cfg0(cfg), snap: { picks: picks.map(p => ({ ...p, ticker: { ...p.ticker } })), market: {}, ...(su ? { su: true } : {}) }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: { ...W1, Q: { n: 8, w: 0.5 }, KNN: { n: 8, w: 0 }, SETUP: { n: 8, w: 1 } }, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
@@ -412,7 +412,7 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
 
 test('📦 v195: SW pt-v198 + setups.js · ⚙ chartScalp (켬 기본 · 👥 묶음 · 화면 칸) · 기록 카드 · 스캔 연결 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.79';$/m); assert.match(sw, /'js\/setups\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.81';$/m); assert.match(sw, /'js\/setups\.js'/);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.chartScalp, 'on'); assert.deepEqual(U.SU_MODES, ['on', 'off']);
   assert.equal(U.suOn({ style: 'scalp' }), true); assert.equal(U.suOn({ style: 'scalp', chartScalp: 'off' }), false); assert.equal(U.suOn({ style: 'swing' }), false);

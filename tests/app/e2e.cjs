@@ -134,7 +134,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.clear();
-    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, zenOff: false, lowCut: 'off' /* 🤖 v228.4 시험 후보는 코드 점수가 1점 이하라 AI 회의 흐름을 보려고 끔 */, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
+    localStorage.setItem('pt.settings', JSON.stringify({ claudeKey: 'sk-test', bithumbKey: 'k', bithumbSecret: 's', style: 'swing', nearFill: true, simGate: false, strongFast: false, tradeReflect: true, codeCrew: false, stfPlan: 'off', stfV1: 1 /* 🧠 v228.76 이 시험은 예전 모델 흐름(민재·헌재 AI)을 봄 */, zenOff: false, lowCut: 'off' /* 🤖 v228.4 시험 후보는 코드 점수가 1점 이하라 AI 회의 흐름을 보려고 끔 */, schedule: { always: true, weekday: ['00:00', '23:59'], weekend: ['00:00', '23:59'], noEntryMin: 0, flattenMin: 0, holidays: [] } /* 23:00~23:59 KST 에도 매매 시간 (시험이 시각에 안 흔들림) */ }));
     // 🧮 규칙(맞춘 기록)이 있어야 🔍 감사관 다인이 회의에서 말함 (처음엔 👻 그림자)
     const R = (id, metric, op, thr, side, contrast, t) => ({ id, metric, op, thr, side, contrast, t, n: 40, mean: 0 });
     localStorage.setItem('pt.numCal', JSON.stringify({ pv: 1, at: Date.now() - 10 * 864e5, nAbove: 200, rules: [R('r15_hi', 'r15', '>=', 1, 'con', -0.6, -3.5), R('valX_lo', 'valX', '<=', 0.8, 'con', -0.3, -2.1), R('rr_hi', 'rr', '>=', 1.5, 'pro', 0.5, 3)] }));
@@ -306,7 +306,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   // 📸 한 장 요약: 🆕 새 장치 표 (줄마다 상태·숫자, '못 읽음' 없음)
   await page.click('#onepage-btn'); await page.waitForTimeout(300);
   const one = await page.evaluate(() => document.querySelector('#sheet-card').innerText);
-  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Haiku 5.5 · AI로만', '🧠 승우 생각 깊이', '실장 보고', '📋 직무표', '🔍 감사관 다인', '🗣 숫자 토론', '📊 새 숫자', '🧩 테마 동반 상승', '🧾 업비트 체결 쏠림', '📏 기준 점수 검사', '🛑 통과 구간 브레이크'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
+  const oneOk = /🆕 새 장치/.test(one) && ['빠른 돌파', '대기 작전', '추격 대기', '놓친 급등', '뉴스 신호', 'BE+', '승우 모델', '민재 코드 승격', '민재 코드 학습', '측정만', '👻 그림자', 'Haiku 5.5+Sonnet 5.6 · AI로만', '🧠 승우 생각 깊이', '실장 보고', '📋 직무표', '🔍 감사관 다인', '🗣 숫자 토론', '📊 새 숫자', '🧩 테마 동반 상승', '🧾 업비트 체결 쏠림', '📏 기준 점수 검사', '🛑 통과 구간 브레이크'].every(k => one.includes(k)) && !/못 읽음|undefined|NaN/.test(one);
   if (!oneOk) console.log('onepage:', one.slice(0, 1500));
   await page.screenshot({ path: (process.env.OUT || require('os').tmpdir()) + '/05e-onepage.png' });
   await page.evaluate(() => document.querySelector('#sheet [data-x]')?.click()); await page.waitForTimeout(200);

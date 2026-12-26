@@ -28,7 +28,7 @@ const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: 
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
 const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 const ctx = (extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: extra.picks || PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: extra.picks || PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...extra,
 });
@@ -100,7 +100,7 @@ test('🛑↔🎲 통과 구간 브레이크가 켜지면 lr 도 닫힘 (회색 
 
 test('🔍↔🎲 구조 매수 rescueNo: lr 줄은 회의 몫', async () => {
   const R = await import('../../app/js/rescue.js');
-  const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', rescueBuy: 'auto' };
+  const cfg = { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', rescueBuy: 'auto' };
   const x = { m: 'KRW-LLL', rs: { v: 1, rv: 1 }, ip: null, sp: 1, tp: 2, total: 0.6, need: 1, lr: 1 };
   const eng = { cfg, autoOn: true, st: { auto: null, positions: [], waits: [], pending: null } };
   const st = { mode: 'live', rv: 1, buys: [] };
@@ -121,7 +121,7 @@ test('🎲 시완 추천 후보(sim.ri)도 v171 토론 전 감사를 그대로 �
 });
 
 test('🔀 버전 · README', () => {
-  assert.match(read('sw.js'), /^const V = 'pt-v228.79';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.81';$/m);
   for (const f of ['scene2', 'simup', 'talk', 'scorebar']) assert.match(read('sw.js'), new RegExp(`'js/${f}\\.js'`));
   const R = read('README.md');
   assert.match(R, /장면 문.*지금 쓰는 예측/);

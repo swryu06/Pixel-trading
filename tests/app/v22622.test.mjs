@@ -30,7 +30,7 @@ async function run({ tape, sqz = [], focus = [], aiScore = -1, regime = 'risk_of
   S.save('preds', []);
   const picks = tape.map((_, i) => pick(`KRW-P${i}`, i, { ...(sqz.includes(i) ? { sim: { squeeze: { fired: true } }, sqStats: { enough: true, avg: 0.3 } } : {}), ...(focus.includes(i) ? { focus: true } : {}) }));
   const llm = fakeLLM(picks, aiScore, regime);
-  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', relayUrl: '', maxReview: 1, candidates: picks.length, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', style: 'scalp', relayUrl: '', maxReview: 1, candidates: picks.length, ...cfgX }, snap: { picks, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-25', weights: {}, agentLessons: () => [], needConf: 65, ...(calib ? { calib } : {}),
     newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
     tapeRead: async () => ({ summary: '', items: picks.map((p, i) => ({ market: p.market, score: tape[i] })), data: {} }) };
