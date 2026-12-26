@@ -265,7 +265,7 @@ test('설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 보기 
   assert.equal(T.tlModeOf({}), 'auto'); assert.equal(T.tlModeOf({ tpLimit: 'x' }), 'auto');
   assert.ok(B.LEVER_KEYS.includes('tpLimitLog'));
   assert.ok(read('app/sw.js').includes("'js/tplimit.js'"));
-  assert.ok(read('app/README.md').split('\n## ').some((s) => s.startsWith('v228.71 🎯 목표가에 미리 매도 걸어두기 (그림자 → 증명 후 실전 · 다른 매도 전에 꼭 취소)')));
+  assert.ok(read('app/README.md').split('\n## ').some((s) => s.startsWith('v228.72 🎯 목표가에 미리 매도 걸어두기 (그림자 → 증명 후 실전 · 다른 매도 전에 꼭 취소)')));
   assert.equal(read('app/js/engine.js').includes('tplimit'), false); assert.equal(read('app/js/broker.js').includes('tplimit'), false);
   assert.match(read('app/js/mfetgt.js'), /installTpLimit\(P\)/);
   assert.equal(Engine.prototype.__tpl, 1); assert.equal(Broker.prototype.__tpl, 1);

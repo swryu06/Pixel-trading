@@ -10,6 +10,7 @@
 //  저장 'deskLockLog' · 어떤 오류도 매매로 안 던짐
 import { load, save, srvView, roWatch } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
+import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
 
 export const DL = Object.freeze({
   key: 'deskLockLog', X: 0.7, Y: 0.5, XS: [0.6, 0.7, 0.8], YS: [0.3, 0.5, 0.7], proofN: 30, tMin: 1, actN: 20, offMs: 3 * 864e5, k: 10,
@@ -127,18 +128,23 @@ export function dlPick(rows) {
   return ok.length ? ok.reduce((b, c) => (c.est > b.est + 1e-9 ? c : b)) : cs[DL_DEF];
 }
 // 상태 갱신 (순수 · st 바꿈) → 'live' | 'revert' | 'back' | null
-export function dlProof(v, mode = 'auto', now = Date.now()) {
+export function dlProof(v, mode = 'auto', now = Date.now(), a = replayAdj('deskLock', now)) {
   const S = (v.st ||= {});
   if (mode !== 'auto') { if (S.live) { S.live = 0; return 'off'; } return null; }
   if (S.live) {
     const A = (v.rows || []).filter(r => r.act && fin(r.dl) && r.t >= (S.liveAt || 0)).sort((a, b) => a.t - b.t).slice(-DL.actN);
     const sum = A.reduce((a, r) => a + r.dl, 0);
     if (A.length >= DL.actN && sum < 0) { Object.assign(S, { live: 0, offUntil: now + DL.offMs, why: 'revert', at: now, rsum: r3(sum) }); return 'revert'; }
+    if (a?.vd === 'bad') { // ⏩ 과거 나쁨: 이미 실전이어도 그 칸 그림자가 엄한 t 를 넘어야 계속 (아니면 그림자로)
+      const i = DL_CELLS.findIndex(x => x[0] === S.X && x[1] === S.Y), c = dlCell(v.rows, i >= 0 ? i : DL_DEF);
+      S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y, rp: a.vd };
+      if (!(c.n >= rpMinN(DL.proofN, a) && c.mean > 0 && c.t > rpT(DL.tMin, a))) { Object.assign(S, { live: 0, why: 'replay', at: now }); return 'replay'; }
+    }
     return null;
   }
   if (now < (+S.offUntil || 0)) return null;
-  const c = dlPick(v.rows); S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y };
-  if (c.n >= DL.proofN && c.mean > 0 && c.t > DL.tMin) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; }
+  const c = dlPick(v.rows); S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y, ...(a?.vd ? { rp: a.vd } : {}) };
+  if (c.n >= rpMinN(DL.proofN, a) && c.mean > 0 && c.t > rpT(DL.tMin, a)) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; } // ⏩ v228.69 과거 기록 검사 조정 (실전 증명은 늘 평균 > 0 · t > 1)
   return null;
 }
 export const dlLive = (v, cfg) => dlModeOf(cfg) === 'auto' && !!v?.st?.live;
@@ -255,6 +261,7 @@ export const methods = {
   dlProofNow(now = Date.now(), v = this.dlV()) {
     const r = dlProof(v, dlModeOf(this.cfg), now), S = v.st;
     if (r === 'live') this.ui?.say?.('DESK', `🔒 유진 이익 잠금 증명 (그림자 ${S.last?.n}번 · 잠갔으면 평균 ${sg(S.last?.mean)} · t ${S.last?.t}) → 이제 목표 ${Math.round(S.X * 100)}% 넘게 오르면 번 것의 ${Math.round(S.Y * 100)}%를 손절선으로 지켜요 (올리기만).`);
+    if (r === 'replay') this.ui?.say?.('DESK', `🔒 유진 이익 잠금: ⏩ 과거 기록 검사가 '과거 나쁨'이라 그림자가 더 엄한 기준(t ${S.last?.t})을 넘을 때까지 그림자로 돌아갑니다 (기록은 계속).`);
     if (r === 'revert') this.ui?.say?.('DESK', `🔒 유진 이익 잠금 실전 최근 ${DL.actN}번이 안 잠근 것보다 ${sg(S.rsum)} 못해서 3일 동안 그림자로 돌아갑니다 (기록은 계속).`);
     return r;
   },
