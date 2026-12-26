@@ -243,7 +243,7 @@ test('📦 v226.26: ⚙ scalpSplit (기본 자동 · 증명 묶음) · 💾 LEVE
   assert.equal(F.FAM.all, 25); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   for (const [f, re] of [['app/js/codebuy.js', /sspPlanBuy\?\.\(\{ lane: o\.via \|\| 'code'/], ['app/js/engine-fast.js', /lane: 'fast'/], ['app/js/chartsig.js', /lane: 'chartSig'/], ['app/js/codelane.js', /lane: 'codeLane'/], ['app/js/engine.js', /lane: 'meet'/]]) assert.match(read(f), re, f);
   assert.match(read('app/js/engine.js'), /this\.sspProofNow\?\.\(\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.25';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.26';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## ✂ v226.31') >= 0 && rd.indexOf('## ✂ v226.31') < rd.indexOf('## 🎯 v226.24'), 'README v226.26 가 맨 위');
   assert.match(P.sspCard({ cfg: { scalpSplit: 'off' } }), /꺼짐/); assert.match(P.sspCard({ cfg: {} }), /그림자/);
 });
