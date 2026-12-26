@@ -137,3 +137,42 @@ test('⑤ 작동 불빛 · ⚙ · 설명', () => {
   assert.ok(read('app/sw.js').includes("'js/desktrial.js'"));
   assert.match(read('app/README.md'), /🟡 v228\.\d+: 유진 시험 매수/);
 });
+
+test('⑥ 고침: 모드 거래만 · 결과 모르는 주문도 하루 6번에 셈 (안 사졌으면 돌려줌) · 신호 뒤 🟢 면 시험 아님 · 불빛 6번 이유 · ⚙ 끔이면 다시 시험 말 안 함', async () => {
+  // (1) 시험 점수는 고르기와 같게 이 모드 거래만: 모의 이익은 실전 점수에 안 섞임
+  mem.clear(); S.save(D.DK.key, { rows: [...badB, ...goodA], open: [] });
+  let { e } = engine(); e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: {}, cand: [], hist: [], pm: 0 };
+  const s0 = e.deskTrialOk('KRW-A', Date.now(), true);
+  const dry = Array.from({ length: 30 }, (_, i) => ({ via: 'desk', market: 'KRW-A', mode: 'dry', at: new Date(now0 - 86400e3 + i * 60e3).toISOString(), pnl: 500, pct: 3 }));
+  S.save('journal', dry);
+  const s1 = e.deskTrialOk('KRW-A', Date.now(), true);
+  assert.equal(s1.ok, s0.ok); assert.equal(s1.why, s0.why, '모의 거래는 실전 시험 점수에 안 셈');
+  // (2) 결과 모르는 주문 (연결 끊김 · 5xx): 하루 6번에 셈 · 안 사짐(nofill)은 돌려줌
+  const X0 = { name: '에이', why: 'VWAP 눌림', entry: 1000, ask: 1001, last: 1000, sp: 0.1, stopPct: 0.6, tg: 1.2, mkt: true, su: null, f: { A: 1, B: 1, C: 1, F: 1 }, en: 0.4, trial: '🟡 시험' };
+  const run = async err => {
+    mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+    S.save(D.DK.key, { rows: [...badB, ...goodA], open: [] });
+    const o = engine(); o.e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: {}, cand: [], hist: [], pm: 0 };
+    o.e.broker.buy = async () => { throw err; };
+    const r = await o.e.deskTry('KRW-A', X0).catch(x => ({ thrown: x }));
+    return { r, n: T.trialDayN(o.e.deskS()) };
+  };
+  let z = await run(Object.assign(new Error('결과 모름'), { unknown: true }));
+  assert.ok(z.r.no || z.r.thrown); assert.equal(z.n, 1, '결과 모르는 주문도 셈');
+  z = await run(Object.assign(new Error('안 사짐'), { nofill: true, makerMiss: true }));
+  assert.equal(z.n, 0, '안 사졌으면 돌려줌');
+  // (3) 신호 뒤 코인이 🟢 가 됐으면: 시험 크기·표시·셈 없이 🟢 길
+  mem.clear(); BK.bookPut('KRW-A', [{ bid_price: 1000, ask_price: 1001, bid_size: 300, ask_size: 100 }], Date.now());
+  S.save(D.DK.key, { rows: goodA, open: [] });
+  let buys; ({ e, buys } = engine()); e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: { [kday(Date.now())]: { tbuy: 6 } }, cand: [], hist: [], pm: 0 };
+  const r = await e.deskTry('KRW-A', X0); assert.ok(r.pos, JSON.stringify(r));
+  assert.equal(r.pos.dk.trial, undefined); assert.equal(T.trialDayN(e.deskS()), 6, '시험 셈 안 늘어남'); assert.equal(buys.length, 1);
+  // (4) 불빛: 하루 6번 다 썼으면 그 이유
+  mem.clear(); S.save(D.DK.key, { rows: [...badB, ...goodA], open: [] });
+  ({ e } = engine()); e.dkS = { coins: ['KRW-A'], pins: [], prof: {}, days: { [kday(Date.now())]: { tbuy: 6 } }, cand: [], hist: [], pm: 0 };
+  { const t = Date.now(); e.timer = 1; e.dkTickAt = t; e.dkFastAt = t; e.dkWarn = { at: t, set: new Set() }; } const lt = e.deskLightNow(Date.now());
+  assert.match(lt.t, /시험 매수 6번 다 씀/, lt.t);
+  // (5) ⚙ 끔이면 3일 쉼이 끝나도 '다시 시험합니다' 말 안 함 (쉼은 지움)
+  const ds = { trial: { off: { at: 1, until: 10, sum: -1, n: 15 } } };
+  const t1 = T.trialTick(ds, { deskTrial: 'off' }, [], 11); assert.equal(t1.say, ''); assert.equal(ds.trial.off, undefined); assert.equal(t1.live, false);
+});

@@ -41,7 +41,7 @@ export const trialBackSay = () => '🎯 유진 🟡 시험 매수 3일 쉼 끝 �
 // 저장 상태(ds.trial) 갱신 · { live, ch, say, why, off }
 export function trialTick(ds = {}, cfg = {}, trades = [], now = Date.now()) {
   const md = deskTrialOf(cfg), T = (ds.trial ||= {}); let ch = false, say = '';
-  if (T.off && now >= (+T.off.until || 0)) { T.was = T.off; delete T.off; T.from = now; ch = true; say = trialBackSay(); }
+  if (T.off && now >= (+T.off.until || 0)) { T.was = T.off; delete T.off; T.from = now; ch = true; if (md === 'auto') say = trialBackSay(); /* 🟡 고침: ⚙ 끔이면 '다시 시험' 안 말함 */ }
   if (md === 'auto' && !T.off) {
     const r = trialRecent(trades, { mode: cfg?.mode || null, from: T.from || 0 });
     if (r.off) { T.off = { at: now, until: now + TRL.restMs, sum: r.sum, n: r.n }; ch = true; say = trialOffSay(r.sum); }
