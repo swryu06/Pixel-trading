@@ -231,7 +231,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 회의 기준 낮
   assert.equal((main.match(/for \(const k of \['softGate', 'drought'\]\)/g) || []).length, 2);
   assert.ok(B.LEVER_KEYS.includes('softGate'));
   assert.match(read('app/sw.js'), /'js\/softgate\.js'/);
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.48 🟠 쉼 시간엔 절반 크기로 사기 · 🏜 가뭄 모드') < rd.indexOf('\n## v228.47'));
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.49 🟠 쉼 시간엔 절반 크기로 사기 · 🏜 가뭄 모드') < rd.indexOf('\n## v228.48'));
   const ag = read('app/js/agents.js');
   assert.match(ag, /const dry = !bAdd && ctx\.dry\?\.steps > 0 \? ctx\.dry : null, need = dry \? dryNeed\(needN, dry\.steps\) : needN/);
   assert.match(ag, /gLo = \+\(needN - GRAY_W\)/); assert.match(ag, /ctx\.simLow\?\.\(b, needN\)/); assert.equal((ag.match(/sT\(top\) >= needN \+ STRONG\.margin/g) || []).length, 2);

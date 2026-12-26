@@ -34,7 +34,7 @@ test('🔮 · 📍: AI 직원이 안 본 점수판 줄(ai0)은 빼고 · 10줄 �
   assert.ok(D.chartEvents({ preds, market: 'KRW-C0', unit: 5 }).length >= 1);
 });
 
-test('💾 저장 바닥 · 📂 카드 접기 · 📋 장치 · ⚙ 칸 · 서비스 워커 pt-v228.48', async () => {
+test('💾 저장 바닥 · 📂 카드 접기 · 📋 장치 · ⚙ 칸 · 서비스 워커 pt-v228.49', async () => {
   assert.equal(S.SHRINK_FLOOR.eqsnap, D.EQ.floor); assert.equal(S.SHRINK_FLOOR.makerLog, 200); assert.equal(S.SHRINK_FLOOR.scene2, 1500);
   const { FOLD_KIT } = await import('../../app/js/owner.js'), { JOBS } = await import('../../app/js/jobs.js');
   assert.equal(FOLD_KIT.makercard, 'makerbuy'); assert.equal(FOLD_KIT.hourcard, 'hourgate'); assert.equal(FOLD_KIT.v175card, 'combo');
@@ -43,7 +43,7 @@ test('💾 저장 바닥 · 📂 카드 접기 · 📋 장치 · ⚙ 칸 · 서�
   const html = read('index.html');
   for (const n of ['makerBuy', 'hourGate', 'kimpLever', 'macroOn', 'macroList', 'feeLearn', 'combo15', 'wideScan', 'wideMinEok', 'simLow', 'scene2', 'simPick']) assert.match(html, new RegExp(`name="${n}"`), n);
   for (const id of ['makercard', 'hourcard', 'v175card', 'hourchip', 'macrochip']) assert.match(html, new RegExp(`id="${id}"`), id);
-  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.48';$/m);
+  const sw = read('sw.js'); assert.match(sw, /^const V = 'pt-v228.49';$/m);
   for (const f of ['maker', 'hourgate', 'dash', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const R = read('README.md'); for (const v of ['v171', 'v172', 'v173', 'v174', 'v175']) assert.match(R.slice(0, 3000), new RegExp(`\\*\\*${v}\\*\\*`), v);
 });
