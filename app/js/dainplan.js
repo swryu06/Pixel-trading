@@ -9,7 +9,8 @@ import { ZO } from './zenoff.js';
 export const DP = Object.freeze({
   haiku: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 10000, timeoutMs: 50e3, sideTimeoutMs: 40e3, retryMs: 25e3, /* 🚀③ 서진 한 번 더 (짧게) */ // 🛡 리스크 위원회 (깊게 생각 · 차례로 · 태오·민호 40초 · 서진 50초 넘으면 그 사람만 코드 판정 → 최대 약 2분 10초)
   hardSize: 0.5, // 🛡 민호가 안전(유동성·뉴스·손절 폭) 때문에 반대하면 서진이 찬성해도 조건부: 크기 ×0.5 까지
-  planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로)
+  planTimeoutMs: 120e3, planMaxTokens: 6000, // 📝 다인 계획 (도현 모델·생각 깊이 그대로) · ⚙ dainAi 켰을 때만 (기본은 코드 계획 · 0원)
+  sugMaxPct: 15, stopRtX: 2, capHold: true, // 📝 v228.20 토론 가격 제안: 지금 값에서 15% 넘게 먼 값은 버림 · 손절 폭은 왕복 비용 × 2 이상 (그리고 손절 범위 바닥 이상)
   swingStop: [0.6, 5], swingTgtX: 1.5, swingTgtMax: 15, sizeMin: 0.25, sizeMax: 1, waitMinPct: 0.1,
 });
 export const RISK_WHO = Object.freeze(['AGGR', 'NEUT', 'CONS']);
@@ -89,10 +90,87 @@ export function dainPlanOf(j, base, px, sc, rt = null) {
     calc: [...(base.calc || []), `📝 다인: ${decision} · 손절 ${stop_price}원(−${r2(sp)}%) · 목표 ${target_price}원(+${r2(tp)}%) · 크기 ×${size}${fixes.length ? ` · 코드 조임: ${fixes.join(' / ')}` : ''}`],
     rationale: String(j.thesis || j.summary || base.rationale || '').slice(0, 300),
     summary: String(j.summary || base.summary || '').slice(0, 200),
-    ...(keep ? { ...(kn ? { kn, planSrc, rt: brt ?? null } : {}), ...(su ? { su, suRaw } : {}) } : { planSrc: 'INSP' }),
+    ...(keep ? { ...(kn ? { kn, planSrc, rt: brt ?? null } : {}) } : { planSrc: 'INSP' }), ...(su ? { su, suRaw } : {}), // 📐 자리는 고친 계획에도 남김 (v196 관문)
     by: 'INSP',
   };
   return { ok: true, src: keep ? (src === 'BLITZ' ? 'BLITZ' : 'INSP') : 'INSP', decision, conf, size, entry: decision === 'WAIT' ? entry : px, sp: r2(sp), tp: r2(tp), plan, fixes };
+}
+
+// 📝 v228.20 다인 계획 (코드 · AI 0원): 성안 코드 계획에서 출발 · 강혁·동헌 숫자 토론의 가격 제안(같은 답 안 · 추가 AI 없음)으로
+//  손절: 좁히기만 — 지금 값 아래 · 성안 손절 위 · 최소 손절 폭(손절 범위 바닥과 왕복 비용 × DP.stopRtX 중 큰 값) 이상인 제안 중 가장 높은 값
+//  목표: 낮추기만 — min(성안 목표, 동헌 target_cap, 강혁 target_suggest) · 목표 바닥(손익 비율 · 비용 × 3) 아래로는 안 감 → 바닥 유지 + ⚠ 경고 (리스크 위원회가 봄)
+//  버림: 숫자 아님 · 지금 값 반대쪽 · DP.sugMaxPct% 넘게 멂 · 그 쪽 숫자 근거(claims)가 대부분 ❌ 틀림
+//  매수 결정은 안 함 (리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함) · 관망은 하나만: 동헌 매도벽(근거 대부분 ❌ 아님)이 목표 바닥 아래면 hold (DP.capHold · 예전 AI 다인 관망 자리 · 0원)
+//  📐 자리(su·suRaw)는 고친 계획에도 남김 → v196 '손절이 너무 멂'·쉬는 자리 관문이 그대로 봄
+export const SUG_KEYS = Object.freeze({ BULL: ['stop_suggest', 'target_suggest'], BEAR: ['stop_suggest', 'target_cap'] });
+export const SUG_KO = Object.freeze({ BULL: '강혁', BEAR: '동헌', stop_suggest: { BULL: '손절 제안', BEAR: '지지선' }, target_suggest: { BULL: '목표 제안', BEAR: '목표 제안' }, target_cap: { BULL: '매도벽', BEAR: '매도벽' } });
+// 숫자 근거가 대부분 틀렸나 (❌ 가 ✅ 보다 많음 · ⚪ 는 안 셈)
+export const claimsBad = claims => { const c = Array.isArray(claims) ? claims : []; const wr = c.filter(x => x?.ok === 'wrong').length, ok = c.filter(x => x?.ok === 'ok').length; return wr > 0 && wr > ok; };
+// 토론 답 → 가격 제안만 (없거나 0 이면 안 적은 것)
+export function sugPick(j, side) {
+  const out = {};
+  for (const k of SUG_KEYS[side] || []) { const v = j?.[k]; if (v == null || v === '' || typeof v === 'boolean') continue; const n = +v; if (Number.isFinite(n) && n > 0) out[k] = n; } // 숫자만 (글자는 지시문에 안 들어가게)
+  return Object.keys(out).length ? out : null;
+}
+//  sides: { BULL: { sug: { stop_suggest, target_suggest }, claims }, BEAR: { sug: { stop_suggest, target_cap }, claims } } (numSide 모양 · 없어도 됨)
+//  → { plan, sp, tp, changed, stopBy, tgtBy, warn[], dropped[], line }
+export function debatePlan(base, px, sc, rt = null, sides = {}) {
+  const warn = [], dropped = [];
+  const ok0 = base && px > 0 && base.stop_price > 0 && base.stop_price < px && base.target_price > px;
+  if (!ok0) return { plan: base, changed: false, sp: null, tp: null, stopBy: null, tgtBy: null, hold: null, warn, dropped, line: '(성안 계획이 이상해 토론 제안 안 봄 · 성안 계산 그대로)' };
+  const B = bounds(sc, rt), minSp = Math.max(B.lo, fin(rt) && rt > 0 ? DP.stopRtX * rt : 0);
+  const stops = [], tgts = [];
+  for (const side of ['BEAR', 'BULL']) {
+    const s = sides?.[side]; if (!s) continue;
+    const sg = s.sug || {}, bad = claimsBad(s.claims);
+    for (const k of SUG_KEYS[side]) {
+      const raw = sg[k]; if (raw == null || raw === '' || raw === 0 || raw === '0') continue;
+      const nm = `${SUG_KO[side]} ${SUG_KO[k][side]}`, v = +raw;
+      if (!fin(v) || v <= 0) { dropped.push(`${nm} ${String(raw).slice(0, 12)} (숫자 아님)`); continue; }
+      if (bad) { dropped.push(`${nm} ${v}원 (숫자 근거 대부분 ❌)`); continue; }
+      (k === 'stop_suggest' ? stops : tgts).push({ side, k, v, nm });
+    }
+  }
+  let stop = +base.stop_price, stopBy = null;
+  for (const c of stops) {
+    const d = (1 - c.v / px) * 100;
+    if (c.v >= px) dropped.push(`${c.nm} ${c.v}원 (지금 값 위 · 손절은 아래)`);
+    else if (d > DP.sugMaxPct) dropped.push(`${c.nm} ${c.v}원 (−${r2(d)}% · ${DP.sugMaxPct}% 넘게 멂)`);
+    else if (c.v <= +base.stop_price) dropped.push(`${c.nm} ${c.v}원 (성안 손절보다 넓음 · 좁히기만)`);
+    else if (d < minSp - 1e-9) dropped.push(`${c.nm} ${c.v}원 (손절 폭 −${r2(d)}% < 최소 ${r2(minSp)}%)`);
+    else if (c.v > stop) { stop = c.v; stopBy = c; }
+  }
+  const sp = (1 - stop / px) * 100, fl = px * (1 + B.floor(sp) / 100);
+  let target = +base.target_price, tgtBy = null;
+  for (const c of tgts) {
+    const u = (c.v / px - 1) * 100;
+    if (c.v <= px) dropped.push(`${c.nm} ${c.v}원 (지금 값 아래 · 목표는 위)`);
+    else if (u > DP.sugMaxPct) dropped.push(`${c.nm} ${c.v}원 (+${r2(u)}% · ${DP.sugMaxPct}% 넘게 멂)`);
+    else if (c.v >= +base.target_price) dropped.push(`${c.nm} ${c.v}원 (성안 목표 이상 · 낮추기만)`);
+    else if (c.v < target) { target = c.v; tgtBy = c; }
+  }
+  const capLow = tgts.filter(c => c.k === 'target_cap' && c.v > px && c.v < fl - 1e-9 && c.v < +base.target_price && (c.v / px - 1) * 100 <= DP.sugMaxPct).sort((a, b) => a.v - b.v)[0] || null;
+  if (tgtBy && target < fl - 1e-9) {
+    const t2 = Math.min(+base.target_price, fl);
+    warn.push(`⚠ ${tgtBy.nm} ${tgtBy.v}원(+${r2((tgtBy.v / px - 1) * 100)}%)이 목표 바닥 ${rp(t2)}원(+${r2((t2 / px - 1) * 100)}%) 아래 → 바닥 유지 · 목표 전에 막힐 수 있음`);
+    target = t2; tgtBy = { ...tgtBy, floor: 1 };
+  }
+  const hold = DP.capHold && capLow ? { side: capLow.side, v: capLow.v, fl: rp(fl) } : null;
+  if (hold) warn.push(`🛑 ${capLow.nm} ${capLow.v}원이 목표 바닥 ${rp(fl)}원 아래 → 다인 관망 (손익 비율이 안 나옴)`);
+  const changed = rp(stop) !== rp(+base.stop_price) || rp(target) !== rp(+base.target_price);
+  const spF = r2((1 - stop / px) * 100), tpF = r2((target / px - 1) * 100);
+  const why = c => (c ? ` ← ${c.nm}${c.floor ? ' (바닥까지만)' : ''}` : ' (성안)');
+  const line = stopBy || tgtBy ? `손절 ${rp(stop)}원(−${spF}%)${why(stopBy)} · 목표 ${rp(target)}원(+${tpF}%)${why(tgtBy)} · 크기 ×1${hold ? ' · 🛑 관망 (동헌 매도벽이 목표 바닥 아래)' : ''}`
+    : `(토론 제안 ${dropped.length ? '안 받음' : '없음'} · 성안 계산 그대로: 손절 −${spF}% · 목표 +${tpF}%)`;
+  const calcL = `📝 다인 (코드 · 0원): ${line}${dropped.length ? ` · 안 받음: ${dropped.join(' / ')}` : ''}${warn.length ? ` · ${warn.join(' / ')}` : ''}`;
+  let plan;
+  if (!changed) plan = { ...base, by: 'INSP', dsrc: 'code', calc: [...(base.calc || []), calcL] };
+  else {
+    const { kn, planSrc, rt: _r, ...rest } = base; // 고친 숫자로 성안 배수를 배우지 않음 · 📐 su·suRaw 는 남김 (withPlan 과 같음 · v196 관문)
+    plan = { ...rest, stop_price: rp(stop), target_price: rp(target), planSrc: 'INSP', by: 'INSP', dsrc: 'code', calc: [...(base.calc || []), calcL],
+      summary: `${String(base.summary || '').replace(/ \(코드 계산, AI 0원\)$/, '').split(':')[0] || '계획'}: 손절 ${rp(stop).toLocaleString()}원(-${spF}%) · 목표 ${rp(target).toLocaleString()}원(+${tpF}%) (다인 코드 · 토론 반영 · AI 0원)` };
+  }
+  return { plan, changed, sp: spF, tp: tpF, stopBy: stopBy ? { side: stopBy.side, v: stopBy.v } : null, tgtBy: tgtBy ? { side: tgtBy.side, v: tgtBy.v, ...(tgtBy.floor ? { floor: 1 } : {}) } : null, hold, warn, dropped, line };
 }
 
 // 🛡 Haiku 리스크 의견 한 사람 → 검사한 모양 (말이 안 되면 null → 부른 쪽이 코드 판정)

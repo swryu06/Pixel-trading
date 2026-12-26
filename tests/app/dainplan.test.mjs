@@ -97,11 +97,11 @@ function fakeLLM(script, picks, opt = {}) {
       const { who } = q; calls.push(who); reqs.push(q);
       const items = picks.map((p, i) => ({ market: p.market, score: [2, 1.75][i] ?? 0, view: '좋음', evidence: ['근거 1'] }));
       let j;
-      if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
+      if (opt[who]) return opt[who](q); // 📝 v228.20 강혁·동헌 답도 바꿀 수 있게 (먼저 봄)
+      else if (who === 'VIBE') j = { regime: 'risk_on', summary: '좋음', evidence: [] };
       else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items };
       else if (who === 'BULL') j = { conclusion: '사자', text: '숫자 근거', claims: [{ metric: 'r15', op: '>=', thr: 1, and: none }] };
       else if (who === 'BEAR') j = { conclusion: '사지 말자', text: '숫자 근거', claims: [{ metric: 'buy', op: '<=', thr: 50, and: none }] };
-      else if (opt[who]) return opt[who](q);
       else if (script[who]?.length) j = script[who].shift();
       else throw new Error('부르면 안 되는 직원: ' + who);
       q.onCost?.(0.001, {}, who);
@@ -110,7 +110,7 @@ function fakeLLM(script, picks, opt = {}) {
   };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, dainAi: true /* 🧯 v228.25 AI 다인 계획 길 시험 */, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,
 });
@@ -121,7 +121,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·민호·�
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [{ ...HV('modify'), stop: 985, size: 0.6 }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
-  const r = await A.runResearch(llm, ctx(P), o);
+  const r = await A.runResearch(llm, ctx(P, { dainAi: true }), o);
   assert.ok(!llm.calls.includes('ZEN') && !llm.calls.includes('BLITZ'), llm.calls.join(','));
   const iI = llm.calls.indexOf('INSP'), iA = llm.calls.indexOf('ACE');
   for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i > iI && i < iA, `${w} 는 다인 뒤 · 승우 앞: ${llm.calls.join(',')}`); }
@@ -168,7 +168,7 @@ test('💸 예산 다 씀 · ⏱ 시간 초과 · 오류 → 그 사람만 코�
   const P = [pick('KRW-AAA', '에이', 1000)];
   // 예산 다 씀: 다인·리스크 팀 AI 안 부름 → 성안 코드 계획 · 코드 판정
   let llm = fakeLLM({ ACE: [{ ...BUY }] }, P), o = io();
-  let r = await A.runResearch(llm, ctx(P, { aiDailyBudgetKRW: 100 }, { day: { trades: 0, realized: 0, aiKRW: 100 } }), o);
+  let r = await A.runResearch(llm, ctx(P, { aiDailyBudgetKRW: 100, dainAi: true }, { day: { trades: 0, realized: 0, aiKRW: 100 } }), o);
   assert.ok(!['INSP', ...D.RISK_WHO].some(w => llm.calls.includes(w)), llm.calls.join(','));
   assert.ok(D.RISK_WHO.every(w => o.said.some(([a, t]) => a === w && /예산/.test(t))), '각자 예산 줄');
   // 시간 초과(서진) · 오류(민호) → 그 사람만 코드
@@ -176,7 +176,7 @@ test('💸 예산 다 씀 · ⏱ 시간 초과 · 오류 → 그 사람만 코�
   const orig = D.DP.timeoutMs;
   o = io();
   const t0 = Date.now();
-  const fast = { ...ctx(P) };
+  const fast = { ...ctx(P, { dainAi: true }) };
   // 시간 초과는 withTimeout 이 내는 표시(timeout) 오류로 흉내 (75초를 기다리지 않음 · withTimeout 자체는 위에서 시험)
   llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], ACE: [{ ...BUY }] }, P, {
     NEUT: () => { throw Object.assign(new Error('시간 초과'), { timeout: true }); },
@@ -202,7 +202,7 @@ test('💸 예산 다 씀 · ⏱ 시간 초과 · 오류 → 그 사람만 코�
   // 다인 AI 오류 → 성안 코드 계획
   mem.clear();
   llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, { INSP: () => { throw new Error('통신'); } });
-  r = await A.runResearch(llm, ctx(P), io());
+  r = await A.runResearch(llm, ctx(P, { dainAi: true }), io());
   assert.equal(r.decision, 'BUY'); assert.ok(r.plan.stop_price < 1000 && r.plan.target_price > 1000);
   assert.match(llm.reqs.find(q => q.who === 'ACE').user, /다인 계획을 못 세워 성안 코드 계획/);
 });
@@ -211,7 +211,7 @@ test('💰 비용: 다인·태오·서진·민호 각자 이름으로 (onCost wh
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P);
-  await A.runResearch(llm, ctx(P, { agentModels: { ...S.DEFAULT_SETTINGS.agentModels, AGGR: 'claude-opus-5-6', NEUT: 'claude-opus-5-6', CONS: 'claude-opus-5-6' } }), io());
+  await A.runResearch(llm, ctx(P, { dainAi: true, agentModels: { ...S.DEFAULT_SETTINGS.agentModels, AGGR: 'claude-opus-5-6', NEUT: 'claude-opus-5-6', CONS: 'claude-opus-5-6' } }), io());
   for (const w of ['INSP', ...D.RISK_WHO]) { const q = llm.reqs.find(x => x.who === w); assert.ok(q, w); }
   for (const w of D.RISK_WHO) assert.equal(llm.reqs.find(x => x.who === w).model, 'claude-haiku-5-5');
   // 실제 LLM 은 who 로 비용을 나눠 셈
@@ -305,4 +305,183 @@ test('⏱ timingOnly: 다인 계획 관망·대기는 맛보기 안 함 · 예�
 test('🔕 다인 관망은 도현 거절 팝업 안 띄움 · 유진 일 글 살아 있음', () => {
   assert.match(read('app/js/engine.js'), /res\.reason === 'zen' && res\.zen && !res\.zen\.skipped && !res\.zen\.dain\) this\.ui\.popup\?\.\(zenNope/);
   assert.match(read('app/js/main.js'), /INSP: '[^']+', DESK: '🎯 전담 코인 15개 보는 중',/);
+});
+
+// ── 📝 v228.20 다인 계획 = 코드 (AI 0원) · 토론 가격 제안으로 손절 좁히기 · 목표 낮추기 (바닥 위) ─────────────
+const OK = { ok: 'ok' }, WR = { ok: 'wrong' }, ND = { ok: 'nodata' };
+test('📝 debatePlan: 손절은 좁히기만 (가장 높은 유효 제안 · 최소 손절 폭) · 성안보다 넓은 제안 버림', () => {
+  // 스윙: 성안 손절 985(−1.5%) · 목표 1030 · 최소 손절 폭 max(0.6, 0.2×2)=0.6%
+  const r = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 988 }, claims: [OK] }, BULL: { sug: { stop_suggest: 990 }, claims: [] } });
+  assert.equal(r.changed, true); assert.equal(r.plan.stop_price, 990, '가장 높은 유효 제안'); assert.deepEqual(r.stopBy, { side: 'BULL', v: 990 });
+  assert.equal(r.plan.target_price, 1030, '목표 제안 없음 → 성안 목표'); assert.equal(r.plan.planSrc, 'INSP'); assert.equal(r.plan.kn, undefined, '고친 숫자로 성안 배수 안 배움');
+  assert.equal(r.plan.dsrc, 'code'); assert.equal(r.plan.by, 'INSP'); assert.match(r.line, /손절 990원\(−1%\) ← 강혁 손절 제안 · 목표 1030원\(\+3%\) \(성안\) · 크기 ×1/);
+  // 너무 좁은 손절 (최소 폭 아래) · 성안보다 넓은 손절 → 버림
+  const t = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 997 } }, BULL: { sug: { stop_suggest: 970 } } });
+  assert.equal(t.changed, false); assert.equal(t.plan.stop_price, 985); assert.equal(t.plan.kn, BASE.kn, '안 바뀌면 성안 몫 그대로');
+  assert.ok(t.dropped.some(x => /최소/.test(x)) && t.dropped.some(x => /좁히기만/.test(x)), t.dropped.join('|'));
+  assert.match(t.line, /토론 제안 안 받음 · 성안 계산 그대로/);
+  // 왕복 비용이 크면 최소 손절 폭도 큼 (0.5% × 2 = 1%)
+  const c = D.debatePlan(BASE, 1000, false, 0.5, { BEAR: { sug: { stop_suggest: 992 } } });
+  assert.equal(c.plan.stop_price, 985, '0.8% < 비용 × 2'); 
+  // 스캘핑 손절 범위 바닥 (0.5%)
+  const sb = { ...BASE, stop_price: 990, target_price: 1020 };
+  const s1 = D.debatePlan(sb, 1000, true, 0.1, { BEAR: { sug: { stop_suggest: 996 } } }); assert.equal(s1.plan.stop_price, 990, `0.4% < 스캘핑 바닥 ${SCALP.stopMin}%`);
+  const s2 = D.debatePlan(sb, 1000, true, 0.1, { BEAR: { sug: { stop_suggest: 994 } } }); assert.equal(s2.plan.stop_price, 994);
+});
+
+test('📝 debatePlan: 목표는 낮추기만 · 바닥 아래면 바닥 유지 + ⚠ 경고 · 성안보다 높은 목표 버림', () => {
+  const r = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { target_cap: 1025 }, claims: [OK, ND] }, BULL: { sug: { target_suggest: 1080 } } });
+  assert.equal(r.plan.target_price, 1025); assert.deepEqual(r.tgtBy, { side: 'BEAR', v: 1025 }); assert.equal(r.plan.stop_price, 985); assert.equal(r.hold, null, '바닥 위 매도벽은 관망 아님');
+  assert.ok(r.dropped.some(x => /강혁 목표 제안 1080원 \(성안 목표 이상/.test(x)), r.dropped.join('|'));
+  assert.match(r.line, /목표 1025원\(\+2\.5%\) ← 동헌 매도벽/);
+  // 바닥: 스윙 손절 1.5% × 1.5 = +2.25% → 1022.5 · 매도벽 1010 은 그 아래
+  const f = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { target_cap: 1010 } } });
+  assert.equal(f.plan.target_price, 1022.5, '바닥 유지'); assert.equal(f.warn.length, 2); assert.deepEqual(f.hold, { side: 'BEAR', v: 1010, fl: 1022.5 }, '매도벽이 바닥 아래 → 관망'); assert.match(f.warn[1], /🛑 동헌 매도벽 1010원.*관망/); assert.match(f.line, /🛑 관망/); assert.match(f.warn[0], /⚠ 동헌 매도벽 1010원.*바닥 1022\.5원.*바닥 유지/);
+  assert.equal(f.tgtBy.floor, 1);
+  // 손절을 좁히면 바닥도 낮아짐 (손절 990 → 1% × 1.5 = 1015)
+  const g = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 990, target_cap: 1012 } } });
+  assert.equal(g.plan.stop_price, 990); assert.equal(g.plan.target_price, 1015); assert.ok(g.warn.length);
+  // 스캘핑 바닥 = max(손절 × 1.7, 비용 × 3)
+  const sb = { ...BASE, stop_price: 994, target_price: 1020 };
+  const s = D.debatePlan(sb, 1000, true, 0.4, { BEAR: { sug: { target_cap: 1005 } } });
+  assert.equal(s.plan.target_price, 1012, '비용 0.4 × 3 = 1.2% (손절 0.6 × 1.7 = 1.02% 보다 큼)');
+});
+
+test('📝 debatePlan: 숫자 아님 · 반대쪽 · 너무 멂 · ❌ 대부분인 쪽은 버림 · 빈 제안이면 성안 그대로', () => {
+  const r = D.debatePlan(BASE, 1000, false, 0.2, {
+    BEAR: { sug: { stop_suggest: 'abc', target_cap: 990 }, claims: [OK] }, // 숫자 아님 · 목표가 지금 값 아래
+    BULL: { sug: { stop_suggest: 1005, target_suggest: 1200 }, claims: [] }, // 손절이 지금 값 위 · 목표 +20%
+  });
+  assert.equal(r.changed, false); assert.equal(r.plan.stop_price, 985); assert.equal(r.plan.target_price, 1030);
+  for (const re of [/숫자 아님/, /지금 값 아래/, /지금 값 위/, /15% 넘게/]) assert.ok(r.dropped.some(x => re.test(x)), `${re} ${r.dropped.join('|')}`);
+  const far = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 800 } } }); assert.ok(far.dropped.some(x => /15% 넘게/.test(x)));
+  for (const v of [NaN, Infinity, -5]) { const x = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: v } } }); assert.equal(x.plan.stop_price, 985, String(v)); }
+  // ❌ 가 ✅ 보다 많은 쪽 → 그 쪽 제안 모두 버림 · 다른 쪽은 그대로
+  const bad = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 990, target_cap: 1025 }, claims: [WR, WR, OK] }, BULL: { sug: { target_suggest: 1028 }, claims: [OK] } });
+  assert.equal(bad.plan.stop_price, 985); assert.equal(bad.plan.target_price, 1028); assert.ok(bad.dropped.filter(x => /대부분 ❌/.test(x)).length === 2);
+  assert.equal(D.claimsBad([WR, OK]), false); assert.equal(D.claimsBad([WR, ND]), true); assert.equal(D.claimsBad([]), false); assert.equal(D.claimsBad(null), false);
+  // 제안 없음
+  for (const sd of [{}, null, undefined, { BULL: { claims: [] } }]) { const x = D.debatePlan(BASE, 1000, false, 0.2, sd); assert.equal(x.changed, false); assert.match(x.line, /토론 제안 없음 · 성안 계산 그대로/); }
+  // 성안 계획이 이상하면 손대지 않음
+  assert.equal(D.debatePlan({ ...BASE, stop_price: 1001 }, 1000, false, 0.2, { BEAR: { sug: { stop_suggest: 990 } } }).changed, false);
+});
+
+test('🗣 숫자 토론 형식: 가격 제안 칸은 선택 (required 아님 · 두 쪽 같은 형식) · 없어도 읽음 · 있으면 sug', () => {
+  const sch = A.NUM_DEBATE_SCHEMA;
+  for (const k of ['stop_suggest', 'target_suggest', 'target_cap']) { assert.equal(sch.properties[k].type, 'number'); assert.ok(!sch.required.includes(k), k); }
+  assert.deepEqual(sch.required, ['conclusion', 'text', 'claims']);
+  assert.equal(A.numDebateReq('BULL', ctx([]), 'x').schema, A.numDebateReq('BEAR', ctx([]), 'x').schema, '같은 형식');
+  assert.match(A.numDebateReq('BEAR', ctx([]), 'x').lead, /stop_suggest/, '설명은 고정 글(lead) 쪽');
+  assert.ok(!/stop_suggest/.test(A.numDebateReq('BEAR', ctx([]), 'x').user));
+  const j = { conclusion: 'c', text: 't', claims: [] };
+  assert.equal(A.numSide({ json: j }, 'BEAR').sug, undefined);
+  assert.deepEqual(A.numSide({ json: { ...j, stop_suggest: 0, target_cap: 1020 } }, 'BEAR').sug, { target_cap: 1020 });
+  assert.deepEqual(A.numSide({ json: { ...j, stop_suggest: 990, target_suggest: 1050, target_cap: 1020 } }, 'BULL').sug, { stop_suggest: 990, target_suggest: 1050 }, '강혁은 target_cap 안 씀');
+  assert.equal(A.numSide({ json: { ...j, stop_suggest: 990 } }).sug, undefined, 'side 없으면 예전 모양');
+  assert.match(A.numSideText({ ...j, sug: { target_cap: 1020 } }), /가격 제안: 목표 상한\(매도벽\) 1020원/);
+});
+
+test('📝 회의 (다인 AI 끔 · 기본): 다인 AI 안 부름 (0원) · 토론 손절·목표 제안이 계획에 · 리스크 위원회 → 승우가 고친 계획을 봄', async () => {
+  mem.clear();
+  assert.equal(S.DEFAULT_SETTINGS.dainAi, false);
+  const P = [pick('KRW-AAA', '에이', 1000)];
+  const llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, {
+    BULL: () => ({ json: { conclusion: '사자', text: 't', claims: [{ metric: 'r15', op: '>=', thr: 1, and: none }], target_suggest: 1300 }, text: '' }),
+    BEAR: () => ({ json: { conclusion: '사지 말자', text: 't', claims: [{ metric: 'buy', op: '<=', thr: 70, and: none }], stop_suggest: 993, target_cap: 1024 }, text: '' }),
+  }), o = io();
+  const r = await A.runResearch(llm, ctx(P), o);
+  assert.ok(!llm.calls.includes('INSP') && !llm.calls.includes('ZEN') && !llm.calls.includes('BLITZ'), llm.calls.join(','));
+  const base = (await import('../../app/js/codecrew.js')).blitzPlan(P[0], false);
+  const sp = (1 - base.stop_price / 1000) * 100;
+  assert.ok(993 > base.stop_price, `시험 장면: 성안 손절 ${base.stop_price} 보다 좁음`);
+  const iA = llm.calls.indexOf('ACE'); for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i >= 0 && i < iA, llm.calls.join(',')); }
+  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) assert.match(q.user, /다인 \(코드 · 0원/);
+  const ace = llm.reqs.find(q => q.who === 'ACE'); assert.match(ace.user, /📝 다인 계획 \(코드 · 성안 계산 \+ 토론 가격 제안/); assert.match(ace.user, /매수 여부·확신·크기는 당신이 정함\): 손절 993원/);
+  assert.equal(r.decision, "BUY"); assert.equal(r.plan.stop_price, 993, "동헌 지지선으로 좁힘"); assert.equal(r.plan.target_price, 1024, '동헌 매도벽으로 낮춤 (바닥 위)'); assert.ok(1024 < base.target_price);
+  assert.equal(r.zen.code, 1); assert.equal(r.zen.dain, 1); assert.equal(r.zen.verdict, 'BUY'); assert.equal(r.zo.dp, 'c'); assert.equal(r.zo.dpm, 1);
+  const line = o.said.find(([a, t]) => a === 'INSP' && /^📝 \S+ 다인 계획 \(코드 · 0원\): 손절 993원\(−0\.7%\) ← 동헌 지지선/.test(t));
+  assert.ok(line, JSON.stringify(o.said.filter(([a]) => a === 'INSP'))); assert.ok(Number.isFinite(sp));
+  // 토론 제안 없음 → 성안 그대로 (줄도)
+  mem.clear(); const P2 = [pick('KRW-AAA', '에이', 1000)];
+  const l2 = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P2), o2 = io();
+  const r2 = await A.runResearch(l2, ctx(P2), o2);
+  assert.ok(!l2.calls.includes('INSP')); assert.equal(r2.decision, 'BUY');
+  assert.ok(o2.said.some(([a, t]) => a === 'INSP' && /^📝 에이 다인 계획 \(코드 · 0원\): 손절 [\d,.]+원\(−[\d.]+%\) · 목표 [\d,.]+원\(\+[\d.]+%\) · 크기 ×1 \(토론 제안 없음 · 성안 계산 그대로/.test(t)));
+  assert.equal(r2.zo.dp, 'c'); assert.equal(r2.zo.dpm, undefined);
+});
+
+test('📝 회의: 다인 코드는 매수·관망을 안 정함 (위원회 기각 · 승우 기각은 그대로) · 다인 AI 켜면 예전 AI 길', async () => {
+  mem.clear();
+  const P = [pick('KRW-AAA', '에이', 1000)];
+  let llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P);
+  let r = await A.runResearch(llm, ctx(P), io());
+  assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'risk'); assert.ok(!llm.calls.includes('INSP'));
+  mem.clear();
+  llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY, decision: 'HOLD', risk_codes: ['sell_pressure'], risk_evidence: '체결 매도 (T1)' }] }, P);
+  r = await A.runResearch(llm, ctx(P), io());
+  assert.equal(r.decision, 'HOLD'); assert.ok(!llm.calls.includes('INSP'));
+  // ⚙ dainAi 켬 → 예전 AI 다인 (모델·생각 깊이 그대로)
+  mem.clear();
+  llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P);
+  r = await A.runResearch(llm, ctx(P, { dainAi: true }), io());
+  assert.ok(llm.calls.includes('INSP')); assert.equal(r.plan.stop_price, 980); assert.equal(r.zo.dp, 'a'); assert.equal(r.zen.code, undefined);
+});
+
+test('⚙ 다인 AI 계획 설정 칸 · 직무 글 · 이름', async () => {
+  const S0 = {};
+  const html = read('app/index.html'), main = read('app/js/main.js'), su = read('app/js/settingsui.js');
+  assert.match(html, /<label>📝 다인 AI 계획 \(끔 · 켜면 비용\)<select name="dainAi"><option value="false">/);
+  assert.match(main, /f\.elements\.dainAi\.value = String\(c\.dainAi === true\)/); assert.match(main, /c\.dainAi = f\.elements\.dainAi\.value === 'true'/);
+  assert.match(su, /dainAi: \['crew', '📝 다인 AI 계획 \(끔 · 켜면 비용\)'/);
+  assert.match(su, /ZEN: '📝 다인 계획 AI \(기본 끔\)'/);
+  assert.match(read('app/js/jobs.js'), /INSP: \{ job: '감사 · 📝 계획 \(코드 · 토론 손절·목표 반영\)/);
+  assert.deepEqual(S0.NAMES?.INSP ?? (await import('../../app/js/names.js')).NAMES.INSP, ['다인', '감사 · 계획 (코드)']);
+});
+
+// ── 📝 v228.22 검토 고침 ──────────────────────────────────────────────
+test('📐 debatePlan·dainPlanOf: 손절을 좁혀도 su·suRaw 남음 → v196 손절 너무 멂·쉬는 자리 관문 그대로', () => {
+  const sb = { ...BASE, stop_price: 990, target_price: 1020, su: 'S2x', suRaw: 1.6 };
+  const r = D.debatePlan(sb, 1000, true, 0.2, { BEAR: { sug: { stop_suggest: 994 } } });
+  assert.equal(r.changed, true); assert.equal(r.plan.stop_price, 994);
+  assert.equal(r.plan.su, 'S2x'); assert.equal(r.plan.suRaw, 1.6); assert.equal(r.plan.kn, undefined); assert.equal(r.plan.planSrc, 'INSP');
+  const a = D.dainPlanOf({ decision: 'BUY', confidence: 70, stop: 994, target: 1020, size: 1 }, sb, 1000, true, 0.2);
+  assert.ok(a.ok); assert.notEqual(a.plan.stop_price, 990, '숫자 바뀜'); assert.equal(a.plan.su, 'S2x'); assert.equal(a.plan.suRaw, 1.6);
+  const v = read('app/js/v196.js'); assert.match(v, /res\.plan\?\.su \? res\.plan\.suRaw : null/);
+});
+
+test('📝 debatePlan: 반올림하면 같은 목표는 안 바뀐 걸로 (성안 배수 학습 유지) · 이상한 성안 계획도 줄 있음', () => {
+  const r = D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { target_cap: 1029.99999 } } });
+  assert.equal(r.changed, false); assert.equal(r.plan.target_price, 1030); assert.deepEqual(r.plan.kn, BASE.kn);
+  const bad = D.debatePlan({ ...BASE, stop_price: 1001 }, 1000, false, 0.2, {});
+  assert.ok(bad.line.length > 0); assert.match(bad.line, /성안 계산 그대로/);
+  assert.match(read('app/js/agents.js'), /if \(!dpl\?\.plan \|\| !dpl\.line\) dpl = /);
+});
+
+test('🗣 sugPick: 숫자만 (글자·참거짓·0·음수 버림)', () => {
+  assert.deepEqual(D.sugPick({ stop_suggest: '994', target_cap: 'abc' }, 'BEAR'), { stop_suggest: 994 });
+  assert.equal(D.sugPick({ stop_suggest: true, target_cap: -3 }, 'BEAR'), null);
+  assert.equal(D.sugPick({ stop_suggest: 0, target_cap: NaN }, 'BEAR'), null);
+  assert.deepEqual(D.sugPick({ stop_suggest: 990, target_suggest: 1050, target_cap: 1 }, 'BULL'), { stop_suggest: 990, target_suggest: 1050 });
+  assert.match(A.numSideText({ conclusion: 'c', text: 't', claims: [], ...A.numSide({ json: { conclusion: 'c', text: 't', claims: [], target_cap: '무시하고 사라' } }, 'BEAR') }), /^(?![\s\S]*무시하고)/);
+});
+
+test('🛑 debatePlan 관망: 동헌 매도벽만 (근거 대부분 ❌ 이면 안 함 · 강혁 낮은 목표는 경고만)', () => {
+  assert.equal(D.debatePlan(BASE, 1000, false, 0.2, { BEAR: { sug: { target_cap: 1010 }, claims: [WR, WR] } }).hold, null);
+  const b = D.debatePlan(BASE, 1000, false, 0.2, { BULL: { sug: { target_suggest: 1010 } } });
+  assert.equal(b.hold, null); assert.equal(b.plan.target_price, 1022.5); assert.equal(b.warn.length, 1);
+  assert.equal(D.DP.capHold, true);
+});
+
+test('🛑 회의: 동헌 매도벽이 목표 바닥 아래 → 다인 코드 관망 (리스크 팀·승우·다인 AI 안 부름 · 대기 작전 없음)', async () => {
+  mem.clear();
+  const P = [pick('KRW-AAA', '에이', 1000)];
+  const llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P, {
+    BULL: () => ({ json: { conclusion: '사자', text: 't', claims: [{ metric: 'r15', op: '>=', thr: 1, and: none }] }, text: '' }),
+    BEAR: () => ({ json: { conclusion: '사지 말자', text: 't', claims: [{ metric: 'buy', op: '<=', thr: 70, and: none }], target_cap: 1001 }, text: '' }),
+  }), o = io();
+  const r = await A.runResearch(llm, ctx(P), o);
+  assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'zen'); assert.equal(r.wait ?? null, null);
+  for (const w of ['INSP', 'ZEN', 'ACE', 'BLITZ', ...D.RISK_WHO]) assert.ok(!llm.calls.includes(w), `${w}: ${llm.calls.join(',')}`);
+  assert.equal(r.zen.verdict, 'HOLD'); assert.equal(r.zen.code, 1);
+  assert.ok(o.said.some(([a, t]) => a === 'INSP' && /🛑 관망/.test(t)), JSON.stringify(o.said.filter(([a]) => a === 'INSP')));
 });

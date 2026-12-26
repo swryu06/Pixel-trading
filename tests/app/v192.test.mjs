@@ -106,7 +106,7 @@ test('🏷 화면 이름: dispWho (도현 빼기면 ZEN → INSP · 기록 키 �
   assert.ok(!/ZEN|ACE|GUARD/.test(Object.keys(J.OUTCOME_LABEL).map(k => OW.verdictWhy({ reason: k, at: now }, now, S.DEFAULT_SETTINGS)).join(' ')));
   const ow = read('app/js/owner.js'); assert.match(ow, /verdictWhy\(J\.lastOutcome\(\), now, engine\.cfg\)/);
   const m = read('app/js/main.js');
-  assert.match(m, /const w = dw\(l\.who\), a = AGENTS\[w\]/); assert.match(m, /nameOf\(w\)\)\}<\/span><span class="role">\$\{esc\(ROSTER\[w\]/);
+  assert.match(m, /const w = dw\(l\.who\), a = AGENTS\[w\]/); assert.match(m, /nameOf\(w\)\)\}<\/span><span class="role">\$\{esc\(rosterUi\(w\)/); assert.match(m, /const rosterUi = k => \(k === 'INSP' && engine\?\.cfg\?\.dainAi !== true \? [^:]+ : ROSTER\[k\]\);/); // 📝 v228.20 다인 계획이 코드면 화면 직책도
   assert.match(m, /const nm = dw\(name\)/); assert.match(m, /office\.say\(dw\(l\.who\)/); assert.match(m, /nameOf\(dw\(x\.who\)\)/);
   assert.match(m, /function openSheet\(k\) \{\n  k = dw\(k\);/);
   assert.match(A.ROSTER.INSP, /^감사관 · 매매 계획/);
@@ -176,6 +176,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.27';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.28';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });
