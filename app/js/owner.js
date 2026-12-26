@@ -48,8 +48,8 @@ export function chipSig(cfg, ctx = {}, now = Date.now(), keys = null) {
   return `${kv}|${Math.floor(now / 60e3)}|${cfgN}|${ctx.today || ''}|${ctx.fableBad ? 1 : 0}${[].concat(ctx.down56 || []).join(',')}|${w}`;
 }
 // 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
-//  ctx: { st, cfg, autoOn, phase, today, bkDay, storeBad, stateFail }
-export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', storeBad = [], stateFail = 0, memOnly = [], trades = null } = {}) {
+//  ctx: { st, cfg, autoOn, phase, today, bkDay, autoDay, storeBad, stateFail } · 💾 v228.17 autoDay: 자동 백업이 있는 마지막 날 (오늘이면 백업 알림 안 함)
+export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', autoDay = '', storeBad = [], stateFail = 0, memOnly = [], trades = null } = {}) {
   const out = [], add = (k, t, go) => out.push({ k, t, go });
   if (storeBad.length || stateFail || memOnly.length) add('store', storeBad.length ? '💾 깨진 저장 기록 고치기' : '💾 폰 저장 공간 확인', 'store'); // 🚨 v178 memOnly: 중요 기록을 폰에 못 씀
   for (const p of st.positions || []) if (p?.exitFail?.alarmAt) add('stopsell', `🚨 ${p.name || p.market} 손절 매도가 안 됨`, 'trade');
@@ -58,7 +58,7 @@ export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', toda
   if (pd && !autoOn && !pd.dip && !pd.confirm) add('approve', `✍ ${pd.name || '매수'} 결재 기다림`, 'approval');
   if (st.credit) add('credit', '💳 Claude 충전금 부족 (충전하면 자동으로 다시)', 'credit');
   const tradedToday = (trades || []).some(t => kstDay(Date.parse(t?.at) || +t?.at || 0) === today);
-  if (phase === 'off' && today && bkDay !== today && tradedToday) add('backup', '💾 오늘 기록 백업', 'backup');
+  if (phase === 'off' && today && bkDay !== today && autoDay !== today && tradedToday) add('backup', '💾 오늘 기록 백업', 'backup');
   return out;
 }
 export const isOwnerNeeded = ctx => ownerNeeds(ctx).length > 0;
@@ -80,7 +80,7 @@ export function firstLine(text, max = 64) {
 }
 export const foldOpen = (fold, key) => (fold?._all ? true : fold?.[key] === 1);
 
-export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document } = {}) {
+export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document, autoDay = () => '' } = {}) {
   if (!doc?.querySelector) return { tick() {} };
   const strip = doc.querySelector('.strip'); // 🎨 v194 칩 줄은 ☰ 메뉴 창 안
   const mk = (tag, attrs = {}, html = '') => { const el = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.innerHTML = html; return el; };
@@ -97,9 +97,9 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   // 🧯 오류 기록 카드 (기록 탭 맨 아래)
   const rec = doc.getElementById('tab-record');
   if (rec && !doc.getElementById('errcard')) rec.appendChild(mk('div', { class: 'px card' }, '<h2>🧯 숨은 오류 기록</h2><div id="errcard"></div>'));
-  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, memOnly: S.memOnlyKeys(), trades: null, now });
+  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), autoDay: (() => { try { return String(autoDay() || ''); } catch { return ''; } })(), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, memOnly: S.memOnlyKeys(), trades: null, now });
   let tradesAt = 0, tradesC = null; // 백업 알림용 거래 일지는 1분에 한 번만 읽음 (매초 전체를 읽지 않게)
-  const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today) { if (!tradesC || c.now - tradesAt > 60e3) { tradesC = J.trades(); tradesAt = c.now; } c.trades = tradesC; } return ownerNeeds(c); };
+  const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today && c.autoDay !== c.today) { if (!tradesC || c.now - tradesAt > 60e3) { tradesC = J.trades(); tradesAt = c.now; } c.trades = tradesC; } return ownerNeeds(c); };
   const go = it => {
     if (!it) return;
     const scroll = sel => setTimeout(() => doc.querySelector(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 60);
