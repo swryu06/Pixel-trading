@@ -17,10 +17,12 @@ import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새
 import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
+import { scOk } from './deskscore.js'; // 🧠 v228.70
 import { yjmOk } from './deskfam.js'; // 🟢📦 v228.68
 import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
 import { plIn } from './poslock.js'; // 🔒 v228.66
+import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 import { ahIn } from './acehk.js'; // 👔 v228.46
@@ -180,6 +182,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
+    st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.xwView = M.xw ? ewIn(M.xw) : undefined; /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
     st.daView = M.da ? daIn(M.da) : undefined; // ➕ v228.62 서버의 유진 추가 매수 (📋)
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
@@ -188,6 +191,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.shpView = M.shp ? shpIn(M.shp) || undefined : undefined; // 🧹 v228.69 서버의 그림자 정리 후보 (📋)
     st.auView = typeof M.au === 'string' ? M.au.slice(0, 1500) : undefined; // ⏳📊📝 v228.67 서버의 승우 승인률 세 줄
     st.dlkView = typeof M.dlk === 'string' ? M.dlk.slice(0, 800) : undefined; // 🔒📏 v228.64 서버의 유진 이익 잠금 · 길별 학습 목표 줄
+    st.dscView = scOk(M.dsc); // 🧠 v228.70 서버의 유진 점수 줄
     st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
     st.yjmView = yjmOk(M.yjm); // 🟢📦 v228.68 서버의 유진 종류 증명 · 자리 두 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)

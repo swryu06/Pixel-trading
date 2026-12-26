@@ -1,4 +1,4 @@
-// 🧪 v228.73 B1 픽셀 랩스 카드: 3D 연구소(lab3d.js) 또는 칩 목록 · 직원 누르면 작은 카드
+// 🧪 v228.76 B1 픽셀 랩스 카드: 3D 연구소(lab3d.js) 또는 칩 목록 · 직원 누르면 작은 카드
 //  ☁️ 서버 페이지면 카드 숨김 (아무것도 안 돎 · 매매 CPU 0) · 3D 는 카드가 처음 화면 가까이 올 때만 불러옴
 import { LAB_STAFF, LAB_ZONES, LAB_DOT, labMode, labStatusText, onLabChange, labStaff } from './lab.js';
 

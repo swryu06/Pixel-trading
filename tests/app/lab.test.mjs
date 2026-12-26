@@ -1,4 +1,4 @@
-// 🧪 v228.73 B1 픽셀 랩스 (백그라운드 연구소) 미리보기: 직원 7명 · 모두 준비 중 · 위층 사무실과 같은 분위기 · 보일 때만 그림
+// 🧪 v228.76 B1 픽셀 랩스 (백그라운드 연구소) 미리보기: 직원 7명 · 모두 준비 중 · 위층 사무실과 같은 분위기 · 보일 때만 그림
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -12,6 +12,7 @@ import { OFF, PR, pruneMark } from './prune.js';
 import { FIELDS } from './settingsui.js';
 import { mtLoad, mtMode, tStat as mtStat, MT } from './mfetgt.js';
 import { tgSend } from './notify.js';
+import { blLoad, blProof, blStage, BL } from './btclead.js'; // 🔗 v228.69 정리 명부 한 줄
 
 export const SP = Object.freeze({ key: 'shPrune', ageDays: 30, growDays: 14, grow: 0.2, showDays: 3, keepH: 24, everyMs: 10 * 60e3 });
 export const SP_MODES = ['on', 'off'];
@@ -28,11 +29,12 @@ export const NEVER_LIST = Object.freeze([
   'deskLock', 'yjStop', 'jhUp', 'jhCal', 'jhFlow', 'wickConfirm', 'targetLock', 'bePlus', 'fastStop', 'holdWeak', 'limitSell', 'staleMin', 'jhTm',
   'passBrake', 'hourGate', 'feeLearn', 'kimpLever', 'consensusSplit', 'inspectPanel', 'inspTerr', 'inspTerrCap', 'dangerSize', 'sprSkip', 'chaseWait', 'driftWait', 'ghostCost', 'autopsy', 're60', 'dainPred', 'lowCut', 'aceVeto', 'flagTune', 'slipAuto', 'upbit', 'newsWatch', 'softGate', 'confirmEntry',
   'replayChk', 'prune',
+  'keyChk', 'srvHealth', // 🔐🩺 v228.69 키 점검 · 서버 건강 (위험 알림 · 절대 안 끔)
 ]);
 export const NEVER = new Set([...NEVER_LIST, ...Object.keys(FIELDS).filter(k => FIELDS[k][0] === 'safe')]);
 const NEVER_KIND = new Set(['buy-less', 'exit', 'info']);
 // 장치 → 끄는 칸 [설정, 끈 값] (🗂 OFF 표 + 📏)
-export const SW = Object.freeze({ ...OFF, mfeTgt: ['mfeTgt', 'off'] });
+export const SW = Object.freeze({ ...OFF, mfeTgt: ['mfeTgt', 'off'], btcLead: ['btcLead', 'off'] }); // 🔗 v228.69 비트코인 따라잡기 (그림자 오래 · 증명 쪽 아님 → 정리 후보 · 뒤에만 더함)
 // 터널 번호 (서버·폰 같은 순서 · 뒤에만 더함)
 export const SP_IDS = Object.freeze(Object.keys(SW));
 export const spCode = (op, key) => { const i = SP_IDS.indexOf(key); return i < 0 || !['K', 'U'].includes(op) ? '' : `KRW-ZZSP${op}${String(i).padStart(2, '0')}`; };
@@ -52,10 +54,17 @@ export function mfeRow(cfg = {}, v = mtLoad()) {
     return { key: 'mfeTgt', ko: '📏 지훈 학습 목표가', kind: 'exit-tgt', mode: m === 'off' ? 'off' : m, state: m === 'off' ? 'off' : m === 'shadow' ? 'shadow' : live ? 'open' : 'wait', ev: { n: best.n, minN: MT.proofN, mean: best.mean, dir: 1 }, at: null };
   } catch { return null; }
 }
+// 🔗 v228.69 비트코인 따라잡기 한 줄 (📋 장치 줄 모양 · 그림자 줄 n/30 · 평균)
+export function blRow(cfg = {}, g = null) {
+  try {
+    const v = g || blLoad(), st = blStage(cfg, v), pf = blProof(v.rows);
+    return { key: 'btcLead', ko: '🔗 비트코인 따라잡기', kind: 'lane', mode: st === 'off' ? 'off' : cfg?.btcLead === 'shadow' ? 'shadow' : 'auto', state: st === 'off' ? 'off' : st === 'live' ? 'open' : 'shadow', ev: { n: pf.n, minN: BL.proofN, mean: pf.mean, dir: 1 }, at: null };
+  } catch { return null; }
+}
 // 명부: 장치 줄 + 📏 + ⚙ 🧪 'auto'·'shadow' 칸 (진행 못 읽음 · 후보 안 됨)
 export function spRegistry(cfg = {}, now = Date.now(), rows = null) {
   let rs = rows; if (!rs) { try { rs = leverSync(cfg, now).rows || []; } catch { rs = []; } }
-  const out = [...rs.filter(r => r?.key)], mf = mfeRow(cfg); if (mf && !out.some(r => r.key === 'mfeTgt')) out.push(mf);
+  const out = [...rs.filter(r => r?.key)], mf = mfeRow(cfg); if (mf && !out.some(r => r.key === 'mfeTgt')) out.push(mf); const bl = blRow(cfg); if (bl && !out.some(r => r.key === 'btcLead')) out.push(bl);
   const have = new Set(out.map(r => SW[r.key]?.[0]).filter(Boolean));
   for (const [k, f] of Object.entries(FIELDS)) {
     if (f[0] !== 'proof' || have.has(k) || out.some(r => r.key === k)) continue;
