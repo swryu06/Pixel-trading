@@ -243,7 +243,7 @@ test('⑩ 📋 한 줄 · ☁️ 서버 stSlice i4 → 폰 i4View · 카드 · �
   const cs = Array.from({ length: 90 }, (_, i) => { const h = String(Math.floor(i / 60)).padStart(2, '0'), m = String(i % 60).padStart(2, '0'), c = i < 60 ? 100 + (i === 10 ? 1 : 0) : 100.5; return { t: `2026-12-20T${h}:${m}:00`, open: c, high: c, low: c, close: c, value: 1e6 }; });
   const vo = CH.vwapOr(cs); assert.equal(vo.vw.length, 90); assert.equal(vo.orh.length, 30); assert.equal(vo.orh[0].value, 101);
   assert.ok(CH.IND_DEF.vw); assert.deepEqual(CH.IND.map(x => x[0]), Object.keys(CH.IND_DEF));
-  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.74 📊 유진 새 지표 4개/.test(x)));
+  assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.75 📊 유진 새 지표 4개/.test(x)));
 });
 
 test('⑪ v228.70 검사 고침: 22시 범위 돌파가 한국 0시 넘어서도 보임 · 차트 VWAP는 0시 봉 있는 날만', () => {

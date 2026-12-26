@@ -151,7 +151,7 @@ test('🏢 연결: main.js 3D 켜기·실패하면 픽셀 · ⚙ 저장 때 다�
 
 test('📦 v193: SW pt-v198 + office3d.js + three 파일 · 모든 js 목록에 · ⚙ office3d·autoSleepMin (💰 기본 · 기본 켬/끔) · README', async () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.74';$/m);
+  assert.match(sw, /^const V = 'pt-v228.75';$/m);
   for (const f of ['js/office3d.js', 'vendor/three.module.min.js', 'vendor/three-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/vendor/three-LICENSE'), /MIT License/);
