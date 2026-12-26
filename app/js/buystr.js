@@ -169,7 +169,7 @@ export const methods = {
     try {
       bsSet(this.cfg);
       const auto = (this.autoOn || this.scalpAuto) && this.cfg.mode !== 'hand';
-      const ok = !!snap && auto && ph?.phase === 'trade' && !(this.hourPaused?.(now)) && !snOn(now); // 🛡 v201 안전망 켜진 동안 가뭄으로 안 셈
+      const ok = !!snap && auto && ph?.phase === 'trade' && !(this.hourPaused?.(now, true)) && !snOn(now); // 🛡 v201 안전망 켜진 동안 가뭄으로 안 셈
       const b = bsKnobs(this.cfg, { now }), r = bsDryStep(bsRaw(now), { now, ok, cand: !!cand, pre: bsLevel(this.cfg) });
       put(r.st);
       if (r.act) { const k = bsKnobs(this.cfg, { now }); this.ui.say('ACE', SAY[r.act](k, b)); }

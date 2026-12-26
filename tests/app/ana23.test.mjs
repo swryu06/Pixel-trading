@@ -198,7 +198,7 @@ test('⚙ 설정 네 곳 · 💾 백업 열쇠 · 📋 장치 현황판 · 사�
   assert.ok(ag.indexOf('ncBoard(board, n, ctx.cfg') < ag.indexOf('  board.sort((a, b) => b.total - a.total);'), '정렬 전에');
   for (const f of ['engine.js', 'broker.js']) assert.ok(!/newscat|regime\.js|ncBoard|rgBoard/.test(read('app/js/' + f)), f);
   const sw = read('app/sw.js'); assert.match(sw, /'js\/newscat\.js'/); assert.match(sw, /'js\/regime\.js'/);
-  assert.match(read('app/README.md'), /^## v228\.49 🔬 분석팀 업그레이드 \(📰 뉴스 종류별 실제 영향 · 🧭 시장 상황별 가중치 · 그림자 → 증명 후 실전\)$/m);
+  assert.match(read('app/README.md'), /^## v228\.51 🔬 분석팀 업그레이드 \(📰 뉴스 종류별 실제 영향 · 🧭 시장 상황별 가중치 · 그림자 → 증명 후 실전\)$/m);
   assert.match(NC.ncLine({}, T0, []), /^📰 뉴스 종류 맞춤: 그림자 \(증명 0\/30/); assert.match(NC.ncLine({ newsCal: 'off' }), /끔/);
   assert.match(NC.ncHtml({}), /<p class="note newscat">/); assert.match(RG.rgHtml({}), /<p class="note regime">/);
 });
