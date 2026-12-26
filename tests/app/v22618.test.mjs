@@ -61,7 +61,7 @@ test('📄 걸어가서 종이 놓고 자리로 · 말풍선 · 이름표 · 픽
   const p = o.people.TAPE, seat = o.L.seats.TAPE.slice();
   assert.equal(p.carry.ph, 'go'); assert.equal(p.carry.tag, '📄 체결 보고서'); assert.ok(p.path.length > 0);
   assert.equal(OF.canWander(p, o.t), false, '들고 가는 중엔 산책 안 감');
-  const sp = O3.spotOf('TAPE', p); assert.equal(sp.key, 'away:carry'); assert.ok(sp.z < -5.5 && sp.x < -2 && sp.x > -6, '3D: 토론방 탁자 옆');
+  const sp = O3.spotOf('TAPE', p); assert.equal(sp.key, 'away:carry'); assert.ok(sp.z < -4.5 && sp.z > -O3.FZ3 && sp.x > 5.2 && sp.x < O3.FX3, '3D: 토론방(회의실 1) 탁자 옆');
   assert.ok(sp.way.length > 2, '3D 도 통로 길');
   o.draw(); // 종이 든 그림 (오류 없이)
   let n = 0; while (p.carry?.ph === 'go' && n++ < 300) run(o, 200);

@@ -233,9 +233,9 @@ test('🗣 검사: 이름표 · 수동 정리 알림 · 절반 매도 나머지 
 test('🗣 3D: 복기 자리는 토론방 · 회의가 먼저 · 길은 통로로', () => {
   const sp = O3.spotOf('DESK', { atReview: { i: 0 } });
   assert.equal(sp.key, 'away:review');
-  assert.ok(sp.x > -7.13 && sp.x < -0.76 && sp.z < -5.5 && sp.z > -O3.FZ3, '토론방 안');
+  assert.ok(sp.x > 5.2 && sp.x < O3.FX3 && sp.z < -4.5 && sp.z > -O3.FZ3, '토론방(회의실 1) 안');
   assert.ok(sp.way.length >= 3);
-  for (let i = 0; i < 6; i++) { const r = O3.reviewSpot('ACE', { i }); assert.ok(r && r.x > -7.13 && r.x < -0.76 && r.z < -5.5); }
+  for (let i = 0; i < 6; i++) { const r = O3.reviewSpot('ACE', { i }); assert.ok(r && r.x > 5.2 && r.x < O3.FX3 && r.z < -4.5 && r.z > -O3.FZ3); }
   assert.equal(O3.spotOf('WATCH', { atReview: { i: 1 }, atSell: true }).key, 'sell');
   assert.equal(O3.spotOf('CHIEF', { atReview: null }).key, 'seat');
 });
