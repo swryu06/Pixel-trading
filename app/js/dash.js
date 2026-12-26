@@ -142,12 +142,13 @@ export function monthCells(trades, mode, ym, aicost = {}) {
   for (let i = 1; i <= nDays; i++) {
     const d = `${ym}-${String(i).padStart(2, '0')}`, o = by[d] || { pnl: 0, n: 0, win: 0 };
     const ai = Math.round(Object.values(aicost?.[d] || {}).reduce((a, k) => a + (+k || 0), 0));
-    days.push({ d, day: i, pnl: Math.round(o.pnl), n: o.n, win: o.win, ai });
+    days.push({ d, day: i, pnl: Math.round(o.pnl), n: o.n, win: o.win, ai, ...(o.n ? { wr: Math.round(o.win / o.n * 100) } : {}) }); // 📅 v228.18 그날 승률 (이긴 수 ÷ 거래 수 · 수수료 포함 손익 > 0 = 이김)
   }
   const traded = days.filter(x => x.n);
   const maxAbs = Math.max(1, ...traded.map(x => Math.abs(x.pnl)));
   for (const x of days) x.lv = x.n ? Math.min(4, Math.max(1, Math.ceil(Math.abs(x.pnl) / maxAbs * 4))) : 0;
-  return { ym, lead, days, total: days.reduce((a, x) => a + x.pnl, 0), n: traded.reduce((a, x) => a + x.n, 0), up: traded.filter(x => x.pnl > 0).length, dn: traded.filter(x => x.pnl < 0).length, ai: days.reduce((a, x) => a + x.ai, 0) };
+  const nAll = traded.reduce((a, x) => a + x.n, 0), wAll = traded.reduce((a, x) => a + x.win, 0);
+  return { ym, lead, days, total: days.reduce((a, x) => a + x.pnl, 0), n: nAll, win: wAll, ...(nAll ? { wr: Math.round(wAll / nAll * 100) } : {}), up: traded.filter(x => x.pnl > 0).length, dn: traded.filter(x => x.pnl < 0).length, ai: days.reduce((a, x) => a + x.ai, 0) };
 }
 export const shiftMonth = (ym, k) => { const [y, m] = ym.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
 // 그날 거래 목록 (시각 · 코인 · 손익 % · 이유)
@@ -421,15 +422,15 @@ export function setupDash({ engine, doc = globalThis.document, now0 = Date.now }
     const now = now0(), md = mode();
     if (!st.ym) st.ym = kstDay(now).slice(0, 7);
     const { trades, aicost: aic } = data(), c = monthCells(trades, md, st.ym, aic), td = kstDay(now);
-    const cells = [...Array(c.lead).fill('<div class="cd e"></div>'), ...c.days.map(x => `<button type="button" class="cd ${x.n ? (x.pnl > 0 ? 'u' : x.pnl < 0 ? 'd' : 'z') + x.lv : ''}${x.d === td ? ' td' : ''}${x.d === st.day ? ' sel' : ''}" data-d="${x.d}"><b>${x.day}</b>${x.n ? `<small>${x.pnl >= 0 ? '+' : '−'}${Math.abs(x.pnl) >= 1e4 ? Math.round(Math.abs(x.pnl) / 1e3) / 10 + '만' : won(Math.abs(x.pnl))}</small><i>${x.n}건</i>` : ''}</button>`)];
+    const cells = [...Array(c.lead).fill('<div class="cd e"></div>'), ...c.days.map(x => `<button type="button" class="cd ${x.n ? (x.pnl > 0 ? 'u' : x.pnl < 0 ? 'd' : 'z') + x.lv : ''}${x.d === td ? ' td' : ''}${x.d === st.day ? ' sel' : ''}" data-d="${x.d}"><b>${x.day}</b>${x.n ? `<small>${x.pnl >= 0 ? '+' : '−'}${Math.abs(x.pnl) >= 1e4 ? Math.round(Math.abs(x.pnl) / 1e3) / 10 + '만' : won(Math.abs(x.pnl))}</small><i>${x.n}건</i><em class="${x.wr >= 50 ? 'up' : 'dn'}">${x.wr}%</em>` : ''}</button>`)]; // 📅 v228.18 그날 승률
     let list = '';
     if (st.day && st.day.slice(0, 7) === st.ym) {
       const ts = dayTrades(trades, md, st.day), dc = c.days.find(x => x.d === st.day);
-      list = `<div class="calday"><p><b>${st.day.slice(5).replace('-', '/')}</b> · ${ts.length}건 · <b class="${cls(dc?.pnl)}">${sgWon(dc?.pnl || 0)}원</b>${dc?.ai ? ` · AI ${won(dc.ai)}원 · 순 <b class="${cls(dc.pnl - dc.ai)}">${sgWon(dc.pnl - dc.ai)}원</b>` : ''}</p>`
+      list = `<div class="calday"><p><b>${st.day.slice(5).replace('-', '/')}</b> · ${ts.length}건${dc?.n ? ` · 승률 ${dc.wr}% (${dc.win}승 ${dc.n - dc.win}패)` : ''} · <b class="${cls(dc?.pnl)}">${sgWon(dc?.pnl || 0)}원</b>${dc?.ai ? ` · AI ${won(dc.ai)}원 · 순 <b class="${cls(dc.pnl - dc.ai)}">${sgWon(dc.pnl - dc.ai)}원</b>` : ''}</p>`
         + (ts.map(t => `<div class="row"><span>${t.hm} ${esc(t.name)}${t.no ? ` <small class="sid">${tTag(t.no)}</small>` : ''} <small class="muted">${esc(t.why)}${t.via ? ' · ' + esc(t.via) : ''}${t.hold != null ? ` · ${t.hold}분` : ''}</small></span><b class="${cls(t.pct)}">${sg(t.pct)}%</b></div>`).join('') || '<p class="empty">이날 거래 없음</p>') + '</div>';
     }
     setHtml(box, `<div class="calnav"><button type="button" data-mv="-1" aria-label="지난달">◀</button><b>${st.ym.replace('-', '년 ')}월</b><button type="button" data-mv="1" aria-label="다음 달">▶</button></div>`
-      + `<p class="calsum">${c.n}건 · <b class="${cls(c.total)}">${sgWon(c.total)}원</b> · 번 날 ${c.up} · 잃은 날 ${c.dn}${c.ai ? ` · AI ${won(c.ai)}원` : ''}</p>`
+      + `<p class="calsum">${c.n}건${c.n ? ` · 승률 ${c.wr}%` : ''} · <b class="${cls(c.total)}">${sgWon(c.total)}원</b> · 번 날 ${c.up} · 잃은 날 ${c.dn}${c.ai ? ` · AI ${won(c.ai)}원` : ''}</p>`
       + `<div class="calgrid">${['일', '월', '화', '수', '목', '금', '토'].map(d => `<div class="wd">${d}</div>`).join('')}${cells.join('')}</div>`
       + (list || '<p class="note">날짜를 누르면 그날 거래가 나와요. 빨강 = 번 날 · 파랑 = 잃은 날 (진할수록 큼 · 수수료 포함).</p>'));
   };
