@@ -2706,3 +2706,18 @@ import { avMark } from './acevo.js';
 Object.assign(Engine.prototype, lotMethods); installLots(Engine.prototype);
 import { waitLog, waitClusters } from './waitscore.js'; // 🚀 거래량 늘리기 (위 줄들은 v226.8 비교 시험 때문에 그대로 · import 는 어디 있어도 먼저 읽힘)
 import * as AL from './allin.js'; // 🚀 ① 대기 유지 · ② 막힌 대기 되돌림 · ④ 쉼 맛보기 · ⑤ 유진 기대 · ⑥ 눌림 그림자 · ⑧ 시장 폭 20~30%
+// 💸 v228.41 진짜 하루 AI 상한 (맨 끝에 붙임 · 위 본문은 그대로): AI 창구에 문지기 · 비용이 날 때 st.day.aiTrue 에도 더함 (🧹 초기화로 안 줄어듦)
+import { aiTrueAdd, aiTrueGate } from './aitrue.js';
+{
+  const r0 = Engine.prototype.reload;
+  Engine.prototype.reload = function (...a) {
+    const out = r0.apply(this, a);
+    try {
+      const llm = this.llm, c = llm?.claude;
+      if (llm) llm.gate = () => aiTrueGate(this);
+      if (c && !c.onCost?.aiTrue) { const oc = c.onCost; c.onCost = Object.assign((usd, u, who) => { oc(usd, u, who); try { aiTrueAdd(this.st?.day, (+usd || 0) * (+this.cfg?.usdKrw || 0)); } catch { /* 기록만 */ } }, { aiTrue: 1 }); }
+    } catch { /* 없으면 예전 그대로 */ }
+    return out;
+  };
+}
+import './slipfill.js'; // 📏 v228.41 실전 체결마다 실제 미끄러짐 기록 (브로커를 바깥에서 감쌈)

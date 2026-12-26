@@ -9,6 +9,7 @@
 //   · 회의 중·결재 대기·매수 중이면 하나만 줄 세워 끝나면 바로 (5분 지나면 버림)
 //   · 새 매수 멈춤 · 서킷 브레이커 · 쉬는 시간(🕒·📅) · 장 마감 · AI 예산 다 씀 · 즉시 회의 매수 유형이 성적 나빠 쉼 → 절대 안 엶
 //  회의: 예전 '앞당긴 회의' 길(earlyMeet) 그대로 · 매수 유형 'instant' (🧭 성적 나쁘면 자동으로 쉼) · 신호 코인을 후보 맨 앞 (AI 직원이 보는 앞 5개 안)
+import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 import { isScalp, simScalpRef } from './sim.js';
 import { normCandles } from './ta.js';
 import { roundTripPct } from './risk.js';
@@ -247,6 +248,7 @@ export const methods = {
     const hp = this.hourPaused?.(); if (hp) return `쉬는 시간: ${hp}`;
     if (!this.llm?.ready) return 'AI 키 없음';
     if (this.st.credit || this.st.day.aiKRW >= this.cfg.aiDailyBudgetKRW || this.creditWait?.()) return 'AI 예산 다 씀';
+    if (aiTrueOut(this.st.day, this.cfg)) return 'AI 진짜 하루 상한'; // 💸 v228.41
     if (!this.imOffC || now - this.imOffC.at >= 60e3 || now < this.imOffC.at) this.imOffC = { at: now, off: J.entryOff(this.cfg, 'instant', now) }; // 1분에 한 번만 셈
     const off = this.imOffC.off; if (off) return `즉시 회의 매수 성적 나빠 쉼 (${off.why || '성적'})`;
     const au = this.st.auto; if (au?.on && au.maxBuys && au.bought >= au.maxBuys) return '오토 모드 매수 다 씀';

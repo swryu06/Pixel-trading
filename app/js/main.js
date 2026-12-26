@@ -86,6 +86,8 @@ import { makerCard, MAKER_MODES } from './maker.js'; // 💱 v173 매수호가 �
 import { hourCard, hourPauseNow, HOUR_MODES } from './hourgate.js'; // 🕒 v173 시간대 성적 카드 · 쉼 칩
 import { v175Card, v175FormLoad, v175FormSave, kpCalc, macroChipNow } from './v175.js'; // 🌏 v175 김프 · 📅 경제 일정 · 💸 비용 문턱 · 🔭 훑기 · ✖ 조합
 import { slipBoardText } from './slippage.js'; // 🔬 v200 실제 슬리피지 한 줄
+import { aiTrueNote, trueCapKRW } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
+import { slipRealText } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐
 import { rtBoardText } from './realtime.js'; // ⚡ v197 실시간 시세 현황 한 줄
 import { imBoardText } from './instant.js'; // 🎯 v198 즉시 회의 현황 한 줄
 import { fnCard, fnBoardText } from './funnel.js'; // 📉 v202 매수 깔때기
@@ -804,7 +806,7 @@ function render(e = engine) {
   { const mc = $('#macrochip'), t = macroChipNow(cfg); if (mc) { mc.hidden = !t; if (mc.textContent !== t) mc.textContent = t; } } // 📅 v175 큰 경제 일정 전후 새 매수 쉼
   p.textContent = ph.always ? '♾ 매매 시간 · 시간 제한 없음' : ph.phase === 'off' ? `${PHASE_LABEL.off}` : `${ph.extra ? '임시 근무 · ' : ''}${PHASE_LABEL[ph.phase]} · 반납까지 ${Math.floor(ph.minutesLeft / 60)}:${String(ph.minutesLeft % 60).padStart(2, '0')}`;
   const brake = e.brakeLevel;
-  $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
+  $('#aicost').textContent = `AI 오늘 ${won(st.day.aiKRW)}원 / ${won(cfg.aiDailyBudgetKRW)}` + ((t => t ? ` (${t})` : '')(aiTrueNote(st.day))) /* 💸 v228.41 초기화로 칸이 작을 때 */ + (brake !== 'healthy' ? ` · 브레이커 ${{ steering: '주의', constrained: '매수 중단', stopped: '정지' }[brake]}` : '');
   $('#aicost').className = 'chip ' + (brake === 'healthy' ? 'dim' : 'flatten');
   $('#b-kill').classList.toggle('on', st.kill); { const k = killHtml(st.kill, st.killWhy); if ($('#b-kill').innerHTML !== k) $('#b-kill').innerHTML = k; } // ⏸ v170 이름: 새 매수 멈춤 (안쪽 이름 kill 그대로)
   const au = st.auto?.on ? st.auto : null;
@@ -1027,7 +1029,7 @@ function renderTrade(e) {
   const st = e.st, ur = e.unrealized();
   $('#today').innerHTML = [
     ['실현 손익', `<b class="${signCls(st.day.realized)}">${won(st.day.realized)}</b>`], ['평가 손익', `<b class="${signCls(ur)}">${won(ur)}</b>`], ['오늘 매수', `<b>${st.day.trades} / ${e.cfg.maxTradesPerDay}</b>`],
-    ...assetCells(e), ['AI 비용', `<b>${won(st.day.aiKRW)}</b>`],
+    ...assetCells(e), ['AI 비용', `<b>${won(st.day.aiKRW)}</b>${(t => t ? `<small class="muted"> ${t}</small>` : '')(aiTrueNote(st.day))}`], // 💸 v228.41
     ...cumCells(e),
   ].map(([k, v]) => `<div><span>${k}</span>${fitB(v)}</div>`).join('');
   const typing = document.activeElement?.matches?.('#positions input'); // 판 가격 입력 중이면 다시 그리지 않음
@@ -1303,7 +1305,7 @@ function renderV173() { // 💱 · 🕒 v173 카드 (하나가 망가져도 나�
   for (const [id, f, nm] of [['#makercard', () => makerCard(engine.cfg, Date.now()), '매수호가 대기'], ['#hourcard', () => hourCard(engine.cfg, Date.now()), '시간대 성적']]) { const el = $(id); if (!el) continue; try { el.innerHTML = f(); } catch (e) { el.innerHTML = `<p class="empty">${nm} 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 }
 function rpBoardHtml() { try { return `<p class="note" id="rpline">${esc(rpBoardText(engine.cfg))}</p>`; } catch { return ''; } } // 📝🛡 v226.9
-function slipBoardHtml() { try { return `<p class="note" id="slipline">${esc(slipBoardText(engine.cfg, undefined, S.load('bookStats', {}) || {}))}</p>`; } catch { return ''; } } // 🔬📖 v200
+function slipBoardHtml() { let a = ''; try { a = `<p class="note" id="slipreal">${esc(slipRealText(engine.cfg))}</p>`; } catch { a = ''; } try { return `<p class="note" id="slipline">${esc(slipBoardText(engine.cfg, undefined, S.load('bookStats', {}) || {}))}</p>` + a; } catch { return a; } } // 🔬📖 v200
 function rtBoardHtml() { try { return `<p class="note" id="rtline">${esc(rtBoardText(engine.rtInfo?.(), engine.cfg, S.load('rtStats', {}) || {}))}</p>`; } catch { return ''; } } // ⚡ v197
 function imBoardHtml() { try { return `<p class="note" id="imline">${esc(imBoardText(engine.imG?.() || null, engine.cfg, engine.imInfo?.() || {}))}</p>`; } catch { return ''; } } // 🎯 v198
 function v202Lines() { try { return [fnBoardText(engine.fnS?.()), clText(engine.cfg), staleText(engine.cfg)].map(t => `<p class="note">${esc(t)}</p>`).join(''); } catch { return ''; } } // 📉📐😴 v202
@@ -1615,7 +1617,7 @@ function ai0Send(show = false) {
 }
 setInterval(() => { try { ai0Send(false); } catch { /* 다음 번 */ } }, 30e3);
 $('#stats-reset').onclick = () => {
-  if (!confirm('직원별 AI 비용 기록과 오늘 AI 비용을 0원으로 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인은 그대로 · 하루 AI 예산은 지금부터 다시 셈)')) return;
+  if (!confirm(`직원별 AI 비용 기록과 오늘 AI 비용을 0원으로 지울까요?\n(적중률 · 매매 기록 · 교훈 · 수칙 · 설정 · 보유 코인은 그대로 · 하루 AI 예산은 지금부터 다시 셈 · 💸 진짜 하루 상한 ${Math.round(trueCapKRW(engine.cfg)).toLocaleString()}원은 그대로)`)) return;
   J.resetCostLog(); // 🧹 v228.33 직원 AI 비용만 (적중률은 그대로)
   try { if (engine.st.day) { engine.st.day.aiKRW = 0; engine.save?.(); } viewer?.resetDayAi?.(); } catch { /* 칸만 */ } // 🧹 v228.34 대표님 '초기화하면 0원': 오늘 AI 비용(맨 위 칸·AI 오늘 칩·하루 예산 셈)도 0 부터
   if (viewer?.on) { // 서버 모드: 비용 카드는 서버 값 → 서버 기록도 지움
@@ -1707,6 +1709,7 @@ function fillForm(over = null) {
   if (f.elements.deskLoose) f.elements.deskLoose.value = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; // 🎯 v226.31
   if (f.elements.deskMaxOpen) f.elements.deskMaxOpen.value = String([1, 2, 3, 4, 5].includes(+c.deskMaxOpen) ? +c.deskMaxOpen : 5); // 🎯 v212 · 기본 5 (예전 3)
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 📐😴 v202
+  if (f.elements.slipAuto) f.elements.slipAuto.value = c.slipAuto === 'off' ? 'off' : 'auto'; // 📏 v228.41
   if (f.elements.staleMin) f.elements.staleMin.value = [30, 45, 60].includes(+c.staleMin) ? String(+c.staleMin) : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) f.elements.buyStrength.value = BS_LEVELS.includes(c.buyStrength) ? c.buyStrength : 'normal'; // 💪 v196 매수 강도
@@ -1823,6 +1826,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.deskLoose) { const pv = ['auto', 'on', 'off'].includes(c.deskLoose) ? c.deskLoose : 'auto'; c.deskLoose = ['auto', 'on', 'off'].includes(f.elements.deskLoose.value) ? f.elements.deskLoose.value : 'auto'; if (c.deskLoose !== pv) c.deskLooseAt = Date.now(); } // 🎯 v226.31 · 고침 2: 바꾼 때 적음 (자동 되돌리기 뒤 '자동' 다시 고르면 엔진이 안 돌 때 바꿔도 다시 켬)
   if (f.elements.deskMaxOpen) c.deskMaxOpen = [1, 2, 3, 4, 5].includes(+f.elements.deskMaxOpen.value) ? +f.elements.deskMaxOpen.value : 5; // 🎯 v212 · 기본 5
   for (const k of ['codeLane', 'staleExit', 'exitHold', 'wickConfirm', 'limitSell', 'leadLane']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 📐😴 v202
+  if (f.elements.slipAuto) c.slipAuto = f.elements.slipAuto.value === 'off' ? 'off' : 'auto'; // 📏 v228.41
   if (f.elements.staleMin) c.staleMin = [30, 45, 60].includes(+f.elements.staleMin.value) ? +f.elements.staleMin.value : 'auto'; // 😴 v202
   for (const k of ['fakeDropStop', 'confGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🪤🎚 v196
   if (f.elements.buyStrength) c.buyStrength = BS_LEVELS.includes(f.elements.buyStrength.value) ? f.elements.buyStrength.value : 'normal'; // 💪 v196 매수 강도

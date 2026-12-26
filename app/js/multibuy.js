@@ -2,6 +2,7 @@
 //  1등이 결재를 통과해도 다음 후보를 같은 관문(토론 바닥·🚦·다인·토론·리스크 팀·승우·확신도) 그대로 차례로 심사 (지름길 없음)
 //  멈춤: 회의당 심사 최대 N개 · AI 예산 20% 미만 · 회의가 10분 넘음 · 자리·하루 횟수·하루 손실 여유가 모자람 · 앞 후보를 다인이 거름
 //  산다: 엔진 ⭐ 추가 매수 길 그대로 (한 건씩 다시 한도 확인 · 크기는 평소 그대로)
+import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 const fin = Number.isFinite;
 export const MJ = Object.freeze({ max: 3, budgetLeft: 0.2, maxMin: 10 });
 export const MJ_OPTS = [3, 2, 1];
@@ -9,6 +10,7 @@ export const mjMax = cfg => { const v = Math.round(+cfg?.multiJudge); return fin
 // 더 심사하면 안 되는 이유 ('' 이면 됨) · wins: 이미 통과한 코인들
 export function mjStop(ctx, elapsedMs, wins = []) {
   const budget = ctx?.cfg?.aiDailyBudgetKRW || 0, used = ctx?.day?.aiKRW || 0;
+  if (aiTrueOut(ctx?.day, ctx?.cfg)) return 'AI 진짜 하루 상한'; // 💸 v228.41
   if (budget > 0 && used > budget * (1 - MJ.budgetLeft)) return `AI 예산 ${Math.max(0, Math.round((1 - used / budget) * 100))}%만 남음`;
   if (elapsedMs > MJ.maxMin * 60e3) return `회의가 ${Math.round(elapsedMs / 60e3)}분째`;
   let why = ''; try { why = ctx?.multiWhy ? ctx.multiWhy(wins) || '' : '여러 코인 결재 안 씀'; } catch { why = '한도 확인 실패'; }
