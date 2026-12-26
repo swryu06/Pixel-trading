@@ -213,6 +213,6 @@ test('⏳ 설정 4곳 · 백업 · 서비스 워커 · 고리는 main.js (engine
   assert.ok(read('app/sw.js').includes("'js/jhtm.js'"));
   assert.doesNotMatch(read('app/js/engine.js'), /jhtm|jhTm/); assert.doesNotMatch(read('app/js/broker.js'), /jhtm|jhTm/); assert.doesNotMatch(read('app/js/exitx.js'), /jhtm|jhTm/);
   assert.match(read('app/js/engine-sell.js'), /timeMachine: pos\.jhTm\.line/, '회의 자료에 한 줄');
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.61 ⏳ 지훈 팔기 전 타임머신 (15분 1,000번 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1, 'README 맨 위');
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.61 ⏳ 지훈 팔기 전 타임머신 (15분 1,000번 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ', rd.indexOf('\n## ') + 1) + 1, 'README 위 (➕ v228.62 다음)');
   const src = read('app/js/jhtm.js'); assert.doesNotMatch(src, /\bllm\b|\.ask\(|\.close\(|sellOrAsk|broker\.(buy|sell)/, 'AI 0원 · 시장가 매도 없음');
 });
