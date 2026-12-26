@@ -692,7 +692,7 @@ export async function runResearch(llm, ctx, io) {
   const cut = vetoPicks(ctx, io);
   if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: kPre ? { k: kPre } : {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why} · AI 회의 안 함`])) };
   // 📏 직원별 점수 환산표 (시험 통과했을 때만 엔진이 넘김, 없으면 원래 점수 · 📐 학습 공식도 환산 점수로 배웠음). 직원들에겐 안 알려 줌 · 기록(parts)은 원래 점수
-  const cal = (a, s) => calOf(stfA && (a === 'NOVA' || a === 'VIBE') ? null : ctx.calib?.[a], s), /* 🧠 v228.76 기찬·영민 환산표는 얕게(예전 모델) 답으로 배운 것 → 1층 모델 중엔 원래 점수 (새 모델 줄로 다시 배움) */ calTop = (a, c) => Math.max(cal(a, c), ...LV.filter(l => l <= c).map(l => cal(a, l))); // c 이하 점수 중 가장 높은 환산값
+  const cal = (a, s) => calOf(stfA && (a === 'NOVA' || a === 'VIBE' || (!cc && (a === 'DIANA' || a === 'LEVI'))) ? null : ctx.calib?.[a], s), /* 🔧 v228.76 검사: codeCrew 끈 대표님은 재윤·헌재가 AI → 코드로 바뀜 → AI 답으로 배운 표를 코드 점수에 안 씀 · */ /* 🧠 v228.76 기찬·영민 환산표는 얕게(예전 모델) 답으로 배운 것 → 1층 모델 중엔 원래 점수 (새 모델 줄로 다시 배움) */ calTop = (a, c) => Math.max(cal(a, c), ...LV.filter(l => l <= c).map(l => cal(a, l))); // c 이하 점수 중 가장 높은 환산값
   // 📈 민재 코드 승격: 같은 회의 짝 비교로 코드가 AI보다 확실히 나을 때만 엔진이 ctx.taroUse 를 넘김 → 점수판 차트 칸 = 민재 코드 점수
   //  점수판엔 AI 민재 점수 크기로 맞춘 값(tb · taroMap 표, 순서 그대로) · 무게는 엔진이 넘긴 승격 무게(ctx.weights: 차트 칸 = 관문 없는 보통 직원 · 📐 학습 쉼)
   // 🧠 v228.76 1층 모델: 민재는 늘 코드 (승격 증명 없이도 · 스윙도) · AI 비교 회의도 안 부름 (AI 0원) · 무게는 TARO_CODE (없으면 AI 민재 무게 그대로)

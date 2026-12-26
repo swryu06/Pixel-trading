@@ -153,17 +153,23 @@ test('↩ 자동 복귀: 바꾼 뒤 20건↑ · 평균 < 전 평균 · t < −1 
   // 19건: 아직
   assert.equal(F.stfTick(cfg, [...before, ...bad(19), ...desk], at + 30 * DAY / 30), null);
   assert.ok(F.stfLive(cfg, 'dbt'));
-  // 20건: 세 묶음 다 쉼
+  // 20건: 🔧 v228.76 검사 · 한 번에 한 묶음만 (토론 먼저) · 리스크·분석은 그대로 1층 모델
   const now = at + 2 * DAY, t = F.stfTick(cfg, [...before, ...bad(20), ...desk], now);
-  assert.equal(t.say.length, 3); assert.match(t.say[0], /토론 묶음.*20건.*3일 예전 모델/);
-  for (const g of F.STF_GROUPS) { assert.equal(F.stfLive(cfg, g, now + 1), false, g); assert.equal(F.stfOpt(cfg, g, 'NEUT', now + 1), null, g); }
+  assert.equal(t.say.length, 1); assert.match(t.say[0], /토론 묶음.*20건.*3일 예전 모델/);
+  assert.equal(F.stfLive(cfg, 'dbt', now + 1), false); assert.equal(F.stfOpt(cfg, 'dbt', 'NEUT', now + 1), null);
+  for (const g of ['risk', 'ana']) { assert.ok(F.stfLive(cfg, g, now + 1), g); assert.ok(F.stfOpt(cfg, g, 'NEUT', now + 1), g); }
   assert.match(F.stfLine(cfg, [], now + 1), /↩ 토론 예전 모델로 쉬는 중/);
-  assert.equal(F.stfTick(cfg, [...before, ...bad(20)], now + 1), null, '쉬는 중엔 조용');
-  // 3일 뒤: 다시 · from = until (앞 거래는 안 셈)
-  const back = now + 3 * DAY + 1, t2 = F.stfTick(cfg, [...before, ...bad(20)], back);
-  assert.equal(t2.say.length, 3); assert.match(t2.say[0], /다시 1층 모델/);
-  for (const g of F.STF_GROUPS) assert.ok(F.stfLive(cfg, g, back), g);
-  assert.equal(F.stfTick(cfg, [...before, ...bad(20)], back + 1), null, '그 뒤 거래만 셈');
+  assert.equal(F.stfTick(cfg, [...before, ...bad(20)], now + 1), null, '쉬는 중엔 조용 · 다른 묶음은 쉼 시작 뒤 거래로만 봄');
+  // 토론이 쉬는 동안에도 나쁜 거래 20건 더 → 그때 리스크 (그 뒤 거래로만) · 분석은 또 그 뒤
+  const bad2 = Array.from({ length: 20 }, (_, i) => T(400 + i, i % 2 ? -0.9 : -0.1, now + (i + 1) * 3600e3));
+  const now2 = now + 1.5 * DAY, t1 = F.stfTick(cfg, [...before, ...bad(20), ...bad2], now2);
+  assert.equal(t1.say.length, 1); assert.match(t1.say[0], /리스크 묶음.*20건/);
+  assert.equal(F.stfLive(cfg, 'risk', now2 + 1), false); assert.ok(F.stfLive(cfg, 'ana', now2 + 1));
+  // 3일 뒤: 토론 다시 · from = until (앞 거래는 안 셈)
+  const back = now + 3 * DAY + 1, t2 = F.stfTick(cfg, [...before, ...bad(20), ...bad2], back);
+  assert.equal(t2.say.length, 1); assert.match(t2.say[0], /토론 묶음 3일 쉼 끝.*다시 1층 모델/);
+  assert.ok(F.stfLive(cfg, 'dbt', back)); assert.equal(F.stfLive(cfg, 'risk', back), false);
+  assert.equal(F.stfTick(cfg, [...before, ...bad(20), ...bad2], back + 1), null, '그 뒤 거래만 셈');
   // 좋으면 안 쉼 · 꺼짐이면 점검 안 함
   mem.clear(); localStorage.setItem('pt.stfSt', JSON.stringify({ at }));
   const good = Array.from({ length: 25 }, (_, i) => T(200 + i, 1.5, at + (i + 1) * 3600e3));
@@ -195,8 +201,33 @@ test('⚙ 설정 4곳 · 모델 칸 stf · 📋 한 줄 · 서버 → 폰', () =
 
 test('📏 환산표: 1층 모델 중엔 기찬·영민은 원래 점수 (얕게 답으로 배운 표를 안 씀) · 끄면 예전처럼', () => {
   const src = read('app/js/agents.js');
-  assert.match(src, /calOf\(stfA && \(a === 'NOVA' \|\| a === 'VIBE'\) \? null : ctx\.calib\?\.\[a\], s\)/);
+  assert.match(src, /calOf\(stfA && \(a === 'NOVA' \|\| a === 'VIBE' \|\| /);
   assert.match(src, /const ccA = cc \|\| stfA/);
+  // 🔧 v228.76 검사: codeCrew 끈 대표님 → 재윤·헌재가 AI → 코드 · AI 답으로 배운 표를 안 씀
+  assert.match(src, /\(!cc && \(a === 'DIANA' \|\| a === 'LEVI'\)\)\) \? null : ctx\.calib/);
+});
+
+test('📏 환산표 (검사): 기찬·영민 표는 1층 모델로 바꾸기 전 회의 줄로만 맞춤 · 바꾼 적 없으면 예전 그대로', async () => {
+  const L = await import('../../app/js/scorelearn.js');
+  const at = Date.parse('2026-12-20T00:00:00Z');
+  // 회의 40개: 앞 20개(바꾸기 전)는 NOVA 점수가 결과와 같은 방향 · 뒤 20개(바꾼 뒤)는 거꾸로 (새 모델 답이 다름)
+  const groups = Array.from({ length: 40 }, (_, k) => {
+    const pre = k < 20, gat = new Date(at + (k - 20) * 3600e3 + (pre ? 0 : 60e3)).toISOString();
+    const rows = Array.from({ length: 6 }, (_, i) => { const sc = [-2, -1, 0, 1, 2, 1][i], y = (pre ? 1 : -1) * sc * 0.5 + (i % 2 ? 0.05 : -0.05);
+      const r = L.ALL ? L.ALL.map(a => (a === 'NOVA' || a === 'TARO' || a === 'VIBE' ? sc : 0)) : null; return { x: r.slice(), y, r }; });
+    return { at: gat, rows };
+  });
+  const full = L.calibFit(groups), pre = L.calibFit(groups.slice(0, 20)), mixed = L.calibFitStf(groups, at);
+  assert.deepEqual(mixed.NOVA, pre.NOVA); assert.deepEqual(mixed.VIBE, pre.VIBE);
+  assert.notDeepEqual(full.NOVA, pre.NOVA, '섞으면 표가 흔들림');
+  assert.deepEqual(mixed.TARO, full.TARO, '다른 직원은 그대로');
+  assert.deepEqual(L.calibFitStf(groups, null), full, '바꾼 적 없음 = 예전 그대로');
+  const none = L.calibFitStf(groups.slice(20), at); assert.equal(none.NOVA.tab, null); assert.equal(none.VIBE.tab, null);
+  assert.match(read('app/js/scorelearn.js'), /T: calibFitStf\(groups\)/); assert.match(read('app/js/scorelearn.js'), /Tt = calibFitStf\(trG\)/);
+});
+
+test('🧪 e2e.cjs 는 예전 모델 흐름을 봄 (stfPlan off · stfV1 이미 옮김) → 민재·헌재 AI 요청이 그대로', () => {
+  assert.match(read('tests/app/e2e.cjs'), /codeCrew: false, stfPlan: 'off', stfV1: 1/);
 });
 
 test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.76', () => {

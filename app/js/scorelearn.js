@@ -8,7 +8,8 @@
 //  🔁 비교 기준은 늘 "기본 공식"(학습 안 쓸 때 도는 공식)을 시험 줄 원래 점수로 다시 매긴 것 · 한 번 통과하면 기본보다 낮아질 때까지 계속 씀
 import { preds, agentStats } from './journal.js';
 import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 실제 거래 확인
-import { load, save, isEvidenceTeam } from './store.js'; // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
+import { load, save, isEvidenceTeam } from './store.js';
+import { stfState } from './stf.js'; // 🧠 v228.76 검사: 기찬·영민 환산표는 1층 모델로 바꾸기 전 줄로만 // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7, tPass: 2.3, tKeep: 0 }; // 🧪 v226.15 tPass·tKeep: 회의 묶음 t (잡음 세상에서 켜진 시간 30%→5% 아래 · 이미 쓰던 중이면 t≥0 이면 계속 = 예전과 거의 같음)
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN', 'SETUP']; // 📐 v195 SETUP: 차트 자리 칸 (parts.SETUP · 예전 줄엔 없음 → 0)
@@ -289,8 +290,21 @@ function calRows(groups, T, mix) {
   });
 }
 // 시험: 예전 70% 회의로 만든 환산표 · 🎓 관문(예전 70%) 기본 공식으로 최근 30%를 매겨 상관 비교
+// 🧠 v228.76 검사: 기찬·영민 환산표는 1층 모델(Haiku 깊게)로 바꾸기 전 회의 줄로만 맞춤 → 이 표는 예전 모델(⚙ 끔 · 쉬는 중)에만 쓰임 (1층 모델 중엔 agents 가 원래 점수)
+//  예전엔 바꾸기 전·뒤 줄을 섞어 맞춰서 새 모델 답이 예전 모델 표를 흔들었음 · 바꾼 적 없으면(stfSt.at 없음) 예전 그대로
+const STF_CAL = ['NOVA', 'VIBE'];
+const gAt = g => (typeof g.at === 'number' ? g.at : Date.parse(g.at));
+export function calibFitStf(groups, at = (() => { try { return stfState().at; } catch { return null; } })()) {
+  const T = calibFit(groups);
+  if (!Number.isFinite(at)) return T;
+  const pre = groups.filter(g => Number.isFinite(gAt(g)) && gAt(g) < at);
+  if (pre.length === groups.length) return T;
+  const P = pre.length ? calibFit(pre) : null;
+  for (const a of STF_CAL) T[a] = P?.[a] || { ...T[a], tab: null, why: 'stf' }; // 바꾸기 전 줄이 없으면 원래 점수
+  return T;
+}
 function calibTest(trG, teG, ag, mix) {
-  const tr = trG.flatMap(g => g.rows), te = teG.flatMap(g => g.rows), ys = te.map(r => r.y), Wb = refW(ag, rankOf(tr)), Tt = calibFit(trG);
+  const tr = trG.flatMap(g => g.rows), te = teG.flatMap(g => g.rows), ys = te.map(r => r.y), Wb = refW(ag, rankOf(tr)), Tt = calibFitStf(trG);
   return { rRaw: corr(te.map(r => scoreOf(Wb, r.x)), ys), rCal: corr(calRows(teG, Tt, mix).map(r => scoreOf(Wb, r.x)), ys), Tt };
 }
 let cmemo = { at: 0, v: null };
@@ -304,7 +318,7 @@ export function calibWeights(list = null, now = Date.now(), ag = null, was = nul
   const groups = learnRows(src), n = groups.reduce((t, g) => t + g.rows.length, 0);
   const cut = Math.floor(groups.length * LEARN.split), trG = groups.slice(0, cut), teG = groups.slice(cut), te = teG.reduce((t, g) => t + g.rows.length, 0);
   const mix0 = +(n / (n + CALIB.k)).toFixed(2);
-  const v = { n, te, apply: false, was, kept: false, mix: mix0, mix0, shift: 0, shift0: 0, rRaw: null, rCal: null, T: calibFit(groups), why: '' };
+  const v = { n, te, apply: false, was, kept: false, mix: mix0, mix0, shift: 0, shift0: 0, rRaw: null, rCal: null, T: calibFitStf(groups), why: '' };
   if (n < CALIB.minN || te < 20) { v.why = `자료 부족 ${n}/${CALIB.minN}건`; return done(v); }
   ag ||= agentStats(src);
   // 📏 기준 지키기: 지금 기본 공식(🎓 관문 포함)으로 최근 기록을 매겼을 때 기준 넘는 후보 비율이 원래 점수와 shareMax %p 넘게 다르면

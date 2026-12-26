@@ -5,7 +5,7 @@
 //  👀 지훈(보유 감시) · 📝 다인 · 🎯 유진 · 주문·손절·잔고: 코드 그대로 (안 건드림) · 👔 승우는 aceHk 그대로
 //  Haiku 5.5 엔 budget_tokens·temperature 를 안 보냄 (생각은 adaptive · 깊이는 output_config.effort) · 생각도 max_tokens 에 셈
 //  ⏱ 아주 깊게가 시간 초과·잘림이면 깊게로 한 번 더 (승우 ahAsk 와 같은 길) → 그래도 실패면 예전 실패 길 (리스크는 그 사람만 코드 판정)
-//  ↩ 자동 복귀 (묶음마다 · 토론 · 리스크 · 분석): 바꾼 뒤 실전 닫힌 회의 거래 20건↑ 평균이 바꾸기 전 40건 평균보다 낮고 t < −1
+//  ↩ 자동 복귀 (한 번에 한 묶음 · 토론 → 리스크 → 분석 순 · 나머지는 그 뒤 거래로 다시 봄): 바꾼 뒤 실전 닫힌 회의 거래 20건↑ 평균이 바꾸기 전 40건 평균보다 낮고 t < −1
 //     → 그 묶음만 3일 예전 모델 (토론·리스크 = Haiku 깊게(예전 실제 회의 설정) · 기찬·영민 = Haiku 얕게 · 민재 = AI 민재 · 헌재·재윤 = ⚙ 코드 직원 설정) → 다시 1층 모델 (그 뒤 거래만 셈)
 import { load, save } from './store.js';
 
@@ -90,11 +90,14 @@ export function stfTick(cfg, trades, now = Date.now()) {
     const s = st[g] || {};
     if (stfRest(g, now, st)) continue;
     if (s.ph === 'rest') { st = { ...st, [g]: { ph: 'on', from: s.until } }; dirty = true; say.push(`🧠 ${STF_KO[g]} 묶음 3일 쉼 끝 → 다시 1층 모델 (그 뒤 거래만 셈)`); continue; }
-    const r = stfCompare(tr(), st.at, Math.max(st.at, fin(s.from) ? s.from : 0));
+    // 🔧 v228.76 검사: 세 묶음이 같은 회의 거래를 봄 → 한 번에 한 묶음만 쉼 (토론 → 리스크 → 분석 순) · 나머지는 그 쉼 시작(cut) 뒤 거래로 다시 봄
+    //  (예전엔 같은 거래·같은 구간이라 나빠지면 세 묶음이 한꺼번에 쉬고 한꺼번에 돌아와 묶음마다가 이름뿐이었음)
+    const r = stfCompare(tr(), st.at, Math.max(st.at, fin(s.from) ? s.from : 0, fin(st.cut) ? st.cut : 0));
     if (!stfWorse(r)) continue;
     const until = now + STF.offDays * 86400e3;
-    st = { ...st, [g]: { ph: 'rest', until, offAt: now, n: r.n, mean: r.mean, base: r.base, t: r.t } }; dirty = true;
-    say.push(`↩ 🧠 ${STF_KO[g]} 묶음: 1층 모델로 바꾼 뒤 회의 거래 ${r.n}건 평균 ${pc(r.mean)} < 전 ${r.bn}건 평균 ${pc(r.bn >= 2 ? r.base : 0)} (t ${r.t}) → ${STF.offDays}일 예전 모델 (${md(until)} 뒤 다시)`);
+    st = { ...st, cut: now, [g]: { ph: 'rest', until, offAt: now, n: r.n, mean: r.mean, base: r.base, t: r.t } }; dirty = true;
+    say.push(`↩ 🧠 ${STF_KO[g]} 묶음: 1층 모델로 바꾼 뒤 회의 거래 ${r.n}건 평균 ${pc(r.mean)} < 전 ${r.bn}건 평균 ${pc(r.bn >= 2 ? r.base : 0)} (t ${r.t}) → ${STF.offDays}일 예전 모델 (${md(until)} 뒤 다시 · 다른 묶음은 이 뒤 거래로 다시 봄)`);
+    break;
   }
   if (dirty) save(STF.st, st);
   return say.length ? { say } : null;
