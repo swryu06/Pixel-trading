@@ -1,6 +1,7 @@
 // 📏 유진 손절 폭 상한 ATR 맞춤 (코드 · AI 0원 · ⚙ deskWide 'auto' 기본 · 'off' = 예전 1.2% 고정)
 //  예전: 데스크 손절 자리가 1.2% 보다 멀면 안 삼 (변동이 큰 코인은 거의 못 삼)
 //  지금: 상한 = clamp(1.2%, 2.5 × 그 코인 5분 ATR%, 2.5%) · 그리고 손실 한도(capOf · 매수 강도·⚙ maxLossPct)보다 넓히지 않음
+//   · 새 실전 길이라 크기 ×0.5 · 하루 6번까지 (다 쓰면 그날은 1.2% 고정)
 //   · 손절이 1.2% 보다 멀면 크기 × (1.2 ÷ 실제 손절%) → 손절까지 가도 잃는 돈 ≤ 같은 크기 1.2% 손절 때 잃는 돈 (한 번 손실 한도 riskPerTradePct 그대로)
 //   · 일지·보유 꼬리표 dk.wide = 1 · 그림자 줄 wd = 1 (코인 증명·⛔ 판정엔 안 셈 → 예전 1.2% 기준 그대로)
 //  자동 되돌리기: 최근 실전 넓은 손절 15번 손익 합(원) < 0 → 3일 동안 1.2% 고정 (채팅 한 번 · 📋 장치 현황판) → 3일 뒤 그 뒤 거래부터 다시 셈
@@ -10,7 +11,10 @@ const r3 = x => +(+x).toFixed(3);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
-export const DW = Object.freeze({ base: 1.2, max: 2.5, atrK: 2.5, n: 15, restMs: 3 * 86400e3, tickMs: 30e3 });
+export const DW = Object.freeze({ base: 1.2, max: 2.5, atrK: 2.5, n: 15, restMs: 3 * 86400e3, tickMs: 30e3, half: 0.5, day: 6 });
+// 새 실전 길: 크기 ×0.5 (그 위에 ×1.2÷손절%) · 하루 6번 (ds.days[오늘].wbuy · 주문 내기 전에 셈 · 안 사졌으면 돌려줌)
+export const wideDayN = (ds = {}, now = Date.now()) => +(ds?.days?.[kstDay(now)]?.wbuy || 0);
+export const wideCapNo = (ds = {}, now = Date.now()) => (wideDayN(ds, now) >= DW.day ? `오늘 📏 넓은 손절 매수 ${DW.day}번 다 씀 (${DW.base}% 고정)` : '');
 export const WIDE_MODES = Object.freeze(['auto', 'off']);
 export const deskWideOf = cfg => (cfg?.deskWide === 'off' || cfg?.deskWide === false ? 'off' : 'auto');
 

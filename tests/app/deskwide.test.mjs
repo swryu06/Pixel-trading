@@ -50,18 +50,18 @@ test('② codeBuy: 넓은 손절은 크기 ×1.2÷손절 · 손절선 그대로 
   assert.equal(r.pos.dk.wide, undefined);
   // 2.0% 손절 · 상한 2.5 표시 → 크기 ×0.6 · 손절 −2%
   fresh(); let said; ({ e, buys, said } = engine()); r = await e.deskTry('KRW-A', { ...X0, stopPct: 2, wide: 2.5, cap: 2.5 }); assert.ok(r.pos, JSON.stringify(r));
-  const kw = buys[0].krw; assert.ok(Math.abs(kw - Math.floor(k12 * 0.6)) <= 2, `${kw} vs ${k12} × 0.6`);
+  const kw = buys[0].krw; assert.ok(Math.abs(kw - Math.floor(k12 * 0.3)) <= 2, `${kw} vs ${k12} × 0.5 × 0.6 (새 길 반 크기)`);
   assert.equal(buys[0].plan.stopPct, 2); assert.ok(Math.abs(r.pos.stop - 1000 * 0.98) < 1e-6, String(r.pos.stop));
   assert.equal(r.pos.dk.wide, 1);
   assert.ok(kw * 2 / 100 <= k12 * 1.2 / 100 + 1e-6, '손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절');
   const rt = (0.04 + 0.05) * 2; assert.ok(kw * (2 + rt) / 100 <= k12 * (1.2 + rt) / 100 + 1e-6, '비용까지 넣어도 ≤');
-  assert.ok(said.some(s => /📏 손절 −2% \(ATR 맞춤\) → 크기 ×0\.6/.test(s)), said.join('\n'));
+  assert.ok(said.some(s => /📏 손절 −2% \(ATR 맞춤\) → 크기 ×0\.5×0\.6/.test(s)), said.join('\n'));
   // 표시 없으면 예전처럼 1.2% 넘으면 안 삼
   fresh(); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, stopPct: 2 }); assert.equal(r.no, '손실 한도'); assert.equal(buys.length, 0);
   // 손실 한도(⚙ maxLossPct 1.5) 보다는 안 넓힘
   fresh(); ({ e, buys } = engine({ cfg: { maxLossPct: 1.5 } })); r = await e.deskTry('KRW-A', { ...X0, stopPct: 2, wide: 2.5, cap: 2.5 }); assert.equal(r.no, '손실 한도'); assert.equal(buys.length, 0);
   fresh(); ({ e, buys } = engine({ cfg: { maxLossPct: 1.5 } })); r = await e.deskTry('KRW-A', { ...X0, stopPct: 1.5, wide: 2.5, cap: 2.5 }); assert.ok(r.pos); assert.equal(buys[0].plan.stopPct, 1.5);
-  assert.ok(Math.abs(buys[0].krw - Math.floor(k12 * 0.8)) <= 2);
+  assert.ok(Math.abs(buys[0].krw - Math.floor(k12 * 0.4)) <= 2);
   // 다른 길(via)은 wide 를 줘도 안 넓힘
   fresh(); ({ e, buys } = engine()); r = await e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 2, targetPct: 3, via: 'reentry', wide: 2.5 }); assert.ok(r.no); assert.equal(buys.length, 0);
   // ⚙ 끔 (또는 자동 되돌림) 이면 주문 바로 전에 막음
@@ -151,3 +151,41 @@ test('⑤ 데스크 동시 보유 3 → 5: 기본 · 막힘 · 예전 기본 3 �
   assert.ok(read('app/sw.js').includes("'js/deskwide.js'"));
   assert.match(read('app/README.md'), /📏 v228\.\d+: 유진 손절 폭 ATR 맞춤/);
 });
+
+test('⑥ 고침: 새 길 반 크기 · 하루 6번 (막음·셈·돌려줌·불빛·📋) · 끝난 그림자 줄 wd · 고르기·적중률에 넓은 줄 안 섞음 · 새 폰 desk5V', async () => {
+  assert.equal(W.DW.half, 0.5); assert.equal(W.DW.day, 6);
+  // 하루 6번: 다 쓰면 주문 바로 전에 막음 · 평가 상한도 1.2% 로
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  fresh(); S.save('deskSt', { ...D.dsLoad(), days: { [today]: { sig: 0, sh: 0, buy: 0, wbuy: 6 } } });
+  let { e, buys } = engine(); let r = await e.deskTry('KRW-A', { ...X0, stopPct: 2, wide: 2.5, cap: 2.5 });
+  assert.match(r.no, /넓은 손절 매수 6번 다 씀/); assert.equal(buys.length, 0);
+  assert.equal(e.deskWideCap(0.8), 0, '6번 다 쓰면 넓히지 않음');
+  assert.equal(W.wideCapNo(D.dsLoad()), '오늘 📏 넓은 손절 매수 6번 다 씀 (1.2% 고정)');
+  const base = { now: 1e6, running: true, deskMode: 'auto', mode: 'live', phase: 'trade', beatAt: 1e6, tickAt: 1e6, coins: 15, autoBuy: true, dataFresh: true, liveN: 15 };
+  assert.match(D.deskLight({ ...base, wideNo: W.wideCapNo(D.dsLoad()) }).t, /6번 다 씀/);
+  assert.match(LV.leverRows({ mode: 'live' }).find(x => x.key === 'deskWide').sub, /오늘 6\/6번 \(×0\.5\)/);
+  // 산 넓은 손절은 하루 수에 셈 · 안 사졌으면 돌려줌
+  fresh(); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, stopPct: 2, wide: 2.5, cap: 2.5 }); assert.ok(r.pos, JSON.stringify(r));
+  assert.equal(W.wideDayN(D.dsLoad()), 1);
+  const undo = e.deskWideBump(); assert.equal(W.wideDayN(D.dsLoad()), 2); undo(); assert.equal(W.wideDayN(D.dsLoad()), 1);
+  // 보통(1.2%) 매수는 안 셈
+  fresh(); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, stopPct: 1.2 }); assert.ok(r.pos); assert.equal(W.wideDayN(D.dsLoad()), 0);
+  // 끝난 넓은 손절 그림자 줄에도 wd (그래야 증명·⛔·🧪 전체 판정에서 빠짐)
+  const o = evalOnce(); assert.equal(o.v.open[0].wd, 1);
+  const t0 = Date.now(); o.e.deskRO = () => false; o.e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: o.e.st.day.date, min: 1100 } });
+  o.e.dkPx = {}; o.e.prices = { ...o.e.prices, 'KRW-A': 1000.5 }; try { o.e.deskFast(t0 + 1000); } catch { /* 다른 일은 상관없음 */ }
+  o.e.prices['KRW-A'] = 900; try { o.e.deskFast(t0 + 2000); } catch { /* 다른 일은 상관없음 */ }
+  const done = o.e.deskL().rows.filter(x => x.m === 'KRW-A' && x.why === 'stop'); assert.equal(done.length, 1, JSON.stringify(o.e.deskL().open)); assert.equal(done[0].wd, 1);
+  // 고르기 증거(coinEvidence → 고르기·시험 점수): 넓은 그림자 줄 · 넓은 실전 거래 안 섞음
+  const rows = [{ m: 'KRW-A', net: 0.5, t: 1 }, { m: 'KRW-A', net: -2.4, t: 2, wd: 1 }];
+  const trs = [{ via: 'desk', market: 'KRW-A', pct: 1, mode: 'live' }, { via: 'desk', market: 'KRW-A', pct: -2.5, mode: 'live', dk: { wide: 1 } }];
+  assert.deepEqual(D.coinEvidence('KRW-A', rows, trs), D.coinEvidence('KRW-A', rows.slice(0, 1), trs.slice(0, 1)));
+  // 적중률·기대 (보통 1.2% 신호): 넓은 그림자 줄이 있어도 기대값 그대로
+  const en0 = evalOnce({ swing: 990, atr: 1, sK: 1 }).tries[0]?.en;
+  const enW = evalOnce({ swing: 990, atr: 1, sK: 1, hook: e2 => { e2.deskL().rows.push(...Array.from({ length: 30 }, (_, i) => ({ m: 'KRW-A', t: Date.now() - 86400e3 + i * 60e3, net: 2, fill: 1, win: 1, why: 'target', f: 'AB', mk: 1, wd: 1 }))); } }).tries[0]?.en;
+  assert.ok(fin(en0)); assert.equal(enW, en0, '넓은 줄이 1.2% 신호 기대를 안 올림');
+  assert.match(read('app/js/desk.js'), /rows\.filter\(r => r\.m === m && !r\.wd \/\* 📏 \*\/\)/, '다시 걸기·시장가 따라 사기 기대도 같게');
+  // 새로 설치한 폰: desk5V 가 기본값에 있어 직접 고른 3 을 다음 부팅에 안 바꿈
+  assert.equal(S.DEFAULT_SETTINGS.desk5V, 1);
+});
+const fin = Number.isFinite;
