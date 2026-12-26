@@ -51,7 +51,7 @@ test('⏳ acVal·acMet: 체결 수 적으면 모름 · 큰 체결 비중 · 벽 
   assert.equal(C.acMet({ k: 'buyRatio', op: '>=', v: 65 }, t, 100), true);
   assert.equal(C.acVal('bigShare', t, 100), 60); assert.equal(C.acMet({ k: 'bigShare', op: '<=', v: 50 }, t, 100), false);
   assert.equal(C.acMet({ k: 'wallEaten', op: '>=', v: 50 }, t, 100), false);
-  assert.equal(C.acVal('wallEaten', { ...t, askWall: null }, 100), 100);
+  assert.equal(C.acVal('wallEaten', { ...t, askWall: null }, 100, { ob: true, wallPx: 100 }), 100, '본 벽 가격 위에서 거래 + 벽 없음 → 먹힘');
   assert.equal(C.acMet({ k: 'flowSpeed', op: '>=', v: 1 }, { ...t, n: 3 }, 100), false, '체결 3건이면 모름');
   assert.equal(C.acMet({ k: 'priceAbove', op: '>=', v: 101 }, null, 101), true);
   assert.equal(C.acMet({ k: 'pullbackTo', op: '<=', v: 99 }, null, 99.5), false);
@@ -100,7 +100,7 @@ test('⏳ 증명 → 실전 · 실전 20건 합 < 0 → 3일 그림자 → 다�
 function fakeEng({ live = false, ticks = [], busy = false } = {}) {
   const said = [], props = [];
   const e = Object.assign({
-    cfg: { aceCond: 'auto', feePct: 0.04, slippagePct: 0.05 }, st: { positions: [], waits: [] }, busy, buyN: 0, said, props,
+    cfg: { aceCond: 'auto', feePct: 0.04, slippagePct: 0.05 }, st: { positions: [], waits: [] }, busy, buyN: 0, said, props, timer: 1,
     ui: { say: (w, t) => said.push([w, t]), busy: () => {} }, save() {}, needConf: () => 65,
     api: { ticks: async () => ticks, orderbook: async () => [], candles: async () => [] },
     async propose(res) { props.push(res); return 'buy'; },
@@ -303,4 +303,64 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 →
   assert.match(L[0], /^⏳ 승우 조건부 승인: 👻 그림자 · 증명까지 닿은 조건 0\/30건/); assert.match(L[1], /^📊 승우 체결 힘 먼저: 켬/); assert.match(L[2], /^📝 승우 놓친 수익 오답노트: 🎲 A\/B/);
   assert.equal(U.auBoard({}, [], [], T0 + 1000), b, '1분 캐시');
   assert.match(U.auBoard({ aceCond: 'off', aceFlow: 'off', aceNote: 'off' }, [], [], T0 + 2000), /⚙ 끔\n.*⚙ 끔\n.*⚙ 끔/);
+});
+
+// ── v228.67 검사 고침
+test('⏳ 고침1: 위 매도벽 — 호가 못 읽음·벽을 그냥 치움은 모름 (먹힘 아님)', () => {
+  const t = { n: 20, askWall: null };
+  assert.equal(C.acVal('wallEaten', t, 100), null, '호가 못 읽음');
+  assert.equal(C.acMet({ k: 'wallEaten', op: '>=', v: 80 }, t, 100), false);
+  assert.equal(C.acVal('wallEaten', t, 100, { ob: true }), null, '전에 본 벽 없음');
+  assert.equal(C.acVal('wallEaten', t, 99, { ob: true, wallPx: 100 }), null, '벽 가격 아래 → 치운 것일 수 있음');
+  assert.equal(C.acVal('wallEaten', { n: 20, askWall: { eatPct: 40, price: 101 } }, 100, { ob: true }), 40);
+});
+
+test('⏳ 고침2: 그림자도 실전이 안 살 것(추격 한도·보유·대기·킬·막힘)은 닿음으로 안 셈', async () => {
+  const now = T0;
+  for (const [set, out] of [[e => {}, 'run'], [e => { e.st.positions = [{ market: 'KRW-A' }]; }, 'held'], [e => { e.st.waits = [{ market: 'KRW-A' }]; }, 'wait'], [e => { e.st.kill = 1; }, 'kill'], [e => { e.block = () => '🔁 재회의 기다리는 중'; e.ph = () => 'x'; }, 'block']]) {
+    reset(); const e = fakeEng({ ticks: tk(10, out === 'run' ? 1006 : 1004, now) }); set(e);
+    e.acAdd(res0(), now); await e.acTickE(now + 11e3);
+    const r = S.load(C.AC.log, [])[0];
+    assert.equal(r.out, out); assert.equal(r.mAt, undefined, `${out}: 닿음 기록 없음`);
+    assert.equal(C.acProof(S.load(C.AC.log, [])).n, 0);
+  }
+});
+
+test('⏳ 고침3: 기다리는 사이 멈춤·다시 불러오기면 주문 안 함 · stop() 이 실전 조건 끝냄', async () => {
+  reset(); const now = Date.now(), e = fakeEng({ live: true, ticks: tk(10, 1004, now) });
+  e.acAdd(res0(), now);
+  e.api.ticks = async () => { e.timer = null; return tk(10, 1004, now); }; // 기다리는 사이 멈춤
+  await e.acTickE(now + 11e3);
+  assert.equal(e.props.length, 0); assert.equal(S.load(C.AC.log, [])[0].out, 'halt');
+  reset(); const e2 = fakeEng({ live: true, ticks: tk(10, 1004, now) }); e2.reloading = true;
+  e2.acAdd(res0(), now); await e2.acTickE(now + 11e3); assert.equal(e2.props.length, 0);
+  // 설치된 stop 이 실전 조건을 끝냄
+  class E { constructor() { this.cfg = { aceCond: 'auto' }; this.st = { positions: [], waits: [] }; this.ui = { say() {} }; this.timer = 1; } stop() { this.timer = null; } async buyStep() {} async tick() {} save() {} }
+  C.acInstall(E); reset(); S.save(C.AC.st, { ph: 'live', from: 0 });
+  const e3 = new E(); e3.acAdd(res0(), now); assert.equal(e3.acOn.length, 1);
+  e3.stop(); assert.equal(e3.timer, null); assert.equal(e3.acOn.length, 0); assert.equal(S.load(C.AC.log, [])[0].out, 'halt');
+});
+
+test('⏳ 고침4: 🔁 재회의 기다리는 코인은 조건부 안 받음 (agents·buyStep 둘 다)', async () => {
+  reset();
+  class E { constructor() { this.cfg = { aceCond: 'shadow' }; this.st = { positions: [], waits: [], reMeet: { market: 'KRW-A' } }; this.ui = { say() {} }; } async buyStep() {} async tick() {} save() {} }
+  C.acInstall(E);
+  const e = new E(); await e.buyStep({ ...res0(), others: [res0({ market: 'KRW-B' })] });
+  assert.deepEqual(e.acOn.map(x => x.m), ['KRW-B']);
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /if \(acOn && !veto && !cf && !bh && !rmSoon && a\.decision === 'HOLD'\)/, 'acd 도 대기 작전과 같은 재회의 규칙');
+  assert.match(ag, /a\.decision === 'HOLD' && !rmSoon \? await timingWait\(a, '승우'\)/);
+});
+
+test('⏳ 고침5: 채점 못 하는 줄은 바로 버림 · 실패한 줄은 뒤로 (앞자리 막지 않음)', async () => {
+  reset(); const now = T0 + 2 * 3600e3;
+  const row = (id, o = {}) => ({ id, at: T0, m: 'KRW-' + id, k: 'flowSpeed', op: '>=', v: 1, ttl: 5, px0: 1000, sp: 1, tp: 1.5, out: 'exp', end: T0 + 5 * 60e3, ...o });
+  S.save(C.AC.log, [row('a', { sp: undefined }), row('b', { tp: undefined }), row('c'), row('d'), row('e')]);
+  const asked = []; const e = fakeEng(); e.api.candles = async m => { asked.push(m); return []; };
+  await e.acGrade(now);
+  let lg = S.load(C.AC.log, []);
+  assert.deepEqual(lg.filter(x => x.ng).map(x => x.id), ['a', 'b'], '손절·목표 없음 → 바로 버림');
+  assert.deepEqual(asked, ['KRW-c', 'KRW-d']);
+  asked.length = 0; await e.acGrade(now + 5 * 60e3);
+  assert.deepEqual(asked, ['KRW-e', 'KRW-c'], '실패한 줄은 뒤로');
 });

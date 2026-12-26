@@ -1499,10 +1499,11 @@ export async function runResearch(llm, ctx, io) {
     const inspHeld = !!au?.live && au.act === 'W';
     // ⏳ v228.67 승우 조건부: 기각(관망)에 붙은 조건 (목록·범위 밖이면 버림) · 실전이면 대기 작전 대신 조건만 (두 길이 같이 사지 않게)
     let acd = null;
-    if (acOn && !veto && !cf && !bh && a.decision === 'HOLD') { try { acd = acParse(a.cond, { px0: +pick.ticker.price, sp: plan?.stop_price > 0 && +pick.ticker.price > plan.stop_price ? (1 - plan.stop_price / +pick.ticker.price) * 100 : null }); if (acd) io.say('ACE', acSay(acd, acLive(ctx.cfg))); } catch { acd = null; } }
+    const rmSoon = (() => { try { return !!ctx.willReMeet?.(top.market, sT(top), need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2; } catch { return false; } })(); // 🔁 곧 재회의할 코인 (대기 작전과 같은 규칙)
+    if (acOn && !veto && !cf && !bh && !rmSoon && a.decision === 'HOLD') { try { acd = acParse(a.cond, { px0: +pick.ticker.price, sp: plan?.stop_price > 0 && +pick.ticker.price > plan.stop_price ? (1 - plan.stop_price / +pick.ticker.price) * 100 : null }); if (acd) io.say('ACE', acSay(acd, acLive(ctx.cfg))); } catch { acd = null; } }
     const acLv = !!acd && (() => { try { return acLive(ctx.cfg); } catch { return false; } })();
     if (hk && !skip && !veto && !cf) { try { const ok = a.decision === 'BUY' && !bh; afMark({ m: pick.market, mno: auMno, f: afOn && !!afB, ok, s: afShort(pick) }); if (anAb || anA) anMark({ m: pick.market, mno: auMno, arm: anA, ok, ab: anAb }); } catch { /* 기록만 */ } } // 📊📝 v228.67 칸 기록
-    const wait = !acLv && !odOut && !inspHeld && !bh && a.decision === 'HOLD' && !(ctx.willReMeet?.(top.market, sT(top), need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2) ? await timingWait(a, '승우') : null;
+    const wait = !acLv && !odOut && !inspHeld && !bh && a.decision === 'HOLD' && !rmSoon ? await timingWait(a, '승우') : null;
     return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...(acd ? { acd } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }; // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
   };
   // 🔮 v228.34 다인 거절 예측이 배우는 기록: 정기 회의에서 토론까지 간 후보만 (승우 결재 'ace' · 리스크 위원회 'risk' · 다인 계획 관망 'zen' · 🎲 표본 감사 빼고) · y 1 = 안 삼

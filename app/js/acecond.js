@@ -57,16 +57,21 @@ export const acText = c => (c && KO[c.k] ? `${KO[c.k](c.v)} 삼 (${c.ttl}분)` :
 export const acSay = (c, live) => `⏳ 승우 조건부: ${acText(c)}${live ? '' : ' · 👻 기록만 (증명 전)'}`;
 
 // 지금 값 (체결 tapeOf · 가격) → 조건 값 · 모르면 null
-export function acVal(k, t, px) {
+//  o.ob: 이번에 호가를 읽었나 · o.wallPx: 전에 본 위 매도벽 가격 (벽이 없어졌을 때 먹혔는지 보려고)
+export function acVal(k, t, px, o = {}) {
   if (k === 'priceAbove' || k === 'pullbackTo') return px > 0 ? px : null;
   if (!t || !(t.n >= TAPE.minTrades)) return null; // 체결이 너무 적으면 모름
   if (k === 'flowSpeed') return fin(t.paceX) ? t.paceX : null;
   if (k === 'buyRatio') return fin(t.buyPct1) ? t.buyPct1 : fin(t.buyPct) ? t.buyPct : null;
   if (k === 'bigShare') return t.valKRW > 0 ? Math.round(((t.whaleBuy || 0) + (t.whaleSell || 0)) / t.valKRW * 100) : null;
-  if (k === 'wallEaten') return t.askWall ? (t.askWall.eatPct || 0) : 100; // 벽이 없어졌으면 다 먹힌 것으로
+  if (k === 'wallEaten') { // 호가 못 읽음 → 모름 · 벽이 없어졌으면 그 가격 위에서 거래됐을 때만 다 먹힌 것 (그냥 치운 벽은 모름)
+    if (!o.ob) return null;
+    if (t.askWall) return t.askWall.eatPct || 0;
+    return o.wallPx > 0 && px >= o.wallPx ? 100 : null;
+  }
   return null;
 }
-export function acMet(c, t, px) { const x = acVal(c?.k, t, px); return x == null ? false : c.op === '>=' ? x >= c.v : x <= c.v; }
+export function acMet(c, t, px, o) { const x = acVal(c?.k, t, px, o); return x == null ? false : c.op === '>=' ? x >= c.v : x <= c.v; }
 const lastPx = ticks => { let b = null; for (const k of ticks || []) { const ts = +k.timestamp; if (ts > 0 && +k.trade_price > 0 && (!b || ts > b.t)) b = { t: ts, p: +k.trade_price }; } return b?.p || null; };
 
 // 기록 한 줄 (회의 결과 r → 줄)
@@ -174,15 +179,22 @@ export const acMethods = {
         if (x.done) continue;
         if (now > x.until) { this.acEnd(x, 'exp', now); continue; }
         if (acMode(this.cfg) === 'off') { this.acEnd(x, 'off', now); continue; }
-        let t = null, px = null;
+        let t = null, px = null, ob = null;
         try {
           const ticks = await this.api.ticks(x.m, TAPE.count);
-          const ob = x.c.k === 'wallEaten' ? ((await this.api.orderbook([x.m]).catch(() => [])) || []).find(b => b.market === x.m) || null : null;
+          ob = x.c.k === 'wallEaten' ? ((await this.api.orderbook([x.m]).catch(() => [])) || []).find(b => b.market === x.m) || null : null;
           t = tapeOf(ticks, ob, now); px = lastPx(ticks);
         } catch { continue; } // 다음에 다시
+        if (x.done) continue; // 기다리는 사이 멈춤·덮음
+        if (acMode(this.cfg) === 'off') { this.acEnd(x, 'off', now); continue; } // 기다리는 사이 ⚙ 끔
         if (!(px > 0)) continue;
         if (x.sp > 0 && px <= x.px0 * (1 - x.sp / 100)) { this.acEnd(x, 'stop', now, { fp: px }); continue; } // 손절 값 아래 → 근거 깨짐
-        if (!acMet(x.c, t, px)) continue;
+        const met = acMet(x.c, t, px, { ob: !!ob, wallPx: x.wallPx });
+        if (ob && t?.askWall?.price > 0) x.wallPx = t.askWall.price; // 이번에 본 벽 가격 (다음에 없어지면 먹혔는지 봄)
+        if (!met) continue;
+        // 실전이 안 살 경우(추격 한도·보유·대기 작전·킬·새 매수 막힘)는 그림자도 닿음으로 안 셈 (증명 = 실전이 살 수 있던 것만)
+        const no = this.acNo(x, px);
+        if (no) { this.acEnd(x, no, now, { fp: px }); continue; }
         const lg = acLog(), e = lg.find(y => y.id === x.id);
         if (e && !e.mAt) { Object.assign(e, { mAt: now, mPx: px }); putLog(lg); }
         if (!x.live || !x.res || !acLive(this.cfg, now)) { this.acEnd(x, 'met', now); this.ui?.say?.('SIM', `⏳👻 ${x.n || x.m}: 승우 조건(${acText(x.c)}) 닿음 · ${won(px)}원 (그림자: 주문 없이 기록만 · 65분 뒤 채점)`); continue; }
@@ -196,13 +208,21 @@ export const acMethods = {
     } catch { /* 매매 그대로 */ } finally { this.acBusy = false; }
   },
   // 🟢 실전: 회의 결과 그대로 · 지금 가격으로 손절·목표 % 다시 · 엔진 propose (모든 검사 그대로)
+  // 닿았어도 안 사는 이유 (실전·그림자 같이) · 없으면 ''
+  acNo(x, px) {
+    const run = acRunPct(x.sp);
+    if (px > x.px0 * (1 + run / 100)) { if (x.live) this.ui?.say?.('GUARD', `⏳ ${x.n}: 승우 조건은 닿았지만 회의 가격보다 ${r2((px / x.px0 - 1) * 100)}% 올라 추격 한도(+${run}%)를 넘어 안 삽니다.`); return 'run'; }
+    if ((this.st?.positions || []).some(p => p.market === x.m)) return 'held';
+    if ((this.st?.waits || []).some(w => w.market === x.m)) return 'wait';
+    if (this.st?.kill) return 'kill';
+    try { if (this.block?.(this.ph?.(), x.m)) return 'block'; } catch { return 'block'; }
+    return '';
+  },
   async acGo(x, px, now = Date.now()) {
-    const r0 = x.res, run = acRunPct(x.sp);
-    if (px > x.px0 * (1 + run / 100)) { this.ui?.say?.('GUARD', `⏳ ${x.n}: 승우 조건은 닿았지만 회의 가격보다 ${r2((px / x.px0 - 1) * 100)}% 올라 추격 한도(+${run}%)를 넘어 안 삽니다.`); return 'run'; }
+    const r0 = x.res;
     if (this.busy || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy';
-    if ((this.st.positions || []).some(p => p.market === x.m)) return 'held';
-    if ((this.st.waits || []).some(w => w.market === x.m)) return 'wait';
-    if (this.st.kill) return 'kill';
+    if (!this.timer || this.reloading) return 'halt'; // 기다리는 사이 멈춤·다시 불러오기 → 주문 안 함
+    if (!acLive(this.cfg, now)) return 'off';
     const k = px / x.px0, pl = r0.plan || {};
     const res = { ...r0, decision: 'BUY', pick: { ...r0.pick, ticker: { ...(r0.pick?.ticker || {}), price: px }, seenAt: now }, plan: { ...pl, ...(pl.stop_price > 0 ? { stop_price: pl.stop_price * k } : {}), ...(pl.target_price > 0 ? { target_price: pl.target_price * k } : {}) },
       ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, acd: 1 }, guard: { ...(r0.guard || {}), approve: true }, wait: null, ai: { ...(r0.ai || {}), acd: 1 }, extra: false };
@@ -217,7 +237,12 @@ export const acMethods = {
   },
   // 65분 뒤 1분봉 채점 (2개씩) · 16시간 넘게 못 하면 버림
   async acGrade(now = Date.now()) {
-    const lg = acLog(), due = lg.filter(e => e.out && !fin(e.x0) && !e.ng && now >= (Math.max(e.end || e.at, e.mAt || 0) + AC.gradeMin * 60e3)).slice(0, AC.perRun);
+    const lg = acLog(), ok = e => e.px0 > 0 && e.sp > 0 && e.tp > 0;
+    // 손절·목표가 없는 줄은 채점 못 함 → 바로 버림 (앞자리를 막지 않게)
+    { let ch = 0; for (const e of lg) if (e.out && !fin(e.x0) && !e.ng && !ok(e)) { e.ng = 1; ch = 1; } if (ch) putLog(lg); }
+    // 실패한 줄은 이번 5분엔 건너뜀 (돌아가며 · 앞 두 줄이 다른 채점을 막지 않게)
+    const due = lg.filter(e => e.out && !fin(e.x0) && !e.ng && ok(e) && now >= (Math.max(e.end || e.at, e.mAt || 0) + AC.gradeMin * 60e3))
+      .sort((a, b) => (a.gTry || 0) - (b.gTry || 0)).slice(0, AC.perRun);
     if (!due.length) return 0;
     let n = 0;
     for (const e of due) {
@@ -225,9 +250,9 @@ export const acMethods = {
         const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, Math.max(e.at, e.mAt || 0) + 62 * 60e3))));
         const g = acGradeRow(e, bars, roundTrip(this.cfg, e.m));
         const l2 = acLog(), x = l2.find(y => y.id === e.id); if (!x) continue;
-        if (g) Object.assign(x, g); else if (now - e.at > AC.dropH * 3600e3) x.ng = 1;
+        if (g) Object.assign(x, g); else if (now - e.at > AC.dropH * 3600e3) x.ng = 1; else x.gTry = now;
         putLog(l2); n++;
-      } catch { /* 다음에 */ }
+      } catch { try { const l2 = acLog(), x = l2.find(y => y.id === e.id); if (x) { x.gTry = now; putLog(l2); } } catch { /* 다음에 */ } }
     }
     return n;
   },
@@ -240,7 +265,14 @@ export function acInstall(Engine) {
   const b0 = P.buyStep;
   P.buyStep = async function (res, ...a) {
     const out = await b0.call(this, res, ...a);
-    try { for (const r of [res, ...(res?.others || [])]) if (r?.acd && r.decision !== 'BUY') this.acAdd(r); } catch { /* 기록만 */ }
+    try { for (const r of [res, ...(res?.others || [])]) if (r?.acd && r.decision !== 'BUY' && this.st?.reMeet?.market !== r.market) this.acAdd(r); } catch { /* 기록만 · 🔁 재회의 기다리는 코인은 안 받음 (실전이 못 사니 그림자도 안 셈) */ }
+    return out;
+  };
+  // 멈춤·다시 불러오기: 실전 조건은 끝냄 (기다리는 사이 주문 안 나가게)
+  const s0 = P.stop;
+  if (typeof s0 === 'function') P.stop = function (...a) {
+    const out = s0.apply(this, a);
+    try { for (const x of [...(this.acOn || [])]) if (x.live && !x.done) this.acEnd(x, 'halt'); } catch { /* 멈춤 그대로 */ }
     return out;
   };
   const t0 = P.tick;
