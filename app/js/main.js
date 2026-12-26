@@ -63,6 +63,7 @@ import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 �
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
 import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
+import { waitBuyOf, waitCard, wbTrack, wbChip, drawWb, tickWb, wbStale, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 표시 (보기만)
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
 import { autLog, autRules, ledger, CAUSE_KO, AUT, ghostStat, HONEST } from './autopsy.js';
 import { gateState, GATE } from './meetgate.js'; // 🚪 회의 문턱 줄
@@ -336,7 +337,7 @@ if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈�
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
-  const coins = chartCoins(engine.st, lastResult, null, 7, chartBig()); // ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
+  const coins = wbChip(chartCoins(engine.st, lastResult, null, 7, chartBig()), curWb()); // ⏳ v228.52 · ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
   const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
   simSel = m;
   const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
@@ -760,7 +761,7 @@ const ui = {
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
   // ☁️ v228.7 sat: 서버 시각 (서버 모드 폰 · 점수판 위 8줄만) · 차트 탭이면 새 후보 칩 바로
-  result: res => { calcOpen.clear(); const sat = +res?.sat > 0 ? +res.sat : 0; lastResult = { at: sat || Date.now(), ...(sat ? { sat } : {}), decision: res.decision, market: res.market, name: res.name, board: Array.isArray(res.board) ? res.board : undefined, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); try { if ($('#tab-chart')?.classList.contains('on')) renderChart().catch(() => {}); } catch { /* 차트만 */ } },
+  result: res => { calcOpen.clear(); const sat = +res?.sat > 0 ? +res.sat : 0; lastResult = { at: sat || Date.now(), ...(sat ? { sat } : {}), decision: res.decision, market: res.market, name: res.name, ...((pl => pl ? { pl } : {})((() => { try { return planOf(res); } catch { return null; } })())) /* ⏳ v228.52 BUY 진입·손절·목표 */, board: Array.isArray(res.board) ? res.board : undefined, regime: res.regime, notes: res.notes || null, ...(res.calc ? { calc: res.calc } : {}), ...(Number.isFinite(res.need) ? { need: res.need } : {}), ...(Number.isFinite(res.needBase) ? { needBase: res.needBase } : {}), ...(res.bar ? { bar: res.bar } : {}), ...(res.vr ? { vr: res.vr } : {}), ...(res.kp ? { kp: res.kp } : {}), ...(res.evg ? { evg: res.evg } : {}), ...(res.pre || res.reason === 'precheck' ? { pre: res.pre || {} } : {}) }; S.save('lastResult', lastResult); renderVerdict(); try { if ($('#tab-chart')?.classList.contains('on')) renderChart().catch(() => {}); } catch { /* 차트만 */ } },
   // 🔧 v226.15 알림: 🌙 절전 화면을 닫고(결재·매도 지시·악재가 검은 화면 뒤에 숨지 않게) · 판 가격 입력 중이거나 '지금 매도' 중이면 탭을 안 바꿈 (🔔 칩으로)
   //  tab: 볼 곳 (결재·매수 추천 = 사무실 · ✋ 직접 매도 지시 = 트레이딩)
   alert: (tab = 'office') => {
@@ -1018,15 +1019,25 @@ function renderApproval(p, cfg) {
   $('#ap-no').onclick = () => engine.reject();
 }
 
+// ⏳ v228.52 대기 매수: 폰 직접 매매는 엔진 결재(st.pending.dip·confirm) · 서버 모드는 서버가 보낸 st.wbView
+let wbLast = null, wbMiss = null, wbH = null;
+const curWb = () => { try { return engine.st.wbView || waitBuyOf(engine.st); } catch { return null; } };
+const wpx = v => !Number.isFinite(+v) ? '—' : +v >= 100 ? price(+v) : (+(+v).toPrecision(5)).toLocaleString('ko-KR');
 function fitVerdict() { for (const id of ['#v-entry', '#v-stop', '#v-target']) $(id).classList.toggle('long', $(id).textContent.length > 9); }
 function renderVerdict() {
   const side = $('#v-side'), r = lastResult;
   const pos = engine.st.positions[0];
+  const wb = curWb(), held = engine.st.positions.map(x => x.market), busyM = engine.st.pending?.market || engine.st.pdView?.market || null;
+  ({ last: wbLast, miss: wbMiss } = wbTrack(wbLast, wb, { now: Date.now(), held, busyM, miss: wbMiss })); // ⏳ v228.52 끝난 대기 → '✗ 안 옴' 잠깐 · 보유 중에도 늘 봄 (산 대기를 '안 옴'으로 안 보이게)
   if (pos) {
-    side.textContent = 'LONG'; side.className = 'side long';
+    side.textContent = 'LONG'; side.className = 'side long'; $('#v-entry').closest('.vbox')?.classList.remove('wait'); { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = '진입'; }
     $('#v-entry').textContent = price(pos.entry); $('#v-stop').textContent = price(pos.stop); $('#v-target').textContent = price(pos.target);
     fitVerdict(); return;
   }
+  const vc = waitCard({ wb, miss: wbMiss, waits: engine.st.waits, lr: r, pd: engine.st.pdView, now: Date.now(), fmt: wpx });
+  $('#v-entry').closest('.vbox')?.classList.toggle('wait', !!vc?.wait);
+  { const lb = $('#v-entry').previousElementSibling; if (lb) lb.textContent = vc?.label || '진입'; }
+  if (vc && (vc.wait || !engine.st.pending)) { side.textContent = vc.side; side.className = 'side ' + vc.cls; $('#v-entry').textContent = vc.entry; $('#v-stop').textContent = vc.stop; $('#v-target').textContent = vc.target; fitVerdict(); return; }
   const p = engine.st.pending;
   if (p) { side.textContent = 'LONG?'; side.className = 'side long'; $('#v-entry').textContent = price(p.price); $('#v-stop').textContent = price(p.stop); $('#v-target').textContent = price(p.target); fitVerdict(); return; }
   side.textContent = r ? (r.decision === 'AVOID' ? 'AVOID' : r.decision === 'BUY' ? 'BUY' : '관망') : '대기';
@@ -1552,7 +1563,7 @@ function chartBig() {
 async function renderChart(fresh = false) {
   clearTimeout(chT); clearInterval(chLive);
   if (!$('#tab-chart').classList.contains('on')) return;
-  const bigw = chartBig(), coins = chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw);
+  const bigw = chartBig(), wbc = curWb(), coins = wbChip(chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw), wbc); // ⏳ v228.52 칩 '대기 매수'
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${chipTag(c) ? ` <small>${esc(chipTag(c))}</small>` : ''}</button>`).join('');
@@ -1566,7 +1577,8 @@ async function renderChart(fresh = false) {
   if (chBusy) { chAgain = true; return; }
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m), mine = engine.st.positions.filter(p => p.market === m && p.mode !== 'hand'); // 🤝 v228.32 같은 코인 두 몫이면 몫마다 선
-  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }); } // 📍 v174 회의 ● 이유
+  wbH = null;
+  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })() }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }
@@ -1575,6 +1587,8 @@ async function renderChart(fresh = false) {
   chLive = setInterval(async () => {
     if (!$('#tab-chart').classList.contains('on') || chBusy || document.hidden) return;
     try {
+      if (wbStale(wbH, curWb(), (engine.st.positions || []).some(p => p.market === chSel.market) ? null : chSel.market, Date.now())) { wbH = null; return renderChart(); } // ⏳ v228.52 샀거나·취소·새 대기 → 바로 다시 그림
+      if (wbH && !tickWb(wbH, Date.now(), wpx)) { wbH = null; return renderChart(); } // ⏳ v228.52 남은 시간 · 끝나면 선 지움
       const [t] = await engine.api.ticker(chSel.market);
       if (t && !chart.live(t.market, +t.trade_price)) renderChart();
     } catch { /* 다음 번에 */ }
