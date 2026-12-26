@@ -2493,6 +2493,7 @@ export class Engine {
         ...(pos.meas || {}), ...(pos.wsPeak > 0 && pos.entry > 0 ? { wsPk: +((pos.wsPeak / pos.entry - 1) * 100).toFixed(2) } : {}), ...(pos.ran ? { ran: true } : {}), ...(pos.ride && pos.target > 0 && pos.entry > 0 ? { ride: 1, tgtPct: +((pos.target / pos.entry - 1) * 100).toFixed(3) } : {}), ...(pos.zb ? { zb: pos.zb } : {}), ...(pos.od ? { od: 1, og: pos.og ? 1 : 0 } : {}), ...(this.beFields?.(pos, tw) || {}) }; // 🔬 부검 기준 (눌림 전 값 · 넓히기 전 손절 · 회의가 팔려던 값) · 📏 측정 (체결 순간 호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
       if (pos.dk?.loose) trade.dk = { ...(trade.dk || {}), loose: 1, ...(pos.dk.lw ? { lw: pos.dk.lw } : {}) }; // 🎯 v226.31 유진 완화 매수 (일지 표시 · 자동 되돌리기 · 증명·고르기 증거에서 뺌)
+      if (pos.dk?.trial) trade.dk = { ...(trade.dk || {}), trial: 1 }; // 🟡 유진 시험 매수 (증명 전 코인 ×0.5 · 자동 되돌리기 셈)
       if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       if (pos.dk?.hot) trade.hot = 1; // 🔧 v213 검사: 🔥 급등 자리 실전 (v219: 하준 급등 사냥 성적·쉼·관문에 셈 · 데스크 쉼엔 안 셈)
       if (!f.gone) Object.assign(trade, this.exitMeas?.(pos, why, f.avg) || {}); // 📏 손절류 매도: 신호→체결 초 · 손절선보다 아래서 팔린 %
