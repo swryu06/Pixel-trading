@@ -94,7 +94,7 @@ test('🗂 sw.js 캐시 · 앱에서 여는 곳 (⚙ · ☁️ 카드) · 앱 �
   const files = JSON.parse(sw.match(/const FILES = (\[[^\]]*\]);/)[1].replace(/'/g, '"'));
   for (const f of ['js/srvguide.js', 'srv-guide.html', 'srv-guide.css']) assert.ok(files.includes(f), f);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(files.includes(`js/${f}`), f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.57';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.58';$/m);
   const html = read('app/srv-guide.html');
   assert.match(html, /<main id="guide">/); assert.match(html, /import \{ mountGuide \} from '\.\/js\/srvguide\.js'/); assert.match(html, /srv-guide\.css/);
   assert.doesNotMatch(html + read('app/srv-guide.css'), /https?:\/\//);
