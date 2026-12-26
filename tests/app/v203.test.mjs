@@ -257,7 +257,7 @@ test('v203 연결: 엔진 · 스캔 · SW · README · 판 안전 그대로', ()
   assert.match(eng, /this\.v203Mult\?\.\(res\.pick\)/);
   assert.match(mk, /tfPick\(su,/); assert.match(mk, /thinPick\(tradable/); assert.match(mk, /lstSeenStore\(krw, warned\)/);
   for (const f of ['setupstf.js', 'reentry.js', 'waitfresh.js', 'listing.js', 'thincoin.js']) assert.ok(sw.includes(`'js/${f}'`), f);
-  assert.match(sw, /const V = 'pt-v228.51'/, '버전 그대로');
+  assert.match(sw, /const V = 'pt-v228.53'/, '버전 그대로');
   assert.match(rd, /v203/);
   for (const f of ['reentry.js', 'listing.js', 'setupstf.js', 'waitfresh.js', 'thincoin.js']) assert.ok(!/broker\.sell|close\(/.test(read('app/js/' + f)), `${f}: 파는 길은 안 건드림`);
 });

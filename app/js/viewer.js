@@ -143,7 +143,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // ☁️ v228.6 '모든 내용을 폰에도': 화면이 읽는 기록을 서버 것으로 (화면용 · 메모리만 · 바뀐 것만 · 📶 'd')
   let vdT = null;
   const vdSoon = () => { renderSoon(); if (vdT) return; vdT = setT(() => { vdT = null; if (V.on) { try { onViewData(); } catch (e) { console.error(e); } } }, 400); }; // 받은 기록으로 기록 탭 등 다시 그림 (여러 기록이면 한 번)
-  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)) });
+  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)), capMB: () => cfg().vdCap });
   const pullConsoleSoon = (ms = 1500) => { try { setT(() => { pullConsole().catch(() => {}); }, ms); } catch { /* 시험 */ } };
   const slog = sosLog(ls);
   const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
@@ -165,6 +165,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.waits = (Array.isArray(M.wt) ? M.wt : []).filter(w => w && typeof w.market === 'string' && +w.entry > 0 && !(now() > waitEndAt(waitIn(w)))).map(waitIn); // ☁️ v228.4 서버 대기 작전 (보기만 · 폰 엔진은 멈춰 있어 안 삼)
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
+    st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
     st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}), ...(M.day && typeof M.day === 'object' ? { aiTrue: +M.day.at > 0 ? +M.day.at : 0 } : {}) }; // 💸 v228.41 서버의 오늘 진짜 AI 사용 (없으면 0 · 어제 값이 남지 않게) // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)

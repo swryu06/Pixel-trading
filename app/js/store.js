@@ -583,6 +583,7 @@ export const DEFAULT_SETTINGS = {
   simGate: true, simPaths: 10000, simMinWin: 50, teamCheck: true, teamMin: 0.5, nearFill: false, // SIM 관문: 시뮬에서 승산 있을 때만 AI 회의
   tgOn: true, tgToken: '', tgChat: '', tgBuy: true, tgSell: true, tgRisk: true, tgDaily: false, // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 를 넣어야 켜짐 · 이 폰에만 · 백업에 안 넣음)
   relayIP: '', relayKey: '',      // AWS 전달 서버 고정 IP와 비밀번호 (빗썸 키는 고정 IP가 필요)
+  vdCap: 0,                       // 📶 v228.50 서버 기록 하루 받기 한도 MB (0 = 무제한 · 25·50·100)
   srvMode: 'off',                 // ☁️ v226 서버 보기: off(이 폰이 매매) · view(서버가 매매 · 이 폰은 보기·조종만)
   mode: 'dry',                    // dry: 가상 주문 · live: 실제 주문
   model: 'claude-opus-5-6',        // 🧠 v226.17 Opus 5.6 (5.5 와 같은 값)
@@ -769,6 +770,8 @@ export const DEFAULT_SETTINGS = {
   debateRounds: 1,
   zenOff: true,                  // 📝 v229 늘 켬 (⚙ 칸 없앰 · 키만 남김) · 🧑‍⚖️ v191 도현 빼기 (다인이 거름): 토론 → 🔍 다인(증명 없이 거부권) → 리스크 팀 → 승우 (하루 ⚙ aceCap 번 · 넘으면 다인 확실만) → 성안 · 도현 AI 안 부름 / false = 예전 그대로 (토론 → 도현 → 리스크 팀 → 다인 → 승우)
   dainAi: false,                 // 📝 v228.20 다인 AI 계획: false = 코드 (AI 0원 · 성안 계산 + 토론 가격 제안으로 손절 좁히기·목표 낮추기만 · 매수 여부는 리스크 위원회·승우) / true = 예전 v229 AI 계획 (도현 모델 · 회의마다 비용)
+  newsCal: 'auto',               // 📰 v228.46 뉴스 종류별 실제 영향 (코드 · AI 0원): 'auto' 그림자로 기록 → 뉴스 후보 30↑ · 회의 1등 xr 차이 t>1 이면 기찬 점수 몫을 종류별로 ×0.5~1.5 (부호 그대로 · 해킹·유의는 안 좋게) · 뉴스 매수 20번 합 < 0 이고 원래보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (newscat.js)
+  regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
   tmMode: 'shadow',             // ⏳ v228.45 타임머신 (tmgate.js · AI 0원): 'shadow' 매수 직전 1000번 굴려 기록만 → 실제 거래 40개↑로 증명되면 저절로 실전 (기대 −0.15%↓ 안 삼 · 0 아래 ×0.5 · 안 산 후보가 더 나으면 되돌림) · 'act' 늘 실전 · 'off' 끔
   jhTm: 'auto',                // ⏳ v228.48 지훈 팔기 전 타임머신 (jhtm.js · AI 0원): 'auto' 매도 회의 직전 15분 1,000번 굴려 그림자 제안 → 지금 모드 채점 40개↑ 평균 이득 > 0 · t > 1 이면 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림) · 'shadow' 기록만 · 'off' 끔
