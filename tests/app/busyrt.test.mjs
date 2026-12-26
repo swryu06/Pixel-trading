@@ -186,7 +186,7 @@ test('🔁 완화 신호도 잠깐 막힘·주문 놓침이면 60초 뒤 한 번
   const src = read('app/js/desk.js');
   assert.match(src, /const lr = c\.lrty\?\.st === 'wait' && now - c\.lrty\.sig <= DK\.sigMs && deskRtyOf\(this\.cfg\) !== 'off' \? c\.lrty : null;/);
   assert.match(src, /if \(!lr\) v\.lopen\.push\(sh\);/);
-  assert.match(src, /sh: lr\?\.sh \|\| sh, loose: lx\.tags,[^\n]*\.\.\.\(lr \? \{ rty: 1 \} : \{\}\) \}, now\)\.catch/);
+  assert.match(src, /sh: lr\?\.sh \|\| sh, loose: lx\.tags,[^\n]*\.\.\.\(lr \? \{ rty: 1 \} : \{\}\) \};/); assert.match(src, /this\.deskTry\(m, xl, now\)\.catch/); // 🧠 v228.70 값은 xl 로 (점수도 같은 값)
 });
 
 test('🔓 소스: 잠금은 잠깐만 빼고 봄 (동기 · finally 로 되돌림) · 기다린 뒤 deskTry0 관문 처음부터 · engine.js·broker.js 안 건드림 · README · 버전', () => {
@@ -196,5 +196,5 @@ test('🔓 소스: 잠금은 잠깐만 빼고 봄 (동기 · finally 로 되돌�
   assert.match(src, /this\.dkBuying = true;\n    try \{\n      \/\/ 🔍 v212 다인 감사/, '잠금은 관문을 다 지난 뒤 바로 (await 없이)');
   assert.ok(!read('app/js/engine.js').includes('deskWaitPlan') && !read('app/js/broker.js').includes('deskWaitPlan'));
   assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith("v228.64 🔓 유진 '다른 매수 중' 못 삼 고침 (끝나면 바로 다시 · 진짜 이유 · 완화 신호도 60초 재시도)")));
-  assert.ok(read('app/sw.js').includes('pt-v228.69'));
+  assert.ok(read('app/sw.js').includes('pt-v228.70'));
 });
