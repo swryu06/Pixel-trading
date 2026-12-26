@@ -33,6 +33,7 @@ import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그�
 import { ZO, zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { odPick } from './gate5.js'; // 🔓 v228.44 ③ 🤖 걸러진 후보는 심사 자리를 안 씀
 import { openOn, openRank, reuseOf, rememberDebate, refLine, OPEN, odFloor, floorNote } from './opendebate.js'; // 🗣 v188 토론 항상 열기
+import { dcSize, dcApply } from './debcon.js'; // 🔄 v228.46 토론 기여도 (토론이 사게 바꾼 매수 크기)
 import { suOn, suFloor, suFloorNote, suLine, suWorth, newsClamp, hardVeto, newsWarn, SU, SU_KO, capOf } from './setups.js'; // 📐 v195 차트 단타 자리
 import { planSheet, codeEdit, aiEdit, rpMerge, rpNote, rpSlim, rpMode, sheetLine, edSay, edParts, whyShort, WHO as RP_WHO, RPL } from './rplan.js'; // 📝🛡 v226.9 성안 계획서 + 리스크 팀 숫자 고치기 (그림자)
 import { sizePlan } from './risk.js'; // 🎚 맛보기 쉼 유령 (엔진 ghostOf 와 같은 계산)
@@ -1463,6 +1464,8 @@ export async function runResearch(llm, ctx, io) {
         io.say('ACE', avSay(kind));
       }
     }
+    // 🔄 v228.46 토론 기여도: 토론 전엔 안 샀을 후보를 토론(강혁 이김)이 사게 바꾼 매수만 크기 × k (손해로 확인됐을 때만 · 줄이기만 · ⚙ debW 자동)
+    if (a.decision === 'BUY' && !veto && !cf) { try { const dk = dcSize(ctx.cfg, board, top.market, dc, !zx && z && !z.zo && !z.skipped ? z.verdict : null); if (dk) { a.size_multiplier = dcApply(a.size_multiplier, dk.k); a.dck = dk.k; io.say('ACE', `${pick.name}: ${dk.say}`); } } catch { /* 크기 그대로 */ } }
     const bh = veto ? null : barHold(a, bar); if (bh) barGhost(ctx, a, bar, pick, plan); // 🎚 기준 아래 매수 의견 → 관망 (최종 계획서 결재 줄·간판·엔진이 '산다'고 말하지 않게)
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };

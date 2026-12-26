@@ -259,5 +259,5 @@ test('⚙ ⑨ 설정 네 곳 · 📋 현황판 · 서비스 워커 · 업비트 
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.53 🖥 유진 업그레이드') >= 0 && rd.indexOf('## v228.53') < rd.indexOf('\n## v228.52'));
   // broker.js 안 바꿈 · 엔진 본문 안 바꿈 (데스크 쪽 고리만)
   assert.ok(!/lad|yj/.test(read('app/js/broker.js').match(/v228\.45/g)?.join('') || ''));
-  assert.ok(!read('app/js/engine.js').includes('v228.55'));
+  assert.ok(!read('app/js/engine.js').includes('v228.58'));
 });
