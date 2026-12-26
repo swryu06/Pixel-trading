@@ -6,7 +6,8 @@ import { flowChip, leadChip } from './deskplus.js'; // 🌒⚡ v213 유진 강�
 import { leadOn } from './leadlane.js';
 import { studyCardHtml } from './deskstudy2.js'; // 🎓 v215 유진 공부 성적표
 import { looseCardHtml } from './deskloose.js'; // 🎯 v226.31 완화 매수 (원래 vs 완화)
-import { deepCardHtml } from './deskdeep.js'; // 🔬📓🗺 v218 유진 개인 트레이더
+import { deepCardHtml } from './deskdeep.js';
+import { BT, btCtx, deskBtOf, deskReOf, RE } from './deskre.js'; // ↩📚 v228.38 // 🔬📓🗺 v218 유진 개인 트레이더
 
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const nm = m => String(m || '').replace(/^KRW-/, '');
@@ -17,9 +18,9 @@ const id0 = s => String(s ?? '');
 export function coinStateOf(m, { cfg = {}, v = dkLoad(), trades = [], now = Date.now(), ds = null } = {}) {
   const r = coinRest(trades, m, now, cfg.mode);
   if (r) return { k: 'rest', t: `😴 쉼 (${r.why})` };
-  const p = coinProof(v.rows, m, null, (ds || dsLoad()).since?.[m] || 0); // 🔧 v212 검사: 들어온 뒤 줄로만
+  const d0 = ds || dsLoad(), p = coinProof(v.rows, m, null, d0.since?.[m] || 0, btCtx({ cfg, ds: d0, m, now, trades })); // 🔧 v212 검사: 들어온 뒤 줄로만 · 📚 v228.38 봉 증명 (절반 무게)
   // 🔧 v212 대표님: 바로 실전 · 첫 20번 절반 → 성적 좋으면 ×1 · 확실히 손해면 뺌
-  if (p.live && deskModeOf(cfg) === 'auto') { const n = liveCount(trades, m, cfg.mode), k = deskSizeK(trades, m, cfg.mode); return { k: 'live', t: n < DK.halfN ? `🟢 실전 · 절반 ${n}/${DK.halfN}` : `🟢 실전 · ×${k}` }; }
+  if (p.live && deskModeOf(cfg) === 'auto') { const n = liveCount(trades, m, cfg.mode), k = deskSizeK(trades, m, cfg.mode); return { k: 'live', t: `${n < DK.halfN ? `🟢 실전 · 절반 ${n}/${DK.halfN}` : `🟢 실전 · ×${k}`}${p.bt ? ` · bt ${p.nb}` : ''}` }; }
   if (p.live) return { k: 'proven', t: '🟢 (⚙ 그림자만)' };
   return { k: 'shadow', t: `⛔ 뺌 · ${p.why}` };
 }
@@ -52,8 +53,9 @@ export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [
   const head2 = `<p class="note">${esc(dnChip(ds.dn || {}))}</p><p class="note">🌒 체결·호가 기술 (후보 ${(ds.pool || []).length || '—'}개까지 같이 · 증명 전엔 그림자만 · 후보는 안 삼): ${esc(fl)}</p>${lc ? `<p class="note">${esc(lc)}${d.lead ? ` · 오늘 데스크 코인 선행 ${d.lead}번` : ''}</p>` : ''}`;
   const es = entStats(trades, cfg.mode), miss = d.miss || 0; // 🎯 v225 산 방식별 성적
   const ent = `<p class="note">🎯 매수 방식: ${deskEntryOf(cfg) === 'maker' ? '예전 (지정가 20초만)' : '단계별 (지정가 → 재호가 → 조건 맞으면 시장가)'}${miss ? ` · 오늘 안 사진 신호 ${miss}번` : ''}</p><table class="sb dk-ent"><tr><th>산 방식</th><th>횟수</th><th>승률</th><th>합계</th></tr>${es.map(e => `<tr><td>${esc(e.ko)}</td><td>${e.n}</td><td>${e.win == null ? '—' : `${Math.round(e.win * 100)}%`}</td><td>${e.n ? pc(e.sum) : '—'}</td></tr>`).join('')}</table>`;
+  const rb = `<p class="note">↩ 눌림 재진입: ${deskReOf(cfg) === 'off' ? '⚙ 끔' : `켬 (값이 올라 놓친 신호 ${RE.ms / 60e3}분 · 한 번)`}${d.remiss || d.rebuy ? ` · 오늘 놓침 ${d.remiss || 0} · 다시 산 ${d.rebuy || 0}` : ''} · 📚 bt 봉 증명: ${deskBtOf(cfg) === 'off' ? '⚙ 끔' : ds.btOff && now < (+ds.btOff.until || 0) ? `⛔ ${kstDay(ds.btOff.until).slice(5)} 까지 끔 (최근 ${BT.n}번 ${Math.round(ds.btOff.sum || 0).toLocaleString()}원)` : `켬 (90일 봉 ×${BT.w} · 기준의 절반까지 · 코인 ${Object.keys(ds.bt || {}).filter(k => ds.coins.includes(k)).length}개 셈)`}</p>`; // ↩📚 v228.38
   let lz = ''; try { lz = looseCardHtml({ cfg, ds, v, trades, now, esc }); } catch { lz = ''; } // 🎯 v226.31
-  const hotNote = ent + lz + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
+  const hotNote = ent + rb + lz + '<p class="note">🔥 급등 코인은 v219부터 하준 담당 (🔥 급등 사냥 · 데스크는 정규 코인만)</p>';
   let stu = ''; try { stu = studyCardHtml({ esc, now }); } catch { stu = ''; } // 🎓 v215
   if (!ds.coins.length) return head + head2 + hotNote + stu + `<p class="none">아직 고른 코인이 없어요. 근무를 시작하면 거래대금 상위 ${DK.pool}개 중 ${DK.n}개를 고릅니다.</p>`;
   const rows = ds.coins.map(m => {

@@ -7,6 +7,7 @@ import { chaseWhy } from './meetgate.js';
 import { shortWant, shortScore, SHORT } from './shortshadow.js'; // 🩳 그림자 숏 (기록만 · 같은 봉으로)
 import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
+import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
 
 export const trades = () => load('journal', []);
 export const preds = () => load('preds', []);
@@ -159,6 +160,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const ps = preds();
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
+  try { await dhScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 📝 v228.39 그림자 채점만 · 실패해도 예측 채점은 그대로 */ }
   if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};
@@ -639,7 +641,7 @@ export function cacheWrites(u) {
 }
 // 🧾 v228.20 직원 장부 나눔: 다인 교훈(거래 뒤) · 승우 복기는 따로 적음 (회의 비용과 안 섞이게 · 모델은 원래 직원 설정 그대로)
 //  하루 합계·예산은 모든 키를 더하므로 그대로 · baseWho 로 원래 직원을 알 수 있음
-export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE' });
+export const SUB_WHO = Object.freeze({ INSP_REFL: 'INSP', ACE_REV: 'ACE', INSPH: 'INSP' }); // 📝 v228.39 INSPH: 다인 Haiku 계획 장부
 export const baseWho = k => SUB_WHO[k] || k;
 export function addCache(date, who, u, krw = 0, usd = 0) {
   const cw = cacheWrites(u);

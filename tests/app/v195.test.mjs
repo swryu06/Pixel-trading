@@ -412,7 +412,7 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
 
 test('📦 v195: SW pt-v198 + setups.js · ⚙ chartScalp (켬 기본 · 👥 묶음 · 화면 칸) · 기록 카드 · 스캔 연결 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.41';$/m); assert.match(sw, /'js\/setups\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.43';$/m); assert.match(sw, /'js\/setups\.js'/);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.chartScalp, 'on'); assert.deepEqual(U.SU_MODES, ['on', 'off']);
   assert.equal(U.suOn({ style: 'scalp' }), true); assert.equal(U.suOn({ style: 'scalp', chartScalp: 'off' }), false); assert.equal(U.suOn({ style: 'swing' }), false);

@@ -314,7 +314,9 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
   };
   // 🤝 v228.32 두 몫을 한 주문으로 판 매도 기록에 두 몫 id(lots)를 남기는 한 칸 → 빼고 비교
   const unLotB = x => cut(x, " ...(Array.isArray(pos.lots) && pos.lots.length > 1 ? { lots: pos.lots.map(String) } : {}), reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') }); // 🤝 v228.32 두 몫을 한 주문으로: 그 몫들 id (결과를 모르면 다시 볼 때도 두 몫을 같이 맞춤)", " reason: why, coinBefore: have, krwBefore: bal(acc, 'KRW') });");
-  for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(x))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
+  // ↩ v228.38 검사: 값이 움직인 이유에 방향 부호(+/−)만 넣은 두 줄 → 빼고 비교
+  const unReB = x => cut(x, "    const d = (ref / px0 - 1) * 100, mv = Math.abs(d); // 🔧 v228.38 검사: 방향(+/−)을 이유에 넣음 (↩ 재진입은 + 만)\n    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${d > 0 ? '+' : '-'}${mv.toFixed(2)}% 움직여", "    const mv = Math.abs(ref / px0 - 1) * 100;\n    return mv > lim + 1e-9 ? `기다리는 사이 값이 ${mv.toFixed(2)}% 움직여");
+  for (const [f, un] of [['app/js/broker.js', x => unEpB(unLotB(unReB(x)))], ['app/js/exitx.js', unEpX], ['app/js/notify.js', x => x]]) assert.equal(un(read(f)), at(f), f);
   // 🤖 v228.4 1점 이하 코드 관망(lowcut)이 엔진에 넣은 몇 줄만 빼고 비교 (서버 모드 일은 여전히 끝의 안전망만)
   const unLc = s => s.replace("import { lcTick, lcCut } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름 (기준 · 자동 낮추기)\n", '')
     .replace('...(b.lc ? { lc: 1, lcs: b.lcs } : {}), ...(b.lcA ? { lcA: 1 } : {}), ', '')
@@ -334,7 +336,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     .split('\n').filter(l => !/^\s*if \(isSqzhPos\(pos\)/.test(l) && !/sqzhist\.js'|this\.sqzhTick\?\.\(\)|Engine\.prototype, sqzhMethods\)/.test(l))
     .map(l => l.replace(/^(\s*)else (this\.ui\.say\('WATCH')/, '$1$2')).join('\n');
   // 🎯 v228.13 유진 완화 매수(deskloose)가 엔진에 넣은 한 줄(일지에 dk.loose)도 빼고 비교
-  const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.(loose|trial|wide)\) trade\.dk = /.test(l) /* 🟡 v228.30 유진 시험 매수 · 📏 넓은 손절 일지 표시도 */).join('\n');
+  const unDl = s => s.split('\n').filter(l => !/^\s*if \(pos\.dk\?\.(loose|trial|wide)\) trade\.dk = /.test(l) /* 🟡 v228.30 유진 시험 매수 · 📏 넓은 손절 일지 표시도 */ && !/^\s*if \(pos\.dk\?\.re \|\| pos\.dk\?\.bt\) trade\.dk = /.test(l) /* ↩📚 v228.38 재진입·봉 증명 일지 표시도 */).join('\n');
   // ⚠ v228 뉴스 경고 기록(hv·nwarn) 두 칸도 빼고 비교
   const unNw = s => s.replace(' ...(b.hv ? { hv: 1 } : {}), ...(b.nw ? { nwarn: 1 } : {}),', '');
   // 🐞 v228.16 버그 정리가 엔진에 고친 두 줄 (⭐ 빠른 길 다인 관망 간판 · ⚠ 다인 경고 반 크기 이유 글) → 예전 줄로 되돌려 비교
@@ -362,7 +364,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.41';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.43';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);

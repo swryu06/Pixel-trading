@@ -2577,6 +2577,7 @@ export class Engine {
       if (pos.dk?.ent) trade.dk = { ent: pos.dk.ent }; // 🎯 v225 유진 산 방식 (지정가 · 재호가 · 시장가 따라 사기)
       if (pos.dk?.loose) trade.dk = { ...(trade.dk || {}), loose: 1, ...(pos.dk.lw ? { lw: pos.dk.lw } : {}) }; // 🎯 v226.31 유진 완화 매수 (일지 표시 · 자동 되돌리기 · 증명·고르기 증거에서 뺌)
       if (pos.dk?.trial) trade.dk = { ...(trade.dk || {}), trial: 1 }; // 🟡 유진 시험 매수 (증명 전 코인 ×0.5 · 자동 되돌리기 셈)
+      if (pos.dk?.re || pos.dk?.bt) trade.dk = { ...(trade.dk || {}), ...(pos.dk.re ? { re: 1 } : {}), ...(pos.dk.bt ? { bt: 1 } : {}) }; // ↩📚 v228.38 눌림 재진입 · 봉 증명 (자동 되돌리기 셈)
       if (pos.dk?.wide) trade.dk = { ...(trade.dk || {}), wide: 1 }; // 📏 유진 넓은 손절 (ATR 맞춤 · 크기 ×1.2÷손절% · 자동 되돌리기 셈)
       if (pos.hu && pos.via === 'hunt') trade.hu = { ...(Number.isFinite(pos.hu.tc) ? { tc: pos.hu.tc } : {}), ...(Number.isFinite(pos.hu.tcB) ? { tcB: pos.hu.tcB } : {}), ...(Number.isFinite(pos.hu.tcL) ? { tcL: pos.hu.tcL } : {}), ...(pos.hu.tg ? { tg: pos.hu.tg } : {}), ...(pos.hu.tgv ? { tgv: pos.hu.tgv } : {}) }; // 📈 v225.2 급등 매수 민재 점수 · 관문 켜고 산 것 (v225.6: 점수 두 개 · tg = 'B' | 'L' · 예전 1)
       { const ai = { ...(pos.ai || {}), ...(AL.brdOf(pos) ? { brd: 1 } : {}) }; if (Object.keys(ai).length) trade.ai = ai; } // 🚀 거래량 늘리기 꼬리표 (rp 쉼 맛보기 · dw 눌림 실전 · brd 시장 폭 20~30%) → 자동 되돌리기
