@@ -286,7 +286,7 @@ test('📉 회의 자료 다이어트: 고정 설명문은 자료에서 빼고 �
   for (const w of ['ZEN', 'BLITZ', 'CONS', 'ACE']) { assert.match(got[w].system, guide); assert.doesNotMatch(got[w].user, guide); }
   assert.match(got.ZEN.user, /stopTable/);                                     // 숫자는 그대로
   assert.doesNotMatch(got.ZEN.user, /baselineNote|"note"/);                    // 설명문은 자료에서 빠짐
-  assert.equal(got.ZEN.effort, 'medium'); assert.ok(['max', 'medium'].includes(got.ACE.effort), got.ACE.effort); // 🔀 v228.79 승우 섞어 쓰기: 점수 < 1.5 Haiku max · ≥ 1.5 Sonnet 5.6 medium
+  assert.equal(got.ZEN.effort, 'medium'); assert.ok(['xhigh', 'medium'].includes(got.ACE.effort), got.ACE.effort); // 🔀 v228.79 승우 섞어 쓰기: 점수 < 1.5 Haiku (⚡ v228.87 xhigh · 예전 max) · ≥ 1.5 Sonnet 5.6 medium
 });
 
 test('⭐ 빠른 길: ⭐ 점수면 강혁·동헌·도현 없이 성안 계획 → 리스크 팀 → 승우 / 가산점이 꺼지면(검증 실패) 평소대로', async () => {

@@ -1,10 +1,12 @@
 // 👔 v228.46 승우 Haiku → 🔀 v228.79 승우 섞어 쓰기 (대표님 결정: "1.5까지 하이쿠 아주깊게 1.5 이상 소넷 5.6 보통")
-//  회의 매수 결재(승우)를 Fable 대신: 화면 코드 점수(fabtier ftShown · 소수 둘째 자리) < 1.5 → Haiku 5.5 'max' 아주 깊게 · ≥ 1.5 → Sonnet 5.6 'medium' 보통
-//   · 점수 없음 → Haiku 아주 깊게 · 1점 이하는 lowcut 이 원래 AI 를 안 부름 (그래도 부르면 Haiku)
+//  ⚡ v228.87 (대표님: "승우 하이쿠 아주깊게를 xhigh로") Haiku 쪽 아주 깊게 → 매우 깊게(xhigh) · 16000 토큰 · 90초 (더 빠르게) · Sonnet 쪽은 그대로
+//   · 갈래 이름 hk · 기록 글자 x 그대로 → 지금까지 쌓인 Haiku 결재 수·합계·자동 복귀 10건 창은 안 지움 (예전 아주 깊게 기록도 같은 Haiku 칸에 셈)
+//  회의 매수 결재(승우)를 Fable 대신: 화면 코드 점수(fabtier ftShown · 소수 둘째 자리) < 1.5 → Haiku 5.5 'xhigh' 매우 깊게 · ≥ 1.5 → Sonnet 5.6 'medium' 보통
+//   · 점수 없음 → Haiku 매우 깊게 · 1점 이하는 lowcut 이 원래 AI 를 안 부름 (그래도 부르면 Haiku)
 //   · 적용: 회의 결재(🎲 표본 감사 포함) · 대기 작전 도착 결재 · 눌림 재확인 (승우 복기·교훈 등 다른 일은 그대로)
 //   · ⚙ agentModels.ACE 를 무엇으로 두든 aceHk 'on' 이면 이 규칙 · 'off' 면 예전(설정 모델 + Fable 점수별 깊이)
-//  생각은 둘 다 adaptive (budget_tokens·temperature 안 보냄) · 깊이는 output_config.effort · 생각도 max_tokens 에 셈 → Haiku 아주 깊게 32000 · Sonnet 보통 16000
-//  ⏱ 회의가 멈추지 않게: Haiku 아주 깊게 180초 · Sonnet 보통 150초 (SDK 재시도 없음) → 시간 초과·잘림이면 Haiku 깊게(120초)로 한 번 더 → 그래도 실패면 예전 실패 길
+//  생각은 둘 다 adaptive (budget_tokens·temperature 안 보냄) · 깊이는 output_config.effort · 생각도 max_tokens 에 셈 → Haiku 매우 깊게 16000 · Sonnet 보통 16000
+//  ⏱ 회의가 멈추지 않게: Haiku 매우 깊게 90초 · Sonnet 보통 150초 (SDK 재시도 없음) → 시간 초과·잘림이면 Haiku 깊게(60초)로 딱 한 번 더 → 그래도 실패면 예전 실패 길
 //  💸 값: Haiku 5.5 $0.10 / $0.50 (입력 10만 토큰 넘으면 $0.50 / $2.50) · Sonnet 5.6 $2 / $10 (llm.js PRICES·LONG_PRICES 그대로 셈 · 장부는 ACE)
 //  ↩ 자동 복귀: 섞어 쓴 승우가 결재한 실전(live) 닫힌 거래 최근 10건 합(두 모델 합쳐) < 0 이고 평균이 그 전 Fable 승우 거래 최근 20건 평균보다 나쁘면 3일 Fable → 다시 섞어 쓰기 (그 뒤 거래만 셈)
 //  📋 현황판: 모델별(Haiku · Sonnet) 결재 수·합계 따로
@@ -13,22 +15,24 @@ import { ftShown, ftText } from './fabtier.js';
 
 export const AH = Object.freeze({
   model: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-6', lo: 1.5, n: 10, base: 20, offDays: 3, keep: 300,
-  maxTok: Object.freeze({ high: 16000, max: 32000, medium: 16000 }), tmo: Object.freeze({ high: 120e3, max: 180e3, medium: 150e3 }),
+  maxTok: Object.freeze({ high: 16000, xhigh: 16000, medium: 16000 }), tmo: Object.freeze({ high: 60e3, xhigh: 90e3, medium: 150e3 }),
   st: 'aceHkSt', log: 'aceHkLog',
 });
-// 🔀 v228.79 두 갈래: hk = Haiku 아주 깊게 (점수 < 1.5 · 없음) · sn = Sonnet 5.6 보통 (점수 ≥ 1.5)
+// 🔀 v228.79 두 갈래: hk = Haiku 매우 깊게 (v228.87 · 점수 < 1.5 · 없음) · sn = Sonnet 5.6 보통 (점수 ≥ 1.5)
 export const AH_ARM = Object.freeze({
-  hk: Object.freeze({ model: AH.model, effort: 'max', key: 'x' }),
+  hk: Object.freeze({ model: AH.model, effort: 'xhigh', key: 'x' }),
   sn: Object.freeze({ model: AH.sonnet, effort: 'medium', key: 's' }),
 });
-export const AH_KO = Object.freeze({ high: '깊게', max: '아주 깊게', medium: '보통' });
-export const AH_KEY = Object.freeze({ high: 'h', max: 'x', medium: 's' });
-// 기록 글자 → 이름 (h: 예전·한 번 더 Haiku 깊게 · x: Haiku 아주 깊게 · s: Sonnet 5.6 보통)
-export const AH_NAME = Object.freeze({ h: 'Haiku 깊게', x: 'Haiku 아주 깊게', s: 'Sonnet 5.6 보통' });
+export const AH_KO = Object.freeze({ high: '깊게', xhigh: '매우 깊게', medium: '보통' });
+export const AH_KEY = Object.freeze({ high: 'h', xhigh: 'x', medium: 's' });
+// 기록 글자 → 이름 (h: 예전·한 번 더 Haiku 깊게 · x: Haiku 매우 깊게 (v228.86 까지는 아주 깊게 · 같은 칸) · s: Sonnet 5.6 보통) · 모르는 값은 x
+export const AH_NAME = Object.freeze({ h: 'Haiku 깊게', x: 'Haiku 매우 깊게', s: 'Sonnet 5.6 보통' });
 const keyOf = e => (e in AH_NAME ? e : AH_KEY[e] || 'x');
 export const ahArmOf = e => (keyOf(e) === 's' ? 'sn' : 'hk');
-// 💸 한 번 어림 (원): 회의 자료 ≈ 2천 토큰 + 캐시 읽기 + 생각(Haiku 아주 깊게 ≈ 8천 · Sonnet 보통 ≈ 1.5천 토큰) · 1달러 ≈ 1450원
-export const AH_KRW = Object.freeze({ hk: 8, sn: 30 });
+// 💸 한 번 어림 (원) · 1달러 ≈ 1450원
+//  hk: Haiku 매우 깊게 최악 = 입력 ≈ 2천 토큰 × $0.1 + 출력 16000 토큰 전부 × $0.5 (llm.js PRICES) = $0.0082 ≈ 12원
+//  sn: Sonnet 보통 = 회의 자료 ≈ 2천 토큰 + 캐시 읽기 + 생각 ≈ 1.5천 토큰 ≈ 30원
+export const AH_KRW = Object.freeze({ hk: 12, sn: 30 });
 const fin = Number.isFinite;
 // 시간 초과 (llm.js isTimeoutErr 와 같은 판정 · 서버 화면 쪽이 llm.js 를 안 읽게 따로)
 export const ahTimeout = e => !e?.status && (e?.name === 'APIConnectionTimeoutError' || /timed? ?out/i.test(e?.message || ''));
@@ -47,16 +51,16 @@ export const ahUse = (cfg, now = Date.now(), st = ahState()) => ahMode(cfg) === 
 // 점수 → 갈래 (보이는 값으로만 · 1.49 Haiku · 1.5 Sonnet · 없음 Haiku)
 export function ahArm(cs) { const s = ftShown(cs); return s != null && s >= AH.lo ? 'sn' : 'hk'; }
 export function ahEffort(cs) { return AH_ARM[ahArm(cs)].effort; }
-//  💸 cheap: 오늘 AI 예산(또는 진짜 하루 상한)을 다 쓴 뒤에도 결재가 불리면 비싼 Sonnet 대신 Haiku 아주 깊게 (회의는 안 막음)
+//  💸 cheap: 오늘 AI 예산(또는 진짜 하루 상한)을 다 쓴 뒤에도 결재가 불리면 비싼 Sonnet 대신 Haiku 매우 깊게 (회의는 안 막음)
 export function ahPick(b, { cheap = false } = {}) {
   const cs = b && typeof b === 'object' ? b.cs : undefined, arm = cheap ? 'hk' : ahArm(cs), { model, effort, key } = AH_ARM[arm];
   return { arm, model, effort, key, maxTokens: AH.maxTok[effort], timeoutMs: AH.tmo[effort], shown: ftShown(cs), cs, ...(cheap && ahArm(cs) === 'sn' ? { cheap: 1 } : {}) };
 }
-// 머리 한 줄 (기록 글자 h/x/s 또는 깊이 high/max/medium)
+// 머리 한 줄 (기록 글자 h/x/s 또는 깊이 high/xhigh/medium)
 export const ahHead = (e, cs) => `👔 승우 ${AH_NAME[keyOf(e)]} (점수 ${ftText(cs)})`;
 
 // 🧠 결재 한 번: 점수별 모델·깊이 · adaptive 생각 · 이 요청만 시간 초과
-//  시간 초과·잘림 → Haiku 깊게로 한 번 더 (앞 요청 값도 셈) · 그 밖 오류는 그대로 던짐 (부른 쪽 실패 길)
+//  시간 초과·잘림 → Haiku 깊게(60초)로 딱 한 번 더 (앞 요청 값도 셈 · 또 실패면 던짐 · 돌지 않음) · 그 밖 오류는 그대로 던짐 (부른 쪽 실패 길)
 //  답: ah = 기록 글자 (x · s · h) · arm = 첫 갈래 (hk · sn) · model = 실제 답한 모델
 export async function ahAsk(llm, req, pk) {
   const { tierEffort, ...base } = req || {}; // Fable 깊이 칸은 안 씀
@@ -130,7 +134,7 @@ export function ahLine(cfg, trades = [], now = Date.now(), sv = null) {
   const s = sv ? ahIn(sv) : ahSlim(trades, now);
   const head = s.e ? ahHead(s.e, s.cs) : `👔 승우 Haiku+Sonnet (점수 ${AH.lo} 기준)`;
   const rest = s.ph === 'rest' ? ` · ↩ 손해라 Fable 로 쉬는 중${fin(s.until) ? ` ~${md(s.until)}` : ''}` : '';
-  return `${head} · 결재 ${s.n}건 합계 ${pc(s.sum)}${armTail(s)}${rest} · ${AH.lo} 아래 Haiku 아주 깊게(≈${AH_KRW.hk}원) · 이상 Sonnet 5.6 보통(≈${AH_KRW.sn}원) · 최근 ${AH.n}건 합 < 0 이고 Fable 평균보다 나쁘면 ${AH.offDays}일 Fable`;
+  return `${head} · 결재 ${s.n}건 합계 ${pc(s.sum)}${armTail(s)}${rest} · ${AH.lo} 아래 Haiku 매우 깊게(≈${AH_KRW.hk}원) · 이상 Sonnet 5.6 보통(≈${AH_KRW.sn}원) · 최근 ${AH.n}건 합 < 0 이고 Fable 평균보다 나쁘면 ${AH.offDays}일 Fable`;
 }
 // 👤 승우 카드 짧은 줄 · 🔧 v228.46 검사: Fable 로 쉬는 중이면 Haiku·Sonnet 이라고 안 씀
 export function ahCard(cfg, trades = [], now = Date.now(), sv = null) {

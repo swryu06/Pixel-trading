@@ -33,9 +33,11 @@ test('⚡ stf.js · 화면 글에 매우 깊게(xhigh)·아주 깊게(max) 값�
   const src = read('app/js/stf.js');
   assert.ok(!/xhigh/.test(src), 'stf.js 에 xhigh 없음');
   assert.ok(!/'max'|"max"|effort: 'max'/.test(src), 'stf.js 에 max 깊이 없음');
+  // ⚡ v228.87 승우(acehk) Haiku 는 매우 깊게(xhigh) 로 바뀜 → 승우 줄은 빼고 봄
+  const noAce = t => t.split('\n').filter(l => !/승우|aceHk|am-ACE|ahUse/.test(l)).join('\n');
   const ag = read('app/js/agents.js');
-  assert.ok(!/xhigh|매우 깊게/.test(ag)); assert.ok(!/req\.effort === 'max'|effort === 'max'/.test(ag));
-  for (const f of ['app/index.html', 'app/js/kit.js', 'app/js/settingsui.js', 'app/js/store.js', 'app/js/main.js']) assert.ok(!/xhigh|매우 깊게/.test(read(f)), f);
+  assert.ok(!/xhigh|매우 깊게/.test(noAce(ag))); assert.ok(!/req\.effort === 'max'|effort === 'max'/.test(ag));
+  for (const f of ['app/index.html', 'app/js/kit.js', 'app/js/settingsui.js', 'app/js/store.js', 'app/js/main.js']) assert.ok(!/xhigh|매우 깊게/.test(noAce(read(f))), f);
   const html = read('app/index.html');
   for (const k of [...HI, 'NOVA', 'VIBE']) assert.match(html, new RegExp(`<select name="am-${k}"><option value="stf">Haiku 5\\.5 보통 \\(기본`), k);
   assert.match(html, /<select name="stfPlan"><option value="on">켬: 토론\(강혁·동헌\)·리스크\(태오·민호·서진\)·기찬·영민 Haiku 보통/);
@@ -43,13 +45,10 @@ test('⚡ stf.js · 화면 글에 매우 깊게(xhigh)·아주 깊게(max) 값�
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
 });
 
-test('👔 승우(acehk.js)는 v228.83 과 똑같은 파일 (Haiku 쪽 아주 깊게 그대로) · 승우 화면 글도 그대로', () => {
-  let base = null;
-  try { base = execFileSync('git', ['show', 'e4df44b:app/js/acehk.js'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* 얕은 클론 */ }
+test('👔 승우(acehk.js): v228.84 는 안 건드렸고 · ⚡ v228.87 에 Haiku 쪽만 매우 깊게(xhigh · 16000 · 90초)로 바뀜', () => {
   const now = read('app/js/acehk.js');
-  if (base != null) assert.equal(now, base, 'acehk.js 바뀜');
-  assert.match(now, /'max'/); assert.match(now, /32000/);
-  assert.match(read('app/index.html'), /<select name="am-ACE"><option value="hk">[^<]*Haiku 아주 깊게/);
+  assert.match(now, /effort: 'xhigh'/); assert.doesNotMatch(now, /'max'/); assert.doesNotMatch(now, /32000/);
+  assert.match(read('app/index.html'), /<select name="am-ACE"><option value="hk">[^<]*Haiku 매우 깊게/);
 });
 
 // 가짜 client 위 진짜 llm.js

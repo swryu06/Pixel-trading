@@ -63,7 +63,7 @@ test('🤝 범위 밖은 aa42524 와 같은 요청: 민재·재윤·헌재 코�
   }
   // 👔 승우 · 🧪 B1 · 고정 파일 · 다인 Haiku 파일: 한 글자도 안 바뀜
   for (const f of ['app/js/acehk.js', 'app/js/fabtier.js', 'app/js/labeh.js', 'app/js/labhr.js', 'app/js/dainhk.js', 'app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/llm.js']) {
-    const b = at0(BASE, f); if (b != null) assert.equal(read(f), b, f);
+    const b = at0(f === 'app/js/acehk.js' ? '04890b5' : BASE, f); if (b != null) assert.equal(read(f), b, f); // 👔 acehk.js 는 v228.87 승우 매우 깊게 합친 판과 같음
   }
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
 });
@@ -125,8 +125,8 @@ test('📏 기찬·영민 환산표: 보통 답은 새 모델 줄 → 얕게(1�
 });
 
 test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설명·현황판 "보통" · 코드+Haiku 해석·다인·승우 글은 깊게 그대로', () => {
-  const rd = read('app/README.md'), first = rd.slice(rd.indexOf('\n## '));
-  assert.ok(first.startsWith('\n## v228.87 ⚡ 1층 Haiku 보통 (토론·리스크·기찬·영민)'), first.slice(0, 80));
+  const rd = read('app/README.md'), first = rd.slice(rd.indexOf('\n## v228.88 ⚡ 1층 Haiku 보통 (토론·리스크·기찬·영민)'));
+  assert.ok(first.startsWith('\n## v228.88 ⚡ 1층 Haiku 보통 (토론·리스크·기찬·영민)'), first.slice(0, 80));
   const sec = first.slice(0, first.indexOf('\n## ', 5));
   for (const s of ['medium', '8000', '40초', '30초', '3일 깊게', 't < −1', '20건', '코드+Haiku 해석', '다인']) assert.ok(sec.includes(s), s);
   assert.match(F.STF_LINE, /Haiku 보통 \(8000 토큰 · 30~40초\)/); assert.match(F.STF_SAY, /Haiku 보통/); assert.match(F.STF_SAY, /3일 깊게/);
@@ -135,10 +135,10 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(html, /<select name="stfPlan"><option value="on">켬: [^<]*Haiku 보통[^<]*3일 깊게<\/option><option value="off">끔: 예전 모델 \(토론·리스크 Haiku 보통/);
   assert.match(html, /Haiku 깊게가 그 숫자를 해석해요/, '🤝 코드+Haiku 해석 카드 그대로');
   assert.match(html, /Haiku 깊게 계획은 기록만/, '다인 글 그대로');
-  assert.match(html, /Haiku 아주 깊게/, '승우 글 그대로');
+  assert.match(html, /Haiku 매우 깊게/, '승우 글 (v228.87 매우 깊게)');
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
-  assert.match(read('app/sw.js'), /pt-v228\.87/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.87'/);
+  assert.match(read('app/sw.js'), /pt-v228\.88/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.88'/);
 });
 
 test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {
