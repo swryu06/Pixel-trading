@@ -94,6 +94,35 @@ test('자동: 20건 · 5일 · 손해 → ×0.5 → 다음 20건도 손해 → �
   assert.equal(D.dcK({ debW: 'show' }, sh), 1); assert.equal(D.dcK({ debW: 'off' }, sh), 1); assert.equal(D.dcK({}, sh), 0.5, '기본 자동');
 });
 
+test('🔧 검사 1: 자동 판정은 강혁 사게 바꾼 결정만 · 동헌 안 사게 바꾼 손해로 강혁 이득 매수를 줄이지 않음', () => {
+  const L = [];
+  for (let i = 0; i < 24; i++) {
+    const t = T0 + Math.floor(i / 4) * 864e5 + (i % 4) * 2 * 3600e3;
+    if (i % 2 === 0) L.push(...meet(t, `KRW-B${i}`, { cn: -0.1, xr: 0.6, dc: [claim('B')], bought: true })); // 강혁 사게 바꿈 · +0.6
+    else L.push(...meet(t, `KRW-R${i}`, { cn: 0.4, xr: 2.2 + (i % 3) * 0.1, dc: [claim('R')], bought: false })); // 동헌 안 사게 바꿈 · 놓침
+  }
+  const R = D.dcRows(L), s = D.dcSum(R);
+  assert.equal(s.g, 24); assert.ok(s.mean < 0, '합친 평균은 손해'); assert.ok(s.B.sum > 0 && s.R.sum < 0);
+  assert.equal(D.gradedBuy(R).length, 12);
+  let r = D.dcStep({}, R, 'auto', T0); assert.equal(r.s.k, 1, '강혁 12건뿐 → 판정 안 함');
+  const L2 = [...L];
+  for (let i = 0; i < 12; i++) L2.push(...meet(T0 + 7 * 864e5 + Math.floor(i / 4) * 864e5 + (i % 4) * 2 * 3600e3, `KRW-C${i}`, { cn: -0.1, xr: 0.5 + (i % 3) * 0.2, dc: [claim('B')], bought: true }));
+  r = D.dcStep({}, D.dcRows(L2), 'auto', T0);
+  assert.equal(r.s.k, 1, '강혁 쪽 이득이면 동헌 손해가 커도 안 줄임'); assert.equal(r.s.last.n, 24); assert.ok(r.s.last.m > 0);
+});
+
+test('🔧 검사 2: 토론 뒤 다인 거부(ia N) · 승우 한도(cap) · 🎲 표본 감사(cf) 로 안 산 줄은 토론 몫 아님 (다른 단계)', () => {
+  const at = iso(T0);
+  const deb = x => [{ src: 'TEAM', at, market: x.m, cn: 0.4, xr: 2, verdict: 'BUY' }, { src: 'DEB', at, market: x.m, dc: [claim('R')], dv: { o: 0.4, b: -1 }, ...x.f }];
+  const L = [...deb({ m: 'KRW-N', f: { ia: 'N' } }), ...deb({ m: 'KRW-C', f: { ia: 'B', cap: 1 } }), ...deb({ m: 'KRW-F', f: { ia: 'N', cf: 1 } }), ...deb({ m: 'KRW-W', f: { ia: 'W', cf: 1 } }), ...deb({ m: 'KRW-K', f: { ia: 'B' } }),
+    { src: 'TEAM', at, market: 'KRW-Z', cn: 0.4, xr: 2, verdict: 'BUY' }, { src: 'ZEN', at, market: 'KRW-Z', verdict: 'HOLD', cf: 1, dc: [claim('R')], dv: { o: 0.4, b: -1 } }];
+  const R = D.dcRows(L), by = Object.fromEntries(R.map(r => [r.m, r]));
+  for (const m of ['KRW-N', 'KRW-C', 'KRW-F', 'KRW-W', 'KRW-Z']) assert.deepEqual([by[m].cls, by[m].deb, by[m].d], ['skip', false, null], m);
+  assert.deepEqual([by['KRW-K'].cls, by['KRW-K'].deb, by['KRW-K'].d], ['skip', true, -2], '다인 사기 · 한도 아님 → 토론 몫');
+  const s = D.dcSum(R); assert.deepEqual([s.deb, s.other, s.g, s.sum], [1, 5, 1, -2]);
+  assert.match(read('app/js/engine.js'), /\.\.\.\(r\.zo\.b \? \{ b: 1 \} : \{\}\), \.\.\.\(r\.cf \? \{ cf: 1 \} : \{\}\)/, 'DEB 줄에 cf');
+});
+
 test('회의 때 크기: 토론 전 안 삼 + 강혁 이김 + k < 1 일 때만 × k (바닥 0.25) · 토론 없이도 샀을 후보·동헌 이김·도현 관망은 그대로', () => {
   const st = { k: 0.5 }, board = [{ market: 'KRW-A', cn: -0.2 }, { market: 'KRW-Z', cn: 0.1 }];
   const B2 = [claim('B'), claim('B')];
