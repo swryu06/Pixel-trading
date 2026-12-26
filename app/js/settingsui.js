@@ -268,6 +268,7 @@ const SCHED = ['noEntryMin', 'flattenMin'];
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
 export function formDefault(name, D = DEFAULT_SETTINGS) {
   if (NODIFF.has(name)) return null;
+  if (name === 'am-ACE' && D.aceHk !== 'off') return 'hk'; // 👔 v228.68 승우 기본은 Haiku (aceHk 켬)
   if (name.startsWith('am-')) return D.agentModels?.[name.slice(3)] ?? null;
   const sch = D.schedule || {};
   switch (name) {

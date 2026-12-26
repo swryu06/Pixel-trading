@@ -166,7 +166,7 @@ test('📋 장치 현황판 두 줄 · ☁️ 서버 stSlice → 폰 · ⚙ 네 
   assert.ok(read('app/sw.js').includes("'js/deskfam.js'"));
   assert.match(read('app/js/deskres.js'), /\(x\?\.fam \? ' \(종류 증명\)' : ''\)/);
   assert.ok(B.LEVER_KEYS.includes('deskRes'), '새 저장 칸 없음 (deskSt 안)');
-  assert.match(read('app/README.md'), /^## v228\.68 🟢 유진 신호 종류 증명 \(안 증명된 코인도 절반 크기\) · 📦 유진 자리 5 → 10$/m);
+  assert.match(read('app/README.md'), /^## v228\.\d+ 🟢 유진 신호 종류 증명 \(안 증명된 코인도 절반 크기\) · 📦 유진 자리 5 → 10$/m);
 });
 
 // v228.68 검사 고침

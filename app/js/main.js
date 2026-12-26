@@ -1808,6 +1808,7 @@ function fillForm(over = null) {
   f.elements.teamCheck.value = String(c.teamCheck !== false); f.elements.nearFill.value = String(!!c.nearFill);
   f.elements.maxReview.value = String(c.secondLook === false ? 1 : (c.maxReview ?? 2)); f.elements.waitEntry.value = String(c.waitEntry !== false); f.elements.protect.value = String(c.protect !== false); f.elements.sellMeet.value = String(c.sellMeet !== false); f.elements.social.value = String(c.social !== false); f.elements.riskTeam.value = String(c.riskTeam !== false); f.elements.upbit.value = String(c.upbit !== false); for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'fastStop', 'limitBuy', 'execPick', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) f.elements[k].value = String(c[k] !== false); f.elements.aceCode.value = String(c.aceCode === true); /* 🧠 v226.17 승우 코드 판정은 직접 켜야 켜짐 */ f.elements.dipWait.value = c.dipWait === true ? 'true' : (c.dipWait === 'shadow' || c.dipShadow !== false) ? 'shadow' : 'false'; /* 🚀⑥ */ for (const k of ['restProbe', 'deskEvLoose', 'waitKeep', 'brdBand']) if (f.elements[k]) f.elements[k].value = String(c[k] !== false); /* 🚀 */ f.elements.tradeReflect.value = String(c.tradeReflect === true);
   for (const a of AM) f.elements['am-' + a].value = c.agentModels?.[a] || S.DEFAULT_SETTINGS.agentModels[a];
+  if (f.elements['am-ACE'] && c.aceHk !== 'off') f.elements['am-ACE'].value = 'hk'; // 👔 v228.68 승우 Haiku 도 모델 고르기에 (aceHk 와 같이 움직임)
   f.elements.always.value = String(!!c.schedule.always);
   f.elements.wdS.value = c.schedule.weekday[0]; f.elements.wdE.value = c.schedule.weekday[1];
   f.elements.weS.value = c.schedule.weekend[0]; f.elements.weE.value = c.schedule.weekend[1];
@@ -1843,12 +1844,15 @@ $('#coin-chips').onclick = e => {
 };
 document.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { $('#settings').elements.coinMode.value = b.dataset.cm; drawCoins(); beep(SFX.tap, 0.03); });
 $('#settings').elements.favorites.addEventListener('change', drawCoins);
+// 👔 v228.68 승우 모델 칸 ↔ Haiku 결재 칸 같이 움직임 (Haiku 고르면 켬 · 다른 모델 고르면 끔)
+{ const f = $('#settings'), am = f.elements['am-ACE'], hk = f.elements.aceHk;
+  if (am && hk) { am.addEventListener('change', () => { hk.value = am.value === 'hk' ? 'on' : 'off'; }); hk.addEventListener('change', () => { if (hk.value === 'on') am.value = 'hk'; else if (am.value === 'hk') am.value = S.settings().agentModels?.ACE && S.settings().agentModels.ACE !== 'hk' ? S.settings().agentModels.ACE : S.DEFAULT_SETTINGS.agentModels.ACE; }); } }
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, c = S.settings();
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'mode']) c[k] = f.elements[k].value.trim();
   c.style = f.elements.style.value === 'swing' ? 'swing' : 'scalp';
-  c.agentModels = Object.fromEntries(AM.map(a => [a, f.elements['am-' + a].value]));
+  c.agentModels = Object.fromEntries(AM.map(a => [a, f.elements['am-' + a].value === 'hk' ? (S.settings().agentModels?.[a] && S.settings().agentModels[a] !== 'hk' ? S.settings().agentModels[a] : S.DEFAULT_SETTINGS.agentModels[a]) : f.elements['am-' + a].value])); // 👔 v228.68 'hk' 는 aceHk 로 (모델 칸엔 Fable 그대로 · 되돌릴 때 씀)
   if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';

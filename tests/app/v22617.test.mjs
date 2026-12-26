@@ -184,7 +184,7 @@ test('Fable 을 못 쓰면 Opus 5.6 으로 (원래 깊이) · Fable 은 ⚙에 �
   assert.deepEqual(seen, [{ m: 'claude-fable-5-2', e: 'medium' }, { m: 'claude-opus-5-6', e: 'high' }]);
   const html = fs.readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   const m = html.match(/<select name="am-ACE">([\s\S]*?)<\/select>/);
-  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.34 Fable 기본
+  assert.deepEqual([...m[1].matchAll(/value="([^"]+)"/g)].map(x => x[1]), ['hk', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']); // 🧠 v226.34 Fable 기본
   assert.match(html.match(/<select name="am-ZEN">([\s\S]*?)<\/select>/)[1], /claude-sonnet-5-6/);
   assert.match(html.match(/<select name="model">([\s\S]*?)<\/select>/)[1], /claude-opus-5-6/);
   assert.match(html.match(/<select name="aceCode">([\s\S]*?)<\/select>/)[1], /^<option value="false">/);
