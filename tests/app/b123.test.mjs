@@ -204,9 +204,9 @@ test('📏 ⚙ slipAuto 네 곳 (기본 · 설정 화면 줄 · index.html · ma
   assert.match(m, /c\.slipAuto = f\.elements\.slipAuto\.value === 'off' \? 'off' : 'auto'/);
   assert.match(m, /slipRealText\(engine\.cfg\)/);
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/aitrue.js'") && sw.includes("'js/slipreal.js'") && sw.includes("'js/slipfill.js'"));
-  assert.match(read('app/js/engine.js'), /^import '\.\/slipfill\.js';/m); assert.match(sw, /^const V = 'pt-v228.52';$/m);
+  assert.match(read('app/js/engine.js'), /^import '\.\/slipfill\.js';/m); assert.match(sw, /^const V = 'pt-v228.54';$/m);
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.43 💸 진짜 하루 AI 상한 · ⏳ 서버 새 버전 30분 간격 · 📏 실제 미끄러짐으로 비용 보정') >= 0 && rd.indexOf('## v228.43') < rd.indexOf('\n## ', rd.indexOf('## v228.43') + 5));
-  assert.equal(UP.APP_V, 'v228.52');
+  assert.equal(UP.APP_V, 'v228.54');
 });
 
 // ── v228.41 검사 고침 ──
