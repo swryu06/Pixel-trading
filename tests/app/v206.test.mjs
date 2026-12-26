@@ -111,7 +111,7 @@ test('🎯 ③ 그림자 → 증명되면 사용 → 맞춘 값 덕분에만 산
 
 test('🎯 ④ 관문 (v196Pre): 그림자면 원래 값으로 판단 · 맞춘 값 옆에 적음(cfd.cal · cc) · 사용 중이면 맞춘 값으로 · 👻 에 cfc', () => {
   mem.clear(); U.RD.clear();
-  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', maxLossPct: 1.5, buyStrength: 'safe', nearMiss: 'off', ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods, ...V206.methods });
+  const said = [], mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'on', mode: 'dry', cgRescue: 'off', maxLossPct: 1.5, buyStrength: 'safe', nearMiss: 'off', ...o }, scalpAuto: true, autoOn: false, ui: { say: (a, t) => said.push(t) }, ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), ...V6.methods, ...V206.methods });
   const res = (o = {}) => ({ market: 'KRW-A', name: '에이', pick: { market: 'KRW-A' }, plan: {}, board: [{ market: 'KRW-A', cnK: 3, mtf: 0 }], ip: { P: 1, C: 1 }, ace: { confidence: 78 }, ...o });
   let r = res();
   assert.equal(mk().v196Pre(r, 100), 'lowconf');
@@ -218,7 +218,7 @@ test('⏳ ⑧ 엔진: 관문에만 막힌 5점 안 후보를 지켜봄 → 다�
   const said = [], buys = [], lanes = [];
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
   const now0 = Date.now(), b0 = Math.floor(now0 / 300e3) * 300e3;
-  const e = { cfg: { style: 'scalp', chartScalp: 'off', mode: 'dry', maxLossPct: 1.5, buyStrength: 'safe', autopsy: false, feePct: 0.04, slippagePct: 0.05 }, scalpAuto: true, autoOn: false, st: { positions: [], day: { trades: 0 } }, ui: { say: (a, t) => said.push(t) }, log: () => {}, ...CB.methods,
+  const e = { cfg: { style: 'scalp', chartScalp: 'off', mode: 'dry', cgRescue: 'off', maxLossPct: 1.5, buyStrength: 'safe', autopsy: false, feePct: 0.04, slippagePct: 0.05 }, scalpAuto: true, autoOn: false, st: { positions: [], day: { trades: 0 } }, ui: { say: (a, t) => said.push(t) }, log: () => {}, ...CB.methods,
     ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), needConf: () => 60, fnLaneHit: (l, k, w) => lanes.push([l, k, w]), block: () => '', ph: () => ({ phase: 'trade' }),
     api: { candles: async () => [0, 1].map(i => ({ candle_date_time_kst: kst(b0 + i * 300e3), opening_price: 99.9, high_price: 100.5, low_price: 99.8, trade_price: 100.2, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })), orderbook: async () => [{ orderbook_units: [{ ask_price: 100.1, bid_price: 100.05, ask_size: 100, bid_size: 100 }] }], warnings: async () => [] },
     codeBuy: async o => { buys.push(o); return { pos: { id: 'x' } }; }, ...V6.methods, ...V206.methods };
@@ -261,7 +261,7 @@ test('⏳ ⑧b 검토: 관문 뒤쪽 점검(다인·수수료)·크기 상한 ·
   mem.clear(); U.RD.clear();
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
   const now0 = Date.now(), b0 = Math.floor(now0 / 300e3) * 300e3, logs = [];
-  const mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'off', mode: 'dry', maxLossPct: 1.5, buyStrength: 'safe', autopsy: false, feePct: 0.04, slippagePct: 0.05 }, scalpAuto: true, autoOn: false, st: { positions: [], day: { trades: 0 } }, ui: { say: () => {} }, log: t => logs.push(t), ...CB.methods,
+  const mk = (o = {}) => ({ cfg: { style: 'scalp', chartScalp: 'off', mode: 'dry', cgRescue: 'off', maxLossPct: 1.5, buyStrength: 'safe', autopsy: false, feePct: 0.04, slippagePct: 0.05 }, scalpAuto: true, autoOn: false, st: { positions: [], day: { trades: 0 } }, ui: { say: () => {} }, log: t => logs.push(t), ...CB.methods,
     ghostOf: () => ({ market: 'KRW-A', price: 100, stopPct: 1, targetPct: 2 }), needConf: () => 60, block: () => '', ph: () => ({ phase: 'trade' }),
     api: { candles: async () => [0, 1].map(i => ({ candle_date_time_kst: kst(b0 + i * 300e3), opening_price: 99.9, high_price: 100.5, low_price: 99.8, trade_price: 100.2, candle_acc_trade_volume: 1, candle_acc_trade_price: 1 })), orderbook: async () => [{ orderbook_units: [{ ask_price: 100.1, bid_price: 100.05, ask_size: 100, bid_size: 100 }] }], warnings: async () => [] },
     ...V6.methods, ...V206.methods, ...o });
