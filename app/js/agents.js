@@ -521,7 +521,7 @@ export function numDebateReq(side, ctx, shared) {
     system: head + '\n' + NUM_ROLE[side],
     shared, fix: NUM_GUIDE, // 💾 v226.27 build 가 자료가 이 글로 시작할 때만 떼어 1시간 캐시 쪽 블록으로 (자료 글은 그대로)
     user: '회의 자료(숫자표 · 분석 직원 결과)만 보고 당신 쪽 주장을 conclusion · text · claims 로 내세요. 상대 의견은 보지 않습니다.',
-    schema: NUM_DEBATE_SCHEMA, effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 예전 토론과 같은 모델·생각 길이
+    schema: NUM_DEBATE_SCHEMA, model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens, tier: 'debate', who: side, // 🧠 v228.30 대표님: 토론팀도 Haiku 깊게 (⚙ 직원 모델과 상관없이 · 리스크 위원회와 같은 설정 · 비용 약 90%↓)
   };
 }
 // 도현·승우 지시문(캐시되는 쪽)에 한 번만: 토론 글마다 같은 설명을 다시 붙이지 않음
@@ -1161,7 +1161,7 @@ export async function runResearch(llm, ctx, io) {
             system: preamble(side, ctx) + '\n' + role + ' 첫 문장은 결론 한 줄(40자 안팎, 근거 ID 없이)로 쓰고, 이어서 근거 2~3문장(근거 ID 인용 필수).',
             shared: `${DATA_GUIDE}\n${dataText}`,
             user: `지금까지 토론:\n${prev || '(첫 라운드: 상대 의견을 보지 않고 양쪽이 동시에 첫 주장을 냅니다)'}`,
-            effort: 'low', maxTokens: 4000, tier: 'debate', who: side, // 💸 토론 답은 몇 문장이라 생각은 짧게
+            model: DP.haiku, effort: DP.effort, think: DP.think, maxTokens: DP.maxTokens, tier: 'debate', who: side, // 🧠 v228.30 토론팀도 Haiku 깊게
           });
           return [side, r1.text];
         }));
