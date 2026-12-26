@@ -213,7 +213,12 @@ export const methods = {
       if (!k || k.o !== pos.openedAt) {
         k = pos.dlk = { ...dlPosInit(pos), X: DL.X, act: 0 };
         // 실제로 산 신호 그림자는 증명에서 뺌 (같은 거래를 두 번 안 셈 · 실제 보유 줄이 대신)
-        try { const v = this.dlV(), t0 = +pos.openedAt || now; for (const o of [...v.open, ...v.rows.slice(-40)]) if (o.m === pos.market && Math.abs((o.at ?? o.t) - t0) <= 3 * 60e3) o.lv = 1; } catch { /* 기록만 */ }
+        // 신호 그림자만 (실제 보유 줄 src:'p'·실전 줄 act 는 빼지 않음) · 3분 안 가장 가까운 하나만
+        try {
+          const v = this.dlV(), t0 = +pos.openedAt || now; let b = null, bd = 3 * 60e3;
+          for (const o of [...v.open, ...v.rows.slice(-40)]) { const d = Math.abs((o.at ?? o.t) - t0); if (o.m === pos.market && !o.act && o.src !== 'p' && !o.lv && d <= bd) { b = o; bd = d; } }
+          if (b) b.lv = 1;
+        } catch { /* 기록만 */ }
       }
       if (Math.abs(+pos.entry / k.e - 1) > 1e-4) k.moved = 1; // 더 사기·나눠 사기: 그림자 채점에서 뺌 (실전 선은 지금 평균으로 계속)
       if (!(k.ap > 0 && Math.abs(pos.stop / k.ap - 1) < 1e-9)) k.sb = Math.max(+k.sb || 0, +pos.stop || 0); // 잠금 전 손절선 (안 잠갔다면 채점용)

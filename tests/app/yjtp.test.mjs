@@ -165,6 +165,22 @@ test('신호 그림자 고리: dlOpen → dlFast(1초 lo·hi) → 줄 · 산 신
   assert.match(d, /this\.dlFast\?\.\(Pq, now\)/);
 });
 
+test('v228.64 검사 고침: 팔고 3분 안에 다시 사도 지난 실제 보유 줄(src:p)은 증명에서 안 빠짐 · 신호 그림자만 하나 뺌', async () => {
+  mem.clear();
+  const { e } = await engine('auto');
+  const now = Date.now(), v = e.dlV(), n = L.DL_CELLS.length;
+  const pr = { t: now - 60e3, m: 'KRW-XRP', src: 'p', d: Array(n).fill(0.4), a: Array(n).fill(1) };
+  const old = { t: now - 150e3, m: 'KRW-XRP', src: 's', d: Array(n).fill(0.1), a: Array(n).fill(1) };
+  const sig = { t: now - 20e3, m: 'KRW-XRP', src: 's', d: Array(n).fill(0.2), a: Array(n).fill(1) };
+  v.rows.push(old, pr, sig);
+  const before = L.dlCell(v.rows, L.DL_DEF).n;
+  const p = deskPos({ id: 'r2', openedAt: now - 10e3 }); e.dlSync(p, 1001);
+  assert.equal(pr.lv, undefined, '실제 보유 줄은 그대로'); assert.equal(old.lv, undefined, '예전 신호 그림자도 그대로');
+  assert.equal(sig.lv, 1, '이번에 산 신호 그림자만 뺌');
+  assert.equal(L.dlCell(v.rows, L.DL_DEF).n, before - 1);
+  assert.ok(L.dlShadow(v.rows).includes(pr));
+});
+
 test('📏 유진 학습 목표: 데스크 보유는 mfetgt 길 desk 로 덮임 · 목표가가 파는 자리 · 30분 규칙으로 판 뒤 길 · 🪜 ② 체결도 학습 목표 유지', async () => {
   const p = deskPos();
   assert.equal(M.laneOf(p), 'desk'); assert.equal(M.tgtExit(p), true); assert.equal(R.isDeskPos(p), true);
