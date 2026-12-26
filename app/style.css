@@ -927,3 +927,5 @@ p.sid{margin:0 0 4px}
 .abbox .ab-list{display:flex;flex-direction:column;gap:4px;margin:4px 0}
 .abbox .ab-row{font-size:12px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;gap:2px}
 .abbox .ab-row span{flex:1 1 180px}
+/* ⏳ v228.52 대기 매수: 진입 칸 보라 점선 */
+.vbox.wait{border:1.5px dashed #c08cff;background:#f7f1ff}.vbox.wait span{color:#8a5cc7}

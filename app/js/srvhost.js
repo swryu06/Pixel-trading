@@ -15,8 +15,10 @@ import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackA
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
+import { wbOut, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 (결정 카드·차트 · 보기만)
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
+import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { rgChip } from './regime.js'; // 🧭 v228.46 시장 상황 칩 (stSlice rg)
@@ -171,6 +173,7 @@ export function resultLite(r, at = Date.now()) {
   const o = { decision: s(r.decision), market: MKT_RE.test(String(r.market || '')) ? r.market : null, name: s(r.name), need: finN(r.need), regime: s(r.regime), sat: +at || 0, board: rows };
   if (finN(r.needBase) != null) o.needBase = finN(r.needBase);
   if (r.pre || r.reason === 'precheck') o.pre = {};
+  { let pl = null; try { pl = planOf(r); } catch { pl = null; } if (pl) o.pl = pl; } // ⏳ v228.52 BUY 계획 값 (진입·손절·목표 숫자만) → 폰 결정 카드
   while (resBytes(o) > EMIT.resMax && o.board.length) o.board = o.board.slice(0, -1);
   return o;
 }
@@ -210,6 +213,8 @@ export function wrapUi(ui, emit, { now = () => Date.now(), office = { meet: null
 }
 // 폰이 보는 보유 P (가격 없음 · 폰이 실시간 시세로 계산)
 const nn = (v, d = 8) => (Number.isFinite(+v) ? +(+v).toFixed(d) : null);
+// ⏳ v228.52 결재 대기의 크기 맞춘 진입·손절·목표 (sizePlan 뒤 값 · 숫자 있을 때만)
+const pdNums = p => { const o = {}; for (const [k, f] of [['px', 'price'], ['s', 'stop'], ['t', 'target']]) { const v = +p?.[f]; if (Number.isFinite(v) && v > 0) o[k] = nn(v); } return o; };
 // 🔧 v228 z5회차: ask = 이 보유가 생긴 뒤 서버 페이지가 낸 그 코인 매도 주문 기록 (srvOrd · uuid 또는 모양) → 폰 🆘 가 서버 것만 취소 (대표님 지정가 매도는 그대로)
 const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) || 0; return (Array.isArray(placed) ? placed : []).filter(r => r && r.m === p.market && r.s === 'ask' && +r.at >= o - 60e3).slice(-5).map(r => (r.u ? { u: String(r.u).slice(0, 64) } : { at: +r.at || 0, p: r.p ?? null, v: r.v ?? null })); };
 // 📈 v228.9 차트 선: t1 = 1차 익절 값 (tp3 1단계 전) · dc = 남은 추가 매수(눌림) 값 최대 2개 (🐘 bigdca)
@@ -264,13 +269,15 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     run: { on: !!engine?.timer, auto: !!st.auto?.on, kill: !!st.kill, noBuy: !!st.kill, exitOnly: !!exitOnly, mode: ['live', 'hand'].includes(cfg.mode) ? cfg.mode : 'paper', ...killWhyOf(st) },
     // 🔧 z1회차: d·t·ai = 서버 하루 장부 (날짜 · 매수 수 · AI 비용) → 끄기 뒤 폰이 이어받음 (하루 손실 한도·하루 매매 수가 같은 날 0 부터 다시 열리지 않게)
     day: { d: typeof day.date === 'string' ? day.date : '', t: Math.round(+day.trades || 0), ai: Math.round(+day.aiKRW || 0), ...(+day.aiTrue > 0 ? { at: Math.round(Math.max(+day.aiTrue, +day.aiKRW || 0)) } : {}) /* 💸 v228.41 오늘 진짜 AI 사용 (초기화로 안 줄어듦) */, real: Math.round(+day.realized || 0), start: Math.round(+day.startEquity || 0), ...laneDay(day), ln: lnDay(day), carry: Math.round(+day.carry || 0), ...(reDayOf(st, typeof day.date === 'string' ? day.date : '') ? { re: reDayOf(st, day.date) } : {}), n: td.length, w: td.filter(t => t.pnl > 0).length, sum: Math.round(td.reduce((a, t) => a + t.pnl, 0)) },
+    dr: (() => { try { return drIn(drSum(now)); } catch { return null; } })(), // 🎯 v228.50 유진 결과 셈 → 폰 📋 장치 현황판
     ...dcbOf(), // 🔄 v228.46 토론 기여도 요약 (서버가 채점 · 10분마다)
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
     acct: acctOut(st.acct), // 💰 v228.34 빗썸 실제 계좌 (원화·코인·합계) → 폰 '원화 확인 중'이 안 풀리던 것
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
     wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
-    pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30) } : null, // 📈 v228.9 결재 대기 칩
+    wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
+    pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
