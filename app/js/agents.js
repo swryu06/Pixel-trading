@@ -1049,16 +1049,17 @@ export async function runResearch(llm, ctx, io) {
     //  📝 v228.20 기본은 코드 (AI 0원 · dainPlanCode): ⚙ dainAi 켰을 때만 아래 AI 길 (예전 v229 그대로 · 비용)
     const dainPlan = async (z0, debateTxt) => (ctx.cfg.dainAi === true ? dainPlanAi(z0, debateTxt) : dainPlanCode(z0));
     // 📝 v228.20 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
-    //  매수·관망은 안 정함 (z.verdict BUY · 확신 없음 = 예전 도현 빼기 자리표와 같은 모양) → 리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함
+    //  매수는 안 정함 (z.verdict BUY · 확신 없음 = 예전 도현 빼기 자리표와 같은 모양) → 리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함 · 관망은 동헌 매도벽이 목표 바닥 아래일 때만 (dpl.hold · 0원)
     const dainPlanCode = z0 => {
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
       const base = blitzPlan(pick, sc);
       const sides = Object.fromEntries(hist.filter(h => h.num && (h.who === 'BULL' || h.who === 'BEAR')).map(h => [h.who, h.num]));
       let dpl;
       try { dpl = debatePlan(base, px, sc, rtv, sides); } catch { dpl = null; }
-      if (!dpl?.plan) dpl = { plan: { ...base, by: 'INSP', dsrc: 'code' }, changed: false, sp: +((1 - base.stop_price / px) * 100).toFixed(2), tp: +((base.target_price / px - 1) * 100).toFixed(2), stopBy: null, tgtBy: null, warn: [], dropped: [], line: '(토론 제안 계산 못 함 · 성안 계산 그대로)' };
-      const d = { ok: true, src: 'code', code: 1, decision: 'BUY', conf: null, size: 1, entry: px, sp: dpl.sp, tp: dpl.tp, plan: dpl.plan, fixes: dpl.dropped.map(x => `안 받음: ${x}`), warn: dpl.warn, stopBy: dpl.stopBy, tgtBy: dpl.tgtBy, changed: dpl.changed };
-      const z1 = { verdict: 'BUY', conviction: null, zo: 1, dain: 1, code: 1, ...(z0?.skipped ? { skipped: true } : {}), risk_codes: [], bull_best: '', bear_best: '',
+      if (!dpl?.plan || !dpl.line) dpl = { plan: { ...base, by: 'INSP', dsrc: 'code' }, changed: false, sp: +((1 - base.stop_price / px) * 100).toFixed(2), tp: +((base.target_price / px - 1) * 100).toFixed(2), stopBy: null, tgtBy: null, hold: null, warn: [], dropped: [], line: '(토론 제안 계산 못 함 · 성안 계산 그대로)' };
+      const hold = !!dpl.hold; // 🛑 동헌 매도벽이 목표 바닥 아래 → 코드 관망 (0원 · 대기 작전 없음: 타이밍 이유 아님)
+      const d = { ok: true, src: 'code', code: 1, decision: hold ? 'HOLD' : 'BUY', conf: null, size: 1, entry: px, sp: dpl.sp, tp: dpl.tp, plan: dpl.plan, fixes: dpl.dropped.map(x => `안 받음: ${x}`), warn: dpl.warn, stopBy: dpl.stopBy, tgtBy: dpl.tgtBy, changed: dpl.changed };
+      const z1 = { verdict: hold ? 'HOLD' : 'BUY', conviction: null, zo: 1, dain: 1, code: 1, ...(z0?.skipped ? { skipped: true } : {}), risk_codes: [], bull_best: '', bear_best: '',
         thesis: '📝 다인 계획 (코드 · 0원): 성안 계산에서 출발 · 토론 가격 제안으로 손절은 좁히기만 · 목표는 낮추기만(바닥 위) · 매수 여부는 리스크 위원회와 승우가 정함',
         invalidation: z0?.invalidation || '손절가 이탈, 또는 체결이 매도 쪽으로 쏠리며 거래대금이 꺼짐', key_evidence: myEv.slice(0, 5).map(e => e.id), summary: `📝 다인 계획 (코드 · 0원): ${dpl.line}`, size: 1 };
       note('INSP', { summary: z1.summary, sections: [{ h: `${pick.name} 📝 다인 계획 (코드 · 0원)`, items: [{ t: dpl.line, body: z1.thesis }, ...(dpl.warn.length ? [{ t: '⚠ 리스크 위원회 참고', body: dpl.warn.join(' / ') }] : []), ...(dpl.dropped.length ? [{ t: '🧮 안 받은 토론 제안', body: dpl.dropped.join(' / ') }] : [])] }, { h: '📏 성안 코드 계산표 (출발점)', items: (base.calc || []).map(x => ({ t: x })) }] });
