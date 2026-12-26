@@ -58,7 +58,7 @@ test('👻 그림자: 실전 계획은 코드 그대로 (Haiku 답이 달라도)
   assert.equal(S.DEFAULT_SETTINGS.dainHk, 'shadow');
   assert.ok(llm.calls.includes('INSPH'));
   const q = llm.reqs.find(x => x.bill === 'INSPH');
-  assert.equal(q.model, D.DP.haiku); assert.equal(q.effort, D.DP.effort); assert.equal(q.think, D.DP.think); assert.equal(q.maxTokens, D.DP.maxTokens); assert.equal(q.side, true); assert.equal(q.who, 'INSP');
+  assert.equal(q.model, D.DP.haiku); assert.equal(q.effort, D.DP.effort); assert.equal(q.think, D.DP.think); assert.equal(q.maxTokens, 10000, '다인은 그대로 (v228.85 빼기)'); assert.equal(q.maxTokens, D.DP.dhMaxTokens); assert.equal(q.side, true); assert.equal(q.who, 'INSP');
   assert.match(q.user, /성안 코드 계산표/); assert.ok(q.schema?.properties?.decision, '같은 답 모양');
   assert.equal(r.plan.stop_price, off.r.plan.stop_price, '실전 손절은 코드'); assert.equal(r.plan.target_price, off.r.plan.target_price);
   assert.equal(r.decision, off.r.decision); assert.equal(r.zo.dp, 'c'); assert.equal(r.zen.code, 1);
@@ -116,6 +116,7 @@ test('⚙ on: 늘 Haiku 실전 (실패하면 코드) · dainAi(Sonnet) 켜면 �
   let { r, llm } = await meet({ dainHk: 'on' }, { hk: { ...HK } });
   assert.equal(r.plan.stop_price, 980, 'Haiku 손절이 실전'); assert.equal(r.zo.dp, 'h');
   assert.equal(llm.calls.filter(w => w === 'INSPH').length, 1, '그림자를 따로 또 부르지 않음');
+  { const q = llm.reqs.find(x => x.bill === 'INSPH'); assert.deepEqual([q.model, q.effort, q.think, q.maxTokens, q.timeoutMs, q.side], ['claude-haiku-5-5', 'high', 'adaptive', 10000, 120e3, undefined], '⏱ v228.85 다인 실전 Haiku 요청은 v228.84 그대로 (다인은 빼기)'); }
   const L = H.dhLog(); assert.equal(L.at(-1).live, 'hk'); assert.equal(L.at(-1).h.s, 980); assert.ok(L.at(-1).c.s > 0, '코드 쪽도 같이 기록');
   reset();
   ({ r } = await meet({ dainHk: 'on' }, { hk: async () => { throw new Error('과부하'); } }));

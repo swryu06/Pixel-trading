@@ -248,12 +248,12 @@ test('🗣 형식 있는 답을 못 읽어도(길어서 잘림) 회의는 안 �
   assert.deepEqual(A.numSide({ text: '```json\n{"conclusion":"사자","text":"t","claims":[{"metric":"r15","op":">=","thr":1}]}\n```' }), { conclusion: '사자', text: 't', claims: [{ metric: 'r15', op: '>=', thr: 1 }] });
   assert.deepEqual(A.numSide({ text: '{"a":' }), { conclusion: '{"a":', text: '{"a":', claims: [] });
   assert.deepEqual(A.numSide({ text: '사자 한 줄\n근거 {"K1": 3}' }), { conclusion: '사자 한 줄', text: '사자 한 줄\n근거 {"K1": 3}', claims: [] }, '우리 모양이 아닌 JSON 조각은 글 그대로');
-  // 돈(크레딧) 오류는 예전처럼 회의를 멈춤 · 🩹 v226.15 연결 오류는 그 후보만 관망(reason 'error')으로 끝냄 (다시 안 물음)
+  // 돈(크레딧) 오류는 예전처럼 회의를 멈춤 · ⏱ v228.85 연결 오류는 그 쪽만 '(답을 읽지 못함 · AI 오류)' → 회의는 계속 (다시 안 물음)
   for (const msg of ['credit balance is too low', '연결 실패']) {
     const bad = numLLM(); let n = 0;
     bad.ask = (ask => async a => { if (a.who === 'BULL') { n++; throw new Error(msg); } return ask(a); })(bad.ask);
     if (/credit/.test(msg)) await assert.rejects(runResearch(bad, nctx({ strongOn: false }), nio()), new RegExp(msg));
-    else { const r2 = await runResearch(bad, nctx({ strongOn: false }), nio()); assert.equal(r2.decision, 'HOLD'); assert.equal(r2.reason, 'error'); assert.match(r2.err, new RegExp(msg)); }
+    else { const r2 = await runResearch(bad, nctx({ strongOn: false }), nio()); assert.equal(r2.decision, 'BUY', '회의는 계속'); assert.ok(bad.calls.find(c => c.who === 'ZEN').user.includes('답을 읽지 못함 · AI 오류')); }
     assert.equal(n, 1, `${msg}: 한 번만`);
   }
 });
@@ -364,7 +364,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.84'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.85'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {
@@ -381,4 +381,30 @@ test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크
   const dc = A.dcOf(hist);
   assert.equal(dc.length, 2 * A.NUM_MAX); assert.ok(dc.every(d => d.k === 'sc_TARO'), '표에 없는 키·숫자 아닌 기준은 기록 안 함');
   assert.ok(JSON.stringify(dc).length < 400, '짧게');
+});
+
+test('⏱ v228.85 토론 한 쪽 40초: 늦거나 또 실패해도 회의는 안 멈춤 (그 쪽만 답을 읽지 못함) · 잘려서 글로 다시 물을 땐 25초 · 딱 한 번', async () => {
+  mem.clear();
+  // 숫자 토론: 강혁 시간 초과 → 동헌만으로 회의 계속
+  const a = numLLM();
+  a.ask = (ask => async q => { if (q.who === 'BULL') { a.calls.push(q); throw Object.assign(new Error('시간 초과 (45초)'), { timeout: true }); } return ask(q); })(a.ask);
+  const r = await runResearch(a, nctx({ strongOn: false }), nio());
+  assert.equal(r.decision, 'BUY', '회의는 끝까지');
+  const b0 = a.calls.filter(c => c.who === 'BULL');
+  assert.equal(b0.length, 1, '시간 초과는 다시 안 물음'); assert.equal(b0[0].timeoutMs, 40e3); assert.equal(b0[0].maxTokens, 8000); assert.equal(b0[0].retryMs, undefined, '요청에 retryMs 안 섞음');
+  assert.ok(a.calls.find(c => c.who === 'ZEN').user.includes('답을 읽지 못함 · ⏱ 시간 초과'));
+  // 잘림 → 글로 한 번 (25초) → 그것도 시간 초과 → 그 쪽만 빠짐
+  const b = numLLM();
+  b.ask = (ask => async q => { if (q.who === 'BEAR') { b.calls.push(q); if (q.schema) throw new Error('AI 응답을 읽지 못했습니다 (응답이 잘림)'); throw Object.assign(new Error('시간 초과'), { timeout: true }); } return ask(q); })(b.ask);
+  const r2 = await runResearch(b, nctx({ strongOn: false }), nio());
+  assert.equal(r2.decision, 'BUY');
+  const be = b.calls.filter(c => c.who === 'BEAR');
+  assert.equal(be.length, 2, '딱 두 번'); assert.equal(be[1].schema, undefined); assert.equal(be[1].timeoutMs, 25e3);
+  // 예전 토론(숫자 토론 끔)도 같은 길: 동헌 오류 → 라운드마다 그 쪽만 빠지고 회의 계속
+  const c = numLLM();
+  c.ask = (ask => async q => { if (q.who === 'BEAR') { c.calls.push(q); throw new Error('연결 끊김'); } if (q.who === 'BULL' && !q.schema) { c.calls.push(q); return { text: '사자 한 줄' }; } return ask(q); })(c.ask);
+  const r3 = await runResearch(c, nctx({ strongOn: false, debateNumeric: false }), nio());
+  assert.equal(r3.decision, 'BUY');
+  for (const q of c.calls.filter(x => x.who === 'BULL' || x.who === 'BEAR')) { assert.equal(q.timeoutMs, 40e3); assert.equal(q.maxTokens, 8000); assert.equal(q.effort, 'high'); }
+  assert.ok(c.calls.find(x => x.who === 'ZEN').user.includes('답을 읽지 못함 · AI 오류'));
 });

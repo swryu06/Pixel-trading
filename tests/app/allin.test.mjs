@@ -85,11 +85,11 @@ test('② 가격이 왔는데 코인 막힘 → 줄에 되돌림 (3번까지 · 
 
 test('③ 서진 오류·시간 초과 → 짧게 한 번 더 · 또 실패면 기각 · AI 비용은 그 한 번만', () => {
   const src = read('app/js/agents.js');
-  assert.equal(DP0.DP.retryMs, 25e3);
+  assert.equal(DP0.DP.retryMs, 20e3); // ⏱ v228.85 20초 (딱 한 번)
   assert.ok(DP0.DP.retryMs < DP0.DP.timeoutMs);
-  assert.match(src, /if \(who !== 'NEUT' \|\| dn \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/, '충전금 부족은 다시 안 부름 (🧠 v228.76 아주 깊게 → 깊게 한 번 더를 했으면 또 안 함)');
+  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/, '충전금 부족은 다시 안 부름');
   assert.match(src, /addOutcome\('neutRetry'\)/);
-  assert.match(src, /r = await call\(DP\.retryMs\);/);
+  assert.match(src, /const rt2 = so\?\.retryMs \|\| DP\.retryMs;/); assert.match(src, /r = await call\(rt2, so\); \/\/ 한 번만/);
   assert.match(src, /k === 'NEUT' && neutFail \? \{ verdict: 'reject'/);
   const c = DP0.riskCommittee({ NEUT: { verdict: 'reject', risk_codes: [], failed: 1 }, AGGR: { verdict: 'approve' }, CONS: { verdict: 'approve' } }, { stop_price: 99, target_price: 102 }, 100, {}, 0.2);
   assert.equal(c.verdict, 'reject');

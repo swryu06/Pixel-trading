@@ -381,7 +381,7 @@ export class LLM {
     if (res.stop_reason === 'refusal') throw paid(new Error('AI가 이 요청을 거절했습니다'));
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
     const used = model; // 🧠 v226.17 실제로 부른 모델 (5.5 로 내려갔으면 5.5 · 승우 기록의 model 칸)
-    if (!schema) { if (!tools && who) ngTrack(who, null, text); return { text, usd, sources, searchErrors, model: used }; }
+    if (!schema) { if (!tools && who) ngTrack(who, null, text); return { text, usd, sources, searchErrors, model: used, ...(res.stop_reason === 'max_tokens' ? { stop: 'max_tokens' } : {}) }; } // ⏱ v228.85 글 답이 잘렸으면 표시 (Haiku 응답 시간 잘림 셈 · 글은 그대로 씀)
     let json; try { json = JSON.parse(text); } catch { json = undefined; }
     if (json !== undefined) { if (who) ngTrack(who, json); return { json, text, usd, model: used }; }
     try { return { json: JSON.parse(text), text, usd, model: used }; }

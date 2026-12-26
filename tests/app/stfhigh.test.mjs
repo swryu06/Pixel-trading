@@ -14,18 +14,18 @@ const read = f => readFileSync(new URL(f, root), 'utf8');
 const DAY = 86400e3;
 const HI = ['BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS'];
 
-test('⚡ 토론·리스크 = high · adaptive · 16000 (기찬·영민과 같은 깊이) · 시간 토론 120초 · 태오·민호 75초 · 서진 90초', () => {
-  for (const g of ['dbt', 'risk']) { assert.equal(F.STF[g].effort, 'high', g); assert.equal(F.STF[g].maxTokens, 16000, g); assert.equal(F.STF[g].think, 'adaptive', g); }
+test('⏱ v228.85 토론·리스크 = high · adaptive · 8000 (기찬·영민과 같은 깊이) · 시간 토론 40초 (+25초) · 태오·민호 30초 · 서진 40초 (+20초)', () => {
+  for (const g of ['dbt', 'risk']) { assert.equal(F.STF[g].effort, 'high', g); assert.equal(F.STF[g].maxTokens, 8000, g); assert.equal(F.STF[g].think, 'adaptive', g); }
   assert.equal(F.STF.dbt.maxTokens, F.STF.ana.maxTokens); assert.equal(F.STF.dbt.effort, F.STF.ana.effort);
-  assert.equal(F.STF.dbt.timeoutMs, 120e3);
-  assert.deepEqual({ ...F.STF.risk.tmo }, { AGGR: 75e3, CONS: 75e3, NEUT: 90e3 });
+  assert.equal(F.STF.dbt.timeoutMs, 40e3); assert.equal(F.STF.dbt.retryMs, 25e3); assert.equal(F.STF.risk.retryMs, 20e3);
+  assert.deepEqual({ ...F.STF.risk.tmo }, { AGGR: 30e3, CONS: 30e3, NEUT: 40e3 });
   assert.equal(F.STF.down, undefined, '내려갈 깊이 없음 (이미 깊게)');
   for (const k of HI) assert.equal(F.STF_AM[k], 'high', k);
   for (const k of ['NOVA', 'VIBE']) assert.equal(F.STF_AM[k], 'high', k);
   for (const k of ['TARO', 'DIANA', 'LEVI']) assert.equal(F.STF_AM[k], 'code', k);
   const cfg = { stfPlan: 'on' };
-  assert.deepEqual(F.stfOpt(cfg, 'dbt', '', 0, {}), { model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 16000, timeoutMs: 120e3 });
-  for (const [w, t] of [['AGGR', 75e3], ['CONS', 75e3], ['NEUT', 90e3], ['', 90e3]]) { const o = F.stfOpt(cfg, 'risk', w, 0, {}); assert.equal(o.timeoutMs, t, w || '모름'); assert.equal(o.effort, 'high'); assert.equal(o.maxTokens, 16000); }
+  assert.deepEqual(F.stfOpt(cfg, 'dbt', '', 0, {}), { model: 'claude-haiku-5-5', effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, retryMs: 25e3 });
+  for (const [w, t] of [['AGGR', 30e3], ['CONS', 30e3], ['NEUT', 40e3], ['', 40e3]]) { const o = F.stfOpt(cfg, 'risk', w, 0, {}); assert.equal(o.timeoutMs, t, w || '모름'); assert.equal(o.effort, 'high'); assert.equal(o.maxTokens, 8000); assert.equal(o.retryMs, 20e3); }
   assert.match(F.STF_LINE, /토론·리스크·기찬·영민 Haiku 깊게/); assert.match(F.STF_SAY, /Haiku 깊게/);
 });
 
@@ -71,7 +71,7 @@ test('⏱ 시간 초과 → 같은 깊이로 또 안 부름 (stfAsk 는 딱 한 
   const a = fake('timeout');
   const e = await F.stfAsk(a.l, { system: 's', user: 'u', who: 'BULL' }, dOpt()).catch(x => x);
   assert.ok(e instanceof Error); assert.ok(F.stfTimeout(e)); assert.equal(a.sent.length, 1, '한 번만');
-  assert.deepEqual([a.sent[0].output_config.effort, a.sent[0].max_tokens], ['high', 16000]);
+  assert.deepEqual([a.sent[0].output_config.effort, a.sent[0].max_tokens], ['high', 8000]);
   const b = fake('ok');
   const r = await F.stfAsk(b.l, { system: 's', user: 'u', who: 'BULL' }, dOpt());
   assert.equal(b.sent.length, 1); assert.equal(r.stf, 'high'); assert.equal(r.down, undefined);
@@ -81,10 +81,11 @@ test('✂ 형식 답 잘림(stop_reason max_tokens) → "응답이 잘림" 오�
   const a = fake('cut');
   const e = await F.stfAsk(a.l, { system: 's', user: 'u', who: 'AGGR', schema: { type: 'object', properties: {} } }, rOpt('AGGR')).catch(x => x);
   assert.match(e.message, /응답이 잘림/); assert.ok(F.stfTimeout(e)); assert.equal(a.sent.length, 1);
-  // agents.js: 1층 모델이 시간 초과·잘림이면 dn = 1 → 서진도 짧게 한 번 더 안 함 · 깊이 내려 다시 묻는 길 없음
+  // agents.js: ⏱ v228.85 태오·민호는 바로 그 사람 코드 판정 · 서진만 20초 딱 한 번 더 (깊이 내려 다시 묻는 길 없음)
   const src = read('app/js/agents.js');
   assert.match(src, /try \{ r = await \(so \? call\(so\.timeoutMs, so\) : call\(tmo\)\); \} catch \(e0\) \{/);
-  assert.match(src, /if \(so && stfTimeout\(e0\)\) dn = 1;/);
+  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/);
+  assert.match(src, /r = await call\(rt2, so\); \/\/ 한 번만/);
   assert.ok(!/깊게로 한 번 더 봅니다/.test(src));
   assert.match(src, /return fbv\(e\?\.timeout \? 'timeout' : 'error'/, '그 사람만 코드 판정');
 });
@@ -120,12 +121,13 @@ test('↩ 자동 복귀: 토론·리스크는 안 봄 (저장된 쉼 기록은 �
   assert.match(read('app/js/scorelearn.js'), /const STF_CAL = \['NOVA', 'VIBE'\];/);
 });
 
-test('💸 값 어림·예산: 한 번 최대 출력 16000 토큰 × Haiku 출력값 (예전 32000 의 절반) · README 숫자와 같음', () => {
+test('💸 값 어림·예산: 한 번 최대 출력 8000 토큰 × Haiku 출력값 (⏱ v228.85 · 예전 16000 의 절반) · README 숫자와 같음', () => {
   const out = PRICES['claude-haiku-5-5'][1];
   const usd = F.STF.dbt.maxTokens / 1e6 * out;
   assert.equal(F.STF.risk.maxTokens, F.STF.dbt.maxTokens);
-  assert.ok(Math.abs(usd - 0.008) < 1e-9, String(usd));
-  const rd = read('app/README.md'), sec = rd.slice(rd.indexOf('\n## v228.84'), rd.indexOf('\n## v228.83'));
+  assert.ok(Math.abs(usd - 0.004) < 1e-9, String(usd));
+  const rd = read('app/README.md'), s85 = rd.slice(rd.indexOf('\n## v228.85'), rd.indexOf('\n## v228.84')); assert.match(s85, /8000/);
+  const sec = rd.slice(rd.indexOf('\n## v228.84'), rd.indexOf('\n## v228.83'));
   assert.match(sec, /16000/); assert.match(sec, /\$0\.008/); assert.ok(!/xhigh|매우 깊게|12000/.test(sec.replace(/매우 깊게\)로 가려던 계획은 취소/, '')), sec);
 });
 

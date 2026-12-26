@@ -1,22 +1,24 @@
 // 🧠 v228.76 1층 직원 모델 정리 (대표님 결정 · ⚙ stfPlan 'on' 기본 · 'off' = 예전 모델)
-//  🗣 토론팀(강혁·동헌) · 🛡 리스크팀(태오·민호·서진): Haiku 5.5 깊게 (effort 'high' · 생각 adaptive · 16000 토큰 · 기찬·영민과 같은 깊이)
-//   ⚡ v228.84 대표님: 아주 깊게(32000 토큰)가 너무 느려서(서진 한 번 40초↑) 깊게로 (한 칸만 내리려던 계획은 취소)
-//     ⏱ 시간: 토론 120초 (예전 180초) · 태오·민호 75초 · 서진 90초 (예전 90·90·120초 · 결론을 내는 서진만 조금 더)
-//  📰 기찬(뉴스) · 🗣 영민(커뮤니티): Haiku 5.5 깊게 (effort 'high' · 생각 adaptive · 16000 토큰)
+//  🗣 토론팀(강혁·동헌) · 🛡 리스크팀(태오·민호·서진) · 📰 기찬 · 🗣 영민: Haiku 5.5 깊게 (effort 'high' · 생각 adaptive)
+//   ⏱ v228.85 대표님 "모든 하이쿠 깊게 애들 시간 줄여줘": 깊이(effort)는 그대로 · 최대 토큰 8000 (생각 포함) · 시간 제한 짧게
+//     토론 한 쪽 40초 (형식 답이 잘려 글로 다시 물을 때 25초) · 태오·민호 30초 · 서진 40초 (+ 시간 초과·오류·잘림이면 20초 한 번 더 · 딱 한 번) · 기찬·영민 30초 (기찬 웹 검색 길만 40초)
+//     늦거나 잘리면 그 사람만 코드 길: 토론 '(답을 읽지 못함)' → 다인 코드 계획 · 리스크 그 사람 코드 판정 (서진 두 번 다 못 하면 위원회 기각) · 기찬 지난 뉴스·0점 · 영민 중립
+//     (예전 v228.84: 16000 토큰 · 토론 120초 · 75/75/90초 · 서진 다시 묻기 없음 → 최악 약 5분 → 지금 최악 약 2분 · 보통 1분 안)
 //  🔢 하준(체결) · 민재(차트) · 헌재(파생) · 재윤(수급): 코드만 (AI 0원 · 민재는 코드 점수 TARO_CODE 를 점수판에)
-//  👀 지훈(보유 감시) · 📝 다인 · 🎯 유진 · 주문·손절·잔고: 코드 그대로 (안 건드림) · 👔 승우는 aceHk 그대로
+//  👀 지훈(보유 감시) · 🎯 유진 · 주문·손절·잔고: 코드 그대로 (안 건드림) · 👔 승우는 aceHk 그대로 (acehk.js 안 건드림) · 📝 다인 Haiku 계획은 그대로 (대표님: 다인은 빼기 · DP.dhMaxTokens 10000)
 //  Haiku 5.5 엔 budget_tokens·temperature 를 안 보냄 (생각은 adaptive · 깊이는 output_config.effort) · 생각도 max_tokens 에 셈
-//  ⏱ 이미 깊게라서 시간 초과·잘림이면 같은 깊이로 또 안 부름 → 바로 예전 실패 길 (리스크는 그 사람만 코드 판정 · 서진은 위원회 기각 · 토론은 예전 토론 길)
+//  ⏱ 직원별 걸린 시간·시간 초과·잘림은 hklat.js (📋 "⏱ Haiku 응답 시간" 줄 · 폰 보기)
 //  ↩ 자동 복귀는 기찬·영민 묶음(분석)만: 바꾼 뒤 실전 닫힌 회의 거래 20건↑ 평균이 바꾸기 전 40건 평균보다 낮고 t < −1
 //     → 3일 예전 모델 (기찬·영민 = Haiku 얕게 · 민재 = AI 민재 · 헌재·재윤 = ⚙ 코드 직원 설정) → 다시 1층 모델 (그 뒤 거래만 셈)
 //     토론·리스크는 예전 모델도 Haiku 깊게(예전 실제 회의 설정)라 돌아가도 바뀌는 게 없음 → 복귀 점검 안 함 (저장된 쉼 기록은 무시하고 지움)
 import { load, save } from './store.js';
+import { hlSlim, hlIn, hlLine } from './hklat.js'; // ⏱ v228.85 Haiku 응답 시간
 
 export const STF = Object.freeze({
   model: 'claude-haiku-5-5',
-  dbt: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 16000, timeoutMs: 120e3 }),
-  risk: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 16000, tmo: Object.freeze({ AGGR: 75e3, CONS: 75e3, NEUT: 90e3 }) }),
-  ana: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 16000 }),
+  dbt: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, retryMs: 25e3 }), // ⏱ v228.85 한 쪽 40초 · 잘려서 글로 다시 물으면 25초
+  risk: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, tmo: Object.freeze({ AGGR: 30e3, CONS: 30e3, NEUT: 40e3 }), retryMs: 20e3 }), // ⏱ v228.85 태오·민호 30초 · 서진 40초 (+ 20초 한 번 더)
+  ana: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3, webTimeoutMs: 40e3 }), // ⏱ v228.85 기찬·영민 30초 (기찬 웹 검색 길은 검색 시간이 있어 40초)
   n: 20, t: -1, base: 40, offDays: 3, st: 'stfSt',
 });
 export const STF_GROUPS = Object.freeze(['dbt', 'risk', 'ana']);
@@ -25,8 +27,8 @@ export const STF_KO = Object.freeze({ dbt: '토론', risk: '리스크', ana: '�
 export const STF_REV = Object.freeze(['ana']);
 // ⚙ 직원별 모델 칸: 이 칸들은 1층 모델이 켜져 있으면 'stf' 로 보임 (값 = 깊이 · code = AI 0원)
 export const STF_AM = Object.freeze({ BULL: 'high', BEAR: 'high', AGGR: 'high', NEUT: 'high', CONS: 'high', NOVA: 'high', VIBE: 'high', TARO: 'code', DIANA: 'code', LEVI: 'code' });
-export const STF_LINE = '🧠 1층 모델: 토론·리스크·기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드';
-export const STF_SAY = '🧠 1층 직원 모델을 바꿨어요: 토론(강혁·동헌)·리스크(태오·민호·서진)·기찬·영민 Haiku 깊게 · 하준·민재·헌재·재윤 코드 (AI 0원) · 지훈·다인·유진·주문은 그대로 · 바꾼 뒤 20건↑ 결과가 전보다 나쁘면(t < −1) 기찬·영민 묶음만 3일 예전 모델';
+export const STF_LINE = '🧠 1층 모델: 토론·리스크·기찬·영민 Haiku 깊게 (8000 토큰 · 30~40초) · 하준·민재·헌재·재윤 코드';
+export const STF_SAY = '🧠 1층 직원 모델을 바꿨어요: 토론(강혁·동헌)·리스크(태오·민호·서진)·기찬·영민 Haiku 깊게 (8000 토큰 · 30~40초 · 늦으면 그 사람만 코드) · 하준·민재·헌재·재윤 코드 (AI 0원) · 지훈·다인·유진·주문은 그대로 · 바꾼 뒤 20건↑ 결과가 전보다 나쁘면(t < −1) 기찬·영민 묶음만 3일 예전 모델';
 const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100;
 const pc = v => (fin(v) ? `${v > 0 ? '+' : ''}${r2(v)}%` : '—');
@@ -43,15 +45,15 @@ export const stfLive = (cfg, g, now = Date.now(), st = stfState()) => stfOn(cfg)
 export function stfOpt(cfg, g, who = '', now = Date.now(), st = stfState()) {
   if (!STF_GROUPS.includes(g) || !stfLive(cfg, g, now, st)) return null;
   const o = STF[g], base = { model: STF.model, effort: o.effort, think: o.think, maxTokens: o.maxTokens };
-  if (g === 'dbt') return { ...base, timeoutMs: o.timeoutMs };
-  if (g === 'risk') return { ...base, timeoutMs: o.tmo[who] || o.tmo.NEUT };
-  return base;
+  if (g === 'dbt') return { ...base, timeoutMs: o.timeoutMs, retryMs: o.retryMs };
+  if (g === 'risk') return { ...base, timeoutMs: o.tmo[who] || o.tmo.NEUT, retryMs: o.retryMs };
+  return { ...base, timeoutMs: o.timeoutMs }; // ⏱ v228.85 기찬·영민 30초
 }
-// 기찬·영민: 지금 요청 칸 위에 Haiku 깊게 (max_tokens 는 원래 값보다 작게 안 함 · 생각도 셈)
-export const stfAna = (cfg, maxTokens = 0, now = Date.now(), st = stfState()) => { const o = stfOpt(cfg, 'ana', '', now, st); return o ? { ...o, maxTokens: Math.max(+maxTokens || 0, o.maxTokens) } : {}; };
+// 기찬·영민: 지금 요청 칸 위에 Haiku 깊게 (max_tokens 는 원래 값보다 작게 안 함 · 생각도 셈 · ⏱ v228.85 8000 · 30초 · web: 기찬 웹 검색 길 40초)
+export const stfAna = (cfg, maxTokens = 0, now = Date.now(), st = stfState(), web = false) => { const o = stfOpt(cfg, 'ana', '', now, st); return o ? { ...o, maxTokens: Math.max(+maxTokens || 0, o.maxTokens), ...(web ? { timeoutMs: STF.ana.webTimeoutMs } : {}) } : {}; };
 // 시간 초과·잘림 (부른 쪽 withTimeout 의 timeout 표시 포함)
 export const stfTimeout = e => !!e?.timeout || (!e?.status && (e?.name === 'APIConnectionTimeoutError' || /timed? ?out|시간 초과/i.test(e?.message || ''))) || /응답이 잘림/.test(String(e?.message || ''));
-// 🧠 한 번 묻기 (⚡ v228.84): 1층 모델 칸으로 딱 한 번 · 이미 깊게라 시간 초과·잘림이어도 또 안 부름 → 오류는 그대로 위로 (부른 쪽의 예전 실패 길)
+// 🧠 한 번 묻기 (⚡ v228.84): 1층 모델 칸으로 딱 한 번 · 시간 초과·잘림이어도 또 안 부름 → 오류는 그대로 위로 (부른 쪽의 코드 길)
 export async function stfAsk(llm, req, opt) {
   if (!opt) return llm.ask(req);
   const r = await llm.ask({ ...req, ...opt });
@@ -112,12 +114,14 @@ export function stfSlim(trades = [], now = Date.now(), st = stfState()) {
   const out = {};
   for (const g of STF_REV) if (stfRest(g, now, st)) out[g] = st[g].until;
   let r = { n: 0, mean: null }; try { if (fin(st.at)) r = stfCompare(trades, st.at, st.at); } catch { /* 숫자만 */ }
-  return { ...(Object.keys(out).length ? { rest: out } : {}), n: r.n, ...(fin(r.mean) ? { mean: r.mean } : {}) };
+  const hl = hlSlim(now); // ⏱ v228.85 Haiku 응답 시간 (직원 7명 × 숫자 6개)
+  return { ...(Object.keys(out).length ? { rest: out } : {}), n: r.n, ...(fin(r.mean) ? { mean: r.mean } : {}), ...(hl ? { hl } : {}) };
 }
 export const stfIn = M => {
   if (!M || typeof M !== 'object') return null;
   const rest = {}; for (const g of STF_REV) if (fin(+M.rest?.[g])) rest[g] = +M.rest[g];
-  return { ...(Object.keys(rest).length ? { rest } : {}), n: Math.max(0, Math.round(+M.n || 0)), ...(fin(+M.mean) ? { mean: +M.mean } : {}) };
+  const hl = hlIn(M.hl);
+  return { ...(Object.keys(rest).length ? { rest } : {}), n: Math.max(0, Math.round(+M.n || 0)), ...(fin(+M.mean) ? { mean: +M.mean } : {}), ...(hl ? { hl } : {}) };
 };
 // 📋 한 줄: "🧠 1층 모델: … · 바꾼 뒤 회의 거래 n건 평균 x% · ↩ 토론 쉬는 중 ~MM/DD"
 export function stfLine(cfg, trades = [], now = Date.now(), sv = null) {
@@ -126,4 +130,6 @@ export function stfLine(cfg, trades = [], now = Date.now(), sv = null) {
   const rest = STF_REV.filter(g => fin(s.rest?.[g]) && s.rest[g] > now).map(g => `↩ ${STF_KO[g]} 예전 모델로 쉬는 중 ~${md(s.rest[g])}`);
   return `${STF_LINE} · 바꾼 뒤 회의 거래 ${s.n}건${fin(s.mean) ? ` 평균 ${pc(s.mean)}` : ''}${rest.length ? ` · ${rest.join(' · ')}` : ''} · ${STF.n}건↑ 전보다 나쁘면(t < ${STF.t}) 기찬·영민 ${STF.offDays}일 예전 모델`;
 }
-export const stfHtml = (cfg, trades, now = Date.now(), sv = null) => { try { return `<p class="note stf">${esc(stfLine(cfg, trades, now, sv))}</p>`; } catch { return ''; } };
+export const stfHtml = (cfg, trades, now = Date.now(), sv = null) => { try { return `<p class="note stf">${esc(stfLine(cfg, trades, now, sv))}</p>` + hlHtml(now, sv); } catch { return ''; } };
+// ⏱ v228.85 📋 "⏱ Haiku 응답 시간" 줄 (폰 보기: 서버 값 sv.hl)
+export const hlHtml = (now = Date.now(), sv = null) => { try { return `<p class="note stf hl">${esc(hlLine(now, sv ? sv.hl || {} : null))}</p>`; } catch { return ''; } };
