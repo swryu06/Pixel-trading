@@ -13,5 +13,5 @@ test('📱 머리 줄 · 상태 카드 CSS · 짧은 ☁️ 칩 · 서버 모드
   assert.match(v, /chip\.title = c\.t \+/);
   assert.equal('☁️ 정상 · 0.2초 · 1초 전'.split(' · ')[0], '☁️ 정상');
   assert.match(read('app/js/main.js'), /if \(!S\.srvView\(\)\) \$\('#bar-msg'\)\.textContent = roW \?/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.43';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.44';$/m);
 });
