@@ -284,7 +284,7 @@ export function blitzWait(pick, codes, sc) {
 //    (성안 계획은 손절 1.7배 목표라 실제 비용(0.25~0.3%)이면 손절 0.9%까지 비율이 늘 1 밑 → 후보와 상관없이 반대하던 것.
 //     3일 거리표 줄은 '아무 때나 샀다면'이라 늘 비용만큼 마이너스 → 근거로 안 씀)
 //   민호(손실): 변동성(ATR)·손절이 흔들림 안쪽인지·BTC 15분·오늘 손익. 아슬아슬도 반쯤 위험으로 셈
-const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_drop'];
+export const SERIOUS = ['sell_pressure', 'thin_book', 'chasing_top', 'downtrend', 'btc_drop'];
 export const RISK_K = { aggrMax: 1.2, near: 0.5, rrHard: 0.8, rrMinNet: 0.1 }; // rrMinNet: 매수 직전 수수료 관문(engine FEE_GATE.minNet)과 같은 값
 // 위험 점검표: 모든 점검을 값과 기준과 함께. lv 1 = 걸림, 0.5 = 아슬아슬(기준 근처), 0 = 통과
 // 🔧 리스크 점검이 본 숫자만 따로 (기록해 두면 자동 조정이 기준만 바꿔 다시 셈)
@@ -323,12 +323,14 @@ export function riskRows(x, K = knobDefaults('RISK')) {
   if (fin(x.buy)) chk('sell_pressure', x.buy <= K.sell, x.buy <= sN, `최근 체결 중 시장가 매수 ${x.buy}% (${K.sell}% 이하 걸림 · ${sN}% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${x.buy}%`);
   if (x.sc) {
     const rsi = x.rsi;
-    chk('chasing_top', x.r15 >= K.chase15 || (x.pos >= 95 && x.r5 >= 1) || rsi >= K.rsiHot, x.r15 >= cN || rsi >= rN || (x.pos >= 90 && x.r5 >= 0.7),
-      `15분 ${sgn(x.r15)}% (${K.chase15}% 걸림 · ${cN}% 아슬) · 1시간 범위 ${x.pos}% + 5분 ${sgn(x.r5)}% (95%·1% 걸림) · 5분봉 RSI ${rsi ?? '?'} (${K.rsiHot} 걸림 · ${rN} 아슬)`, `15분 ${sgn(x.r15)}% · 1시간 범위 ${x.pos}% 위치 · 5분봉 RSI ${rsi ?? '?'}`);
+    const pT = K.posTop ?? 95; // 🔧 v228.46 깃발 기준 자동 조정 (없으면 예전 95)
+    chk('chasing_top', x.r15 >= K.chase15 || (x.pos >= pT && x.r5 >= 1) || rsi >= K.rsiHot, x.r15 >= cN || rsi >= rN || (x.pos >= pT - 5 && x.r5 >= 0.7),
+      `15분 ${sgn(x.r15)}% (${K.chase15}% 걸림 · ${cN}% 아슬) · 1시간 범위 ${x.pos}% + 5분 ${sgn(x.r5)}% (${pT}%·1% 걸림) · 5분봉 RSI ${rsi ?? '?'} (${K.rsiHot} 걸림 · ${rN} 아슬)`, `15분 ${sgn(x.r15)}% · 1시간 범위 ${x.pos}% 위치 · 5분봉 RSI ${rsi ?? '?'}`);
     if (fin(x.valX)) chk('no_volume', x.valX < 0.6 && x.r15 > 0.5, x.valX < 0.8 && x.r15 > 0.3, `거래대금 평소 ${x.valX}배 + 15분 ${sgn(x.r15)}% (0.6배 미만+0.5% 걸림 · 0.8배 미만+0.3% 아슬)`, `거래대금 평소 ${x.valX}배인데 15분 ${sgn(x.r15)}%`);
     if (x.ema != null) chk('downtrend', !x.ema && x.r60 <= -K.down60, !x.ema && x.r60 <= -dN, `5분봉 EMA20 ${x.ema ? '위' : '아래'} · 1시간 ${sgn(x.r60)}% (EMA20 아래 + −${K.down60}% 걸림 · −${dN}% 아슬)`, `5분봉 EMA20 아래 · 1시간 ${x.r60}%`);
   } else {
-    chk('chasing_top', x.rsi14 > 75 || x.r1h > 5, x.rsi14 > 70 || x.r1h > 3.5, `RSI ${x.rsi14} (75 초과 걸림 · 70 아슬) · 1시간 ${sgn(x.r1h ?? 0)}% (5% 걸림 · 3.5% 아슬)`, `RSI ${x.rsi14} · 1시간 ${sgn(x.r1h ?? 0)}%`);
+    const hT = K.r1hTop ?? 5, hN = r2n(hT * 0.7); // 🔧 v228.46 (없으면 예전 5 · 3.5)
+    chk('chasing_top', x.rsi14 > 75 || x.r1h > hT, x.rsi14 > 70 || x.r1h > hN, `RSI ${x.rsi14} (75 초과 걸림 · 70 아슬) · 1시간 ${sgn(x.r1h ?? 0)}% (${hT}% 걸림 · ${hN}% 아슬)`, `RSI ${x.rsi14} · 1시간 ${sgn(x.r1h ?? 0)}%`);
     chk('downtrend', x.tr === 'down', false, `1시간 추세 ${x.tr || '?'}`, '1시간 하락 추세');
   }
   if (fin(x.spread)) chk('thin_book', x.spread > K.spread, x.spread > spN, `호가 차이 ${x.spread}% (${K.spread}% 걸림 · ${spN}% 아슬)`, `호가 차이 ${x.spread}%`);
@@ -336,7 +338,11 @@ export function riskRows(x, K = knobDefaults('RISK')) {
   if (fin(x.btc)) chk('btc_drop', x.btc <= -K.btc, x.btc <= -bN, `BTC 15분 ${sgn(x.btc)}% (−${K.btc}% 걸림 · −${bN}% 아슬)`, `BTC 15분 ${x.btc}%`);
   return rows;
 }
-export const riskChecks = (pick, sc, env = {}, K = knobs('RISK')) => riskRows(riskInp(pick, sc, env), K);
+// 🔧 v228.46 깃발 기준 자동 조정(flagtune.js)이 증명 뒤 걸어 두는 기준 (안 걸면 예전 그대로 knobs('RISK'))
+let RISK_LIVE = null;
+export const setRiskLive = f => { RISK_LIVE = typeof f === 'function' ? f : null; };
+export const riskK = () => { const K = knobs('RISK'); try { const o = RISK_LIVE?.(K); return o && typeof o === 'object' ? { ...K, ...o } : K; } catch { return K; } };
+export const riskChecks = (pick, sc, env = {}, K = riskK()) => riskRows(riskInp(pick, sc, env), K);
 export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
 
 // 태오가 보는 상승 힘 (0~3점)
