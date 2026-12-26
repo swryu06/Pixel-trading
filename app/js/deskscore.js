@@ -2,6 +2,7 @@
 //  ① 데스크 신호 줄마다 그때 값(가족·체결/호가 분위·RSI·종류·장세·시간대·새 줄의 호가 차이·ATR·손절·목표·비용·기대 여유·BTC·코인 지난 성적) → 비용 뺀 결과(net) 하나로 맞춤
 //  ② 모델: 표준화 릿지 선형 회귀 (닫힌 식 · 빠름 · 기여 = 무게 × 값 → 설명) · 최근 30일 그림자+실전 줄 전부 · 6시간마다 다시 배움 (조각조각 · 틱 안 막음)
 //  ③ 앞학습·뒤시험 5칸 (시험 칸 시작 전 30분 안 줄은 학습에서 뺌 · 미래 안 봄) → 시험 칸 예측으로 기준 고름: 고른 줄(코인×30분 묶음) 평균 > 0 · t > 1 · 20묶음↑
+//     (v228.70 검사: 칸마다 앞 칸으로만 고른 기준을 그 칸에서 채점 · 드문 특징(30줄 미만)은 무게 0 · 예측 ±1%)
 //     기준을 못 찾으면 점수 매수 끔 → "🧠 점수: 기록 부족 → 예전 방식" (예전 증명 길은 늘 그대로)
 //  ④ 실전 (그림자 아님): 예전 관문이 '안 삼'이라 한 신호만 · 점수 > 기준 (기대 관문에 막힌 신호는 점수 > 그 문턱도) · 코인 자기 기록 손해(15묶음↑ · 평균 < 0 · t < −1)면 안 삼
 //     처음 30번 ×0.5 · 자리가 모자라면 점수 높은 것부터 · 다른 안전장치(한도·브레이커·감사·유의·호가·시간·장세·보유 수·하루 횟수·잠금)는 그대로
@@ -14,7 +15,7 @@ import * as J from './journal.js';
 export const SC = Object.freeze({
   key: 'deskScoreSt', winMs: 30 * 86400e3, retrainMs: 6 * 3600e3, retryMs: 20 * 60e3, folds: 5, first: 0.4, purgeMs: 30 * 60e3 + 20e3 /* 30분 청산 + 20초 지정가 */, gap: 30 * 60e3,
   minTrain: 150, minTest: 20, minOosClu: 20, tMin: 1, halfN: 30, half: 0.5, revN: 20, revMin: 10, revDays: 3, sigN: 30, banN: 15, banT: -1,
-  lam: 30, clip: 3, cpK: 20, sigMs: 5 * 60e3, stepMs: 20, chunk: 400, memoMs: 60e3, liveMs: 30e3,
+  lam: 30, minNz: 30, evCap: 1, shareK: 2, ver: 2, clip: 3, cpK: 20, sigMs: 5 * 60e3, stepMs: 20, chunk: 400, memoMs: 60e3, liveMs: 30e3,
 });
 export const scModeOf = cfg => (cfg?.deskScore === 'off' ? 'off' : 'on');
 const fin = Number.isFinite;
@@ -73,22 +74,25 @@ export function scClu(R = [], gap = SC.gap) {
 const stOf = C => statA(aggSum(C.map(c => [1, c.net, c.net * c.net])));
 
 // ── 릿지 (조각조각 · yield 마다 틱에 돌려줌) ──
-function* fitGen(X, Y, idx, lam = SC.lam) {
-  const d = NF, n = idx.length, mu = new Array(d).fill(0), sd = new Array(d).fill(0); let ym = 0;
-  for (let k = 0; k < n; k++) { const x = X[idx[k]]; for (let i = 0; i < d; i++) mu[i] += x[i]; ym += Y[idx[k]]; if (k % SC.chunk === SC.chunk - 1) yield; }
+// 🧠 v228.70 검사 고침 1: 드문 특징이 한 줄을 외우지 않게 → 받침(가장 흔한 값과 다른 줄 수) 30개 미만 특징은 끔 (act 0 · 무게 0) · 특징마다 λ × n ÷ 받침 · mask = 쓸 수 있는 특징만
+function* fitGen(X, Y, idx, lam = SC.lam, mask = null) {
+  const d = NF, n = idx.length, mu = new Array(d).fill(0), sd = new Array(d).fill(0), cnt = Array.from({ length: d }, () => new Map()); let ym = 0;
+  for (let k = 0; k < n; k++) { const x = X[idx[k]]; for (let i = 0; i < d; i++) { mu[i] += x[i]; const v = r4(x[i]), C = cnt[i]; C.set(v, (C.get(v) || 0) + 1); } ym += Y[idx[k]]; if (k % SC.chunk === SC.chunk - 1) yield; }
   for (let i = 0; i < d; i++) mu[i] /= n; ym /= n;
+  const nz = cnt.map(C => { let mx = 0; for (const c of C.values()) if (c > mx) mx = c; return n - mx; }), act = nz.map((c, i) => (c >= SC.minNz && (!mask || mask[i]) ? 1 : 0));
   for (let k = 0; k < n; k++) { const x = X[idx[k]]; for (let i = 0; i < d; i++) sd[i] += (x[i] - mu[i]) ** 2; if (k % SC.chunk === SC.chunk - 1) yield; }
   for (let i = 0; i < d; i++) sd[i] = Math.sqrt(sd[i] / Math.max(1, n - 1)) || 1;
   const A = Array.from({ length: d }, () => new Array(d).fill(0)), b = new Array(d).fill(0), z = new Array(d);
   for (let k = 0; k < n; k++) {
     const x = X[idx[k]], y = Y[idx[k]] - ym;
-    for (let i = 0; i < d; i++) z[i] = (x[i] - mu[i]) / sd[i];
+    for (let i = 0; i < d; i++) z[i] = act[i] ? (x[i] - mu[i]) / sd[i] : 0;
     for (let i = 0; i < d; i++) { const zi = z[i]; if (!zi) continue; b[i] += zi * y; const Ai = A[i]; for (let j = i; j < d; j++) Ai[j] += zi * z[j]; }
     if (k % SC.chunk === SC.chunk - 1) yield;
   }
-  for (let i = 0; i < d; i++) { for (let j = 0; j < i; j++) A[i][j] = A[j][i]; A[i][i] += lam; }
+  for (let i = 0; i < d; i++) { for (let j = 0; j < i; j++) A[i][j] = A[j][i]; A[i][i] += lam * (act[i] ? n / nz[i] : 1); }
   yield;
-  return { mu, sd, w: solve(A, b), b: ym };
+  const w = solve(A, b).map((v, i) => (act[i] ? v : 0));
+  return { mu, sd, w, b: ym, act };
 }
 // 가우스 소거 (부분 피벗)
 export function solve(A, b) {
@@ -121,6 +125,20 @@ export function* scThrGen(oos = [], o = {}) {
   if (!best) return { thr: null, why: top?.n ? `시험 ${top.n}묶음 평균 ${top.m}% · t ${top.t} (기준 못 찾음)` : '시험에서 점수 > 0 인 신호 없음' };
   return { thr: best.thr, n: best.n, m: best.m, sd: r3((best.se || 0) * Math.sqrt(best.n)), t: best.t, why: '' };
 }
+// 기준 고르기 한 번 더 미래 안 봄 (oos 줄마다 k = 칸): 칸 j 의 기준 = 앞 칸들 예측으로만 고름 → 칸 j 에서 기준 넘은 줄 · 모두 모아 묶음 평균 > 0 · t > 1 · 20묶음↑ · 고른 칸 2개↑ 중 이득 칸이 반 넘게
+export function scNest(oos = [], o = {}) { return scRunSync(scNestGen(oos, o)); }
+export function* scNestGen(oos = [], o = {}) {
+  const minN = o.minN ?? SC.minOosClu, tMin = o.tMin ?? SC.tMin, ks = [...new Set(oos.map(r => r.k))].sort((a, b) => a - b), sel = []; let nk = 0, pk = 0;
+  for (let j = 1; j < ks.length; j++) {
+    const th = yield* scThrGen(oos.filter(r => r.k < ks[j]), o); if (th.thr == null) continue;
+    const q = oos.filter(r => r.k === ks[j] && r.p > th.thr); sel.push(...q);
+    if (q.length) { nk++; if (stOf(scClu(q)).m > 0) pk++; }
+  }
+  const st = stOf(scClu(sel));
+  if (st.n >= minN && st.m > 0 && st.t > tMin && !(nk >= 2 && pk * 2 > nk)) return { ok: false, n: st.n, why: `칸마다 새로 고른 기준: 이득 칸 ${pk}/${nk} (반 넘어야 · 운일 수 있음)` };
+  if (!(st.n >= minN && st.m > 0 && st.t > tMin)) return { ok: false, n: st.n, why: st.n ? `칸마다 새로 고른 기준 시험 ${st.n}묶음 평균 ${st.m}% · t ${st.t} (기준 못 찾음)` : '칸마다 새로 고른 기준으로 고른 신호 없음' };
+  return { ok: true, n: st.n, m: st.m, sd: r3((st.se || 0) * Math.sqrt(st.n)), t: st.t };
+}
 // 코인 지난 성적 (시간 순 R): 그 줄 시각에 결과가 이미 난 줄만 (t + 30분 ≤ 지금 줄 t · 미래 안 봄)
 export function scCpSeq(R = [], purge = SC.purgeMs) {
   const out = new Array(R.length), cs = new Map(); let j = 0;
@@ -137,23 +155,31 @@ export function* scTrainGen(rows = [], now = Date.now(), o = {}) {
   const CP = scCpSeq(R, purge), X = new Array(n), Y = new Array(n); yield;
   for (let i = 0; i < n; i++) { X[i] = scFeat(R[i], CP[i]); Y[i] = Math.max(-SC.clip, Math.min(SC.clip, R[i].net)); if (i % SC.chunk === SC.chunk - 1) yield; }
   const cm = {}; for (const r of R) { const s = (cm[r.m] ||= [0, 0]); s[0]++; s[1] = r4(s[1] + r.net); }
-  const base = { v: 1, at: now, n, nf: NF, cm };
+  const base = { v: SC.ver, at: now, n, nf: NF, cm };
   const minTrain = o.minTrain ?? SC.minTrain, folds = o.folds ?? SC.folds;
   if (n < minTrain + SC.minTest) return { ...base, thr: null, why: `학습 ${n}건 (${minTrain + SC.minTest}건 필요)` };
   // 앞학습·뒤시험: 앞 40% 는 학습만 · 나머지를 5칸 · 칸 시작 전 30분(결과 안 난 줄)은 학습에서 뺌
-  const s0 = Math.floor(n * SC.first), step = (n - s0) / folds, oos = [], F = [];
+  const s0 = Math.floor(n * SC.first), step = (n - s0) / folds, oos = [], F = []; let last = null;
   for (let k = 0; k < folds; k++) {
     const a = s0 + Math.floor(k * step), b = k === folds - 1 ? n : s0 + Math.floor((k + 1) * step); if (b - a < 1) continue;
     const T0 = R[a].t, tr = []; for (let i = 0; i < a; i++) if (R[i].t + purge <= T0) tr.push(i);
     if (tr.length < minTrain) { F.push({ start: T0, nTrain: tr.length, nTest: 0, skip: 1 }); continue; }
     const fit = yield* fitGen(X, Y, tr, o.lam ?? SC.lam);
-    for (let i = a; i < b; i++) oos.push({ t: R[i].t, m: R[i].m, net: R[i].net, p: predRaw(fit, X[i]) });
+    for (let i = a; i < b; i++) oos.push({ t: R[i].t, m: R[i].m, net: R[i].net, p: predRaw(fit, X[i]), k, i }); last = fit;
     F.push({ start: T0, nTrain: tr.length, nTest: b - a, lastTrainT: R[tr.at(-1)].t });
     yield;
   }
-  const th = yield* scThrGen(oos, o);
-  const all = Array.from({ length: n }, (_, i) => i), fit = yield* fitGen(X, Y, all, o.lam ?? SC.lam);
-  return { ...base, mu: fit.mu.map(r4), sd: fit.sd.map(r4), w: fit.w.map(r4), b: r4(fit.b), thr: th.thr, wf: th.thr == null ? null : { n: th.n, m: th.m, sd: th.sd, t: th.t }, why: th.why || '', nOos: oos.length, folds: F };
+  // 🧠 v228.70 검사 고침 2: 기준 고르기도 미래 안 봄 → 칸 k 의 기준은 앞 칸(1..k−1) 시험 예측으로만 고르고 칸 k 에서 채점 · 그 채점만 모아 평균 > 0 · t > 1 이어야 켬
+  const nest = yield* scNestGen(oos, o), th = nest.ok ? yield* scThrGen(oos, o) : { thr: null, why: nest.why };
+  // 🧠 고침 1: 마지막 모델은 마지막 칸 학습에서 쓸 수 있던 특징만 (시험 안 거친 무게 안 씀) · 예측은 시험 예측 범위 · ±1% 안으로
+  const all = Array.from({ length: n }, (_, i) => i); let fit = yield* fitGen(X, Y, all, o.lam ?? SC.lam, last?.act || null), dep = 'all';
+  const ps = oos.map(r => r.p).filter(fin), pr = ps.length ? [r4(Math.max(-SC.evCap, Math.min(...ps))), r4(Math.min(SC.evCap, Math.max(...ps)))] : [-SC.evCap, SC.evCap];
+  if (th.thr != null && last) { // 마지막 모델이 기준을 넘기는 몫이 시험 때보다 훨씬 많으면 → 시험 거친 마지막 칸 모델을 씀
+    const so = oos.filter(r => r.p > th.thr).length / oos.length; let sf = 0; for (const r of oos) if (predRaw(fit, X[r.i]) > th.thr) sf++; sf /= oos.length;
+    if (sf > SC.shareK * so + 0.05) { fit = last; dep = 'last'; }
+  }
+  const act = fit.act.reduce((a, v) => a + v, 0);
+  return { ...base, mu: fit.mu.map(r4), sd: fit.sd.map(r4), w: fit.w.map(r4), b: r4(fit.b), pr, act, dep, thr: th.thr, wf: th.thr == null ? null : { n: nest.n, m: nest.m, sd: nest.sd, t: nest.t }, why: th.why || '', nOos: oos.length, folds: F };
 }
 // 조각 실행: 한 조각 stepMs(20ms) 넘으면 setTimeout 으로 틱에 돌려줌
 export async function scRun(gen, stepMs = SC.stepMs, onStep = null) {
@@ -168,9 +194,10 @@ export async function scRun(gen, stepMs = SC.stepMs, onStep = null) {
 export function scRunSync(gen) { let r; do r = gen.next(); while (!r.done); return r.value; }
 // 점수: { ev, top3:[{ko, c}] } · 모델 없거나 특징 수가 다르면 null
 export function scPredict(M, r) {
-  if (!M?.w || M.w.length !== NF || M.nf !== NF) return null;
+  if (!M?.w || M.w.length !== NF || M.nf !== NF || M.v !== SC.ver) return null; // 예전 모델(v1 · 드문 특징 외움)은 안 씀 → 다시 배울 때까지 예전 방식
   const x = scFeat(r, cpOf(M.cm?.[r?.m])), g = new Map(); let ev = M.b;
   for (let i = 0; i < NF; i++) { const c = M.w[i] * (x[i] - M.mu[i]) / (M.sd[i] || 1); ev += c; const ko = FEAT[i][1]; g.set(ko, (g.get(ko) || 0) + c); }
+  const lo = Math.max(-SC.evCap, fin(M.pr?.[0]) ? M.pr[0] : -SC.evCap), hi = Math.min(SC.evCap, fin(M.pr?.[1]) ? M.pr[1] : SC.evCap); ev = Math.max(lo, Math.min(hi, ev)); // 🧠 고침 1: 시험 예측 범위 · ±1%
   const top3 = [...g.entries()].filter(([, c]) => Math.abs(c) >= 0.005).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([ko, c]) => ({ ko, c: r2(c) }));
   return { ev: r2(ev), top3 };
 }
@@ -197,7 +224,7 @@ export function scLive(cfg = {}, S = {}, trades = [], now = Date.now()) {
   if (S.off && now >= +S.off.until) { S.from = +S.off.until; S.was = S.off; delete S.off; ch = true; say = '🧠 유진 점수 3일 쉼 끝 · 다시 점수로 삼'; }
   if (S.off) return { on: false, why: `쉼 ~${kday(+S.off.until)} (${S.off.why})`, ch };
   const M = S.m;
-  if (!M || M.thr == null) return { on: false, fb: 1, why: '기록 부족 → 예전 방식', ch, say };
+  if (!M || M.thr == null || M.v !== SC.ver) return { on: false, fb: 1, why: '기록 부족 → 예전 방식', ch, say };
   const T = scTrades(trades, cfg.mode || null, S.from || 0), L = T.slice(-SC.revN), sum = r2(L.reduce((a, t) => a + t.pct, 0));
   let off = null;
   if (L.length >= SC.revMin && sum < 0) off = `최근 점수 매수 ${L.length}번 합 ${sum}%`;
@@ -213,7 +240,7 @@ export function scLine(cfg = {}, S = {}, trades = [], todayN = 0, now = Date.now
   if (scModeOf(cfg) === 'off') return '🧠 유진 점수: ⚙ 끔 (예전 방식만)';
   const M = S.m, L = scTrades(trades, cfg.mode || null, 0).slice(-SC.revN), sum = r2(L.reduce((a, t) => a + t.pct, 0));
   const head = `🧠 유진 점수: 학습 ${M?.n || 0}건`;
-  if (!M || M.thr == null) return `${head} · 기록 부족 → 예전 방식`;
+  if (!M || M.thr == null || M.v !== SC.ver) return `${head} · 기록 부족 → 예전 방식`;
   const tail = ` · 오늘 점수 매수 ${todayN} · 최근 ${L.length}번 합 ${sg(sum)}%`;
   if (S.off && now < +S.off.until) return `${head} · ↩ 쉼 ~${kday(+S.off.until)}${tail}`;
   return `${head} · 기준 ${sg(r2(M.thr))}%${tail}`;
@@ -237,7 +264,7 @@ export const methods = {
   // 6시간마다 다시 배움 (기다리지 않음 · 조각조각 · 보기만 창은 안 함)
   scTick(now = Date.now()) {
     if (scModeOf(this.cfg) === 'off' || this.roOn || this.scBusy) return false;
-    const M = this.scS().m; if (M && now - (M.at || 0) < SC.retrainMs && now >= (M.at || 0)) return false;
+    const M = this.scS().m; if (M && M.v === SC.ver && now - (M.at || 0) < SC.retrainMs && now >= (M.at || 0)) return false;
     if (now - (this.scTryAt || 0) < SC.retryMs) return false;
     this.scTryAt = now; this.scBusy = true;
     const rows = scRows(this.deskL?.() || {}, now);

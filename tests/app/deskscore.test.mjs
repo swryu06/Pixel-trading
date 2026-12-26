@@ -19,7 +19,7 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 const T0 = 1.8e12;
 // B 가족이 있으면 이득 · 없으면 손해 (잡음 큼)
 const synth = (n = 2000, good = 0.35, bad = -0.25, gap = 7 * 60e3) => Array.from({ length: n }, (_, i) => { const b = rnd() < 0.4; return { t: T0 + i * gap, m: 'KRW-' + 'ABCDEFGH'[i % 8], f: b ? 'AB' : 'AD', fill: 1, net: +((b ? good : bad) + (rnd() - 0.5) * 2).toFixed(3) }; });
-const flat = (b = 0.5, thr = 0.1, o = {}) => ({ v: 1, nf: C.NF, n: 500, at: Date.now(), w: new Array(C.NF).fill(0), mu: new Array(C.NF).fill(0), sd: new Array(C.NF).fill(1), b, thr, wf: { n: 40, m: 0.3, sd: 0.8, t: 2.5 }, cm: {}, ...o });
+const flat = (b = 0.5, thr = 0.1, o = {}) => ({ v: C.SC.ver, nf: C.NF, n: 500, at: Date.now(), w: new Array(C.NF).fill(0), mu: new Array(C.NF).fill(0), sd: new Array(C.NF).fill(1), b, thr, wf: { n: 40, m: 0.3, sd: 0.8, t: 2.5 }, cm: {}, ...o });
 const sct = (n, pct, at0 = Date.now() - 86400e3) => Array.from({ length: n }, (_, i) => ({ via: 'desk', market: 'KRW-A', mode: 'live', at: new Date(at0 + i * 60e3).toISOString(), pct: typeof pct === 'function' ? pct(i) : pct, dk: { sc: 1, sev: 0.3 } }));
 
 test('① 특징: 결정 때 값만 · 종류 · 가족 · 분위 · 장세 · 시간대 · 새 줄 sf · 다인 감사(나중 값)는 안 씀', () => {
@@ -170,13 +170,13 @@ test('⑩ 엔진: 데스크 전체 ⛔ 로 그림자가 된 신호 → 점수 > 
 });
 
 test('⑩b 기대 관문에 막힌 원래 신호 → 점수가 그 문턱(need)과 기준을 둘 다 넘어야 · 다시 걸기 문턱은 신호 때 기대', () => {
-  const hk = (e) => { e.deskNetK = () => 100; e.deskEvNet = () => ({ on: false }); };
+  const hk = (e) => { e.deskNetK = () => 3; e.deskEvNet = () => ({ on: false }); };
   let o = evalOnce({ rows: goodA, hook: hk });
-  assert.equal(o.r, null, '기대 관문 막힘'); assert.equal(o.tries.length, 0, '점수 0.5 < 문턱 (비용 × 100)');
+  assert.equal(o.r, null, '기대 관문 막힘'); assert.equal(o.tries.length, 0, '점수 0.5 < 문턱 (비용 × 3)');
   assert.equal(o.v.open[0].ev, 0, '기대 관문 전 그림자'); assert.ok(Array.isArray(o.v.open[0].sf));
-  o = evalOnce({ rows: goodA, hook: hk, model: flat(50, 0.1) });
+  o = evalOnce({ rows: goodA, hook: hk, model: flat(0.99, 0.1) });
   assert.equal(o.tries.length, 1); const x = o.tries[0];
-  assert.equal(x.sc.ev, 50); assert.ok(x.need <= x.en && x.need0 <= x.en, '다시 걸기는 신호 때 기대보다 나빠질 때만 안 삼'); assert.equal(x.evx, undefined);
+  assert.equal(x.sc.ev, 0.99); assert.ok(x.need <= x.en && x.need0 <= x.en, '다시 걸기는 신호 때 기대보다 나빠질 때만 안 삼'); assert.equal(x.evx, undefined);
   assert.equal(o.v.open[0].sc, 1);
 });
 
@@ -216,4 +216,55 @@ test('⑬ 📋 한 줄 · ☁️ 서버 stSlice dsc → 폰 dscView · ⚙ 네 �
   assert.ok(read('app/README.md').includes('\n## v228.70 🧠 유진 점수 하나로 (바로 실전 · 처음 30번 절반 크기)'));
   const diff = execSync('git diff --name-only b6bd24a -- app/js/engine.js app/js/broker.js server', { cwd: new URL('../../', import.meta.url) }).toString().trim();
   assert.equal(diff, '', 'engine.js·broker.js·server 안 건드림');
+});
+
+// ── v228.70 검사 고침 ──
+const RGm = await import('../../app/js/deskrg.js');
+test('검사 고침 1: 한 줄만 있는 드문 특징(가족 G · 가족 수)은 외우지 않음 · 시험 안 거친 sf 무게는 0 · 예측은 ±1% · 예전 모델(v1)은 안 씀', () => {
+  let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647, now = T0 + 40 * 86400e3, R = [];
+  for (let i = 0; i < 3000; i++) { const b = rn(); R.push({ t: now - 29 * 86400e3 + i * 800e3, m: 'KRW-C' + (i % 15), net: -0.3 + 0.8 * b + (rn() - 0.5) * 1.2, fill: 1, f: 'AB', tv: { Bq: b } }); }
+  R.push({ t: now - 3600e3, m: 'KRW-C1', net: 3, fill: 1, f: 'ABG', tv: { Bq: 0.1 } });
+  // 새 줄(sf)은 맨 끝 25줄만 → 마지막 칸 학습엔 없음 → 마지막 모델도 sf 무게 0
+  for (let i = R.length - 26; i < R.length - 1; i++) R[i] = { ...R[i], sf: [0.1, 0.5, 0.6, 0.8, 0.2, i % 2 ? 3 : -3, 0.1], net: i % 2 ? 3 : -3 };
+  const M = C.scRunSync(C.scTrainGen(R, now));
+  assert.ok(M.thr != null && M.v === C.SC.ver, String(M.why));
+  const no = C.scPredict(M, { t: now, m: 'KRW-C2', f: 'AB', tv: { Bq: 0.1 } }), g = C.scPredict(M, { t: now, m: 'KRW-C2', f: 'ABG', tv: { Bq: 0.1 } });
+  assert.ok(Math.abs(g.ev - no.ev) < 0.05 && g.ev < M.thr, `G 한 줄 외움: ${g.ev} vs ${no.ev}`);
+  const at = k => C.FEAT.findIndex(f => f[0] === k);
+  for (const k of ['fG', 'nf', 'sf_', 'sp', 'gap']) assert.equal(M.w[at(k)], 0, k);
+  assert.ok(M.pr[0] >= -1 && M.pr[1] <= 1 && M.pr[0] < M.pr[1]);
+  const big = C.scPredict({ ...M, b: 9 }, { t: now, m: 'KRW-C2', f: 'AB', tv: { Bq: 0.9 } }); assert.ok(big.ev <= Math.min(1, M.pr[1]) + 0.005, '시험 예측 범위 · ±1% 안');
+  assert.equal(C.scPredict({ ...M, v: 1 }, { t: now, m: 'KRW-C2', f: 'AB' }), null, '예전 모델 안 씀');
+  assert.equal(C.scLive({}, { m: { ...M, v: 1 } }, [], Date.now()).fb, 1);
+});
+
+test('검사 고침 2: 잡음뿐이면 기준을 거의 못 찾음 (칸마다 앞 칸으로만 기준 고르고 그 칸에서 채점) · 첫 칸만 좋은 운은 안 켬', () => {
+  let found = 0; const now = T0 + 40 * 86400e3, fams = ['AB', 'AC', 'ABD', 'BE', 'ACE', 'AE'];
+  for (let s = 1; s <= 40; s++) {
+    let sd = s * 7919 + 13; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647, R = [];
+    for (let i = 0; i < 2000; i++) R.push({ t: now - 29 * 86400e3 + i * 1250e3, m: 'KRW-C' + Math.floor(rn() * 15), net: (rn() - 0.5) * 2.4, fill: 1, f: fams[Math.floor(rn() * 6)], tv: { Bq: rn(), Cq: rn(), Ersi: rn() * 100 }, rg: ['t', 'r', 'v'][Math.floor(rn() * 3)], mk: rn() < 0.3 ? 1 : 0 });
+    if (C.scRunSync(C.scTrainGen(R, now)).thr != null) found++;
+  }
+  assert.ok(found <= 4, `잡음에서 기준 ${found}/40 (예전 17/40)`);
+  // 칸 0 만 이득 · 뒤 칸은 손해 → 칸 0 으로 고른 기준이 뒤 칸에서 손해 → 못 켬
+  const oos = []; for (let k = 0; k < 5; k++) for (let i = 0; i < 120; i++) oos.push({ k, t: T0 + (k * 120 + i) * 40 * 60e3, m: 'KRW-A', p: i % 2 ? 0.5 : -0.5, net: i % 2 ? (k === 0 ? 0.6 : -0.3) : -0.1 });
+  const ns = C.scNest(oos); assert.equal(ns.ok, false, ns.why);
+  const good = oos.map(r => ({ ...r, net: r.p > 0 ? 0.4 + (r.t / 6e4 % 3) * 0.1 : -0.3 })); assert.equal(C.scNest(good).ok, true);
+});
+
+test('검사 고침 3: 기대 관문에 막힌 신호의 점수 매수도 📉 장세 판정·🔬 증명된 깊은 거르기 그대로', () => {
+  const hk = (e) => { e.deskNetK = () => 3; e.deskEvNet = () => ({ on: false }); };
+  // 깊은 거르기 no → 안 삼 · half → ×0.5 (깊은 표시는 복사본 · 그림자 줄엔 dp 안 붙음)
+  let o = evalOnce({ rows: goodA, model: flat(0.99, 0.1), hook: e => { hk(e); e.deepTag = (m, sh) => { sh.dp = { nH: 0 }; return { no: '📓 나쁜 시간 (증명됨)' }; }; } });
+  assert.equal(o.tries.length, 0, '증명된 깊은 거르기 = 안 삼'); assert.equal(o.v.open[0].dp, undefined);
+  o = evalOnce({ rows: goodA, model: flat(0.99, 0.1), hook: e => { hk(e); e.deepTag = () => ({ half: true }); } });
+  assert.equal(o.tries.length, 1); assert.equal(o.tries[0].dsz, 0.5);
+  // 장세: 이 신호 종류가 지금 장세에서 지는 기록 → 줄에 rgD 's' → drLive 쉼
+  o = evalOnce({ rows: goodA, model: flat(0.99, 0.1), hook: hk }); const F = o.v.open[0].f; assert.ok(F);
+  const lose = Array.from({ length: 20 }, (_, i) => ({ m: 'KRW-C', t: now0 - 86400e3 + i * 40 * 60e3, net: i % 2 ? -0.5 : -0.55, fill: 1, f: F, rg: 'r' }));
+  RGm._resetDr();
+  o = evalOnce({ rows: [...goodA, ...lose], model: flat(0.99, 0.1), hook: (e, now) => { hk(e); S.save('regimeSt', { ph: 'shadow', from: 0, cur: 'r', rAt: now }); S.save(RGm.DR.st, { ph: 'act', at: now - 1e3, from: 0 }); } });
+  assert.equal(o.tries.length, 1); const x = o.tries[0];
+  assert.equal(x.sh.rgD, 's', '장세 판정 붙음'); assert.ok(x.sh === o.v.open[0] || !o.v.open.length || x.sh.ev === 0);
+  assert.match(RGm.drLive(o.e, x, o.now).no || '', /지는 신호/);
 });

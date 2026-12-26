@@ -992,7 +992,11 @@ export const methods = {
       if (!lx) {
         const esh = c.evShAt === now ? c.evSh : null; // 방금 적은 그림자 (5분 쉼이면 없음)
         // 🧠 v228.70 기대 관문에 막힌 원래 신호: 점수 기대가 그 문턱(need)과 점수 기준을 둘 다 넘으면 실전 (다시 걸기는 신호 때 기대보다 나빠질 때만 안 삼)
-        if (deskModeOf(this.cfg) === 'auto') { try { this.scTry?.(m, now, { kind: 'ev0', row: esh || evRowOf(m, now, eo), need, x: { at: now, name: this.names?.[m] || nm(m), why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg, mkt, rt, need: Math.min(need, en), need0: Math.min(r3(rt * kOld), en), cap, prof: pNear ? prof : null, su: A?.id || null, f, en, b, sh: esh, sg, tk: tks.map(h => h.id), ...(wide ? { wide } : {}) } }); } catch { /* 점수만 */ } }
+        if (deskModeOf(this.cfg) === 'auto') { try {
+          // 🧠 v228.70 검사 고침 3: 점수 매수도 📉 장세 판정(rgD → drLive 쉼·반만) · 🔬📓🗺 증명된 깊은 거르기(no 안 삼 · half ×0.5) 그대로 (깊은 표시는 복사본에만 · 그림자 안 만듦)
+          const er = esh || evRowOf(m, now, eo); if (!er.rgD) { try { drTag(this, er, now); } catch { /* 상황 표시만 */ } }
+          let ex = null; try { ex = this.deepTag?.(m, { ...er }, now, { entry, ask, bid, px, rt, loose: 1 }) || null; } catch { ex = null; }
+          if (!ex?.no) this.scTry?.(m, now, { kind: 'ev0', row: er, need, x: { at: now, name: this.names?.[m] || nm(m), why: why0, entry, ask, last: px, sp, stopPct: sto.stopPct, tg, mkt, rt, need: Math.min(need, en), need0: Math.min(r3(rt * kOld), en), cap, prof: pNear ? prof : null, su: A?.id || null, f, en, b, sh: er, sg, tk: tks.map(h => h.id), ...(wide ? { wide } : {}), ...(ex?.half ? { dsz: 0.5 } : {}), ...(ex?.tg > 0 && ex.tg < tg ? { tg: ex.tg } : {}) } }); } catch { /* 점수만 */ } }
       }
       return note(`기대 ${en}% < ${need}%`);
     }
