@@ -35,6 +35,7 @@ import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; i
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
 import { labOut } from './lab.js'; import { cwSum } from './labcw.js'; import { mjSum } from './labmj.js'; import { ehSum } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (직원 상태 · 📋 줄 → 폰 · stSlice lb)
 import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.js'; import { tySum } from './labty.js'; import { sySum } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📋 줄 · 🧯 보고 → 폰 · stSlice lb2)
+import { ldOut, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -316,6 +317,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     i4: (() => { try { return i4LineNow(cfg, () => engine?.deskS?.() || {}, () => engine?.deskL?.()?.i4rows || [], now); } catch { return ''; } })(), // 📊 v228.70 새 지표 4개 (폰 📋)
     lb: (() => { try { return { s: labOut(), cw: cwSum(cfg, null, now), mj: mjSum(cfg), eh: ehSum(cfg, undefined, now) }; } catch { return null; } })(), // 🧪 v228.79 B1 채원·무진·은호 (상태 · 📋 줄 → 폰)
     lb2: (() => { try { return { ia: iaSum(cfg, now), hr: hrSum(cfg, undefined, now, { max: HR_EMIT_MAX }), ty: tySum(cfg, undefined, now), sy: sySum(cfg) }; } catch { return null; } })(), // 🧪 v228.82 B1 이안·하람·태윤·소율 (📋 줄 · 🧯 최근 보고 → 폰 · 직원 상태는 lb.s)
+    ld: (() => { try { return ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 }); } catch { return null; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 6000자 · 15초 기억 · 따로 보냄)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -1017,6 +1019,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       lastPos = new Map([...pm].map(([id, p]) => [id, { market: p.market, name: p.name, qty: +p.qty || 0 }]));
       const cn = d.cn; delete d.cn; // 🤝 v228.17 합의(≤4KB)도 따로
       const rs = d.res; delete d.res; // ☁️ v228.7 후보(≤3KB)는 따로 보냄 → 보유·대기 작전이 많은 st 가 16000 자를 넘어 통째로 버려지지 않게
+      let ld = d.ld; if (ld) { delete d.ld; if (JSON.stringify(d).length + JSON.stringify(ld).length < 14000) { d.ld = ld; ld = null; } } // 🧪 v228.83 B1 직원 자세히(≤6000자): 같이 실으면 16000 넘을 때만 따로
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
@@ -1026,6 +1029,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       if (bw) emit({ t: 'st', d: { bw } });
       if (ac) emit({ t: 'st', d: { ac } });
       if (aw) emit({ t: 'st', d: { aw } });
+      if (ld) emit({ t: 'st', d: { ld } });
       saveCnt();
     } catch { /* 다음에 */ }
   };

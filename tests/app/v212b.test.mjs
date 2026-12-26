@@ -171,7 +171,7 @@ test('🤝 합의 카드 칩 · 연결 · 서비스 워커', () => {
   assert.match(read('app/js/tourney.js'), /c67Step\(cs, c67Pairs\(RW\(\), days/);
   assert.match(read('app/js/tourney.js'), /m6 = csTrain\(R, H, NS6\)/);
   const sw = read('app/sw.js'); for (const f of ['desk', 'deskui', 'desktech', 'desktech2', 'desktechx', 'grad', 'exitx', 's2code']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(sw, /const V = 'pt-v228.82'/);
+  assert.match(sw, /const V = 'pt-v228.83'/);
   assert.match(read('app/js/inspect.js'), /inspDesk\(pick, now = Date\.now\(\)\)/);
   // 유진 카드: 다인 감사 그림자 · 체결 기술 · 잘 맞는 기술
   S.save(D.DK.stKey, { coins: ['KRW-A'], pins: [], prof: {}, tech: { 'KRW-A': { at: 1, ids: { pv: { n: 100, mean: 0.2 } } } }, days: {}, hist: [], cand: [], selAt: Date.now() });

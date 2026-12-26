@@ -10,6 +10,7 @@ import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 
 import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum, mjHtml, mjIdle } from './labmj.js'; import { ehInstall, ehSum, ehHtml, ehFindMark } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호)
 import { iaInstall, iaWrapBroker, iaSum, iaHtml, iaMode } from './labia.js'; import { hrInstall, hrSum, hrHtml, hrCardHtml } from './labhr.js'; import { tyInstall, tySum, tyHtml } from './labty.js'; import { syInstall, sySum, syHtml } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율)
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
+import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
 import { koNames, dispWho, logPassOf, foldHtml } from './names.js';
 import { rvParse } from './rvroom.js'; // 📚 v228.41 복기 결과 → 복기·매도실 화이트보드 (그림만)
@@ -927,7 +928,8 @@ const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
 // 🧪 v228.76 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
 const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
-let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
+function labDetail(id) { const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv }); } // 🧪 v228.83 말풍선 누르면 자세히
+let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
   if (!faceGl) faceGl = glInfo();

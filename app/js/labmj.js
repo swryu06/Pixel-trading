@@ -130,6 +130,7 @@ export function mjTell(v, it, cfg, now = Date.now(), send = tgSend) {
   if (now - (+tg[k] || 0) < MJ.tgGapMs) return false;
   tg[k] = now;
   for (const x of Object.keys(tg)) if (now - tg[x] > 864e5) delete tg[x];
+  (v.al ||= []).push({ at: now, t: String(it.t || '').slice(0, 80) }); if (v.al.length > 8) v.al.splice(0, v.al.length - 8); // 🧪 v228.83 최근 알림 (자세히 보기)
   try { send(`👀 무진 관제: ${it.t}`, `mj:${k}:${now}`, cfg); } catch { /* 알림만 */ }
   return true;
 }
@@ -157,7 +158,7 @@ export async function mjTick(eng, { now = Date.now(), ver = '', trades = [], err
   // ① 점검
   let r = { iss: [], fix: [] };
   try { r = mjCheck(eng, now, { audit }); } catch { /* 다음 분 */ }
-  if (r.fix.length) { try { eng.save?.(); } catch { /* 다음 저장 */ } v.fixN = (+v.fixN || 0) + r.fix.length; v.fixLast = { at: now, t: r.fix[0].t.slice(0, 80) }; for (const f of r.fix) mjTell(v, f, cfg, now, send); }
+  if (r.fix.length) { try { eng.save?.(); } catch { /* 다음 저장 */ } v.fixN = (+v.fixN || 0) + r.fix.length; v.fixLast = { at: now, t: r.fix[0].t.slice(0, 80) }; v.fixes = [...(Array.isArray(v.fixes) ? v.fixes : []), ...r.fix.map(f => ({ at: now, t: f.t.slice(0, 80) }))].slice(-8); for (const f of r.fix) mjTell(v, f, cfg, now, send); }
   for (const it of r.iss) mjTell(v, it, cfg, now, send);
   v.last = { at: now, iss: r.iss.slice(0, MJ.keepIss).map(x => ({ k: x.k, t: x.t.slice(0, 80) })) };
   // 🐞 버그 사냥 03:20
@@ -165,7 +166,7 @@ export async function mjTick(eng, { now = Date.now(), ver = '', trades = [], err
   if (bd) {
     v.bugDay = bd;
     const L = [...mjErrTop(errs(), box(), now), ...mjWeird(trades, now)].slice(0, MJ.bugMax);
-    v.bug = { at: now, n: L.length };
+    v.bug = { at: now, n: L.length, L: L.map(x => String(x).slice(0, 90)) }; // 🧪 v228.83 목록도 남김 (자세히 보기)
     const t = mjBugText(L); if (t) { try { send(t, `mj:bug:${bd}`, cfg); } catch { /* 알림만 */ } }
   }
   mjSave(v);

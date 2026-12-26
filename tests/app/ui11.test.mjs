@@ -144,8 +144,8 @@ test('📱 화면만 바뀜: 매매 파일 (엔진·브로커·데스크·리스
   for (const f of files) assert.ok(!/^server\/|engine\.js$|broker\.js$|desk[^/]*\.js$|risk[^/]*\.js$/.test(f), `매매 파일 ${f}`);
 });
 
-test('📱 README v228.75 칸 있음 · 서비스 워커 pt-v228.82', () => {
+test('📱 README v228.75 칸 있음 · 서비스 워커 pt-v228.83', () => {
   const rd = read('app/README.md');
   assert.ok(rd.split('\n## ').some(x => x.startsWith('v228.75 📱 아이폰 글자·대비 정리 (3D 이름표 11px · 겹침 피하기 · 대비 기준 · 버튼 크기)'))); // 🔀 v228.76 합침: 맨 위 자리 대신 찾기
-  assert.match(read('app/sw.js'), /pt-v228\.82/);
+  assert.match(read('app/sw.js'), /pt-v228\.83/);
 });

@@ -959,6 +959,22 @@ p.sid{margin:0 0 4px}
 .labpop .lps i{width:8px;height:8px;border-radius:50%;flex:none}
 .labpop .lpm{display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-size:12px;color:#6f6359;font-weight:700}
 .labpop .labx{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:9px;border:1px solid #e9e0d3;background:#fff;color:#2a231e;font:800 14px/1 sans-serif;cursor:pointer}
+/* 🧪 v228.83 직원 자세히 판 (말풍선·이름표 누르면 · 아래에서 올라옴 · 스크롤 · ✕ 44px) */
+.labtag::before{content:'';position:absolute;inset:-13px -4px}
+.labchip{min-height:44px}
+.labbg{position:fixed;inset:0;z-index:90;background:rgba(30,22,16,.45)}
+.labpop.labsheet{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:91;max-height:82vh;max-height:82dvh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:14px 14px calc(12px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.labpop.labsheet .labx{width:44px;height:44px;right:10px;top:10px;font-size:18px;border-radius:12px}
+.labpop.labsheet .lph{padding-right:52px;min-height:30px}
+.labpop .ldbody{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+.ldsec{margin:4px 0 10px}
+.ldsec h4{margin:6px 0 5px;font:800 14px/1.3 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#a65f3a}
+.ldsec .lps{margin-bottom:5px}
+.ld-l{margin:2px 0;font:600 13px/1.45 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#2a231e;word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap}
+.ld-l.muted{color:#5f5348}
+.ldi{background:#f8f2e9;border:1px solid #ece2d4;border-radius:10px;padding:7px 9px;margin:0 0 7px}
+.ldi b{display:block;font:800 13px/1.35 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#3a2c20;margin-bottom:2px}
+.ldi .ld-l{font-size:12px}
 /* 📱 v228.71 아이폰 글자·대비 정리: 기능 글자 11px 이상 · 회색 글자 대비 4.5:1 (--sub) · 누르는 곳 44px · 3D 이름표 11px (모양·색은 그대로) */
 .bname small{font-size:10px;letter-spacing:.14em}
 .ver{font-size:11px}

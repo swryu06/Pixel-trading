@@ -382,7 +382,7 @@ test('📦 v204 연결: 진짜 엔진에 붙음 · tick 한 줄 · 📋 현황�
   const ls = e.v204Lines(); assert.ok(ls.some(t => /^📢 상장 공지 매매/.test(t))); assert.ok(ls.some(t => /^📦 박스 매매/.test(t))); assert.ok(ls.some(t => /^🚀 BTC 급등/.test(t))); assert.ok(ls.some(t => /^⏱ 회의 간격/.test(t))); assert.ok(ls.some(t => /^🧪 싼 모델/.test(t)));
   assert.match(read('app/js/engine.js'), /try \{ this\.v204Tick\?\.\(\); \} catch/);
   assert.match(read('app/js/main.js'), /imBoardHtml\(\) \+ v204Html\(\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.82';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.83';$/m);
   for (const f of ['tp3', 'codebuy', 'uplist', 'grid', 'btcalt', 'flow', 'pace', 'cheapsh', 'v204']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const md = read('app/README.md'); assert.match(md, /## 📦 v204/); for (const k of ['📢 업비트 상장 공지 매매', '📦 박스권 그리드', '🚀 BTC 급등 → 알트 묶음', '🌊 실시간 체결 강도', '⏱ 바쁜 시간 회의 배분', '🧪 분석 직원 싼 모델 그림자', '📈 분할 익절 3단계', '⏳ 대기 작전 동시 여러 개']) assert.ok(md.includes(k), k);
 });

@@ -13,35 +13,52 @@ export function labChipsHtml() {
   }).join('') + '</div>';
 }
 // 작은 카드 (이름 · 하는 일 · 한 줄 설명 · 상태 · 대표님 아이디어 번호)
-export function labPopHtml(s) {
+//  🧪 v228.83 det(자세히 글)를 주면 화면 아래에서 올라오는 큰 판: 지금 하는 일 + 발견한 것 (스크롤 · ✕ 닫기)
+export function labPopHtml(s, det = '') {
   if (!s) return '';
-  return `<div class="labpop" role="dialog" aria-label="${esc(s.name)} 카드"><button type="button" class="labx" data-labx aria-label="닫기">✕</button>`
+  return `<div class="labpop${det ? ' labsheet' : ''}" role="dialog"${det ? ' aria-modal="true"' : ''} aria-label="${esc(s.name)} ${det ? '자세히' : '카드'}"><button type="button" class="labx" data-labx aria-label="닫기">✕</button>`
     + `<div class="lph"><span class="le">${s.emoji}</span><b>${esc(s.name)}</b><span class="lr">${esc(s.role)}</span></div>`
     + `<p class="lpd">${esc(s.desc)}</p>`
-    + `<div class="lps"><i style="background:${LAB_DOT[s.status]}"></i>${esc(labStatusText(s))}</div>`
+    + (det ? `<div class="ldbody">${det}</div>` : `<div class="lps"><i style="background:${LAB_DOT[s.status]}"></i>${esc(labStatusText(s))}</div>`)
     + `<div class="lpm"><span>📍 ${esc(LAB_ZONES[s.zone] || '')}</span><span>💡 대표님 아이디어 ${(s.nos || [s.no]).map(n => '#' + n).join(' · ')}</span></div></div>`;
 }
 
-// card: #labcard · opt: { srv, on(), gl(), force(), isPaused() }
-export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok: false }), force = () => false, isPaused = () => false } = {}) {
+// card: #labcard · opt: { srv, on(), gl(), force(), isPaused(), detail(id) → 자세히 글 (없으면 작은 카드) }
+export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok: false }), force = () => false, isPaused = () => false, detail = null } = {}) {
   const stub = { kick() {}, sync() {}, destroy() {}, mode: 'off' };
   if (!card) return stub;
   if (labMode({ srv }) === 'off') { card.hidden = true; return stub; } // ☁️ 서버 페이지
   const box = card.querySelector('#labbox') || card;
-  let r3 = null, busy = false, failed = false, glc = null, near = false, dead = false, pop = null;
-  const show = id => {
-    pop?.remove(); pop = null;
+  let r3 = null, busy = false, failed = false, glc = null, near = false, dead = false, pop = null, bg = null, tick = 0;
+  const close = () => { pop?.remove(); bg?.remove(); pop = bg = null; if (tick) { clearInterval(tick); tick = 0; } };
+  const onKey = e => { if (e.key === 'Escape' && pop) close(); };
+  const show = (id, again = false) => {
     const s = labStaff(id); if (!s) return;
-    const w = document.createElement('div'); w.innerHTML = labPopHtml(s); pop = w.firstChild; card.appendChild(pop);
-    pop.querySelector('[data-labx]')?.addEventListener('click', e => { e.stopPropagation(); pop?.remove(); pop = null; });
+    let det = ''; if (typeof detail === 'function') { try { det = String(detail(id) || ''); } catch { det = ''; } }
+    const old = pop, y = again && old?.dataset.lab === id ? old.querySelector('.ldbody')?.scrollTop || 0 : 0;
+    const w = document.createElement('div'); w.innerHTML = labPopHtml(s, det); const el = w.firstChild; el.dataset.lab = id;
+    if (again && old && old.dataset.lab === id && det && old.classList.contains('labsheet')) { // 열린 판은 글만 바꿈 (스크롤 그대로)
+      const b = old.querySelector('.ldbody'), nb = el.querySelector('.ldbody');
+      if (b && nb && b.innerHTML !== nb.innerHTML) { b.innerHTML = nb.innerHTML; b.scrollTop = y; }
+      return;
+    }
+    close(); pop = el;
+    if (det) {
+      bg = document.createElement('div'); bg.className = 'labbg'; bg.addEventListener('click', close);
+      document.body.append(bg, pop);
+      tick = setInterval(() => { if (pop && !dead) show(id, true); }, 5000); // ☁️ 폰: 서버 값이 바뀌면 다시 씀
+    } else card.appendChild(pop);
+    pop.querySelector('[data-labx]')?.addEventListener('click', e => { e.stopPropagation(); close(); });
+    if (det) { try { pop.querySelector('[data-labx]')?.focus({ preventScroll: true }); } catch { /* 초점만 */ } }
   };
+  document.addEventListener('keydown', onKey);
   const chips = () => {
     if (r3) { try { r3.destroy(); } catch { /* 이미 */ } r3 = null; }
     card.classList.remove('lab3d'); card.classList.add('labflat');
     box.innerHTML = labChipsHtml();
   };
   box.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) show(b.dataset.lab); });
-  const off = onLabChange(s => { if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.querySelector('b')?.textContent === s.name) show(s.id); });
+  const off = onLabChange(s => { if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.dataset.lab === s.id) show(s.id, true); });
   const want = () => {
     if (!on() || failed) return 'chips';
     if (!near) return 'wait';
@@ -72,6 +89,6 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
     get mode() { return r3 ? '3d' : box.querySelector('.labchips') ? 'chips' : 'wait'; },
     kick() { r3?.kick(); },
     sync() { if (!on()) failed = false; sync(); },
-    destroy() { dead = true; io?.disconnect(); off(); pop?.remove(); try { r3?.destroy(); } catch { /* 이미 */ } r3 = null; },
+    destroy() { dead = true; io?.disconnect(); off(); close(); document.removeEventListener('keydown', onKey); try { r3?.destroy(); } catch { /* 이미 */ } r3 = null; },
   };
 }
