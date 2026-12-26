@@ -140,3 +140,12 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
   assert.match(read('app/sw.js'), /pt-v228\.87/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.87'/);
 });
+
+test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {
+  const st = read('app/js/store.js').split('\n').find(l => l.includes('stfPlan:'));
+  assert.ok(st.includes('기찬·영민 Haiku 보통') && !st.includes('Haiku 깊게') && !st.includes('3일 예전 모델'));
+  assert.ok(st.includes('그 묶음만 3일 깊게'));
+  const ag = read('app/js/agents.js'), hk = read('app/js/hklat.js');
+  for (const s of [ag, hk]) assert.ok(!/Haiku 깊게 직원|Haiku 깊게 한 번|Haiku \(깊게 생각\)/.test(s));
+  assert.ok(hk.split('\n')[0].includes('1층 Haiku 직원'));
+});

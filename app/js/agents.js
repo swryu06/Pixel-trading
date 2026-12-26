@@ -47,11 +47,11 @@ import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } 
 import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
 import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 성적 10번↑ · 합계 ≥ 0 이면 작은 가점
 import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된 매매법만 · 고정 지시문)
-import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 Haiku (깊게 생각) + 코드 바닥
+import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
-import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 Haiku 깊게 직원 응답 시간 (📋 · 폰 보기)
+import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 아주 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
@@ -289,7 +289,7 @@ export function socialLine(so) {
   if (so.mastodon?.n) out.push(`Mastodon 1시간 ${so.mastodon.n1h}개`);
   return out.join(' · ');
 }
-// ⏱ v228.85 Haiku 깊게 한 번 부르기: 1층 모델 칸(o)에 시간 제한이 있으면 그 시간 + 5초에 끊고 걸린 시간을 셈 · 칸이 없으면(꺼짐·쉬는 중) 예전 그대로
+// ⏱ v228.85 1층 Haiku 직원 한 번 부르기: 1층 모델 칸(o)에 시간 제한이 있으면 그 시간 + 5초에 끊고 걸린 시간을 셈 · 칸이 없으면(꺼짐·쉬는 중) 예전 그대로
 //  시간 제한이 있으면 SDK 는 다시 보내지 않음 (llm.js maxRetries 0) → 잠깐 몰림(429·5xx·529)만 여기서 1.5초 쉬고 남은 시간 안에서 딱 한 번 더
 //  시간 초과·잘림·그 밖 오류는 그대로 위로 → 부른 쪽의 예전 실패 길 (기찬 지난 뉴스·0점 · 영민 중립)
 const HK_BUSY = e => !e?.timeout && [429, 500, 502, 503, 529].includes(+e?.status);
