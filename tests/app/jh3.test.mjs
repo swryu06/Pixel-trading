@@ -127,7 +127,7 @@ test('👀⚡ 엔진: 그림자는 기록만 (손절선 그대로) · 증명되�
   await e.jhGrade(now + 61e3); assert.equal(S.load('jhUpLog')[0].p60, 995); assert.equal(S.load('jhUpLog')[0].p180, undefined);
   // 낡은 가격 → 한 번에 조회
   let asked = 0; e.api = { ticker: async ms => { asked++; return ms.map(x => ({ market: x, trade_price: 990 })); } };
-  await e.jhGrade(now + 200e3); assert.equal(asked, 1); assert.equal(S.load('jhUpLog')[0].p180, 990);
+  await e.jhGrade(now + 190e3); assert.equal(asked, 1); assert.equal(S.load('jhUpLog')[0].p180, 990);
   // 되돌림: 실전 15건 3분 뒤 합 손해
   S.save('jhUpLog', Array.from({ length: 15 }, (_, i) => ({ at: now + i, m, px: 1000, ud: 0.7, act: 'stop', p60: 1001, p180: 1002 })));
   S.save('jhSt', { up: { on: true, at: now - 10, x: 0.6 } });
@@ -194,4 +194,58 @@ test('📡 화면·설정·백업·서버: ⚙ 네 곳 · 📋 장치 줄 · �
   assert.match(H.jhSheetHtml({ ...S.DEFAULT_SETTINGS }, s => s), /📊 보정: 팔기→손절선 올림 \(근거 13건\) · 팔기 · 손실 중 · 그림자 0\/15건/);
   assert.ok(read('app/sw.js').includes("'js/jhwatch.js'"));
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.45 📡 지훈 업그레이드 (👀 업비트 먼저 보기 · 📊 결정 성적 보정 · ⚡ 체결 흐름 · 그림자 → 증명 후 실전)') === rd.indexOf('\n## ') + 1);
+});
+
+// 📡 v228.45 검사 고침
+test('📊 검사 고침: 센 신호(시간·목표)는 보정 안 함 (손절선 올림이 다음 점검에 규칙 매도라 그림자와 다름) · 기록도 없음', () => {
+  reset();
+  S.save('sellmeets', Array.from({ length: 14 }, (_, i) => ({ act: 'more', pnlPct: -0.4, rp: -(0.3 + (i % 3) * 0.1), good: false })));
+  const now = Date.now();
+  S.save('jhSt', { cal: { 'run|loss': { on: true, at: now - 1 } } });
+  const e = eng(), cur = pos({ openedAt: now - 21 * 60e3 });
+  const a = e.jhCalHook({ act: 'more', stop: 990 }, { dec: { decision: 'HOLD_MORE' }, sig: 'scalptime', cur, px: 996, data: {} }, now);
+  assert.equal(a.act, 'more', '시간 다 됨 → 원래 더 들고 감'); assert.equal(a.want, undefined);
+  const b = e.jhCalHook({ act: 'run' }, { dec: { decision: 'LET_RUN' }, sig: 'target', cur, px: 1016, data: {} }, now);
+  assert.equal(b.act, 'run', '목표 도달 → 원래 더 달림');
+  assert.equal((S.load('jhCalLog', []) || []).length, 0, '센 신호는 그림자 기록도 안 함');
+  const c = e.jhCalHook({ act: 'more' }, { dec: { decision: 'HOLD_MORE' }, sig: 'x', cur, px: 996, data: {} }, now);
+  assert.equal(c.act, 'stop', '같은 칸 약한 신호는 그대로 보정 (대조)');
+});
+
+test('👀 검사 고침: 코드 매수·🐘 4시간·나눠 사기 보유는 매도 회의·손절선 올림 안 함 · 회의 간격은 SELL.cooldownMin', () => {
+  reset();
+  const now = Date.now(), m = 'KRW-XRP';
+  const h = [{ at: now - 30e3, up: { [m]: 1000 }, bt: { [m]: 1001 } }, { at: now - 1e3, up: { [m]: 993 }, bt: { [m]: 1000 } }];
+  const meets = [];
+  const mk = ps => eng({ st: { positions: ps }, up: { h }, prices: { [m]: 1000 }, pxAt: { [m]: { at: now } }, sellMeetOn: () => true, sellBusy: new Set(), sellMeeting: async p => meets.push(p.id) });
+  for (const o of [{ own: true }, { big4: true }, { dca: { filled: 1 } }]) {
+    const p = pos({ stop: 980, ...o }), e = mk([p]);
+    S.save('jhSt', { up: { on: true, at: now - 1, x: 0.6, how: 'meet' } });
+    assert.equal(e.jhUpSee(now), 1, '기록은 함'); assert.equal(meets.length, 0, `회의 없음 ${JSON.stringify(o)}`); assert.equal(S.load('jhUpLog').at(-1).act, 'none');
+    S.save('jhSt', { up: { on: true, at: now - 1, x: 0.6, how: 'stop' } }); e.jhUpAt = {};
+    e.jhUpSee(now + 1); assert.equal(p.stop, 980, `손절선 그대로 ${JSON.stringify(o)}`);
+  }
+  // 보통 보유: 지난 회의가 간격 안이면 회의 없음 → 손절선 올림, 간격 지나면 회의
+  S.save('jhSt', { up: { on: true, at: now - 1, x: 0.6, how: 'meet' } });
+  const q = pos({ stop: 980, lastMeet: now - 60e3 }), e = mk([q]);
+  e.jhUpSee(now); assert.equal(meets.length, 0); assert.equal(q.stop, 997);
+  q.lastMeet = now - 3 * 60e3 - 1; e.jhUpAt = {}; e.jhUpSee(now + 1); assert.deepEqual(meets, ['p1']);
+  // ⚡ 체결 흐름도 계획 보유는 손절선 안 올림
+  const src = read('app/js/jhwatch.js');
+  assert.match(src, /for \(const p of ps\) if \(!planned\(p\) && this\.jhRaise\(p, f\.lo/);
+  assert.match(src, /SELL\.cooldownMin \* 60e3/);
+});
+
+test('👀⚡ 검사 고침: 1분·3분 채점은 그 시점 15초 안 값만 (폰 잠듦 뒤 늦은 값은 null) · 조회 값도 같음', async () => {
+  reset();
+  const now = Date.now(), m = 'KRW-XRP';
+  S.save('jhUpLog', [{ at: now, m, px: 1000, ud: 0.7 }]);
+  const e = eng({ st: { positions: [] }, prices: { [m]: 990 }, pxAt: { [m]: { at: now + 11 * 60e3 } } });
+  await e.jhGrade(now + 11 * 60e3);
+  const r = S.load('jhUpLog')[0]; assert.equal(r.p60, null); assert.equal(r.p180, null, '11분 뒤 값은 1분·3분이 아님');
+  // 조회 값: 3분 + 20초 → 버림 · 3분 + 10초 → 씀
+  S.save('jhUpLog', [{ at: now, m, px: 1000, ud: 0.7, p60: 999 }, { at: now + 10e3, m, px: 1000, ud: 0.7, p60: 999 }]);
+  const f = eng({ st: { positions: [] }, api: { ticker: async ms => ms.map(x => ({ market: x, trade_price: 990 })) } });
+  await f.jhGrade(now + 200e3);
+  const [x, y] = S.load('jhUpLog'); assert.equal(x.p180, null); assert.equal(y.p180, 990);
 });

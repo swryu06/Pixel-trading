@@ -10,14 +10,14 @@
 //  실전 15번 합이 손해면 그림자로 되돌림 (그 뒤 기록으로 다시 증명)
 import { load, save, srvView } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
-import { holdAlt, kindOf } from './sellmeet.js';
+import { holdAlt, kindOf, SELL } from './sellmeet.js';
 import { trades, keptExit, soldAlt, sellMeets } from './journal.js';
 
 export const JH = Object.freeze({
   up: { xs: [0.4, 0.5, 0.6, 0.8, 1.0], x0: 0.6, winMs: 35e3, follow: 0.5, freshMs: 20e3 },
   flow: { winMs: 30e3, keepMs: 10 * 60e3, baseMinMs: 3 * 60e3, sell: 0.75, volX: 3, minN: 5, minKRW: 1e6, maxN: 4000, evalMs: 2000, lowPad: 0.15 },
   cal: { minN: 12, diff: -0.1, t: -1, shN: 15, raisePct: 0.3, scoreMin: 20, everyMs: 120e3, mkMax: 3, simH: 3, waitH: 24 },
-  proofN: 25, proofT: 1.5, gapMs: 60e3, raisePct: 0.3, hz: [60e3, 180e3], giveUpMs: 10 * 60e3, revN: 15, logMax: 300, fetchMs: 10e3, gradeMs: 5e3, proveMs: 60e3,
+  proofN: 25, proofT: 1.5, gapMs: 60e3, raisePct: 0.3, hz: [60e3, 180e3], hzWin: 15e3, revN: 15, logMax: 300, fetchMs: 10e3, gradeMs: 5e3, proveMs: 60e3,
 });
 export const JH_KEYS = Object.freeze({ st: 'jhSt', up: 'jhUpLog', flow: 'jhFlowLog', cal: 'jhCalLog' });
 const fin = Number.isFinite;
@@ -181,6 +181,8 @@ export function jhLever(k, cfg = {}) {
 
 // ── 엔진 메서드 (Object.assign) · 어떤 오류도 매매로 안 던짐
 const held = (eng, m) => (eng.st?.positions || []).filter(p => p.market === m && p.mode !== 'hand' && !isDeskPos(p) && !eng.closing?.has?.(p.id));
+// 정한 계획 보유 (코드 매수·🐘 4시간·나눠 사기): 매도 회의·손절선 올림 안 함
+const planned = p => !!(p?.own || p?.big4 || p?.dca);
 const quiet = eng => !!eng.roOn || srvView();
 export const jhMethods = {
   // 위험을 줄이는 쪽으로만: 손절선 올림 (현재가 바로 아래까지 · 지금보다 낮추지 않음)
@@ -206,9 +208,10 @@ export const jhMethods = {
       seen[m] = now;
       const r = { at: now, m, pid: ps[0].id, px: s.px, ud: s.ud, bd: s.bd, sec: s.sec, st: ps[0].stop };
       if (live && s.ud >= (S.x ?? JH.up.x0)) {
-        if (S.how === 'meet' && this.sellMeetOn?.() && !this.sellBusy?.has(ps[0].id) && now - (ps[0].lastMeet || 0) >= 3 * 60e3 && this.sellMeeting) {
-          r.act = 'meet'; this.sellMeeting(ps[0], `👀 업비트가 ${s.sec}초 새 먼저 ${s.ud}% 빠짐 (빗썸은 −${Math.max(0, s.bd)}%)`, s.px).catch?.(() => {});
-        } else for (const p of ps) if (this.jhRaise(p, s.px * (1 - JH.raisePct / 100), s.px, `👀 업비트가 ${s.sec}초 새 먼저 ${s.ud}% 빠짐 →`)) r.act = 'stop';
+        const p0 = ps.find(p => !planned(p));
+        if (S.how === 'meet' && p0 && this.sellMeetOn?.() && !this.sellBusy?.has(p0.id) && now - (p0.lastMeet || 0) >= SELL.cooldownMin * 60e3 && this.sellMeeting) {
+          r.act = 'meet'; this.sellMeeting(p0, `👀 업비트가 ${s.sec}초 새 먼저 ${s.ud}% 빠짐 (빗썸은 −${Math.max(0, s.bd)}%)`, s.px).catch?.(() => {});
+        } else for (const p of ps) if (!planned(p) && this.jhRaise(p, s.px * (1 - JH.raisePct / 100), s.px, `👀 업비트가 ${s.sec}초 새 먼저 ${s.ud}% 빠짐 →`)) r.act = 'stop';
         if (!r.act) r.act = 'none';
       }
       rows.push(r); n++;
@@ -234,7 +237,7 @@ export const jhMethods = {
     seen[m] = now;
     const S = jhState().flow || {}, px = this.prices?.[m] > 0 ? this.prices[m] : f.px;
     const r = { at: now, m, pid: ps[0].id, px, sr: f.sr, vx: f.vx, lo: f.lo, st: ps[0].stop };
-    if (md === 'auto' && S.on) { r.act = 'none'; for (const p of ps) if (this.jhRaise(p, f.lo * (1 - JH.flow.lowPad / 100), px, `⚡ 30초 체결 ${Math.round(f.sr * 100)}%가 매도 · 평소 ${f.vx}배 →`)) r.act = 'stop'; }
+    if (md === 'auto' && S.on) { r.act = 'none'; for (const p of ps) if (!planned(p) && this.jhRaise(p, f.lo * (1 - JH.flow.lowPad / 100), px, `⚡ 30초 체결 ${Math.round(f.sr * 100)}%가 매도 · 평소 ${f.vx}배 →`)) r.act = 'stop'; }
     logPut('flow', [...logOf('flow'), r]); this.jhNoPend = false;
     return r;
   },
@@ -247,14 +250,14 @@ export const jhMethods = {
     let ch = 0;
     const pass = () => { for (const k of ['up', 'flow']) for (const r of logs[k]) for (const [h, f] of [[JH.hz[0], 'p60'], [JH.hz[1], 'p180']]) {
       if (r[f] !== undefined || now - r.at < h) continue;
-      if (now - r.at > h + JH.giveUpMs) { r[f] = null; ch++; continue; }
+      if (now - r.at > h + JH.hzWin) { r[f] = null; ch++; continue; } // 늦은 값은 다른 시점이라 버림 (폰 잠듦 등)
       const p = fresh(r.m); if (p > 0) { r[f] = p; ch++; } else need.add(r.m);
     } };
     pass();
     if (need.size && now - (this.jhFetchAt || 0) >= JH.fetchMs && this.api?.ticker) {
       this.jhFetchAt = now;
       try { const ts = await this.api.ticker([...need].slice(0, 20)); for (const t of ts || []) if (+t.trade_price > 0) (this.jhPx ||= {})[t.market] = +t.trade_price; } catch { /* 다음에 */ }
-      for (const k of ['up', 'flow']) for (const r of logs[k]) for (const [h, f] of [[JH.hz[0], 'p60'], [JH.hz[1], 'p180']]) if (r[f] === undefined && now - r.at >= h && this.jhPx?.[r.m] > 0) { r[f] = this.jhPx[r.m]; ch++; }
+      for (const k of ['up', 'flow']) for (const r of logs[k]) for (const [h, f] of [[JH.hz[0], 'p60'], [JH.hz[1], 'p180']]) if (r[f] === undefined && now - r.at >= h && now - r.at <= h + JH.hzWin && this.jhPx?.[r.m] > 0) { r[f] = this.jhPx[r.m]; ch++; }
       this.jhPx = {};
     }
     if (ch) { logPut('up', logs.up); logPut('flow', logs.flow); }
@@ -289,7 +292,8 @@ export const jhMethods = {
   jhCalHook(a, { dec, sig, cur, px, data } = {}, now = Date.now()) {
     if (!a || !cur) return a;
     const jx = calCtx(data), a2 = { ...a, jx }, md = jhMode(this.cfg, 'jhCal');
-    if (md === 'off' || !dec || a.want || !MAP[GRP[a.act]] || quiet(this) || !(px > 0)) return a2;
+    // 센 신호(목표·시간)는 손절선 올림으로 바꾸면 다음 점검에 규칙 매도라 그림자와 다름 → 약한 신호만
+    if (md === 'off' || !dec || a.want || kindOf(sig) !== 'soft' || !MAP[GRP[a.act]] || quiet(this) || !(px > 0)) return a2;
     const now2 = now, ttl = 60e3;
     if (!this.jhCalC || now2 - this.jhCalC.at > ttl) { let s = {}; try { s = calStats(sellMeets()); } catch { s = {}; } this.jhCalC = { at: now2, s }; }
     const stats = this.jhCalC.s, g = GRP[a.act], pnl = (px / cur.entry - 1) * 100, k = calPick(stats, g, pnl, jx);
