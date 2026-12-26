@@ -138,7 +138,7 @@ export const JOBS = {
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
   WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검', devices: ['sellmeet', 'check20'] },
-  INSP: { job: '📝 매매 계획 (v229 · 도현·성안 자리를 합침): 토론 + 성안 코드 계산표 → 확신·진입·손절·목표·크기 (AI · 숫자는 코드가 조임) → 🛡 리스크 팀 Haiku 검토 → 승우 · 감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray', 'wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
+  INSP: { job: '감사 · 📝 계획 (코드 · 토론 손절·목표 반영): 성안 코드 계산표 + 강혁·동헌 가격 제안 → 손절은 좁히기만 · 목표는 낮추기만 (바닥 아래로는 안 감 · AI 0원 · ⚙ 다인 AI 계획 켜면 예전 AI 계획) → 🛡 리스크 팀 Haiku 검토 → 승우 · 감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 도현 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray', 'wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 (📝 다인 계획 + 🛡 리스크 팀 세 의견을 보고 · 하루 한도(기본 80 · ⚙) · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'acetier', 'combo'] }, // 🧠 v226.34 acetier
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };

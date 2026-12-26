@@ -117,7 +117,7 @@ function fakeLLM(script, picks) {
   };
 }
 const ctx = (picks, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, dainAi: true /* 🧯 v228.25 AI 다인 계획 길 시험 */, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true,
 });
@@ -127,7 +127,7 @@ test('🗂 회의: 머리 줄 #N → ▶ 후보 1/2 → 📝 다인 계획 줄(�
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
   const o = io();
-  const r = await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH, entry: 2000, stop: 1960, target: 2090 }] }, P), ctx(P), o);
+  const r = await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH, entry: 2000, stop: 1960, target: 2090 }] }, P), ctx(P, { dainAi: true }), o); // v228.23 기본은 코드 다인 → 이 시험은 ⚙ 다인 AI 길 (planLine);
   assert.equal(r.decision, 'HOLD');
   const txt = o.said.map(([a, t]) => `${a}: ${t}`);
   const at = re => txt.findIndex(x => re.test(x));
@@ -137,7 +137,7 @@ test('🗂 회의: 머리 줄 #N → ▶ 후보 1/2 → 📝 다인 계획 줄(�
   assert.ok(!txt.some(x => /토론 판정에서 멈췄/.test(x)), '새 길에서 옛 글 없음');
   assert.equal(txt.filter(x => /^ZEN: 🗂/.test(x)).length, 1, '머리 줄 한 번');
   const o2 = io();
-  await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH }] }, P), ctx(P), o2);
+  await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH }] }, P), ctx(P, { dainAi: true }), o2);
   assert.ok(o2.said.some(([a, t]) => a === 'ZEN' && /^🗂 오늘 회의 #2 시작/.test(t)), '다음 회의 #2');
 });
 
@@ -173,4 +173,15 @@ test('🔧 v228.21 기록 줄 키: 같은 ms·같은 사람 줄도 키가 다름
   const re = new Function(`return ${e2e.match(/zen: at\('ZEN', (\/[^\n]*?\/)\)/)[1]}`)();
   assert.ok(!re.test('헤데라은(는) 승우 최종 판정에서 멈췄습니다. 다음 후보 엑스알피(점수 1)를 심사합니다.'));
   assert.ok(re.test('도현 판정: 매수 · 확신 70%'));
+});
+
+test('🗂 v228.23 다인 코드 계획 줄 (기본 · 0원): 이름 · 손절·목표 원이 맨 앞 · 150자 접기 · 관망 멈춘 이유는 다인 계획', async () => {
+  mem.clear();
+  const P = [pick('KRW-AAA', '에이', 1000)];
+  const o = io();
+  await A.runResearch(fakeLLM({}, P), ctx(P), o);
+  const ln = o.said.find(([a, t]) => a === 'INSP' && /^📝 에이 다인 계획 \(코드 · 0원\): 손절 [\d,.]+원\(−[\d.]+%\) · 목표 [\d,.]+원\(\+[\d.]+%\) · 크기 ×1/.test(t));
+  assert.ok(ln, JSON.stringify(o.said.filter(([a]) => a === 'INSP')));
+  assert.ok(N.HEAD_RE.test(ln[1]), '회의 기록 줄 (150자 접기)');
+  assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { dain: 1, code: 1, verdict: 'HOLD' } }), '📝 다인 계획에서 관망으로 멈췄');
 });
