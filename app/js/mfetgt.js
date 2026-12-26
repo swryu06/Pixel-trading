@@ -11,6 +11,7 @@ import { load, save, srvView, roWatch } from './store.js';
 import { costOf } from './slippage.js';
 import { trades as jTrades } from './journal.js';
 import { SCALP } from './sim.js';
+import { installDeskLock } from './desklock.js'; // 🔒 v228.64 유진 이익 잠금 (같은 설치 자리 · engine.js 안 바꿈)
 
 export const MT = Object.freeze({
   key: 'mfeTgtLog', keep: 600, shKeep: 300, pendMax: 40, k: 10, minLane: 10, lo: 0.3, hi: 4, step: 0.1, pad: 0.15,
@@ -144,6 +145,21 @@ export function mfeLine(p) {
   return m.act ? `📏 학습 목표 +${r2(m.L)}% 적용 (예전 +${r2(m.t0)}%)` : `📏 학습 목표 +${r2(m.L)}%${now != null ? ` (지금 +${now}%)` : ''}`;
 }
 
+// 📋 장치 현황판 한 줄: 길마다 그림자 n/30 · 평균 · t · 실전 (🎯 유진 길 먼저)
+const LN_KO = { desk: '🎯 유진', meet: '회의', big: '🐘 큰 코인' };
+export function mfeBoard(cfg, v = mtLoad(), now = Date.now()) {
+  const md = mtMode(cfg); if (md === 'off') return '📏 학습 목표가: ⚙ 끔';
+  const by = new Map(); for (const r of v.sh || []) { const k = String(r.ln || '?'); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  const lns = v.st?.lns || {}, ks = [...new Set(['desk', ...by.keys(), ...Object.keys(lns)])].sort((a, b) => (a === 'desk' ? -1 : b === 'desk' ? 1 : (by.get(b)?.length || 0) - (by.get(a)?.length || 0))).slice(0, 4);
+  const one = k => {
+    const s = lns[k] || {}, xs = by.get(k) || [], ts = tStat(xs.filter(r => !r.act).map(r => r.dl));
+    if (md === 'auto' && s.live) { const a = xs.filter(r => r.act && r.at >= (s.liveAt || 0)).slice(-MT.actN); return `${LN_KO[k] || k} ✓ 실전 ${a.length}번 합 ${r2(a.reduce((q, r) => q + r.dl, 0))}%p`; }
+    const off = now < (+s.offUntil || 0) ? ' ↩ 되돌림' : '';
+    return `${LN_KO[k] || k} 그림자 ${Math.min(ts.n, MT.proofN)}/${MT.proofN} · ${ts.mean > 0 ? '+' : ''}${r2(ts.mean)}%p · t ${ts.t}${off}`;
+  };
+  return `📏 학습 목표가: ${ks.map(one).join(' · ')}${md === 'shadow' ? ' · ⚙ 그림자만' : ''}`;
+}
+
 // ── 엔진 메서드 · 어떤 오류도 매매로 안 던짐 ─────────────────────────────
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 export const methods = {
@@ -164,7 +180,7 @@ export const methods = {
           if (lt) {
             const act = mode === 'auto' && laneLive(v, ln) && now - (+pos.openedAt || now) < MT.firstMs && !pos.partialDone && !pos.checked && !pos.ran && !pos.ride && !pos.halfDone;
             Object.assign(m, { L: lt.L, p: lt.p, n: lt.n, nc: lt.nc, c, ln, act: act ? 1 : 0 });
-            if (act) pos.target = e * (1 + lt.L / 100);
+            if (act) { pos.target = e * (1 + lt.L / 100); if (pos.lad?.st === 'wait') pos.lad.tp = lt.L; } // 🔧 v228.64 🪜 유진 나눠 사기 ② 체결이 예전 목표로 다시 쓰지 않게
             m.cu = act ? lt.L : t0; m.alt = act ? t0 : lt.L;
             m.ap = e * (1 + m.alt / 100); m.cp = e * (1 + m.cu / 100);
           }
@@ -232,7 +248,8 @@ export const methods = {
         const s = simAlt({ cu: m.cu, alt: m.alt, net: +t.pct, c: m.c, hA: !!m.hA, hC: !!m.hC, e: m.e, x: +t.exit, sl: +pos.stop });
         if (s.an != null) v.sh.push(shRow({ ...base, an: s.an }));
         else if (s.pend) {
-          const hold = pos.scalp && !pos.big4 ? SCALP.maxMin : MT.swingMin, until = Math.min(now + MT.pendMaxMs, Math.max(now + 5 * 60e3, (+pos.openedAt || now) + hold * 60e3));
+          const hold = +pos.maxMin > 0 ? +pos.maxMin : pos.scalp && !pos.big4 ? SCALP.maxMin : MT.swingMin, // 🔧 v228.64 유진(데스크)은 30분 규칙 그대로 (60분으로 더 보지 않음)
+                until = Math.min(now + MT.pendMaxMs, Math.max(now + 5 * 60e3, (+pos.openedAt || now) + hold * 60e3));
           v.pend.push({ m: t.market, ...s.pend, until, row: base });
         }
         this.mfeProof(now, v);
@@ -244,6 +261,7 @@ export const methods = {
 // 설치 (engine.js 맨 끝에서 한 번): 틱 앞 · 빠른 감시 앞 · 누적 기록 앞 (본문은 그대로)
 export function installMfe(P) {
   if (P.__mfe) return; P.__mfe = 1;
+  try { installDeskLock(P); } catch { /* 🔒 없어도 학습 목표는 그대로 */ }
   Object.assign(P, methods);
   const t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum;
   P.tick = function (...a) { try { this.mfeTick()?.catch?.(() => {}); } catch { /* 기록만 (기다리지 않음: 판 뒤 시세는 뒤에서) */ } return t0.apply(this, a); };

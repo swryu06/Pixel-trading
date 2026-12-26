@@ -903,6 +903,7 @@ export const methods = {
     try { this.deskFxTick?.(now); } catch { /* 🌒 v213 후보 그림자 (기록만) */ }
     try { this.deepTick?.(now); } catch { /* 🔬 v218 깊은 호가·그림자 (기록만) */ }
     try { this.ysTick?.(Pq, now); } catch { /* 🛑 v228.47 손절 칸 값 길 (기록만) */ }
+    try { this.dlFast?.(Pq, now); } catch { /* 🔒 v228.64 이익 잠금 칸 값 길 (기록만) */ }
     try { this.yjTick?.(now); } catch { /* 👀⚡🔧🪜 v228.45 (이번 초 lo·hi 를 지우기 전에) */ }
     for (const m of Object.keys(Pq)) { const px = this.prices?.[m]; if (px > 0) Pq[m] = { lo: px, hi: px }; } // 다음 초는 지금 값부터
   },
@@ -997,6 +998,7 @@ export const methods = {
       try { this.fnLaneHit?.('desk', 'sig'); this.fnLaneHit?.('desk', 'pass'); } catch { /* 기록만 */ }
       try { this.ui?.deskSig?.(m); } catch { /* 화면 */ }
       try { if (ys) this.ysOpen?.({ at: now, m, f: sh.f, bid, ask, mk: mkt, s0: sto.stopPct, sL: ys.sL, tg, rt, act: ys.act }, now); } catch { /* 🛑 기록만 */ }
+      try { this.dlOpen?.({ at: now, m, bid, ask, mk: mkt, s: sto.stopPct, tg, rt }, now); } catch { /* 🔒 v228.64 이익 잠금 그림자 (기록만) */ }
       this.deskAudit(m, sh, now).catch(() => null); // 🔍 v212 다인 감사 그림자 (기다리지 않음 · 판정만 그림자 줄에)
     } else { try { dayBump(ds, 'rty', now); this.dkSaveLater(); } catch { /* 셈만 */ } }
     c.dxSig = { at: now, dx }; // ⑥ 재시도 때 같은 거르기 표시

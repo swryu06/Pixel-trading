@@ -23,6 +23,7 @@ import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
+import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; // 🔒📏 v228.64
 import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -223,7 +224,7 @@ const askOf = (p, placed) => { const o = +p.openedAt || Date.parse(p.openedAt) |
 const t1Of = p => { const t = p?.tp3; return t && Number.isFinite(+t.t1) && !(+t.s >= 1) && +p.entry > 0 ? nn(p.entry * (1 + t.t1 / 100)) : null; };
 const dcOf = p => { const d = p?.dca; if (!d || d.stop || !(+d.e0 > 0) || !Array.isArray(d.legs)) return []; return d.legs.filter((l, j) => j > 0 && l && !l.f && !l.off && Number.isFinite(+l.d)).slice(0, 2).map(l => nn(d.e0 * (1 - l.d / 100))).filter(v => v > 0); };
 // 🤝 v228.32 all: 같은 코인에 몫이 둘이면 i (몫 id 앞 12자 · 폰 화면 줄 구분) · l ('c' 코드 몫 · 'm' 회의 몫)
-export const posOf = (p, placed = null, all = null) => ({ ...(Array.isArray(all) && all.filter(x => x?.market === p.market).length > 1 ? { i: String(p.id ?? '').slice(0, 12), l: isCodeLot(p) ? 'c' : 'm' } : {}), m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}), ...(ysOf(p) ? { ys: ysOf(p) } : {}), ...(+p.mft?.L > 0 ? { mt: { L: nn(p.mft.L), a: p.mft.act ? 1 : 0, t0: nn(p.mft.t0) } } : {}) }); // 📏 v228.45 학습 목표 (보유 카드)
+export const posOf = (p, placed = null, all = null) => ({ ...(Array.isArray(all) && all.filter(x => x?.market === p.market).length > 1 ? { i: String(p.id ?? '').slice(0, 12), l: isCodeLot(p) ? 'c' : 'm' } : {}), m: p.market, n: p.name || String(p.market || '').replace(/^KRW-/, ''), q: nn(p.qty), e: nn(p.entry), s: nn(p.stop), tg: nn(p.target ?? p.grid?.sell), via: p.via || 'meet', o: +p.openedAt || Date.parse(p.openedAt) || 0, ...(p.adding ? { add: 1 } : {}), ...(placed ? { ask: askOf(p, placed) } : {}), ...(t1Of(p) ? { t1: t1Of(p) } : {}), ...(dcOf(p).length ? { dc: dcOf(p) } : {}), ...(ysOf(p) ? { ys: ysOf(p) } : {}), ...(+p.mft?.L > 0 ? { mt: { L: nn(p.mft.L), a: p.mft.act ? 1 : 0, t0: nn(p.mft.t0) } } : {}), ...(+p.dlk?.lsv > 0 ? { lk: [nn(p.dlk.lsv), +p.dlk.X || 0.7, p.dlk.act ? 1 : 0] } : {}) }); // 📏 v228.45 학습 목표 (보유 카드)
 // 🛑 v228.47 유진 학습 손절 (보유 카드 한 줄 · [학습 %, 기본 %, 적용 1|0])
 export const ysOf = p => { const y = p?.dk?.ys; return y && +y.s > 0 && +y.s0 > 0 ? [+(+y.s).toFixed(2), +(+y.s0).toFixed(2), y.a ? 1 : 0] : null; };
 // 🔧 v228 z3회차: 길마다 하루 매수 수 (s2·code·cl·nm·hunt·desk) 도 → 끄기 뒤 폰이 이어받음 (같은 날 길별 한도가 다시 열리지 않게)
@@ -285,6 +286,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
+    dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };

@@ -35,7 +35,7 @@ const dcbNums = o => { if (!o || typeof o !== 'object') return null; const r = {
 export const dcbIn = d => (d && typeof d === 'object' && d.d30 ? { at: +d.at || 0, mode: ['auto', 'show', 'off'].includes(d.mode) ? d.mode : 'auto', k: Math.min(1, Math.max(0.25, +d.k || 1)), day: dcbNums(d.day) || dcbNums({}), d30: dcbNums(d.d30) } : undefined);
 // 서버 보유 P → 이 폰 화면용 보유 (저장 안 함)
 export const toPos = (p, mode = 'live') => ({ id: 'srv:' + p.m + (p.i ? '|' + p.i : ''), // 🤝 v228.32 같은 코인 두 몫은 줄 id 따로
-   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(Array.isArray(p.ys) && +p.ys[0] > 0 && +p.ys[1] > 0 ? { dk: { ys: { s: +p.ys[0], s0: +p.ys[1], ...(p.ys[2] ? { a: 1 } : {}) } } } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}) }); // 🛑 v228.47 학습 손절 // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
+   market: p.m, name: p.n || String(p.m).replace(/^KRW-/, ''), qty: +p.q || 0, entry: +p.e || 0, cost: (+p.q || 0) * (+p.e || 0), stop: +p.s || 0, initStop: +p.s || 0, target: +p.tg || 0, via: p.via || 'meet', openedAt: +p.o || Date.now(), mode, srv: true, ...(p.add ? { adding: true } : {}), ...(+p.t1 > 0 ? { tp1Px: +p.t1 } : {}), ...(Array.isArray(p.dc) && p.dc.some(v => +v > 0) ? { dcaPx: p.dc.map(Number).filter(v => v > 0).slice(0, 2) } : {}), ...(Array.isArray(p.ys) && +p.ys[0] > 0 && +p.ys[1] > 0 ? { dk: { ys: { s: +p.ys[0], s0: +p.ys[1], ...(p.ys[2] ? { a: 1 } : {}) } } } : {}), ...(+p.mt?.L > 0 ? { mft: { L: +p.mt.L, act: p.mt.a ? 1 : 0, t0: +p.mt.t0 || 0 } } : {}), ...(Array.isArray(p.lk) && +p.lk[0] > 0 ? { dlk: { lsv: +p.lk[0], X: +p.lk[1] || 0.7, act: p.lk[2] ? 1 : 0 } } : {}) }); // 🛑 v228.47 학습 손절 // 📈 v228.9 t1 1차 익절 · dc 추가 매수 (차트 선)
 // 📈 v228.9 서버 대기 작전 wt → 폰 차트 (sp·tp 계획 손절·익절 · tch 닿은 뒤 최저가 · at ATR %) · 없는 칸은 그냥 없음 (예전 서버)
 export const waitIn = w => {
   const { sp, tp, tch, at, ...o } = w; // end: 📈 v228.14 서버가 센 끝나는 시각 (그대로 둠)
@@ -178,6 +178,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
+    st.dlkView = typeof M.dlk === 'string' ? M.dlk.slice(0, 600) : undefined; // 🔒📏 v228.64 서버의 유진 이익 잠금 · 길별 학습 목표 줄
     st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.wbView = wbIn(M.wb); // ⏳ v228.52 서버의 대기 매수 (예전 서버면 없음 → null)
