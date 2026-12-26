@@ -24,6 +24,7 @@ import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
+import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; // 🔒📏 v228.64
@@ -292,8 +293,10 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
+    au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
+    yjm: (() => { try { return engine?.deskYjmLine?.(now) || ''; } catch { return ''; } })(), // 🟢📦 v228.68 유진 신호 종류 증명 · 자리 (폰 📋 장치 현황판)
     dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',

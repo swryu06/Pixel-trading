@@ -93,7 +93,7 @@ export function drTg(cfg, coin, krw, why, now = Date.now()) {
 
 // ── 엔진 고리
 const say = (eng, t) => { try { eng.ui?.say?.('DESK', t); } catch { /* 말만 */ } };
-const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : ''); // 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
+const tagOf = x => (x?.rty ? ' (🔁 재시도)' : x?.re ? ' (↩ 재진입)' : '') + (x?.loose ? ' (완화)' : '') + (x?.fam ? ' (종류 증명)' : ''); // 🟢 v228.68 종류 증명 매수 · 🔓 v228.60 완화 신호도 표시 (재시도 여부를 알 수 있게)
 const later = (fn, ms) => { const t = setTimeout(fn, ms); try { t?.unref?.(); } catch { /* 그대로 */ } return t; };
 // 90초 지켜보기 (결정 때 다시 맞춤)
 function arm(eng, a) { try { clearTimeout(a.dog); a.dog = later(() => dog(eng, a), +eng.drDogMs > 0 ? +eng.drDogMs : DR.dogMs); } catch { /* 지켜보기만 */ } }

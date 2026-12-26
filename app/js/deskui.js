@@ -42,10 +42,10 @@ export function deskWhyHtml({ ds = dsLoad(), names = {}, esc = id0, now = Date.n
     + '<p class="note">(코인마다 5분에 한 번 셈 · 기록만)</p>';
 }
 // 유진 직원 카드
-export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now(), light = null } = {}) {
-  const md = deskModeOf(cfg), day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && !t.hot && t.mode === cfg.mode && !t.gone);
+export function deskCardHtml({ cfg = {}, ds = dsLoad(), v = dkLoad(), trades = [], names = {}, esc = id0, now = Date.now(), light = null, cap = null } = {}) {
+  const md = deskModeOf(cfg), mx0 = deskMaxOf(cfg), mx = cap > 0 ? Math.min(cap, mx0) : mx0, day = kstDay(now), pins = new Set(ds.pins || []), tr = trades.filter(t => t.via === 'desk' && !t.hot && t.mode === cfg.mode && !t.gone); // 📦 mx: 자리 쉼이면 지금 상한 (5)
   const today = tr.filter(t => kstDay(Date.parse(t.at)) === day), d = ds.days?.[day] || {};
-  const head = deskLightHtml(light, esc) + deskWhyHtml({ ds, names, esc, now, light }) + `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${deskMaxOf(cfg)}개까지 · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
+  const head = deskLightHtml(light, esc) + deskWhyHtml({ ds, names, esc, now, light }) + `<p class="note">${md === 'off' ? '⚙ 꺼짐 (전담 데스크 쉼)' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 동시 보유 ${mx}개까지${mx < mx0 ? ' (📦 6번째↑ 자리 손해 → 3일 5개)' : ''} · 실전 첫 ${DK.halfN}번은 크기 ×${DK.half}`} · 코드 · AI 0원</p>`
     + `<p class="note">오늘: 합의 신호 ${d.sig || 0} · 그림자 ${d.sh || 0} · 실전 ${today.length}번${today.length ? ` · 승 ${today.filter(t => t.pnl > 0).length} · ${pc(today.reduce((a, t) => a + (t.pct || 0), 0))} · ${Math.round(today.reduce((a, t) => a + (t.pnl || 0), 0)).toLocaleString()}원` : ''}</p>`;
   const pool = techPool(ds.tech || {}), trows = v.trows || [];
   const fl = flowChip(trows); // 🌒 v213 후보 30개까지 같이 모음 · 데스크 코인 줄 수 · 데스크만 평균

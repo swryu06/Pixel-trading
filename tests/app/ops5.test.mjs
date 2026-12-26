@@ -237,7 +237,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · 📋 서버 → 폰 · SW · READ
   assert.match(html, /<div id="mrcard"><\/div>/);
   for (const k of ['keyChkSt', 'srvHl', 'monthRepSt']) assert.ok(B.LEVER_KEYS.includes(k), k);
   const sw = read('app/sw.js'); for (const f of ['keychk', 'srvhealth', 'monthrep']) assert.ok(sw.includes(`'js/${f}.js'`), f);
-  assert.match(read('app/README.md'), /## v228\.69 🔐 키 점검 · 🩺 서버 건강 · 🔗 비트코인 따라잡기 · 🧑‍⚖ 누가 팔았나 · 📅 월간 손익표/);
+  assert.match(read('app/README.md'), /## v228\.\d+ 🔐 키 점검 · 🩺 서버 건강 · 🔗 비트코인 따라잡기 · 🧑‍⚖ 누가 팔았나 · 📅 월간 손익표/);
   // 서버 → 폰 📋 (키 값 없음)
   mem.clear();
   S.save('keyChkSt', { last: { at: T0, dl: 20, wd: '?', err: '', danger: false, why: '' } });

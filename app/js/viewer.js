@@ -17,6 +17,7 @@ import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새
 import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
+import { yjmOk } from './deskfam.js'; // 🟢📦 v228.68
 import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
 import { plIn } from './poslock.js'; // 🔒 v228.66
@@ -184,8 +185,10 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
+    st.auView = typeof M.au === 'string' ? M.au.slice(0, 1500) : undefined; // ⏳📊📝 v228.67 서버의 승우 승인률 세 줄
     st.dlkView = typeof M.dlk === 'string' ? M.dlk.slice(0, 600) : undefined; // 🔒📏 v228.64 서버의 유진 이익 잠금 · 길별 학습 목표 줄
     st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
+    st.yjmView = yjmOk(M.yjm); // 🟢📦 v228.68 서버의 유진 종류 증명 · 자리 두 줄
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.wbView = wbIn(M.wb); // ⏳ v228.52 서버의 대기 매수 (예전 서버면 없음 → null)
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)), ...(+M.pd.px > 0 ? { price: +M.pd.px } : {}), ...(+M.pd.s > 0 ? { stop: +M.pd.s } : {}), ...(+M.pd.t > 0 ? { target: +M.pd.t } : {}) } : null; // ⏳ v228.52 서버 결재 값 (결정 카드)
