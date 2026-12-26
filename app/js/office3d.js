@@ -5,7 +5,7 @@
 import { W, H, AGENTS, CN_STAFF, cnTagText, layout, nameOf, AWAY, mkNet, netPath } from './office.js';
 import { makeFx } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출
 import { carryTag, carryPaperOn } from './carry.js'; // 📄 v226.18 보고서 들고 가기
-import { mkLife, lifeTick, lifeWant, lifeDrop, lifeOut, LIFE_FAST, mkCat, catTick, catStep, catMeow, catPetOk, CAT } from './life3d.js'; // 🚶🐈 v228.18 사무실 생활
+import { mkLife, lifeTick, lifeWant, lifeDrop, lifeOut, LIFE_FAST, mkCat, catTick, catStep, catMeow, catPetOk, CAT, RUSH, meetRise, lifeRecall, rushOn, rushMul, bangOn, rushStart, cupHeld, cupSpot, rushWait } from './life3d.js'; // 🚶🐈 v228.18 사무실 생활 · 🏃 v228.38 회의면 뛰어감
 
 let T = null; // three (create3d 에서 불러옴)
 
@@ -457,27 +457,28 @@ function person(look) {
 //  🚶 v228.18 앉기·일어나기: sit 을 부드럽게 (smoothstep) · 중간에 몸을 앞으로 숙였다 폄 · 걸을 때 몸이 살짝 좌우로 흔들림
 //  crouch 0~1: 쪼그려 앉아 고양이 쓰다듬기 · look: 머리 돌림 [좌우, 위아래] · reach: 한 팔을 앞으로 (s: 어느 팔 · 0~1)
 export const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-function pose(c, { sit, walkAmt, ph, type, talk, t, seed, crouch = 0, look = null, reach = null, nod = 0 }) {
+function pose(c, { sit, walkAmt, ph, type, talk, t, seed, crouch = 0, look = null, reach = null, nod = 0, run = 0, hold = 0 }) {
   const e = ease(sit), tr = Math.sin(Math.PI * e) * (walkAmt < 0.5 ? 1 : 0), sw = Math.sin(ph) * walkAmt;
   for (const L of c.legs) {
-    const swing = sw * L.s * 0.6;
+    const swing = sw * L.s * (0.6 + 0.35 * run); // 🏃 뛰면 다리를 크게
     L.hip.rotation.x = -Math.PI / 2 * e + swing * (1 - e) - crouch * 1.25 * (1 - e);
     L.knee.rotation.x = Math.PI / 2 * e + Math.max(0, -swing) * 0.9 * (1 - e) + crouch * 2.1 * (1 - e);
     L.shin.scale.y = 1 + 1.4 * e; L.shin.position.y = -0.08 - 0.17 * e;
     L.foot.position.y = -0.21 - 0.33 * e;
   }
   for (const A of c.arms) {
-    let sh = -sw * A.s * 0.55 * (1 - e), el = -0.15 * (1 - e) - Math.abs(sw) * 0.25;
+    let sh = -sw * A.s * (0.55 + 0.5 * run) * (1 - e), el = -0.15 * (1 - e) - Math.abs(sw) * 0.25 - 0.85 * run; // 🏃 뛰면 팔을 굽혀 크게 흔듦
     if (e > 0.5) { sh = -0.62; el = -0.72; } else if (tr > 0.05) { sh = -0.5 * tr; el = -0.5 * tr; } // 일어날 때 손으로 짚음
     if (type) { sh = -0.78 + Math.sin(t * 0.022 + A.s * 1.7 + seed) * 0.07; el = -0.85 + Math.sin(t * 0.03 + A.s) * 0.08; }
     else if (talk && e > 0.5 && A.s > 0) { sh = -0.9 + Math.sin(t * 0.006) * 0.25; el = -0.9; }
     else if (talk && e < 0.2 && A.s > 0) { sh = -0.55 + Math.sin(t * 0.005) * 0.2; el = -0.8; } // 서서 말할 때 손짓
     if (crouch > 0.05) { sh = sh * (1 - crouch) - 0.75 * crouch; el = el * (1 - crouch) - 0.35 * crouch; }
+    if (hold > 0 && A.s > 0) { sh += (-0.35 - sh) * hold; el += (-1.05 - el) * hold; } // ☕ 컵 든 손
     A.sh.rotation.x = sh; A.el.rotation.x = el; A.sh.rotation.z = A.s * 0.1;
   }
   if (reach && reach.amt > 0) { const A = c.arms.find(a => a.s === reach.s) || c.arms[0], k = reach.amt; A.sh.rotation.x += (-1.15 + Math.sin(t * 0.009) * 0.22 - A.sh.rotation.x) * k; A.el.rotation.x += (-0.25 - A.el.rotation.x) * k; A.sh.rotation.z = A.s * (0.1 + 0.15 * k); }
-  c.body.position.y = (walkAmt > 0.1 ? Math.abs(Math.sin(ph)) * 0.06 * walkAmt : Math.sin(t * 0.0021 + seed) * 0.012) - 0.05 * tr - 0.25 * crouch;
-  c.body.rotation.x = 0.3 * tr + 0.32 * crouch + 0.05 * walkAmt; c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt;
+  c.body.position.y = (walkAmt > 0.1 ? Math.abs(Math.sin(ph)) * (0.06 + 0.05 * run) * walkAmt : Math.sin(t * 0.0021 + seed) * 0.012) - 0.05 * tr - 0.25 * crouch;
+  c.body.rotation.x = 0.3 * tr + 0.32 * crouch + (0.05 + 0.17 * run) * walkAmt; c.body.rotation.z = Math.sin(ph) * 0.045 * walkAmt; // 🏃 뛰면 몸을 앞으로 숙임
   c.head.rotation.x = type ? 0.12 + Math.sin(t * 0.004 + seed) * 0.03 : talk ? Math.sin(t * 0.012) * 0.08 : Math.sin(t * 0.0013 + seed) * 0.04;
   c.head.rotation.y = type ? 0 : Math.sin(t * 0.0007 + seed * 3) * 0.18;
   if (nod) c.head.rotation.x += Math.sin(t * 0.007 + seed) * 0.1 * nod;
@@ -1396,14 +1397,27 @@ function makeRenderer(office, host, wrap, renderer) {
   const angTo = (c, q) => { let r = Math.atan2(q.x - c.pos.x, q.z - c.pos.z) - c.yaw; while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI; return r; };
   const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
   const colTmp = new T.Color(), SPEED = 2.4;
+  // 🏃 v228.38 회의가 시작되면 쉬던 사람은 뛰어감 · '!' · 컵 내려놓기 (그림만 · 🧘 동작 줄이기면 그냥 걸음)
+  let meetWas = false, lastFrame = -1e9;
+  const CUP3 = { coffee: [-2.55, 1.01, RECEP3[1] - 0.25], water: [COOL3[0] + 0.17, 1.07, COOL3[1] - 0.17] }, cupsOn = {}; // 내려놓은 컵 자리 (안내 데스크 · 정수기 위)
+  const CUP_COL = { coffee: '#c8643f', water: '#9fd3ee' }; // ☕ 머그 · 💧 종이컵 (데스크·바닥과 구별)
+  const rushGo = (k, now) => { const c = chars[k]; if (!c || calm) return; const cup = cupSpot(c.path.length ? '' : c.goal); c.rush = rushStart(now, cup); dirty = true; };
+  const handCup = (c, spot) => { if (!c.cup) { const A = c.arms.find(a => a.s > 0) || c.arms[0]; c.cup = at(cyl(0.065, 0.055, 0.13, CUP_COL.coffee, 10), 0, -0.26, 0.05); c.cup.visible = false; A.el.add(c.cup); } if (spot && CUP_COL[spot]) c.cup.material = M(CUP_COL[spot]); return c.cup; };
+  const dropCup = (spot, now) => { const q = CUP3[spot]; if (!q) return; const m = cupsOn[spot] || (cupsOn[spot] = cyl(0.065, 0.055, 0.13, CUP_COL[spot] || CUP_COL.coffee, 10)); if (!m.parent) scene.add(m); m.position.set(q[0], q[1], q[2]); m.visible = true; m.userData.until = now + RUSH.cup; };
+  const bangs = {}, cu0 = c => !!c.cup?.visible; // 이미 든 컵은 색 그대로
   function frame(dt) {
     t += dt; frameN++;
     const o = office, ot = o.t;
     syncDesks();
-    for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; dirty = true; }
+    for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; bangs[k]?.remove(); delete bangs[k]; dirty = true; }
     let moving = false;
     const k1 = Math.min(1, dt / 1000 * 10), k2 = Math.min(1, dt / 1000 * 6), kTurn = Math.min(1, dt / 1000 * 7), kSit = dt / 520; // 🪑 앉기·일어나기 ≈ 0.5초
     const lifeDue = lifeAcc + dt >= 500, lifeStaff = lifeDue ? {} : null, catNear = kat.y < 0.1; // 결정 차례일 때만 모음 (매 프레임 새 객체 안 만듦)
+    lastFrame = performance.now();
+    // 🏃 회의가 막 시작됨 → 쉬던 사람 모두 부름 (뛰어서 자리·회의 자리로)
+    let meetNow = false; for (const p of Object.values(o.people)) if (p.atMeet || p.atSell) { meetNow = true; break; }
+    if (meetRise(meetWas, meetNow)) for (const r of lifeRecall(life, t, kat)) rushGo(r.k, t);
+    meetWas = meetNow;
     for (const [k, p] of Object.entries(o.people)) {
       if (GONE3.has(k)) continue; // 🧹 도현·성안 (미리보기에서 회사에서 빠짐)
       const c = chars[k] || (chars[k] = mkChar(k));
@@ -1411,6 +1425,9 @@ function makeRenderer(office, host, wrap, renderer) {
       let sp = spotOf(k, p);
       // 🚶 v228.18 쉬는 시간: 일·회의·말이 없고 있어야 할 곳이 자기 자리면 → life3d 가 고른 곳 (부르면 바로 끝 → 지나온 길을 되짚어 그쪽으로)
       const ss = seatSpot(k), free = sp.key === 'seat' && !!ss && !p.busy && !(p.talkUntil > ot) && !p.carry && !p.hidden;
+      const inM = !!(p.atMeet || p.atSell); // 🏃 나중에 회의에 불린 사람도 쉬던 중이면 뛰어감
+      if (inM && !c.inM) for (const r of lifeRecall(life, t, kat, [k])) rushGo(r.k, t);
+      c.inM = inM;
       if (lifeDue) lifeStaff[k] = { free, home: homeOf(k), goal: c.goal, walking: c.path.length > 0, x: ss?.x ?? c.pos.x, z: ss?.z ?? c.pos.z };
       const lw = free ? lifeWant(life, k) : null;
       if (lw) {
@@ -1420,11 +1437,19 @@ function makeRenderer(office, host, wrap, renderer) {
       }
       aim3(c, k, sp);
       let want = sp.yaw, walking = false;
+      const ru = c.rush; let putting = false;
+      if (ru && ru.cup && t >= ru.go) { dropCup(ru.cup, t); ru.cup = null; } // ☕ 컵을 데스크·정수기 위에 내려놓고 뜀
       if (c.path.length) {
         moving = true;
-        if (c.sit < 0.3 && c.cr < 0.2) { const w = walk3(c, dt / 1000 * SPEED); if (w !== null) want = w; walking = c.path.length > 0; } // 일어난 뒤 걸음
+        putting = !!ru && t < ru.go;
+        if (c.sit < 0.3 && c.cr < 0.2 && !putting) { const w = walk3(c, dt / 1000 * SPEED * rushMul(ru, t)); if (w !== null) want = w; walking = c.path.length > 0; } // 일어난 뒤 걸음 (🏃 회의면 2배)
         else want = c.yaw;
       }
+      if (ru && ((!c.path.length && t >= ru.go) || !rushOn(ru, t))) c.rush = null; // 도착하면 끝
+      const running = walking && !!c.rush;
+      c.runAmt = (c.runAmt || 0) + ((running ? 1 : 0) - (c.runAmt || 0)) * k1;
+      const holdCup = (cupHeld(c.goal, c.path.length > 0) && c.sit < 0.05) || (putting && !!ru.cup);
+      if (holdCup || c.cup) { const cu = handCup(c, holdCup && !cu0(c) ? (putting ? ru.cup : cupSpot(c.goal)) : null); if (cu.visible !== holdCup) { cu.visible = holdCup; dirty = true; } }
       const seated = !c.path.length;
       // 앉는 곳: 자기 자리·회의 자리·복기·보고서 · 소파 같은 쉬는 의자 (정수기·커피·수다·창가는 서서)
       const sitHere = seated && !sp.stand && !sp.crouch && (sp.sit || !/^(life:|away:(water|coffee|window|chat|wc))/.test(sp.key));
@@ -1434,7 +1459,7 @@ function makeRenderer(office, host, wrap, renderer) {
       c.cr = Math.max(0, Math.min(1, c.cr + (seated && sp.crouch ? kSit * 0.8 : -kSit)));
       if (st0 !== c.sit || c.cr > 0) moving = true;
       c.walkAmt += ((walking ? 1 : 0) - c.walkAmt) * k1;
-      if (walking) c.ph += dt * 0.012;
+      if (walking) c.ph += dt * 0.012 * (1 + 0.6 * c.runAmt);
       // 🐈 고양이를 밟지 않게 옆으로 살짝 비켜 걸음 (그림만 · 길은 그대로)
       let ox = 0, oz = 0;
       if (walking && catNear) { const dx = c.pos.x - kat.x, dz = c.pos.z - kat.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 1e-3) { const f = Math.min(0.35, (0.8 - d) * 0.6); ox = dx / d * f; oz = dz / d * f; if (!clear3(c.pos, { x: c.pos.x + ox * 1.6, z: c.pos.z + oz * 1.6 })) ox = oz = 0; } } // 문·책상 옆이면 안 비킴 (유리·책상 안으로 안 밀림)
@@ -1449,8 +1474,10 @@ function makeRenderer(office, host, wrap, renderer) {
         if (k === 'ACE' && kat.st === 'ace') { const ph2 = (t % 5000) / 5000; reach = { s: r > 0 ? 1 : -1, amt: ph2 > 0.55 ? Math.sin((ph2 - 0.55) / 0.45 * Math.PI) : 0 }; }
       }
       if (sp.crouch && seated) reach = { s: 1, amt: c.cr };
+      if (putting && ru.cup) reach = { s: 1, amt: ease((t - ru.at) / RUSH.put) }; // ☕ 컵을 앞에 내려놓음
       if (seated && (sp.key === 'life:chat' || sp.key === 'life:host' || sp.key === 'life:chief')) { nod = 1; talk = talk || Math.sin(t * 0.0016 + (sp.key === 'life:host' ? Math.PI : 0)) > 0.25; }
-      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home && sp.desk && c.sit > 0.95, talk, t, seed: c.seed, crouch: ease(c.cr), look, reach, nod });
+      pose(c, { sit: c.sit, walkAmt: c.walkAmt, ph: c.ph, type: p.busy && home && sp.desk && c.sit > 0.95, talk, t, seed: c.seed, crouch: ease(c.cr), look, reach, nod, run: c.runAmt, hold: holdCup && !putting ? 1 : 0 });
+      if (c.cup?.visible) { const A = c.cup.parent; c.cup.rotation.x = -(A.rotation.x + A.parent.rotation.x + c.body.rotation.x); } // 컵은 똑바로
       const rx = seated ? o.reaction?.(k, ot) : null; // 🙌 v226.13 결과 반응 (걷는 중이면 안 함)
       if (rx) { reactPose(c, rx.kind, rx.age, c.sit); moving = true; }
       const ch = desks.chairs?.[k]; // 🪑 자리에서 일어나면 의자가 뒤로 밀림 · 다시 앉으면 들어감
@@ -1464,6 +1491,14 @@ function makeRenderer(office, host, wrap, renderer) {
       }
       const sc = desks.screens[k];
       if (sc) { const want2 = k === 'DESK' && Date.now() - (o.deskSig || 0) < 4000 ? 1.4 + Math.sin(t * 0.03) * 0.5 : p.busy && home ? 1.05 + Math.sin(t * 0.01 + c.seed) * 0.08 : k === 'DESK' ? 0.75 : 0.55; for (const m of sc) m.emissiveIntensity += (want2 - m.emissiveIntensity) * k2; }
+    }
+    for (const m of Object.values(cupsOn)) if (m.visible && t >= m.userData.until) { m.visible = false; dirty = true; } // 내려놓은 컵은 잠깐 뒤 치움
+    for (const [k, c] of Object.entries(chars)) { // ❗ 뛰기 시작할 때 머리 위 (1초)
+      const on = bangOn(c.rush, t), b = bangs[k];
+      if (!on) { if (b && b.style.display !== 'none') b.style.display = 'none'; continue; }
+      const e = b || (bangs[k] = Object.assign(document.createElement('div'), { className: 'o3bang', textContent: '!' })); if (!b) layer.appendChild(e);
+      const a = (t - c.rush.at) / RUSH.bang, pl = pills[k], q = pl?.w ? { x: pl.left + pl.w / 2, y: pl.top } : proj(c.root.position.x, 2.4, c.root.position.z); // 이름표 바로 위 (이름을 안 가림)
+      e.style.display = ''; e.style.opacity = String(a < 0.75 ? 1 : (1 - a) / 0.25); e.style.transform = `translate(${(q.x - 8).toFixed(1)}px,${(q.y - 18 - Math.min(1, a * 4) * 3).toFixed(1)}px) scale(${(a < 0.15 ? 0.6 + a / 0.15 * 0.5 : 1.1 - Math.min(0.1, a - 0.15)).toFixed(2)})`; moving = true;
     }
     // 🚶🐈 결정 (초당 2번): 누가 쉬러 갈지 · 고양이가 뭘 할지
     if ((lifeAcc += dt) >= 500) {
@@ -1569,6 +1604,13 @@ function makeRenderer(office, host, wrap, renderer) {
     boardHit(cx, cy) { const b = boardRect(), r = renderer.domElement.getBoundingClientRect(), x = cx - r.left, y = cy - r.top; return x >= b.l && x <= b.r && y >= b.t && y <= b.b; }, // 💬 v226.10 말풍선이 덮어도 칠판이 먼저
     project: (x, y, h = 0) => { const [X, Z] = toWorld(x, y); return proj(X, h, Z); },
     walking: k => !!chars[k]?.path.length,
+    rushing: () => { // 🏃 v228.38 회의로 뛰는 중 (말풍선만 잠깐 기다림 · 최대 2초) · 회의가 막 켜졌는데 아직 그림이 못 본 때도 (쉬던 사람이 있으면)
+      if (calm || performance.now() - lastFrame > 600) return false;
+      if (rushWait(Object.values(chars))) return true;
+      if (meetWas) return false;
+      for (const p of Object.values(office.people)) if (p.atMeet || p.atSell) return lifeOut(life) > 0;
+      return false;
+    },
     life: () => ({ out: lifeOut(life), who: Object.fromEntries(Object.entries(life.who).filter(([, w]) => w.ph !== 'idle').map(([k, w]) => [k, `${w.ph}:${w.spot || ''}${w.with ? '>' + w.with : ''}`])), cat: { st: kat.st, spot: kat.spot, x: +kat.x.toFixed(2), z: +kat.z.toFixed(2), y: +kat.y.toFixed(2), petBy: kat.petBy } }), // 🚶🐈 v228.18 (시험·미리보기)
     meow: () => { catMeow(kat, t); dirty = true; }, // 🚶 산책 단계는 3D 사람이 도착한 뒤에 넘어감 (office.js)
     where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),
@@ -1588,6 +1630,7 @@ function makeRenderer(office, host, wrap, renderer) {
       if (warmT) clearTimeout(warmT); rfx.dispose(); ro?.disconnect(); renderer.domElement.removeEventListener('click', onTap); renderer.domElement.removeEventListener('webglcontextlost', onLost);
       scene.traverse(o => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = [].concat(o.material || []); for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } } });
       renderer.dispose(); renderer.forceContextLoss?.();
+      for (const b of Object.values(bangs)) b.remove();
       wrap.remove(); layer.remove(); zb.remove(); matCache.clear(); for (const k of Object.keys(SCREENS)) delete SCREENS[k];
     },
   };
