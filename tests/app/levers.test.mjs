@@ -174,8 +174,8 @@ test('📋 장치 목록: 모든 장치 · 종류 · 담당 · K(끔 빼고 · �
   mem.clear(); F.setFamK(null);
   const rows = L.leverRows({});
   const kinds = Object.fromEntries(rows.map(r => [r.key, r.kind]));
-  assert.deepEqual(kinds, { gray: 'buy-more', simLow: 'buy-more', scene: 'buy-more', simPick: 'buy-more', combo: 'size', kimpBon: 'buy-more', maker: 'order', rescue: 'buy-more', theme: 'buy-more', news: 'buy-more', newsCn: 'buy-more', talkUp: 'buy-more', fast: 'buy-more', protRel: 'buy-more', evGate: 'buy-more', tourney: 'buy-more', cnBonus: 'buy-more', bigLane: 'buy-more', bigDca: 'buy-more', scalpSplit: 'order', chartFeat: 'buy-more', sqzHist: 'buy-more', deskTrial: 'buy-more', deskWide: 'buy-more', deskSwap: 'buy-more', inspRule: 'buy-more', inspGray: 'buy-more',
-    brake: 'buy-less', hour: 'buy-less', fee: 'buy-less', kimpPen: 'buy-less', insp: 'buy-less', talkDown: 'buy-less', macro: 'buy-less', cnSplit: 'buy-less', voteSize: 'size', taroPromo: 'info', taroLearn: 'info', aceCode: 'info', voteEsc: 'info', exitPick: 'info', scoreLearn: 'info' });
+  assert.deepEqual(kinds, { gray: 'buy-more', simLow: 'buy-more', scene: 'buy-more', simPick: 'buy-more', combo: 'size', kimpBon: 'buy-more', maker: 'order', rescue: 'buy-more', theme: 'buy-more', news: 'buy-more', newsCn: 'buy-more', talkUp: 'buy-more', fast: 'buy-more', protRel: 'buy-more', evGate: 'buy-more', tourney: 'buy-more', cnBonus: 'buy-more', bigLane: 'buy-more', bigDca: 'buy-more', scalpSplit: 'order', chartFeat: 'buy-more', sqzHist: 'buy-more', deskTrial: 'buy-more', deskWide: 'buy-more', yjUp: 'buy-more', yjFlow: 'buy-more', yjTune: 'info', yjLadder: 'order', deskSwap: 'buy-more', inspRule: 'buy-more', inspGray: 'buy-more',
+    brake: 'buy-less', hour: 'buy-less', fee: 'buy-less', kimpPen: 'buy-less', insp: 'buy-less', talkDown: 'buy-less', macro: 'buy-less', cnSplit: 'buy-less', voteSize: 'size', jhUp: 'exit', jhCal: 'exit', jhFlow: 'exit', /* 📡 v228.45 */ taroPromo: 'info', taroLearn: 'info', aceCode: 'info', voteEsc: 'info', exitPick: 'info', scoreLearn: 'info' });
   assert.deepEqual(L.FAM_KEYS, ['gray', 'simLow', 'scene', 'simPick', 'combo', 'kimpBon', 'maker', 'rescue', 'theme', 'news', 'newsCn', 'talkUp', 'fast', 'protRel', 'evGate', 'tourney', 'cnBonus', 'bigLane', 'bigDca', 'scalpSplit', 'chartFeat', 'deskSwap', 'inspRule', 'inspGray', 'voteSize']);
   assert.equal(L.FAM_KEYS.length, F.FAM.all);
   for (const r of rows) { assert.ok(r.whoKo && r.ko && r.eff, r.key); assert.ok(!r.err, `${r.key} ${r.err}`); assert.ok(['off', 'shadow', 'wait', 'open', 'closed', 'base'].includes(r.state)); }
@@ -214,7 +214,7 @@ test('📋 장치 목록: 모든 장치 · 종류 · 담당 · K(끔 빼고 · �
   assert.match(read('app/js/main.js'), /renderLevers\(\); \/\/ 📋 v176/);
   const eng = read('app/js/engine.js'); assert.ok(eng.indexOf('this.leverTick?.()') > 0 && eng.indexOf('this.leverTick?.()') < eng.indexOf('this.barTick(); //'), '증명 검사 앞에서 K');
   assert.match(read('app/style.css'), /\.lvh\{display:flex;flex-wrap:wrap/);
-  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v228.52'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
+  const sw = read('app/sw.js'); assert.match(sw, /const V = 'pt-v228.57'/); for (const f of ['js/famcrit.js', 'js/levers.js']) assert.ok(sw.includes(`'${f}'`), f);
   assert.match(read('app/README.md'), /## 📋 v176 장치 현황판/);
   F.setFamK(null); mem.clear();
 });

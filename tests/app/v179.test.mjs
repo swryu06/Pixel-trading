@@ -277,7 +277,7 @@ test('🎯 연결: 엔진 ctx.evGate · 점수판 줄 ev·evW·evA · 10분 틱 
   assert.match(read('app/js/jobs.js'), /evgate: \{ label: '🎯 기대 수익 관문', kit: 'evgate' \}/);
   assert.match(read('app/index.html'), /<select name="evGate"><option value="auto">/); assert.match(read('app/index.html'), /<div id="evcard"><\/div>/);
   assert.equal(S.DEFAULT_SETTINGS.evGate, 'auto');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.52';$/m); assert.match(sw, /'js\/evgate\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.57';$/m); assert.match(sw, /'js\/evgate\.js'/);
   const rd = read('app/README.md'); assert.match(rd, /## 🎯 기대 수익 관문 \(v179\)/); assert.match(rd, /evGate/);
 });
 
