@@ -78,13 +78,14 @@ export function drTag(ctx, sh, now = Date.now()) {
   const reg = drNow(now); if (!reg) return sh;
   const rows = ctx.deskL?.()?.rows || [];
   tickOnce(ctx, rows, now);
-  sh.rg = reg; sh.rgD = drDecide(tblOf(rows, now), sh.f || '', reg);
+  sh.rg = reg; if (sh.wd) return sh; // 📏 넓은 손절 그림자: 상황만 적음 (배움·증명·되돌림에 안 셈 → 판정도 안 함)
+  sh.rgD = drDecide(tblOf(rows, now), sh.f || '', reg);
   if (sh.rgD !== 'k' && drAct(ctx.cfg, now)) sh.rgA = 1;
   return sh;
 }
 // 실전 매수 직전: { no } 쉼 · { k: 0.5 } 반만 · {} 그대로 (실전 단계 · 그 신호 그림자 판정 기준)
 export function drLive(ctx, x, now = Date.now()) {
-  const sh = x?.sh; if (!sh?.rgD || sh.rgD === 'k' || x.loose || !drAct(ctx?.cfg, now)) return {};
+  const sh = x?.sh; if (!sh?.rgD || sh.rgD === 'k' || x.loose || x.wide /* 📏 넓은 손절 실전은 안 건드림 */ || !drAct(ctx?.cfg, now)) return {};
   return sh.rgD === 's' ? { no: `📉 ${RG_KO[sh.rg] || ''} 에서 지는 신호 (쉼)` } : { k: DR.half };
 }
 // 일지 꼬리표 (dk 안에 펼침)

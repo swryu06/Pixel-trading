@@ -94,6 +94,11 @@ test('④ 그림자 표시 drTag: 상황·판정 · 실전이면 rgA · ⚙ 끔�
   assert.deepEqual(R.drLive(ctx, { sh: { rg: 'r', rgD: 'k' } }, now), {});
   assert.deepEqual(R.drLive(ctx, { sh: { rg: 'r', rgD: 's' }, loose: ['셋 중 둘'] }, now), {});
   assert.deepEqual(R.drLive({ cfg: { deskRg: 'shadow' } }, { sh: { rg: 'r', rgD: 's' } }, now), {});
+  // 🔧 v228.53 검사: 📏 넓은 손절 (wd) 은 배움·증명·되돌림에 안 셈 → 판정 안 적고 실전도 안 건드림
+  sh = R.drTag(ctx, { f: 'AB', wd: 1 }, now); assert.equal(sh.rg, 'r'); assert.equal(sh.rgD, undefined); assert.equal(sh.rgA, undefined);
+  assert.deepEqual(R.drRow(sh), { rg: 'r' });
+  assert.deepEqual(R.drLive(ctx, { sh: { rg: 'r', rgD: 's' }, wide: 1.8 }, now), {});
+  assert.deepEqual(R.drLive(ctx, { sh: { rg: 'r', rgD: 'h' }, wide: 1.8 }, now), {});
   assert.deepEqual(R.drDk({ sh: { rg: 't', rgD: 'h' } }, { k: 0.5 }), { rg: 't', rgD: 'h', rgA: 1 }); assert.deepEqual(R.drDk({}), {});
 });
 
@@ -128,6 +133,10 @@ test('⑤ 실전 매수: 실전 단계면 쉼 신호 안 삼 · 반만 신호 ×
   fresh(act); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, sh: { rg: 'v', rgD: 'k' } }); assert.equal(buys[0].krw, k0);
   // ⚙ 그림자만이면 실전 단계여도 그대로
   fresh(act); ({ e, buys } = engine({ cfg: { deskRg: 'shadow' } })); r = await e.deskTry('KRW-A', { ...X0, sh: { rg: 'v', rgD: 's' } }); assert.ok(r.pos); assert.equal(buys[0].krw, k0);
+  // 🔧 v228.53 검사: 📏 넓은 손절 실전 (x.wide) 은 쉼 판정이어도 그대로 삼 (크기는 넓은 손절 길 그대로)
+  fresh(act); ({ e, buys } = engine()); const w0 = await e.deskTry('KRW-A', { ...X0, wide: 1.8, stopPct: 1.8 });
+  fresh(act); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, wide: 1.8, stopPct: 1.8, sh: { rg: 'v', rgD: 's' } });
+  assert.ok(w0.pos, JSON.stringify(w0)); const kw = buys[0]?.krw; assert.ok(r.pos, JSON.stringify(r)); assert.equal(r.pos.dk.rgA, undefined); assert.equal(r.pos.cost, w0.pos.cost, '크기 그대로');
   // 3일 쉼 중이면 그대로
   fresh({ ph: 'rest', until: Date.now() + 86400e3 }); ({ e, buys } = engine()); r = await e.deskTry('KRW-A', { ...X0, sh: { rg: 'v', rgD: 's' } }); assert.ok(r.pos); assert.equal(buys[0].krw, k0);
 });
