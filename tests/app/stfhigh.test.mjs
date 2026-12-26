@@ -84,7 +84,7 @@ test('✂ 형식 답 잘림(stop_reason max_tokens) → "응답이 잘림" 오�
   // agents.js: ⏱ v228.85 태오·민호는 바로 그 사람 코드 판정 · 서진만 20초 딱 한 번 더 (깊이 내려 다시 묻는 길 없음)
   const src = read('app/js/agents.js');
   assert.match(src, /try \{ r = await \(so \? call\(so\.timeoutMs, so\) : call\(tmo\)\); \} catch \(e0\) \{/);
-  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/);
+  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\) \|\| \/응답이 잘림\/\.test\(String\(e0\?\.message \|\| ''\)\)\) throw e0;/);
   assert.match(src, /r = await call\(rt2, so\); \/\/ 한 번만/);
   assert.ok(!/깊게로 한 번 더 봅니다/.test(src));
   assert.match(src, /return fbv\(e\?\.timeout \? 'timeout' : 'error'/, '그 사람만 코드 판정');

@@ -201,7 +201,7 @@ export function allinRows(cfg = {}, now = Date.now(), v = aiLoad()) {
   const dm = dipMode(cfg, v);
   return [
     { key: 'waitKeep', ko: '⏳ 잠깐 막힘엔 대기 유지', on: cfg.waitKeep !== false, txt: cfg.waitKeep !== false ? '켜짐 (멈춤·브레이커·깨진 저장만 접음)' : '⚙ 끔' },
-    { key: 'neutRetry', ko: '🛡 서진 한 번 더', on: true, txt: '오류·시간 초과면 짧게 한 번 더 (그래도 안 되면 기각)' },
+    { key: 'neutRetry', ko: '🛡 서진 한 번 더', on: true, txt: '오류·시간 초과면 짧게 한 번 더 (잘림·또 실패면 기각)' },
     { key: 'restProbe', ko: '🧪 쉼 맛보기 ×0.5', on: cfg.restProbe !== false, txt: cfg.restProbe === false ? '⚙ 끔' : `데스크 코인 하루 ${AI.probe.deskDay} · 유형 하루 ${AI.probe.laneDay}${pOff.length ? ` · 자동 끔: ${pOff.join('·')}` : ''}` },
     { key: 'deskEv', ko: '🎯 유진 기대 관문 비용 ×1.0', on: cfg.deskEvLoose !== false && !v.ev?.rev, txt: cfg.deskEvLoose === false ? '⚙ 끔 (×1.5)' : v.ev?.rev ? `되돌림 ×1.5 (${v.ev.rev.why})` : '본전·30분 청산 반영 · 실전 20번↑ t < −1.5 면 ×1.5' },
     { key: 'dipShadow', ko: '⏳ 눌림 대기 그림자', on: dm === 'auto' || dm === 'live', txt: dm === 'off' ? '⚙ 끔' : dm === 'live' ? '⚙ 실전' : dm === 'auto' ? `자동 실전 ×0.5 (${v.dip?.why || ''})` : `그림자 (가격 온 30묶음↑ · 비용 뺀 평균 > 0 · t > 0 이면 실전)${v.dip?.was ? ` · 되돌린 이유: ${v.dip.why}` : ''}` },

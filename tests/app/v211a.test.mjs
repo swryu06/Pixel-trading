@@ -121,7 +121,7 @@ test('📏 실전 중엔 계획이 있는 회의만 적고 1분봉으로 다시 
 
 test('📏 승우 답에 증명 기록을 붙임 (그림자 깎기 값으로 · 다인 거부 회의는 뺌)', () => {
   const a = read('app/js/agents.js');
-  assert.match(a, /ngFlips\(gA\.cut \? a : gA\.a, \(ctx\.needConf \?\? ctx\.cfg\.minConfidence\) - \(strong \? STRONG\.confRelief : 0\)\)/);
+  assert.match(a, /ngFlips\(gA\.cut \? a : gA\.a, \(ctx\.needConf \?\? ctx\.cfg\.minConfidence\) - \(strongA \? STRONG\.confRelief : 0\)\)/); // 🗣 v228.85 동헌 답이 없으면 ⭐ 끔 (strongA)
   assert.match(a, /if \(fl && !veto\) ngFlipNote/);
   assert.match(read('app/js/numground.js'), /let ngLive = false/, '기본은 그림자');
 });

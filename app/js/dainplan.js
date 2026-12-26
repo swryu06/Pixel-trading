@@ -23,7 +23,7 @@ export const ROLE_TAG = Object.freeze({ AGGR: '태오 (공격형)', CONS: '민�
 // 🛡 민호의 '안전 때문에 반대' (서진이 조건 없이 찬성 못 함): 유동성 · 뉴스 · 손절 폭
 export const HARD_KINDS = Object.freeze(['liquidity', 'news', 'stop_width']);
 export const HARD_KO = Object.freeze({ liquidity: '유동성', news: '뉴스·공지', stop_width: '손절 폭' });
-const HARD_CODE = Object.freeze({ thin_book: 'liquidity', no_volume: 'liquidity', notice: 'news' });
+export const HARD_CODE = Object.freeze({ thin_book: 'liquidity', no_volume: 'liquidity', notice: 'news' });
 export const hardOf = v => (v?.verdict !== 'reject' ? '' : HARD_KINDS.includes(v.hard) ? v.hard : (v.risk_codes || []).map(k => HARD_CODE[k]).find(Boolean) || '');
 export const VERDICTS = Object.freeze(['approve', 'modify', 'reject']);
 export const VERDICT_KO2 = Object.freeze({ approve: '찬성', modify: '고쳐서 찬성', reject: '반대' });

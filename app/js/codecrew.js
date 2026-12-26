@@ -443,5 +443,6 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
     ['🛡 민호가 보는 손실 요인', ...(mine.length ? mine : ['(볼 수 있는 손실 요인 데이터 없음)']), `손실 요인 합계 −${r2(lc)}`],
     `보수형: 큰 위험(매도 쏠림·호가 얇음·꼭대기 추격·하락 추세·BTC 급락) 1개라도 걸리면 반대${strong ? ' (⭐ 압도적 점수라 반대 대신 크기만)' : ''} · 크기 1 − 0.35×${n} − 0.15×${nearN}(아슬) − ${r2(lc)} = ×${r2(clamp(cSize, 0.25, 1))}`,
     { premortem: found[0] ? `실패한다면: ${found[0].ev}` : near[0] ? `실패한다면: ${near[0].ev} 쪽이 더 나빠지면서` : '실패한다면: 손절선 이탈, 또는 거래대금이 꺼지며 체결이 매도 쪽으로 쏠림' });
+  cons.onCodes = found.map(x => x.code); // 🛡 걸린 위험 코드 (찬성이어도) · 민호 AI 가 답을 못 할 때 안전 반대(유동성·공지)를 고를 때만 씀
   return { AGGR: aggr, NEUT: neut, CONS: cons };
 }

@@ -96,10 +96,10 @@ test('⏱ Haiku 응답 시간: 직원별 p50/p90 · 시간 초과·잘림·오�
   L.hlAdd('INSP', 5e3, 'ok', now); L.hlAdd('ACE', 5e3, 'ok', now); // 다인·승우는 안 셈
   const s = L.hlStats(now);
   assert.deepEqual(Object.keys(s), ['NEUT']);
-  assert.deepEqual(s.NEUT, { n: 7, p50: 12, p90: 20, to: 1, tr: 1, er: 1 });
+  assert.deepEqual(s.NEUT, { n: 7, p50: 12, p90: 40, to: 1, tr: 1, er: 1 }); // 느릴 때는 시간 초과(40초)도 넣음
   assert.ok(!L.HL.who.includes('INSP'), '다인은 빼기');
   const line = L.hlLine(now);
-  assert.match(line, /^⏱ Haiku 응답 시간 \(24시간\): 서진 12초\/20초 \(7번 · 시간 초과 1 · 잘림 1 · 오류 1\)/);
+  assert.match(line, /^⏱ Haiku 응답 시간 \(24시간\): 서진 12초\/40초 \(7번 · 시간 초과 1 · 잘림 1 · 오류 1\)/);
   assert.ok(localStorage.getItem('pt.hkLat') || [...mem.keys()].some(k => /hkLat/.test(k)), '작은 키');
   // 한 사람 60줄까지만
   for (let i = 0; i < 200; i++) L.hlAdd('BULL', 1e3, 'ok', now);
@@ -109,7 +109,7 @@ test('⏱ Haiku 응답 시간: 직원별 p50/p90 · 시간 초과·잘림·오�
   assert.ok(sl.hl?.NEUT && JSON.stringify(sl.hl).length < 700, JSON.stringify(sl.hl));
   const back = F.stfIn({ n: 0, hl: { ...sl.hl, EVIL: { n: 9 }, AGGR: { n: 2, p50: -1, p90: 'x', to: 99 } } });
   assert.deepEqual(back.hl.NEUT, sl.hl.NEUT); assert.equal(back.hl.EVIL, undefined); assert.deepEqual(back.hl.AGGR, { n: 2, p50: null, p90: null, to: 2, tr: 0, er: 0 });
-  assert.match(F.hlHtml(now, back), /서진 12초\/20초/);
+  assert.match(F.hlHtml(now, back), /서진 12초\/40초/);
   assert.match(F.hlHtml(now, { n: 0 }), /아직 기록 없음/, '서버 값에 칸이 없으면 이 폰 기록을 섞지 않음');
   assert.match(F.stfHtml(ON, [], now), /⏱ Haiku 응답 시간/);
   // 잘린 글 답(stop max_tokens)은 잘림으로 셈
@@ -123,7 +123,7 @@ test('🛡 리스크: 서진만 20초 딱 한 번 더 · 태오·민호는 바�
   const i = src.indexOf('async function riskTeamHaiku'), seg = src.slice(i, i + 9000);
   assert.match(seg, /const rt2 = so\?\.retryMs \|\| DP\.retryMs;/);
   assert.equal((seg.match(/r = await \(?(?:so \? )?call\(/g) || []).length, 2, '처음 + 한 번 더 (돌지 않음)');
-  assert.match(seg, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/);
+  assert.match(seg, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\) \|\| \/응답이 잘림\/\.test\(String\(e0\?\.message \|\| ''\)\)\) throw e0;/);
 });
 
 test('📝 다인은 빼기: 다인 Haiku 요청 값·시간이 v228.84 그대로 · 👔 승우 acehk.js · 연구소 B1 그대로', () => {

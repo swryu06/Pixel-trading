@@ -1,7 +1,7 @@
 // 🧠 v228.76 1층 직원 모델 정리 (대표님 결정 · ⚙ stfPlan 'on' 기본 · 'off' = 예전 모델)
 //  🗣 토론팀(강혁·동헌) · 🛡 리스크팀(태오·민호·서진) · 📰 기찬 · 🗣 영민: Haiku 5.5 깊게 (effort 'high' · 생각 adaptive)
 //   ⏱ v228.85 대표님 "모든 하이쿠 깊게 애들 시간 줄여줘": 깊이(effort)는 그대로 · 최대 토큰 8000 (생각 포함) · 시간 제한 짧게
-//     토론 한 쪽 40초 (형식 답이 잘려 글로 다시 물을 때 25초) · 태오·민호 30초 · 서진 40초 (+ 시간 초과·오류·잘림이면 20초 한 번 더 · 딱 한 번) · 기찬·영민 30초 (기찬 웹 검색 길만 40초)
+//     토론 한 쪽 40초 (형식 답이 잘려 글로 다시 물을 때 25초) · 태오·민호 30초 · 서진 40초 (+ 시간 초과·오류면 20초 한 번 더 · 딱 한 번 · 잘림은 바로 기각) · 기찬·영민 30초 (기찬 웹 검색 길 40초 · 전체 검색 60초)
 //     늦거나 잘리면 그 사람만 코드 길: 토론 '(답을 읽지 못함)' → 다인 코드 계획 · 리스크 그 사람 코드 판정 (서진 두 번 다 못 하면 위원회 기각) · 기찬 지난 뉴스·0점 · 영민 중립
 //     (예전 v228.84: 16000 토큰 · 토론 120초 · 75/75/90초 · 서진 다시 묻기 없음 → 최악 약 5분 → 지금 최악 약 2분 · 보통 1분 안)
 //  🔢 하준(체결) · 민재(차트) · 헌재(파생) · 재윤(수급): 코드만 (AI 0원 · 민재는 코드 점수 TARO_CODE 를 점수판에)
@@ -18,7 +18,7 @@ export const STF = Object.freeze({
   model: 'claude-haiku-5-5',
   dbt: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 40e3, retryMs: 25e3 }), // ⏱ v228.85 한 쪽 40초 · 잘려서 글로 다시 물으면 25초
   risk: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, tmo: Object.freeze({ AGGR: 30e3, CONS: 30e3, NEUT: 40e3 }), retryMs: 20e3 }), // ⏱ v228.85 태오·민호 30초 · 서진 40초 (+ 20초 한 번 더)
-  ana: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3, webTimeoutMs: 40e3 }), // ⏱ v228.85 기찬·영민 30초 (기찬 웹 검색 길은 검색 시간이 있어 40초)
+  ana: Object.freeze({ effort: 'high', think: 'adaptive', maxTokens: 8000, timeoutMs: 30e3, webTimeoutMs: 40e3, webFullTimeoutMs: 60e3 }), // ⏱ v228.85 기찬·영민 30초 (기찬 웹 검색 길은 검색 시간이 있어 40초 · 전체 검색(최대 6번)은 60초)
   n: 20, t: -1, base: 40, offDays: 3, st: 'stfSt',
 });
 export const STF_GROUPS = Object.freeze(['dbt', 'risk', 'ana']);
@@ -49,8 +49,8 @@ export function stfOpt(cfg, g, who = '', now = Date.now(), st = stfState()) {
   if (g === 'risk') return { ...base, timeoutMs: o.tmo[who] || o.tmo.NEUT, retryMs: o.retryMs };
   return { ...base, timeoutMs: o.timeoutMs }; // ⏱ v228.85 기찬·영민 30초
 }
-// 기찬·영민: 지금 요청 칸 위에 Haiku 깊게 (max_tokens 는 원래 값보다 작게 안 함 · 생각도 셈 · ⏱ v228.85 8000 · 30초 · web: 기찬 웹 검색 길 40초)
-export const stfAna = (cfg, maxTokens = 0, now = Date.now(), st = stfState(), web = false) => { const o = stfOpt(cfg, 'ana', '', now, st); return o ? { ...o, maxTokens: Math.max(+maxTokens || 0, o.maxTokens), ...(web ? { timeoutMs: STF.ana.webTimeoutMs } : {}) } : {}; };
+// 기찬·영민: 지금 요청 칸 위에 Haiku 깊게 (max_tokens 는 원래 값보다 작게 안 함 · 생각도 셈 · ⏱ v228.85 8000 · 30초 · web: 기찬 웹 검색 길 40초 · 'full' 전체 검색 60초)
+export const stfAna = (cfg, maxTokens = 0, now = Date.now(), st = stfState(), web = false) => { const o = stfOpt(cfg, 'ana', '', now, st); return o ? { ...o, maxTokens: Math.max(+maxTokens || 0, o.maxTokens), ...(web ? { timeoutMs: web === 'full' ? STF.ana.webFullTimeoutMs : STF.ana.webTimeoutMs } : {}) } : {}; };
 // 시간 초과·잘림 (부른 쪽 withTimeout 의 timeout 표시 포함)
 export const stfTimeout = e => !!e?.timeout || (!e?.status && (e?.name === 'APIConnectionTimeoutError' || /timed? ?out|시간 초과/i.test(e?.message || ''))) || /응답이 잘림/.test(String(e?.message || ''));
 // 🧠 한 번 묻기 (⚡ v228.84): 1층 모델 칸으로 딱 한 번 · 시간 초과·잘림이어도 또 안 부름 → 오류는 그대로 위로 (부른 쪽의 코드 길)

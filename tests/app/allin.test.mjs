@@ -87,7 +87,7 @@ test('③ 서진 오류·시간 초과 → 짧게 한 번 더 · 또 실패면 �
   const src = read('app/js/agents.js');
   assert.equal(DP0.DP.retryMs, 20e3); // ⏱ v228.85 20초 (딱 한 번)
   assert.ok(DP0.DP.retryMs < DP0.DP.timeoutMs);
-  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\)\) throw e0;/, '충전금 부족은 다시 안 부름');
+  assert.match(src, /if \(who !== 'NEUT' \|\| budgetOut\(ctx\.day, ctx\.cfg\) \|\| isCreditErr\(e0\) \|\| \/응답이 잘림\/\.test\(String\(e0\?\.message \|\| ''\)\)\) throw e0;/, '충전금 부족·잘림은 다시 안 부름');
   assert.match(src, /addOutcome\('neutRetry'\)/);
   assert.match(src, /const rt2 = so\?\.retryMs \|\| DP\.retryMs;/); assert.match(src, /r = await call\(rt2, so\); \/\/ 한 번만/);
   assert.match(src, /k === 'NEUT' && neutFail \? \{ verdict: 'reject'/);

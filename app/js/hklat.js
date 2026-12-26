@@ -41,16 +41,17 @@ export async function hlTime(who, p, now = () => Date.now()) {
 
 const q = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.ceil(p * s.length) - 1))]; };
 const sec = x => (x == null ? null : Math.round(x) / 10); // 0.1초 → 초 (소수 한 자리)
-// 직원별 지난 24시간: { who: { n, p50, p90 (초), to, tr, er } }
+// 직원별 지난 24시간: { who: { n, p50(답 온 것), p90(시간 초과 포함), to, tr, er } (초) }
 export function hlStats(now = Date.now(), m = get()) {
   const cut = Math.floor((now - HL.winMs) / 1e3), out = {};
   for (const w of HL.who) {
     const rs = (m?.[w] || []).filter(r => r[0] >= cut);
     if (!rs.length) continue;
-    const ok = rs.filter(r => r[2] === 0 || r[2] === 2).map(r => r[1]); // 답이 온 것(잘림 포함)의 시간 · 시간 초과는 셈만
+    const ok = rs.filter(r => r[2] === 0 || r[2] === 2).map(r => r[1]); // 보통: 답이 온 것(잘림 포함)의 시간
+    const slow = rs.filter(r => r[2] !== 3).map(r => r[1]); // 느릴 때: 시간 초과도 끊긴 시간으로 넣음 (늦은 부름을 빼면 실제보다 빨라 보임)
     const all = rs.map(r => r[1]);
     const ds = ok.length ? ok : all;
-    out[w] = { n: rs.length, p50: sec(q(ds, 0.5)), p90: sec(q(ds, 0.9)), to: rs.filter(r => r[2] === 1).length, tr: rs.filter(r => r[2] === 2).length, er: rs.filter(r => r[2] === 3).length };
+    out[w] = { n: rs.length, p50: sec(q(ds, 0.5)), p90: sec(q(slow.length ? slow : all, 0.9)), to: rs.filter(r => r[2] === 1).length, tr: rs.filter(r => r[2] === 2).length, er: rs.filter(r => r[2] === 3).length };
   }
   return out;
 }

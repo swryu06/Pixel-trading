@@ -62,7 +62,7 @@ test('📨 실제 요청 몸통: 강혁·동헌·태오·민호·서진 Haiku �
   }
   for (const w of ['NOVA', 'VIBE']) for (const { b } of by(w)) { assert.equal(b.model, 'claude-haiku-5-5', w); assert.equal(b.output_config.effort, 'high', w); assert.deepEqual(b.thinking, { type: 'adaptive' }, w); assert.equal(b.max_tokens, 8000, w); }
   for (const { o } of by('VIBE')) { assert.equal(o.timeout, 30e3); assert.equal(o.maxRetries, 0); } // ⏱ v228.85 영민 30초
-  for (const { o } of by('NOVA')) { assert.ok(o.timeout === 30e3 || o.timeout === 40e3, String(o.timeout)); assert.equal(o.maxRetries, 0); } // 기찬 30초 (RSS 가 없어 웹 검색 길이면 40초)
+  for (const { o } of by('NOVA')) { assert.ok([30e3, 40e3, 60e3].includes(o.timeout), String(o.timeout)); assert.equal(o.maxRetries, 0); } // 기찬 30초 (RSS 가 없어 웹 검색 길이면 40초 · 전체 검색 60초)
   for (const { b, who } of sent) { assert.equal(b.temperature, undefined, who); assert.equal(b.thinking?.budget_tokens, undefined, who); assert.ok(!JSON.stringify(b).includes('budget_tokens'), who); }
   // 강혁·동헌은 같은 칸 (캐시)
   assert.deepEqual([by('BULL')[0].b.output_config.effort, by('BULL')[0].b.max_tokens, by('BULL')[0].b.model], [by('BEAR')[0].b.output_config.effort, by('BEAR')[0].b.max_tokens, by('BEAR')[0].b.model]);
