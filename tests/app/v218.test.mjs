@@ -262,7 +262,7 @@ test('🔬 deskEval 연결: 증명 전엔 같은 신호·같은 매수 (깊은 �
   assert.match(s, /dx\?\.tg > 0 && dx\.tg < tg \? dx\.tg : tg/, '목표는 낮추기만');
   assert.match(s, /x\.dsz > 0 && x\.dsz < 1 \? x\.dsz : 1/, '크기는 줄이기만');
   const sw = read('app/sw.js'); for (const f of ['deskdeep', 'desknote', 'deskplan']) assert.ok(sw.includes(`'js/${f}.js'`));
-  assert.match(sw, /const V = 'pt-v228.69'/, 'sw V 그대로');
+  assert.match(sw, /const V = 'pt-v228.71'/, 'sw V 그대로');
 });
 
 // ── 화면 ────────────────────────────────────────────────────────────────
