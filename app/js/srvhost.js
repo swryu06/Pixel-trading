@@ -32,6 +32,7 @@ import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js';
 import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel, isSpM } from './shprune.js'; // ⏩🧹 v228.69 과거 기록 검사 · 그림자 정리 (폰 📋 · 유지/되돌리기 터널)
 import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; import { scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 줄 (stSlice dsc) // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
+import { labOut } from './lab.js'; import { cwSum } from './labcw.js'; import { mjSum } from './labmj.js'; import { ehSum } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (직원 상태 · 📋 줄 → 폰 · stSlice lb)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -310,6 +311,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     shp: (() => { try { return shpOut(); } catch { return null; } })(), // 🧹 v228.69 그림자 정리 후보 → 폰 📋
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
     i4: (() => { try { return i4LineNow(cfg, () => engine?.deskS?.() || {}, () => engine?.deskL?.()?.i4rows || [], now); } catch { return ''; } })(), // 📊 v228.70 새 지표 4개 (폰 📋)
+    lb: (() => { try { return { s: labOut(), cw: cwSum(cfg, null, now), mj: mjSum(cfg), eh: ehSum(cfg, undefined, now) }; } catch { return null; } })(), // 🧪 v228.79 B1 채원·무진·은호 (상태 · 📋 줄 → 폰)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -849,7 +851,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const kw = engine.st?.killWhy;
       if (x.kill && engine.st.kill && kw?.by === 'drain') { engine.st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
       if (!x.kill && engine.st.kill && kw?.by === 'owner' && +kw.at >= openAt) x = { ...x, kill: true, auto: false }; // 페이지를 연 뒤 대표님이 누른 멈춤은 그대로
-      if (!x.kill && engine.st.kill && (kw?.by === 'breaker' || kw?.by === 'keychk')) { x = { ...x, kill: true, auto: false }; log(`☁️ ${kw.by === 'keychk' ? '🔐 키 점검' : '서킷 브레이커'} 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
+      if (!x.kill && engine.st.kill && (kw?.by === 'breaker' || kw?.by === 'keychk' || kw?.by === 'labmj')) { x = { ...x, kill: true, auto: false }; log(`☁️ ${kw.by === 'keychk' ? '🔐 키 점검' : kw.by === 'labmj' ? '🩻 무진 자가 진단' : '서킷 브레이커'} 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
       if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine, kw?.by === 'drain' && kw.ac ? kw.ac : engine.st.auto); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘

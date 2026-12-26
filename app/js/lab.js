@@ -50,3 +50,51 @@ export function labMode({ srv = false, on = true, gl = true, soft = false, force
 }
 // 20fps 넘지 않게: 지난 그림에서 몇 ms 지났는지 → 그릴지
 export const labDue = (dt, fps = LAB_FPS) => dt >= 1000 / fps - 2;
+
+// ── 🧪 v228.79 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호) 공용 도구 (순수 · DOM 없음)
+export const LAB_KST = 9 * 3600e3;
+export const LAB_OFF = '⏸ 쉼 (⚙ 꺼짐)';
+// 한국 시각 조각: day 'YYYY-MM-DD' · dow 0(일)~6 · min 하루 몇 분째
+export const labKst = ms => { const d = new Date(ms + LAB_KST); return { day: d.toISOString().slice(0, 10), dow: d.getUTCDay(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
+// 하루 한 번 일: 한국 hh:mm(hm 분) 지났고 오늘 안 했으면 → 오늘 날짜 · 아니면 '' (dow 를 주면 그 요일만)
+export function labAt(now, hm, last = '', dow = null) {
+  const k = labKst(now);
+  if (dow != null && k.dow !== dow) return '';
+  if (k.min < hm) return '';
+  return last === k.day ? '' : k.day;
+}
+// 평균·표준편차·t (표본)
+export function labStats(xs) {
+  const a = (Array.isArray(xs) ? xs : []).map(Number).filter(Number.isFinite), n = a.length;
+  if (!n) return { n: 0, mean: 0, sd: 0, t: 0 };
+  const mean = a.reduce((s, x) => s + x, 0) / n;
+  const sd = n > 1 ? Math.sqrt(a.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : 0;
+  const t = n > 1 && sd > 0 ? mean / (sd / Math.sqrt(n)) : 0;
+  return { n, mean, sd, t };
+}
+// 같은 씨앗이면 같은 수 (mulberry32) · 씨앗은 글자도 됨
+export function labRng(seed) {
+  let h = 0x9e3779b9 ^ 0;
+  for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0;
+  let s = h >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// ☁️ 서버 → 폰: 준비 중이 아닌 직원 상태만 { id: [status, line] }
+export function labOut() {
+  const s = {};
+  for (const x of LAB_STAFF) if (x.status !== 'wait') s[x.id] = [x.status, String(x.line || '').slice(0, 60)];
+  return s;
+}
+// 폰: 서버 상태를 그대로 (모르는 직원·상태는 버림) · 바뀐 것만 알림
+export function labIn(x) {
+  if (!x || typeof x !== 'object') return false;
+  let n = 0;
+  for (const s of LAB_STAFF) {
+    const v = x[s.id];
+    if (!Array.isArray(v) || !(v[0] in LAB_DOT) || typeof v[1] !== 'string') continue;
+    const line = v[1].replace(/[<>]/g, '').slice(0, 60);
+    if (s.status === v[0] && s.line === line) continue;
+    if (setLabStatus(s.id, v[0], line || undefined)) n++;
+  }
+  return n > 0;
+}
