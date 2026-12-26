@@ -176,6 +176,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.43';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.45';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });

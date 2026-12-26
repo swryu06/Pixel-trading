@@ -12,6 +12,7 @@ import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
+import { APP_URGENT } from './update.js'; // ⏳ v228.41 급한 버전이면 30분 간격 안 기다림
 import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
@@ -64,7 +65,7 @@ export const kstToday = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 1
 export function carryDay(st, srv, today) {
   if (!st || !srv || typeof srv !== 'object' || !srv.d || srv.d !== today) return false;
   const same = st.day && st.day.date === today ? st.day : null, f = v => (Number.isFinite(+v) ? +v : 0);
-  st.day = { ...(same || {}), date: today, realized: Math.min(same ? f(same.realized) : Infinity, f(srv.real)), trades: Math.max(same ? f(same.trades) : 0, f(srv.t)), aiKRW: Math.max(same ? f(same.aiKRW) : 0, f(srv.ai)), startEquity: f(same?.startEquity) || f(srv.start), blocked: same?.blocked || '' };
+  st.day = { ...(same || {}), date: today, realized: Math.min(same ? f(same.realized) : Infinity, f(srv.real)), trades: Math.max(same ? f(same.trades) : 0, f(srv.t)), aiKRW: Math.max(same ? f(same.aiKRW) : 0, f(srv.ai)), ...(Math.max(same ? f(same.aiTrue) : 0, f(srv.at)) > 0 ? { aiTrue: Math.max(same ? f(same.aiTrue) : 0, f(srv.at)) } : {}) /* 💸 v228.41 큰 쪽 · 초기화로 안 줄어듦 */, startEquity: f(same?.startEquity) || f(srv.start), blocked: same?.blocked || '' };
   for (const k of ['s2', 'code', 'cl', 'nm', 'hunt', 'desk']) { const v = Math.max(same ? f(same[k]) : 0, Math.max(0, Math.round(f(srv[k])))); if (v > 0) st.day[k] = v; else delete st.day[k]; } // 🔧 z3회차: 길별 하루 매수 수도 큰 쪽
   // 🔧 v228 z5회차: 다른 길·곁 일 하루 수 (fast·lead·cs·aiSide …) 도 큰 쪽 · 어젯밤 넘어온 보유 몫(carry)은 실현 손익을 가져온 쪽 것 · 코인별 다시 사기 수는 큰 쪽
   const ln = srv.ln && typeof srv.ln === 'object' ? srv.ln : {};
@@ -91,7 +92,7 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
 }
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null, appV = '' } = {}) {
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null, appV = '', appUrgent = APP_URGENT } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
@@ -99,7 +100,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // 🐞 v228.16 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같으면 '🆕 새 앱 받기' 를 대신 보냄
   // 🔄 v228.35 서버가 알려 주는 바쁜 이유(st.bz)를 30초마다 봄 → 회의·결재·주문·대기 처리가 없을 때만 · 20분 넘게 회의·결재면 그래도 (주문 중엔 절대 안 함) · srvupd.js
   //  이 폰이 끄는 중·바꾸는 중·0 기다림·끄기 확인 중이면 안 보냄 · 보기 모드(V.on)일 때만 · 보낸 뒤 서버 버전(st.v)이 바뀔 때까지 칩 '🔄 서버 새 버전으로 바꾸는 중'
-  const srvUpd = makeSrvUpd({ appV, ls, now, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, local: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
+  const srvUpd = makeSrvUpd({ appV, ls, now, urgent: () => appUrgent, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, local: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
   // 🔄 v228.35 이 연결의 hi 뒤 snap(또는 이어 받기)이 와서 서버 바쁨(bz)을 지금 값으로 알 때만 (hi 는 snap 보다 먼저 옴 · 예전 bz·빈 bz 로 회의 중에 보내던 것)
   //  bz 칸이 아예 없는 snap = 예전 서버 (그때만 undefined)
   function autoUpdGo() { if (!V.on || !appV) return; try { const ls1 = link.status(); if (!ls1.conn || !(ls1.syncAt > 0)) return; srvUpd.step({ newVer: V.newVer, bz: 'bz' in V.M ? V.M.bz : undefined, v: V.M.v }); } catch { /* 다음에 */ } }
@@ -166,7 +167,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.sgView = M.sg ? sgIn(M.sg) : undefined; // 🟠🏜 v228.43 서버의 쉼 절반 매수 · 가뭄 모드 (📋 장치 현황판 · 예전 서버면 없음)
     st.pdView = M.pd && typeof M.pd.m === 'string' && /^KRW-[A-Z0-9]{1,20}$/.test(M.pd.m) ? { market: M.pd.m, name: String(M.pd.n || M.pd.m.slice(4)) } : null;
-    st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}) }; // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)
+    st.day = { ...(st.day || {}), ...(typeof M.day?.d === 'string' && M.day.d ? { date: M.day.d } : {}), realized: +M.day?.real || 0, trades: +(M.day?.t ?? M.day?.n) || 0, startEquity: +M.day?.start || st.day?.startEquity || 0, ...(Number.isFinite(+M.day?.ai) && M.day?.ai != null ? { aiKRW: +M.day.ai } : {}), ...(M.day && typeof M.day === 'object' ? { aiTrue: +M.day.at > 0 ? +M.day.at : 0 } : {}) }; // 💸 v228.41 서버의 오늘 진짜 AI 사용 (없으면 0 · 어제 값이 남지 않게) // 🐞 v228.18 서버의 오늘 AI 비용·날짜·매수 수 (예전엔 폰에 남은 예전 AI 비용이 메뉴 칩에 보였음)
     keepDay();
     if (M.acct && +M.acct.at > 0 && Number.isFinite(+M.acct.total) && Number.isFinite(+M.acct.krw)) st.acct = { at: Math.min(+M.acct.at, now()), krw: +M.acct.krw, coin: +M.acct.coin || 0, total: +M.acct.total, n: +M.acct.n || 0, ...(M.acct.est ? { est: 1 } : {}) }; // 💰 v228.34 서버의 빗썸 계좌 → 원화·자산 칸
     if (Number.isFinite(+M.cash) && M.cash != null) st.cash = +M.cash;

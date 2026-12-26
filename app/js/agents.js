@@ -4,6 +4,7 @@
 //  3) BLITZ 트레이더 매매 계획 → 리스크 팀(태오 공격·서진 중립·민호 보수, 각자 찬반·크기) → ACE 최종 판정(매수·크기) → 대표님 승인
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
+import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
 import { tailJSON, dyn, dynS, late, SHARED_STAGGER_MS, isCreditErr } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1648,7 +1649,7 @@ export const dhFlyN = () => dhFly.n;
 export const zoTimingWait = () => zoTP;
 export async function zoTiming(llm, ctx, pick, plan, now = Date.now()) {
   const bud = +ctx.cfg?.aiDailyBudgetKRW || 0, used = +ctx.day?.aiKRW || 0;
-  if (bud > 0 && used >= bud) return null;
+  if ((bud > 0 && used >= bud) || aiTrueOut(ctx.day, ctx.cfg)) return null; // 💸 v228.41
   const px = +pick?.ticker?.price; if (!(px > 0)) return null;
   const s0 = +plan?.stop_price, g0 = +plan?.target_price;
   const sp = s0 > 0 && s0 < px ? +((1 - s0 / px) * 100).toFixed(3) : +(pick.sim?.stopPct || SCALP.stopMax);
