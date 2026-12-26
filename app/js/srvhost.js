@@ -21,6 +21,7 @@ import { spSum, spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { plSum, plIn } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (📋 한 줄 → 폰)
 import { tlSumOf, tlIn } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (📋 세 줄 · 차트 선 → 폰)
+import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { ewSumC, ewIn } from './exitwho.js'; // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
@@ -29,7 +30,7 @@ import { ahSlim } from './acehk.js'; // 👔 v228.46 승우 결재 깊이 한 �
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
 import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel, isSpM } from './shprune.js'; // ⏩🧹 v228.69 과거 기록 검사 · 그림자 정리 (폰 📋 · 유지/되돌리기 터널)
-import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
+import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; import { scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 줄 (stSlice dsc) // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
 //  · mode(on): 펜스 파일이 있을 때만 start·auto·resume·analyze (꺼져 있으면 서버 앱은 매매 안 함)
@@ -288,6 +289,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     da: (() => { try { return daIn(daSum(now, undefined, cfg.mode, trades, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18)); } catch { return null; } })(), // ➕ v228.62 유진 추가 매수 → 폰 📋
     pk: (() => { try { return plIn(plSum(now, undefined, day)); } catch { return null; } })(), // 🔒 v228.66 보유 이익 잠금 → 폰 📋
     tl: (() => { try { return tlIn(tlSumOf(engine, now)); } catch { return null; } })(), // 📐✅📈 v228.70 추세선 묶음 → 폰 📋 · 차트 선
+    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
     dr: (() => { try { return drIn(drSum(now)); } catch { return null; } })(), // 🎯 v228.50 유진 결과 셈 → 폰 📋 장치 현황판
     ...dcbOf(), // 🔄 v228.46 토론 기여도 요약 (서버가 채점 · 10분마다)
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
@@ -302,6 +304,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     yjm: (() => { try { return engine?.deskYjmLine?.(now) || ''; } catch { return ''; } })(), // 🟢📦 v228.68 유진 신호 종류 증명 · 자리 (폰 📋 장치 현황판)
     dlk: (() => { try { return [dlBoard(cfg, engine?.dlV?.(), now), mfeBoard(cfg, engine?.mfeV?.(), now), tlBoard(cfg, engine?.tlV?.(), now)].join('\n'); } catch { return ''; } })(), // 🔒📏 v228.64 유진 이익 잠금 · 길별 학습 목표 (폰 📋 장치 현황판)
+    dsc: (() => { try { return scLineNow(cfg, () => trades, engine, now); } catch { return ''; } })(), // 🧠 v228.70 유진 점수 (폰 📋 장치 현황판)
     rck: (() => { try { return rpOut(rpLoad(), !!engine?._rpJ); } catch { return null; } })(), // ⏩ v228.69 과거 기록 검사 → 폰 📋
     shp: (() => { try { return shpOut(); } catch { return null; } })(), // 🧹 v228.69 그림자 정리 후보 → 폰 📋
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
@@ -844,7 +847,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const kw = engine.st?.killWhy;
       if (x.kill && engine.st.kill && kw?.by === 'drain') { engine.st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
       if (!x.kill && engine.st.kill && kw?.by === 'owner' && +kw.at >= openAt) x = { ...x, kill: true, auto: false }; // 페이지를 연 뒤 대표님이 누른 멈춤은 그대로
-      if (!x.kill && engine.st.kill && kw?.by === 'breaker') { x = { ...x, kill: true, auto: false }; log(`☁️ 서킷 브레이커 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
+      if (!x.kill && engine.st.kill && (kw?.by === 'breaker' || kw?.by === 'keychk')) { x = { ...x, kill: true, auto: false }; log(`☁️ ${kw.by === 'keychk' ? '🔐 키 점검' : '서킷 브레이커'} 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
       if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine, kw?.by === 'drain' && kw.ac ? kw.ac : engine.st.auto); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘

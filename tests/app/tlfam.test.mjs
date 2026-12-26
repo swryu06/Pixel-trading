@@ -25,11 +25,19 @@ test('📐 tline: 🟢 아닌 코인도 종류 증명(deskFamOk tl)이면 deskTr
   assert.match(s, /if \(!pr\?\.live && !fz\?\.ok\)/);
 });
 test('🧹 정리 명부: deskTl·brkClose·runTl 끄는 칸 · 터널 번호는 뒤에 · 안전 아님', () => {
-  const ids = P.SP_IDS; assert.equal(ids.indexOf('mfeTgt') + 1, ids.indexOf('deskTl'));
+  const ids = P.SP_IDS; assert.equal(ids.indexOf('btcLead') + 1, ids.indexOf('deskTl'));
   for (const k of ['deskTl', 'brkClose', 'runTl']) { assert.deepEqual(P.SW[k], [k, 'off']); assert.equal(P.NEVER.has(k), false, k); }
   const reg = P.spRegistry({}, Date.now(), []);
   for (const k of ['deskTl', 'brkClose', 'runTl']) assert.ok(reg.some(r => r.key === k), k);
   const rn = P.tlnRows({ runTl: 'shadow' }, Date.now(), { rr: [{ d: 0.2 }, { d: -0.1 }] }).find(r => r.key === 'runTl');
   assert.equal(rn.state, 'shadow'); assert.equal(rn.ev.n, 2); assert.equal(rn.ev.mean, 0.05);
   assert.equal(P.spNever(rn, 'runTl'), false);
+});
+test('🧠 유진 점수: 📐 tl 줄 특징 (k_tl · 선 위 거리 · 거래량 배수) · 소문자 가족 이름은 가족 수에 안 셈', async () => {
+  const C = await import('../../app/js/deskscore.js');
+  assert.equal(C.FEAT.length, C.NF);
+  const i = C.FEAT.findIndex(f => f[0] === 'k_tl'); assert.ok(i > 0);
+  const x = C.scFeat({ f: 'tl', sk: 'tl', tl: { d: 0.4, vr: 2 }, t: Date.now() });
+  assert.equal(x[i], 1); assert.equal(x[i + 1], 0.4); assert.ok(Math.abs(x[i + 2] - Math.log(2)) < 1e-9); assert.equal(x[11], 0);
+  const y = C.scFeat({ f: 'AE' }); assert.equal(y[i], 0); assert.ok(Math.abs(y[11] - 2 / 3) < 1e-9);
 });
