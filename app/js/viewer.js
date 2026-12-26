@@ -227,7 +227,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       // 사무실을 지금 상태로 (순간이동 없이: 평소 부름으로 걸어감)
       const o = f.d?.office;
       if (o) {
-        if (o.meet?.on && o.stage) callUi('stage', [o.stage.n, o.stage.s]); else callUi('stage', ['', -1]);
+        if (o.meet?.on && o.stage) callUi('stage', [o.stage.n, o.stage.s, +o.meet.id || 0]); // 🔄 v228.20 회의 시작 시각 → 다시 열어도 이번 회의 합의를 '지난 회의' 로 안 봄 else callUi('stage', ['', -1]);
         const now1 = new Set((o.busy || []).map(String));
         for (const w of [...V.workers]) if (!now1.has(w)) callUi('busy', [w, false]); // 끊긴 동안 일이 끝난 직원
         for (const w of now1) callUi('busy', [w, true]);

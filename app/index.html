@@ -18,7 +18,7 @@
 <div id="upd" class="upd hide" role="status" aria-live="polite"></div><!-- 🆕 v226.11 새 버전 알림 띠 -->
 <header class="top">
   <div class="brandrow">
-    <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING<span id="ver2" class="ver2"></span></small></div><span id="ver" class="ver">v194</span><span id="ver-live" class="ver live hide"></span><span id="srv-chip" class="chip srvchip hide" title="서버 연결"></span></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="10" width="3.6" height="5" rx="1" fill="#fff7ee"/><rect x="7.2" y="6.5" width="3.6" height="8.5" rx="1" fill="#fff7ee"/><rect x="12.4" y="2.5" width="3.6" height="12.5" rx="1" fill="#fff7ee"/></svg></span><div class="bname"><b>픽셀 트레이딩</b><small>PIXEL TRADING<span id="ver2" class="ver2"></span></small></div><span id="ver" class="ver">v194</span><span id="ver-live" class="ver live hide"></span><span id="srv-chip" class="chip srvchip hide" title="서버 연결"></span><span id="eb-chip" class="chip ebchip hide" role="button" tabindex="0"></span></div>
     <div class="hbtns">
       <button type="button" id="b-bell" class="ibtn" aria-label="알림 · 할 일"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span id="bell-dot" class="badge hide"></span></button>
       <button type="button" id="b-menu" class="ibtn" aria-label="메뉴"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2a231e" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -202,6 +202,7 @@
           <label id="srv-full-l" class="chk"><input type="checkbox" id="srv-full" checked> 학습 기록까지 옮기기</label>
           <div class="btnrow"><button type="button" id="srv-on">☁️ 서버 모드 켜기</button><button type="button" id="srv-wait-cancel" class="hide">그만두기 (평소대로 매매)</button><button type="button" id="srv-off" class="hide">☁️ 서버 모드 끄기 · 이 폰으로</button></div>
           <pre id="srv-mode-out" class="out"></pre><p class="note">처음이면 <a href="#" data-srv-guide>📱 서버 설치 안내</a> 를 먼저 보세요 · 서버 보유가 있을 때 끄면 서버가 전부 팔아요</p><p class="note" id="du-line"></p></div>
+        <div id="eb-box" class="srvmode ebox"></div>
         <p class="note">☁️ 24시간 매매 서버(서버 모드) 설치·업데이트: 라이트세일 → 서버 → <b>브라우저 SSH</b> → 아래 명령 붙여 넣고 Enter → ✅ 가 나오면 <b>sudo pt-keys</b> (빗썸 키) → 1~2분 뒤 <b>sudo pt-srv-status</b> → 여기서 ☁️ 서버 모드 켜기</p>
         <div class="btnrow"><button type="button" id="srv-cmd">서버 모드 설치 명령 복사</button></div>
         <pre id="srv-cmd-out" class="out"></pre>
