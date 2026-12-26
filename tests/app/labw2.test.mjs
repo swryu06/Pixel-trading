@@ -273,7 +273,7 @@ test('⚙ 네 곳 · SW · README · 고정 파일 · AI 규칙 · 새 주소 �
   assert.ok(main.includes(`for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; if (f.elements.labTy) f.elements.labTy.value = ['auto', 'shadow', 'off'].includes(c.labTy) ? c.labTy : 'auto';`));
   assert.ok(main.includes(`for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; if (f.elements.labTy) c.labTy = ['auto', 'shadow', 'off'].includes(f.elements.labTy.value) ? f.elements.labTy.value : 'auto';`));
   for (const f of ['js/labia.js', 'js/labhr.js', 'js/labty.js', 'js/labsy.js']) assert.ok(sw.includes(`'${f}'`), f);
-  assert.match(sw, /^const V = 'pt-v228\.86';$/m);
+  assert.match(sw, /^const V = 'pt-v228\.87';$/m);
   assert.ok(read('app/README.md').split('\n## ').some(x => /^v228\.82 🧪 연구소 2차 출근 \(📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율\)/.test(x)));
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   for (const f of ['labia', 'labhr', 'labty', 'labsy']) { const s = read(`app/js/${f}.js`); assert.ok(!/budget_tokens|temperature/.test(s), f); assert.ok(!/https?:\/\//.test(s), f); }

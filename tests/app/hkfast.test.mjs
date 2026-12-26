@@ -138,10 +138,12 @@ test('📝 다인은 빼기: 다인 Haiku 요청 값·시간이 v228.84 그대�
     const dh = s => s.split('\n').find(l => /timeoutMs: \d+e3, maxFly/.test(l));
     assert.equal(dh(read('app/js/dainhk.js')), dh(at(BASE, 'app/js/dainhk.js')));
   }
-  for (const f of ['app/js/acehk.js', 'app/js/labeh.js', 'app/js/labhr.js', 'app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) {
+  for (const f of ['app/js/labeh.js', 'app/js/labhr.js', 'app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) {
     const b = at(BASE, f); if (b != null) assert.equal(read(f), b, f);
   }
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
+  // 👔 acehk.js 는 v228.87 에 Haiku 쪽만 매우 깊게로 바뀜 (acehk.test 가 봄) · Sonnet 쪽은 그대로
+  assert.match(read('app/js/acehk.js'), /sn: Object\.freeze\(\{ model: AH\.sonnet, effort: 'medium', key: 's' \}\)/);
 });
 
 test('📘 README · 화면 글: v228.85 줄 · 8000 · 시간', () => {

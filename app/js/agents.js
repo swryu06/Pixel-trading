@@ -52,7 +52,7 @@ import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 F
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 깊게 · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 Haiku 깊게 직원 응답 시간 (📋 · 폰 보기)
-import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 아주 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
+import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
@@ -1519,7 +1519,7 @@ export async function runResearch(llm, ctx, io) {
     let aceM = null; // 🧠 v226.17 실제로 답한 승우 모델 (기록 · 눈금이 Fable·Opus 를 섞지 않게)
     // 🧠 v226.34 생각 깊이 = 이 회의 점수판 줄의 화면 코드 점수 (🔁 재회의는 새 회의 줄) · 깊이는 요청 끝 칸으로만 (지시문·회의 자료는 깊이와 상관없이 같음 → 캐시 그대로)
     const ft = ftPick(top); let aceUsd = 0;
-    const ah = !skip && ahUse(ctx.cfg) ? ahPick(top, { cheap: budgetOut(ctx.day, ctx.cfg) }) : null; let ahE = null; // 👔 v228.46 승우 Haiku → 🔀 v228.79 섞어 쓰기 (점수 < 1.5 Haiku 아주 깊게 · ≥ 1.5 Sonnet 5.6 보통 · ahE = 기록 글자 x·s·h)
+    const ah = !skip && ahUse(ctx.cfg) ? ahPick(top, { cheap: budgetOut(ctx.day, ctx.cfg) }) : null; let ahE = null; // 👔 v228.46 승우 Haiku → 🔀 v228.79 섞어 쓰기 (점수 < 1.5 Haiku 매우 깊게 · ≥ 1.5 Sonnet 5.6 보통 · ahE = 기록 글자 x·s·h)
     // ⏳📊📝 v228.67 승우 승인률: 조건부 칸·한 문장(⚙ 켬이면 늘 같게 · 캐시 그대로) · 체결 힘 묶음(자료 맨 앞) · 오답노트(A/B 짝수 회의 · 가끔 바뀌는 칸)
     const auMno = (() => { try { return sidSeq().m || 0; } catch { return 0; } })();
     const acOn = !skip && !!hk && acMode(ctx.cfg) !== 'off', afOn = !skip && !!hk && afUse(ctx.cfg);
