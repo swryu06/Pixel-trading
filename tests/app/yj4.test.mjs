@@ -78,7 +78,7 @@ test('👀⚡ ③ 증명: 종류 · 기대 통과 · 지금 기준 · 코인마�
 
 test('🔧 ④ 기준 자동 조정 (순수): 범위 70~150% · 막힌 쪽 + 면 풂 · 통과 쪽 − 면 조임 · 40줄 · 한쪽 5줄 · 줄 10개마다 · 되돌리기', () => {
   const sp = TU.TUNE_SPEC.uplead[0];
-  assert.deepEqual(TU.tuneBounds(sp), [0.28, 0.6]); assert.deepEqual(TU.tuneBounds(TU.TUNE_SPEC.E[0]), [16.667, 35.714]); assert.deepEqual(TU.tuneBounds(TU.TUNE_SPEC.B[0]), [0.56, 0.95], '분위는 0.95 까지');
+  assert.deepEqual(TU.tuneBounds(sp), [0.28, 0.6]); assert.deepEqual(TU.tuneBounds(TU.TUNE_SPEC.E[0]), [16.667, 25], 'E 는 조이기만'); assert.deepEqual(TU.tuneBounds(TU.TUNE_SPEC.B[0]), [0.8, 0.95], '분위는 0.95 까지 · B 는 조이기만');
   const mk = (n, x, net, t0 = 0) => Array.from({ length: n }, (_, i) => ({ t: t0 + i, net, tv: { x } }));
   const loosen = [...mk(20, 0.35, 0.4), ...mk(20, 0.42, 0.1)]; assert.equal(TU.tuneStep(loosen, sp, 0.4).v, 0.35, '막힌 쪽(0.3~0.4) 이 + 이고 더 나음 → 한 칸 풂');
   const tighten = [...mk(20, 0.35, -0.4), ...mk(20, 0.42, -0.1)]; assert.equal(TU.tuneStep(tighten, sp, 0.4).v, 0.45, '통과 쪽 − → 조임');
@@ -87,7 +87,14 @@ test('🔧 ④ 기준 자동 조정 (순수): 범위 70~150% · 막힌 쪽 + 면
   assert.equal(TU.tuneStep(loosen.map(r => ({ ...r, tv: { x: r.tv.x - 0.1 } })), sp, 0.3).v, 0.28, '하한 0.28 아래로 안 감');
   // RSI 는 작을수록 엄격: 막힌 쪽(26~27)이 좋으면 올림
   const E = TU.TUNE_SPEC.E[0], er = (n, r, net) => Array.from({ length: n }, () => ({ net, tv: { Ersi: r } }));
-  assert.equal(TU.tuneStep([...er(20, 26, 0.5), ...er(20, 24, 0.1)], E, 25).v, 26);
+  const E0 = { ...E, noLoose: 0 }; assert.equal(TU.tuneStep([...er(20, 26, 0.5), ...er(20, 24, 0.1)], E0, 25).v, 26);
+  // v228.45 검사 고침: B·C·E 아래 줄은 다른 신호 줄 → 풀지 않음 (조이기만) · 예전에 푼 값도 기본으로
+  assert.equal(TU.tuneStep([...er(20, 26, 0.5), ...er(20, 24, 0.1)], E, 25).v, 25, 'E 안 풂');
+  assert.equal(TU.tuneStep([...er(20, 26, 0.5), ...er(20, 24, -0.2)], E, 25).v, 24, 'E 조임은 됨');
+  const Bs = TU.TUNE_SPEC.B[0], br = (n, q, net) => Array.from({ length: n }, () => ({ net, tv: { Bq: q } }));
+  assert.equal(TU.tuneStep([...br(20, 0.79, 0.5), ...br(20, 0.81, 0.1)], Bs, 0.8).v, 0.8, 'B 안 풂');
+  assert.equal(TU.tuneStep([...br(20, 0.79, 0.5), ...br(20, 0.81, -0.1)], Bs, 0.8).v, 0.82, 'B 조임은 됨');
+  for (const [kd, k, old, def] of [['B', 'q', 0.7, 0.8], ['C', 'q', 0.6, 0.75], ['E', 'rsi', 30, 25]]) assert.equal(TU.thrOf({ k: { [kd]: { v: { [k]: old } } } }, kd, k, {}), def, `${kd} 예전 푼 값 → 기본`);
   // tuneTick: 10줄마다 · 그림자면 판단은 기본값 · 바뀐 종류 목록 · 📋 줄
   const T = {}; let say = TU.tuneTick(T, k => (k === 'uplead' ? loosen : []), [], {}, 1000);
   assert.equal(T.k.uplead.v.x, 0.35); assert.ok(say.say.some(s => /0\.4 → 0\.35/.test(s)));
@@ -128,9 +135,15 @@ test('🪜 ⑤ 나눠 사기 (순수): ② 값 · 손절 여유 · 최소 주문
   // 20초 안 안 사지면 줄 없음
   L = base(); LD.ladStep(L, { px: 1001, lo: 1000.5, hi: 1001, now: 21000 }); assert.equal(L.nofill, 1);
   // 증명: 30번↑ · 평균 > 0 · t > 1
-  const R = n => Array.from({ length: n }, (_, i) => ({ d: 0.05 + (i % 3) * 0.02, f2: i % 2 }));
+  const R = n => Array.from({ length: n }, (_, i) => ({ d: 0.05 + (i % 3) * 0.02, f2: 1 }));
   assert.equal(LD.ladProof(R(29)).ok, false); assert.equal(LD.ladProof(R(30)).ok, true); assert.equal(LD.ladProof(R(40).map(r => ({ ...r, d: -r.d }))).ok, false);
-  assert.match(LD.ladProof(R(30)).why, /② 사짐 15/);
+  assert.match(LD.ladProof(R(30)).why, /② 사짐 30/);
+  // v228.45 검사 고침: ② 안 사진 줄(지는 신호 → d = +반)만으로는 증명 안 됨 · ② 사진 줄 30번↑ 평균 > 0
+  const miss = Array.from({ length: 40 }, (_, i) => ({ d: 0.25 + (i % 2) * 0.01, f2: 0 }));
+  assert.equal(LD.ladProof(miss).ok, false, '② 안 사진 줄만 → 증명 아님'); assert.equal(LD.ladProof(miss).f2, 0);
+  assert.equal(LD.ladProof([...miss, ...R(29)]).ok, false, '② 사진 29번 → 아직');
+  assert.equal(LD.ladProof([...miss, ...R(30).map(r => ({ ...r, d: -r.d }))]).ok, false, '② 사진 줄 평균 − → 아님 (안 사진 줄 + 는 안 셈)');
+  assert.equal(LD.ladProof([...miss, ...R(30)]).ok, true);
 });
 
 test('👀⚡ ⑥ 엔진: 신호 → 그림자 줄 (증명 전엔 안 삼) · 증명 + ⚙ auto → 데스크 매수 길(deskTry · 종류 표시 · 첫 20번 ×0.5) · ⚙ 그림자는 안 삼', async () => {
@@ -207,6 +220,15 @@ test('🪜 ⑧ 엔진: 증명된 나눠 사기 → 반만 사고 ② 는 매수�
   // 60초 지나면 끝 · 값이 달아나면 끝
   const p2 = { id: 'x', via: 'desk', market: 'KRW-A', stop: 990, lad: { st: 'wait', until: now - 1, e0: 1000, p2: 999, tp: 1.2, rest: 6000 } }; g.e.st.positions.push(p2); g.e.ladWatch(now); assert.equal(p2.lad.st, 'time');
   p2.lad = { st: 'wait', until: now + 1e5, e0: 1000, p2: 999, tp: 1.2, rest: 6000 }; g.e.prices['KRW-A'] = 1007; g.e.ladWatch(now); assert.equal(p2.lad.st, 'run');
+  // v228.45 검사 고침: 자동 매수 끔 · 직접 주문(hand) → ② 안 냄
+  for (const [ao, sa, mode] of [[false, false, undefined], [true, false, 'hand']]) {
+    const nb = g.buys.length, o = { id: 'y' + mode, via: 'desk', market: 'KRW-A', stop: 990, lad: { st: 'wait', until: now + 1e5, e0: 1000, p2: 999, tp: 1.2, rest: 6000 } };
+    const k0 = g.e.cfg.mode, dp = (k, v) => Object.defineProperty(g.e, k, { value: v, configurable: true }); dp('autoOn', ao); dp('scalpAuto', sa); if (mode) g.e.cfg.mode = mode;
+    g.e.prices['KRW-A'] = 999; g.e.st.positions.push(o); g.e.ladWatch(now); await wait(20);
+    assert.equal(o.lad.st, 'auto'); assert.equal(g.buys.length, nb, '② 안 삼');
+    o.lad.st = 'wait'; assert.equal(await g.e.ladAddNow(o), null); assert.equal(o.lad.st, 'auto'); assert.equal(g.buys.length, nb);
+    delete g.e.autoOn; delete g.e.scalpAuto; g.e.cfg.mode = k0; g.e.st.positions = g.e.st.positions.filter(p => p !== o);
+  }
   // 반이 최소 주문보다 작으면 한 번에
   assert.equal(g.e.ladPlanBuy({ d2: 0.1 }, 10000), null); assert.equal(g.e.ladPlanBuy({ d2: 0.1 }, 20000).k1, 10000);
   // ⚙ 그림자 · 끔

@@ -78,11 +78,12 @@ export function ladStep(L, { px, lo = px, hi = px, now = Date.now(), slip = LD.s
   }
   return L;
 }
-// 증명 (순수): 최근 100줄 · 30줄↑ · 평균 > 0 · t > 1
+// 증명 (순수): ② 가 사진 줄만 (최근 100줄) · 30줄↑ · 평균 > 0 · t > 1
+//  ② 안 사진 줄은 d = −한 번에 ÷ 2 (크기만 반) → 지는 신호면 저절로 + 라 증명에서 뺌
 export function ladProof(rows = []) {
-  const R = rows.filter(r => fin(r?.d)).slice(-LD.win), st = tstat(R.map(r => r.d)), f2 = R.filter(r => r.f2).length;
+  const all = rows.filter(r => fin(r?.d)), R = all.filter(r => r.f2).slice(-LD.win), st = tstat(R.map(r => r.d)), f2 = R.length;
   const ok = st.n >= LD.minN && st.mean > 0 && st.t > LD.tMin;
-  return { ok, n: st.n, m: st.mean, t: st.t, f2, why: st.n ? `${st.n}번 (② 사짐 ${f2}) · 나눠서 − 한 번에 ${st.mean >= 0 ? '+' : ''}${st.mean}%p · t ${st.t}${ok ? ' (증명)' : ` (${LD.minN}번·평균 > 0·t > ${LD.tMin} 필요)`}` : '기록 쌓는 중' };
+  return { ok, n: all.length, m: st.mean, t: st.t, f2, why: all.length ? `${all.length}번 중 ② 사짐 ${f2} · ② 사진 줄 나눠서 − 한 번에 ${st.n ? `${st.mean >= 0 ? '+' : ''}${st.mean}%p · t ${st.t}` : '-'}${ok ? ' (증명)' : ` (② 사진 ${LD.minN}번·평균 > 0·t > ${LD.tMin} 필요)`}` : '기록 쌓는 중' };
 }
 export function ladRecent(trades = [], { mode = null, from = 0 } = {}) {
   const T = (trades || []).filter(t => t?.via === 'desk' && t.ai?.lad && fin(t.pct) && !t.gone && (!mode || t.mode === mode) && !(Date.parse(t.at) < (from || 0)))
@@ -159,6 +160,8 @@ export const methods = {
       return pos.lad;
     } catch { return null; }
   },
+  // 자동 매수 켜짐 · 직접 주문(hand) 아님 (① 은 codeNo 가 막음 · ② 도 같게)
+  ladAuto() { return this.cfg?.mode !== 'hand' && !!(this.autoOn || this.scalpAuto); },
   ladEnd(pos, why, now = Date.now()) { const s = pos?.lad; if (!s || s.st !== 'wait') return; s.st = why; s.endAt = now; try { this.save?.(); } catch { /* 저장만 */ } },
   // 1초마다: 실전 ② 기다리는 데스크 보유 · 매수호가가 ② 값 이하면 그 값에 주문
   ladWatch(now = Date.now()) {
@@ -170,6 +173,7 @@ export const methods = {
       if (px <= pos.stop) { this.ladEnd(pos, 'stop', now); continue; }
       if (px >= s.e0 * (1 + LD.runK * s.tp / 100)) { this.ladEnd(pos, 'run', now); continue; }
       const q = this.deskBook?.(pos.market, now); if (!(q?.bid > 0) || q.bid > s.p2) continue;
+      if (!this.ladAuto()) { this.ladEnd(pos, 'auto', now); continue; }
       if (this.ladBusy || pos.adding || this.codeIn || this.dkBuying) continue;
       this.ladBusy = true;
       const go = typeof this.buyLock === 'function' ? fn => this.buyLock(fn) : fn => fn();
@@ -182,6 +186,7 @@ export const methods = {
     if (s?.st !== 'wait' || pos.adding || !this.st.positions.some(p => p.id === pos.id)) return null;
     if (now >= s.until) { this.ladEnd(pos, 'time', now); return null; }
     if (!this.ladLive(now).live || YJ_FN.deskModeOf?.(this.cfg) !== 'auto') { this.ladEnd(pos, 'gone', now); return null; }
+    if (!this.ladAuto()) { this.ladEnd(pos, 'auto', now); return null; } // 자동 매수 꺼짐 · 직접 주문 모드 → ② 안 냄
     let blk = ''; try { blk = this.block?.(this.ph(), pos.market, pos, true) || ''; } catch (e) { blk = e?.message || '확인 실패'; }
     const wn = blk || this.deskWarnNo?.(pos.market, now) || ''; if (wn) { this.ladEnd(pos, 'blk', now); this.log?.(`🪜 ${pos.name} ② 안 삼: ${wn}`); return null; }
     const cur0 = this.liveOf?.(pos) || pos, cash = await this.broker.cashKRW(this.st);

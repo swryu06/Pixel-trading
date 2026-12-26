@@ -11,9 +11,10 @@
 export const TU = Object.freeze({ N: 10, minN: 40, lo: 0.7, hi: 1.5, band: 2, side: 5, revN: 20, revMin: 10, restMs: 3 * 86400e3 });
 // 종류 → [{ k 기준 이름, tv 줄에 남긴 값 이름, def 기본, step 한 칸, dir(+1 클수록 엄격 · −1 작을수록 엄격), max }]
 export const TUNE_SPEC = Object.freeze({
-  B: [{ k: 'q', tv: 'Bq', def: 0.8, step: 0.02, dir: 1, max: 0.95 }],
-  C: [{ k: 'q', tv: 'Cq', def: 0.75, step: 0.02, dir: 1, max: 0.95 }],
-  E: [{ k: 'rsi', tv: 'Ersi', def: 25, step: 1, dir: -1 }],
+  // B·C·E: 기준 아래 줄은 다른 신호가 산 줄뿐 (B 만의 그림자 줄 없음) → 조이기만 (noLoose · 기본보다 안 풂)
+  B: [{ k: 'q', tv: 'Bq', def: 0.8, step: 0.02, dir: 1, max: 0.95, noLoose: 1 }],
+  C: [{ k: 'q', tv: 'Cq', def: 0.75, step: 0.02, dir: 1, max: 0.95, noLoose: 1 }],
+  E: [{ k: 'rsi', tv: 'Ersi', def: 25, step: 1, dir: -1, noLoose: 1 }],
   uplead: [{ k: 'x', tv: 'x', def: 0.4, step: 0.05, dir: 1 }],
   flow: [{ k: 'br', tv: 'br', def: 0.7, step: 0.02, dir: 1, max: 0.95 }, { k: 'vm', tv: 'vm', def: 3, step: 0.25, dir: 1 }],
 });
@@ -29,6 +30,7 @@ const kday = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10);
 export function tuneBounds(sp) {
   const a = sp.def * TU.lo, b = sp.def * TU.hi;
   const lo = sp.dir > 0 ? a : sp.def / TU.hi, hi = sp.dir > 0 ? b : sp.def / TU.lo; // RSI 처럼 작을수록 엄격: 기본÷1.5 ~ 기본÷0.7
+  if (sp.noLoose) return sp.dir > 0 ? [r3(sp.def), r3(Math.min(hi, sp.max ?? Infinity))] : [r3(lo), r3(sp.def)]; // 조이기만
   return [r3(lo), r3(Math.min(hi, sp.max ?? Infinity))];
 }
 // 한 걸음 (순수): rows [{ net, tv: { [sp.tv]: 값 } }] · cur 지금 기준 → { v, why, a, b, na, nb }
@@ -40,7 +42,7 @@ export function tuneStep(rows = [], sp, cur = sp.def) {
   const a = mean(A), b = mean(B), [lo, hi] = tuneBounds(sp), base = { a: a == null ? null : r3(a), b: b == null ? null : r3(b), na: A.length, nb: B.length };
   if (A.length < TU.side || B.length < TU.side) return { v: cur, why: `바로 위 ${A.length} · 아래 ${B.length}줄 (각 ${TU.side} 필요)`, ...base };
   let v = cur, why = '그대로';
-  if (b > 0 && b > a) { v = cur - sp.dir * sp.step; why = `막힌 쪽 ${r3(b)}% > 통과 ${r3(a)}% → 한 칸 풂`; }
+  if (b > 0 && b > a && !sp.noLoose) { v = cur - sp.dir * sp.step; why = `막힌 쪽 ${r3(b)}% > 통과 ${r3(a)}% → 한 칸 풂`; }
   else if (a < 0) { v = cur + sp.dir * sp.step; why = `통과한 쪽 ${r3(a)}% < 0 → 한 칸 조임`; }
   v = r3(Math.max(lo, Math.min(hi, v)));
   return { v, why, ...base };
@@ -59,7 +61,8 @@ export function thrOf(T, kind, k, cfg = {}, now = Date.now()) {
   const sp = (TUNE_SPEC[kind] || []).find(s => s.k === k); if (!sp) return null;
   if (yjModeOf(cfg, 'yjTune') !== 'auto') return sp.def;
   const S = T?.k?.[kind]; if (!S || (S.off && now < +S.off.until)) return sp.def;
-  const v = S.v?.[k]; return fin(v) ? v : sp.def;
+  const v = S.v?.[k]; if (!fin(v)) return sp.def;
+  const [lo, hi] = tuneBounds(sp); return Math.max(lo, Math.min(hi, v)); // 예전에 푼 값도 범위 안으로
 }
 // 바뀐 값을 쓰는 종류 목록 (일지 ai.tn · 'B,E')
 export function tunedKinds(T, cfg = {}, now = Date.now()) {
