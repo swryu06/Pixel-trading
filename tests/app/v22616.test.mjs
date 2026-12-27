@@ -49,7 +49,7 @@ test('⚖ 회의 때 호가 차이가 스캔 때보다 넓으면 반대 대신 �
   const pk = rrPick(0.5, 0.33), ai = { stop_price: 995, target_price: 1008.5 };
   const v = CC.riskTeamCode(pk, true, false, { plan: ai, rt: 0.33, btc15: 0, dayRealized: 0 });
   assert.equal(v.NEUT.rrNo, 'hard'); assert.equal(v.NEUT.replan, undefined);
-  assert.match(v.NEUT.view, /이 계획의 손익 비율은 0\.63 : 1인데, 이 손절·비용이면 성안 바닥은 0\.8 : 1/);
+  assert.match(v.NEUT.view, /이 계획의 손익 비율은 0\.63 : 1인데, 이 손절·비용이면 다인 바닥은 0\.8 : 1/);
   assert.match(v.NEUT.risk_evidence, /실제 계획 0\.63:1/);
   // 회의·사전 검토·도착 결재가 다시 세운 계획을 씀
   const ag = read('app/js/agents.js'), en = read('app/js/engine.js');

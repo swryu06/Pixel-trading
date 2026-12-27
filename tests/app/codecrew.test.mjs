@@ -136,7 +136,7 @@ test('서진(v154 리뷰): 성안이 세운 계획은 실제 비용(0.18~0.32%)�
   // 확실히 나쁜 계획: 성안 바닥(목표 max(손절×1.7, 비용×3))보다 나쁘고 0.8 미만이면 장면이 플러스여도 반대
   const good = { knn: { n: 40, ev: 0.3, calN: 0 } };
   const bad = riskTeamCode(pick(0.6, 0.3, good), true, false, { plan: { stop_price: 994, target_price: 1009 }, rt: 0.3 }).NEUT; // (0.9−0.3)÷(0.6+0.3) = 0.67 < 바닥 (1.02−0.3)÷0.9 = 0.8
-  assert.equal(bad.approve, false); assert.match(bad.risk_evidence, /성안 바닥 0.8:1보다 나쁨/);
+  assert.equal(bad.approve, false); assert.match(bad.risk_evidence, /다인 바닥 0.8:1보다 나쁨/);
   assert.equal(riskTeamCode(pick(0.5, 0.18, good), true, false, { plan: { stop_price: 995, target_price: 1003 }, rt: 0.18 }).NEUT.approve, false); // 수수료 빼면 0.12% · 비율 0.18
   assert.equal(riskTeamCode(pick(0.5, 0.32, good), true, false, { plan: { stop_price: 995, target_price: 1004 }, rt: 0.32 }).NEUT.approve, false); // 수수료 빼면 0.08% (0.1% 미만)
 });

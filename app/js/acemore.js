@@ -19,7 +19,7 @@ import { rsJudge } from './rsoft.js';
 import { avConcrete } from './acevo.js';
 import { mbOutcome, tOf, kstDay } from './morebuy.js';
 
-export const AM = Object.freeze({ st: 'aceMoreSt', log: 'aceMoreLog', bk: 'aceMoreBook', wk: 'aceMoreW', dayCap: 15, rqCap: 6, itN: 15, itT: -1, gN: 30, gT: -1.5, offDays: 3, lowGap: 5, watchMin: 15, trigMs: 60e3, brkVol: 1.2, volN: 20, band: 0.3, maxW: 3, runPct: 0.5, runR: 0.5, pollMs: 10e3, dedupMin: 60, days: 21, cap: 900, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, keepLog: 400, slimMax: 1500 });
+export const AM = Object.freeze({ addUp: 0.1, st: 'aceMoreSt', log: 'aceMoreLog', bk: 'aceMoreBook', wk: 'aceMoreW', dayCap: 15, rqCap: 6, itN: 15, itT: -1, gN: 30, gT: -1.5, offDays: 3, lowGap: 5, watchMin: 15, trigMs: 60e3, brkVol: 1.2, volN: 20, band: 0.3, maxW: 3, runPct: 0.5, runR: 0.5, pollMs: 10e3, dedupMin: 60, days: 21, cap: 900, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, keepLog: 400, slimMax: 1500 });
 export const AM_G = Object.freeze(['1', '2', '3', '4', '5', '6', '7']);
 export const AM_K = Object.freeze({ 1: 0.5, 2: 0.25, 3: 1, 4: 0.5, 5: 0.3, 6: 0.5, 7: 0.5 });
 export const AM_KO = Object.freeze({ 1: '🧱 저항 약함 → 작게', 2: '🎚 확신 조금 모자람', 3: '🔁 숫자표 보고 다시 묻기', 4: '⏳ 저항 넘으면·눌리면 사기', 5: '🤏 승우 작게 사기', 6: '➕ 2등도 작게', 7: '🧱 다인 매도벽 → 넘으면 사' });
@@ -315,10 +315,17 @@ export const amMethods = {
   amNo(x, px, ref) {
     const run = Math.min(AM.runPct, (+x.w.sp > 0 ? +x.w.sp : AM.runPct / AM.runR) * AM.runR);
     if (ref > 0 && px > ref * (1 + run / 100)) return 'run';
-    if ((this.st?.positions || []).some(p => p.market === x.m)) return 'held';
+    // ➕ v228.120 보유 중이어도 삼 (대표님 요청): 회의로 산 보유가 지금 이익(평단 +0.1%↑)일 때만 더 사기 (불타기 · 물타기 절대 안 함)
+    //  더 사는 길은 engine.propose 의 ➕ 가진 코인 추가 매수 그대로 (회의 보유만 · 한 코인 한도 · 손실 중 막기 · 코드 몫 있으면 막기)
+    const hp = (this.st?.positions || []).filter(p => p.market === x.m);
+    if (hp.length) {
+      const h = hp[0], e = +h.entry;
+      if (hp.length > 1 || h.adding || h.partialDone || h.closedWhy || h.scout || !(e > 0) || !(px >= e * (1 + AM.addUp / 100))) return 'held';
+      if (typeof this.codeLotOf === 'function' && this.codeLotOf(x.m)) return 'held';
+    }
     if ((this.st?.waits || []).some(w => w.market === x.m) || this.st?.pending?.market === x.m) return 'wait';
     if (this.st?.kill) return 'kill';
-    try { if (this.block?.(this.ph?.(), x.m)) return 'block'; } catch { return 'block'; }
+    try { const h = (this.st?.positions || []).find(p => p.market === x.m) || null; if (this.block?.(this.ph?.(), x.m, h)) return 'block'; } catch { return 'block'; } // ➕ 보유 더 사기면 그 보유는 '이미 보유'·보유 수에서 뺌 (engine.propose 와 같게)
     return '';
   },
   async amGo(x, px, now = Date.now()) {
@@ -366,7 +373,7 @@ export const amMethods = {
         if (!R?.act) continue;
         if (R.act === 'exp' || R.act === 'stop') { this.amEnd(x, R.act, now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${x.w?.g === '7' ? '🧱 ' : ''}${R.act === 'stop' ? `손절 ${won(x.w.stop)}원이 깨져` : `${AM.watchMin}분이 지나`} 조건 주문 취소.`); continue; }
         const no = this.amNo(x, R.px, R.ref);
-        if (no) { this.amEnd(x, no, now); if (x.live) this.ui?.say?.('GUARD', `👔 ${x.n}: 조건은 닿았지만 ${no === 'run' ? '너무 올라 (추격 한도)' : no === 'held' ? '이미 보유 중' : no === 'wait' ? '대기 주문이 있어' : '새 매수가 막혀'} 안 삽니다.`); continue; }
+        if (no) { this.amEnd(x, no, now); if (x.live) this.ui?.say?.('GUARD', `👔 ${x.n}: 조건은 닿았지만 ${no === 'run' ? '너무 올라 (추격 한도)' : no === 'held' ? '이미 보유 중인데 이익이 아니라 (물타기 안 함)' : no === 'wait' ? '대기 주문이 있어' : '새 매수가 막혀'} 안 삽니다.`); continue; }
         const xg = AM_G.includes(String(x.w?.g)) ? String(x.w.g) : '4';
         if (!x.live || !x.res || amGate(this.cfg, xg, now) !== 'live') {
           try { const row = amRowOf(xg, { market: x.m, ticker: { price: R.px } }, null, this.cfg, now, { sp: x.w.sp, tp: x.w.tp, hs: x.w.hs }); if (row) amAddRow(row, now); } catch { /* 기록만 */ }

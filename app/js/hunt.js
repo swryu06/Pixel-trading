@@ -430,7 +430,7 @@ export const methods = {
     try {
       const depth = (() => { try { return (x.units || []).slice(0, 3).reduce((a, q) => a + (+q.ask_price || 0) * (+q.ask_size || 0), 0) || undefined; } catch { return undefined; } })();
       const r = await this.codeBuy({ noUp: 1, m, name: x.name, px: x.ask, last: x.last, stopPct: x.stopPct, targetPct: x.tg, via: 'hunt', tag: '🔥', who: 'TAPE', sizeK: HU.half, spread: x.sp, depth,
-        text: `🔥 ${x.name}: ${x.why} → 성안이 삽니다 (급등 사냥 · 늘 ×${HU.half})`, thesis: `🔥 급등 사냥 (하준): ${x.why} · 기대 ${x.en}%`,
+        text: `🔥 ${x.name}: ${x.why} → 하준이 삽니다 (급등 사냥 · 늘 ×${HU.half})`, thesis: `🔥 급등 사냥 (하준): ${x.why} · 기대 ${x.en}%`,
         extra: { maxMin: HU.maxMin, beR: HU.beR, hu: { x: x.h?.x ?? null, br: x.tape?.br ?? null, at: x.h?.at || now, ...('tcB' in x ? { tcB: fin(x.tcB) ? x.tcB : null, tcL: fin(x.tcL) ? x.tcL : null, ...(x.tw ? { tw: x.tw } : {}) } : {}), ...(gp ? { tg: gp.k, ...(gp.by !== gp.k ? { tgv: gp.by } : {}) } : gk ? { tn: 1 } : {}) } } }, now);
       if (r?.pos) { this.huntDay('buy', now); this.huntSave(true, now); try { this.fnLaneHit?.('hunt', 'buy'); } catch { /* 기록만 */ } if ('tcB' in x) this.ui?.say?.('TAPE', `🔥 하준 체결 ✓ · ${tcText2(x.tcB, x.tcL)} → 매수`); }
       return r;
