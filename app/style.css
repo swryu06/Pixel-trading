@@ -1042,3 +1042,7 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 .hwbanner{display:flex;gap:8px;align-items:flex-start;margin:8px 10px 0;padding:10px;border:2px solid #d93025;background:#fdecea;color:#5e1a1e;border-radius:12px;font-size:13px;font-weight:700}.hwbanner.hide{display:none}.hwbanner .hwt{flex:1}.hwbanner small{font-weight:400}.hwbanner .hwx{min-width:36px;min-height:36px;border:1px solid #f4cdca;background:#fff;border-radius:10px;cursor:pointer}
 /* 🎚 v228.x 확신도로 막힌 매수 성적표 (358px 폰에 6칸) */
 .sb.lcb{font-size:12px;table-layout:auto}.sb.lcb th,.sb.lcb td{padding-left:2px;padding-right:2px}.sb.lcb td:not(:first-child){white-space:nowrap}
+
+/* 🔧 v228.136 콘솔 맨 아래 줄이 아래 버튼 줄에 가리지 않게: 콘솔 안 아래 여백 + 콘솔 카드 아래 여백 */
+.log{padding-bottom:28px;scroll-padding-bottom:28px}
+#console{margin-bottom:calc(var(--barh,72px) * .25 + 12px)}
