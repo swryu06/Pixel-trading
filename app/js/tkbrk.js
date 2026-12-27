@@ -9,7 +9,7 @@
 //     기술 길 크기 = 계획 손실(원) ÷ (손절 + 예상 밀림 + 왕복 비용) (손절은 안 넓힘 · 크기만 줄임)
 //     얇은 호가 코인은 기술 길에서 뺌: 매수 1~3호가 합 < max(주문 × 5, 30만 원) 또는 예상 밀림 > 0.25% → 'thin'
 //  ③ 목표 상한: 기술 목표 = [손절 × 2, min(손절 × 2.5, 1.5%)] 안 (호가 3칸↑) · 자동 맞춤도 이 안에서만
-// 📐 v228.120 급등 추격 막기 (19:55 빅타임: 📊 체결 매수 우위 급증이 급등 순간 사서 1분 만에 손절 · 손절선보다 0.34% 아래 체결 → −1.84R)
+// 📐 v228.121 급등 추격 막기 (19:55 빅타임: 📊 체결 매수 우위 급증이 급등 순간 사서 1분 만에 손절 · 손절선보다 0.34% 아래 체결 → −1.84R)
 //  ④ 호가 묶음(wall · flow)도 신호 때 안 사고 되돌림 대기 (돌파와 같은 판정 tkRtScan)
 //     기준선 = 신호가 난 1분봉 몸통 가운데 ((시가 + 종가) ÷ 2 · 음봉이면 종가) — 급등 봉 꼭대기가 아니라 산 사람들이 지키는 자리
 //     신호 분에 거래가 없으면 그 앞 봉 · 1~3봉 안에 저가가 기준선 +0.15% (또는 + 1호가) 안 · 기준선 위 양봉 마감 → 삼 · 기준선 × 0.997 아래 마감 → 실패 · 신호 봉 마감 +0.6% 달아남·3봉 → 놓침
@@ -29,12 +29,12 @@ export const TB = Object.freeze({
   slipMax: 0.25, thinKRW: 3e5, thinX: 5, // 얇은 호가
   rr: 2, rrHi: 2.5, tgMax: 1.5, // 목표 상한
   oldKey: 'techLaneOld',
-  atrN: 14, atrK: 2, volCap: 1.2, famK: 2, // 📐 v228.120 흔들림: ATR(14) × 2 · 한도 min(묶음 손절 × 2, 1.2%)
-  surgeX: 5, surgeSlip: 0.25, // 📐 v228.120 급등 밀림: 거래 × 5↑ → 예상 밀림 0.25%↑
+  atrN: 14, atrK: 2, volCap: 1.2, famK: 2, // 📐 v228.121 흔들림: ATR(14) × 2 · 한도 min(묶음 손절 × 2, 1.2%)
+  surgeX: 5, surgeSlip: 0.25, // 📐 v228.121 급등 밀림: 거래 × 5↑ → 예상 밀림 0.25%↑
 });
 export const BRK_IDS = Object.freeze(['box', 'hh', 'sqz', 'vol', 'up3']);
 export const isBrk = id => BRK_IDS.includes(id);
-export const BOOK_IDS = Object.freeze(['wall', 'flow']); // 📐 v228.120 호가 묶음도 되돌림 대기
+export const BOOK_IDS = Object.freeze(['wall', 'flow']); // 📐 v228.121 호가 묶음도 되돌림 대기
 export const isBook = id => BOOK_IDS.includes(id);
 export const RT_IDS = Object.freeze([...BRK_IDS, ...BOOK_IDS]);
 export const isRt = id => RT_IDS.includes(id);
@@ -55,7 +55,7 @@ export function tkTgCap(tg, sl, px = 0, seen = 0) {
 //  S.t 는 분 · 빈 분(거래 없는 분)도 3분으로 셈
 export function tkRtScan(S, i0, line, tick = 0, runRef = 0) {
   if (!(line > 0) || !(i0 >= 0) || i0 >= S.n) return { k: 'fail', j: i0 };
-  const t0 = S.t[i0], runAt = Math.max(line, +runRef > 0 ? +runRef : 0) * (1 + TB.run / 100); // 📐 v228.120 runRef: 호가 묶음은 달아남을 신호 봉 마감 기준으로 (몸통 가운데 기준이면 큰 봉 다음 봉에서 바로 놓침)
+  const t0 = S.t[i0], runAt = Math.max(line, +runRef > 0 ? +runRef : 0) * (1 + TB.run / 100); // 📐 v228.121 runRef: 호가 묶음은 달아남을 신호 봉 마감 기준으로 (몸통 가운데 기준이면 큰 봉 다음 봉에서 바로 놓침)
   for (let j = i0 + 1; j < S.n; j++) {
     const dt = S.t[j] - t0; if (dt > TB.bars) return { k: 'exp', j: j - 1 };
     const o = S.o[j], l = S.l[j], c = S.c[j];
@@ -75,7 +75,7 @@ export function tkRtPlan(plan, rt, px, seen = 0) {
   const sl = up2(Math.max((px - stopPx) / px * 100, TB.slFloor, TB.ticks * tk / px * 100));
   return { ...plan, sl, tg: tkTgCap(plan.tg, sl, px, seen), rt: 1 };
 }
-// 📐 v228.120 호가 묶음 기준선: 신호 봉 몸통 가운데 (양봉 (시가 + 종가) ÷ 2 · 아니면 종가)
+// 📐 v228.121 호가 묶음 기준선: 신호 봉 몸통 가운데 (양봉 (시가 + 종가) ÷ 2 · 아니면 종가)
 export function tkBkRef(S, i) {
   if (!(i >= 0) || i >= S.n) return 0;
   const o = S.o[i], c = S.c[i];
@@ -140,7 +140,7 @@ export function slipList(d, n = 6) {
   return Object.entries(d?.by || {}).filter(([, c]) => c && c.n > 0).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, n).map(([m, c]) => [m.replace(/^KRW-/, ''), r3(c.e), c.n]);
 }
 
-// ── ⑤ 흔들림 검사 (📐 v228.120) ──────────────────────────────────────────
+// ── ⑤ 흔들림 검사 (📐 v228.121) ──────────────────────────────────────────
 // 1분 ATR % (닫힌 봉 n 개 참 범위 평균 ÷ 마지막 마감 × 100) · 봉이 모자라면 null
 export function tkAtrPct(S, n = TB.atrN) {
   if (!S || !(S.n > n)) return null;
@@ -160,7 +160,7 @@ export function tkVolPlan(plan, atr, cap, rt = 0, px = 0, seen = 0) {
   const sl = need, tg = tkTgCap(Math.max(+plan.tg || 0, TB.rr * sl), sl, px, seen), r = +rt || 0;
   return { plan: { ...plan, sl, tg, sl0: +plan.sl, vw: 1 }, k: (+plan.sl + r) / (sl + r), no: '', atr: +atr, need };
 }
-// ── ⑥ 급등 밀림 (📐 v228.120) ─────────────────────────────────────────────
+// ── ⑥ 급등 밀림 (📐 v228.121) ─────────────────────────────────────────────
 //  sv: 신호 봉 거래량 ÷ 평균 (체결 신호는 금액 배수) · ≥ 5 → 예상 밀림 0.25%↑ (크기만)
 export const tkSurge = sv => +sv >= TB.surgeX - 1e-9;
 export const tkSurgeSlip = (xs, sv) => (tkSurge(sv) ? Math.max(+xs || 0, TB.surgeSlip) : +xs || 0);
