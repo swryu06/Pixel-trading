@@ -5,6 +5,7 @@
 import { W, H, AGENTS, CN_STAFF, cnTagText, layout, nameOf, AWAY, mkNet, netPath } from './office.js';
 import { makeFx } from './fx3d.js'; // 🏆 v226.13 3D 결과 연출
 import { carryTag, carryPaperOn } from './carry.js'; // 📄 v226.18 보고서 들고 가기
+import { lmBoard3, lmVisitor3 } from './labmemo3d.js'; // 📌 v228.125 연구소 메모 코르크 판 · 🔬 은호
 import { RVB, rvView, mkBoard, drawBoard, memoHeld } from './rvroom.js'; // 📚 v228.41 복기·매도실 화이트보드 · 수칙 메모
 import { mkLife, lifeTick, lifeWant, lifeDrop, lifeOut, LIFE_FAST, mkCat, catTick, catStep, catMeow, catPetOk, CAT, RUSH, meetRise, lifeRecall, rushOn, rushMul, bangOn, rushStart, cupHeld, cupSpot, rushWait } from './life3d.js'; // 🚶🐈 v228.18 사무실 생활 · 🏃 v228.38 회의면 뛰어감
 
@@ -1285,6 +1286,7 @@ function buildRoom() {
   { const lm = new T.MeshBasicMaterial({ color: '#ffe9b8', toneMapped: false }); stat.add(at(cyl(0.18, 0.18, 0.03, '#2a1d14', 14), -10.55, 0.02, 5.78)); stat.add(at(cyl(0.02, 0.02, 1.55, '#c9a24a', 8), -10.55, 0.8, 5.78)); stat.add(at(mesh(new T.CylinderGeometry(0.16, 0.24, 0.3, 16, 1, true), lm, false, false), -10.55, 1.65, 5.78)); }
   // 📚 v228.41 복기·매도실 (3줄 왼쪽 칸 · 옛 작은 회의 탁자 자리): 유리 네 벽 (문 남쪽) · 남색 바닥 · 긴 탁자 · 의자 6 · 화이트보드(그림은 매 프레임 아님 · 내용이 바뀔 때만) · 문 위 이름판
   const rvb = rvRoom(stat, gm);
+  let lmb = null; try { lmb = lmBoard3(kit3(T), stat); } catch { lmb = null; } // 📌 v228.125 연구소 메모 코르크 판 · B1 계단
   // ☕ 앞 가운데: 안내 데스크 · 커피 · 정수기
   stat.add(at(rbox(3.0, 0.9, 0.7, 0.05, M('#b78a5e', { r: 0.55 })), RECEP3[0], 0.45, RECEP3[1])); stat.add(at(rbox(3.04, 0.05, 0.74, 0.02, '#f2ede6'), RECEP3[0], 0.92, RECEP3[1]));
   stat.add(at(cyl(0.12, 0.1, 0.22, '#2e2e30', 14), SPOT3.coffee[3][0], 1.06, RECEP3[1])); for (let i = 0; i < 3; i++) stat.add(at(cyl(0.05, 0.045, 0.1, '#f4f1ec', 10), RECEP3[0] + 0.4 + i * 0.18, 1.0, RECEP3[1] + 0.05));
@@ -1299,7 +1301,7 @@ function buildRoom() {
   { const s = new T.Group(), sm = '#4f6f8a'; s.add(at(rbox(1.9, 0.4, 0.8, 0.12, sm), 0, 0.24, 0)); s.add(at(rbox(1.9, 0.5, 0.22, 0.1, sm), 0, 0.6, 0.3)); for (const sx of [-1, 1]) s.add(at(rbox(0.2, 0.55, 0.8, 0.08, sm), sx * 0.95, 0.36, 0)); s.add(at(rbox(0.4, 0.3, 0.12, 0.06, '#e8c25a'), 0.45, 0.58, 0.18)); s.position.set(4.2, 0, 9.3); stat.add(s);
     stat.add(at(cyl(0.32, 0.32, 0.04, '#f2ede6', 20), 2.75, 0.46, 9.2)); stat.add(at(cyl(0.04, 0.04, 0.44, '#2f2f2f', 8), 2.75, 0.23, 9.2)); stat.add(at(rbox(0.32, 0.015, 0.22, 0.005, '#e9e4da'), 2.72, 0.49, 9.18)); stat.add(at(plant(0.75), 5.6, 0, 9.45)); }
   { stat.add(at(cyl(0.34, 0.36, 0.36, M('#c9a47e', { r: 0.9 }), 24), 1.6, 0.18, 9.3)); stat.add(at(mesh(new T.TorusGeometry(0.33, 0.035, 8, 24), '#b38b65'), 1.6, 0.36, 9.3).rotateX(Math.PI / 2)); }
-  return { scene, stat, dyn, win, leds: [], hands, tick, board, rvb };
+  return { scene, stat, dyn, win, leds: [], hands, tick, board, rvb, lmb };
 }
 const BOARD3 = [12.6, -FZ3 + 0.45];
 
@@ -1459,6 +1461,7 @@ function makeRenderer(office, host, wrap, renderer) {
   pts.frustumCulled = false; scene.add(pts);
   const carry3 = carryMeshes(scene); // 📄 v226.18
   const memo3 = memoMeshes(scene); // 📝 v228.41 수칙 메모 (든 것만)
+  let lmv = null; // 📌 v228.125 🔬 은호 (메모 붙이러 · 이름표 층이 생긴 뒤 만듦)
   let rvAcc = 1e9; // 📚 화이트보드: 0.5초에 한 번 내용 확인 · 바뀔 때만 다시 그림
   // 카메라: 정사영 아이소메트릭 · 판 전체를 카드 폭에 맞춤 (시안과 같은 계산) · 🔍 확대
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 200);
@@ -1498,6 +1501,7 @@ function makeRenderer(office, host, wrap, renderer) {
   zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom > 1 ? 1 : 1.6; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); });
   ov.appendChild(zb);
   const pills = {}, tags = {};
+  try { lmv = lmVisitor3(kit3(T), scene, layer, (x, y, z) => proj(x, y, z), { board: room.lmb, calm }); } catch { lmv = null; }
   const mkPill = k => {
     const e = document.createElement('div'); e.className = 'o3pill' + (k === 'ACE' ? ' gold' : ''); e.dataset.k = k;
     e.innerHTML = '<i></i><b></b><span class="lt" role="img" hidden></span><span class="t"></span>'; // 📱 v228.71 🟢🟡🔴 는 따로 (크게 · 뜻 aria-label)
@@ -1518,6 +1522,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const b = boardRect(); if (b && x >= b.l && x <= b.r && y >= b.t && y <= b.b && !(best && bd < 12)) { office.onBoard?.(); return; }
     for (const [k, pl] of Object.entries(pills)) if (x >= pl.left && x <= pl.left + pl.w && y >= pl.top && y <= pl.top + pl.h) { office.tapWho(k); return; }
     if (best) { office.tapWho(best); return; }
+    if (office.onRoom && room.lmb?.hit(proj, x, y)) { office.onRoom('RVR'); return; } // 📌 v228.125 코르크 판 → 복기·매도실 시트 (메모 게시판 포함)
     { const q = proj(kat.x, kat.y + 0.3, kat.z); if (Math.hypot(q.x - x, q.y - y) >= 24 && office.onRoom && inRoom2D(RVR, x, y)) { office.onRoom('RVR'); return; } } // 🧭 v228.111 복기·매도실 바닥을 누르면 마지막 유진·지훈 복기
     const q = proj(kat.x, kat.y + 0.3, kat.z); if (Math.hypot(q.x - x, q.y - y) < 24) { catMeow(kat, t); office.tapCat(); dirty = true; } // 🐾 야옹 (작게 뛰며 '야옹')
   };
@@ -1679,6 +1684,7 @@ function makeRenderer(office, host, wrap, renderer) {
     if (live.length) moving = true;
     if (carry3(o, chars, t)) moving = true; // 📄 v226.18 든 종이 · 탁자 위 종이
     if (memo3(o, chars)) moving = true; // 📝 v228.41 ✅ 수칙 메모 들고 자리로
+    if (lmv) { try { if (lmv.step(o, t, dt)) moving = true; } catch { /* 📌 그림만 */ } } // 📌 v228.125 은호 · 코르크 판
     if ((rvAcc += dt) >= 500) { rvAcc = 0; if (room.rvb.board.set(rvView(o))) dirty = true; } // 📚 화이트보드 (내용이 바뀔 때만)
     // 반짝이 (점)
     const fx = o.fx.list, pa = ptsGeo.attributes.position.array, ca = ptsGeo.attributes.color.array;
