@@ -423,8 +423,8 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const pl = env.plan;
   if (hardNo && !env.re && sc && pl?.planSrc === 'BLITZ' && rt > (fin(pl.rt) ? pl.rt : 0) + 1e-9) {
     const p2 = blitzPlan(pick, sc, pl.kn?.stopX > 0 && pl.kn?.tgtX > 0 ? { stopX: pl.kn.stopX, tgtX: pl.kn.tgtX } : undefined, rt), v2 = riskTeamCode(pick, sc, strong, { ...env, plan: p2, re: 1 });
-    v2.NEUT.replan = p2; v2.NEUT.view = `호가 차이가 스캔 때보다 넓어져(비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}%) 성안이 새 비용으로 다시 계획했어요. ${v2.NEUT.view}`;
-    v2.NEUT.calc = [`🔁 성안 다시 계획: 비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}% · 목표 ${pl.target_price} → ${p2.target_price}원`, ...v2.NEUT.calc];
+    v2.NEUT.replan = p2; v2.NEUT.view = `호가 차이가 스캔 때보다 넓어져(비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}%) 다인이 새 비용으로 다시 계획했어요. ${v2.NEUT.view}`;
+    v2.NEUT.calc = [`🔁 다인 다시 계획: 비용 ${fin(pl.rt) ? `${pl.rt}%` : '모름'} → ${rt}% · 목표 ${pl.target_price} → ${p2.target_price}원`, ...v2.NEUT.calc];
     return v2;
   }
   //  🧭 v171: 비슷한 장면 평균이 플러스일 때 찬성 근거로 쓰는 건 장면 순위 증명(journal sceneRank · env.scene)이 있을 때만 → 없으면 '근거 없음 → ×0.5 찬성'
@@ -437,17 +437,17 @@ export function riskTeamCode(pick, sc, strong = false, env = {}) {
   const base = rr == null ? 0.8 : rr >= 2 ? 1 : rr >= 1.5 ? 0.85 : rr >= 1.2 ? 0.7 : 0.5;
   const nSize = base - 0.2 * n - 0.1 * nearN;
   const neut = mk(n < 2 && !badRR, nSize,
-    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `이 계획의 손익 비율은 ${rr} : 1인데, 이 손절·비용이면 성안 바닥은 ${rrFloor} : 1이에요. 손익 비율이 안 맞아요.`)
+    badRR ? (soft ? `손익 비율 ${rr} : 1로 1이 안 되고, ${evWho} 평균도 ${sgn(E.ev)}%예요. 손익 비율이 안 맞아요.` : thinNet ? `수수료 빼면 목표(${R.tgtPct}%)에서 ${r2(R.tgtPct - rt)}%밖에 안 남아요. 손익 비율이 안 맞아요.` : `이 계획의 손익 비율은 ${rr} : 1인데, 이 손절·비용이면 다인 바닥은 ${rrFloor} : 1이에요. 손익 비율이 안 맞아요.`)
       : rr == null ? (n || nearN ? `손익 비율을 못 재서, 위험만큼 줄여요.` : '손익 비율을 못 재서 조금 작게 가요.')
-      : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요 (🧭 장면 ${sceneWhy}). ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 성안 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요${E.gated ? ` (🧭 장면 근거 안 씀: ${sceneWhy})` : ''}. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
+      : soft ? (E.src ? `손익 비율 ${rr} : 1로 1이 조금 안 되지만, ${evWho} 평균이 비용 빼고 ${sgn(E.ev)}%예요 (🧭 장면 ${sceneWhy}). ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.` : `손익 비율 ${rr} : 1로 1이 조금 안 되지만 다인 바닥 아래는 아니고, 비슷한 장면 근거가 없어 막을 이유도 없어요${E.gated ? ` (🧭 장면 근거 안 씀: ${sceneWhy})` : ''}. ×${r2(clamp(nSize, 0.25, 1))}로 작게 가요.`)
       : `손익 비율 ${rr} : 1${n || nearN ? `, 위험 ${n + nearN}개만큼 줄여요` : ''}. ×${r2(clamp(nSize, 0.25, 1))}이 균형이에요.`,
     ['⚖ 서진이 보는 손익 비율', R ? `목표 +${R.tgtPct}% · 손절 −${R.stopPct}% · 왕복 비용 ${rt}%` : '성안 계획 가격이 없어 비율 모름 → 기본 ×0.8', ...(R ? [`(${R.tgtPct} − ${rt}) ÷ (${R.stopPct} + ${rt}) = ${rr} : 1 (2 이상 ×1 · 1.5 ×0.85 · 1.2 ×0.7 · 그 밑 ×0.5)`,
-      `성안 바닥: 목표 max(손절×${SCALP.targetMult}, 비용×3)면 ${rrFloor} : 1 → ${r2(rrCut)} 미만이거나 수수료 빼고 ${RISK_K.rrMinNet}% 안 남으면 반대`] : []),
+      `다인 바닥: 목표 max(손절×${SCALP.targetMult}, 비용×3)면 ${rrFloor} : 1 → ${r2(rrCut)} 미만이거나 수수료 빼고 ${RISK_K.rrMinNet}% 안 남으면 반대`] : []),
       ...(soft ? [`비율 1 미만이라 비슷한 장면(비용 뺀 평균)을 봄: ${E.scene == null ? '없음 → ×0.5로 찬성' : E.gated ? `${E.n}번 ${sgn(E.scene)}%지만 🧭 근거 없음 (${sceneWhy}) → ×0.5로 찬성` : `${E.n}번 ${sgn(E.scene)}% (🧭 ${sceneOk ? sceneWhy : `증명 전이지만 마이너스 근거는 씀: ${sceneWhy}`}) → ${evOk ? '플러스라 찬성' : '플러스가 아니라 반대'}`}${E.base == null ? '' : ` · 3일 거리표 손절 ${E.row}% 줄 ${sgn(E.base)}% (아무 때나 산 평균이라 판단엔 안 씀)`}`] : [])],
-    `중립형: 걸림 2개 이상, 성안 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
+    `중립형: 걸림 2개 이상, 다인 바닥보다 나쁜 비율, 또는 비율 1 미만인데 비슷한 장면 평균이 플러스가 아니면 반대 · 크기 ${base} − 0.2×${n} − 0.1×${nearN}(아슬) = ×${r2(clamp(nSize, 0.25, 1))}`,
   );
   if (badRR) neut.rrNo = hardNo ? 'hard' : 'scene'; // 🛡 작전 사전 검토가 '계획 자체' 반대인지 봄
-  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `성안 바닥 ${rrFloor}:1보다 나쁨 (실제 계획 ${rr}:1)`})`].filter(Boolean).join(' · '); }
+  if (badRR) { neut.risk_codes = codes; neut.risk_evidence = [evid, `손익 비율 ${rr}:1 (${soft ? `비슷한 장면 기대 수익 ${sgn(E.ev)}%` : thinNet ? `수수료 빼면 ${r2(R.tgtPct - rt)}%` : `다인 바닥 ${rrFloor}:1보다 나쁨 (실제 계획 ${rr}:1)`})`].filter(Boolean).join(' · '); }
 
   // 민호: 손실
   const atr = pick.sf?.m5?.atrPct ?? pick.sim?.atr5 ?? null, mine = [], lossCut = [];

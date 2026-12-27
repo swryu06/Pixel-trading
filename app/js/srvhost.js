@@ -22,7 +22,7 @@ import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { plSum, plIn } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (📋 한 줄 → 폰)
 import { tlSumOf, tlIn } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (📋 세 줄 · 차트 선 → 폰)
 import { nrOut, gwOut } from './upgate.js'; // 🔓 v228.89
-import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { tkSumC, tkView } from './techrun.js'; /* 📐 v228.108 */ import { ylSumC } from './yjlearn.js'; import { tkIn } from './techlanes.js'; /* 🎯 v228.111 */ import { ewSumC, ewIn } from './exitwho.js'; import { rcSumC } from './routecard.js'; /* 👥 v228.119 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
+import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { tkSumC, tkView } from './techrun.js'; /* 📐 v228.108 */ import { ylSumC } from './yjlearn.js'; import { tkIn } from './techlanes.js'; /* 🎯 v228.111 */ import { ewSumC, ewIn } from './exitwho.js'; import { rcSumC } from './routecard.js'; import { ssSumC } from './seatsplit.js'; /* 🔬 v228.120 */ /* 👥 v228.119 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
 import { edSumC, edIn } from './entrydip.js'; // 🩺 v228.89 매수 직후 진단 (서버가 셈 → 폰 기록 탭 · 📋)
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
@@ -32,7 +32,7 @@ import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰
 import { mrSlim } from './mixre.js'; // 🤝 v228.100 합의·재정리 → 폰 🤝 카드
 import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
 import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 → 폰 카드·📋
-import { adSlim } from './acedain.js'; // 📝 v228.N 다인·승우 더 사기 → 폰 카드
+import { adSlim } from './acedain.js'; // 📝 v228.124 다인·승우 더 사기 → 폰 카드
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
@@ -313,7 +313,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     da: (() => { try { return daIn(daSum(now, undefined, cfg.mode, trades, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18)); } catch { return null; } })(), // ➕ v228.62 유진 추가 매수 → 폰 📋
     pk: (() => { try { return plIn(plSum(now, undefined, day)); } catch { return null; } })(), // 🔒 v228.66 보유 이익 잠금 → 폰 📋
     tl: (() => { try { return tlIn(tlSumOf(engine, now)); } catch { return null; } })(), // 📐✅📈 v228.70 추세선 묶음 → 폰 📋 · 차트 선
-    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), tk: (() => { try { return tkSumC(engine, now); } catch { return null; } })(), /* 📐 v228.108 */ yl: (() => { try { return ylSumC(engine, now, { trades, tkV: tkIn(tkView(engine, now)) }); } catch { return null; } })(), /* 🎯 v228.111 유진 손절 공부·성적표 (≤3KB) */ rc: (() => { try { return rcSumC(engine, now, { trades }); } catch { return null; } })(), /* 👥 v228.119 루트별 매수 성적표 (≤1.5KB) */ xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
+    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), tk: (() => { try { return tkSumC(engine, now); } catch { return null; } })(), /* 📐 v228.108 */ yl: (() => { try { return ylSumC(engine, now, { trades, tkV: tkIn(tkView(engine, now)) }); } catch { return null; } })(), /* 🎯 v228.111 유진 손절 공부·성적표 (≤3KB) */ rc: (() => { try { return rcSumC(engine, now, { trades }); } catch { return null; } })(), /* 👥 v228.119 루트별 매수 성적표 (≤1.5KB) */ ss: (() => { try { return ssSumC(engine, now); } catch { return null; } })(), /* 🔬 v228.120 AI 자리 쪼개 보기 (≤1.5KB) */ xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
     ed: (() => { try { return edIn(edSumC(cfg, now)); } catch { return null; } })(), // 🩺 v228.89 매수 직후 진단 → 폰 (숫자·정해진 이름만 · 작게)
     dr: (() => { try { return drIn(drSum(now)); } catch { return null; } })(), // 🎯 v228.50 유진 결과 셈 → 폰 📋 장치 현황판
     ...dcbOf(), // 🔄 v228.46 토론 기여도 요약 (서버가 채점 · 10분마다)
@@ -335,7 +335,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
     mb: (() => { try { return mbSlim(cfg, now, { trades, positions: st.positions || [] }) || null; } catch { return null; } })(), // 🛒 v228.106 매수 횟수 늘리기 (관문별 단계·막은 수·증명·깔때기 · 서버가 계산 · 1.5KB 안)
     am: (() => { try { return amSlim(cfg, now, { trades, watches: (engine?.amOn || []).filter(x => !x.done) }) || null; } catch { return null; } })(), // 👔 v228.111 승우 매수 늘리기 (항목별 산 수·평균·상태·조건 주문 · 서버가 계산 · 1.5KB 안)
-    ad: (() => { try { return adSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 📝 v228.N 다인·승우 더 사기 (항목별 산 수·평균·상태 · 관망 종류 채점 · 대기 작전 · 서버가 계산)
+    ad: (() => { try { return adSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 📝 v228.124 다인·승우 더 사기 (항목별 산 수·평균·상태 · 관망 종류 채점 · 대기 작전 · 서버가 계산)
     rl: (() => { try { return rlSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🛡 v228.99 리스크팀 규칙 성적 (서버가 계산 · 1.5KB 안 · 없으면 null)
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)

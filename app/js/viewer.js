@@ -30,6 +30,7 @@ import { edIn } from './entrydip.js'; // 🩺 v228.89
 import { tkIn } from './techlanes.js'; // 📐 v228.108
 import { ylIn } from './yjlearn.js'; // 🎯 v228.111
 import { rcIn } from './routecard.js'; // 👥 v228.119
+import { ssIn } from './seatsplit.js'; // 🔬 v228.120
 import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
@@ -45,7 +46,7 @@ import { sgIn as skIn } from './strong.js'; // 💪🎯 v228.91
 import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
 import { rlIn } from './risklearn.js'; // 🛡 v228.99
 import { mbIn } from './morebuy.js'; // 🛒 v228.106
-import { adIn } from './acedain.js'; // 📝 v228.N
+import { adIn } from './acedain.js'; // 📝 v228.124
 import { amIn } from './acemore.js'; // 👔 v228.111
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
 import { ahIn } from './acehk.js'; // 👔 v228.46
@@ -221,7 +222,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.dx = dxIn(M.dx) || undefined; // 🤝 v228.102 다인 코드+하이쿠 같이 (서버 값 · 화면용)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
     st.mb = mbIn(M.mb) || undefined; // 🛒 v228.106 매수 횟수 늘리기 (서버 값 · 화면용)
-    st.ad = adIn(M.ad) || undefined; // 📝 v228.N 다인·승우 더 사기 (서버 값 · 화면용)
+    st.ad = adIn(M.ad) || undefined; // 📝 v228.124 다인·승우 더 사기 (서버 값 · 화면용)
     st.am = amIn(M.am) || undefined; // 👔 v228.111 승우 매수 늘리기 (서버 값 · 화면용)
     st.rl = rlIn(M.rl) || undefined; // 🛡 v228.99 리스크팀 규칙 성적 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)
@@ -229,7 +230,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
     st.tlView = M.tl ? tlIn(M.tl) || undefined : undefined; // 📐✅📈 v228.70 서버의 추세선 묶음 (📋 · 차트 선)
-    st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.tkView = M.tk ? tkIn(M.tk) : undefined; /* 📐 v228.108 */ st.ylView = M.yl ? ylIn(M.yl) : undefined; /* 🎯 v228.111 */ st.rcView = M.rc ? rcIn(M.rc) : undefined; /* 👥 v228.119 */ st.xwView = M.xw ? ewIn(M.xw) : undefined; st.edView = M.ed ? edIn(M.ed) : undefined; /* 🩺 v228.89 */ /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
+    st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.tkView = M.tk ? tkIn(M.tk) : undefined; /* 📐 v228.108 */ st.ylView = M.yl ? ylIn(M.yl) : undefined; /* 🎯 v228.111 */ st.rcView = M.rc ? rcIn(M.rc) : undefined; /* 👥 v228.119 */ st.ssView = M.ss ? ssIn(M.ss) : undefined; /* 🔬 v228.120 */ st.xwView = M.xw ? ewIn(M.xw) : undefined; st.edView = M.ed ? edIn(M.ed) : undefined; /* 🩺 v228.89 */ /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
     st.daView = M.da ? daIn(M.da) : undefined; // ➕ v228.62 서버의 유진 추가 매수 (📋)
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)

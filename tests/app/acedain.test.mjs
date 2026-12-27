@@ -235,7 +235,7 @@ test('연결: 회의 고리 · 리스크 팀 그대로 · 설치 · 서버 → �
   assert.match(read('app/js/main.js'), /amCard\(amNow\(\), S\.srvView\(\)\) \+ adCard\(adNow\(\), S\.srvView\(\)\)/);
   assert.match(read('app/sw.js'), /'js\/acedain\.js'/);
   assert.match(read('app/js/morebuy.js'), /!t\.ai\?\.am && !t\.ai\?\.ad && !t\.ai\?\.adX/, '🛒 증명에서 뺌');
-  const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## ') === Rd.indexOf('\n## v228.N 👔📝 승우·다인 더 사기 6가지'), 'README 맨 위 절');
+  const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## ') === Rd.indexOf('\n## v228.124 👔📝 승우·다인 더 사기 6가지'), 'README 맨 위 절');
   assert.ok(!/claude-|budget_tokens|sonnet|haiku-|opus/i.test(read('app/js/acedain.js')));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
 });
