@@ -234,7 +234,7 @@ export const methods = {
       const tk = !again ? tickLearnErr(m, e, px, now) : 0;
       if (tk) {
         let W = null; try { W = this.tlWant(p); } catch { W = null; }
-        const npx = +W?.px || 0, nq = (W?.why || 'target') === why && +W?.qty > 0 ? +W.qty : q;
+        const same = (W?.why || 'target') === why, npx = same ? +W?.px || 0 : 0, nq = +W?.qty > 0 ? +W.qty : q; // 팔 이유가 바뀌었으면 (나눠 팔기 ↔ 전부) 다시 안 걺 → 다음 차례에
         if (npx > 0 && !nEq(npx, px) && npx * nq >= TL.minKRW) {
           for (const x of this.st.positions || []) if (x.market === m && x.tlNo) delete x.tlNo; // 원인을 고쳤으니 5분 기다림 지움
           const t2 = await this.tlPlace(p, npx, now, nq, why, 1);

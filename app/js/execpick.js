@@ -11,8 +11,7 @@
 //  어떤 오류도 매매로 안 던짐 (고르지 못하면 예전 길) · 체결가 vs 의도한 값 기록 (방식별 'execStat')
 import { load, save } from './store.js';
 import { tickOf } from './wall.js';
-import { bookTick } from './tickfix.js';
-import { tickAt, stdTick } from './tickat.js'; // 🎯 v228.115
+import { tickAt, bookGcd } from './tickat.js'; // 🎯 v228.115
 import { roundTripPct } from './risk.js';
 import { bookNow } from './book.js';
 import { limitPx } from './exitx.js';
@@ -45,7 +44,7 @@ export function bookOf(src) {
       bid = +src.bid; ask = +src.ask; d1 = fin(+src.depth) ? +src.depth : ask * (+src.askSz || 0); d3 = fin(+src.d3) ? +src.d3 : d1;
     }
     if (!(bid > 0) || !(ask >= bid)) return null;
-    const tick = Math.max(tickOf(bid), tickAt(src?.market, bid), us && stdTick(bookTick(us)) ? bookTick(us) : 0), spT = Math.round((ask - bid) / tick); // 🎯 v228.115 표·배운 칸·호가 목록 칸 사이 중 넓은 칸
+    const tick = Math.max(tickOf(bid), tickAt(src?.market, bid), us ? bookGcd(us) : 0), spT = Math.round((ask - bid) / tick); // 🎯 v228.115 표·배운 칸·호가 목록 칸 사이 중 넓은 칸
     return { bid, ask, tick, spT, sp: +((ask - bid) / ((ask + bid) / 2) * 100).toFixed(4), d1: Math.round(d1), d3: Math.round(d3) };
   } catch { return null; }
 }

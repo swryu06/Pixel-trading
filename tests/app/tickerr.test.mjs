@@ -163,3 +163,26 @@ test('연결: tplimit·techrun 은 코인 칸(tickAt)으로 · 고정 파일(eng
   assert.ok(read('app/sw.js').includes("'js/tickat.js'"));
   assert.match(read('app/README.md'), /## v228\.\d+ 🎯 호가 단위 오류 고침 \(오류에서 배우기 · 바로 다시 걸기\)/);
 });
+
+test('검토: 오류 글 "1,000" · 얇은 호가 목록(빈 칸 많음)은 칸을 넓게 잘못 안 봄 (최대공약수) · 팔 이유 바뀌면 다시 안 걺', async () => {
+  assert.equal(TA.tickErr('빗썸 오류 400: 호가단위를 잘못 입력하셨습니다. : 1,000'), 1000);
+  assert.equal(TA.tickErr('빗썸 오류 400 (주문 12345): 호가단위를 잘못 입력하셨습니다. : 50'), 50, '주문 번호가 아니라 칸');
+  TA.tickReset(); mem.clear();
+  const now = Date.now();
+  // 진짜 칸 50 · 목록엔 100 간격이 대부분 (가장 좁은 사이도 100) · 그래도 50 배수 값이 하나라도 있으면 50
+  const ps = [87400, 87500, 87600, 87750, 87900, 88000], bs = [87300, 87200, 87100, 87000, 86900, 86800];
+  const units = ps.map((a, i) => ({ ask_price: a, bid_price: bs[i] }));
+  assert.equal(TA.bookGcd(units), 50); TA.tickSeenBook([{ market: 'KRW-SP', orderbook_units: units }], now);
+  assert.equal(TA.tickAt('KRW-SP', 87310, now), 50); assert.equal(T.tlPrice(87312, 'KRW-SP'), 87350);
+  // 모두 1000 배수인 얇은 목록 (표 50 의 10배 넘음) → 안 씀
+  const u2 = [0, 1, 2, 3].map(i => ({ ask_price: 88000 + i * 1000, bid_price: 87000 - i * 1000 }));
+  assert.equal(TA.bookGcd(u2), 0); TA.tickSeenBook([{ market: 'KRW-TH', orderbook_units: u2 }], now);
+  assert.equal(TA.tickAt('KRW-TH', 87310, now), 50); assert.ok(T.tlPrice(87312, 'KRW-TH') > 0, '목표가 매도가 사라지지 않음');
+  assert.equal(TA.bookGcd([{ ask_price: 1, bid_price: 1 }]), 0, '값이 적으면 모름');
+  // 팔 이유가 바뀌면 (나눠 팔기 → 전부) 다른 값·양으로 섞어 다시 걸지 않음
+  TA.tickReset(); mem.clear();
+  const M = 'KRW-WHY', api = fakeApi(px => (px >= 1000 && px < 5000 ? 5 : REAL(px))), { e } = engine(api, M); const p = pos(M, '이유코인', 2980, 3000.4); e.st.positions.push(p);
+  e.tlWant = () => ({ px: 3005, qty: +p.qty, why: 'target' });
+  const r = await e.tlPlace(p, 3001, Date.now(), +p.qty / 2, 'partial');
+  assert.equal(r, null); assert.equal(api.calls.filter(c => c[0] === 'lim').length, 1); assert.ok(p.tlNo > Date.now());
+});
