@@ -130,6 +130,9 @@ export function looseOf(tag, list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
 //  노이즈 손절 위험 하나로만 막힌 신호 + (풀린 뒤) 노이즈가 기본 기준 이상인데 통과한 신호, 최근 30건 중
 //  15건↑ · 호가·왕복 비용 빼고도 평균 +0.05% 넘음 → 이 이유로는 안 막음. 결과가 나빠지면 다음 계산 때 자동으로 되돌아감 (통과 신호도 같이 셈)
 export const NREL = { kinds: ['binance'], minN: 15, recent: 30, avgMin: 0.05, off: 101 };
+// 🧪 v228.92 표본 더 빨리: 30분 뒤 채점을 5분마다 5건 → 12건 (1분봉 1번씩 · 5분에 최대 12번 · 오래된 것부터)
+//  기록·기준·증명은 그대로: 신호마다 그 시각(at + 30분) 값으로만 채점 (앞을 미리 보지 않음) · 밀려서 16시간 뒤 버려지던 줄이 덜 버려짐
+export const UG_GRADE = Object.freeze({ perRun: 12, was: 5 });
 export function noiseRelOf(list = upGateLog(), rtPct = 0.2, kind = 'binance', P = NREL) {
   if (!P.kinds.includes(kind)) return null;
   const base = UPGATE.noiseMax;
