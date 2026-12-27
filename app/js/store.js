@@ -202,14 +202,51 @@ function shrinkOne(skip, own = null, ownLen = 0) {
   }
   return false;
 }
+// 💽 v228.140 작은 저장소 줄이기: 늘기만 하는 그림자 기록·장부도 큰 저장소로 (폰 저장소 5MB 가 77%까지 차 소율이 못 줄이던 것)
+//  · 옮기는 길은 v180 그대로 (켤 때 복사 → 다시 읽어 같으면 → 그때만 폰 저장소에서 지움 · 못 열면 예전대로 폰 저장소)
+//  · 보유(state) · 설정 · 거래 일지 · 키 · 대기 주문 · 서버 표시 같은 작은 상태는 절대 안 옮김 (SPILL_NEVER)
+export const MORE_KEYS = Object.freeze(['aceCondLog', 'aceDainBook', 'aceDainLog', 'aceFlowLog', 'aceHkLog', 'aceMoreBook', 'aceMoreLog', 'aceNoteLog', 'acevoLog',
+  'chaseLog', 'confirmLog', 'dainHkLog', 'depthLog', 'deskLockLog', 'dprLog', 'driftLog', 'dupWaitLog', 'exitxLog', 'fastLog', 'holdBook', 'inspLog',
+  'jhCalLog', 'jhFlowLog', 'jhTmLog', 'jhUpLog', 'labIaLog', 'leadLog', 'mfeTgtLog', 'replayLog', 'rplanLog', 'simPassLog', 'sqzHistLog', 'sspLog', 'staleLog',
+  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook']);
+for (const k of MORE_KEYS) GUARD_LABEL[k] ??= '🗃 그림자 기록 ' + k;
+// 🧺 켤 때·소율 점검 때: 폰 저장소가 SPILL.hi% 넘으면 남은 큰 기록(SPILL.minBytes 이상 · 목록·묶음)을 큰 것부터 SPILL.lo% 밑까지 옮김
+//  어디로 옮겼는지는 큰 저장소 안 '__more' 에 (폰 저장소에 안 남김 · 백업·서버 동기화에 안 섞임)
+export const SPILL = Object.freeze({ hi: 35, lo: 25, minBytes: 16 * 1024, max: 40, regKey: '__more' });
+// 절대 안 옮기는 기록: 보유·설정·일지·근무·키·대기 주문·창 주인 기록 + 폰 저장소를 직접 읽는 기록 (talk · 🆘 · 서버 표시 · 기기 번호 등)
+export const SPILL_NEVER = Object.freeze(new Set(['state', 'settings', 'journal', 'run', 'lastTick', 'tgSent', 'tgStat', 'deskSt', 'huntSt', 'idSeq', 'devId',
+  'talkMem', 'ai0Want', 'sosLog', 'errlog', 'errdays', 'quotaLog', 'rvboard', 'dataUse', 'o3d', 'o3life', 'sui', 'updReq', 'idbAsk', 'idbGone', 'idbUsed',
+  'labSySt', 'labSyArc', 'pending', 'orders', 'posLock', 'syncMeta', 'leaseMe', 'leaseOn', 'leaseOff', '__room', 'fold', 'chartSel']));
+export const spillOk = k => typeof k === 'string' && /^[A-Za-z0-9_]{2,64}$/.test(k) && !SPILL_NEVER.has(k) && !GUARDED[k] && !KEEP_OLD.has(k) && !RO_SKIP.has(k)
+  && !/^(srv|lease|idb|tg|upd|sync|dev)/.test(k) && !/key|secret|token|pass|relay|fence/i.test(k);
+// 고를 기록 (순수 · 시험용): usage = storeUsage() 모양 → 옮길 이름 [큰 것부터] · 이미 큰 저장소인 것은 뺌
+export function spillPick(usage, { hi = SPILL.hi, lo = SPILL.lo, minBytes = SPILL.minBytes, max = SPILL.max, has = k => IDB_SET.has(k), raw = k => ls?.getItem('pt.' + k) } = {}) {
+  const q = +usage?.quota || QUOTA_BYTES; let tot = +usage?.total || 0;
+  if (!(tot / q * 100 > hi)) return [];
+  const out = [];
+  for (const x of [...(usage?.keys || [])].sort((a, b) => b.bytes - a.bytes)) {
+    if (tot / q * 100 <= lo || out.length >= max) break;
+    if (!(x.bytes >= minBytes) || has(x.k) || !spillOk(x.k)) continue;
+    let v; try { v = JSON.parse(raw(x.k)); } catch { continue; }
+    if (!v || typeof v !== 'object') continue; // 목록·묶음만 (글자 하나짜리 표시는 그대로)
+    out.push(x.k); tot -= x.bytes;
+  }
+  return out;
+}
+const regOf = v => { try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a.filter(k => spillOk(k)) : []; } catch { return []; } };
+const spilled = new Set(); let regDirty = false; // 켤 때·점검 때 더 옮긴 기록 (MORE_KEYS 밖) · regDirty: '__more' 를 다시 써야 함
+export const spilledKeys = () => [...spilled];
 // 💽 v180 큰 저장소 (IndexedDB · 수백 MB): 큰 기록(IDB_KEYS)만 옮김 · 앱 전체가 쓰는 load()/save() 는 그대로 (바로 돌아옴)
 //  · 큰 기록은 메모리(mem)가 원본: save() 는 메모리를 바로 바꾸고 1.5초 모아 큰 저장소에 씀 (화면을 숨기거나 닫을 때도 바로 씀)
 //  · 켤 때(ready) 큰 기록을 전부 메모리로 읽음 · 처음 한 번은 폰 저장소(localStorage) 기록을 옮기고 다시 읽어 맞으면 폰 저장소에서 지움 (자리 비움)
 //  · 큰 저장소를 못 쓰면(사생활 보호 모드 · 오류 · 시간 초과) 모두 예전처럼 폰 저장소 (기록은 안 사라짐) · 💾 줄에 보임
 //  · 보유(state) · 설정(settings) · 거래 일지(journal) · 키 · 작은 장치 상태는 그대로 폰 저장소 (중요 · 작음)
 //  · 큰 저장소에 못 쓰면 그 기록은 storeIssue.memOnly (🔔) · 다음에 제대로 쓰면 지움
-export const IDB_KEYS = Object.freeze(['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily', 'cnbDaily', 'bigLog', 'wrongNote', 'deskLog', 'newsLogCn', 'yjbLog']); // 📚 v228.121 yjbLog: 유진 과거 공부 노트 (다시 만들 수 있음) // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일) · 🤝 v182 cnbDaily: 합의 가점 날짜별 요약 · 🐘 v186 bigLog: 큰 코인 4시간 그림자 기록
+export const IDB_KEYS = (['preds', 'scene2', 'simcal', 'eqsnap', 'iftrail', 'makerLog', 'newsLog', 'themeLog', 'meetings', 'asks', 'sellmeets', 'console', 'chiefLog', 'outcomes', 'scoreDaily', 'evDaily', 'hourDaily', 'makerDaily', 'tnDaily', 'cnbDaily', 'bigLog', 'wrongNote', 'deskLog', 'newsLogCn', 'yjbLog', ...MORE_KEYS]); // 💽 v228.140 MORE_KEYS: 그림자 기록·장부 (아래) · 🧺 큰 기록은 켤 때 더 붙을 수 있음 (spill · 그래서 얼리지 않음) // 📚 v228.121 yjbLog: 유진 과거 공부 노트 (다시 만들 수 있음) // 🏆 v180 tnDaily: 토너먼트 날짜별 선수 요약 (180일) · 🤝 v182 cnbDaily: 합의 가점 날짜별 요약 · 🐘 v186 bigLog: 큰 코인 4시간 그림자 기록
 const IDB_SET = new Set(IDB_KEYS);
+const BASE_BIG = new Set(IDB_KEYS); // 코드에 적힌 큰 기록 (켤 때 더 붙은 것과 구분)
+const addBig = k => { if (IDB_SET.has(k)) return false; IDB_SET.add(k); IDB_KEYS.push(k); return true; };
+const dropBig = k => { if (!IDB_SET.delete(k)) return; const i = IDB_KEYS.indexOf(k); if (i >= 0) IDB_KEYS.splice(i, 1); };
 export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 60e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (점점 길게)
 const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
 let kv = null, timer = null, estAt = 0, kvFactory = null, reopening = null, rescueAt = 0, unlock = null, flushQ = Promise.resolve(), waitLock = null, bootTimer = null, hideOn = false;
@@ -286,6 +323,7 @@ async function flush0(commit) {
     const keys = [...dirty], del = [...gone], obj = {}, db = kv;
     dirty.clear(); gone.clear();
     for (const k of keys) if (mem.has(k)) obj[k] = mem.get(k);
+    const reg = regDirty; if (reg) { obj[SPILL.regKey] = JSON.stringify([...spilled]); regDirty = false; } // 💽 v228.140 더 옮긴 기록 이름도 같은 거래로
     try {
       await db.putMany(obj, del, commit);
       for (const k of [...keys, ...del]) { delete storeIssue.memOnly[k]; unrescue(k); }
@@ -293,6 +331,7 @@ async function flush0(commit) {
       return true;
     } catch (e) {
       big.fails++; big.lastFail = Date.now(); big.err = String(e?.message || e).slice(0, 80);
+      if (reg) regDirty = true;
       for (const k of keys) if (!gone.has(k)) dirty.add(k);
       for (const k of del) if (!dirty.has(k)) gone.add(k);
       tried = keys;
@@ -313,6 +352,55 @@ export function remove(key) {
   else if (IDB_SET.has(key) && big.mode !== 'idb') addGone([key]); // 🔧 폰 저장소로 쓰는 동안 지운 큰 기록: 다음에 큰 저장소가 열리면 거기서도 지움 (옛 값이 되살아나지 않게)
   rescued.delete(key);
   try { ls?.removeItem('pt.' + key); } catch { /* 그대로 */ }
+}
+// 🧺 v228.140 켜 둔 동안 옮기기 (🗂 소율 30분 점검 · 폰 저장소가 SPILL.hi% 넘을 때)
+//  ① 이름을 큰 저장소 쪽으로 · 값은 메모리 (읽기·쓰기는 바로 메모리 · 동기 그대로) ② 큰 저장소에 씀 (쓰기 차례 줄) ③ 다시 읽어 같은 글이면 그때만 폰 저장소에서 지움
+//  못 쓰거나 다르게 읽히면 되돌림: 폰 저장소 값 그대로 (그사이 새로 쓴 값은 폰 저장소에 다시) · 큰 저장소 사본은 다음 쓰기에 지움
+let spillBusy = false;
+export async function spill({ keys = null, usage = null } = {}) {
+  if (!bigOn() || big.ro || !ls || spillBusy) return { moved: [], bad: [], skip: !bigOn() ? 'off' : big.ro ? 'ro' : !ls ? 'nols' : 'busy' };
+  let pick; try { pick = (keys || spillPick(usage || storeUsage())).filter(k => spillOk(k) && !IDB_SET.has(k)); } catch { pick = []; }
+  if (!pick.length) return { moved: [], bad: [], skip: 'none' };
+  spillBusy = true;
+  const raw0 = {}, moved = [], bad = [];
+  try {
+    for (const k of pick) {
+      let r = null; try { r = ls.getItem('pt.' + k); } catch { r = null; }
+      if (r == null || storeIssue.bad[k]) continue;
+      raw0[k] = r; spilled.add(k); addBig(k); mem.set(k, r); bump(k); dirty.add(k); gone.delete(k);
+    }
+    const ks = Object.keys(raw0);
+    if (!ks.length) return { moved, bad, skip: 'none' };
+    regDirty = true;
+    let ok = false; try { ok = await flush(); } catch { ok = false; }
+    let back = {};
+    if (ok) { try { if (!kv && !(await reopen())) throw new Error('못 엶'); back = await kv.getMany(ks); } catch { ok = false; } }
+    for (const k of ks) {
+      const cur = mem.get(k), b = back[k];
+      // 같은 글 (길이·내용) · 그사이 새로 쓴 값이 있으면 (dirty) 큰 저장소엔 그 전 값이 제대로 들어감 → 다음 쓰기에 새 값
+      if (ok && typeof b === 'string' && (b === cur || (dirty.has(k) && b === raw0[k]))) { try { ls.removeItem('pt.' + k); } catch { /* 사본일 뿐 */ } rescued.delete(k); moved.push(k); continue; }
+      dropBig(k); spilled.delete(k); dirty.delete(k); gone.add(k); rescued.delete(k); delete storeIssue.memOnly[k];
+      mem.delete(k); bump(k);
+      if (cur != null && cur !== raw0[k]) { try { ls.setItem('pt.' + k, cur); } catch { mem.set(k, cur); } } // 그사이 쓴 값은 폰 저장소에 (안 되면 메모리)
+      bad.push(k);
+    }
+    if (bad.length) { regDirty = true; later(); }
+    return { moved, bad };
+  } finally { spillBusy = false; }
+}
+// 🗂 v228.140 소율 줄이기 전 사본: 큰 저장소 안 '__bak:<tag>' (폰 저장소엔 안 씀 · 꽉 찬 폰 저장소에 사본을 쓰다 못 만들던 것)
+//  키·설정·보유는 안 넣음 · 다시 읽어 같은 글이면 { at, n, bytes, where: 'idb' } · 못 하면 null
+export async function bigCopy(keys = [], tag = 'sy', now = Date.now()) {
+  if (!bigOn() || big.ro) return null;
+  const data = {};
+  for (const k of keys) { if (SPILL_NEVER.has(k) || /key|secret|token|pass|relay|fence/i.test(k)) continue; const r = rawOf(k); if (r != null) data[k] = r; }
+  const id = '__bak:' + String(tag).replace(/[^A-Za-z0-9_]/g, '').slice(0, 20), raw = JSON.stringify({ at: now, data });
+  try {
+    if (!kv && !(await reopen())) return null;
+    const d = kv; await d.putMany({ [id]: raw });
+    const back = await d.getMany([id]);
+    return back[id] === raw ? { at: now, n: Object.keys(data).length, bytes: raw.length, where: 'idb', id } : null;
+  } catch { return null; }
 }
 // 글자 그대로 읽기 (백업 · 시험용)
 export function rawOf(key) { if (mem.has(key)) return mem.get(key); try { return ls?.getItem('pt.' + key) ?? null; } catch { return null; } }
@@ -393,6 +481,10 @@ function attempt({ factory, timeoutMs, nav, retry }) {
       big.ro = !mine;
     }
     const db = await openKV(factory, undefined, lost);
+    // 💽 v228.140 지난번에 더 옮긴 기록 이름 ('__more') → 같이 읽음 · 폰 저장소가 SPILL.hi% 넘으면 이번에 더 옮길 기록을 고름 (읽기만 하는 창은 안 고름)
+    { let reg = []; try { reg = regOf(await db.get(SPILL.regKey)); } catch { reg = []; }
+      for (const k of reg) { spilled.add(k); addBig(k); }
+      if (!big.ro) { let pick = []; try { pick = spillPick(storeUsage()); } catch { pick = []; } for (const k of pick) { spilled.add(k); addBig(k); fresh.add(k); regDirty = true; } } }
     const got = await db.getMany(IDB_KEYS);
     const put = {}, moved = [], merged = [], orig = {}, seen = {};
     let del = goneList(); // 폰 저장소로 쓰는 동안 지운 큰 기록
@@ -407,8 +499,9 @@ function attempt({ factory, timeoutMs, nav, retry }) {
     del = del.filter(k => !(k in put)); // 🔧 v180 재검사: 지운 뒤 다시 저장한 기록은 지우지 않음 (방금 옮긴 값을 같은 거래에서 지우면 영영 못 켬)
     if (off) throw new Error('시간 초과');
     if (big.ro) Object.assign(got, put); // 읽기만 하는 창: 합친 값은 메모리에만 (폰 저장소도 그대로)
-    else if (Object.keys(put).length || del.length) {
-      await db.putMany(put, del);
+    else if (Object.keys(put).length || del.length || regDirty) {
+      await db.putMany(regDirty ? { ...put, [SPILL.regKey]: JSON.stringify([...spilled]) } : put, del);
+      regDirty = false;
       const back = await db.getMany(Object.keys(put));
       for (const k of Object.keys(put)) if (back[k] !== put[k]) throw new Error('옮긴 기록이 다르게 읽힘');
       if (off) { await db.putMany(orig, moved).catch(() => {}); throw new Error('시간 초과'); } // 🔧 늦게 끝남: 방금 쓴 것을 되돌림 (이번엔 폰 저장소로 · 다음에 두 번 합쳐지지 않게)
@@ -447,8 +540,10 @@ function attempt({ factory, timeoutMs, nav, retry }) {
     if (big.ro) waitOwner(lk);
     return big;
   };
+  const fresh = new Set(); // 이번 켜기에 처음 고른 기록 (못 켜면 되돌림 · 폰 저장소에 아직 있으면)
   return withTime(boot(), timeoutMs, () => { off = true; }).catch(e => {
     try { unlock?.(); } catch { /* 없음 */ } unlock = null;
+    for (const k of fresh) { let still = false; try { still = ls?.getItem('pt.' + k) != null; } catch { still = true; } if (still) { dropBig(k); spilled.delete(k); } }
     if (!retry) {
       for (const k of IDB_KEYS) if (!storeIssue.bad[k]) { mem.delete(k); bump(k); } // 반쯤 읽은 값은 버리고 폰 저장소 값으로
       for (const k of bootBad.keys()) delete storeIssue.bad[k];
@@ -520,7 +615,7 @@ function estimate(nav = globalThis.navigator, now = false) {
   try { nav?.storage?.estimate?.().then(e => { big.est = { usage: e?.usage || 0, quota: e?.quota || 0 }; }, () => {}); } catch { /* 없음 */ }
 }
 // 시험용: 처음 상태로
-export function _resetBig() { if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
+export function _resetBig() { for (const k of spilled) if (!BASE_BIG.has(k)) dropBig(k); spilled.clear(); regDirty = false; spillBusy = false; if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
 // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro): 이 창은 보기만 → 보유(state) · 거래 일지(journal)를 폰에 쓰지 않음 (주인 창이 쓴 보유를 옛 메모리 값으로 덮어 손절 감시가 빠지지 않게)
 export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt'])); // 🔧 v212 검사: 데스크 기록도 주인 창만
 // ☁️ v228 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold 'srv')
