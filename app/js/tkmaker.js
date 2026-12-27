@@ -47,12 +47,14 @@ export function mkPrice(bid, ask, tick = 0) {
   return { p: inside && p < ask ? p : bid, inside: inside && p < ask ? 1 : 0 };
 }
 // 체결 목록 → 사졌나 (1 · 0 · null 모름): 신호 a ~ a+T초 체결 중 p 아래(한 칸 위면 p 이하) · 목록이 a 까지 못 닿으면서 안 닿았으면 모름
-export function mkFillOf(ticks, a, T, p, inside = 0) {
+//  strict(그림자 채점): 목록이 신호 때까지 못 닿으면 사진 게 보여도 모름 (뒤쪽만 보이면 사진 줄만 남고 못 산 줄이 빠져 지정가 쪽으로 기움)
+export function mkFillOf(ticks, a, T, p, inside = 0, strict = false) {
   const xs = (ticks || []).map(k => ({ t: +k.t, p: +k.p })).filter(k => fin(k.t) && k.p > 0);
   if (!xs.length) return null;
+  const oldest = Math.min(...xs.map(k => k.t));
+  if (strict && oldest > a) return null;
   const end = a + T * 1e3, win = xs.filter(k => k.t >= a && k.t <= end);
   if (win.some(k => (inside ? k.p <= p : k.p < p))) return 1;
-  const oldest = Math.min(...xs.map(k => k.t));
   return oldest <= a ? 0 : null;
 }
 // 같은 계획 결과 (순수 · (A) 한 번에: 손절 → 목표 → 시간) · 봉이 모자라면 null
@@ -89,7 +91,7 @@ export async function mkStep(eng, getS, now = Date.now(), cost = { fee: 0.04, sl
   if (due) {
     if (now > due.a + due.T * 1e3 + MK.lateMs) { due.f = null; st.ch = 1; }
     else if (eng?.api?.ticks && mkBudget(st, now)) {
-      try { const ts = (await eng.api.ticks(due.m, 100)) || []; due.f = mkFillOf(ts.map(k => ({ t: +k.timestamp, p: +k.trade_price })), due.a, due.T, due.p, due.in); } catch { due.f = null; }
+      try { const ts = (await eng.api.ticks(due.m, 200)) || []; due.f = mkFillOf(ts.map(k => ({ t: +k.timestamp, p: +k.trade_price })), due.a, due.T, due.p, due.in, true); } catch { due.f = null; }
       st.ch = 1;
     }
   }
@@ -97,10 +99,13 @@ export async function mkStep(eng, getS, now = Date.now(), cost = { fee: 0.04, sl
     if (r.r || r.x) continue;
     if (now > r.a + (r.mm + MK.expMin) * 60e3) { r.x = 1; st.ch = 1; continue; }
     if (!r.L && (r.f === undefined || r.f === null)) { if (r.f === null) { r.x = 1; st.ch = 1; } continue; }
-    if (r.L && r.q >= 0.999) { r.d = r3(r.sv || 0); r.r = 1; st.ch = 1; continue; }
     const Sb = getS(r.m), j = j0Of(Sb, r.j0t); if (j === -3) { r.x = 1; st.ch = 1; continue; } if (j < 0) continue;
     const slip = cost.slip, mt = mkOut(Sb, j, r.k * (1 + slip / 100), r, cost); if (mt == null) continue;
-    if (r.L) { r.mt = mt; r.d = r3((r.q || 0) * (r.sv || 0) - (1 - (r.q || 0)) * mt); }
+    if (r.L) { // 산 몫은 실제 산 값(e)으로 같은 계획 결과 (사진 뒤 내려간 것도 셈) · 안 사진 몫은 0 → 차이 = q × 지정가판 − 시장가판
+      const q = +r.q || 0, e = +r.e > 0 ? +r.e : null, mk = q > 0 ? (e ? mkOut(Sb, j, e, r, cost) : null) : 0;
+      if (mk == null && q > 0 && e) continue;
+      r.mt = mt; r.d = r3(q > 0 && mk != null ? q * mk - mt : q * (+r.sv || 0) - (1 - q) * mt); if (mk != null && q > 0) r.mk = mk;
+    }
     else { const mk = r.f ? mkOut(Sb, j, r.p, r, cost) : 0; if (mk == null) continue; r.mt = mt; r.mk = mk; r.d = r3(mk - mt); }
     r.r = 1; st.ch = 1;
   }
@@ -141,7 +146,7 @@ let CUR = null;
 export const mkCur = () => CUR;
 const brake = eng => !!(eng?.st?.kill || eng?.brakeLevel === 'constrained' || eng?.brakeLevel === 'stopped');
 export function mkBegin(eng, o, now = Date.now(), st = mkLoad()) {
-  CUR = { m: o.m, p: o.p, at: now, uuid: null, vol: 0, placed: 0, cx: 0, tries: 0 };
+  CUR = { m: o.m, p: o.p, a0: +o.ask > 0 ? +o.ask : 0, ask: 0, at: now, uuid: null, vol: 0, placed: 0, cx: 0, tries: 0 };
   st.pend = { m: o.m, p: o.p, at: now }; mkSave(st, true, now);
   if (eng?.broker?.live) mkWatch(eng);
   return CUR;
@@ -168,19 +173,27 @@ export function mkInstall(eng) {
   const api = mkApi(eng);
   if (api && !api.__mkW) {
     api.__mkW = 1;
-    const bl = api.buyLimit, bm = api.buyMarketKRW;
+    const bl = api.buyLimit, bm = api.buyMarketKRW, ob = api.orderbook;
+    // 걸린 동안 그 코인 호가를 읽으면 매도호가를 적어 둠 (첫 지정가가 매도호가 이상이면 = 매수호가 대기가 아니라 바로 사는 길 → 막음)
+    if (typeof ob === 'function') api.orderbook = async function (ms, ...a) {
+      const r = await ob.call(this, ms, ...a), c = CUR;
+      try { if (c) for (const o of Array.isArray(r) ? r : []) { const one = [].concat(ms); if (o?.market ? o.market !== c.m : !(one.length === 1 && one[0] === c.m)) continue; const k = +o?.orderbook_units?.[0]?.ask_price; if (k > 0) c.ask = k; } } catch { /* 적기만 */ }
+      return r;
+    };
     if (typeof bl === 'function') api.buyLimit = async function (m, px, vol, ...a) {
       const c = CUR;
       if (!c || c.m !== m) return bl.call(this, m, px, vol, ...a);
       if (c.tries++ > 0 || c.placed) throw onlyErr('매도호가로 안 쫓음'); // 첫 주문(매수호가 지정가)만 · 그 뒤 매도호가 지정가는 막음
+      const ak = c.ask || c.a0; if (ak > 0 && +px >= ak) throw onlyErr('매도호가 지정가 안 씀'); // 호가를 못 읽어 넘어간 매도호가 지정가(바로 삼)도 막음
       c.placed = 1; c.vol = +vol || 0; c.p = +px || c.p;
+      { const st = mkLoad(); if (st.pend && CUR === c) { st.pend.p = c.p; st.pend.vol = c.vol; st.pend.at0 = Date.now(); mkSave(st, true); } } // 보내기 전에 값 저장 (보낸 뒤 꺼져도 다시 켜질 때 그 값으로 찾음)
       const r = await bl.call(this, m, px, vol, ...a);
       if (r?.uuid && CUR === c) { c.uuid = r.uuid; const st = mkLoad(); if (st.pend) { st.pend.uuid = r.uuid; st.pend.vol = c.vol; st.pend.p = c.p; mkSave(st, true); } }
       return r;
     };
     if (typeof bm === 'function') api.buyMarketKRW = async function (m, ...a) { if (CUR && CUR.m === m) throw onlyErr('시장가로 안 쫓음'); return bm.call(this, m, ...a); };
   }
-  mkBoot(eng).catch(() => {});
+  { let n = 0; const go = () => mkBoot(eng).then(x => { if (x === 'retry' && ++n < 10) { const h = setTimeout(go, 60e3); h?.unref?.(); } }).catch(() => {}); go(); } // 확인 못 하면 1분 뒤 다시 (10번)
   return true;
 }
 // 다시 켜짐: 저장된 걸린 주문 → 취소 확인 (id 가 있으면 그 주문 · 없으면 그 코인 매수 대기 중 그 값·그 뒤 것) · 체결분은 브로커 잔고 맞추기가 보유로
@@ -200,6 +213,7 @@ export async function mkBoot(eng, { tries = 3, ms = 700, sleep = t => new Promis
     }
   }
   if (!ok) return 'retry';
+  if (st.pend !== p) return 'ok'; // 그사이 새 주문이 걸렸으면 그 기록은 그대로
   st.pend = null; st.e.push([Date.now(), 'tk', 4, null, '']); mkSave(st, true);
   try { eng?.log?.(`💱 다시 켜짐: ${String(p.m).slice(4)} 걸려 있던 매수 지정가를 취소 확인했어요 (사진 몫은 잔고 맞추기가 보유로)`); } catch { /* 기록만 */ }
   return 'ok';
@@ -220,7 +234,7 @@ export function mkAfter(o, now = Date.now(), st = mkLoad()) {
   st.e.push([now, String(via || 'tk').slice(0, 16), kind, slip, r.pos?.id ? String(r.pos.id) : '', o.md === 'live' ? 'live' : 'dry']); // [시각, 길, 결과, 슬리피지%, 보유 id, 모드]
   if (live && ask > 0 && plan) {
     const sv = r.pos && +r.pos.entry > 0 ? r3((ask * (1 + (o.slip ?? 0.05) / 100) / +r.pos.entry - 1) * 100) : 0;
-    st.rows.push({ a: now, m, i: id, L: 1, q: r3(q), sv, k: ask, p: px, tg: plan.tg, sl: plan.sl, mm: plan.mm || 30, j0t: j0t ?? Math.floor(now / 60e3) + 1, T: o.T || MK.T });
+    st.rows.push({ a: now, m, i: id, L: 1, q: r3(q), sv, ...(r.pos && +r.pos.entry > 0 ? { e: +r.pos.entry } : {}), k: ask, p: px, tg: plan.tg, sl: plan.sl, mm: plan.mm || 30, j0t: j0t ?? Math.floor(now / 60e3) + 1, T: o.T || MK.T });
   }
   mkSave(st, true, now);
   return { kind, q, slip };

@@ -409,7 +409,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   { let cn = ''; try { cn = eng.codeNo?.(s.m, now, tkVia(s.id)) || ''; } catch (e) { cn = `확인 실패: ${e?.message || e}`; } if (cn) { R.why = { ...(R.why || {}), [s.id]: cn }; return { no: cn }; } } // 🔧 검사: 못 살 때 '매수 걸기' 말 안 함
   const bid = ob.bid, paper = !eng.broker?.live, t0 = Date.now(), tkT = tickReal(ob.bid, ob.tk), inside = ob.ask - ob.bid > 2 * tkT;
   // 💱 v228.133 지정가 먼저 (증명된 뒤 · 되돌림·지지·호가·다른 시장만): ⚙ 초 · 안 사지면 안 삼 · 조금 사지면 산 만큼만 · 시장가로 안 쫓음
-  let mkOn = false; try { mkOn = mkUse(eng.cfg, T.fam) && !mkCur(); } catch { mkOn = false; }
+  let mkOn = false; try { mkOn = mkUse(eng.cfg, T.fam) && !mkCur() && eng.cfg?.limitBuy !== false; } catch { mkOn = false; } // ⚙ 지정가 먼저 매수 끔이면 예전 (지정가를 안 거니 다 못 삼이 됨)
   const mkT = mkOn ? mkSec(eng.cfg) : TK.makerT, mkP = mkOn ? mkPrice(bid, ob.ask, tkT) : null;
   const xsKo = (xs > 0 ? ` · ${xs > xs0 ? '급등 ' : ''}예상 밀림 ${xs}% → 크기 ×${Math.round(slipK(plan.sl, xs, rtc) * 100) / 100}` : '') + (plan.vw ? ` · 흔들림 ${vp.atr}% → 손절 −${sl0}→−${plan.sl}% · 크기 ×${Math.round(vp.k * 100) / 100}` : '');
   let k0 = null; const ttg = ttTag(now); // 🎯 v228.121 산 때 켜진 항목 (시간 끝 판단)
@@ -421,7 +421,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     return () => { if (plan.vw && d.tkVw > 0) d.tkVw -= 1; d.tkN = Math.max(0, (+d.tkN || 0) - 1); if (d.tkBy?.[s.id] > 0) d.tkBy[s.id] -= 1; if (f0 == null) delete R.famAt[fk]; else R.famAt[fk] = f0; };
   };
   try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} ${mkOn ? `💱 지정가 ${mkT}초만` : '지정가'} 매수 걸기 (${tkStepKo(st)}${v === 'B' ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${plan.sl}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
-  if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid });
+  if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid, ask: ob.ask });
   let r = null;
   try { r = await eng.codeBuy({
     m: s.m, name, px: bid, last: s.c || bid, stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */

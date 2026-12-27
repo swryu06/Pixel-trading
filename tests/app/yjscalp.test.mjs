@@ -340,3 +340,38 @@ test('⚙ 설정 4곳 · 옮기기 · 백업 · 서비스 워커 · README · �
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   for (const f of ['tkmaker.js', 'tkhot.js']) assert.doesNotMatch(read(`app/js/${f}`), /claude|opus|sonnet|haiku|fable/i, f);
 });
+
+// ── 🔎 검토 고침 (v228.133 뒤) ─────────────────────────────────────────
+test('🔎 그림자 채점: 체결 목록이 신호 때까지 못 닿으면 사진 게 보여도 모름 (사진 줄만 남는 치우침 없음) · 모의는 그대로 사짐', () => {
+  const a = T0, p = 1000;
+  assert.equal(M.mkFillOf([{ t: a + 2e3, p: 1001 }, { t: a + 4e3, p: 999 }], a, 20, p, 0, true), null, '그림자: 모름');
+  assert.equal(M.mkFillOf([{ t: a + 2e3, p: 1001 }, { t: a + 4e3, p: 999 }], a, 20, p), 1, '모의 체결: 사짐');
+  assert.equal(M.mkFillOf([{ t: a - 2e3, p: 1001 }, { t: a + 4e3, p: 999 }], a, 20, p, 0, true), 1);
+});
+test('🔎 실전: 호가를 한 번 못 읽어 매도호가 지정가로 넘어가도 막음 (바로 사는 주문 없음)', { timeout: 20000 }, async () => {
+  fresh();
+  const api = fakeApi({ fill: 1 }), ob0 = api.orderbook; let k = 0;
+  api.orderbook = async (...a) => { if (k++ === 0) throw new Error('한 번 못 읽음'); return ob0(...a); };
+  const eng = liveEng(api);
+  M.mkBegin(eng, { m: 'KRW-A', p: 1000, ask: 1002 });
+  await assert.rejects(eng.broker.buy(eng.st, 'KRW-A', 100000, 1000, MKP), e => e.makerMiss === true);
+  assert.deepEqual(api.calls.filter(c => c[0] !== 'cancel'), [], '매도호가 지정가·시장가 없음'); M.mkEndCur();
+  // 보통(매수호가) 지정가는 그대로 · 보내기 전에 값 저장
+  const a2 = fakeApi({ fill: 1 }), e2 = liveEng(a2); M.mkBegin(e2, { m: 'KRW-A', p: 999, ask: 1002 });
+  await e2.broker.buy(e2.st, 'KRW-A', 100000, 1000, MKP); assert.deepEqual(a2.calls.map(c => c[0]), ['limit']); assert.equal(a2.calls[0][1], 1000); assert.equal(M.mkLoad().pend.p, 1000); M.mkEndCur();
+});
+test('🔎 실전 줄: 다 사져도 산 값으로 같은 계획 결과 (사진 뒤 내려간 것도 셈 · 되돌림이 늘 막히지 않게)', async () => {
+  fresh(); const st = M.mkLoad(), now = T0, j0t = Math.floor(now / MIN) + 1;
+  const n = 31, Sb = { n, t: Array.from({ length: n }, (_, i) => j0t + i), o: Array(n).fill(1000), h: Array(n).fill(1000), l: Array(n).fill(1000), c: Array(n).fill(1000) };
+  Sb.l[0] = 990; // 바로 손절
+  st.rows.push({ a: now, m: 'KRW-A', i: 'rsi', L: 1, q: 1, sv: 0.25, e: 1000, k: 1002, p: 1000, tg: 1, sl: 0.5, mm: 30, j0t, T: 20 });
+  await M.mkStep({}, () => Sb, now + 40 * MIN);
+  const r = st.rows.at(-1); assert.equal(r.r, 1); assert.equal(r.mk, M.mkOut(Sb, 0, 1000, r)); assert.equal(r.d, Math.round((r.mk - r.mt) * 1e3) / 1e3); assert.ok(r.d !== 0.25);
+});
+test('🔎 다시 켜짐 확인 중 새 주문이 걸리면 그 기록은 안 지움', async () => {
+  fresh(); const at = Date.now();
+  S.save('tkMakerSt', { rows: [], e: [], pend: { m: 'KRW-A', p: 1000, at, uuid: 'X' } }); M.mkReset();
+  const api = { cancel: async () => { M.mkLoad().pend = { m: 'KRW-B', p: 5, at }; }, order: async () => ({ state: 'cancel' }) };
+  const eng = { cfg: { mode: 'live' }, st: {}, api, broker: { live: true, api }, log: () => {} };
+  assert.equal(await M.mkBoot(eng, { sleep: async () => {} }), 'ok'); assert.equal(M.mkLoad().pend.m, 'KRW-B');
+});
