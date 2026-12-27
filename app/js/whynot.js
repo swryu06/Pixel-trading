@@ -58,9 +58,10 @@ export function whyNote(note) {
 export function cnMath(row) {
   if (!row || !fin(row.ev)) return '';
   const gs = (Array.isArray(row.g) ? row.g : []).filter(fin).map(Number); if (!gs.length) return '';
-  const s = gs.reduce((a, b) => a + b, 0), base = +row.ev - s;
-  if (+row.ev <= CS.lo + 1e-9 || +row.ev >= CS.hi - 1e-9) return `몫 합 ${sg(s)} → ${sg(row.ev)} (한도에서 자름)`;
-  return row.raw ? `몫 합 ${sg(s)} − 비용 ${Math.abs(base).toFixed(2)} = ${sg(row.ev)}` : `몫 합 ${sg(s)} + 바탕 ${sg(base)} = ${sg(row.ev)}`;
+  const sb = fin(row.sb) && +row.sb > 0 ? +row.sb : 0, ev0 = +row.ev - sb; // 🏅 v228.x 점수 가산 (합의 기대에 이미 더한 값)
+  const s = gs.reduce((a, b) => a + b, 0), base = ev0 - s, sx = sb ? ` + 🏅 점수 가산 ${sg(sb)} (${row.sbS || '고정'})` : '';
+  if (ev0 <= CS.lo + 1e-9 || ev0 >= CS.hi - 1e-9) return `몫 합 ${sg(s)} → ${sg(ev0)} (한도에서 자름)${sx}${sx ? ` = ${sg(row.ev)}` : ''}`;
+  return row.raw ? `몫 합 ${sg(s)} − 비용 ${Math.abs(base).toFixed(2)}${sx} = ${sg(row.ev)}` : `몫 합 ${sg(s)} + 바탕 ${sg(base)}${sx} = ${sg(row.ev)}`;
 }
 
 // 줄에 쓸 최종 이유 (순수): 회의 뒤 엔진 결과(out)를 코인으로 맞춰 붙임 (산 것 ✅ · 관문: …)
