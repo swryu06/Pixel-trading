@@ -336,7 +336,7 @@ test('⚙ 설정 4곳 · 옮기기 · 백업 · 서비스 워커 · README · �
   assert.ok(BK.LEVER_KEYS.includes('tkMakerSt'));
   const sw = read('app/sw.js'); for (const f of ['js/tkmaker.js', 'js/tkhot.js']) assert.ok(sw.includes(`'${f}'`), f);
   const rd = read('app/README.md'), first = rd.indexOf('\n## ');
-  assert.ok(first > 0 && rd.includes('\n## v228.133 🎯 유진 스캘핑 3종 (지정가 먼저 · 불붙은 코인 집중 · 성적표 스캘핑 칸)')); // 🔧 점검 고치기가 그 위
+  assert.ok(rd.slice(first).includes('\n## v228.133 🎯 유진 스캘핑 3종 (지정가 먼저 · 불붙은 코인 집중 · 성적표 스캘핑 칸)'));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   for (const f of ['tkmaker.js', 'tkhot.js']) assert.doesNotMatch(read(`app/js/${f}`), /claude|opus|sonnet|haiku|fable/i, f);
 });

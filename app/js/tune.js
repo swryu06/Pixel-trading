@@ -15,7 +15,7 @@ import { simTrade } from './backtest.js';
 
 export const TUNE = { risk: { minN: 60, recent: 200, minFlag: 20, minGain: 0.05, minSep: 0.1, minT: 2, revertN: 40, revertFlag: 5 }, every: 3, minDir: 30, minFlip: 3, minCover: 0.9, holdT: 1, step: 0.15, recent: 120, revertN: 40, revertDrop: 5, exit: { minN: 20, minNew: 20, recent: 60, minGain: 0.05, minT: 2, grid: [0.8, 1, 1.25] }, keepLog: 40 };
 const SCORERS = { DIANA: dianaScore, LEVI: leviScore, TARO_CODE: taroScore, TAPE: (m, K) => tapeScore(m, K) };
-export const WHO_KO = { DIANA: '재윤', LEVI: '헌재', TARO_CODE: '민재(코드)', TAPE: '하준', RISK: '리스크 팀(태오·서진·민호)', BLITZ: '성안' };
+export const WHO_KO = { DIANA: '재윤', LEVI: '헌재', TARO_CODE: '민재(코드)', TAPE: '하준', RISK: '리스크 팀(태오·서진·민호)', BLITZ: '다인' };
 
 export const tuneState = () => load('tune', { knobs: {}, log: [], lastN: 0, base: {} });
 const round = (x, k) => { const d = Math.abs(KNOBS[k.who][k.key].v) < 1 ? 3 : 2; return +x.toFixed(d); };

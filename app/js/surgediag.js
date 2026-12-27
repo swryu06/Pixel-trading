@@ -197,14 +197,14 @@ export function surgeStats(list = surgeLog()) {
 // 꼬리표 → 한국말 (짧게)
 const BUSY_KO = { b: '회의 중', p: '결재·매수 대기', s: '회의 간격' }, BLK_KO = { brk: '브레이커', down: '빗썸 이상', disk: '저장 공간', kill: '새 매수 멈춤', btc: 'BTC 급락', br: '시장 폭', prot: '🛡 보호', max: '보유 한도', day: '하루 매수 한도', loss: '손실 한도', ai: 'AI 비용 한도', time: '시간', etc: '기타' };
 const GH_KO = { aut: '🔬 부검 규칙', prot: '🛡 보호 장치', spr: '📏 호가÷손절', off: '🧭 유형 쉼', dip: '🔬 부검 눌림 안 옴', etc: '기타' };
-const MT_KO = { score: '점수 미달', zen: '도현 관망', ace: '승우 관망', rank: '토론은 다른 코인', nomeet: '회의 안 열림', none: '이유 모름' };
+const MT_KO = { score: '점수 미달', zen: '다인 관망', ace: '승우 관망', rank: '토론은 다른 코인', nomeet: '회의 안 열림', none: '이유 모름' };
 const WT_KO = { exp: '안 내려옴', knife: '칼날', tmo: '반등 없음', late: '추격 한도', blk: '막힘', off: '🧭 쉼', repl: '새 작전', trim: '자리 없음', dsw: '⚙ 꺼짐', rm: '재회의 취소', fill: '가격 옴', open: '진행 중', dw: '⏱ 회의 가격 대기', dip: '🔬 부검 눌림' };
 const LT_KO = { gate: '🚧 문턱', meet: '회의', busy: '바쁨', fast: '⚡ 그림자', wait: '대기 작전', chase: '🪝', drift: '⏱', ghost: '👻 규칙', buy: '매수' };
 export function tagKo(c, g, riskKo = null) {
   if (!g) return '';
   if (c === 'b') return BUSY_KO[g] || g;
   if (c === 'g') return g.startsWith('x:') ? `매수 막힘(${BLK_KO[g.slice(2)] || g.slice(2)})` : TAG_KO[g] || GH_KO[g] || g;
-  if (c === 'm') return g.startsWith('zen:') ? `도현 관망(${(riskKo && riskKo([g.slice(4)])) || g.slice(4)})` : MT_KO[g] || J.OUTCOME_LABEL[g]?.[0] || g;
+  if (c === 'm') return g.startsWith('zen:') ? `다인 관망(${(riskKo && riskKo([g.slice(4)])) || g.slice(4)})` : MT_KO[g] || J.OUTCOME_LABEL[g]?.[0] || g;
   if (c === 'w') return WT_KO[g] || g;
   if (c === 'l') return LT_KO[g] || g;
   return g;

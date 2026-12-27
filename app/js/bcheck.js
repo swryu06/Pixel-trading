@@ -1,5 +1,6 @@
 // 🔌 빗썸 연결 점검: 앱이 쓰는 빗썸 API를 하나씩 실제로 불러 보고 ✓/✗ 로 알려 줍니다 (주문 없음, AI 0원)
 import { normCandles } from './ta.js';
+import { row0 } from './bithumb.js'; // 🧯 v228.133
 
 const step = async (name, fn, fail) => {
   try { return { ok: true, line: `✓ ${name}: ${await fn()}` }; }
@@ -10,7 +11,7 @@ const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 export async function bithumbCheck(api, { hasKeys = false, market = 'KRW-BTC' } = {}) {
   const rs = [];
   rs.push(await step('시세', async () => {
-    const [t] = await api.ticker(market);
+    const t = row0(await api.ticker(market)); // 🧯 v228.133
     need(+t?.trade_price > 0, '가격이 비어 있음');
     return `비트코인 ${Math.round(+t.trade_price).toLocaleString()}원`;
   }, '빗썸이나 서버(릴레이) 연결 문제'));
@@ -37,7 +38,7 @@ export async function bithumbCheck(api, { hasKeys = false, market = 'KRW-BTC' } 
     return `${ks.length}건 (시장가 매수 ${buy}%)`;
   }, '하준(체결·호가)이 0점(모름)으로 빠짐'));
   rs.push(await step('호가', async () => {
-    const [ob] = await api.orderbook([market]);
+    const ob = row0(await api.orderbook([market])); // 🧯 v228.133
     const u = ob?.orderbook_units || [];
     need(u.length && +u[0].ask_price > 0 && +u[0].bid_price > 0, '호가가 비어 있음');
     return `${u.length}단계 (매도 ${(+u[0].ask_price).toLocaleString()} / 매수 ${(+u[0].bid_price).toLocaleString()})`;

@@ -312,7 +312,7 @@ export const methods = {
       const st = st0 || fresh(now), today = this.ph().kst.date;
       if (now - (st.chk || 0) >= TALK.recheckMin * 60e3) {
         st.chk = now;
-        for (const [k, l] of recheckLessons(st.lessons, talkPoints(), now)) this.ui.say('ZEN', k === 'up' ? `🗣 공유 기억 증명: ${lessonKo(l.rule)} (${l.pf.n}묶음 · ${l.pf.days}일 · t ${l.pf.t}) → 이제 도현·승우가 참고해요.` : k === 'thin' ? `🗣 공유 기억 근거 부족: ${lessonKo(l.rule)} (${l.thin.why}) → 증명은 그대로 두고, 기록이 다시 찰 때까지 잠시 안 써요.` : `🗣 공유 기억 만료: ${lessonKo(l.rule)} (${l.pf.why}) → 더는 안 써요.`);
+        for (const [k, l] of recheckLessons(st.lessons, talkPoints(), now)) this.ui.say('ZEN', k === 'up' ? `🗣 공유 기억 증명: ${lessonKo(l.rule)} (${l.pf.n}묶음 · ${l.pf.days}일 · t ${l.pf.t}) → 이제 다인·승우가 참고해요.` : k === 'thin' ? `🗣 공유 기억 근거 부족: ${lessonKo(l.rule)} (${l.thin.why}) → 증명은 그대로 두고, 기록이 다시 찰 때까지 잠시 안 써요.` : `🗣 공유 기억 만료: ${lessonKo(l.rule)} (${l.pf.why}) → 더는 안 써요.`);
         save(TALK_KEY, st);
       }
       const c = talkCases(st, { now })[0];

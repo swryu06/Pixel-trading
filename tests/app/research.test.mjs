@@ -114,7 +114,7 @@ test('3순위까지: 1·2순위가 떨어지면 3순위 심사, AI 예산이 30%
     const r = await runResearch(llm, c, io());
     assert.equal(r.market, 'KRW-CCC'); assert.equal(r.decision, 'BUY'); assert.equal(r.others.length, 2);
     // 📋 후보별 결과 한 줄 (최근 분석 후보 카드)
-    assert.match(r.notes['KRW-AAA'], /^도현 관망/); assert.match(r.notes['KRW-BBB'], /^도현 회피/); assert.match(r.notes['KRW-CCC'], /✅ 승우 매수/);
+    assert.match(r.notes['KRW-AAA'], /^다인 관망/); assert.match(r.notes['KRW-BBB'], /^다인 회피/); assert.match(r.notes['KRW-CCC'], /✅ 승우 매수/);
     // 예산 거의 씀 → 2순위까지만
     llm = fakeLLM({ ZEN: [ZEN('HOLD'), ZEN('AVOID'), ZEN('BUY')] });
     c = ctx({ day: { trades: 0, realized: 0, aiKRW: 8000 } }); c.snap.picks = PICKS; c.cfg.maxReview = 3;

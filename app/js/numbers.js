@@ -502,7 +502,7 @@ export function recalibrate(list = preds(), now = Date.now(), { force = false } 
   return cal;
 }
 // 맞춘 결과 한 줄 (버튼 뒤 · 카드)
-export const calMsg = c => `규칙 ${c.rules.length}개 (v${c.pv}) · 반으로 나눠 확인 통과 ${c.ho?.pass ?? c.rules.length}개${c.ho ? ` (앞 절반 ${c.ho.nOld}건 후보 ${c.ho.cand}개 → 뒤 절반 ${c.ho.nNew}건으로 확인)` : ''}${c.rules.length ? '' : ' · 정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요'}`;
+export const calMsg = c => `규칙 ${c.rules.length}개 (v${c.pv}) · 반으로 나눠 확인 통과 ${c.ho?.pass ?? c.rules.length}개${c.ho ? ` (앞 절반 ${c.ho.nOld}건 후보 ${c.ho.cand}개 → 뒤 절반 ${c.ho.nNew}건으로 확인)` : ''}${c.rules.length ? '' : ' · 정식 규칙 0개라 🔍 다인은 판정 단계 빼기 회의에서 🧮 임시 규칙으로 일해요'}`;
 // 자동 다시 맞추기 안내 (저장된 것만 읽음 · 🧮 카드 · 🔍 다인 카드 · 🧑‍⚖️ 다인 성적표)
 export function autoInfo(cal = loadCal(), a = autoState()) {
   const n = a?.n ?? null, next = n == null ? AUTO.ms[0] : autoNext(n), L = a?.last || null;
@@ -513,7 +513,7 @@ export function autoText(cal = loadCal(), a = autoState()) {
   return [
     `다음 자동 다시 맞추기: 기록 ${x.n ?? '?'}/${x.next}`,
     L ? `마지막 자동 다시 맞추기: ${kst(L.at)} (${L.m}건 고비) → 규칙 ${L.rules}개 · 반으로 나눠 확인 통과 ${L.pass}개 (후보 ${L.cand}개)` : '자동 다시 맞추기는 아직 없음',
-    ...(cal ? [cal.rules.length ? `정식 규칙 ${cal.rules.length}개 (v${cal.pv})` : '정식 규칙 0개라 임시 규칙으로 일함 (도현 빼기 회의)'] : []),
+    ...(cal ? [cal.rules.length ? `정식 규칙 ${cal.rules.length}개 (v${cal.pv})` : '정식 규칙 0개라 임시 규칙으로 일함 (판정 단계 빼기 회의)'] : []),
   ];
 }
 // 가르는 숫자: 숫자 전체 흐름(순위 상관)이 한쪽이고, 어느 구간이 나머지와 확실히 다름(|t| ≥ tSure)
@@ -562,7 +562,7 @@ export function numCard(list = preds(), now = Date.now(), msg = '') {
   const HOW = { first: '처음 자동', auto: '고비 자동', hand: '다시 맞추기' }, ax = autoText(cal);
   const calH = cal ? `<p><b>규칙 ${cal.rules.length}개</b> · ${cal.at ? esc(kst(cal.at)) : '—'} 맞춤${cal.how ? ` (${HOW[cal.how] || cal.how})` : ''} · v${cal.pv} · 그때 문턱 위 ${cal.nAbove}건${cal.ho ? ` · 반으로 나눠 확인 통과 ${cal.ho.pass}개 (앞 절반 후보 ${cal.ho.cand}개)` : ''}<br><small class="muted">맞춘 뒤로는 고정이에요. 기록 고비(누적 문턱 위 ${AUTO.ms.join('·')}건 · 그 뒤 ${AUTO.every}건마다)에 한 번씩만 저절로 다시 맞추고, 그 사이엔 '다시 맞추기'를 눌러야 바뀌어요. 맞출 때마다 앞 절반에서 찾은 규칙이 뒤 절반에서도 맞아야 남아요 (우연 거르기).</small></p>`
     + `<p class="note">${ax.map(esc).join('<br>')}</p>`
-    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : `<p class="note">확실히 갈린 구간이 없어 규칙 0개예요 (정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요). 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 · 그 전에 '🧮 다시 맞추기'를 눌러도 돼요.</p>`)
+    + (cal.rules.length ? cal.rules.slice(0, 8).map(r => `<div class="row"><span>${r.side === 'pro' ? '👍' : '👎'} ${esc(ruleKo(r))}</span><small>${r.n}건 <b class="${cls(r.mean)}">${pc(r.mean)}</b>${ruleNote(r)} · 나머지보다 ${pc(r.contrast)}p · t ${r.t}</small></div>`).join('') + (cal.rules.length > 8 ? `<p class="note">… 외 ${cal.rules.length - 8}개</p>` : '') : `<p class="note">확실히 갈린 구간이 없어 규칙 0개예요 (정식 규칙 0개라 🔍 다인은 판정 단계 빼기 회의에서 🧮 임시 규칙으로 일해요). 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 · 그 전에 '🧮 다시 맞추기'를 눌러도 돼요.</p>`)
     : `<p><b>기록 ${c.nAbove}/${c.need}건 모으는 중</b><br><small class="muted">문턱 위 후보가 ${c.need}건(같은 코인 60분 안 재회의는 1건) 모이면 한 번 자동으로 맞추고 고정해요.</small></p>`;
   const btn = calRO() ? `<p class="note">☁️ 서버 모드: 🧮 규칙 맞추기는 서버 안의 앱이 해요 (기록 고비마다 자동 · 이 폰은 보기만)</p>` : c.nAbove >= c.need ? `<div class="btnrow"><button type="button" id="num-recal">🧮 다시 맞추기</button></div>` : '';
   return `<p><b>문턱 위 후보 ${A.n}건 · 비용 뺀 결과</b> 평균 <b class="${cls(A.mean)}">${pc(A.mean)}</b> · 이긴 비율 ${A.win ?? '—'}%<br><small class="muted">점수판 후보를 "규칙대로 팔았으면"(손절·목표·20분 점검·60분, 비용 뺌)으로 다시 봐요. 같은 코인 60분 안 재회의는 첫 번만 · 평균은 −2~+2.5%로 잘라서 · 전체 ${st.n.all}건 (매매는 안 바뀜 · AI 0원)</small></p>`

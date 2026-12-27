@@ -95,7 +95,7 @@ test('🧭 (A) 🎲 표본 감사: 같은 FNV 표본이면 회의를 끝까지 �
   const l2 = fakeLLM({ ZEN: [ZENT()], BLITZ: [WAITP] }, PICKS3.slice(0, 2));
   const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N', audit: true } }), { willReMeet: () => false }, { zenCheck: false }), io());
   assert.equal(r2.reason, 'insp'); assert.equal(r2.cf, 1); assert.equal(r2.wait, null); assert.equal(cnt(l2, 'BLITZ'), 0, '성안 대기 작전 안 부름');
-  assert.match(verdictLine(r2, ctx()), /표본 감사 회의 \(기록만 · 안 삼\): 도현 관망$/);
+  assert.match(verdictLine(r2, ctx()), /표본 감사 회의 \(기록만 · 안 삼\): 다인 관망$/);
   // 승우 관망(타이밍)이어도 대기 작전 없음
   const l3 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...HOLD }] }, PICKS3.slice(0, 2));
   const r3 = await runResearch(l3, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N', audit: true } }), { willReMeet: () => false }), io());
@@ -385,6 +385,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v228.133';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.135';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

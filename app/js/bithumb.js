@@ -146,8 +146,8 @@ export class Bithumb {
   }
   // ── 공개 시세
   markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: true } }); } // 🚨 v226.15 isDetails: 투자유의(market_warning CAUTION)까지 받음
-  ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
-  orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }).then(r => { tickSeenBook(r); return r; }); } // 🎯 v228.118 호가 목록 칸 사이 기록
+  ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }).then(r => listOr(r, '시세')); } // 🧯 v228.133 목록이 아니면 오류로 (부르는 쪽 'const [t] =' 가 안 터지고 실패로 셈)
+  orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }).then(r => { r = listOr(r, '호가'); tickSeenBook(r); return r; }); } // 🎯 v228.118 호가 목록 칸 사이 기록
   // to: 이 시각 전 봉까지 (예: '2026-12-18T10:05:00+09:00'). 없으면 최신
   async candles(market, unit = 15, count = 200, to = '') {
     const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
@@ -183,6 +183,11 @@ export class Bithumb {
 
 // 소수 8자리까지 내림 (가진 것보다 많이 팔지 않게)
 // 🎯 v228.118 주문 값 글: 지수(1e-7)·소수 찌꺼기(0.30000000000000004) 없이
+// 🧯 v228.133 시세·호가 답이 목록이 아니면 (점검 안내 글 · 오류 객체 · 빈 답) 오류로 던짐
+export function listOr(r, what = '답') { if (Array.isArray(r)) return r; throw new BithumbError(0, `빗썸 ${what} 답이 이상해요 (목록 아님 · 점검 중일 수 있음)`, 'shape'); }
+// 🧯 v228.133 빗썸 답의 첫 줄 (배열이 아니면 null · 'const [t] = await …' 가 '(intermediate value) is not iterable' 로 터지던 것)
+export const row0 = v => (Array.isArray(v) ? v[0] ?? null : null);
+export const rows = v => (Array.isArray(v) ? v : []);
 export function fmtPx(p) { const n = +p; return Number.isFinite(n) ? n.toFixed(10).replace(/\.?0+$/, '') : String(p); }
 export function fmtVol(v) { return (Math.floor(v * 1e8) / 1e8).toFixed(8).replace(/\.?0+$/, ''); }
 

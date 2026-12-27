@@ -92,7 +92,7 @@ export const methods = {
     const p = this.st.pending, c = p?.confirm;
     if (!c) return null;
     const [r1, ts] = await Promise.all([this.api.candles(p.market, 1, 6), this.api.ticker(p.market)]);
-    const price = +ts?.[0]?.trade_price;
+    const price = +(Array.isArray(ts) ? ts[0] : null)?.trade_price; // 🧯 v228.133
     if (!price) return null;
     const s = confirmStep(c, normCandles(r1), price, now);
     if (!s.act) return null;

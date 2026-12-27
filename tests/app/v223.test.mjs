@@ -48,7 +48,7 @@ test('🔍 whyRes: 단계·이유 (다인 · 도현 · 리스크팀 · 승우 �
   assert.match(Y.whyRes({ reason: 'insp', ip: { P: 2, C: 1 }, insp: { act: 'W' }, ipre: 1 }).w, /다인 감사: 🪝 대기 \(사기 2/, '다인 대기는 안 사기로 안 씀');
   assert.match(Y.whyRes({ reason: 'insp', cf: 1, ip: {} }).w, /표본 감사/);
   const z = Y.whyRes({ reason: 'zen', zen: { verdict: 'AVOID', conviction: 40, risk_codes: ['chasing_top'] } }, { rk: cs => cs.map(c => (c === 'chasing_top' ? '고점 추격' : c)).join('·') });
-  assert.deepEqual(z, { st: 1, w: '도현 피함 (확신 40) · 고점 추격' });
+  assert.deepEqual(z, { st: 1, w: '다인 피함 (확신 40) · 고점 추격' });
   assert.deepEqual(Y.whyRes({ reason: 'ace', ace: { decision: 'BUY', confidence: 48 } }, { need: 60 }), { st: 4, w: '승우 사자 · 확신 48 < 기준 60' });
   assert.deepEqual(Y.whyRes({ reason: 'ace', ace: { decision: 'BUY', confidence: 48 } }, { need: 60, band: 5 }), { st: 4, w: '승우 사자 · 확신 48 < 맛보기 기준 55 (매수 60)' });
   assert.match(Y.whyRes({ reason: 'ace', ace: { decision: 'HOLD', confidence: 30 }, wait: { entry: 1 } }).w, /승우 관망 \(확신 30\) · ⏳ 대기 작전 냄/);

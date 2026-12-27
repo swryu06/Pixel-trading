@@ -350,7 +350,7 @@ export const methods = {
       if (!sg.ok) continue;
       const pp = this.polls?.at?.(-1), pxP = pp && now - pp.at <= BIG.pxMin * 60e3 ? +pp.px?.[m] : NaN;
       let px = pxP > 0 ? pxP : now - b.at <= 2 * 60e3 ? b.c15.at(-1).close : NaN;
-      if (!(px > 0)) { try { this.bigReq(1, now); const [t] = await this.api.ticker([m]); px = +t?.trade_price; } catch { px = NaN; } }
+      if (!(px > 0)) { try { this.bigReq(1, now); const r = await this.api.ticker([m]), t = Array.isArray(r) ? r[0] : null; px = +t?.trade_price; } catch { px = NaN; } }
       if (!(px > 0)) continue;
       const sv = this.wideSv && now - this.wideSv.at <= 10 * 60e3 ? this.wideSv : null, sp = fin(sv?.list?.find(x => x.m === m)?.sp) ? +sv.list.find(x => x.m === m).sp : 0;
       const rt = J.roundTrip(this.cfg, m, sp), plan = bigPlan(sg.atr, rt);

@@ -187,7 +187,7 @@ export function zoStats(list = []) {
   const verdict = !zoSureT(sw) ? 'few' : sw.m > 0 ? 'dain' : sw.m < 0 ? 'zen' : 'few';
   return { past, now, verdict };
 }
-export const VERDICT_TXT = { few: '아직 자료 부족', dain: '다인이 잘 거름', zen: '도현이 더 잘 걸렀음' };
+export const VERDICT_TXT = { few: '아직 자료 부족', dain: '다인이 잘 거름', zen: '옛 판정이 더 잘 걸렀음' };
 
 // ── 카드 (기록 탭 · 읽기만 · 접기) ──────────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -198,20 +198,20 @@ const tTxt = c => (c.t != null ? `t ${c.t} · ${c.days}일${zoSureT(c) ? ' · �
 export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.now()) {
   const s = zoStats(list), on = cfg?.zenOff !== false, c = capRead(now, cfg), ts = timingStats(log);
   const chip = (t, k = '') => `<span class="chip${k ? ' ' + k : ''}">${esc(t)}</span>`;
-  const head = `<div class="chips">${chip(on ? '🧑‍⚖️ 도현 빼기 켬' : '⚙ 꺼짐 (예전: 도현 판정)', on ? 'live' : 'dim')}${chip(`판정: ${VERDICT_TXT[s.verdict]}`, s.verdict === 'zen' ? 'flatten' : s.verdict === 'dain' ? 'trade' : 'dim')}${chip(`오늘 승우 ${c.n}/${c.max}`, c.n >= c.max ? 'flatten' : '')}</div>`;
+  const head = `<div class="chips">${chip(on ? '🧑‍⚖️ 판정 단계 빼기 켬' : '⚙ 꺼짐 (예전: 옛 판정)', on ? 'live' : 'dim')}${chip(`판정: ${VERDICT_TXT[s.verdict]}`, s.verdict === 'zen' ? 'flatten' : s.verdict === 'dain' ? 'trade' : 'dim')}${chip(`오늘 승우 ${c.n}/${c.max}`, c.n >= c.max ? 'flatten' : '')}</div>`;
   const P = s.past, N = s.now;
-  const past = `<details><summary>예전 짝 자료 (도현·다인 둘 다 본 후보 ${P.n}개${P.pend ? ` · 채점 대기 ${P.pend}` : ''})</summary>`
-    + (P.n ? cl('도현 통과 (매수 판정)', P.zen.pass) + cl('도현 막음 (관망·회피)', P.zen.block) + `<p class="note">도현 거르는 실력 (통과 − 막음): ${tTxt(P.zen)}${P.zen.m != null ? ` · 하루 평균 ${pc(P.zen.m)}` : ''}</p>`
+  const past = `<details><summary>예전 짝 자료 (옛 판정·다인 둘 다 본 후보 ${P.n}개${P.pend ? ` · 채점 대기 ${P.pend}` : ''})</summary>`
+    + (P.n ? cl('옛 판정 통과 (매수 판정)', P.zen.pass) + cl('옛 판정 막음 (관망·회피)', P.zen.block) + `<p class="note">옛 판정 거르는 실력 (통과 − 막음): ${tTxt(P.zen)}${P.zen.m != null ? ` · 하루 평균 ${pc(P.zen.m)}` : ''}</p>`
       + cl('다인 통과 (사기)', P.dain.pass) + cl('다인 막음 (안 사기·🪝 대기)', P.dain.block) + `<p class="note">다인 거르는 실력 (통과 − 막음): ${tTxt(P.dain)}${P.dain.m != null ? ` · 하루 평균 ${pc(P.dain.m)}` : ''}</p>`
-      + `<h3>둘이 갈린 후보</h3>` + cl('도현 막음 · 다인 통과', P.cells.zBdP) + cl('도현 통과 · 다인 막음', P.cells.zPdB) + cl('둘 다 통과', P.cells.zPdP) + cl('둘 다 막음', P.cells.zBdB)
-      + `<p class="note">다인으로 바꾸면 갈린 후보 하나에 (날짜마다 평균 · 도현 막음·다인 통과 +결과 · 도현 통과·다인 막음 −결과): ${P.sw.m != null ? `<b class="${cls(P.sw.m)}">${pc(P.sw.m)}</b> · ` : ''}${tTxt(P.sw)}</p>`
-      : '<p class="empty">도현 판정과 다인 감사가 같이 있는 채점된 후보가 아직 없어요.</p>')
-    + `<p class="note">뺀 것: ⭐ 빠른 길 후보 (도현 판정 없음)${P.cut ? ` · 실전 다인이 토론 전에 거른 날 ${P.cutDays}일의 ${P.cut}개 (그날은 다인이 막은 후보 4개 중 1개만 도현까지 가서 치우침)` : ' · 실전 다인이 토론 전에 거른 날'}</p></details>`;
-  const nw = `<details><summary>도현 빼기 뒤 (다인이 본 후보 ${N.all}개 · 채점 ${N.n}${N.pend ? ` · 대기 ${N.pend}` : ''})</summary>`
+      + `<h3>둘이 갈린 후보</h3>` + cl('옛 판정 막음 · 다인 통과', P.cells.zBdP) + cl('옛 판정 통과 · 다인 막음', P.cells.zPdB) + cl('둘 다 통과', P.cells.zPdP) + cl('둘 다 막음', P.cells.zBdB)
+      + `<p class="note">다인으로 바꾸면 갈린 후보 하나에 (날짜마다 평균 · 옛 판정 막음·다인 통과 +결과 · 옛 판정 통과·다인 막음 −결과): ${P.sw.m != null ? `<b class="${cls(P.sw.m)}">${pc(P.sw.m)}</b> · ` : ''}${tTxt(P.sw)}</p>`
+      : '<p class="empty">옛 판정과 다인 감사가 같이 있는 채점된 후보가 아직 없어요.</p>')
+    + `<p class="note">뺀 것: ⭐ 빠른 길 후보 (옛 판정 없음)${P.cut ? ` · 실전 다인이 토론 전에 거른 날 ${P.cutDays}일의 ${P.cut}개 (그날은 다인이 막은 후보 4개 중 1개만 옛 판정까지 가서 치우침)` : ' · 실전 다인이 토론 전에 거른 날'}</p></details>`;
+  const nw = `<details><summary>판정 단계 빼기 뒤 (다인이 본 후보 ${N.all}개 · 채점 ${N.n}${N.pend ? ` · 대기 ${N.pend}` : ''})</summary>`
     + (N.n ? cl('다인 통과', N.pass) + cl('다인 막음', N.block) + cl('다인 확실 (사기 ≥ 1 · 안 사기 ≤ 0.25)', N.sure) + cl('다인 🧮 임시 규칙으로 봄 (정식 규칙 전 · 따로 셈)', N.tmp) + cl('다인 못 봄', N.nosee) + cl('승우 한도로 안 봄', N.cap) + cl('실제 매수 결정', N.buy)
       + `<p class="note">다인 거르는 실력 (통과 − 막음): ${tTxt(N.dain)}</p>` : '<p class="empty">아직 채점된 후보가 없어요 (1시간 뒤 "규칙대로 팔았으면"으로 채점).</p>') + '</details>';
-  const tm = `<details><summary>⏱ 성안 타이밍 그림자 (${ts.all}번 · 채점 ${ts.n})</summary>`
-    + (ts.n ? `<div class="row"><span>성안 방식이었으면 − 실제</span><small><b class="${cls(ts.d)}">${pc(ts.d)}</b> (실제 ${pc(ts.a)} · 성안 ${pc(ts.s)} · 들어감 ${ts.fill}%) · ${ts.t != null ? `t ${ts.t} · ${ts.days}일` : `${ts.days}일`}</small></div>` : '<p class="empty">승우가 산 후보가 생기면 성안이 "지금 · 눌림 · 돌파" 계획을 그림자로 내요 (실제 주문은 그대로).</p>')
+  const tm = `<details><summary>⏱ 옛 계획 타이밍 그림자 (${ts.all}번 · 채점 ${ts.n})</summary>`
+    + (ts.n ? `<div class="row"><span>옛 계획 방식이었으면 − 실제</span><small><b class="${cls(ts.d)}">${pc(ts.d)}</b> (실제 ${pc(ts.a)} · 옛 계획 ${pc(ts.s)} · 들어감 ${ts.fill}%) · ${ts.t != null ? `t ${ts.t} · ${ts.days}일` : `${ts.days}일`}</small></div>` : '<p class="empty">승우가 산 후보가 생기면 옛 계획이 "지금 · 눌림 · 돌파" 계획을 그림자로 내요 (실제 주문은 그대로).</p>')
     + `<p class="note">계획 ${Object.entries(ts.modes).map(([k, v]) => `${{ now: '지금', pullback: '눌림', breakout: '돌파' }[k] || k} ${v}`).join(' · ') || '없음'}${ts.pend ? ` · 채점 대기 ${ts.pend}` : ''} · 같은 손절·목표 출구 규칙 · 비용 뺌</p></details>`;
   let calH = ''; try { calH = `<p class="note">🧮 ${autoText().map(esc).join(' · ')}</p>`; } catch { calH = ''; } // 🔧 v226.36 정식 규칙 상태 · 다음 자동 다시 맞추기
   return head + calH + past + nw + tm + `<p class="note">채점 = 점수판 "규칙대로 팔았으면"(비용 뺌 · −2~+2.5% 자름 · 같은 코인 60분 안 재회의는 첫 번만). t 는 하루(한국 시간)씩 묶어서. '확실'은 ${ZO.sureDays}일부터 날짜 수에 맞는 기준을 넘을 때만. 판정은 예전 짝 자료의 "바꾸면 얼마"로만 (승우 결재 전 기준 · 자동으로 안 바꿔요).</p>`;
@@ -245,7 +245,7 @@ export const methods = {
       save('zoNote', d);
       const s = zoStats(preds());
       if (s.verdict !== 'zen') return null;
-      const t = `📣 🧑‍⚖️ 예전 기록으로는 도현이 다인보다 확실히 더 잘 걸렀어요 (갈린 후보 하나에 ${pc(s.past.sw.m)} · t ${s.past.sw.t} · ${s.past.sw.days}일). ⚙ '도현 빼기'를 끌지 대표님이 정하세요 (자동으로 안 바꿔요).`;
+      const t = `📣 🧑‍⚖️ 예전 기록으로는 옛 판정이 다인보다 확실히 더 잘 걸렀어요 (갈린 후보 하나에 ${pc(s.past.sw.m)} · t ${s.past.sw.t} · ${s.past.sw.days}일). ⚙ '판정 단계 빼기'를 끌지 대표님이 정하세요 (자동으로 안 바꿔요).`;
       this.ui?.say?.('INSP', t);
       return t;
     } catch { return null; }

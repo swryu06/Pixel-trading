@@ -12,7 +12,7 @@ import { gatherNews, rssReuse, kst, SENT_ICON, withFocus } from './news.js';
 import { SPECS } from '../vendor/tradingagents-specs.mjs';
 import { isScalp, SCALP, squeezeBonus } from './sim.js';
 import { community, hasCommunity } from './community.js';
-import { nameOf, rosterKo } from './names.js';
+import { nameOf, aiNameOf, rosterKo } from './names.js';
 import { trades as jTrades, slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome, sceneRank, entryOff } from './journal.js';
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
@@ -151,7 +151,7 @@ export function preambleParts(name, ctx, opt = {}) {
     // 🗣 v171 공유 기억: 증명된 복기 교훈만 · 도현·승우만 (최대 3줄) · 강혁·동헌(blind)·나머지 직원은 안 봄 · 증명 전(그림자)은 아무 지시문에도 없음
     ...(!opt.blind && (name === 'ZEN' || name === 'INSP' || name === 'ACE') && ctx.talkLines?.length ? [dynS(ctx.talkLines.slice(0, 3).join('\n'), 1)] : []),
     `당신은 '픽셀 트레이딩 펌'의 ${name}(${ROSTER[name]})입니다.`,
-    `당신의 한국 이름은 ${nameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
+    `당신의 한국 이름은 ${aiNameOf(name)}입니다. 동료: ${rosterKo()}. 대표님이 보는 글이니 동료를 부를 때는 영어 키(BULL·ZEN 등)가 아니라 한국 이름(강혁·도현 등)으로 쓰세요. 확신도·conviction·confidence 는 0~100 숫자입니다.`,
   ].join('\n');
   const body = [
     isScalp(c)
@@ -1795,7 +1795,7 @@ export async function runResearch(llm, ctx, io) {
   };
   const orcEnd = () => { if (ocut.length) { try { dprRecord(ocut.length, ocut.length * lcSaveKrw(!zo, Date.now(), undefined, zo)); } catch { /* 숫자만 */ } } }; // 🔮 v228.34 오늘 몇 번 · 얼마 아꼈나
   const orcCut = (c, r) => { ocut.push({ market: c.market, name: c.name, orc: 1 }); notes[c.market] = verdictLine(r, ctx); }; // 🔮 v228.34
-  const vKo = r => (r.reason === 'orc' ? '🔮 다인 거절 예측' : r.reason === 'insp' ? '🔍 다인 안 사기' : r.reason === 'zocap' ? '승우 한도' : r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision}` : r.reason === 'risk' ? '🛡 리스크 팀 반대' : r.zen ? `${r.zen.dain ? '다인' : '도현'} ${VERDICT_KO[r.zen.verdict] || r.zen.verdict}` : '관망');
+  const vKo = r => (r.reason === 'orc' ? '🔮 다인 거절 예측' : r.reason === 'insp' ? '🔍 다인 안 사기' : r.reason === 'zocap' ? '승우 한도' : r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision}` : r.reason === 'risk' ? '🛡 리스크 팀 반대' : r.zen ? `다인 ${VERDICT_KO[r.zen.verdict] || r.zen.verdict}` : '관망');
   // 🗂 v228.18 회의 머리 줄 (오늘 회의 #N · KST 하루마다 · 후보 순서) · 🤖 다 걸리는 회의는 짧은 한 줄만 (후보 줄 없음)
   const lcN = cands.filter(c => isLowCut(c, lcC)).length;
   if (cands.length) { try { io.say('ZEN', meetHead(meetNoNext(Date.now()), cands, { lc: lcN, top: od ? OPEN.top : 0 })); } catch { /* 말만 */ } }
@@ -1980,11 +1980,11 @@ export function verdictLine(r, ctx) {
   if (r.reason === 'insp') {
     const ip = r.ip || {}, head = `🔍 다인 감사: 안 사기 (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0})`;
     if (r.ipre) return `${head} · 토론 전에 거름 (토론·승우 안 부름)`;
-    if (r.cf) return `${head} · 토론 전에 거름 · 🎲 표본 감사 회의 (기록만 · 안 삼): ${r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision} · 매수 확신 ${r.ace.confidence}%` : `${r.zen?.dain ? '📝 다인' : r.zo ? '다인' : '도현'} ${VERDICT_KO[r.zen?.verdict] || r.zen?.verdict || '—'}`}`; // 🗂 v228.18 새 길이면 다인
+    if (r.cf) return `${head} · 토론 전에 거름 · 🎲 표본 감사 회의 (기록만 · 안 삼): ${r.ace ? `승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision} · 매수 확신 ${r.ace.confidence}%` : `${r.zen?.dain ? '📝 다인' : '다인'} ${VERDICT_KO[r.zen?.verdict] || r.zen?.verdict || '—'}`}`; // 🗂 v228.18 새 길이면 다인
     return `${head} · 승우 결재 전에 거름${r.ace ? ` · 🎲 표본 감사 승우 ${VERDICT_KO[r.ace.decision] || r.ace.decision} · 매수 확신 ${r.ace.confidence}% (기록만)` : ''}`;
   }
   const wait = r.wait ? ` → ${r.wait.kind === 'breakout' ? '돌파 ↑' : '눌림 ↓'} ${Number(r.wait.entry).toLocaleString()}원 대기` : '';
-  if (r.reason === 'zen') { const z = r.zen || {}, rk = riskKo(z.risk_codes); return `${z.dain ? '📝 다인' : '도현'} ${z.wait ? '🪝 대기' : VERDICT_KO[z.verdict] || z.verdict}${rk ? ` · ${rk}` : ''}${wait}`; }
+  if (r.reason === 'zen') { const z = r.zen || {}, rk = riskKo(z.risk_codes); return `${z.dain ? '📝 다인' : '다인'} ${z.wait ? '🪝 대기' : VERDICT_KO[z.verdict] || z.verdict}${rk ? ` · ${rk}` : ''}${wait}`; }
   if (r.reason === 'risk') return `🛡 ${r.riskWhy || '리스크 팀 반대'} (승우 결재 없이 관망)`; // 📝 v229
   if (r.reason === 'error') return `🩹 AI 오류로 심사 못 함 (관망)${r.err ? ` · ${String(r.err).slice(0, 40)}` : ''}`;
   const a = r.ace; if (!a) return '';

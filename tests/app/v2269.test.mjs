@@ -78,7 +78,7 @@ test('🛡 코드 리스크 팀 숫자 고치기 (riskTeamCode 의견 → 칸마
   assert.equal(P.aiEdit({ size_multiplier: 0.5 }), null, 'plan_edit 없으면 코드로');
   // 승우 노트: 원래 vs 사람별 vs 최종
   const n = P.rpNote(rp, true);
-  assert.match(n.items[0].t, /📝 성안 원래: 바로\(시장가\) · 손절 −0.7% · 목표 \+1.2%/);
+  assert.match(n.items[0].t, /📝 코드 원래: 바로\(시장가\) · 손절 −0.7% · 목표 \+1.2%/);
   assert.match(n.items[1].t, /^🛡 태오: 손절 \+0.2%p/); assert.match(n.items[4].t, /^✅ 최종: /); assert.match(n.items[4].body, /그림자 \(주문은 원래 계획서\)/);
   assert.match(P.rpNote(rp, false).items[4].t, /^✖ 최종/);
 });
@@ -213,7 +213,7 @@ test('연결: agents 회의·대기 작전 · 엔진 · ⚙ · 장치 현황판 
   assert.match(en, /rpLiveFor\(res\.rp, this\.cfg, price, scalp\)/);
   assert.match(read('app/index.html'), /<select name="riskPlan"><option value="shadow">/);
   assert.match(mn, /c\.riskPlan = RP_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(mn, /slipBoardHtml\(\) \+ rpBoardHtml\(\)/);
-  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.133'/);
+  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.135'/);
   assert.match(read('app/README.md'), /v226\.9: 📝 성안 계획서/);
 });
 

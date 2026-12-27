@@ -54,7 +54,7 @@ test('📉 회의 결과 → 빠진 곳: 다인 · 도현 · 리스크 팀 · �
   const d = Object.fromEntries(F.meetDrops(res, { passes: r => r.decision === 'BUY', props: { 'KRW-A': 'buy', 'KRW-E': 'lowconf' }, held: new Set(['KRW-A']) }).map(x => [x.m, [x.st, x.why]]));
   assert.deepEqual(d, {
     'KRW-A': [null, undefined], // 체결
-    'KRW-B': ['insp', '🔍 다인 안 사기'], 'KRW-C': ['debate', '도현 회피'], 'KRW-D': ['risk', '리스크 팀 반대 2명'], 'KRW-E': ['conf', '🎚 확신도 < 문턱'],
+    'KRW-B': ['insp', '🔍 다인 안 사기'], 'KRW-C': ['debate', '다인 회피'], 'KRW-D': ['risk', '리스크 팀 반대 2명'], 'KRW-E': ['conf', '🎚 확신도 < 문턱'],
     'KRW-F': ['ai', '🔟 AI 직원 후보 밖'], 'KRW-G': ['setup', '🚫 큰 악재'], 'KRW-H': ['setup', '📐 기대 < 문턱'], 'KRW-I': ['gate', '앞 순위 통과 (결재 안 함)'],
   });
   assert.deepEqual(F.resultDrop({ reason: 'ace', decision: 'BUY', ace: {} }, true, 'buy', false), { st: 'fill', why: '대기 주문 (아직 안 삼)' });
@@ -326,7 +326,7 @@ test('⚙ v202 설정 기본값 · 화면 칸 · 서비스 워커 목록 (버전
   const html = read('app/index.html');
   for (const n of ['multiJudge', 'codeLane', 'staleExit', 'staleMin']) assert.match(html, new RegExp(`<select name="${n}">`));
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.133';$/m);
+  assert.match(sw, /^const V = 'pt-v228.135';$/m);
   for (const f of ['funnel.js', 'codelane.js', 'stale.js', 'multibuy.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/README.md'), /## v202/);
 });

@@ -32,7 +32,7 @@ test('📝 멈춘 이유: 다인 계획(새 길)이면 "다인 계획에서 관�
   assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { dain: 1, verdict: 'HOLD' } }), '📝 다인 계획에서 관망으로 멈췄');
   assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { dain: 1, wait: 1, verdict: 'HOLD' } }), '📝 다인 계획에서 🪝 대기로 멈췄');
   assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { zo: 1, verdict: 'HOLD' } }), '📝 다인 계획 없이 멈췄');
-  assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { verdict: 'HOLD' } }), '도현 판정에서 멈췄');
+  assert.equal(M.stopWhy({ reason: 'zen', decision: 'HOLD', zen: { verdict: 'HOLD' } }), '다인 판정에서 멈췄');
   assert.equal(M.stopWhy({ reason: 'lowcut' }), M.STOP_TXT.lowcut); assert.equal(M.stopWhy({ reason: 'ace' }), '승우 최종 판정에서 멈췄'); assert.equal(M.stopWhy(null), '통과하지 못했'); assert.equal(M.stopWhy({ reason: 'zz' }), '통과하지 못했');
   assert.doesNotMatch(read('app/js/agents.js'), /STOP_WHY\[/, 'agents 는 stopWhy 만 씀');
   assert.match(A.verdictLine({ reason: 'insp', cf: 1, zo: { ia: 'N' }, ip: {} }, {}), /표본 감사 회의 \(기록만 · 안 삼\): 다인 —$/, '새 길 표본 감사 줄에 도현 없음');
