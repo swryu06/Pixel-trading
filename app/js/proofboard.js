@@ -14,7 +14,15 @@ import { preds as jPreds, trades as jTrades } from './journal.js';
 import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
-import { CHASE, BEP, chaseLog, chaseTune, chaseGate, bePlusPairs, beSims } from './entry.js';
+import { CHASE, BEP, chaseLog, chaseTune, chaseGate, bePlusPairs, beSims, CONFIRM, confirmStats, DRIFT, driftStats, SPR } from './entry.js';
+import { measureStats, MEAS } from './journal.js';
+import { WS, tuneRows, waitClusters, clStat } from './waitscore.js';
+import { NGP, ngpLoad, ngStat } from './ngproof.js';
+import { UBT, ubProof, ubLog, ubArmState } from './upticks.js';
+import { CS, csLoad } from './cheapsh.js';
+import { PLK, plLoad, plPick } from './poslock.js';
+import { PL, plMode, roundTripPct } from './risk.js';
+import { nameOf } from './names.js';
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
 import { TY, tyLoad, tyStage } from './labty.js';
 import { NC, ncMode, ncState, ncProof } from './newscat.js';
@@ -84,7 +92,7 @@ for (const L of LEVERS) {
     state: cx => { const r = cx.lever(L.key); return r ? LV_ST[r.state] || 'shadow' : 'shadow'; },
     progress: cx => {
       const r = cx.lever(L.key), e = r?.ev; if (!e || !(e.minN > 0 || e.minDays > 0)) return null;
-      return { n: +e.n || 0, need: +e.minN || 0, d: +e.B || 0, dNeed: +e.minDays || 0, u: e.unit || '날짜', t: e.t, tNeed: e.crit, dir: e.dir || 1, m: e.mean, lv: r };
+      return { n: +e.n || 0, need: +e.minN || 0, d: +e.B || 0, dNeed: +e.minDays || 0, u: e.unit || '날짜', t: e.t, tNeed: e.crit, dir: e.dir || 1, m: e.mean, lv: r, ...(r.rule || e.txt || e.prog != null ? { noEta: 1 } : {}) }; // 📋 leverEta 가 어림 안 하는 줄(글·진행률·규칙)은 여기서도 안 함
     },
   });
 }
@@ -149,11 +157,11 @@ plRegister({ id: 'deskRg', name: '📉 유진 상황별 신호', set: 'deskRg', 
 // 🧠 다인 Haiku 계획 (dhStats · AI 표본)
 plRegister({ id: 'dainHk', name: '🧠 다인 Haiku 계획', set: 'dainHk', ez: 'Haiku 계획이 코드 계획보다 나은가',
   state: cx => { const m = dhMode(cx.cfg); if (m === 'off' || m === 'ai') return 'off'; if (m === 'on') return 'live'; const p = dhPhase(dhState(), cx.now); return p === 'promoted' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
-  progress: () => { const g = dhStats(dhLog(), { from: dhState().from || 0 }); return { n: g.n, need: DH.minPairs, m: fin(g.h) && fin(g.c) ? r2(g.h - g.c) : null }; } });
+  progress: () => { const g = dhStats(dhLog(), { from: dhState().from || 0 }); return { n: g.n, need: DH.minPairs, m: fin(g.h) && fin(g.c) ? r2(g.h - g.c) : null, noEta: 1 }; } }); // 다른 쌍 55% 이김 조건은 개수로 어림 못 함 → 예상일 안 냄
 // ⏳ 타임머신 · ⏳ 지훈 팔기 전 타임머신 (그 길이 저장한 마지막 확인 chk)
 plRegister({ id: 'tmMode', name: '⏳ 타임머신', set: 'tmMode', ez: '사기 전 30분 뒤를 1000번 굴려 봄',
   state: cx => { const m = tmModeOf(cx.cfg); if (m === 'off') return 'off'; if (m === 'act') return 'live'; return tmSt()[mdOf(cx.cfg)]?.on ? 'live' : 'shadow'; },
-  progress: cx => { const c = tmSt()[mdOf(cx.cfg)]?.chk || {}; return { n: +c.n || 0, need: TMG.minN }; } });
+  progress: cx => { const c = tmSt()[mdOf(cx.cfg)]?.chk || {}; return { n: +c.n || 0, need: TMG.minN, t: c.neg?.t ?? null, tNeed: -TMG.tNeg, dir: -1 }; } }); // 기대 − 거래 t < −1 도 봄
 plRegister({ id: 'jhTm', name: '⏳ 지훈 팔기 전 타임머신', set: 'jhTm', ez: '매도 회의 전 15분 뒤를 굴려 봄',
   state: cx => { const m = jhModeOf(cx.cfg); if (m === 'off') return 'off'; const s = jhSt()[mdOf(cx.cfg)] || {}; return s.on ? 'live' : +s.offUntil > cx.now ? 'rest' : 'shadow'; },
   progress: cx => { const c = jhSt()[mdOf(cx.cfg)]?.chk || {}; return { n: +c.n || 0, need: JH.minN, t: c.t ?? null, tNeed: JH.tMin, m: c.m ?? null }; } });
@@ -167,16 +175,66 @@ const rowLane = (id, name, set, ez, get, own = '') => plRegister({ id, name, set
   progress: cx => { const r = get(cx), e = r?.ev; return e && e.minN > 0 ? { n: +e.n || 0, need: +e.minN, m: e.mean } : null; } });
 rowLane('mfeTgt', '📏 지훈 학습 목표가', 'mfeTgt', '길마다 목표가를 배움', cx => mfeRow(cx.cfg), 'tgt');
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
+// ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
+const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');
+plRegister({ id: 'confirmEntry', name: '⏳ 확인 매수', set: 'confirmEntry', ez: '사기 전 최대 3분 지켜보고 삼',
+  state: cx => (cx.cfg.confirmEntry === false || cx.cfg.mode === 'hand' ? 'off' : +load('confirmOff', {})?.until > cx.now ? 'rest' : 'live'),
+  progress: () => { const s = confirmStats(); return { n: s.n, need: CONFIRM.minN, m: s.diff, mNeed: 0 }; } });
+// ⏱ 회의 중 오른 코인 기다리기 (켜기 전: 📏 '많이 올라서 삼' vs '비슷' · 켠 뒤: driftStats 짝)
+plRegister({ id: 'driftWait', name: '⏱ 오른 코인 기다리기', set: 'driftWait', ez: '회의 뒤 많이 오르면 쫓지 않고 회의 가격을 기다림',
+  state: cx => { const c = cx.cfg; if (c.driftWait === false || c.waitEntry === false || c.mode === 'hand') return 'off'; if (+load('driftOff', {})?.until > cx.now) return 'rest'; return load('driftGate', {})?.[spm(c)] ? 'live' : 'shadow'; },
+  progress: cx => {
+    if (load('driftGate', {})?.[spm(cx.cfg)]) { const s = driftStats(); return { n: s.n, need: DRIFT.minN, m: s.diff, mNeed: 0 }; }
+    const [, mid, up] = measureStats(spm(cx.cfg), cx.trades()).drift;
+    return { n: Math.min(up.n, mid.n), need: MEAS.minN, m: fin(up.avg) && fin(mid.avg) ? r2(mid.avg - up.avg) : null, mNeed: 0 };
+  } });
+// 📏 호가÷손절 막기 (켜기 전: 📏 '0.25 넘음' vs '0.1 미만' · 켠 뒤는 기준 조정이라 상태만)
+plRegister({ id: 'sprSkip', name: '📏 호가÷손절 막기', set: 'sprSkip', ez: '호가 차이가 손절 폭에 비해 크면 안 삼',
+  state: cx => { const c = cx.cfg; if (c.sprSkip === false || c.mode === 'hand' || c.autopsy === false) return 'off'; const g = load('sprGate', {})?.[spm(c)]; return !g ? 'shadow' : +g.cut < SPR.max ? 'live' : 'rest'; },
+  progress: cx => {
+    const m = spm(cx.cfg); if (load('sprGate', {})?.[m]) return null;
+    const [lo, , hi] = measureStats(m, cx.trades().filter(t => t.mode === m && !t.gone && fin(t.pct))).sp;
+    return { n: Math.min(lo.n, hi.n), need: SPR.minN, m: fin(lo.avg) && fin(hi.avg) ? r2(lo.avg - hi.avg) : null, mNeed: 0 };
+  } });
+// ⏳ 눌림 대기 절반 깊이 (waitTune 과 같은 묶음 통계 · 읽기만)
+plRegister({ id: 'waitTune', name: '⏳ 눌림 대기 절반 깊이', set: 'waitTune', ez: '회의 눌림 작전을 절반 깊이에서 기다림',
+  state: cx => (cx.cfg.waitTune === false || cx.cfg.mode === 'hand' ? 'off' : load('waitTune', {})?.on ? 'live' : 'shadow'),
+  progress: () => { const s = clStat(waitClusters(tuneRows(), e => e.half - e.full)); return { n: s.m, need: WS.minC, u: '묶음', t: s.t, tNeed: WS.t, m: s.mean, mNeed: WS.gain }; } });
+// 🔒 보유 이익 잠금 (목표 잠금 칸 고르기 plPick · ⏩ 조정된 기준)
+plRegister({ id: 'posLock', name: '🔒 보유 이익 잠금', set: 'posLock', ez: '목표 가까이 가면 손절선을 올려 이익을 지킴',
+  state: cx => { const m = plMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'shadow') return 'shadow'; const o = plLoad().off || {}; return +o.b > cx.now || +o.c > cx.now ? 'rest' : 'live'; },
+  progress: () => {
+    const v = plLoad(), a = replayAdj('posLock'), P = plPick(v.grid, { x: v.best ? +v.best.x : PL.x, y: v.best ? +v.best.y : PL.y }, a), need = rpMinN(PLK.minN, a);
+    return { n: P.n, need, t: P.best?.t ?? null, tNeed: rpT(PLK.tMin, a), ...(P.n >= need && !P.best ? { m: 0, mNeed: 0 } : {}) };
+  } });
+// 📏 수치 규칙 깎기 (ngStat · 그 거래들이 확실히 나빴을 때 = t ≤ −2 · 평균 < 0)
+plRegister({ id: 'ngProof', name: '📏 수치 규칙 깎기', set: '', ez: '숫자 없는 이유 글이면 승우 확신도를 깎음',
+  state: () => (ngpLoad().live ? 'live' : 'shadow'),
+  progress: cx => { const s = ngpLoad(), g = ngStat(s.rows); return { n: g.n, need: NGP.minN, t: g.t, tNeed: -NGP.tMax, dir: -1, m: g.m, mNeed: 0, n24: n24Of(s.rows.filter(r => fin(r?.net)), cx.now) }; } });
+// 🧾 업비트 체결 쏠림 U (ubProof · 카드에만 · 실전 문턱엔 안 씀 → 증명되면 '켬')
+plRegister({ id: 'ubU', name: '🧾 업비트 체결 쏠림', set: '', ez: '업비트 매수 쏠림이 약한 신호를 거르면 나은가',
+  state: cx => (cx.cfg.upbit === false ? 'off' : fin(ubArmState().u) ? 'on' : 'shadow'),
+  progress: cx => {
+    const st = ubArmState(), u = fin(+st.cand) ? +st.cand : 60, g = ubProof(cx.ug(), roundTripPct({ ...DEFAULT_SETTINGS, ...cx.cfg }), u, UBT, ubLog());
+    const ts = [g.t, g.vsT].filter(fin), cs = [g.crit, g.vsCrit].filter(fin); // 두 시험(거른 것 · 남긴 것 − 거른 것)을 다 넘어야 → 낮은 t · 높은 기준
+    return { n: g.n, need: UBT.minN, d: g.B, dNeed: UBT.minDays, t: ts.length === 2 ? Math.min(...ts) : null, tNeed: cs.length ? Math.max(...cs) : null, m: g.day };
+  } });
+// 🧪 싼 모델 그림자 (직원마다 · 최근 40번 일치 90%↑ · 결과도 안 나빠야 → 예상일은 개수만으론 어림 못 함)
+for (const w of CS.who) {
+  plRegister({ id: `cheapSh${w.slice(0, 1)}`, name: `🧪 ${nameOf(w)} 싼 모델`, set: '', ez: '같은 요청을 가장 싼 모델로 견줘 봄',
+    state: () => (csLoad()[w]?.sw?.on ? 'live' : 'shadow'),
+    progress: () => { const st = csLoad()[w] || {}, since = st.sw?.at || 0, n = (st.rows || []).filter(r => !r.sw && r.at > since && r.n !== 0).length; return { n: Math.min(n, CS.minN), need: CS.minN, noEta: 1 }; } });
+}
 // 🧠 1층 모델 (쉼만 읽음)
 plRegister({ id: 'stf', name: '🧠 1층 모델', set: 'stfPlan', ez: '토론·리스크를 보통 모델로 · 나빠지면 쉼',
   state: cx => { if (!stfOn(cx.cfg)) return 'off'; const s = stfState(); return Object.values(s).some(g => g?.ph === 'rest' && +g.until > cx.now) ? 'rest' : 'live'; } });
 
 // ⚙ 🧪 칸 중 진행을 못 읽는 것 (상태만) · 진짜 증명 길이 아닌 칸도 여기 (정리·검사·모드 등)
 export const PB_STATUS = Object.freeze([
-  'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'waitTune', 'driftWait', 'sprSkip', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',
-  'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'confirmEntry', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
+  'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',
+  'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
-  'posLock', 'aceHk', 'aceFlow',
+  'aceHk', 'aceFlow',
 ]);
 const stOfSet = (cfg, k) => { const v = setv(cfg, k); return v === false || v === 'off' ? 'off' : v === 'shadow' ? 'shadow' : 'on'; };
 for (const k of PB_STATUS) plRegister({ id: k, name: FIELDS[k]?.[1] || k, set: k, ez: String(FIELDS[k]?.[2] || '').slice(0, 60), state: cx => stOfSet(cx.cfg, k) });
@@ -189,14 +247,16 @@ export function pbRow(L, cx, hist = {}) {
   if (!PB_KO[st]) st = 'shadow';
   try { p = L.progress ? L.progress(cx) : null; } catch (e) { p = null; err ||= String(e?.message || e).slice(0, 40); }
   if (p && !(p.need > 0 || p.dNeed > 0)) p = null;
+  if (p) { p = { ...p }; for (const k of ['t', 'tNeed', 'm', 'mNeed', 'n24']) if (p[k] == null || p[k] === '') delete p[k]; } // 없음(null)을 0 으로 읽지 않게 (t 0 → '어려움' 으로 잘못 보이던 것)
   let eta = null, rate = null;
   if (p && st === 'shadow') {
     // 📋 leverEta 그대로: t 가 없는 길(평균·개수만 보는 길)은 t 기준을 이미 넘은 것으로 두고 개수·날짜만 · 평균이 기준 아래면 '어려움'
-    const noT = !fin(+p.t) || !(+p.tNeed > 0), mBad = p.m != null && fin(+p.m) && +p.m <= (+p.mNeed || 0) && p.n >= p.need;
+    // 평균 기준(mNeed)이 있는 길만 · dir −1 이면 낮을수록 좋음
+    const noT = !fin(+p.t) || !(+p.tNeed > 0), mBad = p.mNeed != null && fin(+p.mNeed) && p.m != null && fin(+p.m) && (+p.m - +p.mNeed) * (p.dir || 1) <= 0 && p.n >= p.need;
     const ev = { B: +p.d || 0, n: +p.n || 0, mean: p.m, t: noT ? 1 : +p.t * 1, crit: noT ? 1 : +p.tNeed, minDays: +p.dNeed || 0, minN: +p.need || 0, dir: p.dir || 1, unit: p.u || '날짜' };
     const row = { key: L.id, state: 'wait', kind: 'x', ev };
     const h = hist[L.id]?.length ? hist : {};
-    eta = mBad ? { no: true, why: 'trend' } : leverEta(row, h, cx.now, fin(+p.n24) && p.n24 > 0 ? p.n24 : null);
+    eta = p.noEta ? null : mBad ? { no: true, why: 'trend' } : leverEta(row, h, cx.now, fin(+p.n24) && p.n24 > 0 ? p.n24 : null);
     rate = fin(+p.n24) ? +p.n24 : eta?.rate ?? null;
   }
   const e = p ? { B: +p.d || 0, n: +p.n || 0, t: fin(+p.t) ? +p.t : null, crit: +p.tNeed || 0, minDays: +p.dNeed || 0, minN: +p.need || 0, dir: p.dir || 1 } : null;
@@ -227,7 +287,7 @@ export function pbView(rows = [], now = Date.now()) {
   const p = [], s = {};
   for (const r of rows) {
     if (r.p && p.length < PB.maxRows) { const P = r.p, e = r.eta; p.push([r.id, ST_CODE[r.st], P.n, P.need, P.d || '', P.dNeed || '', P.u || '', P.t, P.tNeed, P.m, r.r, !e ? null : e.no ? (e.why === 'trend' ? -2 : -1) : e.d].map((v, i) => (i < 2 ? v : v === '' ? '' : cell(v))).join(',').replace(/,+$/, '')); }
-    else if (!r.p) (s[ST_CODE[r.st]] ||= []).push(r.id);
+    else (s[ST_CODE[r.st]] ||= []).push(r.id); // 진행 줄이 PB.maxRows 를 넘으면 상태만 목록으로 (길이 사라지지 않게)
   }
   return { at: now, p, s: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.join(' ')])) };
 }
@@ -268,7 +328,16 @@ export function pbInstall(eng) {
 }
 // 서버 → 폰 (stSlice.pb) · 저장된 것만 읽음 (stSlice 는 자주 부름)
 let slim = null;
-export function pbOut(now = Date.now()) { if (slim && now - slim.chk < 5e3 && now >= slim.chk) return slim.v; const v = pbLoad(), x = v ? pbPack(pbIn(v)) : null; slim = { chk: now, v: x }; return x; } // 250ms 마다 불려서 5초 기억 (계산하면 지움)
+export function pbOut(now = Date.now()) { if (slim && now - slim.chk < 5e3 && now >= slim.chk) return slim.v; const v = pbLoad(), x = v ? pbFit(pbPack(pbIn(v))) : null; slim = { chk: now, v: x }; return x; } // 250ms 마다 불려서 5초 기억 (계산하면 지움)
+// ≤ PB.slimMax 바이트: 넘으면 아래 진행 줄부터 상태만 목록으로 옮김 · 그래도 넘으면 안 보냄 (id·숫자는 ASCII → 글자 수 = 바이트)
+const pbBytes = x => (typeof TextEncoder === 'function' ? new TextEncoder().encode(JSON.stringify(x)).length : JSON.stringify(x).length);
+export function pbFit(x, max = PB.slimMax) {
+  if (!x) return null;
+  const p = [...x.p], s = { ...x.s };
+  let y = { at: x.at, p, s };
+  while (pbBytes(y) > max && p.length) { const [id, c] = p.pop().split(','); s[c] = s[c] ? `${s[c]} ${id}` : id; y = { at: x.at, p, s }; }
+  return pbBytes(y) <= max ? y : null;
+}
 // 서버 보기 폰이 받은 값 (📋 직무표 줄도 이걸 씀)
 let srvLast = null;
 export const pbTake = x => { const v = pbIn(x); if (v) srvLast = v; return v; };

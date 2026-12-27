@@ -1037,6 +1037,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       let ld = d.ld; if (ld) { delete d.ld; if (resBytes(d) + resBytes(ld) < EMIT.ldJoin) { d.ld = ld; ld = null; } } // 🧪 v228.83 B1 직원 자세히(≤11000바이트): 바이트로 셈 (한글 3바이트) · 같이 실어 스트림 한 줄 16KB 넘을 것 같으면 따로
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
+      const pb = d.pb; if (pb) delete d.pb; // 🧪 v228.92 연습 중인 길(≤4KB · pbFit)도 따로 (보유가 많은 st 가 16KB 를 넘지 않게 · 없음(null)은 그냥 st 에)
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
@@ -1045,6 +1046,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       if (ac) emit({ t: 'st', d: { ac } });
       if (aw) emit({ t: 'st', d: { aw } });
       if (ld) emit({ t: 'st', d: { ld } });
+      if (pb) emit({ t: 'st', d: { pb } });
       saveCnt();
     } catch { /* 다음에 */ }
   };

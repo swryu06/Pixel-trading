@@ -25,7 +25,7 @@ test('🧪 명부: ⚙ 🧪 칸 전부 + 📋 장치 줄 전부 + 설정 없는 
   const miss = proof.filter(k => !cov.has(k));
   assert.deepEqual(miss, [], `어댑터 없는 증명 칸: ${miss.join(' ')} → proofboard.js 에 어댑터(또는 PB_STATUS) 추가`);
   for (const l of LV.LEVERS) assert.ok(lane(l.key), `📋 ${l.key}`);
-  for (const id of ['noiseRel', 'stf', 'posLock', 'aceHk', 'aceFlow', 'dainHk', 'mfeTgt', 'btcLead', 'resistSoft', 'chaseWait', 'bePlus', 'mixAT', 'mixAD', 'mixAL', 'labTy', 'newsCal', 'regimeW', 'aceCond', 'deskLock', 'tpLimit', 'yjStop', 'tmMode', 'jhTm', 'deskTl', 'brkClose', 'runTl']) assert.ok(lane(id), id);
+  for (const id of ['noiseRel', 'stf', 'posLock', 'aceHk', 'aceFlow', 'dainHk', 'mfeTgt', 'btcLead', 'resistSoft', 'chaseWait', 'bePlus', 'mixAT', 'mixAD', 'mixAL', 'labTy', 'newsCal', 'regimeW', 'aceCond', 'deskLock', 'tpLimit', 'yjStop', 'tmMode', 'jhTm', 'deskTl', 'brkClose', 'runTl', 'confirmEntry', 'driftWait', 'waitTune', 'sprSkip', 'ngProof', 'ubU', 'cheapShN', 'cheapShV']) assert.ok(lane(id), id);
   const ids = L.map(l => l.id); assert.equal(new Set(ids).size, ids.length, 'id 겹침 없음');
   for (const k of PB.PB_STATUS) assert.ok(U.FIELDS[k], `상태만 칸 ${k} 은 ⚙ 칸`);
   // 진행을 읽는 길은 progress 가 있음 (상태만 칸은 없음)
@@ -166,4 +166,86 @@ test('🧪 증명 기준은 그대로 (v228.91 값과 같음)', async () => {
   const SNAP = {"rsoft.js:RS":{"minN":30,"minDays":3,"t":1.5,"revN":20,"revT":-1,"offDays":3},"upgate.js:NREL":{"minN":15,"recent":30,"avgMin":0.05},"upgate.js:UPGATE":{"scoreMin":30,"keep":300,"spreadMax":0.25,"noiseMax":50},"entry.js:CHASE":{"minN":15,"recent":30,"premN":30,"tradeN":10,"sigT":2,"halfN":3,"offDays":3,"minGain":0.03},"entry.js:BEP":{"minN":15,"recent":60,"liveN":15,"offDays":3,"offT":-1},"entry.js:CONFIRM":{"maxMin":3,"everySec":10,"cancelR":0.5,"cancelMin":0.3,"goPct":0.3,"minN":15,"recent":30,"offDays":3,"scoreMin":65,"scoreMaxMin":960,"keep":200},"btclead.js:BL":{"proofN":30,"tMin":2,"top":2,"revN":20,"offMs":259200000},"mixa.js:MXA":{"minN":30,"minB":20,"t":1.5,"revN":20,"revB":10,"revT":-1,"offDays":3},"labty.js:TY":{"minN":30,"tMin":1,"revN":20},"newscat.js:NC":{"proofN":30,"proofT":1,"revN":20,"restDays":3},"regime.js:RG":{"proofN":40,"revN":20,"restDays":3},"acecond.js:AC":{"minMet":30,"t":1,"slack":0.1,"revN":20,"offDays":3},"desklock.js:DL":{"proofN":30,"tMin":1,"actN":20},"tplimit.js:TL":{"proofN":30,"tMin":1,"actN":20},"deskstop.js:YS":{"proofN":30,"tMin":1,"revN":20},"dainhk.js:DH":{"minPairs":20,"winPct":55,"revN":15},"tmgate.js:TMG":{"minN":40,"tNeg":-1,"revN":20},"jhtm.js:JH":{"minN":40,"tMin":1,"revN":20},"scorebar.js:BAR":{"keep":180,"waitH":16,"clusterMin":60,"lo":-2,"hi":2.5,"minDays":8,"minN":20,"p":0.003,"tMin":2,"looks":2,"step":0.5,"cap":1,"passW":1.5,"nearW":0.5,"flat":[1.25,1.5,1.75],"hist":40,"everyMin":10,"starWin":30},"holdbook.js:HB":{"minN":10,"t":1.5,"dedupMin":30,"perRun":24}};
   for (const [k, want] of Object.entries(SNAP)) { const [f, n] = k.split(':'), m = await import(b + f); assert.deepEqual(pick(m[n], Object.keys(want)), want, k); }
   assert.deepEqual({ ...LV.ETA }, { key: 'lvEta', keep: 8, win: 7, maxDays: 60, looks: 2 });
+});
+
+test('🧪 리뷰 고침: 증명 함수가 있는 길은 진행을 읽음 (상태만 목록에 안 숨음)', async () => {
+  // 증명 기준을 내보내는 모듈 → 그 길 어댑터에 progress 가 있어야 함 (새 증명 모듈이 생기면 여기에 추가)
+  const MODS = [['ngproof.js', 'NGP', 'ngProof'], ['upticks.js', 'UBT', 'ubU'], ['cheapsh.js', 'CS', 'cheapShN'], ['cheapsh.js', 'CS', 'cheapShV'], ['poslock.js', 'PLK', 'posLock'], ['waitscore.js', 'WS', 'waitTune'], ['entry.js', 'CONFIRM', 'confirmEntry'], ['entry.js', 'DRIFT', 'driftWait'], ['entry.js', 'SPR', 'sprSkip'], ['tmgate.js', 'TMG', 'tmMode'], ['dainhk.js', 'DH', 'dainHk']];
+  for (const [f, k, id] of MODS) {
+    const m = await import('../../app/js/' + f); assert.ok(m[k] && typeof m[k] === 'object', `${f} ${k}`);
+    assert.equal(typeof lane(id)?.progress, 'function', `${id} 진행`); assert.ok(!PB.PB_STATUS.includes(id), `${id} 은 상태만 아님`);
+  }
+  reset();
+  const cfg = { ...cfg0(), confirmEntry: true, mode: 'dry' }, now = T0;
+  // ⏳ 확인 매수: confirmStats 그대로
+  S.save('confirmLog', Array.from({ length: 6 }, (_, i) => ({ at: now - i * MIN, m: `KRW-X${i}`, outcome: 'buy', mine: 0.1, now: 0.2, diff: -0.1 })));
+  const cs = EN.confirmStats(), rc = PB.pbRow(lane('confirmEntry'), PB.pbCtx(cfg, now));
+  assert.equal(rc.st, 'live'); assert.equal(rc.p.n, cs.n); assert.equal(rc.p.need, EN.CONFIRM.minN); assert.equal(rc.p.m, cs.diff);
+  S.save('confirmOff', { until: now + DAY }); assert.equal(PB.pbRow(lane('confirmEntry'), PB.pbCtx(cfg, now)).st, 'rest');
+  // ⏱ 켜기 전: 📏 '많이 올라서 삼' vs '비슷' (measureStats 그대로) · 켠 뒤: driftStats
+  const J = await import('../../app/js/journal.js');
+  const tr = [...Array.from({ length: 12 }, (_, i) => ({ mode: 'dry', pct: -0.3, drift: 0.5, stopPct0: 1, at: new Date(now - i * MIN).toISOString() })), ...Array.from({ length: 12 }, (_, i) => ({ mode: 'dry', pct: 0.2, drift: 0, stopPct0: 1, at: new Date(now - i * MIN).toISOString() }))];
+  const [, mid, up] = J.measureStats('dry', tr).drift, rd = PB.pbRow(lane('driftWait'), PB.pbCtx(cfg, now, { trades: tr }));
+  assert.equal(rd.st, 'shadow'); assert.equal(rd.p.n, Math.min(up.n, mid.n)); assert.equal(rd.p.need, J.MEAS.minN); assert.equal(rd.p.m, +(mid.avg - up.avg).toFixed(2));
+  S.save('driftGate', { dry: { at: now } }); const rd2 = PB.pbRow(lane('driftWait'), PB.pbCtx(cfg, now, { trades: tr }));
+  assert.equal(rd2.st, 'live'); assert.equal(rd2.p.need, EN.DRIFT.minN);
+  // 📏 수치 규칙 깎기: ngStat · t ≤ −2 가 좋은 쪽 (dir −1)
+  const NG = await import('../../app/js/ngproof.js');
+  const ngRows = Array.from({ length: 12 }, (_, i) => ({ at: now - i * 3600e3, m: 'KRW-N', net: -0.3 - (i % 3) * 0.1, src: 't' }));
+  S.save(NG.NGP.key, { rows: ngRows, pend: [] });
+  const g = NG.ngStat(ngRows), rn = PB.pbRow(lane('ngProof'), PB.pbCtx(cfg, now));
+  assert.equal(rn.p.n, g.n); assert.equal(rn.p.t, g.t); assert.equal(rn.p.tNeed, 2); assert.ok(rn.eta && !rn.eta.no, '음수 평균 · 음수 t 가 좋은 쪽 → 예상일 있음');
+  // 🔒 보유 이익 잠금: plPick 그대로 · 설정 shadow 면 연습
+  const PLm = await import('../../app/js/poslock.js');
+  const rp = PB.pbRow(lane('posLock'), PB.pbCtx({ ...cfg, posLock: 'shadow' }, now)); assert.equal(rp.st, 'shadow'); assert.equal(rp.p.n, PLm.plPick(PLm.plLoad().grid).n);
+});
+
+test('🧪 리뷰 고침: 평균 기준은 방향대로 · 없는 t 는 0 이 아님 · 어림 안 하는 길 · 타임머신 t', () => {
+  reset();
+  const cx = PB.pbCtx(cfg0(), T0), mk = p => ({ id: 'zzEta2', state: () => 'shadow', progress: () => p });
+  // dir −1: 평균이 음수인 게 좋은 쪽 → '어려움' 아님
+  const a = PB.pbRow(mk({ n: 30, need: 20, t: -3, tNeed: 2, dir: -1, m: -0.2, mNeed: 0, n24: 3 }), cx); assert.ok(a.eta && !a.eta.no, JSON.stringify(a.eta));
+  assert.equal(PB.pbRow(mk({ n: 30, need: 20, t: -3, tNeed: 2, dir: -1, m: 0.2, mNeed: 0, n24: 3 }), cx).eta.why, 'trend', 'dir −1 · 평균이 + 면 어려움');
+  // 평균 기준이 없는 길은 평균만으로 '어려움' 안 함 (t 로만)
+  const b = PB.pbRow(mk({ n: 30, need: 20, t: 2.5, tNeed: 2, m: -0.1, n24: 3 }), cx); assert.ok(b.eta && !b.eta.no);
+  // t 가 아직 없음(null) → 0 으로 읽어 '어려움' 이 되지 않음 · 화면엔 —
+  const c = PB.pbRow(mk({ n: 10, need: 30, t: null, tNeed: 2, m: null, n24: 5 }), cx); assert.equal(c.eta.d, 5); assert.equal(c.p.t, null); assert.equal(c.p.m, null);
+  // noEta: 예상일 안 냄 (속도는 보여 줌)
+  const d = PB.pbRow(mk({ n: 5, need: 20, noEta: 1, n24: 2 }), cx); assert.equal(d.eta, null); assert.equal(d.r, 2);
+  // 📋 장치 줄: 글·진행률 줄은 📋 처럼 어림 안 함
+  const lv = (ev, st = 'wait') => PB.pbRow(lane('gray'), PB.pbCtx(cfg0(), T0, { leverRows: [{ key: 'gray', state: st, ev }] }));
+  assert.ok(lv({ n: 5, minN: 20, B: 1, minDays: 3, t: 1, crit: 2 }).eta, '보통 줄은 어림');
+  assert.equal(lv({ n: 5, minN: 20, B: 1, minDays: 3, txt: '다른 뜻' }).eta, null); assert.equal(lv({ n: 5, minN: 20, prog: 0.5 }).eta, null);
+  // 🧠 다인 Haiku: 이김 % 조건이 있어 어림 안 함
+  assert.equal(PB.pbRow(lane('dainHk'), cx).eta, null);
+  // ⏳ 타임머신: 기대 − 거래 t < −1 도 봄 (t 가 + 면 어려움)
+  S.save('tmSt', { dry: { chk: { n: 30, neg: { t: 0.5 } } }, live: {} });
+  const tm = PB.pbRow(lane('tmMode'), PB.pbCtx(cfg0(), T0)); assert.equal(tm.p.t, 0.5); assert.equal(tm.p.tNeed, 1); assert.equal(tm.eta?.why === 'trend' || tm.eta?.why === 'few', true);
+  S.save('tmSt', { dry: { chk: { n: 30, neg: { t: -2 } } }, live: {} }); assert.equal(PB.pbRow(lane('tmMode'), PB.pbCtx(cfg0(), T0)).p.t, -2);
+});
+
+test('🧪 리뷰 고침: 진행 줄이 많아도 길이 안 사라짐 · 보낼 묶음 ≤ 4KB · 서버는 st.pb 를 따로 보냄', () => {
+  const now = T0, mkR = i => ({ id: `zzL${i}`, st: 'shadow', p: { n: 99999, need: 99999, d: 999, dNeed: 999, u: 2, t: -12.34, tNeed: 12.5, m: -1.234 }, r: 123.45, eta: { d: 59 }, near: 0 });
+  const rows = Array.from({ length: PB.PB.maxRows + 7 }, (_, i) => mkR(i)), v = PB.pbView(rows, now);
+  assert.equal(v.p.length, PB.PB.maxRows); assert.equal(v.s.s.split(' ').length, 7, '넘친 길은 상태만 목록으로');
+  const ids = x => [...x.p.map(a => a.split(',')[0]), ...Object.values(x.s).flatMap(t => t.split(' '))].sort();
+  assert.deepEqual(ids(v), rows.map(r => r.id).sort());
+  const f = PB.pbFit(v); assert.ok(JSON.stringify(f).length <= PB.PB.slimMax, `${JSON.stringify(f).length}`); assert.ok(f.p.length < v.p.length);
+  assert.deepEqual(ids(f), rows.map(r => r.id).sort(), '줄여도 길은 다 남음');
+  assert.equal(PB.pbFit({ at: 1, p: [], s: { s: 'a '.repeat(3000).trim() } }), null, '그래도 크면 안 보냄');
+  // pbOut 도 한도 안
+  reset(); S.save('pbBoard', v); const o = PB.pbOut(now + 3 * 864e5); assert.ok(JSON.stringify(o).length <= PB.PB.slimMax); assert.deepEqual(ids(o), rows.map(r => r.id).sort());
+  const src = read('app/js/srvhost.js'); assert.match(src, /const pb = d\.pb; if \(pb\) delete d\.pb;/); assert.match(src, /if \(pb\) emit\(\{ t: 'st', d: \{ pb \} \}\);/);
+});
+
+test('🧪 리뷰 고침: 서버 스트림 — st.pb 는 자기 줄로 (보유 등 다른 st 와 안 섞임)', async () => {
+  reset();
+  const { memLS } = await import('./fakesrv.mjs'), H = await import('../../app/js/srvhost.js');
+  const T = T0 + 5 * 864e5, e = { cfg: { mode: 'dry' }, prices: {}, st: { positions: [], day: {}, cash: 5e5, orderIntents: [] }, timer: 1, appEquity: () => 5e5, equity: () => 5e5, tick: async () => {}, reload() {}, start() {}, stop() {} };
+  S.save('pbBoard', PB.pbView(PB.pbCompute(cfg0(), T).rows, T));
+  const out = [], h = H.makeSrvHost({ engine: e, S: { settings: () => ({}), rawOf: () => '{}', storeIssue: {} }, ls: memLS({ 'pt.srvHost': '1' }), emit: f => out.push(f), ui: {}, setI: () => 0, now: () => T, trades: () => [] });
+  h.emitLoop();
+  const st = out.filter(f => f.t === 'st'), own = st.filter(f => f.d.pb);
+  assert.equal(own.length, 1); assert.deepEqual(Object.keys(own[0].d), ['pb']); assert.ok(st.some(f => 'pos' in f.d && !('pb' in f.d)), '보유 줄엔 pb 없음');
+  assert.ok(JSON.stringify(own[0]).length <= PB.PB.slimMax + 40);
 });

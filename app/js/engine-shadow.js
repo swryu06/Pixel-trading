@@ -146,7 +146,7 @@ export const methods = {
     }
     // 🛟 본전 보호 재시뮬: 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래를 몇 분치 봉으로 계산하거나 'x'로 버리지 않게)
     const have = beSims(), tl = J.trades(), bo = this.cfg.bePlus !== false ? { ov: J.stopOvX(this.cfg, tl), bl: J.beLevel(this.cfg, tl), slip: this.cfg.slippagePct } : {}; // 🛟 BE+ 켬: 손절 매도가 밀린 만큼(ov) · 지금 선 vs BE+ 선 짝(bl)
-    const todo = tl.filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-PAIR_GRADE.perRun); // 🧪 v228.92 3 → 5
+    const todo = tl.filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-PAIR_GRADE.perRun); // 🧪 v228.92 3 → 5 (🛟 은 예전처럼 최근 거래부터 · 결과와 무관한 순서 · 확인·⏱·🪝·🔓 는 오래된 것부터)
     for (const t of todo) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveBeSim(t.at + t.market, beSimFor(t, bars, rt, bo) || 'x');
