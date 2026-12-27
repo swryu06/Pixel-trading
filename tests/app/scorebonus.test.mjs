@@ -217,3 +217,18 @@ test('⚙ scoreBonus 네 곳 · 한 번 옮기기 · 💾 · 📋 · SW · READM
   assert.match(read('app/README.md'), /\n## v228\.\d+ 🏅 압도적 점수 가산점 \(3\.5점↑ \+0\.3 · 3점↑ \+0\.2 · 점수대 실측\)/);
   assert.match(read('app/js/agents.js'), /sbApply\(board, cns, ctx\.cfg\)/);
 });
+
+test('🔧 검사: 점수대는 카드 점수와 같은 자 (cfT·tSu 되살림) · 결과 자르기는 바탕과 같음 · 오늘 수는 코인 한 번씩 · 성적은 쉼 뒤 거래만', () => {
+  const now = Date.parse('2026-12-27T12:00:00Z');
+  // 기록 total 3.4 (차트 특징 뺀 값) · 카드 점수 cfT 3.6 → 3.5↑ 줄 · tSu 3.1 → 3~3.5 줄
+  const b = SBm.sbBands([row(now - 10 * H, 3.4, 0.1, { cfT: 3.6, cfA: 0.2 }), row(now - 10 * H, 2.9, 0.1, { tSu: 3.1, sx: 1 }), row(now - 10 * H, 3.6, 9)], now);
+  assert.equal(b.hi.n, 2); assert.equal(b.lo.n, 1);
+  assert.equal(SB.yHi, C.CS.hi); assert.equal(SB.yLo, C.CS.lo); assert.equal(b.hi.m, Math.round((0.1 + C.CS.hi) / 2 * 1000) / 1000, '9 → 바탕과 같이 자름');
+  reset();
+  const t0 = Date.parse('2026-12-27T03:00:00Z');
+  for (let i = 0; i < 5; i++) SBm.sbApply([brow('KRW-AAA', 4, { cn: -0.1 }), brow('KRW-BBB', 3.2, { cn: 0.2 })], new Map(), cfg0(), { now: t0 + i * 60e3, trades: [] });
+  const sm = SBm.sbSum(cfg0(), t0 + 10 * 60e3, { trades: [], bands: null }); assert.equal(sm.d, 2, '코인 2개'); assert.equal(sm.df, 1, '0을 넘은 코인 1개');
+  assert.equal(SBm.sbSum(cfg0(), t0 + DAY, { trades: [], bands: null }).d, 0, '다음 날 0');
+  const st = SBm.sbState(); st.from = t0; const tr = [{ mode: 'dry', pct: -1, opened: new Date(t0 - H).toISOString(), ai: { sb: 0.3 } }, { mode: 'dry', pct: 0.5, opened: new Date(t0 + H).toISOString(), ai: { sb: 0.3 } }];
+  const s2 = SBm.sbSum(cfg0(), t0 + 2 * H, { trades: tr, bands: null }); assert.equal(s2.n, 1); assert.equal(s2.s, 0.5);
+});

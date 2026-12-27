@@ -9,10 +9,11 @@
 //  꼬리표: 가산 덕에 합의 기대가 0을 넘은(원래 ≤ 0 → 가산 뒤 > 0) 후보를 사면 pos.ai.sb = 가산
 //  스스로 지키기: 최근 sb 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 (콘솔 한 줄) → 다시 (그 뒤 거래만 셈)
 //  막는 관문(하루 손실·브레이커·멈춤·공지·한 코인 한도·현금·손절 너무 멂·호가 차이)은 안 건드림 · 이 장치 가산은 합쳐서 +0.40%p 넘지 않음
-import { load, save } from './store.js';
+import { load, save, storeIssue } from './store.js';
+import { CS } from './consensus.js'; // 🔧 검사: 바탕(합의 모델 m0)과 같은 결과 자르기 (CS.lo ~ CS.hi)
 
 export const SB = Object.freeze({
-  hi: 3.5, lo: 3.0, bHi: 0.30, bLo: 0.20, cap: 0.40, minN: 15, days: 30, yLo: -5, yHi: 5, hDef: 4,
+  hi: 3.5, lo: 3.0, bHi: 0.30, bLo: 0.20, cap: 0.40, minN: 15, days: 30, yLo: CS.lo, yHi: CS.hi, hDef: 4,
   n: 15, minN2: 8, sumMin: -1.5, offMs: 3 * 86400e3, st: 'scoreBonusSt', keep: 200, memoMs: 10 * 60e3,
 });
 const fin = Number.isFinite;
@@ -38,6 +39,9 @@ export const _sbReset = () => { ST = null; MEMO = null; };
 export const sbFixed = t => (!fin(t) ? 0 : t >= SB.hi - 1e-9 ? SB.bHi : t >= SB.lo - 1e-9 ? SB.bLo : 0);
 export const sbBand = t => (!fin(t) ? null : t >= SB.hi - 1e-9 ? 'hi' : t >= SB.lo - 1e-9 ? 'lo' : null);
 
+// 🔧 검사: 기록 total 은 📐 차트 단타(suD)·📊 차트 특징(cfA) 뺀 합계 (cfBase) · 회의 때 카드 점수(가산을 정하는 값)는 뺀 것 전 합계
+//  → 같은 자로 재려고 기록에서 그 합계를 되살림: cfT(차트 특징 · 단타 포함 · 가점 전) → tSu(단타) → total
+export const sbTot = p => (fin(+p?.cfT) ? +p.cfT : fin(+p?.tSu) ? +p.tSu : +p?.total);
 // ── ② 점수대 실측 (순수) · 바탕(합의 모델 m0)과 같은 30일 점수판 TEAM 줄 · 결과(xr)가 now 전에 나온 줄만 ─────
 export function sbBands(list = [], now = Date.now()) {
   const lo = now - SB.days * 86400e3, acc = { all: [0, 0], hi: [0, 0], lo: [0, 0] };
@@ -46,7 +50,7 @@ export function sbBands(list = [], now = Date.now()) {
     const t = typeof p.at === 'number' ? p.at : Date.parse(p.at); if (!fin(t) || t < lo || t > now) continue;
     const h = fin(+p.horizonH) && +p.horizonH > 0 ? +p.horizonH : SB.hDef;
     if (t + h * 3600e3 > now) continue; // 엿보기 없음: 그때 결과가 아직 안 나왔을 줄은 뺌
-    const y = clamp(+p.xr, SB.yLo, SB.yHi), b = sbBand(+p.total);
+    const y = clamp(+p.xr, SB.yLo, SB.yHi), b = sbBand(sbTot(p));
     acc.all[0]++; acc.all[1] += y;
     if (b) { acc[b][0]++; acc[b][1] += y; }
   }
@@ -64,6 +68,7 @@ export function sbBonus(t, bands = null) {
 let MEMO = null;
 export function sbBandsNow(now = Date.now(), list = null) {
   if (!list && MEMO && now - MEMO.at < SB.memoMs && now >= MEMO.at) return MEMO;
+  if (!list && (storeIssue.bad?.preds || storeIssue.bigHold)) return { at: now, base: null, N: 0, hi: { n: 0, m: null }, lo: { n: 0, m: null } }; // 🛡 점수판 기록이 깨진 동안은 고정 (토너먼트 배움과 같은 규칙)
   let L = list; if (!L) { try { L = load('preds', []); } catch { L = []; } }
   const r = sbBands(Array.isArray(L) ? L : [], now);
   if (!list) MEMO = r;
@@ -111,12 +116,19 @@ export function sbApply(board, cns, cfg = {}, { now = Date.now(), trades = null,
     b.cn0 = ev0; b.cn = ev; b.sbB = bb; b.sbS = x.s; if (f) b.sbF = 1; else delete b.sbF;
     if (c && typeof c === 'object') { if (!fin(c.ev0)) c.ev0 = ev0; c.ev = ev; c.sb = bb; c.sbS = x.s; }
     out.got.push(b);
+    dayAdd(st, now, b.market, f);
     st.log.push({ at: now, m: b.market, t: r2(+b.total), b: bb, s: x.s, ...(f ? { f: 1 } : {}) }); logged = true;
   }
   if (logged) stSave();
   const fl = out.got.filter(b => b.sbF);
   if (fl.length) out.says.push(`🏅 ${fl.map(b => `${b.name || String(b.market).replace('KRW-', '')} ${b.total}점: 합의 기대 ${sg(b.cn0)} + 점수 가산 ${sg(b.sbB)} (${b.sbS}) = ${sg(b.cn)}%`).join(', ')} → 0을 넘음 (막는 관문은 그대로)`);
   return out;
+}
+// 🔧 검사: 오늘 가산·넘긴 코인 (코인 이름 한 번씩 · log 200줄이 하루를 못 담아도 맞게)
+function dayAdd(st, now, m, f) {
+  const k = kd(now); if (!st.day || st.day.k !== k) st.day = { k, m: [], f: [] };
+  if (!Array.isArray(st.day.m)) st.day.m = []; if (!Array.isArray(st.day.f)) st.day.f = [];
+  if (!st.day.m.includes(m)) st.day.m.push(m); if (f && !st.day.f.includes(m)) st.day.f.push(m);
 }
 // 회의 끝 (agents.js runResearch 감쌈): 기록은 원래 합의 기대로 되돌림 · 가산 덕에 0을 넘은 코인을 사면 res.ai.sb
 export function sbFinish(res) {
@@ -133,10 +145,10 @@ export function sbSum(cfg = {}, now = Date.now(), o = {}) {
   const st = sbState(), mode = cfg?.mode || 'dry', today = kd(now);
   let B = null; try { B = o.bands || sbBandsNow(now); } catch { B = null; }
   const hi = sbBonus(SB.hi, B), lo = sbBonus(SB.lo, B);
-  const T = sbTrades(Array.isArray(o.trades) ? o.trades : (() => { try { return load('journal', []); } catch { return []; } })(), mode).slice(-SB.n), s = T.reduce((a, t) => a + +t.pct, 0);
-  const L = st.log.filter(x => x && fin(x.at) && kd(x.at) === today);
+  const T = sbTrades(Array.isArray(o.trades) ? o.trades : (() => { try { return load('journal', []); } catch { return []; } })(), mode, +st.from || 0).slice(-SB.n), s = T.reduce((a, t) => a + +t.pct, 0); // 🔧 검사: 스스로 지키기·📋 와 같은 창 (쉼 뒤 거래만)
+  const D = st.day && st.day.k === today ? st.day : null, dn = D && Array.isArray(D.m) ? D.m.length : 0, dfn = D && Array.isArray(D.f) ? D.f.length : 0;
   return { ph: sbPhase(cfg, now, st), ...(st.off && now < +st.off.until ? { u: +st.off.until, rn: st.off.n, rs: st.off.s } : {}),
-    hb: hi.b, hs: hi.s, lb: lo.b, ls: lo.s, d: L.length, df: L.filter(x => x.f).length, n: T.length, s: r2(s) };
+    hb: hi.b, hs: hi.s, lb: lo.b, ls: lo.s, d: dn, df: dfn, n: T.length, s: r2(s) };
 }
 export function sbIn(x) {
   if (!x || typeof x !== 'object') return null;
