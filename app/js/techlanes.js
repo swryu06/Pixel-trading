@@ -24,6 +24,7 @@ import { ttIn, ttHtml } from './tktime.js'; // 🎯 v228.121 시간 손절 줄�
 import { twIn, twHtml } from './tkwin.js'; // 🎯 겹침 보너스 · 이긴 매매 키우기 칸
 import { mkIn, mkLine } from './tkmaker.js'; // 💱 v228.133 지정가 먼저 칸
 import { rrIn, rrLine } from './tkrr.js'; // 🔧 점검 ⑤ 목표 1.5배 칸
+import { exIn, exLine } from './tkexh.js'; // 🌋 극단 몰림 거르기 칸
 import { hfIn, hfLine } from './tkhot.js'; // 🔥 v228.133 집중 칸
 
 export const TK = Object.freeze({
@@ -224,7 +225,7 @@ export function flowOf(ticks, now) {
   const old = Math.min(...w5.map(k => k.t)), base = w5.reduce((s, k) => s + k.v, 0) / Math.max(1, Math.min(span, (now - 60e3 - old) / 60e3));
   const w1s = [...w1].sort((a, b) => a.t - b.t), up = w1s.at(-1).p >= w1s[0].p;
   const bp = b1 / s1;
-  return bp >= 0.7 && s1 >= 3 * base && up && s1 >= 3e6 ? { why: `1분 매수 체결 ${Math.round(bp * 100)}% · 금액 ×${r2(s1 / base)}`, x: r2(s1 / base) } : null; // 📐 v228.121 x: 금액 배수 (급등 밀림)
+  return bp >= 0.7 && s1 >= 3 * base && up && s1 >= 3e6 ? { why: `1분 매수 체결 ${Math.round(bp * 100)}% · 금액 ×${r2(s1 / base)}`, x: r2(s1 / base), bp: r3(bp) } : null; // 📐 v228.121 x: 금액 배수 (급등 밀림) · 🌋 bp: 매수 체결 비율 (극단 몰림)
 }
 
 // ── 그림자 채점 (같은 체결 규칙 · 비용 뺌) ─────────────────────────────────
@@ -404,8 +405,8 @@ export function tkSum(cfg, stAll, rows, trades = [], now = Date.now(), dayBuy = 
 export function tkSlim(v) {
   if (!v) return null;
   const t = v.t.filter(r => r[2] || r[3] || r[1] !== (v.md === 'live' ? 'live0' : v.md)).map(r => { const a = [...r]; while (a.length > 2 && a.at(-1) == null) a.pop(); return a; });
-  const b = v.b, bOn = b && (Object.keys(b.rt || {}).length || Object.keys(b.cm || {}).length || b.th?.n || b.sl?.length || b.vo?.n || b.vw?.n);
-  return { md: v.md, today: v.today, t, ...(v.k && (v.k.n || v.k.exN) ? { k: v.k } : {}), ...(bOn ? { b } : {}), ...(v.tt ? { tt: v.tt } : {}), ...(v.x ? { x: v.x } : {}), ...(v.mk ? { mk: v.mk } : {}), ...(v.rr ? { rr: v.rr } : {}), ...(v.fz ? { fz: v.fz } : {}) };
+  const b = v.b, bOn = b && (Object.keys(b.rt || {}).length || Object.keys(b.cm || {}).length || b.th?.n || b.sl?.length || b.vo?.n || b.vw?.n || b.mw?.n);
+  return { md: v.md, today: v.today, t, ...(v.k && (v.k.n || v.k.exN) ? { k: v.k } : {}), ...(bOn ? { b } : {}), ...(v.tt ? { tt: v.tt } : {}), ...(v.x ? { x: v.x } : {}), ...(v.mk ? { mk: v.mk } : {}), ...(v.rr ? { rr: v.rr } : {}), ...(v.ex ? { ex: v.ex } : {}), ...(v.fz ? { fz: v.fz } : {}) };
 }
 const defRow = (T, md) => [T.id, md === 'live' ? 'live0' : md, 0, 0, null, null, null, null, FAM[T.fam].tg, FAM[T.fam].sl, 'B', null, null];
 // 폰에서 받은 것 다듬기 (모양 틀리면 null · 빠진 기술은 기본값 줄)
@@ -414,12 +415,12 @@ export function tkIn(x) {
   const num = v => (v == null || v === '' || !fin(+v) ? null : +v);
   return { md: TK_MODES.includes(x.md) ? x.md : 'live', today: { n: num(x.today?.n) || 0, pnl: num(x.today?.pnl) || 0, buy: num(x.today?.buy) || 0 },
     t: (() => { const md = TK_MODES.includes(x.md) ? x.md : 'live', by = Object.fromEntries(x.t.filter(r => Array.isArray(r) && TECH_BY[r[0]]).slice(0, 30).map(r => [r[0], r])); return TECH.map(T => { const r = by[T.id]; if (!r) return defRow(T, md); return [r[0], String(r[1] || '').slice(0, 8), num(r[2]) || 0, num(r[3]) || 0, num(r[4]), num(r[5]), num(r[6]), num(r[7]), num(r[8]) ?? FAM[T.fam].tg, num(r[9]) ?? FAM[T.fam].sl, r[10] === 'A' ? 'A' : 'B', num(r[11]), num(r[12])]; }); })(),
-    skip: TK_SKIP.map(s => s.ko), k: tkKIn(x.k), b: tkBIn(x.b), x: twIn(x.x), ...(ttIn(x.tt) ? { tt: ttIn(x.tt) } : {}), ...(mkIn(x.mk) ? { mk: mkIn(x.mk) } : {}), ...(rrIn(x.rr) ? { rr: rrIn(x.rr) } : {}), ...(hfIn(x.fz) ? { fz: hfIn(x.fz) } : {}) };
+    skip: TK_SKIP.map(s => s.ko), k: tkKIn(x.k), b: tkBIn(x.b), x: twIn(x.x), ...(ttIn(x.tt) ? { tt: ttIn(x.tt) } : {}), ...(mkIn(x.mk) ? { mk: mkIn(x.mk) } : {}), ...(rrIn(x.rr) ? { rr: rrIn(x.rr) } : {}), ...(exIn(x.ex) ? { ex: exIn(x.ex) } : {}), ...(hfIn(x.fz) ? { fz: hfIn(x.fz) } : {}) };
 }
 // 📐 v228.117 돌파 되돌림 · 얇은 호가 · 밀림 칸 (모양 틀리면 빈 칸)
 export function tkBIn(b) {
   const nz = v => (v == null || v === '' || !fin(+v) ? 0 : +v), nn = v => (v == null || v === '' || !fin(+v) ? null : +v);
-  const o = { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [], vo: { n: 0, by: {} }, vw: { n: 0 } };
+  const o = { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [], vo: { n: 0, by: {} }, vw: { n: 0 }, mw: { n: 0 } };
   if (!b || typeof b !== 'object') return o;
   for (const id of RT_IDS) { // 📐 v228.121 호가 묶음도
     const r = b.rt?.[id]; if (Array.isArray(r) && r.some(x => nz(x) > 0)) o.rt[id] = [0, 1, 2, 3].map(k => Math.max(0, Math.round(nz(r[k]))));
@@ -427,6 +428,7 @@ export function tkBIn(b) {
   }
   for (const kk of ['th', 'vo']) if (b[kk] && typeof b[kk] === 'object') { o[kk].n = Math.max(0, Math.round(nz(b[kk].n))); if (b[kk].by && typeof b[kk].by === 'object') for (const [id, n] of Object.entries(b[kk].by)) if (TECH_BY[id] && nz(n) > 0) o[kk].by[id] = Math.round(nz(n)); } // 📐 v228.121 vo: 흔들림
   if (b.vw && typeof b.vw === 'object') o.vw.n = Math.max(0, Math.round(nz(b.vw.n)));
+  if (b.mw && typeof b.mw === 'object') o.mw.n = Math.max(0, Math.round(nz(b.mw.n))); // 🛑 손절 최소 폭
   o.sl = (Array.isArray(b.sl) ? b.sl : []).filter(r => Array.isArray(r) && r[0]).slice(0, 6).map(r => [String(r[0]).slice(0, 12), nz(r[1]), Math.round(nz(r[2]))]);
   return o;
 }
@@ -446,11 +448,11 @@ export function tkHtml(v, esc = s => String(s)) {
   const by = Object.fromEntries(v.t.map(r => [r[0], r]));
   const K = v.k || { n: 0, by: {}, ex: [], exN: 0 };
   let h = `<p class="note"><b>${esc(tkTop(v))}</b> · 🎯 유진 몫 · 지정가(매수호가) 30초 · 목표가엔 지정가 매도를 미리 걸어 둠 · 같은 코인은 유진 데스크와 같이 안 삼</p>`;
-  { const L = [hfLine(v.fz, esc), esc(mkLine(v.mk)), esc(rrLine(v.rr))].filter(Boolean); if (L.length) h += `<p class="note">${L.join('<br>')}</p>`; } // 🔥💱 v228.133
+  { const L = [hfLine(v.fz, esc), esc(mkLine(v.mk)), esc(rrLine(v.rr)), esc(exLine(v.ex))].filter(Boolean); if (L.length) h += `<p class="note">${L.join('<br>')}</p>`; } // 🔥💱 v228.133
   h += `<p class="note">📏 목표: 아래 🎯 ①② (손절 × 1↑ · 🎯 끄면 예전 손절 × 2) · 호가 한 칸이 ${TK.tickMax}% 넘는 코인과 손절·목표가 호가 ${TK.tickN}칸 안 되는 자리는 안 삼 · 오늘 호가 단위로 거른 신호 <b>${K.n}건</b></p>`;
-  const Bx = { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [], vo: { n: 0, by: {} }, vw: { n: 0 }, ...(v.b || {}) };
+  const Bx = { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [], vo: { n: 0, by: {} }, vw: { n: 0 }, mw: { n: 0 }, ...(v.b || {}) };
   h += `<p class="note">🎯 목표 상한: 손절 × 2 ~ min(손절 × 2.5, ${TB.tgMax}%) · 💧 얇은 호가(매수 1~3호가 &lt; max(주문 × ${TB.thinX}, ${(TB.thinKRW / 1e4).toLocaleString()}만 원) · 예상 밀림 &gt; ${TB.slipMax}%)로 오늘 안 산 신호 <b>${Bx.th.n}건</b>${Bx.sl.length ? ` · 실제 밀림(손절 체결이 손절선보다 아래): ${esc(Bx.sl.map(r => `${r[0]} ${r[1]}%(${r[2]})`).join(' · '))}` : ''}</p>`;
-  h += `<p class="note">〰 흔들림 검사: 손절 &lt; 1분 ATR × ${TB.atrK} 이면 손절을 넓히고 크기를 줄임 (잃는 돈 그대로 · 한도 min(묶음 손절 × ${TB.famK}, ${TB.volCap}%)) · 오늘 넓혀 삼 <b>${Bx.vw.n}건</b> · 한도 넘어 안 삼 <b>${Bx.vo.n}건</b> · 🚀 급등(거래 ×${TB.surgeX}↑) 신호는 예상 밀림 ${TB.surgeSlip}%↑ 로 크기 줄임</p>`; // 📐 v228.121
+  h += `<p class="note">〰 흔들림 검사: 손절 &lt; 1분 ATR × ${TB.atrK} 이면 손절을 넓히고 크기를 줄임 (잃는 돈 그대로 · 한도 min(묶음 손절 × ${TB.famK}, ${TB.volCap}%)) · 오늘 넓혀 삼 <b>${Bx.vw.n}건</b> · 한도 넘어 안 삼 <b>${Bx.vo.n}건</b> · 🚀 급등(거래 ×${TB.surgeX}↑) 신호는 예상 밀림 ${TB.surgeSlip}%↑ 로 크기 줄임 · 🛑 손절 최소 폭(왕복 비용 × 2 · 크기 줄여 잃는 돈 그대로) 손절 넓힘 <b>${+Bx.mw?.n || 0}</b></p>`; // 📐 v228.121
   for (const f of FAM_IDS) {
     const ts = TECH.filter(T => T.fam === f); if (!ts.length) continue;
     const fk = ts.reduce((a, T) => a + (+K.by?.[T.id] || 0), 0);

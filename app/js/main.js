@@ -322,6 +322,9 @@ function logRow(l) {
 function renderLog(add = null) {
   const box = $('#log'); if (!box) return;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  // 🔧 v228.140 위 줄을 읽는 중이면(맨 아래 아님) 새 줄이 와도 화면이 움직이지 않게: 보던 줄을 기억했다가 같은 자리로 되돌림
+  let anc = null;
+  if (!atBottom) { try { const top = box.getBoundingClientRect().top; for (const el of box.querySelectorAll(':scope > .msg[data-k]')) { const r = el.getBoundingClientRect(); if (r.bottom > top + 1) { anc = { k: el.dataset.k, d: r.top - top }; break; } } } catch { anc = null; } }
   if (add && box.dataset.f === filter && box.querySelector(':scope > .msg')) {
     if (!logPass(add)) return;
     box.insertAdjacentHTML('beforeend', logRow(add));
@@ -333,6 +336,7 @@ function renderLog(add = null) {
     box.dataset.f = filter;
   }
   if (atBottom) box.scrollTop = box.scrollHeight;
+  else if (anc) { try { const el = [...box.querySelectorAll(':scope > .msg[data-k]')].find(x => x.dataset.k === anc.k); if (el) box.scrollTop += (el.getBoundingClientRect().top - box.getBoundingClientRect().top) - anc.d; } catch { /* 화면만 */ } }
   box.onclick ||= e => { const g = e.target?.closest?.('.grplay[data-grat]'); if (g) { grReplay(+g.dataset.grat); return; } const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
 // 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
@@ -1960,6 +1964,7 @@ function fillForm(over = null) {
   if (f.elements.tkMaker) f.elements.tkMaker.value = ['auto', 'shadow', 'off'].includes(c.tkMaker) ? c.tkMaker : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
   if (f.elements.tkRR) f.elements.tkRR.value = ['auto', 'shadow', 'off'].includes(c.tkRR) ? c.tkRR : 'auto'; // 🔧 점검 ⑤
+  if (f.elements.tkExh) f.elements.tkExh.value = ['auto', 'shadow', 'off'].includes(c.tkExh) ? c.tkExh : 'auto'; // 🌋
   if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
   if (f.elements.huntBase) f.elements.huntBase.value = ['shadow', 'auto', 'off'].includes(c.huntBase) ? c.huntBase : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) f.elements.huntTaro.value = ['auto', 'shadow', 'off'].includes(c.huntTaro) ? c.huntTaro : 'auto'; // 📈 v225.2
@@ -2163,6 +2168,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tkMaker) c.tkMaker = ['auto', 'shadow', 'off'].includes(f.elements.tkMaker.value) ? f.elements.tkMaker.value : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
   if (f.elements.tkRR) c.tkRR = ['auto', 'shadow', 'off'].includes(f.elements.tkRR.value) ? f.elements.tkRR.value : 'auto'; // 🔧 점검 ⑤
+  if (f.elements.tkExh) c.tkExh = ['auto', 'shadow', 'off'].includes(f.elements.tkExh.value) ? f.elements.tkExh.value : 'auto'; // 🌋
   if (f.elements.huntDip) c.huntDip = ['auto', 'shadow', 'off'].includes(f.elements.huntDip.value) ? f.elements.huntDip.value : 'auto'; // 🔥↘ v228.128
   if (f.elements.huntBase) c.huntBase = ['shadow', 'auto', 'off'].includes(f.elements.huntBase.value) ? f.elements.huntBase.value : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) c.huntTaro = ['auto', 'shadow', 'off'].includes(f.elements.huntTaro.value) ? f.elements.huntTaro.value : 'auto'; // 📈 v225.2
