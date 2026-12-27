@@ -1014,3 +1014,13 @@ footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 �
 .srow.sui-idle>label>select{opacity:.5;background:#f3f0ea}
 .srow.sui-idle .sl{color:var(--mute)}
 .sidle{color:var(--mute);font-size:11px;margin-top:2px}
+
+/* 📱 v228.100 좁은 폰 머리 줄: 실전·☁️ 서버 칩이 잘리지 않게 이름 아래 줄로 (칩 글자는 안 줄임) */
+.hchips{display:flex;align-items:center;gap:6px;min-width:0}
+.hchips .ver,.hchips .chip{flex:none}
+@media (max-width:430px){
+  .brand{flex-wrap:wrap;row-gap:3px;overflow:visible}
+  .hchips{flex-basis:100%;margin-left:42px;flex-wrap:wrap;row-gap:3px}
+  .hchips:not(:has(> :not(.hide):not([hidden]))){display:none}
+  .brand .ver,.brand .chip.srvchip{overflow:visible;text-overflow:clip;flex:none}
+}
