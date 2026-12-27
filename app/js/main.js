@@ -144,6 +144,7 @@ import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 
 import { mrRows } from './mixre.js'; // 🤝 v228.100 합의·재정리 (🤝 카드 두 번째 줄)
 import { sgSlim as skSlim, sgHtml as skHtml, sgCard as skCard } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 (📋 줄 · 카드)
 const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim(engine, engine.cfg, Date.now(), { trades: J.trades() }); } catch { return null; } };
+import { mfCard, mfLine, mfSum, mfIn } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기
 import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
 import { hbHtml, hbCard, rlSumNow } from './holdbook.js'; import { rlHtml, rlCard } from './risklearn.js'; // 🛡 v228.99 리스크팀 규칙 성적 // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (📋 줄 · 카드)
 import { tfLine, tfCard, tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (📋 줄 · 기록 카드 · ☁️ 서버 값)
@@ -954,6 +955,7 @@ function render(e = engine) {
   try { cncard?.render(); } catch { /* 🤝 v197 'n분 전' */ }
   try { ebBox?.chip(); } catch { /* 🧯 v228.19 새 오류 칩 */ }
   try { dash?.tick(); } catch { /* 📱 v174 화면 보조 */ }
+  { const el = $('#mfline'); if (el) { try { const t = mfLine(mfNow()); if (el.textContent !== t) el.textContent = t; el.hidden = !t; } catch { /* 🛎 v228.x 화면만 */ } } }
   owner?.tick(); // 🔌🔔 v170 불빛 · 대표님 할 일 · 관망 이유 · 💾 저장 보호 상자
   try { viewer?.paint(); } catch { /* ☁️ v228 화면만 */ }
 }
@@ -1495,6 +1497,8 @@ function pbView0() { try { return pbNow(engine.cfg, Date.now(), S.srvView() ? en
 const mbNow = () => { try { return S.srvView?.() ? engine.st?.mb || null : mbIn(mbSum(engine.cfg, Date.now(), { trades: J.trades(), positions: engine.st?.positions })); } catch { return null; } }; // 🛒 v228.106 (☁️ 서버 보기면 서버 값)
 const adNow = () => { try { return S.srvView?.() ? engine.st?.ad || null : adIn(adSum(engine.cfg, Date.now(), { trades: J.trades() })); } catch { return null; } }; // 📝 v228.126 (☁️ 서버 보기면 서버 값)
 function awNow() { try { return S.srvView?.() ? (engine.st?.awView || []) : awOf(engine); } catch { return []; } } // ⏳ v228.127 👔 승우 조건 주문 줄 (☁️ 서버 보기면 서버 값)
+let mfC = { t: 0, v: null }; // 🛎 v228.x 사무실 한 줄은 10초 기억 (일지·작전 기록을 매번 안 읽음) · ☁️ 서버 보기면 서버 값
+const mfNow = (fresh = false) => { try { if (S.srvView?.()) return engine.st?.mf || null; const t = Date.now(); if (!fresh && t - mfC.t < 10e3) return mfC.v; mfC = { t, v: mfIn(mfSum(engine.cfg, t, { trades: J.trades(), positions: engine.st?.positions || [] })) }; return mfC.v; } catch { return null; } };
 const dwNow = () => { try { return S.srvView?.() ? engine.st?.dwx || null : dwIn(dwSum(engine.cfg, Date.now(), { trades: J.trades() })); } catch { return null; } }; // ⏳⏳ v228.137 (☁️ 서버 보기면 서버 값)
 const amNow = () => { try { return S.srvView?.() ? engine.st?.am || null : amIn(amSum(engine.cfg, Date.now(), { trades: J.trades(), watches: (engine.amOn || []).filter(x => !x.done) })); } catch { return null; } }; // 👔 v228.111 (☁️ 서버 보기면 서버 값)
 const rlNow = () => { try { return S.srvView?.() ? engine.st?.rl || null : rlSumNow(engine.cfg, Date.now(), J.trades()); } catch { return null; } }; // 🛡 v228.99 (☁️ 서버 보기면 서버 값)
@@ -1609,6 +1613,7 @@ function renderRecord0() {
   { const el = $('#mbcard'); if (el) { try { el.innerHTML = mbCard(mbNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛒 v228.106
   { const el = $('#amcard'); if (el) { try { el.innerHTML = amCard(amNow(), S.srvView()) + adCard(adNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">승우 매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👔 v228.111
   { const el = $('#rlcard'); if (el) { try { el.innerHTML = rlCard(rlNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">리스크팀 규칙 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛡 v228.99
+  { const el = $('#mfcard'); if (el) { try { el.innerHTML = mfCard(mfNow(true)); } catch (e) { el.innerHTML = `<p class="empty">회의 매수 깔때기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛎 v228.x
   { const el = $('#lccard'); if (el) { try { el.innerHTML = lcCard(engine.cfg, Date.now(), S.srvView() ? engine.st.lcb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">확신도 막힌 매수 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎚 v228.x
   { const el = $('#hbcard'); if (el) { try { el.innerHTML = hbCard(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">관망 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔭🧱 v228.89
   { const el = $('#tfcard'); if (el) { try { el.innerHTML = tfCard(tfNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">목표가 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.91
@@ -1918,6 +1923,7 @@ function fillForm(over = null) {
   if (f.elements.riskLearn) f.elements.riskLearn.value = ['shadow', 'off'].includes(c.riskLearn) ? c.riskLearn : 'auto'; // 🛡 v228.99
   if (f.elements.moreBuys) f.elements.moreBuys.value = ['shadow', 'off'].includes(c.moreBuys) ? c.moreBuys : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) f.elements.dupWait.value = c.dupWait === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
+  if (f.elements.meetFloor) f.elements.meetFloor.value = c.meetFloor === 'off' ? 'off' : 'live'; // 🛎 v228.x
   if (f.elements.aceMore) f.elements.aceMore.value = ['shadow', 'off'].includes(c.aceMore) ? c.aceMore : 'live'; // 👔 v228.111
   if (f.elements.mixRe) f.elements.mixRe.value = ['auto', 'shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) f.elements.resistSoft.value = ['off', 'on'].includes(c.resistSoft) ? c.resistSoft : 'auto'; // 🧱 v228.89
@@ -2121,6 +2127,7 @@ function formToCfg(f, base = null) {
   if (f.elements.riskLearn) c.riskLearn = ['shadow', 'off'].includes(f.elements.riskLearn.value) ? f.elements.riskLearn.value : 'auto'; // 🛡 v228.99
   if (f.elements.moreBuys) c.moreBuys = ['shadow', 'off'].includes(f.elements.moreBuys.value) ? f.elements.moreBuys.value : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) c.dupWait = f.elements.dupWait.value === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
+  if (f.elements.meetFloor) c.meetFloor = f.elements.meetFloor.value === 'off' ? 'off' : 'live'; // 🛎 v228.x
   if (f.elements.aceMore) c.aceMore = ['shadow', 'off'].includes(f.elements.aceMore.value) ? f.elements.aceMore.value : 'live'; // 👔 v228.111
   if (f.elements.mixRe) c.mixRe = ['auto', 'shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) c.resistSoft = ['off', 'on'].includes(f.elements.resistSoft.value) ? f.elements.resistSoft.value : 'auto'; // 🧱 v228.89
