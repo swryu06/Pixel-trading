@@ -163,14 +163,14 @@ test('🎬 복기 장면: 진짜 회의가 방을 쓰면 시작 안 함 (그림�
   const main = read('app/js/main.js'); assert.match(main, /office\.onRoom = k => \{ if \(k === 'RVR'\) ylOpen\('rv'\); \}/); assert.match(main, /makePlayer\(office, \{ hold: \(\) => office\.reviewBusy\(\) \}\)/);
 });
 
-// 가짜 엔진
+// 가짜 엔진 (🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%)이라 값 3000원으로)
 function fakeEng(cfg = {}) {
   const calls = [];
   const eng = {
-    cfg: { mode: 'dry', feePct: 0.04, slippagePct: 0.05, ...cfg }, st: { positions: [], day: {} }, prices: { 'KRW-AAA': 100, 'KRW-BTC': 1e8 }, ui: { say: (k, t) => calls.push(['say', k, t]) }, log: t => calls.push(['log', t]),
-    dkBars: { 'KRW-AAA': { 1: { S: (() => { const S1 = cols(40, true), k = 100 / S1.c.at(-1); for (const key of ['c', 'h', 'l']) S1[key] = S1[key].map(x => x * k); return S1; })() } } },
+    cfg: { mode: 'dry', feePct: 0.04, slippagePct: 0.05, ...cfg }, st: { positions: [], day: {} }, prices: { 'KRW-AAA': 3000, 'KRW-BTC': 1e8 }, ui: { say: (k, t) => calls.push(['say', k, t]) }, log: t => calls.push(['log', t]),
+    dkBars: { 'KRW-AAA': { 1: { S: (() => { const S1 = cols(40, true), k = 3000 / S1.c.at(-1); for (const key of ['c', 'h', 'l']) S1[key] = S1[key].map(x => x * k); return S1; })() } } },
     async codeBuy(o) { calls.push(['buy', o]); const pos = { id: 'p1', market: o.m, via: o.via, entry: o.px, target: o.px * (1 + o.targetPct / 100), openedAt: Date.now(), tk: o.via.startsWith('tk:') ? { mm: 20, tr: 0.35 } : undefined, ...(o.extra ? o.extra({ avg: o.px }) : {}) }; this.st.positions.push(pos); return { pos }; },
-    async close(pos) { this.st.positions = this.st.positions.filter(p => p !== pos); this.addCum({ pid: pos.id, via: pos.via, market: pos.market, name: 'AAA', pct: -0.6, pnl: -300, why: 'stop', entry: pos.entry, exit: 99.4, maxPct: 0.05, holdMin: 3, stopPct0: 0.5, targetPct0: 0.8, opened: new Date(pos.openedAt).toISOString() }); },
+    async close(pos) { this.st.positions = this.st.positions.filter(p => p !== pos); this.addCum({ pid: pos.id, via: pos.via, market: pos.market, name: 'AAA', pct: -0.6, pnl: -300, why: 'stop', entry: pos.entry, exit: pos.entry * 0.994, maxPct: 0.05, holdMin: 3, stopPct0: 0.5, targetPct0: 0.8, opened: new Date(pos.openedAt).toISOString() }); },
     addCum(t) { calls.push(['cum', t]); },
     async tick() {},
     deskTry() { return null; },
@@ -180,16 +180,16 @@ function fakeEng(cfg = {}) {
 test('🔗 고리: off 면 그냥 지나감 · 실전 규칙이면 안 삼 (막은 신호는 채점) · 반만 · 판 뒤 노트', async () => {
   mem.clear(); Y.ylReset();
   { const { eng, calls } = fakeEng({ yjLearn: 'off' }); assert.equal(Y.yjlInstall(eng), true); assert.equal(Y.yjlInstall(eng), false, '두 번 안 붙음');
-    const o = { m: 'KRW-AAA', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 };
+    const o = { m: 'KRW-AAA', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 };
     const r = await eng.codeBuy(o); assert.ok(r.pos); assert.equal(calls.find(c => c[0] === 'buy')[1], o, 'off: 같은 주문 그대로');
     await eng.close(r.pos); assert.equal(Y.ylLog().length, 0); }
   mem.clear(); Y.ylReset();
   Y.ylSave({ rules: { 'tk:brk:p85': { id: 'tk:brk:p85', key: 'tk:brk', rid: 'p85', ph: 'live', act: 'skip', lv: 1 }, 'desk:hi02': { id: 'desk:hi02', key: 'desk', rid: 'hi02', ph: 'live', act: 'half', lv: 1 } }, alt: {}, meet: {}, ev: [] });
   { const { eng, calls } = fakeEng(); Y.yjlInstall(eng);
-    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
+    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
     assert.match(r.no, /유진 손절 공부: 20봉 꼭대기 85%↑면 안 사기/); assert.equal(calls.filter(c => c[0] === 'buy').length, 0);
     assert.equal(eng.__yl.blk.length, 1, '막은 신호는 같은 계획대로 따라가며 채점');
-    const r2 = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'desk', sizeK: 0.5 });
+    const r2 = await eng.codeBuy({ m: 'KRW-AAA', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'desk', sizeK: 0.5 });
     assert.ok(r2.pos); assert.equal(calls.find(c => c[0] === 'buy')[1].sizeK, 0.25, '데스크는 반만');
     assert.equal(r2.pos.yl.L, 'desk'); assert.ok(r2.pos.yl.f.hi15 <= 0.2);
     await eng.close(r2.pos);
@@ -198,25 +198,25 @@ test('🔗 고리: off 면 그냥 지나감 · 실전 규칙이면 안 삼 (막�
     const n = Y.ylFinal(L[0]); assert.equal(n.ok, 1); assert.equal(n.P, undefined, '값 길은 채점 뒤 지움'); }
   // 기록만 모드: 실전 규칙이 있어도 안 막음
   { const { eng, calls } = fakeEng({ yjLearn: 'shadow' }); Y.yjlInstall(eng);
-    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 }); assert.ok(r.pos); assert.equal(calls.find(c => c[0] === 'buy')[1].sizeK, 0.5); }
+    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 }); assert.ok(r.pos); assert.equal(calls.find(c => c[0] === 'buy')[1].sizeK, 0.5); }
 
   // 📏 손절 한 칸 넓히기 (데스크만): 손절 폭 상한 안 · 크기 × 원래/새 (잃는 돈 그대로) · 목표 ≥ 2배 · 📏 넓은 손절·🛑 학습 손절 신호는 안 건드림 · 기술 길은 안 씀
   mem.clear(); Y.ylReset();
   Y.ylSave({ rules: {}, alt: { 'desk:wid': { id: 'desk:wid', key: 'desk', alt: 'wid', ph: 'live', lv: 1 }, 'tk:wid': { id: 'tk:wid', key: 'tk', alt: 'wid', ph: 'live', lv: 1 } }, meet: {}, ev: [] });
   { const { eng, calls } = fakeEng(); Y.yjlInstall(eng);
     eng.deskTry('KRW-AAA', { f: { A: 1 } });
-    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 3000, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
     const o = calls.filter(c => c[0] === 'buy').at(-1)[1];
     assert.ok(o.stopPct > 1 && o.stopPct <= 1.2 + 1e-9, `데스크 손절 상한 1.2% 안: ${o.stopPct}`);
     assert.ok(o.stopPct * o.sizeK <= 1 * 0.5 + 1e-9, '손절까지 잃는 돈 그대로 (줄기만)'); assert.ok(o.targetPct >= 2 * o.stopPct - 1e-9);
     assert.deepEqual(r.pos.yl.ap, ['wid']); assert.deepEqual(r.pos.yl.bp, { sl: 1, tg: 1.5, mm: r.pos.yl.bp.mm });
     eng.deskTry('KRW-BBB', { f: { A: 1 }, wide: 1.6 });
-    await eng.codeBuy({ m: 'KRW-BBB', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    await eng.codeBuy({ m: 'KRW-BBB', px: 3000, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
     assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 1, '📏 넓은 손절(ATR) 신호는 그대로');
     eng.deskTry('KRW-CCC', { f: { A: 1 }, ys: { s: 0.9, s0: 0.8 } });
-    await eng.codeBuy({ m: 'KRW-CCC', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    await eng.codeBuy({ m: 'KRW-CCC', px: 3000, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
     assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 1, '🛑 학습 손절 신호는 그대로');
-    await eng.codeBuy({ m: 'KRW-DDD', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
+    await eng.codeBuy({ m: 'KRW-DDD', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
     assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 0.5, '📐 기술 길 손절은 자동 맞춤 몫'); }
 });
 

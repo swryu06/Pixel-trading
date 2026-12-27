@@ -21,7 +21,8 @@ const NOW = Date.parse('2026-12-02T12:00:00+09:00');
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 const K = (o, h, l, c, v = 100) => [o, h, l, c, v];
 const trend = (n, p0, drift, v = 100, wig = 0.15) => { const out = []; let p = p0; for (let i = 0; i < n; i++) { const o = p, c = p * (1 + drift / 100 + (wig / 100) * Math.sin(i * 1.7)); out.push([o, Math.max(o, c) * 1.001, Math.min(o, c) * 0.999, c, v]); p = c; } return out; };
-const pbSpec = () => { const a = trend(380, 100, 0.05, 100, 0.08); let p = a.at(-1)[3]; const d = trend(4, p, -0.08, 80, 0.02); p = d.at(-1)[3]; return [...a, ...d, K(p, p * 1.003, p * 0.9975, p * 1.0028, 150)]; };
+// 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 3000원대로
+const pbSpec = () => { const a = trend(380, 3000, 0.05, 100, 0.08); let p = a.at(-1)[3]; const d = trend(4, p, -0.08, 80, 0.02); p = d.at(-1)[3]; return [...a, ...d, K(p, p * 1.003, p * 0.9975, p * 1.0028, 150)]; };
 // 마지막 봉이 NOW 직전에 닫히게
 const bars = (spec, u = 5, end = NOW) => spec.map(([o, h, l, c, v], i) => ({ t: kst(end - (spec.length - i) * u * 60e3), open: o, high: h, low: l, close: c, value: v }));
 // 믿을 만한 성적: 다른 코인 5개 × id 30번 평균 m · 기준선 0

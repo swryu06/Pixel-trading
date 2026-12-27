@@ -43,12 +43,12 @@ test('🤖 코드 매수 한 길: 📖 넓은 호가로 안 삼 → 하루·오�
     ui: { say: (w, t) => said.push(t), fx() {}, popup() {} },
     broker: { cashKRW: async () => 1e6, buy: async () => { throw Object.assign(new Error('📖 A 호가 차이가 넓어 사지 않습니다'), { bookSkip: true, nofill: true }); } },
   };
-  const r = await e.codeBuy({ m: 'KRW-A', px: 100, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0);
+  const r = await e.codeBuy({ m: 'KRW-A', px: 3000, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0); // 🎯 v228.115 빗썸 실제 호가 표: 100원은 1원 칸(1%) → 3000원
   assert.match(r.no, /호가 차이/); assert.equal(e.st.day.trades, 0); assert.equal(e.st.day.code, 0); assert.equal(errs, 0); assert.equal(e.codeIn, null);
   assert.ok(!said.some(t => /코드 매수 실패/.test(t))); assert.ok(logs.some(t => /호가 차이/.test(t)));
   // 진짜 실패는 그대로 실패 (오류로 셈)
   e.broker.buy = async () => { throw new Error('서버 오류'); };
-  await e.codeBuy({ m: 'KRW-B', px: 100, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0);
+  await e.codeBuy({ m: 'KRW-B', px: 3000, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0);
   assert.equal(errs, 1); assert.ok(said.some(t => /코드 매수 실패/.test(t)));
   // ⚡ 차트 신호가 사는 중이면 코드 매수 안 함
   e.csIn = 'KRW-Z'; assert.equal(e.codeNo('KRW-C', T0), '다른 코드 매수 중'); e.csIn = null;

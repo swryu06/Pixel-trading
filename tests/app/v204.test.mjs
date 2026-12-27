@@ -112,8 +112,10 @@ test('📢 공지 읽기: 원화 마켓 디지털 자산 추가 · 신규 거래
   assert.equal(UL.ulUp([], 110), null);
 });
 
-const book = (ask, bid) => [{ orderbook_units: [{ ask_price: ask, bid_price: bid, ask_size: 10, bid_size: 10 }] }];
-const c1 = (n, px) => Array.from({ length: n }, (_, i) => ({ candle_date_time_kst: '2026-12-22T11:' + String(45 + i).padStart(2, '0') + ':00', opening_price: px, high_price: px, low_price: px, trade_price: px, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
+// 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 값 ×30 (비율은 그대로)
+const PXK = 30;
+const book = (ask, bid) => [{ orderbook_units: [{ ask_price: ask * PXK, bid_price: bid * PXK, ask_size: 10, bid_size: 10 }] }];
+const c1 = (n, px) => Array.from({ length: n }, (_, i) => ({ candle_date_time_kst: '2026-12-22T11:' + String(45 + i).padStart(2, '0') + ':00', opening_price: px * PXK, high_price: px * PXK, low_price: px * PXK, trade_price: px * PXK, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
 const NOTE = (id, title, atMin = -2) => ({ data: { notices: [{ id, title, listed_at: new Date(T0 + atMin * 60e3).toISOString() }] } });
 
 test('📢 엔진: 새 상장 공지 → 빗썸 원화 코인 바로 삼 (×0.5 · 손절 −2% · +3/+6 사다리 · 2시간 · own) · 공지 번호·코인 한 번만 · 상장 회의 줄에서 뺌', async () => {
@@ -209,17 +211,17 @@ test('📦 성적 쉼: 최근 15번 합계 마이너스면 3일 · 하루 손실
 
 test('📦 엔진: 상자 아래 25% → 작게 삼 (via grid · own · 위쪽 선 · 6시간) · 한 번에 하나 · 📋 줄', async () => {
   mem.clear();
-  const raw = box15().map((b, i) => ({ candle_date_time_kst: `2026-12-22T0${Math.floor(i / 4)}:${String((i % 4) * 15).padStart(2, '0')}:00`, opening_price: b.open, high_price: b.high, low_price: b.low, trade_price: b.close, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
+  const raw = box15().map((b, i) => ({ candle_date_time_kst: `2026-12-22T0${Math.floor(i / 4)}:${String((i % 4) * 15).padStart(2, '0')}:00`, opening_price: b.open * PXK, high_price: b.high * PXK, low_price: b.low * PXK, trade_price: b.close * PXK, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
   const { e, bought, said } = eng({ api: { candles: async () => raw, orderbook: async () => book(100.3, 100.25) } });
-  e.st.watch.coins = [{ m: 'KRW-GRD' }]; e.cfg.favorites = []; e.prices['KRW-GRD'] = 100.3;
+  e.st.watch.coins = [{ m: 'KRW-GRD' }]; e.cfg.favorites = []; e.prices['KRW-GRD'] = 100.3 * PXK;
   const p = await e.gridRun(T0);
-  assert.ok(p, said.join('\n')); assert.equal(bought.length, 1); assert.equal(p.via, 'grid'); assert.equal(p.own, 1); assert.equal(p.grid.sell, 101.5);
+  assert.ok(p, said.join('\n')); assert.equal(bought.length, 1); assert.equal(p.via, 'grid'); assert.equal(p.own, 1); assert.ok(Math.abs(p.grid.sell - 101.5 * PXK) < 1e-6, String(p.grid.sell));
   assert.match(said[0], /📦 박스 매매: .*아래쪽이라 작게 삽니다/);
   assert.match(GR.gridBoardText(e.gridG(), e.cfg, e.gridInfo(T0)), /^📦 박스 매매 \(그냥 해보기 · 작게\): 보유 1\/2 · 산 1번/);
   assert.equal(GR.gridBoardText({}, { grid: 'off' }), '📦 박스 매매: 꺼짐 (설정)');
   assert.equal(J.ENTRY_LABEL.grid, '📦 박스 매매');
   // 가격이 위쪽이면 안 삼
-  const x = eng({ api: { candles: async () => raw, orderbook: async () => book(101.2, 101.1) } }); x.e.st.watch.coins = [{ m: 'KRW-GRD' }]; x.e.cfg.favorites = []; x.e.prices['KRW-GRD'] = 101.2;
+  const x = eng({ api: { candles: async () => raw, orderbook: async () => book(101.2, 101.1) } }); x.e.st.watch.coins = [{ m: 'KRW-GRD' }]; x.e.cfg.favorites = []; x.e.prices['KRW-GRD'] = 101.2 * PXK;
   mem.clear(); assert.equal(await x.e.gridRun(T0), null); assert.equal(x.bought.length, 0);
 });
 
@@ -405,7 +407,7 @@ test('🔧 📢 공지 직전 가격 기준 · 공지 뒤 이미 터지고 되�
   assert.deepEqual(UL.ulMove(xs, 107, at), { up: 7, peak: 30 });
   assert.equal(UL.ulMove([bar(56, 100)], 100, at), null, '공지 전 봉 없음');
   mem.clear();
-  const raw = [30, 40, 55, 58].map((mm, i) => ({ candle_date_time_kst: `2026-12-22T11:${mm}:00`, opening_price: 100, high_price: [100, 100, 130, 107][i], low_price: 100, trade_price: [100, 100, 120, 107][i], candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
+  const raw = [30, 40, 55, 58].map((mm, i) => ({ candle_date_time_kst: `2026-12-22T11:${mm}:00`, opening_price: 100 * PXK, high_price: [100, 100, 130, 107][i] * PXK, low_price: 100 * PXK, trade_price: [100, 100, 120, 107][i] * PXK, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
   const x = eng({ api: { warnings: async () => [], orderbook: async () => book(107, 106.9), candles: async () => raw } });
   const r = await x.e.ulNotices(NOTE(9, '[거래] 원화 마켓 디지털 자산 추가 (ABC)', -5), T0);
   assert.equal(x.bought.length, 0); assert.match(r[0].r, /\+30% 까지 갔다 내려옴/);

@@ -187,17 +187,18 @@ test('📐 끔이면 예전 그대로 (요청 0) · 고리: tick·close·tlOk (�
   assert.equal(eng.tlOk({ via: 'tk:rsi', tk: { v: 'B' }, target: 1, qty: 1, entry: 1, mode: 'live', partialDone: true }), false);
 });
 
+// 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 값 3000원으로 (호가 거르기에 안 걸리게)
 test('📐 실전 매수: 🎯 유진이 말함 · via tk:<id> · 지정가 30초 · ×0.25 (나눠 사기면 반) · 미체결이면 줄 · 횟수 되돌림', async () => {
   mem.clear(); TR.tkReset();
   const { eng, calls } = fakeEng();
-  const g = TR.tkLoad(), Rt = { U: ['KRW-A'], ob: { 'KRW-A': { bid: 100, ask: 100.05, sp: 0.05, at: T0, depth: 1e8 } }, famAt: {}, coinAt: {}, B: {} };
-  const s = { id: 'rsi', m: 'KRW-A', at: T0, e: 100, c: 100, why: 'RSI 28 → 31' };
+  const g = TR.tkLoad(), Rt = { U: ['KRW-A'], ob: { 'KRW-A': { bid: 3000, ask: 3001.5, sp: 0.05, at: T0, depth: 1e8 } }, famAt: {}, coinAt: {}, B: {} };
+  const s = { id: 'rsi', m: 'KRW-A', at: T0, e: 3000, c: 3000, why: 'RSI 28 → 31' };
   const r = await TR.tkTry(eng, g, Rt, s, T0 + 1000);
   assert.ok(r.pos);
   const a = calls.find(c => c[0] === 'buy')[1];
   assert.equal(a.via, 'tk:rsi'); assert.equal(a.who, 'DESK'); assert.equal(a.maker.T, 30); assert.equal(a.maker.skip, true); assert.equal(typeof a.maker.paperFill, 'function');
   assert.equal(a.sizeK, 0.0625); assert.equal(a.scalp, false); assert.ok(calls.some(c => c[0] === 'say' && c[1] === 'DESK' && /유진 · 📐 RSI 과매도 반등 → A 지정가 매수 걸기 \(×0.25/.test(c[2])), '유진이 말함');
-  const ex = a.extra({ cost: 20000, avg: 100 }); assert.equal(ex.tk.k, 40000); assert.equal(ex.tk.v, 'B'); assert.ok(Math.abs(ex.target - 100 * (1 + a.targetPct / 100)) < 1e-9 && Math.abs(ex.stop - 100 * (1 - a.stopPct / 100)) < 1e-9, '기술 계획 손절·목표 그대로');
+  const ex = a.extra({ cost: 20000, avg: 3000 }); assert.equal(ex.tk.k, 40000); assert.equal(ex.tk.v, 'B'); assert.ok(Math.abs(ex.target - 3000 * (1 + a.targetPct / 100)) < 1e-9 && Math.abs(ex.stop - 3000 * (1 - a.stopPct / 100)) < 1e-9, '기술 계획 손절·목표 그대로');
   assert.equal(eng.st.day.tkN, 1); assert.equal(eng.st.day.tkBy.rsi, 1);
   // 미체결
   const { eng: e2 } = fakeEng({ miss: true }), g2 = TR.tkLoad();
@@ -205,7 +206,7 @@ test('📐 실전 매수: 🎯 유진이 말함 · via tk:<id> · 지정가 30�
   assert.equal(r2.miss, true); assert.equal(e2.st.day.tkN, 0, '안 사지면 횟수 돌려줌');
   assert.ok(g2.rows.some(x => x.i === 'rsi' && x.f === 0 && x.s === 0));
   // 호가 넓으면 안 삼
-  const r3 = await TR.tkTry(fakeEng().eng, g, { ...Rt, ob: { 'KRW-A': { bid: 100, ask: 100.3, sp: 0.3, at: T0 } } }, s, T0 + 1000);
+  const r3 = await TR.tkTry(fakeEng().eng, g, { ...Rt, ob: { 'KRW-A': { bid: 3000, ask: 3009, sp: 0.3, at: T0 } } }, s, T0 + 1000);
   assert.match(r3.no, /호가 차이/);
 });
 
@@ -253,8 +254,8 @@ test('🔧 검사: 겹친 close 는 실전 줄 한 번 · 못 사면 매수 걸�
   assert.equal(TR.tkClosed(eng, pos), null, '같은 보유 다시 적지 않음');
   // 못 사는 이유(codeNo)면 '지정가 매수 걸기' 말 안 하고 codeBuy 안 부름
   const { eng: e2, calls } = fakeEng(); e2.codeNo = () => '자동 매수가 아님';
-  const Rt = { U: ['KRW-A'], ob: { 'KRW-A': { bid: 100, ask: 100.05, sp: 0.05, at: T0, depth: 1e8 } }, famAt: {}, coinAt: {}, B: {} };
-  const s = { id: 'rsi', m: 'KRW-A', at: T0, e: 100, c: 100, why: 'x' };
+  const Rt = { U: ['KRW-A'], ob: { 'KRW-A': { bid: 3000, ask: 3001.5, sp: 0.05, at: T0, depth: 1e8 } }, famAt: {}, coinAt: {}, B: {} };
+  const s = { id: 'rsi', m: 'KRW-A', at: T0, e: 3000, c: 3000, why: 'x' };
   const r = await TR.tkTry(e2, TR.tkLoad(), Rt, s, T0 + 1000);
   assert.equal(r.no, '자동 매수가 아님'); assert.ok(!calls.some(c => c[0] === 'say' || c[0] === 'buy'));
   // noUp · 고른 코인만

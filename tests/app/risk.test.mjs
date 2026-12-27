@@ -8,16 +8,16 @@ const st = () => { const s = structuredClone(DEFAULT_STATE); s.day = { date: 'd'
 const T = { phase: 'trade' };
 
 test('손절까지 가도 자본의 0.7% 남짓만 잃는 크기', () => {
-  const z = sizePlan({ price: 100, plan: { stop_price: 98, target_price: 104, size_pct: 100 }, atrPct: 0.8, cfg, equity: 1e6, cash: 1e6 });
+  const z = sizePlan({ price: 3000, plan: { stop_price: 2940, target_price: 3120, size_pct: 100 }, atrPct: 0.8, cfg, equity: 1e6, cash: 1e6 }); // 🎯 v228.115 빗썸 표: 100원은 1원 칸(1%) → 3000원으로
   assert.equal(z.stopPct, 2);
   assert.ok(z.maxLossKRW <= 7000 + 1, z.maxLossKRW);
   assert.ok(z.krw <= 300000);
   assert.ok(z.targetPct >= 3);
 });
 test('AI가 터무니없는 손절을 내도 코드가 0.6~5%로 묶는다', () => {
-  assert.equal(sizePlan({ price: 100, plan: { stop_price: 50 }, atrPct: 1, cfg, equity: 1e6, cash: 1e6 }).stopPct, 5);
-  assert.equal(sizePlan({ price: 100, plan: { stop_price: 99.99 }, atrPct: 0.2, cfg, equity: 1e6, cash: 1e6 }).stopPct, 0.6);
-  assert.equal(sizePlan({ price: 100, plan: { stop_price: 120 }, atrPct: 1, cfg, equity: 1e6, cash: 1e6 }).stopPct, 1.5);
+  assert.equal(sizePlan({ price: 3000, plan: { stop_price: 1500 }, atrPct: 1, cfg, equity: 1e6, cash: 1e6 }).stopPct, 5);
+  assert.equal(sizePlan({ price: 3000, plan: { stop_price: 2999.7 }, atrPct: 0.2, cfg, equity: 1e6, cash: 1e6 }).stopPct, 0.6);
+  assert.equal(sizePlan({ price: 3000, plan: { stop_price: 3600 }, atrPct: 1, cfg, equity: 1e6, cash: 1e6 }).stopPct, 1.5);
 });
 test('최소 주문 미만이면 거절, 리스크 팀 배수 0이면 0원', () => {
   assert.match(sizePlan({ price: 100, plan: { stop_price: 98 }, atrPct: 1, cfg, equity: 1e6, cash: 3000 }).reject, /최소 주문/);

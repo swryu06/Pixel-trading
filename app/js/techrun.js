@@ -79,10 +79,10 @@ export function tkTlWant(p, cfg = {}) {
   if (k.ss && pt > 0 && pt < 100) {
     const e0 = +k.e0 > 0 ? +k.e0 : +p.entry, half = e0 + (k.at ?? TK.splitAt) * (+p.target - e0);
     const q = Math.floor(+p.qty * pt / 100 * 1e8) / 1e8;
-    if (q * half < 6000 || (+p.qty - q) * half < 6000) return { px: tlPrice(half), qty: +p.qty, why: 'target' }; // 엔진과 같게: 나눠 팔 양이 최소 주문보다 작으면 그 자리에서 전부
-    return { px: tlPrice(half), qty: q, why: 'partial' };
+    if (q * half < 6000 || (+p.qty - q) * half < 6000) return { px: tlPrice(half, p.market), qty: +p.qty, why: 'target' }; // 엔진과 같게: 나눠 팔 양이 최소 주문보다 작으면 그 자리에서 전부
+    return { px: tlPrice(half, p.market), qty: q, why: 'partial' };
   }
-  return { px: tlPrice(+p.target), qty: +p.qty, why: 'target' };
+  return { px: tlPrice(+p.target, p.market), qty: +p.qty, why: 'target' };
 }
 
 // 판 보유 → 실전 줄

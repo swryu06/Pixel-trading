@@ -70,7 +70,7 @@ test('① 📐 신호: 선 위 양봉 마감 + 거래량 1.5배 · 거르기 (�
   assert.equal(g.at, T0 + 51 * 60e3, '봉 끝 시각');
   assert.match(TL.tlSig(cols(51, fallBase, { ...FALL, 50: { ...FALL[50], v: 140 } }), { k: 5 }).no, /거래량 1\.4배/);
   assert.match(TL.tlSig(cols(51, fallBase, { ...FALL, 50: { o: 10010, h: 10200, l: 9990, c: 10170, v: 200 } }), { k: 5, cap: 5 }).no, /선 위로 1\.19\d*% 떠 있음/);
-  assert.match(TL.tlSig(cols(51, fallBase, { ...FALL, 50: { o: 10010, h: 10100, l: 9900, c: 10090, v: 200 } }), { k: 5, cap: 1.2 }).no, /손절 폭 −1\.89\d*% > 1\.2%/);
+  assert.match(TL.tlSig(cols(51, fallBase, { ...FALL, 50: { o: 10010, h: 10100, l: 9900, c: 10090, v: 200 } }), { k: 5, cap: 1.2 }).no, /손절 폭 −1\.93\d*% > 1\.2%/); // 🎯 v228.115 빗썸 표: 9900원 칸 5원 (예전 1원 → −1.89%)
   assert.equal(TL.tlSig(cols(51, fallBase, { ...FALL, 50: { ...FALL[50], c: 10000, o: 10060 } }), { k: 5 }), null, '음봉·선 아래 마감은 신호 아님');
   assert.equal(TL.tlSig(cols(51, fallBase, { ...FALL, 45: { c: 10120, h: 10130 } }), { k: 5 }), null, '이미 뚫은 선');
 });

@@ -34,7 +34,7 @@ const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-
 const won = v => (+v).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
 const rtOf = cfg => { const v = ((+cfg?.feePct || 0) + (+cfg?.slippagePct || 0)) * 2; return fin(v) && v > 0 ? v : 0.18; };
 // 빗썸 호가 단위 (wall.js tickOf 와 같은 표 · 가벼운 모듈이라 따로)
-export const amTickSz = p => { p = +p || 0; return p >= 2e6 ? 1000 : p >= 1e6 ? 500 : p >= 5e5 ? 100 : p >= 1e5 ? 50 : p >= 1e4 ? 10 : p >= 1e3 ? 1 : p >= 100 ? 0.1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001; };
+export const amTickSz = p => { p = +p || 0; return p >= 1e6 ? 1000 : p >= 5e5 ? 500 : p >= 1e5 ? 100 : p >= 5e4 ? 50 : p >= 1e4 ? 10 : p >= 5e3 ? 5 : p >= 100 ? 1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001; }; // 🎯 v228.115 빗썸 실제 표
 const pxR = v => +(+v).toPrecision(8);
 
 export const amMode = cfg => (cfg?.aceMore === 'off' ? 'off' : cfg?.aceMore === 'shadow' ? 'shadow' : 'live');

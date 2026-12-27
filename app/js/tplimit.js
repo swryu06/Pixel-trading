@@ -15,7 +15,7 @@
 import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음에 다시)
 import { load, save, srvView, roWatch } from './store.js';
 import { Broker, noFill, unknownErr } from './broker.js';
-import { tickOf } from './wall.js';
+import { tickAt, tickDec, tickLearnErr } from './tickat.js'; // 🎯 v228.115 호가 단위 배우기
 import { tgtExit, laneOf } from './mfetgt.js';
 import { isDeskPos, isSqzhPos, isTkPos } from './risk.js';
 
@@ -36,13 +36,15 @@ const unk = msg => Object.assign(new Error(msg), { unknown: true });
 export const fmtPx = p => (+p >= 100 ? Math.round(+p).toLocaleString('en-US') : String(+(+p).toPrecision(6)));
 
 // 목표가 → 빗썸 호가 단위로 올린 값 (목표 이상 · 아래로는 절대 안 감) · 단위가 너무 커서 0.25% 넘게 올라가면 0 (안 검)
-export function tlPrice(tg) {
+//  🎯 v228.115 코인(m)을 주면 표 · 빗썸 오류에서 배운 칸 · 호가 목록 칸 사이 중 가장 넓은 칸 (tickAt)
+export function tlPrice(tg, m = '') {
   tg = +tg; if (!(tg > 0)) return 0;
-  const t = tickOf(tg); let px = Math.ceil(tg / t - 1e-9) * t;
-  const t2 = tickOf(px); if (t2 !== t) px = Math.ceil(px / t2 - 1e-9) * t2; // 단위 경계 (999.9 → 1000)
-  const d = Math.max(0, Math.ceil(-Math.log10(tickOf(px)) - 1e-9));
+  const tk = x => tickAt(m, x);
+  const t = tk(tg); let px = Math.ceil(tg / t - 1e-9) * t;
+  const t2 = tk(px); if (t2 !== t) px = Math.ceil(px / t2 - 1e-9) * t2; // 단위 경계 (999.9 → 1000)
+  const d = tickDec(tk(px));
   px = +px.toFixed(d);
-  if (px < tg) px = +(px + tickOf(px)).toFixed(d); // 소수 반올림으로 목표 밑이 되면 한 칸 위
+  if (px < tg) px = +(px + tk(px)).toFixed(d); // 소수 반올림으로 목표 밑이 되면 한 칸 위
   return (px / tg - 1) * 100 > TL.upMax ? 0 : px;
 }
 
@@ -111,7 +113,7 @@ export async function pollTl(api, t, now = Date.now()) {
 }
 
 // ── 그림자 (순수) ──────────────────────────────────────────────────────
-export function tlSeeInit(p) { const px = tlPrice(p.target); return px ? { o: p.openedAt, e: +p.entry, px, tk: tickOf(px), tn: 0, hit: 0, tch: 0 } : null; }
+export function tlSeeInit(p) { const px = tlPrice(p.target, p.market); return px ? { o: p.openedAt, e: +p.entry, px, tk: tickAt(p.market, px), tn: 0, hit: 0, tch: 0 } : null; }
 // 값 하나: 걸린 값 + 1틱 이상 거래 = 체결 · 걸린 값을 touchN 번 찍음 = 체결로 봄 (거래량 대신)
 export function tlSee(k, px, now = Date.now(), tg = 0) {
   if (!k || k.end || !(px > 0)) return k;
@@ -199,7 +201,7 @@ export const methods = {
   // 🤝 같은 코인 두 몫이면 안 검 (걸린 지정가 체결이 두 몫에 나눠 적히지 않게)
   tlOk(p) { return tlElig(p, this.cfg) && !((this.lotsOf?.(p.market, p.mode) || []).length > 1); },
   // 걸 값·양·팔 이유 (📐 v228.111 기술 길은 techrun 이 바꿔 끼움: 나눠 팔기 자리에 나눠 팔 양 'partial')
-  tlWant(p) { return { px: tlPrice(p.target), qty: +p.qty, why: 'target' }; },
+  tlWant(p) { return { px: tlPrice(p.target, p.market), qty: +p.qty, why: 'target' }; },
   tlReg() { return (this.st.tlReg = Array.isArray(this.st.tlReg) ? this.st.tlReg : []); },
   tlUnreg(id, pid) { if (!this.st) return; this.st.tlReg = this.tlReg().filter(r => !(r.pid === pid && (r.u === id || r.u === '?' || id === '?'))); },
   // 같은 코인 · 걸린 주문이 있는 실전 보유 (🤝 두 몫이면 둘 다 먼저 취소)
@@ -213,13 +215,13 @@ export const methods = {
       if (k.end) return;
       if (!this.tlOk(p)) { k.end = now; return; } // 목표가가 파는 자리가 아니게 됨 (실전이면 여기서 취소) → 그 뒤는 실제와 같음
       this._tlP?.set(p.id, p);
-      const w = tlPrice(p.target);
-      if (!k.fAt && w && w !== k.px) { k.px = w; k.tk = tickOf(w); k.tn = 0; } // 목표 바뀜: 새 값으로 다시 걸었다고 봄
+      const w = tlPrice(p.target, p.market);
+      if (!k.fAt && w && w !== k.px) { k.px = w; k.tk = tickAt(p.market, w); k.tn = 0; } // 목표 바뀜: 새 값으로 다시 걸었다고 봄
       tlSee(k, +px, now, +p.target);
     } catch { /* 기록만 */ }
   },
   // 걸기 (실전 보유 · 증명 뒤만)
-  async tlPlace(p, px, now = Date.now(), qty = +p.qty, why = 'target') {
+  async tlPlace(p, px, now = Date.now(), qty = +p.qty, why = 'target', again = 0) {
     const m = p.market, q = +qty > 0 ? +qty : +p.qty, name = p.name || m.slice(4);
     const t = { id: '?', m, px, qty: q, at: now, ...(why !== 'target' ? { why } : {}) }, r = { u: '?', m, pid: p.id, px, q, at: now };
     p.tl = t; p.tlAt = now; this.st.tlReg = [...this.tlReg(), r].slice(-TL.regMax); this.save?.(); // 보내기 전에 기록 (꺼져도 다음에 찾아 맞춤)
@@ -227,9 +229,23 @@ export const methods = {
     let o;
     try { o = await pr; } catch (e) {
       if (unknownErr(e)) { this.log?.(`🎯 ${name} 목표가 매도 결과를 몰라요 → 빗썸 목록에서 찾아 맞춤`); return t; }
-      delete p.tl; this.tlUnreg('?', p.id); p.tlNo = now + TL.failMs; this.save?.();
+      delete p.tl; this.tlUnreg('?', p.id);
+      // 🎯 v228.115 '호가단위를 잘못 입력 : 50' → 그 칸을 배우고 새 값으로 바로 한 번 더 (목표 위로 0.25% 안일 때만 · tlWant 가 배운 칸으로 다시 계산)
+      const tk = !again ? tickLearnErr(m, e, px, now) : 0;
+      if (tk) {
+        let W = null; try { W = this.tlWant(p); } catch { W = null; }
+        const npx = +W?.px || 0, nq = (W?.why || 'target') === why && +W?.qty > 0 ? +W.qty : q;
+        if (npx > 0 && !nEq(npx, px) && npx * nq >= TL.minKRW) {
+          for (const x of this.st.positions || []) if (x.market === m && x.tlNo) delete x.tlNo; // 원인을 고쳤으니 5분 기다림 지움
+          const t2 = await this.tlPlace(p, npx, now, nq, why, 1);
+          if (t2) this.log?.(`🎯 ${name} 호가 단위 ${tk}원 배움 → 다시 걸었어요`);
+          return t2;
+        }
+      }
+      p.tlNo = now + TL.failMs; this.save?.();
       this.log?.(`🎯 ${name} 목표가 매도를 못 걸었어요 (${String(e?.message || e).slice(0, 60)}) · 5분 뒤 다시`); return null;
     } finally { PLC.delete(t); }
+    if (p.tlNo) delete p.tlNo;
     if (o?.uuid) { t.id = String(o.uuid); r.u = t.id; for (const x of this.tlReg()) if (x.pid === p.id && x.u === '?' && x.at === now) x.u = t.id; }
     if (p.tls) p.tls.act = 1;
     this.save?.();
