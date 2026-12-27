@@ -267,7 +267,7 @@ test('⚙ aceMore 네 곳 · 한 번 옮기기 · 💾 · SW · README · 고정
   ls.set('pt.settings', JSON.stringify({ aceMore: 'off' })); S.amMigrate(store); assert.equal(JSON.parse(ls.get('pt.settings')).aceMore, 'off', '직접 고른 값 그대로');
   assert.ok(B.LEVER_KEYS.includes('aceMoreSt') && B.LEVER_KEYS.includes('aceMoreBook'));
   assert.match(read('app/sw.js'), /'js\/acemore\.js'/);
-  const Rd = read('app/README.md'); assert.equal(Rd.indexOf('\n## '), Rd.indexOf('\n## v228.112 👔 승우 매수 늘리기 6가지'));
+  const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## v228.112 👔 승우 매수 늘리기 6가지') > 0 /* 더 새 버전 칸이 위에 올 수 있음 */);
   assert.ok(!/claude-|budget_tokens/.test(read('app/js/acemore.js')));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/acemore|aceMore|amK\b/.test(read(f2)), f2);
