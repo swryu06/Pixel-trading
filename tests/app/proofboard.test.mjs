@@ -26,6 +26,7 @@ test('🧪 명부: ⚙ 🧪 칸 전부 + 📋 장치 줄 전부 + 설정 없는 
   assert.deepEqual(miss, [], `어댑터 없는 증명 칸: ${miss.join(' ')} → proofboard.js 에 어댑터(또는 PB_STATUS) 추가`);
   for (const l of LV.LEVERS) assert.ok(lane(l.key), `📋 ${l.key}`);
   for (const id of ['noiseRel', 'stf', 'posLock', 'aceHk', 'aceFlow', 'dainHk', 'mfeTgt', 'btcLead', 'resistSoft', 'chaseWait', 'bePlus', 'mixAT', 'mixAD', 'mixAL', 'labTy', 'newsCal', 'regimeW', 'aceCond', 'deskLock', 'tpLimit', 'yjStop', 'tmMode', 'jhTm', 'deskTl', 'brkClose', 'runTl', 'confirmEntry', 'driftWait', 'waitTune', 'sprSkip', 'ngProof', 'ubU', 'cheapShN', 'cheapShV']) assert.ok(lane(id), id);
+  for (const id of ['strongPick', 'deskStrong', 'tgtFit']) { assert.equal(typeof lane(id)?.progress, 'function', `${id} 진행 (합친 길)`); assert.equal(lane(id).set, id); }
   const ids = L.map(l => l.id); assert.equal(new Set(ids).size, ids.length, 'id 겹침 없음');
   for (const k of PB.PB_STATUS) assert.ok(U.FIELDS[k], `상태만 칸 ${k} 은 ⚙ 칸`);
   // 진행을 읽는 길은 progress 가 있음 (상태만 칸은 없음)
@@ -248,4 +249,15 @@ test('🧪 리뷰 고침: 서버 스트림 — st.pb 는 자기 줄로 (보유 �
   const st = out.filter(f => f.t === 'st'), own = st.filter(f => f.d.pb);
   assert.equal(own.length, 1); assert.deepEqual(Object.keys(own[0].d), ['pb']); assert.ok(st.some(f => 'pos' in f.d && !('pb' in f.d)), '보유 줄엔 pb 없음');
   assert.ok(JSON.stringify(own[0]).length <= PB.PB.slimMax + 40);
+});
+
+test('🧪 합친 길 💪🎯: 그 길 증명 함수 그대로 · 설정 off 면 꺼짐 · 빈 기록이면 연습 0건', () => {
+  reset();
+  const cx = PB.pbCtx(cfg0(), T0, { preds: [], trades: [], upGate: [], leverRows: [] });
+  for (const id of ['strongPick', 'deskStrong', 'tgtFit']) {
+    const r = PB.pbRow(lane(id), cx);
+    assert.equal(r.st, 'shadow', id); assert.equal(r.err, '', id); assert.equal(r.p?.n, 0, id); assert.equal(r.p?.need, 30, id); assert.equal(r.p?.dNeed, 3, id);
+    assert.equal(PB.pbRow(lane(id), PB.pbCtx({ ...cfg0(), [id]: 'off' }, T0, { preds: [], trades: [], upGate: [], leverRows: [] })).st, 'off', id);
+    assert.equal(PB.pbRow(lane(id), PB.pbCtx({ ...cfg0(), [id]: 'on' }, T0, { preds: [], trades: [], upGate: [], leverRows: [] })).st, 'live', id);
+  }
 });

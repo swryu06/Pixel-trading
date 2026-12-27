@@ -39,6 +39,9 @@ import { BL, blMode, blLoad, blStage, blProof } from './btclead.js';
 import { stfOn, stfState } from './stf.js';
 import { replayAdj, rpMinN, rpT } from './rpadj.js';
 import { mfeRow, tlnRows } from './shprune.js';
+import { sgRows, sgProofB, sgProofD, deskAvg } from './strong.js'; // 💪 v228.91 (합치며 명부에 넣음)
+import { SGP, sgMode, sgState, sgPhase } from './strongslot.js';
+import { TF, tfMode, tfLoad, tfProof, tfPhase } from './tgtfit.js'; // 🎯 v228.91
 
 export const PB = Object.freeze({ key: 'pbBoard', hist: 'pbHist', everyMs: 10 * 60e3, memoMs: 60e3, slimMax: 4000, maxRows: 80 });
 export const PB_KO = Object.freeze({ shadow: '연습', live: '실전', rest: '쉬는 중', off: '꺼짐', on: '켬' });
@@ -174,6 +177,23 @@ const rowLane = (id, name, set, ez, get, own = '') => plRegister({ id, name, set
   state: cx => { const r = get(cx); return !r ? 'shadow' : r.state === 'off' ? 'off' : r.state === 'open' ? 'live' : 'shadow'; },
   progress: cx => { const r = get(cx), e = r?.ev; return e && e.minN > 0 ? { n: +e.n || 0, need: +e.minN, m: e.mean } : null; } });
 rowLane('mfeTgt', '📏 지훈 학습 목표가', 'mfeTgt', '길마다 목표가를 배움', cx => mfeRow(cx.cfg), 'tgt');
+// 💪 혼자 강한 코인 AI 자리 · 유진 강한 코인 완화 (strong.js 증명 함수 그대로 · 같은 줄 · 같은 기준)
+const sgOf = (w, cx) => { const m = sgMode(cx.cfg, w); if (m === 'off') return 'off'; if (m === 'on') return 'live'; const p = sgPhase(cx.now, sgState(w)); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; };
+const sgPr = (w, cx) => {
+  const rows = sgRows(), since = +sgState(w).since || 0, base = w === 'pick' ? undefined : deskAvg(cx.trades(), cx.cfg.mode, cx.now).m;
+  const P = w === 'pick' ? sgProofB(rows, since) : sgProofD(rows, since, base), day = rows.filter(r => cx.now - r.at <= DAY);
+  const n24 = (w === 'pick' ? sgProofB(day, since, P.base) : sgProofD(day, since, base)).n;
+  return { n: P.n, need: SGP.minN, d: P.days, dNeed: SGP.minDays, t: P.t, tNeed: SGP.t, m: P.m, mNeed: Math.max(0, fin(+P.base) ? +P.base : 0), n24 };
+};
+plRegister({ id: 'strongPick', name: '💪 강한 코인 AI 자리', set: 'strongPick', ez: '혼자 강한 순서로 AI 자리 고르기', own: 'strong', state: cx => sgOf('pick', cx), progress: cx => sgPr('pick', cx) });
+plRegister({ id: 'deskStrong', name: '💪 유진 강한 코인 완화', set: 'deskStrong', ez: 'BTC 5분만 막힌 강한 코인 사 봄', own: 'strong', state: cx => sgOf('desk', cx), progress: cx => sgPr('desk', cx) });
+// 🎯 목표가 맞추기 (tgtfit.js 증명 함수 그대로)
+plRegister({ id: 'tgtFit', name: '🎯 목표가 맞추기', set: 'tgtFit', ez: '실제 오름 폭에 맞춘 목표가', own: 'tgt',
+  state: cx => { const m = tfMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'live'; const p = tfPhase(tfLoad().st, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+  progress: cx => {
+    const v = tfLoad(), since = +v.st?.since || 0, P = tfProof(v.rows, since);
+    return { n: P.n, need: TF.minN, d: P.days, dNeed: TF.minDays, t: P.t, tNeed: TF.t, m: P.m, mNeed: 0, n24: tfProof(v.rows.filter(r => cx.now - r.at <= DAY), since).n };
+  } });
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
 // ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
 const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');

@@ -29,7 +29,9 @@ import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰 📋·카드
+import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
 import { hbSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
+import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
 import { stfSlim } from './stf.js'; // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
@@ -313,7 +315,9 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
+    sk: (() => { try { return skSlim(engine, cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // 💪🎯 v228.91 강한 코인 (지금) · AI 자리·유진 완화 연습 · 유진 막힘 이유 (서버가 계산 · 1.6KB 안)
     hb: (() => { try { return hbSlim(cfg, now) || undefined; } catch { return undefined; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안)
+    tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)
     dh: (() => { try { return dhSlim(now); } catch { return undefined; } })(), // 📝 v228.89 다인 계획 실전·쉼 (그림자면 없음 · ⚙ 👥 지금 실제 방식 표)
     tp: (() => { try { return tpSlim(); } catch { return undefined; } })(), // 📈 v228.89 민재 코드 승격 (⚙ 👥 표)
