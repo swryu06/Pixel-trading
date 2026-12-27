@@ -813,6 +813,8 @@ export const DEFAULT_SETTINGS = {
   wgtKeep: 'auto',               // ⚖️ v228.92 직원 무게 합계 유지 + 최소 ×0.8 + ⏱ 스캘핑 30분 채점 (대표님 결정 · 바로 실전): 'auto' 실전 + 바꾼 뒤 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전
   learnMore: 'auto',             // 📐 v228.92 학습 공식 다른 직원에게도 (재윤·헌재·하준 · 민재 학습 공식과 같은 방법): 'auto' 그림자 → 시험 → 새 회의 확인 → 실전 · 'on' 시험 통과하면 바로 · 'off' 기본 규칙
   wkV1: 1,                       // ⚖️📐 v228.92 새로 설치한 폰은 옮기기(wkMigrate) 필요 없음
+  barLow: 'auto',                // 📉 v228.98 기준 점수 반만 내리기 (대표님 결정 · 바로 실전): 'auto' 0.75·1.25·1.75 + 낮춘 기준으로 산 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 기준 · 'on' 되돌림 없음 · 'off' 예전 1·1.5·2
+  blV1: 1,                       // 📉 v228.98 새로 설치한 폰은 옮기기(blMigrate) 필요 없음
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
   mixA: 'auto',                 // 🤝 v228.84 민재·재윤·헌재 코드+Haiku 해석 (코드가 계산 → Haiku 깊게가 해석): 'auto' 🧪 연습(기록만) → 직원마다 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + 면 실전 (20번↑ 평균 −·t < −1 이면 3일 코드) · 'shadow' 연습만 · 'off' 끔 · 하루 1,500원 (mixa.js)
@@ -1123,6 +1125,13 @@ export function wkMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.wkV1 >= 1) return false; wkFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 wkMigrate();
+// 📉 v228.98 (대표님 결정 · 바로 실전 · 한 번만 · blV1): 저장된 설정에 barLow 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function blFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'on', 'off'].includes(v.barLow)) v.barLow = 'auto'; v.blV1 = 1; return v; }
+export function blMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.blV1 >= 1) return false; blFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+blMigrate();
 // ⚡ v228.84 토론·리스크 깊이 정리 (대표님 결정 · 한 번만 · stfV2): 강혁·동헌·태오·서진·민호는 Haiku 깊게(high) → ⚡ v228.87 보통(medium) · 깊이는 stf.js 상수 (이 정리는 옛 칸만 · 깊이 칸 값은 안 씀)
 //  깊이는 stf.js 상수라 저장된 설정은 그대로 새 값을 씀 · 혹시 칸에 깊이 글자가 남아 있으면 정리:
 //  모델 칸(agentModels)엔 모델 이름·'stf'·'hk' 만 와야 함 → 깊이 글자면 기본 모델 (Haiku) · 깊이 칸(agentEffort)이 있으면 'high'

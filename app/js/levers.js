@@ -45,6 +45,7 @@ import { DW, deskWideOf, wideRecent, wideDayN } from './deskwide.js'; // 📏 �
 import { TU, tuneLine, yjModeOf } from './desktune.js'; // 🔧 v228.45 유진 기준 자동 조정
 import { LD } from './deskladder.js'; // 🪜 v228.45 유진 나눠 사기
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
+import { blMode, blOn, blState, BL } from './barlow.js'; // 📉 v228.98
 import { wkMode, wkLive, wkState, WK } from './wgtkeep.js'; import { lmMode, lmState, LM_WHO, LM_KO } from './learnmore.js'; // ⚖️📐 v228.92
 import { jhLever } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드
 
@@ -209,6 +210,9 @@ export const LEVERS = [
   // ⚖️📐 v228.92 대표님 결정 (바로 실전 · 되돌림 규칙만)
   { key: 'wgtKeep', ko: '⚖️ 직원 무게 합계 유지', who: 'ACE', kind: 'info', fam: false, eff: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 최소 ×0.8 · 스캘핑 채점 30분)',
     read: cfg => { const s = wkState(), m = wkMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && wkLive(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: WK.t }, 0, WK.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (바꾼 뒤 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : '켬 · 나빠지면 3일 되돌림' }, at: s.at ?? null, look: '' }; } },
+  // 📉 v228.98 대표님 결정 (바로 실전 · 되돌림 규칙만)
+  { key: 'barLow', ko: '📉 기준 점수 반만 내리기', who: 'VIBE', kind: 'info', fam: false, eff: '매수 기준 1·1.5·2 → 0.75·1.25·1.75 (🛑 브레이크·🎯 관문 그대로)',
+    read: cfg => { const s = blState(), m = blMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && blOn(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: BL.t }, 0, BL.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (낮춘 기준 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : '기준 0.75·1.25·1.75 · 나빠지면 3일 되돌림' }, at: s.at ?? null, look: '' }; } },
   { key: 'learnMore', ko: '📐 학습 공식 다른 직원에게도', who: 'DIANA', kind: 'info', fam: false, eff: '재윤·헌재·하준 코드 점수도 배운 무게로 (새 회의로 한 번 더 확인한 뒤)',
     read: cfg => { const s = lmState(), on = LM_WHO.filter(w => s[w]?.on), cd = LM_WHO.filter(w => s[w]?.step === 'cand'); return { mode: lmMode(cfg) === 'off' ? 'off' : 'auto', on: lmMode(cfg) !== 'off' && on.length > 0, was: false, ev: { ...ev({}, 0, 0), txt: on.length ? `쓰는 중: ${on.map(w => LM_KO[w]).join('·')}` : cd.length ? `확인 중: ${cd.map(w => LM_KO[w]).join('·')}` : '시험 전' }, at: null, look: '' }; } },
 ];

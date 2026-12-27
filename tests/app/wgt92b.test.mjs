@@ -148,7 +148,7 @@ test('📋 쉬는 중엔 맞춘 무게를 안 보여 줌 (쓰지 않는 무게) 
 });
 
 test('📝 README 맨 위 칸 · 고친 점 적음', () => {
-  const R = read('app/README.md'), first = R.slice(R.indexOf('\n## ') + 1, R.indexOf('\n## ', R.indexOf('\n## ') + 1));
+  const R = read('app/README.md'), i0 = R.search(/\n## v228\.\d+ ⚖️ 직원 무게 합계 유지/), first = R.slice(i0 + 1, R.indexOf('\n## ', i0 + 1)); // 📉 v228.98 맨 위 칸은 기준 점수 반만 내리기 (이 칸은 그 아래)
   assert.match(first, /^## v228\.\d+ ⚖️ 직원 무게 합계 유지 \+ 📐 학습 공식 넓히기 \+ ⏱ 스캘핑 채점/); // 판 번호는 배포 때 앱 판에 맞춤
   for (const s of ['보류 판단', '다인 거절 예측', '하준 칸', '시험한 공식과 조금 다름', '민재 코드 승격 중 무게']) assert.ok(first.includes(s), s);
 });

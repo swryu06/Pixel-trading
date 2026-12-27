@@ -17,6 +17,7 @@
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { tCrit, clusterRows, numRk } from './numbers.js';
+import { regOfNb } from './barlow.js'; // 📉 v228.98
 import { dayT, kstDay, dayAdd, barCrit, BAR } from './scorebar.js';
 import { shakeOf } from './simup.js';
 import { kpMode } from './kimp.js';
@@ -43,7 +44,7 @@ export const evCrit = (B, held = undefined) => (held === undefined ? riskCrit(B,
 const STAFF = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 export const FEATS = [...STAFF, 'REL', 'Q', 'KNN', 'SQ', 'CH', 'DUP', 'BRK', 'RON', 'ROFF', 'PN', 'HASPN', 'KPM', 'KP15', 'AM', 'R15', 'LIQ', 'SPR', 'HS', 'HC'];
 const F = FEATS.length;
-const regOf = nb => (nb === 2 ? 'risk_off' : nb === 1 ? 'risk_on' : 'neutral');
+const regOf = nb => regOfNb(nb) || 'neutral'; // 📉 v228.98 낮춘 기준(0.75·1.75)도 같은 분위기
 // 점수판 줄(또는 회의 중 같은 모양 줄) → 숫자 배열 (없는 값 0 · 크게 튀는 값은 자름)
 export function featOf(p) {
   const x = new Float64Array(F), pa = p?.parts || {}, rk = p?.rk || {};
