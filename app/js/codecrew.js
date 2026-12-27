@@ -342,6 +342,12 @@ export function riskRows(x, K = knobDefaults('RISK')) {
   if (fin(x.imb) && x.rsW && x.imb <= -K.wall) rows.push({ code: 'resistance', on: false, near: true, lv: 0.5, rsW: 1, text: `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림) → 🧱 저항 있음(약함): 차트 저항이 멀거나 약해서 아슬로만 셈`, ev: `저항 있음(약함) (쏠림 ${x.imb})` }); // 🧱 v228.89 저항 완화 실전일 때만
   else if (fin(x.imb)) chk('resistance', x.imb <= -K.wall, x.imb <= -wN, `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림 · −${wN} 아슬)`, `호가 매도벽 (쏠림 ${x.imb})`);
   if (fin(x.btc)) chk('btc_drop', x.btc <= -K.btc, x.btc <= -bN, `BTC 15분 ${sgn(x.btc)}% (−${K.btc}% 걸림 · −${bN}% 아슬)`, `BTC 15분 ${x.btc}%`);
+  // 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js): 증명된 판단 규칙만 '걸림' → '아슬' (x.wk · 안전 규칙은 여기서도 절대 안 풂)
+  //  증명은 '그 규칙 하나로만' 막은 줄 → 그 규칙이 이 후보의 유일한 걸림일 때만 풂 (🧱 저항 완화로 아슬이 된 것도 걸림으로 셈 · 둘 이상이면 예전 그대로)
+  if (x.wk?.has && rows.filter(r => r.on || r.rsW).length === 1) {
+    const i = rows.findIndex(r => r.on && x.wk.has(r.code) && !RULE_NEVER.includes(r.code));
+    if (i >= 0) { const r = rows[i]; rows[i] = { ...r, on: false, near: true, lv: 0.5, wk: 1, text: `${r.text} → 🛡 약함: 막은 코인 성적으로 증명돼 아슬로만 셈`, ev: `${r.ev} (약함)` }; }
+  }
   return rows;
 }
 // 🔧 v228.46 깃발 기준 자동 조정(flagtune.js)이 증명 뒤 걸어 두는 기준 (안 걸면 예전 그대로 knobs('RISK'))
@@ -351,7 +357,12 @@ export const riskK = () => { const K = knobs('RISK'); try { const o = RISK_LIVE?
 // 🧱 v228.89 '바로 위 저항' 기준 연습 (rsoft.js 가 걸어 둠): 실전이고 이 후보 저항이 약하면 true → 호가 매도벽 저항은 '걸림' 대신 '아슬' (다른 위험은 그대로)
 var RS_WEAK; // eslint-disable-line no-var -- 함수 선언 + var: 모듈이 서로 부르는 순서와 상관없이 걸 수 있게
 export function setRsWeak(f) { RS_WEAK = typeof f === 'function' ? f : null; }
-export const riskChecks = (pick, sc, env = {}, K = riskK()) => { const x = riskInp(pick, sc, env); try { if (RS_WEAK?.(pick)) x.rsW = 1; } catch { /* 예전 기준 */ } return riskRows(x, K); };
+// 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js 가 걸어 둠): 실전으로 약해진 규칙 코드 묶음(Set) → 그 규칙 '걸림'은 '아슬' (안 걸면 예전 그대로)
+//  안전 규칙(꼭대기 추격·호가 얇음·거래대금 없음·BTC 급락)은 묶음에 있어도 안 풂 (risklearn RL_HARD 와 같은 목록 · 두 번 막음)
+export const RULE_NEVER = Object.freeze(['chasing_top', 'thin_book', 'no_volume', 'btc_drop']);
+var RULE_WEAK; // eslint-disable-line no-var -- RS_WEAK 와 같은 이유
+export function setRuleWeak(f) { RULE_WEAK = typeof f === 'function' ? f : null; }
+export const riskChecks = (pick, sc, env = {}, K = riskK()) => { const x = riskInp(pick, sc, env); try { if (RS_WEAK?.(pick)) x.rsW = 1; } catch { /* 예전 기준 */ } try { const w = RULE_WEAK?.(pick); if (w instanceof Set && w.size) x.wk = w; } catch { /* 예전 기준 */ } return riskRows(x, K); };
 export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
 
 // 태오가 보는 상승 힘 (0~3점)

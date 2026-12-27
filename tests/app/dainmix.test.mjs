@@ -1,4 +1,4 @@
-// 🤝 v228.101 다인 코드+하이쿠 같이 쓰기 (비슷하면 중간값 · 다르면 다시 정리 · 그림자 → 증명 → 심판 → 실전 · 되돌림 · 하루 1,000원 같이)
+// 🤝 v228.102 다인 코드+하이쿠 같이 쓰기 (비슷하면 중간값 · 다르면 다시 정리 · 그림자 → 증명 → 심판 → 실전 · 되돌림 · 하루 1,000원 같이)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -293,7 +293,7 @@ test('⚙ 설정 4곳 · 한 번 옮기기 · 백업 · 📋 기록 칸 · sw ·
   assert.match(read('app/js/backup.js'), /if \(!\(o\.dmV1 >= 1\)\) dmFixS\(o\)/);
   assert.ok(B.LEVER_KEYS.includes('dainMixSt'));
   assert.match(read('app/sw.js'), /'js\/dainmix\.js'/);
-  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.101 📝 다인 코드+하이쿠 같이 쓰기'));
+  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.102 📝 다인 코드+하이쿠 같이 쓰기'));
 });
 
 // ── 검사 고침: 돈 길 ───────────────────────────────────────────────────────

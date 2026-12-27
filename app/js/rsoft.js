@@ -57,7 +57,14 @@ export function rsJudge(pick, cfg = {}) {
   return { known, block, weak: known && wk && !block, wk, rp, rn, wall: wd, lim, why: lvB ? 'level' : wallB ? 'wall' : '' };
 }
 // 한 줄 (사무실 말 · AI 메모)
-export const rsSay = J => `저항 있음(약함): ${J.rp != null ? `위 저항 +${J.rp}% · 닿음 ${J.rn ?? 0}번` : '1시간 위 저항 없음'}${J.wall != null ? ` · 매도벽 +${J.wall}%` : ''} (한계 ${J.lim}%보다 멀거나 약함)`;
+const rsSay0 = J => `저항 있음(약함): ${J.rp != null ? `위 저항 +${J.rp}% · 닿음 ${J.rn ?? 0}번` : '1시간 위 저항 없음'}${J.wall != null ? ` · 매도벽 +${J.wall}%` : ''} (한계 ${J.lim}%보다 멀거나 약함)`;
+// 🛡 v228.99 리스크팀 규칙 공부가 뺀 규칙도 같이 (J.rl: 그 규칙만 · J.xs: 저항 + 그 규칙)
+export const rsSay = J => (J?.rl ? J.say : J?.xs ? `${rsSay0(J)} · ${J.xs.say}` : rsSay0(J));
+// 사무실 말 '…은 뺍니다' 앞 이름 (저항만이면 예전 글 그대로)
+export const rsKo = J => (J?.rl ? `${J.ko} 이유는` : J?.xs ? `'바로 위 저항'·${J.xs.ko} 이유는` : "'바로 위 저항'은");
+// 🛡 v228.99 risklearn.js 가 걸어 둠 { drop(j, pick, cfg, now) → null | { rl, codes, ko, say }, note(pick, cfg, now) → '' } · 안 걸면 예전 그대로
+var RS_X; // eslint-disable-line no-var -- 모듈 불러오는 순서와 상관없이
+export function setRsX(o) { RS_X = o && typeof o === 'object' ? o : null; }
 
 // ── 상태 · 실전 여부 ──────────────────────────────────────────────────
 export const rsState = () => { try { const s = load(RS.st, {}); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
@@ -82,25 +89,28 @@ setRsWeak(p => rsWeakLive(p));
 
 // 도현·승우 관망 이유에서 약한 저항만 뺌 (실전일 때만) → 뺐으면 판정 결과 J · 아니면 null
 export function rsDrop(j, pick, cfg, now = Date.now()) {
+  let X = null; try { X = RS_X?.drop?.(j, pick, cfg, now) || null; } catch { X = null; } // 🛡 v228.99 실전으로 약해진 규칙 코드
   try {
-    if (!j || !Array.isArray(j.risk_codes) || !j.risk_codes.includes('resistance')) return null;
-    if (!rsLive(cfg, now)) return null;
-    const J = rsJudge(pick, cfg); if (!J.weak) return null;
+    if (!j || !Array.isArray(j.risk_codes) || !j.risk_codes.includes('resistance')) return X;
+    if (!rsLive(cfg, now)) return X;
+    const J = rsJudge(pick, cfg); if (!J.weak) return X;
     j.risk_codes = j.risk_codes.filter(c => c !== 'resistance'); j.rsc = 1;
-    return J;
-  } catch { return null; }
+    return X ? { ...J, xs: X } : J;
+  } catch { return X; }
 }
 // AI 에게 보여 줄 한 줄 (실전 · 약한 저항일 때만 · 아니면 '')
 export function rsNote(pick, cfg, now = Date.now()) {
-  try { if (!rsLive(cfg, now)) return ''; const J = rsJudge(pick, cfg); return J.weak ? `\n🧱 ${rsSay(J)} → '바로 위 저항'만으로는 관망 이유가 안 돼요 (다른 위험은 그대로 보세요)` : ''; } catch { return ''; }
+  let x = ''; try { x = RS_X?.note?.(pick, cfg, now) || ''; } catch { x = ''; } // 🛡 v228.99
+  try { if (!rsLive(cfg, now)) return x; const J = rsJudge(pick, cfg); return J.weak ? `\n🧱 ${rsSay0(J)} → '바로 위 저항'만으로는 관망 이유가 안 돼요 (다른 위험은 그대로 보세요)${x}` : x; } catch { return x; }
 }
 // 코드 리스크 팀이 이 후보에 호가 매도벽 저항을 봤나 (실전 영향 표시용)
 export const codeWall = pick => { try { const im = +pick?.book?.imbalance; return fin(im) && im <= -riskK().wall; } catch { return false; } };
 
 // ── 증명 · 되돌림 (순수: 🔭 관망 성적표 줄을 받음) ──────────────────────
 // rows: holdbook 줄 { at, s(그림자), g:[30분, 60분, 최고], b(삼), x(실제 거래 %), lv(완화로 영향) } · since: 이 시각 뒤 것만
-export function rsProof(rows, since = 0, base = null) {
-  const xs = (rows || []).filter(r => r && r.s && !r.b && fin(r.g?.[1]) && r.at >= since).sort((a, b) => a.at - b.at);
+//  🛡 v228.99 pick: 어떤 줄을 셀지 (없으면 저항 그림자 s · 리스크팀 규칙 공부가 같은 셈을 씀)
+export function rsProof(rows, since = 0, base = null, pick = null) {
+  const xs = (rows || []).filter(r => r && (pick ? pick(r) : r.s) && !r.b && fin(r.g?.[1]) && r.at >= since).sort((a, b) => a.at - b.at);
   const v = xs.map(r => r.g[1]), n = v.length, h = Math.floor(n / 2);
   const days = new Set(xs.map(r => kstDay(r.at))).size;
   const m = mean(v), t = tOf(v), h1 = h ? mean(v.slice(0, h)) : null, h2 = n - h ? mean(v.slice(h)) : null;
@@ -108,8 +118,8 @@ export function rsProof(rows, since = 0, base = null) {
   const pass = n >= RS.minN && days >= RS.minDays && m > 0 && t > RS.t && h1 > 0 && h2 > 0 && vsLive;
   return { n, days, m: r3(m), t, h1: r3(h1), h2: r3(h2), base: r3(base), vsLive, pass };
 }
-export function rsRevert(rows, since = 0) {
-  const xs = (rows || []).filter(r => r && r.lv && r.b && fin(r.x) && r.at >= since).sort((a, b) => a.at - b.at), v = xs.map(r => r.x);
+export function rsRevert(rows, since = 0, pick = null) {
+  const xs = (rows || []).filter(r => r && (pick ? pick(r) : r.lv) && r.b && fin(r.x) && r.at >= since).sort((a, b) => a.at - b.at), v = xs.map(r => r.x);
   const n = v.length, m = mean(v), t = tOf(v);
   return { n, m: r3(m), t, bad: n >= RS.revN && m < 0 && t < RS.revT };
 }

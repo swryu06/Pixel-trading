@@ -821,12 +821,14 @@ export const DEFAULT_SETTINGS = {
   blV1: 1,                       // 📉 v228.98 새로 설치한 폰은 옮기기(blMigrate) 필요 없음
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
-  dainMix: 'auto',              // 🤝 v228.101 다인 코드+하이쿠 같이 쓰기: 'auto' 그림자(코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 · 기록·채점) → 20쌍↑ 평균 더 높고 55%↑ 이기고 t > 1 · 앞뒤 절반 + · 🧮 심판 → 실전 (15번 합이 예전 계획 그림자보다 못하면 3일 쉼) · 'shadow' 기록만 · 'off' 예전 그대로 · dainHk 'off' 면 안 씀 (dainmix.js)
-  dmV1: 1,                       // 🤝 v228.101 새로 설치한 폰은 옮기기(dmMigrate) 필요 없음
+  dainMix: 'auto',              // 🤝 v228.102 다인 코드+하이쿠 같이 쓰기: 'auto' 그림자(코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 · 기록·채점) → 20쌍↑ 평균 더 높고 55%↑ 이기고 t > 1 · 앞뒤 절반 + · 🧮 심판 → 실전 (15번 합이 예전 계획 그림자보다 못하면 3일 쉼) · 'shadow' 기록만 · 'off' 예전 그대로 · dainHk 'off' 면 안 씀 (dainmix.js)
+  dmV1: 1,                       // 🤝 v228.102 새로 설치한 폰은 옮기기(dmMigrate) 필요 없음
   mixA: 'auto',                 // 🤝 v228.84 민재·재윤·헌재 코드+Haiku 해석 (코드가 계산 → Haiku 깊게가 해석): 'auto' 🧪 연습(기록만) → 직원마다 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + 면 실전 (20번↑ 평균 −·t < −1 이면 3일 코드) · 'shadow' 연습만 · 'off' 끔 · 하루 1,500원 (mixa.js)
   strongPick: 'auto',           // 💪 v228.91 회의 AI 자리를 혼자 강한 순서로: 'auto' 그림자 → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·지금 순서 평균 이상이면 실전 (20건↑ 평균 −·t < −1 → 3일 예전) · 'off' 늘 예전 (그림자 기록만) · 'on' 바로 실전
   deskStrong: 'auto',           // 💪 v228.91 유진 'BTC 5분 약함'에 막힌 혼자 강한 코인 완화: 'auto' 그림자 → 같은 증명 (유진 실제 평균 이상) → 실전 · 'off' · 'on'
   resistSoft: 'auto',           // 🧱 v228.89 '바로 위 저항' 기준 연습: 'auto' 그림자(가깝고 단단한 저항만 막는다면?) → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·산 거래 평균 이상이면 실전 (완화로 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'off' 예전 규칙 · 'on' 늘 실전 (rsoft.js)
+  riskLearn: 'auto',            // 🛡 v228.99 리스크팀 규칙 공부: 'auto' 규칙 하나로만 막은 관망 후보를 채점 → 판단 규칙(체결 매도 쏠림·하락 추세)만 30건↑·3일↑·코인 8↑·평균 +·t > 1.5·앞뒤 절반 +·실제 매수 평균 이상·🧮 심판이면 그 규칙 걸림 → 아슬 (약해진 채 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'shadow' 성적만 · 'off' 예전 그대로 · 안전 규칙은 절대 안 풂 (risklearn.js)
+  rlV1: 1,                       // 🛡 v228.99 새로 설치한 폰은 옮기기(rlMigrate) 필요 없음
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
@@ -1145,7 +1147,7 @@ export function ubMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ubV1 >= 1) return false; ubFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 ubMigrate();
-// 🤝 v228.101 (대표님 결정 · 한 번만 · dmV1): 저장된 설정에 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+// 🤝 v228.102 (대표님 결정 · 한 번만 · dmV1): 저장된 설정에 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function dmFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.dainMix)) v.dainMix = 'auto'; v.dmV1 = 1; return v; }
 export function dmMigrate(ls = LS) {
   if (!ls) return false;
@@ -1176,6 +1178,13 @@ export function stfHiMigrate(ls = LS) {
   } catch { return false; }
 }
 stfHiMigrate();
+// 🛡 v228.99 리스크팀 규칙 공부 (대표님 결정 · 한 번만 · rlV1): 저장된 설정에 칸이 없거나 이상한 값이면 'auto' (직접 고른 'shadow'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function rlFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.riskLearn)) v.riskLearn = 'auto'; v.rlV1 = 1; return v; }
+export function rlMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.rlV1 >= 1) return false; rlFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+rlMigrate();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);

@@ -18,7 +18,7 @@ import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
 import { sgAlt, sgLiveNow, qMood } from './strongslot.js'; // 💪 v228.91 혼자 강한 코인 AI 자리 순서 (그림자 → 증명 → 실전)
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
-import { rsDrop, rsSay, rsNote } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
+import { rsDrop, rsSay, rsNote, rsKo } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
@@ -59,7 +59,7 @@ import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // �
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
-import { dxMode, dxLive, dxDecide, dxRec, dxFill, dxSay, dxTick } from './dainmix.js'; // 🤝 v228.101 다인 코드+하이쿠 같이 쓰기
+import { dxMode, dxLive, dxDecide, dxRec, dxFill, dxSay, dxTick } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이 쓰기
 import { acMode, acLive, acParse, acSay, AC_SCHEMA, AC_RULE } from './acecond.js'; // ⏳ v228.67 승우 조건부 승인
 import { afUse, afBlock, afShort, afMark, afTick } from './aceflow.js'; // 📊 v228.67 체결 힘 먼저
 import { anArm, anText, anMark, anTick, anAB } from './acenote.js'; // 📝 v228.67 놓친 수익 오답노트 (A/B)
@@ -1215,7 +1215,7 @@ export async function runResearch(llm, ctx, io) {
       const mode = dhMode(ctx.cfg);
       if (mode === 'off') return dainPlanCode(z0);
       const keyOk = !!(llm?.ready ?? ctx.cfg?.claudeKey);
-      if (dxLive(ctx.cfg)) return dxPlanLive(z0, debateTxt, keyOk); // 🤝 v228.101 코드+하이쿠 같이 (실전)
+      if (dxLive(ctx.cfg)) return dxPlanLive(z0, debateTxt, keyOk); // 🤝 v228.102 코드+하이쿠 같이 (실전)
       if (dhLive(ctx.cfg)) {
         const why = dhSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, live: true });
         if (!why) {
@@ -1241,13 +1241,13 @@ export async function runResearch(llm, ctx, io) {
       dhFly.n++;
       // 기다리지 않음 (회의·승우는 그대로 감) · 시간 초과 · 오류는 기록만
       const p = withTimeout(dainPlanAi(z0, debateTxt, 'shadow'), dhTimeoutMs())
-        .then(async h => { dhFill(id, h?.ok ? dhPlan(h.d) : { err: String(h?.why || '답 없음').slice(0, 40) }); if (h?.ok && dxMode(ctx.cfg) !== 'off') { try { dxFill(id, dxRec(await dxDecide(dxItem(c, h), { llm, cfg: ctx.cfg, day: ctx.day, keyOk, clampJ: dxClamp }))); } catch { /* 🤝 v228.101 그림자 기록만 */ } } return h; })
+        .then(async h => { dhFill(id, h?.ok ? dhPlan(h.d) : { err: String(h?.why || '답 없음').slice(0, 40) }); if (h?.ok && dxMode(ctx.cfg) !== 'off') { try { dxFill(id, dxRec(await dxDecide(dxItem(c, h), { llm, cfg: ctx.cfg, day: ctx.day, keyOk, clampJ: dxClamp }))); } catch { /* 🤝 v228.102 그림자 기록만 */ } } return h; })
         .catch(e => { try { dhFill(id, { err: e?.timeout ? '시간 초과' : String(e?.message || e).slice(0, 40) }); } catch { /* 기록만 */ } return null; })
         .finally(() => { dhFly.n = Math.max(0, dhFly.n - 1); });
       dhFly.last = p;
       return p;
     };
-    // 🤝 v228.101 다인 코드+하이쿠 같이 (dainmix.js): 두 계획 → 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 → 예전 안전장치(dainPlanOf) 그대로
+    // 🤝 v228.102 다인 코드+하이쿠 같이 (dainmix.js): 두 계획 → 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 → 예전 안전장치(dainPlanOf) 그대로
     const dxRt = () => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } };
     const dxClamp = j => dainPlanOf(j, blitzPlan(pick, sc), +pick.ticker.price, sc, dxRt());
     const dxItem = (c, h) => ({ m: pick.market, name: pick.name, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), px: +pick.ticker.price, rt: dxRt(), c: dhPlan(c.d), h: dhPlan(h.d), cw: c.z?.summary || c.d?.plan?.rationale || '', hw: h.d?.plan?.rationale || h.d?.plan?.summary || '' });
@@ -1291,7 +1291,7 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v228.39 hk: true = 실전 Haiku 깊게 · 'shadow' = 그림자 (말·노트·바쁨 표시 없음 · 결과만 돌려줌 · 곁 일 몫)
     const dainPlanAi = async (z0, debateTxt, hk = false) => {
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
-      const base = blitzPlan(pick, sc), sh = hk === 'shadow', qt = sh || hk === 'mix'; // 🤝 v228.101 'mix' = 실전 같이 쓰기용 Haiku 계획 (qt: 말·노트·바쁨 없음 · 곁 일 몫 아님 · 실전 시간)
+      const base = blitzPlan(pick, sc), sh = hk === 'shadow', qt = sh || hk === 'mix'; // 🤝 v228.102 'mix' = 실전 같이 쓰기용 Haiku 계획 (qt: 말·노트·바쁨 없음 · 곁 일 몫 아님 · 실전 시간)
       const fb = why => { if (!hk) io.say('INSP', planFbLine(pick.name, why, base, px, fast)); /* 🗂 v228.18 코드 계획 숫자도 원으로 */ return { ok: false, why, z: null, plan: base, base }; };
       if (budgetOut(ctx.day, ctx.cfg)) return fb('⏳ 오늘 AI 예산 다 씀');
       if (!hk && ctx.cfg?.dainAi !== true) return fb('🧮 코드로 계획 · AI 0원'); // 🧯 v228.25 대표님 '다인 폭주': 다인 계획 AI 기본 끔 → 성안 코드 계획 그대로 (⚙ dainAi 켜면 예전 AI 계획)
@@ -1414,7 +1414,7 @@ export async function runResearch(llm, ctx, io) {
         const cut = cleanRisks(z.risk_codes).filter(k => ctx.zenBlock.includes(k));
         if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(${ctx.cfg?.zenXr === false ? '관망 뒤 비용보다 오른 경우가 많음' : '관망한 코인을 규칙대로 샀으면 대부분 남았음'}) 이번엔 근거로 쓰지 않습니다.`); }
       }
-      if (z.verdict === 'HOLD') { const rj = rsDrop(z, pick, ctx.cfg); if (rj) io.say('ZEN', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · 다른 위험은 그대로).`); } // 🧱 v228.89
+      if (z.verdict === 'HOLD') { const rj = rsDrop(z, pick, ctx.cfg); if (rj) io.say('ZEN', `🧱 ${rsSay(rj)} → 관망 이유에서 ${rsKo(rj)} 뺍니다 (저항 완화 실전 · 다른 위험은 그대로).`); } // 🧱 v228.89
       enforceRisk(z, 'verdict', io, 'ZEN');
       // 📏 v206 강혁 토론 문장·도현 근거 중 숫자 없는 비율만큼 도현 매수 확신을 50 쪽으로 (최대 절반 · 낮추기만 · 관망·회피·큰 악재 거부권은 그대로)
       try { const gZ = zenGround(z, hist.filter(h => h.who === 'BULL').map(h => h.text)); if (gZ.cut) { Object.assign(z, gZ.z); ngCutNote('ZEN', 1, 0); io.say('ZEN', `📏 사자는 쪽 근거 ${gZ.cut.bare}%에 숫자가 없어 확신을 ${gZ.cut.from} → ${gZ.cut.to}로 낮춰 봅니다.`); } else if (gZ.z?.ng !== undefined) z.ng = gZ.z.ng; } catch { /* 확신 그대로 */ }
@@ -1591,10 +1591,10 @@ export async function runResearch(llm, ctx, io) {
     if (av) plan = av.plan;
     // 🧱 v228.89 저항 완화 실전 · 위원회 길(기본): 승우 기각 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 아래 ⚖ 거절권만 규칙이 ×0.5 매수 (확신 = 매수 기준) · 다른 위험이 남으면 기각 그대로
     //  (거절권만이 꺼졌거나 쉬는 중·하루 한도면 안 뺌: 빼도 못 사니 기각 이유를 그대로 둠)
-    if (av && hk && zx && !skip && !veto && !cf && a.decision === 'HOLD' && !av.unread && !avBlock(ctx.cfg)) { const rj = rsDrop(a, pick, ctx.cfg); if (rj) io.say('ACE', `🧱 ${rsSay(rj)} → 기각 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${a.risk_codes.length ? '다른 위험은 그대로' : '남은 위험 없음 → ⚖ ×0.5 매수'}).`); }
+    if (av && hk && zx && !skip && !veto && !cf && a.decision === 'HOLD' && !av.unread && !avBlock(ctx.cfg)) { const rj = rsDrop(a, pick, ctx.cfg); if (rj) io.say('ACE', `🧱 ${rsSay(rj)} → 기각 이유에서 ${rsKo(rj)} 뺍니다 (저항 완화 실전 · ${a.risk_codes.length ? '다른 위험은 그대로' : '남은 위험 없음 → ⚖ ×0.5 매수'}).`); }
     markAudit(zoc ? a0 : au || pre, { ace: a.decision }); // 🔧 v192 다인 노트: 그 뒤 승우 결정
     // 🧱 v228.89 위원회가 없는 길: 관망 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 승우 자기 확신 그대로 매수 의견 (enforceRisk 의 55 상한 없음) → 아래 🎚 매수 기준(barHold)이 정함
-    if (!skip && !av && a.decision === 'HOLD') { const rj = rsDrop(a, pick, ctx.cfg); if (rj) { const go = !cleanRisks(a.risk_codes).length; if (go) { a.decision = 'BUY'; a.rsGo = 1; } io.say('ACE', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${go ? `남은 위험 없음 → 확신 ${Math.round(pct100(a.confidence))}%로 매수 기준을 봄` : '다른 위험은 그대로'}).`); } }
+    if (!skip && !av && a.decision === 'HOLD') { const rj = rsDrop(a, pick, ctx.cfg); if (rj) { const go = !cleanRisks(a.risk_codes).length; if (go) { a.decision = 'BUY'; a.rsGo = 1; } io.say('ACE', `🧱 ${rsSay(rj)} → 관망 이유에서 ${rsKo(rj)} 뺍니다 (저항 완화 실전 · ${go ? `남은 위험 없음 → 확신 ${Math.round(pct100(a.confidence))}%로 매수 기준을 봄` : '다른 위험은 그대로'}).`); } }
     if (!skip && !av) enforceRisk(a, 'decision', io, 'ACE');
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     if (hk?.size) a.size_multiplier = Math.max(0.25, Math.min(a.size_multiplier, hk.size)); // 🛡 v229 리스크 팀이 줄인 크기 위로는 못 감
@@ -1715,7 +1715,7 @@ export async function runResearch(llm, ctx, io) {
     try { const t = afTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 📊 v228.67 체결 힘 빼기·다시 켬 */ }
     try { const t = anTick(ctx.cfg, () => preds()); if (t?.say) io.say('ACE', t.say); } catch { /* 📝 v228.67 오답노트 증명·쉼 */ }
     try { const t = dhTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 📝 v228.39 Haiku 계획 전환·되돌림 (한 번 말함) */ }
-    try { const t = dxTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 🤝 v228.101 코드+하이쿠 같이 실전·되돌림 (한 번 말함) */ }
+    try { const t = dxTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 🤝 v228.102 코드+하이쿠 같이 실전·되돌림 (한 번 말함) */ }
   }
   if (od && cands.length && (ctx.dpr?.via || '') === 'meet') { try { const t = spTick(ctx.cfg); if (t?.say) io.say('SIM', t.say); } catch { /* 🎯 v228.51 말만 */ } }
   for (const [i, c] of cands.entries()) {
