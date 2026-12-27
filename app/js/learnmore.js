@@ -224,7 +224,7 @@ export function lmTeam(market, now = Date.now()) {
 LM.apply = lmApply; // codecrew 재윤·헌재 점수가 부름 (순환 import 없이)
 
 // ── 📋 줄 · ☁️ 서버 → 폰 ──
-const STEPS = ['wait', 'off', 'cand', 'on', 'drop', 'kept', 'back'];
+export const LM_STEPS = Object.freeze(['wait', 'off', 'cand', 'on', 'drop', 'kept', 'back']); const STEPS = LM_STEPS;
 const STEP_KO = { wait: '자료 모으는 중', off: '기본 규칙 (시험 못 넘음)', cand: '🔎 그림자 확인 중', on: '✓ 학습 공식 실전', drop: '기본 규칙 (확인 안 됨)', kept: '✓ 학습 공식 실전', back: '기본 규칙 (되돌림)' };
 export function lmSlim(cfg, st = lmState()) {
   if (lmMode(cfg) === 'off') return undefined;

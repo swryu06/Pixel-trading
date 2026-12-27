@@ -24,11 +24,11 @@ import { CircuitBreaker, openQuestion, waitsOnHuman } from '../vendor/upstream.m
 import { registerSecrets } from './redact.js';
 import { gateState, applyGate } from './meetgate.js';
 import { needConfirm, confirmStep, logConfirm, confirmOff, confirmDue, scoreConfirm, saveConfirmScore, CONFIRM, beTune, beSims, beSimFor, saveBeSim, beDone, BE, kstTo } from './entry.js';
-import { beTuneFor, bePlusGate } from './entry.js'; // 🛟 BE+ 정직한 본전선
+import { beTuneFor, bePlusGate, PAIR_GRADE } from './entry.js'; // 🛟 BE+ 정직한 본전선
 import { SPR, sprGate, driftGate, driftCheck, logDrift, driftDue, scoreDrift, saveDriftScore } from './entry.js'; // 📏 호가÷손절 막기 · ⏱ 회의 중 오른 코인 기다리기
 import { CHASE, chaseTags, chaseCode, chaseDepth, chaseSure, chaseGate, logChase, chaseDue, scoreChase, saveChaseScore } from './entry.js'; // 🪝 추격 매수 → 눌림 대기
 import { addGhost, SPR_GHOST, costBias } from './autopsy.js';
-import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits } from './upgate.js';
+import { upGateCheck, logUpGate, dueUpGate, scoreUpGateOne, reasonTag, gateLimits, UG_GRADE } from './upgate.js';
 import { ubDaily } from './upticks.js'; // 🧾 업비트 체결 쏠림 (그림자 U 증명 · 카드에만)
 import { scalpFeatures } from './ta.js';
 import { runTune, exitSims, exitSimFor, saveExitSim, knOf, WHO_KO } from './tune.js';
@@ -113,11 +113,11 @@ export const methods = {
     const rt = roundTripPct(this.cfg);
     await this.upGateScore(now).catch(() => {});
     try { ubDaily(undefined, rt, now); } catch { /* 🧾 체결 쏠림 U 증명 확인 (하루 한 번 · 카드에만) */ }
-    for (const e of confirmDue(now).slice(0, 3)) {
+    for (const e of confirmDue(now).slice(0, PAIR_GRADE.perRun)) { // 🧪 v228.92 3 → 5
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
     }
-    const dd = driftDue(now).slice(0, 3), cd = chaseDue(now).slice(0, 3), md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
+    const dd = driftDue(now).slice(0, PAIR_GRADE.perRun), cd = chaseDue(now).slice(0, PAIR_GRADE.perRun), md = this.cfg.mode === 'live' ? 'live' : this.cfg.mode === 'hand' ? 'hand' : 'dry';
     const dB = dd.length || cd.length ? costBias(J.trades().filter(t => (t.mode || 'dry') === md), rt, { fee2: 2 * this.cfg.feePct, rtOf: (m, sp) => J.roundTrip(this.cfg, m, sp) }) : 0; // 👻 유령과 같은 재시뮬 보정
     for (const e of dd) { // ⏱ 기다린 결과 vs 오른 값에 바로 샀다면 (같은 1분봉)
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
@@ -146,7 +146,7 @@ export const methods = {
     }
     // 🛟 본전 보호 재시뮬: 산 뒤 60분치 1분봉이 다 생긴 뒤에 (일찍 끝난 거래를 몇 분치 봉으로 계산하거나 'x'로 버리지 않게)
     const have = beSims(), tl = J.trades(), bo = this.cfg.bePlus !== false ? { ov: J.stopOvX(this.cfg, tl), bl: J.beLevel(this.cfg, tl), slip: this.cfg.slippagePct } : {}; // 🛟 BE+ 켬: 손절 매도가 밀린 만큼(ov) · 지금 선 vs BE+ 선 짝(bl)
-    const todo = tl.filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-3);
+    const todo = tl.filter(t => t.opened && t.mode !== 'hand' && t.stopPct0 && !beDone(have[t.at + t.market]) && now - Date.parse(t.at) > 2 * 60e3 && now - Date.parse(t.opened) >= (SCALP.maxMin + 2) * 60e3 && now - Date.parse(t.opened) <= BE.maxAgeMin * 60e3).slice(-PAIR_GRADE.perRun); // 🧪 v228.92 3 → 5 (🛟 은 예전처럼 최근 거래부터 · 결과와 무관한 순서 · 확인·⏱·🪝·🔓 는 오래된 것부터)
     for (const t of todo) {
       const bars = normCandles(await this.api.candles(t.market, 1, 200, kstTo(Math.min(now, Date.parse(t.opened) + 130 * 60e3))));
       saveBeSim(t.at + t.market, beSimFor(t, bars, rt, bo) || 'x');
@@ -207,7 +207,7 @@ export const methods = {
   },
   async upGateScore(now = Date.now()) {
     let n = 0;
-    for (const e of dueUpGate(now).slice(0, 5)) { // 정확히 30분 뒤 1분봉 (폰이 꺼져 있었어도 그 시각으로)
+    for (const e of dueUpGate(now).slice(0, UG_GRADE.perRun)) { // 🧪 v228.92 5 → 12 (표본 더 빨리 · 기준 그대로) // 정확히 30분 뒤 1분봉 (폰이 꺼져 있었어도 그 시각으로)
       const bars = normCandles(await this.api.candles(e.m, 1, 20, kstTo(Math.min(now, e.at + 40 * 60e3))));
       if (scoreUpGateOne(e.at, e.m, bars, now)) n++;
     }

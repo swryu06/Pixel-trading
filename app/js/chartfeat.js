@@ -106,7 +106,8 @@ export function srOf(c60) {
   const up = L.filter(x => x.v > px), dn = L.filter(x => x.v < px);
   const R = up.length ? up.reduce((a, x) => (x.v < a.v ? x : a)) : null;
   // 🔧 ru: 줄 값 · 꼭지 수 (마지막 닫힌 봉 종가 − 2 ATR 위 · 가까운 것부터 5개) → 🧱 rsJudge 가 지금 가격으로 다시 잼 (닫힌 1시간 봉 종가는 최대 1시간 묵음)
-  const ru = L.filter(x => x.v > px - 2 * atr).sort((a, b) => a.v - b.v).slice(0, 5).map(x => [+x.v.toPrecision(8), x.n]);
+  //  🔧 v228.92 종가 아래 줄이 5칸을 다 먹지 않게: 종가 − 2 ATR ~ 종가 줄 + 종가 위 가까운 5개 (지금 가격이 몇 줄 넘어도 그 위 줄을 봄)
+  const ru = [...L.filter(x => x.v > px - 2 * atr && x.v <= px), ...up.slice().sort((a, b) => a.v - b.v).slice(0, 5)].sort((a, b) => a.v - b.v).map(x => [+x.v.toPrecision(8), x.n]);
   return { r: R ? r2((R.v - px) / atr) : null, s: dn.length ? r2((px - Math.max(...dn.map(x => x.v))) / atr) : null, rp: R && px > 0 ? r2((R.v / px - 1) * 100) : null, rn: R ? R.n : null, ru };
 }
 // ── 한 번에: 받은 봉 (만들어지는 봉 포함일 수 있음) + 결정 시각 at → { mtf, d:[15분,1시간,4시간], r, s } | null

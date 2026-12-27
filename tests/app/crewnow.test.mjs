@@ -23,7 +23,7 @@ test('👥 17명 · 이름·어디서 · 기본 설정이면 1층 Haiku 보통 �
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.equal(row(rs, k).how, 'Haiku 보통 (늦으면 코드)', k);
   for (const k of ['TARO', 'DIANA', 'LEVI']) assert.match(row(rs, k).how, /^코드/, k);
   assert.match(row(rs, 'ACE').how, new RegExp(`Haiku 매우 깊게 · Sonnet 5\\.6 보통 \\(점수 ${AH.lo} 기준\\)`));
-  assert.equal(row(rs, 'SIM').how, '코드 (시뮬)'); assert.equal(row(rs, 'TAPE').how, '코드');
+  assert.equal(row(rs, 'SIM').how, '코드 (시뮬) · 💪 강한 코인 (연습만)'); assert.equal(row(rs, 'TAPE').how, '코드');
   assert.match(row(rs, 'WATCH').where, /^다른 일/); assert.match(row(rs, 'CHIEF').where, /^다른 일/); assert.match(row(rs, 'DESK').where, /^다른 일/);
   assert.ok(row(rs, 'ACE').buy && row(rs, 'BULL').buy && !row(rs, 'WATCH').buy);
   for (const r of rs) assert.doesNotMatch(r.how + r.where, /성안/);
@@ -157,7 +157,7 @@ test('👥 ⚙ 글: 없어진 직원 이름 안 보임 · 코드 직원 설명 �
 test('📝 다인 Haiku 계획 서버 칸: 그림자면 없음 · 작게', async () => {
   mem.clear();
   const H = C;
-  assert.equal(H.dhSlim(NOW, {}), undefined);
+  assert.equal(H.dhSlim(NOW, {}), null, '🔧 v228.92 그림자 = null (빈 칸이면 폰이 옛 값을 계속 씀)');
   const r = H.dhSlim(NOW, { ph: 'rest', until: NOW + 1e6 });
   assert.deepEqual(r, { p: 'rest', u: NOW + 1e6 }); assert.ok(JSON.stringify(r).length < 40);
   assert.deepEqual(H.dhIn(r), r); assert.equal(H.dhIn({ p: 'x' }), null); assert.deepEqual(H.dhIn({ p: 'promoted' }), { p: 'promoted' });
@@ -176,7 +176,7 @@ test('🐞 리뷰 고침: 민재 승격 · 승우 쉼 끝 시각 · 하준 그�
   // ☁️ 서버 보기: 서버 값 tp (이 폰 승격 무시)
   assert.match(C.crewRows(off, C.crewState({}, NOW)).find(r => r.k === 'TARO').how, /\(AI\)$/);
   assert.match(C.crewRows(off, C.crewState({ tp: 1 }, NOW)).find(r => r.k === 'TARO').how, /^코드/);
-  mem.clear(); assert.equal(C.tpSlim(), undefined);
+  mem.clear(); assert.equal(C.tpSlim(), 0, '🔧 v228.92 승격 아님 = 0');
   // 👔 승우: 서버 값 rest 인데 끝 시각 없음 = 쉼 아님 (ahRest 와 같음)
   assert.equal(C.crewState({ ah: { ph: 'rest' } }, NOW).ah.rest, false);
   assert.equal(C.crewState({ ah: { ph: 'rest', until: NOW + 1 } }, NOW).ah.rest, true);
@@ -189,7 +189,35 @@ test('🐞 리뷰 고침: 민재 승격 · 승우 쉼 끝 시각 · 하준 그�
   assert.match(main, /c\.agentModels = Object\.fromEntries\(AM\.map\(a => \[a, \['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(B\.agentModels/);
   assert.match(main, /const stored = a => \{ const v = amSaved\(\)\?\.\[a\];/);
   assert.match(main, /const srvN = p => Object\.keys\(p\)\.filter\(k => k !== 'deskLooseAt'\)\.length;/);
-  assert.match(main, /tp: st\.tp \} : null\)/);
+  assert.match(main, /tp: st\.tp(, sk: st\.sk)?(, lm: st\.lm)? \} : null\)/);
   assert.match(read('app/js/srvhost.js'), /tp: \(\(\) => \{ try \{ return tpSlim\(\); \}/);
   assert.match(read('app/js/viewer.js'), /st\.tp = M\.tp === 1 \? 1 : undefined;/);
+});
+
+test('💪 v228.93 강한 코인 AI 자리 · 유진 완화: 끔이면 안 보임 · 켬이면 실전 · 자동은 서버/이 기기 단계', () => {
+  mem.clear();
+  const c = cfg0();
+  let rs = C.crewRows({ ...c, strongPick: 'off', deskStrong: 'off' }, C.crewState(null, NOW));
+  assert.equal(row(rs, 'SIM').how, '코드 (시뮬)'); assert.ok(!/💪/.test(row(rs, 'DESK').how));
+  rs = C.crewRows({ ...c, strongPick: 'on', deskStrong: 'on' }, C.crewState(null, NOW));
+  assert.equal(row(rs, 'SIM').how, '코드 (시뮬) · 💪 강한 코인'); assert.match(row(rs, 'DESK').how, / · 💪 강한 코인$/);
+  rs = C.crewRows({ ...c, strongPick: 'auto', deskStrong: 'auto' }, C.crewState({ sk: { B: { ph: 'live' }, D: { ph: 'shadow' } } }, NOW));
+  assert.equal(row(rs, 'SIM').how, '코드 (시뮬) · 💪 강한 코인'); assert.match(row(rs, 'DESK').how, /💪 강한 코인 \(연습만\)$/);
+  S.save('sgDeskSt', { ph: 'live' });
+  rs = C.crewRows({ ...c, deskStrong: 'auto', deskMode: 'on' }, C.crewState(null, NOW));
+  assert.equal(row(rs, 'DESK').how, '코드 · 💪 강한 코인');
+  assert.equal(C.crewRows({ ...c, deskMode: 'off' }, C.crewState(null, NOW)).find(r => r.k === 'DESK').how, '꺼짐');
+  assert.match(read('app/js/main.js'), /tp: st\.tp, sk: st\.sk(, lm: st\.lm)? \} : null\)\)/);
+});
+
+test('📐 v228.96 재윤·헌재·하준 학습 공식: 실전이면 표에 · 확인 중이면 연습만 · 끔·기본이면 안 적음 · 서버 보기는 st.lm', () => {
+  const L = { DIANA: { step: 'kept' }, LEVI: { step: 'cand' }, TAPE: { step: 'off' } };
+  S.save('learnMoreSt', L);
+  const cfg = { ...cfg0(), learnMore: 'auto' }, rs = C.crewRows(cfg, C.crewState(null, NOW));
+  assert.match(row(rs, 'DIANA').how, /📐 학습 공식$/); assert.match(row(rs, 'LEVI').how, /📐 학습 공식 \(연습만\)$/); assert.equal(row(rs, 'TAPE').how, '코드');
+  const off = C.crewRows({ ...cfg, learnMore: 'off' }, C.crewState(null, NOW));
+  for (const k of ['DIANA', 'LEVI', 'TAPE']) assert.doesNotMatch(row(off, k).how, /📐/);
+  S.save('learnMoreSt', {});
+  const sv = C.crewRows(cfg, C.crewState({ lm: { D: [0, 1, null, null, null, 0, 0, 0], L: [0, 1, null, null, null, 0, 0, 0], K: [3, 1, null, null, null, 0, 0, 0.5] } }, NOW));
+  assert.equal(row(sv, 'TAPE').how, '코드 · 📐 학습 공식'); assert.doesNotMatch(row(sv, 'DIANA').how, /📐/);
 });

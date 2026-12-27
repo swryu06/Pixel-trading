@@ -33,7 +33,7 @@ import { ftLine } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 �
 import { stfOn, stfLine } from './stf.js'; // 🧠 v228.76 1층 직원 모델
 import { ahUse, ahLine } from './acehk.js'; // 👔 v228.46 승우 Haiku 결재
 import { v175Kit } from './v175.js'; // 🌏📅💸🔭✖ v175
-import { leverKit } from './levers.js'; // 📋 v176 장치 현황판
+import { leverKit } from './levers.js'; import { pbKit } from './proofboard.js'; // 🧪 v228.92 // 📋 v176 장치 현황판
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
 import { makerKit } from './maker.js'; // 💱 v173 매수호가 대기
 import { hourKit } from './hourgate.js'; // 🕒 v173 시간대 쉼
@@ -147,6 +147,7 @@ function kitRows0(c, ctx) {
   add('evgate', '🎯 기대 수익 관문', () => evKit(c));
   add('tourney', '🏆 알고리즘 토너먼트', () => tnKit(c)); // 도현 · v180: 회의 후보 고르는 방식 겨루기 (증명된 우승 방식만 실전) // 도현 · v179: 점수 → 비용 뺀 기대 수익 (거래 ×1.5 + 승률 유지가 증명되면 열림)
   add('combo', '✖ 잘 맞는 조합 ×1.5', () => v175Kit(c, 'combo')); // 승우 · v175: 엄격한 증명 뒤 크기 ×1.5 (하루 3번 · 한도 안)
+  add('proofs', '🧪 연습 중인 길', () => pbKit(c)); // 수빈 · v228.92: 연습 · 실전 · 쉼 수 · 증명에 가장 가까운 길
   add('levers', '📋 장치 현황판', () => leverKit(c)); // 수빈 · v176: 켜짐 · 대기 · 꺼짐 수 · 더 사게 하는 장치 묶음 K
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
   add('acemodel', '🤖 승우 모델', () => { if (ahUse(c)) return [`Haiku 5.5+Sonnet 5.6${c.aceCode === true ? '' : ' · AI로만'}`, '👔 v228.79 ⚙ 승우 섞어 쓰기 켬: 1.5 아래 Haiku · 이상 Sonnet 5.6 (끄면 설정 모델)']; const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)

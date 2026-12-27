@@ -183,7 +183,7 @@ test('🔧 고침 1: 💸 회의 열기는 예전 점수 그대로 (가점으로
   assert.equal(r.calc['KRW-P0'].ai, -0.3);
   assert.ok(b.total + r.calc['KRW-P0'].ai < r.pre.min, '계산 보기 "AI 회의 안 함"과 맞음');
   const ag = read('app/js/agents.js');
-  assert.match(ag, /if \(top\.best0 < minNeed\) \{/);
+  assert.match(ag, /if \((?:!topP \|\| topP|top)\.best0 < minNeed\) \{/); // 💪 v228.91: 더한 강한 코인(sgInj)만으론 회의 안 엶
   assert.match(ag, /rows\.filter\(r => \(r\.best0 \?\? r\.best\) >= minNeed\)\.sort\(\(a, b\) => fo\(b\.p\) - fo\(a\.p\) \|\| b\.best - a\.best/, '자격은 예전 · 순서는 새 점수');
 });
 
