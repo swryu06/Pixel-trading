@@ -160,7 +160,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   let kitAt = 0, kitSig = '', kitLast = {}, kitKeys = null;
   const refreshChips = (force = true) => {
     // ⚡ v178: 5초마다 다시 계산하던 것 → 저장된 기록·설정·분이 그대로면 지난 결과를 씀 (접기·펼치기 때는 늘 다시)
-    const kctx = { wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: [...(engine.llm?.claude?.bad56 || [])], today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx, Date.now(), kitKeys);
+    const kctx = { edView: engine.st?.edView, wideNow: engine.wideNow, fableBad: engine.llm?.claude?.fableBad, down56: [...(engine.llm?.claude?.bad56 || [])], today: engine.ph().kst.date }, sig = chipSig(engine.cfg, kctx, Date.now(), kitKeys);
     let kit = kitLast;
     if (force || sig !== kitSig) {
       try { const [rows, keys] = S.readKeys(() => kitRows(engine.cfg, kctx)); kit = Object.fromEntries(rows.map(r => [r[3], r[1]])); kitKeys = keys; } catch { kit = {}; kitKeys = null; }

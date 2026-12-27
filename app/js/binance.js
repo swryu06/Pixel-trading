@@ -94,6 +94,6 @@ export function bnLine(b, now = Date.now(), srv = false) {
   if (!b || !(b.ok || b.fail)) return '';
   const hm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 19), who = srv ? '서버가 ' : '';
   const got = b.ok ? `마지막 시세 ${hm(b.ok)} · 코인 ${b.n}개` : '시세 받은 적 없음';
-  if (b.fail > b.ok) return `🌍 ${who}바이낸스에 못 닿음: ${b.err || '이유 모름'} (${hm(b.fail)})${b.until > now ? ` · ${Math.max(1, Math.ceil((b.until - now) / 60e3))}분 쉬고 다시` : ''} · ${got}`;
+  if (b.fail && b.fail >= b.ok) return `🌍 ${who}바이낸스에 못 닿음: ${b.err || '이유 모름'} (${hm(b.fail)})${b.until > now ? ` · ${Math.max(1, Math.ceil((b.until - now) / 60e3))}분 쉬고 다시` : ''} · ${got}`;
   return `🌍 ${who}${got}`;
 }

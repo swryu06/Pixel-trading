@@ -25,7 +25,7 @@ import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
 import { plIn } from './poslock.js'; // 🔒 v228.66
 import { tlIn } from './tline.js'; // 📐✅📈 v228.70
-import { nrIn } from './upgate.js'; // 🔓 v228.89
+import { nrIn, gwIn } from './upgate.js'; // 🔓 v228.89
 import { edIn } from './entrydip.js'; // 🩺 v228.89
 import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
@@ -200,6 +200,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
+    st.gwView = gwIn(M.gw); // 🔓 v228.89 서버 문턱의 💱 · 🔓 기준 문장 (예전 서버면 undefined → 폰 기록으로)
     st.nrView = M.nr ? nrIn(M.nr) || undefined : undefined; // 🔓 v228.89 서버의 노이즈 손절 위험 풀기 진행 (🚧 카드)
     st.rckView = M.rck ? rpIn(M.rck) || undefined : undefined; // ⏩ v228.69 서버의 과거 기록 검사 (📋 · 예전 서버면 없음)
     st.shpView = M.shp ? shpIn(M.shp) || undefined : undefined; // 🧹 v228.69 서버의 그림자 정리 후보 (📋)

@@ -21,7 +21,7 @@ import { spSum, spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { plSum, plIn } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (📋 한 줄 → 폰)
 import { tlSumOf, tlIn } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (📋 세 줄 · 차트 선 → 폰)
-import { noiseRelOf, nrIn } from './upgate.js'; // 🔓 v228.89
+import { noiseRelOf, nrIn, gwOut } from './upgate.js'; // 🔓 v228.89
 import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { ewSumC, ewIn } from './exitwho.js'; // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
 import { edSumC, edIn } from './entrydip.js'; // 🩺 v228.89 매수 직후 진단 (서버가 셈 → 폰 기록 탭 · 📋)
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
@@ -325,6 +325,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     lb: (() => { try { return { s: labOut(), cw: cwSum(cfg, null, now), mj: mjSum(cfg), eh: ehSum(cfg, undefined, now) }; } catch { return null; } })(), // 🧪 v228.79 B1 채원·무진·은호 (상태 · 📋 줄 → 폰)
     lb2: (() => { try { return { ia: iaSum(cfg, now), hr: hrSum(cfg, undefined, now, { max: HR_EMIT_MAX }), ty: tySum(cfg, undefined, now), sy: sySum(cfg) }; } catch { return null; } })(), // 🧪 v228.82 B1 이안·하람·태윤·소율 (📋 줄 · 🧯 최근 보고 → 폰 · 직원 상태는 lb.s)
     ...(() => { try { const x = ldSplit(ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 })); return { ld: x.b, ldt: x.t }; } catch { return { ld: null, ldt: null }; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 11000바이트 · 15초 기억 · 따로 보냄) · 1분마다 바뀌는 시각은 작은 ldt 로 (본문은 발견이 바뀔 때만 감)
+    gw: (() => { try { return gwOut(null, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18, now); } catch { return null; } })(), // 🔓 v228.89 서버 문턱의 💱 호가 기준 · 🔓 풀린 기준 문장 → 폰 🚧 카드 (폰 기록 말고 서버 값)
     wn: (() => { try { return wnOut(engine); } catch { return null; } })(), // 🌍 v228.89 📡 감시 개수 · 마지막 시세 시각 · 받은 코인 수 · 실패 이유 (≤ 400바이트)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };

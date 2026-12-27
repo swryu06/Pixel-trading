@@ -64,7 +64,7 @@ export function chiefData(e, now = Date.now()) {
     simGate30m: (d.ugs || []).map(([k, u]) => ({ src: k, pass: [r2(u.pass.avg), u.pass.n], block: [r2(u.block.avg), u.block.n], wait: u.wait })),
     confirm: { mine: d.cs?.mine ?? null, now: d.cs?.now ?? null, n: d.cs?.n ?? 0 }, beR: d.bt?.r ?? null,
     scoreBands: { weak: d.bd?.weak?.avg ?? null, pass: d.bd?.pass?.avg ?? null, strong: d.bd?.strong?.avg ?? null, n: d.bd?.n ?? 0, trust: d.bd?.trust || '' },
-    kit: (d.kit || []).map(([name, st, num]) => [name, st, num]),
+    kit: (d.kit || []).filter(r => r[3] !== 'entrydip').map(([name, st, num]) => [name, st, num]), // 🩺 v228.89 매수 직후 진단은 수빈 AI 자료에서 뺌 (AI 0원 · 화면 기록만)
     staff: jobRows(c, ctx, now).map(r => ({ key: r.key, name: r.name, job: r.job, dev: r.devices.map(v => `${v.label}: ${v.word || v.state}${v.num ? ` (${v.num})` : ''}`), today: r.today, grade: r.grade })),
     aiCostKRW: { today: Object.fromEntries(Object.entries(costT).map(([w, k]) => [w, Math.round(k)])), week: Object.fromEntries(costW.map(([w, k]) => [w, Math.round(k)])), budget: c.aiDailyBudgetKRW },
     rules: (d.rl || []).slice(0, 10).map(r => `${r.agent}: ${String(r.text || '').slice(0, 80)}`),

@@ -155,6 +155,22 @@ export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
   if (nr?.on) { lim.noiseMax = NREL.off; why.push(`노이즈 손절 위험 풀림 (${nr.n}건 평균 +${nr.avg}%)`); }
   return { ...lim, why };
 }
+// 🔓 v228.89 서버 → 폰 (🚧 카드 💱 · 🔓 줄): 서버 문턱이 실제로 쓰는 기준 문장 (폰 기록은 서버와 안 맞을 수 있음) · 30초 묶음 · 짧은 문장만
+export const GW_KINDS = Object.freeze(['upbit', 'binance', 'breakout']);
+let gwC = null;
+export function gwOut(list = null, rtPct = 0.2, now = Date.now()) {
+  if (!list && gwC && now - gwC.at < 30e3 && gwC.rt === rtPct) return gwC.v;
+  const L = list || upGateLog(), v = {};
+  for (const k of GW_KINDS) { try { v[k] = { sp: String(spreadMaxOf(L, rtPct, k).why).slice(0, 160), why: gateLimits(L, rtPct, k).why.slice(0, 8).map(w => String(w).slice(0, 80)) }; } catch { /* 빼고 보냄 */ } }
+  if (!list) gwC = { at: now, rt: rtPct, v };
+  return v;
+}
+export function gwIn(x) {
+  if (!x || typeof x !== 'object') return undefined;
+  const o = {};
+  for (const k of GW_KINDS) { const y = x[k]; if (y && typeof y === 'object' && typeof y.sp === 'string' && Array.isArray(y.why)) o[k] = { sp: y.sp.slice(0, 160), why: y.why.filter(w => typeof w === 'string').slice(0, 8).map(w => w.slice(0, 80)) }; }
+  return Object.keys(o).length ? o : undefined;
+}
 // 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화
 export const upGateLog = () => load('upGate', []);
 //  📡 넓힌 감시(w) 기록은 따로 셈: 예전 목록 신호는 지금처럼 최근 300건 그대로 · w 는 통과 WIDE.keepPass · 막힘 WIDE.keepBlock 건까지 (예전 기록을 밀어내지 않게)
