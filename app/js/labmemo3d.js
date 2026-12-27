@@ -89,7 +89,8 @@ export function lmVisitor3(K, scene, layer, proj, { board = null, calm = false }
       if (lmVisitStart(st, v)) {
         want = notes;
         const busy = Object.values(o?.people || {}).some(p => p.atSell || p.atReview);
-        if (calm || busy) { shown = want; takeAt = t + LM3.takeMin; }
+        if (ph !== 'idle') { if (ph === 'down') shown = want; } // 🔧 검사: 걷는 중 새 붙임 → 순간이동 없이 (올라가는 중이면 붙일 때 · 내려가는 중이면 바로)
+        else if (calm || busy) { shown = want; takeAt = t + LM3.takeMin; }
         else { if (!c) mk(); ph = 'up'; at0 = t; path = LM3.way.map(P); c.pos = P(LM3.way[0]); c.root.visible = true; }
       } else if (ph === 'idle') { if (lmNoteKey(notes) !== lmNoteKey(shown)) shown = notes; } // 상태만 바뀜 (그림자 → 실전 · 떼어짐)
       if (ph !== 'idle' && c) {

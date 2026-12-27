@@ -201,7 +201,7 @@ const buyRate = (rows, id, from, to, line = false) => { const R = (rows || []).f
 export function lmStep(memo, s, now = Date.now(), { md = 'auto', judge = refOk } = {}) {
   if (!memo || memo.ph === 'off') return '';
   const life = (memo.ph === 'ok' ? LM.keepD : LM.expD) * DAY;
-  const off = why => { memo.ph = 'off'; memo.offAt = now; memo.why = clean(why, 24); return 'off'; };
+  const off = why => { memo.ph = 'off'; memo.offAt = now; memo.why = clean(why, 24); if (!/지남/.test(why) && s && typeof s === 'object') (s.ban = s.ban && typeof s.ban === 'object' ? s.ban : {})[memo.id] = now + LM.expD * DAY; return 'off'; }; // 🔧 검사: 성적으로 떼어진 메모는 3일 다시 안 붙임
   if (now - memo.at > life) return off(memo.ph === 'ok' ? '7일 지남' : '3일 지남');
   if (!memo.cond) return ''; // 보기만
   const srcs = [s.log, s.tk];
@@ -317,7 +317,7 @@ export function lmFill(s, { prices = {}, trades = [], now = Date.now() } = {}) {
     if (p > 0 && r.px > 0 && age <= LM.staleMin * 60e3) { r.v = r3((p / r.px - 1) * 100); n++; return true; }
     return age <= LM.staleMin * 60e3;
   });
-  const by = new Map(); for (const t of trades || []) if (t?.pid != null && fin(+t.pct)) by.set(t.pid, +t.pct);
+  const by = new Map(); for (const t of trades || []) if (t?.pid != null && !t.gone && fin(+t.pct)) by.set(t.pid, +t.pct);
   s.tk = s.tk.filter(r => { if (fin(r.v)) return true; const v = by.get(r.pid); if (v != null) { r.v = v; n++; return true; } return now - r.at <= LM.techWaitD * DAY; });
   return n;
 }
@@ -330,7 +330,8 @@ export function lmBoardUpdate(s, now = Date.now(), src = null) {
   if (!mid || s.mid === mid) return 0;
   s.mid = mid;
   const finds = [...lmFromPosts(bm.posts), ...lmFromSeats({ sg: src?.sg || sgRead(), ss: src?.ss || ssRead(), now })];
-  const { add, drop } = lmPick(finds, s.mem, now);
+  const ban = s.ban && typeof s.ban === 'object' ? s.ban : {};
+  const { add, drop } = lmPick(finds.filter(f => !(+ban[lmMemo(f, now).id] > now)), s.mem, now); // 🔧 검사: 떼어진 메모를 다음 회의에 바로 다시 붙이지 않음
   for (const m of s.mem) if (drop.includes(m.id) && m.ph !== 'off') { m.ph = 'off'; m.offAt = now; m.why = '⚖ ✅ 메모 자리'; }
   s.mem.push(...add);
   if (add.length) { s.pin = now; s.pinN = (+s.pinN || 0) + 1; }
@@ -346,6 +347,7 @@ export function lmTick(eng = ENG, { now = Date.now(), judge = refOk, trades = nu
   for (const m of s.mem) lmStep(m, s, now, { md, judge });
   s.mem = s.mem.filter(m => m.ph !== 'off' || now - (+m.offAt || 0) <= LM.offD * DAY).slice(-12);
   s.log = prune(s.log, now); s.tk = prune(s.tk, now);
+  if (s.ban && typeof s.ban === 'object') { for (const [k, u] of Object.entries(s.ban)) if (!(+u > now)) delete s.ban[k]; } // 기한 지난 금지 지움
   lmSave(s);
   return s;
 }

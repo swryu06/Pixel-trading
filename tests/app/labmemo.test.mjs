@@ -271,3 +271,17 @@ test('고리·화면 자리 (소스): agents 두 줄 · 서버 lm · 폰 lmView 
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js']) assert.doesNotMatch(read(`app/js/${f}`), /labmemo|lmLine/, f);
   assert.doesNotMatch(read('app/js/labhr.js'), /labmemo/);
 });
+
+test('🔧 검사: 성적으로 떼어진 메모는 다음 회의에 3일 다시 안 붙음 (기한으로 떼어진 건 다시 붙을 수 있음)', () => {
+  const judge = () => true, f = F('chase', 40, -0.5, -3.4), m = L.lmMemo(f, NOW); m.ph = 'live'; m.liveAt = NOW;
+  const rows = [...Array(16)].map((_, i) => ({ m: `KRW-A${i}`, at: NOW + i * 60e3, v: i % 2 ? 0.5 : 0.3, ids: [m.id] })).concat([...Array(10)].map((_, i) => ({ m: `KRW-B${i}`, at: NOW + i * 60e3, v: i % 2 ? -0.3 : -0.2, ids: [] })));
+  const s = { mem: [m], log: rows, tk: [] };
+  assert.equal(L.lmStep(m, s, NOW + D, { judge }), 'off'); assert.ok(s.ban[m.id] > NOW + 3 * D);
+  const pos = F('ss:h:9', 60, 0.3, 3.5, { days: 5, coins: 12 });
+  const bm = { last: { id: 'X1' }, posts: [{ what: 'chase', ko: '추격', effect: { n: 40, mean: -0.5, t: -3.4 } }, { what: 'ss:h:9', ko: '9시', effect: { n: 60, mean: 0.3, t: 3.5 } }] };
+  assert.equal(L.lmBoardUpdate(s, NOW + D + 1, { bm, sg: [], ss: [] }), 1);
+  assert.ok(!s.mem.some(x => x.ph !== 'off' && x.id === m.id)); assert.ok(s.mem.some(x => x.ph === 'shadow' && x.id === L.lmMemo(pos).id));
+  const s2 = { mem: [], log: [], tk: [], ban: { [m.id]: NOW + D - 1 } }; // 기한 지난 금지
+  assert.ok(L.lmBoardUpdate(s2, NOW + D, { bm, sg: [], ss: [] }) >= 1); assert.ok(s2.mem.some(x => x.id === m.id));
+  const e = L.lmMemo(f, NOW); const s3 = { mem: [e], log: [], tk: [] }; L.lmStep(e, s3, NOW + 3 * D + 1, { judge }); assert.equal(e.why, '3일 지남'); assert.ok(!s3.ban);
+});
