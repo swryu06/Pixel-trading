@@ -32,7 +32,7 @@ import * as XB from './scorelearn.js';
 import { aceStats, aceGate, ACE_CODE } from './acecode.js';
 import { WARN56 } from './llm.js'; // 🧠 v226.17 5.6 못 씀 알림 글
 import { STYLE_KO } from './analog.js';
-import { lotLabel } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫 표시
+import { lotLabel, isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫 표시
 import { redact } from './redact.js';
 import { bnStat, bnLine } from './binance.js'; // 🌍 v228.89 바이낸스 시세 받은 기록 (카드 줄)
 import { linkWake, linkOf } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복구
@@ -1178,7 +1178,7 @@ function renderTrade(e) {
     engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
   };
   const r = lastResult;
-  const ws = liveWaits(st.waits, { held: st.positions || [] }); // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
+  const ws = liveWaits(st.waits, { held: (st.positions || []).filter(p => !isCodeLot(p)) }); // 🤝 v228.126 코드 몫만 있는 코인의 대기는 살아 있음 (회의 몫으로 삼) // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
   const waitWhen = w => waitWhenKo(w, Date.now());
   $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'

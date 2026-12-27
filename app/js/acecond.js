@@ -216,10 +216,12 @@ export const acMethods = {
   acNo(x, px) {
     const run = acRunPct(x.sp);
     if (px > x.px0 * (1 + run / 100)) { if (x.live) this.ui?.say?.('GUARD', `⏳ ${x.n}: 승우 조건은 닿았지만 회의 가격보다 ${r2((px / x.px0 - 1) * 100)}% 올라 추격 한도(+${run}%)를 넘어 안 삽니다.`); return 'run'; }
-    if ((this.st?.positions || []).some(p => p.market === x.m)) return 'held';
+    let lot = null; try { lot = this.lotCodeOnly?.(x.m) || null; } catch { lot = null; } // 🤝 v228.126 코드 몫만 있는 코인은 따로 회의 몫 (propose 가 한도)
+    if (!lot && (this.st?.positions || []).some(p => p.market === x.m)) return 'held';
+    if (lot) { try { if (!(this.lotRoom(lot) >= 6000)) return 'held'; } catch { return 'held'; } } // 한 코인 한도 − 코드 몫 < 회의 몫 최소 (lots.js LOT.minBuy)
     if ((this.st?.waits || []).some(w => w.market === x.m)) return 'wait';
     if (this.st?.kill) return 'kill';
-    try { if (this.block?.(this.ph?.(), x.m)) return 'block'; } catch { return 'block'; }
+    try { if (lot ? this.block?.(this.ph?.(), x.m, lot, false) : this.block?.(this.ph?.(), x.m)) return 'block'; } catch { return 'block'; }
     return '';
   },
   async acGo(x, px, now = Date.now()) {

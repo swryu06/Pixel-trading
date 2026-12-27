@@ -24,6 +24,6 @@ test('⏳ 대기 카드: 시간 안 · 반등 확인 중 · 끝난 대기는 카
   assert.equal(waitWhenKo({ expiresAt: t0, touch: { at: t0 - 2 * 60e3 } }, t0 + 60e3), '🪃 반등 확인 중 · 09:22까지');
   assert.equal(waitWhenKo({ expiresAt: t0, end: t0 + 5 * 60e3 }, t0 + 60e3), '🪃 반등 확인 중 · 09:19까지');
   const main = readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
-  assert.match(main, /const ws = liveWaits\(st\.waits, \{ held: st\.positions \|\| \[\] \}\);/);
+  assert.match(main, /const ws = liveWaits\(st\.waits, \{ held: \(st\.positions \|\| \[\]\)\.filter\(p => !isCodeLot\(p\)\) \}\);/); // 🤝 v228.126 코드 몫만 있는 코인의 대기는 보임
   assert.match(main, /판단 · \$\{waitWhen\(w\)\}<\/span>/);
 });
