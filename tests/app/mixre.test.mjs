@@ -15,6 +15,7 @@ const J = await import('../../app/js/journal.js');
 const { LLM } = await import('../../app/js/llm.js');
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const DAY = 86400e3;
+const AU = { mixRe: 'auto' }; // ✅ v228.106 증명 길 고정
 
 const pick = (m, name, price, o = {}) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: { spreadPct: 0.1, imbalance: 0.2 },
   sf: { price, ret5m: 0.4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } },
@@ -49,7 +50,7 @@ function realLLM() {
   return { l, sent, costs };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
+  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, mixRe: 'auto' /* ✅ v228.106 기본은 'live' · 이 파일은 증명 길(auto) 고정 · 바로 실전은 mixrelive.test */, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,
 });
@@ -87,7 +88,7 @@ test('🤝 같은 쪽: base × (1 + 가점) · 가점 최대 0.25 · ±2 안 · 
 
 const rep3 = () => ({ items: [{ market: 'KRW-AAA', score: 1, evidence: ['거래대금 2배'], inp: { valX: 2, ret5m: 0.4 } }, { market: 'KRW-BBB', score: -1, evidence: [], inp: { valX: 0.5 } }, { market: 'KRW-CCC', score: 0, evidence: [], inp: { valX: 1 } }, { market: 'KRW-DDD', score: 0.5, evidence: [], inp: {} }] });
 const hk3 = { ok: true, live: false, map: { 'KRW-AAA': { s: -1, v: '과열 추격' }, 'KRW-BBB': { s: -1, v: '약함' }, 'KRW-CCC': { s: 1, v: '거래대금 늘어남' } } };
-const C0 = () => ({ cfg: { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 0 }, day: {}, snap: { picks: [] } });
+const C0 = () => ({ cfg: { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 0, mixRe: 'auto' }, day: {}, snap: { picks: [] } });
 
 test('↔ 엇갈림: 직원마다 한 요청에 묶음 (코드 숫자·코드 점수·규칙·처음 Haiku 점수·의견) · JSON 검사 · 빠진 후보·실패·시간 초과 → base', async () => {
   mem.clear();
@@ -165,10 +166,10 @@ test('📏 증명 (직원마다): 짝 회의 30번↑ · 칸 20↑ · 평균 > 0
   const now = Date.parse('2026-12-04T00:00:00Z');
   assert.equal(R.mrTick({ mixRe: 'shadow' }, L30, now), null, '연습만: 안 바뀜');
   assert.equal(R.mrTick({ mixRe: 'off' }, L30, now), null);
-  const t = R.mrTick({}, L30, now);
+  const t = R.mrTick(AU, L30, now);
   assert.equal(t.say[0].who, 'TARO'); assert.match(t.say[0].text, /합의·재정리가 .*실전/);
   assert.equal(R.mrPhase('TARO', now), 'live'); assert.equal(R.mrPhase('DIANA', now), 'shadow');
-  assert.ok(R.mrLive({}, 'TARO', now) && !R.mrLive({ mixRe: 'shadow' }, 'TARO', now) && !R.mrLive({ mixA: 'off' }, 'TARO', now));
+  assert.ok(R.mrLive(AU, 'TARO', now) && !R.mrLive({ mixRe: 'shadow' }, 'TARO', now) && !R.mrLive({ mixA: 'off' }, 'TARO', now));
   assert.match(read('app/js/mixre.js'), /refOk\(`mixre:\$\{who\}`/);
 });
 
@@ -178,12 +179,12 @@ test('↩ 되돌림: 실전 뒤 짝 회의 20번↑ 평균 < 0 · t < −1 → 3
   localStorage.setItem('pt.' + R.MRE.st, JSON.stringify({ LEVI: { ph: 'live', at } }));
   const old = team('LEVI', 40, { t0: at - 80 * 3600e3 }), bad19 = team('LEVI', 19, { t0: at + 60e3, good: false }), bad = team('LEVI', 22, { t0: at + 60e3, good: false });
   const now = at + 3 * DAY;
-  assert.equal(R.mrTick({}, [...old, ...bad19], now), null, '19번은 아직');
-  const t = R.mrTick({}, [...old, ...bad], now);
-  assert.match(t.say[0].text, /3일 지금 점수/); assert.equal(R.mrPhase('LEVI', now), 'rest'); assert.equal(R.mrLive({}, 'LEVI', now), false);
+  assert.equal(R.mrTick(AU, [...old, ...bad19], now), null, '19번은 아직');
+  const t = R.mrTick(AU, [...old, ...bad], now);
+  assert.match(t.say[0].text, /3일 지금 점수/); assert.equal(R.mrPhase('LEVI', now), 'rest'); assert.equal(R.mrLive(AU, 'LEVI', now), false);
   const ps = R.mrStart({ ask: () => { throw new Error('부르면 안 됨'); } }, C0(), { LEVI: Promise.resolve(hk3) }, { LEVI: rep3() }, { keyOk: true, now: now + DAY });
   assert.equal((await R.mrDone(ps)).LEVI.rest, 1);
-  const t2 = R.mrTick({}, [...old, ...bad], now + 3 * DAY + 1);
+  const t2 = R.mrTick(AU, [...old, ...bad], now + 3 * DAY + 1);
   assert.match(t2.say[0].text, /다시 🧪 연습/);
   const s2 = JSON.parse(localStorage.getItem('pt.' + R.MRE.st));
   assert.equal(s2.LEVI.ph, 'shadow'); assert.equal(R.mrEvidence('LEVI', [...old, ...bad], { from: s2.LEVI.from }).n, 0, '새로 셈');
@@ -223,8 +224,8 @@ test('🟢 실전 직원: 회의가 기다림 · 점수판에 합친 점수 (MRU
   assert.deepEqual(Object.keys(sp.now), ['DIANA']); assert.deepEqual(Object.keys(sp.later).sort(), ['LEVI', 'TARO']);
   assert.deepEqual(Object.keys(await R.mrDone(sp.now)), ['DIANA'], '안 끝나는 연습 요청을 기다리지 않음');
   assert.deepEqual(R.mrSplit(ctx(P2(), { mixRe: 'shadow' }).cfg, { DIANA: nv }).now, null, '⚙ 연습만이면 안 기다림');
-  assert.deepEqual(R.mrSplit({}, null), { now: null, later: null });
-  assert.ok(o.said.some(([w, t]) => w === 'DIANA' && /🤝 합의·재정리 \(🟢 실전/.test(t)));
+  assert.deepEqual(R.mrSplit(AU, null), { now: null, later: null });
+  assert.ok(o.said.some(([w, t]) => w === 'DIANA' && /🤝 합의·재정리 \(✅ 실전\)/.test(t)));
   assert.ok(b.analysts.mr?.DIANA?.map, '재회의용');
   const o2 = io(), { l: l2, sent: s2 } = realLLM();
   const c = await A.runResearch(l2, { ...ctx(P2()), prior: b.analysts }, o2);
@@ -237,29 +238,29 @@ test('☁️ 서버 → 폰 · 🤝 카드 두 번째 줄 · ⚙ 네 곳 · 💾
   const now = Date.parse('2026-12-03T00:00:00Z');
   localStorage.setItem('pt.' + R.MRE.st, JSON.stringify({ DIANA: { ph: 'live', at: now - DAY }, LEVI: { ph: 'rest', until: now + DAY } }));
   R.mrMemoReset();
-  const s = R.mrSlim({}, now, { list: team('TARO', 12), force: true });
+  const s = R.mrSlim(AU, now, { list: team('TARO', 12), force: true });
   assert.ok(JSON.stringify(s).length < 600, JSON.stringify(s).length);
   const v = R.mrIn(JSON.parse(JSON.stringify(s)));
   assert.equal(v.s.T.n, 12); assert.equal(v.s.D.p, 'live'); assert.equal(v.s.L.u, now + DAY);
   assert.equal(R.mrIn({ s: { T: { p: 'x', n: -3, x: 'y' } }, m: 'evil' }).s.T.p, 'shadow');
-  const rows = R.mrRows({}, now, s);
-  assert.match(rows.TARO, /^합의·재정리: 🧪 연습 12\/30 · 평균 .* · t .* · 엇갈림 0회 · 오늘 ₩0$/); assert.match(rows.DIANA, /🟢 실전/); assert.match(rows.LEVI, /↩ 쉼/);
+  const rows = R.mrRows(AU, now, s);
+  assert.match(rows.TARO, /^합의·재정리: 🧪 연습 12\/30 · 평균 .* · t .* · 엇갈림 0회 · 오늘 ₩0$/); assert.match(rows.DIANA, /🟢 실전/); assert.match(rows.LEVI, /↩ 💤 쉼/);
   assert.match(R.mrRows({ mixRe: 'off' }).TARO, /끔/);
-  const card = X.mxCard({}, now, null, rows);
+  const card = X.mxCard(AU, now, null, rows);
   assert.match(card, /📈 민재[\s\S]*합의·재정리: 🧪 연습[\s\S]*💰 재윤[\s\S]*합의·재정리: 🟢/);
   assert.doesNotMatch(X.mxCard({}, now), /합의·재정리/);
   assert.match(read('app/js/srvhost.js'), /mr: \(\(\) => \{ try \{ return mrSlim\(cfg, now\)/);
   assert.match(read('app/js/viewer.js'), /st\.mr = mrIn\(M\.mr\)/);
   const m = read('app/js/main.js');
   assert.match(m, /mxCard\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.mx : null, mrRows\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.mr : null\)\)/);
-  assert.match(m, /f\.elements\.mixRe\.value = \['shadow', 'off'\]\.includes\(c\.mixRe\)/); assert.match(m, /c\.mixRe = \['shadow', 'off'\]\.includes\(f\.elements\.mixRe\.value\)/);
-  assert.equal(S.DEFAULT_SETTINGS.mixRe, 'auto'); assert.equal(S.DEFAULT_SETTINGS.mrV1, 1);
+  assert.match(m, /f\.elements\.mixRe\.value = \['auto', 'shadow', 'off'\]\.includes\(c\.mixRe\)/); assert.match(m, /c\.mixRe = \['auto', 'shadow', 'off'\]\.includes\(f\.elements\.mixRe\.value\)/);
+  assert.equal(S.DEFAULT_SETTINGS.mixRe, 'live', '✅ v228.106'); assert.equal(S.DEFAULT_SETTINGS.mrV1, 1);
   const f = U.FIELDS.mixRe; assert.equal(f[0], 'proof'); assert.ok(f[1].length <= 24, f[1]); assert.ok(f[2].length <= 40, f[2]);
-  assert.match(read('app/index.html'), /<select name="mixRe"><option value="auto">[^<]+<\/option><option value="shadow">[^<]+<\/option><option value="off">/);
-  // 한 번만 옮기기 (칸 없으면 'auto' · 직접 고른 값은 그대로)
+  assert.match(read('app/index.html'), /<select name="mixRe"><option value="live">[^<]+<\/option><option value="auto">[^<]+<\/option><option value="shadow">[^<]+<\/option><option value="off">/);
+  // 한 번만 옮기기 (칸 없으면 'live' (✅ v228.106) · 직접 고른 값은 그대로)
   const ls = { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); } };
   ls.setItem('pt.settings', JSON.stringify({ mixRe: 'shadow' })); assert.equal(S.mrMigrate(ls), true); assert.equal(JSON.parse(ls.getItem('pt.settings')).mixRe, 'shadow'); assert.equal(S.mrMigrate(ls), false);
-  ls.setItem('pt.settings', JSON.stringify({ mixRe: 'bad' })); S.mrMigrate(ls); assert.equal(JSON.parse(ls.getItem('pt.settings')).mixRe, 'auto');
+  ls.setItem('pt.settings', JSON.stringify({ mixRe: 'bad' })); S.mrMigrate(ls); assert.equal(JSON.parse(ls.getItem('pt.settings')).mixRe, 'live');
   assert.ok(B.LEVER_KEYS.includes(R.MRE.st));
   assert.match(read('app/js/backup.js'), /if \(!\(o\.mrV1 >= 1\)\) mrFixS\(o\)/);
   assert.match(read('app/sw.js'), /'js\/mixre\.js'/);

@@ -815,6 +815,8 @@ export const DEFAULT_SETTINGS = {
   newsCal: 'auto',               // 📰 v228.46 뉴스 종류별 실제 영향 (코드 · AI 0원): 'auto' 그림자로 기록 → 뉴스 후보 30↑ · 회의 1등 xr 차이 t>1 이면 기찬 점수 몫을 종류별로 ×0.5~1.5 (부호 그대로 · 해킹·유의는 안 좋게) · 뉴스 매수 20번 합 < 0 이고 원래보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (newscat.js)
   wgtKeep: 'auto',               // ⚖️ v228.92 직원 무게 합계 유지 + 최소 ×0.8 + ⏱ 스캘핑 30분 채점 (대표님 결정 · 바로 실전): 'auto' 실전 + 바꾼 뒤 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전
   learnMore: 'auto',             // 📐 v228.92 학습 공식 다른 직원에게도 (재윤·헌재·하준 · 민재 학습 공식과 같은 방법): 'auto' 그림자 → 시험 → 새 회의 확인 → 실전 · 'on' 시험 통과하면 바로 · 'off' 기본 규칙
+  gridGuard: 'auto',             // 🛠 v228.106 그리드 손해 줄이기: 'auto' 그림자(그리드 거래에 '미뤘을 것' 표시) → 증명 → 실전(1분·3분 내림·호가 넓으면 그 1분 안 삼) → 실전 20건 예전보다 나쁘면 3일 되돌림 · 'shadow' 기록만 · 'off' 예전 그대로
+  ggV1: 1,                       // 🛠 v228.106 새로 설치한 폰은 옮기기(ggMigrate) 필요 없음
   meetUnblock: 'auto',           // 🚪 v228.97 회의 막힘 풀기 (대표님: 바로 실전): 'auto' 약한 장에서 💪 혼자 강한 코인만 시장 하락분 빼고 회의 전 점검 · 위험 회피 장 기준 2→1.5 (강한 코인만) · 풀어서 산 거래 20건↑ 더 나쁘면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전 그대로
   lmV1: 1,                       // 🏛 v228.103 새로 설치한 폰은 옮기기(lmMigrate) 필요 없음
   ubV1: 1,                       // 🚪 v228.97 새로 설치한 폰은 옮기기(ubMigrate) 필요 없음
@@ -825,8 +827,9 @@ export const DEFAULT_SETTINGS = {
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
   dainMix: 'auto',              // 🤝 v228.102 다인 코드+하이쿠 같이 쓰기: 'auto' 그림자(코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 · 기록·채점) → 20쌍↑ 평균 더 높고 55%↑ 이기고 t > 1 · 앞뒤 절반 + · 🧮 심판 → 실전 (15번 합이 예전 계획 그림자보다 못하면 3일 쉼) · 'shadow' 기록만 · 'off' 예전 그대로 · dainHk 'off' 면 안 씀 (dainmix.js)
   dmV1: 1,                       // 🤝 v228.102 새로 설치한 폰은 옮기기(dmMigrate) 필요 없음
-  mixRe: 'auto',                // 🤝 v228.100 코드+하이쿠 합의·재정리 (mixA 위에 · 민재·재윤·헌재): 같은 쪽이면 지금 점수 × (1 + 최대 0.25) · 엇갈리면 Haiku 한 번 더 (직원마다 한 요청 · 20초 · 실패 → 지금 점수) · 'auto' 🧪 기록 → 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + → 🧮 심판 → 실전 (20번↑ 평균 −·t < −1 이면 3일 지금 점수) · 'shadow' 기록만 · 'off' 예전 그대로 · 🤝 해석 하루 1,500원을 같이 씀 (mixre.js)
+  mixRe: 'live',                // ✅ v228.106 기본 'live' 바로 실전 (세 직원 증명 없이 · 짝 12번↑ 평균 −·t < −1 이면 그 직원만 연습 + 3일 쉼 → 그 뒤 증명돼야 실전) · 🤝 v228.100 코드+하이쿠 합의·재정리 (mixA 위에 · 민재·재윤·헌재): 같은 쪽이면 지금 점수 × (1 + 최대 0.25) · 엇갈리면 Haiku 한 번 더 (직원마다 한 요청 · 20초 · 실패 → 지금 점수) · 'auto' 🧪 기록 → 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + → 🧮 심판 → 실전 (20번↑ 평균 −·t < −1 이면 3일 지금 점수) · 'shadow' 기록만 · 'off' 예전 그대로 · 🤝 해석 하루 1,500원을 같이 씀 (mixre.js)
   mrV1: 1,                       // 🤝 v228.100 새로 설치한 폰은 옮기기(mrMigrate) 필요 없음
+  mrV2: 1,                       // ✅ v228.106 새로 설치한 폰은 옮기기(mr2Migrate) 필요 없음 (기본이 이미 'live')
   mixA: 'auto',                 // 🤝 v228.84 민재·재윤·헌재 코드+Haiku 해석 (코드가 계산 → Haiku 깊게가 해석): 'auto' 🧪 연습(기록만) → 직원마다 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + 면 실전 (20번↑ 평균 −·t < −1 이면 3일 코드) · 'shadow' 연습만 · 'off' 끔 · 하루 1,500원 (mixa.js)
   strongPick: 'auto',           // 💪 v228.91 회의 AI 자리를 혼자 강한 순서로: 'auto' 그림자 → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·지금 순서 평균 이상이면 실전 (20건↑ 평균 −·t < −1 → 3일 예전) · 'off' 늘 예전 (그림자 기록만) · 'on' 바로 실전
   deskStrong: 'auto',           // 💪 v228.91 유진 'BTC 5분 약함'에 막힌 혼자 강한 코인 완화: 'auto' 그림자 → 같은 증명 (유진 실제 평균 이상) → 실전 · 'off' · 'on'
@@ -1169,12 +1172,26 @@ export function dmMigrate(ls = LS) {
 }
 dmMigrate();
 // 🤝 v228.100 (대표님 결정 · 한 번만 · mrV1): 저장된 설정에 칸이 없으면 'auto' (🧪 연습부터 · 직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
-export function mrFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.mixRe)) v.mixRe = 'auto'; v.mrV1 = 1; return v; }
+export function mrFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'auto', 'shadow', 'off'].includes(v.mixRe)) v.mixRe = 'live'; v.mrV1 = 1; return v; } // ✅ v228.106 'live' 도 받음 · 칸 없으면 'live'
 export function mrMigrate(ls = LS) {
   if (!ls) return false;
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mrV1 >= 1) return false; mrFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 mrMigrate();
+// 🛠 v228.106 (한 번만 · ggV1): 저장된 설정에 gridGuard 칸이 없으면 'auto' (🧪 연습부터 · 직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function ggFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.gridGuard)) v.gridGuard = 'auto'; v.ggV1 = 1; return v; }
+export function ggMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ggV1 >= 1) return false; ggFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+ggMigrate();
+// ✅ v228.106 합의·재정리 바로 실전 (대표님 결정 "이거 바로 해줘" · 한 번만 · mrV2): 저장된 'auto'(·칸 없음·모르는 값) → 'live' · 직접 고른 'shadow'·'off' 는 그대로 · 예전 백업(backup.js)도 같은 규칙
+export function mr2FixS(v) { if (!v || typeof v !== 'object') return v; if (!['shadow', 'off', 'live'].includes(v.mixRe)) v.mixRe = 'live'; v.mrV1 = 1; v.mrV2 = 1; return v; }
+export function mr2Migrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mrV2 >= 1) return false; mr2FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+mr2Migrate();
 // ⚡ v228.84 토론·리스크 깊이 정리 (대표님 결정 · 한 번만 · stfV2): 강혁·동헌·태오·서진·민호는 Haiku 깊게(high) → ⚡ v228.87 보통(medium) · 깊이는 stf.js 상수 (이 정리는 옛 칸만 · 깊이 칸 값은 안 씀)
 //  깊이는 stf.js 상수라 저장된 설정은 그대로 새 값을 씀 · 혹시 칸에 깊이 글자가 남아 있으면 정리:
 //  모델 칸(agentModels)엔 모델 이름·'stf'·'hk' 만 와야 함 → 깊이 글자면 기본 모델 (Haiku) · 깊이 칸(agentEffort)이 있으면 'high'

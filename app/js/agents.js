@@ -54,7 +54,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
-import { mrTick, mrStart, mrDone, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
+import { MRE, mrTick, mrStart, mrDoneBy, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
@@ -70,6 +70,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { soOrigins, soLive } from './seatorg.js'; // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -799,7 +800,8 @@ export async function runResearch(llm, ctx, io) {
     const minNeed = Math.min(+(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), dryNeed(scoreNeed('risk_on'), ctx.dry?.steps || 0)), top = rows.sort((a, b) => b.best0 - a.best0)[0], topP = rows.find(r => !r.p.sgInj); // 💪 v228.91 검사: 혼자 강해서 더한 후보(sgInj)만 닿으면 회의 안 엶 (회의 수·AI 비용 그대로) // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     kPreRows = rows; kPreMin = minNeed; // 🔟 v175 아래에서 AI 직원이 볼 후보 고르기
     // 🚪 v228.97 회의 막힘 풀기 (⚙ meetUnblock · 꺼짐·쉬는 중 → 예전 그대로): 💪 혼자 강한 코인만 후보 공통 하락분을 빼고 닿는지 봄 (best0 만 · 점수판·기준 그대로)
-    const ubOn = (() => { try { return ubLive(ctx.cfg); } catch { return false; } })();
+    const ubOn0 = (() => { try { return ubLive(ctx.cfg); } catch { return false; } })(), ubOn = ubOn0 && soLive('u', Date.now(), undefined, ctx.cfg); // 🛠 v228.106 🚪 자리 몫이 3일 기록만이면 하락분 빼기(A)·강한 코인 자리 안 함 (보통 자리·기준 B 그대로)
+    if (ubOn0 && !ubOn) ctx.soShU = 1;
     const ubR = ubOn ? (() => { try { return ubRelief(rows, minNeed, true); } catch { return null; } })() : null;
     if (ubR) { ctx.ubPre = ubR; if (ubR.mattered) { ctx.snap.ubM = { all: 1 }; try { io.say('ZEN', ubSayOpen(ubR)); } catch { /* 말만 */ } } }
     // 🛒 v228.106 매수 횟수 늘리기 (morebuy.js): 아깝게 못 닿은 후보는 증명된 단계만큼(0.1·0.2·0.3점) 회의를 엶 (하루 4번) · 못 열면 1·2등을 0원 채점 줄로
@@ -819,11 +821,13 @@ export async function runResearch(llm, ctx, io) {
   const aiWhy = new Map(); // 🔟 v226.22 AI 자리 밖 이유 (점수판 줄 설명 · 'reach' 기준에 못 닿음 · 'full' 자리 꽉 참 · 'front' 코드 점수 없이 앞 5개)
   if (!pr && ctx.snap.picks.length) {
     const all = ctx.snap.picks, subN = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS);
-    let sub0 = subN;
+    let sub0 = subN, old0 = null;
     // 🚪 v228.97 회의 막힘 풀기: 뺀 뒤 점수로 자격 · 💪 강한 코인 최소 2자리 (자리 수 그대로) · 예전 자리에 없던 강한 코인은 회의 번호 기록 (↩ 되돌림 셈)
-    if (kPreRows && ctx.ubPre?.on) { try { const old0 = aiPicksOf(all, ubOldRows(kPreRows), kPreMin, AI_PICKS), nw0 = ubSeats(all, subN, kPreRows, kPreMin, AI_PICKS), add = nw0.filter(p => !old0.includes(p)); sub0 = nw0; if (add.length && !ctx.snap.ubM?.all) { ctx.snap.ubM = { ms: add.map(p => p.market) }; io.say('ZEN', `💪 혼자 강한 코인에게 AI 자리: ${add.map(p => p.name).join(', ')} (시장 하락분 +${ctx.ubPre.adj}점 빼고 봄 · AI 자리 수·매수 기준은 그대로)`); } } catch { /* 예전 자리 그대로 */ } }
+    if (kPreRows && ctx.ubPre?.on) { try { old0 = aiPicksOf(all, ubOldRows(kPreRows), kPreMin, AI_PICKS); const nw0 = ubSeats(all, subN, kPreRows, kPreMin, AI_PICKS), add = nw0.filter(p => !old0.includes(p)); sub0 = nw0; if (add.length && !ctx.snap.ubM?.all) { ctx.snap.ubM = { ms: add.map(p => p.market) }; io.say('ZEN', `💪 혼자 강한 코인에게 AI 자리: ${add.map(p => p.name).join(', ')} (시장 하락분 +${ctx.ubPre.adj}점 빼고 봄 · AI 자리 수·매수 기준은 그대로)`); } } catch { /* 예전 자리 그대로 */ } }
     // 💪 v228.91 혼자 강한 순서 (늘 계산 → 엔진이 그림자 기록 · 증명되면 실전: AI 자리만 이 순서 · 최대 수·AI 비용·매수 기준·리스크 팀·승우는 그대로)
-    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; try { ctx.snap.sgM.o = soOrigins([...new Set([...sub0, ...alt])], { rows: kPreRows, min: kPreMin, old0, seats0: sub0, bl: barLive() }); } catch { /* 🛠 v228.106 꼬리표만 */ } if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    // 🛠 v228.106 🚪 자리 몫이 기록만(3일)일 때: 하락분 빼기·강한 코인 자리를 했다면 받았을 코인 → 그림자 줄 (채점만 · 자리는 그대로)
+    if (ctx.soShU && kPreRows && ctx.snap.sgM) { try { const rc = kPreRows.map(r => ({ ...r })), ur = ubRelief(rc, kPreMin, true); if (ur?.on) { const w = ubSeats(all, aiPicksOf(all, rc, kPreMin, AI_PICKS), rc, kPreMin, AI_PICKS).filter(p => !sub.includes(p)).map(p => p.market); if (w.length) ctx.snap.sgM.sh = { u: w.slice(0, 3) }; } } catch { /* 기록만 */ } }
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
@@ -919,7 +923,7 @@ export async function runResearch(llm, ctx, io) {
   const mrWait = !pr && !!mrS.now;
   const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })(); // (합의·재정리 실전 직원은 자기 처음 Haiku 답을 스스로 기다림 · base 가 Haiku 면 이미 mxAnyLive)
   let mx = null; try { mx = pr ? pr.mx || null : mxWait ? await mxDone(mxP) : null; } catch { mx = null; }
-  let mr = null; try { mr = pr ? pr.mr || null : mrWait ? await mrDone(mrS.now) : null; } catch { mr = null; }
+  let mr = null, mrLate = null; try { if (pr) mr = pr.mr || null; else if (mrWait) { const x = await mrDoneBy(mrS.now, mxT0 + MRE.waitMs); mr = x.mr; mrLate = x.late; } } catch { mr = null; } // ⏱ v228.106 실전 직원도 끝 시각까지만 (늦으면 그 직원은 지금 점수 · 답은 나중에 기록)
   const mxCodeR = { TARO: tc, DIANA: d, LEVI: l };
   let mxU = { live: new Set() }; try { mxU = mxUse(ctx.cfg, mx, { ...(tu && tc ? { TARO: tc } : {}), ...(ccA ? { DIANA: d, LEVI: l } : {}) }); } catch { mxU = { live: new Set() }; }
   let dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
@@ -1006,7 +1010,7 @@ export async function runResearch(llm, ctx, io) {
   try { mxParts(board, mx, { DIANA: d, LEVI: l }, mxU.live, { rec: !pr }); } catch { /* 🤝 v228.84 기록만: Haiku 점수 MXT·MXD·MXL · 실전 MXU · 재윤·헌재 칸은 코드 점수 (TC 는 늘 코드) */ }
   if (!pr && mxP && !mxWait) { try { mxLater(mxP, board, mxT0, mxShow); } catch { /* 🧪 연습: 답이 오면 기록에 나중에 붙임 (회의는 안 기다림) */ } }
   if (mr) { try { mrParts(board, mr, { DIANA: d, LEVI: l }, mrU.live, { rec: !pr }); } catch { /* 🤝 v228.100 기록만: 합친 점수 MCT·MCD·MCL · 실전 MRU · 재윤·헌재 칸은 코드 */ } }
-  if (!pr && mrS.later) { try { mrLater(mrS.later, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
+  if (!pr && (mrS.later || mrLate)) { try { mrLater({ ...(mrS.later || {}), ...(mrLate || {}) }, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
   // 🔟 AI 직원이 안 본 후보: AI 칸은 0점이 아니라 '없음' (📐 학습·성적표·환산이 0점으로 착각하지 않게) · 표시 ai0
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)

@@ -181,7 +181,7 @@ export const methods = {
       const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
       let pos;
       if (scalp) { // 🔁🆕 v203: 스캘핑 보유 (같은 매도 규칙 · 🛟 본전 · 매도 방식 자동 선택)
-        let meas = null; try { meas = J.fillMeas({ planPx: px, spM: o.spread, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); } catch { meas = null; } // 📏 측정만
+        let meas = null; try { meas = J.fillMeas({ planPx: px, spM: fin(o.spM) ? o.spM : o.spread, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); if (o.meas && typeof o.meas === 'object') meas = { ...(meas || {}), ...o.meas }; } catch { meas = null; } // 📏 측정만 · 🛠 v228.106 spM: 측정에만 쓰는 호가 차이 (sp0 손절 칸과 안 섞임 · 📦 그리드) · meas: 길이 더 적는 측정 칸
         const style = o.via === 'desk' ? null : this.exitPickFor?.({ name }, null) || null; // 🎯 v222 데스크는 매도 방식 고르기 안 함 (증명한 계획 그대로)
         pos = { id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, tag: o.tag, thesis: o.thesis || head, regime: null, sit: [], lessonIds: [], ...(o.su ? { su: o.su } : {}), ...(fin(o.spread) ? { sp0: +o.spread.toFixed(3) } : {}), ...styleFields(style), ...(style ? { xp: 1 } : {}), ...ex };
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };

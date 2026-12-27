@@ -129,7 +129,7 @@ export function edSum({ trades = [], cfg = {}, now = Date.now(), v = edLoad(), a
     const hold = +t.holdMin, st = STOPW.has(String(t.restWhy || t.why)) && fin(hold) && hold <= 5;
     const r = { ...r0, s: r0.s || (st ? 1 : 0) }, om = Date.parse(t.opened) || Date.parse(t.at);
     addG(all, t, r);
-    const ks = { lane: edLane(t, adds), hour: edHour(om), chase: edChase(t), sp: edSp(fin(r0.spr) ? r0.spr : gateSp(gl, t.market, om)), sc: edSc(t) };
+    const ks = { lane: edLane(t, adds), hour: edHour(om), chase: edChase(t), sp: edSp(fin(r0.spr) ? r0.spr : fin(+t.sp) && t.sp !== '' && t.sp != null ? +t.sp : gateSp(gl, t.market, om)), /* 🛠 v228.106 산 직후 호가 → 산 때 잰 호가(거래 sp · 📏 측정) → 🚧 문턱 기록 */ sc: edSc(t) };
     for (const [dk, k] of Object.entries(ks)) addG(G[dk][k] ||= grp(), t, r);
     rows.push({ at: om, nm: String(t.name || String(t.market).slice(4)).slice(0, 14), ln: ks.lane, d3: r.d[1], u3: r.u[1], s: r.s, pct: r2(+t.pct), why: String(t.thesis || '').replace(/\s+/g, ' ').slice(0, 40) });
   }
@@ -213,7 +213,7 @@ export async function edTick(eng, now = Date.now()) {
     }
     const w = edLoad(); // 기다리는 동안 호가 기록(edSpr)이 들어왔을 수 있어 다시 읽고 합침
     for (const [it, p, sk] of got) {
-      const o = w.r[it.key] || {}, keep = { ...(fin(o.spr) ? { spr: o.spr } : {}), ...(fin(o.e0) ? { e0: o.e0 } : {}) }; // 산 직후 호가·첫 체결 값은 남김
+      const o = w.r[it.key] || {}, keep = { ...(fin(o.spr) ? { spr: o.spr } : {}), ...(fin(o.e0) ? { e0: o.e0 } : {}), ...(Array.isArray(o.dep) ? { dep: o.dep } : {}) }; // 산 직후 호가·첫 체결 값·1호가 벽(🛠 v228.106)은 남김
       w.r[it.key] = p ? { ...keep, t: it.at, ...p } : { ...keep, t: it.at, x: sk ? ED.tries : it.n + 1, ...(sk ? { mix: 1 } : {}) };
     }
     edSave(w, now); cache = null;
@@ -243,4 +243,15 @@ export async function edSpr(eng, now = Date.now()) {
     edSave(v, now); cache = null;
     return got.length;
   } finally { eng.__edSpBusy = false; }
+}
+// 🛠 v228.106 길이 산 순간 이미 읽은 호가를 바로 적음 (📦 그리드 등 · 산 뒤 3분 안 호가를 못 읽어도 '호가 기록 없음' 안 됨) · dep: 1호가 [매수벽 원, 매도벽 원]
+export function edSprPut(id, openedAt, sp, o = {}) {
+  if (id == null || !fin(+sp) || +sp < 0) return false;
+  try {
+    const v = edLoad(), k = String(id), x = v.r[k] || { t: fin(+openedAt) ? +openedAt : Date.now() };
+    v.r[k] = { ...x, spr: r3(+sp), ...(Array.isArray(o.dep) && o.dep.every(d => fin(+d) && +d >= 0) ? { dep: o.dep.slice(0, 2).map(d => Math.round(+d)) } : {}), ...(fin(+o.e0) && +o.e0 > 0 && !fin(x.e0) ? { e0: +o.e0 } : {}) };
+    edSave(v); cache = null;
+    if (o.eng?.__edSpSeen) o.eng.__edSpSeen.add(k); // 같은 보유를 산 뒤 호가로 또 안 읽음
+    return true;
+  } catch { return false; }
 }
