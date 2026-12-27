@@ -219,3 +219,33 @@ test('⚙ dainSoft · waitReal · yjSeat 네 곳 · 한 번 옮기기 · 💾 ·
   assert.match(ag, /\.\.\.adPart, \.\.\.dsPart,/); assert.match(ag, /const y = yjSeats\(\{ cfg: ctx\.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx\.yjHot \}\)/);
   assert.match(read('app/js/market.js'), /p\.mv30 = mv/);
 });
+
+test('🔧 검토: ⏳⏳ 겹침 ×1.5 뒤에도 ×0.5 · 🐘 나눠 사기도 ×0.5 · 당긴 돌파 가격은 늘 지금 값 위 (회의 사이 오른 값 기준)', () => {
+  const pd = (o = {}) => ({ market: 'KRW-SOL', krw: 100000, stopPct: 1, ai: { dw5: 1, dw5k: 0.5 }, ...o });
+  const dw = pd({ krw: 150000, ai: { dw5: 1, dw5k: 0.5, dwx: 1, dwk: 1.5 } }); M.dsShrink(dw, cfg0()); assert.equal(dw.krw, 50000, '겹침 ×1.5 빼고 ×0.5');
+  const dc = pd({ krw: 40000, dca: { S: 100000, k1: 40000, k2: 30000, d1: 1, d2: 2, l3: 1 } }); M.dsShrink(dc, cfg0());
+  assert.equal(dc.dca.S, 50000); assert.equal(dc.krw, 20000); assert.equal(dc.dca.k2, 15000);
+  const dc2 = pd({ krw: 8000, dca: { S: 20000, k1: 8000, k2: 6000 } }); M.dsShrink(dc2, cfg0()); assert.equal(dc2.dca, undefined); assert.equal(dc2.krw, 10000, '나눈 몫이 너무 작으면 한 번에 ×0.5');
+  const W = { market: 'KRW-AAA', kind: 'breakout', ref: 1000, entry: 1010, upPct: 1, mv30: 0.4 };
+  const a = M.wrAdjust({ ...W }, { cur: 1005 }); assert.ok(a.e1 > 1005 && a.e1 < 1010, String(a.e1)); assert.equal(a.e1, 1009);
+  assert.equal(M.wrAdjust({ ...W }, { cur: 1008 }), null, '지금 값에서 30분 움직임 안 → 그대로');
+  assert.equal(M.wrAdjust({ ...W }, { cur: 1012 }), null, '이미 넘음 → 안 고침');
+  const mk = M.wrMark([{ ...W }], cfg0(), Date.now(), () => 1005); assert.ok(mk.out[0].w.entry > 1005);
+});
+
+test('🔧 검토: 글로만 말한 저항·매도벽·급락은 STRONG', () => {
+  for (const t of ['바로 위 저항이 두꺼워 관망', '위에 매도벽이 있어 1분 매도 우세', '코인이 급락 중이라 관망']) { const c = M.dsClass({ verdict: 'HOLD', summary: t }, { ok: true, d: { decision: 'HOLD', warn: [] } }); assert.ok(c.strong.length > 0, t); }
+});
+
+test('🔧 검토 2: 강한 글(고점·매물대·손익비·변동성·이탈) · ⏱ 대기로 바뀐 ×0.5 회의도 ×0.5 · ⏳⏳ ×1.5 안 키움 · 손실 한도 안 올림 · 유진 자리는 💪 되돌림(lv) 안 셈', () => {
+  const W = z => M.dsClass({ verdict: 'HOLD', risk_codes: [], ...z }, dp0());
+  for (const t of ['고점 근처라 관망', '위 매물대가 두꺼움', '손익비가 안 나옴', '변동성이 너무 큼', '지지선 이탈']) assert.ok(W({ summary: t }).strong.length, t);
+  const w = { market: 'KRW-A', dw5: 1, entry: 1000 }, pd = { market: 'KRW-A', status: 'ask', ai: { x: 1 } };
+  assert.equal(M.wrFor(w, pd, null), true); M.wrTagPd(w, pd);
+  assert.deepEqual(pd.ai, { x: 1, dw5: 1, dw5k: 0.5 }, '대기 매수: wr 꼬리표 없이 dw5 만');
+  const x = { market: 'KRW-A', krw: 100000, stopPct: 1, maxLossKRW: 500, ai: { dw5: 1, dw5k: 0.5 } }; M.dsShrink(x, cfg0());
+  assert.equal(x.krw, 50000); assert.ok(x.maxLossKRW <= 500, '손실 한도는 줄이기만');
+  assert.match(read('app/js/dupwait.js'), /pd\.ai\?\.dw5 \? '📝 다인 약한 관망 ×0\.5'/);
+  assert.match(read('app/js/agents.js'), /\.\.\.\(out\.dw5 \? \{ dw5: 1 \} : \{\}\)/);
+  assert.match(read('app/js/strong.js'), /live && O\?\.\[m\] !== 'y' &&/);
+});

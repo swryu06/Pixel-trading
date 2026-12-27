@@ -8,7 +8,7 @@
 //     ↩ 자동 쉼: 이 꼬리표 거래 최근 10건(5건↑) 수익률 합 < 0 → 3일 쉼 (관망 그대로 · 기록만) → 다시 실전 (그 뒤 거래만 셈)
 //  ② 🎯 작전 현실화 (⚙ waitReal 'live' 기본 · 'off' 예전 그대로)
 //     '넘으면 사' 돌파 작전(⏳ 엔진 대기 작전 · kind 'breakout')의 가격이 그 코인의 보통 30분 움직임(회의 때 받은 5분봉 · 30분 칸 (고가−저가)÷시가 의 중앙값 · 없으면 0.5%)보다 멀면
-//     → 한 가지 규칙만: 가격을 지금 값 + 0.8 × 30분 움직임 (호가 단위 올림 · 늘 지금 값 위 · 최소 +0.1%) 으로 당김 (원래보다 높이진 않음 · 눌림 작전으로 바꾸지 않음)
+//     → 한 가지 규칙만 (지금 값 = 회의 값과 엔진이 아는 최근 값 중 높은 쪽 · 당긴 가격이 지금 값 아래로 가 바로 사는 일 없음): 가격을 지금 값 + 0.8 × 30분 움직임 (호가 단위 올림 · 늘 지금 값 위 · 최소 +0.1%) 으로 당김 (원래보다 높이진 않음 · 눌림 작전으로 바꾸지 않음)
 //     → 손절·목표는 원래 계획과 같은 % 로 옮김 (원래 손절 규칙) · (목표 % − 왕복 비용) ÷ 손절 % < 1.2 면 당기지 않음 (원래 작전 그대로)
 //     → 꼬리표 작전 w.wr = { e0 원래 가격, mv 30분 움직임 } · 산 거래 pos.ai.wr = 1 · wr0 · wr1 · 기록 meet3Log (원래·당긴 가격 · 결과는 ⏳ 작전 기록 waitLog 로)
 //     👻 원래 작전 그림자: 산 거래의 보유 중 최고(maxPct)가 원래 가격까지 갔으면 원래 작전도 샀다고 보고 같은 팔 값으로 수익률을 셈 (안 갔으면 0 · 대략)
@@ -79,6 +79,9 @@ export const DS_STRONG_TXT = Object.freeze([
   [/이미 보유|보유 ?(중|한도)|하루 ?한도|한도 ?(초과|넘|다 ?씀)/, '보유·한도'],
   [/(BTC|비트코인|비트).{0,6}(급락|폭락)/, 'BTC 급락'],
   [/꼭대기|추격|과열|급등 ?(뒤|후)/, '꼭대기 추격'],
+  [/저항|매도 ?벽/, '바로 위 저항·매도벽'], // 🔧 검토: 위험 칸 없이 글로만 말한 저항·매도벽도 강함
+  [/급락|폭락|투매|패닉/, '급락 중'], // 🔧 검토: BTC 아닌 그 코인 급락도 강함
+  [/고점|과매수|매물대|손익비|R ?: ?R|변동성.{0,6}(큼|커|크|높)|거래 ?정지|이탈/, '고점·매물대·변동성·이탈'], // 🔧 v228.x 검토 2: 고점·과매수·매물대·손익비·큰 변동성·거래 정지·이탈도 강함 (안전 쪽)
 ]);
 export const DS_WEAK_TXT = Object.freeze([
   [/1분.{0,6}매도 ?(우세|쏠림|많)|매도 ?우세|체결.{0,8}(약|매도 ?쪽|매도로)/, '1분 매도 우세'],
@@ -131,19 +134,32 @@ export function dsTag(z, a, bh, prev = {}, out = {}) {
   return { dw5: 1, ai: { ...((prev && prev.ai) || out?.ai || {}), dw5: 1, dw5k: r3(k) } };
 }
 // 주문 직전 크기 (결재 카드 pd) · 키운 배수는 빼고 줄이기만 · 🛎 바닥(ai.mf)·맛보기·더 사기·나눠 사기·직접 주문은 그대로
+// 한 번 손실 한도: 줄인 금액으로 다시 셈 · 원래 값보다 크게는 안 함
+const lossCap = (pd, krw, cfg) => { const v = Math.round(krw * ((+pd.stopPct || 0) + rtOf(cfg)) / 100), o = +pd.maxLossKRW; return fin(o) && o > 0 ? Math.min(o, v) : v; };
 export function dsShrink(pd, cfg = {}) {
   if (!pd || !pd.ai?.dw5 || pd.dsDone) return null;
   pd.dsDone = 1;
-  if (pd.ai.mf || pd.probe || pd.topUp || pd.dca || cfg.mode === 'hand') return null;
+  if (pd.ai.mf || pd.probe || pd.topUp || cfg.mode === 'hand') return null;
   const k = fin(+pd.ai.dw5k) && +pd.ai.dw5k > 0 ? Math.min(1, +pd.ai.dw5k) : M3.k1;
+  // 🔧 검토: 🐘 나눠 사기(pd.dca)도 전체(S)를 ×0.5 · 나눈 몫이 최소 주문 아래면 한 번에 (예전엔 건너뛰어 ×1 로 삼)
+  if (pd.dca && +pd.dca.S > 0) {
+    const S = +pd.dca.S, S1 = Math.floor(S * k), f = S1 / S;
+    if (!(S1 > 0) || S1 >= S) return { krw: S, tot: S, k: 1 };
+    const k1 = Math.floor(+pd.dca.k1 * f), k2 = Math.floor(+pd.dca.k2 * f);
+    if (k1 >= 5000 && k2 >= 5000) { pd.dca = { ...pd.dca, S: S1, k1, k2 }; pd.krw = k1; } else { delete pd.dca; pd.krw = Math.max(S1, Math.min(S, M3.minKRW)); }
+    const krw0 = pd.dca ? S1 : pd.krw;
+    pd.maxLossKRW = lossCap(pd, krw0, cfg);
+    return { krw: krw0, tot: S, k: r2(krw0 / S) };
+  }
   const tot = (+pd.krw || 0) + (+pd.split?.rest || 0);
-  const u0 = (+pd.cbx > 1 ? +pd.cbx : 1) * (+pd.vs?.r > 1 ? +pd.vs.r : 1) * (+pd.sizeK > 1 ? +pd.sizeK : 1);
+  // 🔧 검토: ⏳⏳ 작전 겹침 ×1.5(ai.dwk)가 먼저 키웠어도 빼고 셈 (겹쳐 ×0.75 가 되지 않게)
+  const u0 = (+pd.cbx > 1 ? +pd.cbx : 1) * (+pd.vs?.r > 1 ? +pd.vs.r : 1) * (+pd.sizeK > 1 ? +pd.sizeK : 1) * (+pd.ai?.dwk > 1 ? +pd.ai.dwk : 1);
   if (!(tot > 0)) return null;
   let krw = Math.floor(tot * k / u0);
   if (krw < M3.minKRW) krw = Math.min(tot, M3.minKRW); // 혼자 팔 수 있는 최소 (평소 크기보다 크게는 안 함)
   if (!(krw > 0) || krw >= tot) return { krw: tot, tot, k: 1 };
   if (pd.split?.rest > 0) { const f = krw / tot, first = Math.floor(pd.krw * f); pd.split.rest = Math.floor(krw - first); pd.krw = first; } else pd.krw = krw;
-  pd.maxLossKRW = Math.round(krw * ((+pd.stopPct || 0) + rtOf(cfg)) / 100);
+  pd.maxLossKRW = lossCap(pd, krw, cfg);
   try { const q = Array.isArray(pd.humanQA) ? pd.humanQA[0] : null; if (q && typeof q.q === 'string') q.q += ` · 📝 다인 약한 관망 ×${r2(krw / tot)} (${won(krw)}원)`; } catch { /* 글만 */ }
   return { krw, tot, k: r2(krw / tot) };
 }
@@ -172,17 +188,19 @@ const planPct = (w, e) => {
   return Array.isArray(w?.pp) && fin(+w.pp[0]) && fin(+w.pp[1]) && +w.pp[0] > 0 ? [+w.pp[0], +w.pp[1]] : null;
 };
 // 작전 하나 (순수) → null (안 고침) · { drop: 'rr', rr } · { e0, e1, mv, src, up0, up1, k, rr }
-export function wrAdjust(w, { rt = 0.18 } = {}) {
+//  cur: 엔진이 아는 지금 값 (있으면) · 🔧 검토: 회의 사이 값이 올랐으면 그 값 기준 (당긴 가격이 지금 값 아래 → 바로 사는 추격 막음)
+export function wrAdjust(w, { rt = 0.18, cur = 0 } = {}) {
   if (!w || w.kind !== 'breakout' || w.sh || w.approved || w.wr || w.dw) return null;
-  const ref = +w.ref, e0 = +w.entry; if (!(ref > 0 && e0 > ref)) return null;
-  const bar = fin(+w.mv30) && +w.mv30 > 0, mv = bar ? +w.mv30 : M3.mvFb, up0 = (e0 / ref - 1) * 100;
-  if (!(up0 > mv + 1e-9)) return null;
+  const ref0 = +w.ref, e0 = +w.entry; if (!(ref0 > 0 && e0 > ref0)) return null;
+  const ref = fin(+cur) && +cur > ref0 ? +cur : ref0; if (!(e0 > ref)) return null;
+  const bar = fin(+w.mv30) && +w.mv30 > 0, mv = bar ? +w.mv30 : M3.mvFb, dist = (e0 / ref - 1) * 100, up0 = (e0 / ref0 - 1) * 100;
+  if (!(dist > mv + 1e-9)) return null;
   let e1 = tickUp(ref * (1 + Math.max(M3.minUp, M3.mvK * mv) / 100));
   if (!(e1 > ref)) e1 = tickUp(ref + tickOf(ref));
   if (!(e1 < e0)) return null;
   const pp = planPct(w, e0), rr = pp ? (pp[1] - rt) / pp[0] : null;
   if (pp && !(rr >= M3.rr - 1e-9)) return { drop: 'rr', rr: r2(rr) };
-  return { e0, e1, mv: r3(mv), src: bar ? 'bar' : 'fb', up0: r2(up0), up1: r2((e1 / ref - 1) * 100), k: e1 / e0, ...(rr != null ? { rr: r2(rr) } : {}) };
+  return { e0, e1, mv: r3(mv), src: bar ? 'bar' : 'fb', up0: r2(up0), up1: r2((e1 / ref0 - 1) * 100), k: e1 / e0, ...(rr != null ? { rr: r2(rr) } : {}) };
 }
 // 작전에 적용 (w 를 바꿈): 가격·+% · 손절·목표 같은 %
 export function wrApply(w, a) {
@@ -198,12 +216,12 @@ export function wrTag(w) {
   return `🎯 조정: ${e0.toLocaleString()} → ${e1.toLocaleString()} (30분 움직임 안)`;
 }
 // 엔진 addWaits 앞 (새 작전들) → 고친 작전 [{ w, a }] · 말은 부른 쪽이
-export function wrMark(ws, cfg = {}, now = Date.now()) {
+export function wrMark(ws, cfg = {}, now = Date.now(), pxOf = () => 0) {
   const out = [], drop = [];
   if (wrPhase(cfg, now) !== 'live') return { out, drop };
   for (const w of ws || []) {
     if (!w || typeof w !== 'object') continue;
-    let a = null; try { a = wrAdjust(w, { rt: rtOf(cfg) }); } catch { a = null; }
+    let a = null; try { a = wrAdjust(w, { rt: rtOf(cfg), cur: +pxOf(w.market) || 0 }); } catch { a = null; }
     if (!a) continue;
     if (a.drop) { drop.push({ w, rr: a.rr }); continue; }
     wrApply(w, a); out.push({ w, a });
@@ -211,11 +229,13 @@ export function wrMark(ws, cfg = {}, now = Date.now()) {
   return { out, drop };
 }
 // 이 결재 카드가 지금 사는 당긴 작전 것인가 (dupwait dwFor 와 같은 규칙)
-export const wrFor = (cur, pd, pd0 = null) => !!cur?.wr && !!pd && pd !== pd0 && pd.market === cur.market && !pd.wrDone && pd.status !== 'done';
+export const wrFor = (cur, pd, pd0 = null) => !!(cur?.wr || cur?.dw5) && !!pd && pd !== pd0 && pd.market === cur.market && !pd.wrDone && pd.status !== 'done';
 export function wrTagPd(cur, pd) {
   if (!pd || pd.wrDone) return false;
   pd.wrDone = 1;
-  pd.ai = { ...(pd.ai || {}), wr: 1, wr0: +cur.wr.e0, wr1: +cur.entry };
+  if (cur?.wr) pd.ai = { ...(pd.ai || {}), wr: 1, wr0: +cur.wr.e0, wr1: +cur.entry };
+  // 🔧 v228.x 검토 2: 📝 ×0.5 회의가 ⏱ 회의 중 오름 대기(작전)로 바뀌어 산 것도 ×0.5 (예전엔 꼬리표가 빠져 ×1 로 삼) · 대기 매수엔 👔·📝 줄이기가 안 따라오니 늘 ×0.5
+  if (cur?.dw5) pd.ai = { ...(pd.ai || {}), dw5: 1, dw5k: M3.k1 };
   return true;
 }
 
@@ -317,7 +337,7 @@ export function m3Install(Engine) {
   // ② 작전을 세우기 전: 먼 돌파 가격 당김 (엔진이 당긴 가격으로 말하고 지켜봄)
   wrap('addWaits', function (o, a) {
     let mk = { out: [], drop: [] };
-    try { mk = wrMark(Array.isArray(a[0]) ? a[0] : [], this.cfg || {}, Date.now()); } catch { mk = { out: [], drop: [] }; }
+    try { const P0 = this.prices || {}; mk = wrMark(Array.isArray(a[0]) ? a[0] : [], this.cfg || {}, Date.now(), m => (+P0[m] > 0 ? +P0[m] : 0)); } catch { mk = { out: [], drop: [] }; }
     const r = o.apply(this, a);
     try {
       const now = Date.now(), live = this.st?.waits || [];
@@ -333,7 +353,7 @@ export function m3Install(Engine) {
   });
   // ② 당긴 작전이 사면 꼬리표 (dupwait 와 같은 방법)
   wrap('waitHit', async function (o, a) {
-    const w = a[0], cur = w?.wr ? w : null, pd0 = this.st?.pending || null;
+    const w = a[0], cur = w?.wr || w?.dw5 ? w : null, pd0 = this.st?.pending || null;
     const prev = this.wrCur, prev0 = this.wrPd0; this.wrCur = cur; this.wrPd0 = pd0;
     try { return await o.apply(this, a); } finally {
       this.wrCur = prev ?? null; this.wrPd0 = prev0 ?? null;
@@ -353,8 +373,10 @@ export function m3Install(Engine) {
 }
 
 // ── 요약 (서버 → 폰 · 숫자만) ─────
-const sgRows = () => { try { const s = load('sgBook', null); return Array.isArray(s?.rows) ? s.rows : []; } catch { return []; } };
-const wlRows = () => { try { const a = load('waitLog', []); return Array.isArray(a) ? a : []; } catch { return []; } };
+// 🔧 검토: 서버 stSlice 가 자주 부름 → 큰 기록(sgBook·waitLog)은 30초 기억
+const memo = (f, ms = 30e3) => { let at = 0, v = null; return () => { const t = Date.now(); if (!v || t - at > ms || t < at) { v = f(); at = t; } return v; }; };
+const sgRows = memo(() => { try { const s = load('sgBook', null); return Array.isArray(s?.rows) ? s.rows : []; } catch { return []; } });
+const wlRows = memo(() => { try { const a = load('waitLog', []); return Array.isArray(a) ? a : []; } catch { return []; } });
 export function m3Sum(cfg = {}, now = Date.now(), o = {}) {
   const st = m3State(), trades = Array.isArray(o.trades) ? o.trades : jTrades(), tm = tmOf(cfg), d = st.d?.[kd(now)] || {};
   const A = closed(trades, 'dw5', tm).filter(t => tAt(t) >= (+st.a.from || 0)).slice(-M3.n1);
