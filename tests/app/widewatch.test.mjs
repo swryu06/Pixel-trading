@@ -6,7 +6,7 @@ import * as S from '../../app/js/store.js';
 import * as J from '../../app/js/journal.js';
 import { bookImbalance } from '../../app/js/ta.js';
 import { UpbitLead, _resetUpbit, UPBIT } from '../../app/js/upbit.js';
-import { BinanceLead, _resetBinance, BINANCE } from '../../app/js/binance.js';
+import { BinanceLead, _resetBinance, BINANCE, bnStat, bnLine } from '../../app/js/binance.js';
 import { spreadMaxOf, upGateLog } from '../../app/js/upgate.js';
 import { roundTripPct } from '../../app/js/risk.js';
 const W = await import('../../app/js/upgate.js'); // 📡 넓힌 감시 (바뀌기 전 코드엔 WIDE·wideOff 등이 없음 → 아래 시험이 실패해야 함)
@@ -328,7 +328,7 @@ test('📡 ⚙ 스위치 · 🚧 카드 줄 (자료 없어도 그려짐) · 🧭
   assert.match(main, /c\.wideWatch = f\.elements\.wideWatch\.value !== 'false'/);
   const fn = name => { const i = main.indexOf(`function ${name}(`), j = main.indexOf('\nfunction ', i + 10); return main.slice(i, j); };
   const esc = s => String(s ?? '');
-  const mk = engine => new Function('engine', 'roundTripPct', 'upGateStats', 'wideOff', 'wideOffWhy', 'WIDE', 'esc', 'J', `${fn('wideLine')}\n${fn('wideTrades')}\nreturn { wideLine, wideTrades };`)(engine, roundTripPct, W.upGateStats, W.wideOff, W.wideOffWhy, WIDE, esc, J);
+  const mk = engine => new Function('engine', 'roundTripPct', 'upGateStats', 'wideOff', 'wideOffWhy', 'WIDE', 'esc', 'J', 'S', 'bnStat', 'bnLine', `${fn('wideLine')}\n${fn('wideTrades')}\nreturn { wideLine, wideTrades };`)(engine, roundTripPct, W.upGateStats, W.wideOff, W.wideOffWhy, WIDE, esc, J, S, bnStat, bnLine);
   const cfg = { feePct: 0.04, slippagePct: 0.05 };
   assert.match(mk({ cfg }).wideLine('upbit'), /📡 감시: 아직 시세를 안 받았어요.*넓힌 감시 신호 아직 없음/);
   assert.equal(mk({ cfg }).wideLine('breakout'), '');

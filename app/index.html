@@ -49,7 +49,7 @@
       <div id="overlay"></div>
       <div id="fx-sr" class="srline" role="status" aria-live="polite"></div>
     </div>
-    <div class="card labcard" id="labcard" aria-label="B1 픽셀 랩스 백그라운드 연구소"><div class="labhead"><b class="labttl">🧪 B1 픽셀 랩스 · 백그라운드 연구소</b><span class="labcnt" id="labcnt">7명 · ⏳ 준비 중</span></div><div id="labbox" class="labbox"></div></div>
+    <div class="card labcard" id="labcard" aria-label="B1 픽셀 랩스 백그라운드 연구소"><div class="labhead"><b class="labttl">🧪 B1 픽셀 랩스 · 백그라운드 연구소</b><span class="labcnt" id="labcnt" aria-live="polite">7명</span></div><div id="labbox" class="labbox"></div></div>
     <div class="card stcard" id="stcard"><div class="st-l"><div class="st-h"><b id="st-coin">전체 코인</b><span id="st-mode" class="lbl">스캘핑</span></div><div id="st-big" class="st-big">대기 중</div><div id="st-sub" class="lbl st-sub">—</div></div><div class="st-r"><div class="kv"><span>경과</span><b id="st-el" class="big">0:00</b></div><div class="kv"><span>완료</span><b id="st-done">0/6</b></div><div class="prog"><i id="st-prog"></i></div></div></div>
     <div class="card stepcard"><div id="steps" class="steps"></div></div>
     <div class="card cncard" id="cncard" aria-label="합의 카드"></div>
@@ -110,6 +110,7 @@
     <div class="btnrow"><button type="button" id="onepage-btn" class="primary">📸 한 장 요약 (캡처용)</button></div>
     <div id="vd-line" class="note srvvd hide"></div>
     <div class="px card"><h2>🧾 번호 찾기</h2><p class="note">매매는 T-번호, 회의는 M-번호예요 (텔레그램 알림·기록에 같이 나와요).</p><input id="sid-q" type="search" inputmode="text" autocomplete="off" spellcheck="false" placeholder="T-12 · M-5" aria-label="번호 찾기"><div id="sid-out"></div></div>
+    <div class="px card"><h2>🩺 매수 직후 진단 (7일)</h2><p class="note">산 뒤 1·3·5분 동안 얼마나 빠지고 올랐는지 거래마다 적고, 산 길·시간대·추격·호가 차이별로 어디서 새는지 봐요. 기록만 하고 매매는 안 바꿔요.</p><div id="edcard"></div></div>
     <div class="px card"><h2>🧑‍⚖ 누가 팔았나</h2><p class="note">판 거래마다 매도를 정한 장치와 손절선을 올린 장치 (지난 7일 · 장치마다 횟수 · 지킨 돈 · 놓친 돈). 기록만 하고 매매는 안 바꿔요.</p><div id="xwcard"></div></div>
     <div class="px card"><h2>🧯 사고 보고 (하람)</h2><p class="note">판 거래가 −1.5R 보다 나쁘거나 하루 손익이 −1% 아래로 가면 2분 안에 코드가 시간표(산 이유·장치 · 손절선 움직임 · 누가 팔았나 · 값 · 오류)를 만들고 Haiku 가 짧은 원인·고칠 점을 써요 (하루 50원 · 텔레그램). 최근 30개.</p><div id="hrcard"></div></div>
     <div class="px card"><h2>📅 월간 손익표</h2><p class="note">한 달 매매를 거래마다 (날짜 · 코인 · 매수·매도가 · 수량 · 수수료 · 실현 손익) 엑셀로 열리는 CSV 로 받아요. 키·비밀번호는 안 들어가요.</p><div id="mrcard"></div></div>

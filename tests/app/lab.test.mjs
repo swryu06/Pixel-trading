@@ -37,7 +37,7 @@ test('🧪 3D 자리: 7명 모두 자리·모습 있음 · 위층 사무실 도�
 });
 
 test('🧪 카드: 제목 보임(어두운 글씨 · 사무실 머리표 모양) · 7명 배지 · 이름표 11px 이상', () => {
-  assert.ok(html.includes('🧪 B1 픽셀 랩스 · 백그라운드 연구소') && html.includes('7명 · ⏳ 준비 중'));
+  assert.ok(html.includes('🧪 B1 픽셀 랩스 · 백그라운드 연구소') && /id="labcnt"[^>]*>7명</.test(html) /* 🧪 v228.89 머리 줄은 labui 가 진짜 상태로 채움 (labhead.test) */);
   const ttl = css.match(/\.labttl\{[^}]+\}/)[0];
   assert.match(ttl, /color:var\(--ink\)/); assert.match(ttl, /background:rgba\(255,253,249/);
   const card = css.match(/\.labcard\{[^}]+\}/)[0];

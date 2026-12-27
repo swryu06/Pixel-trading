@@ -18,12 +18,15 @@ import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
 import { i4Ok } from './ind4.js'; // 📊 v228.70
+import { wnIn } from './binance.js'; // 🌍 v228.89 서버 감시 상태 · 바이낸스 시세 기록
 import { scOk } from './deskscore.js'; // 🧠 v228.70
 import { yjmOk } from './deskfam.js'; // 🟢📦 v228.68
 import { wbIn } from './waitshow.js'; // ⏳ v228.52
 import { drIn } from './deskres.js'; // 🎯 v228.50
 import { plIn } from './poslock.js'; // 🔒 v228.66
 import { tlIn } from './tline.js'; // 📐✅📈 v228.70
+import { nrIn } from './upgate.js'; // 🔓 v228.89
+import { edIn } from './entrydip.js'; // 🩺 v228.89
 import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
@@ -192,11 +195,12 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
     st.tlView = M.tl ? tlIn(M.tl) || undefined : undefined; // 📐✅📈 v228.70 서버의 추세선 묶음 (📋 · 차트 선)
-    st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.xwView = M.xw ? ewIn(M.xw) : undefined; /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
+    st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.xwView = M.xw ? ewIn(M.xw) : undefined; st.edView = M.ed ? edIn(M.ed) : undefined; /* 🩺 v228.89 */ /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
     st.daView = M.da ? daIn(M.da) : undefined; // ➕ v228.62 서버의 유진 추가 매수 (📋)
     st.drView = M.dr ? drIn(M.dr) : undefined; // 🎯 v228.50 서버의 유진 결과 셈 (📋 · 예전 서버면 없음)
     st.dcb = dcbIn(M.dcb); // 🔄 v228.46 토론 기여도 요약 (카드·장치 현황판)
     st.rgView = typeof M.rg === 'string' && /^🧭 [가-힣]{3}$/.test(M.rg) ? M.rg : ''; // 🧭 v228.46 서버 시장 상황 칩
+    st.nrView = M.nr ? nrIn(M.nr) || undefined : undefined; // 🔓 v228.89 서버의 노이즈 손절 위험 풀기 진행 (🚧 카드)
     st.rckView = M.rck ? rpIn(M.rck) || undefined : undefined; // ⏩ v228.69 서버의 과거 기록 검사 (📋 · 예전 서버면 없음)
     st.shpView = M.shp ? shpIn(M.shp) || undefined : undefined; // 🧹 v228.69 서버의 그림자 정리 후보 (📋)
     st.auView = typeof M.au === 'string' ? M.au.slice(0, 1500) : undefined; // ⏳📊📝 v228.67 서버의 승우 승인률 세 줄
@@ -204,6 +208,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.dscView = scOk(M.dsc); // 🧠 v228.70 서버의 유진 점수 줄
     st.drgView = drOk(M.drg); // 📉 v228.53 서버의 유진 상황별 신호 줄
     st.i4View = i4Ok(M.i4); // 📊 v228.70 서버의 새 지표 4개 줄
+    st.wnView = wnIn(M.wn); // 🌍 v228.89 서버의 📡 감시 개수 · 마지막 바이낸스 시세 (예전 서버면 undefined)
     st.lbView = M.lb && typeof M.lb === 'object' ? { cw: cwIn(M.lb.cw), mj: mjIn(M.lb.mj), eh: ehIn(M.lb.eh) } : undefined; if (M.lb && typeof M.lb === 'object') { try { labIn(M.lb.s); } catch { /* 그림만 */ } } // 🧪 v228.79 서버의 B1 직원 상태 · 📋 줄
     st.lb2View = M.lb2 && typeof M.lb2 === 'object' ? { ia: iaIn(M.lb2.ia), hr: hrIn(M.lb2.hr), ty: tyIn(M.lb2.ty), sy: syIn(M.lb2.sy) } : undefined; // 🧪 v228.82 서버의 B1 이안·하람·태윤·소율 📋 줄 · 🧯 보고
     if (!V.ldc || V.ldc.ld !== M.ld || V.ldc.t !== M.ldt) V.ldc = { ld: M.ld, t: M.ldt, v: M.ld && typeof M.ld === 'object' ? ldIn(M.ld, M.ldt) || undefined : undefined }; // 🧪 v228.83 서버의 B1 직원 자세히 (말풍선 누르면) · 시각은 ldt · 바뀐 때만 다시 다듬음

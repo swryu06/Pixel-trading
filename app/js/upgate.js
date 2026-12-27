@@ -125,6 +125,23 @@ export function looseOf(tag, list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
   }
   return { ...best, base, loosened: best.v !== base };
 }
+// 🔓 v228.89 노이즈 손절 위험 통째로 풀기 (🌏 바이낸스 선행만 · 거기서 재므로): 한 칸씩 푸는 방식은 막힌 신호의 노이즈 %가
+//  보통 70%를 훌쩍 넘어 칸(55~70)에 3건씩 안 쌓여 사실상 안 풀렸음. 호가 차이와 같은 셈으로 이유 전체를 봄:
+//  노이즈 손절 위험 하나로만 막힌 신호 + (풀린 뒤) 노이즈가 기본 기준 이상인데 통과한 신호, 최근 30건 중
+//  15건↑ · 호가·왕복 비용 빼고도 평균 +0.05% 넘음 → 이 이유로는 안 막음. 결과가 나빠지면 다음 계산 때 자동으로 되돌아감 (통과 신호도 같이 셈)
+export const NREL = { kinds: ['binance'], minN: 15, recent: 30, avgMin: 0.05, off: 101 };
+export function noiseRelOf(list = upGateLog(), rtPct = 0.2, kind = 'binance', P = NREL) {
+  if (!P.kinds.includes(kind)) return null;
+  const base = UPGATE.noiseMax;
+  const xs = (list || []).filter(e => e && !e.w && (e.kind || 'upbit') === kind && typeof e.ret === 'number' && Number.isFinite(e?.info?.noise) && e.info.noise >= base
+    && (e.ok || ((e.tags || []).length === 1 && e.tags[0] === 'noise'))).slice(-P.recent);
+  const n = xs.length, avg = n ? +(xs.reduce((s, e) => s + netOf(e) - rtPct, 0) / n).toFixed(2) : null;
+  return { n, avg, need: P.minN, on: n >= P.minN && avg > P.avgMin };
+}
+// 서버 → 폰 (📋 🚧 카드 줄): 숫자 4개만 · 모양 검사
+export const nrIn = x => x && typeof x === 'object' && Number.isFinite(+x.n) && +x.n >= 0 ? { n: Math.min(Math.round(+x.n), 999), avg: Number.isFinite(x.avg) ? +(+x.avg).toFixed(2) : null, need: Number.isFinite(+x.need) && +x.need > 0 ? Math.min(Math.round(+x.need), 999) : NREL.minN, on: x.on === true } : null;
+export const noiseRelLine = r => !r ? '' : r.on ? `🔓 노이즈 손절 위험 풀림 · 최근 ${r.n}건 평균 +${r.avg}% (비용 뺌 · 나빠지면 다시 막음)`
+  : `노이즈 손절 위험만으로 막힘 ${Math.min(r.n, r.need)}/${r.need}${r.avg != null ? ` · 평균 ${r.avg > 0 ? '+' : ''}${r.avg}%` : ''}`;
 // 문턱에 넘길 기준 묶음 + 풀린 것 설명
 export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
   const sp = spreadMaxOf(list, rtPct, kind), lim = { spreadMax: sp.max }, why = sp.max > UPGATE.spreadMax ? [`호가 차이 ${UPGATE.spreadMax}→${sp.max}%`] : [];
@@ -134,6 +151,8 @@ export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
     lim[K.lim] = x.v;
     if (x.loosened) why.push(`${K.ko} ${x.base}→${x.v} (${x.n}건 평균 +${x.avg}%)`);
   }
+  const nr = noiseRelOf(list, rtPct, kind); // 🔓 v228.89 바이낸스 선행만
+  if (nr?.on) { lim.noiseMax = NREL.off; why.push(`노이즈 손절 위험 풀림 (${nr.n}건 평균 +${nr.avg}%)`); }
   return { ...lim, why };
 }
 // 채점 기록: 통과·막힘 모두 30분 뒤 빗썸 가격 변화

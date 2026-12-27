@@ -38,6 +38,13 @@ export function setLabStatus(id, status, line) {
   return true;
 }
 export function onLabChange(f) { subs.add(f); return () => subs.delete(f); }
+// 🧪 v228.89 B1 머리 줄: 자세히 판과 같은 직원 상태(LAB_STAFF · ☁️ 폰은 서버 lb.s)로 셈 · 예 '7명 · 🟢 근무 6 · 💤 꺼짐 1'
+const LAB_CNT = [['work', '🟢 근무'], ['warn', '⚠ 경고'], ['off', '💤 꺼짐'], ['wait', '⏳ 준비 중']];
+export function labHeadText(staff = LAB_STAFF) {
+  const a = Array.isArray(staff) ? staff : [], c = {};
+  for (const s of a) { const k = s && s.status in LAB_DOT ? s.status : 'wait'; c[k] = (c[k] || 0) + 1; }
+  return [`${a.length}명`, ...LAB_CNT.filter(([k]) => c[k]).map(([k, t]) => `${t} ${c[k]}`)].join(' · ');
+}
 
 // ── 그릴지 (순수 함수 · 시험용)
 //  srv: 서버 페이지면 카드 자체를 끔 · on: 설정(lab3d·office3d) · gl/soft/force: WebGL
@@ -91,6 +98,7 @@ export function labIn(x) {
   let n = 0;
   for (const s of LAB_STAFF) {
     const v = x[s.id];
+    if (v === undefined) { if (s.status !== 'wait' && setLabStatus(s.id, 'wait')) n++; continue; } // 🧪 v228.89 서버가 안 보냄 = 서버에선 준비 중 (labOut 은 준비 중을 뺌)
     if (!Array.isArray(v) || !(v[0] in LAB_DOT) || typeof v[1] !== 'string') continue;
     const line = v[1].replace(/[<>]/g, '').slice(0, 60);
     if (s.status === v[0] && s.line === line) continue;
