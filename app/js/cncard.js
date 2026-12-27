@@ -74,9 +74,9 @@ export function cnClean(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.rows)) return null;
   const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort(cnCmp);
   const s = (v, n) => String(v ?? '').slice(0, n), xo = x.out;
-  const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko, 40),
-    ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0, 40) } : {}),
-    ...(xo.t ? { t: 1 } : {}), ...(Array.isArray(xo.x) ? { x: xo.x.filter(y => y && typeof y.m === 'string' && y.m).slice(0, 6).map(y => ({ m: y.m.slice(0, 40), r: s(y.r, 20), ko: s(y.ko, 40) })) } : {}) } : null;
+  const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko, 80),
+    ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0, 80) } : {}),
+    ...(xo.t ? { t: 1 } : {}), ...(Array.isArray(xo.x) ? { x: xo.x.filter(y => y && typeof y.m === 'string' && y.m).slice(0, 6).map(y => ({ m: y.m.slice(0, 40), r: s(y.r, 20), ko: s(y.ko, 80) })) } : {}) } : null;
   return { at: fin(x.at) ? +x.at : 0, rows, none: Array.isArray(x.none) ? x.none.slice(0, MAX).map(v => String(v ?? '').slice(0, 20)) : [],
     ...(x.wv ? { wv: 1 } : {}), ...(typeof x.main === 'string' && x.main ? { main: x.main.slice(0, 40) } : {}), ...(o ? { out: o } : {}) };
 }

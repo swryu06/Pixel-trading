@@ -33,6 +33,7 @@ import { mrSlim } from './mixre.js'; // 🤝 v228.100 합의·재정리 → 폰 
 import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
 import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 → 폰 카드·📋
 import { adSlim } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 → 폰 카드
+import { awOf } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록에 (보기만)
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
@@ -320,6 +321,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
     acct: acctOut(st.acct), // 💰 v228.34 빗썸 실제 계좌 (원화·코인·합계) → 폰 '원화 확인 중'이 안 풀리던 것
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
+    amw: (() => { try { return awOf(engine, now); } catch { return []; } })(), // ⏳ v228.127 (aw 는 🧾 비용 요약 칸이라 amw) 👔 승우 조건 주문 (차트 탭 대기 목록·차트 선 · 보기만 · ≤900B)
     wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)

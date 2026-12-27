@@ -47,7 +47,7 @@ import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
 import { rlIn } from './risklearn.js'; // 🛡 v228.99
 import { mbIn } from './morebuy.js'; // 🛒 v228.106
 import { adIn } from './acedain.js'; // 📝 v228.126
-import { amIn } from './acemore.js'; // 👔 v228.111
+import { amIn } from './acemore.js'; import { awIn } from './amwait.js'; // ⏳ v228.127 // 👔 v228.111
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
 import { ahIn } from './acehk.js'; // 👔 v228.46
 import { labIn } from './lab.js'; import { cwIn } from './labcw.js'; import { mjIn } from './labmj.js'; import { ehIn } from './labeh.js'; // 🧪 v228.79 B1 1차 출근
@@ -223,6 +223,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
     st.mb = mbIn(M.mb) || undefined; // 🛒 v228.106 매수 횟수 늘리기 (서버 값 · 화면용)
     st.ad = adIn(M.ad) || undefined; // 📝 v228.126 다인·승우 더 사기 (서버 값 · 화면용)
+    st.awView = awIn(M.amw) || undefined; // ⏳ v228.127 👔 승우 조건 주문 (서버 값 · 대기 목록·차트 선)
     st.am = amIn(M.am) || undefined; // 👔 v228.111 승우 매수 늘리기 (서버 값 · 화면용)
     st.rl = rlIn(M.rl) || undefined; // 🛡 v228.99 리스크팀 규칙 성적 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)

@@ -156,6 +156,7 @@ import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67 승우 승인률 (�
 import { stfHtml, stfOn, stfLive, STF_SAY, STF_AM } from './stf.js';
 import { mbHtml, mbCard, mbSum, mbIn } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 (📋 줄 · 카드)
 import { adCard, adSum, adIn } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 (👔 카드 안 칸)
+import { awOf, awHtml, awLines, awChip } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록·차트에 (보기만)
 import { amHtml, amCard, amSum, amIn } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지 (📋 줄 · 카드)
 import { blHtml as brlHtml, blSlim as brlSlim, blIn as brlIn, blSync } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기 (📋 줄 · 설정)
 import { ggHtml, ggSlim, ggIn } from './gridguard.js'; // 🛠 v228.106 📋 그리드 지키기 줄
@@ -384,7 +385,7 @@ if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈�
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
 let simSel = null;
 async function openSimChart(market) {
-  const coins = wbChip(chartCoins(engine.st, lastResult, null, 7, chartBig()), curWb()); // ⏳ v228.52 · ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
+  const coins = awChip(wbChip(chartCoins(engine.st, lastResult, null, 7, chartBig()), curWb()), awNow(), 7); // ⏳ v228.52 · ☁️ v228.7 후보·대기 작전이 SIM 칩에 밀려 잘리지 않게 (SIM 이 남는 칸만)
   const m = market || (coins.some(c => c.market === simSel) ? simSel : coins[0]?.market) || 'KRW-BTC';
   simSel = m;
   const name = coins.find(c => c.market === m)?.name || m.replace('KRW-', '');
@@ -832,7 +833,7 @@ const ui = {
   levels: l => office.setLevels(l),
   sellMeet: on => { office.sellMeeting(on); try { office.sellBoard?.(on ? sellInfo : null); } catch { /* 📚 v228.41 화이트보드만 */ } },
   consensusAll: d => { try { cncard?.set(d); } catch { /* 🤝 v197 그림만 */ } },
-  meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: ko(o.r ?? o.reason), ...(o.m0 ? { ko0: ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: ko(y.r) })) } : {}) } : null); } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
+  meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: o.ko || ko(o.r ?? o.reason), ...(o.m0 ? { ko0: o.ko0 || ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: y.ko || ko(y.r) })) } : {}) } : null); /* ⏳ v228.127 막힌 이유: 엔진 GUARD 말(o.ko)이 있으면 그것 */ } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
@@ -1181,7 +1182,8 @@ function renderTrade(e) {
   const r = lastResult;
   const ws = liveWaits(st.waits, { held: st.positions || [] }); // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
   const waitWhen = w => waitWhenKo(w, Date.now());
-  $('#waits').innerHTML = ws.length ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  const awH = awHtml(awNow(), Date.now(), esc); // ⏳ v228.127 👔 승우 조건 주문 (보기만)
+  $('#waits').innerHTML = ws.length || awH ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') + awH : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + boardRows(r.board).map(b => b.hd ? `<p class="note boardout">${esc(b.hd)}</p>` : `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}${aiSplit(b) ? `<br><small class="muted">${esc(aiSplit(b))}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
   const ts = J.trades().slice(-10).reverse();
@@ -1475,6 +1477,7 @@ function ubBoard() { try { const c = engine.cfg, s = S.srvView() ? ubIn(engine.s
 function pbView0() { try { return pbNow(engine.cfg, Date.now(), S.srvView() ? engine.st?.pbView || null : undefined); } catch { return null; } } // 🧪 v228.92 서버 보기면 서버 값
 const mbNow = () => { try { return S.srvView?.() ? engine.st?.mb || null : mbIn(mbSum(engine.cfg, Date.now(), { trades: J.trades(), positions: engine.st?.positions })); } catch { return null; } }; // 🛒 v228.106 (☁️ 서버 보기면 서버 값)
 const adNow = () => { try { return S.srvView?.() ? engine.st?.ad || null : adIn(adSum(engine.cfg, Date.now(), { trades: J.trades() })); } catch { return null; } }; // 📝 v228.126 (☁️ 서버 보기면 서버 값)
+function awNow() { try { return S.srvView?.() ? (engine.st?.awView || []) : awOf(engine); } catch { return []; } } // ⏳ v228.127 👔 승우 조건 주문 줄 (☁️ 서버 보기면 서버 값)
 const amNow = () => { try { return S.srvView?.() ? engine.st?.am || null : amIn(amSum(engine.cfg, Date.now(), { trades: J.trades(), watches: (engine.amOn || []).filter(x => !x.done) })); } catch { return null; } }; // 👔 v228.111 (☁️ 서버 보기면 서버 값)
 const rlNow = () => { try { return S.srvView?.() ? engine.st?.rl || null : rlSumNow(engine.cfg, Date.now(), J.trades()); } catch { return null; } }; // 🛡 v228.99 (☁️ 서버 보기면 서버 값)
 function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = `<p class="lvs"><small>${esc(pbLine(pbView0()))} (🧪 기록 탭 맨 위)</small></p>` + v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + wkBoard() + ubBoard() + lmHtml(engine.cfg, S.srvView() ? lmIn(engine.st.lm) || {} : null) /* ⚖️📐 v228.92 */ + brlBoard() /* 📉 v228.99 */ + ggBoard() /* 🛠 v228.106 */ + mxHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.mx : null) /* 🤝 v228.84 */ + hbHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()) /* 🔭🧱 v228.89 */ + rlHtml(rlNow()) + mbHtml(mbNow()) + amHtml(amNow()) /* 👔 v228.111 */ /* 🛡 v228.99 */ + skHtml(skView()) /* 💪🎯 v228.91 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + dxHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.dx : null) /* 🤝 v228.102 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + i4Board() /* 📊 v228.70 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + tlnBoard() /* 📐✅📈 v228.70 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + labBoard() /* 🧪 v228.79 */ + lab2Board() /* 🧪 v228.82 */ + lab3Board() /* 🧮🩺 v228.92 */ + blBoard() /* 🔗 v228.69 */ + tkBoard() /* 📐 v228.108 */ + ylBoard() /* 🎯 v228.111 */ + edBoard() /* 🩺 v228.89 */ + tfBoard() /* 🎯 v228.91 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
@@ -1703,7 +1706,7 @@ function chartBig() {
 async function renderChart(fresh = false) {
   clearTimeout(chT); clearInterval(chLive);
   if (!$('#tab-chart').classList.contains('on')) return;
-  const bigw = chartBig(), wbc = curWb(), coins = wbChip(chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw), wbc); // ⏳ v228.52 칩 '대기 매수'
+  const bigw = chartBig(), wbc = curWb(), coins = awChip(wbChip(chartCoins(engine.st, lastResult, chSel.market ? chSel : null, Infinity, bigw), wbc), awNow(), Infinity, chSel.market); // ⏳ v228.52 칩 '대기 매수'
   if (!coins.some(c => c.market === chSel.market)) chSel.market = coins[0].market;
   chSel.name = coins.find(c => c.market === chSel.market)?.name || '';
   $('#ch-coins').innerHTML = coins.map(c => `<button data-m="${esc(c.market)}" class="${c.market === chSel.market ? 'on' : ''}">${esc(c.name)}${chipTag(c) ? ` <small>${esc(chipTag(c))}</small>` : ''}</button>`).join('');
@@ -1718,7 +1721,7 @@ async function renderChart(fresh = false) {
   chBusy = true;
   const m = chSel.market, pos = engine.st.positions.find(p => p.market === m), mine = engine.st.positions.filter(p => p.market === m && p.mode !== 'hand'); // 🤝 v228.32 같은 코인 두 몫이면 몫마다 선
   wbH = null;
-  try { await chart.load(engine.api, m, chSel.unit, pos, { lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })(), tl: (() => { try { return tlChart(m, S.srvView?.() ? engine.st?.tlView : tlSumOf(engine, Date.now())); } catch { return null; } })() /* 📐📈 v228.70 추세선 */ }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
+  try { await chart.load(engine.api, m, chSel.unit, pos, { aw: pos ? [] : awLines(awNow(), m), lots: mine.length > 1 ? mine.map(p => ({ pos: p, tag: lotLabel(p) })) : null, waits: pos ? [] : liveWaits(engine.st.waits, { held: engine.st.positions || [] }).filter(w => w.market === m), bigw: pos ? [] : bigw.filter(b => b.m === m), trades: J.trades(), preds: J.preds().filter(p => p.market === m && (p.src === 'TEAM' || p.src === 'ZEN' || p.src === 'ACE')), csEv: (() => { try { return csEvents(csLog(), m, chSel.unit); } catch { return []; } })(), tl: (() => { try { return tlChart(m, S.srvView?.() ? engine.st?.tlView : tlSumOf(engine, Date.now())); } catch { return null; } })() /* 📐📈 v228.70 추세선 */ }) && (wbH = !pos && wbc?.m === m && chSel.market === m ? drawWb(chart, wbc, { fmt: wpx }) : null); } // 📍 v174 회의 ● 이유 · ⏳ v228.52 대기 매수 선
   catch (err) { $('#ch-info').textContent = `차트를 받지 못했습니다: ${err.message}`; }
   finally { chBusy = false; }
   if (chAgain) { chAgain = false; return renderChart(true); }

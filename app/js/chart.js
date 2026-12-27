@@ -259,6 +259,7 @@ export class ChartView {
     this.dropLines();
     const lc = { buy: css('--acc'), stop: this.dn, tp: css('--ok') }, lots = Array.isArray(extra.lots) && extra.lots.length > 1 ? extra.lots : null;
     const L3 = chartLines(pos, extra.waits || [], extra.bigw || [], lc).filter(() => !lots).concat(lots ? lotLines(lots, lc) : []); // 📈 v228.9 매수·손절·익절 · 눌림·반등 대기 (서버 모드 폰도) · 🤝 v228.32 같은 코인 두 몫은 몫마다 선
+    if (!pos && !lots && Array.isArray(extra.aw)) L3.push(...extra.aw.filter(x => Array.isArray(x) && +x[0] > 0)); // ⏳ v228.127 👔 승우 조건 주문 선 (보기만)
     this.marks = L3.map(([v]) => v);
     this.lines = L3.map(([price, color, title]) => this.candles.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: this.L.LineStyle.Dashed, axisLabelVisible: true }));
     if (this.markers) {
