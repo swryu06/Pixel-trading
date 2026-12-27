@@ -53,6 +53,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
+import { mrTick, mrStart, mrDone, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
@@ -861,9 +862,12 @@ export async function runResearch(llm, ctx, io) {
   let taroR = null, tc = null; try { tc = taroCode(ctx, sc); } catch { /* 코드 점수가 실패해도 회의는 그대로 (승격 중이면 차트 칸 0) */ }
   // 🤝 v228.84 코드+Haiku 해석: 코드 숫자가 나오자마자 민재(코드 점수를 쓸 때)·재윤·헌재(코드 직원일 때) Haiku 깊게 요청을 같이 시작 (기다리지 않음 · 30초 · 실패 → 코드)
   const dC = !pr && ccA ? dianaCode(ctx) : null, lC = !pr && ccA ? leviCode(ctx) : null;
-  let mxP = null; const mxT0 = Date.now();
+  let mxP = null, mrP = null; const mxT0 = Date.now();
   if (!pr) { try { const tk = mxTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
-    try { mxP = mxStart(llm, ctx, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) }, { keyOk: !!(llm?.ready ?? ctx.cfg?.claudeKey) }); } catch { mxP = null; } }
+    try { mxP = mxStart(llm, ctx, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) }, { keyOk: !!(llm?.ready ?? ctx.cfg?.claudeKey) }); } catch { mxP = null; }
+    // 🤝 v228.100 합의·재정리: 처음 Haiku 답이 오는 대로 직원마다 이어서 (엇갈린 후보만 한 번 더 · ⚙ mixRe 끔 → null = 예전 그대로)
+    if (mxP) { try { const tk = mrTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
+      try { mrP = mrStart(llm, ctx, mxP, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) }, { keyOk: !!(llm?.ready ?? ctx.cfg?.claudeKey) }); } catch { mrP = null; } } }
   const TARO_NONE = { summary: '', items: [], none: 1 }; // 📈 승격 중 AI 를 안 부른 회의: 민재 AI 기록 없음 (재회의 자료로 넘어가도 none 표시는 남음)
   const taroP = !askTaro ? Promise.resolve(TARO_NONE) : tu
     ? taro(llm, aiCtx).then(r => { taroR = r; io.busy('TARO', false); return r; }).catch(() => { io.busy('TARO', false); return TARO_NONE; }) // 비교용이라 실패해도 회의는 그대로
@@ -907,11 +911,18 @@ export async function runResearch(llm, ctx, io) {
   // 🤝 v228.84 Haiku 해석 받기 · 재회의는 아까 해석 그대로 (0원 · 기록 MXT·MXD·MXL 은 안 함: 같은 답을 두 번 세지 않게)
   //  🟢 실전 직원만 점수판에 Haiku 점수 (코드 점수 크기에 맞춤 · 답이 없는 후보는 코드) · 🧪 연습은 기록만 · 기록 parts 의 재윤·헌재·TC 는 늘 코드
   //  ⏱ 실전 직원이 있을 때만 기다림 (최대 30초) · 모두 연습이면 회의는 안 기다리고 답이 오면 기록에 나중에 붙임 (매매 시간 그대로)
-  const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })();
+  let mrS = { now: null, later: mrP }; if (!pr && mrP) { try { mrS = mrSplit(ctx.cfg, mrP); } catch { mrS = { now: null, later: mrP }; } } // 🤝 v228.100 합의·재정리: 🟢 실전 직원 답만 기다림 · 연습 직원은 나중에 기록
+  const mrWait = !pr && !!mrS.now;
+  const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })(); // (합의·재정리 실전 직원은 자기 처음 Haiku 답을 스스로 기다림 · base 가 Haiku 면 이미 mxAnyLive)
   let mx = null; try { mx = pr ? pr.mx || null : mxWait ? await mxDone(mxP) : null; } catch { mx = null; }
+  let mr = null; try { mr = pr ? pr.mr || null : mrWait ? await mrDone(mrS.now) : null; } catch { mr = null; }
   const mxCodeR = { TARO: tc, DIANA: d, LEVI: l };
   let mxU = { live: new Set() }; try { mxU = mxUse(ctx.cfg, mx, { ...(tu && tc ? { TARO: tc } : {}), ...(ccA ? { DIANA: d, LEVI: l } : {}) }); } catch { mxU = { live: new Set() }; }
-  const dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
+  let dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
+  let mrU = { live: new Set() }; if (mr) { try { mrU = mrUse(ctx.cfg, mr, { ...(tu && tcU ? { TARO: tcU } : {}), ...(ccA ? { DIANA: dU, LEVI: lU } : {}) }); } catch { mrU = { live: new Set() }; } } // 🤝 v228.100 실전 직원만 합친 점수
+  dU = mrU.DIANA || dU; lU = mrU.LEVI || lU; tcU = mrU.TARO || tcU;
+  const mrShow = m => { if (!m) return; try { for (const [w, r] of Object.entries(m)) { const ln = mrSay(w, r, ctx); if (ln) io.say(w, ln); } } catch { /* 말만 */ } };
+  if (mr && !pr) mrShow(mr);
   const mxShow = m => { if (!m) return; try {
     for (const [w, r] of Object.entries(m)) { const ln = mxSay(w, r, ctx, mxCodeR[w]); if (ln) io.say(w, ln); const sec = mxNote(w, r, ctx, mxCodeR[w]); if (sec && noteLast[w]) note(w, { ...noteLast[w], sections: [...(noteLast[w].sections || []), sec] }); }
     mxSaveLast(m, ctx);
@@ -990,6 +1001,8 @@ export async function runResearch(llm, ctx, io) {
   for (const b of board) { const used = b.parts.TARO_CODE; delete b.parts.TARO_CODE; if (tc) b.parts.TC = sc0(tc, b.market); if (tu) b.parts.TB = used ?? 0; if (tu && taroR) b.parts.TARO = sc0(taroR, b.market); else if (t?.none) delete b.parts.TARO; }
   try { mxParts(board, mx, { DIANA: d, LEVI: l }, mxU.live, { rec: !pr }); } catch { /* 🤝 v228.84 기록만: Haiku 점수 MXT·MXD·MXL · 실전 MXU · 재윤·헌재 칸은 코드 점수 (TC 는 늘 코드) */ }
   if (!pr && mxP && !mxWait) { try { mxLater(mxP, board, mxT0, mxShow); } catch { /* 🧪 연습: 답이 오면 기록에 나중에 붙임 (회의는 안 기다림) */ } }
+  if (mr) { try { mrParts(board, mr, { DIANA: d, LEVI: l }, mrU.live, { rec: !pr }); } catch { /* 🤝 v228.100 기록만: 합친 점수 MCT·MCD·MCL · 실전 MRU · 재윤·헌재 칸은 코드 */ } }
+  if (!pr && mrS.later) { try { mrLater(mrS.later, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
   // 🔟 AI 직원이 안 본 후보: AI 칸은 0점이 아니라 '없음' (📐 학습·성적표·환산이 0점으로 착각하지 않게) · 표시 ai0
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)
@@ -1047,7 +1060,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
   // 🔧 v228.43 검사 ①: res.need 는 원래 기준 (⭐ 크기·재회의·의견 갈림·다인 예측·대기 작전) · 낮춘 기준은 dry.need (통과·토론만)
-  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(blOnM ? { brl: 1 } : {}) /* 📉 v228.98 */, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}), ...(mx ? { mx: mxKeep(mx) } : {}) } }; // 🤝 v228.84 mx: 재회의는 아까 해석 그대로
+  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(blOnM ? { brl: 1 } : {}) /* 📉 v228.98 */, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}), ...(mx ? { mx: mxKeep(mx) } : {}), ...(mr ? { mr: mrKeep(mr) } : {}) } }; // 🤝 v228.84 mx: 재회의는 아까 해석 그대로 · 🤝 v228.100 mr: 아까 합친 점수 그대로
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   // 🔟 v226.22 AI 직원이 안 본 줄은 진짜 이유로 (기준에 못 닿음 · AI 자리 꽉 참) · 숫자는 코드 점수(cs = 이 줄 합계)
   const outWhy = b => { const w = aiWhy.get(b.market), cs = Number.isFinite(b.cs) ? b.cs : b.total;

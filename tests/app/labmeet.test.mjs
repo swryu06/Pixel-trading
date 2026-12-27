@@ -202,7 +202,7 @@ test('🏛 설정 4곳 · 옮기기 · 백업 · 3D 탁자 · sw · README · �
   assert.match(html, /id="labmeetbtn"/); assert.match(html, /id="labmeet"/);
   assert.match(read('app/sw.js'), /'js\/labmeet\.js'/);
   const l3 = read('app/js/lab3d.js'); assert.match(l3, /🏛 연구실 회의실/); assert.match(l3, /MEET_SEATS/); assert.match(l3, /🗣 연구 회의/);
-  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.103 🏛 연구실 회의실')) /* 🔍 v228.104 합침: 더 새 버전 칸이 위에 올 수 있음 */;
+  const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.103 🏛 연구실 회의실')) /* 🤝 v228.104 합치기: 더 새 버전 칸이 위에 올 수 있음 */;
   assert.match(read('app/js/names.js'), /LABM: \['🏛 연구실 회의 \(B1\)'/);
 });
 

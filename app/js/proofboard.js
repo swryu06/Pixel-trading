@@ -25,6 +25,7 @@ import { PLK, plLoad, plPick } from './poslock.js';
 import { PL, plMode, roundTripPct } from './risk.js';
 import { nameOf } from './names.js';
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
+import { MRE, mrMode, mrState, mrPhase, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다)
 import { TY, tyLoad, tyStage } from './labty.js';
 import { NC, ncMode, ncState, ncProof } from './newscat.js';
 import { RG, rgMode, rgState, rgProof } from './regime.js';
@@ -155,6 +156,12 @@ for (const who of MX_WHO) {
   plRegister({ id: `mixA${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 해석`, set: 'mixA', ez: 'Haiku 해석이 코드 점수보다 나은가 (같은 회의 짝)',
     state: cx => { const m = mxMode(cx.cfg); if (m === 'off') return 'off'; const p = mxPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
     progress: cx => { const s = mxState()[who] || {}, ev = mxEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MXA.minN, d: ev.blocks, dNeed: MXA.minB, u: '2시간 칸', t: ev.t, tNeed: MXA.t, m: ev.mean }; } });
+}
+// 🤝 v228.100 합의·재정리 (mrEvidence · 직원마다 한 줄 · 🤝 해석이 꺼지면 같이 꺼짐)
+for (const who of MX_WHO) {
+  plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리한 점수가 나은가',
+    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+    progress: cx => { const s = mrState()[who] || {}, ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
 }
 // 📍 태윤 손절 위치 (tyProof 가장 나은 칸)
 plRegister({ id: 'labTy', name: '📍 태윤 손절 위치', set: 'labTy', ez: '손절선을 지지선 아래로 조금 옮겨 봄',

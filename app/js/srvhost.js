@@ -29,6 +29,7 @@ import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정
 import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰 📋·카드
+import { mrSlim } from './mixre.js'; // 🤝 v228.100 합의·재정리 → 폰 🤝 카드
 import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
@@ -331,6 +332,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)
     dx: (() => { try { return dxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.102 다인 코드+하이쿠 같이 (상태·쌍 수·평균·비슷/다시 정리 수·오늘 원 · 숫자만)
+    mr: (() => { try { return mrSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.100 합의·재정리 (직원별 상태·짝 수·평균·t·엇갈림·오늘 ₩ · 숫자만)
     dh: (() => { try { return dhSlim(now); } catch { return null; } })(), // 📝 v228.89 다인 계획 실전·쉼 (그림자면 없음 · ⚙ 👥 지금 실제 방식 표)
     tp: (() => { try { return tpSlim(); } catch { return 0; } })(), // 📈 v228.89 민재 코드 승격 (⚙ 👥 표)
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
