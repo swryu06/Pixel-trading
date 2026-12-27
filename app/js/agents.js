@@ -17,6 +17,7 @@ import { trades as jTrades, slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, 
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
+import { rsDrop, rsSay, rsNote } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문이 지금 쓰는 예측(예전·새)의 증명만 봄
@@ -1172,7 +1173,7 @@ export async function runResearch(llm, ctx, io) {
     const evText = myEv.map(e => `[${e.id}] ${e.text}`).join('\n');
     const lessons = io.recall(top.market, [v.regime, pick.f.trend1h === 'up' ? 'uptrend' : 'downtrend', ...sitTags(pick)]);
     const nwL = top.nw ? `\n⚠ 뉴스 경고 (막지 않음): ${String(top.nw).replace(/^(뉴스|기찬) 경고:\s*/, '')} — 그 코인 자체 사고(해킹·상폐·유의·입출금 중단·소송)가 아니므로 이것만으로 관망하지 말고 다른 근거와 같이 판단` : ''; // ⚠ v228 (크기 안 줄임)
-    const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}${nwL}`; // ⚠ v228 뉴스 경고: 토론·도현·리스크 팀·승우 모두 봄
+    const dataText = `대상: ${pick.name} (${pick.market})\n수치: ${cj(fmtPick(pick))}\n근거 목록:\n${evText}\n시장 분위기: ${v.regime}${rsNote(pick, ctx.cfg)}\n지난 거래에서 배운 점:\n${lessonsText(lessons)}${nwL}`; // ⚠ v228 뉴스 경고: 토론·도현·리스크 팀·승우 모두 봄 · 🧱 v228.89 저항 완화 실전 · 약한 저항일 때만 한 줄
 
     // ⭐ 빠른 길: 점수가 기준 +1.5 이상(⭐)이면 강혁·동헌 토론과 도현 판정을 건너뛰고 성안 계획 → 리스크 팀 → 승우 최종으로
     //  (만들 때 성적표: ⭐ 점수대 1시간 뒤 +1.01%로 가장 좋았고, 도현 매수·관망 판정 뒤 결과는 차이가 없었음. ⭐가 실제로 안 맞으면 strongOn 이 자동으로 꺼져 이 길도 닫힘)
@@ -1363,6 +1364,7 @@ export async function runResearch(llm, ctx, io) {
         const cut = cleanRisks(z.risk_codes).filter(k => ctx.zenBlock.includes(k));
         if (cut.length) { z.zb = cut; z.risk_codes = cleanRisks(z.risk_codes).filter(k => !cut.includes(k)); io.say('ZEN', `✋ 관망 이유 '${riskKo(cut)}'는 기록상 자주 틀려서(${ctx.cfg?.zenXr === false ? '관망 뒤 비용보다 오른 경우가 많음' : '관망한 코인을 규칙대로 샀으면 대부분 남았음'}) 이번엔 근거로 쓰지 않습니다.`); }
       }
+      if (z.verdict === 'HOLD') { const rj = rsDrop(z, pick, ctx.cfg); if (rj) io.say('ZEN', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · 다른 위험은 그대로).`); } // 🧱 v228.89
       enforceRisk(z, 'verdict', io, 'ZEN');
       // 📏 v206 강혁 토론 문장·도현 근거 중 숫자 없는 비율만큼 도현 매수 확신을 50 쪽으로 (최대 절반 · 낮추기만 · 관망·회피·큰 악재 거부권은 그대로)
       try { const gZ = zenGround(z, hist.filter(h => h.who === 'BULL').map(h => h.text)); if (gZ.cut) { Object.assign(z, gZ.z); ngCutNote('ZEN', 1, 0); io.say('ZEN', `📏 사자는 쪽 근거 ${gZ.cut.bare}%에 숫자가 없어 확신을 ${gZ.cut.from} → ${gZ.cut.to}로 낮춰 봅니다.`); } else if (gZ.z?.ng !== undefined) z.ng = gZ.z.ng; } catch { /* 확신 그대로 */ }
@@ -1537,7 +1539,12 @@ export async function runResearch(llm, ctx, io) {
     a.confidence = pct100(a.confidence);
     const av = hk ? aceApply(a, { hk, plan, ref: +pick.ticker.price, sc, upMax }) : null; // 👔 v229 승인 · 수정승인 · 기각 (숫자는 코드가 조임)
     if (av) plan = av.plan;
+    // 🧱 v228.89 저항 완화 실전 · 위원회 길(기본): 승우 기각 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 아래 ⚖ 거절권만 규칙이 ×0.5 매수 (확신 = 매수 기준) · 다른 위험이 남으면 기각 그대로
+    //  (거절권만이 꺼졌거나 쉬는 중·하루 한도면 안 뺌: 빼도 못 사니 기각 이유를 그대로 둠)
+    if (av && hk && zx && !skip && !veto && !cf && a.decision === 'HOLD' && !av.unread && !avBlock(ctx.cfg)) { const rj = rsDrop(a, pick, ctx.cfg); if (rj) io.say('ACE', `🧱 ${rsSay(rj)} → 기각 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${a.risk_codes.length ? '다른 위험은 그대로' : '남은 위험 없음 → ⚖ ×0.5 매수'}).`); }
     markAudit(zoc ? a0 : au || pre, { ace: a.decision }); // 🔧 v192 다인 노트: 그 뒤 승우 결정
+    // 🧱 v228.89 위원회가 없는 길: 관망 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 승우 자기 확신 그대로 매수 의견 (enforceRisk 의 55 상한 없음) → 아래 🎚 매수 기준(barHold)이 정함
+    if (!skip && !av && a.decision === 'HOLD') { const rj = rsDrop(a, pick, ctx.cfg); if (rj) { const go = !cleanRisks(a.risk_codes).length; if (go) { a.decision = 'BUY'; a.rsGo = 1; } io.say('ACE', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${go ? `남은 위험 없음 → 확신 ${Math.round(pct100(a.confidence))}%로 매수 기준을 봄` : '다른 위험은 그대로'}).`); } }
     if (!skip && !av) enforceRisk(a, 'decision', io, 'ACE');
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     if (hk?.size) a.size_multiplier = Math.max(0.25, Math.min(a.size_multiplier, hk.size)); // 🛡 v229 리스크 팀이 줄인 크기 위로는 못 감
