@@ -22,7 +22,7 @@ import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { plSum, plIn } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (📋 한 줄 → 폰)
 import { tlSumOf, tlIn } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (📋 세 줄 · 차트 선 → 폰)
 import { nrOut, gwOut } from './upgate.js'; // 🔓 v228.89
-import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { tkSumC, tkView } from './techrun.js'; /* 📐 v228.108 */ import { ylSumC } from './yjlearn.js'; import { tkIn } from './techlanes.js'; /* 🎯 v228.111 */ import { ewSumC, ewIn } from './exitwho.js'; import { rcSumC } from './routecard.js'; import { ssSumC } from './seatsplit.js'; /* 🔬 v228.120 */ /* 👥 v228.119 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
+import { kcSum, kcIn } from './keychk.js'; import { shSum } from './srvhealth.js'; import { blSumC, blIn } from './btclead.js'; import { tkSumC, tkView } from './techrun.js'; /* 📐 v228.108 */ import { ylSumC } from './yjlearn.js'; import { tkIn } from './techlanes.js'; /* 🎯 v228.111 */ import { ewSumC, ewIn } from './exitwho.js'; import { rcSumC } from './routecard.js'; import { ssSumC } from './seatsplit.js'; /* 🔬 v228.120 */ import { lmViewC } from './labmemo.js'; /* 📌 v228.125 */ /* 👥 v228.119 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 (📋 한 줄 → 폰 · 키 값 없음)
 import { edSumC, edIn } from './entrydip.js'; // 🩺 v228.89 매수 직후 진단 (서버가 셈 → 폰 기록 탭 · 📋)
 import { daSum, daIn } from './deskadd.js'; // ➕ v228.62 유진 추가 매수 (📋 한 줄 → 폰)
 import { drSum, drIn } from './deskres.js'; // 🎯 v228.50 유진 오늘 결정·체결·못 삼 → 폰 📋
@@ -314,15 +314,15 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     da: (() => { try { return daIn(daSum(now, undefined, cfg.mode, trades, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18)); } catch { return null; } })(), // ➕ v228.62 유진 추가 매수 → 폰 📋
     pk: (() => { try { return plIn(plSum(now, undefined, day)); } catch { return null; } })(), // 🔒 v228.66 보유 이익 잠금 → 폰 📋
     tl: (() => { try { return tlIn(tlSumOf(engine, now)); } catch { return null; } })(), // 📐✅📈 v228.70 추세선 묶음 → 폰 📋 · 차트 선
-    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), tk: (() => { try { return tkSumC(engine, now); } catch { return null; } })(), /* 📐 v228.108 */ yl: (() => { try { return ylSumC(engine, now, { trades, tkV: tkIn(tkView(engine, now)) }); } catch { return null; } })(), /* 🎯 v228.111 유진 손절 공부·성적표 (≤3KB) */ rc: (() => { try { return rcSumC(engine, now, { trades }); } catch { return null; } })(), /* 👥 v228.119 루트별 매수 성적표 (≤1.5KB) */ ss: (() => { try { return ssSumC(engine, now); } catch { return null; } })(), /* 🔬 v228.120 AI 자리 쪼개 보기 (≤1.5KB) */ xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
+    kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), tk: (() => { try { return tkSumC(engine, now); } catch { return null; } })(), /* 📐 v228.108 */ yl: (() => { try { return ylSumC(engine, now, { trades, tkV: tkIn(tkView(engine, now)) }); } catch { return null; } })(), /* 🎯 v228.111 유진 손절 공부·성적표 (≤3KB) */ rc: (() => { try { return rcSumC(engine, now, { trades }); } catch { return null; } })(), /* 👥 v228.119 루트별 매수 성적표 (≤1.5KB) */ ss: (() => { try { return ssSumC(engine, now); } catch { return null; } })(), /* 🔬 v228.120 AI 자리 쪼개 보기 (≤1.5KB) */ lmo: (() => { try { return lmViewC(cfg, now); } catch { return null; } })(), /* 📌 v228.125 연구소 메모 (≤1.5KB) */ xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
     ed: (() => { try { return edIn(edSumC(cfg, now)); } catch { return null; } })(), // 🩺 v228.89 매수 직후 진단 → 폰 (숫자·정해진 이름만 · 작게)
     dr: (() => { try { return drIn(drSum(now)); } catch { return null; } })(), // 🎯 v228.50 유진 결과 셈 → 폰 📋 장치 현황판
     ...dcbOf(), // 🔄 v228.46 토론 기여도 요약 (서버가 채점 · 10분마다)
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
     acct: acctOut(st.acct), // 💰 v228.34 빗썸 실제 계좌 (원화·코인·합계) → 폰 '원화 확인 중'이 안 풀리던 것
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
-    amw: (() => { try { return awOf(engine, now); } catch { return []; } })(), // ⏳ v228.127 (aw 는 🧾 비용 요약 칸이라 amw) 👔 승우 조건 주문 (차트 탭 대기 목록·차트 선 · 보기만 · ≤900B)
-    wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
+    amw: (() => { try { return awOf(engine, now); } catch { return []; } })(), // ⏳ v228.132 (aw 는 🧾 비용 요약 칸이라 amw) 👔 승우 조건 주문 (차트 탭 대기 목록·차트 선 · 보기만 · ≤900B)
+    wt: waitsOf(st.waits, { now, held: (st.positions || []).filter(p => !isCodeLot(p)) }), // 🤝 v228.126 코드 몫만 있는 코인의 대기도 보임 // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)

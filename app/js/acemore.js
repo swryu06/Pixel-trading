@@ -318,6 +318,15 @@ export const amMethods = {
     // ➕ v228.120 보유 중이어도 삼 (대표님 요청): 회의로 산 보유가 지금 이익(평단 +0.1%↑)일 때만 더 사기 (불타기 · 물타기 절대 안 함)
     //  더 사는 길은 engine.propose 의 ➕ 가진 코인 추가 매수 그대로 (회의 보유만 · 한 코인 한도 · 손실 중 막기 · 코드 몫 있으면 막기)
     const hp = (this.st?.positions || []).filter(p => p.market === x.m);
+    // 🤝 v228.126 코드 몫(🎯 유진·🔥 하준 등)만 있는 코인 → 따로 회의 몫 (engine.propose 가 한 코인 한도 − 코드 몫) · 막힘 확인에서 코드 몫을 뺌
+    let lot = null; try { lot = this.lotCodeOnly?.(x.m) || null; } catch { lot = null; }
+    if (lot) {
+      try { if (!(this.lotRoom(lot) >= 6000)) return 'held'; } catch { return 'held'; } // 한 코인 한도 − 코드 몫 < 회의 몫 최소 (lots.js LOT.minBuy)
+      if ((this.st?.waits || []).some(w => w.market === x.m) || this.st?.pending?.market === x.m) return 'wait';
+      if (this.st?.kill) return 'kill';
+      try { if (this.block?.(this.ph?.(), x.m, lot, false)) return 'block'; } catch { return 'block'; }
+      return '';
+    }
     if (hp.length) {
       const h = hp[0], e = +h.entry;
       if (hp.length > 1 || h.adding || h.partialDone || h.closedWhy || h.scout || !(e > 0) || !(px >= e * (1 + AM.addUp / 100))) return 'held';

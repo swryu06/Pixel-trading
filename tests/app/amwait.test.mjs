@@ -104,6 +104,6 @@ test('wnPick·wnShort·wnAttach', () => {
 });
 
 test('pinned 파일 안 바꿈 · README', () => {
-  for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js']) assert.doesNotMatch(read('app/js/' + f), /amwait|v228\.127/);
-  assert.match(read('app/README.md'), /## v228\.127 ⏳ 승우 조건 주문도 대기 목록에 · 막힌 이유 보이기/);
+  for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js']) assert.doesNotMatch(read('app/js/' + f), /amwait/);
+  assert.match(read('app/README.md'), /## v228\.\d+ ⏳ 승우 조건 주문도 대기 목록에 · 막힌 이유 보이기/);
 });

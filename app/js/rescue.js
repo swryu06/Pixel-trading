@@ -219,7 +219,7 @@ export const methods = {
     if (!(x.sp > 0 && x.tp > 0)) return '손절·목표 없음';
     if (isStable(x.m)) return '스테이블 코인';
     if (this.st.pending) return '다른 결재·매수 대기 중';
-    if (this.st.positions.some(p => p.market === x.m)) return '이미 보유';
+    if (this.st.positions.some(p => p.market === x.m) && !this.lotCodeOnly?.(x.m)) return '이미 보유'; // 🤝 v228.126 코드 몫만 있으면 따로 회의 몫 (propose 가 한도·막힘)
     if ((this.st.waits || []).some(w => w.market === x.m && !w.sh)) return '이 코인 대기 작전 중'; // 🔧 v228.31 검사: 👻 그림자 눌림(주문 없음)은 구조 매수를 안 막음
     const n = (st.buys || []).filter(t => now - t < 3600e3).length;
     if (n >= RESCUE.perHour) return `1시간 ${RESCUE.perHour}번을 다 씀`;

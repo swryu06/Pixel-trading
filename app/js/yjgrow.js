@@ -9,10 +9,14 @@
 import { load, save, srvView, roWatch } from './store.js';
 import { YL, YL_RULES, YL_RULE_BY, ylLoad, ylLog, ylWorse, ylMode, kstDay } from './yjlearn.js';
 import { ybNotes } from './yjback.js';
+import { refOk } from './labrf.js';
+import { yrHkPatch } from './yjrv.js'; // 🧭 v228.128 하이쿠 판정 → 마지막 복기 '다음엔' 줄
 
 export const YG = Object.freeze({
   key: 'yjgSt', prior: 20, bfW: 0.5, n1: 6, t1: -1, k1: 0.85, n2: 12, t2: -1.5, k2: 0.7, kP: 0.5, floor: 0.5, agree: 4, maxAct: 12, minO: 10, keep: 60, shareMax: 0.5, eff1: -0.05, minK: 3, stack: 2,
   restMs: 3 * 864e5, revN: 15, revB: 30,
+  // 🧭 v228.128 키우기 (이긴 쪽): 줄인 차이 +0.1%p↑ · 있을 때 12건↑ · t ≥ 1.5 · 두 절반 + · 실전 4건↑ 같은 쪽 · 🧮 심판 'yl:up:<길>:<규칙>' → ×1.15 (한 번 살 때 하나만 · 겹침 ×1.5 와 합쳐 ×1.5 까지 · 실전 4개까지)
+  upK: 1.15, upEff: 0.1, upN: 12, upT: 1.5, upAg: 4, upCap: 1.5, upMax: 4,
   who: 'YJR', capKRW: 30, estKRW: 2, dayMax: 20, hkN: 20, hkT: -1.5, hkMax: 12, jac: 0.8, maxTokens: 3000, timeoutMs: 90e3, logKeep: 12,
 });
 // 산 순간 숫자 이름 (하이쿠가 쓸 수 있는 것만 · yjlSnap 과 같은 이름)
@@ -70,7 +74,7 @@ export function ygEval(rows, f) {
   if (cW.k >= 2 && cO.k >= 2 && cW.v != null && cO.v != null) { const se = Math.sqrt(cW.v / cW.ne + cO.v / cO.ne); out.t = se > 0 ? r2((cW.mean - cO.mean) / se) : null; }
   const a = [...W].sort((p, q) => p.a - q.a), k = Math.floor(a.length / 2);
   out.h = [r3(wMean(a.slice(0, k)) - mO), r3(wMean(a.slice(k)) - mO)];
-  out.ag = W.filter(r => !r.bf && r.d < mO).length;
+  out.ag = W.filter(r => !r.bf && r.d < mO).length; out.ug = W.filter(r => !r.bf && r.d > mO).length; // 🧭 v228.128 실전 있을 때 중 없을 때보다 좋은 수 (키우기)
   out.kW = cW.k; { const lw = wMean(W.filter(r => !r.bf)); out.lm = lw == null ? null : r3(lw - mO); } // 🔧 검사: 묶음 수 · 실전 있을 때 평균 − 없을 때 평균
   return out;
 }
@@ -84,6 +88,8 @@ export function ygLevel(e, proven = false) {
   if (k < YG.k1 && (e.ag < YG.agree || e.lm >= 0 || e.lm === null)) k = YG.k1; // 과거 공부만으로는 ×0.85 까지 · 실전 4건↑ 같은 쪽 (실전 있을 때 평균도 없을 때보다 나빠야) 이어야 더
   return k;
 }
+// 🧭 v228.128 키우기 증거 (🧮 심판 전): 나쁜 쪽과 같은 엄격함 · 실전 평균도 좋은 쪽이어야
+export const ygUpOk = e => !!(e && e.t != null && e.eff != null && e.eff >= YG.upEff && e.nW >= YG.upN && e.t >= YG.upT && !(e.kW < YG.minK) && e.share <= YG.shareMax && e.h && e.h[0] > 0 && e.h[1] > 0 && e.ug >= YG.upAg && e.lm > 0);
 const keysOf = n => [n.L, n.G].filter(Boolean);
 const rowsByKey = (notes, bf) => {
   const by = new Map(), add = (k, r) => { if (!by.has(k)) by.set(k, []); by.get(k).push(r); };
@@ -93,20 +99,26 @@ const rowsByKey = (notes, bf) => {
 };
 
 // ── 다시 셈 (유진 거래가 닫힐 때마다 · gs 를 고침) → 바뀐 일 [{ id, from, to, ... }]
-export function ygGrade(gs, st, notes, bf, now = Date.now()) {
+export function ygGrade(gs, st, notes, bf, now = Date.now(), { ref = refOk } = {}) {
   gs.g ||= {}; gs.c ||= []; gs.ev ||= [];
   const by = rowsByKey(notes, bf), want = [];
   for (const [key, rows] of by) {
     for (const R of rulesOf(gs, key)) {
       const id = `${key}:${R.rid}`, prev = gs.g[id], e = ygEval(rows, R.f);
-      if (!prev && !(e.nW >= 3 && e.eff != null && e.eff < 0)) continue; // 칸은 나쁜 쪽만 만듦 (저장 작게)
+      if (!prev && !(e.nW >= 3 && e.eff != null && (e.eff < 0 || (e.eff >= YG.upEff / 2 && e.nW >= YG.n1)))) continue; // 칸은 나쁜 쪽 + 🧭 뚜렷이 좋은 쪽만 만듦 (저장 작게)
       let g = prev || { id, key, rid: R.rid, ko: String(R.ko).slice(0, 24), k: 1, at: now };
       if (g.ph === 'rest' && now >= +g.until) { g.ph = ''; g.ka = 0; }
       const proven = st?.rules?.[id]?.ph === 'live';
       let k = g.ph === 'rest' ? 1 : ygLevel(e, proven);
+      // 🧭 v228.128 키우기: 줄일 규칙이 아니고 좋은 쪽 증거가 뚜렷하면 🧮 심판에 물어 ×1.15
+      if (k === 1 && !proven && g.ph !== 'rest' && ygUpOk(e)) {
+        const W = rows.filter(n => hit(R.f, n.f));
+        let ok = false; try { ok = !!ref(`yl:up:${key}:${R.rid}`, () => ({ t: e.t, df: Math.max(1, (e.kW || 2) - 1), n: e.nW, rows: W.map(n => ({ m: n.m, at: n.a, v: r3(n.d - e.mO) })) }), { ko: `🎯 유진 ⬆ ${String(R.ko).slice(0, 12)}`, now }); } catch { ok = false; }
+        if (ok) k = YG.upK;
+      }
       // 배수 뒤 실전이 앞보다 나쁘면 3일 쉼 (예전 되돌리기와 같은 셈)
       let why = '';
-      if (!proven && g.k < 1 && g.ka && g.ph !== 'rest') {
+      if (!proven && g.k !== 1 && g.ka && g.ph !== 'rest') {
         const aft = rows.filter(n => !n.bf && (n.gk || []).includes(id) && n.a >= g.ka).slice(-YG.revN), bef = rows.filter(n => !n.bf && n.a < g.ka && hit(R.f, n.f)).slice(-YG.revB);
         why = ylWorse(aft, bef);
         if (why) k = 1;
@@ -117,34 +129,41 @@ export function ygGrade(gs, st, notes, bf, now = Date.now()) {
   // 실전 배수 상한 12 (센 것부터 · 증명된 예전 길 규칙은 예전 길 상한이 따로)
   const act = want.filter(w => w.k < 1 && !w.proven).sort((p, q) => (p.e.t ?? 0) - (q.e.t ?? 0));
   for (const w of act.slice(YG.maxAct)) { w.k = 1; w.cap = 1; }
+  const up = want.filter(w => w.k > 1).sort((p, q) => (q.e.t ?? 0) - (p.e.t ?? 0)); // 🧭 키우기 상한 4 (센 것부터)
+  for (const w of up.slice(YG.upMax)) { w.k = 1; w.cap = 1; }
   const ev = [];
   for (const { g, k, e, why, cap } of want) {
     const from = +g.k || 1;
     if (why) Object.assign(g, { ph: 'rest', until: now + YG.restMs, ka: 0 });
-    if (k < 1 && !(from < 1)) g.ka = now;
-    if (k >= 1) g.ka = 0;
+    if (k !== 1 && (from === 1 || (from < 1) !== (k < 1))) g.ka = now; // 배수를 처음 건 때 (줄이기 ↔ 키우기 바뀌어도 새로)
+    if (k === 1) g.ka = 0;
     Object.assign(g, { k, n: e.nW, nl: e.nWl, t: e.t, eff: e.eff, ag: e.ag, mW: e.mW, mO: e.mO, ...(cap ? { cap: 1 } : { cap: 0 }) });
     gs.g[g.id] = g;
     if (k !== from) ev.push({ id: g.id, ko: g.ko, from, to: k, n: e.nW, nl: e.nWl, t: e.t, ...(why ? { why } : {}), at: now });
   }
   // 칸 정리 (배수 걸린 것 + 나쁜 쪽 상위만)
   const all = Object.values(gs.g).sort((p, q) => (p.k - q.k) || ((p.eff ?? 0) - (q.eff ?? 0)));
-  for (const g of all.slice(YG.keep)) if (!(g.k < 1) && g.ph !== 'rest') delete gs.g[g.id];
+  for (const g of all.slice(YG.keep)) if (g.k === 1 && g.ph !== 'rest') delete gs.g[g.id];
   gs.at = now; gs.ev = [...gs.ev, ...ev].slice(-20);
   return ev;
 }
-// 살 때: 이 숫자에 걸린 배수 규칙 → { k(곱 · 바닥 0.5), ids } (같은 규칙이 길·묶음 둘 다 있으면 센 쪽 하나만 · 증명된 예전 길 규칙은 ylAct 몫)
+// 살 때: 이 숫자에 걸린 배수 규칙 → { k(곱 · 바닥 0.5 · 🧭 키우기 ×1.15 하나까지), ids, up?(키우기 배수) } (같은 규칙이 길·묶음 둘 다 있으면 센 쪽 하나만 · 증명된 예전 길 규칙은 ylAct 몫)
 export function ygK(gs, L, G, f, st = null) {
-  const best = new Map();
+  const best = new Map(), ups = [];
   for (const g of Object.values(gs?.g || {})) {
-    if (!(g.k < 1) || g.ph === 'rest' || (g.key !== L && g.key !== G)) continue;
+    if (g.k === 1 || !(g.k > 0) || g.ph === 'rest' || (g.key !== L && g.key !== G)) continue;
     if (st?.rules?.[g.id]?.ph === 'live') continue;
     const fn = ruleF(gs, g.rid); if (!fn || !hit(fn, f)) continue;
+    if (g.k > 1) { ups.push(g); continue; }
     const b = best.get(g.rid); if (!b || g.k < b.k || (g.k === b.k && g.key === G)) best.set(g.rid, g); // 같으면 묶음(G) 쪽
   }
   const xs = [...best.values()].sort((p, q) => p.k - q.k).slice(0, YG.stack), k = xs.reduce((p, g) => p * g.k, 1); // 🔧 검사: 비슷한 규칙끼리(고점 가까움·20봉 위·RSI 높음) 같은 증거를 여러 번 곱하지 않게 센 2개만
-  return { k: Math.max(YG.floor, Math.round(k * 1000) / 1000), ids: xs.map(g => g.id) };
+  const u = ups.filter(g => !best.has(g.rid)).sort((p, q) => (q.t ?? 0) - (p.t ?? 0) || (p.key === G ? -1 : 1))[0], up = u ? Math.min(YG.upK, u.k) : 1; // 🧭 키우기는 하나만 · ×1.15 위로 안 감
+  const kd = Math.max(YG.floor, Math.round(k * 1000) / 1000);
+  return { k: up > 1 ? Math.round(kd * up * 1000 + 1e-6) / 1000 : kd, ids: [...xs.map(g => g.id), ...(u ? [u.id] : [])], ...(up > 1 ? { up, dn: kd } : {}) }; // dn: 줄이기만 (겹침 상한 셈에 씀)
 }
+export const ygRuleOf = (gs, rid) => ruleF(gs, rid); // 🧭 복기가 씀
+export const ygHit = hit;
 // 배운 것 한 줄 (이 거래 숫자에 걸린 규칙 중 · 바뀐 것 먼저)
 export function ygLineOf(ev, n, gs) {
   const mine = id => keysOf(n).some(k => id.startsWith(`${k}:`)) && hit(ruleF(gs, String(id).split(':').at(-1)), n.f);
@@ -243,10 +262,11 @@ export async function ygHaiku(eng, n, now = Date.now(), { ask = ygHkAsk, cost = 
       txt = `하이쿠 제안 '${ko}' → 후보 통과 (${nums}) · ×1 에서 증거만큼`;
     } else txt = `하이쿠 제안 '${ko}' → 과거 검증 탈락 (${c.why}${nums && !c.why.startsWith('t ') ? ` · ${nums}` : ''})`;
   }
-  gs.hk.log = [...gs.hk.log, { at: now, nm: n.nm || n.m, t: txt.slice(0, 120), ok: ok ? 1 : 0 }].slice(-YG.logKeep);
+  gs.hk.log = [...gs.hk.log, { at: now, id: n.id, nm: n.nm || n.m, t: txt.slice(0, 120), ok: ok ? 1 : 0 }].slice(-YG.logKeep);
   if (gs.last?.id === n.id) gs.last.line = [gs.last.line, txt].filter(Boolean).join(' · ').slice(0, 220);
   if (cand) ygGrade(gs, ylLoad(), ylLog(), bf || ybNotes(), now);
   ygSave(gs);
+  try { yrHkPatch(n.id, txt); } catch { /* 🧭 v228.128 마지막 복기 '다음엔' 줄 (패턴 없음이었으면 하이쿠 판정으로) */ }
   try { eng.log?.(`🧠 유진 배움: ${txt}`); } catch { /* 말만 */ }
   try { eng.ui?.say?.('DESK', `🧠 ${txt}`.slice(0, 160)); } catch { /* 말만 */ }
   return { ok, txt, cand };
@@ -254,7 +274,7 @@ export async function ygHaiku(eng, n, now = Date.now(), { ask = ygHkAsk, cost = 
 
 // ── 화면 (서버 → 폰 · 작게): r [[id, k, n, nl, t, ko, ph]] · hk [at, 글]
 export function ygView(gs = ygLoad()) {
-  const r = Object.values(gs.g).filter(g => g.k < 1 || g.ph === 'rest' || (g.n || 0) >= YG.n1).sort((p, q) => (p.k - q.k) || ((p.t ?? 0) - (q.t ?? 0))).slice(0, 10)
+  const r = Object.values(gs.g).filter(g => g.k !== 1 || g.ph === 'rest' || ((g.n || 0) >= YG.n1 && !(g.eff > 0))).sort((p, q) => (p.k - q.k) || ((p.t ?? 0) - (q.t ?? 0))).slice(0, 10)
     .map(g => [g.id, g.k, g.n || 0, g.nl || 0, g.t ?? null, String(g.ko || '').slice(0, 22), g.ph === 'rest' ? 'R' : g.cap ? 'C' : '']);
   const h = gs.hk.log.at(-1);
   return { r, hk: h ? [h.at, h.t] : null, c: gs.c.length };

@@ -32,7 +32,7 @@ import * as XB from './scorelearn.js';
 import { aceStats, aceGate, ACE_CODE } from './acecode.js';
 import { WARN56 } from './llm.js'; // 🧠 v226.17 5.6 못 씀 알림 글
 import { STYLE_KO } from './analog.js';
-import { lotLabel } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫 표시
+import { lotLabel, isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 · 회의 몫 표시
 import { redact } from './redact.js';
 import { bnStat, bnLine } from './binance.js'; // 🌍 v228.89 바이낸스 시세 받은 기록 (카드 줄)
 import { linkWake, linkOf } from './links.js'; // 🔌 v170 연결 상태 · 빠른 복구
@@ -127,8 +127,9 @@ import { kcInstall, kcSum, kcHtml } from './keychk.js'; // 🔐 v228.69 키 권�
 import { shInstall, shSum, shHtml } from './srvhealth.js'; // 🩺 v228.69 서버 건강
 import { rcViewC, rcIn, rcSlim, rcCardHtml, rcWire } from './routecard.js'; // 👥 v228.119 루트별 매수 성적표
 import { ssViewC, ssCardHtml } from './seatsplit.js'; // 🔬 v228.120 AI 자리 쪼개 보기
+import { lmInstall, lmInstallOuter, lmTickInstall, lmViewC, lmIn as lmoIn, lmCardHtml, lmRvHtml } from './labmemo.js'; // 📌 v228.125 연구소 메모 게시판
 import { yjlInstall, ylView, ylIn, ylSlim, ylCardHtml, ylSheetHtml, ylRvHtml, ylStaffHtml, ylLever } from './yjlearn.js'; // 🎯🧭 v228.111 유진 손절 공부 + 유진·지훈 복기 (1층 대표실 옆 📚 복기·매도실)
-import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
+import { TT_LABEL } from './tktime.js'; import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
 import { blInstall, blSum, blLoad, blHtml } from './btclead.js'; // 🔗 v228.69 비트코인 따라잡기 (그림자 → 증명 → 작게 실전)
 import { ewInstall, ewSumC, ewCardHtml } from './exitwho.js'; // 🧑‍⚖ v228.69 누가 팔았나 (기록만)
 import { edInstall, edSumC, edCardHtml, edLine } from './entrydip.js'; // 🩺 v228.89 매수 직후 진단 (기록만)
@@ -848,7 +849,10 @@ try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (�
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
 try { edInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🩺 v228.89 매수 직후 진단 (기록만 · 폰 보기 모드는 서버 값) */ }
 try { tkInstall(engine, { on: () => !S.srvView() }); } catch { /* 📐 v228.108 유진 기술별 매수 길 (서버 페이지 · 서버 없는 폰) · 못 달면 예전 그대로 */ }
+try { lmInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); lmTickInstall(engine, { on: () => !S.srvView() }); } catch { /* 📌 v228.125 연구소 메모: 유진 크기 안쪽 고리 (유진 공부 고리 아래) · 1분 틱 · 못 달면 메모 없이 예전 그대로 */ }
+try { Object.assign(EXIT_LABEL, TT_LABEL); } catch { /* 🎯 v228.121 ⏱ 시간 익절 · ⏱→본전 지정가 이름표 */ }
 try { yjlInstall(engine, { on: () => !S.srvView(), onReview: s => ylReview(s) }); } catch { /* 🎯🧭 v228.111 유진 손절 공부 (tkInstall 뒤 · 못 달면 예전 그대로) */ }
+try { lmInstallOuter(engine); } catch { /* 📌 v228.125 바깥 고리: 유진 공부 전 원래 크기 (×0.5~×1.5 기준) */ }
 try { blInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔗 v228.69 비트코인 따라잡기 (서버 페이지 · 서버 없는 폰) */ }
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' }); iaInstall(engine, { on: () => !S.srvView() }); hrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } } }); tyInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); syInstall(engine, { on: () => !S.srvView(), bak: async () => (autoBak ? autoBak.take('sy') : null) }); } catch { /* 🧪 v228.82 B1 이안·하람·태윤·소율 (서버 페이지 · 서버 없는 폰) · 못 달면 연구소만 쉼 (매매 그대로) */ }
@@ -1180,7 +1184,7 @@ function renderTrade(e) {
     engine.confirmSold(b.dataset.sold, px).catch(err => { b.disabled = false; ui.say('GUARD', err.message); });
   };
   const r = lastResult;
-  const ws = liveWaits(st.waits, { held: st.positions || [] }); // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
+  const ws = liveWaits(st.waits, { held: (st.positions || []).filter(p => !isCodeLot(p)) }); // 🤝 v228.126 코드 몫만 있는 코인의 대기는 살아 있음 (회의 몫으로 삼) // ⏳ v228.22 대표님 '버그': 끝난 대기(시각 지남 · 이미 산 코인)는 카드에서도 뺌 (차트와 같은 셈 · 서버 st 가 묵어도 폰 시각으로)
   const waitWhen = w => waitWhenKo(w, Date.now());
   const awH = awHtml(awNow(), Date.now(), esc); // ⏳ v228.127 👔 승우 조건 주문 (보기만)
   $('#waits').innerHTML = ws.length || awH ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') + awH : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
@@ -1442,11 +1446,13 @@ function tfBoard() { try { const t = tfLine(tfNow()); return t ? `<p class="note
 function ylNowView() { try { return S.srvView?.() ? engine.st?.ylView || null : ylIn(ylSlim(ylView(engine.cfg, Date.now(), { trades: J.trades(), tkV: tkNowView() }), 64000)); } catch { return null; } } // 🎯 v228.111 (☁️ 서버 보기면 서버 값)
 function ylBoard() { try { const t = ylLever(ylNowView()); return t ? `<p class="note">${esc(t)} (🎯 기록 탭 카드)</p>` : ''; } catch { return ''; } }
 // 📊 유진 매수법 성적표 · 🧭 마지막 복기 (시트 · 보기만)
+function lmNow() { try { return S.srvView?.() ? engine.st?.lmoView || null : lmoIn(lmViewC(engine.cfg, Date.now())); } catch { return null; } } // 📌 v228.125 (☁️ 서버 보기면 서버 값)
+setInterval(() => { try { office.lmV = lmNow(); } catch { /* 3D 코르크 판만 */ } }, 5e3); // 📌 3D 코르크 판 · 🔬 은호 붙이러 옴
 function ylOpen(kind) {
   const card = $('#sheet-card'); if (!card) return;
   const v = ylNowView();
   card.style.setProperty('--c', '#b5653a');
-  card.innerHTML = `<header><b id="sheet-name">${kind === 'rv' ? '🧭 유진·지훈 복기' : '📊 🎯 유진 매수법 성적표'}</b><span>${kind === 'rv' ? '1층 대표실 옆 📚 복기·매도실' : '유진 매수 길 전부 · 7일'}</span><button id="sheet-x" aria-label="닫기">✕</button></header>` + (kind === 'rv' ? ylRvHtml(v, esc) : ylSheetHtml(v, esc));
+  card.innerHTML = `<header><b id="sheet-name">${kind === 'rv' ? '🧭 유진·지훈 복기' : '📊 🎯 유진 매수법 성적표'}</b><span>${kind === 'rv' ? '1층 대표실 옆 📚 복기·매도실' : '유진 매수 길 전부 · 7일'}</span><button id="sheet-x" aria-label="닫기">✕</button></header>` + (kind === 'rv' ? ylRvHtml(v, esc) + lmRvHtml(lmNow(), esc) : ylSheetHtml(v, esc)); // 📌 v228.125 연구소 메모 게시판도
   $('#sheet').classList.remove('hide'); $('#sheet-x').onclick = closeSheet;
 }
 function ylWire(el) { if (!el || el.dataset.ylOn) return; el.dataset.ylOn = '1'; el.addEventListener('click', ev => { const b = ev.target?.closest?.('[data-yl]'); if (!b) return; ev.preventDefault(); ylOpen(b.dataset.yl); }); }
@@ -1578,6 +1584,7 @@ function renderRecord0() {
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
   { const el = $('#rccard'); if (el) { try { el.innerHTML = rcCardHtml(S.srvView() ? engine.st?.rcView : rcIn(rcSlim(rcViewC(engine.cfg, Date.now(), { trades: J.trades() }), 64000)), esc); rcWire(el); } catch (e) { el.innerHTML = `<p class="empty">루트별 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👥 v228.119
+  { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
@@ -1916,6 +1923,7 @@ function fillForm(over = null) {
   for (const k of ['labCw', 'labMj', 'labEh']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🧪 v228.79 B1 채원·무진·은호
   for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; if (f.elements.labTy) f.elements.labTy.value = ['auto', 'shadow', 'off'].includes(c.labTy) ? c.labTy : 'auto'; // 🧪 v228.82 B1 이안·하람·소율 · 📍 태윤
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
+  if (f.elements.labMemo) f.elements.labMemo.value = ['auto', 'shadow', 'off'].includes(c.labMemo) ? c.labMemo : 'auto'; // 📌 v228.125 연구소 메모 게시판
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.techLanes) f.elements.techLanes.value = ['live', 'shadow', 'off'].includes(c.techLanes) ? c.techLanes : 'live'; // 📐 v228.108
   if (f.elements.yjLearn) f.elements.yjLearn.value = ['auto', 'shadow', 'off'].includes(c.yjLearn) ? c.yjLearn : 'auto'; // 🎯 v228.111
@@ -1933,6 +1941,7 @@ function fillForm(over = null) {
   if (f.elements.debateReasonW) f.elements.debateReasonW.value = DVW_MODES.includes(c.debateReasonW) ? c.debateReasonW : 'auto'; // 🗣📏 v225.7
   if (f.elements.debW) f.elements.debW.value = DCW_MODES.includes(c.debW) ? c.debW : 'auto'; // 🔄 v228.46
   if (f.elements.riskPlan) f.elements.riskPlan.value = RP_MODES.includes(c.riskPlan) ? c.riskPlan : 'shadow'; // 📝🛡 v226.9
+  if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
   if (f.elements.huntBase) f.elements.huntBase.value = ['shadow', 'auto', 'off'].includes(c.huntBase) ? c.huntBase : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) f.elements.huntTaro.value = ['auto', 'shadow', 'off'].includes(c.huntTaro) ? c.huntTaro : 'auto'; // 📈 v225.2
   if (f.elements.sqzHist) f.elements.sqzHist.value = ['auto', 'off', 'on'].includes(c.sqzHist) ? c.sqzHist : 'auto'; // 🗜 v226.29
@@ -2112,6 +2121,7 @@ function formToCfg(f, base = null) {
   for (const k of ['labCw', 'labMj', 'labEh']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🧪 v228.79 B1 채원·무진·은호
   for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; if (f.elements.labTy) c.labTy = ['auto', 'shadow', 'off'].includes(f.elements.labTy.value) ? f.elements.labTy.value : 'auto'; // 🧪 v228.82 B1 이안·하람·소율 · 📍 태윤
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
+  if (f.elements.labMemo) c.labMemo = ['auto', 'shadow', 'off'].includes(f.elements.labMemo.value) ? f.elements.labMemo.value : 'auto'; // 📌 v228.125
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.techLanes) c.techLanes = ['live', 'shadow', 'off'].includes(f.elements.techLanes.value) ? f.elements.techLanes.value : 'live'; // 📐 v228.108
   if (f.elements.yjLearn) c.yjLearn = ['auto', 'shadow', 'off'].includes(f.elements.yjLearn.value) ? f.elements.yjLearn.value : 'auto'; // 🎯 v228.111
@@ -2129,6 +2139,7 @@ function formToCfg(f, base = null) {
   if (f.elements.debateReasonW) { const v = f.elements.debateReasonW.value; c.debateReasonW = DVW_MODES.includes(v) ? v : 'auto'; } // 🗣📏 v225.7
   if (f.elements.debW) { const v = f.elements.debW.value; c.debW = DCW_MODES.includes(v) ? v : 'auto'; } // 🔄 v228.46
   if (f.elements.riskPlan) { const v = f.elements.riskPlan.value; c.riskPlan = RP_MODES.includes(v) ? v : 'shadow'; } // 📝🛡 v226.9
+  if (f.elements.huntDip) c.huntDip = ['auto', 'shadow', 'off'].includes(f.elements.huntDip.value) ? f.elements.huntDip.value : 'auto'; // 🔥↘ v228.128
   if (f.elements.huntBase) c.huntBase = ['shadow', 'auto', 'off'].includes(f.elements.huntBase.value) ? f.elements.huntBase.value : 'shadow'; // 🔧 v226.16
   if (f.elements.huntTaro) c.huntTaro = ['auto', 'shadow', 'off'].includes(f.elements.huntTaro.value) ? f.elements.huntTaro.value : 'auto'; // 📈 v225.2
   if (f.elements.sqzHist) c.sqzHist = ['auto', 'off', 'on'].includes(f.elements.sqzHist.value) ? f.elements.sqzHist.value : 'auto'; // 🗜 v226.29
