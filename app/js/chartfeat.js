@@ -90,12 +90,22 @@ export function levels(xs, w) {
   if (g.length) out.push(g.reduce((s, y) => s + y, 0) / g.length);
   return out;
 }
-// 1시간 닫힌 봉 → { r, s } (ATR 단위 · 없으면 null)
+// 🧱 v228.89 줄마다 꼭지 수 (levels 와 같은 묶음 · 닿은 횟수) → [{ v, n }]
+export function levelsN(xs, w) {
+  const v = (xs || []).filter(fin).sort((a, b) => a - b), out = [];
+  let g = [];
+  const put = () => { if (g.length) out.push({ v: g.reduce((s, y) => s + y, 0) / g.length, n: g.length }); };
+  for (const x of v) { if (g.length && x - g[0] > w) { put(); g = []; } g.push(x); }
+  put();
+  return out;
+}
+// 1시간 닫힌 봉 → { r, s } (ATR 단위 · 없으면 null) · 🧱 v228.89 rp: 위 저항까지 % · rn: 그 줄 꼭지 수 (닿은 횟수 · 저항이 없으면 null)
 export function srOf(c60) {
   const atr = atrAbs(c60); if (!(atr > 0)) return null;
-  const px = c60.at(-1).close, P = pivots(c60), L = levels([...P.hi, ...P.lo], CF.cl * atr);
-  const up = L.filter(x => x > px), dn = L.filter(x => x < px);
-  return { r: up.length ? r2((Math.min(...up) - px) / atr) : null, s: dn.length ? r2((px - Math.max(...dn)) / atr) : null };
+  const px = c60.at(-1).close, P = pivots(c60), L = levelsN([...P.hi, ...P.lo], CF.cl * atr);
+  const up = L.filter(x => x.v > px), dn = L.filter(x => x.v < px);
+  const R = up.length ? up.reduce((a, x) => (x.v < a.v ? x : a)) : null;
+  return { r: R ? r2((R.v - px) / atr) : null, s: dn.length ? r2((px - Math.max(...dn.map(x => x.v))) / atr) : null, rp: R && px > 0 ? r2((R.v / px - 1) * 100) : null, rn: R ? R.n : null };
 }
 // ── 한 번에: 받은 봉 (만들어지는 봉 포함일 수 있음) + 결정 시각 at → { mtf, d:[15분,1시간,4시간], r, s } | null
 //  at 에 닫힌 봉만 씀 → at 뒤 봉을 붙이거나 빼도 같은 값 (🔭 엿보기 검사 · 테스트)
@@ -106,7 +116,7 @@ export function cfOf(c15, c60, at = Date.now()) {
     const sr = b.length >= CF.atrN + 1 ? srOf(b) : null;
     const mtf = d.every(x => x != null) ? d[0] + d[1] + d[2] : null;
     if (mtf == null && !sr) return null;
-    return { mtf, d, r: sr?.r ?? null, s: sr?.s ?? null };
+    return { mtf, d, r: sr?.r ?? null, s: sr?.s ?? null, ...(sr ? { rk: 1, rp: sr.rp, rn: sr.rn } : {}) }; // 🧱 v228.89 rk: 지지·저항을 잼 · rp·rn: 위 저항 % · 닿은 횟수
   } catch { return null; }
 }
 // 기록용 짧은 칸 (점수판 줄): mtf · sr { r, s }

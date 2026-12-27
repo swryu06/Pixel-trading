@@ -334,7 +334,8 @@ export function riskRows(x, K = knobDefaults('RISK')) {
     chk('downtrend', x.tr === 'down', false, `1시간 추세 ${x.tr || '?'}`, '1시간 하락 추세');
   }
   if (fin(x.spread)) chk('thin_book', x.spread > K.spread, x.spread > spN, `호가 차이 ${x.spread}% (${K.spread}% 걸림 · ${spN}% 아슬)`, `호가 차이 ${x.spread}%`);
-  if (fin(x.imb)) chk('resistance', x.imb <= -K.wall, x.imb <= -wN, `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림 · −${wN} 아슬)`, `호가 매도벽 (쏠림 ${x.imb})`);
+  if (fin(x.imb) && x.rsW && x.imb <= -K.wall) rows.push({ code: 'resistance', on: false, near: true, lv: 0.5, rsW: 1, text: `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림) → 🧱 저항 있음(약함): 차트 저항이 멀거나 약해서 아슬로만 셈`, ev: `저항 있음(약함) (쏠림 ${x.imb})` }); // 🧱 v228.89 저항 완화 실전일 때만
+  else if (fin(x.imb)) chk('resistance', x.imb <= -K.wall, x.imb <= -wN, `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림 · −${wN} 아슬)`, `호가 매도벽 (쏠림 ${x.imb})`);
   if (fin(x.btc)) chk('btc_drop', x.btc <= -K.btc, x.btc <= -bN, `BTC 15분 ${sgn(x.btc)}% (−${K.btc}% 걸림 · −${bN}% 아슬)`, `BTC 15분 ${x.btc}%`);
   return rows;
 }
@@ -342,7 +343,10 @@ export function riskRows(x, K = knobDefaults('RISK')) {
 let RISK_LIVE = null;
 export const setRiskLive = f => { RISK_LIVE = typeof f === 'function' ? f : null; };
 export const riskK = () => { const K = knobs('RISK'); try { const o = RISK_LIVE?.(K); return o && typeof o === 'object' ? { ...K, ...o } : K; } catch { return K; } };
-export const riskChecks = (pick, sc, env = {}, K = riskK()) => riskRows(riskInp(pick, sc, env), K);
+// 🧱 v228.89 '바로 위 저항' 기준 연습 (rsoft.js 가 걸어 둠): 실전이고 이 후보 저항이 약하면 true → 호가 매도벽 저항은 '걸림' 대신 '아슬' (다른 위험은 그대로)
+var RS_WEAK; // eslint-disable-line no-var -- 함수 선언 + var: 모듈이 서로 부르는 순서와 상관없이 걸 수 있게
+export function setRsWeak(f) { RS_WEAK = typeof f === 'function' ? f : null; }
+export const riskChecks = (pick, sc, env = {}, K = riskK()) => { const x = riskInp(pick, sc, env); try { if (RS_WEAK?.(pick)) x.rsW = 1; } catch { /* 예전 기준 */ } return riskRows(x, K); };
 export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
 
 // 태오가 보는 상승 힘 (0~3점)
