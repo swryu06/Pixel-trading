@@ -5,6 +5,7 @@
 //  · 서버 → 폰 작게 (≤1.5KB · rcSlim/rcIn) · 기록만 (매매는 안 바꿈 · AI 0원)
 import { LANE, kstDay } from './groupreview.js';
 import { dispName } from './names.js';
+import { mkEnt } from './tkmaker.js'; // ⚡ v228.133 스캘핑 칸: 🎯 기술 길 지정가 시도 (사짐·못 삼·달아남·조금)
 
 export const RC = Object.freeze({ max: 1500, low: 5, subMax: 6 });
 // 루트 id → [직원 키, 아이콘, 이름(직원 없을 때)]
@@ -41,7 +42,32 @@ const add = (a, t, d0, wk) => {
 // [id, 오늘 n, 7일 n, 7일 승률%, 7일 평균%, 7일 합계원, 전체 n, 전체 승률%, 전체 합계원]
 const row = (id, a) => [id, a.dn, a.wn, a.wn ? Math.round(a.ww / a.wn * 100) : null, a.wn ? Math.round(a.wp / a.wn * 100) / 100 : null, Math.round(a.ws), a.an, a.an ? Math.round(a.aw / a.an * 100) : null, Math.round(a.as)];
 
-export function rcView(cfg = {}, now = Date.now(), { trades = [] } = {}) {
+// ⚡ v228.133 스캘핑 칸 (7일 · 루트마다 + 🎯 📐 기술 길): [열쇠, 미체결률%, 실제 슬리피지%, 시간 손절%, 평균 보유 분, 비용 뺀 순익 원, 지정가 시도 수]
+//  미체결률 = 지정가 시도 중 못 삼(달아남 포함) · 슬리피지 = 산 평균 ÷ 길이 정한 값 − 1 (측정 칸 drift · 기술 길은 시도 기록) · 시간 손절 = 시간·제자리·20/60분 정리
+export const RC_TIME = /^(time|scalptime|scalpmax|stale|sqzhmax)$/;
+const r2 = x => Math.round(x * 100) / 100;
+export function rcScalp(ts = [], ent = [], wk = 0, md = '') {
+  const A = {}, put = k => (A[k] ||= { n: 0, tm: 0, hn: 0, hs: 0, net: 0, sn: 0, ss: 0, at: 0, un: 0 });
+  const seen = new Set();
+  for (const e of Array.isArray(ent) ? ent : []) {
+    if (!Array.isArray(e) || !(+e[0] >= wk) || ![0, 1, 2, 3].includes(e[2]) || (md && e[5] && e[5] !== (md === 'live' ? 'live' : 'dry'))) continue; // 지금 모드만 (모드 칸이 없는 줄은 셈)
+    const { r, s } = routeOf({ via: e[1] }), ks = [r, ...(s === 'tk' ? [`${r}.tk`] : [])];
+    for (const k of ks) { const a = put(k); a.at++; if (e[2] === 1 || e[2] === 2) a.un++; if ((e[2] === 0 || e[2] === 3) && fin(e[3])) { a.sn++; a.ss += +e[3]; } }
+    if (e[4]) seen.add(String(e[4]));
+  }
+  for (const t of ts) {
+    if (!(Date.parse(t.at) >= wk)) continue;
+    const { r, s } = routeOf(t), ks = [r, ...(s === 'tk' ? [`${r}.tk`] : [])];
+    for (const k of ks) {
+      const a = put(k); a.n++; a.net += +t.pnl || 0;
+      if (RC_TIME.test(String(t.why || '')) || RC_TIME.test(String(t.restWhy || ''))) a.tm++;
+      if (fin(+t.holdMin) && t.holdMin !== null) { a.hn++; a.hs += +t.holdMin; }
+      if (fin(+t.drift) && t.drift !== null && !seen.has(String(t.pid || ''))) { a.sn++; a.ss += +t.drift; }
+    }
+  }
+  return Object.entries(A).filter(([, a]) => a.n || a.at).map(([k, a]) => [k, a.at ? Math.round(a.un / a.at * 100) : null, a.sn ? r2(a.ss / a.sn) : null, a.n ? Math.round(a.tm / a.n * 100) : null, a.hn ? Math.round(a.hs / a.hn) : null, Math.round(a.net), a.at]);
+}
+export function rcView(cfg = {}, now = Date.now(), { trades = [], ent = null } = {}) {
   const md = cfg.mode || 'dry';
   const ts = (Array.isArray(trades) ? trades : []).filter(t => t && !t.gone && fin(+t.pct) && t.pct !== null && typeof t.at === 'string' && (t.mode || 'dry') === md);
   const d0 = kstDay(now), wk = now - 7 * 864e5;
@@ -55,28 +81,31 @@ export function rcView(cfg = {}, now = Date.now(), { trades = [] } = {}) {
   for (const id of RC_MAIN) R[id] ||= { a: acc(), s: {} };
   const rows = Object.entries(R).map(([id, x]) => [...row(id, x.a), Object.entries(x.s).map(([sid, a]) => row(sid, a)).sort((p, q) => q[5] - p[5] || q[6] - p[6]).slice(0, RC.subMax)]);
   rows.sort((p, q) => (q[2] > 0) - (p[2] > 0) || q[5] - p[5] || q[6] - p[6] || RC_MAIN.indexOf(p[0]) - RC_MAIN.indexOf(q[0]));
-  return { md, top: [top.dn, Math.round(top.ds), top.wn, Math.round(top.ws), top.ww], r: rows };
+  let sc = []; try { sc = rcScalp(ts, ent ?? mkEnt(), wk, md); } catch { sc = []; }
+  return { md, top: [top.dn, Math.round(top.ds), top.wn, Math.round(top.ws), top.ww], r: rows, sc };
 }
 // 📱 폰·서버 둘 다 렌더/전송마다 일지 전체를 다시 훑지 않게: 같은 모드 · 같은 일지(길이·끝 거래) · 같은 분이면 저장된 값
 let C0 = null;
-export function rcViewC(cfg = {}, now = Date.now(), { trades = [] } = {}) {
-  const a = Array.isArray(trades) ? trades : [], z = a[a.length - 1];
-  const k = `${cfg.mode || 'dry'}|${a.length}|${z?.at || ''}|${z?.pnl ?? ''}|${a[0]?.at || ''}|${Math.floor(now / 60e3)}`;
+export function rcViewC(cfg = {}, now = Date.now(), { trades = [], ent = null } = {}) {
+  const a = Array.isArray(trades) ? trades : [], z = a[a.length - 1], E = ent ?? (() => { try { return mkEnt(); } catch { return []; } })();
+  const k = `${cfg.mode || 'dry'}|${a.length}|${z?.at || ''}|${z?.pnl ?? ''}|${a[0]?.at || ''}|${Math.floor(now / 60e3)}|${E.length}|${E[E.length - 1]?.[0] || ''}`;
   if (C0?.k === k && C0.a === a.length) return C0.v;
-  const v = rcView(cfg, now, { trades: a }); C0 = { k, a: a.length, v }; return v;
+  const v = rcView(cfg, now, { trades: a, ent: E }); C0 = { k, a: a.length, v }; return v;
 }
 
 const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
 export function rcSlim(v, max = RC.max) {
   if (!v || !Array.isArray(v.r)) return null;
   const o = { md: v.md, top: [...(v.top || [])], r: v.r.map(r => { const a = r.slice(0, 9), s = Array.isArray(r[9]) ? r[9] : []; return s.length > 1 || (s.length && r[0] === 'sw') ? [...a, s.map(x => [...x])] : a; }) };
-  // 너무 크면: 작은 줄을 뒤(손해 큰 쪽)부터 하나씩 → 주요 5명 아닌 뒤 루트 (주요 5명은 늘 남김)
+  if (Array.isArray(v.sc) && v.sc.length) o.sc = v.sc.map(x => [...x]); // ⚡ v228.133
+  const scFit = () => { if (o.sc) { const ids = new Set(o.r.map(r => r[0])); o.sc = o.sc.filter(x => ids.has(String(x[0]).split('.')[0])); if (!o.sc.length) delete o.sc; } };
+  // 너무 크면: 작은 줄을 뒤(손해 큰 쪽)부터 하나씩 → 주요 5명 아닌 뒤 루트 (주요 5명은 늘 남김 · 스캘핑 칸은 남은 루트만)
   while (B(o) > max) {
     const w = [...o.r].reverse().find(r => Array.isArray(r[9]));
     if (w) { w[9].pop(); if (!w[9].length) w.length = 9; continue; }
     let i = o.r.length - 1; while (i >= 0 && RC_MAIN.includes(o.r[i][0])) i--;
-    if (i < 0) break;
-    o.r.splice(i, 1);
+    if (i < 0) { if (o.sc) { o.sc.pop(); if (!o.sc.length) delete o.sc; continue; } break; }
+    o.r.splice(i, 1); scFit();
   }
   return o;
 }
@@ -87,7 +116,8 @@ export function rcIn(x) {
   const id = v => String(v ?? '').replace(/[^A-Za-z0-9:_-]/g, '').slice(0, 12);
   const rw = r => [id(r[0]), n0(r[1]), n0(r[2]), nm(r[3]), nm(r[4]), n0(r[5]), n0(r[6]), nm(r[7]), n0(r[8])];
   const r = x.r.filter(a => Array.isArray(a) && RC_ROUTES[a[0]]).slice(0, 12).map(a => { const o = rw(a); if (Array.isArray(a[9])) o.push(a[9].filter(Array.isArray).slice(0, RC.subMax).map(rw)); return o; });
-  return { md: ['dry', 'live', 'hand'].includes(x.md) ? x.md : 'dry', top: [0, 1, 2, 3].map(i => n0((x.top || [])[i])).concat(Array.isArray(x.top) && x.top.length > 4 ? [n0(x.top[4])] : []), r };
+  const sc = (Array.isArray(x.sc) ? x.sc : []).filter(a => Array.isArray(a) && (RC_ROUTES[a[0]] || /^[a-z]{2,3}\.tk$/.test(String(a[0])) && RC_ROUTES[String(a[0]).split('.')[0]])).slice(0, 14).map(a => [String(a[0]), nm(a[1]), nm(a[2]), nm(a[3]), nm(a[4]), n0(a[5]), n0(a[6])]); // ⚡ v228.133
+  return { md: ['dry', 'live', 'hand'].includes(x.md) ? x.md : 'dry', top: [0, 1, 2, 3].map(i => n0((x.top || [])[i])).concat(Array.isArray(x.top) && x.top.length > 4 ? [n0(x.top[4])] : []), r, sc };
 }
 export const rcSumC = (eng, now = Date.now(), o = {}) => rcSlim(rcViewC(eng?.cfg || {}, now, o));
 
@@ -124,7 +154,16 @@ export function rcCardHtml(v0, esc = s => String(s)) {
     return head + sub.map(s => `<tr class="sub hide" data-rcp="${esc(r[0])}"><td style="white-space:normal;min-width:6.5em"><small>└ ${esc(rcSubName(r[0], s[0]))}</small></td>${cells(s)}</tr>`).join('');
   }).join('');
   return rcSumHtml(v, esc) + `<div class="rcsheet" style="overflow-x:auto"><table class="yltab rctab" style="font-size:12px;white-space:nowrap"><thead><tr><th>루트</th><th>오늘</th><th>7일</th><th>승률</th><th>평균<br><small>비용 뺌</small></th><th>7일<br>합계</th><th>전체<br><small>건·승률·합계</small></th></tr></thead><tbody>${body}</tbody></table></div>`
-    + '<p class="note"><small>줄을 누르면 길별로 펼쳐요 · 승률·평균·합계는 7일 · 5건 미만은 표본 적음 · 기록만 (매매 안 바뀜)</small></p>';
+    + '<p class="note"><small>줄을 누르면 길별로 펼쳐요 · 승률·평균·합계는 7일 · 5건 미만은 표본 적음 · 기록만 (매매 안 바뀜)</small></p>' + rcScalpHtml(v, esc);
+}
+// ⚡ v228.133 스캘핑 칸 표 (7일)
+export function rcScalpHtml(v, esc = s => String(s)) {
+  const sc = (v?.sc || []).filter(x => x[6] > 0 || x[3] != null || x[5]); if (!sc.length) return '';
+  const nmOf = k => { const [r, s] = String(k).split('.'); return s ? `└ ${rcSubName(r, s)}` : rcName(r); };
+  const pct = x => (x == null ? '—' : `${x}%`), sp = x => (x == null ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}%`);
+  const body = sc.map(x => `<tr><td>${esc(nmOf(x[0]))}</td><td>${x[6] ? `${pct(x[1])}<br><small class="muted">${x[6]}번</small>` : '—'}</td><td style="color:${col(-(x[2] || 0))}">${esc(sp(x[2]))}</td><td>${esc(pct(x[3]))}</td><td>${x[4] == null ? '—' : `${x[4]}분`}</td><td style="color:${col(x[5])}">${esc(won(x[5]))}</td></tr>`).join('');
+  return `<h4>⚡ 스캘핑 칸 <small>(7일)</small></h4><div style="overflow-x:auto"><table class="yltab rctab" style="font-size:12px;white-space:nowrap"><thead><tr><th>루트</th><th>미체결률</th><th>실제<br>슬리피지</th><th>시간<br>손절</th><th>평균<br>보유</th><th>비용 뺀<br>순익</th></tr></thead><tbody>${body}</tbody></table></div>`
+    + '<p class="note"><small>미체결률 = 지정가 시도 중 못 삼 (지금은 🎯 기술 길만 셈) · 슬리피지 = 산 값 ÷ 길이 정한 값 − 1 (− 는 싸게 삼) · 시간 손절 = 시간·제자리 정리</small></p>';
 }
 // 줄 누르면 작은 줄 펼치기/접기
 export function rcWire(el) {
