@@ -269,7 +269,7 @@ function minStop(eng, s, plan, T, ob, cost, now, Sb) {
   try { const x = +J.roundTrip(eng.cfg || {}, s.m, 0); if (fin(x) && x > 0) rq = x; } catch { /* ⚙ 값 */ }
   const px = +ob?.bid > 0 ? +ob.bid : +s.e;
   return exMinStop(plan, { rt: rq, rtK: rtc, px, seen: ob?.tk, cap: exCapOf(T?.fam, plan?.tt),
-    retg: p => (p.tt ? ttPlanFor(p, T?.fam, px, ob?.tk, Sb, cost, now) : { tg: tkTgCap(Math.max(+p.tg || 0, TB.rr * p.sl), p.sl, px, ob?.tk) }) }); // 목표 다시 맞춤 (🎯 ①② · 아니면 상한 규칙)
+    retg: p => (p.tt ? ttPlanFor(+p.tt.tg0 > 0 ? { ...p, tg: +p.tt.tg0 } : p, T?.fam, px, ob?.tk, Sb, cost, now) : { tg: tkTgCap(Math.max(+p.tg || 0, TB.rr * p.sl), p.sl, px, ob?.tk) }) }); // 목표 다시 맞춤 (🎯 ①② · 아니면 상한 규칙)
 }
 // 실전 계획 한 곳 (tkTry · 그림자 짝이 같이 씀): 맞춤 → 되돌림 → 목표 상한 → 흔들림 검사 → 🛑 손절 최소 폭
 //  → { plan, vp, ms, no('' | 이유), kind('' | 'vol' | 'mw') }
@@ -280,6 +280,7 @@ export function livePlan(eng, g, R, s, ob, now = Date.now(), cost = tkCost(eng?.
   let plan = vp.plan; if (plan.vw && pl1.tt) { try { plan = ttPlanFor(plan, T?.fam, +ob.bid, ob.tk, Sb, cost, now); } catch { /* 넓힌 손절 그대로 */ } } // 🎯 v228.121 ① 넓힌 손절에도 가까운 목표 (손절 × 1↑)
   let ms = null; try { ms = minStop(eng, s, plan, T, ob, cost, now, Sb); } catch { ms = null; }
   if (ms?.no) return { plan, vp, ms, no: ms.no, kind: 'mw' };
+  if (ms?.w && +ms.plan.sl > lossCap(eng?.cfg) + 1e-9) { const no = `mw: 손절 최소 폭 −${Math.round(ms.plan.sl * 100) / 100}% > 손실 한도 ${lossCap(eng?.cfg)}%`; return { plan, vp, ms, no, kind: 'mw' }; } // 🔧 검토: 넓힌 손절도 한도 안 (codeBuy 는 원래 손절로 한도를 봄)
   if (ms?.w) plan = ms.plan;
   return { plan, vp, ms, no: '', kind: '' };
 }
@@ -300,7 +301,7 @@ function exPlanOf(eng, g, R, q, lo, e, now, cost) {
 }
 // 🌋 결정 (한 번): 실전 거르기였으면 두 번째 눌림 신호를 냄 (90초 안 · 그 봉이 막 닫힘) · 없으면 안 삼
 function exDecide(eng, R, q, d, now) {
-  if (!q.L) return;
+  if (!q.L || !q.flt) return; // 🔧 검토: 실전에서 첫 되돌림을 정말 안 산 신호만 (짝 건 뒤 되돌림·설정이 바뀌어 첫 되돌림에 샀으면 두 번째로 또 사지 않음)
   if (d.k === 'buy' && now - d.j0t * 60e3 <= TK.freshMs) {
     R.sig.push({ id: q.id, m: q.m, at: d.j0t * 60e3, e: d.e, c: d.e, why: `${q.why || ''} → 🌋 두 번째 눌림 확인`, j0t: d.j0t, rt: { line: q.line, lo: d.lo }, ...(q.sv > 0 ? { sv: q.sv } : {}), bp: q.bp, fx: q.fx, ex2: 1 });
     try { eng.log?.(`🌋 ${nm(eng, q.m)}: 두 번째 눌림 확인 → 매수 신호`); } catch { /* 기록만 */ }
@@ -444,6 +445,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   { const w = ttNo(s, R.ob[s.m]); if (w) { R.why = { ...(R.why || {}), [s.id]: w }; try { eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: ${w}`); } catch { /* 기록만 */ } return { no: w }; } } // 🎯 v228.121 ⑤
   if (exHit(s) && !s.ex2 && exLive(eng.cfg)) { // 🌋 증명된 뒤: 극단 몰림(매수 95%↑ · 금액 ×10↑) 첫 되돌림은 안 삼 → 두 번째 눌림 기다림 (exResolve 가 다시 냄)
     const w = exKo(s, nm(eng, s.m)); R.why = { ...(R.why || {}), [s.id]: w };
+    for (const q of R.exq || []) if (q.m === s.m && q.a === s.at && !q.dec) q.flt = 1; // 이 신호를 실전에서 걸렀음 → 두 번째 눌림 신호를 낼 수 있음 (exDecide)
     try { exEv('f', now); eng.ui?.say?.('DESK', w); eng.log?.(w); } catch { /* 말만 */ }
     return { no: 'exh', why: w };
   }

@@ -202,3 +202,23 @@ test('⚙ 네 곳 · 옮기기 · 💾 백업 · 장치 현황판 · 📐 카드
   assert.ok(v.ex && TL.tkSlim(v).ex); assert.match(TL.tkHtml(v), /🌋 극단 몰림 거르기 .*그림자 7\/20/);
   assert.match(EX.exLine({ ...v.ex, md: 'off' }), /끔/); assert.match(EX.exLine({ ...v.ex, on: 1, ln: 3, lm: 0.05, f: 2, b: 1, s: 1 }), /실전 .*첫 되돌림 안 삼 2/);
 });
+
+test('🔧 검토: 두 번째 눌림 실전 신호는 실전에서 첫 되돌림을 정말 거른 짝에만 (되돌림 사이 첫 되돌림에 샀으면 또 안 삼)', async () => {
+  fresh(); EX.exLoad().live = 1;
+  const a = incident(), s = a.R.sig[0];
+  const q = { m: M, id: 'flow', a: s.at, t0: a.t0, line: 81650, i1t: s.j0t - 1, e1: 81750, cur: { tg: 0.5, sl: 0.367, mm: 20 }, tick: 50, L: 1, why: 'w', bp: 1, fx: 13.71 };
+  const R = { U: [M], ob: obOf(81750, s.at), famAt: {}, coinAt: {}, B: {}, sig: [] }; EX.exQueue(R, { ...q }, s.at);
+  const { eng } = fakeEng();
+  const r = await TR.tkTry(eng, a.g, R, s, s.at + 1000);
+  assert.equal(r.no, 'exh'); assert.equal(R.exq[0].flt, 1, '걸렀음 표시');
+  const src = read('app/js/techrun.js'); assert.match(src, /if \(!q\.L \|\| !q\.flt\) return;/, '거른 짝만 두 번째 눌림 신호');
+  // 짝은 실전(L)으로 걸렸는데 첫 되돌림을 산 경우 (flt 없음) → 신호 없음
+  const R2 = { U: [M], ob: obOf(81750, s.at), famAt: {}, coinAt: {}, B: {}, sig: [] }; EX.exQueue(R2, { ...q }, s.at); EX.exLoad().live = 0;
+  const { eng: e2 } = fakeEng(); assert.ok((await TR.tkTry(e2, a.g, R2, s, s.at + 1000)).pos); assert.ok(!R2.exq[0].flt);
+});
+
+test('🔧 검토: 넓힌 손절이 손실 한도를 넘으면 안 삼 · 🎯 목표 다시 맞춤은 원래 목표(tg0)에서', () => {
+  const src = read('app/js/techrun.js');
+  assert.match(src, /ms\?\.w && \+ms\.plan\.sl > lossCap\(eng\?\.cfg\)/);
+  assert.match(src, /ttPlanFor\(\+p\.tt\.tg0 > 0 \? \{ \.\.\.p, tg: \+p\.tt\.tg0 \} : p,/);
+});
