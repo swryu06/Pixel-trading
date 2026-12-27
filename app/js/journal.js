@@ -29,7 +29,7 @@ export function compactTrade(t, n = JOURNAL_TEXT.cut) {
   return ch ? { ...t, ...(t.thesis !== undefined ? { thesis: clip(t.thesis, n) } : {}), ...(t.invalidation !== undefined ? { invalidation: clip(t.invalidation, n) } : {}), ...(v !== undefined ? { views: v } : {}) } : t;
 }
 export const compactOld = (arr, full = JOURNAL_TEXT.full) => { for (let i = 0; i < arr.length - full; i++) arr[i] = compactTrade(arr[i]); return arr; };
-export function logTrade(t) { append('journal', t, compactOld); }
+export function logTrade(t) { append('journal', t && t.conf === null && t.via ? (({ conf, ...r }) => r)(t) : t, compactOld); } // 📐 v228.111 코드·기술 길(via)은 확신 칸 없음 (🧯 하람 사고 보고에 '확신 null' 안 뜨게 · 회의 매수 확신은 그대로)
 export function addLesson(l) { append('lessons', { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...l }); }
 
 // 💾 코인 한글 이름(name)은 안 남김: 예측 기록이 한글 없이 영어·숫자만이면 폰 저장소에서 절반 크기 (보여 줄 땐 market 으로 찾음)

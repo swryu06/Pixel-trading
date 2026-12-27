@@ -12,6 +12,7 @@ import { isStable } from './market.js';
 import { capOf } from './setups.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { TF, tickPct, bookTick } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { ggCheck, ggStep, ggCount, GG_KO } from './gridguard.js'; // 🛠 v228.106 그리드 손해 줄이기 (⚙ gridGuard · 그림자 → 증명 → 실전)
 
 export const GRID = Object.freeze({ n: 24, minN: 16, minW: 1.2, maxW: 6, costX: 3, touchZ: 0.15, touchN: 2, slopeK: 0.3, buyZ: 0.25, sellZ: 0.75, atrK: 0.5, atrN: 14,
@@ -150,6 +151,7 @@ export const methods = {
       if (!(px0 > 0) || gridPlan(b, px0, rt, cap).no) continue;
       const ob = (await this.api.orderbook([m]).catch(() => null))?.[0], u = ob?.orderbook_units?.[0], bi = bookImbalance(ob), sp = bi?.spreadPct;
       if (!Number.isFinite(sp) || sp > GRID.spMax || !(+u?.ask_price > 0)) continue;
+      if (tickPct(+u.ask_price, bookTick(ob?.orderbook_units)) > TF.maxPct + 1e-9) { const nt = (this.gridTkNote ||= {}); if (now - (nt[m] || 0) >= 60 * 60e3) { nt[m] = now; this.log?.(`📦 박스 매매: ${this.names?.[m] || m.slice(4)} 호가 한 칸이 값의 ${TF.maxPct}%보다 커서 안 삼 (tick)`); } continue; } // 📐 v228.111 호가 단위 거르기 (다른 그리드 규칙은 그대로)
       const ask = +u.ask_price, pl = gridPlan(b, ask, rt, cap);
       if (pl.no) continue;
       const name = this.names?.[m] || m.slice(4);
