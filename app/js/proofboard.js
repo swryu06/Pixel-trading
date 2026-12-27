@@ -36,6 +36,7 @@ import { YS, yjStopOf, ysLoad, ysProof } from './deskstop.js';
 import { drMode, drState } from './deskrg.js';
 import { DH, dhMode, dhState, dhLog, dhPhase, dhStats } from './dainhk.js';
 import { TMG, tmModeOf, tmSt } from './tmgate.js';
+import { tkFamState, tkFamProgress } from './techrun.js'; import { FAM as TK_FAM, FAM_IDS as TK_FAM_IDS } from './techlanes.js'; // 📐 v228.108 유진 기술별 매수 길 (묶음마다 한 줄)
 import { JH, jhModeOf, jhSt } from './jhtm.js';
 import { BL, blMode, blLoad, blStage, blProof } from './btclead.js';
 import { stfOn, stfState } from './stf.js';
@@ -310,6 +311,8 @@ plRegister({ id: 'stf', name: '🧠 1층 모델', set: 'stfPlan', ez: '토론·�
   state: cx => { if (!stfOn(cx.cfg)) return 'off'; const s = stfState(); return Object.values(s).some(g => g?.ph === 'rest' && +g.until > cx.now) ? 'rest' : 'live'; } });
 
 // ⚙ 🧪 칸 중 진행을 못 읽는 것 (상태만) · 진짜 증명 길이 아닌 칸도 여기 (정리·검사·모드 등)
+// 📐 v228.108 유진 기술별 매수 길: 묶음 6줄 (바로 실전 ×0.25 · 진행 = ×0.5 증명에 가장 가까운 기술)
+for (const f of TK_FAM_IDS) plRegister({ id: `tk${f}`, name: `📐 유진 ${TK_FAM[f].ko}`, set: 'techLanes', ez: '기술마다 매수 길 · ×0.25 바로 실전 → 증명되면 ×0.5', state: cx => tkFamState(f, cx.cfg), progress: cx => tkFamProgress(f, cx.cfg) });
 export const PB_STATUS = Object.freeze([
   'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',

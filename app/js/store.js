@@ -662,6 +662,8 @@ export const DEFAULT_SETTINGS = {
   refGate: 'on',                 // 🧮 v228.92 B1 규리 증명 심판 (그림자 → 실전 바로 전에: 동시 시험 장치 수만큼 t 기준↑ · 앞뒤 절반 모두 + · 겹친 거래 뺌 · 코인 8개↑ · 되돌리기는 안 막음) | 'off' 예전 그대로
   keyChk: 'on',                  // 🔐 v228.69 빗썸 키 자동 점검 (읽기만 · 하루 한 번 + 켤 때): 만료 14일 전 알림 · 위험(출금 허용·만료 3일·인증 실패)이면 새 매수 멈춤 | 'off'
   srvHealth: 'on',               // 🩺 v228.69 서버 건강 (메모리·틱 지연·저장·오류 · 기준 넘으면 텔레그램 30분 1번): 'on' | 'off' 재기만
+  techLanes: 'live',             // 📐 v228.108 유진 차트 기술별 매수 길 (기술 21개 · 기술 하나 = 매수 길 하나): 'live' 바로 실전 ×0.25 (지정가 30초 · 증명 ×0.5 → ×1 · 최근 15번 손해면 그 기술 3일 연습) | 'shadow' 연습(그림자)만 | 'off' 예전 그대로
+  tkV1: 1,                       // 📐 v228.108 새로 설치한 폰은 옮기기(tkMigrate) 필요 없음
   btcLead: 'auto',               // 🔗 v228.69 비트코인 따라잡기: 'auto' 그림자 → 증명(30줄↑ 평균 > 0 · t > 2) 뒤 작게 실전 · 최근 합 < 0 이면 3일 그림자 | 'shadow' 기록만 | 'off'
   monthRep: 'on',                // 📅 v228.69 월간 손익표: 'on' 매달 1일 09:05 지난달 표를 텔레그램으로 (서버) | 'off' (기록 탭 내려받기는 늘 됨)
   replayChk: 'on',               // ⏩ v228.69 과거 기록 검사: 'on' 한가할 때 하루 한 번 지난 14일 봉으로 다시 걸어 봄 → 과거 좋음이면 실전 그림자 최소 수 반 · 나쁨이면 t +0.5 (실전 증명은 늘 필요) | 'off'
@@ -1152,6 +1154,13 @@ export function ubMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ubV1 >= 1) return false; ubFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 ubMigrate();
+// 📐 v228.108 유진 기술별 매수 길 (대표님 결정 · 한 번만 · tkV1): 저장된 설정에 칸이 없거나 모르는 값이면 'live' (바로 실전 ×0.25 · 직접 고른 'shadow'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function tkFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'shadow', 'off'].includes(v.techLanes)) v.techLanes = 'live'; v.tkV1 = 1; return v; }
+export function tkMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.tkV1 >= 1) return false; tkFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+tkMigrate();
 // 🏛 v228.103 (한 번만 · lmV1): 저장된 설정에 칸이 없거나 모르는 값이면 'on' (직접 고른 'board'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function lmFixS(v) { if (!v || typeof v !== 'object') return v; if (!['on', 'board', 'off'].includes(v.labMeet)) v.labMeet = 'on'; v.lmV1 = 1; return v; }
 export function lmMigrate(ls = LS) {

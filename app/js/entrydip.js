@@ -30,7 +30,7 @@ const LANE_ID = {
 };
 const LANE_KO = {
   meet: '🗣 회의·승우', news: '📰 뉴스', binance: '🌍 바이낸스 선행', upbit: '📈 업비트 선행', lead: '⚡ 선행 코드 매수', btclead: '₿ 비트 따라잡기',
-  desk: '🎯 유진 매수', hunt: '🔥 하준 급등', sqzh: '🗜 유진 히스토그램', fast: '⚡ 지훈 빠른 돌파', wait: '⏳ 눌림·돌파 대기', code: '📐 민재 코드',
+  desk: '🎯 유진 매수', tk: '🎯 유진 기술 📐', hunt: '🔥 하준 급등', sqzh: '🗜 유진 히스토그램', fast: '⚡ 지훈 빠른 돌파', wait: '⏳ 눌림·돌파 대기', code: '📐 민재 코드',
   grid: '▦ 그리드', list: '🆕 상장', reentry: '🔁 재진입', chase: '🪝 추격 대기', add: '➕ 보유 추가 매수',
 };
 export const DIMS = Object.freeze({ lane: '산 길', hour: '시간대', chase: '추격', sp: '호가 차이', sc: '점수' });
@@ -41,6 +41,7 @@ export function edLane(t, adds = null) {
   if (adds && adds.has(String(t?.pid))) return 'add';
   const v = String(t?.via || 'meet');
   if (v === 'desk' && t?.hot) return 'hunt';
+  if (v.startsWith('tk:')) return 'tk'; // 📐 v228.108 유진 기술별 매수 길 (유진 데스크 매수와 따로 한 줄)
   return LANE_ID[v] || 'meet';
 }
 export const laneKo = k => LANE_KO[k] || LANE_KO.meet;

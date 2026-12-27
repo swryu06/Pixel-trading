@@ -123,7 +123,7 @@ export const XH = Object.freeze({ maxMin: 120, pad: 0.15 });
 export const xhOk = (pos, cfg) => !!pos?.scalp && !isDeskPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && cfg?.exitHold !== 'off' && pos.entry > 0 && pos.stop >= pos.entry * (1 + roundTripPct(cfg) / 100) - 1e-9;
 // 🪤 v211B 본전·추적 손절선(처음 손절선보다 올린 선)도 5분봉 마감 확인 · 비상선 = 손절선 −0.15% (처음 손절선 밑으로는 안 내려감) 에 닿으면 바로
 //  직접 주문·잠금·🐘·📦 보유는 안 함 · 처음 손절선이면 예전 🪤(fdActive) 그대로
-export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && !isDeskPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
+export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && !isDeskPos(pos) && !pos.tk && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
 export const wcHard = pos => Math.max(pos.stop * (1 - XH.pad / 100), pos.initStop || 0);
 // 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
 export function stopHit(pos, price, cfg, now = Date.now()) {
@@ -190,6 +190,24 @@ export function deskExit(pos, price, cfg, now = Date.now()) {
 //  여기선 120분 정리만 (목표가·본전·추적·시간 손절·매도 회의 없음 · 그림자와 같은 계획)
 export const isSqzhPos = p => !!p && p.via === 'sqzh' && !!p.sqh && p.mode !== 'hand';
 export const sqzhExit = (pos, cfg, now = Date.now()) => (pos.sqh?.hx ? 'sqzh' : now - pos.openedAt >= (pos.sqh?.maxMin || 120) * 60e3 ? 'sqzhmax' : ''); // 🔧 고침 2: 막대 2봉 줄어 팔기로 정했으면(sqh.hx) 팔릴 때까지 5초마다 다시
+// 📐 v228.108 유진 기술별 매수 길 보유 (pos.tk { id, v, mm, ss(나눠 팔기), tr(따라 팔기 %) } · via 'tk:…'): 손절은 위 stopHit 그대로
+//  나눠 팔기: 목표의 60% 에서 반 ('partial' → 엔진이 반 팔고 손절선을 본전+비용으로) → 남은 반은 최고가에서 tr% 따라 팖 · 아니면 목표가에 전부 · mm 분이면 정리
+//  매도 회의·20분 점검·약한 신호 회의 없음 (own · 정한 계획대로)
+export const isTkPos = p => !!p && !!p.tk && typeof p.via === 'string' && p.via.startsWith('tk:') && p.mode !== 'hand';
+export function tkExit(pos, price, cfg, now = Date.now()) {
+  const k = pos.tk || {};
+  if (!(price > 0) || !(pos.entry > 0)) return '';
+  if (now - pos.openedAt >= (+k.mm > 0 ? +k.mm : 15) * 60e3) return 'time';
+  const split = k.ss && cfg?.partialTakePct > 0 && cfg.partialTakePct < 100;
+  if (pos.partialDone) {
+    pos.peak = Math.max(pos.peak || price, price);
+    const ts = pos.peak * (1 - (+k.tr > 0 ? +k.tr : 0.3) / 100);
+    if (ts > pos.stop) { pos.stop = ts; return 'trail'; }
+    return '';
+  }
+  if (split && pos.target > 0) { const e0 = +k.e0 > 0 ? +k.e0 : pos.entry, half = e0 + (k.at ?? 0.6) * (pos.target - e0); return price >= half ? 'partial' : ''; }
+  return pos.target > 0 && price >= pos.target ? 'target' : '';
+}
 // 🔒 v228.66 보유 이익 잠금: 예전 규칙(exitRules)을 먼저 보고, 팔 이유가 없을 때만 손절선을 올림 (내리지 않음 · 팔지 않음)
 //  올렸으면 'trail' (엔진은 손절선만 저장 · poslock.js 가 한 줄 말함)
 export function checkExit(pos, price, ph, cfg, now = Date.now()) {
@@ -205,6 +223,7 @@ export function exitRules(pos, price, ph, cfg, now = Date.now()) {
   if (pos.tlr?.hx && isRunner(pos)) return 'trailstop'; // 📈 v228.70 남은 몫: 봉이 오르는 추세선 아래로 마감 (tline.js 가 표시 · 손절선은 안 건드림)
   if (isDeskPos(pos)) return deskExit(pos, price, cfg, now); // 🎯 v222
   if (isSqzhPos(pos)) return sqzhExit(pos, cfg, now); // 🗜 v226.29
+  if (isTkPos(pos)) return tkExit(pos, price, cfg, now); // 📐 v228.108 유진 기술별 매수 길 (목표·나눠 팔기·따라 팔기·시간 · 손절은 위 stopHit)
   if (pos.tp3 || pos.grid) { const w = ownExit(pos, price, roundTripPct(cfg), now); if (w != null) return w; } // 📈📦 v204 분할 익절 3단계 · 박스 매매 (손절 다음)
   if (pos.big4) return big4Exit(pos, price, cfg, now); // 🐘 v186 큰 코인 4시간 계획 보유만 (다른 보유는 그대로)
   if (pos.scalp) return scalpExit(pos, price, cfg, now);
