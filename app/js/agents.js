@@ -21,7 +21,7 @@ import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, risk
 import { rsDrop, rsSay, rsNote, rsKo } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { mbPre, mbZen, mbCapGap, MB_TH } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
-import { amMode, amGate, amRest, amParse, amAce, amSixRow, AM_SMALL_RULE } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
+import { amMode, amGate, amRest, amParse, amAce, amSixRow, AM_SMALL_RULE, AM_G, AM_K } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
 import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문이 지금 쓰는 예측(예전·새)의 증명만 봄
@@ -1672,7 +1672,12 @@ export async function runResearch(llm, ctx, io) {
         if (av && a.am && amX && !amX.w) { av.verdict = 'approve'; av.amk = amX.g; }
         if (av && a.amS && !a.am && a.decision === 'HOLD') av.verdict = 'reject';
       } catch { amX = null; }
+      // 🔧 검토: 3번(숫자표 다시 묻기)이 관망을 매수로 바꿨으면 🔄 토론 기여도 줄이기도 같이 (관망이라 위에서 안 걸렸음)
+      if (a.am === '3' && a.decision === 'BUY') { try { const dk = dcSize(ctx.cfg, board, top.market, dc, !zx && z && !z.zo && !z.skipped ? z.verdict : null); if (dk) { a.size_multiplier = dcApply(a.size_multiplier, dk.k); a.dck = dk.k; } } catch { /* 크기 그대로 */ } }
     }
+    // 🔧 검토: 🤏 작게 사기 답인데 aceMore 가 못 붙였으면(오류·표본 감사 등) 평소 크기로 새지 않게 관망
+    if (a.amS && !a.am && a.decision === 'BUY') { a.decision = 'HOLD'; if (a.verdict) a.verdict = 'reject'; if (av) av.verdict = 'reject'; }
+    const amW = amX?.w?.live ? amX.w : null; // 🔧 검토: 실제로 지켜볼 조건 주문만 대기 작전·조건부를 대신함 (연습이면 예전 그대로)
     const bh = veto ? null : barHold(a, bar); if (bh) barGhost(ctx, a, bar, pick, plan); // 🎚 기준 아래 매수 의견 → 관망 (최종 계획서 결재 줄·간판·엔진이 '산다'고 말하지 않게)
     // 엔진이 쓰는 크기·사전 부검 자리 (예전 리스크 매니저 결과와 같은 모양)
     const g = { approve: a.decision === 'BUY', size_multiplier: a.size_multiplier, premortem: a.premortem || views?.CONS?.premortem || '', summary: a.summary, ...(views ? { team: views } : {}) };
@@ -1694,11 +1699,11 @@ export async function runResearch(llm, ctx, io) {
     // ⏳ v228.67 승우 조건부: 기각(관망)에 붙은 조건 (목록·범위 밖이면 버림) · 실전이면 대기 작전 대신 조건만 (두 길이 같이 사지 않게)
     let acd = null;
     const rmSoon = (() => { try { return !!ctx.willReMeet?.(top.market, sT(top), need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2; } catch { return false; } })(); // 🔁 곧 재회의할 코인 (대기 작전과 같은 규칙)
-    if (acOn && !veto && !cf && !bh && !rmSoon && !amX?.w && a.decision === 'HOLD') { try { acd = acParse(a.cond, { px0: +pick.ticker.price, sp: plan?.stop_price > 0 && +pick.ticker.price > plan.stop_price ? (1 - plan.stop_price / +pick.ticker.price) * 100 : null }); if (acd) io.say('ACE', acSay(acd, acLive(ctx.cfg))); } catch { acd = null; } }
+    if (acOn && !veto && !cf && !bh && !rmSoon && !amW && a.decision === 'HOLD') { try { acd = acParse(a.cond, { px0: +pick.ticker.price, sp: plan?.stop_price > 0 && +pick.ticker.price > plan.stop_price ? (1 - plan.stop_price / +pick.ticker.price) * 100 : null }); if (acd) io.say('ACE', acSay(acd, acLive(ctx.cfg))); } catch { acd = null; } }
     const acLv = !!acd && (() => { try { return acLive(ctx.cfg); } catch { return false; } })();
     if (hk && !skip && !veto && !cf) { try { const ok = a.decision === 'BUY' && !bh; afMark({ m: pick.market, mno: auMno, f: afOn && !!afB, ok, s: afShort(pick) }); if (anAb || anA) anMark({ m: pick.market, mno: auMno, arm: anA, ok, ab: anAb }); } catch { /* 기록만 */ } } // 📊📝 v228.67 칸 기록
-    const wait = !acLv && !odOut && !inspHeld && !bh && !amX?.w && a.decision === 'HOLD' && !rmSoon ? await timingWait(a, '승우') : null; // 👔 v228.111 ⏳ 조건 주문(4)을 걸었으면 대기 작전 안 겹침
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...(acd ? { acd } : {}), ...(amX?.g && a.am && a.decision === 'BUY' && !amX.w ? { am: amX.g, amK: amX.k, ai: { am: amX.g } } : {}), ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }; // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
+    const wait = !acLv && !odOut && !inspHeld && !bh && !amW && a.decision === 'HOLD' && !rmSoon ? await timingWait(a, '승우') : null; // 👔 v228.111 ⏳ 조건 주문(4)을 걸었으면 대기 작전 안 겹침
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait, ...(acd ? { acd } : {}), ...((amG => (amG ? { am: amG, amK: amG === '3' ? (+a.amK3 > 0 ? +a.amK3 : 1) : AM_K[amG], ai: { ...(out.ai || {}), am: amG } } : {}))(a.am && AM_G.includes(String(a.am)) && a.decision === 'BUY' ? String(a.am) : null)) /* 🔧 검토: 꼬리표는 a.am 으로 (amAce 뒤 오류가 나도 꼬리표 없이 사지 않게 · barHold 뒤 최종 결정) */, ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }; // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
   };
   // 🔮 v228.34 다인 거절 예측이 배우는 기록: 정기 회의에서 토론까지 간 후보만 (승우 결재 'ace' · 리스크 위원회 'risk' · 다인 계획 관망 'zen' · 🎲 표본 감사 빼고) · y 1 = 안 삼
   const dprNote = (r, c) => {
@@ -1872,8 +1877,9 @@ export async function runResearch(llm, ctx, io) {
   // 👔 v228.111 ➕ 6번 2등도 작게 (acemore.js): 1등 통과 · ⭐·🧾 추가가 없을 때만 · 이미 심사한 통과 후보를 먼저 쓰고, 없으면 다음 후보 하나만 같은 관문으로 심사 (새 회의 안 엶 · 회의당 1개 · ×0.5)
   if (win && !mjRan && !extras.length && ctx.extraOk && amMode(ctx.cfg) !== 'off') {
     try {
-      let r6 = results.find(r => r && r !== win && passes(r, ctx) && r.reason !== 'insp') || null;
-      if (!r6 && results.length === amN0) {
+      const g6 = amGate(ctx.cfg, '6'), ok6 = r => r && r !== win && r.market && r.market !== win.market && !r.amW && passes(r, ctx) && r.reason !== 'insp'; // 🔧 검토: 1등과 같은 코인은 안 삼
+      let r6 = results.find(ok6) || null;
+      if (!r6 && results.length === amN0 && g6 === 'live') { // 🔧 검토: 연습(쉼·한도·⚙ shadow)이면 새 심사(AI 비용·회의 결과 바뀜) 안 함 · 이미 심사한 후보만 기록
         const c = board.find(b => !b.ai0 && b.total >= need && !evHold(b) && suF(b) && !results.some(r => r?.market === b.market) && !ocut.some(x => x.market === b.market) && !lcut.some(x => x.market === b.market) && !pskip.some(x => x.market === b.market) && !odSkip.includes(b.market));
         if (c) {
           const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need) || (budgetOut(ctx.day, ctx.cfg) ? '오늘 AI 예산을 다 써서' : '') || noBuy(c)?.why || '';
@@ -1882,12 +1888,12 @@ export async function runResearch(llm, ctx, io) {
             io.say('ZEN', `➕ ${win.name}은(는) 통과했습니다. 2등 ${c.name}(점수 ${c.total})도 같은 기준으로 심사해요 (👔 승우 매수 늘리기 6번 · 통과하면 ×0.5).`);
             const r = await judgeSafe(c);
             if (r?.reason === 'orc') orcCut(c, r);
-            else if (r) { if (od) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; } r.wait = null; results.push(r); notes[c.market] = '➕ 2등 심사: ' + verdictLine(r, ctx); if (passes(r, ctx)) r6 = r; }
+            else if (r) { if (od) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; } r.wait = null; results.push(r); notes[c.market] = '➕ 2등 심사: ' + verdictLine(r, ctx); if (ok6(r)) r6 = r; }
           }
         }
       }
       if (r6) {
-        if (amGate(ctx.cfg, '6') === 'live') { const k6 = +(0.5 * (r6.amK > 0 && r6.amK < 1 ? r6.amK : 1)).toFixed(3); extras.push({ ...r6, extra: true, am: '6', amK: k6, ai: { ...(r6.ai || {}), am: '6' } }); io.say('ACE', `👔 승우: 2등 ${r6.name}도 통과 → 같이 작게 사요 (×${k6})`); }
+        if (g6 === 'live') { const k6 = +(0.5 * (r6.amK > 0 && r6.amK < 1 ? r6.amK : 1)).toFixed(3); extras.push({ ...r6, extra: true, am: '6', amK: k6, ai: { ...(r6.ai || {}), am: '6' } }); io.say('ACE', `👔 승우: 2등 ${r6.name}도 통과 → 같이 작게 사요 (×${k6})`); }
         else { amSixRow(r6, ctx.cfg); io.say('ACE', `👔 승우: 2등 ${r6.name}도 통과 → 👻 연습이라 기록만 (60분 뒤 채점)`); }
       }
     } catch { /* 예전 그대로 */ }

@@ -17,7 +17,7 @@ import { rsJudge } from './rsoft.js';
 import { avConcrete } from './acevo.js';
 import { mbOutcome, tOf, kstDay } from './morebuy.js';
 
-export const AM = Object.freeze({ st: 'aceMoreSt', log: 'aceMoreLog', bk: 'aceMoreBook', wk: 'aceMoreW', dayCap: 15, rqCap: 6, itN: 15, itT: -1, gN: 30, gT: -1.5, offDays: 3, lowGap: 5, watchMin: 15, brkVol: 1.2, volN: 20, band: 0.3, maxW: 3, runPct: 0.5, runR: 0.5, pollMs: 10e3, dedupMin: 60, days: 21, cap: 900, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, keepLog: 400, slimMax: 1500 });
+export const AM = Object.freeze({ st: 'aceMoreSt', log: 'aceMoreLog', bk: 'aceMoreBook', wk: 'aceMoreW', dayCap: 15, rqCap: 6, itN: 15, itT: -1, gN: 30, gT: -1.5, offDays: 3, lowGap: 5, watchMin: 15, trigMs: 60e3, brkVol: 1.2, volN: 20, band: 0.3, maxW: 3, runPct: 0.5, runR: 0.5, pollMs: 10e3, dedupMin: 60, days: 21, cap: 900, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, keepLog: 400, slimMax: 1500 });
 export const AM_G = Object.freeze(['1', '2', '3', '4', '5', '6']);
 export const AM_K = Object.freeze({ 1: 0.5, 2: 0.25, 3: 1, 4: 0.5, 5: 0.3, 6: 0.5 });
 export const AM_KO = Object.freeze({ 1: '🧱 저항 약함 → 작게', 2: '🎚 확신 조금 모자람', 3: '🔁 숫자표 보고 다시 묻기', 4: '⏳ 저항 넘으면·눌리면 사기', 5: '🤏 승우 작게 사기', 6: '➕ 2등도 작게' });
@@ -134,8 +134,9 @@ export const AM_SMALL_RULE = ' 🤏 작게 사기: 근거는 있으나 확신·�
 // 승우 답 → small_buy·SMALL_BUY 를 BUY(approve) + a.amS (실전일 때만 · 예전 답은 그대로)
 export function amParse(a, on = true) {
   if (!on || !a || typeof a !== 'object') return a;
-  if (a.verdict === 'small_buy') { a.verdict = 'approve'; a.amS = 1; }
-  if (a.decision === 'SMALL_BUY') { a.decision = 'BUY'; a.amS = 1; }
+  const sb = v => typeof v === 'string' && /^\s*small[\s_-]?buy\s*$/i.test(v); // 🔧 검토: 대소문자·칸 섞인 답도 (Haiku 가 verdict 에 SMALL_BUY 를 쓰는 경우 등)
+  if (sb(a.verdict)) { a.verdict = 'approve'; a.amS = 1; }
+  if (sb(a.decision)) { a.decision = 'BUY'; a.amS = 1; }
   return a;
 }
 const codesOf = a => [...new Set((Array.isArray(a?.risk_codes) ? a.risk_codes : []).filter(x => typeof x === 'string'))];
@@ -205,10 +206,11 @@ export async function amAce(o = {}) {
     if (gate !== 'live') { shadow('3', '다시 물으니 매수'); return null; }
     const keep = { model: a.model, ace: a.ace, aH: a.aH, aT: a.aT };
     for (const k of Object.keys(a)) delete a[k];
-    Object.assign(a, j, Object.fromEntries(Object.entries(keep).filter(([, v]) => v !== undefined)), { amR: 1, am: '3' });
+    const k3 = j.amS ? AM_K[5] : 1; // 🔧 검토: 다시 물은 답이 🤏 작게 사기면 ×0.3 (평소 크기로 새지 않게 · 꼬리표는 3)
+    Object.assign(a, j, Object.fromEntries(Object.entries(keep).filter(([, v]) => v !== undefined)), { amR: 1, am: '3', ...(k3 < 1 ? { amK3: k3 } : {}) });
     a.size_multiplier = Math.max(0.25, Math.min(+a.size_multiplier > 0 ? +a.size_multiplier : 1, cap));
-    const t = `👔 승우: ${nm} 숫자표를 다시 보고 매수로 바꿔요 (확신 ${Math.round(+a.confidence || 0)}% · 평소 크기 · 기준·검사는 그대로)`;
-    say(t); return { g: '3', k: 1, ...(av2 && !av2.unread ? { av: av2 } : {}), say: t };
+    const t = `👔 승우: ${nm} 숫자표를 다시 보고 매수로 바꿔요 (확신 ${Math.round(+a.confidence || 0)}% · ${k3 < 1 ? `작게 사기 ×${k3}` : '평소 크기'} · 기준·검사는 그대로)`;
+    say(t); return { g: '3', k: k3, ...(av2 && !av2.unread ? { av: av2 } : {}), say: t };
   }
   if (gate !== 'live') { if (P.g === '5') { a.decision = 'HOLD'; if (a.verdict) a.verdict = 'reject'; } shadow(P.g, P.g === '1' ? jText(P.J) : ''); return null; } // 🤏 연습이면 작게 사기도 안 삼 (평소 크기로 새지 않게)
   const c0 = +a.confidence, up = !(c0 >= bar.need);
@@ -302,6 +304,7 @@ export const amMethods = {
         if (x.done) continue;
         if (amMode(this.cfg) === 'off') { this.amEnd(x, 'off', now); continue; }
         if (now > +x.w.until + 65e3) { this.amEnd(x, 'exp', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${AM.watchMin}분 안에 조건이 안 닿아 취소해요.`); continue; }
+        if (x.trig && now - (+x.trigAt || 0) > AM.trigMs) { this.amEnd(x, 'busy', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} 조건은 닿았지만 다른 주문이 오래 걸려 취소해요 (낡은 값으로 안 삼).`); continue; } // 🔧 검토: 닿은 뒤 1분 넘게 못 샀으면 손절 깨짐·값 변화를 못 본 낡은 신호 → 취소
         let R = x.trig || null;
         if (!R) {
           if (now < (x.next || 0)) continue;
@@ -318,7 +321,7 @@ export const amMethods = {
           this.amEnd(x, 'met', now); this.ui?.say?.('ACE', `👔👻 ${x.n}: 조건(${R.act === 'brk' ? '저항 돌파' : '눌림 뒤 양봉'}) 닿음 · ${won(R.px)}원 (연습: 주문 없이 기록만 · 60분 뒤 채점)`); continue;
         }
         const r = await this.amGo(x, R.px, now);
-        if (r === 'busy') { x.trig = R; continue; } // 다음 10초에 다시 (15분 안)
+        if (r === 'busy') { if (!x.trig) { x.trig = R; x.trigAt = now; } continue; } // 다음 10초에 다시 (1분 안)
         this.amEnd(x, r === 'buy' || r === 'probe' ? 'buy' : String(r || 'no').slice(0, 12), now);
       }
     } catch { /* 매매 그대로 */ } finally { this.amBusy = false; }
@@ -358,6 +361,13 @@ export function amInstall(Engine) {
     const out = typeof o === 'function' ? await o.apply(this, a) : undefined;
     try { if (AM_G.includes(g) && (out === 'buy' || out === 'probe')) amTake(g, res.market, res.mno); } catch { /* 셈만 */ }
     return out;
+  });
+  // 🔧 검토: 꼬리표 매수가 회의 중 올라 ⏱ 회의 가격 대기·늦은 신호 대기 작전으로 바뀌면 작전엔 ×k·꼬리표·하루 한도가 안 따라감 → 대기로 안 바꿈 (🎲 lr·🎯 관문과 같은 방식: 조금 오르면 지금 사고 많이 오르면 안 삼)
+  wrap('lateCheck', function (o, a) {
+    if (typeof o !== 'function') return null;
+    const res = a[0];
+    if (res && AM_G.includes(String(res.am || ''))) { const a2 = [...a]; a2[1] = a2[1] ?? Date.now(); a2[2] = { ...(a2[2] || {}), noWait: true }; return o.apply(this, a2); }
+    return o.apply(this, a);
   });
   wrap('buyStep', async function (o, a) {
     const out = typeof o === 'function' ? await o.apply(this, a) : undefined;

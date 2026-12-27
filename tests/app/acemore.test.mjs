@@ -291,7 +291,7 @@ test('➕ 6 2등도 작게: 1등 통과 뒤 2등 한 번 더 심사 → 통과�
   assert.equal(on.r.decision, 'BUY'); assert.equal(on.n, 2, '2등 승우 결재 한 번 더');
   assert.equal(on.r.extras.length, 1, JSON.stringify(on.r.extras.map(x => x.market))); assert.deepEqual([on.r.extras[0].market, on.r.extras[0].am, on.r.extras[0].amK, on.r.extras[0].ai.am, on.r.extras[0].extra], ['KRW-BBB', '6', 0.5, '6', true]);
   assert.ok(on.w.said.some(([, t]) => /2등 비도 통과 → 같이 작게 사요/.test(t)));
-  const sh = await run({ aceMore: 'shadow' }); assert.equal(sh.r.extras.length, 0); assert.equal(AMm.amRows().filter(x => x.g === '6').length, 1, '연습: 기록만');
+  const sh = await run({ aceMore: 'shadow' }); assert.equal(sh.r.extras.length, 0); assert.equal(sh.n, 1, '🔧 검토: 연습이면 새 심사(AI 비용·회의 결과) 안 함'); assert.equal(AMm.amRows().filter(x => x.g === '6').length, 0, '이미 심사한 2등이 없으면 기록할 것도 없음');
   const off = await run({ aceMore: 'off' }); assert.equal(off.n, 1, '끔: 예전처럼 2등 심사 안 함'); assert.equal(off.r.extras.length, 0);
 });
 
@@ -320,4 +320,31 @@ test('⏳ 4 엔진 지켜보기: 닿으면 같은 검사로 ×0.5 (손절·목�
   const e2 = mk(); e2.api = e.api; await e2.amTickE(t0 + 61e3); assert.equal(e2.got, undefined, '다시 켜면 주문 안 함'); assert.equal(AMm.amRows().filter(r => r.g === '4').length, 1);
   // 서버 보기(폰)는 안 지켜봄
   assert.equal(read('app/js/acemore.js').includes('if (this.amBusy || srvView()) return;'), true);
+});
+
+test('🔧 검토 고침: SMALL_BUY 대소문자 · 꼬리표 매수는 대기 작전으로 안 바뀜(noWait) · 닿은 뒤 1분 넘게 바쁘면 취소 · 연습 조건은 대기 작전을 안 막음', async () => {
+  reset();
+  assert.deepEqual(AMm.amParse({ verdict: 'SMALL_BUY' }), { verdict: 'approve', amS: 1 });
+  assert.deepEqual(AMm.amParse({ decision: 'small buy' }), { decision: 'BUY', amS: 1 });
+  assert.deepEqual(AMm.amParse({ verdict: 'smallish' }), { verdict: 'smallish' });
+  class E { async propose() { return 'busy'; } async lateCheck(res, now, o) { return o || {}; } async buyStep() { return 'zen'; } tick() { return Promise.resolve(); } stop() {} v175Tick() {} s2SizeX() { return null; } }
+  AMm.amInstall(E);
+  const e = new E();
+  assert.equal((await e.lateCheck({ am: '2' }, 1)).noWait, true, '꼬리표 매수: 대기 작전 안 씀');
+  assert.equal((await e.lateCheck({ am: '2' }, 1, { x: 1 })).x, 1);
+  assert.equal((await e.lateCheck({}, 1)).noWait, undefined, '보통 매수: 그대로');
+  // 닿았지만 바쁨 → 1분 안 다시 · 넘으면 취소 (낡은 값으로 안 삼)
+  const t0 = Date.parse('2026-12-20T03:00:00Z'), kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
+  const raw = [...Array.from({ length: 20 }, (_, i) => ({ candle_date_time_kst: kst(t0 - (20 - i) * MIN), opening_price: 1000, high_price: 1001, low_price: 999, trade_price: 1000, candle_acc_trade_volume: 10 })), { candle_date_time_kst: kst(t0), opening_price: 1000, high_price: 1006, low_price: 999, trade_price: 1004, candle_acc_trade_volume: 20 }];
+  const m = new E(); m.cfg = cfg(); m.ui = { say() {}, busy() {} }; m.st = { positions: [], waits: [] }; m.timer = 1; m.needConf = () => 65; m.block = () => ''; m.ph = () => ({}); m.api = { candles: async () => raw }; m.busy = true;
+  const w = { lvl: 1003, brk: 1004, sup: 990, lo: 987.03, stop: 980, px0: 1000, sp: 2, tp: 3, until: t0 + 15 * MIN, live: true };
+  m.amAdd({ market: 'KRW-W', name: '더블유', decision: 'HOLD', amW: w, pick: { market: 'KRW-W', ticker: { price: 1000 } }, plan: { stop_price: 980, target_price: 1030 }, ace: { decision: 'HOLD' }, guard: {} }, t0);
+  await m.amTickE(t0 + 61e3); assert.equal(m.amOn.length, 1); assert.ok(m.amOn[0].trig);
+  await m.amTickE(t0 + 61e3 + 30e3); assert.equal(m.amOn.length, 1, '1분 안: 그대로');
+  await m.amTickE(t0 + 61e3 + 75e3); assert.equal(m.amOn.length, 0, '1분 넘음: 취소');
+  // 소스: 연습 조건(w.live 아님)은 대기 작전·조건부를 막지 않음 · 🤏 못 붙인 작게 사기는 관망 · 2등은 1등과 다른 코인만
+  const ag = read('app/js/agents.js');
+  assert.ok(ag.includes('const amW = amX?.w?.live ? amX.w : null;') && ag.includes("!bh && !amW && a.decision === 'HOLD'"));
+  assert.ok(ag.includes("if (a.amS && !a.am && a.decision === 'BUY') { a.decision = 'HOLD';"));
+  assert.ok(ag.includes('r.market !== win.market'));
 });

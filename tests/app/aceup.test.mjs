@@ -347,8 +347,8 @@ test('⏳ 고침4: 🔁 재회의 기다리는 코인은 조건부 안 받음 (a
   const e = new E(); await e.buyStep({ ...res0(), others: [res0({ market: 'KRW-B' })] });
   assert.deepEqual(e.acOn.map(x => x.m), ['KRW-B']);
   const ag = read('app/js/agents.js');
-  assert.match(ag, /if \(acOn && !veto && !cf && !bh && !rmSoon && (!amX\?\.w && )?a\.decision === 'HOLD'\)/, 'acd 도 대기 작전과 같은 재회의 규칙');
-  assert.match(ag, /a\.decision === 'HOLD' && !rmSoon \? await timingWait\(a, '승우'\)/); assert.match(ag, /!bh && !amX\?\.w && a\.decision === 'HOLD' && !rmSoon/, '👔 v228.111 ⏳ 조건 주문이면 대기 작전 안 겹침');
+  assert.match(ag, /if \(acOn && !veto && !cf && !bh && !rmSoon && (!amW && )?a\.decision === 'HOLD'\)/, 'acd 도 대기 작전과 같은 재회의 규칙');
+  assert.match(ag, /a\.decision === 'HOLD' && !rmSoon \? await timingWait\(a, '승우'\)/); assert.match(ag, /!bh && !amW && a\.decision === 'HOLD' && !rmSoon/, '👔 v228.111 ⏳ 조건 주문(실전)이면 대기 작전 안 겹침');
 });
 
 test('⏳ 고침5: 채점 못 하는 줄은 바로 버림 · 실패한 줄은 뒤로 (앞자리 막지 않음)', async () => {
