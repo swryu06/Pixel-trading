@@ -127,7 +127,7 @@ import { kcInstall, kcSum, kcHtml } from './keychk.js'; // 🔐 v228.69 키 권�
 import { shInstall, shSum, shHtml } from './srvhealth.js'; // 🩺 v228.69 서버 건강
 import { rcViewC, rcIn, rcSlim, rcCardHtml, rcWire } from './routecard.js'; // 👥 v228.119 루트별 매수 성적표
 import { yjlInstall, ylView, ylIn, ylSlim, ylCardHtml, ylSheetHtml, ylRvHtml, ylStaffHtml, ylLever } from './yjlearn.js'; // 🎯🧭 v228.111 유진 손절 공부 + 유진·지훈 복기 (1층 대표실 옆 📚 복기·매도실)
-import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
+import { TT_LABEL } from './tktime.js'; import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
 import { blInstall, blSum, blLoad, blHtml } from './btclead.js'; // 🔗 v228.69 비트코인 따라잡기 (그림자 → 증명 → 작게 실전)
 import { ewInstall, ewSumC, ewCardHtml } from './exitwho.js'; // 🧑‍⚖ v228.69 누가 팔았나 (기록만)
 import { edInstall, edSumC, edCardHtml, edLine } from './entrydip.js'; // 🩺 v228.89 매수 직후 진단 (기록만)
@@ -845,6 +845,7 @@ try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (�
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
 try { edInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🩺 v228.89 매수 직후 진단 (기록만 · 폰 보기 모드는 서버 값) */ }
 try { tkInstall(engine, { on: () => !S.srvView() }); } catch { /* 📐 v228.108 유진 기술별 매수 길 (서버 페이지 · 서버 없는 폰) · 못 달면 예전 그대로 */ }
+try { Object.assign(EXIT_LABEL, TT_LABEL); } catch { /* 🎯 v228.121 ⏱ 시간 익절 · ⏱→본전 지정가 이름표 */ }
 try { yjlInstall(engine, { on: () => !S.srvView(), onReview: s => ylReview(s) }); } catch { /* 🎯🧭 v228.111 유진 손절 공부 (tkInstall 뒤 · 못 달면 예전 그대로) */ }
 try { blInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔗 v228.69 비트코인 따라잡기 (서버 페이지 · 서버 없는 폰) */ }
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }

@@ -94,17 +94,17 @@ test('① 실전: 돌파 신호가 되돌림 없이 오면 안 삼 · 되돌림 
   assert.match(r.no, /되돌림/); assert.ok(!calls.some(c => c[0] === 'buy'));
   const r2 = await TR.tkTry(eng, g, Rt, { id: 'vol', m: 'KRW-A', at: T0, e: 1000, c: 1000, why: 'x → 돌파선 되돌림 확인', rt: { line: 998, lo: 998.5 } }, T0 + 1000);
   assert.ok(r2.pos); const a = calls.find(c => c[0] === 'buy')[1];
-  assert.ok(a.stopPct >= 0.3 && a.stopPct < FAM.brk.sl, String(a.stopPct)); assert.ok(a.targetPct >= 2 * a.stopPct - 1e-9 && a.targetPct <= TB.tkTgHi(a.stopPct) + 1e-9);
+  assert.ok(a.stopPct >= 0.3 && a.stopPct < FAM.brk.sl, String(a.stopPct)); assert.ok(a.targetPct >= Math.max(a.stopPct, 0.43) - 1e-9 && a.targetPct <= 1 + 1e-9, String(a.targetPct)); // 🎯 v228.121 ① 목표 가깝게 (손절 × 1 · 비용 + 0.25% 바닥)
   assert.equal(a.extra({ cost: 10000, avg: 1000 }).tk.rt, 1);
   // 되돌림 묶음 아님 (rsi): 신호 그대로 · 예전 크기
   const { eng: e2, calls: c2 } = fakeEng();
   const r3 = await TR.tkTry(e2, TR.tkLoad(), { ...Rt, famAt: {} }, { id: 'rsi', m: 'KRW-A', at: T0, e: 1000, c: 1000, why: 'y' }, T0 + 1000);
-  assert.ok(r3.pos); const b = c2.find(c => c[0] === 'buy')[1]; assert.equal(b.sizeK, 0.0625); assert.equal(b.stopPct, FAM.dip.sl); assert.equal(b.targetPct, FAM.dip.tg);
+  assert.ok(r3.pos); const b = c2.find(c => c[0] === 'buy')[1]; assert.equal(b.sizeK, 0.0625); assert.equal(b.stopPct, FAM.dip.sl); assert.equal(b.targetPct, 0.5); // 🎯 v228.121 ① 되돌림 목표 +0.5%
   // 돌파 아닌 기술은 신호 봉에서 바로 (대기 안 걸림)
   const g2 = TR.tkLoad(), R = TR.tkRt(); R.seeded.add('KRW-A');
   const bb = flat(90); bb.push({ o: 1000, h: 1000, l: 990, c: 991, v: 1e6 }); bb.push({ o: 991, h: 1000, l: 991, c: 999.5, v: 1e6 });
   TR.tkOnBars(e2, g2, R, 'KRW-A', raw(bb), T0 + bb.length * 60e3 + 5e3, { fee: 0.04, slip: 0.05 });
-  assert.ok(R.sig.some(s => s.id === 'bb'), '볼린저 하단 반등은 바로 신호'); assert.ok(!R.pend.some(p => p.id === 'bb'));
+  assert.ok(R.cfp.some(s => s.id === 'bb'), '볼린저 하단 반등은 되돌림 대기 없이 ⑤ 확인 봉 대기 (🎯 v228.121)'); assert.ok(!R.pend.some(p => p.id === 'bb'));
 });
 
 test('② 실제 밀림 EWMA (코인·전체) · 크기 줄여 손절까지 잃는 돈 그대로 · 손절은 안 넓힘', async () => {
@@ -165,7 +165,7 @@ test('③ 목표 상한 [손절×2, min(손절×2.5, 1.5%)] · 호가 3칸↑ ·
   // 실전 계획도 상한 (맞춤 캐시를 +2.6% 로 바꿔도)
   mem.clear(); TR.tkReset(); const g = TR.tkLoad(); g.tune = { vol: { at: T0, plan: { tg: 2.6, sl: 0.6, mm: 35 } } };
   const p = TR.tkPlanOf(g, { id: 'vol', m: 'KRW-A', e: 1000 }, { bid: 1000 }, { fee: 0.04, slip: 0.05 }, T0 + 1000);
-  assert.equal(p.tg, 1.5); assert.equal(p.mm, 35, '시간은 그대로');
+  assert.equal(p.tg, 0.7, '🎯 v228.121 ① 돌파 목표 +0.7%'); assert.equal(p.mm, 35, '시간은 그대로');
 });
 
 test('📐 카드: 돌파 되돌림 대기·성공·놓침·실패 · 예전 vs 새 비교 · 밀림 · 서버 → 폰 · 하람 예상 밀림 · 💾 · SW · README', () => {

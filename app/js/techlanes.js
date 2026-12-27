@@ -20,6 +20,7 @@ const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1e3) / 1e3;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 import { TF, tickNo, tickReal, tickOf } from './tickfix.js';
 import { tkTgCap, tkTgHi, isBrk, BRK_IDS, tkRtCount, tkCmp, TB } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 목표 상한
+import { ttIn, ttHtml } from './tktime.js'; // 🎯 v228.121 시간 손절 줄이기 칸
 
 export const TK = Object.freeze({
   key: 'techLaneSt', logKey: 'techLaneLog', via: 'tk:', lane: '🎯 유진 기술', tag: '📐',
@@ -399,7 +400,7 @@ export function tkSlim(v) {
   if (!v) return null;
   const t = v.t.filter(r => r[2] || r[3] || r[1] !== (v.md === 'live' ? 'live0' : v.md)).map(r => { const a = [...r]; while (a.length > 2 && a.at(-1) == null) a.pop(); return a; });
   const b = v.b, bOn = b && (Object.keys(b.rt || {}).length || Object.keys(b.cm || {}).length || b.th?.n || b.sl?.length);
-  return { md: v.md, today: v.today, t, ...(v.k && (v.k.n || v.k.exN) ? { k: v.k } : {}), ...(bOn ? { b } : {}) };
+  return { md: v.md, today: v.today, t, ...(v.k && (v.k.n || v.k.exN) ? { k: v.k } : {}), ...(bOn ? { b } : {}), ...(v.tt ? { tt: v.tt } : {}) };
 }
 const defRow = (T, md) => [T.id, md === 'live' ? 'live0' : md, 0, 0, null, null, null, null, FAM[T.fam].tg, FAM[T.fam].sl, 'B', null, null];
 // 폰에서 받은 것 다듬기 (모양 틀리면 null · 빠진 기술은 기본값 줄)
@@ -408,7 +409,7 @@ export function tkIn(x) {
   const num = v => (v == null || v === '' || !fin(+v) ? null : +v);
   return { md: TK_MODES.includes(x.md) ? x.md : 'live', today: { n: num(x.today?.n) || 0, pnl: num(x.today?.pnl) || 0, buy: num(x.today?.buy) || 0 },
     t: (() => { const md = TK_MODES.includes(x.md) ? x.md : 'live', by = Object.fromEntries(x.t.filter(r => Array.isArray(r) && TECH_BY[r[0]]).slice(0, 30).map(r => [r[0], r])); return TECH.map(T => { const r = by[T.id]; if (!r) return defRow(T, md); return [r[0], String(r[1] || '').slice(0, 8), num(r[2]) || 0, num(r[3]) || 0, num(r[4]), num(r[5]), num(r[6]), num(r[7]), num(r[8]) ?? FAM[T.fam].tg, num(r[9]) ?? FAM[T.fam].sl, r[10] === 'A' ? 'A' : 'B', num(r[11]), num(r[12])]; }); })(),
-    skip: TK_SKIP.map(s => s.ko), k: tkKIn(x.k), b: tkBIn(x.b) };
+    skip: TK_SKIP.map(s => s.ko), k: tkKIn(x.k), b: tkBIn(x.b), ...(ttIn(x.tt) ? { tt: ttIn(x.tt) } : {}) };
 }
 // 📐 v228.117 돌파 되돌림 · 얇은 호가 · 밀림 칸 (모양 틀리면 빈 칸)
 export function tkBIn(b) {
@@ -439,7 +440,7 @@ export function tkHtml(v, esc = s => String(s)) {
   const by = Object.fromEntries(v.t.map(r => [r[0], r]));
   const K = v.k || { n: 0, by: {}, ex: [], exN: 0 };
   let h = `<p class="note"><b>${esc(tkTop(v))}</b> · 🎯 유진 몫 · 지정가(매수호가) 30초 · 목표가엔 지정가 매도를 미리 걸어 둠 · 같은 코인은 유진 데스크와 같이 안 삼</p>`;
-  h += `<p class="note">📏 손익비: 목표 ≥ 손절 × 2 · 호가 한 칸이 ${TK.tickMax}% 넘는 코인과 손절·목표가 호가 ${TK.tickN}칸 안 되는 자리는 안 삼 · 오늘 호가 단위로 거른 신호 <b>${K.n}건</b></p>`;
+  h += `<p class="note">📏 목표: 아래 🎯 ①② (손절 × 1↑ · 🎯 끄면 예전 손절 × 2) · 호가 한 칸이 ${TK.tickMax}% 넘는 코인과 손절·목표가 호가 ${TK.tickN}칸 안 되는 자리는 안 삼 · 오늘 호가 단위로 거른 신호 <b>${K.n}건</b></p>`;
   const Bx = v.b || { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [] };
   h += `<p class="note">🎯 목표 상한: 손절 × 2 ~ min(손절 × 2.5, ${TB.tgMax}%) · 💧 얇은 호가(매수 1~3호가 &lt; max(주문 × ${TB.thinX}, ${(TB.thinKRW / 1e4).toLocaleString()}만 원) · 예상 밀림 &gt; ${TB.slipMax}%)로 오늘 안 산 신호 <b>${Bx.th.n}건</b>${Bx.sl.length ? ` · 실제 밀림(손절 체결이 손절선보다 아래): ${esc(Bx.sl.map(r => `${r[0]} ${r[1]}%(${r[2]})`).join(' · '))}` : ''}</p>`;
   for (const f of FAM_IDS) {
@@ -457,6 +458,7 @@ export function tkHtml(v, esc = s => String(s)) {
       h += `<p class="note">↩ 돌파는 신호 봉에서 안 사고 1~3분 안에 돌파선까지 되돌아와 선 위 양봉으로 마감하면 삼 (7일)<br>${ln.join('<br>')}</p>`;
     }
   }
+  h += ttHtml(v.tt, esc); // 🎯 v228.121
   if (K.exN) h += `<p class="note">호가 단위 손해 ${K.exN}건 (성적 제외): ${K.ex.map(r => esc(`${TECH_BY[r[0]]?.ko || r[0]} ${r[1]} ${sg(r[2])}%`)).join(' · ')}</p>`;
   if (v.skip?.length) h += `<p class="note">뺀 기술: ${esc(v.skip.join(' · '))} (앱에 그 시세가 없음)</p>`;
   return h;
