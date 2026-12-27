@@ -4,6 +4,7 @@
 //  재료는 이미 있는 것만: 회의 결과 객체(도현·다인·리스크 팀·승우) · 회의 notes (심사 안 한 이유) · 회의 뒤 엔진 결과(addOutcome)
 //  모르는 단계는 지어내지 않고 '이유 기록 없음'
 import { CS } from './consensus.js';
+import { cbLabel } from './cnbase.js'; // 🤝 v228.x 바탕 크기별 이름
 export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '주문']; // 🔧 v228.121 성안은 다인에 합쳐짐 → 마지막 단계는 '주문'
 export const NO_WHY = Object.freeze({ st: -1, w: '이유 기록 없음' });
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
@@ -60,6 +61,7 @@ export function cnMath(row) {
   const gs = (Array.isArray(row.g) ? row.g : []).filter(fin).map(Number); if (!gs.length) return '';
   const s = gs.reduce((a, b) => a + b, 0), base = +row.ev - s;
   if (+row.ev <= CS.lo + 1e-9 || +row.ev >= CS.hi - 1e-9) return `몫 합 ${sg(s)} → ${sg(row.ev)} (한도에서 자름)`;
+  if (!row.raw && row.bk && fin(+row.b)) { const x = base - +row.b; return `몫 합 ${sg(s)} + ${cbLabel(row.bk, row.bn)} ${sg(+row.b)}${Math.abs(x) >= 0.05 ? ` + 가점 ${sg(x)}` : ''} = ${sg(row.ev)}`; } // 🤝 v228.x 바탕 크기별 (반올림 차이는 숨김)
   return row.raw ? `몫 합 ${sg(s)} − 비용 ${Math.abs(base).toFixed(2)} = ${sg(row.ev)}` : `몫 합 ${sg(s)} + 바탕 ${sg(base)} = ${sg(row.ev)}`;
 }
 

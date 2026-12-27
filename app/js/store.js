@@ -974,6 +974,9 @@ export const DEFAULT_SETTINGS = {
   dupWait: 'live',              // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정): 'live' 살아 있는 ⏳ 작전이 있는데 3분 넘게 뒤 다른 회의가 또 작전 → 그 작전이 사면 ×1.5 (한 코인 한도·한 번 손실 한도·하루 손실·현금·다른 키우기와 합쳐 ×1.5 안) · 최근 10건(5건↑) 합 < 0 이면 3일 쉼 · 'off' 예전 그대로 (새 작전이 덮음 · ×1)
   meetFloor: 'live',            // 🛎 v228.x 회의 매수 바닥 (대표님: 관망만 하고 안 삼): 'live' 근무 중 회의 길이 90분 못 사면 조심 관문에만 걸린 승우 사자 후보 1개를 ×0.3 (막는 관문 그대로 · 45분 1번 · 하루 8번 · 최근 8건 합 < −1.5% 면 하루 쉼 · 오늘 손실 ≥ 자산 0.3% 면 그만) · 'off' 예전 그대로
   mfV1: 1,                       // 🛎 v228.x 새로 설치한 폰은 옮기기(mfMigrate) 필요 없음
+  strongBuy: 'live',            // 💪 v228.x 압도적 합의 매수 (대표님 결정): 'live' 토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 이면 다인 관망·승우 관망이어도 조심 관문만 넘겨 ×1 (손절 멂·공지·BTC 급락·호가 넓음은 관망 · 막는 관문 그대로 · 최근 10건 합 < 0 이면 3일 쉼) · 'off' 예전 그대로
+  baseBySize: 'live',           // 🤝 v228.x 합의 바탕 크기별 (대표님 결정): 'live' 바탕(최근 30일 평균 결과)을 대형 · 그 외 따로 (20줄 모자라면 전체 바탕 절반) · 'off' 예전 그대로 (바탕 하나)
+  s4V1: 1,                       // 💪 v228.x 새로 설치한 폰은 옮기기(s4Migrate) 필요 없음
   dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
   dainSoft: 'live',             // 👔 v228.x ① 다인 약한 관망 ×0.5 (대표님 결정): 'live' 다인 관망 이유가 짧은 흐름(1분 매도 우세·거래량 조금 부족·확신 조금 모자람)뿐이면 리스크 위원회·승우에게 · 사면 ×0.5 (최근 10건(5건↑) 합 < 0 이면 3일 쉼) · 'off' 예전 그대로
   waitReal: 'live',             // 👔 v228.x ② 작전 현실화: 'live' '넘으면 사' 돌파 작전 가격이 보통 30분 움직임보다 멀면 지금 값 + 0.8×움직임으로 당김 (손익 비율 1.2↑ · 최근 15건(5건↑) 합 < 0 이면 3일 원래 규칙) · 'off' 예전 그대로
@@ -1441,6 +1444,13 @@ export function mfMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mfV1 >= 1) return false; mfFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 mfMigrate();
+// 💪🤝 v228.x 압도적 합의 매수 · 바탕 크기별 (대표님 결정 1·2 · 한 번만 · s4V1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function s4FixS(v) { if (!v || typeof v !== 'object') return v; for (const k of ['strongBuy', 'baseBySize']) if (!['live', 'off'].includes(v[k])) v[k] = 'live'; v.s4V1 = 1; return v; }
+export function s4Migrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.s4V1 >= 1) return false; s4FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+s4Migrate();
 // 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
 //  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
 export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }

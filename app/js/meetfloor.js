@@ -80,7 +80,7 @@ export function mfPhase(cfg, now = Date.now(), st = mfState()) {
 // ── 후보 (순수): 회의 결과 res + 엔진 결과 out → 바닥 후보 또는 null ─────
 export const leanBuy = res => !!res && (res.decision === 'BUY' || !!res.bh || res.ace?.bar?.from === 'BUY' || !!res.ace?.amS || res.ace?.decision === 'SMALL_BUY');
 export function mfCand(res, out, cfg = {}, { price = null } = {}) {
-  if (!res || typeof res !== 'object' || res.extra || res.bigIn || res.mf) return null;
+  if (!res || typeof res !== 'object' || res.extra || res.bigIn || res.mf || res.s4) return null; // 💪 v228.x 압도적 합의 매수(×1)는 바닥 ×0.3 과 안 겹침
   const pick = res.pick, px = +(price ?? pick?.ticker?.price);
   if (!pick || !(px > 0) || !res.plan || !res.guard || !res.zen || !res.ace || !Array.isArray(res.debate) || !res.analysts) return null;
   const buy = res.decision === 'BUY';

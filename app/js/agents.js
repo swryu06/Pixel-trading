@@ -73,6 +73,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { s4Dain } from './strong4.js'; // 💪 v228.x 압도적 합의는 다인 관망이어도 리스크 위원회·승우로
 import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
@@ -1471,6 +1472,14 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v229 다인 계획 (도현 빼기 회의 · ⭐ 빠른 길 포함: 토론 생략 표시를 그대로 봄)
     let dp = null;
     if (zx) { dp = await dainPlan(z, debate); if (dp.z) z = dp.z; }
+    // 💪 v228.x 압도적 합의 (strong4.js · ⚙ strongBuy): 토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 이면 다인(도현) 관망 이유와 상관없이 리스크 위원회·승우로 (살 때 ×1 · 엔진이 조심 관문을 넘김)
+    //  손절이 너무 멂·공지·유의·BTC 급락·호가 넓음/얇음이면 관망 그대로 · 아래 📝 다인 더 사기·약한 관망 ×0.5 보다 먼저 (겹치지 않음)
+    if (z && z.verdict === 'HOLD' && !odOut && !cf && (!zx || dp?.ok)) {
+      try {
+        const s4 = s4Dain({ z, dp, top, pick, cfg: ctx.cfg, io, hv: top.hv });
+        if (s4) { z.verdict = 'BUY'; z.s4 = s4.q; delete z.wait; z.risk_codes = []; if (dp?.d) { dp.d.decision = 'BUY'; dp.d.warn = [...(dp.d.warn || []), s4.warn]; } io.say('INSP', s4.warn); }
+      } catch { /* 예전 그대로 */ }
+    }
     // 📝 v228.126 1·2·4·5 다인 관망 → 리스크 위원회·승우 (acedain.js): 짧은 목표(4) → 증명된 관망 종류(2) → 확신 낮음(1) → 타이밍 절반(5) · 아니면 예전 그대로 (👔 7번 조건 주문)
     let adZ0 = null, adDw0 = null;
     if (zx && dp?.ok && z?.verdict !== 'BUY' && !odOut && !cf && adMode(ctx.cfg) !== 'off') {

@@ -10,6 +10,7 @@ import { whyNote, whyText, whyPipe, whyOf, cnMath, NO_WHY } from './whynot.js'; 
 export const CN_KEY_ALL = 'cnAll';
 export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
 const MAX = 20;
+const BK = new Set(['big', 'oth', 'half']); // 🤝 v228.x 바탕 크기별 칸 (cnbase.js)
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r3 = x => Math.round(+x * 1000) / 1000;
@@ -45,6 +46,7 @@ export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), no
     const n = fin(c.n) ? +c.n : 6;
     rows.push({
       m: b.market, nm: nm(b), k: fin(c.k) ? +c.k : 0, n, ev: r3(c.ev), ...(fin(c.d) ? { d: +c.d } : {}), ...(c.raw ? { raw: 1 } : {}),
+      ...(BK.has(c.bk) && fin(c.b) ? { bk: c.bk, bn: fin(c.bn) ? Math.round(+c.bn) : 0, b: r3(c.b) } : {}), // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 절반)
       ...(fin(b.total) ? { t: bnd(b.total, 50) } : {}), sc: scOf(b),
       g: CN_ORDER.map((_, i) => (fin(c.g?.[i]) ? +c.g[i] : null)), dirs: CN_ORDER.map((_, i) => (fin(c.dirs?.[i]) ? Math.sign(+c.dirs[i]) : null)),
       ...(out.has(b.market) ? { deb: 1, o: out.get(b.market) || 'H' } : {}),
@@ -64,6 +66,7 @@ function cleanRow(r) {
   return {
     m: r.m.slice(0, 40), nm: String(r.nm ?? r.m.replace('KRW-', '')).slice(0, 20), k: fin(r.k) ? Math.max(0, Math.min(n, Math.round(+r.k))) : 0, n, ev: r3(r.ev),
     ...(fin(r.d) ? { d: +r.d } : {}), ...(r.raw ? { raw: 1 } : {}), g: arr6(r.g, x => x), dirs: arr6(r.dirs, Math.sign),
+    ...(BK.has(r.bk) && fin(r.b) ? { bk: r.bk, bn: fin(r.bn) ? Math.max(0, Math.min(1e6, Math.round(+r.bn))) : 0, b: r3(r.b) } : {}), // 🤝 v228.x
     ...(fin(r.t) ? { t: bnd(r.t, 50) } : {}), ...(Array.isArray(r.sc) ? { sc: arr6(r.sc, x => bnd(x, 10)) } : {}), // 📊 v226.4 옛 기록엔 없음
     ...(r.deb ? { deb: 1, o: OK_O.has(r.o) ? r.o : 'H' } : {}),
     ...(fin(r.st) && +r.st >= -1 && +r.st <= 5 && r.w != null ? { st: Math.round(+r.st), w: String(r.w).slice(0, 160) } : {}),

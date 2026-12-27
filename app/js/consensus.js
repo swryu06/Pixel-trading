@@ -15,6 +15,7 @@
 //     켜진 뒤 증명이 풀리면 끄고 그 뒤 날짜로만 다시 (tourney.js 하루 요약 sp 칸을 씀)
 import { load, save } from './store.js';
 import { dayT, barCrit, BAR } from './scorebar.js';
+import { cbPick } from './cnbase.js'; // 🤝 v228.x 바탕 크기별 (대형 · 그 외)
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -81,16 +82,16 @@ export function hitsOf(list, cutoff = Infinity) {
 // 표 → 합의 (순수): 모델 · 6명 숫자 · 왕복 비용 → { k, n, ev(비용 뺀 %), d(갈림 0~1), g(직원별 몫 %), dirs, raw }
 //  합의 기대 = 전체 평균 + Σ 무게 × (그 직원 칸 평균 − 전체 평균)  (직원마다 따로 본 몫을 더함 · 칸 평균은 줄이 적으면 0 쪽으로 당겨 둠)
 //  배울 줄이 모자라면: Σ 0.1%/점 (시완은 장면 차이 그대로) − 왕복 비용
-export function csVote(m, v, cost = 0.18) {
+export function csVote(m, v, cost = 0.18, base = null) { // 🤝 v228.x base: 바탕 크기별 (cnbase.js · 없으면 전체 바탕 m0)
   if (!Array.isArray(v) || !(v.length === NS || v.length === NS6)) return null; // 🤝 v212 6명(하준 뺌) 비교 모델도
   const ns = v.length;
   const dirs = v.map(dir), k = dirs.filter(x => x > 0).length;
   let w, g, ev;
   if (m && Array.isArray(m.e) && m.e.length === ns && Array.isArray(m.w) && fin(m.m0)) {
-    w = m.w.map(x => (fin(x) && x > 0 ? x : 1)); g = v.map((x, a) => w[a] * (m.e[a][bk(x)] - m.m0)); ev = m.m0 + g.reduce((s, x) => s + x, 0);
+    w = m.w.map(x => (fin(x) && x > 0 ? x : 1)); g = v.map((x, a) => w[a] * (m.e[a][bk(x)] - m.m0)); ev = (fin(base) ? base : m.m0) + g.reduce((s, x) => s + x, 0);
   } else { w = new Array(ns).fill(1); g = v.map((x, a) => (a === 0 ? clamp(x, -1, 1) : CS.rawStep * clamp(x, -2, 2))); ev = g.reduce((s, x) => s + x, 0) - cost; }
   const W = w.reduce((s, x) => s + x, 0), dm = dirs.reduce((s, x, a) => s + w[a] * x, 0) / W, d = Math.sqrt(dirs.reduce((s, x, a) => s + w[a] * (x - dm) ** 2, 0) / W);
-  return { k, n: ns, ev: rnd(clamp(ev, CS.lo, CS.hi), 3), d: rnd(d, 2), g: g.map(x => rnd(x, 2)), dirs, raw: !m };
+  return { k, n: ns, ev: rnd(clamp(ev, CS.lo, CS.hi), 3), d: rnd(d, 2), g: g.map(x => rnd(x, 2)), dirs, raw: !m, ...(!m || !fin(base) ? {} : { b: rnd(base, 3) }) };
 }
 export const splitKo = d => (!fin(d) ? '—' : d < CS.lowD ? '낮음' : d < CS.highD ? '보통' : '높음');
 const pc = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}%`);
@@ -160,7 +161,13 @@ export const c67Text = c => (c.kind === 'six'
 export function csBoard(board, { m = null, cfg = {}, use = c67Use() } = {}) {
   const out = new Map(), cost = costOf(cfg), six = use === NS6; // 🤝 v212 7명이 확실히 나빴으면 6명(하준 뺌)으로 되돌림
   const M = m || (six ? cnModel6() : cnModel());
-  for (const b of board || []) { if (!b || b.ai0 || b.pre) continue; const v = votesOf(b), c = csVote(M, six ? v.slice(0, NS6) : v, cost); if (c) out.set(b.market, c); }
+  let mb = M?.mb; if (!mb && !m) { try { mb = load(CN_KEY, null)?.mb; } catch { mb = null; } } // 🤝 v228.x 6명 모델은 위 모델의 크기별 바탕을 같이 씀 (같은 줄)
+  for (const b of board || []) {
+    if (!b || b.ai0 || b.pre) continue;
+    const bp = M && fin(M.m0) ? cbPick({ m0: M.m0, mb }, b.market, cfg) : null; // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 자료 부족이면 절반)
+    const v = votesOf(b), c = csVote(M, six ? v.slice(0, NS6) : v, cost, bp ? bp.b : null);
+    if (c) out.set(b.market, bp && !c.raw ? { ...c, bk: bp.k, bn: bp.n } : c);
+  }
   return out;
 }
 

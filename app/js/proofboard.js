@@ -20,6 +20,8 @@ import { hbRows, boughtAvg } from './holdbook.js';
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js';
 import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지
+import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
+import { cbMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -153,6 +155,12 @@ for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.s
 plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',
   state: cx => { const p = mfPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +mfState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.mf && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-MF.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: MF.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: MF.sumMin, noEta: 1 }; } });
+// 💪 v228.x 압도적 합의 매수 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼) · 🤝 합의 바탕 크기별 (켬/끔)
+plRegister({ id: 'strongBuy', name: '💪 압도적 합의 매수', set: 'strongBuy', ez: '사요 4↑·안 사요 1↓·4점↑ 이면 다인 관망이어도 ×1 · 손해면 3일 쉼', own: 'strong4',
+  state: cx => { const p = s4Phase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { const from = +s4State().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.s4 && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-S4.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: S4.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
+plRegister({ id: 'baseBySize', name: '🤝 합의 바탕 크기별', set: 'baseBySize', ez: '합의 바탕을 대형·그 외 따로 (20줄 모자라면 절반)', own: 'cnbase',
+  state: cx => (cbMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)
 plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait', ez: '같은 코인 작전이 두 회의에서 겹치면 ×1.5 · 손해면 3일 쉼', own: 'dupwait',
   state: cx => { const p = dwPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

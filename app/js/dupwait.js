@@ -88,7 +88,7 @@ async function applyTo(eng, pd) {
   const tot0 = (+pd.krw || 0) + (+pd.split?.rest || 0);
   const u0 = (+pd.cbx > 1 ? +pd.cbx : 1) * (+pd.vs?.r > 1 ? +pd.vs.r : 1) * (+pd.sizeK > 1 ? +pd.sizeK : 1);
   if (cfg.mode === 'hand') return null; // 직접 주문: 예전 그대로 (꼬리표도 안 붙임)
-  const skip = ph === 'rest' ? '3일 쉼' : pd.probe ? '맛보기' : pd.topUp ? '가진 코인 더 사기' : pd.dca ? '나눠 사기' : pd.ai?.dw5 ? '📝 다인 약한 관망 ×0.5' : ''; // 👔 v228.x 검토 2: ×0.5 매수는 안 키움 (설치 순서와 무관)
+  const skip = ph === 'rest' ? '3일 쉼' : pd.probe ? '맛보기' : pd.topUp ? '가진 코인 더 사기' : pd.dca ? '나눠 사기' : pd.ai?.dw5 ? '📝 다인 약한 관망 ×0.5' : pd.ai?.s4 ? '💪 압도적 합의 ×1' : ''; // 👔 v228.x 검토 2: ×0.5 매수는 안 키움 (설치 순서와 무관)
   let r = { krw: tot0, k: 1, kw: r2(Math.max(1, Math.min(DWX.k, DWX.k / Math.max(1, u0)))), why: skip };
   if (!skip) {
     try {

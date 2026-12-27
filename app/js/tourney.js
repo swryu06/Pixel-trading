@@ -16,6 +16,7 @@ import { preds } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
 import { dayT, kstDay, dayAdd, barCrit } from './scorebar.js';
 import { teamRow, featOf, trainBefore, evPredict, gateIn, EV, evMode, evState } from './evgate.js'; // 🎯 v179 모델·예측 (따로 만들지 않음)
+import { cbTrain } from './cnbase.js'; // 🤝 v228.x 바탕 크기별
 import { CS_STAFF, NS6, c67Pairs, c67Step, c67State, c67Save, c67Text, votesOf, csTrain, csVote, csBoard, hitsOf, costOf, CS, CN_KEY, SPLIT, splitMode, splitStep, splitText } from './consensus.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 
@@ -221,10 +222,10 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
   const m0 = load(CN_KEY, null);
   const old6 = Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length; // 🔧 v226.15b 6시간 다시 배움이 먼저 7명으로 바꿔도 아래 관문 초기화는 꼭 함
-  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length)) { // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
+  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length) || (Array.isArray(m0.e) && !m0.mb)) { // 🤝 v228.x 크기별 바탕 없는 예전 모델 → 바로 다시 배움 // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
     const R = RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3);
     const H = hitsOf(L(), now), m = csTrain(R, H), m6 = csTrain(R, H, NS6); // 🤝 v212 6명(하준 뺌) 모델도 같이 (7명이 확실히 나쁘면 이걸 씀)
-    save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}) } : { at: now, none: true, n: R.length });
+    save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}), mb: cbTrain(R, { lo: CS.lo, hi: CS.hi }) } : { at: now, none: true, n: R.length }); // 🤝 v228.x mb: 바탕 크기별 (대형 · 그 외 · 같은 30일 채점 끝난 줄)
     st.hw = hedgeW(R); changed = true; trained = true;
   }
   if (old6 || (Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length)) { // 🔧 v226.15 예전 6명 무게 → 바로 다시 배움 · ⚖ Hedge 가 열림·증명 중이었으면 6명 기록이라 처음부터 (그 뒤 날짜로만)
