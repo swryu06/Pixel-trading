@@ -8,6 +8,7 @@
 //  서버가 10분마다 계산해 저장 → 폰(서버 보기)은 st.pb 작은 묶음만 받아 보여 줌 (≤ PB.slimMax 바이트)
 import { mkMode, mkLiveOn, mkProof, MK } from './tkmaker.js'; // 💱 v228.133
 import { rrMode, rrLive, rrProof, RR } from './tkrr.js'; // 🔧 점검 ⑤
+import { exMode, exLive, exProof, EX } from './tkexh.js'; // 🌋
 import { lmLoad as lmoLoad, lmMode as lmoMode, LM as LMO } from './labmemo.js'; // 📌 v228.125
 import { load, save, DEFAULT_SETTINGS, srvView, roWatch } from './store.js';
 import { LEVERS, leverRows, leverEta, ETA, etaNote, near } from './levers.js';
@@ -342,6 +343,7 @@ plRegister({ id: 'stf', name: '🧠 1층 모델', set: 'stfPlan', ez: '토론·�
 plRegister({ id: 'huntDip', name: '🔥↘ 급등 첫 눌림', set: 'huntDip', ez: '급등 뒤 첫 눌림 반등 그림자 → 증명되면 ×0.5 · 15번 손해면 3일 쉼', state: cx => dipState(cx.cfg, load('huntSt', {}) || {}, cx.now), progress: () => dipProgress(load('huntSt', {}) || {}) }); // 🔥↘ v228.128
 plRegister({ id: 'tkMaker', name: '💱 유진 지정가 먼저', set: 'tkMaker', ez: '되돌림·지지·호가 기술: 지정가 vs 시장가 그림자 → 증명되면 지정가만', state: cx => (mkMode(cx.cfg) === 'off' ? 'off' : mkLiveOn(cx.cfg) ? 'live' : 'shadow'), progress: () => { const p = mkProof(); return { n: Math.min(p.n, MK.proofN), need: MK.proofN, t: p.t, tNeed: MK.proofT, m: p.mean }; } }); // 💱 v228.133
 plRegister({ id: 'tkRR', name: '📐 유진 목표 1.5배', set: 'tkRR', ez: '기술 길: 지금 목표 vs 비용 뺀 목표 ≥ 손절×1.5 그림자 → 증명되면 실전', state: cx => (rrMode(cx.cfg) === 'off' ? 'off' : rrLive(cx.cfg) ? 'live' : 'shadow'), progress: () => { const p = rrProof(); return { n: Math.min(p.n, RR.proofN), need: RR.proofN, t: p.t, tNeed: RR.proofT, m: p.mean }; } }); // 🔧 점검 ⑤
+plRegister({ id: 'tkExh', name: '🌋 극단 몰림 거르기', set: 'tkExh', ez: '체결 매수 95%↑·금액 ×10↑ 신호: 첫 되돌림 vs 두 번째 눌림 그림자 → 증명되면 실전', state: cx => (exMode(cx.cfg) === 'off' ? 'off' : exLive(cx.cfg) ? 'live' : 'shadow'), progress: () => { const p = exProof(); return { n: Math.min(p.n, EX.proofN), need: EX.proofN, t: p.t, tNeed: EX.proofT, m: p.mean }; } }); // 🌋
 plRegister({ id: 'yjLearn', name: '🎯 유진 손절 공부', set: 'yjLearn', ez: '손절 원인 규칙 → 증명된 것만 안 사기·반만 · 3일 쉼', state: cx => ylState(cx.cfg), progress: () => ylProgress() });
 for (const f of TK_FAM_IDS) plRegister({ id: `tk${f}`, name: `📐 유진 ${TK_FAM[f].ko}`, set: 'techLanes', ez: '기술마다 매수 길 · ×0.25 바로 실전 → 증명되면 ×0.5', state: cx => tkFamState(f, cx.cfg), progress: cx => tkFamProgress(f, cx.cfg) });
 export const PB_STATUS = Object.freeze([
