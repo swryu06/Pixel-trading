@@ -20,7 +20,7 @@ export const DEV = Object.freeze({
 });
 const RAISE = new Set(['pla', 'plb', 'plc', 'dlk', 'jh', 'jhtm', 'lock', 'wall', 'tp3', 'btc', 'cs', 'be', 'trail', 'etc']);
 const STOPW = new Set(['stop', 'trailstop', 'bestop']);
-const WHY = { target: 'target', partial: 'partial', time: 'time', scalptime: 'scalp', scalpmax: 'scalp', warning: 'warn', upwarning: 'warn', meetsell: 'meet', meethalf: 'meet', manual: 'hand', cutoff: 'cutoff', autoend: 'end', srvoff: 'end', gone: 'gone', stale: 'stale', sqzh: 'sqzh', sqzhmax: 'sqzh', scoutavoid: 'scout', lotmerge: 'lot', kill: 'kill' };
+const WHY = { target: 'target', partial: 'partial', time: 'time', tktake: 'time', tkbe: 'target', /* 🎯 v228.121 */ scalptime: 'scalp', scalpmax: 'scalp', warning: 'warn', upwarning: 'warn', meetsell: 'meet', meethalf: 'meet', manual: 'hand', cutoff: 'cutoff', autoend: 'end', srvoff: 'end', gone: 'gone', stale: 'stale', sqzh: 'sqzh', sqzhmax: 'sqzh', scoutavoid: 'scout', lotmerge: 'lot', kill: 'kill' };
 
 // 보유의 장치 표시 모습 (순수 · 바뀐 것으로 누가 올렸나 봄)
 export function ewMarks(p) {
