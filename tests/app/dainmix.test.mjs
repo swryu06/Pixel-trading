@@ -295,3 +295,27 @@ test('⚙ 설정 4곳 · 한 번 옮기기 · 백업 · 📋 기록 칸 · sw ·
   assert.match(read('app/sw.js'), /'js\/dainmix\.js'/);
   assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.99 📝 다인 코드+하이쿠 같이 쓰기'));
 });
+
+// ── 검사 고침: 돈 길 ───────────────────────────────────────────────────────
+test('🛡 다시 정리: 두 계획 중 하나의 결정만 (둘 다 안 산다는데 BUY 안 만듦) · 관망 0 숫자 허용', () => {
+  const it = { m: 'KRW-A', px: 1000, c: { d: 'HOLD', s: 980, t: 1040, z: 1 }, h: { d: 'WAIT', e: 990, s: 970, t: 1030, z: 1 } };
+  assert.deepEqual(X.dxParse({ plans: [{ m: 'KRW-A', decision: 'BUY', stop_pct: 2, target_pct: 4, size_mult: 1, why: 'x' }] }, [it]), {}, 'BUY 새로 만들지 않음');
+  const wb = { ...it, c: { d: 'BUY', s: 980, t: 1040, z: 1 }, h: { d: 'HOLD', s: 980, t: 1040, z: 1 } };
+  assert.deepEqual(X.dxParse({ plans: [{ m: 'KRW-A', decision: 'WAIT', stop_pct: 2, target_pct: 4, size_mult: 1, why: 'x' }] }, [wb]), {}, '아무도 안 낸 WAIT');
+  const h = X.dxParse({ plans: [{ m: 'KRW-A', decision: 'HOLD', stop_pct: 0, target_pct: 0, size_mult: 0, why: '관망' }] }, [wb]);
+  assert.equal(h['KRW-A'].decision, 'HOLD'); assert.equal(h['KRW-A'].sp, 2); assert.equal(h['KRW-A'].tp, 4);
+});
+test('🛡 실전: 섞은 관망은 관망 그대로 (근거 칸 빈 관망을 매수로 바꾸지 않음)', async () => {
+  reset(); S.save('dainMixSt', { ph: 'live', at: Date.now() - 1000 });
+  const lv = await meet({ dainMix: 'auto' }, { plan: { ...HK, decision: 'HOLD' }, re: RE({ decision: 'HOLD', why: '관망' }) });
+  assert.equal(H.dhLog()[0].xk, 're'); assert.equal(H.dhLog()[0].x.d, 'HOLD');
+  assert.notEqual(lv.r.decision, 'BUY', JSON.stringify({ d: lv.r.decision, r: lv.r.reason }));
+  assert.ok(!lv.w.said.some(([a, t]) => a === 'INSP' && /낮은 확신의 매수로/.test(t)), '⚖ 강제 매수 줄 없음');
+});
+test('🛡 정리 길 안에서 터져도 회의는 안 멈춤 (err 로 풀림)', async () => {
+  reset();
+  const cfg = { ...S.DEFAULT_SETTINGS, dainMix: 'auto', aiDailyBudgetKRW: 1000 }, day = { get aiKRW() { throw new Error('장부 터짐'); } };
+  const it = { m: 'KRW-AAA', name: 'a', mno: 9, px: 1000, rt: 0.2, c: { d: 'BUY', s: 980, t: 1040, z: 1 }, h: { d: 'BUY', s: 960, t: 1080, z: 0.4 } };
+  const r = await Promise.race([X.dxDecide(it, { llm: { ask: async () => ({}) }, cfg, day, keyOk: true, live: true, clampJ: () => null }), new Promise(res => setTimeout(() => res('hang'), 1000))]);
+  assert.notEqual(r, 'hang'); assert.equal(r.k, 'err'); assert.match(r.why, /장부 터짐/);
+});

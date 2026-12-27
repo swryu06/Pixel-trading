@@ -95,7 +95,15 @@ export function dxParse(j, items = []) {
   for (const p of Array.isArray(j?.plans) ? j.plans : []) {
     const it = ok.get(p?.m); if (!it || out[p.m]) continue;
     if (!['BUY', 'HOLD', 'WAIT'].includes(p.decision)) continue;
-    const sp = +p.stop_pct, tp = +p.target_pct, z = +p.size_mult;
+    // 🛡 결정은 두 계획 중 하나만 (둘 다 안 산다는데 BUY · 아무도 안 낸 WAIT 를 새로 만들지 않음)
+    const a = dxPct(it.c, it.px), b = dxPct(it.h, it.px), allow = [a?.d, b?.d].filter(Boolean);
+    if (!allow.includes(p.decision)) continue;
+    let sp = +p.stop_pct, tp = +p.target_pct, z = +p.size_mult;
+    if (p.decision === 'HOLD') { // 관망은 숫자를 안 씀 (채점 0) → 0·빈 칸이면 코드 계획 숫자
+      if (!(fin(sp) && sp > 0)) sp = fin(a?.sp) ? a.sp : fin(b?.sp) ? b.sp : 1;
+      if (!(fin(tp) && tp > 0)) tp = fin(a?.tp) ? a.tp : fin(b?.tp) ? b.tp : 2;
+      if (!(fin(z) && z > 0)) z = 1;
+    }
     if (!fin(sp) || !fin(tp) || !fin(z) || sp <= 0 || tp <= 0 || z <= 0) continue;
     if (sp > DX.stopHi * 3 || tp > DX.tgtHi * 3 || z > 100) continue; // 말이 안 되는 숫자
     const zz = z > 1 && z <= 100 && z / 100 <= 1 ? z / 100 : z; // 50 → ×0.5
@@ -126,8 +134,13 @@ export function dxSkip({ cfg, day = {}, keyOk = false, now = Date.now(), live = 
 
 // 묶음 (회의 번호마다): 그림자는 잠깐 모아 한 번 · 실전은 바로 (같은 회의에 모인 것도 같이)
 const Q = new Map();
+// 🛡 어떤 오류도 회의를 멈추지 않음: 답 못 받은 후보는 'err' 로 풀어 줌 (실전 회의가 영원히 안 기다리게)
 async function flush(key) {
-  const b = Q.get(key); if (!b) return; Q.delete(key); if (b.timer) clearTimeout(b.timer);
+  const b = Q.get(key); if (!b) return;
+  try { await flush0(key, b); } catch (e) { for (const it of b.items) { try { it.res({ k: 'err', why: short(e?.message || e || '오류', 40) }); } catch { /* 이미 풀림 */ } } }
+}
+async function flush0(key, b) {
+  Q.delete(key); if (b.timer) clearTimeout(b.timer);
   const items = b.items.slice(0, DX.maxItems), rest = b.items.slice(DX.maxItems);
   for (const it of rest) it.res({ k: 'skip', why: '한 회의 후보가 너무 많음' });
   const o = b.o, now = o.now ?? Date.now(), live = items.some(it => it.live);

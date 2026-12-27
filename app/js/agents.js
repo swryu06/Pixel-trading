@@ -1260,7 +1260,8 @@ export async function runResearch(llm, ctx, io) {
       const d = r.d, z1 = { ...(lp.z || {}), verdict: d.decision === 'BUY' ? 'BUY' : 'HOLD', conviction: d.conf ?? lp.z?.conviction ?? null, size: d.size, zo: 1, dain: 1, summary: `📝 다인 계획 (코드+하이쿠 ${r.k === 'mid' ? '중간값' : '다시 정리'}): ${d.decision} · 손절 −${d.sp}% · 목표 +${d.tp}% · 크기 ×${d.size}` };
       delete z1.code; delete z1.wait; delete z1.forced;
       if (d.decision === 'WAIT') { z1.wait = 1; z1.risk_codes = cleanRisks(z1.risk_codes); if (!isTimingHold(z1)) z1.risk_codes = [...z1.risk_codes, 'chasing_top']; }
-      else enforceRisk(z1, 'verdict', io, 'INSP'); // ⚖ 근거 없는 관망은 낮은 확신의 매수로 (다인 AI 계획과 같은 규칙)
+      else if (d.decision === 'HOLD') z1.risk_codes = cleanRisks(z1.risk_codes); // 🛡 섞은 관망은 관망 그대로 (enforceRisk 가 근거 칸이 빈 관망을 매수로 바꾸지 않게 · 코드 계획 관망과 같음)
+      else enforceRisk(z1, 'verdict', io, 'INSP'); // BUY: 위험 칸 비움 (다인 AI 계획과 같은 규칙)
       return { ok: true, z: z1, plan: { ...d.plan, summary: d.plan.summary || z1.summary }, base: lp.base, d, hk: 1, mx: r.k };
     };
     // 📝 v228.20 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
