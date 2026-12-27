@@ -261,3 +261,19 @@ test('🧪 합친 길 💪🎯: 그 길 증명 함수 그대로 · 설정 off �
     assert.equal(PB.pbRow(lane(id), PB.pbCtx({ ...cfg0(), [id]: 'on' }, T0, { preds: [], trades: [], upGate: [], leverRows: [] })).st, 'live', id);
   }
 });
+
+test('🧪 v228.96 합친 길: 📐 학습 공식 직원마다 (learnMoreD·L·K) · ⚖️ 직원 무게 합계 유지 상태', () => {
+  reset();
+  const cfg = { ...cfg0(), learnMore: 'auto', wgtKeep: 'auto' }, now = T0;
+  for (const id of ['learnMoreD', 'learnMoreL', 'learnMoreK']) { assert.equal(lane(id)?.set, 'learnMore'); assert.equal(typeof lane(id).progress, 'function'); }
+  S.save('learnMoreSt', { DIANA: { step: 'kept' }, LEVI: { step: 'cand', cn: 12, cb: 3 }, TAPE: { step: 'wait', n: 40, t: 0.5 } });
+  const cx = PB.pbCtx(cfg, now);
+  assert.equal(lane('learnMoreD').state(cx), 'live'); assert.equal(lane('learnMoreD').progress(cx), null);
+  assert.equal(lane('learnMoreL').state(cx), 'shadow'); assert.deepEqual([lane('learnMoreL').progress(cx).n, lane('learnMoreL').progress(cx).need], [12, 40]);
+  assert.deepEqual([lane('learnMoreK').progress(cx).n, lane('learnMoreK').progress(cx).need], [40, 150]);
+  assert.equal(lane('learnMore').state(cx), 'live', '묶음: 한 명이라도 실전');
+  assert.equal(lane('learnMoreD').state(PB.pbCtx({ ...cfg, learnMore: 'off' }, now)), 'off');
+  assert.equal(lane('wgtKeep').state(cx), 'live'); assert.equal(lane('wgtKeep').state(PB.pbCtx({ ...cfg, wgtKeep: 'on' }, now)), 'on'); assert.equal(lane('wgtKeep').state(PB.pbCtx({ ...cfg, wgtKeep: 'off' }, now)), 'off');
+  S.save('wgtSt', { at: now - DAY, ph: 'rest', until: now + DAY }); assert.equal(lane('wgtKeep').state(PB.pbCtx(cfg, now)), 'rest');
+  const r = PB.pbRow(lane('learnMoreL'), PB.pbCtx(cfg, now)); assert.ok(r && r.id === 'learnMoreL');
+});

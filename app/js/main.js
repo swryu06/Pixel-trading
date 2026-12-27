@@ -146,7 +146,8 @@ import { scHtml, scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점�
 import { ncHtml } from './newscat.js'; import { rgHtml, rgChip } from './regime.js'; // 📰🧭 v228.46 장치 현황판 두 줄 · 🧭 상황 칩
 import { dprHtml } from './dainpred.js'; import { avHtml } from './acevo.js'; // 🔮👔 v228.34 장치 현황판 두 줄
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67 승우 승인률 (현황판 세 줄)
-import { stfHtml, stfOn, stfLive, STF_SAY, STF_AM } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
+import { stfHtml, stfOn, stfLive, STF_SAY, STF_AM } from './stf.js';
+import { wkHtml, wkSlim, wkIn, holdMed } from './wgtkeep.js'; import { lmHtml, lmIn } from './learnmore.js'; // ⚖️📐 v228.92 📋 줄 // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
 import { ahHtml, ahCard, ahUse } from './acehk.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
@@ -1236,7 +1237,7 @@ function exitPickLine() {
   return `📐 모든 매수 매도 방식 (기본보다, ${XB.PICK.blockH}시간 묶음): ${XB.PICK.keys.map(k => `${STYLE_KO[k]}${k === 'ride' ? '(목표가 닿은 것)' : ''} ${sgn(r.st[k].mean)}%p·t ${r.st[k].t ?? '—'}·${r.st[k].m}묶음`).join(' · ')} → ${r.pick === 'base' ? '기본' : `<b>${STYLE_KO[r.pick]}</b>`} · ${esc(why(r.pick === 'base' ? best : r.pick))}`;
 }
 function xrHtml() {
-  const x = XB.xrBands(), L = XB.learnWeights(), p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+  const x = XB.xrBands(), L = XB.learnWeights(null, Date.now(), null, null, undefined, XB.learnY(engine.cfg)), p = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   if (!x.n) return '<p class="note">📐 규칙대로 팔았으면: 아직 채점 전이에요 (새 회의부터 65분 뒤 쌓임).</p>';
   const c = (k, nm) => `<div><span>${nm}</span><b class="${signCls(x[k].avg)}">${p(x[k].avg)}</b><span>${x[k].n}건 · 이김 ${x[k].win ?? '—'}%</span></div>`;
   const lw = L.learned ? Object.entries(L.learned).map(([k, w]) => XB.FX_KO[k] ? `🏃${XB.FX_KO[k]} ${w > 0 ? '+' : ''}${w}` : `${k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : k === 'SETUP' ? '📐차트자리' : nameOf(k)} ×${w}`).join(' · ') : '';
@@ -1258,7 +1259,7 @@ function calibLine(L) {
 }
 // 🎓 직원 순위 실력: 같은 회의 후보끼리, 그 직원이 높게 준 코인이 실제로(규칙대로 팔았으면·비용 뺌) 더 올랐나 + 지금 점수 무게
 function rankHtml() {
-  const R = XB.rankSkill(), W = XB.teamWeights(engine.cfg, undefined, undefined, R), L = XB.learnWeights();
+  const y = XB.learnY(engine.cfg), R = XB.rankSkill(undefined, y), W = XB.teamWeights(engine.cfg, undefined, undefined, R), L = XB.learnWeights(null, Date.now(), null, null, undefined, y); // ⏱ v228.92 회의와 같은 결과 칸
   const ks = [...XB.AG, 'Q', 'KNN'];
   if (!XB.ALL.some(k => R[k]?.n)) return '<p class="note">🎓 직원 순위 실력: 같은 회의 후보 비교가 쌓이면 보여요 (회의 65분 뒤부터).</p>';
   const nm = k => k === 'Q' ? '차트점수' : k === 'KNN' ? '시완장면' : nameOf(k), ic = v => v == null ? '—' : (v > 0 ? '+' : '') + v;
@@ -1430,8 +1431,11 @@ function yjmBoard() { try { return yjmHtml(S.srvView?.() ? engine.st?.yjmView : 
 function daBoard() { try { const x = S.srvView?.() ? engine.st?.daView : daSum(Date.now(), undefined, engine.cfg?.mode, J.trades(), engine.cfg ? (engine.cfg.feePct + engine.cfg.slippagePct) * 2 : 0.18); return x ? daHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // ➕ v228.62 유진 추가 매수
 function drBoard() { try { const x = S.srvView?.() ? engine.st?.drView : drSum(Date.now()); return x ? drHtml(x, esc) : ''; } catch { return ''; } } // 🎯 v228.50 유진 오늘 결정·체결·못 삼
 function auBoardH() { try { const x = S.srvView?.() ? engine.st?.auView : auBoard(engine.cfg, J.preds(), J.trades(), Date.now()); return x ? `<p class="note aceup">${String(x).split('\n').map(esc).join('<br>')}</p>` : ''; } catch { return ''; } } // ⏳📊📝 v228.67 승우 승인률 세 줄 (☁️ 서버 보기면 서버 것)
+// ⚖️ v228.92 📋 직원 무게 합계 유지 줄 (☁️ 서버 보기면 서버 값)
+let wkNx = { at: 0, n: null }; const wkNxNow = (now = Date.now()) => { const n = XB.learnYN(); if (n != null) return n; if (now - wkNx.at > 60e3 || now < wkNx.at) wkNx = { at: now, n: XB.x30N(J.preds()) }; return wkNx.n; }; // 1분 기억 (그릴 때마다 다시 안 셈)
+function wkBoard() { try { const c = engine.cfg, sv = S.srvView(); const s = sv ? wkIn(engine.st.wk) : wkIn(wkSlim(c, J.trades(), Date.now(), undefined, { y: XB.learnY(c), nx: wkNxNow(), hm: holdMed(J.trades()) })); return wkHtml(c, s || {}); } catch { return ''; } }
 function pbView0() { try { return pbNow(engine.cfg, Date.now(), S.srvView() ? engine.st?.pbView || null : undefined); } catch { return null; } } // 🧪 v228.92 서버 보기면 서버 값
-function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = `<p class="lvs"><small>${esc(pbLine(pbView0()))} (🧪 기록 탭 맨 위)</small></p>` + v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + mxHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.mx : null) /* 🤝 v228.84 */ + hbHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()) /* 🔭🧱 v228.89 */ + skHtml(skView()) /* 💪🎯 v228.91 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + i4Board() /* 📊 v228.70 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + tlnBoard() /* 📐✅📈 v228.70 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + labBoard() /* 🧪 v228.79 */ + lab2Board() /* 🧪 v228.82 */ + lab3Board() /* 🧮🩺 v228.92 */ + blBoard() /* 🔗 v228.69 */ + edBoard() /* 🩺 v228.89 */ + tfBoard() /* 🎯 v228.91 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
+function renderLevers() { const el = $('#leverscard'); if (!el) return; try { el.innerHTML = `<p class="lvs"><small>${esc(pbLine(pbView0()))} (🧪 기록 탭 맨 위)</small></p>` + v217Html() + leverCard(engine.cfg, Date.now()) + rtBoardHtml() + imBoardHtml() + v204Html() + v202Lines() + slipBoardHtml() + rpBoardHtml() + vsCardHtml(engine.cfg, Date.now()) + lcHtml(engine.cfg, J.preds(), Date.now()) /* 🤖 v226.32 1점 이하 코드 판정 */ + dcHtml(engine.cfg, J.preds(), Date.now(), dcSv()) /* 🔄 v228.46 토론 기여 */ + dprHtml(engine.cfg, J.preds(), Date.now()) + avHtml(engine.cfg, J.trades(), Date.now()) /* 🔮👔 v228.34 */ + ahHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.ah : null) /* 👔 v228.46 */ + auBoardH() /* ⏳📊📝 v228.67 */ + stfHtml(engine.cfg, J.trades(), Date.now(), S.srvView() ? engine.st.sf : null) /* 🧠 v228.76 */ + wkBoard() + lmHtml(engine.cfg, S.srvView() ? lmIn(engine.st.lm) || {} : null) /* ⚖️📐 v228.92 */ + mxHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.mx : null) /* 🤝 v228.84 */ + hbHtml(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()) /* 🔭🧱 v228.89 */ + skHtml(skView()) /* 💪🎯 v228.91 */ + dhHtml(engine.cfg, Date.now()) /* 📝 v228.39 */ + ncHtml(engine.cfg, Date.now()) + rgHtml(engine.cfg, Date.now()) /* 📰🧭 v228.46 */ + drgBoard() /* 📉 v228.53 */ + i4Board() /* 📊 v228.70 */ + dscBoard() /* 🧠 v228.70 */ + tmHtml(engine.cfg, Date.now(), esc) /* ⏳🎲 v228.45 */ + ftHtml(engine.cfg, J.preds(), Date.now()) + depthHtml(engine.cfg, Date.now()) /* 🛡 v228.46 🔧🌊 */ + tlnBoard() /* 📐✅📈 v228.70 */ + jhHtml(engine.cfg, Date.now(), esc) /* ⏳ v228.48 */ + kcBoard() + shBoard() /* 🔐🩺 v228.69 */ + labBoard() /* 🧪 v228.79 */ + lab2Board() /* 🧪 v228.82 */ + lab3Board() /* 🧮🩺 v228.92 */ + blBoard() /* 🔗 v228.69 */ + edBoard() /* 🩺 v228.89 */ + tfBoard() /* 🎯 v228.91 */ + allinHtml(engine.cfg, Date.now(), esc) /* 🚀 거래량 늘리기 */ + yjmBoard() /* 🟢📦 v228.68 */ + replayBoard() + shpBoard() /* ⏩🧹 v228.69 */ + sgBoard() + drBoard() + spBoard() + dlkBoard() + daBoard() + plBoard(); } catch (e) { el.innerHTML = `<p class="empty">장치 현황판을 못 그렸어요: ${esc(e.message)}</p>`; } } // 📋 v176
 function renderV175() { const el = $('#v175card'); if (!el) return; try { el.innerHTML = v175Card(engine.cfg, J.preds(), J.trades(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">v175 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } // 🌏 v175
 function renderBar() { const el = $('#barcard'); if (!el) return; try { el.innerHTML = barCard(J.preds(), engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기준 점수 검사 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 const dcSv = () => { try { return S.srvView?.() && engine.st?.dcb ? engine.st.dcb : null; } catch { return null; } }; // ☁️ 서버 보기 폰: 서버가 보낸 요약
@@ -1805,6 +1809,7 @@ function fillForm(over = null) {
   for (const k of ['softGate', 'drought']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'auto'; // 🟠🏜 v228.43
   if (f.elements.evGate) f.elements.evGate.value = EV_MODES.includes(c.evGate) ? c.evGate : 'auto'; // 🎯 v179
   for (const k of ['newsCal', 'regimeW']) if (f.elements[k]) f.elements[k].value = ['shadow', 'off'].includes(c[k]) ? c[k] : 'auto'; // 📰🧭 v228.46
+  for (const k of ['wgtKeep', 'learnMore']) if (f.elements[k]) f.elements[k].value = ['on', 'off'].includes(c[k]) ? c[k] : c[k] === 'auto' ? 'auto' : 'off'; // ⚖️📐 v228.92 (칸 없는 옛 설정 = 끔 · 옮기기가 'auto' 를 적음)
   if (f.elements.tourney) f.elements.tourney.value = TN_MODES.includes(c.tourney) ? c.tourney : 'auto'; // 🏆 v180
   if (f.elements.cnBonus) f.elements.cnBonus.value = CNB_MODES.includes(c.cnBonus) ? c.cnBonus : 'auto'; // 🤝 v182
   if (f.elements.chartFeat) f.elements.chartFeat.value = CF_MODES.includes(c.chartFeat) ? c.chartFeat : 'auto'; // 📊 v190
@@ -1952,7 +1957,7 @@ function viewOnNow() { try { return !!viewer?.on && !!srvCfg; } catch { return f
 function crewNowHtml() {
   let vw = false; try { vw = !!viewer?.on; } catch { vw = false; }
   const st = engine.st || {};
-  return crewHtml(viewOnNow() ? srvMerged() : engine.cfg, crewState(vw ? { sf: st.sf, mx: st.mx, ah: st.ah, dh: st.dh, tp: st.tp, sk: st.sk } : null));
+  return crewHtml(viewOnNow() ? srvMerged() : engine.cfg, crewState(vw ? { sf: st.sf, mx: st.mx, ah: st.ah, dh: st.dh, tp: st.tp, sk: st.sk, lm: st.lm } : null));
 }
 // 회색 칸: 화면 값 그대로 저장하면 될 설정으로 판정 (고치는 동안 바로 따라감)
 function crewIdle() { const f = $('#settings'); const c = formToCfg(f, viewOnNow() ? srvMerged() : null).c; return selUse(c, Object.fromEntries([...f.elements].filter(e => /^am-/.test(e.name)).map(e => [e.name, e.value]))); }
@@ -1989,6 +1994,7 @@ function formToCfg(f, base = null) {
   for (const k of ['softGate', 'drought']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'auto'; // 🟠🏜 v228.43
   if (f.elements.evGate) { const v = f.elements.evGate.value; c.evGate = EV_MODES.includes(v) ? v : 'auto'; } // 🎯 v179
   for (const k of ['newsCal', 'regimeW']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = ['shadow', 'off'].includes(v) ? v : 'auto'; } // 📰🧭 v228.46
+  for (const k of ['wgtKeep', 'learnMore']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = ['on', 'off'].includes(v) ? v : 'auto'; } // ⚖️📐 v228.92
   if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
   if (f.elements.cnBonus) { const v = f.elements.cnBonus.value; c.cnBonus = CNB_MODES.includes(v) ? v : 'auto'; } // 🤝 v182
   if (f.elements.chartFeat) { const v = f.elements.chartFeat.value; c.chartFeat = CF_MODES.includes(v) ? v : 'auto'; } // 📊 v190

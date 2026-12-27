@@ -189,7 +189,7 @@ test('🐞 리뷰 고침: 민재 승격 · 승우 쉼 끝 시각 · 하준 그�
   assert.match(main, /c\.agentModels = Object\.fromEntries\(AM\.map\(a => \[a, \['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(B\.agentModels/);
   assert.match(main, /const stored = a => \{ const v = amSaved\(\)\?\.\[a\];/);
   assert.match(main, /const srvN = p => Object\.keys\(p\)\.filter\(k => k !== 'deskLooseAt'\)\.length;/);
-  assert.match(main, /tp: st\.tp(, sk: st\.sk)? \} : null\)/);
+  assert.match(main, /tp: st\.tp(, sk: st\.sk)?(, lm: st\.lm)? \} : null\)/);
   assert.match(read('app/js/srvhost.js'), /tp: \(\(\) => \{ try \{ return tpSlim\(\); \}/);
   assert.match(read('app/js/viewer.js'), /st\.tp = M\.tp === 1 \? 1 : undefined;/);
 });
@@ -207,5 +207,17 @@ test('💪 v228.93 강한 코인 AI 자리 · 유진 완화: 끔이면 안 보�
   rs = C.crewRows({ ...c, deskStrong: 'auto', deskMode: 'on' }, C.crewState(null, NOW));
   assert.equal(row(rs, 'DESK').how, '코드 · 💪 강한 코인');
   assert.equal(C.crewRows({ ...c, deskMode: 'off' }, C.crewState(null, NOW)).find(r => r.k === 'DESK').how, '꺼짐');
-  assert.match(read('app/js/main.js'), /tp: st\.tp, sk: st\.sk \} : null\)\)/);
+  assert.match(read('app/js/main.js'), /tp: st\.tp, sk: st\.sk(, lm: st\.lm)? \} : null\)\)/);
+});
+
+test('📐 v228.96 재윤·헌재·하준 학습 공식: 실전이면 표에 · 확인 중이면 연습만 · 끔·기본이면 안 적음 · 서버 보기는 st.lm', () => {
+  const L = { DIANA: { step: 'kept' }, LEVI: { step: 'cand' }, TAPE: { step: 'off' } };
+  S.save('learnMoreSt', L);
+  const cfg = { ...cfg0(), learnMore: 'auto' }, rs = C.crewRows(cfg, C.crewState(null, NOW));
+  assert.match(row(rs, 'DIANA').how, /📐 학습 공식$/); assert.match(row(rs, 'LEVI').how, /📐 학습 공식 \(연습만\)$/); assert.equal(row(rs, 'TAPE').how, '코드');
+  const off = C.crewRows({ ...cfg, learnMore: 'off' }, C.crewState(null, NOW));
+  for (const k of ['DIANA', 'LEVI', 'TAPE']) assert.doesNotMatch(row(off, k).how, /📐/);
+  S.save('learnMoreSt', {});
+  const sv = C.crewRows(cfg, C.crewState({ lm: { D: [0, 1, null, null, null, 0, 0, 0], L: [0, 1, null, null, null, 0, 0, 0], K: [3, 1, null, null, null, 0, 0, 0.5] } }, NOW));
+  assert.equal(row(sv, 'TAPE').how, '코드 · 📐 학습 공식'); assert.doesNotMatch(row(sv, 'DIANA').how, /📐/);
 });

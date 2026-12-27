@@ -31,6 +31,7 @@ import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; impor
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
 import { stfIn } from './stf.js'; import { dhIn } from './crewnow.js'; // 📝 v228.89 // 🧠 v228.76
+import { wkIn } from './wgtkeep.js'; import { lmIn } from './learnmore.js'; // ⚖️📐 v228.92
 import { mxIn } from './mixa.js'; // 🤝 v228.84
 import { sgIn as skIn } from './strong.js'; // 💪🎯 v228.91
 import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
@@ -195,6 +196,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (예전 서버면 없음 → undefined · 폰이 직접 봄) · 결재 대기 칩 (st.pending 은 늘 null: 이 폰은 결재 안 함)
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
+    st.wk = wkIn(M.wk) || undefined; st.lm = lmIn(M.lm) || undefined; // ⚖️📐 v228.92 (서버 값 · 화면용)
     st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
     st.mx = mxIn(M.mx) || undefined; // 🤝 v228.84 코드+Haiku 해석 (서버 값 · 화면용)
     st.sk = skIn(M.sk) || undefined; // 💪🎯 v228.91 강한 코인 · 유진 막힘 이유 (서버 값 · 화면용)

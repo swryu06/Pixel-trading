@@ -9,7 +9,9 @@
 import { preds, agentStats } from './journal.js';
 import { trades, STRONG } from './journal.js'; // 📐 모든 매수 매도 방식 · 🏃 더 들고 가기 실제 거래 확인
 import { load, save, isEvidenceTeam } from './store.js';
-import { stfState } from './stf.js'; // 🧠 v228.76 검사: 기찬·영민 환산표는 1층 모델로 바꾸기 전 줄로만 // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
+import { stfState } from './stf.js';
+import { wkLive } from './wgtkeep.js'; // ⚖️⏱ v228.92 무게 합계 유지 스위치 (같은 스위치로 30분 채점)
+import { isScalp } from './sim.js'; // 🧠 v228.76 검사: 기찬·영민 환산표는 1층 모델로 바꾸기 전 줄로만 // 🔧 v178: AI 직원이 안 본 줄(ai0 · AI 칸 없음)은 학습·순위·환산·과외에서 뺌
 
 export const LEARN = { minN: 120, last: 800, ridge: 1, k: 200, margin: 0.03, minR: 0.05, wMax: 2, split: 0.7, tPass: 2.3, tKeep: 0 }; // 🧪 v226.15 tPass·tKeep: 회의 묶음 t (잡음 세상에서 켜진 시간 30%→5% 아래 · 이미 쓰던 중이면 t≥0 이면 계속 = 예전과 거의 같음)
 export const KEYS = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'Q', 'KNN', 'SETUP']; // 📐 v195 SETUP: 차트 자리 칸 (parts.SETUP · 예전 줄엔 없음 → 0)
@@ -56,8 +58,9 @@ export function lastMeets(ok, N) {
   return ps;
 }
 // 같은 회의(같은 시각) 후보 2개 이상인 것만 · 회의 안 평균을 빼서 시장 흐름 제거
-export function learnRows(list = preds()) {
-  const ps = lastMeets(list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p.xr) && Number.isFinite(p.total)), LEARN.last);
+//  ⏱ v228.92 y: 결과 칸 ('xr' 규칙대로 팔았으면 · 'x30' 회의 뒤 30분, 둘 다 비용 뺌) · x30 은 그 칸이 있는 줄만 (한 학습에 두 결과를 섞지 않음)
+export function learnRows(list = preds(), y = 'xr') {
+  const ps = lastMeets(list.filter(p => isEvidenceTeam(p) && p.parts && Number.isFinite(p[y]) && Number.isFinite(p.total)), LEARN.last);
   const g = new Map();
   for (const p of ps) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
   const groups = [];
@@ -66,8 +69,8 @@ export function learnRows(list = preds()) {
     // 이미 오른 정도가 없는 후보(예전 기록·스캘핑 아님)는 그 회의 평균으로 채움 → 비교에서 0
     const X = arr.map(featOf), mX = ALL.map((_, j) => { const v = X.map(r => r[j]).filter(x => x != null); return v.length ? mean(v) : 0; });
     for (const r of X) for (let j = 0; j < r.length; j++) if (r[j] == null) r[j] = mX[j];
-    const my = mean(arr.map(p => p.xr)), mt = mean(arr.map(p => p.total));
-    groups.push({ at, rows: arr.map((p, i) => ({ g: at, x: X[i].map((v, j) => v - mX[j]), y: p.xr - my, old: p.total - mt, r: X[i].map((v, j) => (p.sx && AG.includes(ALL[j]) && !(ALL[j] === 'TARO' && noTaro(p)) ? +(p.parts?.[ALL[j]] || 0) : v)), ...(p.sx ? { sx: 1 } : {}) })) }); // r: 원래 점수 그대로 (📏 환산표용 · sx 줄도 원래 점수)
+    const my = mean(arr.map(p => p[y])), mt = mean(arr.map(p => p.total));
+    groups.push({ at, rows: arr.map((p, i) => ({ g: at, x: X[i].map((v, j) => v - mX[j]), y: p[y] - my, old: p.total - mt, r: X[i].map((v, j) => (p.sx && AG.includes(ALL[j]) && !(ALL[j] === 'TARO' && noTaro(p)) ? +(p.parts?.[ALL[j]] || 0) : v)), ...(p.sx ? { sx: 1 } : {}) })) }); // r: 원래 점수 그대로 (📏 환산표용 · sx 줄도 원래 점수)
     arr.forEach((p, i) => { if (noTaro(p)) groups.at(-1).rows[i].nt = 1; }); // 📈 AI 민재 없는 줄 표시
   }
   return groups;
@@ -104,28 +107,31 @@ const refW = (ag, R) => {
   const g = rankGate({ ...ag }, R), w = k => (g[k]?.n >= 8 ? g[k].w : 1); // teamWeights 관문 → 회의 W() 와 같은 식
   return Object.fromEntries(ALL.map(k => [k, FX.includes(k) ? 0 : AG.includes(k) ? w(k) : BASE_W[k]]));
 };
-export const LEARN_KEY = 'learnOn'; // 🔁 지난 시험에서 쓰기로 했나 (폰에 저장 · 앱 다시 켜도 이어감)
-let memo = { at: 0, v: null };
+export const LEARN_KEY = 'learnOn'; // 🔁 지난 시험에서 쓰기로 했나 (폰에 저장 · 앱 다시 켜도 이어감) · ⏱ v228.92 y: 어느 결과 칸 공식인가 (다른 칸이면 쓰던 중 아님 → 엄격 시험부터)
+let memo = { xr: { at: 0, v: null }, x30: { at: 0, v: null } }; // ⏱ v228.92 결과 칸마다 따로 기억 (번갈아 불러도 서로 지우지 않음)
+const learnWas = y => { const s = load(LEARN_KEY, { on: false }) || {}; return !!s.on && (s.y || 'xr') === y; };
 //  was: 지금 학습 공식을 쓰는 중인가. 안 주면 자료 없이 부를 때만 폰 저장값, 자료를 넘기면 false (그 자료만으로 판단)
 //  cal: 📏 환산표(calibWeights 결과). 쓰는 중이면 학습도 환산 점수로 (회의가 환산 점수에 학습 무게를 곱하니까)
 //   · 시험 줄은 예전 70%로 만든 환산표로 바꿔서 잼 (최근 30%를 미리 보지 않게) · 비교 기준도 "기본 공식 + 환산"(학습이 안 돌 때 실제로 도는 공식)
 //   · 안 주면 자료 없이 부를 때만 지금 환산표 상태, 자료를 넘기면 환산 없이 (그 자료만으로 판단)
-export function learnWeights(list = null, now = Date.now(), ag = null, was = null, cal = undefined) {
+//  y: ⏱ v228.92 결과 칸 ('xr' 예전 · 'x30' 스캘핑 30분 · learnY)
+export function learnWeights(list = null, now = Date.now(), ag = null, was = null, cal = undefined, y = 'xr') {
   const useMemo = !list && !ag; // 부른 쪽이 자료를 안 줬을 때만 10분 기억 (ag 는 아래에서 채우니 미리 정함)
   if (cal === undefined) cal = useMemo ? calibWeights(null, now) : null;
   const calOn = !!(cal?.apply && AG.some(a => cal.T?.[a]?.tab));
-  if (useMemo && memo.v && now - memo.at < 10 * 60e3 && memo.v.calOn === calOn) return memo.v; // 환산표가 켜지고 꺼지면 다시 배움
-  if (was == null) was = useMemo ? !!load(LEARN_KEY, { on: false }).on : false;
-  const done = v => { if (useMemo) { memo = { at: now, v }; if (v.apply !== was) save(LEARN_KEY, { on: v.apply, at: now }); } return v; };
+  const mk = y === 'x30' ? 'x30' : 'xr', M = memo[mk];
+  if (useMemo && M.v && now - M.at < 10 * 60e3 && M.v.calOn === calOn) return M.v; // 환산표가 켜지고 꺼지면 다시 배움
+  if (was == null) was = useMemo ? learnWas(mk) : false;
+  const done = v => { if (useMemo) { memo[mk] = { at: now, v }; const s = load(LEARN_KEY, { on: false }) || {}; if (v.apply !== !!s.on || (s.y || 'xr') !== mk) save(LEARN_KEY, { on: v.apply, at: now, ...(mk !== 'xr' ? { y: mk } : {}) }); } return v; };
   const src = list || preds();
-  const groups = learnRows(src), n = groups.reduce((t, g) => t + g.rows.length, 0);
+  const groups = learnRows(src, y), n = groups.reduce((t, g) => t + g.rows.length, 0);
   const cut = Math.floor(groups.length * LEARN.split), trG = groups.slice(0, cut), teG = groups.slice(cut), trRaw = trG.flatMap(g => g.rows);
   const Tt = calOn ? calibFit(trG) : null, tr = calOn ? calRows(trG, Tt, cal.mix) : trRaw, te = calOn ? calRows(teG, Tt, cal.mix) : teG.flatMap(g => g.rows);
   const all = calOn ? calRows(groups, cal.T, cal.mix) : groups.flatMap(g => g.rows);
-  const v = { n, groups: groups.length, te: te.length, apply: false, was, kept: false, calOn, w: null, rRef: null, rLive: null, rNew: null, rUse: null, why: '' };
+  const v = { ...(y !== 'xr' ? { y } : {}), n, groups: groups.length, te: te.length, apply: false, was, kept: false, calOn, w: null, rRef: null, rLive: null, rNew: null, rUse: null, why: '' };
   if (n < LEARN.minN || te.length < 20) { v.why = `같은 회의 후보 비교 ${n}/${LEARN.minN}건 (쌓이면 학습)`; return done(v); }
   const mix = +(n / (n + LEARN.k)).toFixed(2);
-  ag ||= agentStats(src);
+  ag ||= agentStats(src, undefined, y === 'x30' ? 'x30' : 'hit');
   // 시험: 예전 70%만으로 "실제로 쓸 공식"을 그대로 만들어 최근 30%에서 잼 (자르기·크기 맞춤·섞기·점수 차이 거의 안 낸 직원은 지금 무게)
   const bt = ridge(tr), lt = learnedOf(bt, tr);
   const live = j => tr.filter(r => Math.abs(r.x[j]) > 1e-9).length;
@@ -168,10 +174,26 @@ export function blockT(lens, u, b, y) {
   const m = mean(d), s = sd(d) * Math.sqrt(d.length / (d.length - 1));
   return s > 0 ? +(m / (s / Math.sqrt(d.length))).toFixed(2) : m > 0 ? 9 : 0;
 }
-export function _resetLearn() { memo = { at: 0, v: null }; }
+export function _resetLearn() { memo = { xr: { at: 0, v: null }, x30: { at: 0, v: null } }; }
 
 // 🎓 직원(과 이미 오른 정도)별 순위 실력: 같은 회의 안 상관 · 건수 · 줄인 상관 · 상태
-export function rankSkill(list = preds()) { return rankOf(learnRows(list).flatMap(g => g.rows)); }
+export function rankSkill(list = preds(), y = 'xr') { return rankOf(learnRows(list, y).flatMap(g => g.rows)); }
+// ⏱ v228.92 스캘핑 채점 시간: ⚖️ 무게 합계 유지가 실전(같은 스위치 · 되돌림도 같이)이고 ⚡스캘핑이면 직원 무게 학습(📐 학습 · 🎓 순위 · 성적표)을
+//  회의 뒤 30분 수익(x30, 비용 뺌)으로. x30 이 있는 같은 회의 짝 줄이 LEARN.minN(120)건 쌓이기 전엔 예전 xr (한 학습에 섞지 않음)
+//  30분: 스캘핑 실제 보유가 20분 점검 ~ 60분 끝 사이(📋 보유 중간값 표시) → 30분이 그 가운데 · 15분(x15)은 기록·표시만 (더 시끄러운 이른 값)
+let ymemo = { at: 0, v: null };
+export function learnY(cfg = {}, list = null, now = Date.now()) {
+  try {
+    if (!isScalp(cfg) || !wkLive(cfg, now)) return 'xr';
+    if (!list && ymemo.v && now - ymemo.at < 60e3) return ymemo.v.y;
+    const n = learnRows(list || preds(), 'x30').reduce((t, g) => t + g.rows.length, 0), y = n >= LEARN.minN ? 'x30' : 'xr';
+    if (!list) ymemo = { at: now, v: { y, n } };
+    return y;
+  } catch { return 'xr'; }
+}
+export const learnYN = () => ymemo.v?.n ?? null; // 📋 x30 짝 줄 수 (마지막 계산)
+export const x30N = (list = preds()) => learnRows(list, 'x30').reduce((t, g) => t + g.rows.length, 0); // 📋 표시용
+export function _resetLearnY() { ymemo = { at: 0, v: null }; }
 function rankOf(all) {
   const out = {};
   ALL.forEach((k, j) => {
@@ -354,9 +376,13 @@ export function scoreCalib(C = calibWeights()) {
 
 // 회의에 넘길 가중치: 직원 성적표 가중치(agentStats) + Q·KNN. 학습이 통과했으면 섞음 (이미 오른 정도도 같이)
 //  학습이 아직(시험 미통과)이면 🎓 순위 실력 관문으로: 같은 회의 비교에서 못 맞히는 직원은 발언권 정지·축소
-export function teamWeights(cfg = {}, ag = agentStats(), L = learnWeights(), R = null) {
+//  ⏱ v228.92 안 넘긴 칸(성적표·학습·순위)은 learnY(cfg) 결과 칸으로 (끔·스윙·쌓이기 전 = 예전과 같음)
+export function teamWeights(cfg = {}, ag, L, R = null) {
+  const y = ag === undefined || L === undefined || !R ? learnY(cfg) : 'xr';
+  if (ag === undefined) ag = agentStats(undefined, undefined, y === 'x30' ? 'x30' : 'hit');
+  if (L === undefined) L = learnWeights(null, Date.now(), null, null, undefined, y);
   const out = { ...ag, Q: { n: 8, w: BASE_W.Q }, KNN: { n: 8, w: BASE_W.KNN }, SETUP: { n: 8, w: BASE_W.SETUP } };
-  R = R || rankSkill();
+  R = R || rankSkill(undefined, y);
   for (const k of AG) if (out[k] && R[k]) out[k] = { ...out[k], rank: R[k] }; // 직원에게 보여 줄 같은 회의 비교 성적 (무게는 안 알려 줌)
   if (cfg.scoreLearn !== false && L.apply) {
     for (const k of KEYS) {

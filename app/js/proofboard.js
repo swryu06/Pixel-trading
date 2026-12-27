@@ -42,6 +42,9 @@ import { mfeRow, tlnRows } from './shprune.js';
 import { sgRows, sgProofB, sgProofD, deskAvg } from './strong.js'; // 💪 v228.91 (합치며 명부에 넣음)
 import { SGP, sgMode, sgState, sgPhase } from './strongslot.js';
 import { TF, tfMode, tfLoad, tfProof, tfPhase } from './tgtfit.js'; // 🎯 v228.91
+import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 v228.96 학습 공식 (직원마다)
+import { TL } from './tarolearn.js';
+import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
 
 export const PB = Object.freeze({ key: 'pbBoard', hist: 'pbHist', everyMs: 10 * 60e3, memoMs: 60e3, slimMax: 4000, maxRows: 80 });
@@ -58,7 +61,7 @@ const setv = (cfg, k) => cfg?.[k] ?? DEFAULT_SETTINGS[k];
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 const okId = k => typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k);
 // 🧮 v228.96 길 id → 심판 장치 이름 (같은 이름 · 'id:무엇' 묶음 · 이름이 다른 것만 여기)
-export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'] });
+export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'] });
 // 길 하나의 마지막 심판 판정: null (심판이 안 봄) · { ok, why } (하나라도 보류면 보류)
 export function pbRef(id, V = {}) {
   const names = PB_RF[id] || [id], hit = [];
@@ -206,6 +209,23 @@ plRegister({ id: 'tgtFit', name: '🎯 목표가 맞추기', set: 'tgtFit', ez: 
     const v = tfLoad(), since = +v.st?.since || 0, P = tfProof(v.rows, since);
     return { n: P.n, need: TF.minN, d: P.days, dNeed: TF.minDays, t: P.t, tNeed: TF.t, m: P.m, mNeed: 0, n24: tfProof(v.rows.filter(r => cx.now - r.at <= DAY), since).n };
   } });
+// 📐 학습 공식 다른 직원에게도 (learnmore.js 저장 상태 그대로 · 직원마다 한 줄 · 다시 계산 안 함)
+for (const w of LM_WHO) {
+  plRegister({ id: `learnMore${LM_AB[w]}`, name: `📐 ${LM_KO[w]} 학습 공식`, set: 'learnMore', ez: '코드 점수를 배운 무게로 (시험 → 새 회의 확인 → 실전)',
+    state: cx => { const m = lmMode(cx.cfg); if (m === 'off') return 'off'; const st = lmState()[w]?.step; return st === 'on' || st === 'kept' ? 'live' : 'shadow'; },
+    progress: cx => {
+      if (lmMode(cx.cfg) === 'off') return null;
+      const s = lmState()[w] || {}; if (s.step === 'on' || s.step === 'kept') return null;
+      if (s.step === 'cand') return { n: +s.cn || 0, need: TL.confM, d: +s.cb || 0, dNeed: TL.minB, u: '2시간 칸', noEta: 1 };
+      return { n: +s.n || 0, need: TL.minN, t: fin(+s.t) && s.t !== null ? +s.t : null, tNeed: TL.z, noEta: 1 };
+    } });
+}
+// 📋 장치 줄 learnMore 는 직원 줄 3개로 나눴으니 묶음 상태만 (실전 직원이 하나라도 있으면 실전)
+plRegister({ id: 'learnMore', name: '📐 학습 공식 다른 직원에게도', set: 'learnMore', ez: '재윤·헌재·하준 코드 점수도 배운 무게로',
+  state: cx => (lmMode(cx.cfg) === 'off' ? 'off' : LM_WHO.some(w => ['on', 'kept'].includes(lmState()[w]?.step)) ? 'live' : 'shadow') });
+// ⚖️ 직원 무게 합계 유지 (되돌림 점검만 · 증명 길이 아니라 상태만: 켬 · 쉬는 중 · 꺼짐)
+plRegister({ id: 'wgtKeep', name: '⚖️ 직원 무게 합계 유지', set: 'wgtKeep', ez: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 나쁘면 3일 되돌림)',
+  state: cx => { const m = wkMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return wkRest(cx.now, wkState()) ? 'rest' : 'live'; } });
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
 // ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
 const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');

@@ -111,3 +111,41 @@ test('🩺 보미 qaGather: 💪·🎯 원본을 기본으로 붙임 (기록이 
   assert.ok(Array.isArray(g.src.ext));
   assert.ok(QA.qaSrc('zz', null) >= 2, 'sg · tgt 기본 등록');
 });
+
+// 📐 학습 공식 다른 직원에게도 (learnMore): 새 회의 확인 통과 → 실전 바로 전 심판 · 보류면 후보(그림자) 그대로 · ⚙ on 은 대표님 결정이라 안 봄
+const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+const gauss = r => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
+const LT0 = Date.parse('2026-11-20T00:00:00Z');
+function dianaData(nMeet, seed, { from = 0, nz = 0.15 } = {}) {
+  const r = rng(seed), list = [];
+  for (let g = 0; g < nMeet; g++) {
+    const at = new Date(LT0 + (from + g) * 15 * 60e3).toISOString();
+    for (let k = 0; k < 3; k++) {
+      const imb = +(r() * 2 - 1).toFixed(2), up = r() < 0.5, inp = { imb, spread: 0.1, valX: r() < 0.5 ? 1 : 2.5, ret5m: up ? 0.3 : -0.3, volZ: null, chg: 0, kimchi: null, btcK: null };
+      list.push({ src: 'DIANA', at, market: `KRW-${k}`, inp, verdict: 'FLAT', score: 0 });
+      list.push({ src: 'TEAM', at, market: `KRW-${k}`, xr: +(imb + nz * gauss(r)).toFixed(3) });
+    }
+  }
+  return list;
+}
+test('🧮 📐 학습 공식 (learnMore): 확인 통과해도 심판 보류면 후보 그대로 · 심판 끄면 실전 · 글자 연결', async () => {
+  const LM = await import('../../app/js/learnmore.js'), CC = await import('../../app/js/codecrew.js');
+  const K = CC.knobs('DIANA', null), base = dianaData(200, 5), post = dianaData(60, 13, { from: 200, nz: 1.6 }); // 시끄러운 새 회의: 자기 기준(t ≥ 2)은 넘지만 장치 40개 기준(t 4.03)엔 못 미침
+  fresh(); LM._resetLm();
+  const v1 = LM.lmFit('DIANA', base, K, null, LT0 + 60 * 3600e3);
+  assert.equal(v1.step, 'cand', v1.why);
+  for (const [gate, want] of [['off', 'on'], ['on', 'cand']]) {
+    fresh(); RF.setRefK(40); RF.rfArm(() => ({ refGate: gate }));
+    const ok = LM.lmFit('DIANA', [...base, ...post], K, { on: false, cand: v1.cand }, LT0);
+    assert.ok(ok.conf.t >= 2 && ok.conf.t < RF.refCrit(ok.conf.blocks - 1, 40), `t ${ok.conf.t}`);
+    assert.equal(ok.step, want, `${gate}: ${ok.why}`);
+    if (want === 'cand') { assert.deepEqual(ok.cand, v1.cand, '고정 무게 그대로'); assert.match(ok.why, /🧮 심판: 조금 더 지켜보기/); }
+  }
+  // ⚙ on 은 심판 안 봄
+  fresh(); RF.setRefK(40); RF.rfArm(() => ({}));
+  assert.equal(LM.lmFit('DIANA', base, K, null, LT0, 'on').step, 'on');
+  RF.rfArm(null);
+  assert.match(read('app/js/learnmore.js'), /refOk\(`lm:\$\{who\}`/);
+  assert.deepEqual(PB.PB_RF.learnMoreD, ['lm:DIANA']);
+  assert.match(read('app/js/labrf.js'), /wgtkeep 무게 합계 유지/, '⚖️ 무게 합계 유지는 기본 켬 + 되돌리기만 → 심판 안 봄 (이유 적음)');
+});

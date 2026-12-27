@@ -108,6 +108,9 @@ export const XR = { min: 65, styleMin: 95, maxAgeH: 16 };
 //  xrd: 아래쪽 한계 (목표가 봉부터 봉 안에서 불리한 순서 · 📐 고르기에 씀) · xru: 저가 먼저(유리한 순서, 🔍 카드에 범위로만)
 const rideNet = (p, w, lo = true) => +(exitWhy(p.price, w, p.sp, p.tp, { rt: p.rt || 0, ride: true, lo }).r - (p.rt || 0)).toFixed(3);
 const rideSet = (p, w) => { p.xrd = rideNet(p, w); p.xru = rideNet(p, w, false); };
+// ⏱ v228.92 스캘핑 채점 시간: 회의 뒤 15분(x15) · 30분(x30) 수익 (비용 뺌 · 같은 1시간 5분봉 w 의 3번째·6번째 봉 종가 · 📰 ncRet 과 같은 봉)
+//  봉을 더 안 받음 (xr 채점 봉 그대로) · 회의 뒤 봉만 씀 (앞을 미리 안 봄) · 봉이 모자라면 null (다시 안 받음)
+export const x3Set = (p, w) => { const rt = +p.rt || 0, c = i => (w[i] && w[i].close > 0 && p.price > 0 ? +((w[i].close / p.price - 1) * 100 - rt).toFixed(3) : null); p.x15 = c(2); p.x30 = c(5); return p; };
 async function scoreTeamExit(api, ps, now) {
   const age = p => now - Date.parse(p.at), young = p => age(p) < XR.maxAgeH * 3600e3;
   // 🔍 예전에 채점했지만 어디서 팔렸는지(xw) 없는 것도 봉이 남아 있으면(16시간 안) 다시 계산
@@ -116,6 +119,9 @@ async function scoreTeamExit(api, ps, now) {
   const buy = p => Number.isFinite(p.total) && Number.isFinite(p.need) && p.total >= p.need;
   const rideFill = p => p.xw === 'target' && Number.isFinite(p.xr) && p.xrd === undefined && young(p);
   const xvFill = p => age(p) >= XR.styleMin * 60e3 && young(p) && (p.xv && typeof p.xv === 'object' ? !('tl' in p.xv) : !('xv' in p) && buy(p));
+  // ⏱ v228.92 예전 줄 (봉이 남은 16시간 안) 15·30분 한 번 채우기: 다른 채점으로 이미 그 코인 봉을 받을 때만 (이것 때문에 봉을 더 받지 않음)
+  const x3On = (() => { try { return ['auto', 'on'].includes(settings()?.wgtKeep); } catch { return false; } })(); // ⚙ wgtKeep 'off' → 예전 그대로 (15·30분 칸 안 적음)
+  const x3Fill = p => x3On && p.src === 'TEAM' && Number.isFinite(p.xr) && p.x30 === undefined && Number.isFinite(p.price) && young(p);
   const xrDue = p => (p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p);
   // 🩳 그림자 숏 (기록만): 다인 안 사기·대기 · 점수 ≤ −문턱 줄을 같은 봉으로 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 봉을 더 받음
   const sxDue = p => p.sx === undefined && age(p) >= XR.min * 60e3 && young(p) && shortWant(p);
@@ -128,6 +134,7 @@ async function scoreTeamExit(api, ps, now) {
     if (!list.some(xrDue) && sxOnly++ >= SHORT.extraPerRun) continue; // 🩳 다음 채점 때
     let cs;
     try { cs = (await api.candles(m, 5, 200)).map(k => ({ t: kstDate(k.candle_date_time_kst).getTime(), open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price })).sort((a, b) => a.t - b.t); } catch { continue; }
+    for (const q of ps) if (q.market === m && x3Fill(q)) { const t0 = Date.parse(q.at); x3Set(q, cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3)); n++; } // ⏱ v228.92 받은 봉 그대로
     for (const p of list) {
       const t0 = Date.parse(p.at), w = cs.filter(k => k.t >= t0 && k.t < t0 + 60 * 60e3);
       if (p.xr === null || redo(p)) {
@@ -139,6 +146,7 @@ async function scoreTeamExit(api, ps, now) {
           p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
           if (x.why === 'target') rideSet(p, w); else { delete p.xrd; delete p.xru; } // 🏃 목표가 후보만
           if (p.nc) { try { ncRet(p, w); } catch { /* 📰 v228.46 기록만 */ } } // 📰 v228.46 뉴스 종류 후보: 같은 봉으로 5·30·60분 수익 (비용 뺌)
+          if (x3On) x3Set(p, w); // ⏱ v228.92 15·30분 (비용 뺌 · ⚙ 끔이면 안 적음)
           n++;
         }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
@@ -301,8 +309,19 @@ export const sellSkips = () => load('sellSkip', { rep: 0, code: 0 });
 export function bumpSellSkip(k) { const s = sellSkips(); s[k] = (s[k] || 0) + 1; s.since ||= new Date().toISOString(); save('sellSkip', s); }
 
 export const MUTE = { win: 60 }; // 성적표 적중률 범위 (levels() 와 같음). 적중 낮다고 빼는 기능은 없앰
-export function agentStats(list = preds(), carry = load('weightCarry', null)) {
-  const out = {};
+// ⏱ v228.92 y 'x30' (⚖️ 무게 합계 유지와 같은 스위치 · ⚡스캘핑): 직원 방향(UP/DOWN) 적중을 같은 회의·코인 점수판 줄의 30분 수익(x30, 비용 뺌)으로
+//  같은 회의 후보 평균 빼고(ex) ±0.2 (예전 ret 채점과 같은 모양) · x30 이 없는 줄은 예전 적중(hit) 그대로 · 기록(ret·hit)은 안 바꿈
+export function x30Hits(list = preds()) {
+  const g = new Map();
+  for (const p of list) if (p?.src === 'TEAM' && !p.ai0 && Number.isFinite(p.x30)) { if (!g.has(p.at)) g.set(p.at, new Map()); g.get(p.at).set(p.market, p.x30); }
+  const ex = new Map();
+  for (const [at, mk] of g) { const v = [...mk.values()], m = v.length >= SCORE5.minMk ? v.reduce((s, x) => s + x, 0) / v.length : 0; for (const [k, x] of mk) ex.set(`${at}|${k}`, +(x - m).toFixed(3)); }
+  return ex;
+}
+const hitX = (p, ex) => { if (!ex || (p.verdict !== 'UP' && p.verdict !== 'DOWN')) return p.hit; const e = ex.get(`${p.at}|${p.market}`); if (e == null) return p.hit; return p.verdict === 'UP' ? (e > 0.2 ? true : e < -0.2 ? false : null) : (e < -0.2 ? true : e > 0.2 ? false : null); };
+export function agentStats(list = preds(), carry = load('weightCarry', null), y = 'hit') {
+  const out = {}, ex = y === 'x30' ? x30Hits(list) : null;
+  if (ex) list = list.map(p => (p.verdict === 'UP' || p.verdict === 'DOWN') && ANALYSTS.includes(p.src) && !p.expired ? { ...p, hit: hitX(p, ex) } : p);
   for (const a of ANALYSTS) {
     const ps = list.filter(p => p.src === a && p.hit != null && !p.expired).slice(-40);
     const hits = ps.filter(p => p.hit).length;
