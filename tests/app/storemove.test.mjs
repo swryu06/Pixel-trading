@@ -25,7 +25,7 @@ function fakeIDB(ctl = {}) {
             const m = d.stores.get(st); if (!m) throw new Error('칸 없음');
             const t = { error: null }, ops = [], stage = new Map(m);
             const os = {
-              get(k) { const q = {}; ops.push(() => { q.result = ctl.lie?.(k) ?? stage.get(k); q.onsuccess?.(); }); return q; },
+              get(k) { const q = {}; ops.push(() => { if (ctl.failGet?.(k)) throw new Error('읽기 막힘'); q.result = ctl.lie?.(k) ?? stage.get(k); q.onsuccess?.(); }); return q; },
               put(v, k) { ops.push(() => { if (ctl.failPut?.(k)) throw new Error('자리 없음'); stage.set(k, v); }); return {}; },
               delete(k) { ops.push(() => { stage.delete(k); }); return {}; },
             };
@@ -211,4 +211,43 @@ test('📏 크기 재기 도구 · README', () => {
   assert.match(src, /--dump/); assert.match(src, /MORE_KEYS/);
   const rd = readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8');
   assert.match(rd, /## v228\.\d+ 💽 작은 저장소 줄이기/);
+});
+
+test('🔧 검토: 옮긴 장부({ v, rows })는 합칠 때 안쪽 줄도 합침 (큰 저장소를 못 연 날 쓴 몇 줄이 장부를 통째로 덮지 않음) · 다른 묶음은 예전대로', async () => {
+  const S = await fresh();
+  const idb = JSON.stringify({ v: 1, rows: [{ at: 1, m: 'A' }, { at: 2, m: 'B' }] }), ls = JSON.stringify({ v: 1, rows: [{ at: 3, m: 'C' }] });
+  assert.deepEqual(JSON.parse(S.mergeRaw('holdBook', idb, ls)).rows.map(r => r.m), ['A', 'B', 'C']);
+  const x = JSON.parse(S.mergeRaw('exitxLog', JSON.stringify({ h: { rows: [{ at: 1, m: 'A' }], pend: [] }, l: { rows: [], nob: 2 } }), JSON.stringify({ h: { rows: [{ at: 2, m: 'B' }], pend: [] }, l: { rows: [], nob: 0 } })));
+  assert.equal(x.h.rows.length, 2, '안쪽 줄도 합침');
+  assert.equal(S.mergeRaw('holdBook', idb, idb), idb, '같으면 그대로');
+  assert.deepEqual(JSON.parse(S.mergeRaw('simcal', JSON.stringify({ rows: [1, 2] }), JSON.stringify({ rows: [3] }))).rows, [3], '예전 기록은 예전대로 (칸 통째)');
+});
+
+test('🔧 검토: 켜 둔 동안 더 옮기는 건 쌓이는 목록만 (상태 묶음은 아무리 커도 폰 저장소 그대로)', async () => {
+  const S = await fresh();
+  lsData.set('pt.fooSt', JSON.stringify({ ph: 'live', pad: 'p'.repeat(1200000) }));
+  lsData.set('pt.fooLog', big(1100));
+  const pick = S.spillPick(S.storeUsage());
+  assert.ok(pick.includes('fooLog'));
+  assert.ok(!pick.includes('fooSt'), '상태 묶음은 안 옮김');
+});
+
+test("🔧 검토: 켤 때 '__more' 를 못 읽으면 더 옮기지 않고 명부도 다시 안 씀 (지난번에 옮긴 이름을 잃지 않음)", async () => {
+  const S = await fresh();
+  lsData.set('pt.aicost', big(2000));
+  const f = fakeIDB();
+  await S.ready({ factory: f, nav: null });
+  assert.ok(S.spilledKeys().includes('aicost')); assert.ok(!lsData.has('pt.aicost'));
+  const reg = f.store().get(S.SPILL.regKey);
+  lsData.set('pt.rules', big(2000)); // 다음 켜기에 옮길 만한 기록
+  f.ctl.failGet = k => k === S.SPILL.regKey;
+  const S2 = await fresh(true);
+  await S2.ready({ factory: f, nav: null });
+  f.ctl.failGet = null;
+  assert.ok(!S2.IDB_KEYS.includes('rules'), '이번엔 안 고름');
+  assert.ok(lsData.has('pt.rules'), '폰 저장소 그대로');
+  assert.equal((await S2.spill()).skip, 'reg');
+  S2.save('meetings', [{ at: 1 }]); await S2.flush();
+  assert.equal(f.store().get(S2.SPILL.regKey), reg, '명부 그대로');
+  S2._resetBig();
 });

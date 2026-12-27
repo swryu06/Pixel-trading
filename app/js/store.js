@@ -228,13 +228,13 @@ export function spillPick(usage, { hi = SPILL.hi, lo = SPILL.lo, minBytes = SPIL
     if (tot / q * 100 <= lo || out.length >= max) break;
     if (!(x.bytes >= minBytes) || has(x.k) || !spillOk(x.k)) continue;
     let v; try { v = JSON.parse(raw(x.k)); } catch { continue; }
-    if (!v || typeof v !== 'object') continue; // 목록·묶음만 (글자 하나짜리 표시는 그대로)
+    if (!Array.isArray(v)) continue; // 🔧 검토: 쌓이는 목록만 (묶음 상태는 큰 저장소를 못 연 날 빈 값으로 시작했다가 합칠 때 덮일 수 있음 · 증명 상태 보호)
     out.push(x.k); tot -= x.bytes;
   }
   return out;
 }
 const regOf = v => { try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a.filter(k => spillOk(k)) : []; } catch { return []; } };
-const spilled = new Set(); let regDirty = false; // 켤 때·점검 때 더 옮긴 기록 (MORE_KEYS 밖) · regDirty: '__more' 를 다시 써야 함
+const spilled = new Set(); let regDirty = false, regBad = false; // regBad: 이번 켜기에 '__more' 를 못 읽음 → 더 옮기지도 · 명부를 다시 쓰지도 않음 (지난번에 옮긴 이름을 덮어 잃지 않게) // 켤 때·점검 때 더 옮긴 기록 (MORE_KEYS 밖) · regDirty: '__more' 를 다시 써야 함
 export const spilledKeys = () => [...spilled];
 // 💽 v180 큰 저장소 (IndexedDB · 수백 MB): 큰 기록(IDB_KEYS)만 옮김 · 앱 전체가 쓰는 load()/save() 는 그대로 (바로 돌아옴)
 //  · 큰 기록은 메모리(mem)가 원본: save() 는 메모리를 바로 바꾸고 1.5초 모아 큰 저장소에 씀 (화면을 숨기거나 닫을 때도 바로 씀)
@@ -323,7 +323,7 @@ async function flush0(commit) {
     const keys = [...dirty], del = [...gone], obj = {}, db = kv;
     dirty.clear(); gone.clear();
     for (const k of keys) if (mem.has(k)) obj[k] = mem.get(k);
-    const reg = regDirty; if (reg) { obj[SPILL.regKey] = JSON.stringify([...spilled]); regDirty = false; } // 💽 v228.140 더 옮긴 기록 이름도 같은 거래로
+    const reg = regDirty && !regBad; if (reg) { obj[SPILL.regKey] = JSON.stringify([...spilled]); regDirty = false; } // 💽 v228.140 더 옮긴 기록 이름도 같은 거래로
     try {
       await db.putMany(obj, del, commit);
       for (const k of [...keys, ...del]) { delete storeIssue.memOnly[k]; unrescue(k); }
@@ -358,7 +358,7 @@ export function remove(key) {
 //  못 쓰거나 다르게 읽히면 되돌림: 폰 저장소 값 그대로 (그사이 새로 쓴 값은 폰 저장소에 다시) · 큰 저장소 사본은 다음 쓰기에 지움
 let spillBusy = false;
 export async function spill({ keys = null, usage = null } = {}) {
-  if (!bigOn() || big.ro || !ls || spillBusy) return { moved: [], bad: [], skip: !bigOn() ? 'off' : big.ro ? 'ro' : !ls ? 'nols' : 'busy' };
+  if (!bigOn() || big.ro || !ls || spillBusy || regBad) return { moved: [], bad: [], skip: !bigOn() ? 'off' : big.ro ? 'ro' : !ls ? 'nols' : regBad ? 'reg' : 'busy' };
   let pick; try { pick = (keys || spillPick(usage || storeUsage())).filter(k => spillOk(k) && !IDB_SET.has(k)); } catch { pick = []; }
   if (!pick.length) return { moved: [], bad: [], skip: 'none' };
   spillBusy = true;
@@ -438,9 +438,32 @@ export function rowId(x) {
 }
 // 두 목록 합치기 (큰 저장소가 안 열린 동안 폰 저장소에 쌓인 것을 잃지 않게): 배열이면 큰 저장소 것 + 폰에만 있는 줄 · 같은 줄은 폰 것 (그사이 채점·고친 값) · 아니면 폰 것
 //  keepA: 같은 줄은 큰 저장소 것 (🔧 읽기만 하던 창이 주인이 될 때: 그사이 주인 창이 채점한 값을 옛 사본으로 덮지 않음 · 새 줄만 붙임)
+const DEEP = k => MORE_SET.has(k) || spilled.has(k);
+const MORE_SET = new Set(MORE_KEYS);
+function mergeArr(key, a, b, keepA) {
+  const at = new Map();
+  a.forEach((x, i) => { const k = rowId(x); if (at.has(k)) at.get(k).push(i); else at.set(k, [i]); });
+  const out = a.slice(), add = [], used = new Map();
+  for (const x of b) {
+    const k = rowId(x), ix = at.get(k), u = used.get(k) || 0;
+    if (ix && u < ix.length) { used.set(k, u + 1); if (!keepA) out[ix[u]] = x; } else add.push(x);
+  }
+  return NEWEST_FIRST.has(key) ? [...add, ...out] : [...out, ...add];
+}
+function deepMerge(key, a, b, keepA, d) {
+  const o = { ...a };
+  for (const f of Object.keys(b)) {
+    const x = a[f], y = b[f];
+    if (Array.isArray(x) && Array.isArray(y)) o[f] = mergeArr(key, x, y, keepA);
+    else if (d < 3 && isObj(x) && isObj(y)) o[f] = deepMerge(key, x, y, keepA, d + 1);
+    else if (!keepA || !(f in a)) o[f] = y;
+  }
+  return o;
+}
 export function mergeRaw(key, idbRaw, lsRaw, keepA = false) {
   try {
     const a = JSON.parse(idbRaw), b = JSON.parse(lsRaw);
+    if (isObj(a) && isObj(b) && DEEP(key)) { const o = deepMerge(key, a, b, keepA, 0); const r = JSON.stringify(o); return r === JSON.stringify(a) ? idbRaw : r; } // 💽 v228.140 검토: 옮긴 장부({ v, rows } 등)는 안쪽 목록도 줄마다 합침 (큰 저장소를 못 연 날 쓴 몇 줄이 7일 장부를 통째로 덮지 않게)
     if (isObj(a) && isObj(b)) { // 🔧 v183: 목록이 아닌 기록(🔮 이때 샀다면 등)은 칸마다 합침 (폰 저장소로 켜진 동안 쓴 작은 값이 큰 저장소 값을 통째로 덮지 않게)
       const o = keepA ? { ...b, ...a } : { ...a, ...b };
       return JSON.stringify(o) === JSON.stringify(a) ? idbRaw : JSON.stringify(o);
@@ -482,9 +505,9 @@ function attempt({ factory, timeoutMs, nav, retry }) {
     }
     const db = await openKV(factory, undefined, lost);
     // 💽 v228.140 지난번에 더 옮긴 기록 이름 ('__more') → 같이 읽음 · 폰 저장소가 SPILL.hi% 넘으면 이번에 더 옮길 기록을 고름 (읽기만 하는 창은 안 고름)
-    { let reg = []; try { reg = regOf(await db.get(SPILL.regKey)); } catch { reg = []; }
+    { let reg = []; regBad = false; try { reg = regOf(await db.get(SPILL.regKey)); } catch { reg = []; regBad = true; }
       for (const k of reg) { spilled.add(k); addBig(k); }
-      if (!big.ro) { let pick = []; try { pick = spillPick(storeUsage()); } catch { pick = []; } for (const k of pick) { spilled.add(k); addBig(k); fresh.add(k); regDirty = true; } } }
+      if (!big.ro && !regBad) { let pick = []; try { pick = spillPick(storeUsage()); } catch { pick = []; } for (const k of pick) { spilled.add(k); addBig(k); fresh.add(k); regDirty = true; } } }
     const got = await db.getMany(IDB_KEYS);
     const put = {}, moved = [], merged = [], orig = {}, seen = {};
     let del = goneList(); // 폰 저장소로 쓰는 동안 지운 큰 기록
@@ -615,7 +638,7 @@ function estimate(nav = globalThis.navigator, now = false) {
   try { nav?.storage?.estimate?.().then(e => { big.est = { usage: e?.usage || 0, quota: e?.quota || 0 }; }, () => {}); } catch { /* 없음 */ }
 }
 // 시험용: 처음 상태로
-export function _resetBig() { for (const k of spilled) if (!BASE_BIG.has(k)) dropBig(k); spilled.clear(); regDirty = false; spillBusy = false; if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
+export function _resetBig() { for (const k of spilled) if (!BASE_BIG.has(k)) dropBig(k); spilled.clear(); regDirty = false; regBad = false; spillBusy = false; if (timer) clearTimeout(timer); timer = null; if (bootTimer) clearTimeout(bootTimer); bootTimer = null; try { waitLock?.abort?.(); } catch { /* 없음 */ } waitLock = null; flushQ = Promise.resolve(); kv = null; kvFactory = null; reopening = null; rescueAt = 0; try { unlock?.(); } catch { /* 없음 */ } unlock = null; readyP = null; dirty.clear(); gone.clear(); bootBad.clear(); rescued.clear(); storeIssue.bigHold = ''; Object.assign(big, { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }); applyRetention(false); }
 // 🔧 v183 🪟 다른 창이 큰 저장소 주인(ro): 이 창은 보기만 → 보유(state) · 거래 일지(journal)를 폰에 쓰지 않음 (주인 창이 쓴 보유를 옛 메모리 값으로 덮어 손절 감시가 빠지지 않게)
 export const RO_SKIP = Object.freeze(new Set(['state', 'journal', 'deskLog', 'deskSt'])); // 🔧 v212 검사: 데스크 기록도 주인 창만
 // ☁️ v228 보기만: 다른 창이 주인(ro) 이거나 서버가 매매 주인(leaseHold 'srv')
