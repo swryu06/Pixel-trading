@@ -64,6 +64,7 @@ import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 �
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
+import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
 export const pct100 = x => clamp(x > 0 && x < 1 ? x * 100 : x, 0, 100); // 🩹 v226.15 정수 1 은 1% (예전엔 100%로 바뀜 → 관망 확신 1 이 100 으로 기록)
@@ -712,6 +713,7 @@ export async function runResearch(llm, ctx, io) {
   const sc = isScalp(ctx.cfg);
   const cc = ctx.cfg.codeCrew !== false; // 🔢 코드 직원: 재윤·헌재·성안·태오·서진·민호는 AI 대신 코드 (AI 0원)
   const stfA = (() => { try { return stfLive(ctx.cfg, 'ana'); } catch { return false; } })(); // 🧠 v228.76 1층 모델 분석 묶음 (기찬·영민 Haiku 보통 · 쉬는 중 깊게 · 하준·민재·헌재·재윤 코드)
+  if (ctx.tapeRead && !ctx.tapeRead.lm) { const tr0 = ctx.tapeRead; ctx.tapeRead = Object.assign(() => tr0().then(r => lmWrapTape(r, ctx.cfg)), { lm: 1 }); } // 📐 v228.92 하준 학습 공식 (확인 뒤 실전 · 그림자 기록 · 실패하면 그대로)
   const ccA = cc || stfA; // 🧠 v228.76 재윤·헌재는 1층 모델이면 늘 코드 (AI 0원) · cc 는 성안·리스크 코드 길 그대로
   // 📐 v195 차트 단타 (⚙ chartScalp · 스캘핑만): 📐 차트 자리 칸(−1.5~+3 · 무게 SETUP 기본 1) · 민재 차트 칸·시완 차트(Q·스퀴즈) ×1.5
   //  뉴스(기찬)·커뮤니티(영민)는 감점은 ×0.3 (대표님 결정 · 큰 악재는 hardVeto 로 막음) · 끄면 예전 그대로
@@ -747,6 +749,8 @@ export async function runResearch(llm, ctx, io) {
   //  점수판엔 AI 민재 점수 크기로 맞춘 값(tb · taroMap 표, 순서 그대로) · 무게는 엔진이 넘긴 승격 무게(ctx.weights: 차트 칸 = 관문 없는 보통 직원 · 📐 학습 쉼)
   // 🧠 v228.76 1층 모델: 민재는 늘 코드 (승격 증명 없이도 · 스윙도) · AI 비교 회의도 안 부름 (AI 0원) · 무게는 TARO_CODE (없으면 AI 민재 무게 그대로)
   const tu = ctx.taroUse?.code ? (stfA ? { ...ctx.taroUse, stf: 1, turn: () => false } : ctx.taroUse) : stfA ? stfTaroUse(ctx) : null, tb = s => taroScale(tu?.map, s);
+  // ⚖️ v228.92 직원 무게 합계 유지 (wgtkeep.js · ⚙ wgtKeep · 꺼짐·쉬는 중 → null = 예전 그대로): 점수판에 더하는 직원 칸만 합계 = 직원 수 · 최소 ×0.8 (ctx.weights·지시문은 그대로)
+  const wkW = (() => { try { return wkFix(ctx.weights, ctx.cfg, { taro: tu ? 'TARO_CODE' : 'TARO', tape: !!(ctx.tapeRead || pr?.k) }); } catch { return null; } })(); let wkOld = false;
   // 🔟 v226.22 코드 가점(🗜 스퀴즈 · 📊 차트 특징 · 🟢 매매법 자리 · 🔁 같은 몰림 한 번만)은 회의 전 AI 자리 고르기와 점수판 합계가 같은 계산을 씀
   //  (예전엔 점수판 합계에만 있어 화면 1등이 AI 자리 밖이 되거나, 몰림이 겹쳐 부풀려진 코인이 자리를 가져갔음)
   // 🗜 시완 스퀴즈 해제 가점: 막 풀린 코인 + 최근 3일 같은 신호 성적이 비용 빼고 플러스일 때만 +0.5
@@ -763,7 +767,7 @@ export async function runResearch(llm, ctx, io) {
     return burstCut(burstParts(p, bReps), raw, (a, x) => (a === 'TARO_CODE' ? tXo(p) : 1) * W(a) * cal(a, a === 'TARO_CODE' ? tb(x) : x));
   } catch { return null; } };
   if (!pr && pre && ctx.snap.picks.length && kPre) {
-    const W0 = a => (ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1);
+    const W0 = a => (wkW?.[a] ? wkW[a].w : ctx.weights?.[a]?.n >= 8 ? ctx.weights[a].w : 1); // ⚖️ v228.92
     const d0 = dianaCode(ctx), l0 = leviCode(ctx), it = (r, m) => (r?.items || []).find(i => i.market === m)?.score || 0;
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0, ok0 = p => sceneFor(ctx, p)?.ok === true, kT0 = (x, p) => (ok0(p) ? x : Math.min(0, x)); // 🧭 v171 장면 순위 증명 전엔 장면 가점만 0 · 감점은 그대로 (회의 점수판과 같음)
     const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? tXo(p) * W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
@@ -916,7 +920,7 @@ export async function runResearch(llm, ctx, io) {
   // 직원 성적표 가중치: 잘 맞히는 직원 점수는 크게, 자주 틀리는 직원은 작게 (8건 이상 쌓인 뒤부터)
   // 🩹 숫자가 아닌 값(빈 가중치·점수)이 섞이면 합계가 NaN → 후보가 0개가 돼 회의가 멈췄음. 0으로 바꾸고 어디서 났는지 남김
   const bad = new Set(), fin = (v, d, who) => { if (Number.isFinite(+v) && v !== null && v !== '') return +v; if (v != null) bad.add(who); return d; };
-  const W = a => (ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1);
+  const W = a => (wkW?.[a] ? (wkOld ? wkW[a].wk0 : wkW[a].w) : ctx.weights?.[a]?.n >= 8 ? fin(ctx.weights[a].w, 1, `${nameOf(a)} 가중치`) : 1); // ⚖️ v228.92 wkOld: 예전 무게로 다시 셈 (🎯 관문 입력 wkD)
   const reps = { TARO: t, DIANA: dU, NOVA: n, LEVI: lU, VIBE: v, ...(k ? { TAPE: k } : {}) }; // 🤝 v228.84 dU·lU: 실전이면 Haiku 해석 점수 (아니면 코드 그대로)
   // 📈 승격 중 차트 칸 = 민재 코드 (AI 민재 점수 크기로 맞춘 값): 무게는 승격 무게 TARO_CODE (민재(코드) 성적표 · 🎓 관문 없는 보통 직원 · taroWeights)
   //  📏 환산표는 코드용이 없어 맞춘 값 그대로 · AI 민재의 🎓 관문·📐 학습·📏 환산은 안 씀
@@ -959,6 +963,7 @@ export async function runResearch(llm, ctx, io) {
     const pl = ctx.cfg?.newsCal === 'off' && ctx.cfg?.regimeW === 'off' ? [] : preds(); for (const tk of [ncTick(ctx.cfg, Date.now(), pl), rgTick(ctx.cfg, Date.now(), pl)]) if (tk?.say) io.say(tk.say.startsWith('📰') ? 'NOVA' : 'VIBE', tk.say);
     ncBoard(board, n, ctx.cfg, m => one(m, 'NOVA')); rgBoard(board, ctx.snap, ctx.btc15 ?? null, ctx.cfg, one, Date.now(), { step: !pr && ctx.snap.picks.length >= 3 });
   } catch { /* 예전 합계 그대로 */ }
+  if (wkW) { try { const pk2 = new Map(ctx.snap.picks.map(p => [p.market, p])); wkMark(board, (m, old) => { wkOld = old; try { return score(m, !!ov(pk2.get(m)), null, aiOut.has(m) ? aiSet : null); } finally { wkOld = false; } }); } catch { /* ⚖️ v228.92 wkD 기록만 */ } }
   board.sort((a, b) => b.total - a.total);
   const sT = b => (Number.isFinite(b?.suD) ? +(b.total - b.suD).toFixed(2) : b?.total); // 🔧 v195 검사: ⭐ 점수대·관문은 📐 몫(suD) 뺀 예전 합계로
   // 📈 기록(parts): 코드 점수는 늘 TC (원래 점수 · 같은 회의 짝 비교용) · TARO 는 AI 민재를 실제로 부른 회의만 (승격 중 안 부른 회의엔 없음 →
@@ -989,7 +994,7 @@ export async function runResearch(llm, ctx, io) {
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
   // 🎯 v179 기대 수익 관문 (evgate.js · 엔진이 ctx.evGate 로 넘김): 후보마다 비용 뺀 기대 수익 ev · 그림자 표시 evW · 열렸을 때만 evA ('in' 기준 아래지만 회의 · 'hold' 기준 넘었지만 보류)
   //  모델 없음 · ⚙ 끔 · 실패 → null (예전 기준 그대로)
-  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD) ? board.map(b => (b.suD ? { ...b, total: sT(b) } : b)) : board, v.regime, needN, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로
+  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD || b.wkD) ? board.map(b => (b.suD || b.wkD ? { ...b, total: +(sT(b) - (b.wkD || 0)).toFixed(2), ...(Number.isFinite(b.t0) && b.wkD ? { t0: +(b.t0 - b.wkD).toFixed(2) } : {}) } : b)) : board, v.regime, needN, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로
   for (const b of board) { const e = evg?.map?.get?.(b.market); if (e && Number.isFinite(e.ev)) { b.ev = e.ev; if (e.w) b.evW = 1; if (e.act) b.evA = e.act; } }
   // 🤝 v180 합의실 (consensus.js · 엔진 ctx.consensus · AI 0원): 분석 직원 6명이 토론 전에 서로 안 보고 낸 숫자 → k/6 · 합의 기대(비용 뺌) · 갈림 (점수판 줄 cn·cnK·cnD)
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
@@ -1659,6 +1664,8 @@ export async function runResearch(llm, ctx, io) {
     try { const t = avTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 말만 */ }
     try { const t = ahTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 👔 v228.46 Haiku → Fable 복귀 (한 번 말함) */ }
     try { const t = stfTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 🧠 v228.76 1층 모델 묶음 복귀·다시 (한 번 말함) */ }
+    try { const t = wkTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* ⚖️ v228.92 무게 합계 유지 되돌림·다시 */ }
+    try { const t = lmTick(ctx.cfg); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 📐 v228.92 학습 공식 실전·되돌림 (한 번 말함) */ }
     try { const t = afTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 📊 v228.67 체결 힘 빼기·다시 켬 */ }
     try { const t = anTick(ctx.cfg, () => preds()); if (t?.say) io.say('ACE', t.say); } catch { /* 📝 v228.67 오답노트 증명·쉼 */ }
     try { const t = dhTick(ctx.cfg); if (t?.say) io.say('INSP', t.say); } catch { /* 📝 v228.39 Haiku 계획 전환·되돌림 (한 번 말함) */ }

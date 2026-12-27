@@ -30,7 +30,8 @@ import { isCodeLot } from './lots.js'; // 🤝 v228.32 같은 코인 코드 몫 
 import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰 📋·카드
 import { hbSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
-import { stfSlim } from './stf.js'; // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
+import { stfSlim } from './stf.js';
+import { wkSlim, holdMed } from './wgtkeep.js'; import { lmSlim } from './learnmore.js'; import { learnY, learnYN } from './scorelearn.js'; // ⚖️📐 v228.92 → 폰 📋 // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
@@ -311,6 +312,8 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
+    wk: (() => { try { const y = learnY(cfg); return wkSlim(cfg, trades, now, undefined, { y, nx: learnYN(), hm: holdMed(trades) }); } catch { return undefined; } })(), // ⚖️ v228.92 무게 합계 유지 (원래→맞춘 · 되돌림 · 채점 시간 · 숫자만)
+    lm: (() => { try { return lmSlim(cfg); } catch { return undefined; } })(), // 📐 v228.92 재윤·헌재·하준 학습 공식 상태 (숫자만)
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
     hb: (() => { try { return hbSlim(cfg, now) || undefined; } catch { return undefined; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)

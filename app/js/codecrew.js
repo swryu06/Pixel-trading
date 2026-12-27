@@ -25,6 +25,11 @@ export const KNOBS = {
 };
 export const knobDefaults = who => Object.fromEntries(Object.entries(KNOBS[who]).map(([k, x]) => [k, x.v]));
 export const knobs = (who, saved = load('tune', null)) => ({ ...knobDefaults(who), ...(saved?.knobs?.[who] || {}) });
+// 📐 v228.92 학습 공식 다른 직원에게도 (learnmore.js 가 apply 를 채움 · 없으면 기본 규칙 그대로): 재윤·헌재 점수에 확인된 학습 공식 · 그림자 기록
+export const LM = { apply: null };
+const lmOn = (who, items, ctx, K, viewOf) => { if (!LM.apply) return items; try { return LM.apply(who, items, ctx?.cfg || {}, K, viewOf) || items; } catch { return items; } };
+const dView = s => (s > 0 ? '돈이 들어오는 쪽' : s < 0 ? '돈이 빠지거나 체결이 불리한 쪽' : '수급 특이점 없음');
+const lView = s => (s > 0 ? '레버리지 구조가 상승에 유리' : s < 0 ? '레버리지 과열 · 청산 위험' : '선물 특이점 없음');
 
 // ── 재윤 (수급: 스프레드 · 거래대금 몰림 · 김프. 호가 쏠림은 하준과 겹쳐 점수에서 뺌) ───────────────
 export const dianaInp = (p, btcKimchi = null) => ({ imb: p.book?.imbalance ?? null, spread: p.book?.spreadPct ?? null, valX: p.sf?.value5mVsAvg ?? null, ret5m: p.sf?.ret5m ?? null, volZ: p.f?.volZ ?? null, chg: p.ticker?.chg24h ?? null, kimchi: p.kimchi ?? null, btcK: btcKimchi });
@@ -51,7 +56,7 @@ export function dianaItem(p, btcKimchi = null, K = knobs('DIANA')) {
   return { market: p.market, score, view: score > 0 ? '돈이 들어오는 쪽' : score < 0 ? '돈이 빠지거나 체결이 불리한 쪽' : '수급 특이점 없음', evidence: ev.length ? ev : ['수급 수치 평범'], calc, inp };
 }
 export function dianaCode(ctx) {
-  const K = knobs('DIANA'), items = ctx.snap.picks.map(p => dianaItem(p, ctx.snap.market?.btcKimchi, K));
+  const K = knobs('DIANA'), items = lmOn('DIANA', ctx.snap.picks.map(p => dianaItem(p, ctx.snap.market?.btcKimchi, K)), ctx, K, dView);
   return { summary: codeSummary(items, ctx, '수급'), items, code: true };
 }
 
@@ -78,7 +83,7 @@ export function leviItem(p, K = knobs('LEVI')) {
   return { market: p.market, score, view: score > 0 ? '레버리지 구조가 상승에 유리' : score < 0 ? '레버리지 과열 · 청산 위험' : '선물 특이점 없음', evidence: ev.length ? ev : [`펀딩비 ${inp.fund}% (평범)`], calc, inp };
 }
 export function leviCode(ctx) {
-  const K = knobs('LEVI'), items = ctx.snap.picks.map(p => leviItem(p, K));
+  const K = knobs('LEVI'), items = lmOn('LEVI', ctx.snap.picks.map(p => leviItem(p, K)), ctx, K, lView);
   for (const it of items) { try { const l = d5Line(ctx.snap.picks.find(p => p.market === it.market)?.d5); if (l) it.calc = [...(it.calc || []), l]; } catch { /* 계산표 그대로 */ } }
   return { summary: codeSummary(items, ctx, '선물'), items, code: true };
 }

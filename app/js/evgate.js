@@ -49,14 +49,14 @@ export function featOf(p) {
   const x = new Float64Array(F), pa = p?.parts || {}, rk = p?.rk || {};
   const c = (v, a, b) => { const n = num(v); return n == null ? 0 : clamp(n, a, b); };
   STAFF.forEach((a, i) => { x[i] = c(a === 'TARO' ? (pa.TB ?? pa.TARO) : pa[a], -3, 3); }); // 📈 승격 중이면 점수판에 실제로 쓴 차트 값(TB)
-  const need = num(p?.need) ?? num(p?.needBase) ?? 1.5, nb = num(p?.needBase) ?? need, tot = num(p?.total) ?? 0;
+  const need = num(p?.need) ?? num(p?.needBase) ?? 1.5, nb = num(p?.needBase) ?? need, tot = (num(p?.total) ?? 0) - (num(p?.wkD) ?? 0); // ⚖️ v228.92 무게 합계 유지 줄은 예전 합계로 (wkD = 새 − 예전 · 회의 입력도 예전 합계 · 두 번 세지 않음)
   let i = STAFF.length;
   x[i++] = clamp(tot - need, -6, 6);
   x[i++] = c(pa.Q ?? p?.q, -3, 3);
   x[i++] = c(p?.knn, -3, 3);
   x[i++] = c(pa.SQ, -2, 2);
   x[i++] = c(pa.CH, -2, 2);
-  x[i++] = num(p?.t0) != null ? clamp(p.t0 - tot, -4, 4) : 0;
+  x[i++] = num(p?.t0) != null ? clamp(p.t0 - (num(p?.wkD) ?? 0) - tot, -4, 4) : 0;
   x[i++] = clamp(need - nb, 0, 3);
   const g = regOf(nb); x[i++] = g === 'risk_on' ? 1 : 0; x[i++] = g === 'risk_off' ? 1 : 0;
   const pn = num(p?.pn); x[i++] = pn == null ? 0 : clamp(pn / 100, 0, 1); x[i++] = pn == null ? 0 : 1;
