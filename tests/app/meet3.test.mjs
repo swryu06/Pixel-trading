@@ -249,3 +249,14 @@ test('🔧 검토 2: 강한 글(고점·매물대·손익비·변동성·이탈)
   assert.match(read('app/js/agents.js'), /\.\.\.\(out\.dw5 \? \{ dw5: 1 \} : \{\}\)/);
   assert.match(read('app/js/strong.js'), /live && O\?\.\[m\] !== 'y' &&/);
 });
+
+test('🛎 회의 매수 바닥과 합치기: 둘 다면 작은 크기 하나 (×0.3 · 안 곱함) · 설치 순서 무관 · 바닥 거래는 📝·🎯 성적에 안 셈', async () => {
+  reset();
+  const F = await import('../../app/js/meetfloor.js');
+  const mk = () => ({ market: 'KRW-A', krw: 100000, stopPct: 1, ai: { dw5: 1, dw5k: 0.5, mf: 1 } });
+  const a = mk(); F.mfShrink(a, cfg0()); M.dsShrink(a, cfg0()); assert.equal(a.krw, 30000, '바닥 먼저');
+  const b = mk(); M.dsShrink(b, cfg0()); F.mfShrink(b, cfg0()); assert.equal(b.krw, 30000, '📝 먼저여도 ×0.3 하나');
+  const now = Date.parse('2026-12-27T12:00:00Z');
+  const tr = Array.from({ length: 6 }, (_, i) => ({ id: 'f' + i, market: 'KRW-A', mode: 'dry', at: new Date(now - (20 - i) * MIN).toISOString(), pct: -0.5, ai: { dw5: 1, wr: 1, wr0: 1010, wr1: 1004, mf: 1 } }));
+  assert.deepEqual(M.m3Step(cfg0(), tr, now), [], '바닥 거래는 바닥 쪽 성적');
+});

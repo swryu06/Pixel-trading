@@ -338,6 +338,7 @@ export function installSp(Engine) {
   try { import('./amwait.js').then(m => m.wnInstall(Engine)).catch(() => {}); } catch { /* ⏳ v228.127 막힌 이유 (회의 매수가 막히면 GUARD 말 한 줄을 합의 카드 '왜 안 샀나'에 · engine.js 안 바꿈 · 매매 그대로) */ }
   try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.126 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./meet3.js').then(m => m.m3Install(Engine)).catch(() => {}); } catch { /* 👔 v228.x 회의 매수 늘리기 3가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./meetfloor.js').then(m => m.mfInstall(Engine)).catch(() => {}); } catch { /* 🛎 v228.x 회의 매수 바닥 (90분 못 사면 조심 관문만 넘겨 ×0.3 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./dupwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); } catch { /* ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   const w0 = P.v175Wide;

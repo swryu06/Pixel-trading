@@ -289,7 +289,8 @@ export function yjTag(M, ins, now = Date.now()) {
 
 // ══ 자동 쉼 · 결과 (순수에 가깝게: trades 를 받음) ═════════════════════════
 const tAt = t => Date.parse(t.at || t.opened) || 0;
-const closed = (trades, key, mode) => (trades || []).filter(t => t && !t.gone && t.ai?.[key] && t.mode !== 'hand' && fin(+t.pct) && (!mode || (t.mode || 'dry') === mode)).sort((a, b) => tAt(a) - tAt(b));
+// 🛎 바닥 매수(ai.mf)는 바닥 쪽 성적 → 여기 성적·쉼엔 안 셈 (크기도 바닥 ×0.3 하나만)
+const closed = (trades, key, mode) => (trades || []).filter(t => t && !t.gone && t.ai?.[key] && !t.ai?.mf && t.mode !== 'hand' && fin(+t.pct) && (!mode || (t.mode || 'dry') === mode)).sort((a, b) => tAt(a) - tAt(b));
 const tmOf = cfg => (cfg?.mode === 'live' ? 'live' : cfg?.mode === 'dry' ? 'dry' : null);
 // 👻 원래 작전이었다면 (대략): 보유 중 최고가 원래 가격까지 갔으면 같은 팔 값 · 아니면 안 삼(0)
 export function wrShadow(t) {
