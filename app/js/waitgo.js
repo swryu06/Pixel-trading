@@ -26,6 +26,7 @@ export function wgMerge(eng, m, self = null, now = Date.now()) {
   if (ws.length) {
     try { eng.st.waits = (eng.st.waits || []).filter(w => !ws.includes(w)); for (const w of ws) { try { waitEnd(w.wl, 'merged', now); } catch { /* 채점만 */ } n++; } eng.save?.(); } catch { /* 작전은 그대로 */ }
   }
+  try { if (Array.isArray(eng.nmW) && eng.nmW.some(w => w?.m === m)) eng.nmW = eng.nmW.filter(w => w?.m !== m); } catch { /* 기록만 */ } // ⏳ 한 봉 더 보기도 (🛎 바닥 매수와 같게)
   for (const { k, o } of L) {
     if (k === 'am') { try { eng.amEnd?.(o, 'merged', now); n++; } catch { /* 기록만 */ } }
     if (k === 'ac') { try { eng.acEnd?.(o, 'merged', now); n++; } catch { /* 기록만 */ } }

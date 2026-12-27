@@ -49,14 +49,16 @@ export function dwPair(prev, nw, { now = Date.now(), mode = null } = {}) {
   return fin(a) && fin(b) && b - a >= DWX.gapMs; // 다른 회의 · 3분 넘게 뒤
 }
 // 새 작전들에 꼬리표 (엔진 addWaits 앞) → 꼬리표 붙인 작전
+// 🟢 v228.x 검토: ⚙ 눌림 대기 바로 실전(dipGo)으로만 실전이 된 눌림 작전은 예전 그림자처럼 겹침에 안 셈 (평소 크기 · 평소보다 안 키움)
+const dgOnly = (w, cfg) => !!w && w.kind !== 'breakout' && !w.dw && cfg?.dipGo !== false && cfg?.dipWait !== true;
 export function dwMark(waits, ws, { cfg = {}, now = Date.now() } = {}) {
   const out = [];
   for (const w of ws || []) {
     if (!w || typeof w !== 'object') continue;
     if (w.md == null && cfg?.mode) w.md = cfg.mode;
     delete w.dwx; delete w.dwp; // 다른 데서 따라온 꼬리표는 안 믿음 (새로 셈)
-    if (dwMode(cfg) === 'off') continue;
-    const prev = (waits || []).find(x => x?.market === w.market && dwPair(x, w, { now, mode: cfg?.mode }));
+    if (dwMode(cfg) === 'off' || dgOnly(w, cfg)) continue;
+    const prev = (waits || []).find(x => x?.market === w.market && !dgOnly(x, cfg) && dwPair(x, w, { now, mode: cfg?.mode }));
     if (prev) { w.dwx = 1; w.dwp = +prev.setAt; out.push(w); }
   }
   return out;

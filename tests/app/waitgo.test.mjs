@@ -179,3 +179,45 @@ test('설정·화면·설치 자리', () => {
   assert.doesNotMatch(read('app/js/waitgo.js'), /claude|opus|sonnet|haiku|fable/i);
   assert.match(read('app/js/acemore.js'), /조건 닿음 → 삽니다 \(같은 코인 다른 작전은 정리\)/);
 });
+
+// 🔧 검토 (적대적 리뷰) 고친 것
+test('검토: 바빠서 다시 볼 때 돌파가 저항 아래로 되돌아왔으면 낡은 돌파로 안 삼 → 다시 지켜봄 · 너무 올랐어도 다시 지켜봄', async () => {
+  reset();
+  let px = 1004; const e = mk(); e.api = { candles: async (m, u, n) => (n <= 3 ? raw({ close: px }).slice(-2) : raw({ close: 1000 })) };
+  e.api.candles = async (m, u, n) => (n <= 3 ? raw({ close: px }).slice(-2) : raw({ close: 1004 }));
+  e.amAdd(r0(), t0); e.busy = true; await e.amTickE(t0 + 61e3); assert.equal(e.amOn[0].trig?.act, 'brk');
+  e.busy = false; px = 1001; await e.amTickE(t0 + 75e3);
+  assert.equal(e.got, undefined, '저항(1003) 아래 1001 → 안 삼'); assert.equal(e.amOn.length, 1); assert.equal(e.amOn[0].trig, null, '다시 지켜봄');
+  e.amOn[0].trig = { act: 'brk', px: 1004, ref: 1004 }; e.amOn[0].trigAt = t0 + 80e3; px = 1020; await e.amTickE(t0 + 90e3);
+  assert.equal(e.got, undefined, '돌파 줄에서 +0.5% 넘게 → 안 삼'); assert.equal(e.amOn[0].trig, null);
+});
+
+test('검토: 🛎 바닥 매수가 도는 중이면 👔 조건 주문·⏳ 조건부는 기다림 (같은 코인 두 번 안 삼)', async () => {
+  reset();
+  const e = mk(); e.api = { candles: async () => raw({ close: 1004 }) }; e.amAdd(r0(), t0); e.busyFloor = true;
+  await e.amTickE(t0 + 61e3); assert.equal(e.got, undefined); assert.ok(e.amOn[0].trig, '다시 볼 신호로 둠');
+  const x = { m: 'KRW-W', n: '더블유', res: r0(), px0: 1000, c: { k: 'priceAbove' } };
+  assert.equal(await e.acGo(x, 1004, t0 + 61e3), 'busy');
+});
+
+test('검토: 다시 켤 때 가상↔실전 모드가 바뀌었으면 실전으로 안 이어 봄 (기록만)', async () => {
+  reset(); mk().amAdd(r0(), t0); assert.equal(JSON.parse(mem.get('pt.aceMoreW'))[0].md, 'dry');
+  const e = mk(cfg({ mode: 'live' })); e.api = { candles: async () => raw({ close: 1004 }) }; await e.amTickE(t0 + 61e3);
+  assert.equal(e.got, undefined); assert.ok(!said(e, /실전으로 이어 봐요/));
+  // 모드 표시 없는 예전 저장도 실전으로 안 이어 봄
+  reset(); mem.set('pt.aceMoreW', JSON.stringify([{ id: 'a', m: 'KRW-W', n: 'W', w: W4(), at: t0, live: true, r: r0() }]));
+  const e2 = mk(); e2.api = e.api; await e2.amTickE(t0 + 61e3); assert.equal(e2.got, undefined);
+});
+
+test('검토: ⚙ 눌림 대기 바로 실전으로만 실전이 된 눌림 작전은 ⏳⏳ 겹침 ×1.5 안 붙음 (평소보다 안 키움) · ⚙ dipGo 끄거나 직접 켠 실전은 예전 그대로', async () => {
+  const DW = await import('../../app/js/dupwait.js');
+  const now = t0 + 10 * MIN;
+  const prevD = { market: 'KRW-D', kind: 'dip', setAt: t0, expiresAt: t0 + 60 * MIN, md: 'dry' };
+  const prevB = { market: 'KRW-D', kind: 'breakout', setAt: t0, expiresAt: t0 + 60 * MIN, md: 'dry' };
+  const nw = () => ({ market: 'KRW-D', kind: 'dip', setAt: now, expiresAt: now + 30 * MIN });
+  const nb = () => ({ market: 'KRW-D', kind: 'breakout', setAt: now, expiresAt: now + 30 * MIN });
+  assert.equal(DW.dwMark([prevB], [nw()], { cfg: cfg(), now }).length, 0, '새 눌림 (dipGo 실전) → ×1 그대로');
+  assert.equal(DW.dwMark([prevD], [nb()], { cfg: cfg(), now }).length, 0, '앞 작전이 dipGo 눌림 → 예전 그림자처럼 안 셈');
+  assert.equal(DW.dwMark([prevB], [nb()], { cfg: cfg(), now }).length, 1, '돌파 둘은 예전 그대로 ×1.5');
+  assert.equal(DW.dwMark([prevD], [nw()], { cfg: cfg({ dipWait: true }), now }).length, 1, '⚙ 눌림 대기 직접 켬(실전) → 예전 그대로');
+});

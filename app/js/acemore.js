@@ -325,7 +325,7 @@ export function amBarStep(x, bars, now = Date.now(), go = false) {
 }
 const normC = raw => (Array.isArray(raw) ? raw : []).map(k => ({ t: k.candle_date_time_kst, open: +k.opening_price, high: +k.high_price, low: +k.low_price, close: +k.trade_price, volume: +k.candle_acc_trade_volume }));
 const wLoad = () => { try { const a = load(AM.wk, []); return Array.isArray(a) ? a.filter(x => x && x.m && x.w && fin(+x.w.until)) : []; } catch { return []; } };
-const wSave = on => { try { save(AM.wk, (on || []).filter(x => !x.done).map(({ id, m, n, w, at, live, seen, pb, tc, r }) => ({ id, m, n, w, at, live: !!live, ...(fin(seen) ? { seen } : {}), ...(fin(pb) ? { pb } : {}), ...(fin(tc) ? { tc } : {}), ...(live && r ? { r } : {}) }))); } catch { /* 기록만 */ } }; // 🟢 r: 다시 켜도 이어 사려고 줄인 회의 결과 (실전만)
+const wSave = on => { try { save(AM.wk, (on || []).filter(x => !x.done).map(({ id, m, n, w, at, live, seen, pb, tc, r, md }) => ({ id, m, n, w, at, live: !!live, ...(md ? { md } : {}), ...(fin(seen) ? { seen } : {}), ...(fin(pb) ? { pb } : {}), ...(fin(tc) ? { tc } : {}), ...(live && r ? { r } : {}) }))); } catch { /* 기록만 */ } }; // 🟢 r: 다시 켜도 이어 사려고 줄인 회의 결과 (실전만)
 export const amWatches = (now = Date.now()) => wLoad().filter(x => now <= +x.w.until);
 
 // ── 엔진 메서드 · 설치 (simpass installSp 자리 · engine.js 안 바꿈 · 어떤 오류도 매매로 안 던짐) ───────
@@ -337,7 +337,7 @@ export const amMethods = {
       for (const o of this.amOn || []) if (o.m === r.market) o.done = 1;
       this.amOn = (this.amOn || []).filter(x => !x.done);
       while (this.amOn.length >= AM.maxW) this.amOn.shift().done = 1;
-      const x = { id: `${r.market}|${now}`, m: r.market, n: r.name || r.market, w, at: now, live, res: live ? r : null, ...(live && wgOn(this.cfg) ? { r: amResSlim(r) } : {}) };
+      const x = { id: `${r.market}|${now}`, m: r.market, n: r.name || r.market, w, at: now, live, res: live ? r : null, md: this.cfg?.mode || 'dry', ...(live && wgOn(this.cfg) ? { r: amResSlim(r) } : {}) };
       this.amOn.push(x); this.amLoaded = 1; wSave(this.amOn);
       if (g === '7') try { this.ui?.say?.('ACE', `👔 승우: ${x.n} 🧱 다인 매도벽 조건 주문 걸어 둠 · ${amWatchText(w, wgOn(this.cfg))}${live ? '' : ' · 👻 연습'}`); } catch { /* 말만 */ }
       return x;
@@ -373,7 +373,7 @@ export const amMethods = {
   },
   async amGo(x, px, now = Date.now()) {
     const r0 = x.res;
-    if (this.busy || this.st?.pending || this.buyN > 0 || this.waitIn) return wgOn(this.cfg) && this.st?.pending?.market === x.m ? 'busyM' : 'busy'; // 🟢 busyM: 같은 코인 주문이 도는 중 (60초까지만 다시)
+    if (this.busy || this.busyFloor || this.st?.pending || this.buyN > 0 || this.waitIn) return wgOn(this.cfg) && this.st?.pending?.market === x.m ? 'busyM' : 'busy'; // 🟢 busyM: 같은 코인 주문이 도는 중 (60초까지만 다시)
     if (!this.timer || this.reloading) return 'halt';
     const g = AM_G.includes(String(x.w?.g)) ? String(x.w.g) : '4';
     if (amGate(this.cfg, g, now) !== 'live') return 'off';
@@ -404,7 +404,7 @@ export const amMethods = {
       this.amLoaded = 1;
       for (const e of wLoad()) {
         if (!(now <= +e.w.until) || (this.amOn || []).some(x => x.id === e.id)) continue;
-        const g = AM_G.includes(String(e.w?.g)) ? String(e.w.g) : '4', rs = wgOn(this.cfg) && e.live && e.r && typeof e.r === 'object' && e.r.market === e.m && amGate(this.cfg, g, now) === 'live' ? e.r : null;
+        const g = AM_G.includes(String(e.w?.g)) ? String(e.w.g) : '4', rs = wgOn(this.cfg) && e.live && e.md && e.md === (this.cfg?.mode || 'dry') && e.r && typeof e.r === 'object' && e.r.market === e.m && amGate(this.cfg, g, now) === 'live' ? e.r : null;
         (this.amOn ||= []).push({ ...e, live: !!rs, res: rs, ...(rs ? {} : { r: undefined }) });
         if (rs) try { this.ui?.say?.('ACE', `👔 승우: ${e.n} 다시 켜서 조건 주문을 실전으로 이어 봐요 (${Math.max(0, Math.round((+e.w.until - now) / 60e3))}분 남음)`); } catch { /* 말만 */ }
       }
@@ -424,6 +424,7 @@ export const amMethods = {
           if (!(p > 0)) continue;
           if (+x.w.stop > 0 && p <= +x.w.stop) { this.amEnd(x, 'stop', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} 기다리는 사이 손절 ${won(x.w.stop)}원 아래로 내려가 조건 주문 취소.`); continue; }
           if (R.act === 'pull' && p > +x.w.sup * (1 + runOf(x.w) / 100)) { x.trig = null; x.trigM = 0; continue; }
+          if (R.act === 'brk' && (p < (+x.w.lvl > 0 ? +x.w.lvl : +x.w.brk) || p > +x.w.brk * (1 + runOf(x.w) / 100))) { x.trig = null; x.trigM = 0; continue; } // 🔧 검토: 기다리는 사이 저항 줄 아래로 되돌아왔거나(실패한 돌파) 너무 올랐으면 낡은 돌파로 안 삼 → 다시 지켜봄
           R = { ...R, px: p };
         }
         if (!R) {

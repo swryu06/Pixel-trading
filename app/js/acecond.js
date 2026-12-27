@@ -226,7 +226,7 @@ export const acMethods = {
   },
   async acGo(x, px, now = Date.now()) {
     const r0 = x.res;
-    if (this.busy || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy';
+    if (this.busy || this.busyFloor || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy'; // 🔧 v228.x 검토: 🛎 바닥 매수가 도는 중에도 기다림 (같은 코인 두 번 안 사게)
     if (!this.timer || this.reloading) return 'halt'; // 기다리는 사이 멈춤·다시 불러오기 → 주문 안 함
     if (!acLive(this.cfg, now)) return 'off';
     const k = px / x.px0, pl = r0.plan || {};
