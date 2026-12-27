@@ -139,7 +139,7 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(html, /Haiku 매우 깊게/, '승우 글 (v228.87 매우 깊게)');
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
-  assert.match(read('app/sw.js'), /pt-v228\.124/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.124'/);
+  assert.match(read('app/sw.js'), /pt-v228\.125/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.125'/);
 });
 
 test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {
