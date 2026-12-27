@@ -53,7 +53,20 @@ const ROUTE = {
   cfg: [{ x: -7.6, z: 2.0, f: '-x', w: 3200, act: 'reach' }, { x: -7.6, z: 4.0, f: '-x', w: 3200, act: 'reach' }, { x: -6.2, z: 5.3, f: 'cam', w: 2600, act: 'idle' }],
 };
 
-export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {} } = {}) {
+// 🏛 v228.99 연구실 회의실 (앞 가운데 빈 바닥 · 긴 탁자 + 둥근 의자 6개 · 📌 게시판 판) · 회의 중이면 참석자가 걸어와 앉음
+export const MEET_T = Object.freeze({ x: 2.0, z: 4.7 });
+const MEET_SEATS = [[-0.8, -1], [0.8, 1], [0.8, -1], [-0.8, 1], [0, -1], [0, 1]].map(([dx, side]) => ({ x: MEET_T.x + dx, z: MEET_T.z + side * 0.68, f: side < 0 ? '+z' : '-z' }));
+const MEET_LANE = 3.0; // 들어오고 나가는 길 (태윤 벤치 앞 · 분석 데스크 깔개 뒤)
+const MEET_AX = MEET_T.x + 1.7; // 탁자 건너편 자리는 동쪽 끝으로 돌아 들어감 (탁자를 뚫지 않게)
+// 자리에서 회의 길까지 (유리방·책상·벤치를 피하는 통로 · 가운데 통로 x 0.6) · 지금 있는 곳에서 가장 가까운 점부터
+const MEET_EXIT = {
+  lead: [[-5.9, -3.7], [-5.9, -1.4], [0.6, -1.4], [0.6, MEET_LANE]],
+  guard: [[1.9, -3.2], [0.6, -3.2], [0.6, MEET_LANE]], report: [[-0.9, -3.2], [0.6, -3.2], [0.6, MEET_LANE]],
+  ref: [[5.7, -2.5], [0.6, -2.5], [0.6, MEET_LANE]], qual: [[7.7, -2.5], [0.6, -2.5], [0.6, MEET_LANE]],
+  acct: [[2.3, 2.5]], fill: [[5.3, 2.5]], stop: [], cfg: [[-7.6, MEET_LANE]],
+};
+
+export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {}, meet = () => ({ on: false, who: new Set() }) } = {}) {
   const info = glInfo();
   if (!info.ok || (info.soft && !force)) return null;
   const three = await import('./../vendor/three.module.min.js');
@@ -65,11 +78,11 @@ export async function createLab3d(box, { force = false, isPaused = () => false, 
     renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
     renderer.shadowMap.enabled = false; renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1.02; // 사무실과 같음
     wrap.appendChild(renderer.domElement);
-    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail });
+    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet });
   } catch (e) { try { renderer.dispose(); renderer.forceContextLoss?.(); } catch { /* 이미 */ } wrap.remove(); throw e; }
 }
 
-function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
+function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
   const { T, C, M, mesh, at, rbox, cyl, sphere, person, pose, chair3, desk3, plant, canvasTex, glowTex, bake, glassBox, roundTable, floorTex, rugTex } = K;
   const own = []; // 이 파일이 만든 그림·재료 (정리용 · 공유 재료 캐시 M 은 안 지움)
   const mat = (o) => { const m = new T.MeshStandardMaterial(o); own.push(m); return m; };
@@ -264,6 +277,39 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     for (const [x, z, s] of [[8.3, 6.0, 1.0], [8.3, 2.7, 0.85], [2.6, 6.0, 0.8]]) { stat.add(at(plant(s), x, 0, z)); blob(x, z, 0.9 * s); }
   }
 
+  // ── 🏛 연구실 회의실 (v228.99 · 앞 가운데 · 오리지널 긴 탁자 + 둥근 의자 6개 + 📌 게시판 판 + 간판)
+  {
+    const { x: mx, z: mz } = MEET_T;
+    rug(mx, mz, 3.0, 2.2, '#c7b08a', '#f3e6d3');
+    const tb = new T.Group();
+    tb.add(at(rbox(2.1, 0.07, 0.86, 0.04, C.desk), 0, 0.76, 0));
+    for (const sx of [-1, 1]) { tb.add(at(rbox(0.07, 0.72, 0.6, 0.02, C.deskLeg), sx * 0.9, 0.37, 0)); }
+    tb.add(at(rbox(1.7, 0.04, 0.08, 0.01, C.deskLeg), 0, 0.22, 0));
+    // 탁자 위: 가운데 판(오늘 게시판 출력) · 노트 · 컵
+    tb.add(at(rbox(0.5, 0.012, 0.34, 0.004, '#fffdf4'), 0, 0.8, 0));
+    for (const [dx, dz, col] of [[-0.12, -0.06, '#ffd76a'], [0.08, 0.04, '#7fd0b8'], [0.16, -0.08, '#e88aa8']]) tb.add(at(rbox(0.08, 0.006, 0.08, 0.002, col), dx, 0.81, dz));
+    for (const [dx, dz] of [[-0.75, -0.22], [0.72, 0.2]]) { const n = rbox(0.22, 0.012, 0.28, 0.004, '#f6f0e6'); n.rotation.y = dx * 0.4; tb.add(at(n, dx, 0.8, dz)); }
+    tb.add(at(cyl(0.045, 0.04, 0.09, '#f2efe9', 10), -0.42, 0.83, 0.25)); tb.add(at(cyl(0.045, 0.04, 0.09, '#c8643f', 10), 0.4, 0.83, -0.24));
+    at(tb, mx, 0, mz); stat.add(tb); blob(mx, mz, 2.8, 1.6);
+    for (const [i, sp] of MEET_SEATS.entries()) { stat.add(at(cyl(0.2, 0.18, 0.44, ['#6f7f9a', '#c8643f', '#3aa58a'][i % 3], 16), sp.x, 0.22, sp.z)); stat.add(at(cyl(0.21, 0.21, 0.04, '#f3e6d3', 16), sp.x, 0.46, sp.z)); }
+    // 📌 게시판 판 (코르크 · 쪽지 · 왼쪽 끝에 세움)
+    const cb = tex(256, 192, q => {
+      q.fillStyle = '#b98a5a'; q.fillRect(0, 0, 256, 192); q.strokeStyle = '#6b4a34'; q.lineWidth = 10; q.strokeRect(5, 5, 246, 182);
+      text(q, '📌 공용 게시판', 128, 30, 'bold 24px sans-serif', '#fffaf2');
+      const notes = [[22, 52, '#fff3a8', '✅'], [94, 50, '#cfeee6', '❌'], [166, 54, '#ffd6d6', '🩸'], [40, 116, '#dfe8ff', '⏸'], [118, 118, '#fff3a8', '✅'], [186, 112, '#cfeee6', '🗣']];
+      for (const [x, y, c, e] of notes) { q.fillStyle = c; q.fillRect(x, y, 56, 52); q.fillStyle = '#d24c3c'; q.beginPath(); q.arc(x + 28, y + 6, 4, 0, 7); q.fill(); text(q, e, x + 28, y + 30, '22px sans-serif', '#3a2c20'); }
+    });
+    const bd = new T.Group();
+    bd.add(at(rbox(1.0, 0.78, 0.05, 0.02, '#6b4a34'), 0, 1.28, 0));
+    const bp = plane(0.94, 0.72, cb, 0.12); at(bp, 0, 1.28, 0.03); bd.add(bp);
+    for (const sx of [-1, 1]) { bd.add(at(rbox(0.05, 0.9, 0.05, 0.01, '#8a6a4f'), sx * 0.45, 0.45, 0)); bd.add(at(rbox(0.06, 0.04, 0.44, 0.01, '#8a6a4f'), sx * 0.45, 0.03, 0)); }
+    bd.position.set(mx - 1.35, 0, mz + 0.85); bd.rotation.y = YAW.cam; stat.add(bd); blob(mx - 1.35, mz + 0.85, 1.2, 0.7);
+    // 간판 (작은 세움 판)
+    const sgT = tex(320, 80, q => { q.fillStyle = '#2b3140'; q.fillRect(0, 0, 320, 80); q.strokeStyle = '#c9a24a'; q.lineWidth = 4; q.strokeRect(4, 4, 312, 72); text(q, '🏛 연구실 회의실', 160, 42, 'bold 30px sans-serif', '#f3eee2'); });
+    const sgM = plane(1.1, 0.28, sgT, 0.3); sgM.rotation.y = YAW.cam; at(sgM, mx - 1.45, 1.05, mz - 0.95); stat.add(sgM);
+    const pole = at(cyl(0.025, 0.025, 0.9, C.frame, 8), mx - 1.45, 0.45, mz - 0.95); stat.add(pole);
+  }
+
   stat.add(bake(stat)); // 고정 가구 합치기 (그리기 횟수 ↓) · 빛나는 화면(dyn)은 그대로
 
   // ── 사람
@@ -281,6 +327,31 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     people.push(c);
   }
   const SPEED = 0.0011; // m/ms
+  // 🏛 v228.99 회의: 참석자는 길(MEET_LANE)로 들어와 회의 자리에 앉아 말함 · 끝나면 원래 길(없으면 제자리)로
+  const P = ([x, z]) => ({ x, z });
+  const exitFrom = c => { const E = MEET_EXIT[c.s.id] || []; if (!E.length) return []; let bi = 0, bd = 1e9; E.forEach(([x, z], i) => { const d = Math.hypot(x - c.pos.x, z - c.pos.z); if (d < bd) { bd = d; bi = i; } }); return E.slice(bi); };
+  const approach = sp => (sp.f === '-z' ? [[MEET_AX, MEET_LANE], [MEET_AX, sp.z]] : [[sp.x, MEET_LANE]]);
+  let mAt = -1e9, mOn = false, mWho = new Set();
+  // 다음 점 · 회의에서 돌아오는 길이 끝나면 원래 도는 길로
+  const adv = c => { c.ri = (c.ri + 1) % c.route.length; if (c.backN && c.ri >= c.backN) { c.route = ROUTE[c.s.id]; c.ri = 0; c.backN = 0; } };
+  function meetSync(t) {
+    if (t - mAt < 500) return; mAt = t;
+    let m = null; try { m = meet(); } catch { m = null; }
+    mOn = !!m?.on; mWho = mOn && m.who instanceof Set ? m.who : new Set();
+    let k = 0;
+    for (const c of people) {
+      const inM = mOn && mWho.has(c.s.id);
+      if (inM && !c.meet) {
+        const sp = MEET_SEATS[k++ % MEET_SEATS.length];
+        c.meet = sp; c.backN = 0; c.route = [...exitFrom(c), ...approach(sp)].map(P).concat([{ x: sp.x, z: sp.z, f: sp.f, sit: true, w: 1e9, act: 'talk' }]); c.ri = 0; c.wait = 0;
+      } else if (inM) k++;
+      else if (!inM && c.meet) {
+        const back = [...approach(c.meet).reverse(), ...(MEET_EXIT[c.s.id] || []).slice().reverse()].map(P), R0 = ROUTE[c.s.id];
+        c.meet = null; c.ri = 0; c.wait = 0;
+        if (R0) { c.route = [...back, ...R0]; c.backN = back.length; } else { c.route = [...back, { x: c.sp.x, z: c.sp.z, f: c.sp.f, sit: !!c.sp.sit, w: 1e9, act: c.sp.sit ? 'type' : 'idle' }]; c.backN = 0; }
+      }
+    }
+  }
   const lerpYaw = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   function step(c, dt, t) {
     const R = c.route;
@@ -290,11 +361,12 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
       if (c.wait > 0) { // 머무는 중
         c.wait -= dt; if (cur.sit) c.sit = Math.min(1, c.sit + dt / 500); c.act = cur.act || 'idle';
         if (cur.f) c.yaw = lerpYaw(c.yaw, YAW[cur.f], Math.min(1, dt / 200));
-        if (c.wait <= 0) { c.ri = (c.ri + 1) % R.length; }
+        if (cur.w >= 1e8 && c.wait < 1e8) c.wait = 1e9; // 🏛 회의 자리·집 자리는 계속 머묾
+        if (c.wait <= 0) adv(c);
       } else if (c.sit > 0.01) { c.sit = Math.max(0, c.sit - dt / 500); c.act = 'idle'; } // 일어나기 먼저
       else {
         const nx = R[c.ri], dx = nx.x - c.pos.x, dz = nx.z - c.pos.z, d = Math.hypot(dx, dz), mv = SPEED * dt;
-        if (d <= mv) { c.pos.x = nx.x; c.pos.z = nx.z; if (nx.w) c.wait = nx.w; else c.ri = (c.ri + 1) % R.length; }
+        if (d <= mv) { c.pos.x = nx.x; c.pos.z = nx.z; if (nx.w) c.wait = nx.w; else adv(c); }
         else { c.pos.x += dx / d * mv; c.pos.z += dz / d * mv; walking = true; c.yaw = lerpYaw(c.yaw, Math.atan2(dx, dz), Math.min(1, dt / 140)); }
         c.act = 'walk';
       }
@@ -339,6 +411,10 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     e.querySelector('i').style.background = LAB_DOT[c.s.status];
     layer.appendChild(e); pills[c.s.id] = { e, w: 0, h: 0 };
   }
+  // 🏛 회의실 이름표 (누르면 회의실 판) · 회의 중이면 탁자 위 '🗣 연구 회의' 말풍선 + 앉은 사람 이름표에 🗣
+  for (const c of people) { const m = document.createElement('span'); m.className = 'lm'; m.textContent = '🗣'; m.hidden = true; pills[c.s.id].e.appendChild(m); pills[c.s.id].m = m; }
+  const mtag = document.createElement('button'); mtag.type = 'button'; mtag.className = 'labtag labmtag'; mtag.dataset.lab = 'meet'; mtag.setAttribute('aria-label', '연구실 회의실 · 게시판 · 연구 회의'); mtag.innerHTML = '<span class="le">🏛</span><b>회의실</b>'; layer.appendChild(mtag);
+  const mpl = { e: mtag, w: 0, h: 0 };
   const zl = document.createElement('div'); zl.className = 'labsign'; zl.textContent = LAB_NAME; layer.appendChild(zl);
   layer.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) { e.stopPropagation(); onPick(b.dataset.lab); } });
   const onTap = ev => {
@@ -346,17 +422,23 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     let best = null, bd = 34;
     for (const c of people) for (const hy of [1.0, 1.7]) { const q = proj(c.pos.x, hy - (c.sit > 0.5 ? 0.35 : 0), c.pos.z), d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = c; } }
     if (best) onPick(best.s.id);
+    else { const q = proj(MEET_T.x, 0.8, MEET_T.z); if (Math.hypot(q.x - x, q.y - y) < 48) onPick('meet'); } // 🏛 회의 탁자
   };
   renderer.domElement.addEventListener('click', onTap);
   function overlay() {
     const items = [];
     for (const c of people) {
-      const pl = pills[c.s.id];
+      const pl = pills[c.s.id], sm = !!c.meet && c.sit > 0.5;
+      if (pl.m.hidden === sm) { pl.m.hidden = !sm; pl.w = 0; }
       if (!pl.w) { pl.w = pl.e.offsetWidth || 54; pl.h = pl.e.offsetHeight || 18; }
       const q = proj(c.pos.x, 2.3 - c.sit * 0.42 + c.body.position.y, c.pos.z);
       items.push({ k: c.s.id, x: q.x, y: q.y, w: pl.w, h: pl.h });
     }
-    for (const b of pillLayout(items, BW, BH, { pad: 3, gap: 2, iter: 30 })) pills[b.k].e.style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
+    const talk = people.some(c => c.meet && c.sit > 0.5);
+    if (mtag.classList.contains('on') !== talk) { mtag.classList.toggle('on', talk); mtag.innerHTML = talk ? '<span class="le">🗣</span><b>연구 회의</b>' : '<span class="le">🏛</span><b>회의실</b>'; mpl.w = 0; }
+    if (!mpl.w) { mpl.w = mtag.offsetWidth || 60; mpl.h = mtag.offsetHeight || 18; }
+    { const q = talk ? proj(MEET_T.x, 1.9, MEET_T.z) : proj(MEET_T.x - 1.45, 1.5, MEET_T.z - 0.95); items.push({ k: '#m', x: q.x, y: q.y, w: mpl.w, h: mpl.h }); }
+    for (const b of pillLayout(items, BW, BH, { pad: 3, gap: 2, iter: 30 })) (b.k === '#m' ? mtag : pills[b.k].e).style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
   }
 
   // ── 그리기 루프 (카드가 보일 때만 · 초당 20번 · 절전·숨은 탭이면 멈춤)
@@ -364,6 +446,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
   const mode = () => labMode({ visible: seen, paused: !!isPaused(), hidden: typeof document !== 'undefined' && !!document.hidden });
   function frame(dt) {
     t += dt;
+    meetSync(t);
     for (const c of people) step(c, dt, t);
     renderer.render(scene, cam); dirty = false;
     overlay();
@@ -388,6 +471,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     status(s) { const pl = pills[s.id]; if (pl) pl.e.querySelector('i').style.background = LAB_DOT[s.status]; },
     head: id => { const c = people.find(p => p.s.id === id); return c ? proj(c.pos.x, 1.7 - c.sit * 0.35, c.pos.z) : null; },
     get running() { return !!(raf || tmo); },
+    get meeting() { return people.filter(c => c.meet).map(c => c.s.id); }, // 🏛 시험·확인용
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, w: BW, h: BH }),
     destroy() {
       if (dead) return; dead = true;

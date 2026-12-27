@@ -20,11 +20,13 @@ export function labPopHtml(s, det = '') {
     + `<div class="lph"><span class="le">${s.emoji}</span><b>${esc(s.name)}</b><span class="lr">${esc(s.role)}</span></div>`
     + `<p class="lpd">${esc(s.desc)}</p>`
     + (det ? `<div class="ldbody">${det}</div>` : `<div class="lps"><i style="background:${LAB_DOT[s.status]}"></i>${esc(labStatusText(s))}</div>`)
-    + `<div class="lpm"><span>📍 ${esc(LAB_ZONES[s.zone] || '')}</span>${(s.nos || []).length ? `<span>💡 대표님 아이디어 ${s.nos.map(n => '#' + n).join(' · ')}</span>` : '<span>💡 대표님이 고른 새 직원</span>'}</div></div>`;
+    + `<div class="lpm"><span>📍 ${esc(s.where || LAB_ZONES[s.zone] || '')}</span>${s.meta ? `<span>${esc(s.meta)}</span>` : (s.nos || []).length ? `<span>💡 대표님 아이디어 ${s.nos.map(n => '#' + n).join(' · ')}</span>` : '<span>💡 대표님이 고른 새 직원</span>'}</div></div>`;
 }
 
-// card: #labcard · opt: { srv, on(), gl(), force(), isPaused(), detail(id) → 자세히 글 (없으면 작은 카드) }
-export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok: false }), force = () => false, isPaused = () => false, detail = null } = {}) {
+// 🏛 v228.99 연구실 회의실 (직원 아님 · 큰 판만 · 3D 회의 탁자·머리 단추·이름표로 엶)
+export const LAB_MEET = Object.freeze({ id: 'meet', emoji: '🏛', name: '연구실 회의실', role: '📌 공용 게시판 · 🗣 연구 회의', desc: '직원들이 찾은 것(증명·탈락·새는 곳·보류)을 한 판에 모으고, 새 글이 모이면 Haiku 가 짧게 회의해 다음 그림자 실험 3개를 정해요 (매매·설정은 안 바꿈)', zone: '', where: '회의 탁자 (앞 가운데)', meta: '🗣 3시간에 한 번 · 하루 4번까지', nos: [], status: 'work', line: '' });
+// card: #labcard · opt: { srv, on(), gl(), force(), isPaused(), detail(id) → 자세히 글 (없으면 작은 카드), meet() → { on, who:Set } 3D 회의, meetHead() → 머리 줄 꼬리 }
+export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok: false }), force = () => false, isPaused = () => false, detail = null, meet = () => ({ on: false, who: new Set() }), meetHead = () => '' } = {}) {
   const stub = { kick() {}, sync() {}, destroy() {}, mode: 'off' };
   if (!card) return stub;
   if (labMode({ srv }) === 'off') { card.hidden = true; return stub; } // ☁️ 서버 페이지
@@ -41,7 +43,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
     }
   };
   const show = (id, again = false) => {
-    const s = labStaff(id); if (!s) return;
+    const s = id === 'meet' ? LAB_MEET : labStaff(id); if (!s) return;
     let det = ''; if (typeof detail === 'function') { try { det = String(detail(id) || ''); } catch { det = ''; } }
     const old = pop, y = again && old?.dataset.lab === id ? old.querySelector('.ldbody')?.scrollTop || 0 : 0;
     const w = document.createElement('div'); w.innerHTML = labPopHtml(s, det); const el = w.firstChild; el.dataset.lab = id;
@@ -69,6 +71,10 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
   box.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) show(b.dataset.lab); });
   const cnt = card.querySelector('#labcnt'), head = () => { if (cnt) { const t = labHeadText(); if (cnt.textContent !== t) cnt.textContent = t; } }; // 🧪 v228.89 머리 줄 = 진짜 상태 수
   head();
+  // 🏛 v228.99 머리 줄 꼬리 (📌 게시판 n · 마지막 회의 HH:MM) · 회의실 단추
+  const mh = card.querySelector('#labmeet'), mhead = () => { if (!mh) return; let t = ''; try { t = String(meetHead() || ''); } catch { t = ''; } if (mh.textContent !== t) mh.textContent = t; mh.hidden = !t; };
+  mhead(); const mtick = setInterval(() => { if (!dead) mhead(); }, 10e3);
+  card.querySelector('#labmeetbtn')?.addEventListener('click', e => { e.stopPropagation(); show('meet'); });
   const off = onLabChange(s => { head(); if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.dataset.lab === s.id) show(s.id, true); });
   const want = () => {
     if (!on() || failed) return 'chips';
@@ -87,7 +93,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
       const mod = await import('./lab3d.js');
       if (dead || want() !== '3d') return;
       box.innerHTML = ''; card.classList.remove('labflat'); card.classList.add('lab3d');
-      r3 = await mod.createLab3d(box, { force: !!force(), isPaused, onPick: show, onFail: () => { failed = true; chips(); } });
+      r3 = await mod.createLab3d(box, { force: !!force(), isPaused, onPick: show, onFail: () => { failed = true; chips(); }, meet });
       if (!r3) { failed = true; chips(); }
     } catch (e) { console.warn('B1 픽셀 랩스 3D 를 못 켜서 칩 목록으로 봅니다', e); failed = true; chips(); }
     finally { busy = false; }
@@ -100,6 +106,6 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
     get mode() { return r3 ? '3d' : box.querySelector('.labchips') ? 'chips' : 'wait'; },
     kick() { r3?.kick(); },
     sync() { if (!on()) failed = false; sync(); },
-    destroy() { dead = true; io?.disconnect(); off(); close(); document.removeEventListener('keydown', onKey); try { r3?.destroy(); } catch { /* 이미 */ } r3 = null; },
+    destroy() { dead = true; clearInterval(mtick); io?.disconnect(); off(); close(); document.removeEventListener('keydown', onKey); try { r3?.destroy(); } catch { /* 이미 */ } r3 = null; },
   };
 }
