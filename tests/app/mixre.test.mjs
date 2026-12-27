@@ -218,6 +218,12 @@ test('🟢 실전 직원: 회의가 기다림 · 점수판에 합친 점수 (MRU
     if (y.parts.DIANA) assert.equal(x.parts.MCD, 0.5, '엇갈림 → 다시 정리 점수');
   }
   assert.notDeepEqual(totals(b), totals(a), '합계 바뀜');
+  // ⏱ 실전 직원만 기다림: 연습 직원(민재·헌재) 다시 정리는 회의를 막지 않음
+  const nv = new Promise(() => {}), sp = R.mrSplit(ctx(P2()).cfg, { TARO: nv, DIANA: Promise.resolve(null), LEVI: nv });
+  assert.deepEqual(Object.keys(sp.now), ['DIANA']); assert.deepEqual(Object.keys(sp.later).sort(), ['LEVI', 'TARO']);
+  assert.deepEqual(Object.keys(await R.mrDone(sp.now)), ['DIANA'], '안 끝나는 연습 요청을 기다리지 않음');
+  assert.deepEqual(R.mrSplit(ctx(P2(), { mixRe: 'shadow' }).cfg, { DIANA: nv }).now, null, '⚙ 연습만이면 안 기다림');
+  assert.deepEqual(R.mrSplit({}, null), { now: null, later: null });
   assert.ok(o.said.some(([w, t]) => w === 'DIANA' && /🤝 합의·재정리 \(🟢 실전/.test(t)));
   assert.ok(b.analysts.mr?.DIANA?.map, '재회의용');
   const o2 = io(), { l: l2, sent: s2 } = realLLM();

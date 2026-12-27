@@ -154,6 +154,13 @@ export function mrStart(llm, ctx = {}, mxP = null, reps = {}, { keyOk = false, n
   return Object.keys(out).length ? out : null;
 }
 export const mrAnyLive = (cfg, ps, now = Date.now(), st = mrState()) => !!ps && Object.keys(ps).some(w => mrLive(cfg, w, now, st));
+// ⏱ 나누기: 🟢 실전 직원만 회의가 기다림 (now) · 🧪 연습·↩ 쉼 직원은 기다리지 않고 나중에 기록 (later) · 없으면 null
+export function mrSplit(cfg, ps, now = Date.now(), st = mrState()) {
+  if (!ps) return { now: null, later: null };
+  const a = {}, b = {};
+  for (const [w, p] of Object.entries(ps)) { let lv = false; try { lv = mrLive(cfg, w, now, st); } catch { lv = false; } (lv ? a : b)[w] = p; }
+  return { now: Object.keys(a).length ? a : null, later: Object.keys(b).length ? b : null };
+}
 export async function mrDone(ps) {
   if (!ps) return null;
   const ks = Object.keys(ps), vs = await Promise.all(ks.map(k => Promise.resolve(ps[k]).catch(e => ({ ok: false, why: short(e?.message || e, 40) }))));
