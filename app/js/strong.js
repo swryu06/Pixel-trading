@@ -19,6 +19,7 @@ import { load, save } from './store.js';
 import { warnBlock } from './market.js';
 import { hbOutcome, hbBought, refPx } from './holdbook.js';
 import { rtOf, tOf, kstDay } from './rsoft.js';
+import { ubLive, ubRecord } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기 (강한 코인 후보 더하기 · 회의 번호 기록)
 import { SGP, SG_MEET_VIA, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
 
 export const SG = Object.freeze({ key: 'sgBook', gk: 'yjGate', days: 7, kCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 16, tickMs: 10 * 60e3, minHv: 5e7, top: 40, strongS: 1.5, show: 5, gDays: 3, gSampDay: 80, slimMax: 1600, memoMs: 15e3, injHs: 0.05, ageMs: 3 * 60e3, yjMin: 5, csCap: 500, waitMin: 8 });
@@ -109,8 +110,11 @@ export function rsScan(polls, o = {}) {
   const all = Object.values(by).sort((a, b) => (b.ok || 0) - (a.ok || 0) || b.s - a.s);
   return { at: now, n: all.length, mk: { 5: r2(mk[5]), 15: r2(mk[15]), 60: r2(mk[60]) }, btc: bt, by, list: all.slice(0, SG.top), strong: all.filter(x => x.ok).map(x => x.m) };
 }
+// 🚪 v228.97 회의 막힘 풀기 실전인가 (훑기마다 · 10초 기억)
+let ubMemo = null;
+const ubOnNow = (cfg, now = Date.now()) => { if (ubMemo && ubMemo.cfg === cfg && now - ubMemo.at <= 10e3 && now >= ubMemo.at) return ubMemo.v; let v = false; try { v = ubLive(cfg || {}, now); } catch { v = false; } ubMemo = { at: now, cfg, v }; return v; };
 // 회의 후보에 붙일 작은 값
-export const rsSlim = x => (x ? { s: x.s, e5: x.e5, e15: x.e15, e60: x.e60, tg: x.tg.slice(0, 4), ...(x.ok ? { ok: 1 } : {}) } : null);
+export const rsSlim = x => (x ? { s: x.s, e5: x.e5, e15: x.e15, e60: x.e60, tg: x.tg.slice(0, 4), ...(x.ok ? { ok: 1 } : {}), ...(x.tg.includes('far') ? { far: 1 } : {}) } : null); // 🚪 v228.97 far: 1시간 평균보다 너무 위 (태그가 4개 넘어 잘려도 회의 막힘 풀기가 빼게)
 export const rsTags = x => (x?.tg || []).map(t => RS_KO[t] || t);
 
 // ── 기록 (그림자 · 비교 · 실전 · 유진 막힘 표본) ─────────────────────────
@@ -397,7 +401,7 @@ export function sgInstall(Engine) {
   // A: 1분 시세를 받은 뒤 (pollAll 성공 → kimpPollTick 자리)
   wrap('kimpPollTick', function (o, a) { try { this.skScanTick(a[0] ?? Date.now()); } catch { /* 💪 기록만 */ } return typeof o === 'function' ? o.apply(this, a) : undefined; });
   // B 실전: 혼자 강한 코인 2개를 1단계 깊게 볼 목록·회의 후보에
-  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg)) return w; const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
+  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg) && !ubOnNow(this.cfg)) return w; /* 🚪 v228.97 회의 막힘 풀기가 실전이면 💪 AI 자리 증명 없이도 더함 */ const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
   wrap('v175Picks', function (o, a) {
     const r = typeof o === 'function' ? o.apply(this, a) : undefined;
     try {
@@ -408,7 +412,7 @@ export function sgInstall(Engine) {
     } catch { /* 표시만 */ }
     return r;
   });
-  wrap('v175Res', function (o, a) { const r = typeof o === 'function' ? o.apply(this, a) : undefined; try { this.skMeet(a[0], a[1]); } catch { /* 💪 기록만 */ } return r; });
+  wrap('v175Res', function (o, a) { const r = typeof o === 'function' ? o.apply(this, a) : undefined; try { this.skMeet(a[0], a[1]); } catch { /* 💪 기록만 */ } try { ubRecord(a[0], a[1]); } catch { /* 🚪 v228.97 회의 번호 기록만 */ } return r; });
   wrap('v175Tick', function (o, a) { const r = typeof o === 'function' ? o.apply(this, a) : null; try { this.skTick(a[0] ?? Date.now()); } catch { /* 💪 채점 (기다리지 않음) */ } return r; });
   // C: 유진 매수 길 결과 (산 것 · 막은 관문)
   wrap('deskTry', async function (o, a) {

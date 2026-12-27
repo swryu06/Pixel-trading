@@ -287,7 +287,7 @@ test('☁️ 서버 → 폰 작은 칸 (wkSlim → wkIn · lmSlim → lmIn) · �
   assert.match(read('app/js/srvhost.js'), /wk: \(\(\) => \{ try \{ const y = learnY\(cfg\); return wkSlim\(cfg, trades, now/);
   assert.match(read('app/js/srvhost.js'), /lm: \(\(\) => \{ try \{ return lmSlim\(cfg\)/);
   assert.match(read('app/js/viewer.js'), /st\.wk = wkIn\(M\.wk\) \|\| undefined; st\.lm = lmIn\(M\.lm\) \|\| undefined;/);
-  assert.match(read('app/js/main.js'), /wkBoard\(\) \+ lmHtml\(engine\.cfg, S\.srvView\(\) \? lmIn\(engine\.st\.lm\) \|\| \{\} : null\)/);
+  assert.match(read('app/js/main.js'), /wkBoard\(\) \+ (?:ubBoard\(\) \+ )?lmHtml\(engine\.cfg, S\.srvView\(\) \? lmIn\(engine\.st\.lm\) \|\| \{\} : null\)/);
   assert.match(read('app/js/v175.js'), /\.\.\.wkTeam\(market\), \.\.\.lmTeam\(market\)/);
 });
 

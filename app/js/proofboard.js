@@ -44,6 +44,7 @@ import { SGP, sgMode, sgState, sgPhase } from './strongslot.js';
 import { TF, tfMode, tfLoad, tfProof, tfPhase } from './tgtfit.js'; // 🎯 v228.91
 import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 v228.96 학습 공식 (직원마다)
 import { TL } from './tarolearn.js';
+import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 
 export const PB = Object.freeze({ key: 'pbBoard', hist: 'pbHist', everyMs: 10 * 60e3, memoMs: 60e3, slimMax: 4000, maxRows: 80 });
@@ -214,6 +215,9 @@ plRegister({ id: 'learnMore', name: '📐 학습 공식 다른 직원에게도',
 // ⚖️ 직원 무게 합계 유지 (되돌림 점검만 · 증명 길이 아니라 상태만: 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'wgtKeep', name: '⚖️ 직원 무게 합계 유지', set: 'wgtKeep', ez: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 나쁘면 3일 되돌림)',
   state: cx => { const m = wkMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return wkRest(cx.now, wkState()) ? 'rest' : 'live'; } });
+// 🚪 v228.97 회의 막힘 풀기 (되돌림 점검만 · 켬 · 쉬는 중 · 꺼짐)
+plRegister({ id: 'meetUnblock', name: '🚪 회의 막힘 풀기', set: 'meetUnblock', ez: '약한 장에서 혼자 강한 코인은 회의까지 (나쁘면 3일 되돌림)',
+  state: cx => { const m = ubMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return ubRest(cx.now, ubState()) ? 'rest' : 'live'; } });
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
 // ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
 const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');
