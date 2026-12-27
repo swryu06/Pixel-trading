@@ -72,7 +72,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
   const cnt = card.querySelector('#labcnt'), head = () => { if (cnt) { const t = labHeadText(); if (cnt.textContent !== t) cnt.textContent = t; } }; // 🧪 v228.89 머리 줄 = 진짜 상태 수
   head();
   // 🏛 v228.99 머리 줄 꼬리 (📌 게시판 n · 마지막 회의 HH:MM) · 회의실 단추
-  const mh = card.querySelector('#labmeet'), mhead = () => { if (!mh) return; let t = ''; try { t = String(meetHead() || ''); } catch { t = ''; } if (mh.textContent !== t) mh.textContent = t; mh.hidden = !t; };
+  const mh = card.querySelector('#labmeet'), mb = card.querySelector('#labmeetbtn'), mhead = () => { if (!mh) return; let t = ''; try { t = String(meetHead() || ''); } catch { t = ''; } if (mh.textContent !== t) mh.textContent = t; mh.hidden = !t; if (mb) mb.hidden = !t; }; // 🏛 ⚙ 끄면 단추도 숨김 (끈 것 = 예전 그대로)
   mhead(); const mtick = setInterval(() => { if (!dead) mhead(); }, 10e3);
   card.querySelector('#labmeetbtn')?.addEventListener('click', e => { e.stopPropagation(); show('meet'); });
   const off = onLabChange(s => { head(); if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.dataset.lab === s.id) show(s.id, true); });

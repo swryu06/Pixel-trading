@@ -26,7 +26,7 @@ import { qaLoad, qaQueue } from './labqa.js';
 import { rfLoad } from './labrf.js';
 
 export const BM = Object.freeze({
-  key: 'labMeetSt', who: 'LABM', model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 600, estKRW: 10, capKRW: 60, timeoutMs: 60e3,
+  key: 'labMeetSt', who: 'LABM', model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000, estKRW: 10, capKRW: 60, timeoutMs: 60e3,
   gapMs: 3 * 3600e3, perDay: 4, hmFrom: 8 * 60, minNew: 2, retryMs: 30 * 60e3, tgDay: 4,
   keep: 60, keepDays: 14, firstDays: 3, loopMs: 60e3, showMs: 60e3, runMs: 3 * 60e3, top: 8, nextMax: 3, dropMax: 5, qKeep: 3,
   xsHm: 3 * 60 + 10, xsMax: 8, xsKeep: 20,
@@ -51,7 +51,7 @@ export function bmLeakTag(id) {
 }
 // 규칙 열쇠 (같은 실험인지 · 이름 말고 조건으로)
 const OPK = { '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le' };
-export const bmRuleKey = r => (r && Array.isArray(r.when) ? `rule:${r.when.map(c => `${c.f}.${OPK[c.op] || 'x'}.${c.v}`).sort().join('&')}|${r.stop}|${r.target}|${r.hold}`.slice(0, 60) : '');
+export const bmRuleKey = r => (r && Array.isArray(r.when) ? `rule:${r.when.map(c => `${c?.f}.${OPK[c?.op] || 'x'}.${c?.v}`).sort().join('&')}|${r.stop}|${r.target}|${r.hold}`.slice(0, 60) : '');
 
 // ── 저장
 export function bmLoad() {
@@ -95,9 +95,9 @@ export function bmCollect(s, now = Date.now(), src = null) {
   const g = f => { try { return f(); } catch { return null; } };
   const rf = src ? src.rf : g(rfLoad), eh = src ? src.eh : g(ehLoad), qa = src ? src.qa : g(qaLoad);
   const from = now - BM.firstDays * 864e5, sn = k => (fin(+s.seen[k]) ? +s.seen[k] : from);
-  const out = [];
+  const out = [], tr = f => { try { f(); } catch { /* 이 기록만 건너뜀 · 다른 기록·회의는 그대로 */ } };
   // 🧮 규리: 통과·보류가 바뀐 줄
-  if (rf && Array.isArray(rf.log)) {
+  if (rf && Array.isArray(rf.log)) tr(() => {
     let m = sn('rf');
     for (const r of rf.log) {
       if (!Array.isArray(r) || !(+r[0] > sn('rf'))) continue;
@@ -106,9 +106,9 @@ export function bmCollect(s, now = Date.now(), src = null) {
       m = Math.max(m, +at);
     }
     s.seen.rf = m;
-  }
+  });
   // 🔬 은호 아이디어 (💡 · 🩺 보미 규칙 · 🏛 회의) · 밤 실험
-  if (eh && typeof eh === 'object') {
+  if (eh && typeof eh === 'object') tr(() => {
     let m = sn('eh');
     for (const x of Array.isArray(eh.ideas) ? eh.ideas : []) {
       if (!x || !(+x.at > sn('eh'))) continue;
@@ -126,13 +126,13 @@ export function bmCollect(s, now = Date.now(), src = null) {
       }
       s.seen.ex = +e.at;
     }
-  }
+  });
   // 🩺 보미 새는 곳 (순위가 새로 셈될 때 · 같은 곳은 숫자만 새로)
   const rk = qa?.rank;
-  if (rk && +rk.at > sn('qa')) {
+  if (rk && +rk.at > sn('qa')) tr(() => {
     for (const x of Array.isArray(rk.top) ? rk.top : []) if (x && x.id) out.push(bmPost(s, { who: 'qual', kind: 'leak', what: x.id, tag: bmLeakTag(x.id), ko: x.ko, effect: x, at: rk.at }, now));
     s.seen.qa = +rk.at;
-  }
+  });
   return { n: out.filter(r => r.ok && !r.merged).length, merged: out.filter(r => r.merged).length };
 }
 
@@ -252,7 +252,7 @@ export async function bmMeet(eng, now = Date.now(), { ask = bmAsk, send = tgSend
     const L = Array.isArray(s.q[x.who]) ? s.q[x.who] : []; s.q[x.who] = [...L, { at: now, what: x.what, why: x.why, mid: id }].slice(-BM.qKeep);
     return { ...x, q: ok };
   });
-  const failed = new Set(s.posts.filter(p => p.kind === 'hold' || p.kind === 'dropped').map(p => p.what));
+  const failed = new Set(s.posts.filter(p => p.kind === 'hold' || p.kind === 'dropped').flatMap(p => [p.what, p.ko].filter(Boolean))); // AI 는 자료의 이름(ko)이나 id 를 씀
   const drop = r.v.drop.map(d => ({ id: d, f: failed.has(d) ? 1 : 0 }));
   const who = [...new Set(['lead', ...newP.map(p => p.who), ...next.map(x => x.who)])].filter(x => BM_IDS.includes(x)).slice(0, 6);
   s.last = { id, at: now, sum: r.v.sum, next, drop, who, n: newP.length };

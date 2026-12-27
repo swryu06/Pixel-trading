@@ -205,3 +205,12 @@ test('🏛 설정 4곳 · 옮기기 · 백업 · 3D 탁자 · sw · README · �
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.99 🏛 연구실 회의실') === rd.indexOf('\n## ') + 1);
   assert.match(read('app/js/names.js'), /LABM: \['🏛 연구실 회의 \(B1\)'/);
 });
+
+test('🔧 검사 고침: 한 기록이 망가져도 다른 기록은 모음 · drop 은 이름(ko)으로도 실패 표시 · 답 길이 여유', () => {
+  fresh(); const s = st0();
+  const src = { rf: { log: [[NOW - 60e3, 'lane:x', 0, '표본 적음']], v: { 'lane:x': { ko: '🧪 x 길', n: 5, t: 0.4 } } }, eh: { ideas: [{ at: NOW - 30e3, rule: { when: [null], stop: 1, target: 1, hold: 30 }, pass: false, name: '깨진 규칙' }], get exp() { throw new Error('boom'); } }, qa: { rank: { at: NOW - 10e3, top: [{ id: 'chase', ko: '🪝 추격', n: 20, mean: -0.4, t: -3 }] } } };
+  const r = BMm.bmCollect(s, NOW, src);
+  assert.ok(r.n >= 2, '규리·보미 글은 올라감');
+  assert.ok(s.posts.some(p => p.id === 'hold:ref:lane:x') && s.posts.some(p => p.kind === 'leak'));
+  assert.ok(BM.maxTokens >= 1000, 'Haiku 생각 + 한국어 JSON 이 잘리지 않게');
+});
