@@ -4,18 +4,18 @@
 //   점수 기준 아래 · 회의 못 감 · 매수 판정인데 매수 직전 관문에서 막힘). AI 밖 줄(ai0)은 안 셈 (회의 후보가 아님)
 //   코인 · 시각 · 기준 가격(매수가 썼을 값 = 현재가 + 호가 차이 절반 ≈ 매도 1호가) · 시완 손절·목표 · 이유 꼬리표 (여러 개)
 //   이유 꼬리표: 승우 위험 코드 → 없으면 도현 → 리스크 팀 반대 코드 (📉 점수 진단과 같은 RISK_KO) + below_bar · gate · insp · more · nocode
-//   같은 코인 30분 안 다시 본 회의는 첫 줄만 (재회의·다시 훑기로 건수가 부풀지 않게)
-//  채점 (예측 채점 때 · 65분 뒤 · 16시간 안 · 한 번에 코인 8개): 회의 뒤 5분봉으로 🔮 이때 샀다면(xr)과 같은 매도 규칙(analog exitWhy:
-//   손절·목표·20분 점검·본전·추적) → 30분 · 60분 수익 − 왕복 비용 (⚙ 수수료 + 미끄러짐 × 2) · 60분 안 최고 상승 (비용 전)
+//   같은 코인 30분 안 다시 본 회의는 한 줄만 (재회의·다시 훑기로 건수가 부풀지 않게) · 🔧 더 센 줄(AI 판정 > 회의 못 감·기준 아래 · 매수 > 관망)이 오면 바꿈 · 매수 줄은 안 버림 (lv 만 합침)
+//  채점 (🔧 10분마다 엔진 v175Tick · 65분 뒤 · 16시간 안 · 한 번에 코인 24개): 🔧 진입 = 회의 끝 뒤 첫 5분봉 시가 + 호가 차이 절반 (회의 동안 오른 값을 안 놓침) · 그 뒤 5분봉으로 🔮 이때 샀다면(xr)과 같은 매도 규칙(analog exitWhy:
+//   손절·목표·20분 점검·본전·추적) → 30분 · 60분 (봉 수 말고 시각으로 자름) 수익 − 왕복 비용 (⚙ 수수료 + 미끄러짐 × 2) · 60분 안 최고 상승 (비용 전)
 //   그때 실제로 샀으면 (회의 뒤 30분 안 매수 · 보유) 관망 줄에서 빼고 b · 실제 거래 % x 를 남김 (🧱 되돌림용)
-//  보관: 7일 · 900줄 (줄 약 120바이트 → 약 110KB) · 새로고침해도 남음 · 서버가 계산해 폰엔 요약만 (stSlice hb · 1.5KB 안)
+//  보관: 7일 · 🔧 하루 120줄 (넘치면 못 채점·회의 못 감 줄부터 버림) + 그림자 s 300줄 · 실전 영향 lv 120줄 30일은 따로 (줄 약 120바이트 → 약 150KB) · 새로고침해도 남음 · 서버가 계산해 폰엔 요약만 (stSlice hb · 1.5KB 안)
 //  카드: 전체 n · 관망이 맞음 % (60분 순수익 ≤ 0) · 놓친 돈 평균 (+ 인 줄 평균) · 이유별 n · 맞음% · 평균 · t · 산 거래 평균과 비교
 import { load, save } from './store.js';
 import { exitWhy } from './analog.js';
 import { RISK_KO } from './scorediag.js';
 import { RS, rsJudge, rsLive, rsMode, rsPhase, rsState, rsProof, rsRevert, rsStep, rtOf, codeWall, tOf, kstDay, rsMemoReset } from './rsoft.js';
 
-export const HB = Object.freeze({ key: 'holdBook', days: 7, cap: 900, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 8, bars30: 6, bars60: 12, boughtMin: 30, minN: 10, t: 1.5, maxTags: 6, slimRows: 10, slimMax: 1500, memoMs: 15e3 });
+export const HB = Object.freeze({ key: 'holdBook', days: 7, dayCap: 120, sCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, boughtMin: 30, minN: 10, t: 1.5, maxTags: 6, slimRows: 10, slimMax: 1500, memoMs: 15e3 });
 export const HB_KO = Object.freeze({ ...RISK_KO, below_bar: '점수 기준 아래', gate: '매수 직전 관문', insp: '다인 감사', more: '회의 못 감', nocode: '이유 없음' });
 const fin = Number.isFinite;
 const DAY = 86400e3;
@@ -28,10 +28,15 @@ const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-
 const TAG_RE = /^[a-z_]{2,16}$/;
 
 export const hbRows = () => { try { const s = load(HB.key, null); return Array.isArray(s?.rows) ? s.rows.filter(r => r && typeof r === 'object' && typeof r.m === 'string' && fin(r.at)) : []; } catch { return []; } };
-// 7일 · 900줄만 (오래된 것부터 버림)
+// 🔧 7일 · 하루 dayCap 줄 (넘치면 못 채점 → 회의 못 감·기준 아래 → 오래된 것부터 버림) · 그림자 s · 실전 영향 lv 줄은 따로 (증명·되돌림이 일반 줄에 밀려 사라지지 않게)
+const dropW = r => (r.gx ? 0 : r.k === 'more' || r.k === 'bar' ? 1 : 2);
 export function hbPrune(rows, now = Date.now()) {
-  const keep = rows.filter(r => now - r.at <= HB.days * DAY && r.at <= now + 60e3).sort((a, b) => a.at - b.at);
-  return keep.slice(-HB.cap);
+  const ok = rows.filter(r => r.at <= now + 60e3 && now - r.at <= (r.lv ? HB.lvDays : HB.days) * DAY).sort((a, b) => a.at - b.at);
+  const lv = ok.filter(r => r.lv).slice(-HB.lvCap), sh = ok.filter(r => r.s && !r.lv).slice(-HB.sCap);
+  const byD = {};
+  for (const r of ok) if (!r.lv && !r.s) (byD[kstDay(r.at)] ||= []).push(r);
+  const gen = Object.values(byD).flatMap(a => (a.length <= HB.dayCap ? a : [...a].sort((x, y) => dropW(y) - dropW(x) || y.at - x.at).slice(0, HB.dayCap)));
+  return [...lv, ...sh, ...gen].sort((a, b) => a.at - b.at);
 }
 const hbSave = (rows, now) => { save(HB.key, { v: 1, rows: hbPrune(rows, now) }); slim = null; };
 
@@ -46,28 +51,29 @@ export function hbWhy(r, b, need) {
   if (r.ace && codesOf(r.ace.risk_codes).length) c = codesOf(r.ace.risk_codes);
   else if (r.zen && codesOf(r.zen.risk_codes).length) c = codesOf(r.zen.risk_codes);
   else if (rs === 'risk') { const t = r.guard?.team || {}; c = [...new Set(['AGGR', 'NEUT', 'CONS'].flatMap(k => (t[k]?.approve === false ? codesOf(t[k].risk_codes) : [])))]; }
-  if (rs === 'weak') c = [...c, 'below_bar'];
+  if ((r.ace?.rsc || r.zen?.rsc) && !c.includes('resistance')) c = ['resistance', ...c]; // 🧱 실전이 저항을 뺐는데도 관망 (다른 위험 · 거절권 못 씀)
+  if (rs === 'weak' || r.bh || r.ace?.bar) c = [...c, 'below_bar']; // 🔧 승우 매수 의견이 🎚 기준 아래라 관망 (barHold) → '이유 없음' 이 아니라 기준 아래
   if (['insp', 'orc', 'zocap'].includes(rs)) c = [...c, 'insp'];
   if (!c.length) c = ['nocode'];
   return { k: rs.slice(0, 8), c: [...new Set(c)].slice(0, HB.maxTags) };
 }
-// 매수가 썼을 기준 가격: 현재가 + 호가 차이 절반 (≈ 매도 1호가)
-export const refPx = (pick, b) => { const p = +(pick?.ticker?.price ?? b?.price), sp = +pick?.book?.spreadPct; return p > 0 ? +(p * (1 + (fin(sp) && sp > 0 ? sp / 200 : 0))).toPrecision(8) : null; };
-// 회의 한 번 → 새 줄들 (같은 코인 30분 안 줄이 이미 있으면 안 넣음)
+// 매수가 썼을 기준 가격: 현재가 + 호가 차이 절반 (≈ 매도 1호가) · 🔧 회의 앞 값이라 채점은 회의 끝 뒤 첫 봉 시가 + hs 를 씀 (px 는 봉이 없을 때만)
+const halfSp = pick => { const sp = +pick?.book?.spreadPct; return fin(sp) && sp > 0 ? sp / 2 : 0; };
+export const refPx = (pick, b) => { const p = +(pick?.ticker?.price ?? b?.price); return p > 0 ? +(p * (1 + halfSp(pick) / 100)).toPrecision(8) : null; };
+// 회의 한 번 → 새 줄들 (같은 회의 안 같은 코인은 한 줄 · 앞 회의와의 중복은 hbMerge)
 export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
   if (!res || !Array.isArray(res.board)) return [];
   const need = fin(res.need) ? res.need : fin(res.needBase) ? res.needBase : null;
   const byM = new Map();
   for (const r of [res, ...(res.others || []), ...(res.extras || [])]) if (r?.market && r.decision && r.reason !== 'error' && !byM.has(r.market)) byM.set(r.market, r);
   const rt = r3(rtOf(cfg)), live = rsLive(cfg, now), out = [];
-  const recent = m => rows.some(x => x.m === m && Math.abs(now - x.at) < HB.dedupMin * 60e3) || out.some(x => x.m === m);
   for (const b of res.board) {
-    if (!b || b.pre || b.ai0 || typeof b.market !== 'string' || recent(b.market)) continue;
+    if (!b || b.pre || b.ai0 || typeof b.market !== 'string' || out.some(x => x.m === b.market)) continue;
     const pick = (snap?.picks || []).find(p => p.market === b.market) || null, r = byM.get(b.market) || null;
     const px = refPx(pick, b); if (!px) continue;
-    const W = hbWhy(r, b, need), sp = +(b.plan?.sp ?? pick?.sim?.stopPct), tp = +(b.plan?.tp ?? pick?.sim?.targetPct);
+    const W = hbWhy(r, b, need), sp = +(b.plan?.sp ?? pick?.sim?.stopPct), tp = +(b.plan?.tp ?? pick?.sim?.targetPct), hs = halfSp(pick);
     let J = null; try { J = pick ? rsJudge(pick, cfg) : null; } catch { J = null; }
-    const row = { m: b.market, at: now, px, rt, k: W.k, c: W.c, ...(fin(sp) && sp > 0 ? { sp: r3(sp) } : {}), ...(fin(tp) && tp > 0 ? { tp: r3(tp) } : {}) };
+    const row = { m: b.market, at: now, px, rt, k: W.k, c: W.c, ...(hs > 0 ? { hs: r3(hs) } : {}), ...(fin(sp) && sp > 0 ? { sp: r3(sp) } : {}), ...(fin(tp) && tp > 0 ? { tp: r3(tp) } : {}) };
     if (J?.known) row.rj = [J.rp, J.rn, J.lim, J.weak ? 1 : 0];
     if (W.k !== 'buy' && W.c.length === 1 && W.c[0] === 'resistance' && J?.weak) row.s = 1; // 🧱 저항 완화 그림자 매수
     if (W.k === 'buy' && live && J?.weak && (r?.ace?.rsc || r?.zen?.rsc || codeWall(pick))) row.lv = 1; // 🧱 실전 완화가 이 매수에 닿음
@@ -75,25 +81,43 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
   }
   return out;
 }
+// 🔧 30분 안 같은 코인: 더 센 줄로 바꿈 (매수 3 > AI 판정 2 > 회의 못 감·기준 아래 1 · 그림자 s +0.5) · 매수 줄끼리는 lv 만 합침 · 같은 세기면 첫 줄 → { rows, n }
+const rankOf = r => (r.k === 'buy' ? 3 : r.k === 'more' || r.k === 'bar' ? 1 : 2) + (r.s ? 0.5 : 0);
+export function hbMerge(rows, add, now = Date.now()) {
+  const out = [...rows]; let n = 0;
+  for (const x of add) {
+    const i = out.findIndex(y => y.m === x.m && !y.g && !y.gx && Math.abs(x.at - y.at) < HB.dedupMin * 60e3);
+    if (i < 0) { out.push(x); n++; continue; }
+    const y = out[i];
+    if (x.k === 'buy' && y.k === 'buy') { if (x.lv && !y.lv) { out[i] = { ...y, lv: 1 }; n++; } continue; }
+    if (rankOf(x) > rankOf(y)) { out[i] = x; n++; }
+  }
+  return { rows: out, n };
+}
 // 엔진 고리: 회의 끝 (v175Res) · 실패해도 회의·매매 그대로
 export function hbMeet(res, snap, cfg = {}, now = Date.now()) {
   try {
-    const rows = hbRows(), add = hbMeetRows(res, snap, cfg, rows, now);
-    if (add.length) hbSave([...rows, ...add], now);
-    return add.length;
+    const rows = hbRows(), M = hbMerge(rows, hbMeetRows(res, snap, cfg, rows, now), now);
+    if (M.n) hbSave(M.rows, now);
+    return M.n;
   } catch { return 0; }
 }
 
 // ── 채점 ─────────────────────────────────────────────────────────────
 const kstMs = s => Date.parse(String(s).replace(' ', 'T') + '+09:00');
-// 5분봉 (회의 뒤) → [30분 순수익, 60분 순수익, 60분 최고 상승] · 봉 모자람 → null
+// 5분봉 (회의 끝 뒤 · 60분 안) → [30분 순수익, 60분 순수익, 60분 최고 상승] · 봉 모자람 → null
+//  🔧 진입 = 첫 봉 시가 + 호가 차이 절반 (회의 앞 값 px 는 봉 시가가 없을 때만) · 30분은 시각으로 자름 (거래 없는 코인 빈 봉이 창을 늘리지 않게)
 export function hbOutcome(row, w) {
-  if (!Array.isArray(w) || w.length < HB.bars60 - 1 || !(row.px > 0)) return null;
+  if (!Array.isArray(w) || w.length < HB.minBars) return null;
+  const o = +w[0].open, px = o > 0 ? o * (1 + (fin(row.hs) ? row.hs : 0) / 100) : row.px;
+  if (!(px > 0)) return null;
   const rt = fin(row.rt) ? row.rt : 0, plan = fin(row.sp) && fin(row.tp);
-  const w60 = w.slice(0, HB.bars60), w30 = w.slice(0, HB.bars30);
-  const ex = (bars, max) => (plan ? exitWhy(row.px, bars, row.sp, row.tp, { rt, maxBars: max }).r : (bars.at(-1).close / row.px - 1) * 100);
-  const up = (Math.max(...w60.map(k => k.high)) / row.px - 1) * 100;
-  return [r3(ex(w30, HB.bars30) - rt), r3(ex(w60, HB.bars60) - rt), r2(up)];
+  const t30 = fin(row.at) && fin(w[0].t) ? row.at + 30 * 60e3 : null;
+  const w60 = w, w30 = t30 != null ? w.filter(k => k.t < t30) : w.slice(0, 6);
+  if (!w30.length) return null;
+  const ex = bars => (plan ? exitWhy(px, bars, row.sp, row.tp, { rt, maxBars: bars.length }).r : (bars.at(-1).close / px - 1) * 100);
+  const up = (Math.max(...w60.map(k => k.high)) / px - 1) * 100;
+  return [r3(ex(w30) - rt), r3(ex(w60) - rt), r2(up)];
 }
 // 그때 실제로 샀나 (회의 −2분 ~ +30분 안 매수 · 보유 중 포함) → { b, x }
 export function hbBought(row, trades = [], positions = []) {
@@ -111,9 +135,17 @@ export function boughtAvg(trades = [], mode = 'dry', now = Date.now()) {
 }
 const jTrades = () => { try { const t = load('journal', []); return Array.isArray(t) ? t : []; } catch { return []; } };
 const jPos = () => { try { const p = load('state', {})?.positions; return Array.isArray(p) ? p : []; } catch { return []; } };
-// 예측 채점(journal scorePredictions)이 부름 · api.candles(m, 5, 200) · 채점한 줄 수
-export async function hbGrade(api, cfg = {}, now = Date.now(), o = {}) {
-  const rows = hbRows(); if (!rows.length) return 0;
+// 🔧 10분마다 엔진 v175Tick 이 부름 (예전: 30분 예측 채점 · 한 번에 8개라 밀림) · api.candles(m, 5, 200) · 채점한 줄 수 · 한 번에 하나만
+//  o.say: 🧱 실전·되돌림 한 줄을 사무실에 (없으면 hbSayDrain 으로 꺼낼 때까지 모아 둠)
+let busy = null, pend = [];
+export const hbSayDrain = () => { const a = pend; pend = []; return a; };
+export function hbGrade(api, cfg = {}, now = Date.now(), o = {}) {
+  if (busy) return busy;
+  busy = hbGrade0(api, cfg, now, o).finally(() => { busy = null; });
+  return busy;
+}
+async function hbGrade0(api, cfg, now, o) {
+  const rows = hbRows();
   const trades = o.trades || jTrades(), pos = o.positions || jPos();
   let n = 0;
   // 산 것 표시 (채점 전이라도 · 거래가 닫히면 x 채움)
@@ -136,9 +168,17 @@ export async function hbGrade(api, cfg = {}, now = Date.now(), o = {}) {
       if (g) { r.g = g; n++; }
     }
   }
-  if (n) hbSave(rows, now);
-  try { const s = rsStep(cfg, rows, boughtAvg(trades, cfg.mode, now).m, now); if (s) o.say?.(s.say); } catch { /* 기록만 */ }
+  if (n) { const cur = hbRows(), keep = new Map(rows.map(r => [`${r.m}|${r.at}`, r])); hbSave(cur.map(r => keep.get(`${r.m}|${r.at}`) || r), now); } // 채점 중 새로 들어온 회의 줄도 남김
+  try { const s = rsStep(cfg, hbRows(), boughtAvg(trades, cfg.mode, now).m, now); if (s) { slim = null; if (o.say) o.say(s.say); else pend = [...pend, s.say].slice(-5); } } catch { /* 기록만 */ }
   return n;
+}
+// 엔진 v175Tick 고리 (10분마다 · 기다리지 않음 · 실패해도 매매 그대로)
+export function hbTick(eng, now = Date.now()) {
+  try {
+    if (!eng?.api?.candles || now - (eng.hbAt || 0) < HB.tickMs) return null;
+    eng.hbAt = now;
+    return hbGrade(eng.api, eng.cfg || {}, now, { say: t => { try { eng.ui?.say?.('GUARD', t); } catch { /* 말만 */ } } }).catch(() => 0);
+  } catch { return null; }
 }
 
 // ── 요약 (순수 · 서버가 계산 → 폰) ─────────────────────────────────────
@@ -198,7 +238,9 @@ const rsTxt = (p, now = Date.now()) => {
   if (p.ph === 'live') return `🟢 실전 · 완화로 산 거래 ${p.ln}/${RS.revN}건 ${sg(p.lm)} · t ${p.lt ?? '—'}`;
   return `${p.n}/${RS.minN} · ${p.d}/${RS.minDays}일 · ${nums}`;
 };
-export function hbLines(cfg = {}, now = Date.now(), sv = null) {
+export const HB_WAIT = '🔭 관망 성적표: 서버 값 기다리는 중';
+export function hbLines(cfg = {}, now = Date.now(), sv = null, srv = false) {
+  if (srv && !sv) return [HB_WAIT]; // 🔧 서버 보기: 서버 값이 없으면 폰 기록으로 대신하지 않음
   const S = sv ? hbIn(sv) : hbSum(cfg, now);
   if (!S) return [];
   return [
@@ -206,10 +248,11 @@ export function hbLines(cfg = {}, now = Date.now(), sv = null) {
     `🧱 저항 완화 연습 ${rsTxt(S.p, now)}`,
   ];
 }
-export const hbHtml = (cfg, now = Date.now(), sv = null) => { try { return hbLines(cfg, now, sv).map(l => `<p class="note holdbook">${esc(l)}</p>`).join(''); } catch { return ''; } };
-export const HB_RULE = `회의에 올랐지만 사지 않은 후보를 7일 모아, 그때 샀다면 우리 매도 규칙(손절·목표·20분 점검)으로 30분·60분에 얼마였는지 비용(수수료+미끄러짐 왕복) 빼고 채점해요. 60분 순수익이 0 이하면 '관망이 맞음'. 같은 코인 ${HB.dedupMin}분 안 다시 본 회의는 한 번만 셈. 기록만 하고 매매는 안 바꿔요.`;
-export const RS_RULE = `🧱 저항 완화 연습: '바로 위 저항'은 위 저항이 목표(또는 비용×${RS.rtX})보다 가깝고 ${RS.touch}번↑ 닿은 단단한 줄이거나, 가까운 큰 매도벽일 때만 막아요. 그 외(멀거나 약한 저항)로만 관망한 후보를 그림자로 채점해서 ${RS.minN}건↑ · ${RS.minDays}일↑ · 평균 + · t > ${RS.t} · 앞뒤 절반 + · 산 거래 평균보다 안 나쁘면 실전. 실전 뒤 완화로 산 거래 ${RS.revN}건↑ 평균 − · t < ${RS.revT} 면 ${RS.offDays}일 예전 규칙. 꼭대기 추격·유동성·공지·예산·손절은 그대로.`;
-export function hbCard(cfg = {}, now = Date.now(), sv = null) {
+export const hbHtml = (cfg, now = Date.now(), sv = null, srv = false) => { try { return hbLines(cfg, now, sv, srv).map(l => `<p class="note holdbook">${esc(l)}</p>`).join(''); } catch { return ''; } };
+export const HB_RULE = `회의에 올랐지만 사지 않은 후보를 7일 모아, 그때 샀다면 우리 매도 규칙(손절·목표·20분 점검)으로 30분·60분에 얼마였는지 비용(수수료+미끄러짐 왕복) 빼고 채점해요. 60분 순수익이 0 이하면 '관망이 맞음'. 진입은 회의 끝 뒤 첫 5분봉 시가. 같은 코인 ${HB.dedupMin}분 안 다시 본 회의는 한 번만 셈. 기록만 하고 매매는 안 바꿔요.`;
+export const RS_RULE = `🧱 저항 완화 연습: '바로 위 저항'은 위 저항이 목표(또는 비용×${RS.rtX})보다 가깝고 ${RS.touch}번↑ 닿은 단단한 줄이거나, 가까운 큰 매도벽일 때만 막아요. 그 외(멀거나 약한 저항)로만 관망한 후보를 그림자로 채점해서 ${RS.minN}건↑ · ${RS.minDays}일↑ · 평균 + · t > ${RS.t} · 앞뒤 절반 + · 산 거래 평균보다 안 나쁘면 실전 (약한 저항만 남은 승우 기각 → ×0.5 매수). 실전 뒤 완화로 산 거래 ${RS.revN}건↑ 평균 − · t < ${RS.revT} 면 ${RS.offDays}일 예전 규칙. 꼭대기 추격·유동성·공지·예산·손절은 그대로.`;
+export function hbCard(cfg = {}, now = Date.now(), sv = null, srv = false) {
+  if (srv && !sv) return '<p class="empty">서버 값 기다리는 중</p>';
   const S = sv ? hbIn(sv) : hbSum(cfg, now);
   if (!S) return '<p class="empty">아직 기록이 없어요</p>';
   const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');

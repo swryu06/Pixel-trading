@@ -9,7 +9,9 @@
 //  그림자: 관망으로 끝났고 이유가 '바로 위 저항' 하나뿐인데 새 규칙이면 안 막혔을 후보 = '저항 완화 그림자 매수' → 🔭 관망 성적표와 같은 채점 (30·60분 · 규칙대로 팔았으면 · 비용 뺌)
 //  증명 (가장 엄격한 그림자 → 실전 규칙과 같은 모양): 그림자 30건↑ · 3일↑ · 평균 > 0 · t > 1.5 · 앞·뒤 절반 모두 + · 같은 기간 실제 거래 평균보다 나쁘지 않음
 //  ⚙ resistSoft 'auto'(기본): 증명되면 실전 · 'off': 늘 예전 규칙 (그림자 기록만) · 'on': 바로 실전 (되돌림 없음)
-//  실전: 약한 저항은 막지 않음 → 코드 리스크 팀은 '아슬'로만 · 도현·승우 관망 이유에서 '바로 위 저항'만 뺌 (다른 위험은 그대로 → 남는 게 없으면 예전 ⚖ 규칙대로 낮은 확신 매수)
+//  실전: 약한 저항은 막지 않음 → 코드 리스크 팀은 '아슬'로만 · 도현·승우 관망 이유에서 '바로 위 저항'만 뺌 (다른 위험은 그대로)
+//   · 🔧 위원회 길(기본 · 도현 빼기 + 리스크 위원회): 승우 기각에 약한 저항만 남았으면 → 👔 거절권만 규칙대로 ×0.5 매수 (확신 = 매수 기준 · 거절권 꺼짐·쉼·한도면 기각 그대로)
+//   · 위원회 없는 길: 남은 위험이 없으면 승우 자기 확신으로 🎚 매수 기준을 봄 (55 상한 없음) · 도현은 예전 ⚖ 규칙
 //   · AI 에겐 '저항 있음(약함)' 한 줄 · 꼭대기 추격·유동성·공지·예산·동시 보유·손절은 하나도 안 건드림 (은호: 추격 규칙은 그대로)
 //  ↩ 되돌림: 실전 뒤 이 완화로 산 거래 20건↑ 평균 < 0 · t < −1 → 3일 예전 규칙 → 다시 그림자 (그 뒤 것만 셈)
 import { load, save, settings } from './store.js';
@@ -37,7 +39,11 @@ export function rsJudge(pick, cfg = {}) {
   const tp = fin(+sim.targetPct) && +sim.targetPct > 0 ? +sim.targetPct : 0;
   const lim = r2(Math.max(tp, RS.rtX * rt));
   const known = !!cf && cf.rk === 1;
-  const rp = known && fin(cf.rp) ? cf.rp : null, rn = known && fin(cf.rn) ? cf.rn : null;
+  // 🔧 줄 값(ru)이 있으면 지금 가격으로 다시 잼: 지금 가격보다 위인 가장 가까운 줄 (이미 넘은 줄은 저항 아님) · 없으면 예전 rp (닫힌 1시간 봉 종가 기준)
+  const px = +pick?.ticker?.price, ru = known && Array.isArray(cf.ru) && px > 0 ? cf.ru.filter(x => Array.isArray(x) && fin(+x[0]) && +x[0] > 0) : null;
+  const nx = ru ? ru.filter(x => +x[0] > px).sort((a, b) => a[0] - b[0])[0] : null;
+  const rp = ru ? (nx ? r2((nx[0] / px - 1) * 100) : null) : known && fin(cf.rp) ? cf.rp : null;
+  const rn = ru ? (nx && fin(+nx[1]) ? +nx[1] : null) : known && fin(cf.rn) ? cf.rn : null;
   const lvB = rp != null && rp < lim && rn >= RS.touch;
   const w = pick?.tape?.askWall, wd = w && fin(+w.distPct) ? +w.distPct : null;
   const wallB = wd != null && wd < lim && !(+w.eatPct >= RS.eatPct);

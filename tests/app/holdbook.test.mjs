@@ -72,9 +72,9 @@ test('🔭 결과: 🔮 이때 샀다면과 같은 매도 규칙(exitWhy) · 30�
   // 목표 닿음: +1.2% − 비용 0.18 = +1.02
   const up = bars([1003, 1007, 1014, 1016, 1016, 1016, 1016, 1016, 1016, 1016, 1016, 1016]);
   assert.equal(H.hbOutcome(row, up)[1], 1.02);
-  assert.equal(H.hbOutcome(row, up.slice(0, 9)), null, '봉 모자람');
+  assert.equal(H.hbOutcome(row, up.slice(0, 5)), null, '봉 모자람 (6개 아래)');
   // 계획 없음 → 그냥 들고 있기
-  assert.equal(H.hbOutcome({ px: 1000, rt: 0.2 }, bars(Array(12).fill(1010)))[1], 0.8);
+  assert.equal(H.hbOutcome({ px: 1000, rt: 0.2 }, bars(Array(12).fill(1010)))[1], 0.699, '진입 = 첫 봉 시가 1001');
 });
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 const apiOf = (path, t0 = T0) => ({ calls: [], async candles(m, u, n) { this.calls.push([m, u, n]); return path.map((c, i) => ({ candle_date_time_kst: kst(t0 + i * 5 * MIN), opening_price: i ? path[i - 1] : 1001, high_price: c + 0.5, low_price: c - 0.5, trade_price: c })).reverse(); } });
@@ -121,17 +121,17 @@ test('🔭 이유별: 건수 · 맞음% (60분 ≤ 0) · 평균 · t · 놓친 �
 });
 
 // ── 🔭 보관 한도 ────────────────────────────────────────────────────
-test('🔭 보관: 7일 · 900줄 · 새로고침(저장소)에도 남음', () => {
+test('🔭 보관: 7일 · 하루 120줄 · 새로고침(저장소)에도 남음', () => {
   reset();
   const now = T0 + 10 * DAY;
   const rows = [...Array(1200)].map((_, i) => ({ m: 'KRW-X' + (i % 50), at: now - i * 8 * MIN, px: 1, rt: 0.2, k: 'ace', c: ['nocode'] }));
   const old = { m: 'KRW-OLD', at: now - 8 * DAY, px: 1, rt: 0.2, k: 'ace', c: ['nocode'] };
   const kept = H.hbPrune([...rows, old], now);
-  assert.ok(kept.length <= H.HB.cap); assert.ok(!kept.some(r => r.m === 'KRW-OLD'));
+  assert.ok(kept.length <= 7 * H.HB.dayCap); assert.ok(!kept.some(r => r.m === 'KRW-OLD'));
   assert.ok(kept.every(r => now - r.at <= 7 * DAY));
   S.save(H.HB.key, { v: 1, rows: kept });
   assert.equal(JSON.parse(mem.get('pt.' + H.HB.key)).rows.length, kept.length, '저장소에 그대로');
-  assert.ok(mem.get('pt.' + H.HB.key).length < 140e3, '약 110KB 안');
+  assert.ok(mem.get('pt.' + H.HB.key).length < 200e3, '약 150KB 안');
 });
 
 // ── 🔭 서버 요약 (폰은 보여 주기만) ────────────────────────────────
@@ -153,8 +153,8 @@ test('🔭 서버 요약: stSlice hb → 폰 hbIn · 1.5KB 안 · 폰 카드·�
   assert.match(H.hbLines(cfg(), now, sl.hb)[0], /🔭 관망 성적표 \(7일\): 40건/);
   assert.match(H.hbLines(cfg(), now, sl.hb)[1], /🧱 저항 완화 연습 0\/30/);
   assert.match(read('app/js/viewer.js'), /st\.hb = hbIn\(M\.hb\)/);
-  assert.match(read('app/js/main.js'), /hbHtml\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.hb : null\)/);
-  assert.match(read('app/js/main.js'), /hbCard\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.hb : null\)/);
+  assert.match(read('app/js/main.js'), /hbHtml\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.hb : null, S\.srvView\(\)\)/);
+  assert.match(read('app/js/main.js'), /hbCard\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.hb : null, S\.srvView\(\)\)/);
   assert.match(read('app/index.html'), /<h2>📉 점수 진단<\/h2>[\s\S]{0,400}<\/div><\/div>\n\s*<div class="px card"><h2>🔭 관망 성적표 \(7일\)<\/h2>[\s\S]*id="hbcard"/);
 });
 
@@ -252,7 +252,7 @@ test('🧱 실전: 도현·승우 관망 이유에서 약한 저항만 뺌 (다�
   assert.match(R.rsNote(rpick(), cfg({ resistSoft: 'on' })), /🧱 저항 있음\(약함\): 위 저항 \+3% · 닿음 1번/);
   const A = read('app/js/agents.js');
   assert.match(A, /if \(z\.verdict === 'HOLD'\) \{ const rj = rsDrop\(z, pick, ctx\.cfg\);[^\n]+\n\s+enforceRisk\(z, 'verdict', io, 'ZEN'\);/);
-  assert.match(A, /rsDrop\(a, pick, ctx\.cfg\)[^\n]+\n\s+if \(!skip && !av\) enforceRisk\(a, 'decision', io, 'ACE'\);/);
+  assert.match(A, /if \(!skip && !av && a\.decision === 'HOLD'\) \{ const rj = rsDrop\(a, pick, ctx\.cfg\);[^\n]+\n\s+if \(!skip && !av\) enforceRisk\(a, 'decision', io, 'ACE'\);/);
   // 안전 장치(유동성·공지·예산·동시 보유·손절)는 이 기능이 안 건드림
   for (const f of ['app/js/rsoft.js', 'app/js/holdbook.js']) { const src = read(f); assert.ok(!/entryBlock|protectBlock|maxOpen\s*=|checkExit|budgetOut/.test(src), f); }
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

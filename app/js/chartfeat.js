@@ -105,7 +105,9 @@ export function srOf(c60) {
   const px = c60.at(-1).close, P = pivots(c60), L = levelsN([...P.hi, ...P.lo], CF.cl * atr);
   const up = L.filter(x => x.v > px), dn = L.filter(x => x.v < px);
   const R = up.length ? up.reduce((a, x) => (x.v < a.v ? x : a)) : null;
-  return { r: R ? r2((R.v - px) / atr) : null, s: dn.length ? r2((px - Math.max(...dn.map(x => x.v))) / atr) : null, rp: R && px > 0 ? r2((R.v / px - 1) * 100) : null, rn: R ? R.n : null };
+  // 🔧 ru: 줄 값 · 꼭지 수 (마지막 닫힌 봉 종가 − 2 ATR 위 · 가까운 것부터 5개) → 🧱 rsJudge 가 지금 가격으로 다시 잼 (닫힌 1시간 봉 종가는 최대 1시간 묵음)
+  const ru = L.filter(x => x.v > px - 2 * atr).sort((a, b) => a.v - b.v).slice(0, 5).map(x => [+x.v.toPrecision(8), x.n]);
+  return { r: R ? r2((R.v - px) / atr) : null, s: dn.length ? r2((px - Math.max(...dn.map(x => x.v))) / atr) : null, rp: R && px > 0 ? r2((R.v / px - 1) * 100) : null, rn: R ? R.n : null, ru };
 }
 // ── 한 번에: 받은 봉 (만들어지는 봉 포함일 수 있음) + 결정 시각 at → { mtf, d:[15분,1시간,4시간], r, s } | null
 //  at 에 닫힌 봉만 씀 → at 뒤 봉을 붙이거나 빼도 같은 값 (🔭 엿보기 검사 · 테스트)
@@ -116,7 +118,7 @@ export function cfOf(c15, c60, at = Date.now()) {
     const sr = b.length >= CF.atrN + 1 ? srOf(b) : null;
     const mtf = d.every(x => x != null) ? d[0] + d[1] + d[2] : null;
     if (mtf == null && !sr) return null;
-    return { mtf, d, r: sr?.r ?? null, s: sr?.s ?? null, ...(sr ? { rk: 1, rp: sr.rp, rn: sr.rn } : {}) }; // 🧱 v228.89 rk: 지지·저항을 잼 · rp·rn: 위 저항 % · 닿은 횟수
+    return { mtf, d, r: sr?.r ?? null, s: sr?.s ?? null, ...(sr ? { rk: 1, rp: sr.rp, rn: sr.rn, ru: sr.ru } : {}) }; // 🧱 v228.89 rk: 지지·저항을 잼 · rp·rn: 위 저항 % · 닿은 횟수
   } catch { return null; }
 }
 // 기록용 짧은 칸 (점수판 줄): mtf · sr { r, s }

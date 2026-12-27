@@ -165,7 +165,6 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
   try { await dhScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 📝 v228.39 그림자 채점만 · 실패해도 예측 채점은 그대로 */ }
-  try { const H = await import('./holdbook.js'); await H.hbGrade(api, cfg, now); } catch { /* 🔭🧱 v228.89 관망 성적표 채점만 · 실패해도 예측 채점은 그대로 */ }
   if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};

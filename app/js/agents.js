@@ -1539,8 +1539,12 @@ export async function runResearch(llm, ctx, io) {
     a.confidence = pct100(a.confidence);
     const av = hk ? aceApply(a, { hk, plan, ref: +pick.ticker.price, sc, upMax }) : null; // 👔 v229 승인 · 수정승인 · 기각 (숫자는 코드가 조임)
     if (av) plan = av.plan;
+    // 🧱 v228.89 저항 완화 실전 · 위원회 길(기본): 승우 기각 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 아래 ⚖ 거절권만 규칙이 ×0.5 매수 (확신 = 매수 기준) · 다른 위험이 남으면 기각 그대로
+    //  (거절권만이 꺼졌거나 쉬는 중·하루 한도면 안 뺌: 빼도 못 사니 기각 이유를 그대로 둠)
+    if (av && hk && zx && !skip && !veto && !cf && a.decision === 'HOLD' && !av.unread && !avBlock(ctx.cfg)) { const rj = rsDrop(a, pick, ctx.cfg); if (rj) io.say('ACE', `🧱 ${rsSay(rj)} → 기각 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${a.risk_codes.length ? '다른 위험은 그대로' : '남은 위험 없음 → ⚖ ×0.5 매수'}).`); }
     markAudit(zoc ? a0 : au || pre, { ace: a.decision }); // 🔧 v192 다인 노트: 그 뒤 승우 결정
-    if (!skip && !av && a.decision === 'HOLD') { const rj = rsDrop(a, pick, ctx.cfg); if (rj) io.say('ACE', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · 다른 위험은 그대로).`); } // 🧱 v228.89
+    // 🧱 v228.89 위원회가 없는 길: 관망 이유에서 약한 저항만 뺌 → 남은 위험이 없으면 승우 자기 확신 그대로 매수 의견 (enforceRisk 의 55 상한 없음) → 아래 🎚 매수 기준(barHold)이 정함
+    if (!skip && !av && a.decision === 'HOLD') { const rj = rsDrop(a, pick, ctx.cfg); if (rj) { const go = !cleanRisks(a.risk_codes).length; if (go) { a.decision = 'BUY'; a.rsGo = 1; } io.say('ACE', `🧱 ${rsSay(rj)} → 관망 이유에서 '바로 위 저항'은 뺍니다 (저항 완화 실전 · ${go ? `남은 위험 없음 → 확신 ${Math.round(pct100(a.confidence))}%로 매수 기준을 봄` : '다른 위험은 그대로'}).`); } }
     if (!skip && !av) enforceRisk(a, 'decision', io, 'ACE');
     a.size_multiplier = clamp(Number.isFinite(a.size_multiplier) && a.size_multiplier > 0 ? a.size_multiplier : (teamMid ?? 1), 0.25, upMax);
     if (hk?.size) a.size_multiplier = Math.max(0.25, Math.min(a.size_multiplier, hk.size)); // 🛡 v229 리스크 팀이 줄인 크기 위로는 못 감
