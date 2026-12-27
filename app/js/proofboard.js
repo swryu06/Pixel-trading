@@ -25,7 +25,7 @@ import { PLK, plLoad, plPick } from './poslock.js';
 import { PL, plMode, roundTripPct } from './risk.js';
 import { nameOf } from './names.js';
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
-import { MRE, mrMode, mrState, mrPhase, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다)
+import { MRE, mrMode, mrState, mrPh, mrFree, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다) · ✅ v228.106 바로 실전 (증명 없이 · 자동 복귀 n/12)
 import { TY, tyLoad, tyStage } from './labty.js';
 import { NC, ncMode, ncState, ncProof } from './newscat.js';
 import { RG, rgMode, rgState, rgProof } from './regime.js';
@@ -160,9 +160,11 @@ for (const who of MX_WHO) {
 }
 // 🤝 v228.100 합의·재정리 (mrEvidence · 직원마다 한 줄 · 🤝 해석이 꺼지면 같이 꺼짐)
 for (const who of MX_WHO) {
-  plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리한 점수가 나은가',
-    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
-    progress: cx => { const s = mrState()[who] || {}, ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
+  plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리 · 바로 실전이면 실전(증명 없이 · 자동 복귀 n/12)',
+    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPh(cx.cfg, who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+    progress: cx => { const st = mrState(), s = st[who] || {};
+      if (mrFree(cx.cfg, who, st)) { const ev = fin(+s.la) ? mrEvidence(who, cx.preds(), { from: +s.la, last: MRE.revLast }) : { n: 0, blocks: 0, t: null, mean: null }; return { n: Math.min(ev.n, MRE.fastN), need: MRE.fastN, t: ev.t, m: ev.mean, noEta: true }; } // ✅ v228.106 실전(증명 없이 · 자동 복귀 n/12)
+      const ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
 }
 // 📍 태윤 손절 위치 (tyProof 가장 나은 칸)
 plRegister({ id: 'labTy', name: '📍 태윤 손절 위치', set: 'labTy', ez: '손절선을 지지선 아래로 조금 옮겨 봄',

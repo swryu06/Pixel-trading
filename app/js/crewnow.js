@@ -95,7 +95,7 @@ export function crewRows(cfg = {}, S = crewState(null)) {
     LEVI: [ccA ? mxHow(cfg, 'LEVI', S) + lmNote('LEVI') : `${modelKo(amOf(cfg, 'LEVI'))} (AI)`, '매수 회의'],
     BULL: [dbt, '매수 회의 (토론)'],
     BEAR: [dbt, '매수 회의 (토론)'],
-    INSP: [insp, '매수 회의 (계획·감사)'],
+    INSP: [cfg.inspectPanel === 'off' ? insp.replace(' · 감사는 코드', '') : insp, cfg.inspectPanel === 'off' ? '매수 회의 (계획만 · 감사 꺼짐)' : '매수 회의 (계획·감사)'], // 🔍 v228.103 ⚙ 다인 감사 끔(기본)이면 계획만
     WATCH: [`코드 감시${cfg.sellMeet !== false ? ` · 매도 회의 ${modelKo(SELL_MODEL)}` : ''}`, '다른 일 (보유·매도)'],
     TAPE: [`코드${lmNote('TAPE')}`, `매수 회의 (체결)${cfg.huntMode === 'shadow' ? ' · 급등 사냥 (기록만)' : cfg.huntMode !== 'off' ? ' · 급등 사냥' : ''}`],
     AGGR: [riskOf('AGGR'), '매수 회의 (리스크)'],

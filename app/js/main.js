@@ -938,7 +938,7 @@ const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'B
 // 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
 function zoUi() { return true; } // 📝 v229 도현 빼기가 유일한 길 (⚙ 칸 없앰)
 // 📝 v228.20 화면 직책: 다인 계획이 코드면 (⚙ dainAi 끔 · 기본) 그렇게 보여 줌 (AI 지시문 ROSTER 는 그대로)
-const rosterUi = k => (k === 'INSP' && engine?.cfg?.dainAi !== true ? '감사관 · 매매 계획 (코드 · 토론 손절·목표 반영)' : ROSTER[k]);
+const rosterUi = k => (k === 'INSP' && engine?.cfg?.inspectPanel === 'off' ? `계획만 (감사 꺼짐 · ${engine?.cfg?.dainAi === true ? 'AI 계획' : '코드 · 토론 손절·목표 반영'})` : k === 'INSP' && engine?.cfg?.dainAi !== true ? '감사관 · 매매 계획 (코드 · 토론 손절·목표 반영)' : ROSTER[k]); // 🔍 v228.103 ⚙ 다인 감사 끔(기본)이면 계획만
 const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN' && k !== 'BLITZ') : CREW); // 📝 v229 성안도 다인에 합침
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏 v206 crewNg: 오늘 직원별 수치 근거 비율
@@ -1398,7 +1398,7 @@ function renderGr() {
   });
 }
 function renderTalk() { const el = $('#talkcard'); if (!el) return; try { el.innerHTML = talkCard(engine.cfg); } catch (e) { el.innerHTML = `<p class="empty">복기 대화 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
-function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">감사관 다인 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
+function renderInsp() { const el = $('#inspcard'); if (!el) return; try { el.closest('.card')?.classList.toggle('hide', engine.cfg?.inspectPanel === 'off'); } catch { /* 🔍 v228.103 감사 끄면 카드 숨김 */ } try { el.innerHTML = inspCard(J.preds(), engine.cfg, Date.now(), inspMsg); } catch (e) { el.innerHTML = `<p class="empty">감사관 다인 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 📊 새 숫자 카드 (기록 탭 · 읽기만): 실패해도 다른 카드는 그대로
 function renderNums2() { const el = $('#nums2card'); if (!el) return; try { el.innerHTML = newNumsCard(engine.cfg, J.preds(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">새 숫자 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }
 // 🔍 구조 매수 · 🩳 그림자 숏 카드 (기록 탭): 실패해도 다른 카드는 그대로
@@ -1815,7 +1815,7 @@ function fillForm(over = null) {
   f.elements.ghostCost.value = String(c.ghostCost !== false); // 👻 유령 실제 비용
   f.elements.exitPick.value = String(c.exitPick !== false); // 📐 모든 매수 매도 방식
   f.elements.taroPromote.value = String(c.taroPromote !== false); // 📈 민재 코드 승격
-  f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'auto'; // 🔍 감사관 다인
+  f.elements.inspectPanel.value = ['auto', 'shadow', 'off'].includes(c.inspectPanel) ? c.inspectPanel : 'off'; // 🔍 감사관 다인
   if (f.elements.rescueBuy) f.elements.rescueBuy.value = RESCUE_MODES.includes(c.rescueBuy) ? c.rescueBuy : 'auto'; // 🔍 구조 매수
   if (f.elements.passBrake) f.elements.passBrake.value = BAR_MODES.includes(c.passBrake) ? c.passBrake : 'auto'; // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) f.elements.grayZone.value = GRAY_MODES.includes(c.grayZone) ? c.grayZone : 'auto'; // 🌫 v171 회색 구간
@@ -1859,7 +1859,7 @@ function fillForm(over = null) {
   if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) f.elements.mixA.value = ['shadow', 'off'].includes(c.mixA) ? c.mixA : 'auto'; // 🤝 v228.84
   if (f.elements.riskLearn) f.elements.riskLearn.value = ['shadow', 'off'].includes(c.riskLearn) ? c.riskLearn : 'auto'; // 🛡 v228.99
-  if (f.elements.mixRe) f.elements.mixRe.value = ['shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'auto'; // 🤝 v228.100
+  if (f.elements.mixRe) f.elements.mixRe.value = ['auto', 'shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) f.elements.resistSoft.value = ['off', 'on'].includes(c.resistSoft) ? c.resistSoft : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) f.elements[k].value = ['off', 'on'].includes(c[k]) ? c[k] : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) f.elements.aceCond.value = ['shadow', 'off'].includes(c.aceCond) ? c.aceCond : 'auto'; // ⏳ v228.67
@@ -2007,7 +2007,7 @@ function formToCfg(f, base = null) {
   c.ghostCost = f.elements.ghostCost.value !== 'false'; // 👻 유령 실제 비용
   c.exitPick = f.elements.exitPick.value !== 'false'; // 📐 모든 매수 매도 방식
   c.taroPromote = f.elements.taroPromote.value !== 'false'; // 📈 민재 코드 승격
-  { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'auto'; } // 🔍 감사관 다인
+  { const v = f.elements.inspectPanel.value; c.inspectPanel = ['auto', 'shadow', 'off'].includes(v) ? v : 'off'; } // 🔍 감사관 다인
   if (f.elements.rescueBuy) { const v = f.elements.rescueBuy.value; c.rescueBuy = RESCUE_MODES.includes(v) ? v : 'auto'; } // 🔍 구조 매수
   if (f.elements.passBrake) { const v = f.elements.passBrake.value; c.passBrake = BAR_MODES.includes(v) ? v : 'auto'; } // 🛑 통과 구간 브레이크
   if (f.elements.grayZone) { const v = f.elements.grayZone.value; c.grayZone = GRAY_MODES.includes(v) ? v : 'auto'; } // 🌫 v171 회색 구간
@@ -2051,7 +2051,7 @@ function formToCfg(f, base = null) {
   if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) c.mixA = ['shadow', 'off'].includes(f.elements.mixA.value) ? f.elements.mixA.value : 'auto'; // 🤝 v228.84
   if (f.elements.riskLearn) c.riskLearn = ['shadow', 'off'].includes(f.elements.riskLearn.value) ? f.elements.riskLearn.value : 'auto'; // 🛡 v228.99
-  if (f.elements.mixRe) c.mixRe = ['shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'auto'; // 🤝 v228.100
+  if (f.elements.mixRe) c.mixRe = ['auto', 'shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) c.resistSoft = ['off', 'on'].includes(f.elements.resistSoft.value) ? f.elements.resistSoft.value : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) c[k] = ['off', 'on'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) c.aceCond = ['shadow', 'off'].includes(f.elements.aceCond.value) ? f.elements.aceCond.value : 'auto'; // ⏳ v228.67

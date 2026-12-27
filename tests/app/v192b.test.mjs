@@ -214,7 +214,7 @@ function fakeLLM(picks) {
 }
 const PICKS = [pick('KRW-AAA', '이더리움', 1000), pick('KRW-BBB', '비비', 2000)];
 const ctx = (insp, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, inspectPanel: 'auto', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...(insp ? { insp } : {}),
 });
@@ -233,6 +233,7 @@ test('🔧 다인 못 봄 한 줄: 정확한 이유 · 70자 안 (콘솔 ＋ 펼
     await A.runResearch(llm, ctx(insp, cfg), o);
     assert.ok(!llm.calls.includes('ZEN'));
     const ln = o.said.filter(([a, t]) => a === 'INSP' && /못 봐요|못 봄/.test(t)).map(x => x[1]);
+    if (cfg.inspectPanel === 'off') { assert.deepEqual(ln, [], '🔍 v228.103 ⚙ 다인 감사 끔이면 못 봐요 줄 없음 (계획만)'); continue; }
     assert.ok(ln.length >= 1, String(re));
     for (const t of ln) { assert.match(t, re); assert.ok(t.length <= 70, `${t.length}: ${t}`); assert.doesNotMatch(t, /규칙 준비 전·검사 실패/); }
     for (const nm of ['이더리움', '비비']) assert.ok(ln.filter(t => t.includes(nm)).length <= 1, `${nm} 한 번만`);
@@ -294,7 +295,7 @@ test('🔒 임시 규칙은 실전 거부권·다른 기록 줄·도현 비교�
 });
 
 test('📦 v192.1: 서비스 워커 · README', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.106';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.107';$/m);
   const md = read('app/README.md');
   assert.match(md, /v192\.1/); assert.match(md, /임시 규칙/);
 });

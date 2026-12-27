@@ -363,7 +363,7 @@ test('🔍 회의·매매로 안 던짐: 망가진 회의 결과·후보·저장
   const sw = read('sw.js');
   assert.ok(sw.includes("'js/inspect.js'"));
   assert.match(read('index.html'), /name="inspectPanel"/);
-  assert.equal(S.DEFAULT_SETTINGS.inspectPanel, 'auto');
+  assert.equal(S.DEFAULT_SETTINGS.inspectPanel, 'off', '🔍 v228.103 기본 끔 (다인은 계획만)');
 });
 
 test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(증명 진행 · 👥 직원 점수 같이) · 깨진 값 없음', () => {

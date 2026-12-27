@@ -19,7 +19,7 @@ const r3 = v => (v == null || !fin(+v) ? null : +(+v).toFixed(3)), r2 = v => (v 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const kday = ms => (fin(ms) ? new Date(ms + 9 * 3600e3).toISOString().slice(0, 10) : '');
 export const YD_MODES = ['auto', 'shadow', 'off'];
-export const ydMode = (cfg, k) => (YD_MODES.includes(cfg?.[k]) ? cfg[k] : 'shadow'); // ⚙ 기본 그림자
+export const ydMode = (cfg, k) => (cfg?.inspectPanel === 'off' ? 'off' : YD_MODES.includes(cfg?.[k]) ? cfg[k] : 'shadow'); // ⚙ 기본 그림자 · 🔍 v228.103 다인 감사(⚙ inspectPanel)가 꺼지면 📏·🌫 도 끔 (채점·기록·실전 다 안 함)
 
 // ── 증명 (순수): xs [{ t, v (비용 뺀 % · 바꿨을 때 − 예전), g (코인) }] → 날짜 칸 평균들의 t · 앞뒤 절반 · 운 거르기
 //  운 거르기: 합이 가장 큰 코인과 날짜를 뺀 나머지 평균도 + 여야 (한 코인·하루 대박으로 켜지지 않게)
