@@ -18,8 +18,8 @@ import { refOk, refCrit } from './labrf.js';
 import { capOf, suCapOf } from './setups.js';
 import { qaQueue } from './labqa.js';
 import { tgSend } from './notify.js';
-import { ygLoad, ygK, ygOnClose, ygLine, ygView, YG } from './yjgrow.js'; // 🧠 v228.123 조금씩 반영 · 손절마다 하이쿠 규칙
-import { ybTick, ybSum } from './yjback.js'; // 📚 v228.123 과거 공부
+import { ygLoad, ygK, ygOnClose, ygLine, ygView, YG } from './yjgrow.js'; // 🧠 v228.124 조금씩 반영 · 손절마다 하이쿠 규칙
+import { ybTick, ybSum } from './yjback.js'; // 📚 v228.124 과거 공부
 
 export const YL = Object.freeze({
   key: 'yjlSt', logKey: 'yjlLog', keep: 300, sampleMs: 15e3, postMs: 30 * 60e3, holdMaxMs: 3 * 3600e3, pts: 300,
@@ -378,7 +378,7 @@ export function ylScript(n, st, notes, now = Date.now()) {
   const say = ylSayLine(n, st, notes), m = say.match(/→ (.+)$/);
   lines.push({ k: 'DESK', t: m ? `→ ${m[1]}` : '→ 같은 일이 더 쌓이면 규칙 후보로 시험할게요' });
   const ja = Object.values(st.alt).filter(a => (a.key === n.G || a.key === n.L) && JH_ALTS.includes(a.alt) && a.ph !== 'rest').sort((a, b) => (b.t ?? -9) - (a.t ?? -9))[0];
-  { const gl = ygLine(n.id); if (gl) lines.push({ k: 'DESK', t: `📚 배운 것: ${gl}` }); } // 🧠 v228.123
+  { const gl = ygLine(n.id); if (gl) lines.push({ k: 'DESK', t: `📚 배운 것: ${gl}` }); } // 🧠 v228.124
   lines.push({ k: 'WATCH', t: ja ? `매도 공부: ${ALT_KO[ja.alt]} ${ja.ph === 'live' ? '실전' : `연습 ${Math.min(ja.n || 0, YL.jhN)}/${YL.jhN}`} (평균 ${sg(ja.m)}%p)` : '판 쪽은 같은 값 길로 다른 방식도 채점 중이에요' }); // 🧭 v228.121 이름은 화면이 붙임 ('👀 지훈: 👀 지훈:' 겹침 고침)
   lines.push({ k: 'DESK', t: '🧭 복기 끝 · 자리로 갈게요' });
   return { at: now, kind: 'stop', lines: lines.map(x => ({ k: x.k, t: ylNoName(x.t).slice(0, 110) })) };
@@ -433,7 +433,7 @@ export function yjlInstall(eng, o = {}) {
       }
       const alts = live ? ylAltLive(st, ln.L, ln.G) : new Set();
       ox = { ...o0 };
-      // 🧠 v228.123 증거만큼 조금씩: 증명된 규칙(반만 ×0.5) × 조금씩 규칙(×0.85 · ×0.7) · 바닥 ×0.5 (안 사기는 위에서)
+      // 🧠 v228.124 증거만큼 조금씩: 증명된 규칙(반만 ×0.5) × 조금씩 규칙(×0.85 · ×0.7) · 바닥 ×0.5 (안 사기는 위에서)
       let gk = null; try { gk = ygK(ygLoad(), ln.L, ln.G, f, st); } catch { gk = null; }
       const K = Math.max(YG.floor, (a.act === 'half' ? 0.5 : 1) * (gk?.k ?? 1));
       if (live && K < 1) { ox.sizeK = Math.round((ox.sizeK ?? ox.size ?? 0.5) * K * 1000) / 1000; delete ox.size; ctx.ap.push(a.act === 'half' ? 'half' : 'gk'); }
@@ -481,7 +481,7 @@ export function yjlInstall(eng, o = {}) {
   };
   // ④ 틱마다 (15초에 한 번): 값 길 적기 · 판 뒤 30분 끝난 노트 마무리 · 막은 신호 채점 · 10분마다 공부 · 하이쿠 회의
   const t0 = eng.tick;
-  if (typeof t0 === 'function') eng.tick = async function (...a) { try { return await t0.apply(this, a); } finally { try { if (act()) { ylTick(this, Date.now(), { send }); ybTick(this, Date.now(), { act }); } } catch { /* 다음 틱 */ } } }; // 📚 v228.123 과거 공부 (엔진 주인만 · 기다리지 않음)
+  if (typeof t0 === 'function') eng.tick = async function (...a) { try { return await t0.apply(this, a); } finally { try { if (act()) { ylTick(this, Date.now(), { send }); ybTick(this, Date.now(), { act }); } } catch { /* 다음 틱 */ } } }; // 📚 v228.124 과거 공부 (엔진 주인만 · 기다리지 않음)
   return true;
 }
 const pctOf = (px, e) => (px > 0 && e > 0 ? r3((px / e - 1) * 100) : null);
@@ -503,7 +503,7 @@ export function ylOnClose(eng, t, pos, now = Date.now(), { send = tgSend } = {})
   const c = ylClass(n); n.cs = c.cs; n.att = c.att;
   const L = ylLog(); L.push(n); ylLogSave(L);
   R.tr.delete(t.pid); R.post.push(n);
-  try { ygOnClose(eng, n, now); } catch { /* 🧠 v228.123 닫힐 때마다 바로 다시 셈 (이긴 거래도) · 손실이면 하이쿠 규칙 */ }
+  try { ygOnClose(eng, n, now); } catch { /* 🧠 v228.124 닫힐 때마다 바로 다시 셈 (이긴 거래도) · 손실이면 하이쿠 규칙 */ }
   if (isLossStop(n)) { // 🧭 v228.121 이익에서 판 추적 손절·본전 보호는 복기·'손절 복기' 말 안 함 (노트는 위에서 적음)
     const st = ylLoad();
     try { eng.ui?.say?.('DESK', ylSayLine(n, st, L)); } catch { /* 말만 */ }
@@ -655,7 +655,7 @@ export function ylView(cfg = {}, now = Date.now(), { trades = [], tkV = null, no
   const no = notes.filter(isLossStop).slice(-10).reverse().map(n => [n.c, n.nm || n.m, n.G, n.d, (n.cs || []).join(','), n.att || '', n.ok ? 1 : 0]);
   const mt = st.meet?.at ? { at: st.meet.at, s: String(st.meet.sum || st.meet.skip || '').slice(0, 120), i: (st.meet.ideas || []).map(x => `${x.who === 'WATCH' ? '👀' : '🎯'} ${x.what}`.slice(0, 50)) } : null;
   const rv = st.rv ? { at: st.rv.at, l: (st.rv.lines || []).slice(0, 8).map(x => [x.k, ylNoName(x.t).slice(0, 90)]) } : null;
-  let gr = null; try { gr = { ...ygView(), bf: ybSum(now) }; } catch { gr = null; } // 🧠📚 v228.123 배우는 중 · 과거 공부
+  let gr = null; try { gr = { ...ygView(), bf: ybSum(now) }; } catch { gr = null; } // 🧠📚 v228.124 배우는 중 · 과거 공부
   return { md: ylMode(cfg), top: [sumD.length, Math.round(sumD.reduce((a, t) => a + (+t.pnl || 0), 0)), sumW.length, Math.round(sumW.reduce((a, t) => a + (+t.pnl || 0), 0))], r: R, ru, al, cz, att, no, mt, rv, cost: Math.round(ylCost(now)), gr };
 }
 const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
@@ -664,7 +664,7 @@ export function ylSlim(v, max = YL.emitMax) {
   const o = { ...v, ...(v.gr ? { gr: { ...v.gr, r: [...(v.gr.r || [])] } } : {}), r: v.r.filter(r => r[3] > 0 || r[0] === 'd:base' || !/^x0\.25$|^sh$|^off$/.test(r[1])).map(r => { const a = [...r]; while (a.length > 2 && (a.at(-1) == null || a.at(-1) === 0)) a.pop(); return a; }), no: [...(v.no || [])], ru: [...(v.ru || [])], al: [...(v.al || [])] };
   while (B(o) > max && o.no.length) o.no.pop();
   while (B(o) > max && o.al.length) o.al.pop();
-  while (B(o) > max && o.gr?.r?.length > 3) o.gr.r.pop(); // 🧠 v228.123
+  while (B(o) > max && o.gr?.r?.length > 3) o.gr.r.pop(); // 🧠 v228.124
   while (B(o) > max && o.ru.length) o.ru.pop();
   while (B(o) > max && o.r.length > 1) o.r.pop();
   if (B(o) > max) { o.rv = null; o.mt = null; }
@@ -686,7 +686,7 @@ export function ylIn(x) {
     mt: x.mt && typeof x.mt === 'object' ? { at: nm(x.mt.at) || 0, s: s(x.mt.s, 160), i: arr(x.mt.i).slice(0, 3).map(v => s(v, 60)) } : null,
     rv: x.rv && typeof x.rv === 'object' ? { at: nm(x.rv.at) || 0, l: arr(x.rv.l).filter(Array.isArray).slice(0, 8).map(l => [['DESK', 'WATCH'].includes(l[0]) ? l[0] : 'DESK', s(l[1], 110)]) } : null,
     cost: nm(x.cost) || 0,
-    gr: x.gr && typeof x.gr === 'object' ? { r: arr(x.gr.r).filter(Array.isArray).slice(0, 10).map(r => [s(r[0], 40), nm(r[1]) ?? 1, nm(r[2]) || 0, nm(r[3]) || 0, nm(r[4]), s(r[5], 24), s(r[6], 1)]), hk: Array.isArray(x.gr.hk) ? [nm(x.gr.hk[0]) || 0, s(x.gr.hk[1], 120)] : null, c: nm(x.gr.c) || 0, bf: arr(x.gr.bf).slice(0, 6).map((v, j) => (j === 4 ? s(v, 4) : nm(v) || 0)) } : null, // 🧠📚 v228.123
+    gr: x.gr && typeof x.gr === 'object' ? { r: arr(x.gr.r).filter(Array.isArray).slice(0, 10).map(r => [s(r[0], 40), nm(r[1]) ?? 1, nm(r[2]) || 0, nm(r[3]) || 0, nm(r[4]), s(r[5], 24), s(r[6], 1)]), hk: Array.isArray(x.gr.hk) ? [nm(x.gr.hk[0]) || 0, s(x.gr.hk[1], 120)] : null, c: nm(x.gr.c) || 0, bf: arr(x.gr.bf).slice(0, 6).map((v, j) => (j === 4 ? s(v, 4) : nm(v) || 0)) } : null, // 🧠📚 v228.124
   };
 }
 export const ylSumC = (eng, now = Date.now(), o = {}) => ylSlim(ylView(eng?.cfg || {}, now, o));
@@ -751,7 +751,7 @@ export function ylCardHtml(v0, esc = s => String(s)) {
     + ylGrowHtml(v, esc)
     + `<h4>📝 최근 손절 노트</h4>${no ? `<ul class="yllist">${no}</ul>` : '<p class="empty">아직 없음 (유진 손절마다 써요)</p>'}` + mt;
 }
-// 🧠📚 v228.123 배우는 중 (조금씩 반영 · 과거 공부 · 하이쿠 규칙)
+// 🧠📚 v228.124 배우는 중 (조금씩 반영 · 과거 공부 · 하이쿠 규칙)
 export function ylGrowHtml(v, esc = s => String(s)) {
   const g = v?.gr; if (!g) return '';
   const b = g.bf || [], bf = `📚 과거 공부: ${b[0] || 0}일 · 코인 ${b[1] || 0} · 노트 ${(b[2] || 0).toLocaleString('ko-KR')} · 진행 ${b[3] || 0}%${b[4] === 'run' ? ' (받는 중)' : ''}`;
