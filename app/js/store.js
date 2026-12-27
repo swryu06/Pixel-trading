@@ -855,6 +855,10 @@ export const DEFAULT_SETTINGS = {
   amV1: 1,                       // 👔 v228.111 새로 설치한 폰은 옮기기(amMigrate) 필요 없음
   dupWait: 'live',              // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정): 'live' 살아 있는 ⏳ 작전이 있는데 3분 넘게 뒤 다른 회의가 또 작전 → 그 작전이 사면 ×1.5 (한 코인 한도·한 번 손실 한도·하루 손실·현금·다른 키우기와 합쳐 ×1.5 안) · 최근 10건(5건↑) 합 < 0 이면 3일 쉼 · 'off' 예전 그대로 (새 작전이 덮음 · ×1)
   dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
+  dainSoft: 'live',             // 👔 v228.x ① 다인 약한 관망 ×0.5 (대표님 결정): 'live' 다인 관망 이유가 짧은 흐름(1분 매도 우세·거래량 조금 부족·확신 조금 모자람)뿐이면 리스크 위원회·승우에게 · 사면 ×0.5 (최근 10건(5건↑) 합 < 0 이면 3일 쉼) · 'off' 예전 그대로
+  waitReal: 'live',             // 👔 v228.x ② 작전 현실화: 'live' '넘으면 사' 돌파 작전 가격이 보통 30분 움직임보다 멀면 지금 값 + 0.8×움직임으로 당김 (손익 비율 1.2↑ · 최근 15건(5건↑) 합 < 0 이면 3일 원래 규칙) · 'off' 예전 그대로
+  yjSeat: 'live',               // 👔 v228.x ③ 유진 신호 코인 회의 자리: 'live' 10분 안 🎯 유진 신호·🔥 집중 코인에게 가장 약한 AI 자리 1~2개 (자리 수 그대로) · 'off' 예전 그대로
+  m3V1: 1,                       // 👔 v228.x 새로 설치한 폰은 옮기기(m3Migrate) 필요 없음
   ipV2: 1,                       // 🔍 v228.103 새로 설치한 폰은 옮기기(ipMigrate) 필요 없음 (기본이 이미 끔)
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
@@ -1303,6 +1307,13 @@ export function dwMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.dwV1 >= 1) return false; dwFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 dwMigrate();
+// 👔 v228.x 회의 매수 늘리기 3가지 (대표님 결정 1·2·3 · 한 번만 · m3V1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function m3FixS(v) { if (!v || typeof v !== 'object') return v; for (const k of ['dainSoft', 'waitReal', 'yjSeat']) if (!['live', 'off'].includes(v[k])) v[k] = 'live'; v.m3V1 = 1; return v; }
+export function m3Migrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.m3V1 >= 1) return false; m3FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+m3Migrate();
 // 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
 //  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
 export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }

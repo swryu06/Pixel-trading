@@ -159,6 +159,7 @@ import { stfHtml, stfOn, stfLive, STF_SAY, STF_AM } from './stf.js';
 import { mbHtml, mbCard, mbSum, mbIn } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 (📋 줄 · 카드)
 import { adCard, adSum, adIn } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 (👔 카드 안 칸)
 import { awOf, awHtml, awLines, awChip } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록·차트에 (보기만)
+import { m3Card, m3Sum, m3In, wrTag } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지 (카드 · 대기 목록 '🎯 조정')
 import { dwTag, dwLine, dwSum, dwIn } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 (대기 목록 줄 · 한 줄 요약)
 import { amHtml, amCard, amSum, amIn } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지 (📋 줄 · 카드)
 import { blHtml as brlHtml, blSlim as brlSlim, blIn as brlIn, blSync } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기 (📋 줄 · 설정)
@@ -1193,7 +1194,7 @@ function renderTrade(e) {
   const waitWhen = w => waitWhenKo(w, Date.now());
   let dx = null; try { dx = dwNow(); } catch { dx = null; } const dwPh = dx?.ph || 'live'; // ⏳⏳ v228.137
   const awH = awHtml(awNow(), Date.now(), esc); // ⏳ v228.127 👔 승우 조건 주문 (보기만)
-  $('#waits').innerHTML = ws.length || awH ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)}${dwTag(w, dwPh) ? ` <b class="dwx">${esc(dwTag(w, dwPh).trim())}</b>` : ''} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') + awH : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
+  $('#waits').innerHTML = ws.length || awH ? ws.map(w => `<div class="row"><span>${w.kind === 'breakout' ? '⚡ 돌파' : w.scalp ? '⚡ 눌림' : '⏳'} ${esc(w.name)}${dwTag(w, dwPh) ? ` <b class="dwx">${esc(dwTag(w, dwPh).trim())}</b>` : ''}${wrTag(w) ? ` <small class="wrj">${esc(wrTag(w))}</small>` : ''} <span class="muted">${esc(nameOf(dw(w.by)))} 판단 · ${waitWhen(w)}</span></span><b>${w.entry.toLocaleString()}원 <small class="muted">(${w.kind === 'breakout' ? '+' + w.upPct : '-' + w.dropPct}%)</small></b></div>`).join('') + awH : '<p class="empty">기다리는 코인 없음. "좋은데 지금은 비싸다"는 판정이 나오면 여기서 더 낮은 가격을 기다립니다.</p>';
   if (dx && (dx.ph === 'rest' || dx.n > 0 || ws.some(w => w.dwx))) $('#waits').insertAdjacentHTML('beforeend', `<p class="note dwx">${esc(dwLine(dx))}</p>`); // ⏳⏳ v228.137
   // 📏 줄을 누르면 점수 계산 펼침 (표시만) · 코드 점검만 한 회의는 '코드 점수만 · 분위기 판정 전'
   $('#board').innerHTML = r && r.board ? `<p class="note">${new Date(r.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${esc(boardHead(r))}${r.board.length ? ' · <small class="muted">줄을 누르면 점수 계산</small>' : ''}</p>` + boardRows(r.board).map(b => b.hd ? `<p class="note boardout">${esc(b.hd)}</p>` : `<div class="row calcrow" data-calc="${esc(b.market)}" role="button" tabindex="0" aria-expanded="${calcOpen.has(b.market)}"><span>${calcOpen.has(b.market) ? '▾' : '▸'} ${esc(b.name)} <span class="muted">${esc(b.market)}</span>${r.notes?.[b.market] ? `<br><small class="muted">${esc(r.notes[b.market])}</small>` : ''}${aiSplit(b) ? `<br><small class="muted">${esc(aiSplit(b))}</small>` : ''}</span><b class="${signCls(b.total)}">${b.total > 0 ? '+' : ''}${b.total}점</b></div>${calcOpen.has(b.market) ? `<div class="calc note">${[...calcLines(r, b.market).map(esc), ...kpCalc(r, b.market).map(esc), ...evCalc(r, b.market).map(esc), ...cnbCalc(r, b.market).map(esc)].join('<br>')}</div>` : ''}`).join('') : '<p class="empty">아직 분석 전</p>';
@@ -1605,6 +1606,7 @@ function renderRecord0() {
   { const el = $('#mbcard'); if (el) { try { el.innerHTML = mbCard(mbNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛒 v228.106
   { const el = $('#amcard'); if (el) { try { el.innerHTML = amCard(amNow(), S.srvView()) + adCard(adNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">승우 매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👔 v228.111
   { const el = $('#rlcard'); if (el) { try { el.innerHTML = rlCard(rlNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">리스크팀 규칙 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛡 v228.99
+  { const el = $('#m3card'); if (el) { try { el.innerHTML = m3Card(S.srvView() ? engine.st.m3 || null : m3In(m3Sum(engine.cfg, Date.now(), { trades: J.trades() })), esc); } catch (e) { el.innerHTML = `<p class="empty">회의 매수 늘리기 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👔 v228.x
   { const el = $('#lccard'); if (el) { try { el.innerHTML = lcCard(engine.cfg, Date.now(), S.srvView() ? engine.st.lcb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">확신도 막힌 매수 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎚 v228.x
   { const el = $('#hbcard'); if (el) { try { el.innerHTML = hbCard(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">관망 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔭🧱 v228.89
   { const el = $('#tfcard'); if (el) { try { el.innerHTML = tfCard(tfNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">목표가 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.91
@@ -1914,6 +1916,7 @@ function fillForm(over = null) {
   if (f.elements.riskLearn) f.elements.riskLearn.value = ['shadow', 'off'].includes(c.riskLearn) ? c.riskLearn : 'auto'; // 🛡 v228.99
   if (f.elements.moreBuys) f.elements.moreBuys.value = ['shadow', 'off'].includes(c.moreBuys) ? c.moreBuys : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) f.elements.dupWait.value = c.dupWait === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
+  for (const k of ['dainSoft', 'waitReal', 'yjSeat']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 👔 v228.x 회의 매수 늘리기 3가지
   if (f.elements.aceMore) f.elements.aceMore.value = ['shadow', 'off'].includes(c.aceMore) ? c.aceMore : 'live'; // 👔 v228.111
   if (f.elements.mixRe) f.elements.mixRe.value = ['auto', 'shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) f.elements.resistSoft.value = ['off', 'on'].includes(c.resistSoft) ? c.resistSoft : 'auto'; // 🧱 v228.89
@@ -2117,6 +2120,7 @@ function formToCfg(f, base = null) {
   if (f.elements.riskLearn) c.riskLearn = ['shadow', 'off'].includes(f.elements.riskLearn.value) ? f.elements.riskLearn.value : 'auto'; // 🛡 v228.99
   if (f.elements.moreBuys) c.moreBuys = ['shadow', 'off'].includes(f.elements.moreBuys.value) ? f.elements.moreBuys.value : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) c.dupWait = f.elements.dupWait.value === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
+  for (const k of ['dainSoft', 'waitReal', 'yjSeat']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 👔 v228.x 회의 매수 늘리기 3가지
   if (f.elements.aceMore) c.aceMore = ['shadow', 'off'].includes(f.elements.aceMore.value) ? f.elements.aceMore.value : 'live'; // 👔 v228.111
   if (f.elements.mixRe) c.mixRe = ['auto', 'shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) c.resistSoft = ['off', 'on'].includes(f.elements.resistSoft.value) ? f.elements.resistSoft.value : 'auto'; // 🧱 v228.89

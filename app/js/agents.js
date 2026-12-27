@@ -21,7 +21,7 @@ import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, risk
 import { rsDrop, rsSay, rsNote, rsKo } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { mbPre, mbZen, mbCapGap, MB_TH } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
-import { amMode, amGate, amRest, amParse, amAce, amDain, amDainWallOnly, amSixRow, AM_SMALL_RULE, AM_G, AM_K } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
+import { amMode, amGate, amRest, amParse, amAce, amDain, amDainWallOnly, amSixRow, AM_SMALL_RULE, AM_G, AM_K, amRkWhy } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
 import { adDain, adFast, adXc, adTag, adWait5, adHalfWait, adMode, AD_KO } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 6가지
 import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
@@ -73,7 +73,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
-import { soOrigins, soLive } from './seatorg.js'; // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
+import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -831,6 +831,8 @@ export async function runResearch(llm, ctx, io) {
     let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; try { ctx.snap.sgM.o = soOrigins([...new Set([...sub0, ...alt])], { rows: kPreRows, min: kPreMin, old0, seats0: sub0, bl: barLive() }); } catch { /* 🛠 v228.106 꼬리표만 */ } if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     // 🛠 v228.106 🚪 자리 몫이 기록만(3일)일 때: 하락분 빼기·강한 코인 자리를 했다면 받았을 코인 → 그림자 줄 (채점만 · 자리는 그대로)
     if (ctx.soShU && kPreRows && ctx.snap.sgM) { try { const rc = kPreRows.map(r => ({ ...r })), ur = ubRelief(rc, kPreMin, true); if (ur?.on) { const w = ubSeats(all, aiPicksOf(all, rc, kPreMin, AI_PICKS), rc, kPreMin, AI_PICKS).filter(p => !sub.includes(p)).map(p => p.market); if (w.length) ctx.snap.sgM.sh = { u: w.slice(0, 3) }; } } catch { /* 기록만 */ } }
+    // 👔 v228.x ③ 유진 신호 코인 회의 자리 (meet3.js · ⚙ yjSeat): 10분 안 🎯 유진 신호·🔥 집중 코인이 기준에 닿을 수 있는데 자리 밖이면 가장 약한 자리 1~2개와 바꿈 (자리 수·AI 비용 그대로)
+    try { const y = yjSeats({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx.yjHot }); if (y) { sub = y.sub; yjTag(ctx.snap.sgM, y.ins); for (const x of y.ins) io.say('ZEN', x.say); } } catch { /* 예전 자리 그대로 */ }
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
@@ -1483,6 +1485,15 @@ export async function runResearch(llm, ctx, io) {
         }
       } catch { /* 예전 그대로 */ }
     }
+    // 👔 v228.x ① 다인 약한 관망 → ×0.5 (meet3.js · ⚙ dainSoft): 관망 이유가 짧은 흐름(1분 매도 우세·거래량 조금 부족·확신 조금 모자람)뿐이면 리스크 위원회·승우에게 (사면 ×0.5)
+    //  손절이 멂·하락 추세·호가 넓음·공지·목표<비용·꼭대기·저항·보유·한도·다인 감사 보류·뉴스 거부권·코드 리스크 팀 반대면 관망 그대로 (📝 위 6가지가 이미 넘겼으면 안 겹침)
+    if (zx && dp?.ok && z && z.verdict !== 'BUY' && z.verdict !== 'AVOID' && !z.ad && !odOut && !cf) {
+      try {
+        const ds = dsTry({ z, dp, pick, cfg: ctx.cfg, io, hv: top.hv, held: !!pre?.live && pre.act !== 'B', rmSoon: !!ctx.willReMeet?.(top.market, sT(top), need),
+          risk: pl => { try { return amRkWhy(preRisk(pick, { entry: +pick.ticker.price, plan: pl }, ctx, sc)); } catch { return '리스크 팀 검토를 못 함'; } } });
+        if (ds) { z.verdict = 'BUY'; z.dw5 = 1; delete z.wait; z.risk_codes = []; if (dp.d) { dp.d.decision = 'BUY'; dp.d.warn = [...(dp.d.warn || []), ds.warn]; } }
+      } catch { /* 예전 그대로 */ }
+    }
     const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: dp.hk ? 'h' : 'a' } : {}) } : null; // 📝 v228.20 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong: strongA, ...(dc ? { dc } : {}), ...gz, ...(cf ? { cf: 1 } : {}), ...(zi ? { zo: zi } : {}) };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
@@ -1741,7 +1752,8 @@ export async function runResearch(llm, ctx, io) {
     if (!waitF && z?.ad === '5' && adZ0 && a.decision === 'BUY' && !bh) { try { const w5 = await timingWait(adZ0, '다인', adDw0); if (w5) waitF = adHalfWait(w5); } catch { /* 지금 산 절반만 */ } }
     const amPart = (amG => (amG ? { am: amG, amK: amG === '3' ? (+a.amK3 > 0 ? +a.amK3 : 1) : AM_K[amG], ai: { ...(out.ai || {}), am: amG } } : {}))(a.am && AM_G.includes(String(a.am)) && a.decision === 'BUY' ? String(a.am) : null);
     const adPart = (() => { try { return adTag(amPart, { z, a, bh, adHw, xc: !!top.xcA, out }); } catch { return {}; } })(); // 📝 v228.126 꼬리표 ad · adF · adX (am 과 겹치면 크기 하나만)
-    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: waitF, ...(acd ? { acd } : {}), ...amPart /* 🔧 검토: 꼬리표는 a.am 으로 (amAce 뒤 오류가 나도 꼬리표 없이 사지 않게 · barHold 뒤 최종 결정) */, ...adPart, ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }; // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
+    const dsPart = (() => { try { return dsTag(z, a, bh, { ...amPart, ...adPart }, out); } catch { return {}; } })(); // 👔 v228.x ① 다인 약한 관망 꼬리표 dw5 (👔·📝 줄이기와 겹치면 작은 크기 하나만)
+    return { ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: waitF, ...(acd ? { acd } : {}), ...amPart /* 🔧 검토: 꼬리표는 a.am 으로 (amAce 뒤 오류가 나도 꼬리표 없이 사지 않게 · barHold 뒤 최종 결정) */, ...adPart, ...dsPart, ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }; // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
   };
   // 🔮 v228.34 다인 거절 예측이 배우는 기록: 정기 회의에서 토론까지 간 후보만 (승우 결재 'ace' · 리스크 위원회 'risk' · 다인 계획 관망 'zen' · 🎲 표본 감사 빼고) · y 1 = 안 삼
   const dprNote = (r, c) => {
@@ -2131,6 +2143,7 @@ export function waitBase(out, w, p, by, now, scalp) {
     setAt: now, expiresAt: now + (scalp ? SCALP.waitMin : WAIT_MIN) * 60e3, regime: out.regime, ...(Number.isFinite(out.need) ? { need: out.need } : {}), // 📏 작전을 만든 회의의 실제 기준 (🛑 브레이크 포함)
     ...((d => (d ? { dry: d } : {}))(dryForWait(out, tot))), // 🔧 v228.43 검사 ④: 🏜 가뭄 기준으로만 통과한 회의의 작전 → 살 때 꼬리표 trade.drought
     ...(scalp ? { conf: out.ace?.confidence ?? out.zen?.conviction ?? null, guardMult: out.guardMult ?? null, ...(Number.isFinite(tot) ? { meetTotal: tot } : {}), ...(Number.isFinite(row?.cs) ? { cs: row.cs } : {}), /* 🧠 v226.34 작전을 만든 회의의 코드 점수 → 도착 결재 생각 깊이 */ ...(out.sizeX ? { sizeX: out.sizeX } : {}), ...(out.gray ? { gray: 1 } : {}), ...(Number.isFinite(cnD) ? { cnD, cnK } : {}), ...(Number.isFinite(cnV) ? { cnV } : {}), ...(parts && typeof parts === 'object' ? { parts } : {}) } : {}), // 🗳 v226.12 cnV
+    ...(Number.isFinite(out.pick?.mv30) && out.pick.mv30 > 0 ? { mv30: out.pick.mv30 } : {}), // 👔 v228.x 보통 30분 움직임 % (🎯 작전 현실화 · 없으면 0.5%)
     ...(out.od ? { od: 1, og: out.og ? 1 : 0 } : {}), // 🗣 v188 토론 항상 열기 회의의 작전 (관문 다시 봄 · 그림자 카드)
     ...(() => { try { const c = confSlim(confOf(confInput(out))); return c ? { cf0: c } : {}; } catch { return {}; } })(), // 🎚 v196 검사: 작전을 세운 회의의 확신도 칸 (도착 때 관문)
     ...(scalp && out.pick?.ticker && w > 0 ? waitPP(out.pick, w) : {}), // ⏳ pp: 대기 작전 채점용 손절·목표 %·호가 차이

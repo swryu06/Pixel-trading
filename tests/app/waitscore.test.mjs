@@ -371,8 +371,10 @@ test('⏳ 깊이 적용: 켜지면 회의 눌림 작전만 절반 (계획은 같
   a.e.st.waits = [];
   a.e.addWaits([{ ...waitBase(res(), 1000, 1015, 'GUARD', T, true), dropPct: 1.5, approved: true }]);
   assert.equal(a.e.st.waits[0].entry, 1000);
+  a.e.cfg.waitReal = 'off'; // 👔 v228.x 🎯 작전 현실화(돌파 당김)는 따로 시험 (meet3.test) · 여기선 ⏳ 깊이만
   a.e.addWaits([breakoutOf(1006, out({ market: 'KRW-BBB', pick: pick({ market: 'KRW-BBB' }) }), 'BLITZ', T)]);
   assert.equal(a.e.st.waits.find(q => q.market === 'KRW-BBB').entry, 1006);
+  a.e.cfg.waitReal = 'live';
   a.e.addWaits([waitOf(990, out({ market: 'KRW-SW', pick: pick({ market: 'KRW-SW' }) }), 'BLITZ', T, false)]);
   assert.equal(a.e.st.waits.find(q => q.market === 'KRW-SW').entry, 990, '스윙 작전은 안 옮김');
   // ⚙ 끔 = 예전 가격 그대로 (기록은 계속)

@@ -19,6 +19,7 @@ import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js';
+import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
@@ -151,6 +152,18 @@ for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.s
 plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait', ez: '같은 코인 작전이 두 회의에서 겹치면 ×1.5 · 손해면 3일 쉼', own: 'dupwait',
   state: cx => { const p = dwPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +dwState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.dwx && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.at) || 0) >= from).slice(-DWX.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DWX.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
+// 👔 v228.x 회의 매수 늘리기 3가지 (바로 실전 · ①② 최근 거래 합 < 0 이면 3일 쉼 · ③ 켬/끔)
+{
+  const m3T = (cx, key, n, from) => { let T = []; try { const tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.[key] && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.at) || 0) >= from).slice(-n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, m: T.length ? Math.round(s * 100) / 100 : null }; };
+  plRegister({ id: 'dainSoft', name: '📝 다인 약한 관망 ×0.5', set: 'dainSoft', ez: '다인 관망 이유가 짧은 흐름뿐이면 승우에게 · 사면 ×0.5 · 손해면 3일 쉼', own: 'meet3',
+    state: cx => { const p = dsPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+    progress: cx => { const r = m3T(cx, 'dw5', M3.n1, +m3State().a?.from || 0); return { n: r.n, need: M3.min1, m: r.m, mNeed: 0, noEta: 1 }; } });
+  plRegister({ id: 'waitReal', name: '🎯 작전 현실화', set: 'waitReal', ez: '먼 돌파 작전을 30분 움직임 안으로 당김 · 손해면 3일 원래 규칙', own: 'meet3',
+    state: cx => { const p = wrPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+    progress: cx => { const r = m3T(cx, 'wr', M3.n2, +m3State().b?.from || 0); return { n: r.n, need: M3.min2, m: r.m, mNeed: 0, noEta: 1 }; } });
+  plRegister({ id: 'yjSeat', name: '🎯→👔 유진 신호 회의 자리', set: 'yjSeat', ez: '10분 안 유진 신호·🔥 집중 코인에게 AI 자리 1~2개 (자리 수 그대로)', own: 'meet3',
+    state: cx => (yjPhase(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
+}
 // 🛡 v228.99 리스크팀 규칙 공부 (풀 수 있는 판단 규칙마다 한 줄 · rlProof 그대로 · 같은 기준)
 for (const c of RL_SOFT) plRegister({ id: RL_ID[c], name: `🛡 '${rlKo(c)}' 완화`, set: 'riskLearn', ez: '이 규칙 하나로만 막은 코인이 잘 됐으면 아슬로만', own: 'risklearn',
   state: cx => { const m = rlMode(cx.cfg); if (m === 'off') return 'off'; const p = rlPhase(c, cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },

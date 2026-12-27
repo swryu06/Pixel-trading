@@ -1,4 +1,5 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
+import { mv30Of } from './meet3.js'; // 👔 v228.x 작전 현실화: 보통 30분 움직임 % (받은 5분봉 · 요청 0)
 import { binancePrices, binanceDerivs, binanceDerivs5, d5Cached, row0 } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures, volFeatures } from './ta.js';
 import { mcapOf } from './mcap.js'; // 📊 시총·유통량 (캐시만 읽음 · 요청 0)
@@ -350,6 +351,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
     if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5, Date.now()); }
     if (scalp && p.c5) { try { p.vf = volFeatures(p.c5); } catch { p.vf = null; } } // 📊 매물대·MFI·OBV (받은 5분봉 · 요청 0 · 기록만)
+    if (scalp && p.c5) { try { const mv = mv30Of(p.c5); if (mv != null) p.mv30 = mv; } catch { /* 👔 v228.x 작전 현실화 · 없으면 0.5% */ } } // 👔 v228.x 보통 30분 움직임 % (받은 5분봉 · 요청 0)
     delete p.c5;
   }
   for (const p of picks) { // 📊 기록만: 헌재 5분 선물 · 시총 (캐시만 · 망가져도 예전대로)
@@ -402,6 +404,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
     book: bookImbalance(ob), seenAt: Date.now(),
     ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5, Date.now()) } : {}),
     ...newNums(cfg, market, c5), // 📊 기록만 (캐시 · 받은 봉)
+    ...(c5 ? (mv => (mv != null ? { mv30: mv } : {}))((() => { try { return mv30Of(c5); } catch { return null; } })()) : {}), // 👔 v228.x 보통 30분 움직임 % (작전 현실화)
   };
 }
 

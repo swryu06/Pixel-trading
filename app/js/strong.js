@@ -155,8 +155,8 @@ export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [],
   };
   const live = !!M.live, cur = live ? M.alt : M.old;
   const inj = m => !!picks.find(p => p.market === m)?.sgInj; // 실전에서 혼자 강해서 더한 후보 (예전 순서에도 들어가도 실전 영향)
-  const O = M.o && typeof M.o === 'object' ? M.o : null, oOf = m => (O ? { o: ['n', 'j', 'u', 'b'].includes(O[m]) ? O[m] : 'n' } : {}); // 🛠 v228.106 자리 출신 (새 회의만 · 예전 줄은 없음)
-  for (const m of cur) one(m, 'c', { ...(live && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {}), ...oOf(m) });
+  const O = M.o && typeof M.o === 'object' ? M.o : null, oOf = m => (O ? { o: ['n', 'j', 'u', 'b', 'y'].includes(O[m]) ? O[m] : 'n' } : {}); // 🛠 v228.106 자리 출신 (새 회의만 · 예전 줄은 없음)
+  for (const m of cur) one(m, 'c', { ...(live && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {}), ...oOf(m) }); // 👔 v228.x o 'y' 🎯 유진 신호 자리 (💪 되돌림 lv 에는 안 셈 · 기준 평균에서 뺌)
   for (const m of (Array.isArray(M.sh?.u) ? M.sh.u : []).filter(m => typeof m === 'string' && !cur.includes(m)).slice(0, 3)) one(m, 'o', { s: 1, o: 'u' }); // 🛠 🚪 자리 기록만: 받았을 자리 그림자
   if (!live) {
     for (const m of M.alt) if (!M.old.includes(m)) one(m, 'a', { s: 1 });
@@ -204,7 +204,7 @@ function proofOf(xs, base) {
   return { n, days, m: r3(m), t, h1: r3(h1), h2: r3(h2), base: r3(fin(base) ? base : null), vs, pass };
 }
 // B: 그림자(a·i) vs 지금 순서가 AI 에 보낸 코인(c · 실전 영향 아님) 평균 (없으면 0)
-export const sgBase = (rows, since = 0) => { const v = rows.filter(r => r.k === 'c' && !r.lv && r.at >= since && fin(r.g?.[1])).map(r => r.g[1]); return v.length ? r3(mean(v)) : null; };
+export const sgBase = (rows, since = 0) => { const v = rows.filter(r => r.k === 'c' && !r.lv && r.o !== 'y' /* 👔 v228.x 유진 신호 자리는 기준에서 뺌 */ && r.at >= since && fin(r.g?.[1])).map(r => r.g[1]); return v.length ? r3(mean(v)) : null; };
 export const sgProofB = (rows, since = 0, base = sgBase(rows, since)) => proofOf(rows.filter(r => (r.k === 'a' || r.k === 'i') && r.s && r.at >= since), base);
 export function sgRevertB(rows, since = 0) {
   const v = rows.filter(r => r.k === 'c' && r.lv && r.b && fin(r.x) && r.at >= since).sort((a, b) => a.at - b.at).map(r => r.x);
