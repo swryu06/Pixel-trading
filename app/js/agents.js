@@ -35,6 +35,7 @@ import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO }
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
 import { cnbApply, CNB } from './cnbonus.js'; // 🤝 v182 합의 가점
+import { sbApply, sbFinish } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 기대 + 0.2~0.4%p · 회의 안에서만 · 기록은 원래 값)
 import { cfAdj, cfRec } from './chartfeat.js'; // 📊 v190 차트 특징 (그림자 기록 · 증명된 칸만 합계 조정)
 import { ZO, zoOn, zoSure, capRead, capTake, capOk, timingPlanOf, logTiming, auditPush, auditNote, auditMark } from './zenoff.js'; // 🧑‍⚖️ v191 도현 빼기 (다인이 거르고 승우가 결재)
 import { odPick } from './gate5.js'; // 🔓 v228.44 ③ 🤖 걸러진 후보는 심사 자리를 안 씀
@@ -718,7 +719,9 @@ export function stfTaroUse(ctx) {
   if (!w.TARO_CODE) ctx.weights = { ...w, TARO_CODE: tw && Number.isFinite(+tw.w) ? { n: tw.n ?? 0, w: +tw.w } : { n: w.TARO?.n ?? 0, w: w.TARO?.w ?? 1 } };
   return { code: true, every: 0, stf: 1, map: p?.ev?.map || null, turn: () => false };
 }
-export async function runResearch(llm, ctx, io) {
+// 🏅 v228.x 회의 끝: 점수판 기록은 원래 합의 기대로 되돌림 · 가산 덕에 0을 넘은 코인을 사면 ai.sb (실패해도 회의 결과 그대로)
+export async function runResearch(llm, ctx, io) { const r = await runResearch0(llm, ctx, io); try { sbFinish(r); } catch { /* 그대로 */ } return r; }
+async function runResearch0(llm, ctx, io) {
   try { const t = blTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 📉 v228.98 이 회의의 기준표 (낮춤·쉼·다시) */ }
   const ev = [];
   const note0 = io.note || (() => {}), noteLast = {}, note = (w, o) => { const x = w === 'TARO' && suO ? suNote(o) : o; noteLast[w] = x; note0(w, x); }; // 📐 v195 민재 노트에 차트 자리 · 🤝 v228.84 마지막 노트 (Haiku 해석 칸을 덧붙임)
@@ -1050,6 +1053,7 @@ export async function runResearch(llm, ctx, io) {
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
   for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (Array.isArray(c.dirs)) b.cnV = c.dirs.filter(x => x !== 0).length; if (c.raw) b.cnRaw = 1; } } // 🗳 v226.12 cnV: 표 낸 직원 수 (0 = 표 안 냄) · 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
+  try { const sbx = sbApply(board, cns, ctx.cfg); for (const x of sbx.says) io.say('ZEN', x); } catch { /* 🏅 v228.x 점수 가산 실패 → 예전 그대로 */ } // 🏅 점수 3.5↑ +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 그 값) → 합의 기대에 더함 (🤝 가점·🏆 합의 투표·🔄 토론 전 판단·승우 한 줄 숫자)
   const cnAll = (res, o = {}) => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap?.picks || [], res: res ? res() : null, ...o })); } catch { /* 그림만 */ } }; // 🔍 v223 o: notes · main (왜 안 샀나) // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
   cnAll();
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름

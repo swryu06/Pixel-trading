@@ -224,3 +224,26 @@ test('⚙ strongBuy · baseBySize 네 곳 · 한 번 옮기기 · 💾 · 📋 �
   assert.match(read('app/js/viewer.js'), /st\.s4 = s4In\(M\.s4\) \|\| undefined;/);
   assert.match(m, /mfCard\(mfNow\(true\)\) \+ s4Card\(s4Now\(\)\)/);
 });
+
+// 🔀 합치기: 🤝 바탕 크기별(여기) + 🏅 점수 가산(wt-bonus) → 합의 기대 = 몫 합 + 새 바탕 + 가산 (식은 한 번)
+test('합치기: 화면 사례 비트코인 5.4점 → 몫 합 +0.20 + 바탕(대형) + 🏅 +0.30 · 자료 부족이면 절반 바탕 + 🏅 · 💪 도 그대로', async () => {
+  const SBm = await import('../../app/js/scorebonus.js');
+  S.save(SBm.SB.st, {});
+  const ns = CS.CS_STAFF.length, e = Array.from({ length: ns }, () => [-0.37, -0.37, -0.37]); e[0] = [-0.37, -0.37, -0.17];
+  const run = mb => {
+    const model = { m0: -0.37, e, w: new Array(ns).fill(1), ...(mb ? { mb } : {}) };
+    const board = [{ market: 'KRW-BTC', name: '비트코인', total: 5.4, knn: 0.5, parts: {} }];
+    const cns = CS.csBoard(board, { m: model, cfg: cfg0(), use: ns });
+    for (const b of board) { const c = cns.get(b.market); b.cn = c.ev; b.cnK = c.k; }
+    SBm.sbApply(board, cns, cfg0(), { trades: [], bands: {} });
+    return { b: board[0], row: cnClean(cnRows(board, cns)).rows[0] };
+  };
+  const a = run({ big: { n: 25, m0: 0.1 }, oth: { n: 30, m0: -0.6 } });
+  assert.equal(a.b.cn, 0.6, '+0.20 + 0.10 + 0.30');
+  assert.equal(cnMath(a.row), '몫 합 +0.20 + 바탕(대형 n=25) +0.10 + 🏅 점수 가산 +0.30 (고정) = +0.60');
+  const h = run(null);
+  assert.equal(h.b.cn, 0.315, '+0.20 − 0.185 + 0.30');
+  assert.equal(cnMath(h.row), '몫 합 +0.20 + 바탕 절반(자료 부족) −0.18 + 🏅 점수 가산 +0.30 (고정) = +0.32');
+  assert.equal(M.s4Votes(btcRow({ cn: h.b.cn })).ok, true, '💪 는 표·점수로만 (합의 값과 상관없음)');
+  S.save(SBm.SB.st, {});
+});

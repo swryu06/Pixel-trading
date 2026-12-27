@@ -48,6 +48,7 @@ export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), no
       m: b.market, nm: nm(b), k: fin(c.k) ? +c.k : 0, n, ev: r3(c.ev), ...(fin(c.d) ? { d: +c.d } : {}), ...(c.raw ? { raw: 1 } : {}),
       ...(BK.has(c.bk) && fin(c.b) ? { bk: c.bk, bn: fin(c.bn) ? Math.round(+c.bn) : 0, b: r3(c.b) } : {}), // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 절반)
       ...(fin(b.total) ? { t: bnd(b.total, 50) } : {}), sc: scOf(b),
+      ...(fin(c.sb) && +c.sb > 0 ? { sb: r2(Math.min(0.4, +c.sb)), sbS: String(c.sbS || '고정').slice(0, 16) } : {}), // 🏅 v228.x 점수 가산 (합의 기대에 이미 더함)
       g: CN_ORDER.map((_, i) => (fin(c.g?.[i]) ? +c.g[i] : null)), dirs: CN_ORDER.map((_, i) => (fin(c.dirs?.[i]) ? Math.sign(+c.dirs[i]) : null)),
       ...(out.has(b.market) ? { deb: 1, o: out.get(b.market) || 'H' } : {}),
       ...(done ? wy(b.market) : {}),
@@ -68,6 +69,7 @@ function cleanRow(r) {
     ...(fin(r.d) ? { d: +r.d } : {}), ...(r.raw ? { raw: 1 } : {}), g: arr6(r.g, x => x), dirs: arr6(r.dirs, Math.sign),
     ...(BK.has(r.bk) && fin(r.b) ? { bk: r.bk, bn: fin(r.bn) ? Math.max(0, Math.min(1e6, Math.round(+r.bn))) : 0, b: r3(r.b) } : {}), // 🤝 v228.x
     ...(fin(r.t) ? { t: bnd(r.t, 50) } : {}), ...(Array.isArray(r.sc) ? { sc: arr6(r.sc, x => bnd(x, 10)) } : {}), // 📊 v226.4 옛 기록엔 없음
+    ...(fin(r.sb) && +r.sb > 0 ? { sb: r2(Math.min(0.4, +r.sb)), sbS: /^(고정|실측 n=\d{1,5})$/.test(String(r.sbS)) ? String(r.sbS) : '고정' } : {}), // 🏅 v228.x
     ...(r.deb ? { deb: 1, o: OK_O.has(r.o) ? r.o : 'H' } : {}),
     ...(fin(r.st) && +r.st >= -1 && +r.st <= 5 && r.w != null ? { st: Math.round(+r.st), w: String(r.w).slice(0, 160) } : {}),
     ...(r.nw != null && r.nw !== '' ? { nw: String(r.nw).slice(0, 60) } : {}), // ⚠ v228

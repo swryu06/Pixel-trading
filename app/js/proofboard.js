@@ -23,6 +23,7 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
+import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
@@ -152,6 +153,10 @@ for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.s
   state: cx => { const m = amMode(cx.cfg); if (m === 'off') return 'off'; if (amRest(g, cx.now)) return 'rest'; return m === 'live' ? 'live' : 'shadow'; },
   progress: cx => { let T = []; try { T = (cx.trades() || []).filter(t => String(t?.ai?.am || '') === g && fin(+t.pct)).slice(-AM.itN).map(t => ({ v: +t.pct })); } catch { T = []; } const S = amStat(T); return { n: S.n, need: AM.itN, t: S.t, tNeed: AM.itT, m: S.m, mNeed: 0, noEta: 1 }; } });
 // 🛎 v228.x 회의 매수 바닥 (바로 실전 · 최근 8건(5건↑) 합 < −1.5% 면 하루 쉼)
+// 🏅 v228.x 압도적 점수 가산점 (바로 실전 · 가산 덕 매수 15건(8건↑) 합 < −1.5% 면 3일 쉼)
+plRegister({ id: 'scoreBonus', name: '🏅 압도적 점수 가산점', set: 'scoreBonus', ez: '점수 3.5↑ 합의 기대 +0.3 · 3↑ +0.2 (실측 15줄↑면 그 값) · 손해면 3일 쉼', own: 'scorebonus',
+  state: cx => { const p = sbPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { T = sbTrades(cx.trades() || [], cx.cfg?.mode || null, +sbState().from || 0).slice(-SB.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: SB.minN2, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: SB.sumMin, noEta: 1 }; } });
 plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',
   state: cx => { const p = mfPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +mfState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.mf && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-MF.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: MF.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: MF.sumMin, noEta: 1 }; } });
