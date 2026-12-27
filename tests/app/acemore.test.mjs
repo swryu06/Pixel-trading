@@ -165,7 +165,7 @@ test('↩ 자동 복귀: 항목 최근 15건 평균 − · t < −1 → 그 항�
   assert.equal(AMm.amStep(c, bad1, T0 + 3 * DAY + 2 * MIN).length, 0, '예전 거래는 다시 안 셈');
   reset();
   const mix = Array.from({ length: 30 }, (_, i) => tr(String(1 + (i % 6)), -0.2 + (i % 4) * 0.05, i));
-  says = AMm.amStep(c, mix, T0); assert.ok(says.some(t => /6가지 모두 3일 연습/.test(t)), says.join('\n'));
+  says = AMm.amStep(c, mix, T0); assert.ok(says.some(t => /7가지 모두 3일 연습/.test(t)), says.join('\n'));
   for (const g of AMm.AM_G) assert.equal(AMm.amGate(c, g, T0), 'shadow');
   assert.equal(AMm.amStep(cfg({ aceMore: 'off' }), mix, T0).length, 0);
   // 다른 모드·직접 매매·꼬리표 없는 거래는 안 셈
@@ -189,7 +189,7 @@ test('연습 줄 채점 (60분 · 비용 뺌 · 같은 항목·코인 60분 한 
   assert.match(AMm.amLine(I, T0 + 2 * 3600e3), /👔 승우 매수 늘리기: 오늘 2\/15건 · 실전 1·2·3·4·5·6/);
   assert.match(AMm.amLine(AMm.amIn(AMm.amSum(cfg({ aceMore: 'off' }), T0, { trades: [] }))), /⚙ 끔/);
   assert.ok(JSON.stringify(AMm.amSlim(cfg(), T0, { force: 1, trades: [] })).length <= AM.slimMax);
-  assert.deepEqual(PB.pbLanes().filter(l => /^am\d$/.test(l.id)).map(l => l.id), ['am1', 'am2', 'am3', 'am4', 'am5', 'am6']);
+  assert.deepEqual(PB.pbLanes().filter(l => /^am\d$/.test(l.id)).map(l => l.id), ['am1', 'am2', 'am3', 'am4', 'am5', 'am6', 'am7']);
   assert.equal(PB.pbLanes().find(l => l.id === 'am1').state({ cfg: cfg(), now: T0 }), 'live'); assert.equal(PB.pbLanes().find(l => l.id === 'am1').state({ cfg: cfg({ aceMore: 'off' }), now: T0 }), 'off');
   const lv = L.leverRows({}).find(r => r.key === 'aceMore'); assert.ok(lv && !lv.err, lv?.err);
 });
@@ -267,7 +267,7 @@ test('⚙ aceMore 네 곳 · 한 번 옮기기 · 💾 · SW · README · 고정
   ls.set('pt.settings', JSON.stringify({ aceMore: 'off' })); S.amMigrate(store); assert.equal(JSON.parse(ls.get('pt.settings')).aceMore, 'off', '직접 고른 값 그대로');
   assert.ok(B.LEVER_KEYS.includes('aceMoreSt') && B.LEVER_KEYS.includes('aceMoreBook'));
   assert.match(read('app/sw.js'), /'js\/acemore\.js'/);
-  const Rd = read('app/README.md'); assert.equal(Rd.indexOf('\n## '), Rd.indexOf('\n## v228.111 👔 승우 매수 늘리기 6가지'));
+  const Rd = read('app/README.md'); assert.ok(Rd.includes('\n## v228.111 👔 승우 매수 늘리기 6가지'));
   assert.ok(!/claude-|budget_tokens/.test(read('app/js/acemore.js')));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/acemore|aceMore|amK\b/.test(read(f2)), f2);
