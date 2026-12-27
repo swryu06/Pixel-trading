@@ -35,6 +35,7 @@ import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 
 import { adSlim } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 → 폰 카드
 import { awOf } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록에 (보기만)
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
+import { lcSlim } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표 → 폰 카드·판정 상자 (stSlice lcb · 1.5KB 안)
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
 import { stfSlim } from './stf.js';
@@ -335,6 +336,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     lm: (() => { try { return lmSlim(cfg); } catch { return undefined; } })(), // 📐 v228.92 재윤·헌재·하준 학습 공식 상태 (숫자만)
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
     sk: (() => { try { return skSlim(engine, cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // 💪🎯 v228.91 강한 코인 (지금) · AI 자리·유진 완화 연습 · 유진 막힘 이유 (서버가 계산 · 1.6KB 안)
+    lcb: (() => { try { return lcSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🎚 v228.x 확신도로 막힌 매수 성적표 (서버가 계산 · 30초 기억 · 1.5KB 안 · 없으면 null)
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
     mb: (() => { try { return mbSlim(cfg, now, { trades, positions: st.positions || [] }) || null; } catch { return null; } })(), // 🛒 v228.106 매수 횟수 늘리기 (관문별 단계·막은 수·증명·깔때기 · 서버가 계산 · 1.5KB 안)
     am: (() => { try { return amSlim(cfg, now, { trades, watches: (engine?.amOn || []).filter(x => !x.done) }) || null; } catch { return null; } })(), // 👔 v228.111 승우 매수 늘리기 (항목별 산 수·평균·상태·조건 주문 · 서버가 계산 · 1.5KB 안)

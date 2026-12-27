@@ -144,6 +144,7 @@ import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 
 import { mrRows } from './mixre.js'; // 🤝 v228.100 합의·재정리 (🤝 카드 두 번째 줄)
 import { sgSlim as skSlim, sgHtml as skHtml, sgCard as skCard } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 (📋 줄 · 카드)
 const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim(engine, engine.cfg, Date.now(), { trades: J.trades() }); } catch { return null; } };
+import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
 import { hbHtml, hbCard, rlSumNow } from './holdbook.js'; import { rlHtml, rlCard } from './risklearn.js'; // 🛡 v228.99 리스크팀 규칙 성적 // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (📋 줄 · 카드)
 import { tfLine, tfCard, tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (📋 줄 · 기록 카드 · ☁️ 서버 값)
 import { dxHtml } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이 한 줄
@@ -1600,6 +1601,7 @@ function renderRecord0() {
   { const el = $('#mbcard'); if (el) { try { el.innerHTML = mbCard(mbNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛒 v228.106
   { const el = $('#amcard'); if (el) { try { el.innerHTML = amCard(amNow(), S.srvView()) + adCard(adNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">승우 매수 늘리기 표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👔 v228.111
   { const el = $('#rlcard'); if (el) { try { el.innerHTML = rlCard(rlNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">리스크팀 규칙 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛡 v228.99
+  { const el = $('#lccard'); if (el) { try { el.innerHTML = lcCard(engine.cfg, Date.now(), S.srvView() ? engine.st.lcb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">확신도 막힌 매수 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎚 v228.x
   { const el = $('#hbcard'); if (el) { try { el.innerHTML = hbCard(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">관망 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔭🧱 v228.89
   { const el = $('#tfcard'); if (el) { try { el.innerHTML = tfCard(tfNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">목표가 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.91
   { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })() }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214

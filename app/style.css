@@ -1040,3 +1040,5 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 @media (max-width:420px){table.tk .tk-lo{display:none}}
 /* 🩺 v228.133 고장 알림 빨간 띠 (모든 탭 위 · ✕ 30분 숨김) */
 .hwbanner{display:flex;gap:8px;align-items:flex-start;margin:8px 10px 0;padding:10px;border:2px solid #d93025;background:#fdecea;color:#5e1a1e;border-radius:12px;font-size:13px;font-weight:700}.hwbanner.hide{display:none}.hwbanner .hwt{flex:1}.hwbanner small{font-weight:400}.hwbanner .hwx{min-width:36px;min-height:36px;border:1px solid #f4cdca;background:#fff;border-radius:10px;cursor:pointer}
+/* 🎚 v228.x 확신도로 막힌 매수 성적표 (358px 폰에 6칸) */
+.sb.lcb{font-size:12px;table-layout:auto}.sb.lcb th,.sb.lcb td{padding-left:2px;padding-right:2px}.sb.lcb td:not(:first-child){white-space:nowrap}
