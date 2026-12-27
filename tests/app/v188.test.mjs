@@ -31,7 +31,7 @@ const ZEN = v => ({ verdict: v, conviction: 60, thesis: '논리', key_evidence: 
 const PLAN = { stop_price: 980, target_price: 1030, size_pct: 50, rationale: '', summary: '계획' };
 const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 const Wt = w => ({ ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w } });
-const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, ...o });
+const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, barLow: 'off', wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, ...o });
 const ctx = (extra = {}, cfg = {}) => ({
   cfg: cfg0(cfg), snap: { picks: PICKS.map(p => ({ ...p, ticker: { ...p.ticker } })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: Wt(0.45), agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),

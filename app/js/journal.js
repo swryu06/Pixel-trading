@@ -10,6 +10,7 @@ import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (�
 import { iaSlip } from './labia.js'; // 📏 v228.82 B1 이안 코인별 실제 미끄러짐 (10건↑ · 올리기만)
 import { ncRet } from './newscat.js'; // 📰 v228.46 뉴스 종류 후보 5·30·60분 수익
 import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
+import { barLive } from './barlow.js'; // 📉 v228.98
 import { isCgr } from './gate5.js'; // 🔓 v228.44 ④ 🎚 확신도 구제 매수 유형
 
 export const trades = () => load('journal', []);
@@ -438,6 +439,7 @@ export function fillMeas({ planPx, spM, ob, avg, stopPct }) {
   if (ok) { m.mid = (ob.ask + ob.bid) / 2; if (avg > 0) m.slipMid = +((avg / m.mid - 1) * 100).toFixed(3); }
   if (sp != null) { m.sp = +sp.toFixed(3); if (stopPct > 0) m.spR = +(sp / stopPct).toFixed(2); }
   if (planPx > 0 && avg > 0) { m.planPx = planPx; m.drift = +((avg / planPx - 1) * 100).toFixed(2); }
+  if (Object.keys(m).length && barLive()) m.brl = 1; // 📉 v228.98 낮춘 기준(0.75·1.25·1.75)일 때 산 거래 (meas → 보유 → 거래 brl:1 · bl 은 BE+ 선이라 다른 이름 · 자동 복귀 판정)
   return Object.keys(m).length ? m : null;
 }
 // 📏 측정 카드: 새 기록(호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)이 있는 거래가 minN건 넘으면 보여 줌

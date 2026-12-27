@@ -20,6 +20,7 @@ import { sgAlt, sgLiveNow, qMood } from './strongslot.js'; // 💪 v228.91 혼�
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
 import { rsDrop, rsSay, rsNote } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
+import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문이 지금 쓰는 예측(예전·새)의 증명만 봄
 const GRAY_W = GRAY.w, GRAY_SIZE = GRAY.size;
@@ -673,7 +674,7 @@ export function dcOf(hist) {
 // io: { say(agent, text), busy(agent, on), recall(market, tags) => lessons[] }
 // 토론으로 넘어갈 점수 합 기준. 분명히 약한 후보만 거르는 역할 (깐깐한 판단은 ACE 한 명이 맡음)
 export const CLOSE_MARGIN = 0.5; // 점수가 기준~기준+0.5 면 경계선이라 토론 한 판 더 (예전 +1: 2.91 vs 기준 2 같은 꽤 강한 후보까지 회의가 길어졌음)
-export const scoreNeed = regime => regime === 'risk_off' ? 2 : regime === 'neutral' ? 1.5 : 1;
+export const scoreNeed = regime => barNeed(regime); // 📉 v228.98 ⚙ barLow: 낮춘 표 0.75·1.25·1.75 (실전·자동 복귀) · 끔·쉼 = 예전 2·1.5·1 (barlow.js · 회의 시작 blTick 이 정함)
 // 📏 v169 실제 기준 = 기본 기준(scoreNeed) + 🛑 통과 구간 브레이크 (회의 결과 res.need · 없으면 예전처럼 분위기로)
 export const needOf = res => (Number.isFinite(res?.need) ? res.need : scoreNeed(res?.regime));
 // 📏 계산 보기 한 칸: [직원, 원래 점수, 성적 가중치, 📏 환산, 점수] (회의 화면 결과에만 · 점수판 기록엔 안 남김)
@@ -711,6 +712,7 @@ export function stfTaroUse(ctx) {
   return { code: true, every: 0, stf: 1, map: p?.ev?.map || null, turn: () => false };
 }
 export async function runResearch(llm, ctx, io) {
+  try { const t = blTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 📉 v228.98 이 회의의 기준표 (낮춤·쉼·다시) */ }
   const ev = [];
   const note0 = io.note || (() => {}), noteLast = {}, note = (w, o) => { const x = w === 'TARO' && suO ? suNote(o) : o; noteLast[w] = x; note0(w, x); }; // 📐 v195 민재 노트에 차트 자리 · 🤝 v228.84 마지막 노트 (Haiku 해석 칸을 덧붙임)
   const sc = isScalp(ctx.cfg);
@@ -1019,10 +1021,12 @@ export async function runResearch(llm, ctx, io) {
   const dry = !bAdd && ctx.dry?.steps > 0 ? ctx.dry : null, need = dry ? dryNeed(needN, dry.steps) : needN, dryOn = need < needN;
   // 🚪 v228.97 약한 장 기준: 위험 회피(2점)에서 💪 혼자 강한 코인만 보통 기준 1.5점 (🛑 더하기 그대로 · 꺼짐·쉬는 중 → 예전 그대로) · 줄 ubS · 기준 ubN
   const ubB = (() => { try { return v.regime === 'risk_off' && ubLive(ctx.cfg); } catch { return false; } })();
-  if (ubB) { try { for (const b of board) { const p = ctx.snap.picks.find(x => x.market === b.market); if (!b.ai0 && ubStrong(p)) { const n2 = ubNeed(need, v.regime, true, bAdd); if (n2 < need) { b.ubS = 1; b.ubN = n2; } } } const xs = board.filter(b => b.ubS), hit = xs.filter(b => Number.isFinite(b.total) && b.total >= b.ubN && b.total < need).map(b => b.market); if (hit.length && !ctx.snap.ubM?.all) ctx.snap.ubM = { ms: [...new Set([...(ctx.snap.ubM?.ms || []), ...hit])] }; /* ↩ 이 완화로만 넘은 코인 → 회의 번호 기록 */ if (xs.length) io.say('ZEN', `💪 위험 회피 장이지만 혼자 강한 ${xs.map(b => `${b.name}(${b.total}점)`).join(', ')}은(는) 보통 기준 ${xs[0].ubN}점으로 봐요 (다른 후보는 ${need}점 · 리스크 팀·승우 그대로)`); } catch { for (const b of board) { delete b.ubS; delete b.ubN; } /* 🚪 실패 → 예전 기준 */ } }
+  if (ubB) { try { for (const b of board) { const p = ctx.snap.picks.find(x => x.market === b.market); if (!b.ai0 && ubStrong(p)) { const n2 = Math.min(ubNeed(need, v.regime, true, bAdd), +(scoreNeed('neutral') + bAdd).toFixed(2)); /* 📉 v228.99 합침: 강한 코인은 보통 장 기준(표 값 · 📉 켬이면 1.25)과 1.5 중 낮은 쪽 */ if (n2 < need) { b.ubS = 1; b.ubN = n2; } } } const xs = board.filter(b => b.ubS), hit = xs.filter(b => Number.isFinite(b.total) && b.total >= b.ubN && b.total < need).map(b => b.market); if (hit.length && !ctx.snap.ubM?.all) ctx.snap.ubM = { ms: [...new Set([...(ctx.snap.ubM?.ms || []), ...hit])] }; /* ↩ 이 완화로만 넘은 코인 → 회의 번호 기록 */ if (xs.length) io.say('ZEN', `💪 위험 회피 장이지만 혼자 강한 ${xs.map(b => `${b.name}(${b.total}점)`).join(', ')}은(는) 보통 기준 ${xs[0].ubN}점으로 봐요 (다른 후보는 ${need}점 · 리스크 팀·승우 그대로)`); } catch { for (const b of board) { delete b.ubS; delete b.ubN; } /* 🚪 실패 → 예전 기준 */ } }
   const needB = b => (b?.ubS && Number.isFinite(b.ubN) ? b.ubN : need);
   if (dryOn) io.say('ACE', `🏜 가뭄 모드 ${dry.steps}단계: 오래 못 사서 회의 통과 기준 ${needN} → ${need}점 (리스크 팀·다인·손절은 그대로)`);
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
+  const blOnM = barLive() && needBase !== BL_OLD[v.regime]; // 📉 v228.98 낮춘 기준 (회의 말 · 결과 brl)
+  if (blOnM) io.say('VIBE', `📉 ${REG[v.regime] || v.regime} 기준 ${needBase} (반만 내림 · 예전 ${BL_OLD[v.regime]}) · 🛑 브레이크·🎯 기대 수익 관문은 그대로`);
   // 🎯 v179 기대 수익 관문 (evgate.js · 엔진이 ctx.evGate 로 넘김): 후보마다 비용 뺀 기대 수익 ev · 그림자 표시 evW · 열렸을 때만 evA ('in' 기준 아래지만 회의 · 'hold' 기준 넘었지만 보류)
   //  모델 없음 · ⚙ 끔 · 실패 → null (예전 기준 그대로)
   const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD) ? board.map(b => (b.suD ? { ...b, total: sT(b) } : b)) : board, v.regime, needN, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로 · ⚖️ v228.92 wkD 는 줄에 그대로 실어 모델 입력(featOf)만 예전 합계로 (통과·보류 판단은 실제 합계) 예전 합계(sT)로
@@ -1055,7 +1059,7 @@ export async function runResearch(llm, ctx, io) {
   // 🔢 민재 코드 점수 그림자 (승격 전): 점수판엔 안 넣고 기록만 (성적표 '민재(코드)' 적중률 · 📈 같은 회의 짝 비교로 AI 민재와 비교)
   if (tc && taroR && !tu) { const nt = analystNote(ctx, taroR, '차트로 본 코인별 점수'); note('TARO', { ...nt, sections: [...nt.sections, ...calcSections(ctx, tc, '🔢 코드 그림자 점수 (점수판엔 안 넣음, 적중률 비교용)')] }); }
   // 🔧 v228.43 검사 ①: res.need 는 원래 기준 (⭐ 크기·재회의·의견 갈림·다인 예측·대기 작전) · 낮춘 기준은 dry.need (통과·토론만)
-  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}), ...(mx ? { mx: mxKeep(mx) } : {}), ...(mr ? { mr: mrKeep(mr) } : {}) } }; // 🤝 v228.84 mx: 재회의는 아까 해석 그대로 · 🤝 v228.100 mr: 아까 합친 점수 그대로
+  const base = { ...(anErrs.length ? { anErr: [...anErrs] } : {}), board, regime: v.regime, need: needN, needBase, ...(dryOn ? { dry: { steps: dry.steps, needN, need } } : {}), ...(bAdd ? { bar: { add: bAdd, why: bk.why || '' } } : {}), calc, ...(blOnM ? { brl: 1 } : {}) /* 📉 v228.98 */, ...(vr ? { vr } : {}), ...(evg ? { evg: { th: evg.th, open: !!evg.open, mode: evg.mode } } : {}), ...(pg ? { pkg: { w: pg.w, open: true, mode: pg.mode } } : {}), evidence: ev, analysts: { t, d, n, v, l, ...(k ? { k } : {}), ...(tc ? { tc } : {}), ...(mx ? { mx: mxKeep(mx) } : {}), ...(mr ? { mr: mrKeep(mr) } : {}) } }; // 🤝 v228.84 mx: 재회의는 아까 해석 그대로 · 🤝 v228.100 mr: 아까 합친 점수 그대로
   const bTxt = bAdd ? ` · 기본 ${needBase} + 🛑 ${bAdd}` : '';
   // 🔟 v226.22 AI 직원이 안 본 줄은 진짜 이유로 (기준에 못 닿음 · AI 자리 꽉 참) · 숫자는 코드 점수(cs = 이 줄 합계)
   const outWhy = b => { const w = aiWhy.get(b.market), cs = Number.isFinite(b.cs) ? b.cs : b.total;
