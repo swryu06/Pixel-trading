@@ -278,11 +278,12 @@ export function adXc(board, o = {}) {
 //  둘 다면 크기 하나만 (×min) · am 은 지움 (두 s2SizeX 가 겹쳐 곱하지 않게 · 하루 한도 두 번 안 셈)
 export function adTag(amPart = {}, o = {}) {
   const a = o.a; if (!a || a.decision !== 'BUY' || o.bh) return {};
-  const g0 = String(o.z?.ad || (a.adW ? '5' : '')), g = ['1', '2', '4', '5'].includes(g0) ? g0 : null, F = !!o.adHw, X = !!o.xc;
+  //  🔧 검토: 승우 자리 5번(adW)이면 늘 '5' (작전 ×0.5 와 합쳐 원래 크기 안 넘게) · 다인 자리 꼬리표(1·2·4)가 있으면 그 크기와 작은 값
+  const zg = ['1', '2', '4', '5'].includes(String(o.z?.ad || '')) ? String(o.z.ad) : null, g = a.adW ? '5' : zg, F = !!o.adHw, X = !!o.xc;
   if (!g && !F && !X) return {};
   const ai = { ...((amPart && amPart.ai) || o.out?.ai || {}) }, res = {};
   if (g) {
-    let k = AD_K[g]; if (amPart?.am && +amPart.amK > 0) k = Math.min(k, +amPart.amK);
+    let k = AD_K[g]; if (zg && zg !== g) k = Math.min(k, AD_K[zg]); if (amPart?.am && +amPart.amK > 0) k = Math.min(k, +amPart.amK);
     res.ad = g; res.adK = k; ai.ad = g;
     if (amPart?.am) { res.am = undefined; res.amK = undefined; delete ai.am; }
   }

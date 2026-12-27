@@ -155,6 +155,9 @@ test('꼬리표: ad · adF · adX · 👔 am 과 겹치면 크기 하나(작은 
   assert.deepEqual(AD.adTag({}, { a, z: { ad: '1' }, bh: '기준 아래' }), {});
   assert.deepEqual(AD.adTag({}, { a, z: {}, adHw: true, xc: true, out: { ai: { s: 1 } } }), { adF: 1, adX: 1, ai: { s: 1, adF: 1, adX: 1 } });
   assert.deepEqual(AD.adTag({}, { a: { decision: 'BUY', adW: 1 }, z: {} }), { ad: '5', adK: 0.5, ai: { ad: '5' } });
+  // 🔧 검토: 다인 자리 4번(×0.7)으로 넘긴 뒤 승우 자리 5번(작전 ×0.5)이면 지금 ×0.5 (합쳐 원래 크기 안 넘음) · 1번이면 ×0.3
+  assert.deepEqual(AD.adTag({}, { a: { decision: 'BUY', adW: 1 }, z: { ad: '4' } }), { ad: '5', adK: 0.5, ai: { ad: '5' } });
+  assert.equal(AD.adTag({}, { a: { decision: 'BUY', adW: 1 }, z: { ad: '1' } }).adK, 0.3);
 });
 
 test('엔진: 크기 ×k · 연습·한도면 안 삼(기록만) · 하루 15건 (3번은 셈만) · 늦은 신호 대기 안 바꿈', async () => {

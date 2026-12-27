@@ -1183,7 +1183,7 @@ export async function runResearch(llm, ctx, io) {
     const zBlk = zoc && a0.act !== 'B' && !(a0.live && a0.act === 'W');
     const cf = zoc ? zBlk && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
     // 📝 v228.N 3 🛣 강한 합의 고속도로: 분석 직원 6/6 산다 · 점수 ≥ 기준 + 1 · 안전 위험 없음 → 다인 계획은 코드만 (하이쿠 기다림 없음) · 리스크 위원회·승우는 그대로
-    const adHw = (() => { try { return zo && !odOut && !cf && adFast({ cfg: ctx.cfg, cn: cn0, total: sT(top), need: needN, rk: top.rk, hv: top.hv, nw: top.nw }); } catch { return false; } })();
+    const adHw = (() => { try { return zo && !odOut && !cf && adFast({ cfg: ctx.cfg, cn: cn0, total: sT(top) - (top.xcA && Number.isFinite(top.xcT) ? +(top.total - top.xcT) : top.cbA && Number.isFinite(top.cbT) ? +(top.total - top.cbT) : 0) /* 🔧 검토: 🤝·🔧 가점 뺀 점수로 */, need: needN, rk: top.rk, hv: top.hv, nw: top.nw }); } catch { return false; } })();
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', `📝 회의 순서: 토론 → 다인 계획 (${ctx.cfg.dainAi === true ? 'AI · 확신·손절·목표' : '코드 · 0원 · 토론 손절·목표 반영'}) → 리스크 위원회(태오 → 민호 → 서진 결론) → 승우 최종 승인`); }
     //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/needN(90) 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
     const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : zWhy0 || (ctx.insp ? '검사 못 함' : '다인 연결 없음');
@@ -1733,7 +1733,7 @@ export async function runResearch(llm, ctx, io) {
     // 📝 v228.N 5 ⏳ 대기 작전 살리기 (승우 자리): 승우 타이밍 관망(저항·추격만) · 대기 작전을 세움 · 안 온 작전 증명됨 → 절반(×0.5) 지금 · 작전도 ×0.5 (합쳐 원래 크기 안 넘음)
     let waitF = wait; // 📝 5번이 작전을 절반으로 / 다인 자리 작전을 붙임
     if (wait && !acLv && !bh && !amW && a.decision === 'HOLD') {
-      try { const w5 = adWait5({ cfg: ctx.cfg, a, w: wait, sc, pick, plan }); if (w5) { a.decision = 'BUY'; if (a.verdict) a.verdict = 'approve'; a.confidence = Math.max(+a.confidence || 0, bar.need); a.noCal = true; a.forced = a.forced || 'ad5'; a.adW = 1; a.risk_codes = []; g.approve = true; g.size_multiplier = a.size_multiplier; adHalfWait(wait); io.say('ACE', `📝 ${pick.name}: ${AD_KO[5]} → 기록상 안 온 작전이 손해였어요 → 절반(×${w5.k})은 지금 사고 절반은 ${Number(wait.entry).toLocaleString()}원 작전 그대로`); } } catch { /* 예전 그대로 */ }
+      try { const w5 = adWait5({ cfg: ctx.cfg, a, w: wait, sc, pick, plan }); if (w5) { a.decision = 'BUY'; if (a.verdict) a.verdict = 'approve'; a.confidence = Math.max(+a.confidence || 0, bar.need); a.noCal = true; a.forced = a.forced || 'ad5'; a.adW = 1; a.risk_codes = []; a.size_multiplier = Math.max(0.25, Math.min(+a.size_multiplier > 0 ? +a.size_multiplier : 1, hk?.size ? Math.min(1, hk.size) : 1)); /* 🔧 검토: 관망 크기 0·빈 값이 그대로 가지 않게 (👔 aceMore 와 같은 범위) */ g.approve = true; g.size_multiplier = a.size_multiplier; out.guardMult = a.size_multiplier; adHalfWait(wait); io.say('ACE', `📝 ${pick.name}: ${AD_KO[5]} → 기록상 안 온 작전이 손해였어요 → 절반(×${w5.k})은 지금 사고 절반은 ${Number(wait.entry).toLocaleString()}원 작전 그대로`); } } catch { /* 예전 그대로 */ }
     }
     // 📝 v228.N 다인 자리 5번: 승우가 사면 다인 대기 작전도 절반 크기로 같이 (가격이 오면 ➕ 추가 매수 · 리스크 팀·승우 결재 그대로)
     if (!waitF && z?.ad === '5' && adZ0 && a.decision === 'BUY' && !bh) { try { const w5 = await timingWait(adZ0, '다인', adDw0); if (w5) waitF = adHalfWait(w5); } catch { /* 지금 산 절반만 */ } }
