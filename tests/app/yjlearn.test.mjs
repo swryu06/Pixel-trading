@@ -97,18 +97,44 @@ test('↩ 되돌리기: 막은 신호가 이기면 3일 쉼 → 쉼 끝나면 �
   assert.equal(st.rules['tk:brk:hi02'].ph, 'shadow'); assert.equal(st.rules['tk:brk:hi02'].from, now + YL.restMs, '쉼 끝 뒤 줄만');
 });
 
-test('👀 지훈 판 쪽 방식 · 🎯 손절 넓히기는 원인이 몰렸을 때만', () => {
-  const notes = []; for (let i = 0; i < 30; i++) notes.push(mk(i, { d: -0.6, att: 'M', cs: ['tight'], g: { tg8: 0.2 + (i % 4) * 0.05, pt5: 0, trW: 0, trN: 0, tmS: -0.1, tmL: 0, wid: 0.3 + (i % 3) * 0.05, pb: -0.1 } }));
+test('👀 지훈 판 쪽 방식 · 🎯 손절 넓히기는 원인이 몰렸을 때만 · 길마다 쓸 수 있는 방식만 실전', () => {
+  const G0 = { tg8: 0.2, pt5: 0, trW: 0, trN: 0, tmS: -0.1, tmL: 0, wid: 0.3, pb: -0.1 };
+  const notesOf = (L, G, gf) => Array.from({ length: 30 }, (_, i) => mk(i, { d: -0.6, att: 'M', cs: ['tight'], L, G, g: gf(i) }));
+  // 🎯 데스크: 목표 −20% 실전 · 손절 넓히기는 목표 −20% 와 같이 안 씀 (목표 ≥ 손절 2배)
+  const notes = notesOf('desk', 'desk:A', i => ({ ...G0, tg8: 0.2 + (i % 4) * 0.05, wid: 0.3 + (i % 3) * 0.05 }));
   const st = { rules: {}, alt: {}, meet: {}, ev: [] }, ids = [];
   Y.ylLearn(st, notes, T0 + 200 * 3600e3, { ref: id => (ids.push(id), true) });
-  assert.equal(st.alt['tk:brk:tg8'].ph, 'live'); assert.ok(ids.includes('jh:tk:brk:tg8'));
-  assert.equal(st.alt['tk:brk:wid'].ph, 'live', '최근 손절 대부분 손절 너무 좁음 → 넓히기'); assert.ok(ids.includes('yl:tk:brk:wid'));
-  assert.notEqual(st.alt['tk:brk:pb']?.ph, 'live');
-  assert.ok(Y.ylAltLive(st, 'tk', 'tk:brk').has('tg8'));
+  const lv = Object.values(st.alt).filter(a => a.ph === 'live');
+  assert.ok(lv.some(a => a.alt === 'tg8') && ids.some(x => /^jh:desk(:A)?:tg8$/.test(x)));
+  assert.ok(!lv.some(a => a.alt === 'wid'), '목표 −20% 와 손절 넓히기는 함께 안 켬');
+  assert.ok(lv.filter(a => a.key === 'desk:A').length <= YL.altKey && lv.length <= YL.altMax);
+  assert.ok(Y.ylAltLive(st, 'desk', 'desk:A').has('tg8'));
+  // 손절 넓히기만 좋으면 (최근 손절 대부분 손절 너무 좁음) → 넓히기
+  const st2 = { rules: {}, alt: {}, meet: {}, ev: [] }, ids2 = [];
+  Y.ylLearn(st2, notesOf('desk', 'desk:A', i => ({ ...G0, tg8: -0.1, wid: 0.3 + (i % 3) * 0.05 })), T0 + 200 * 3600e3, { ref: id => (ids2.push(id), true) });
+  assert.ok(Object.values(st2.alt).some(a => a.alt === 'wid' && a.ph === 'live')); assert.ok(ids2.some(x => /^yl:desk(:A)?:wid$/.test(x)));
+  // 📐 기술 길: 목표·손절은 기술 자동 맞춤 몫 → 목표 −20%·넓히기는 채점만 (실전 안 감) · 반 먼저는 어디서도 연습만
+  const st3 = { rules: {}, alt: {}, meet: {}, ev: [] };
+  Y.ylLearn(st3, notesOf('tk', 'tk:brk', i => ({ ...G0, tg8: 0.2 + (i % 4) * 0.05, pt5: 0.2 + (i % 4) * 0.05, wid: 0.3 + (i % 3) * 0.05 })), T0 + 200 * 3600e3, { ref: () => true });
+  assert.ok(!Object.values(st3.alt).some(a => a.ph === 'live'), '기술 길엔 목표·손절·반 먼저 안 켬');
+  assert.equal(st3.alt['tk:brk:tg8'].po, 1); assert.equal(Y.ylAltLive(st3, 'tk', 'tk:brk').size, 0);
+  assert.notEqual(st.alt['desk:A:pb']?.ph, 'live');
   // 실전 뒤 15건 나쁨 → 3일 쉼
-  const bad = Array.from({ length: 15 }, (_, i) => ({ ...mk(100 + i, { d: -0.5, att: 'S', g: { tg8: -0.3 - (i % 3) * 0.05 } }), a: T0 + 300 * 3600e3 + i, ap: ['tg8'] }));
+  const k = lv.find(a => a.alt === 'tg8').key;
+  const bad = Array.from({ length: 15 }, (_, i) => ({ ...mk(100 + i, { d: -0.5, att: 'S', L: 'desk', G: 'desk:A', g: { tg8: -0.3 - (i % 3) * 0.05 } }), a: T0 + 300 * 3600e3 + i, ap: ['tg8'] }));
   Y.ylLearn(st, [...notes, ...bad], T0 + 400 * 3600e3, { ref: () => true });
-  assert.equal(st.alt['tk:brk:tg8'].ph, 'rest');
+  assert.equal(st.alt[`${k}:tg8`].ph, 'rest');
+});
+
+test('🔧 검사: 🧭 꼬리표(판 뒤 미래)로 공부 줄을 거르지 않음 · 여러 후보 동시 시험 기준 (본페로니)', () => {
+  // 판 탓 손실만 '없을 때' 쪽에 있으면 거르면 있을 때가 나빠 보임 → 거르지 않으면 차이 없음
+  const notes = []; const r = rng(3);
+  for (let i = 0; i < 90; i++) { const hi = i % 3 === 0; const d = -0.05 + (r() - 0.5) * 0.8; notes.push(mk(i, { d, f: { hi15: hi ? 0.1 : 1.2, h: 3 }, att: !hi && d < 0 ? 'S' : '' })); }
+  const st = { rules: {}, alt: {}, meet: {}, ev: [] };
+  Y.ylLearn(st, notes, T0 + 300 * 3600e3, { ref: () => true });
+  assert.ok(!Object.values(st.rules).some(x => x.ph === 'live'), '판 탓 줄을 빼서 만든 가짜 차이로 실전 안 감');
+  assert.ok(st.rules['tk:brk:hi02'].t > YL.tRule, `차이 없음 (예전엔 판 탓 줄을 빼서 t −5.45): ${st.rules['tk:brk:hi02'].t}`); assert.equal(st.rules['tk:brk:hi02'].no, 60, '없을 때 줄 전부');
+  assert.ok(Y.ylCrit(20, 30) > Y.ylCrit(20, 1), '후보가 많으면 기준이 올라감');
 });
 
 test('🧭 복기 대본: 유진(산 쪽)·지훈(판 쪽)만 · 말 한 줄 · 하람 줄', () => {
@@ -147,6 +173,7 @@ function fakeEng(cfg = {}) {
     async close(pos) { this.st.positions = this.st.positions.filter(p => p !== pos); this.addCum({ pid: pos.id, via: pos.via, market: pos.market, name: 'AAA', pct: -0.6, pnl: -300, why: 'stop', entry: pos.entry, exit: 99.4, maxPct: 0.05, holdMin: 3, stopPct0: 0.5, targetPct0: 0.8, opened: new Date(pos.openedAt).toISOString() }); },
     addCum(t) { calls.push(['cum', t]); },
     async tick() {},
+    deskTry() { return null; },
   };
   return { eng, calls };
 }
@@ -172,6 +199,25 @@ test('🔗 고리: off 면 그냥 지나감 · 실전 규칙이면 안 삼 (막�
   // 기록만 모드: 실전 규칙이 있어도 안 막음
   { const { eng, calls } = fakeEng({ yjLearn: 'shadow' }); Y.yjlInstall(eng);
     const r = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 }); assert.ok(r.pos); assert.equal(calls.find(c => c[0] === 'buy')[1].sizeK, 0.5); }
+
+  // 📏 손절 한 칸 넓히기 (데스크만): 손절 폭 상한 안 · 크기 × 원래/새 (잃는 돈 그대로) · 목표 ≥ 2배 · 📏 넓은 손절·🛑 학습 손절 신호는 안 건드림 · 기술 길은 안 씀
+  mem.clear(); Y.ylReset();
+  Y.ylSave({ rules: {}, alt: { 'desk:wid': { id: 'desk:wid', key: 'desk', alt: 'wid', ph: 'live', lv: 1 }, 'tk:wid': { id: 'tk:wid', key: 'tk', alt: 'wid', ph: 'live', lv: 1 } }, meet: {}, ev: [] });
+  { const { eng, calls } = fakeEng(); Y.yjlInstall(eng);
+    eng.deskTry('KRW-AAA', { f: { A: 1 } });
+    const r = await eng.codeBuy({ m: 'KRW-AAA', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    const o = calls.filter(c => c[0] === 'buy').at(-1)[1];
+    assert.ok(o.stopPct > 1 && o.stopPct <= 1.2 + 1e-9, `데스크 손절 상한 1.2% 안: ${o.stopPct}`);
+    assert.ok(o.stopPct * o.sizeK <= 1 * 0.5 + 1e-9, '손절까지 잃는 돈 그대로 (줄기만)'); assert.ok(o.targetPct >= 2 * o.stopPct - 1e-9);
+    assert.deepEqual(r.pos.yl.ap, ['wid']); assert.deepEqual(r.pos.yl.bp, { sl: 1, tg: 1.5, mm: r.pos.yl.bp.mm });
+    eng.deskTry('KRW-BBB', { f: { A: 1 }, wide: 1.6 });
+    await eng.codeBuy({ m: 'KRW-BBB', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 1, '📏 넓은 손절(ATR) 신호는 그대로');
+    eng.deskTry('KRW-CCC', { f: { A: 1 }, ys: { s: 0.9, s0: 0.8 } });
+    await eng.codeBuy({ m: 'KRW-CCC', px: 100, stopPct: 1, targetPct: 1.5, via: 'desk', sizeK: 0.5 });
+    assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 1, '🛑 학습 손절 신호는 그대로');
+    await eng.codeBuy({ m: 'KRW-DDD', px: 100, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
+    assert.equal(calls.filter(c => c[0] === 'buy').at(-1)[1].stopPct, 0.5, '📐 기술 길 손절은 자동 맞춤 몫'); }
 });
 
 test('📊 유진 매수법 성적표: 데스크·기술 21개 줄 · 7일 합계 순 · 서버 → 폰 작게 (≤3KB)', () => {

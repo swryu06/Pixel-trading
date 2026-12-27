@@ -14,7 +14,8 @@ import { tickOf } from './wall.js';
 import { breadthOf } from './breadth.js';
 import { sigKind } from './deskstop.js';
 import { TECH, TECH_BY, FAM } from './techlanes.js';
-import { refOk } from './labrf.js';
+import { refOk, refCrit } from './labrf.js';
+import { capOf, suCapOf } from './setups.js';
 import { qaQueue } from './labqa.js';
 import { tgSend } from './notify.js';
 
@@ -24,6 +25,7 @@ export const YL = Object.freeze({
   revN: 15, revB: 30, revT: -1, restMs: 3 * 864e5, blkKeep: 40,
   domN: 20, domPct: 0.4, jhN: 20, jhT: 1.5, widK: 1.25, widMax: 2.5, pbPct: 0.2, pbMs: 180e3,
   revGapMs: 10 * 60e3, learnMs: 10 * 60e3, meetH: Object.freeze([13, 21]), meetMin: 3, capKRW: 25, estKRW: 4, maxTokens: 3000,
+  altKey: 2, altMax: 6, fwA: 0.1,
   who: 'YJM', model: 'claude-haiku-5-5', effort: 'medium', timeoutMs: 90e3, deskMm: 20, emitMax: 3000,
 });
 export const YL_MODES = Object.freeze(['auto', 'shadow', 'off']);
@@ -188,9 +190,10 @@ export function ylReset() { LOG = null; }
 
 // ── 공부 줄 고르기: 길 열쇠 (L 'desk'|'tk' · G 'desk:A'|'tk:dip')
 export const keysOf = n => [n.L, n.G].filter(Boolean);
-const learnRows = (notes, key, from = 0) => notes.filter(n => n.ok && !n.blk && num(n.d) && n.f && (n.L === key || n.G === key) && n.a >= from && n.att !== 'S'); // 🧭 판 탓 줄은 유진 산 쪽 공부에서 뺌 (산 탓·둘 다·시장·평범만)
+// 🔧 검사: 🧭 산 탓/판 탓(att)은 판 뒤 30분 값 길로 붙인 꼬리표 (미래) → 공부 줄을 그것으로 거르면 결과로 고른 표본 (판 탓 손실만 빠져 '없을 때' 평균이 부풀음) · 그래서 거르지 않음 (꼬리표는 말·복기에만)
+const learnRows = (notes, key, from = 0) => notes.filter(n => n.ok && !n.blk && num(n.d) && n.f && (n.L === key || n.G === key) && n.a >= from);
 export function ylRuleEval(rows, rule) {
-  const W = rows.filter(r => { try { return rule.f(r.f); } catch { return false; } }), O = rows.filter(r => !W.includes(r));
+  const W = rows.filter(r => { try { return rule.f(r.f); } catch { return false; } }), wS = new Set(W), O = rows.filter(r => !wS.has(r));
   const out = { n: W.length, no: O.length, mW: r3(ylStat(W.map(r => r.d)).mean), mO: r3(ylStat(O.map(r => r.d)).mean), t: null, share: rows.length ? r2(W.length / rows.length) : 0, ok: false, act: 'half' };
   if (W.length < YL.minW || O.length < YL.minO) return out;
   const cW = ylStat(ylClusters(W)), cO = ylStat(ylClusters(O));
@@ -198,7 +201,7 @@ export function ylRuleEval(rows, rule) {
   const se = Math.sqrt((cW.sd ** 2) / cW.n + (cO.sd ** 2) / cO.n), t = se > 0 ? (cW.mean - cO.mean) / se : null;
   const a = [...W].sort((p, q) => p.a - q.a), k = Math.floor(a.length / 2), oM = ylStat(O.map(r => r.d)).mean;
   const h1 = ylStat(a.slice(0, k).map(r => r.d)).mean - oM, h2 = ylStat(a.slice(k).map(r => r.d)).mean - oM;
-  out.t = r2(t); out.h = [r3(h1), r3(h2)];
+  out.t = r2(t); out.h = [r3(h1), r3(h2)]; out.df = Math.max(1, Math.min(cW.n, cO.n) - 1); // 🔧 검사: 자유도 = 묶음 수 기준 (줄 수 아님)
   out.ok = t != null && t <= YL.tRule && h1 < 0 && h2 < 0 && out.mW < 0 && out.share <= YL.blkMax;
   out.act = t != null && t <= YL.tSkip ? 'skip' : 'half';
   return out;
@@ -207,7 +210,7 @@ export function ylAltEval(rows, alt) {
   const R = rows.filter(r => num(r.g?.[alt])), c = ylStat(ylClusters(R, r => r.g[alt]));
   const a = [...R].sort((p, q) => p.a - q.a), k = Math.floor(a.length / 2);
   const h = [ylStat(a.slice(0, k).map(r => r.g[alt])).mean, ylStat(a.slice(k).map(r => r.g[alt])).mean];
-  return { n: R.length, m: r3(ylStat(R.map(r => r.g[alt])).mean), t: r2(c.t), h: h.map(r3), ok: R.length >= YL.jhN && c.t != null && c.t > YL.jhT && h[0] > 0 && h[1] > 0 };
+  return { n: R.length, df: Math.max(1, c.n - 1), m: r3(ylStat(R.map(r => r.g[alt])).mean), t: r2(c.t), h: h.map(r3), ok: R.length >= YL.jhN && c.t != null && c.t > YL.jhT && h[0] > 0 && h[1] > 0 };
 }
 // 원인이 몰렸나 (최근 손절 20개 중 40%↑)
 export function ylDom(notes, key, cz) {
@@ -220,68 +223,97 @@ export function ylDom(notes, key, cz) {
 // ── 공부 한 번 (순수에 가깝게: st 를 고침) → 일어난 일 [{ kind, id, ko }]
 const RULE_IDS = YL_RULES.map(r => r.id);
 const liveIn = (o, pre) => Object.values(o).filter(r => r.ph === 'live' && (!pre || r.id.startsWith(pre)));
+// 🔧 검사: 실전으로 실제로 쓸 수 있는 방식만 (길마다) · 나머지는 채점·연습만 (실전 표시만 되고 안 쓰이는 일 없음)
+//  📐 기술 길: 목표·손절은 기술 자동 맞춤(MFE·MAE)이 정함 → 목표 −20%·손절 넓히기는 안 겹침 · 따라 팔기·시간·눌림 지정가만
+//  🎯 데스크: 따라 팔기 칸 없음 · 눌림 지정가는 데스크 매수호가 대기와 겹침 → 목표 −20%·시간·손절 넓히기만
+export const LIVE_OK = Object.freeze({ desk: Object.freeze(['tg8', 'tmS', 'tmL', 'wid']), tk: Object.freeze(['trW', 'trN', 'tmS', 'tmL', 'pb']) });
+export const liveOk = (key, alt) => (LIVE_OK[String(key).split(':')[0]] || []).includes(alt);
+// 🔧 검사: 여러 후보 동시 시험 (본페로니 · 이 장치 안): 이번에 표본이 찬 후보 수 K 로 t 기준을 올림 (🧮 심판의 장치 수 K 와 따로 · 둘 다 넘어야 실전)
+export const ylCrit = (df, K) => refCrit(df, Math.max(1, K));
 export function ylLearn(st, notes, now = Date.now(), { mode = 'auto', ref = refOk } = {}) {
   const ev = [], keys = new Set(); for (const n of notes) if (n.ok) for (const k of keysOf(n)) keys.add(k);
   const say = (kind, id, ko) => ev.push({ kind, id, ko, at: now });
-  // (1) 원인 규칙 (산 쪽)
+  // (1) 원인 규칙 (산 쪽) · 먼저 전부 채점 → 표본이 찬 후보 수 K
+  const E = [];
   for (const key of keys) {
     for (const rid of RULE_IDS) {
-      const id = `${key}:${rid}`, rule = YL_RULE_BY[rid]; let r = st.rules[id];
+      const id = `${key}:${rid}`, r = st.rules[id];
       if (r?.ph === 'rest') { if (now < +r.until) continue; r.ph = 'shadow'; r.from = +r.until; }
-      const e = ylRuleEval(learnRows(notes, key, r?.from || 0), rule);
-      if (r?.ph === 'live') { Object.assign(r, { n: e.n, t: e.t, mW: e.mW, mO: e.mO }); continue; }
-      if (!r && !(e.n >= 5 && e.t != null && e.t < 0)) continue; // 그림자 칸은 나쁜 쪽만 남김 (저장 작게)
-      r ||= (st.rules[id] = { id, key, rid, ph: 'shadow', at: now, from: 0 });
-      Object.assign(r, { n: e.n, no: e.no, t: e.t, mW: e.mW, mO: e.mO, act: e.act, ok: e.ok ? 1 : 0 });
-      if (!e.ok || mode !== 'auto') continue;
-      const rows = learnRows(notes, key, r.from || 0).filter(x => { try { return rule.f(x.f); } catch { return false; } });
-      if (!ref(`yl:${id}`, () => ({ t: -e.t, df: Math.max(1, e.n - 2), n: e.n, rows: rows.map(x => ({ m: x.m, at: x.a, v: -x.d })) }), { ko: `🎯 유진 ${rule.ko.slice(0, 14)}`, now })) { r.ref = 1; continue; }
-      // 상한: 길마다 3 · 전체 12 (약한 것부터 뺌)
-      const lane = key.split(':')[0], L = liveIn(st.rules).filter(x => x.key.split(':')[0] === lane), A = liveIn(st.rules);
-      const over = L.length >= YL.laneMax ? L : A.length >= YL.totMax ? A : null;
-      if (over) { const weak = [...over].sort((p, q) => (q.t ?? 0) - (p.t ?? 0))[0]; if (!weak || (weak.t ?? 0) <= e.t) continue; weak.ph = 'shadow'; weak.from = now; say('drop', weak.id, `더 센 규칙에 자리 내줌`); }
-      Object.assign(r, { ph: 'live', at: now, lv: now, ref: 0, blk: [] }); say('live', id, `${rule.ko} ${e.act === 'skip' ? '안 사기' : '반만 사기'}`);
+      E.push({ key, rid, id, e: ylRuleEval(learnRows(notes, key, r?.from || 0), YL_RULE_BY[rid]) });
     }
+  }
+  const Kr = E.filter(x => x.e.t != null).length;
+  for (const { key, rid, id, e } of E) {
+    const rule = YL_RULE_BY[rid]; let r = st.rules[id];
+    if (r?.ph === 'live') { Object.assign(r, { n: e.n, t: e.t, mW: e.mW, mO: e.mO }); continue; }
+    if (!r && !(e.n >= 5 && e.t != null && e.t < 0)) continue; // 그림자 칸은 나쁜 쪽만 남김 (저장 작게)
+    r ||= (st.rules[id] = { id, key, rid, ph: 'shadow', at: now, from: 0 });
+    const crit = e.t != null ? ylCrit(e.df, Kr) : null, fw = e.ok && crit != null && -e.t >= crit;
+    Object.assign(r, { n: e.n, no: e.no, t: e.t, mW: e.mW, mO: e.mO, act: e.act, ok: e.ok ? 1 : 0, ...(crit != null ? { cr: crit, K: Kr } : {}) });
+    if (!fw || mode !== 'auto') continue;
+    const rows = learnRows(notes, key, r.from || 0).filter(x => { try { return rule.f(x.f); } catch { return false; } });
+    if (!ref(`yl:${id}`, () => ({ t: -e.t, df: e.df, n: e.n, rows: rows.map(x => ({ m: x.m, at: x.a, v: -x.d })) }), { ko: `🎯 유진 ${rule.ko.slice(0, 14)}`, now })) { r.ref = 1; continue; }
+    // 상한: 길마다 3 · 전체 12 (약한 것부터 뺌)
+    const lane = key.split(':')[0], L = liveIn(st.rules).filter(x => x.key.split(':')[0] === lane), A = liveIn(st.rules);
+    const over = L.length >= YL.laneMax ? L : A.length >= YL.totMax ? A : null;
+    if (over) { const weak = [...over].sort((p, q) => (q.t ?? 0) - (p.t ?? 0))[0]; if (!weak || (weak.t ?? 0) <= e.t) continue; weak.ph = 'shadow'; weak.from = now; say('drop', weak.id, `더 센 규칙에 자리 내줌`); }
+    Object.assign(r, { ph: 'live', at: now, lv: now, ref: 0, blk: [] }); say('live', id, `${rule.ko} ${e.act === 'skip' ? '안 사기' : '반만 사기'}`);
   }
   // 실전 규칙 되돌리기: (a) 막은 신호가 이겼음 (최근 15 평균 > 0 · t > 1) (b) 실전 뒤 그 길 15건이 앞 30건보다 나쁨 (평균 < 0 · t < −1)
   for (const r of liveIn(st.rules)) {
     const b = (r.blk || []).slice(-YL.revN), sb = ylStat(b.map(x => x.d));
     const all = notes.filter(n => n.ok && !n.blk && num(n.d) && (n.L === r.key || n.G === r.key)), aft = all.filter(n => n.a >= r.lv).slice(-YL.revN), bef = all.filter(n => n.a < r.lv).slice(-YL.revB);
-    const sa = ylStat(aft.map(n => n.d)), sbf = ylStat(bef.map(n => n.d));
-    const tdiff = sa.n >= YL.revN && sbf.n >= 10 && sa.sd > 0 && sbf.sd > 0 ? (sa.mean - sbf.mean) / Math.sqrt(sa.sd ** 2 / sa.n + sbf.sd ** 2 / sbf.n) : null;
-    const why = b.length >= YL.revN && sb.mean > 0 && sb.t > 1 ? `막은 신호 ${b.length}개 평균 ${sg(sb.mean)}% (이긴 걸 막음)` : tdiff != null && sa.mean < 0 && tdiff < YL.revT ? `실전 뒤 ${sa.n}건 평균 ${sg(sa.mean)}% (앞 ${sbf.n}건보다 나쁨)` : '';
+    const why = b.length >= YL.revN && sb.mean > 0 && sb.t > 1 ? `막은 신호 ${b.length}개 평균 ${sg(sb.mean)}% (이긴 걸 막음)` : ylWorse(aft, bef);
     if (why) { Object.assign(r, { ph: 'rest', until: now + YL.restMs, from: now + YL.restMs, blk: [] }); say('rest', r.id, why); }
   }
   // 그림자 칸 정리 (나쁜 쪽 상위만)
   { const sh = Object.values(st.rules).filter(r => r.ph === 'shadow').sort((p, q) => (p.t ?? 0) - (q.t ?? 0)); for (const r of sh.slice(YL.shKeep)) delete st.rules[r.id]; }
-  // (2) 방식 (지훈 판 쪽 6 · 유진 손절 넓히기·눌림 지정가 2)
+  // (2) 방식 (지훈 판 쪽 6 · 유진 손절 넓히기·눌림 지정가 2) · 채점은 전부 · 실전은 그 길에서 쓸 수 있는 것만 (LIVE_OK)
+  const EA = [];
   for (const key of keys) {
     for (const alt of [...JH_ALTS, ...YJ_ALTS]) {
-      const id = `${key}:${alt}`, jh = JH_ALTS.includes(alt); let a = st.alt[id];
+      const id = `${key}:${alt}`, a = st.alt[id];
       if (a?.ph === 'rest') { if (now < +a.until) continue; a.ph = 'shadow'; a.from = +a.until; }
-      const rows = notes.filter(n => n.ok && !n.blk && (n.L === key || n.G === key) && n.a >= (a?.from || 0) && (jh ? n.att !== 'B' : n.att !== 'S'));
-      if (a?.ph === 'live') {
-        const ap = rows.filter(n => (n.ap || []).includes(alt) && num(n.g?.[alt])).slice(-YL.revN), s = ylStat(ap.map(n => n.g[alt]));
-        if (ap.length >= YL.revN && s.mean < 0 && s.t != null && s.t < YL.revT) { Object.assign(a, { ph: 'rest', until: now + YL.restMs, from: now + YL.restMs }); say('rest', id, `${ALT_KO[alt]}: 실전 ${ap.length}건 평균 ${sg(s.mean)}%`); }
-        continue;
-      }
-      const e = ylAltEval(rows, alt);
-      if (!a && !(e.n >= 5)) continue;
-      a ||= (st.alt[id] = { id, key, alt, ph: 'shadow', at: now, from: 0 });
-      Object.assign(a, { n: e.n, m: e.m, t: e.t, ok: e.ok ? 1 : 0 });
-      const dom = alt === 'wid' ? ylDom(notes, key, 'tight') : alt === 'pb' ? ylDom(notes, key, 'top') : { ok: true };
-      a.dom = dom.ok ? 1 : 0;
-      if (!e.ok || !dom.ok || mode !== 'auto') continue;
-      if (!ref(`${jh ? 'jh' : 'yl'}:${id}`, () => ({ t: e.t, df: Math.max(1, e.n - 1), n: e.n, rows: rows.filter(n => num(n.g?.[alt])).map(n => ({ m: n.m, at: n.a, v: n.g[alt] })) }), { ko: `${jh ? '👀 지훈' : '🎯 유진'} ${ALT_KO[alt].slice(0, 12)}`, now })) { a.ref = 1; continue; }
-      // 같은 묶음끼리 하나만 (목표·반 먼저 / 따라 넓게·좁게 / 시간 짧게·길게)
-      const sib = { tg8: ['pt5'], pt5: ['tg8'], trW: ['trN'], trN: ['trW'], tmS: ['tmL'], tmL: ['tmS'] }[alt] || [];
-      if (sib.some(s => st.alt[`${key}:${s}`]?.ph === 'live')) continue;
-      Object.assign(a, { ph: 'live', at: now, lv: now, ref: 0 }); say('live', id, ALT_KO[alt]);
+      const rows = notes.filter(n => n.ok && !n.blk && (n.L === key || n.G === key) && n.a >= (a?.from || 0)); // 🔧 검사: 🧭 꼬리표(미래)로 안 거름
+      EA.push({ key, alt, id, rows, e: a?.ph === 'live' ? null : ylAltEval(rows, alt) });
     }
+  }
+  const Ka = EA.filter(x => x.e && x.e.t != null && x.e.n >= YL.jhN && liveOk(x.key, x.alt)).length;
+  for (const { key, alt, id, rows, e } of EA) {
+    const jh = JH_ALTS.includes(alt); let a = st.alt[id];
+    if (a?.ph === 'live') {
+      // 되돌리기: (a) 그 방식을 실제로 쓴 거래의 짝 차이(원래 계획 기준) 15건 평균 < 0 · t < −1 (b) 쓴 뒤 15건 실제 손익이 앞 30건보다 나쁨
+      const ap = rows.filter(n => (n.ap || []).includes(alt)), gp = ap.filter(n => num(n.g?.[alt])).slice(-YL.revN), s = ylStat(gp.map(n => n.g[alt]));
+      const all = notes.filter(n => n.ok && !n.blk && num(n.d) && (n.L === key || n.G === key)), bef = all.filter(n => n.a < +a.lv).slice(-YL.revB), aft = ap.filter(n => num(n.d) && n.a >= +a.lv).slice(-YL.revN);
+      const why = gp.length >= YL.revN && s.mean < 0 && s.t != null && s.t < YL.revT ? `실전 ${gp.length}건 평균 ${sg(s.mean)}%p` : ylWorse(aft, bef);
+      if (why || !liveOk(key, alt)) { Object.assign(a, { ph: 'rest', until: now + YL.restMs, from: now + YL.restMs }); say('rest', id, `${ALT_KO[alt]}: ${why || '이 길에선 실전으로 못 씀'}`); }
+      continue;
+    }
+    if (!a && !(e.n >= 5)) continue;
+    a ||= (st.alt[id] = { id, key, alt, ph: 'shadow', at: now, from: 0 });
+    const crit = e.t != null ? ylCrit(e.df, Ka) : null, fw = e.ok && crit != null && e.t >= crit;
+    Object.assign(a, { n: e.n, m: e.m, t: e.t, ok: e.ok ? 1 : 0, ...(crit != null ? { cr: crit, K: Ka } : {}), ...(liveOk(key, alt) ? {} : { po: 1 }) });
+    const dom = alt === 'wid' ? ylDom(notes, key, 'tight') : alt === 'pb' ? ylDom(notes, key, 'top') : { ok: true };
+    a.dom = dom.ok ? 1 : 0;
+    if (!fw || !dom.ok || mode !== 'auto' || !liveOk(key, alt)) continue;
+    if (!ref(`${jh ? 'jh' : 'yl'}:${id}`, () => ({ t: e.t, df: e.df, n: e.n, rows: rows.filter(n => num(n.g?.[alt])).map(n => ({ m: n.m, at: n.a, v: n.g[alt] })) }), { ko: `${jh ? '👀 지훈' : '🎯 유진'} ${ALT_KO[alt].slice(0, 12)}`, now })) { a.ref = 1; continue; }
+    // 같은 묶음끼리 하나만 (목표·반 먼저 / 따라 넓게·좁게 / 시간 짧게·길게) · 같은 길(desk ↔ desk:A)도 봄
+    const sib = { tg8: ['pt5', 'wid'], pt5: ['tg8'], trW: ['trN'], trN: ['trW'], tmS: ['tmL'], tmL: ['tmS'], wid: ['tg8'] }[alt] || [];
+    const lane = key.split(':')[0], LA = liveIn(st.alt);
+    if (LA.some(x => sib.includes(x.alt) && (x.key === key || x.key === lane || x.key.split(':')[0] === lane && key === lane))) continue;
+    // 🔧 검사: 상한 (길 열쇠마다 2 · 전체 6) · 넘치면 안 켬 (그림자로 계속 채점)
+    if (LA.filter(x => x.key === key).length >= YL.altKey || LA.length >= YL.altMax) continue;
+    Object.assign(a, { ph: 'live', at: now, lv: now, ref: 0 }); say('live', id, ALT_KO[alt]);
   }
   { const sh = Object.values(st.alt).filter(a => a.ph === 'shadow').sort((p, q) => (q.t ?? -9) - (p.t ?? -9)); for (const a of sh.slice(YL.shKeep)) delete st.alt[a.id]; }
   st.learnAt = now; st.ev = [...(st.ev || []), ...ev].slice(-20);
   return ev;
+}
+// 실전 뒤 15건 실제 손익이 앞 30건(10건↑)보다 나쁨 (평균 < 0 · 차이 t < −1) → 이유 글 | ''
+export function ylWorse(aft, bef) {
+  const sa = ylStat(aft.map(n => n.d)), sbf = ylStat(bef.map(n => n.d));
+  const tdiff = sa.n >= YL.revN && sbf.n >= 10 && sa.sd > 0 && sbf.sd > 0 ? (sa.mean - sbf.mean) / Math.sqrt(sa.sd ** 2 / sa.n + sbf.sd ** 2 / sbf.n) : null;
+  return tdiff != null && sa.mean < 0 && tdiff < YL.revT ? `실전 뒤 ${sa.n}건 평균 ${sg(sa.mean)}% (앞 ${sbf.n}건보다 나쁨)` : '';
 }
 
 // ── 살 때 판단: 실전 규칙 (길·묶음) → { act, ids, sh(그림자로 걸린 규칙) }
@@ -291,7 +323,12 @@ export function ylAct(st, L, G, f) {
   const act = lv.some(r => r.act === 'skip') ? 'skip' : lv.length ? 'half' : null;
   return { act, ids: lv.map(r => r.id), sh: sh.map(r => r.id).slice(0, 6) };
 }
-export const ylAltLive = (st, L, G) => { const o = new Set(); for (const a of Object.values(st.alt)) if (a.ph === 'live' && (a.key === G || a.key === L)) o.add(a.alt); return o; };
+export const ylAltLive = (st, L, G) => {
+  const o = new Set(); for (const a of Object.values(st.alt)) if (a.ph === 'live' && (a.key === G || a.key === L) && liveOk(L, a.alt)) o.add(a.alt);
+  // 🔧 검사: 길(L)·묶음(G)에서 서로 반대인 방식이 같이 켜져 있으면 둘 다 안 씀 · 목표 −20% 와 손절 넓히기는 같이 안 씀 (목표 ≥ 손절 2배 지킴)
+  for (const [x, y] of [['tmS', 'tmL'], ['trW', 'trN'], ['tg8', 'wid']]) if (o.has(x) && o.has(y)) { o.delete(x); o.delete(y); }
+  return o;
+};
 
 // ── 말 (코드만 · AI 0원)
 export const ylNoteKo = n => (n.cs || []).map(c => CZ_KO[c] || c).join(' · ') || (num(n.d) && n.d > 0 ? '이김' : '뚜렷한 원인 없음');
@@ -385,11 +422,13 @@ export function yjlInstall(eng, o = {}) {
       const alts = live ? ylAltLive(st, ln.L, ln.G) : new Set();
       ox = { ...o0 };
       if (live && a.act === 'half') { ox.sizeK = Math.round((ox.sizeK ?? ox.size ?? 0.5) * 0.5 * 1000) / 1000; delete ox.size; ctx.ap.push('half'); }
-      if (alts.has('wid') && !(o0.via === 'desk' && xs?.ys?.a) && +o0.stopPct > 0) {
-        const s1 = Math.min(YL.widMax, +o0.stopPct * YL.widK), t1 = Math.max(+o0.targetPct, 2 * s1), k = +o0.stopPct / s1;
-        if (s1 > +o0.stopPct) {
-          ox.stopPct = r3(s1); ox.targetPct = r3(t1); ox.sizeK = Math.round((ox.sizeK ?? ox.size ?? 0.5) * k * 1000) / 1000; delete ox.size; ctx.ap.push('wid');
-          if (typeof o0.extra === 'function') { const ex0 = o0.extra; ox.extra = (fl = {}) => { const r = ex0(fl) || {}; if (!('stop' in r) && !('target' in r)) return r; const e0 = +r.tk?.e0 > 0 ? +r.tk.e0 : +fl.avg || +o0.px; return { ...r, stop: e0 * (1 - s1 / 100), initStop: e0 * (1 - s1 / 100), target: e0 * (1 + t1 / 100) }; }; }
+      // 📏 손절 한 칸 넓히기 (🎯 데스크만): 🛑 학습 손절(yjStop)·📏 넓은 손절(ATR)이 이미 정한 신호는 안 건드림 (두 공부가 같은 손절 폭을 두고 안 싸움)
+      //  🔧 검사: codeBuy 손절 폭 상한(데스크 1.2%) 안으로만 (넘으면 '손실 한도'로 매수 자체가 막힘) · 크기 × 원래/새 손절 → 손절까지 잃는 돈 그대로 (줄기만) · 목표 ≥ 손절 2배
+      if (alts.has('wid') && o0.via === 'desk' && xs && !xs.wide && !(xs.ys?.s > 0) && +o0.stopPct > 0 && +o0.targetPct > 0) {
+        let cap = YL.widMax; try { cap = Math.min(YL.widMax, capOf(this.cfg), suCapOf(this.cfg)); } catch { cap = 0; }
+        const s1 = r3(Math.min(cap, +o0.stopPct * YL.widK)), t1 = r3(Math.max(+o0.targetPct, 2 * s1)), k = +o0.stopPct / s1;
+        if (s1 > +o0.stopPct + 1e-9 && k > 0 && k < 1) {
+          ox.stopPct = s1; ox.targetPct = t1; ox.sizeK = Math.floor((ox.sizeK ?? ox.size ?? 0.5) * k * 1000) / 1000; delete ox.size; ctx.ap.push('wid');
         }
       }
       if (alts.has('pb') && o0.via !== 'desk' && o0.maker && +o0.px > 0) { // 📐 기술 길만 (지정가 길이 있음) · 데스크는 연습만
@@ -403,11 +442,11 @@ export function yjlInstall(eng, o = {}) {
     try {
       if (ctx && r?.pos) {
         const pos = r.pos, al = ctx.alts || new Set(), e0 = +pos.entry || +ox.px, tg = +ox.targetPct;
-        if (al.has('tg8') && e0 > 0 && tg > 0) { pos.target = e0 * (1 + tg * 0.8 / 100); ctx.ap.push('tg8'); }
-        const tk = pos.tk && typeof pos.tk === 'object';
+        if (al.has('tg8') && !ctx.ap.includes('wid') && e0 > 0 && tg > 0) { pos.target = e0 * (1 + tg * 0.8 / 100); ctx.ap.push('tg8'); }
+        const tk = pos.tk && typeof pos.tk === 'object', mm0 = tk ? +pos.tk.mm || ctx.ln.mm : +pos.maxMin || ctx.ln.mm;
         if (al.has('tmS') || al.has('tmL')) { const k = al.has('tmS') ? 0.5 : 1.5; if (tk && +pos.tk.mm > 0) pos.tk.mm = Math.max(2, Math.round(pos.tk.mm * k)); else pos.maxMin = Math.max(5, Math.round((+pos.maxMin || YL.deskMm) * k)); ctx.ap.push(al.has('tmS') ? 'tmS' : 'tmL'); }
         if (tk && (al.has('trW') || al.has('trN')) && +pos.tk.tr > 0) { pos.tk.tr = r3(pos.tk.tr * (al.has('trW') ? 1.33 : 0.75)); ctx.ap.push(al.has('trW') ? 'trW' : 'trN'); }
-        pos.yl = { L: ctx.ln.L, G: ctx.ln.G, i: ctx.ln.i, f: ctx.f, ...(ctx.a.sh.length ? { sh: ctx.a.sh } : {}), ...(ctx.ap.length ? { ap: ctx.ap } : {}), mm: tk ? +pos.tk.mm || ctx.ln.mm : +pos.maxMin || ctx.ln.mm, btc: +this.prices?.['KRW-BTC'] || null, br: brOf(this) };
+        pos.yl = { L: ctx.ln.L, G: ctx.ln.G, i: ctx.ln.i, f: ctx.f, ...(ctx.a.sh.length ? { sh: ctx.a.sh } : {}), ...(ctx.ap.length ? { ap: ctx.ap } : {}), mm: tk ? +pos.tk.mm || ctx.ln.mm : +pos.maxMin || ctx.ln.mm, ...(ctx.ap.length ? { bp: { sl: +o0.stopPct, tg: +o0.targetPct, mm: mm0 } } : {}) /* 🔧 검사: 원래 계획 (바꾼 방식을 원래 계획과 비교해 채점) */, btc: +this.prices?.['KRW-BTC'] || null, br: brOf(this) };
         R.tr.set(pos.id, { m: pos.market, at: +pos.openedAt || now, e: e0, P: [[0, 0]], lo2: null });
       }
     } catch { /* 기록만 */ }
@@ -440,7 +479,8 @@ export function ylOnClose(eng, t, pos, now = Date.now(), { send = tgSend } = {})
     id: t.pid, m: String(t.market || '').replace(/^KRW-/, ''), nm: String(t.name || '').slice(0, 14), a: op, c: now, L: ln.L, G: ln.G, i: ln.i,
     d: num(+t.pct) ? +t.pct : null, kr: Math.round(+t.pnl || 0), w: String(t.restWhy || t.why || ''), sl: num(+t.stopPct0) ? +t.stopPct0 : y.f?.sl ?? null, tg: num(+t.targetPct0) ? +t.targetPct0 : y.f?.tg ?? null,
     mm: +y.mm || ln.mm || YL.deskMm, x: num(+t.maxPct) ? +t.maxPct : null, h: num(+t.holdMin) ? +t.holdMin : null, f: y.f || null,
-    ...(num(+t.overStop) ? { oS: +t.overStop } : {}), ...(num(+t.lagS) ? { lag: +t.lagS } : {}),
+    ...(num(+t.overStop) ? { oS: +t.overStop } : +pos?.stop > 0 && +t.exit > 0 && STOP_W.has(String(t.restWhy || t.why || '')) ? { oS: r3(Math.max(0, (+pos.stop - +t.exit) / +pos.stop * 100)) } : {}), ...(num(+t.lagS) ? { lag: +t.lagS } : {}), // 🔧 검사: 손절선보다 얼마나 아래서 팔렸나 (보유의 마지막 손절선 기준)
+    ...(y.bp && num(+y.bp.sl) && num(+y.bp.tg) ? { bp: { sl: +y.bp.sl, tg: +y.bp.tg, mm: +y.bp.mm || null } } : {}),
     ...(y.btc > 0 && btcNow > 0 ? { bH: pctOf(btcNow, y.btc) } : {}), ...(num(y.br) && num(brOf(eng)) ? { brH: brOf(eng) - y.br } : {}),
     ...(y.sh ? { rs: y.sh } : {}), ...(y.ap ? { ap: y.ap } : {}), exS, ex: e > 0 && +t.exit > 0 ? pctOf(+t.exit, e) : null, e, ok: 0, ...(P ? { P } : {}),
   };
@@ -458,7 +498,9 @@ export function ylFinal(n, rt = 0.18) {
   if (n.ok) return n;
   if (Array.isArray(n.P) && n.P.length >= 2) {
     n.ph = postHi(n.P, n.exS); n.l2 = lo2m(n.P);
-    const g = ylGrade(n.P, { sl: n.sl, tg: n.tg, mm: n.mm || YL.deskMm, rt }); if (g) n.g = g;
+    // 🔧 검사: 실전 방식을 쓴 거래는 원래 계획(bp)으로 채점 (안 그러면 '한 칸 더' 바꾼 것을 채점 → 되돌리기가 엉뚱한 걸 봄) · 눌림 지정가로 산 거래는 원래 산 값 길이 없어 눌림 칸은 안 채점
+    const b = n.bp || {}, g = ylGrade(n.P, { sl: +b.sl > 0 ? +b.sl : n.sl, tg: +b.tg > 0 ? +b.tg : n.tg, mm: +b.mm > 0 ? +b.mm : n.mm || YL.deskMm, rt });
+    if (g) { if ((n.ap || []).includes('pb')) delete g.pb; n.g = g; }
   }
   const c = ylClass(n); n.cs = c.cs; n.att = c.att; n.ok = 1; delete n.P;
   return n;
@@ -589,9 +631,9 @@ export function ylView(cfg = {}, now = Date.now(), { trades = [], tkV = null, no
   R.sort((a, b) => b[6] - a[6] || b[3] - a[3]);
   const sumD = mdTr.filter(t => kstDay(at(t)) === d0), sumW = mdTr.filter(t => at(t) >= wk);
   const ru = Object.values(st.rules).filter(r => r.ph !== 'shadow' || (r.n || 0) >= 5).sort((a, b) => ({ live: 0, rest: 1, shadow: 2 }[a.ph] - { live: 0, rest: 1, shadow: 2 }[b.ph]) || (a.t ?? 0) - (b.t ?? 0)).slice(0, 12)
-    .map(r => [r.id, r.ph === 'live' ? 'L' : r.ph === 'rest' ? 'R' : r.ok ? 'W' : 'S', r.act === 'skip' ? 's' : 'h', r.n || 0, r.mW ?? null, r.mO ?? null, r.t ?? null, (r.blk || []).length, r3(ylStat((r.blk || []).map(x => x.d)).mean)]);
+    .map(r => [r.id, r.ph === 'live' ? 'L' : r.ph === 'rest' ? 'R' : r.ok && +r.cr > 0 && -(r.t ?? 0) >= +r.cr ? 'W' : 'S', r.act === 'skip' ? 's' : 'h', r.n || 0, r.mW ?? null, r.mO ?? null, r.t ?? null, (r.blk || []).length, r3(ylStat((r.blk || []).map(x => x.d)).mean)]);
   const al = Object.values(st.alt).filter(a => a.ph !== 'shadow' || (a.n || 0) >= 5).sort((a, b) => ({ live: 0, rest: 1, shadow: 2 }[a.ph] - { live: 0, rest: 1, shadow: 2 }[b.ph]) || (b.t ?? -9) - (a.t ?? -9)).slice(0, 10)
-    .map(a => [a.id, a.ph === 'live' ? 'L' : a.ph === 'rest' ? 'R' : a.ok && a.dom ? 'W' : 'S', a.n || 0, a.m ?? null, a.t ?? null]);
+    .map(a => [a.id, a.ph === 'live' ? 'L' : a.ph === 'rest' ? 'R' : a.ok && a.dom && !a.po && +a.cr > 0 && (a.t ?? 0) >= +a.cr ? 'W' : 'S', a.n || 0, a.m ?? null, a.t ?? null]);
   const cz = {}, att = {}; for (const n of notes) if (n.c >= wk && STOP_W.has(n.w)) { for (const c of n.cs || []) cz[c] = (cz[c] || 0) + 1; if (n.att) att[n.att] = (att[n.att] || 0) + 1; }
   const no = notes.filter(n => STOP_W.has(n.w)).slice(-10).reverse().map(n => [n.c, n.nm || n.m, n.G, n.d, (n.cs || []).join(','), n.att || '', n.ok ? 1 : 0]);
   const mt = st.meet?.at ? { at: st.meet.at, s: String(st.meet.sum || st.meet.skip || '').slice(0, 120), i: (st.meet.ideas || []).map(x => `${x.who === 'WATCH' ? '👀' : '🎯'} ${x.what}`.slice(0, 50)) } : null;
