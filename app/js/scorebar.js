@@ -26,6 +26,7 @@ import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
 import { riskCrit, heldCrit, famK } from './famcrit.js'; // 📋 v176 더 사게 하는 장치끼리 나눈 기준
 import { nameOf } from './names.js';
+import { barTable, regOfNb } from './barlow.js'; // 📉 v228.98 지금 기본 기준표
 
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -56,8 +57,8 @@ export const grayMode = cfg => (GRAY_MODES.includes(cfg?.grayZone) ? cfg.grayZon
 export const inGray = (total, need) => fin(total) && fin(need) && total < need && total >= rnd(need - GRAY.w, 2) - 1e-9;
 export const REGS = ['risk_on', 'neutral', 'risk_off'];
 export const REG_KO = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
-export const BASE_NEED = { risk_on: 1, neutral: 1.5, risk_off: 2 }; // agents.js scoreNeed 와 같음
-export const regOfNeed = nb => (nb === 2 ? 'risk_off' : nb === 1.5 ? 'neutral' : nb === 1 ? 'risk_on' : null);
+export const BASE_NEED = { risk_on: 1, neutral: 1.5, risk_off: 2 }; // 예전 기본 기준 (⚙ barLow 끔) · 📉 v228.98 지금 쓰는 표는 barTable() (agents.js scoreNeed 와 같음)
+export const regOfNeed = nb => regOfNb(nb); // 📉 v228.98 예전 1·1.5·2 · 낮춘 0.75·1.25·1.75 둘 다 (줄의 needBase = 그 회의 실제 기본 기준 · 점수대는 그 기준에서 잼)
 export const BAR_MODES = ['auto', 'shadow', 'off'];
 export const barMode = cfg => (BAR_MODES.includes(cfg?.passBrake) ? cfg.passBrake : 'auto');
 export const MODE_KO = { auto: '자동', shadow: '그림자 (기록만)', off: '꺼짐' };
@@ -360,7 +361,7 @@ export function changeText(c) {
   if (c.kind === 'gclose' && c.why === 'brake') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 🛑 브레이크가 기준을 올려서 (그 점수대는 손해로 증명됨) → 브레이크가 풀린 뒤 새로 ${GRAY.looks}번 증명해야 열려요`;
   if (c.kind === 'gclose' && c.why === 'after') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 연 뒤 ${c.B}일간 샀다면 ${sgn(c.m)}% (+ 가 아님) → 다시 기록만`;
   if (c.kind === 'gclose') return `🌫 ${REG_KO[c.g]} 회색 구간 닫힘: 샀다면 ${c.B}일간 ${sgn(c.m)}% (t ${sgn(c.t)} · 기준 ${c.crit}) → 증명이 풀려 다시 기록만`;
-  const base = BASE_NEED[c.g], from = rnd(base + c.from, 2), to = rnd(base + c.to, 2);
+  const base = barTable()[c.g], from = rnd(base + c.from, 2), to = rnd(base + c.to, 2);
   return c.kind === 'up'
     ? `🛑 ${REG_KO[c.g]} 기준 ${from} → ${to} (통과 후보가 ${c.B}일간 ${sgn(c.m)}% · 묶음 ${c.n}개 · t ${sgn(c.t)} ≤ −${c.crit} · ${BAR.looks}번 연속)`
     : `🛑 ${REG_KO[c.g]} 기준 ${from} → ${to} (올린 기준의 통과 후보가 ${c.B}일간 ${sgn(c.m)}% · 한 단계 낮춰도 ${sgn(c.loM)}% · ${BAR.looks}번 연속 → 되돌림)`;
@@ -432,7 +433,7 @@ export function calcLines(r, market) {
     return L;
   }
   L.push(`합계 ${sgn(b.total)}점`);
-  const base = fin(+r?.needBase) ? +r.needBase : BASE_NEED[r?.regime] ?? null, need = fin(+r?.need) ? +r.need : base;
+  const base = fin(+r?.needBase) ? +r.needBase : barTable()[r?.regime] ?? null, need = fin(+r?.need) ? +r.need : base;
   if (need != null) {
     const d = rnd(b.total - need, 2), up = base != null ? rnd(need - base, 2) : 0;
     L.push(`기준 ${need}점${up > 0 ? ` (기본 ${base} + 🛑 브레이크 ${up})` : ''} → ${d < 0 ? `기준까지 ${sgn(d)}` : d === 0 ? '기준과 같음 (통과)' : `기준보다 ${sgn(d)}${d >= STRONG.margin ? ' (⭐)' : ''}`}`);
@@ -460,7 +461,7 @@ export function aiSplit(b) {
 export function boardHead(r) {
   if (!r) return '';
   if (r.pre) return '코드 점수만 · 분위기 판정 전';
-  const base = fin(+r.needBase) ? +r.needBase : BASE_NEED[r.regime] ?? null, need = fin(+r.need) ? +r.need : base;
+  const base = fin(+r.needBase) ? +r.needBase : barTable()[r.regime] ?? null, need = fin(+r.need) ? +r.need : base;
   return `시장 분위기 ${REG_KO[r.regime] || ''}${need != null ? ` · 기준 ${need}점${base != null && need > base ? ` (🛑 +${rnd(need - base, 2)})` : ''}` : ''}${r.vr?.r ? ` · ♻ ${r.vr.ago != null && fin(+r.vr.ago) ? `${r.vr.ago}분 전` : '아까'} 판단` : ''}`;
 }
 
@@ -480,7 +481,7 @@ export function barCard(list = preds(), cfg = {}, now = Date.now()) {
   const regH = REGS.filter(g => ck.regs[g]).map(g => {
     const x = ck.regs[g], m = x.meta;
     const meet = m.meet ? `<p class="note">회의 ${N(m.meet)}번 · 1등이 실제 기준 통과 ${N(m.pass)}번 · 같은 기준이었다면 ${BAR.flat.map((f, i) => `${f}점 ${N(m.flat?.[i])}번`).join(' · ')} (그림자)${m.vibe != null ? ` · ${esc(nameOf('VIBE'))} 점수 평균 ${sgn(m.vibe)} (${N(m.vn)}건)` : ''}${m.wB ? ` · 같은 회의 안 기준 위 − 아래 ${pct(m.wMean)} (${N(m.wB)}일 · t ${sgn(m.wT)})` : ''}</p>` : '';
-    return `<h3>${esc(REG_KO[g])} (기본 기준 ${BASE_NEED[g]})</h3>${bandTable(x.bands)}${bandTable(x.abs)}${meet}`;
+    return `<h3>${esc(REG_KO[g])} (기본 기준 ${barTable()[g]})</h3>${bandTable(x.bands)}${bandTable(x.abs)}${meet}`;
   }).join('') || '<p class="empty">아직 채점된 점수판 기록이 없어요 (회의 1시간 뒤 채점).</p>';
   const q = ck.q, v = ck.vibe;
   const ans = `<p class="note"><b>위험 회피 때 기준을 2점으로 올린 게 돈이 됐나?</b><br>${esc(q.txt)}</p>`;
@@ -488,7 +489,7 @@ export function barCard(list = preds(), cfg = {}, now = Date.now()) {
   // 🛑 브레이크
   const brH = REGS.map(g => {
     const b = st.br?.[g] || {}, lv = fin(b.b) ? b.b : 0, c = b.chk;
-    const now0 = `${REG_KO[g]} 기준 ${BASE_NEED[g]}${lv > 0 ? ` → <b>${rnd(BASE_NEED[g] + lv, 2)}</b> (🛑 +${lv}${mode === 'shadow' ? ' · 그림자: 실제 기준은 그대로' : mode === 'off' ? ' · ⚙ 꺼짐: 안 씀' : ''})` : ' (그대로)'}`;
+    const now0 = `${REG_KO[g]} 기준 ${barTable()[g]}${lv > 0 ? ` → <b>${rnd(barTable()[g] + lv, 2)}</b> (🛑 +${lv}${mode === 'shadow' ? ' · 그림자: 실제 기준은 그대로' : mode === 'off' ? ' · ⚙ 꺼짐: 안 씀' : ''})` : ' (그대로)'}`;
     const ck1 = c ? `${esc(c.day)} 확인: 통과 구간 ${N(c.B)}/${BAR.minDays}일 · 묶음 ${N(c.n)}/${BAR.minN} · 날짜 평균 ${pct(c.m)} · t ${sgn(c.t)} (${+c.B >= BAR.minDays ? `올림 기준 ≤ −${N(c.crit)}` : '올림 기준: 날짜 모자람'}) · 바로 아래보다 ${c.vsB >= 2 ? `${sgn(c.vs)}%p` : '비교할 날 모자람'}${c.bad ? ` · ✗ 손해 (${N(b.up || 0)}/${BAR.looks}번 연속)` : ''}${c.lo != null ? ` · 한 단계 낮춘 기준 ${pct(c.loM)} (${N(c.loB)}일)${c.lo ? ` · ✓ 되돌릴 만함 (${N(b.dn || 0)}/${BAR.looks})` : ''}` : ''}` : '아직 확인 전 (닫힌 날 요약이 생기면 하루 한 번)';
     return `<div class="row"><span>${now0}<br><small class="muted">${ck1}</small></span></div>`;
   }).join('');

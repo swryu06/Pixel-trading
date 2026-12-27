@@ -205,8 +205,8 @@ test('⚙ riskLearn 네 곳 · 한 번 옮기기 · 💾 rlSt · SW · README ·
   assert.equal(JSON.parse(ls.get('pt.settings')).riskLearn, 'auto'); assert.equal(S.rlMigrate(store), false, '한 번만');
   ls.set('pt.settings', JSON.stringify({ riskLearn: 'off' })); S.rlMigrate(store); assert.equal(JSON.parse(ls.get('pt.settings')).riskLearn, 'off', '직접 고른 값 그대로');
   assert.ok(B.LEVER_KEYS.includes('rlSt'));
-  const sw = read('app/sw.js'); assert.match(sw, /'js\/risklearn\.js'/); assert.match(sw, /pt-v228\.99/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.99'/);
+  const sw = read('app/sw.js'); assert.match(sw, /'js\/risklearn\.js'/); assert.match(sw, /pt-v228\.100/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.100'/);
   const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## v228.99 🛡 리스크팀 규칙 공부') > 0 && Rd.indexOf('\n## v228.99') === Rd.indexOf('\n## '));
   assert.ok(!/claude-|budget_tokens/.test(read('app/js/risklearn.js')));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

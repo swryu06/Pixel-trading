@@ -224,7 +224,7 @@ test('💪 엔진 고리: 1분 시세 뒤 점수 · 그림자면 1단계 그대�
   reset();
   class E { kimpPollTick() { return 'k'; } v175Wide() { return { px5: 1 }; } v175Picks() {} v175Res() {} v175Tick() { return null; } async deskTry(m) { return m === 'KRW-STR' ? { pos: {} } : { no: '빗썸 유의 종목' }; } }
   G.sgInstall(E);
-  const e = new E(); e.polls = polls(); e.cfg = cfg(); e.st = { positions: [] }; e.prices = { 'KRW-STR': 103, 'KRW-F1': 99 };
+  const e = new E(); e.polls = polls(); e.cfg = cfg({ meetUnblock: 'off' }); e.st = { positions: [] }; e.prices = { 'KRW-STR': 103, 'KRW-F1': 99 };
   const now = e.polls.at(-1).at, realNow = Date.now; Date.now = () => now;
   try {
   assert.equal(e.kimpPollTick(e.polls.at(-1).at), 'k', '원래 일 그대로');
@@ -232,7 +232,8 @@ test('💪 엔진 고리: 1분 시세 뒤 점수 · 그림자면 1단계 그대�
   assert.deepEqual(e.v175Wide(), { px5: 1 }, '그림자: 1단계 그대로');
   const snap = { picks: [pick('KRW-STR'), pick('KRW-F1')] }; e.v175Picks(snap);
   assert.ok(snap.picks[0].sgr.ok && snap.picks[0].sgr.e60 > 0);
-  e.cfg = cfg({ strongPick: 'on' }); SL.sgMemoReset();
+  e.cfg = cfg(); assert.deepEqual(e.v175Wide().strong, ['KRW-STR'], '🚪 v228.97 회의 막힘 풀기 실전이면 증명 없이 더함');
+  e.cfg = cfg({ strongPick: 'on', meetUnblock: 'off' }); SL.sgMemoReset();
   assert.deepEqual(e.v175Wide().strong, ['KRW-STR']); e.st.positions = [{ market: 'KRW-STR' }]; assert.deepEqual(e.v175Wide().strong, [], '보유 코인은 안 넘김');
   // 유진 강한 코인: 강하지 않으면 null · 그림자 'sh' · 실전 'live'
   assert.equal(e.yjStrongF('KRW-F1', now), null);
