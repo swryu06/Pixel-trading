@@ -11,6 +11,7 @@ import { cgGate } from './community.js';
 import { kitRows } from './kit.js';
 import { errCardHtml, errCounts } from './errlog.js';
 import { dispName } from './names.js';
+import { lcOne, lcView } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kstDay = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -198,7 +199,9 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
       // 🔔 대표님 할 일
       const n = needs(); bell.textContent = `🔔 ${n.length}`; bell.classList.toggle('hide', !n.length); bell.title = n.map(x => x.t).join(' · ');
       // 🧾 관망 이유
-      const w = verdictWhy(J.lastOutcome(), now, engine.cfg); why.textContent = w ? `${MEET_R.has(J.lastOutcome()?.reason) ? '마지막 회의' : '마지막 분석'}: ${w}` : ''; why.classList.toggle('hide', !w);
+      let w = verdictWhy(J.lastOutcome(), now, engine.cfg);
+      if (w && J.lastOutcome()?.reason === 'lowconf') { try { const one = lcOne(lcView(engine.cfg, now, engine.st?.lcb || null, !!S.srvView?.())); if (one) w += ` · ${one}`; } catch { /* 🎚 v228.x 보기만 */ } } // 🎚 v228.x 막힌 것 성적 한 줄 (30초 기억 · 서버 보기면 서버 값)
+      why.textContent = w ? `${MEET_R.has(J.lastOutcome()?.reason) ? '마지막 회의' : '마지막 분석'}: ${w}` : ''; why.classList.toggle('hide', !w);
       // 💾 깨진 저장 기록
       const bad = S.badKeys();
       storeBox.classList.toggle('hide', !bad.length);

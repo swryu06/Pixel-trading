@@ -41,7 +41,7 @@ export const methods = {
       const cal = fin(c.v) ? calOf(c.v, this.cfg.mode || 'dry', nf ? 2 : 1, thr) : null, gv = cal?.on ? cal.cv : c.v; // 🔧 v206 검토: 켠 때의 문턱과 같을 때만 (🌵 완화 중엔 안 씀)
       let why = ''; try { why = whyLine({ v: gv, parts: c.parts, cal: gv - c.v }, thr); } catch { why = ''; } // 🔍 v206 깎인 이유 (보여 주기만)
       res.cfd = { v: c.v, thr, line: confLine(c), ...(fin(c1.v) && fin(cN.v) ? { vv: [c1.v, cN.v, thr], nf: nf ? 1 : 0 } : {}), ...(cal ? { cal: { v: cal.cv, d: cal.d, on: cal.on ? 1 : 0, ...(cal.held ? { held: 1 } : {}), ...(fin(cal.ev) ? { ev: cal.ev, w: cal.w } : {}) }, cc: [c.v, cal.cv, thr, cal.on && cgReady(c) && auto && cgOn(this.cfg) && res.via !== 'rescue' ? 1 : 0] } : {}), ...(why ? { why } : {}), ...(gv !== c.v ? { g: gv } : {}) }; // 💪 매수 강도 문턱
-      if (cgReady(c)) whyNote({ v: gv, parts: c.parts }, thr, now); // 📋 오늘 가장 많이 깎은 칸
+      let neg = null; if (cgReady(c)) neg = whyNote({ v: gv, parts: c.parts }, thr, now); // 📋 오늘 가장 많이 깎은 칸 (🎚 v228.x 막힌 유령에 cfk 로 남김 · 성적표용)
       if (!cgReady(c) || !cgOn(this.cfg) || !auto || res.via === 'rescue') return ''; // 직접 결재는 보여만 줌 · 🔍 구조 매수는 승우 확신이 만든 값이라 안 봄 (따로 증명된 길)
       if (gv < res.cfd.thr && cgBand(gv, res.cfd.thr) && !res.extra) { // 🔓 v228.44 ④ 문턱 바로 아래(−6 안) → ×0.5 구제 (다른 관문은 다 지난 뒤 · 아래 관문도 그대로) · 유형 쉼·자동 되돌리기
         let ok = false, why0 = ''; try { const cs = cgState(this.cfg, J.trades(), now); if (cs.say) this.ui.say('ACE', cs.say); ok = cs.on; why0 = cs.why; } catch { ok = false; }
@@ -55,7 +55,7 @@ export const methods = {
       }
       if (gv < res.cfd.thr) {
         const g = this.ghostOf?.(res.pick, res.plan), xo = g && res.plan?.su ? this.suXoOf?.(g.stopPct, J.roundTrip(this.cfg, res.market, res.pick?.book?.spreadPct)) : null; // 🔧 v199 📐 자리 계획이면 실제 매도 규칙으로 채점 (pg)
-        if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(res.cfd.vv ? { cfw: res.cfd.vv } : {}), ...(res.cfd.cc ? { cfc: res.cfd.cc } : {}), ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}), ...(xo ? { xo } : {}), pg: 1 }, now, CG.ghost);
+        if (g) addGhost({ ...g, kind: 'skip', type: 'lowconf', cfv: c.v, ...(res.cfd.vv ? { cfw: res.cfd.vv } : {}), ...(res.cfd.cc ? { cfc: res.cfd.cc } : {}), ...(fin(res.pick?.su?.ev) ? { sue: res.pick.su.ev } : {}) /* 📐 자동 맞춤 재료 */, ...(this.cfg.mode ? { md: this.cfg.mode } : {}), ...(neg?.k ? { cfk: neg.k } : {}), ...(xo ? { xo } : {}), pg: 1 }, now, CG.ghost);
         this.ui.say('GUARD', `🎚 ${res.name}: 확신도 ${gv}${gv !== c.v ? ` (원래 ${c.v} · 🎯 눈금 ${cal.d > 0 ? '+' : ''}${cal.d})` : ''} < 문턱 ${res.cfd.thr} → 승우가 사자고 해도 안 삽니다 (${why || res.cfd.line}).`);
         try { this.nmArmFrom?.(res, price, gv, res.cfd.thr, g, xo, scoutPos, now); } catch { /* ⏳ v206 지켜보기만 */ }
         return 'lowconf';
