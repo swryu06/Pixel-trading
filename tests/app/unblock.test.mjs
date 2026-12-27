@@ -170,3 +170,17 @@ test('🚪 B 회의: 위험 회피 장에서 강한 코인만 1.5점으로 토�
   assert.ok(on.o.said.some(([, t]) => /혼자 강한 에이\(1\.8점\)은\(는\) 보통 기준 1\.5점/.test(t)));
   const ro = await run('auto', 'risk_on'); assert.ok(!ro.r.board.some(b => b.ubS), '위험 선호 장은 그대로');
 });
+
+test('🚪 검사 고침: 다음 회의 줄 ub 표시 지움 · 기록 한도 · 강한 코인 1.5 통과는 🎯 길 아님 · 💪 AI 자리 실전이어도 자리 보장 · 위험 회피 기준 블록 try', () => {
+  S.remove('ubSt'); UB._resetUb();
+  assert.equal(UB.ubRecord({ mno: 31 }, { ubM: { all: 1 }, picks: [{ market: 'KRW-A' }] }), true);
+  assert.deepEqual(UB.ubTeam('KRW-A'), { ub: 1 });
+  assert.equal(UB.ubRecord({ mno: 32 }, { picks: [{ market: 'KRW-A' }] }), false);
+  assert.deepEqual(UB.ubTeam('KRW-A'), {}, '완화 없는 다음 회의 줄엔 ub 안 붙음');
+  assert.ok(UB.UB.mCap >= 2000, '20건 모으는 동안 회의 번호가 밀려나지 않게');
+  const src = read('app/js/agents.js');
+  assert.match(src, /const evIn0 = b => [^\n]*b\.total < needB\(b\)/);
+  assert.match(src, /if \(on\) \{ sub = alt; if \(kPreRows && ctx\.ubPre\?\.on\) \{ try \{ sub = ubSeats\(all, alt,/);
+  assert.match(src, /if \(ubB\) \{ try \{/);
+  S.remove('ubSt'); UB._resetUb();
+});

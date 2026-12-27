@@ -13,7 +13,7 @@
 //  ⚙ meetUnblock: 'auto'(기본 · 바로 실전 + 되돌림) · 'on'(되돌림 없음) · 'off'(예전 그대로)
 import { load, save } from './store.js';
 
-export const UB = Object.freeze({ st: 'ubSt', cap: 0.6, rsMin: 1.5, bad: Object.freeze(['sp', 'hot', 'far']), slots: 2, needStrong: 1.5, n: 20, t: -1, offDays: 3, mCap: 300, teamMs: 30 * 60e3 });
+export const UB = Object.freeze({ st: 'ubSt', cap: 0.6, rsMin: 1.5, bad: Object.freeze(['sp', 'hot', 'far']), slots: 2, needStrong: 1.5, n: 20, t: -1, offDays: 3, mCap: 2000, teamMs: 30 * 60e3 });
 const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100;
 const pc = v => (fin(v) ? `${v > 0 ? '+' : ''}${r2(v)}%` : '—');
@@ -79,6 +79,7 @@ export function ubSayBlocked(r, minNeed) {
 // D 회의 번호 기록 (engine v175Res 뒤 · strong.js 가 부름): snap.ubM = { all: 1 } (완화로 열린 회의) · { ms: [강한 코인] } (자리만 받음)
 const team = new Map();
 export function ubRecord(res, snap, now = Date.now()) {
+  for (const p of snap?.picks || []) if (p?.market) team.delete(p.market); // 🔧 검사: 이번 회의 후보의 지난 표시는 지움 (30분 안 다음 회의 줄에 ub 가 잘못 붙지 않게)
   const M = snap?.ubM; if (!M) return false;
   const ms = Array.isArray(M.ms) ? M.ms.filter(m => typeof m === 'string').slice(0, 5) : [];
   if (!M.all && !ms.length) return false;
