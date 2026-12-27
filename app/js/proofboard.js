@@ -48,6 +48,7 @@ import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 
 import { TL } from './tarolearn.js';
 import { blMode as barLowMode, blState as barLowState, blRest as barLowRest } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { GG, ggMode, ggState, ggPhase, ggProof } from './gridguard.js'; // 🛠 v228.106 그리드 지키기
 import { DX, dxMode, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
@@ -66,7 +67,7 @@ const setv = (cfg, k) => cfg?.[k] ?? DEFAULT_SETTINGS[k];
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 const okId = k => typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k);
 // 🧮 v228.96 길 id → 심판 장치 이름 (같은 이름 · 'id:무엇' 묶음 · 이름이 다른 것만 여기)
-export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'], rlSell: ['rl:sell_pressure'], rlDown: ['rl:downtrend'] }); // 🛡 v228.99
+export const PB_RF = Object.freeze({ gridGuard: ['gg'], strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'], rlSell: ['rl:sell_pressure'], rlDown: ['rl:downtrend'] }); // 🛡 v228.99
 // 길 하나의 마지막 심판 판정: null (심판이 안 봄) · { ok, why } (하나라도 보류면 보류)
 export function pbRef(id, V = {}) {
   const names = PB_RF[id] || [id], hit = [];
@@ -254,6 +255,10 @@ plRegister({ id: 'barLow', name: '📉 기준 점수 반만 내리기', set: 'ba
 // 🚪 v228.97 회의 막힘 풀기 (되돌림 점검만 · 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'meetUnblock', name: '🚪 회의 막힘 풀기', set: 'meetUnblock', ez: '약한 장에서 혼자 강한 코인은 회의까지 (나쁘면 3일 되돌림)',
   state: cx => { const m = ubMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return ubRest(cx.now, ubState()) ? 'rest' : 'live'; } });
+// 🛠 v228.106 그리드 지키기 (그리드 거래의 '미뤘을 것' 표시 → ggProof 그대로)
+plRegister({ id: 'gridGuard', name: '🛠 그리드 지키기', set: 'gridGuard', ez: '내리는 중·호가 넓으면 그리드 매수를 미룸 (미뤘을 거래가 손해면 실전)',
+  state: cx => { const m = ggMode(cx.cfg); if (m === 'off') return 'off'; const p = ggPhase(cx.now, ggState()); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+  progress: cx => { const st = ggState(), T = cx.trades().filter(t => (t.mode || 'dry') === mdOf(cx.cfg)), P = ggProof(T, +st.since || 0); return { n: P.n, need: GG.minN, d: P.days, dNeed: GG.minDays, t: P.t, tNeed: GG.t, m: fin(P.km) && fin(P.sm) ? r2(P.km - P.sm) : null, n24: ggProof(T.filter(t => cx.now - (Date.parse(t.opened || t.at) || 0) <= DAY), +st.since || 0).n }; } });
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
 // ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
 const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');

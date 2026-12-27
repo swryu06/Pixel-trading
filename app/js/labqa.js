@@ -37,6 +37,9 @@ export const QA_FIX = Object.freeze({
   chase: { t: '⚙ 🪝 추격 대기(chaseWait) 켬', set: 'chaseWait', rule: R_DIP },
   up: { t: '⚙ 🚧 선행 문턱(upGate) 이유별 자동 완화 (그림자 증명 중)', set: 'upGate', rule: R_MOM },
   'ext:sg': { t: '⚙ 💪 강한 코인(strongPick·deskStrong) 자동 · 나쁘면 스스로 3일 쉼', set: 'strongPick' }, // 🧮🩺 v228.96
+  'ext:sg:base': { t: '보통 AI 자리 그림자 성적 (보고만 · 약한 장 몫 · 장치 탓 아님)', set: '' }, // 🛠 v228.106 strongPick 탓 아님
+  'ext:sg:inj': { t: '⚙ 🚪 회의 막힘 풀기(meetUnblock) 자동 · 💪 더하기가 보통 자리보다 나쁘면 스스로 3일 기록만', set: 'meetUnblock' },
+  'ext:sg:ubs': { t: '⚙ 🚪 회의 막힘 풀기(meetUnblock) 자동 · 🚪 자리가 보통 자리보다 나쁘면 스스로 3일 기록만', set: 'meetUnblock' },
   'ext:tgt': { t: '⚙ 🎯 목표가 맞추기(tgtFit) 자동 · 나쁘면 스스로 3일 쉼', set: 'tgtFit' },
   ext: { t: '그 장치 증명 기다리기 (보고만)', set: '' },
 });
@@ -71,8 +74,12 @@ export function qaSgRows(S, x = {}) {
   const ph = st => S.sgPhase(now, st || {});
   if (ph(x.pick) === 'live') { const R = S.sgRevertB(rows, +x.pick?.liveAt || 0); out.push({ id: 'pick', ko: '💪 강한 순서 AI 자리 실전', n: R.n, mean: R.m, t: R.t }); }
   if (ph(x.desk) === 'live') { const R = S.sgRevertD(trades, +x.desk?.liveAt || 0); out.push({ id: 'desk', ko: '💪 유진 강한 코인 완화 실전', n: R.n, mean: R.m, t: R.t }); }
-  const c = labStats(rows.filter(r => r && r.k === 'c' && !r.lv && fin(r.g?.[1]) && now - r.at <= 7 * 864e5).map(r => r.g[1]));
-  if (c.n) out.push({ id: 'base', ko: '🧑‍💼 회의 AI 자리 코인 (지금 순서) 뒤 성적', n: c.n, mean: c.mean, t: c.t });
+  // 🛠 v228.106 출신별로 나눔 (그림자 60분 · 실제 거래 아님): 보통 자리(꼬리표 n · 예전 줄은 꼬리표 없음) · 💪 더하기(j) · 🚪 자리(u)
+  const R7 = rows.filter(r => r && r.k === 'c' && !r.lv && fin(r.g?.[1]) && now - r.at <= 7 * 864e5);
+  const c = labStats(R7.filter(r => !r.o || r.o === 'n' || r.o === 'b').map(r => r.g[1]));
+  if (c.n) out.push({ id: 'base', ko: '🧑‍💼 보통 AI 자리 코인 60분 뒤 (그림자)', n: c.n, mean: c.mean, t: c.t });
+  const cj = labStats(R7.filter(r => r.o === 'j').map(r => r.g[1])); if (cj.n) out.push({ id: 'inj', ko: '💪 더한 강한 코인 AI 자리 60분 뒤 (그림자)', n: cj.n, mean: cj.mean, t: cj.t });
+  const cu = labStats(R7.filter(r => r.o === 'u').map(r => r.g[1])); if (cu.n) out.push({ id: 'ubs', ko: '🚪 막힘 풀기 AI 자리 60분 뒤 (그림자)', n: cu.n, mean: cu.mean, t: cu.t });
   return out;
 }
 export function qaTgtRows(T, v = {}, now = Date.now()) {

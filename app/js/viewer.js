@@ -34,6 +34,7 @@ import { dxIn } from './dainmix.js'; // 🤝 v228.102
 import { stfIn } from './stf.js'; import { dhIn } from './crewnow.js'; // 📝 v228.89 // 🧠 v228.76
 import { blIn as brlIn } from './barlow.js'; // 📉 v228.98
 import { ubIn } from './unblock.js'; // 🚪 v228.97
+import { ggIn } from './gridguard.js'; // 🛠 v228.106
 import { wkIn } from './wgtkeep.js'; import { lmIn } from './learnmore.js'; // ⚖️📐 v228.92
 import { mxIn } from './mixa.js'; // 🤝 v228.84
 import { mrIn } from './mixre.js'; // 🤝 v228.100
@@ -203,6 +204,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.brl = brlIn(M.brl) || undefined; // 📉 v228.98 (서버 값 · 화면용)
+    st.gg = ggIn(M.gg) || undefined; // 🛠 v228.106 그리드 지키기 (서버 값 · 화면용)
     st.ub = ubIn(M.ub) || undefined; // 🚪 v228.97 회의 막힘 풀기 (서버 값 · 화면용)
     st.wk = wkIn(M.wk) || undefined; st.lm = lmIn(M.lm) || undefined; // ⚖️📐 v228.92 (서버 값 · 화면용)
     st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
