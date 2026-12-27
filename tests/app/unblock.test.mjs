@@ -20,7 +20,7 @@ const io = () => ({ said: [], busy() {}, say(a, t) { this.said.push([a, t]); }, 
 const noAI = () => ({ calls: [], async ask({ who }) { this.calls.push(who); throw new Error('AI 없음 ' + who); } });
 // 약한 장: 모두 코드 점수가 깎임 (AI 최고 가정 6점 · 혼자 강한 A 0.5점 · 가운데값 −1점)
 const picks = (sgA = STRONG) => [pick('KRW-A', -11, sgA), pick('KRW-B', -14), pick('KRW-C', -14), pick('KRW-D', -16)];
-const ctx = (meetUnblock, ps = picks()) => ({ cfg: { ...S.DEFAULT_SETTINGS, wgtKeep: 'off', stfPlan: 'off', style: 'scalp', meetUnblock }, snap: { picks: ps, market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [], data: {} }), codeVeto: () => null });
+const ctx = (meetUnblock, ps = picks()) => ({ cfg: { ...S.DEFAULT_SETTINGS, wgtKeep: 'off', stfPlan: 'off', style: 'scalp', meetUnblock, barLow: 'off' /* 📉 v228.99 합침: 예전 표로 시험 (함께 켬은 아래 시험) */ }, snap: { picks: ps, market: {} }, weights: {}, tapeRead: async () => ({ summary: '', items: [], data: {} }), codeVeto: () => null });
 
 test('🚪 설정: 기본 auto · 4곳 · 옮기기 · 상수 (강함 기준 = 💪 지금 강한 코인 1.5)', () => {
   assert.equal(S.DEFAULT_SETTINGS.meetUnblock, 'auto'); assert.equal(S.DEFAULT_SETTINGS.ubV1, 1);
@@ -160,8 +160,8 @@ test('🚪 B 회의: 위험 회피 장에서 강한 코인만 1.5점으로 토�
   const llm = (P, regime) => ({ async ask({ who }) { const items = P.map(p => ({ market: p.market, score: 0.6, view: '좋음', evidence: ['근거 1'] })); let j;
     if (who === 'VIBE') j = { regime, summary: '', evidence: [] }; else if (['TARO', 'DIANA', 'LEVI', 'NOVA'].includes(who)) j = { summary: who, mood: '', news: [], items: who === 'NOVA' ? [] : items }; else return { text: '모름', json: null };
     return { json: j, text: '```json\n' + JSON.stringify(j) + '\n```' }; } });
-  const run = async (mode, regime) => { const P = [sp('KRW-AAA', '에이', STRONG), sp('KRW-BBB', '비비')], o = io();
-    const c = { cfg: { ...S.DEFAULT_SETTINGS, wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, meetUnblock: mode }, snap: { picks: P, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
+  const run = async (mode, regime, bl = 'off') => { const P = [sp('KRW-AAA', '에이', STRONG), sp('KRW-BBB', '비비')], o = io();
+    const c = { cfg: { ...S.DEFAULT_SETTINGS, wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, meetUnblock: mode, barLow: bl }, snap: { picks: P, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0, window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
     return { r: await A.runResearch(llm(P, regime), c, o), c, o }; };
   const off = await run('off', 'risk_off'); assert.equal(off.r.reason, 'weak'); assert.equal(off.r.need, 2); assert.ok(!off.r.board.some(b => b.ubS));
   const on = await run('auto', 'risk_off'); assert.notEqual(on.r.reason, 'weak', '강한 에이 1.8점 ≥ 1.5 → 토론');
@@ -169,6 +169,11 @@ test('🚪 B 회의: 위험 회피 장에서 강한 코인만 1.5점으로 토�
   assert.deepEqual(on.c.snap.ubM, { ms: ['KRW-AAA'] }, '이 완화로만 넘은 코인 기록');
   assert.ok(on.o.said.some(([, t]) => /혼자 강한 에이\(1\.8점\)은\(는\) 보통 기준 1\.5점/.test(t)));
   const ro = await run('auto', 'risk_on'); assert.ok(!ro.r.board.some(b => b.ubS), '위험 선호 장은 그대로');
+  // 📉 v228.99 합침: 기준 반만 내리기도 켬 → 위험 회피 기준 1.75 · 강한 코인은 보통 장 표 값 1.25 (1.5 보다 낮은 쪽)
+  S.remove('ubSt'); UB._resetUb();
+  const both = await run('auto', 'risk_off', 'auto'); assert.equal(both.r.needBase, 1.75); assert.equal(both.r.need, 1.75);
+  assert.deepEqual(both.r.board.map(b => [b.market, b.ubN ?? null]), [['KRW-AAA', 1.25], ['KRW-BBB', null]]);
+  assert.ok(both.o.said.some(([, t]) => /보통 기준 1\.25점/.test(t)));
 });
 
 test('🚪 검사 고침: 다음 회의 줄 ub 표시 지움 · 기록 한도 · 강한 코인 1.5 통과는 🎯 길 아님 · 💪 AI 자리 실전이어도 자리 보장 · 위험 회피 기준 블록 try', () => {

@@ -44,6 +44,7 @@ import { SGP, sgMode, sgState, sgPhase } from './strongslot.js';
 import { TF, tfMode, tfLoad, tfProof, tfPhase } from './tgtfit.js'; // 🎯 v228.91
 import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 v228.96 학습 공식 (직원마다)
 import { TL } from './tarolearn.js';
+import { blMode as barLowMode, blState as barLowState, blRest as barLowRest } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
@@ -227,6 +228,9 @@ plRegister({ id: 'learnMore', name: '📐 학습 공식 다른 직원에게도',
 // ⚖️ 직원 무게 합계 유지 (되돌림 점검만 · 증명 길이 아니라 상태만: 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'wgtKeep', name: '⚖️ 직원 무게 합계 유지', set: 'wgtKeep', ez: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 나쁘면 3일 되돌림)',
   state: cx => { const m = wkMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return wkRest(cx.now, wkState()) ? 'rest' : 'live'; } });
+// 📉 v228.98 기준 점수 반만 내리기 (되돌림 점검만 · 상태만)
+plRegister({ id: 'barLow', name: '📉 기준 점수 반만 내리기', set: 'barLow', ez: '매수 기준 0.75·1.25·1.75 (나쁘면 3일 예전 기준)',
+  state: cx => { const m = barLowMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return barLowRest(cx.now, barLowState()) ? 'rest' : 'live'; } });
 // 🚪 v228.97 회의 막힘 풀기 (되돌림 점검만 · 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'meetUnblock', name: '🚪 회의 막힘 풀기', set: 'meetUnblock', ez: '약한 장에서 혼자 강한 코인은 회의까지 (나쁘면 3일 되돌림)',
   state: cx => { const m = ubMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return ubRest(cx.now, ubState()) ? 'rest' : 'live'; } });
