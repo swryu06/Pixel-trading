@@ -258,7 +258,8 @@ export function etaNote(rows, now = Date.now(), hist = {}) {
 }
 function etaKeep(rows, now) { try { const h0 = load(ETA.key, {}) || {}, h1 = etaNote(rows, now, h0); if (JSON.stringify(h1) !== JSON.stringify(h0)) save(ETA.key, h1); } catch { /* 화면용 기록 */ } }
 // 한 줄 어림 → null (어림 안 하는 줄) | { no, why } | { d, date, rate, src }
-export function leverEta(r, hist = {}, now = Date.now()) {
+//  🧪 v228.92 rate0: 길이 스스로 센 최근 24시간 표본 수 (있으면 그 속도로 · 없으면 예전 그대로)
+export function leverEta(r, hist = {}, now = Date.now(), rate0 = null) {
   if (!r || !['wait', 'closed'].includes(r.state) || r.kind === 'info' || r.rule) return null;
   const e = r.ev || {};
   if (e.txt || e.prog != null) return null;
@@ -266,6 +267,7 @@ export function leverEta(r, hist = {}, now = Date.now()) {
   if (!n) return { no: true, why: 'few' };
   const h = (hist?.[r.key] || []).filter(x => Array.isArray(x) && x[0] < today && dGap(x[0], today) <= ETA.win).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0];
   let rate = h && n > h[2] ? (n - h[2]) / Math.max(1, dGap(h[0], today)) : 0, src = '7일';
+  if (fin(+rate0) && +rate0 > 0) { rate = +rate0; src = '24시간'; }
   if (!(rate > 0)) { rate = B > 0 ? n / (B * ud) : 0; src = '평균'; }
   if (!(rate > 0)) return { no: true, why: 'few' };
   const tv = fin(e.t) ? e.t * dir : null;

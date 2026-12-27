@@ -201,7 +201,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     }
   }
   const scalp = isScalp(cfg), focusM = focus.map(f => f.market);
-  const w1 = scalp && wideOn(cfg) ? stage1(tradable, { spreads, hourValue, px5: wide?.px5, px15: wide?.px15, kpf: wide?.kpf, bonus: !!wide?.bonus, minKRW: wideMin(cfg), fav, focus: focusM }) : null; // 🔭 v175 1단계
+  const w1 = scalp && wideOn(cfg) ? stage1(tradable, { spreads, hourValue, px5: wide?.px5, px15: wide?.px15, kpf: wide?.kpf, bonus: !!wide?.bonus, minKRW: wideMin(cfg), fav, focus: focusM, ...(!ghost && Array.isArray(wide?.strong) ? { strong: wide.strong } : {}) }) : null; // 🔭 v175 1단계 · 💪 v228.91 strong
   const sp = w1 || (scalp && cfg.coinMode !== 'only' ? scalpPool(tradable, fav, spreads, hourValue, focusM) : null);
   const { pool, thinN, wideN } = sp || buildPool(tradable, fav, spreads, cfg);
   let thinX = []; if (scalp && thinOn(cfg) && sp) { try { thinX = thinPick(tradable, { floor: w1 ? wideMin(cfg) : MIN_VALUE_KRW, spreads, depth, order: thinOrder(cfg), pool }); pool.push(...thinX); } catch { thinX = []; } } // 🪙 v203 거래대금 하위 코인 (호가 좁고 깊은 것만 · 최대 5개)
@@ -312,6 +312,9 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   }
   if (scalp) { try { const ev = bsKnobs(cfg).ev; picks = picks.filter(p => !(p.thin || p.listing) || (suGo && suWorth(p.su, ev))); } catch { picks = picks.filter(p => !(p.thin || p.listing)); } } // 🪙🆕 v203 하위·신규 코인은 📐 살 자리(기대 ≥ 문턱)가 있을 때만
   if (spXs.length && scoredX.length) { try { if (!suGo) for (const s of scoredX) delete s.su; picks = spWide(picks, scoredX, cfg, { log }); } catch (e) { log(`🔭 넓게 훑기 계산 실패 (예전 후보 그대로): ${e.message}`); } } // 🔭 v228.51 그림자면 기록만 · 증명 뒤 낮은 후보를 더 나은 코인으로
+  if (scalp && w1 && !ghost && Array.isArray(wide?.strong) && wide.strong.length) { // 💪 v228.91 혼자 강한 코인을 회의 후보에 더함 (실전일 때만 · 최대 2개 · 깊게 본 코인 · 시완·팀 기준 통과만 · 회의 전 점검은 이 코인만으로 회의를 안 엶)
+    try { const have = new Set(picks.map(p => p.market)), add = wide.strong.filter(m => !have.has(m)).map(m => scored.find(s => s.market === m)).filter(s => s && !s.thin && !s.listing && s.sim?.pass).slice(0, 2); for (const s of add) s.sgInj = 1; if (add.length) { picks = [...picks, ...add]; log(`💪 혼자 강한 코인을 회의 후보에 더해요: ${add.map(s => s.name).join(', ')} (증명됨)`); } } catch { /* 예전 후보 그대로 */ }
+  }
   const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();

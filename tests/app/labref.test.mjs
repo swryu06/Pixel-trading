@@ -288,7 +288,7 @@ test('🔧 검사 7·9·11: 같은 규칙은 7일에 한 번 · 합격 목록에
   assert.equal(QA.QA_FIX['ed:sc'].set, '');
   assert.equal(QA.QA.amEnd, 600);
   assert.match(read('app/js/labqa.js'), /runHm: 2 \* 60 \+ 20/); assert.match(read('app/README.md'), /밤 02:20 은호 방식/);
-  assert.match(read('app/README.md'), /붙임\.\n\n## v228\.91/);
+  assert.match(read('app/README.md'), /qaSrc\(이름, 함수\)로 붙임\./); assert.match(read('app/README.md'), /## v228\.9\d 🧪 B1 새 직원: 🧮 증명 심판 · 🩺 매매 품질 담당/); // 🔧 v228.96 합친 뒤: 있는지만
 });
 
 test('🩺 하루 한 번 순위 · 아침 08:10 한 줄 (하루 한 번만) · 끄면 쉼', async () => {

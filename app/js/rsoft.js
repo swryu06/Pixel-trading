@@ -5,7 +5,7 @@
 //   ① 차트 저항이 가깝고 단단함: 위 저항까지 rp% < 한계 lim · 그 줄 꼭지(닿은 횟수) rn ≥ 2 (📊 chartfeat 1시간 확인된 꼭지 · 0.5 ATR 안 묶음)
 //   ② 큰 매도벽이 가까움: 위 매도벽(평소 호가 3배↑ · tape askWall) 까지 거리 < lim · 먹히는 중(소진 50%↑)이 아님
 //   한계 lim = max(시완 목표 %, 왕복 비용(수수료+미끄러짐) × 2)
-//   차트 지지·저항을 못 잰 후보는 '모름' → 예전 규칙 그대로 (약하다고 안 봄)
+//   차트 지지·저항을 못 잰 후보는 '모름' → 예전 규칙 그대로 (약하다고 안 봄) · 🔧 v228.92 호가를 한계까지 못 본 후보도 '모름'
 //  그림자: 관망으로 끝났고 이유가 '바로 위 저항' 하나뿐인데 새 규칙이면 안 막혔을 후보 = '저항 완화 그림자 매수' → 🔭 관망 성적표와 같은 채점 (30·60분 · 규칙대로 팔았으면 · 비용 뺌)
 //  증명 (가장 엄격한 그림자 → 실전 규칙과 같은 모양): 그림자 30건↑ · 3일↑ · 평균 > 0 · t > 1.5 · 앞·뒤 절반 모두 + · 같은 기간 실제 거래 평균보다 나쁘지 않음
 //  ⚙ resistSoft 'auto'(기본): 증명되면 실전 · 'off': 늘 예전 규칙 (그림자 기록만) · 'on': 바로 실전 (되돌림 없음)
@@ -17,6 +17,7 @@
 import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, settings } from './store.js';
 import { setRsWeak, riskK } from './codecrew.js';
+import { TAPE } from './tape.js';
 
 export const RS = Object.freeze({ st: 'rsSoftSt', minN: 30, minDays: 3, t: 1.5, revN: 20, revT: -1, offDays: 3, touch: 2, rtX: 2, eatPct: 50, memoMs: 10e3 });
 const fin = Number.isFinite;
@@ -46,10 +47,14 @@ export function rsJudge(pick, cfg = {}) {
   const rp = ru ? (nx ? r2((nx[0] / px - 1) * 100) : null) : known && fin(cf.rp) ? cf.rp : null;
   const rn = ru ? (nx && fin(+nx[1]) ? +nx[1] : null) : known && fin(cf.rn) ? cf.rn : null;
   const lvB = rp != null && rp < lim && rn >= RS.touch;
-  const w = pick?.tape?.askWall, wd = w && fin(+w.distPct) ? +w.distPct : null;
-  const wallB = wd != null && wd < lim && !(+w.eatPct >= RS.eatPct);
+  const tp0 = pick?.tape, w = tp0?.askWall, wd0 = w && fin(+w.distPct) ? +w.distPct : null;
+  const wallN = wd0 != null && wd0 < lim && !(+w.eatPct >= RS.eatPct);
+  // 🔧 v228.92 0.5% 밖 매도벽 (askFar) 도 봄 · 체결·호가를 못 읽었거나 본 호가가 한계(lim)까지 안 닿으면 '모름' → 예전 규칙 (차트를 못 잰 것과 같게)
+  const f = tp0?.askFar, fd = f && fin(+f.distPct) ? +f.distPct : null, wallF = fd != null && fd < lim;
+  const cov = !tp0 ? 0 : fin(+tp0.askCov) ? Math.max(+tp0.askCov, TAPE.nearPct) : TAPE.nearPct, wk = !!tp0 && lim <= cov;
+  const wallB = wallN || wallF, wd = wallN ? wd0 : wallF ? fd : wd0 ?? fd;
   const block = lvB || wallB;
-  return { known, block, weak: known && !block, rp, rn, wall: wd, lim, why: lvB ? 'level' : wallB ? 'wall' : '' };
+  return { known, block, weak: known && wk && !block, wk, rp, rn, wall: wd, lim, why: lvB ? 'level' : wallB ? 'wall' : '' };
 }
 // 한 줄 (사무실 말 · AI 메모)
 export const rsSay = J => `저항 있음(약함): ${J.rp != null ? `위 저항 +${J.rp}% · 닿음 ${J.rn ?? 0}번` : '1시간 위 저항 없음'}${J.wall != null ? ` · 매도벽 +${J.wall}%` : ''} (한계 ${J.lim}%보다 멀거나 약함)`;

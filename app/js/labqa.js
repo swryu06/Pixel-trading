@@ -5,7 +5,7 @@
 //   · 🛟 본전 보호 시점 (1R 그대로인데 다른 시점이 나음) · 🛟 정직한 본전선 (꺼져 있는데 짝이 이김)
 //   · 🪝 추격 대기 (산 거래 중 추격 자리가 나머지보다 나쁨)
 //   · 🌏 바이낸스 · 업비트 선행 막은 이유 (막은 신호가 호가·왕복 비용 빼고도 남음 = 놓친 돈)
-//   · 🎯 MFE 목표 · 💪 강한 코인 등은 qaSrc(이름, 함수) 로 붙임 (합친 뒤 · 없으면 안 셈)
+//   · 🎯 목표가 맞추기 · 💪 강한 코인 (v228.96 합친 뒤 기본으로 붙임 · 실전 줄 손해 · 지금 AI 자리 코인 성적) · 다른 것은 qaSrc(이름, 함수)
 //  새는 양 = |평균| × n (% 합) 큰 순 · n 8↑만 · 하나마다 정해진 고칠 거리 하나 (⚙ 이름만 알려 줌 · 안 바꿈)
 //  고칠 거리를 🔬 은호 실험 줄(qaQueue)에 넣음: 시험할 수 있는 것은 DSL 규칙과 함께 밤 02:20 은호 방식(ehReplay)으로 다시 걸어 은호 아이디어 목록에 ·
 //   규칙 없는 것은 은호 02:30 밤 실험의 '새는 곳' 메모(qaBad → ehInstall bad)로 · 하루 3개 · 같은 것 7일 안 다시 안 넣음
@@ -36,6 +36,8 @@ export const QA_FIX = Object.freeze({
   bp: { t: '⚙ 🛟 정직한 본전선(bePlus) 켬 유지', set: 'bePlus' },
   chase: { t: '⚙ 🪝 추격 대기(chaseWait) 켬', set: 'chaseWait', rule: R_DIP },
   up: { t: '⚙ 🚧 선행 문턱(upGate) 이유별 자동 완화 (그림자 증명 중)', set: 'upGate', rule: R_MOM },
+  'ext:sg': { t: '⚙ 💪 강한 코인(strongPick·deskStrong) 자동 · 나쁘면 스스로 3일 쉼', set: 'strongPick' }, // 🧮🩺 v228.96
+  'ext:tgt': { t: '⚙ 🎯 목표가 맞추기(tgtFit) 자동 · 나쁘면 스스로 3일 쉼', set: 'tgtFit' },
   ext: { t: '그 장치 증명 기다리기 (보고만)', set: '' },
 });
 export const qaFix = id => QA_FIX[id] || QA_FIX[id.split(':').slice(0, 2).join(':')] || QA_FIX[id.split(':')[0]] || QA_FIX.ext;
@@ -62,6 +64,25 @@ export function qaTop(leaks, k = QA.top) { return (leaks || []).slice(0, k).map(
 // ── 모으기 (이미 있는 모듈 · 각각 실패해도 다음) · 붙일 곳 (🎯 MFE · 💪 강한 코인 합친 뒤)
 const EXT = new Map();
 export function qaSrc(id, fn) { if (typeof fn === 'function') EXT.set(String(id), fn); else EXT.delete(String(id)); return EXT.size; }
+// 🩺 v228.96 💪 강한 코인 · 🎯 목표가 맞추기 숫자 (순수 · 있으면 · 그 파일 증명·되돌림 함수 그대로)
+//  sg: { rows, pick: 상태, desk: 상태, trades, now } → 실전 줄 손해 · 지금 순서 AI 자리 코인 60분 뒤 손해
+export function qaSgRows(S, x = {}) {
+  const out = [], { rows = [], trades = [], now = Date.now() } = x;
+  const ph = st => S.sgPhase(now, st || {});
+  if (ph(x.pick) === 'live') { const R = S.sgRevertB(rows, +x.pick?.liveAt || 0); out.push({ id: 'pick', ko: '💪 강한 순서 AI 자리 실전', n: R.n, mean: R.m, t: R.t }); }
+  if (ph(x.desk) === 'live') { const R = S.sgRevertD(trades, +x.desk?.liveAt || 0); out.push({ id: 'desk', ko: '💪 유진 강한 코인 완화 실전', n: R.n, mean: R.m, t: R.t }); }
+  const c = labStats(rows.filter(r => r && r.k === 'c' && !r.lv && fin(r.g?.[1]) && now - r.at <= 7 * 864e5).map(r => r.g[1]));
+  if (c.n) out.push({ id: 'base', ko: '🧑‍💼 회의 AI 자리 코인 (지금 순서) 뒤 성적', n: c.n, mean: c.mean, t: c.t });
+  return out;
+}
+export function qaTgtRows(T, v = {}, now = Date.now()) {
+  const st = v.st || {};
+  if (T.tfPhase(st, now) !== 'live') return [];
+  const R = T.tfRevert(v.rows || [], +st.liveAt || 0);
+  return [{ id: 'live', ko: '🎯 맞춘 목표 실전 − 예전 목표', n: R.n, mean: R.m, t: R.t }];
+}
+qaSrc('sg', async (cfg, now) => { const [S, SL, J] = await Promise.all([import('./strong.js'), import('./strongslot.js'), import('./journal.js')]); return qaSgRows({ ...S, sgPhase: SL.sgPhase }, { rows: S.sgRows(), pick: SL.sgState('pick'), desk: SL.sgState('desk'), trades: J.trades?.() || [], now }); });
+qaSrc('tgt', async (cfg, now) => { const T = await import('./tgtfit.js'); return qaTgtRows(T, T.tfLoad(), now); });
 export async function qaGather(cfg = {}, now = Date.now()) {
   const src = {}, o = {}, T = async f => { try { return await f(); } catch { return null; } };
   const J = await T(() => import('./journal.js'));

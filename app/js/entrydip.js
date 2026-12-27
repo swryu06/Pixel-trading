@@ -88,19 +88,27 @@ export function edSave(v, now = Date.now()) {
   return v;
 }
 
+// 🔧 v228.92 평균 단가가 섞인 보유 (✂ 나머지 매수 · 물타기 2번째 체결 · 실전 나눠 사기 나머지)
+const blended = p => !!(p?.splitDone || +p?.dca?.filled > 1 || p?.ssp?.st === 'done');
 // 할 일 (순수): 보유 중 + 7일 안 끝난 거래 중 기록 없는 것 (산 뒤 6분 지난 것만 · 최근 것 먼저)
-export function edTodo({ positions = [], trades = [], v = edLoad(), now = Date.now(), mode = 'live' } = {}) {
+//  🔧 v228.92 산 값 e = 산 직후 기록한 첫 체결 값 e0 (없으면 entry) · 나머지 매수·물타기·유진 추가로 평균이 섞였는데 e0 가 없으면 skip (섞인 평균으로 재면 빠짐이 작게 보임)
+export function edTodo({ positions = [], trades = [], v = edLoad(), now = Date.now(), mode = 'live', adds = null } = {}) {
   const from = now - ED.days * 86400e3, ready = ms => fin(ms) && ms >= from && now - ms >= ED.waitMin * 60e3, out = [], seen = new Set();
-  const want = (key, x) => { const r = v.r[key]; if (seen.has(key) || (r && (r.d || +r.x >= ED.tries))) return; seen.add(key); out.push({ key, ...x, n: +r?.x || 0 }); };
+  const want = (key, x, mix) => {
+    const r = v.r[key]; if (seen.has(key) || (r && (r.d || +r.x >= ED.tries))) return; seen.add(key);
+    const e0 = +r?.e0 > 0 ? +r.e0 : null, added = !!adds?.has?.(key);
+    out.push({ key, ...x, ...(e0 ? { e: e0 } : (mix || added) ? { skip: 1 } : {}), n: +r?.x || 0 });
+  };
   for (const p of positions || []) {
     if (!p?.market || !(+p.entry > 0) || p.recon || p.orphan) continue;
     const ms = +p.openedAt; if (!ready(ms)) continue;
-    want(String(p.id), { m: p.market, e: +p.entry, at: ms, sp: p.initStop > 0 ? r3((1 - p.initStop / p.entry) * 100) : 0 });
+    const e = +p.entry, s0 = +v.r[String(p.id)]?.e0 > 0 ? +v.r[String(p.id)].e0 : e;
+    want(String(p.id), { m: p.market, e, at: ms, sp: p.initStop > 0 ? r3((1 - p.initStop / s0) * 100) : 0 }, blended(p));
   }
   for (const t of trades || []) {
     if (!t?.market || !(+t.entry > 0) || t.gone || t.recon || t.orphan || (t.mode || 'dry') !== mode) continue;
     const ms = Date.parse(t.opened); if (!ready(ms)) continue;
-    want(edKey(t), { m: t.market, e: +t.entry, at: ms, sp: +t.stopPct0 > 0 ? +t.stopPct0 : 0 });
+    want(edKey(t), { m: t.market, e: +t.entry, at: ms, sp: +t.stopPct0 > 0 ? +t.stopPct0 : 0 }, !!(t.split || +t.dca > 1 || t.ssp === 2));
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -117,7 +125,7 @@ export function edSum({ trades = [], cfg = {}, now = Date.now(), v = edLoad(), a
   let pend = 0;
   for (const t of T) {
     const r0 = v.r[edKey(t)];
-    if (!r0?.d || r0.d.length !== ED.ks.length) { pend++; continue; }
+    if (!r0?.d || r0.d.length !== ED.ks.length) { if (!(+r0?.x >= ED.tries)) pend++; continue; } // 🔧 v228.92 포기한 것(x ≥ 3번)은 대기로 안 셈
     const hold = +t.holdMin, st = STOPW.has(String(t.restWhy || t.why)) && fin(hold) && hold <= 5;
     const r = { ...r0, s: r0.s || (st ? 1 : 0) }, om = Date.parse(t.opened) || Date.parse(t.at);
     addG(all, t, r);
@@ -194,21 +202,22 @@ export async function edTick(eng, now = Date.now()) {
   eng.__edAt = now; eng.__edBusy = true;
   try {
     const v = edLoad(), mode = eng.cfg?.mode === 'live' ? 'live' : eng.cfg?.mode === 'hand' ? 'hand' : 'dry';
-    const due = edTodo({ positions: eng.st?.positions || [], trades: J.trades(), v, now, mode }).slice(0, ED.perMin);
-    if (!due.length) return null;
-    const got = [];
+    const all = edTodo({ positions: eng.st?.positions || [], trades: J.trades(), v, now, mode, adds: addsOf() });
+    const skip = all.filter(x => x.skip), due = all.filter(x => !x.skip).slice(0, ED.perMin);
+    if (!due.length && !skip.length) return null;
+    const got = skip.map(it => [it, null, true]); // 🔧 v228.92 첫 체결 값을 모르는 평균 단가 거래 → 받지 않고 끝냄 (대기로 안 남김)
     for (const it of due) {
       let p = null;
       try { const raw = await eng.api.candles(it.m, 1, ED.bars, kstTo(it.at + (ED.waitMin + 1) * 60e3)); if (Array.isArray(raw) && raw.length) p = edPath(normCandles(raw), it.e, it.at, it.sp); } catch { p = null; }
       got.push([it, p]);
     }
     const w = edLoad(); // 기다리는 동안 호가 기록(edSpr)이 들어왔을 수 있어 다시 읽고 합침
-    for (const [it, p] of got) {
-      const o = w.r[it.key] || {}, keep = fin(o.spr) ? { spr: o.spr } : {}; // 산 직후 호가는 남김
-      w.r[it.key] = p ? { ...keep, t: it.at, ...p } : { ...keep, t: it.at, x: it.n + 1 };
+    for (const [it, p, sk] of got) {
+      const o = w.r[it.key] || {}, keep = { ...(fin(o.spr) ? { spr: o.spr } : {}), ...(fin(o.e0) ? { e0: o.e0 } : {}) }; // 산 직후 호가·첫 체결 값은 남김
+      w.r[it.key] = p ? { ...keep, t: it.at, ...p } : { ...keep, t: it.at, x: sk ? ED.tries : it.n + 1, ...(sk ? { mix: 1 } : {}) };
     }
     edSave(w, now); cache = null;
-    return due.length;
+    return due.length + skip.length;
   } finally { eng.__edBusy = false; }
 }
 // 산 직후 호가 차이: 새 보유가 보이면 (산 뒤 3분 안) 호가 1번 → 기록 spr (틱마다 보되 한 번에 2개 · 같은 보유는 한 번만)
@@ -222,12 +231,15 @@ export async function edSpr(eng, now = Date.now()) {
     const got = [];
     for (const p of due) {
       seen.add(String(p.id));
-      try { const [ob] = (await eng.api.orderbook([p.market])) || []; const sp = bookImbalance(ob)?.spreadPct; if (fin(sp)) got.push([String(p.id), +p.openedAt, r3(sp)]); } catch { /* 모르면 '호가 기록 없음' */ }
+      const e0 = +p.entry > 0 && !blended(p) ? +p.entry : null; // 🔧 v228.92 첫 체결 값 (나중 추가·나머지 매수로 평균이 바뀌기 전)
+      let sp = null;
+      try { const [ob] = (await eng.api.orderbook([p.market])) || []; const v = bookImbalance(ob)?.spreadPct; if (fin(v)) sp = r3(v); } catch { /* 모르면 '호가 기록 없음' */ }
+      if (sp != null || e0 != null) got.push([String(p.id), +p.openedAt, sp, e0]);
     }
     if (seen.size > 200) { const a = [...seen].slice(-100); seen.clear(); a.forEach(k => seen.add(k)); }
     if (!got.length) return 0;
     const v = edLoad();
-    for (const [k, at, sp] of got) v.r[k] = { ...(v.r[k] || { t: at }), spr: sp };
+    for (const [k, at, sp, e0] of got) v.r[k] = { ...(v.r[k] || { t: at }), ...(sp != null ? { spr: sp } : {}), ...(e0 != null ? { e0 } : {}) };
     edSave(v, now); cache = null;
     return got.length;
   } finally { eng.__edSpBusy = false; }

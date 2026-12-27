@@ -33,7 +33,8 @@ export function stage1(tradable, o = {}) {
   const top = liquid.slice().sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).slice(0, WS.top).map(t => t.market);
   const hot = hv ? liquid.filter(t => hv[t.market] > 0).sort((a, b) => hv[b.market] - hv[a.market]).slice(0, WS.top).map(t => t.market).filter(m => !top.includes(m)) : [];
   const ok = new Set(tradable.map(t => t.market)), deepN = fin(o.deep) && o.deep > 0 ? o.deep : WS.deep;
-  const must = [...new Set([...(o.fav || []), ...(o.focus || []).filter(m => ok.has(m))])];
+  const liqS = new Set(liquid.map(t => t.market)); // 💪 v228.91 혼자 강한 코인 (실전일 때만 엔진이 넘김 · 거래대금·호가 차이 기준 통과만 · 최대 2개)
+  const must = [...new Set([...(o.fav || []), ...(o.focus || []).filter(m => ok.has(m)), ...(Array.isArray(o.strong) ? o.strong.filter(m => liqS.has(m)).slice(0, 2) : [])])];
   //  🔧 v199 쫓기 치우침 줄임: 점수(돈 몰림·움직임) 순은 deep − liq 개까지 · 남은 liq 자리는 24시간 거래대금 순 (움직임 안 봄) → 그래도 남으면 점수 순
   const liqN = Math.min(WS.liq, Math.floor(deepN / 2)), byV = liquid.slice().sort((a, b) => b.acc_trade_price_24h - a.acc_trade_price_24h).map(t => t.market), cap = Math.max(deepN, must.length);
   const pool = [...must];

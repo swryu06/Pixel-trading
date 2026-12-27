@@ -268,6 +268,9 @@ export const beTuneFor = cfg => { const b = beTune(undefined, { hold: cfg?.bePlu
 //  실전 확인: BE+ 로 '본전 손절'(be:1)된 거래 최근 15번 중간값이 0 이하면(절반 넘게 손실) 3일 예전 선, 그 뒤엔 새로 셈
 //   (선을 밀림 '중간값'으로 정하니 같은 중간값으로 봄. 평균은 큰 밀림 몇 번에 끌려 BE+ 가 예전 선보다 나을 때도 자꾸 꺼짐)
 export const BEP = { minN: 15, recent: 60, liveN: 15, offDays: 3, offT: -1 };
+// 🧪 v228.92 표본 더 빨리: 짝 채점(⏳ 확인 매수 · ⏱ 회의 중 오른 코인 · 🪝 추격 · 🛟 본전 보호 재시뮬)을 5분마다 3건 → 5건씩
+//  같은 거래·같은 1분봉으로 짝을 만드는 건 그대로 (기록·기준·증명 안 바뀜) · 거래가 몰린 때 밀린 것만 빨리 채점
+export const PAIR_GRADE = Object.freeze({ perRun: 5, was: 3 });
 const beSplit3 = xs => { const cut = Math.round(xs.length * 2 / 3); return [xs.slice(0, cut), xs.slice(cut)]; };
 const bePairStat = ps => { const n = ps.length, k = n || 1, wc = ps.filter(v => v.cur > 0).length, wp = ps.filter(v => v.plus > 0).length;
   return { n, d: +(ps.reduce((s, v) => s + v.plus - v.cur, 0) / k).toFixed(4), wc, wp, winC: Math.round(wc / k * 100), winP: Math.round(wp / k * 100) }; };
