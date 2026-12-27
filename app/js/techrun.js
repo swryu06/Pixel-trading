@@ -386,7 +386,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   };
   try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} 지정가 매수 걸기 (${tkStepKo(st)}${v === 'B' ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${plan.sl}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
   const r = await eng.codeBuy({
-    m: s.m, name, px: bid, last: s.c || bid, stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
+    m: s.m, name, px: bid, last: s.c || bid, stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}${plan.vw ? ` · 흔들림 손절 −${plan.sl}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
