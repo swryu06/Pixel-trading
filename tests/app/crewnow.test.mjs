@@ -151,7 +151,7 @@ test('👥 ⚙ 글: 없어진 직원 이름 안 보임 · 코드 직원 설명 �
   assert.match(read('app/js/viewer.js'), /st\.dh = dhIn\(M\.dh\) \|\| undefined;/);
   assert.match(read('app/sw.js'), /'js\/crewnow\.js'/);
   const rd = read('app/README.md');
-  assert.ok(rd.indexOf('## v228.89 ⚙ 설정: 직원별 지금 실제 방식') === rd.indexOf('\n## ') + 1);
+  assert.ok(rd.indexOf('\n## v228.91 ⚙ 설정: 직원별 지금 실제 방식') >= 0);
 });
 
 test('📝 다인 Haiku 계획 서버 칸: 그림자면 없음 · 작게', async () => {

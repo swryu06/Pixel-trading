@@ -1,6 +1,6 @@
 // 🧪 v228.76 B1 픽셀 랩스 카드: 3D 연구소(lab3d.js) 또는 칩 목록 · 직원 누르면 작은 카드
 //  ☁️ 서버 페이지면 카드 숨김 (아무것도 안 돎 · 매매 CPU 0) · 3D 는 카드가 처음 화면 가까이 올 때만 불러옴
-import { LAB_STAFF, LAB_ZONES, LAB_DOT, labMode, labStatusText, onLabChange, labStaff } from './lab.js';
+import { LAB_STAFF, LAB_ZONES, LAB_DOT, labMode, labStatusText, onLabChange, labStaff, labHeadText } from './lab.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ZONE_ORDER = ['chief', 'desk', 'ctrl', 'stop', 'ops'];
@@ -67,7 +67,9 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
     box.innerHTML = labChipsHtml();
   };
   box.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) show(b.dataset.lab); });
-  const off = onLabChange(s => { if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.dataset.lab === s.id) show(s.id, true); });
+  const cnt = card.querySelector('#labcnt'), head = () => { if (cnt) { const t = labHeadText(); if (cnt.textContent !== t) cnt.textContent = t; } }; // 🧪 v228.89 머리 줄 = 진짜 상태 수
+  head();
+  const off = onLabChange(s => { head(); if (!r3) { const b = box.querySelector(`[data-lab="${s.id}"]`); if (b) chips(); } else r3.status?.(s); if (pop && pop.dataset.lab === s.id) show(s.id, true); });
   const want = () => {
     if (!on() || failed) return 'chips';
     if (!near) return 'wait';

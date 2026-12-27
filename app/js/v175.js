@@ -11,6 +11,7 @@ import * as C from './combo.js';
 import { wideLog, wideOn, wideMin, WS } from './widescan.js';
 import { poolC, pairOf, barCrit, liveRows } from './proof175.js';
 import { dailyLoad, poolOf, REGS, REG_KO } from './scorebar.js';
+import { hbMeet, hbTick } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (회의 끝 기록 · 10분마다 채점)
 import { ncTeam } from './newscat.js'; import { rgTeam } from './regime.js'; // 📰🧭 v228.46
 
 const fin = Number.isFinite;
@@ -44,6 +45,7 @@ export const methods = {
     if (!force && now - (this.v175Polled || 0) < 10 * 60e3) return null;
     this.v175Polled = now;
     const out = [];
+    try { hbTick(this, now); } catch { /* 🔭🧱 v228.89 관망 성적표 채점 (기다리지 않음 · 🧱 실전·되돌림은 사무실 한 줄) */ }
     const hold = !!(storeIssue.bigHold || storeIssue.bad?.preds); // 🔧 v183: 큰 저장소를 못 연 동안·예측 기록이 깨진 동안은 🌏 · 💸 날짜를 닫지 않음 (일부 기록으로 닫으면 영영 빠짐 · ✖ 조합은 거래 일지라 계속)
     let list = null; if (!hold) try { list = preds(); } catch { return null; }
     const say = (who, t, mode) => { if (mode === 'auto') this.ui.say(who, t); else this.log(`${t} (그림자: 실제론 안 바뀜)`, who); };
@@ -72,7 +74,7 @@ export const methods = {
     } catch { /* 예전 후보 그대로 */ }
   },
   // 회의 화면 결과(계산 보기)에 김프 한 줄
-  v175Res(res, snap) { try { const kp = Object.fromEntries((snap?.picks || []).filter(p => p.kp).map(p => [p.market, p.kp])); if (Object.keys(kp).length) res.kp = kp; } catch { /* 표시만 */ } },
+  v175Res(res, snap) { try { const kp = Object.fromEntries((snap?.picks || []).filter(p => p.kp).map(p => [p.market, p.kp])); if (Object.keys(kp).length) res.kp = kp; } catch { /* 표시만 */ } try { hbMeet(res, snap, this.cfg); } catch { /* 🔭 v228.89 관망 성적표 기록만 */ } },
   // 점수판 줄: 24시간 거래대금(억 원 · 💸 비용 문턱 규모)
   v175Team(snap, market) { let a = {}; try { a = { ...ncTeam(market), ...rgTeam(market) }; } catch { a = {}; } /* 📰🧭 v228.46 nc·ncD·mg·mgD 그림자 칸 */ try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1), ...a } : a; } catch { return a; } },
   // 📅 지금 쉬는 창이면 이유 (block 이 부름 · 보유·손절·매도는 block 을 안 거침)
