@@ -128,7 +128,7 @@ export function kimpTick(cfg, list, now = Date.now()) {
   const st = kpState(), R = rollRows(list, st.days, st.last, now, kpCell), changes = [];
   st.days = R.days; st.last = R.last;
   for (const [lv, test] of [['pen', (d, f) => penTest(d, f, st.pen?.on === true)], ['bon', bonTest]]) {
-    let { st: s, change } = leverStep(st[lv], R.days, test, now, lv === 'bon' ? ds => poolC(ds, ['l']) : null); // 📋 v176 가점만 켠 뒤 시험 기간
+    let { st: s, change } = leverStep(st[lv], R.days, test, now, lv === 'bon' ? ds => poolC(ds, ['l']) : null, lv === 'bon' ? `🌏 김프 ${lv}` : null); // 📋 v176 가점만 켠 뒤 시험 기간 · 🧮 심판은 더 사는 가점(bon)만 (벌점은 덜 사는 쪽 → 안 막음)
     // 🔧 v178: 벌점을 켠 지 maxOnDays 일이 넘었는데도 끄기 검사 증거가 모자라면 → 끄고 처음부터 다시 증명 (그동안 급등 코인도 다 기록돼 증거가 다시 쌓임)
     if (!change && lv === 'pen' && s.on && fin(s.at) && now - s.at > KP.maxOnDays * 86400e3 && s.chk && s.chk.enough === false) {
       const ld = R.days.at(-1)?.d || s.seen || null;

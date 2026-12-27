@@ -5,6 +5,7 @@
 //   state: 'off' ⚙ 끔 · 'shadow' ⚙ 그림자 · 'wait' 증명 대기 · 'open' 켜짐 · 'closed' 켰다가 꺼짐 (다시 증명 중) · 'base' 방식 줄의 기본 (기다리는 증명 없음)
 //   pOk (🔧 v176 검사): 켠 뒤 시험 기간 20일을 다 채우고 평균 + (그래야 K 에서 빠짐 · 칸이 하나인 장치만)
 //  각 장치의 저장값은 그대로 읽기만 (모양을 안 바꿈) · 어떤 오류도 밖으로 안 던짐 (그 줄만 '못 읽음')
+import { setRefK, refKOf } from './labrf.js'; // 🧮 v228.92 증명 심판: 시험 중 장치 수 K
 import { load, save } from './store.js';
 import { nameOf, dispName } from './names.js';
 import { FAM, famK, setFamK, riskCrit, probWin, probPassed } from './famcrit.js';
@@ -242,7 +243,7 @@ export function famCount(rows, now = Date.now()) {
 let syncAt = 0, lastRows = null;
 export function leverSync(cfg = {}, now = Date.now(), force = false) {
   if (!force && lastRows && now - syncAt < LV.look) return { K: famK(), rows: lastRows };
-  try { const rows = leverRows(cfg, now), c = famCount(rows, now); setFamK(c.K, now); syncAt = now; lastRows = rows; etaKeep(rows, now); return { ...c, rows }; } catch { return { K: famK(), rows: [] }; }
+  try { const rows = leverRows(cfg, now), c = famCount(rows, now); setFamK(c.K, now); try { setRefK(refKOf(rows)); } catch { /* 🧮 심판 K 그대로 */ } syncAt = now; lastRows = rows; etaKeep(rows, now); return { ...c, rows }; } catch { return { K: famK(), rows: [] }; }
 }
 export const methods = { leverTick(now = Date.now()) { try { leverSync(this.cfg, now); } catch { /* 가장 엄격한 K 그대로 */ } } };
 

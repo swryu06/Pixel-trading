@@ -6,6 +6,7 @@
 //  ⑤ 🎯 유진 기대 관문: 본전(0.6R)·30분 시간 청산을 넣은 기대 · 비용 ×1.5 → ×1.0 (나쁜 시간 ×2 그대로) · 관문 전 그림자(ev:0) · 실전 20번↑ t < −1.5 → ×1.5 로
 //  ⑥ ⏳ 눌림 대기 그림자 (⚙ dipWait 'shadow'): 가격이 와도 주문 없이 기록만 → 가격 온 30묶음↑ · 비용 뺀 평균 > 0 · t > 0 이면 실전(×0.5 · 하루 3번) · 실전 15번↑ t < −1 → 그림자로
 //  ⑧ 🌊 시장 폭 20~30% 막힘 → '샀다면' 유령(brd) → 30건↑ t > 0 이면 기준 20% (그 구간 매수 ×0.5 · 하루 10번) · 실전 15번↑ t < −1 → 30% 로
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 
 export const AI = Object.freeze({
@@ -142,6 +143,7 @@ export function dipTick(cfg = {}, rows = [], trades = [], now = Date.now(), v = 
     const ms = cl ? cl(R, e => e.full) : R.map(e => e.full), st = tstat(ms), cost = R.length ? r3(R.reduce((s, e) => s + (fin(e.rt) ? e.rt : 0), 0) / R.length) : null;
     const ok = st.n >= AI.dip.minN && st.t > 0 && st.mean > 0;
     if (!ok) return { md, n: st.n, mean: st.mean, t: st.t, cost };
+    if (!refOk('dipWait', { t: st.t, df: st.n - 1, n: st.n, rows: R.map(e => ({ m: e.m || e.market, at: e.at, v: e.full })) }, { ko: '⏳ 눌림 대기', now })) return { md, n: st.n, mean: st.mean, t: st.t, cost, ref: 1 }; // 🧮 v228.92 심판 보류 → 그림자 그대로
     v.dip = { live: now, why: `그림자 ${st.n}묶음 평균 ${st.mean}% (비용 ${cost}% 뺀 뒤) · t ${st.t}` }; aiNote(v, 'dip', `⏳ 눌림 대기 그림자 증명 → 실전 ×${AI.dip.k} (${v.dip.why})`, now); aiSave(v);
     return { md: 'auto', n: st.n, mean: st.mean, t: st.t, cost, say: `⏳ 눌림 대기 그림자 ${v.dip.why} → 실전으로 올립니다 (×${AI.dip.k} · 하루 ${AI.dip.day}번 · 실전 ${AI.dip.demN}번↑ t < ${AI.dip.demT} 면 다시 그림자)` };
   }

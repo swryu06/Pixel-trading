@@ -6,6 +6,7 @@
 //  실전: 채점 40줄↑ · 비용 뺀 평균 > 0 · t ≥ 2 · 🧪 운 거르기(앞학습·뒤시험) 통과일 때만 → 크기 ×0.5 로 📢📦 코드 매수 공통 길(codeBuy)
 //        (block · 매수 잠금 · ⚡ 빠른 돌파와 잠금 같이 씀(fastIn ↔ codeIn) · 📖 호가 · 🧱 벽 · 주문 직전 확인 · 🧭 유형 쉼 그대로 · 하루 6번 · 보유 1개)
 //        · 켠 뒤 평균이 0 이하로 떨어지면 다시 그림자만
+import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { scoreFast, FAST } from './fastlane.js';
 import { scalpPlan, isScalp, SCALP } from './sim.js';
@@ -120,7 +121,8 @@ export const methods = {
     if (!(gapAsk >= LD.gapK * rt)) return null; // 매도호가로 사면 남는 게 모자람
     if (!(depth >= LD.depthK * krw)) return null; // 얇음
     logLead(e);
-    if (leadProof().ok) { try { e.live = 1; leadMark(e.at, e.m, { live: 1 }); await this.leadBuy(e, now); } catch { /* 그림자는 남음 */ } }
+    const lp = leadProof();
+    if (refLive('leadLane', lp.ok, () => ({ t: lp.t, df: lp.n - 1, rows: leadLog().filter(x => fin(x?.net)).map(x => ({ m: x.m, at: x.at, v: x.net })) }), { ko: '📢 선행 따라잡기', now })) { try { e.live = 1; leadMark(e.at, e.m, { live: 1 }); await this.leadBuy(e, now); } catch { /* 그림자는 남음 */ } }
     return e;
   },
   // 실전 (증명된 뒤): 📢📦 코드 매수 공통 길 · ×0.5

@@ -1,6 +1,7 @@
 // 🚧 업비트 선행 문턱 (시완, 코드 판단 · AI 0원)
 //  업비트가 먼저 올라 회의를 열기 전에, 이미 늦었거나 질 확률이 높은 신호는 걸러서 회의(AI 비용)도 안 엶.
 //  막은 신호·통과한 신호 모두 30분 뒤 빗썸 가격으로 채점해서, 문턱이 진짜 나쁜 걸 걸렀는지 기록 탭에서 확인.
+import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { scalpPlan } from './sim.js';
 import { bookImbalance } from './ta.js'; // 📡 넓힌 감시 호가 조사 (문턱과 같은 계산)
@@ -146,16 +147,24 @@ export const nrIn = x => x && typeof x === 'object' && Number.isFinite(+x.n) && 
 export const noiseRelLine = r => !r ? '' : r.on ? `🔓 노이즈 손절 위험 풀림 · 최근 ${r.n}건 평균 +${r.avg}% (비용 뺌 · 나빠지면 다시 막음)`
   : `노이즈 손절 위험만으로 막힘 ${Math.min(r.n, r.need)}/${r.need}${r.avg != null ? ` · 평균 ${r.avg > 0 ? '+' : ''}${r.avg}%` : ''}`;
 // 문턱에 넘길 기준 묶음 + 풀린 것 설명
+// 🧮 v228.92 증명 심판: 푸는 칸마다 그 근거(그 이유 하나로 막힌 신호 · 비용 뺀 30분 뒤 %)를 심판이 봄 · 보류면 기본 기준 그대로 (다시 조이는 것은 안 막음)
+const gRow = rtPct => e => ({ m: e.m, at: e.at, v: netOf(e) - rtPct });
+const gOne = (kind, tag) => e => !e.w && (e.kind || 'upbit') === kind && typeof e.ret === 'number' && !e.ok && (e.tags || []).length === 1 && e.tags[0] === tag;
 export function gateLimits(list = upGateLog(), rtPct = 0.2, kind = 'upbit') {
-  const sp = spreadMaxOf(list, rtPct, kind), lim = { spreadMax: sp.max }, why = sp.max > UPGATE.spreadMax ? [`호가 차이 ${UPGATE.spreadMax}→${sp.max}%`] : [];
+  const sp0 = spreadMaxOf(list, rtPct, kind);
+  const spOk = refLive(`up:${kind}:spread`, sp0.max > UPGATE.spreadMax, () => ({ rows: list.filter(e => gOne(kind, 'spread')(e) && spOf(e) != null && spOf(e) <= sp0.max).map(gRow(rtPct)) }), { ko: `🚧 ${kind} 호가 차이 풂` });
+  const sp = spOk ? sp0 : { ...sp0, max: UPGATE.spreadMax };
+  const lim = { spreadMax: sp.max }, why = sp.max > UPGATE.spreadMax ? [`호가 차이 ${UPGATE.spreadMax}→${sp.max}%`] : [];
   for (const [tag, K] of Object.entries(LOOSE)) {
     if (kind === 'breakout' && (tag === 'prerun' || tag === 'caught')) continue;
-    const x = looseOf(tag, list, rtPct, kind);
+    let x = looseOf(tag, list, rtPct, kind);
+    if (!refLive(`up:${kind}:${tag}`, x.loosened, () => ({ rows: list.filter(e => gOne(kind, tag)(e) && Number.isFinite(e?.info?.[K.key]) && !K.bad(e.info[K.key], x.v)).map(gRow(rtPct)) }), { ko: `🚧 ${kind} ${K.ko} 풂` })) x = { ...x, v: x.base, loosened: false };
     lim[K.lim] = x.v;
     if (x.loosened) why.push(`${K.ko} ${x.base}→${x.v} (${x.n}건 평균 +${x.avg}%)`);
   }
   const nr = noiseRelOf(list, rtPct, kind); // 🔓 v228.89 바이낸스 선행만
-  if (nr?.on) { lim.noiseMax = NREL.off; why.push(`노이즈 손절 위험 풀림 (${nr.n}건 평균 +${nr.avg}%)`); }
+  const nrOk = nr ? refLive(`up:${kind}:noiseRel`, !!nr.on, () => ({ rows: (list || []).filter(e => e && !e.w && (e.kind || 'upbit') === kind && typeof e.ret === 'number' && Number.isFinite(e?.info?.noise) && e.info.noise >= UPGATE.noiseMax && (e.ok || ((e.tags || []).length === 1 && e.tags[0] === 'noise'))).slice(-NREL.recent).map(gRow(rtPct)) }), { ko: `🔓 ${kind} 노이즈 풂` }) : false;
+  if (nr?.on && nrOk) { lim.noiseMax = NREL.off; why.push(`노이즈 손절 위험 풀림 (${nr.n}건 평균 +${nr.avg}%)`); }
   return { ...lim, why };
 }
 // 🔓 v228.89 서버 → 폰 (🚧 카드 💱 · 🔓 줄): 서버 문턱이 실제로 쓰는 기준 문장 (폰 기록은 서버와 안 맞을 수 있음) · 30초 묶음 · 짧은 문장만

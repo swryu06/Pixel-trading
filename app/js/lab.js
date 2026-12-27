@@ -1,5 +1,5 @@
 // 🧪 v228.76 B1 픽셀 랩스 (Pixel Labs) · 백그라운드 연구소 명단
-//  대표님이 킵해 둔 뒤쪽 일(아이디어 번호 nos)을 맡을 직원 7명. 아직 일은 안 만들어서 모두 '준비 중' (가짜 숫자 없음)
+//  대표님이 킵해 둔 뒤쪽 일(아이디어 번호 nos)을 맡을 직원 7명 (🧮 v228.92 심판석 2명 더 → 9명). 아직 일은 안 만들어서 모두 '준비 중' (가짜 숫자 없음)
 //  그림·DOM·three 없음 (서버 페이지·시험에서도 안전) · 나중에 진짜 일이 setLabStatus 로 상태를 바꿈
 export const LAB_NAME = 'B1 · 픽셀 랩스 (Pixel Labs)';
 export const LAB_HEAD = '🧪 B1 픽셀 랩스 · 백그라운드 연구소';
@@ -8,11 +8,11 @@ export const LAB_FPS = 20;
 
 // 구역 (회사 느낌 방 이름 · 넓게 다섯 곳)
 export const LAB_ZONES = Object.freeze({
-  chief: '소장실', desk: '분석 데스크', ctrl: '관제 모니터 벽', stop: '손절 연구 벤치', ops: '살림 선반',
+  chief: '소장실', desk: '분석 데스크', ctrl: '관제 모니터 벽', stop: '손절 연구 벤치', ops: '살림 선반', judge: '심판석', // 🧮 v228.92
 });
 
 //  nos: 맡은 대표님 아이디어 번호들 (no = 첫 번호)
-const S = (id, nos, emoji, name, role, desc, zone) => ({ id, no: nos[0], nos, emoji, name, role, desc, zone, status: 'wait', line: LAB_WAIT });
+const S = (id, nos, emoji, name, role, desc, zone) => ({ id, no: nos[0] ?? 0, nos, emoji, name, role, desc, zone, status: 'wait', line: LAB_WAIT });
 export const LAB_STAFF = [
   S('lead', [1, 33, 2], '🔬', '은호', '연구소장', '새 아이디어 실험 + 대표님 아이디어 수첩 + 놓친 급등 탐색', 'chief'),
   S('acct', [3, 16], '🧾', '채원', '성적 분석', '장치별 손익 회계 + 무작위 매매 대결', 'desk'),
@@ -21,6 +21,8 @@ export const LAB_STAFF = [
   S('report', [21], '🧯', '하람', '사고 보고', '큰 손실 원인 보고서', 'ctrl'),
   S('stop', [31], '📍', '태윤', '손절 위치', '꼬리 털림 줄이기', 'stop'),
   S('cfg', [13, 23], '🗂', '소율', '살림', '설정 정리 + 저장 공간', 'ops'),
+  S('ref', [], '🧮', '규리', '증명 심판', '그림자→실전 바로 전에 증명 다시 보기 (동시 시험 수 · 최근 운 · 겹침 · 코인 수)', 'judge'), // 🧮 v228.92 대표님이 고른 새 직원
+  S('qual', [], '🩺', '보미', '매매 품질', '오늘 가장 새는 곳 3개 + 고칠 거리 → 🔬 은호 실험 · 아침 한 줄', 'judge'), // 🩺 v228.92
 ].map(Object.seal);
 
 export const labStaff = id => LAB_STAFF.find(s => s.id === id) || null;

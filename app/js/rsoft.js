@@ -14,6 +14,7 @@
 //   · 위원회 없는 길: 남은 위험이 없으면 승우 자기 확신으로 🎚 매수 기준을 봄 (55 상한 없음) · 도현은 예전 ⚖ 규칙
 //   · AI 에겐 '저항 있음(약함)' 한 줄 · 꼭대기 추격·유동성·공지·예산·동시 보유·손절은 하나도 안 건드림 (은호: 추격 규칙은 그대로)
 //  ↩ 되돌림: 실전 뒤 이 완화로 산 거래 20건↑ 평균 < 0 · t < −1 → 3일 예전 규칙 → 다시 그림자 (그 뒤 것만 셈)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, settings } from './store.js';
 import { setRsWeak, riskK } from './codecrew.js';
 import { TAPE } from './tape.js';
@@ -122,6 +123,7 @@ export function rsStep(cfg, rows, base = null, now = Date.now()) {
   if (ph === 'shadow') {
     const P = rsProof(rows, st.since || 0, base);
     if (!P.pass) return null;
+    if (!refOk('rsoft', () => ({ rows: (rows || []).filter(r => r && r.s && !r.b && fin(r.g?.[1]) && r.at >= (st.since || 0)).map(r => ({ m: r.m, at: r.at, v: r.g[1] })) }), { ko: '🧱 저항 완화', now })) return null; // 🧮 v228.92 심판 보류 → 그림자 그대로 (다음 걸음에 다시)
     save(RS.st, { ph: 'live', since: st.since, liveAt: now, proof: { n: P.n, d: P.days, m: P.m, t: P.t } }); rsMemoReset();
     return { ph: 'live', say: `🧱 저항 완화 증명 (${P.n}건 · ${P.days}일 · 평균 +${P.m}% · t ${P.t}) → 실전: 약한 저항은 안 막아요` };
   }

@@ -8,6 +8,7 @@
 //  증명: 고른 칸이 걸린 줄 30↑ · 평균 > 0 · t > 1 → 실전 (보유 데스크 손절선만 올림)
 //  되돌리기: 실전 최근 20번 합(잠금 − 안 잠갔다면) < 0 → 3일 그림자 (그 뒤 다시 증명)
 //  저장 'deskLockLog' · 어떤 오류도 매매로 안 던짐
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음에 다시)
 import { load, save, srvView, roWatch } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
 import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
@@ -144,7 +145,7 @@ export function dlProof(v, mode = 'auto', now = Date.now(), a = replayAdj('deskL
   }
   if (now < (+S.offUntil || 0)) return null;
   const c = dlPick(v.rows); S.last = { n: c.n, mean: c.mean, t: c.t, X: c.X, Y: c.Y, ...(a?.vd ? { rp: a.vd } : {}) };
-  if (c.n >= rpMinN(DL.proofN, a) && c.mean > 0 && c.t > rpT(DL.tMin, a)) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; } // ⏩ v228.69 과거 기록 검사 조정 (실전 증명은 늘 평균 > 0 · t > 1)
+  if (c.n >= rpMinN(DL.proofN, a) && c.mean > 0 && c.t > rpT(DL.tMin, a) && refOk('deskLock', { t: c.t, df: c.n - 1, n: c.n, coins: (v.rows || []).map(r => r?.m) }, { ko: '🔒 데스크 이익 잠금', now })) { Object.assign(S, { live: 1, liveAt: now, X: c.X, Y: c.Y, why: 'proof', at: now }); return 'live'; } // ⏩ v228.69 과거 기록 검사 조정 (실전 증명은 늘 평균 > 0 · t > 1)
   return null;
 }
 export const dlLive = (v, cfg) => dlModeOf(cfg) === 'auto' && !!v?.st?.live;

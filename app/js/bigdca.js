@@ -15,6 +15,7 @@
 //   켠 뒤 처음 20일 시험 기간 (probFail · 짝 차이) · 증명 풀리면 닫음 (cut) · ⚙ 끔도 cut 남김 · 💽 큰 저장소를 못 연 동안·🪟 보기만은 날짜 안 닫음
 //  실전: 🐘 길이 실전(pos.big4)이고 ⚙ bigDca 자동 + 증명됐을 때만 1차만 사고 pos.dca 에 계획을 적음 → 감시(5초·1.5초)가 2·3차를 진짜 주문 길로 삼
 //   더 살 때마다 block() (현금·보유 수 두 번 안 셈·브레이커·BTC·보기만·빗썸 이상) · 실패하면 그 뒤로 안 삼 · pos.dca 없는 보유는 v186 그대로
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, storeIssue, roWatch } from './store.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 import { dayT, kstDay, barCrit } from './scorebar.js';
@@ -162,7 +163,7 @@ export function dcaStep(s0, days, now = Date.now(), mode = 'auto') {
   let change = null;
   if (!s.open) {
     s.up = T.ok ? Math.min(BIGDCA.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= BIGDCA.looks) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, sM: T.sM };
+    if (s.up >= BIGDCA.looks && refOk('bigDca', refDay(T), { ko: '🐘 큰 코인 나눠 사기', now })) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, sM: T.sM };
   } else {
     const after = (days || []).filter(x => (!s.from || x.d > s.from) && x.xs?.length), W = dcaProof(after.slice(0, FAM.probMax), null, s.k ?? null);
     s.look.pB = W.D; s.look.pM = W.mean;

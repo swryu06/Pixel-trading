@@ -1,4 +1,4 @@
-// 🧪 v228.76 B1 픽셀 랩스 (Pixel Labs) 3D: 사무실 바로 아래층 · 백그라운드 연구소 (직원 7명 · 지금은 모두 준비 중)
+// 🧪 v228.76 B1 픽셀 랩스 (Pixel Labs) 3D: 사무실 바로 아래층 · 백그라운드 연구소 (직원 9명 · 🧮 v228.92 오른쪽 뒤 심판석 2명)
 //  위층 사무실(office3d.js)과 같은 분위기: 같은 테라조 바닥·크림 벽·조명·책상·모니터·의자·화분 (kit3 도구를 그대로 빌림)
 //  그림·모델은 모두 코드로 만든 오리지널 · 연구소 느낌은 간판·소장 책상 플라스크 정도만
 //  🔋 카드가 화면에 보일 때만 · 초당 20번까지 · 절전·숨은 탭이면 멈춤 · 그림자 없음 (발밑 동그란 그늘만) · 서버 페이지에선 안 불림
@@ -17,6 +17,8 @@ const LOOKS = {
   report: { hair: '#8a2f2f', shirt: '#e86a3a', phones: '#2b2b30' },
   stop: { hair: '#2f3a2a', shirt: '#f4f1ea', collar: '#e0656a' },
   cfg: { hair: '#6a4a3a', shirt: '#e8b4c8', long: true },
+  ref: { hair: '#24262e', shirt: '#3c3f46', collar: '#f4f1ea', glasses: '#2a2a2a', pants: '#2a2d33' }, // 🧮 규리 (짙은 정장 · 심판)
+  qual: { hair: '#7a4a2a', shirt: '#cfeee6', collar: '#3aa58a', long: true }, // 🩺 보미 (민트 가운)
 };
 
 // 자리: sit 책상에 앉음 · 길(route)이 있으면 그 사이를 걸음
@@ -28,6 +30,8 @@ const SEAT = {
   guard: { x: 1.9, z: -4.0, f: '-z', sit: true },
   stop: { x: -2.3, z: 3.35, f: 'nw' },
   cfg: { x: -7.6, z: 2.0, f: '-x' },
+  ref: { x: 5.7, z: -3.7, f: '-z', sit: true },
+  qual: { x: 7.7, z: -3.7, f: '-z', sit: true },
 };
 // 걷는 길 (돌고 돎) · w 머무는 ms · sit 앉음 · f 보는 쪽 · act: type 타자 · talk 말 · reach 손 뻗기 · look 둘러봄
 const ROUTE = {
@@ -42,6 +46,10 @@ const ROUTE = {
     { x: 1.9, z: -3.2 }, { x: 4.3, z: -3.2, f: '-z', w: 2600, act: 'look' }, { x: -2.9, z: -3.2, f: '-z', w: 2600, act: 'look' }, { x: 1.9, z: -3.2 },
   ],
   stop: [{ x: -2.3, z: 3.35, f: 'nw', w: 4200, act: 'talk' }, { x: -0.9, z: 3.2, f: '-z', w: 3600, act: 'reach' }],
+  qual: [ // 🩺 보미: 자리에서 셈 → 은호 방 앞에 가서 고칠 거리 전달 → 돌아옴
+    { x: 7.7, z: -3.7, f: '-z', sit: true, w: 9000, act: 'type' },
+    { x: 7.7, z: -2.5 }, { x: -3.9, z: -1.7, f: '-x', w: 4200, act: 'talk' }, { x: 7.7, z: -2.5 },
+  ],
   cfg: [{ x: -7.6, z: 2.0, f: '-x', w: 3200, act: 'reach' }, { x: -7.6, z: 4.0, f: '-x', w: 3200, act: 'reach' }, { x: -6.2, z: 5.3, f: 'cam', w: 2600, act: 'idle' }],
 };
 
@@ -223,6 +231,27 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail }) {
     // 서류함 둘 (설정 정리)
     for (const [x, z, col] of [[-6.8, 5.9, '#e7e2da'], [-6.2, 5.9, '#d9cdbb']]) { const c = new T.Group(); c.add(at(rbox(0.5, 1.1, 0.5, 0.03, col), 0, 0.55, 0)); for (const y of [0.3, 0.62, 0.94]) c.add(at(rbox(0.18, 0.03, 0.02, 0.008, C.frame), 0, y, 0.26)); c.position.set(x, 0, z); c.rotation.y = Math.PI; stat.add(c); blob(x, z, 0.8); }
     stat.add(at(plant(0.8), -8.3, 0, 6.0)); blob(-8.3, 6.0, 0.8);
+  }
+
+  // ── 🧮 심판석 (규리 · 보미 · 오른쪽 뒤 · 🧮 v228.92) · 짙은 판 책상 · 저울 · 진찰 차트판 · 간판
+  {
+    rug(6.7, -4.2, 4.0, 2.6, '#6f7f9a', '#eef0f4');
+    const a = deskAt(SEAT.ref, { mons: 1, seed: 6 }, '#3c3f46'), b = deskAt(SEAT.qual, { mons: 1, seed: 7 }, '#3aa58a');
+    // 저울 (기둥 + 가로대 + 접시 둘 · 한쪽이 살짝 낮음)
+    const bar = new T.Group(), brass = M('#c9a24a', { r: 0.35, m: 0.4 });
+    bar.add(at(cyl(0.012, 0.012, 0.3, brass, 8), 0, 0.15, 0)); bar.add(at(cyl(0.07, 0.08, 0.02, brass, 14), 0, 0.01, 0));
+    const beam = at(rbox(0.36, 0.012, 0.012, 0.004, '#c9a24a'), 0, 0.3, 0); beam.rotation.z = 0.08; bar.add(beam);
+    for (const [dx, dy] of [[-0.17, 0.2], [0.17, 0.17]]) { bar.add(at(cyl(0.002, 0.002, 0.1, brass, 4), dx, dy + 0.06, 0)); bar.add(at(cyl(0.06, 0.04, 0.015, brass, 14), dx, dy, 0)); }
+    a.add(at(bar, -0.55, 0.8, 0.05));
+    a.add(at(rbox(0.22, 0.012, 0.3, 0.004, '#fffdf4'), 0.5, 0.8, 0.12)); // 판정 서류
+    // 보미: 진찰 차트판 (세 막대 · 빨강이 가장 김 = 가장 새는 곳)
+    const clip = new T.Group(); clip.add(at(rbox(0.24, 0.012, 0.32, 0.004, '#8a6a4f'), 0, 0, 0));
+    for (const [i, w, col] of [[0, 0.16, '#d24c3c'], [1, 0.11, '#e8a010'], [2, 0.07, '#2e9b63']]) clip.add(at(rbox(w, 0.006, 0.035, 0.002, col), -0.08 + w / 2, 0.01, -0.08 + i * 0.07));
+    b.add(at(clip, -0.5, 0.81, 0.1));
+    b.add(at(cyl(0.045, 0.04, 0.09, '#f2efe9', 10), 0.55, 0.85, 0.15)); // 컵
+    // 간판 (뒤 벽)
+    const np = tex(320, 80, q => { q.fillStyle = '#2b3140'; q.fillRect(0, 0, 320, 80); q.strokeStyle = '#c9a24a'; q.lineWidth = 4; q.strokeRect(4, 4, 312, 72); text(q, '🧮 심판석 · 🩺 품질', 160, 42, 'bold 30px sans-serif', '#f3eee2'); });
+    const npm = plane(1.6, 0.4, np, 0.3); at(npm, 6.7, 2.1, -FZ + 0.06); stat.add(npm);
   }
 
   // ── ☕ 쉼터 (오른쪽 앞 · 사무실 둥근 탁자 · 화분)

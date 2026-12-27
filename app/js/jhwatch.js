@@ -8,6 +8,7 @@
 //     증명: 25건↑ · t > 1.5 → 손절선을 최근 30초 저가 아래로 올림 (지금 손절선보다 낮추지 않음)
 //  ⚙ jhUp · jhCal · jhFlow: 'auto'(기본: 증명 전 그림자) | 'shadow' | 'off'
 //  실전 15번 합이 손해면 그림자로 되돌림 (그 뒤 기록으로 다시 증명)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, srvView } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
 import { holdAlt, kindOf, SELL } from './sellmeet.js';
@@ -272,18 +273,18 @@ export const jhMethods = {
     { const S = (st.up ||= {}), rows = logOf('up');
       if (jhMode(this.cfg, 'jhUp') === 'auto') {
         if (S.on && revDue(rows, S.at || 0)) { Object.assign(S, { on: false, cut: now, was: 1 }); ch = true; say('👀 업비트 먼저 보기: 실전 15번 합이 손해라 그림자로 되돌려요 (다시 증명).'); }
-        else if (!S.on) { const p = upProof(rows, rt, S.cut || 0); if (p.x != null) { Object.assign(S, { on: true, at: now, x: p.x, how: p.how }); ch = true; say(`👀 업비트 먼저 보기 증명: 업비트가 ${p.x}%↑ 먼저 빠지면 빗썸이 3분 뒤 평균 −${p.by[p.x].mean}% (t ${p.by[p.x].t}, ${p.by[p.x].n}건) → 이제 ${p.how === 'meet' ? '매도 회의를 엽니다' : '손절선을 바로 올립니다'}.`); } }
+        else if (!S.on) { const p = upProof(rows, rt, S.cut || 0), b = p.x != null ? p.by?.[p.x] : null; if (p.x != null && refOk('jhUp', () => ({ t: b?.t, df: (b?.n || 0) - 1, n: b?.n, rows: rows.filter(r => r.at > (S.cut || 0) && r.ud >= p.x && dropAt(r) != null).map(r => ({ m: r.m, at: r.at, v: dropAt(r) })) }), { ko: '👀 지훈 업비트 먼저', now })) { Object.assign(S, { on: true, at: now, x: p.x, how: p.how }); ch = true; say(`👀 업비트 먼저 보기 증명: 업비트가 ${p.x}%↑ 먼저 빠지면 빗썸이 3분 뒤 평균 −${p.by[p.x].mean}% (t ${p.by[p.x].t}, ${p.by[p.x].n}건) → 이제 ${p.how === 'meet' ? '매도 회의를 엽니다' : '손절선을 바로 올립니다'}.`); } }
       } }
     { const S = (st.flow ||= {}), rows = logOf('flow');
       if (jhMode(this.cfg, 'jhFlow') === 'auto') {
         if (S.on && revDue(rows, S.at || 0)) { Object.assign(S, { on: false, cut: now, was: 1 }); ch = true; say('⚡ 체결 흐름: 실전 15번 합이 손해라 그림자로 되돌려요 (다시 증명).'); }
-        else if (!S.on) { const p = flowProof(rows, S.cut || 0); if (p.ok) { Object.assign(S, { on: true, at: now }); ch = true; say(`⚡ 체결 흐름 증명: 매도 쏠림 뒤 3분 평균 −${p.mean}% (t ${p.t}, ${p.n}건) → 이제 손절선을 30초 저가 아래로 올립니다.`); } }
+        else if (!S.on) { const p = flowProof(rows, S.cut || 0); if (p.ok && refOk('jhFlow', () => ({ t: p.t, df: (p.n || 0) - 1, n: p.n, rows: rows.filter(r => r.at > (S.cut || 0) && dropAt(r) != null).map(r => ({ m: r.m, at: r.at, v: dropAt(r) })) }), { ko: '⚡ 지훈 체결 흐름', now })) { Object.assign(S, { on: true, at: now }); ch = true; say(`⚡ 체결 흐름 증명: 매도 쏠림 뒤 3분 평균 −${p.mean}% (t ${p.t}, ${p.n}건) → 이제 손절선을 30초 저가 아래로 올립니다.`); } }
       } }
     { const C = (st.cal ||= {}), rows = logOf('cal');
       if (jhMode(this.cfg, 'jhCal') === 'auto') for (const k of new Set(rows.map(r => r.k))) {
         const c = (C[k] ||= {});
         if (c.on && calRev(rows, k, c.at || 0)) { Object.assign(c, { on: false, cut: now, was: 1 }); ch = true; say(`📊 보정 되돌림: ${keyKo(k)} 실전 15번 합이 손해라 원래 결정대로 (다시 증명).`); }
-        else if (!c.on) { const p = calProof(rows, k, c.cut || 0); if (p.ok) { Object.assign(c, { on: true, at: now }); ch = true; say(`📊 보정 실전: ${keyKo(k)} → 손절선 올림 (그림자 ${p.n}건 평균 +${p.mean}%).`); } }
+        else if (!c.on) { const p = calProof(rows, k, c.cut || 0); if (p.ok && refOk(`jhCal:${k}`, () => ({ t: p.t, df: p.n - 1, rows: rows.filter(r => r.k === k && !r.live && r.at > (c.cut || 0) && fin(r.d)).map(r => ({ m: r.m, at: r.at, v: r.d })) }), { ko: '📊 지훈 보정', now })) { Object.assign(c, { on: true, at: now }); ch = true; say(`📊 보정 실전: ${keyKo(k)} → 손절선 올림 (그림자 ${p.n}건 평균 +${p.mean}%).`); } }
       } }
     if (ch) jhSave(st);
     return ch;

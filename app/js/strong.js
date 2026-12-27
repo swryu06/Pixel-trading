@@ -19,6 +19,7 @@ import { load, save } from './store.js';
 import { warnBlock } from './market.js';
 import { hbOutcome, hbBought, refPx } from './holdbook.js';
 import { rtOf, tOf, kstDay } from './rsoft.js';
+import { refOk } from './labrf.js'; // 🧮 v228.96 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { SGP, SG_MEET_VIA, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
 
 export const SG = Object.freeze({ key: 'sgBook', gk: 'yjGate', days: 7, kCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 16, tickMs: 10 * 60e3, minHv: 5e7, top: 40, strongS: 1.5, show: 5, gDays: 3, gSampDay: 80, slimMax: 1600, memoMs: 15e3, injHs: 0.05, ageMs: 3 * 60e3, yjMin: 5, csCap: 500, waitMin: 8 });
@@ -223,6 +224,7 @@ export function sgStep(w, cfg, rows, trades = [], now = Date.now()) {
   if (ph === 'shadow') {
     const P = w === 'pick' ? sgProofB(rows, st.since || 0) : sgProofD(rows, st.since || 0, deskAvg(trades, cfg.mode, now).m);
     if (!P.pass) return null;
+    if (!refOk(`sg:${w}`, () => ({ h: [P.h1, P.h2], rows: rows.filter(r => (w === 'pick' ? r.k === 'a' || r.k === 'i' : r.k === 'y') && r.s && r.at >= (st.since || 0) && fin(r.g?.[1])).map(r => ({ m: r.m, at: r.at, v: r.g[1] })) }), { ko: NAME[w], now })) return null; // 🧮 v228.96 심판 보류 → 그림자 그대로
     sgPut(w, { ph: 'live', since: st.since, liveAt: now, proof: { n: P.n, d: P.days, m: P.m, t: P.t } });
     return { ph: 'live', say: `${NAME[w]} 증명 (${P.n}건 · ${P.days}일 · 평균 +${P.m}% · t ${P.t}) → 실전` };
   }

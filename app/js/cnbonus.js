@@ -9,6 +9,7 @@
 //  열리면 (⚙ 자동): 합계 +0.3 (점수판 기록 total·판정·gz 는 원래 합계 · cbA:1 · tB 가점 합계) · 처음 5일은 가점으로 산 것 크기 ×0.5 (찔끔 바닥도 ×0.5) → 평균 + 면 보통 · 아니면 닫음
 //   20일 안 시험 기간(probFail)에 걸리면 닫음 · 증명이 풀려도 닫음 · 닫으면 그 뒤 날짜로만 다시 (cut)
 //  한 길만: 🎯 관문 · 🏆 토너먼트 · 🌫 열린 회색 구간이 들인 후보엔 가점 안 씀 · ✖ ×1.5 · 대기 작전 없음
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { clusterRows } from './numbers.js';
@@ -110,7 +111,7 @@ export function cnbStep(s0, recs, now = Date.now(), mode = 'auto') {
   let change = null;
   if (!s.open) {
     s.up = T.ok ? Math.min(CNB.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= CNB.looks) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
+    if (s.up >= CNB.looks && refOk('cnBonus', refDay(T), { ko: '🤝 합의 가점', now })) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB };
   } else {
     const after = (recs || []).filter(x => goodRec(x) && (!s.from || x.d > s.from) && Array.isArray(x.r.a) && x.r.a[0] > 0).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
     const A = cnbProof(after, null, s.k ?? null), W = cnbProof(after.slice(0, FAM.probMax), null, s.k ?? null); // 📋 v176 시험 기간 창: 연 뒤 처음 20일 · 가점 줄이 있던 날만 셈 (조용한 날·🛑 브레이크 날로 닫지 않게)

@@ -15,6 +15,7 @@ import { corr, ridge } from './scorelearn.js';
 import { TL, skillDiff } from './tarolearn.js';
 import { knobs, LM } from './codecrew.js';
 import { TAPE } from './tape.js';
+import { refOk, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.97 증명 심판 (확인 통과 → 실전 바로 전 · 보류면 후보 그대로 · 다음 확인 때 다시)
 
 export const LM_WHO = Object.freeze(['DIANA', 'LEVI', 'TAPE']);
 export const LM_KO = Object.freeze({ DIANA: '재윤', LEVI: '헌재', TAPE: '하준' });
@@ -150,6 +151,7 @@ export function lmFit(who, list = preds(), K = knobs(who), prev = null, now = Da
     const cs = `학습 ${sg(C.r)} vs 기본 규칙 ${sg(C.r0)} · 짝 비교 ${sg(C.mean)} t ${C.t ?? '—'}`;
     if (C.n < TL.confM || C.blocks < TL.minB) { v.cand = c0; v.step = 'cand'; v.why = `🔎 고정한 학습 공식 확인 중: 새 회의 ${C.n}/${TL.confM}번 · 2시간 칸 ${C.blocks}/${TL.minB}개 (그동안 기본 규칙 · 그림자 기록)`; return v; }
     const ok = C.mean > 0 && C.t >= TL.z && C.r != null && C.r >= TL.minR;
+    if (ok && mode !== 'on' && !refOk(`lm:${who}`, { t: C.t, df: C.blocks - 1, n: C.n }, { ko: `📐 ${LM_KO[who]} 학습 공식`, now })) { v.cand = c0; v.step = 'cand'; v.why = `${refWhy(`lm:${who}`) || RF_SAY} · 확인은 됨 (${cs})`; return v; } // 🧮 v228.97 심판 보류 → 후보(그림자) 그대로
     v.on = ok; v.step = ok ? 'on' : 'drop';
     if (ok) { Object.assign(v, { w: c0.w, mu: c0.mu, mix: c0.mix ?? v.mix }); v.use = { at: c0.at, w: c0.w, mu: c0.mu, mix: c0.mix ?? v.mix }; }
     v.why = ok ? `✓ 새 회의 ${C.n}번에서도 확인 (${cs}) → 학습 공식 실전` : `새 회의 ${C.n}번에서 확인 안 됨 (${cs}) → 기본 규칙 (시험부터 다시)`;

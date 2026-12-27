@@ -28,6 +28,7 @@ import { kstTo, barMs } from './entry.js';
 import { tOf, kstDay } from './rsoft.js';
 import { plSnap, PLX, plOk, plMode, roundTripPct, isDeskPos, XL, XH } from './risk.js';
 import { plWalk } from './poslock.js';
+import { refOk } from './labrf.js'; // 🧮 v228.96 증명 심판 (보류면 연습 그대로 · 다음 확인 때 다시)
 
 export const TF = Object.freeze({
   key: 'tgtFitLog', keep: 400, days: 14, qs: [40, 50, 60, 70], q0: 50, coinN: 8, grpN: 10, pickN: 20,
@@ -243,6 +244,7 @@ export function tfStep(cfg, v, now = Date.now()) {
   const ph = tfPhase(st, now);
   if (ph === 'shadow') {
     const P = tfProof(v.rows, st.since); if (!P.pass) return null;
+    if (!refOk('tgtFit', () => ({ h: [P.h1, P.h2], rows: (v.rows || []).filter(r => r && r.fw && !r.act && !r.mf && fin(r.d) && r.at >= st.since).map(r => ({ m: r.m, at: r.at, v: r.d })) }), { ko: '🎯 목표가 맞추기', now })) return null; // 🧮 v228.96 심판 보류 → 연습 그대로
     v.st = { ph: 'live', since: st.since, md: st.md, liveAt: now, proof: { n: P.n, d: P.days, m: P.m, t: P.t, cg: P.cg } };
     return { ph: 'live', say: `🎯 목표가 맞추기 증명 (${P.n}건 · ${P.days}일 · 평균 +${P.m}%p · t ${P.t}) → 실전: 새 매수 목표만 맞춘 목표로 (손절·본전·시간은 그대로)` };
   }

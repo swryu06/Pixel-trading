@@ -12,6 +12,7 @@
 //  증명 방식은 v169 scorebar.js 와 같음: 같은 코인 60분 안은 첫 번만 · 닫힌 날만 · 날마다 한 번 · 이미 센 날은 다시 안 읽음(high-water)
 //   · 날짜 평균의 t · 한쪽 기준 t = max(2, t(p 0.003, 날짜−1)) · 2번 연속 확인 → 켬 · 켠 뒤 새 날짜(최근 20일)로 나빠지면 2번 연속 → 끔
 //  켜고 끌 때마다 시완이 한 줄로 알림 (⚙ 그림자면 기록 줄만)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, drainXn } from './journal.js';
 import { clusterRows } from './numbers.js';
@@ -236,7 +237,7 @@ export function pickTest(days, from = null) {
 }
 // 하루 한 번 (새로 닫힌 날이 있을 때만): 꺼져 있으면 ok 2번 연속 → 켬 · 켜져 있으면 켠 뒤 새 날짜로 bad 2번 연속 → 끔
 //  post (📋 v176 · 더 사게 하는 장치만): 켠 뒤 날짜 → { B, mean } · 켠 뒤 새 날짜 5~20일 평균이 + 가 아니면 바로 끔 (시험 기간 · famcrit.probFail)
-export function leverStep(st0, days, test, now = Date.now(), post = null) {
+export function leverStep(st0, days, test, now = Date.now(), post = null, rid = '') {
   const st = { on: false, up: 0, dn: 0, seen: null, from: null, ...(st0 && typeof st0 === 'object' ? st0 : {}) };
   const ld = (days || []).at(-1)?.d;
   if (!ld || (st.seen && ld <= st.seen)) return { st, change: null };
@@ -245,7 +246,7 @@ export function leverStep(st0, days, test, now = Date.now(), post = null) {
   const T = st.on ? test((days || []).filter(x => !st.from || x.d > st.from).slice(-UP.closeWin), null) : test(days, st.from);
   st.chk = { day: kstDay(now), ok: !!T.ok, bad: !!T.bad, ...T.chk };
   let change = null;
-  if (!st.on) { st.dn = 0; st.up = T.ok ? (st.up || 0) + 1 : 0; if (st.up >= UP.looks) change = { kind: 'open', ...T.chk }; }
+  if (!st.on) { st.dn = 0; st.up = T.ok ? (st.up || 0) + 1 : 0; if (st.up >= UP.looks && (!rid || refOk(rid, refDay(T.chk), { ko: rid, now }))) change = { kind: 'open', ...T.chk }; } // 🧮 v228.92 심판 보류 → 꺼진 그대로 (다음 날 다시)
   else {
     st.up = 0; st.dn = T.bad ? (st.dn || 0) + 1 : 0;
     let pr = null; try { pr = post ? post((days || []).filter(x => !st.from || x.d > st.from).slice(0, FAM.probMax)) : null; } catch { pr = null; } // 🔧 v176 검사: 켠 뒤 처음 20일만 (오래 꺼졌다 켜져도 시험을 건너뛰지 않게)
@@ -277,7 +278,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
         st.orv = 2;
       }
       for (const ver of ['new', 'old']) {
-        const v = ver === 'new' ? 'n' : 'o', { st: s, change } = leverStep(st.sc[ver], days, (ds, from) => sceneTest(ds, v, from), now, ds => pairOf(poolC(ds, [`${v}3`]), poolC(ds, [`${v}1`])));
+        const v = ver === 'new' ? 'n' : 'o', { st: s, change } = leverStep(st.sc[ver], days, (ds, from) => sceneTest(ds, v, from), now, ds => pairOf(poolC(ds, [`${v}3`]), poolC(ds, [`${v}1`])), `🎬 시완 장면 ${ver}`);
         st.sc[ver] = s;
         if (change) { const c = { lv: 'sc', ver, mode: sm, ...change }; changes.push(c); hist(c); }
       }
@@ -287,7 +288,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
       const pv = sceneProven(cfg, st) || null;
       if (st.pk && typeof st.pk === 'object' && (st.pk.pv ?? null) !== pv) st.pk = { ...st.pk, up: 0, dn: 0, from: dayAdd(kstDay(now), -1) };
       st.pk = { ...(st.pk && typeof st.pk === 'object' ? st.pk : {}), pv };
-      const { st: s, change } = leverStep(st.pk, days, pickTest, now, ds => poolC(ds, ['rc']));
+      const { st: s, change } = leverStep(st.pk, days, pickTest, now, ds => poolC(ds, ['rc']), '🎯 시완 추천');
       st.pk = s;
       if (change) { const c = { lv: 'pk', mode: pm, ...change }; changes.push(c); hist(c); }
     }
@@ -298,7 +299,7 @@ export function simUpTick(cfg = {}, now = Date.now(), { list = null, items = nul
     const PL = list || preds();
     if (st.lcv !== DAILY_CV) { const c = cvReset(lo.days, lo.last, PL); lo = { ...lo, days: c.days, last: c.last }; st.lcv = DAILY_CV; } // 🔧 v178 ai0 섞인 날 한 번 다시 요약 (scorebar DAILY_CV)
     const R = rollLow(PL, lo.days, lo.last, now);
-    const { st: s, change } = leverStep({ ...lo, days: undefined, last: undefined }, R.days, lowTest, now, ds => poolC(ds, ['lo_n']));
+    const { st: s, change } = leverStep({ ...lo, days: undefined, last: undefined }, R.days, lowTest, now, ds => poolC(ds, ['lo_n']), '🛡 시완 손절 위험 낮음');
     st.lo = { ...s, days: R.days, last: R.last };
     if (change) { const c = { lv: 'lo', mode: lm, ...change }; changes.push(c); hist(c); }
   }

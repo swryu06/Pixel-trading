@@ -10,6 +10,7 @@
 //     · 유진 데스크 보유는 안 건드림 (🛑 yjStop 이 처음 손절선 주인) · 🔬 부검 넓힘 · 📝 계획서 실전 · 🐘 4시간 · 나눠 사기 · ➕ 더 사기 · ✋ 손으로 도 안 건드림
 //  ⑥ 되돌리기: 실전 최근 20번 Δ(실제 − 원래 손절선이었다면) 합 < 0 → 3일 그림자 (그 뒤 다시 증명대로)
 //  저장 'tyStopSt' (증명 상태 · 💾 백업 LEVER_KEYS) · 어떤 오류도 매매로 안 던짐
+import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { tgSend } from './notify.js';
 import { fromS, rpBars, rpClip } from './replay.js';
@@ -128,7 +129,9 @@ export function tyStage(cfg = {}, v = tyLoad(), now = Date.now(), pr = tyProof(v
   const md = tyModeOf(cfg);
   if (md === 'off') return { md, stage: 'off', pr };
   if (v.off > now) return { md, stage: 'rev', pr };
+  if (pr.pass && md === 'auto' && !refLive('labTy', true, () => ({ rows: v.rows.filter(r => r && !r.lv && r.d && fin(+r.d[pr.best.k])).map(r => ({ m: r.m, at: +r.c || +r.at || 0, v: +r.d[pr.best.k] })) }), { ko: '📍 태윤 손절 위치', now })) return { md, stage: 'proof', pr, ref: 1 }; // 🧮 v228.92 심판 보류 → 증명 중 그대로
   if (pr.pass) return { md, stage: md === 'auto' ? 'live' : 'proven', pr };
+  if (md === 'auto') refLive('labTy', false);
   return { md, stage: pr.best.n >= TY.minN ? 'proof' : 'shadow', pr };
 }
 // 되돌리기: 되돌린 뒤 실전 줄 최근 20번 합 < 0 → 3일 그림자

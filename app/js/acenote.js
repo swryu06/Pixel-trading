@@ -5,6 +5,7 @@
 //  ✅ 증명: 칸마다 회의 40번↑ · 노트 칸 회의당 승인 xr 합 > 없음 칸 · 승인 평균도 안 나쁨 · t > 0.5 → 100% 노트
 //  ↩ 되돌림: 노트 칸 승인 최근 20건 합 < 0 이고 없음 칸 최근 20건 합보다 나쁘면 3일 쉼 → 다시 A/B
 //  비밀·키는 안 넣음 (코인 이름·숫자만)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { RISK_KO } from './scorediag.js';
 
@@ -134,6 +135,7 @@ export function anTick(cfg, preds = () => [], now = Date.now()) {
   const s = anStats(P);
   if (st.ph !== 'live') {
     if (!anProofOk(s)) return null;
+    if (!refOk('aceNote', { t: tDiff(s[1].meet, s[0].meet), df: s[1].meet.length + s[0].meet.length - 2, n: s[1].meet.length }, { ko: '📝 승우 오답노트', now })) return null; // 🧮 v228.92 심판 보류 → A/B 그대로 (회의 단위 · 코인·절반 규칙 n/a)
     save(AN.st, { ...st, ph: 'live', at: now });
     return { say: `📝 승우 오답노트 A/B 증명: 노트 칸 회의당 승인 xr ${pc(mean(s[1].meet))} > 없음 칸 ${pc(mean(s[0].meet))} (각 ${s[1].meet.length}·${s[0].meet.length}회의) → 모든 회의에 노트` };
   }

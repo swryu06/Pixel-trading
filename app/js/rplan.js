@@ -18,6 +18,7 @@
 //  6) 증명 (rpProof · 엄격): 그림자 30줄↑ · 5일↑ · 평균 차이 > 0 · 하루 묶음 t ≥ 전체 기준(famcrit riskCrit) · 🧪 운 거르기(robust) 통과
 //     ⚙ '자동'일 때만 실전 (최종 계획서의 손절·목표·진입 눌림·시간으로 주문 · 크기는 승우 크기 그대로) · 실전 최근 20번(14일) 합계 < 0 이면 그림자로 되돌림
 //  어떤 오류도 매매로 안 던짐 · 저장 'rplanLog' { rows, pend }
+import { refLive, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
 import { roundTripPct, sizePlan } from './risk.js';
@@ -272,6 +273,7 @@ export function rpProof(v = rpLoad(), now = Date.now(), o = {}) {
   else { const rb = verdict(R.map(r => ({ t: r.t, net: r.diff }))); ok = rb.st === 'ok'; why = ok ? `평균 +${st.m}% · 하루 t ${ds.t} · ${rb.badge}` : `🧪 운 거르기 ${rb.st === 'few' ? '표본 부족' : '안 됨'} (${rb.why})`; }
   const LV = (v?.rows || []).filter(r => r.live && fin(r.diff) && now - (r.t || 0) <= RP.liveDays * 86400e3).slice(-RP.liveN), ls = r3(LV.reduce((a, r) => a + r.diff, 0));
   if (ok && LV.length >= RP.liveMin && ls < 0) { ok = false; why = `실전 최근 ${LV.length}번 합계 ${ls}% → 그림자로 되돌림`; }
+  if (ok && !refLive('rPlan', true, () => ({ t: ds.t, df: B - 1, rows: R.map(r => ({ m: r.m, at: r.t, v: r.diff })) }), { ko: '📝 계획서 실전', now })) { ok = false; why = refWhy('rPlan') || RF_SAY; } else if (!ok) refLive('rPlan', false); // 🧮 v228.92 심판 보류 → 그림자
   return (PROOF = { at: now, ok, why, n: st.n, need: RP.minRows, m: st.m, B, t: ds.t, crit: r2(crit), live: (v?.rows || []).filter(r => r.live).length });
 }
 export function rpArm(cfg = {}, v = rpLoad(), now = Date.now()) { RPL.live = rpMode(cfg) === 'auto' && rpProof(v, now).ok; return RPL.live; }
