@@ -196,6 +196,8 @@ export function huntDipText(cfg = {}, hs = {}, now = Date.now()) {
 }
 
 // ── 엔진 메서드 (hunt.js methods 에 섞음 · 서버 엔진에서만 돎 · 폰은 보기만) ─────────
+// ⚙ huntMode (hunt.js HUNT_MODES 와 같은 값 · 모르는 값은 'auto' 로 봄 · 서로 import 안 함)
+const HUNT_LIVE = cfg => (['auto', 'shadow', 'off'].includes(cfg?.huntMode) ? cfg.huntMode : 'auto');
 const brOf = (f = [], now = Date.now(), ms = HD.flMs) => { let b = 0, s = 0; for (const x of f || []) if (x.t > now - ms && x.t <= now && x.v > 0) { if (x.b === 1) b += x.v; else if (x.b === 0) s += x.v; } return b + s > 0 ? b / (b + s) : null; };
 const topU = units => { const u = units?.[0], a = +u?.ask_price, b = +u?.bid_price; return a > 0 && b > 0 && a >= b ? { ask: a, bid: b, sp: (a - b) / ((a + b) / 2) * 100 } : null; };
 export const dipMethods = {
@@ -212,10 +214,25 @@ export const dipMethods = {
       this.ui?.say?.('TAPE', `🔥↘ ${this.names?.[h.m] || nm(h.m)}: 급등 뒤 첫 눌림 기다림 (최대 ${HD.watchMs / 60e3}분 · 추격 안 함)`);
     }
     for (const w of dw) { if (w.st === 'done') continue; try { await this.huntDipEval(w, now); } catch { /* 그 코인만 */ } }
-    if (dw.some(w => w.st === 'done')) { hs.dw = dw.filter(w => w.st !== 'done'); this.huDirty = true; }
+    const gone = [...new Set(dw.filter(w => w.st === 'done').map(w => w.m))];
+    if (gone.length) { hs.dw = dw.filter(w => w.st !== 'done'); this.huDirty = true; }
+    const n0 = (hs.dopen || []).map(r => r.m);
     await this.huntDipStep(now).catch(() => 0);
+    this.huntDipFree([...gone, ...n0.filter(m => !(hs.dopen || []).some(r => r.m === m))], now);
     dipTrim(hs);
     return hs.dw.length;
+  },
+  // 🔧 검사: 지켜보기·채점이 끝난 코인이 급등 목록·그림자에도 없으면 체결·호가·1분봉·저가고가 메모를 지움 (급등 목록에서 먼저 빠진 코인은 안 지우면 쌓임)
+  huntDipFree(ms = [], now = Date.now()) {
+    if (!ms.length) return 0;
+    const hs = this.huntS(), keep = new Set([...(this.huntHot?.(now) || []).map(h => h.m), ...[...(hs.open || []), ...(hs.nopen || [])].map(s => s.m), ...dipCoins(hs)]);
+    let n = 0;
+    for (const m of new Set(ms)) {
+      if (!m || keep.has(m)) continue;
+      for (const k of ['huFl', 'huBk', 'huC', 'huBars', 'huTc', 'huPx']) if (this[k]) delete this[k][m];
+      this.huSet?.delete?.(m); n++;
+    }
+    return n;
   },
   huntDipEnd(w, why, now = Date.now(), say = true) {
     w.st = 'done'; w.why = String(why || '').slice(0, 40); w.endAt = now; this.huDirty = true;
@@ -250,7 +267,7 @@ export const dipMethods = {
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
     const lv = dipLiveGo(hs, this.cfg, tr, now);
     if (lv.ch) { this.huDirty = true; if (lv.go) this.ui?.say?.('TAPE', `🔥↘ 첫 눌림 반등 증명 ✓ (${lv.p?.why || ''}) → 이제 하준이 ×0.5 로 삼`); else if (lv.off) this.ui?.say?.('TAPE', `${lv.rest?.why || '🔥↘ 첫 눌림 쉼'} (그림자는 계속)`); }
-    const live = lv.on && huntDipModeOf(this.cfg) === 'auto';
+    const live = lv.on && huntDipModeOf(this.cfg) === 'auto' && ['auto', undefined, null].includes(HUNT_LIVE(this.cfg)); // 🔧 검사: ⚙ huntMode 가 그림자·끔이면 실전 시도 안 함 (안 삼 줄·길 기록만 쌓이던 것)
     this.ui?.say?.('TAPE', `🔥↘ ${name}: 첫 눌림 반등 ✓ (${sc.how}) · 손절 −${plan.stopPct}% · 목표 +${plan.tg}% → ${live ? '실전 시도' : '그림자 기록'}`);
     if (!live) return { ...sc, plan, row };
     row.try = 1;

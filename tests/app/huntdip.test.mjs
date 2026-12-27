@@ -212,6 +212,11 @@ test('엔진: 증명되면 실전 → codeBuy via hunt · ×0.5 · pos.hu.dip = 
   // ⚙ 그림자만이면 안 삼
   const f2 = fake({ cfg: { huntDip: 'shadow' }, hs: { hot: [{ m: 'KRW-H', at: T }], days: {}, drows: rowsOf(30, 4, 9) } });
   await f2.e.huntDipTick(S0 + 3 * MIN); await f2.e.huntDipTick(S0 + 6 * MIN + 5e3); assert.equal(f2.buys.length, 0); assert.equal(f2.e.huS.dopen.length, 1);
+  // ⚙ huntMode 그림자면 증명돼도 실전 시도 안 함 (codeBuy 안 부름 · 그림자 줄은 남김)
+  for (const hm of ['shadow', 'off']) {
+    const f4 = fake({ cfg: { huntMode: hm }, hs: { hot: [{ m: 'KRW-H', at: T }], days: {}, drows: rowsOf(30, 4, 9), dlv: { on: 1 } } });
+    await f4.e.huntDipTick(S0 + 3 * MIN); await f4.e.huntDipTick(S0 + 6 * MIN + 5e3); assert.equal(f4.buys.length, 0, hm); assert.equal(f4.e.huS.dopen.length, 1); assert.equal(f4.e.huS.dopen[0].try, undefined);
+  }
   // ⚙ 끔이면 아무것도 안 함
   const f3 = fake({ cfg: { huntDip: 'off' } }); assert.equal(await f3.e.huntDipTick(S0 + 3 * MIN), null); assert.equal(f3.e.huS.dw, undefined);
 });
@@ -222,6 +227,20 @@ test('엔진: 그림자 채점 → drows (산 줄 buy 표시)', async () => {
   assert.equal(await e.huntDipStep(S0 + 7 * MIN + 30e3), 0);
   assert.equal(await e.huntDipStep(S0 + 8 * MIN), 1); assert.equal(e.huS.dopen.length, 0);
   assert.equal(e.huS.drows[0].how, 'target'); assert.equal(e.huS.drows[0].buy, 1);
+});
+
+test('메모리: 지켜보기·채점이 끝나고 급등 목록에도 없는 코인은 체결·호가·1분봉 메모를 지움', async () => {
+  const { e } = fake({ bars: surge({ deep: true }) });
+  e.huFl = { 'KRW-H': [1], 'KRW-K': [1] }; e.huBk = { 'KRW-H': {} }; e.huBars = { 'KRW-H': {} }; e.huPx = { 'KRW-H': {} }; e.huSet = new Set(['KRW-H']);
+  await e.huntDipTick(S0 + 5 * MIN); assert.equal((e.huS.dw || []).length, 0);
+  assert.ok(e.huFl['KRW-H'], '아직 급등 목록에 있으면 그대로');
+  e.huS.dw = [{ m: 'KRW-H', at: T, st: 'done' }]; e.huS.hot = [];
+  await e.huntDipTick(S0 + 6 * MIN);
+  assert.equal(e.huFl['KRW-H'], undefined); assert.equal(e.huBk['KRW-H'], undefined); assert.equal(e.huBars['KRW-H'], undefined); assert.equal(e.huPx['KRW-H'], undefined);
+  assert.equal(e.huSet.has('KRW-H'), false); assert.ok(e.huFl['KRW-K'], '다른 코인은 그대로');
+  // 그림자 채점 중이면 남김
+  e.huFl['KRW-H'] = [1]; e.huS.dopen = [{ at: S0 + 6 * MIN, m: 'KRW-H', e: 2034, sPx: 2020, tPx: 2049, rt: 0.2 }];
+  assert.equal(e.huntDipFree(['KRW-H'], S0 + 7 * MIN), 0); assert.ok(e.huFl['KRW-H']);
 });
 
 // ── 한도 같이 (진짜 엔진 huntNo → huntDipNo) ────────────────────────────────

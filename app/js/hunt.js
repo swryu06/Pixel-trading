@@ -345,7 +345,7 @@ export const methods = {
       hs.hot = hot;
       if (pr.drop.length || ins.length) {
         (hs.hist ||= []).push(...ins.map(h => ({ at: now, m: h.m, in: 1, x: h.x })), ...pr.drop.map(d => ({ at: now, m: d.m, in: 0, why: d.why })));
-        for (const d of pr.drop) for (const k of ['huFl', 'huBk', 'huC', 'huBars', 'huTc']) if (this[k]) delete this[k][d.m];
+        for (const d of pr.drop) for (const k of ['huFl', 'huBk', 'huC', 'huBars', 'huTc']) if (this[k] && (k === 'huC' || !dipCoins(hs).includes(d.m))) delete this[k][d.m]; // 🔥↘ 첫 눌림이 지켜보는 코인은 체결·호가·1분봉 유지 (끝나면 huntDipFree 가 지움)
         for (const d of pr.drop) if (this.huPx && ![...(hs.open || []), ...(hs.nopen || [])].some(s => s.m === d.m) && !dipCoins(hs).includes(d.m)) delete this.huPx[d.m]; // 🔧 v226.15 그림자가 안 열린 코인은 저가·고가 메모도 지움 (안 지우면 쌓여 5초마다 계속 돎)
         if (ins.length) this.huntDay('found', now, ins.length);
         this.huSet = new Set([...hot.map(h => h.m), ...(hs.open || []).map(s => s.m), ...(hs.nopen || []).map(s => s.m), ...dipCoins(hs)]);
