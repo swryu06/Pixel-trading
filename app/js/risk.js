@@ -3,6 +3,8 @@ import { SCALP, scalpTrail } from './sim.js';
 import { ownExit } from './tp3.js'; // 📈📦 v204
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 import { tickWiden } from './tickfix.js'; // 📐 v228.111 손절 호가 3칸↑
+import { ttEnd } from './tktime.js'; // 🎯 v228.121 시간 끝: 시간 익절 · 본전 지정가
+import { twExit } from './tkwin.js'; // 🎯 이긴 매매 키우기 (W · 묶음이 증명돼 실전일 때 산 보유만)
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -200,7 +202,8 @@ export const isTkPos = p => !!p && !!p.tk && typeof p.via === 'string' && p.via.
 export function tkExit(pos, price, cfg, now = Date.now()) {
   const k = pos.tk || {};
   if (!(price > 0) || !(pos.entry > 0)) return '';
-  if (now - pos.openedAt >= (+k.mm > 0 ? +k.mm : 15) * 60e3) return 'time';
+  if (now - pos.openedAt >= (+k.mm > 0 ? +k.mm : 15) * 60e3) return ttEnd(pos, price, cfg, now); // 🎯 v228.121 (pos.tk.tt 없으면 예전 그대로 'time')
+  if (k.w) { const w = twExit(pos, price, cfg); if (w != null) return w; } // 🎯 W: +0.5R 본전+비용 · 목표 80% → 목표 지정가 취소 · 따라 팔기 (나눠 판 뒤면 남은 반만)
   const split = k.ss && cfg?.partialTakePct > 0 && cfg.partialTakePct < 100;
   if (pos.partialDone) {
     pos.peak = Math.max(pos.peak || price, price);

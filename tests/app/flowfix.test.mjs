@@ -109,7 +109,7 @@ test('② 흔들림 검사: 손절 < 1분 ATR × 2 → 손절 넓히고 크기 �
   assert.equal(o.stopPct, 0.5, 'codeBuy 크기 계산은 원래 손절 (두 번 안 줄임)');
   const k = (0.5 + RTC) / (0.8 + RTC); assert.ok(Math.abs(o.sizeK - 0.0625 * k) < 1e-6, String(o.sizeK));
   const x = o.extra({ cost: 1e4, avg: 1000 }); assert.ok(Math.abs(x.stop - 992) < 1e-9 && Math.abs(x.initStop - 992) < 1e-9, '손절선 −0.8%'); assert.equal(x.tk.vw, 0.5);
-  assert.ok(o.targetPct >= 1.6 - 1e-9); assert.match(o.thesis, /흔들림 손절 −0\.8%/);
+  assert.ok(o.targetPct >= 0.8 - 1e-9 && o.targetPct <= 1.0 + 1e-9, String(o.targetPct)); /* 🎯 v228.125 ① 목표 가깝게: 넓힌 손절 × 1 ~ 1.0% (예전 손절 × 2 바닥 안 씀) */ assert.match(o.thesis, /흔들림 손절 −0\.8%/);
   assert.ok(calls.some(c => c[0] === 'say' && /흔들림 0\.4% → 손절 −0\.5→−0\.8%/.test(c[2])));
   assert.equal(eng.st.day.tkVw, 1);
 });

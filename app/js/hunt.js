@@ -25,7 +25,7 @@ import { capOf, suCapOf } from './setups.js';
 import { normCandles } from './ta.js';
 import * as J from './journal.js';
 import { verdict as rbVerdict } from './robust.js'; // 🔧 v226.16 급등 전 기준 증명 (운 거르기)
-import { dipMethods, dipTrim, dipCoins, dipRest, huntDipModeOf, huntDipText } from './huntdip.js'; // 🔥↘ v228.125 급등 뒤 첫 눌림 반등
+import { dipMethods, dipTrim, dipCoins, dipRest, huntDipModeOf, huntDipText } from './huntdip.js'; // 🔥↘ v228.128 급등 뒤 첫 눌림 반등
 import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroPick, huntTaroText, tcText, tcText2, tcRowOf, TK_KO } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
 
 const fin = Number.isFinite;
@@ -59,7 +59,7 @@ export function huSave(v) {
   try {
     const ks = Object.keys(v.days || {}).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - HU.dayKeep))) delete v.days[k];
     v.rows = (v.rows || []).slice(-HU.keep); v.open = (v.open || []).slice(-HU.openMax); v.hist = (v.hist || []).slice(-20);
-    dipTrim(v); // 🔥↘ v228.125
+    dipTrim(v); // 🔥↘ v228.128
     if (v.nrows) v.nrows = v.nrows.slice(-HB.keep); if (v.nopen) v.nopen = v.nopen.slice(-HB.openMax); // 🔧 v226.16 급등 전 기준 그림자
     save(HU.key, v);
   } catch { /* 기록만 */ }
@@ -228,7 +228,7 @@ export function huntCardHtml({ cfg = {}, hs = huLoad(), trades = [], names = {},
   return `<p class="note">${esc(huntBoardText(cfg, hs, trades, now))} · 코드 · AI 0원</p>`
     + `<p class="note">${md === 'off' ? '⚙ 꺼짐' : md === 'shadow' ? '⚙ 그림자만 (실제로 안 삼)' : `✓ 켬 · 늘 ×${HU.half} · 동시 ${HU.maxOpen}개 · 하루 ${HU.maxDay}번`}${rest ? ` · 😴 ${esc(rest.why)}` : ''}${gate ? ` · ⛔ ${esc(gate)}` : ''}</p>`
     + `<p class="note">${esc(`🔧 급등 전 기준 (v226.16): ${huntBaseText(cfg, hs)}`)}</p>`
-    + `<p class="note">${esc(huntDipText(cfg, hs, now))}</p>` // 🔥↘ v228.125 첫 눌림 반등
+    + `<p class="note">${esc(huntDipText(cfg, hs, now))}</p>` // 🔥↘ v228.128 첫 눌림 반등
     + `<p class="note">${esc(huntTaroText(cfg, hs))}${huntTaroModeOf(cfg) === 'off' ? '' : ' (1시간 추세 없음 · 회의 민재 점수와 다름)'}</p>`
     + `<p class="note">오늘: 찾음 ${d.found || 0} · 하준 확인 ${d.ok || 0} · 안 삼 ${d.rej || 0} · 산 것 ${d.buy || 0} · 그림자: 확인 ${ok.length}줄 ${pc(avg(ok))} · 안 산 것 ${no.length}줄 ${pc(avg(no))}</p>`
     + (rows ? `<table class="sb"><tr><th>코인</th><th>거래대금</th><th>남은 시간</th><th>민재 차트</th></tr>${rows}</table>` : '<p class="none">지금 급등 코인 없음 (하준이 1분마다 찾음)</p>')
@@ -238,7 +238,7 @@ export function huntCardHtml({ cfg = {}, hs = huLoad(), trades = [], names = {},
 // ── 엔진 메서드 ────────────────────────────────────────────────────────────
 export const methods = {
   ...taroMethods, // 📈 v225.2
-  ...dipMethods, // 🔥↘ v228.125 첫 눌림 반등
+  ...dipMethods, // 🔥↘ v228.128 첫 눌림 반등
   huntRO() { try { return !!this.roOn || roWatch(); } catch { return !!this.roOn; } },
   huntS() {
     if (this.huS) return this.huS;
@@ -253,7 +253,7 @@ export const methods = {
   huntSave(force = false, now = Date.now()) { if (this.huntRO()) return false; if (!force && now - (this.huSavedAt || 0) < HU.saveMs) { this.huDirty = true; return false; } this.huSavedAt = now; this.huDirty = false; huSave(this.huntS()); return true; },
   huntOn() { return huntModeOf(this.cfg) !== 'off' && this.cfg?.mode !== 'hand'; },
   huntHot(now = Date.now()) { try { return (this.huntS().hot || []).filter(h => h?.m && now - (h.at || 0) < DP.maxMs); } catch { return []; } },
-  huntCodes() { try { return this.huntOn() ? [...new Set([...this.huntHot().map(h => h.m), ...this.huntDipCodes()])] : []; } catch { return []; } }, // 🔥↘ v228.125 눌림 지켜보는 코인도 실시간
+  huntCodes() { try { return this.huntOn() ? [...new Set([...this.huntHot().map(h => h.m), ...this.huntDipCodes()])] : []; } catch { return []; } }, // 🔥↘ v228.128 눌림 지켜보는 코인도 실시간
   huntBoard(now = Date.now()) { let tr = []; try { tr = J.trades(); } catch { tr = []; } return huntBoardText(this.cfg, this.huntS(), tr, now); },
   huntDay(k, now = Date.now(), by = 1) { const hs = this.huntS(), d = ((hs.days ||= {})[kstDay(now)] ||= {}); d[k] = (d[k] || 0) + by; this.huDirty = true; },
   huntStats(now = Date.now()) { const C = this.huSt; if (C && now - C.at < 30e3 && now >= C.at) return C.s; this.huSt = { at: now, s: hotStats(this.polls || [], now) }; return this.huSt.s; },
@@ -275,7 +275,7 @@ export const methods = {
   },
   // codeNo 의 급등 사냥 몫 ('' 이면 됨)
   huntNo(m, now = Date.now()) {
-    if (this.huDipM === m) return this.huntDipNo(m, now); // 🔥↘ v228.125 첫 눌림 반등 매수 (한도 같이 · 관문 따로)
+    if (this.huDipM === m) return this.huntDipNo(m, now); // 🔥↘ v228.128 첫 눌림 반등 매수 (한도 같이 · 관문 따로)
     const md = huntModeOf(this.cfg);
     if (md !== 'auto') return md === 'off' ? '🔥 급등 사냥 꺼짐' : '🔥 급등 사냥 그림자만';
     const h = this.huntHot(now).find(x => x.m === m); if (!h) return '🔥 급등 사냥 코인 아님';
@@ -289,7 +289,7 @@ export const methods = {
     const wn = typeof this.deskWarnNo === 'function' ? this.deskWarnNo(m, now) : '빗썸 유의 목록을 못 읽음'; if (wn) return wn; // 못 읽으면 안 삼
     return '';
   },
-  // 🔥↘ v228.125 첫 눌림 반등의 codeNo 몫: 급등 사냥 한도·쉼은 같이 (보유 2 · 하루 20 · 코인 15분·오늘 연속 2번 쉼) · 급등 성적 관문·3일 쉼 대신 첫 눌림 자기 관문 (실전 15번 → 3일) · 늦은 추격은 '고점 × 0.995 아래'로 이미 봄
+  // 🔥↘ v228.128 첫 눌림 반등의 codeNo 몫: 급등 사냥 한도·쉼은 같이 (보유 2 · 하루 20 · 코인 15분·오늘 연속 2번 쉼) · 급등 성적 관문·3일 쉼 대신 첫 눌림 자기 관문 (실전 15번 → 3일) · 늦은 추격은 '고점 × 0.995 아래'로 이미 봄
   huntDipNo(m, now = Date.now()) {
     if (huntModeOf(this.cfg) !== 'auto') return '🔥 급등 사냥 실전 아님 (⚙ huntMode)';
     if (huntDipModeOf(this.cfg) !== 'auto') return '🔥↘ 첫 눌림 그림자만';
@@ -314,7 +314,7 @@ export const methods = {
       this.huntTaroTick(() => J.trades(), now); // 📈 v225.2 30초마다 · 점수 줄 +10 마다만 다시 판정
       const hot = this.huntHot(now); this.huSet = new Set([...hot.map(h => h.m), ...(this.huntS().open || []).map(s => s.m), ...(this.huntS().nopen || []).map(s => s.m), ...dipCoins(this.huntS())]);
       for (const h of hot) { try { await this.huntEval(h.m, now); } catch { /* 그 코인만 */ } }
-      try { await this.huntDipTick(now); } catch { /* 🔥↘ v228.125 첫 눌림 반등 (그 판단만) */ }
+      try { await this.huntDipTick(now); } catch { /* 🔥↘ v228.128 첫 눌림 반등 (그 판단만) */ }
       if (this.huDirty) this.huntSave(false, now);
       return hot.length;
     } finally { this.huBusy = false; }

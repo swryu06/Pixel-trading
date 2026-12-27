@@ -1,4 +1,4 @@
-// 🔥↘ v228.125 급등 사냥 → 첫 눌림 반등 (하준 · 그림자 먼저 → 증명되면 ×0.5 실전 · 한도 같이 · 관문 따로)
+// 🔥↘ v228.128 급등 사냥 → 첫 눌림 반등 (하준 · 그림자 먼저 → 증명되면 ×0.5 실전 · 한도 같이 · 관문 따로)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -314,6 +314,6 @@ test('⚙ huntDip: 기본 auto · 한 번만 옮김 · 4곳 (store · settingsui
 
 test('README: v228 🔥 급등 사냥 → 첫 눌림 반등 (첫 ## 앞)', () => {
   const r = read('app/README.md'), i = r.indexOf('\n## ');
-  assert.ok(r.indexOf('\n## v228.125 🔥 급등 사냥 → 첫 눌림 반등') === i);
+  assert.ok(r.indexOf('\n## v228.128 🔥 급등 사냥 → 첫 눌림 반등') === i);
   assert.ok(r.slice(0, i + 200).includes('🔥 급등 사냥 → 첫 눌림 반등'));
 });

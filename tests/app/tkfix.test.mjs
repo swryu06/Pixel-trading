@@ -75,7 +75,7 @@ test('② 87원 코인 (호가 1원 칸): 📐 VWAP 아래 되돌림 신호가 �
   // 같은 값 · 칸이 0.01원 이면 삼 (codeBuy 에 본 칸 넘김 · 보유에 산 때 호가 단위)
   const r2 = await TR.tkTry(eng, g, { ...Rt, famAt: {}, ob: { 'KRW-STRK': { ...ob, ask: 87.01, sp: 0.01, tk: 0.01 } } }, { id: 'vwap', m: 'KRW-STRK', at: T0, e: 87, c: 87, why: 'x' }, T0 + 2000);
   assert.ok(r2.pos); const a = calls.find(c => c[0] === 'buy')[1]; assert.equal(a.tick, 0.01);
-  assert.equal(a.stopPct, 0.5); assert.equal(a.targetPct, 1); assert.equal(a.extra({ cost: 10000, avg: 87 }).tk.tkT, 0.01);
+  assert.equal(a.stopPct, 0.5); assert.equal(a.targetPct, 0.5); // 🎯 v228.121 ① 목표 가깝게 assert.equal(a.extra({ cost: 10000, avg: 87 }).tk.tkT, 0.01);
   // 카드: 묶음마다 손절/목표 · 오늘 거른 수
   const v = TR.tkView(eng, T0 + 3000); assert.equal(v.k.n, 1); assert.equal(v.k.by.vwap, 1);
   const h = TL.tkHtml(TL.tkIn(TL.tkSlim(v)), s => String(s));

@@ -307,10 +307,17 @@ test('🛡 다시 정리: 두 계획 중 하나의 결정만 (둘 다 안 산다
 });
 test('🛡 실전: 섞은 관망은 관망 그대로 (근거 칸 빈 관망을 매수로 바꾸지 않음)', async () => {
   reset(); S.save('dainMixSt', { ph: 'live', at: Date.now() - 1000 });
-  const lv = await meet({ dainMix: 'auto' }, { plan: { ...HK, decision: 'HOLD' }, re: RE({ decision: 'HOLD', why: '관망' }) });
+  const lv = await meet({ dainMix: 'auto', aceMore: 'off' }, { plan: { ...HK, decision: 'HOLD' }, re: RE({ decision: 'HOLD', why: '관망' }) }); // 📝 ⚙ 다인·승우 더 사기 끔 = 예전 그대로
   assert.equal(H.dhLog()[0].xk, 're'); assert.equal(H.dhLog()[0].x.d, 'HOLD');
   assert.notEqual(lv.r.decision, 'BUY', JSON.stringify({ d: lv.r.decision, r: lv.r.reason }));
   assert.ok(!lv.w.said.some(([a, t]) => a === 'INSP' && /낮은 확신의 매수로/.test(t)), '⚖ 강제 매수 줄 없음');
+  // 📝 1번 (기본 실전): 확신 낮은 섞은 관망은 강제로 사지 않고 리스크 위원회 → 승우에게 (승우가 사면 ×0.3 · 꼬리표 ad '1')
+  reset(); S.save('dainMixSt', { ph: 'live', at: Date.now() - 1000 });
+  const ad = await meet({ dainMix: 'auto' }, { plan: { ...HK, decision: 'HOLD' }, re: RE({ decision: 'HOLD', why: '관망' }) });
+  assert.ok(!ad.w.said.some(([a, t]) => a === 'INSP' && /낮은 확신의 매수로/.test(t)), '⚖ 강제 매수 줄 없음');
+  assert.ok(ad.w.said.some(([a, t]) => a === 'ACE' && /다인 확신 낮음 → 승우/.test(t)), JSON.stringify(ad.w.said.slice(-6)));
+  assert.equal(ad.r.reason, 'ace', '승우가 정함');
+  if (ad.r.decision === 'BUY') { assert.equal(ad.r.ad, '1'); assert.equal(ad.r.adK, 0.3); assert.equal(ad.r.ai.ad, '1'); }
 });
 test('🛡 정리 길 안에서 터져도 회의는 안 멈춤 (err 로 풀림)', async () => {
   reset();
