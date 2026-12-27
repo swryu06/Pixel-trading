@@ -15,6 +15,7 @@ import { fastLog, fastStats, fastGate } from './fastlane.js';
 import { surgeStats, CAT } from './surgediag.js';
 import { autLog, autRules } from './autopsy.js';
 import { rules as allRules } from './review.js';
+import { rlSumNow } from './holdbook.js'; import { rlKit } from './risklearn.js'; // 🛡 v228.99
 import { taroPromoNow } from './taropromo.js'; // 📈 민재 코드 승격
 import { taroLearnInfo } from './tarolearn.js'; // 🔧 민재 코드 학습
 import { numSummary } from './numbers.js'; // 🧮 숫자 재검사
@@ -147,6 +148,7 @@ function kitRows0(c, ctx) {
   add('evgate', '🎯 기대 수익 관문', () => evKit(c));
   add('tourney', '🏆 알고리즘 토너먼트', () => tnKit(c)); // 도현 · v180: 회의 후보 고르는 방식 겨루기 (증명된 우승 방식만 실전) // 도현 · v179: 점수 → 비용 뺀 기대 수익 (거래 ×1.5 + 승률 유지가 증명되면 열림)
   add('combo', '✖ 잘 맞는 조합 ×1.5', () => v175Kit(c, 'combo')); // 승우 · v175: 엄격한 증명 뒤 크기 ×1.5 (하루 3번 · 한도 안)
+  add('risklearn', '🛡 리스크팀 규칙 공부', () => rlKit(S.srvView?.() ? ctx.rlView || null : rlSumNow(c, Date.now(), J.trades()))); // 🛡 v228.99 (☁️ 서버 보기면 서버 값) 태오·서진·민호 규칙별 막은 코인 성적 (판단 규칙만 증명되면 아슬로)
   add('proofs', '🧪 연습 중인 길', () => pbKit(c)); // 수빈 · v228.92: 연습 · 실전 · 쉼 수 · 증명에 가장 가까운 길
   add('levers', '📋 장치 현황판', () => leverKit(c)); // 수빈 · v176: 켜짐 · 대기 · 꺼짐 수 · 더 사게 하는 장치 묶음 K
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
