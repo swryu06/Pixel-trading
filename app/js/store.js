@@ -693,6 +693,9 @@ export const DEFAULT_SETTINGS = {
   debW: 'auto',                   // 🔄 v228.46 토론 기여도: 'auto' 강혁이 사게 바꾼 결정이 손해로 확인되면 토론이 사게 한 매수 크기 ×0.5→×0.25 · 'show' 표시만 · 'off' 판정 안 함
   riskPlan: 'shadow',             // 📝🛡 v226.9 리스크 팀 계획서: 'shadow' 기본 (주문 그대로 · 결과만 비교) · 'auto' 증명되면 최종 계획서 숫자로 주문 · 'off'
   huntTaro: 'auto',               // 📈 v225.2 급등 매수 코드 민재: 'auto' 그림자 → 증명되면 차트 점수 낮으면 안 삼 · 'shadow' 기록만 · 'off' 점수 안 냄
+  tkMaker: 'auto',               // 💱 v228.133 유진 지정가 먼저 (되돌림·지지·호가·다른 시장 기술 길): 'auto' 그림자 → 증명(30줄·평균 차이>0·t>1.5·🧮 심판)되면 지정가만 (안 사지면 안 삼 · 실전 20번 손해면 되돌림) | 'shadow' 기록만 | 'off'
+  tkMakerSec: 20,                // 💱 v228.133 지정가 기다리는 초 (10·15·20·30)
+  mkV1: 1,                       // 💱 v228.133 새로 설치한 폰은 옮기기 필요 없음
   huntDip: 'auto',               // 🔥↘ v228.128 급등 뒤 첫 눌림 반등 (하준): 'auto' 그림자 → 증명(20줄·3일·코인 8·t>1.5·앞뒤 +·🧮 심판)되면 ×0.5 실전 (급등 사냥 한도 같이 · 실전 15번 손해면 3일 쉼) | 'shadow' 기록만 | 'off'
   huntBase: 'shadow',             // 🔧 v226.16 하준 급등 전 기준: 'shadow' 기록만 · 'auto' 증명되면 실전 판단에 씀 (늘 ×0.5 · 관문 그대로) · 'off'
   mfeTgt: 'auto',                // 📏 v228.45 지훈 학습 목표가: auto = 코인별 보통 오르는 폭으로 학습 목표를 그림자 채점 → 증명되면(30번·평균>0·t>1) 새 매수 목표만 학습 목표로 (실전 20번 합계<0 이면 3일 예전 목표) · shadow = 기록만 · off
@@ -1186,6 +1189,13 @@ export function hdMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.hdV1 >= 1) return false; hdFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 hdMigrate();
+// 💱 v228.133 유진 지정가 먼저 (대표님 결정 · 한 번만 · mkV1): 칸이 없거나 모르는 값이면 'auto' · 초는 10·15·20·30 아니면 20 (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function mkFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.tkMaker)) v.tkMaker = 'auto'; if (![10, 15, 20, 30].includes(+v.tkMakerSec)) v.tkMakerSec = 20; else v.tkMakerSec = +v.tkMakerSec; v.mkV1 = 1; return v; }
+export function mkMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mkV1 >= 1) return false; mkFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+mkMigrate();
 // 🏛 v228.103 (한 번만 · lmV1): 저장된 설정에 칸이 없거나 모르는 값이면 'on' (직접 고른 'board'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function lmFixS(v) { if (!v || typeof v !== 'object') return v; if (!['on', 'board', 'off'].includes(v.labMeet)) v.labMeet = 'on'; v.lmV1 = 1; return v; }
 export function lmMigrate(ls = LS) {
