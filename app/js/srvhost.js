@@ -36,6 +36,7 @@ import { stfSlim } from './stf.js';
 import { blSlim as brlSlim } from './barlow.js'; // 📉 v228.98 → 폰 📋
 import { ubSlim } from './unblock.js'; // 🚪 v228.97 → 폰 📋
 import { wkSlim, holdMed } from './wgtkeep.js'; import { lmSlim } from './learnmore.js'; import { learnY, learnYN } from './scorelearn.js'; // ⚖️📐 v228.92 → 폰 📋 // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
+import { dxSlim } from './dainmix.js'; // 🤝 v228.102
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
@@ -44,7 +45,7 @@ import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel,
 import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; import { scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 줄 (stSlice dsc) // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
 import { labOut } from './lab.js'; import { cwSum } from './labcw.js'; import { mjSum } from './labmj.js'; import { ehSum } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (직원 상태 · 📋 줄 → 폰 · stSlice lb)
-import { bmSum } from './labmeet.js'; // 🏛 v228.102 B1 연구실 회의실 (📌 게시판 8개 · 마지막 회의 → 폰 · stSlice lbm)
+import { bmSum } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 게시판 8개 · 마지막 회의 → 폰 · stSlice lbm)
 import { rfSum } from './labrf.js'; import { qaSum } from './labqa.js'; // 🧮🩺 v228.92 B1 규리·보미 (📋 줄 → 폰 · stSlice lb3)
 import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.js'; import { tySum } from './labty.js'; import { sySum } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📋 줄 · 🧯 보고 → 폰 · stSlice lb2)
 import { wnOut } from './binance.js'; // 🌍 v228.89 감시 상태 · 바이낸스 시세 받은 기록 → 폰 (stSlice wn)
@@ -329,6 +330,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     rl: (() => { try { return rlSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🛡 v228.99 리스크팀 규칙 성적 (서버가 계산 · 1.5KB 안 · 없으면 null)
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)
+    dx: (() => { try { return dxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.102 다인 코드+하이쿠 같이 (상태·쌍 수·평균·비슷/다시 정리 수·오늘 원 · 숫자만)
     dh: (() => { try { return dhSlim(now); } catch { return null; } })(), // 📝 v228.89 다인 계획 실전·쉼 (그림자면 없음 · ⚙ 👥 지금 실제 방식 표)
     tp: (() => { try { return tpSlim(); } catch { return 0; } })(), // 📈 v228.89 민재 코드 승격 (⚙ 👥 표)
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
@@ -344,7 +346,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     i4: (() => { try { return i4LineNow(cfg, () => engine?.deskS?.() || {}, () => engine?.deskL?.()?.i4rows || [], now); } catch { return ''; } })(), // 📊 v228.70 새 지표 4개 (폰 📋)
     lb: (() => { try { return { s: labOut(), cw: cwSum(cfg, null, now), mj: mjSum(cfg), eh: ehSum(cfg, undefined, now) }; } catch { return null; } })(), // 🧪 v228.79 B1 채원·무진·은호 (상태 · 📋 줄 → 폰)
     lb2: (() => { try { return { ia: iaSum(cfg, now), hr: hrSum(cfg, undefined, now, { max: HR_EMIT_MAX }), ty: tySum(cfg, undefined, now), sy: sySum(cfg) }; } catch { return null; } })(), // 🧪 v228.82 B1 이안·하람·태윤·소율 (📋 줄 · 🧯 최근 보고 → 폰 · 직원 상태는 lb.s)
-    lbm: (() => { try { return bmSum(cfg, now); } catch { return null; } })(), // 🏛 v228.102 B1 연구실 회의실 (게시판 8개 · 마지막 회의 · ≤ 3KB)
+    lbm: (() => { try { return bmSum(cfg, now); } catch { return null; } })(), // 🏛 v228.103 B1 연구실 회의실 (게시판 8개 · 마지막 회의 · ≤ 3KB)
     lb3: (() => { try { return { rf: rfSum(cfg, now), qa: qaSum(cfg) }; } catch { return null; } })(), // 🧮🩺 v228.92 B1 규리 증명 심판 · 보미 매매 품질 (📋 줄 → 폰)
     ...(() => { try { const x = ldSplit(ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 })); return { ld: x.b, ldt: x.t }; } catch { return { ld: null, ldt: null }; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 11000바이트 · 15초 기억 · 따로 보냄) · 1분마다 바뀌는 시각은 작은 ldt 로 (본문은 발견이 바뀔 때만 감)
     gw: (() => { try { return gwOut(null, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18, now); } catch { return null; } })(), // 🔓 v228.89 서버 문턱의 💱 호가 기준 · 🔓 풀린 기준 문장 → 폰 🚧 카드 (폰 기록 말고 서버 값)

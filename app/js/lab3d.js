@@ -53,7 +53,7 @@ const ROUTE = {
   cfg: [{ x: -7.6, z: 2.0, f: '-x', w: 3200, act: 'reach' }, { x: -7.6, z: 4.0, f: '-x', w: 3200, act: 'reach' }, { x: -6.2, z: 5.3, f: 'cam', w: 2600, act: 'idle' }],
 };
 
-// 🏛 v228.102 연구실 회의실 (앞 가운데 빈 바닥 · 긴 탁자 + 둥근 의자 6개 · 📌 게시판 판) · 회의 중이면 참석자가 걸어와 앉음
+// 🏛 v228.103 연구실 회의실 (앞 가운데 빈 바닥 · 긴 탁자 + 둥근 의자 6개 · 📌 게시판 판) · 회의 중이면 참석자가 걸어와 앉음
 export const MEET_T = Object.freeze({ x: 2.0, z: 4.7 });
 const MEET_SEATS = [[-0.8, -1], [0.8, 1], [0.8, -1], [-0.8, 1], [0, -1], [0, 1]].map(([dx, side]) => ({ x: MEET_T.x + dx, z: MEET_T.z + side * 0.68, f: side < 0 ? '+z' : '-z' }));
 const MEET_LANE = 3.0; // 들어오고 나가는 길 (태윤 벤치 앞 · 분석 데스크 깔개 뒤)
@@ -277,7 +277,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     for (const [x, z, s] of [[8.3, 6.0, 1.0], [8.3, 2.7, 0.85], [2.6, 6.0, 0.8]]) { stat.add(at(plant(s), x, 0, z)); blob(x, z, 0.9 * s); }
   }
 
-  // ── 🏛 연구실 회의실 (v228.102 · 앞 가운데 · 오리지널 긴 탁자 + 둥근 의자 6개 + 📌 게시판 판 + 간판)
+  // ── 🏛 연구실 회의실 (v228.103 · 앞 가운데 · 오리지널 긴 탁자 + 둥근 의자 6개 + 📌 게시판 판 + 간판)
   {
     const { x: mx, z: mz } = MEET_T;
     rug(mx, mz, 3.0, 2.2, '#c7b08a', '#f3e6d3');
@@ -327,7 +327,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     people.push(c);
   }
   const SPEED = 0.0011; // m/ms
-  // 🏛 v228.102 회의: 참석자는 길(MEET_LANE)로 들어와 회의 자리에 앉아 말함 · 끝나면 원래 길(없으면 제자리)로
+  // 🏛 v228.103 회의: 참석자는 길(MEET_LANE)로 들어와 회의 자리에 앉아 말함 · 끝나면 원래 길(없으면 제자리)로
   const P = ([x, z]) => ({ x, z });
   const exitFrom = c => { const E = MEET_EXIT[c.s.id] || []; if (!E.length) return []; let bi = 0, bd = 1e9; E.forEach(([x, z], i) => { const d = Math.hypot(x - c.pos.x, z - c.pos.z); if (d < bd) { bd = d; bi = i; } }); return E.slice(bi); };
   const approach = sp => (sp.f === '-z' ? [[MEET_AX, MEET_LANE], [MEET_AX, sp.z]] : [[sp.x, MEET_LANE]]);

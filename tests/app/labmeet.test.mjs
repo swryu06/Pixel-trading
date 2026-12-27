@@ -1,4 +1,4 @@
-// 🏛 v228.102 B1 연구실 회의실: 📌 공용 게시판 (올리기 · 같은 글 · 합침 · 모으기) · ✂ 무늬 뺀 성적 (그림자 숫자만) · 🗣 연구 회의 (2글↑ · 3시간 · 하루 4번 · 08~24시 · 60원 · JSON 검사 · 끔/게시판만)
+// 🏛 v228.103 B1 연구실 회의실: 📌 공용 게시판 (올리기 · 같은 글 · 합침 · 모으기) · ✂ 무늬 뺀 성적 (그림자 숫자만) · 🗣 연구 회의 (2글↑ · 3시간 · 하루 4번 · 08~24시 · 60원 · JSON 검사 · 끔/게시판만)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -202,7 +202,7 @@ test('🏛 설정 4곳 · 옮기기 · 백업 · 3D 탁자 · sw · README · �
   assert.match(html, /id="labmeetbtn"/); assert.match(html, /id="labmeet"/);
   assert.match(read('app/sw.js'), /'js\/labmeet\.js'/);
   const l3 = read('app/js/lab3d.js'); assert.match(l3, /🏛 연구실 회의실/); assert.match(l3, /MEET_SEATS/); assert.match(l3, /🗣 연구 회의/);
-  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.102 🏛 연구실 회의실') === rd.indexOf('\n## ') + 1);
+  const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.103 🏛 연구실 회의실') === rd.indexOf('\n## ') + 1);
   assert.match(read('app/js/names.js'), /LABM: \['🏛 연구실 회의 \(B1\)'/);
 });
 
