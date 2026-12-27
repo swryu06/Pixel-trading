@@ -84,7 +84,8 @@ export function rlDrop(j, pick, cfg, now = Date.now()) {
   if (!j || !Array.isArray(j.risk_codes)) return null;
   const L = rlLiveSet(cfg, now); if (!L.size) return null;
   const hit = [...new Set(j.risk_codes.filter(c => L.has(c) && rlSoft(c)))];
-  if (!hit.length) return null;
+  // 증명은 '그 규칙 하나로만' 막은 줄 → 약해진 규칙 둘 이상(🧱 저항 포함)을 한꺼번에 빼서 매수로 바뀌지 않게 하나일 때만
+  if (hit.length !== 1 || j.risk_codes.includes('resistance')) return null;
   j.risk_codes = j.risk_codes.filter(c => !hit.includes(c));
   j.rlc = [...new Set([...(Array.isArray(j.rlc) ? j.rlc : []), ...hit])];
   const ko = hit.map(c => `'${rlKo(c)}'`).join('·');
@@ -94,7 +95,7 @@ export function rlDrop(j, pick, cfg, now = Date.now()) {
 export function rlNote(pick, cfg, now = Date.now()) {
   const L = rlLiveSet(cfg, now); if (!L.size || !pick) return '';
   let on = [];
-  try { on = riskRows(riskInp(pick, !!pick.sf, {}), riskK()).filter(r => r.on && L.has(r.code)).map(r => r.code); } catch { on = []; }
+  try { const rr = riskRows(riskInp(pick, !!pick.sf, {}), riskK()).filter(r => r.on); on = rr.length === 1 && L.has(rr[0].code) ? [rr[0].code] : []; } catch { on = []; } // 코드 쪽과 같이: 유일한 걸림일 때만
   return on.length ? `\n🛡 ${on.map(c => `'${rlKo(c)}'`).join('·')}: 리스크팀 규칙 공부로 약해진 규칙 → 이것만으로는 관망 이유가 안 돼요 (다른 위험은 그대로 보세요)` : '';
 }
 setRsX({ drop: rlDrop, note: rlNote });
@@ -151,6 +152,7 @@ export function rlStep(cfg, rows, fb = null, now = Date.now()) {
 // 산 뒤에 표시 (대기 작전 등 회의 뒤 매수): 그 시각 실전이던 약한 규칙이 걸렸던 줄
 export function rlMark(row, cfg, st = rlState()) {
   if (!Array.isArray(row?.rh) || rlMode(cfg) !== 'auto') return null;
+  if (row.rh.length !== 1) return null; // 코드는 유일한 걸림일 때만 풀림 (codecrew riskRows)
   const L = rlLiveSet(cfg, row.at, st), rl = row.rh.filter(c => L.has(c) && row.at >= (+one(st, c).liveAt || 0));
   return rl.length ? rl : null;
 }

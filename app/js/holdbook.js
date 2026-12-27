@@ -85,8 +85,8 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
       let h = null; try { h = rlHits(b.rk); } catch { h = null; }
       if (h?.rh.length) row.rh = h.rh;
       if (h?.rn.length) row.rn = h.rn;
-      const q = W.k !== 'buy' ? rlQ(W.c, h?.rh) : null; if (q) row.q = q;
-      if (W.k === 'buy' && rlL.size) { const rl = [...new Set([...(h?.rh || []), ...(r?.ace?.rlc || []), ...(r?.zen?.rlc || [])])].filter(c => rlL.has(c)); if (rl.length) row.rl = rl; }
+      const q = W.k !== 'buy' && h ? rlQ(W.c, h.rh) : null; if (q) row.q = q; // 코드 리스크 팀이 본 걸 모르면(점수판 rk 없음) 어느 규칙에도 안 셈
+      if (W.k === 'buy' && rlL.size) { const rl = [...new Set([...(h?.rh?.length === 1 ? h.rh : []), ...codesOf(r?.ace?.rlc), ...codesOf(r?.zen?.rlc)])].filter(c => rlL.has(c)); if (rl.length) row.rl = rl; } // 코드는 유일한 걸림일 때만 풀림
     }
     out.push(row);
   }

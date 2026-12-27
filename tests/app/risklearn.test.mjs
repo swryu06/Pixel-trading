@@ -64,6 +64,8 @@ test('🎯 이유 하나뿐인 줄만 그 규칙 몫 (AI 코드 + 코드 걸림 
   assert.equal(r.q, undefined, '저항 + 매도 쏠림 = 둘');
   M = meet('HOLD', [], { sc: false, buy: 46 }); r = H.hbMeetRows(M.res, M.snap, cfg(), [], T0)[0];
   assert.deepEqual(r.rn, ['sell_pressure'], '아슬'); assert.equal(r.rh, undefined);
+  M = meet('HOLD', ['downtrend'], null); r = H.hbMeetRows(M.res, M.snap, cfg(), [], T0)[0];
+  assert.equal(r.q, undefined, '코드 리스크 팀 점수판(rk)이 없으면 코드가 무엇으로 막았는지 몰라 어느 규칙에도 안 셈');
   // 성적은 q 줄만 · 산 줄·매수 줄 빼고
   const rows = [...qrows('sell_pressure', 5, () => 1), { m: 'KRW-X', at: T0, k: 'risk', c: ['sell_pressure', 'downtrend'], g: [0, 9, 1] }, { m: 'KRW-Y', at: T0, k: 'risk', q: 'sell_pressure', b: 1, x: 2, g: [0, 9, 1] }];
   assert.equal(RL.rlProof(rows, 'sell_pressure', 0).n, 5);
@@ -84,7 +86,15 @@ test('🚫 안전 규칙은 절대 안 풂 (상태를 꾸며도 · 묶음에 넣
   const x = CC.riskInp(pick('KRW-A', { book: { spreadPct: 0.5, imbalance: 0 } }), false, {}); x.wk = new Set(['thin_book', 'chasing_top', 'sell_pressure']);
   const rr = CC.riskRows(x, CC.riskK());
   assert.equal(rr.find(r => r.code === 'thin_book').on, true, '코드 팀도 두 번 막음');
-  assert.equal(rr.find(r => r.code === 'sell_pressure').near, true);
+  assert.equal(rr.find(r => r.code === 'sell_pressure').on, true, '걸림이 둘 이상이면 약한 규칙도 안 풂 (증명은 그 규칙 하나뿐인 줄)');
+  const r1 = CC.riskRows({ ...SELL, wk: new Set(['sell_pressure']) }, CC.riskK());
+  assert.equal(r1.find(r => r.code === 'sell_pressure').near, true, '유일한 걸림이면 아슬'); assert.equal(r1.filter(r => r.on).length, 0);
+  const r2 = CC.riskRows({ ...SELL, imb: -0.9, rsW: 1, wk: new Set(['sell_pressure']) }, CC.riskK());
+  assert.equal(r2.find(r => r.code === 'sell_pressure').on, true, '🧱 저항 완화와 한꺼번에 안 풂');
+  const j2 = { risk_codes: ['sell_pressure', 'downtrend'] }; goLive('sell_pressure'); goLive('downtrend');
+  assert.equal(RL.rlDrop(j2, pick('KRW-A'), cfg(), T0), null, '약한 규칙 둘을 한꺼번에 빼서 매수로 바꾸지 않음'); assert.deepEqual(j2.risk_codes, ['sell_pressure', 'downtrend']);
+  const j3 = { risk_codes: ['sell_pressure', 'resistance'] };
+  assert.equal(RL.rlDrop(j3, pick('KRW-A'), cfg(), T0), null, '저항과 한꺼번에 안 뺌');
   reset();
   assert.deepEqual(RL.rlStep(cfg(), qrows('chasing_top', 40, i => 0.5 + (i % 2) * 0.1), null, T0).filter(s => /실전/.test(s)), []);
   assert.equal(RL.rlPhase('chasing_top', T0), 'fixed');

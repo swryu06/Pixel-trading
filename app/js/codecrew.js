@@ -323,11 +323,7 @@ export function riskInp(pick, sc, env = {}) {
 const r2n = v => +v.toFixed(2);
 export function riskRows(x, K = knobDefaults('RISK')) {
   const rows = [];
-  const chk0 = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
-  // 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js): 증명된 판단 규칙만 '걸림' → '아슬' (x.wk · 안전 규칙은 여기서도 절대 안 풂)
-  const chk = (code, on, near, text, ev) => (on && x.wk?.has?.(code) && !RULE_NEVER.includes(code)
-    ? rows.push({ code, on: false, near: true, lv: 0.5, wk: 1, text: `${text} → 🛡 약함: 막은 코인 성적으로 증명돼 아슬로만 셈`, ev: `${ev} (약함)` })
-    : chk0(code, on, near, text, ev));
+  const chk = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
   const sN = K.sell + 8, cN = r2n(K.chase15 * 0.75), rN = K.rsiHot - 5, spN = r2n(K.spread * 2 / 3), wN = r2n(K.wall * 0.625), dN = r2n(K.down60 / 2), bN = r2n(K.btc / 2);
   if (fin(x.buy)) chk('sell_pressure', x.buy <= K.sell, x.buy <= sN, `최근 체결 중 시장가 매수 ${x.buy}% (${K.sell}% 이하 걸림 · ${sN}% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${x.buy}%`);
   if (x.sc) {
@@ -346,6 +342,12 @@ export function riskRows(x, K = knobDefaults('RISK')) {
   if (fin(x.imb) && x.rsW && x.imb <= -K.wall) rows.push({ code: 'resistance', on: false, near: true, lv: 0.5, rsW: 1, text: `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림) → 🧱 저항 있음(약함): 차트 저항이 멀거나 약해서 아슬로만 셈`, ev: `저항 있음(약함) (쏠림 ${x.imb})` }); // 🧱 v228.89 저항 완화 실전일 때만
   else if (fin(x.imb)) chk('resistance', x.imb <= -K.wall, x.imb <= -wN, `호가 쏠림 ${sgn(x.imb)} (−${K.wall} 걸림 · −${wN} 아슬)`, `호가 매도벽 (쏠림 ${x.imb})`);
   if (fin(x.btc)) chk('btc_drop', x.btc <= -K.btc, x.btc <= -bN, `BTC 15분 ${sgn(x.btc)}% (−${K.btc}% 걸림 · −${bN}% 아슬)`, `BTC 15분 ${x.btc}%`);
+  // 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js): 증명된 판단 규칙만 '걸림' → '아슬' (x.wk · 안전 규칙은 여기서도 절대 안 풂)
+  //  증명은 '그 규칙 하나로만' 막은 줄 → 그 규칙이 이 후보의 유일한 걸림일 때만 풂 (🧱 저항 완화로 아슬이 된 것도 걸림으로 셈 · 둘 이상이면 예전 그대로)
+  if (x.wk?.has && rows.filter(r => r.on || r.rsW).length === 1) {
+    const i = rows.findIndex(r => r.on && x.wk.has(r.code) && !RULE_NEVER.includes(r.code));
+    if (i >= 0) { const r = rows[i]; rows[i] = { ...r, on: false, near: true, lv: 0.5, wk: 1, text: `${r.text} → 🛡 약함: 막은 코인 성적으로 증명돼 아슬로만 셈`, ev: `${r.ev} (약함)` }; }
+  }
   return rows;
 }
 // 🔧 v228.46 깃발 기준 자동 조정(flagtune.js)이 증명 뒤 걸어 두는 기준 (안 걸면 예전 그대로 knobs('RISK'))
