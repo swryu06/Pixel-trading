@@ -2665,7 +2665,7 @@ function srvModeBox() {
 setInterval(() => { if (document.body?.dataset.tab === 'settings') { srvModeBox(); try { ebBox?.render(); } catch { /* 🧯 화면만 */ } } }, 5000);
 // 🧯 v228.19 서버 오류함 (서버 모드면 서버 것 · 아니면 이 폰 것) · 🧯 칩을 누르면 여기로
 try {
-  ebBox = setupEbBox({ $, getViewer: () => viewer, appV: APP_V, onChip: () => { showTab('settings'); setTimeout(() => { try { $('#eb-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); } });
+  ebBox = setupEbBox({ $, getViewer: () => viewer, appV: APP_V, onChip: () => { showTab('settings'); setTimeout(() => { try { const b = $('#eb-box'); for (let e = b?.parentElement; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; const d = $('#eb-det'); if (d) d.open = true; b?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 80); } }); // 🐞 v228.113 🧯 칩: 설정 탭이 묶음을 다 접어서 오류 상자가 안 보이던 것 → 감싼 묶음을 펼친 뒤 이동
   ebBox.render(); ebBox.chip();
 } catch (e) { ebBox = null; console.warn('오류함을 못 켬', e); }
 // 📱 서버 설치 안내: 앱 안 겹친 창으로 (앱 페이지를 떠나지 않아 매매·손절 감시가 안 멈춤)

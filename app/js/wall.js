@@ -8,6 +8,7 @@
 //      ② 막기 (바로 실전): 산 값 +0.3% 안 버티는 매도벽 · 또는 목표 전 매도벽까지 보상÷위험 < 1.2 → 안 삼 ('🧱 위 매도벽')
 //      ③ 지키기 (바로 실전): 보유 중 받치던 매수벽이 빠졌고(먹힌 게 아님) 지금 값이 벽 +0.3% 안 → 손절선을 벽 아래로 올림 ('🧱 받침 벽 빠짐') · 올리기만
 import { load, save } from './store.js';
+import { tickOf } from './tickfix.js';
 import { roundTripPct } from './risk.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판 (그림자 → 실전으로 바뀔 때만)
@@ -24,11 +25,8 @@ const S = new Map(); // market → { at, bid, ask, w: Map, fl: Map, ev: [] }
 const wlPendOf = e => (e?.st && typeof e.st === 'object' ? (e.st.wlPend ||= {}) : (e.wlPend ||= {})); // 🔧 v210 검사: 저장되는 상태에 (앱을 다시 켜도)
 export const wallClear = () => { S.clear(); PROOF = null; };
 
-// 빗썸 원화 호가 단위 (대략 · 패딩 계산용)
-export function tickOf(p) {
-  p = +p || 0;
-  return p >= 2e6 ? 1000 : p >= 1e6 ? 500 : p >= 5e5 ? 100 : p >= 1e5 ? 50 : p >= 1e4 ? 10 : p >= 1e3 ? 1 : p >= 100 ? 0.1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001;
-}
+// 빗썸 원화 호가 단위 (대략 · 패딩 계산용) → 📐 v228.111 tickfix.js 로 옮김 (risk.js 도 같이 씀 · 이름 그대로 다시 내보냄)
+export { tickOf };
 const med = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
 // 호가 목록 → 벽 후보 (그 순간) { bid, ask, mid, bids:[{p,sz,krw}], asks:[…] } · 깨졌으면 null

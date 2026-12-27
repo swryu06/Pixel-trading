@@ -7,6 +7,7 @@
 //   · 🔁·🆕 (via 없거나 reentry·newlist): 회의 중 · 어떤 결재 대기든 · ⚙ 고른 코인만 · 하루 RE.codeDay 번 · 동시 RE.codeOpen 개 · 사기 직전 1~3호가 깊이 · 📐 손절 폭 상한 1.2% (🔧 v199 suCapOf)
 //   · 🔧 v199: 하루 손실 남은 돈은 dayUnreal · 안 사졌으면(nofill) 오늘 매수 횟수·오토 모드 횟수·코드 횟수를 돌려줌 · AI 예산은 안 봄 (코드 매수는 AI 0원)
 import { sizePlan, roundTripPct } from './risk.js';
+import { tickWiden, tickNo } from './tickfix.js'; // 📐 v228.111 손절·목표 호가 3칸↑
 import { uid, styleFields } from './engine-rules.js';
 import { capOf, suCapOf, rdBlocked, suOn } from './setups.js';
 import { isScalp } from './sim.js';
@@ -128,6 +129,15 @@ export const methods = {
         if (sz.krw < 5000) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (📏 넓은 손절 −${s}% → 크기 ×${k} = ${sz.krw.toLocaleString()}원 < 최소 주문)`); return { no: '최소 주문' }; }
       }
       if (o.maxKRW > 0 && sz.krw > o.maxKRW) sz.krw = Math.floor(o.maxKRW);
+      { // 📐 v228.111 호가 단위: 손절이 호가 3칸보다 좁으면 3칸으로 넓히고 크기를 줄여 손절까지 잃는 돈(원)은 그대로 (못 줄이면 안 삼) · 목표가 3칸 안 되면 안 삼
+        const seen = +o.tick > 0 ? +o.tick : 0, w = tickWiden(px, sz.stopPct, seen);
+        if (w.wid) {
+          const k = (+sz.stopPct + roundTripPct(this.cfg)) / (w.stopPct + roundTripPct(this.cfg)), krw = Math.floor(sz.krw * k);
+          if (add || krw < 5000 || w.stopPct > cap + 1e-9) { const why = `tick: 손절 −${sz.stopPct}% < 호가 3칸 (넓히면 ${add ? '더 사기라 크기를 못 줄임' : krw < 5000 ? '최소 주문 밑' : '손실 한도 넘음'})`; this.log?.(`${tg} ${name}: 코드 매수 안 함 (${why})`); return { no: 'tick', why }; }
+          sz.krw = krw; sz.stopPct = w.stopPct; sz.stop = px * (1 - w.stopPct / 100); sz.tw = 1; sz.maxLossKRW = Math.round(sz.krw * (sz.stopPct + roundTripPct(this.cfg)) / 100);
+        }
+        const tn = tickNo(px, NaN, sz.targetPct, seen, { maxPct: Infinity }); if (tn) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${tn})`); return { no: 'tick', why: tn }; }
+      }
       if (add) { // ➕ v228.62 크기 = min(평소 × 0.5, 처음 금액 × 0.5, 한 코인 한도 − 지금 금액) · 사기 직전 다시 수익 중인지 · 본전 보호선
         const az = this.daSizeFor(add, sz.krw, cash); if (az.no) { this.log?.(`${tg} ${name}: ${az.no}`); return { no: az.no }; }
         const pn = daProfitNo(add, px /* 사는 값 (데스크: 매수호가) */, roundTripPct(this.cfg)) || daBeNo(add, px, az.krw, this.cfg);
