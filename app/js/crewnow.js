@@ -16,6 +16,7 @@ import { REVIEW_MODEL } from './review.js';
 import { CHIEF_MODEL } from './chief.js';
 import { SELL_MODEL } from './agents.js';
 import { nameOf } from './names.js';
+import { sgMode, sgState, sgPhase } from './strongslot.js'; // 💪 v228.93 강한 코인 AI 자리 · 유진 완화 (지금 실전인가)
 
 export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK']);
 const fin = Number.isFinite;
@@ -31,11 +32,12 @@ const amOf = (cfg, k) => cfg?.agentModels?.[k] && !['hk', 'stf'].includes(cfg.ag
 
 // 지금 상태 (sv: ☁️ 서버 보기 폰이 받은 값 { sf, mx, ah, dh } · 없으면 이 기기 저장값)
 export function crewState(sv = null, now = Date.now()) {
-  const rest = {}, mx = {}, out = { now, rest, mx, ah: null, dh: null, tp: false };
+  const rest = {}, mx = {}, out = { now, rest, mx, ah: null, dh: null, tp: false, sg: { pick: 'shadow', desk: 'shadow' } };
   if (sv) {
     for (const g of STF_REV) if (fin(+sv.sf?.rest?.[g]) && +sv.sf.rest[g] > now) rest[g] = +sv.sf.rest[g];
     for (const w of MX_WHO) { const x = sv.mx?.s?.[SHORT[w]]; if (x) mx[w] = { p: x.p === 'rest' && fin(+x.u) && +x.u <= now ? 'shadow' : x.p, u: x.u }; }
     if (sv.ah) out.ah = { rest: sv.ah.ph === 'rest' && fin(+sv.ah.until) && +sv.ah.until > now, until: sv.ah.until }; // acehk ahRest 와 같음 (끝 시각이 있어야 쉼)
+    out.sg = { pick: sv.sk?.B?.ph || 'shadow', desk: sv.sk?.D?.ph || 'shadow' }; // 💪 v228.93 (서버 값 st.sk)
     out.tp = sv.tp === 1; // 📈 민재 코드 승격 (서버 값 · 예전 서버면 없음 → 아님)
     if (sv.dh) out.dh = { p: sv.dh.p === 'rest' && fin(+sv.dh.u) && +sv.dh.u <= now ? 'shadow' : sv.dh.p, u: sv.dh.u };
     return out;
@@ -45,6 +47,7 @@ export function crewState(sv = null, now = Date.now()) {
   try { const st = ahState(); out.ah = { rest: ahRest(now, st), until: st.until }; } catch { /* 없음 */ }
   try { const st = dhState(); out.dh = { p: dhPhase(st, now), u: st.until }; } catch { /* 없음 */ }
   try { out.tp = load(PROMO_KEY, null)?.on === true; } catch { /* 없음 */ }
+  try { out.sg = { pick: sgPhase(now, sgState('pick')), desk: sgPhase(now, sgState('desk')) }; } catch { /* 없음 */ }
   return out;
 }
 
@@ -74,9 +77,12 @@ export function crewRows(cfg = {}, S = crewState(null)) {
   const ahOn = ahMode(cfg) === 'on', ahR = !!S.ah?.rest;
   const ace = ahOn && !ahR ? `${AH_NAME.x} · ${AH_NAME.s} (점수 ${AH.lo} 기준)` : `${modelKo(amOf(cfg, 'ACE'))} 점수별 깊이${ahOn && ahR ? ` (↩ 쉬는 중${fin(+S.ah?.until) ? ` ~${md(+S.ah.until)}` : ''})` : ''}`;
   const chief = [cfg.chiefReport !== false ? `보고 ${modelKo(CHIEF_MODEL)}` : '', cfg.research !== 'off' ? `연구 ${modelKo(REVIEW_MODEL)}` : ''].filter(Boolean).join(' · ') || '꺼짐';
-  const desk = cfg.deskMode === 'off' ? '꺼짐' : cfg.deskMode === 'shadow' ? '코드 (그림자만)' : '코드';
+  // 💪 v228.93 strongPick · deskStrong (strongslot sgLive 와 같은 판정: on 늘 · off 안 씀 · auto 는 증명된 실전일 때만)
+  const sgOn = w => { const m = sgMode(cfg, w); return m === 'on' || (m === 'auto' && S.sg?.[w] === 'live'); };
+  const sgNote = w => (sgMode(cfg, w) === 'off' ? '' : sgOn(w) ? ' · 💪 강한 코인' : ' · 💪 강한 코인 (연습만)');
+  const desk = cfg.deskMode === 'off' ? '꺼짐' : `${cfg.deskMode === 'shadow' ? '코드 (그림자만)' : '코드'}${sgNote('desk')}`;
   const R = {
-    SIM: ['코드 (시뮬)', '매수 회의 (후보)'],
+    SIM: [`코드 (시뮬)${sgNote('pick')}`, '매수 회의 (후보)'],
     NOVA: [ana('NOVA'), '매수 회의'],
     TARO: [stf || taroCode ? mxHow(cfg, 'TARO', S) : `${modelKo(amOf(cfg, 'TARO'))} (AI)`, '매수 회의'],
     DIANA: [ccA ? mxHow(cfg, 'DIANA', S) : `${modelKo(amOf(cfg, 'DIANA'))} (AI)`, '매수 회의'],

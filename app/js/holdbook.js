@@ -120,11 +120,11 @@ export function hbOutcome(row, w) {
   return [r3(ex(w30) - rt), r3(ex(w60) - rt), r2(up)];
 }
 // 그때 실제로 샀나 (회의 −2분 ~ +30분 안 매수 · 보유 중 포함) → { b, x }
-export function hbBought(row, trades = [], positions = []) {
-  const lo = row.at - 2 * 60e3, hi = row.at + HB.boughtMin * 60e3;
-  const t = trades.find(t => t && !t.gone && t.market === row.m && (o => fin(o) && o >= lo && o <= hi)(Date.parse(t.opened)));
+export function hbBought(row, trades = [], positions = [], o = {}) {
+  const lo = row.at - 2 * 60e3, hi = row.at + HB.boughtMin * 60e3, vOk = x => !(o.via instanceof Set) || o.via.has(x?.via || 'meet'); // 💪 v228.91 via: 이 길로 산 것만 (없으면 다)
+  const t = trades.find(t => t && !t.gone && t.market === row.m && vOk(t) && (o => fin(o) && o >= lo && o <= hi)(Date.parse(t.opened)));
   if (t) return { b: 1, ...(fin(+t.pct) ? { x: r3(+t.pct) } : {}) };
-  const p = positions.find(p => p && p.market === row.m && fin(+p.openedAt) && +p.openedAt >= lo && +p.openedAt <= hi);
+  const p = positions.find(p => p && p.market === row.m && vOk(p) && fin(+p.openedAt) && +p.openedAt >= lo && +p.openedAt <= hi);
   return p ? { b: 1 } : null;
 }
 // 실제 거래 평균 (7일 · 같은 모드 · 직접 매매·지운 것 빼고)
