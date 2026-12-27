@@ -776,7 +776,7 @@ export const DEFAULT_SETTINGS = {
   wideMinKRW: 3e8,                // 🔭 1단계 거래 규모 문턱 (하루 거래대금 · 원)
   combo15: 'auto',                // ✖ v175 잘 맞는 조합 ×1.5 (엄격한 증명 뒤 · 하루 3번 · 한도 안) · shadow = 기록만 · off
   simPick: 'auto',                // 🎲 v172 ③ 시완 추천 후보: 안 고른 코인보다 낫다고 증명되면 스캔마다 최대 2개를 회의 후보에 · shadow = 기록만 · off
-  inspectPanel: 'auto',           // 🔍 감사관 다인 (코드 검사원 4명 · AI 0원): auto = 그림자로 기록 → 거부권이 증명되면 승우 결재 전에 감사하고(회의실이 살 후보 안에서 거부한 거래가 통과시킨 거래보다 나쁨 · 거부 20건·비교한 날 8일·t 기준·앞뒤 절반·2번 연속) 회의실 매수 중 '안 사기'만 막음 · 나빠지면 자동 되돌림 / shadow = 기록만 / off = 안 함
+  inspectPanel: 'off',            // 🔍 v228.103 기본 끔 (대표님 결정 · 💪 강한 코인·🎯 기대 수익 관문·🪝 추격 대기·🛡 리스크팀 규칙 공부와 겹침 · 다인은 📝 계획만 · ⚙에서 다시 켤 수 있음) · 🔍 감사관 다인 (코드 검사원 4명 · AI 0원): auto = 그림자로 기록 → 거부권이 증명되면 승우 결재 전에 감사하고(회의실이 살 후보 안에서 거부한 거래가 통과시킨 거래보다 나쁨 · 거부 20건·비교한 날 8일·t 기준·앞뒤 절반·2번 연속) 회의실 매수 중 '안 사기'만 막음 · 나빠지면 자동 되돌림 / shadow = 기록만 / off = 안 함
   research: 'on',                // 🔬 v201 수빈 전략 연구: 밤 하루 한 번 규칙 후보(AI 1번 · 300원 안) → 90일 5분봉 시험 → 그림자 30줄 → 증명되면 📐 자리 'rs:<n>' · off = 안 함 (채택된 규칙도 안 씀)
   chiefReport: true,              // 🧑‍💼 실장 일일 보고: 근무 시간 첫 틱에 하루 한 번 수빈이 숫자로 보고 (Sonnet 1번 · 제안은 글로만, 설정은 안 바꿈)
   fut5: true,                     // 📊 헌재 5분 선물 숫자 (바이낸스 선물 미결제약정 5·30분 · 시장가 매수÷매도 · 롱숏): 회의 후보만 1분 캐시 · 기록만 (헌재 점수·매매는 안 바뀜)
@@ -829,6 +829,7 @@ export const DEFAULT_SETTINGS = {
   resistSoft: 'auto',           // 🧱 v228.89 '바로 위 저항' 기준 연습: 'auto' 그림자(가깝고 단단한 저항만 막는다면?) → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·산 거래 평균 이상이면 실전 (완화로 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'off' 예전 규칙 · 'on' 늘 실전 (rsoft.js)
   riskLearn: 'auto',            // 🛡 v228.99 리스크팀 규칙 공부: 'auto' 규칙 하나로만 막은 관망 후보를 채점 → 판단 규칙(체결 매도 쏠림·하락 추세)만 30건↑·3일↑·코인 8↑·평균 +·t > 1.5·앞뒤 절반 +·실제 매수 평균 이상·🧮 심판이면 그 규칙 걸림 → 아슬 (약해진 채 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'shadow' 성적만 · 'off' 예전 그대로 · 안전 규칙은 절대 안 풂 (risklearn.js)
   rlV1: 1,                       // 🛡 v228.99 새로 설치한 폰은 옮기기(rlMigrate) 필요 없음
+  ipV2: 1,                       // 🔍 v228.103 새로 설치한 폰은 옮기기(ipMigrate) 필요 없음 (기본이 이미 끔)
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
@@ -1185,6 +1186,14 @@ export function rlMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.rlV1 >= 1) return false; rlFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 rlMigrate();
+// 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
+//  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
+export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }
+export function ipMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ipV2 >= 1) return false; ipFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+ipMigrate();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);

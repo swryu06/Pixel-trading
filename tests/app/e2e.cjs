@@ -57,14 +57,15 @@ async function dainCheck(page, shadow = true) {
   return page.evaluate(sh => {
     window.__ptFlushLog?.(); // 🔧 v226.15 대화 저장은 2초 묶음 → 읽기 전에 바로 저장
     const con = JSON.parse(window.__S.rawOf('console') || '[]').filter(x => x.who === 'INSP');
-    const said = con.some(x => /^🔍 .+ 감사 → .+ · 🚀 .+ · 💰 .+ · 🏔 .+ · 🎭 /.test(x.text) && (!sh || /^🔍 .+ 감사 → [^·]+ \(그림자: 기록만\) · /.test(x.text))); // 판정·그림자 표시가 앞, 4표는 뒤
+    // 🔍 v228.103 ⚙ 다인 감사 기본 끔: 다인은 📝 계획만 말함 (감사 줄 · 🚀💰🏔🎭 표 · 🧮 임시 규칙 · '못 봐요' 줄 없음)
+    const said = con.some(x => /^📝 (회의 순서|.+ 다인 계획)/.test(x.text)) && !con.some(x => /감사 →|🚀|💰|🏔|🎭|🧮 임시 규칙|못 봐요|못 봄/.test(x.text)) && !sh;
     const o = window.__office, B = o?.boxes?.() || {};
     const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     const bad = [];
     for (const k of ['INSP', 'ZEN']) for (const [j, bj] of Object.entries(B)) if (j !== k && B[k]) for (const [n1, a] of Object.entries(B[k])) for (const [n2, b] of Object.entries(bj)) if (hit(a, b)) bad.push(`${k}.${n1}×${j}.${n2}`);
     // 바깥 벽(논리 폭 360 · 양쪽 2px) 안쪽: 다인은 오른쪽 벽 옆 자리라 이름표·책상이 벽에 붙거나 잘리면 안 됨
     for (const k of ['INSP', 'ZEN']) for (const [n, a] of Object.entries(B[k] || {})) if (a[0] < 2 || a[0] + a[2] > 358) bad.push(`${k}.${n}×벽`);
-    const logLine = [...document.querySelectorAll('#log .msg')].some(el => el.querySelector('.who')?.textContent === '다인' && /^감사관 · 매매 계획 \(코드 · 토론 손절·목표 반영\)/.test(el.querySelector('.role')?.textContent || '') && /감사 → /.test(el.querySelector('.txt')?.textContent || ''));
+    const logLine = [...document.querySelectorAll('#log .msg')].some(el => el.querySelector('.who')?.textContent === '다인' && /^계획만 \(감사 꺼짐 · 코드 · 토론 손절·목표 반영\)/.test(el.querySelector('.role')?.textContent || '') && /다인 계획/.test(el.querySelector('.txt')?.textContent || '')) && ![...document.querySelectorAll('#log .msg .txt')].some(el => /감사 → /.test(el.textContent || ''));
     return { said, drawn: !!o?.people?.INSP && !!B.INSP, bad, logLine, n: con.length, ...(said ? {} : { lines: con.map(x => x.text.slice(0, 200)) }) };
   }, shadow);
 }
@@ -313,7 +314,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   // 📋 직무표: 19명 (🎯 v212 유진) 줄 · 깨진 값 없음 · 🧑‍💼 지금 보고 받기 → 보고 카드 (태그 지움 · 모르는 직원 뺌)
   await openRecord(); await page.waitForTimeout(300);
   // 🔍 감사관 다인 · 🗣 숫자 토론 · 📊 새 숫자 · 🔍 구조 매수 · 🩳 그림자 숏 · 🧩 테마 동반 상승 카드 · 🚧 카드의 🧾 체결 쏠림 칸: 그려지고 깨진 값 없음 · 도현은 코드 검산 표시(✅ + 한국어 조건 · [키 >= 값] 겹쳐 쓰기 없음)를 받음
-  const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card', '#rescuecard', '#shortcard', '#themecard', '#barcard'].map(s => document.querySelector(s)?.innerText || ''));
+  const newCards = await page.evaluate(() => ['#inspcard', '#debatecard', '#nums2card', '#rescuecard', '#shortcard', '#themecard', '#barcard'].map(s => (s === '#inspcard' ? (document.querySelector(s)?.closest('.card')?.classList.contains('hide') ? '🔍 v228.103 감사 꺼짐 → 카드 숨김' : '') : document.querySelector(s)?.innerText || ''))); // 🔍 v228.103 ⚙ 다인 감사 기본 끔 → 감사관 다인 카드 숨김
   const newCardsOk = newCards.every(t => t.trim() && !/못 그렸어요|undefined|NaN/.test(t)) && /테마/.test(newCards[5]) && /하루 요약/.test(newCards[6]) && /위험 회피 때 기준을 2점으로 올린 게 돈이 됐나/.test(newCards[6]) && /통과 구간 브레이크/.test(newCards[6]) && await page.evaluate(() => /🧾 업비트 체결 쏠림/.test(document.querySelector('#upgatecard').innerText)) && /✅ 민재 점수 1점 이상 \(실제 /.test(prompts.ZEN || '') && !/\[sc_TARO >= 1\]/.test(prompts.ZEN || '') && /숫자표/.test(prompts.BULL || '') && /숫자표/.test(prompts.BEAR || '');
   if (!newCardsOk) console.log('insp/debate/new cards:', newCards.map(t => t.slice(0, 600)), (prompts.ZEN || '').match(/숫자 토론[^"]{0,300}/g));
   const jobsOk = await page.evaluate(() => { const el = document.querySelector('#jobscard'); return el.querySelectorAll('tr[data-job]').length === 17 && !/못 읽음|undefined|NaN/.test(el.innerText) && /실장/.test(el.innerText); });

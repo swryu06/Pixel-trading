@@ -40,7 +40,7 @@ const BUY = { decision: 'BUY', confidence: 80, size_multiplier: 1, summary: '산
 const inspFake = spec => (b) => { const s = spec[b.market]; if (!s) return null; const ip = { v: s.act, P: s.P ?? 0.2, C: s.C ?? 0.1, pv: 1 }; return { ip, r: { by: [] }, live: !!s.live, act: s.act, audit: !!s.audit, line: `🔍 ${b.name} → ${s.act}`, aceLine: '', note: { summary: 'x', sections: [] } }; };
 const PICKS = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
 const ctx = (insp, extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, inspectPanel: 'auto', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...(insp ? { insp } : {}), ...extra,
 });
@@ -62,7 +62,8 @@ test('🔧 도현 빼기 + 다인 못 봄 (규칙 전 · ⚙ 다인 끔 · ⚙ �
     assert.ok(!o.said.some(([a, t]) => a === 'ZEN' && /판정 (회피|관망|매수)/.test(t)), `${nm}: 도현 판정 말 없음`);
     for (const x of [r, ...(r.others || [])]) { assert.ok(x.zo, nm); assert.equal(x.zo.ia, null, nm); assert.notEqual(x.reason, 'zen', nm); assert.equal(x.zen?.zo, 1, nm); }
     assert.equal(Z.capRead().n, 2, `${nm}: 승우 결재 두 번 셈 ('확실' 아님)`);
-    assert.ok(o.said.some(([a, t]) => a === 'INSP' && /다인이 이번엔 못 봐요/.test(t)), nm);
+    if (cfg.inspectPanel === 'off') assert.ok(!o.said.some(([a, t]) => a === 'INSP' && /다인|감사/.test(t) && /못 봐요|못 봄|감사 →/.test(t)), `${nm}: 🔍 v228.103 끔이면 '못 봐요' 줄 없음`);
+    else assert.ok(o.said.some(([a, t]) => a === 'INSP' && /다인이 이번엔 못 봐요/.test(t)), nm);
   }
 });
 
@@ -106,7 +107,7 @@ test('🏷 화면 이름: dispWho (도현 빼기면 ZEN → INSP · 기록 키 �
   assert.ok(!/ZEN|ACE|GUARD/.test(Object.keys(J.OUTCOME_LABEL).map(k => OW.verdictWhy({ reason: k, at: now }, now, S.DEFAULT_SETTINGS)).join(' ')));
   const ow = read('app/js/owner.js'); assert.match(ow, /verdictWhy\(J\.lastOutcome\(\), now, engine\.cfg\)/);
   const m = read('app/js/main.js');
-  assert.match(m, /const w = dw\(l\.who\), a = AGENTS\[w\]/); assert.match(m, /nameOf\(w\)\)\}<\/span><span class="role">\$\{esc\(rosterUi\(w\)/); assert.match(m, /const rosterUi = k => \(k === 'INSP' && engine\?\.cfg\?\.dainAi !== true \? [^:]+ : ROSTER\[k\]\);/); // 📝 v228.20 다인 계획이 코드면 화면 직책도
+  assert.match(m, /const w = dw\(l\.who\), a = AGENTS\[w\]/); assert.match(m, /nameOf\(w\)\)\}<\/span><span class="role">\$\{esc\(rosterUi\(w\)/); assert.match(m, /const rosterUi = k => \(k === 'INSP' && engine\?\.cfg\?\.inspectPanel === 'off' \? `계획만 \(감사 꺼짐 [^\n]+ : k === 'INSP' && engine\?\.cfg\?\.dainAi !== true \? [^:]+ : ROSTER\[k\]\);/); // 📝 v228.20 다인 계획이 코드면 화면 직책도
   assert.match(m, /const nm = dw\(name\)/); assert.match(m, /office\.say\(dw\(l\.who\)/); assert.match(m, /nameOf\(dw\(x\.who\)\)/);
   assert.match(m, /function openSheet\(k\) \{\n  k = dw\(k\);/);
   assert.match(A.ROSTER.INSP, /^감사관 · 매매 계획/);
@@ -176,6 +177,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.102';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.103';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });

@@ -1159,7 +1159,8 @@ export async function runResearch(llm, ctx, io) {
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', `📝 회의 순서: 토론 → 다인 계획 (${ctx.cfg.dainAi === true ? 'AI · 확신·손절·목표' : '코드 · 0원 · 토론 손절·목표 반영'}) → 리스크 위원회(태오 → 민호 → 서진 결론) → 승우 최종 승인`); }
     //  🔧 v192.1 이유를 정확히 (⚙ 그림자 · ⚙ 끔 · 🧮 규칙 n/needN(90) 쌓는 중 · 검사 오류) · 콘솔에서 안 잘리게 짧게 (＋ 펼침에 같은 말이 두 번 보이던 것) · 회의·코인마다 한 번
     const zWhy = !zw ? '⚙ 다인 그림자' : ctx.cfg?.inspectPanel === 'off' ? '⚙ 다인 끔' : zWhy0 || (ctx.insp ? '검사 못 함' : '다인 연결 없음');
-    if (zx && !zoc && !zoNo.has(pick.market)) { zoNo.add(pick.market); const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
+    if (zx && !zoc && ctx.cfg?.inspectPanel !== 'off' && !zoNo.has(pick.market)) { zoNo.add(pick.market); // 🔍 v228.103 ⚙ 다인 감사 끔이면 '못 봐요' 줄도 안 함 (다인은 📝 계획만 · 회의 길은 예전 끔과 같음)
+      const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
     if (zoc) {
       sayAudit(a0);
       if (zBlk && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(a0), ...gz, zo: { ia: a0.act } };

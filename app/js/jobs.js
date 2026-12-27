@@ -142,6 +142,9 @@ export const JOBS = {
   ACE: { job: '최종 결정 (📝 다인 계획 + 🛡 리스크 팀 세 의견을 보고 · 하루 한도(기본 80 · ⚙) · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'acetier', 'combo'] }, // 🧠 v226.34 acetier
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },
 };
+// 🔍 v228.103 ⚙ 다인 감사 끔(기본)이면 다인은 계획만: 직무 글에서 검사원·감사를 뺌 (⚙에서 다시 켜면 예전 글)
+export const INSP_OFF_JOB = '📝 계획만 (감사 꺼짐 · 코드 · 토론 손절·목표 반영): 성안 코드 계산표 + 강혁·동헌 가격 제안 → 손절은 좁히기만 · 목표는 낮추기만 (바닥 아래로는 안 감 · AI 0원 · ⚙ 다인 AI 계획 켜면 예전 AI 계획) → 🛡 리스크 팀 Haiku 검토 → 승우 · 🔍 검사원 4명은 쉼 (⚙ 다인 감사 · 겹치는 💪·🎯·🪝·🛡 장치가 대신)';
+export const jobOf = (k, cfg) => (k === 'INSP' && cfg?.inspectPanel === 'off' ? INSP_OFF_JOB : JOBS[k]?.job);
 export const JOB_KEYS = Object.keys(JOBS);
 export const devOf = id => id.startsWith('tune:') ? tuneDev(id.slice(5)) : DEV[id];
 
@@ -254,7 +257,7 @@ export function jobRows(cfg, ctx = {}, now = Date.now()) {
   try { x.rt = roundTripPct(c); } catch { /* 0 */ }
   return JOB_KEYS.map(k => {
     const j = JOBS[k];
-    const row = { key: k, name: nameOf(k), job: j.job, devices: [], today: ['—'], grade: '—' };
+    const row = { key: k, name: nameOf(k), job: jobOf(k, c) || j.job, devices: [], today: ['—'], grade: '—' };
     try {
       row.devices = j.devices.map(id => {
         const d = devOf(id);
