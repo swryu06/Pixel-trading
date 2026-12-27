@@ -134,9 +134,9 @@ export function hbOutcome(row, w) {
 export function hbBought(row, trades = [], positions = [], o = {}) {
   const lo = row.at - 2 * 60e3, hi = row.at + HB.boughtMin * 60e3, vOk = x => !(o.via instanceof Set) || o.via.has(x?.via || 'meet'); // 💪 v228.91 via: 이 길로 산 것만 (없으면 다)
   const t = trades.find(t => t && !t.gone && t.market === row.m && vOk(t) && (o => fin(o) && o >= lo && o <= hi)(Date.parse(t.opened)));
-  if (t) return { b: 1, ...(fin(+t.pct) ? { x: r3(+t.pct) } : {}) };
+  if (t) return { b: 1, ...(fin(+t.pct) ? { x: r3(+t.pct) } : {}), ...(t.ai?.am ? { am: 1 } : {}) }; // 👔 v228.111 승우 매수 늘리기로 산 것 (저항 완화·규칙 공부 되돌림에 안 섞음)
   const p = positions.find(p => p && p.market === row.m && vOk(p) && fin(+p.openedAt) && +p.openedAt >= lo && +p.openedAt <= hi);
-  return p ? { b: 1 } : null;
+  return p ? { b: 1, ...(p.ai?.am ? { am: 1 } : {}) } : null;
 }
 // 실제 거래 평균 (7일 · 같은 모드 · 직접 매매·지운 것 빼고)
 export function boughtAvg(trades = [], mode = 'dry', now = Date.now()) {
@@ -165,9 +165,9 @@ async function hbGrade0(api, cfg, now, o) {
     if (now - r.at < 2 * 60e3) continue;
     const B = hbBought(r, trades, pos);
     if (B) {
-      if (!r.b || (B.x != null && r.x !== B.x)) { Object.assign(r, B); n++; }
-      if (!r.lv && r.rj?.[3] === 1 && r.at >= (rsState().liveAt || 0) && rsLive(cfg, r.at)) { r.lv = 1; n++; } // 🔧 v228.92 대기 계획 매수 등 완화된 후보를 산 것도 되돌림에 셈
-      if (!r.rl && r.rh) { const rl = rlMark(r, cfg); if (rl) { r.rl = rl; n++; } } // 🛡 v228.99 약해진 규칙이 걸린 후보를 회의 뒤에 산 것도 되돌림에 셈
+      if (!r.b || (B.x != null && r.x !== B.x)) { const { am: _am, ...B1 } = B; Object.assign(r, B1); n++; }
+      if (!r.lv && !B.am && r.rj?.[3] === 1 && r.at >= (rsState().liveAt || 0) && rsLive(cfg, r.at)) { r.lv = 1; n++; } // 🔧 v228.92 대기 계획 매수 등 완화된 후보를 산 것도 되돌림에 셈
+      if (!r.rl && !B.am && r.rh) { const rl = rlMark(r, cfg); if (rl) { r.rl = rl; n++; } } // 🛡 v228.99 약해진 규칙이 걸린 후보를 회의 뒤에 산 것도 되돌림에 셈
     }
     else if (r.k === 'buy' && now - r.at >= HB.boughtMin * 60e3 && !r.c.includes('gate')) { r.c = ['gate']; n++; } // 매수 판정인데 안 삼 → 매수 직전 관문
   }

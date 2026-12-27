@@ -14,6 +14,7 @@ import { preds as jPreds, trades as jTrades } from './journal.js';
 import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
+import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
 import { CHASE, BEP, chaseLog, chaseTune, chaseGate, bePlusPairs, beSims, CONFIRM, confirmStats, DRIFT, driftStats, SPR } from './entry.js';
@@ -136,6 +137,10 @@ plRegister({ id: 'resistSoft', name: '🧱 저항 완화', set: 'resistSoft', ez
 for (const g of MB_G) plRegister({ id: `mb${g[0].toUpperCase()}${g.slice(1)}`, name: `🛒 ${MB_KO[g]}`.slice(0, 30), set: 'moreBuys', ez: '막은 후보가 비용 빼고 남은 만큼만 한 단계씩 풂 (최대 3단계)', own: 'morebuy',
   state: cx => { const m = mbMode(cx.cfg); if (m === 'off') return 'off'; if (mbRest(g, cx.now)) return 'rest'; return m === 'auto' && (+mbState().g?.[g]?.lv || 0) >= 1 ? 'live' : 'shadow'; },
   progress: cx => { const x = mbState().g?.[g] || {}, lv = +x.lv || 0; if (lv >= 3) return null; const P = x.p?.[lv + 1] || {}; void cx; return { n: +P.n || 0, need: MB.minN, d: +P.d || 0, dNeed: MB.minDays, t: fin(+P.t) && P.t !== null ? +P.t : null, tNeed: MB.t, m: fin(+P.m) && P.m !== null ? +P.m : null, mNeed: 0, noEta: 1 }; } });
+// 👔 v228.111 승우 매수 늘리기 6가지 (항목마다 한 줄 · 바로 실전 · 최근 15건 손해면 3일 연습)
+for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.slice(0, 30), set: 'aceMore', ez: '승우 관망·애매한 매수를 작게 · 손해면 그 항목 3일 연습', own: 'acemore',
+  state: cx => { const m = amMode(cx.cfg); if (m === 'off') return 'off'; if (amRest(g, cx.now)) return 'rest'; return m === 'live' ? 'live' : 'shadow'; },
+  progress: cx => { let T = []; try { T = (cx.trades() || []).filter(t => String(t?.ai?.am || '') === g && fin(+t.pct)).slice(-AM.itN).map(t => ({ v: +t.pct })); } catch { T = []; } const S = amStat(T); return { n: S.n, need: AM.itN, t: S.t, tNeed: AM.itT, m: S.m, mNeed: 0, noEta: 1 }; } });
 // 🛡 v228.99 리스크팀 규칙 공부 (풀 수 있는 판단 규칙마다 한 줄 · rlProof 그대로 · 같은 기준)
 for (const c of RL_SOFT) plRegister({ id: RL_ID[c], name: `🛡 '${rlKo(c)}' 완화`, set: 'riskLearn', ez: '이 규칙 하나로만 막은 코인이 잘 됐으면 아슬로만', own: 'risklearn',
   state: cx => { const m = rlMode(cx.cfg); if (m === 'off') return 'off'; const p = rlPhase(c, cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },

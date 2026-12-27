@@ -2,6 +2,7 @@
 import { SCALP, scalpTrail } from './sim.js';
 import { ownExit } from './tp3.js'; // 📈📦 v204
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
+import { tickWiden } from './tickfix.js'; // 📐 v228.111 손절 호가 3칸↑
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -67,6 +68,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   const rt = roundTripPct(cfg);
   let stopPct = plan.stop_price > 0 && plan.stop_price < price ? (price - plan.stop_price) / price * 100 : 1.5 * atrPct;
   stopPct = scalp ? clamp(stopPct || SCALP.stopMax, SCALP.stopMin, SCALP.stopMax) : clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
+  const s0 = stopPct; { const w = tickWiden(price, stopPct); if (w.wid && w.stopPct <= (scalp ? SCALP.stopMax : 5) + 1e-9) stopPct = w.stopPct; } // 📐 v228.111 손절이 호가 3칸보다 좁으면 3칸으로 (크기는 아래 byRisk 가 손절에 맞춰 줄여 손절까지 잃는 돈 그대로) · 회의 매수 포함 · 넓힌 값이 손절 상한(스캘핑 1.2% · 5%)을 넘으면 안 넓힘
   let targetPct = plan.target_price > price ? (plan.target_price - price) / price * 100 : 0;
   targetPct = scalp ? clamp(targetPct, Math.max(stopPct * SCALP.targetMult, rt * 3), Math.max(SCALP.targetMax, stopPct * SCALP.targetMult)) // ⚡ 60분 안에 닿을 만한 곳까지만
     : Math.max(targetPct, stopPct * 1.5, rt * 3);
@@ -81,7 +83,8 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   const fm = Number.isFinite(+floorMult) ? clamp(+floorMult, 0, 1) : 1;
   const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1) * fm;
   const sizeK = rawK > 0 ? Math.max(rawK, floorK) : 0;
-  const krw = Math.floor(Math.min(Math.min(byRisk, byCap) * sizeK, cash * 0.995));
+  const base = stopPct > s0 + 1e-12 ? Math.min(riskKRW / ((s0 + rt) / 100), byCap) * (s0 + rt) / (stopPct + rt) : Math.min(byRisk, byCap); // 📐 v228.111 넓힌 손절: 손절까지 잃는 돈(원)이 넓히기 전과 같게
+  const krw = Math.floor(Math.min(base * sizeK, cash * 0.995));
   const out = {
     krw, sizeK: +sizeK.toFixed(2), ...(rawK > 0 && rawK < floorK ? { raisedFrom: +rawK.toFixed(2) } : {}), stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2),
     stop: price * (1 - stopPct / 100), target: price * (1 + targetPct / 100),
