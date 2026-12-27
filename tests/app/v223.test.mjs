@@ -74,14 +74,14 @@ test('🔍 한 줄 글 · 단계 줄 · 합의 풀이 · 회의 뒤 엔진 결�
   assert.equal(Y.cnMath({ ev: 0.1, g: [] }), '');
   assert.match(Y.cnMath({ ev: C.CS.lo, g: [-0.5, -0.5] }), /한도에서 자름/);
   assert.equal(Y.whyText(row), '🔍 다인에서 멈춤 · 🔍 다인 감사: 안 사기');
-  assert.equal(Y.whyPipe(row), '분석 ✓ → 토론 ✓ → 다인 ✗ → 리스크 · → 승우 · → 성안 ·');
+  assert.equal(Y.whyPipe(row), '분석 ✓ → 토론 ✓ → 다인 ✗ → 리스크 · → 승우 · → 주문 ·');
   assert.equal(Y.whyText({ ...row, st: 0, w: '기준 미달' }), '🔍 분석에서 멈춤 · 기준 미달 · 합의 몫 합 +0.08 + 바탕 −0.40 = −0.32');
   assert.equal(Y.whyText({ ev: 1 }), '🔍 이유 기록 없음'); assert.equal(Y.whyPipe({ ev: 1 }), '');
   const b = { ...row, o: 'B', st: 5, w: '회의 통과 ✅ · 주문 단계로' };
   assert.equal(Y.whyText(b), '🔍 회의 통과 ✅ · 주문 단계로');
   const B = { ...b, m: 'KRW-N' }, R = { ...row, m: 'KRW-N' };
   assert.equal(Y.whyText(B, { at: 10, m: 'KRW-N', r: 'buy' }, 5), '🔍 산 것 ✅');
-  assert.match(Y.whyPipe(B, { at: 10, m: 'KRW-N', r: 'buy' }, 5), /성안 ✅$/);
+  assert.match(Y.whyPipe(B, { at: 10, m: 'KRW-N', r: 'buy' }, 5), /주문 ✅$/);
   assert.equal(Y.whyText(B, { at: 10, m: 'KRW-N', r: 'probe' }, 5), '🔍 🧪 맛보기로 산 것 ✅');
   assert.equal(Y.whyText(B, { at: 10, m: 'KRW-N', r: 'chasewait', ko: '🪝 추격 매수 대기' }, 5), '🔍 관문: 🪝 추격 매수 대기');
   assert.equal(Y.whyText(B, { at: 10, m: 'KRW-N', r: 'autdip' }, 5), '🔍 관문: 이유 기록 없음 (autdip)', '이름 없는 코드');
@@ -94,7 +94,7 @@ test('🔍 한 줄 글 · 단계 줄 · 합의 풀이 · 회의 뒤 엔진 결�
   assert.equal(Y.whyText({ ...B, m: 'KRW-X' }, o2, 5), '🔍 산 것 ✅');
   assert.equal(Y.whyText({ ...B, m: 'KRW-Y' }, o2, 5), '🔍 관문: 한도·시간');
   assert.equal(Y.whyText({ ...B, m: 'KRW-Z' }, o2, 5), '🔍 회의 통과 · 주문 결과 기록 없음');
-  assert.match(Y.whyPipe({ ...B, m: 'KRW-Z' }, o2, 5), /성안 …$/);
+  assert.match(Y.whyPipe({ ...B, m: 'KRW-Z' }, o2, 5), /주문 …$/);
   // ⏱ 타이밍 맛보기: 관망 줄도 산 것 ✅ · 못 샀으면 이유 뒤에 붙임
   const H = { ...row, m: 'KRW-T', st: 4, w: '승우 관망 (확신 40)' };
   assert.equal(Y.whyText(H, { at: 10, m: 'KRW-T', r: 'timing', t: 1 }, 5), '🔍 ⏱ 타이밍 맛보기로 산 것 ✅');

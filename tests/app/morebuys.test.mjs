@@ -190,8 +190,8 @@ test('⚙ moreBuys 네 곳 · 한 번 옮기기 · 💾 mbSt·mbBook · SW · RE
   const v = JSON.parse(ls.get('pt.settings')); assert.equal(v.moreBuys, 'auto'); assert.equal(v.maxOpen, 30); assert.equal(v.maxTradesPerDay, 300); assert.equal(S.mbMigrate(store), false, '한 번만');
   ls.set('pt.settings', JSON.stringify({ moreBuys: 'off' })); S.mbMigrate(store); assert.equal(JSON.parse(ls.get('pt.settings')).moreBuys, 'off', '직접 고른 값 그대로');
   assert.ok(B.LEVER_KEYS.includes('mbSt') && B.LEVER_KEYS.includes('mbBook'));
-  const sw = read('app/sw.js'); assert.match(sw, /'js\/morebuy\.js'/); assert.match(sw, /pt-v228\.119/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.119'/);
+  const sw = read('app/sw.js'); assert.match(sw, /'js\/morebuy\.js'/); assert.match(sw, /pt-v228\.125/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.125'/);
   const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## v228.108 🛒 매수 횟수 늘리기') > 0);
   assert.ok(!/claude-|budget_tokens/.test(read('app/js/morebuy.js')));
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

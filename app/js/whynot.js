@@ -4,7 +4,7 @@
 //  재료는 이미 있는 것만: 회의 결과 객체(도현·다인·리스크 팀·승우) · 회의 notes (심사 안 한 이유) · 회의 뒤 엔진 결과(addOutcome)
 //  모르는 단계는 지어내지 않고 '이유 기록 없음'
 import { CS } from './consensus.js';
-export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '성안'];
+export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '주문']; // 🔧 v228.121 성안은 다인에 합쳐짐 → 마지막 단계는 '주문'
 export const NO_WHY = Object.freeze({ st: -1, w: '이유 기록 없음' });
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const cut = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };

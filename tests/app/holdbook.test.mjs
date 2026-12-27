@@ -290,8 +290,8 @@ test('⚙ resistSoft 네 곳 · LEVER_KEYS · SW · README 첫 칸', () => {
   const m = read('app/js/main.js');
   assert.match(m, /f\.elements\.resistSoft\.value = \['off', 'on'\]\.includes\(c\.resistSoft\)/); assert.match(m, /c\.resistSoft = \['off', 'on'\]\.includes\(f\.elements\.resistSoft\.value\)/);
   assert.ok(B.LEVER_KEYS.includes('holdBook') && B.LEVER_KEYS.includes('rsSoftSt'));
-  const sw = read('app/sw.js'); assert.match(sw, /'js\/holdbook\.js'/); assert.match(sw, /'js\/rsoft\.js'/); assert.match(sw, /pt-v228\.119/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.119'/);
+  const sw = read('app/sw.js'); assert.match(sw, /'js\/holdbook\.js'/); assert.match(sw, /'js\/rsoft\.js'/); assert.match(sw, /pt-v228\.125/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.125'/);
   const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## v228.89 🔭 관망 성적표 + 🧱 저항 기준 연습') > 0);
   for (const f2 of ['app/js/holdbook.js', 'app/js/rsoft.js']) assert.ok(!/claude-|budget_tokens/.test(read(f2)), f2);
 });
