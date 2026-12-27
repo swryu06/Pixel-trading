@@ -141,6 +141,9 @@ test('엔진: 돌파 마감 → 코드 리스크 팀 다시 → ×0.5 매수 (�
   // 15분 지남 → 취소
   reset(); e = mk(); e.api = { candles: async () => raw(1000) }; e.amAdd(r0, T0);
   await e.amTickE(T0 + 15 * MIN + 66e3); assert.equal(e.amOn.length, 0); assert.ok(e.said.some(([, t]) => /🧱 다인 매도벽 15분 안에 조건이 안 닿아 취소/.test(t)), e.said.map(x => x[1]).join('\n'));
+  // 다인 계획·리스크 팀 칸이 없는 7번 조건 → 안 삼 (크기·손절 모름)
+  reset(); e = mk(); e.api = { candles: async () => raw(1031) }; e.amAdd({ ...r0, amP: undefined }, T0); await e.amTickE(T0 + 61e3);
+  assert.equal(e.got, undefined); assert.equal(e.amOn.length, 0);
   // 닿을 때 리스크 팀(코드)이 막음 → 안 삼 (BTC 급락)
   reset(); e = mk(); e.btc15 = () => -3; e.api = { candles: async () => raw(1031) }; e.amAdd(r0, T0); await e.amTickE(T0 + 61e3);
   assert.equal(e.got, undefined, e.said.map(x => x[1]).join('\n')); assert.ok(e.said.some(([w, t]) => w === 'GUARD' && /리스크 팀이 막아 안 삽니다/.test(t) && !/못 함/.test(t)), e.said.map(x => x[1]).join('\n'));

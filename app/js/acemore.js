@@ -10,8 +10,8 @@
 //   7 🧱 v228.112 다인이 '바로 위 저항·매도벽' 하나만으로 관망 (승우 앞에서 멈춤) → 4번과 같은 15분 조건 주문 ×0.5
 //        걸 때·닿을 때 둘 다 코드 리스크 팀(태오→민호→서진 · 타이밍 위험은 안 셈)이 막으면 안 삼 · 공지·BTC 급락·호가 얇음이면 안 걸음
 //  순서: 저항 강함→4 · 약함/모름→1 · 승우 SMALL_BUY→5 · 그 밖 기준 아래 매수→2 · 숫자 없는 관망→3
-//  안전: 꼬리표 pos.ai.am = '1'~'6' (거래 trade.ai.am) · 하루 이 길로 산 것 15건까지 · 손절·예산·동시 보유·하루 손실·브레이커·공지·호가 얇음·BTC 급락·틱 검사는 그대로
-//   ↩ 자동 복귀: 항목마다 최근 15건 비용 뺀 평균 < 0 · t < −1 → 그 항목 3일 연습(기록만) · 전체 최근 30건 평균 < 0 · t < −1.5 → 6개 모두 3일 연습
+//  안전: 꼬리표 pos.ai.am = '1'~'7' (거래 trade.ai.am) · 하루 이 길로 산 것 15건까지 · 손절·예산·동시 보유·하루 손실·브레이커·공지·호가 얇음·BTC 급락·틱 검사는 그대로
+//   ↩ 자동 복귀: 항목마다 최근 15건 비용 뺀 평균 < 0 · t < −1 → 그 항목 3일 연습(기록만) · 전체 최근 30건 평균 < 0 · t < −1.5 → 7개 모두 3일 연습
 //   연습(⚙ shadow · 쉼 · 하루 한도)은 그때 샀다면을 줄로 남기고 60분 뒤 비용 빼고 채점 (holdbook 과 같은 셈 · mbOutcome)
 //  가벼운 모듈 (store · rsoft · acevo · morebuy 만 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js 안 바꿈)
 import { load, save, srvView } from './store.js';
@@ -327,6 +327,7 @@ export const amMethods = {
     if (!this.timer || this.reloading) return 'halt';
     const g = AM_G.includes(String(x.w?.g)) ? String(x.w.g) : '4';
     if (amGate(this.cfg, g, now) !== 'live') return 'off';
+    if (g === '7' && !(+r0?.amP?.plan?.stop_price > 0 && r0?.amP?.guard)) return 'no'; // 🧱 다인 계획·리스크 팀 칸 없이는 안 삼 (크기·손절 모름)
     const k = px / x.w.px0, pl = r0.plan || r0.amP?.plan || {};
     const res = { ...r0, decision: 'BUY', pick: { ...r0.pick, ticker: { ...(r0.pick?.ticker || {}), price: px }, seenAt: now }, plan: { ...pl, ...(pl.stop_price > 0 ? { stop_price: pl.stop_price * k } : {}), ...(pl.target_price > 0 ? { target_price: pl.target_price * k } : {}) },
       ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', risk_codes: [], confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, am: g }, guard: { ...(r0.guard || r0.amP?.guard || {}), approve: true }, wait: null, acd: undefined, amW: undefined, amP: undefined, am: g, amK: AM_K[g], ai: { ...(r0.ai || {}), am: g }, extra: false };
