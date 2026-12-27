@@ -19,7 +19,7 @@ const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1e3) / 1e3;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 import { TF, tickNo, tickReal, tickOf } from './tickfix.js';
-import { tkTgCap, tkTgHi, isBrk, BRK_IDS, tkRtCount, tkCmp, TB } from './tkbrk.js'; // 📐 v228.113 돌파 되돌림 · 목표 상한
+import { tkTgCap, tkTgHi, isBrk, BRK_IDS, tkRtCount, tkCmp, TB } from './tkbrk.js'; // 📐 v228.115 돌파 되돌림 · 목표 상한
 
 export const TK = Object.freeze({
   key: 'techLaneSt', logKey: 'techLaneLog', via: 'tk:', lane: '🎯 유진 기술', tag: '📐',
@@ -167,11 +167,11 @@ export function tkBar(id, P, i) {
       const H = maxH(S, i - 60, i - 6), near = maxH(S, i - 5, i - 1);
       return near <= H && c[i] > H && c[i - 1] <= H ? { why: '60분 전고점 위로 마감', line: H } : null;
     }
-    case 'sqz': return I.sqOn[i - 1] === 1 && I.sqOn[i] === 0 && I.mom[i] > 0 && I.mom[i] > I.mom[i - 1] ? { why: '볼린저 수축 풀림 · 힘 위로', line: fin(I.hh[i - 1]) && c[i] > I.hh[i - 1] ? I.hh[i - 1] : c[i - 1] } : null; // 📐 v228.113 돌파선: 20봉 고점을 넘었으면 그 값 · 아니면 앞 봉 마감
+    case 'sqz': return I.sqOn[i - 1] === 1 && I.sqOn[i] === 0 && I.mom[i] > 0 && I.mom[i] > I.mom[i - 1] ? { why: '볼린저 수축 풀림 · 힘 위로', line: fin(I.hh[i - 1]) && c[i] > I.hh[i - 1] ? I.hh[i - 1] : c[i - 1] } : null; // 📐 v228.115 돌파선: 20봉 고점을 넘었으면 그 값 · 아니면 앞 봉 마감
     case 'vol': return v[i] >= 3 * (I.va[i] || Infinity) && fin(I.hh[i - 1]) && c[i] > I.hh[i - 1] && green(S, i) ? { why: `거래 ×${r2(v[i] / I.va[i])} · 20봉 고점 위로`, line: I.hh[i - 1] } : null;
     case 'up3': {
       for (let k = i - 3; k <= i; k++) if (!green(S, k) || (k > i - 3 && !(c[k] > c[k - 1]))) return null;
-      const g = c[i] / o[i - 3] - 1; return g >= 0.003 && g <= 0.015 && v[i] >= (I.va[i] || Infinity) && !green(S, i - 4) ? { why: `1분 양봉 4개 연속 +${pc(g)}%`, line: c[i - 1] } : null; // 📐 v228.113 돌파선: 앞 봉 마감
+      const g = c[i] / o[i - 3] - 1; return g >= 0.003 && g <= 0.015 && v[i] >= (I.va[i] || Infinity) && !green(S, i - 4) ? { why: `1분 양봉 4개 연속 +${pc(g)}%`, line: c[i - 1] } : null; // 📐 v228.115 돌파선: 앞 봉 마감
     }
     case 'sup': {
       const p1 = I.pl1[i], p2 = I.pl2[i]; if (p1 < 0 || p2 < 0 || i - p2 > 90) return null;
@@ -297,7 +297,7 @@ export function tkPair(rows, id, live) {
 //   🔧 예전엔 '더 나은 값 고르기' 줄이 주석 안에 들어가 맞춤이 한 번도 안 됐음 → 고침
 export function tkTune(rows, id, cost = { fee: 0.04, slip: 0.05 }) {
   const F = FAM[TECH_BY[id]?.fam] || FAM.dip, xs = rows.filter(r => r.i === id && r.s && r.f && !r.k && fin(r.x) && fin(r.n) && fin(r.e));
-  const base = { tg: tkTgCap(F.tg, F.sl), sl: F.sl, mm: F.mm, n: xs.length, tuned: false }; // 📐 v228.113 목표 상한 [손절×2, min(손절×2.5, 1.5%)]
+  const base = { tg: tkTgCap(F.tg, F.sl), sl: F.sl, mm: F.mm, n: xs.length, tuned: false }; // 📐 v228.115 목표 상한 [손절×2, min(손절×2.5, 1.5%)]
   if (xs.length < TK.tuneN) return base;
   const mk = 2 * cost.fee, mt = 2 * cost.fee + cost.slip;
   const ev = (tg, sl) => xs.reduce((s, r) => s + (r.n <= -sl ? -sl - mt : r.x > tg ? tg - mk : r.e - mt), 0) / xs.length;
@@ -305,7 +305,7 @@ export function tkTune(rows, id, cost = { fee: 0.04, slip: 0.05 }) {
   for (let a = Math.round(Math.max(0.4, F.tg * 0.5) * 20); a <= Math.round(F.tg * 2 * 20); a++) for (let b = Math.round(Math.max(TK.slMin, F.sl * 0.5) * 20); b <= Math.round(Math.min(1.2, F.sl * 2) * 20); b++) {
     const tg = r2(a / 20), sl = r2(b / 20);
     if (tg < TK.rrMin * sl - 1e-9) continue; // 목표 ≥ 손절 × 2
-    if (tg > tkTgHi(sl) + 1e-9) continue; // 📐 v228.113 목표 ≤ min(손절 × 2.5, 1.5%) (맞춤이 돌파를 +2.6% 까지 올렸던 것 막음)
+    if (tg > tkTgHi(sl) + 1e-9) continue; // 📐 v228.115 목표 ≤ min(손절 × 2.5, 1.5%) (맞춤이 돌파를 +2.6% 까지 올렸던 것 막음)
     if (tg < 2 * mk || TK.splitAt * tg <= 2 * (cost.fee + cost.slip)) continue; // 🔧 검사: 나눠 팔기 반(목표 60%)이 본전+비용 선보다 위여야 (아니면 반 팔자마자 남은 반이 손절)
     const m = ev(tg, sl); if (m > best.m + 1e-9) best = { tg, sl, m };
   }
@@ -379,7 +379,7 @@ export function tkGuardNo(o) {
 // ── 화면 (작게 · 서버 → 폰 3KB 안) ─────────────────────────────────────────
 //  view: { md, today: { n, pnl, buy }, open, t: [[id, 상태, 오늘 매수, n7, 승률, 평균, t, 체결률, 목표, 손절, 방식, A 평균, B 평균]], skip }
 //  📐 v228.111 k: { n(오늘 호가 단위로 안 산 신호), by: { id: n }, ex: [[id, 코인, d, 산 ms]](호가 단위 손해 · 성적 제외 · 최근 8), exN }
-//  📐 v228.113 b: { rt: { id: [대기, 성공, 놓침, 실패] }, cm: { id: [예전 n, 평균, 합, 새 n, 평균, 합] }, th: { n, by }(오늘 얇은 호가로 안 삼), sl: [[코인, 밀림 %, 건]] }
+//  📐 v228.115 b: { rt: { id: [대기, 성공, 놓침, 실패] }, cm: { id: [예전 n, 평균, 합, 새 n, 평균, 합] }, th: { n, by }(오늘 얇은 호가로 안 삼), sl: [[코인, 밀림 %, 건]] }
 export function tkSum(cfg, stAll, rows, trades = [], now = Date.now(), dayBuy = null, tune = null, tick = null, bx = null) {
   const md = tkModeOf(cfg), d0 = kstDay(now), wk = now - 7 * 864e5, live = (trades || []).filter(t => isTkVia(t?.via) && t.mode === (cfg?.mode || 'dry'));
   const today = live.filter(t => kstDay(Date.parse(t.at)) === d0);
@@ -410,7 +410,7 @@ export function tkIn(x) {
     t: (() => { const md = TK_MODES.includes(x.md) ? x.md : 'live', by = Object.fromEntries(x.t.filter(r => Array.isArray(r) && TECH_BY[r[0]]).slice(0, 30).map(r => [r[0], r])); return TECH.map(T => { const r = by[T.id]; if (!r) return defRow(T, md); return [r[0], String(r[1] || '').slice(0, 8), num(r[2]) || 0, num(r[3]) || 0, num(r[4]), num(r[5]), num(r[6]), num(r[7]), num(r[8]) ?? FAM[T.fam].tg, num(r[9]) ?? FAM[T.fam].sl, r[10] === 'A' ? 'A' : 'B', num(r[11]), num(r[12])]; }); })(),
     skip: TK_SKIP.map(s => s.ko), k: tkKIn(x.k), b: tkBIn(x.b) };
 }
-// 📐 v228.113 돌파 되돌림 · 얇은 호가 · 밀림 칸 (모양 틀리면 빈 칸)
+// 📐 v228.115 돌파 되돌림 · 얇은 호가 · 밀림 칸 (모양 틀리면 빈 칸)
 export function tkBIn(b) {
   const nz = v => (v == null || v === '' || !fin(+v) ? 0 : +v), nn = v => (v == null || v === '' || !fin(+v) ? null : +v);
   const o = { rt: {}, cm: {}, th: { n: 0, by: {} }, sl: [] };
@@ -452,7 +452,7 @@ export function tkHtml(v, esc = s => String(s)) {
       h += `<tr><td>${esc(T.ko)}</td><td>${esc(ST_KO[r[1]] || r[1])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4] == null ? '—' : `${r[4]}%`}</td><td>${sg(r[5])}%</td><td>${r[6] == null ? '—' : r[6]}</td><td>${r[7] == null ? '—' : `${r[7]}%`}</td><td>+${r[8] ?? '—'}% / −${r[9] ?? '—'}%</td><td>${r[10] === 'A' ? '한 번에' : '나눠 사기'} <small>(A ${sg(r[11])} · B ${sg(r[12])})</small></td></tr>`;
     }
     h += '</table>';
-    if (f === 'brk') { // 📐 v228.113 돌파는 되돌림 확인 뒤 삼 (신호 때 사던 예전 방식은 그림자 비교만)
+    if (f === 'brk') { // 📐 v228.115 돌파는 되돌림 확인 뒤 삼 (신호 때 사던 예전 방식은 그림자 비교만)
       const ln = ts.map(T => { const r = Bx.rt[T.id] || [0, 0, 0, 0], c = Bx.cm[T.id], th = +Bx.th.by?.[T.id] || 0; return `${esc(T.ko)}: 되돌림 대기 ${r[0]} · 성공 ${r[1]} · 놓침 ${r[2]} · 실패 ${r[3]}${c ? ` · 예전(신호 때) ${c[0]}번 합 ${sg(c[2])}%p vs 새(되돌림) ${c[3]}번 합 ${sg(c[5])}%p` : ''}${th ? ` · 얇은 호가 ${th}` : ''}`; });
       h += `<p class="note">↩ 돌파는 신호 봉에서 안 사고 1~3분 안에 돌파선까지 되돌아와 선 위 양봉으로 마감하면 삼 (7일)<br>${ln.join('<br>')}</p>`;
     }

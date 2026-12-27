@@ -13,7 +13,7 @@ test('📋 직무표: 하준 = 🔥 급등 찾기(1분마다) + 체결·호가 �
   assert.ok(!/급등/.test(JOBS.WATCH.job), '지훈 직무에 급등 없음');
   assert.match(JOBS.WATCH.job, /보유 코인 감시/); assert.match(JOBS.WATCH.job, /매도/);
   assert.ok(!JOBS.WATCH.devices.includes('hunt'));
-  assert.deepEqual(JOBS.WATCH.devices, ['sellmeet', 'check20'], '지훈 장치 그대로');
+  assert.deepEqual(JOBS.WATCH.devices, ['sellmeet', 'check20', 'yjLearn'], '지훈 장치 그대로 (+ 🎯 v228.111 🧭 유진 손절 같이 복기)');
 });
 
 test('🔥 hunt.js: 찾음·뺌 말은 하준(TAPE) · 지훈(WATCH) 말 없음 · 화면 글도 하준', () => {
@@ -32,7 +32,7 @@ test('🔧 숫자·시간 그대로 · 다른 곳 글', () => {
   assert.ok(!/지훈이 급등|지훈이 찾은 급등/.test(read('app/js/settingsui.js') + read('app/js/jobs.js')));
   const rd = read('app/README.md');
   assert.match(rd, /v225\.1 급등 찾기 → 하준/); assert.match(rd, /\*\*하준\*\*이 1분마다 급등을 찾음/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.112';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.115';$/m);
 });
 
 test('📋 오늘 한 일: 급등 찾은 수는 하준 칸 · 지훈 칸에 없음', () => {
