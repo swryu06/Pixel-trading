@@ -17,7 +17,7 @@ import { load, save, srvView, roWatch } from './store.js';
 import { Broker, noFill, unknownErr } from './broker.js';
 import { tickOf } from './wall.js';
 import { tgtExit, laneOf } from './mfetgt.js';
-import { isDeskPos, isSqzhPos } from './risk.js';
+import { isDeskPos, isSqzhPos, isTkPos } from './risk.js';
 
 export const TL = Object.freeze({
   key: 'tpLimitLog', keep: 600, proofN: 30, tMin: 1, actN: 20, offMs: 3 * 864e5, pollMs: 5e3, pollNowMs: 1500, pollMax: 3,
@@ -426,7 +426,7 @@ export function installTpLimit(P) {
     for (const p of ms) this.closing.add(p.id);
     let err = null;
     try {
-      if (((why === 'target' && fraction >= 1) || (why === 'partial' && real.tl?.why === 'partial')) && real.tl && !real.tl.fin) await this.tlGrace(real); // 📐 v228.111 나눠 팔기 자리 지정가도 받을 틈
+      if (((why === 'target' && fraction >= 1) || (why === 'partial' && isTkPos(real))) && real.tl && !real.tl.fin) await this.tlGrace(real); // 📐 v228.111 나눠 팔기 자리 지정가도 받을 틈
       for (const p of ms) await clearTl(this.api, p.tl, { sleep: x => this.tlSleep(x), now: this.tlNow() });
       if (real.tl && why !== 'sos') await this.tlFree(real); // 🆘 폰이 이미 판 것 (장부만): 코인은 안 돌아옴 → 기다리지 않음
     } catch (e) { err = e; } finally { for (const p of ms) this.closing.delete(p.id); }

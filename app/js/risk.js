@@ -68,7 +68,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   const rt = roundTripPct(cfg);
   let stopPct = plan.stop_price > 0 && plan.stop_price < price ? (price - plan.stop_price) / price * 100 : 1.5 * atrPct;
   stopPct = scalp ? clamp(stopPct || SCALP.stopMax, SCALP.stopMin, SCALP.stopMax) : clamp(stopPct, Math.max(0.6, atrPct || 0), 5);
-  const s0 = stopPct; { const w = tickWiden(price, stopPct); if (w.wid) stopPct = w.stopPct; } // 📐 v228.111 손절이 호가 3칸보다 좁으면 3칸으로 (크기는 아래 byRisk 가 손절에 맞춰 줄여 손절까지 잃는 돈 그대로) · 회의 매수 포함
+  const s0 = stopPct; { const w = tickWiden(price, stopPct); if (w.wid && w.stopPct <= (scalp ? SCALP.stopMax : 5) + 1e-9) stopPct = w.stopPct; } // 📐 v228.111 손절이 호가 3칸보다 좁으면 3칸으로 (크기는 아래 byRisk 가 손절에 맞춰 줄여 손절까지 잃는 돈 그대로) · 회의 매수 포함 · 넓힌 값이 손절 상한(스캘핑 1.2% · 5%)을 넘으면 안 넓힘
   let targetPct = plan.target_price > price ? (plan.target_price - price) / price * 100 : 0;
   targetPct = scalp ? clamp(targetPct, Math.max(stopPct * SCALP.targetMult, rt * 3), Math.max(SCALP.targetMax, stopPct * SCALP.targetMult)) // ⚡ 60분 안에 닿을 만한 곳까지만
     : Math.max(targetPct, stopPct * 1.5, rt * 3);

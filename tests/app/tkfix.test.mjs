@@ -227,6 +227,24 @@ test('⑤ codeBuy: 손절이 호가 3칸보다 좁으면 넓히고 크기 줄임
   ({ e, buys } = mk()); r = await e.codeBuy({ ...o, tick: 6 }); assert.equal(r.no, 'tick'); assert.equal(buys.length, 0, '목표 1.5% < 3칸 1.8%');
 });
 
+test('🔧 검토: 0.1원 밑 코인은 표(0.0001)가 너무 거칠어 거르지 않음 (호가 목록이 넓으면 그걸로) · 회의 손절을 상한 넘게 안 넓힘 · tickOf(주문 값)는 그대로', () => {
+  assert.equal(TF.tickOf(0.02), 0.0001, '주문 값 계산 표는 그대로'); assert.equal(TF.tickOf(0.5), 0.0001);
+  assert.equal(TF.tickFilt(0.5), 0.0001); assert.equal(TF.tickFilt(0.02), 1e-5); assert.equal(TF.tickFilt(0.0009), 1e-7);
+  assert.equal(TL.tkTickNo(0.02, { sl: 0.5, tg: 1 }), '', 'SHIB·PEPE 같은 값: 표만으론 안 거름');
+  assert.equal(TL.tkTickNo(0.0009, { sl: 0.5, tg: 1 }), '');
+  assert.match(TL.tkTickNo(0.02, { sl: 0.5, tg: 1 }, 0.0001), /^tick: 호가 한 칸/, '호가 목록이 0.0001 칸이면 거름');
+  const cfg = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 1, maxPositionPct: 100, minSizePct: 50 };
+  for (const price of [0.0009, 0.02, 0.05]) {
+    const a = R.sizePlan({ price, plan: { stop_price: price * 0.995, target_price: price * 1.01, size_pct: 100 }, atrPct: 0.4, cfg, equity: 1e6, cash: 1e6, scalp: true });
+    assert.equal(a.stopPct, 0.5, `${price}: 손절 ${a.stopPct}`);
+  }
+  assert.match(read('app/js/risk.js'), /w\.stopPct <= \(scalp \? SCALP\.stopMax : 5\)/);
+});
+
+test('🔧 검토: (B) 작은 보유라 나눠 팔기 자리에 전량(target)을 걸었어도 엔진 나눠 팔기 신호 때 걸린 지정가가 받을 틈 (취소 → 시장가 전에)', () => {
+  assert.match(read('app/js/tplimit.js'), /\(why === 'partial' && isTkPos\(real\)\)\) && real\.tl && !real\.tl\.fin\) await this\.tlGrace\(real\)/);
+});
+
 test('⑥ 🧯 하람 사고 보고: 코드·기술 길(via) 거래는 확신 칸 없이 적음 → "확신 null" 안 뜸 (labhr.js 는 고정이라 그대로) · 회의 매수 확신은 그대로', () => {
   mem.clear();
   const t = { pid: 'x1', opened: '2026-12-27T08:20:00Z', at: '2026-12-27T08:22:00Z', name: '스타크넷', market: 'KRW-STRK', entry: 87, exit: 86.48, via: 'tk:vwap', conf: null, thesis: '🎯 유진 기술 · VWAP 아래 되돌림', stopPct0: 0.45, targetPct0: 0.5, why: 'stop', pct: -0.68, pnl: -85, holdMin: 2, mode: 'live' };

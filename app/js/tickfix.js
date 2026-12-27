@@ -20,8 +20,14 @@ export function bookTick(units) {
   }
   return fin(best) ? +best.toPrecision(8) : 0;
 }
+// 거르기용 표: 1원 미만은 tickOf 의 한 칸(0.0001)이 너무 거칠어 (0.1원 밑 코인이 '한 칸 > 0.1%' 로 잘못 걸러지고 회의 손절이 수십 %로 넓혀짐)
+//  → 0.1원 밑은 더 잘게 (값의 0.01~0.1%) · 실제로 더 넓으면 호가 목록 칸 사이(seen)가 잡음 · 주문 값 계산(tickOf)은 그대로
+export function tickFilt(p) {
+  p = +p || 0;
+  return p >= 0.1 ? tickOf(p) : p >= 0.01 ? 1e-5 : p >= 1e-3 ? 1e-6 : p >= 1e-4 ? 1e-7 : 1e-8;
+}
 // 실제 쓸 호가 단위: 표 · 호가 목록 칸 사이 중 넓은 쪽
-export const tickReal = (px, seen = 0) => Math.max(tickOf(px), +seen > 0 ? +seen : 0);
+export const tickReal = (px, seen = 0) => Math.max(tickFilt(px), +seen > 0 ? +seen : 0);
 export const tickPct = (px, seen = 0) => (+px > 0 ? tickReal(px, seen) / +px * 100 : Infinity);
 // 손절·목표 % 가 호가 칸으로 괜찮은지 → '' 이면 됨 · 아니면 'tick: …'
 export function tickNo(px, stopPct, targetPct, seen = 0, o = {}) {
