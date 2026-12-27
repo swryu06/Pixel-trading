@@ -14,6 +14,7 @@ import { load, save } from './store.js';
 import { exitWhy } from './analog.js';
 import { RISK_KO } from './scorediag.js';
 import { RS, rsJudge, rsLive, rsMode, rsPhase, rsState, rsProof, rsRevert, rsStep, rtOf, codeWall, tOf, kstDay, rsMemoReset } from './rsoft.js';
+import { rlMode, rlLiveSet, rlHits, rlQ, rlStep, rlMark, rlSum, rlState } from './risklearn.js'; // 🛡 v228.99 리스크팀 규칙 공부 (줄에 코드 규칙 rh·rn·q·rl · 채점 뒤 한 걸음)
 
 export const HB = Object.freeze({ key: 'holdBook', days: 7, dayCap: 120, sCap: 300, lvCap: 120, lvDays: 30, dedupMin: 60, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, boughtMin: 30, minN: 10, t: 1.5, maxTags: 6, slimRows: 10, slimMax: 1500, memoMs: 15e3 });
 export const HB_KO = Object.freeze({ ...RISK_KO, below_bar: '점수 기준 아래', gate: '매수 직전 관문', insp: '다인 감사', more: '회의 못 감', nocode: '이유 없음' });
@@ -28,15 +29,17 @@ const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-
 const TAG_RE = /^[a-z_]{2,16}$/;
 
 export const hbRows = () => { try { const s = load(HB.key, null); return Array.isArray(s?.rows) ? s.rows.filter(r => r && typeof r === 'object' && typeof r.m === 'string' && fin(r.at)) : []; } catch { return []; } };
+// 🛡 v228.99 리스크팀 규칙 공부: 규칙 하나뿐인 관망 줄 q 는 그림자처럼 따로 (sCap · 30일) · 약해진 규칙으로 산 줄 rl 은 lv 와 같이 (⚙ 끔이면 이 칸이 없어 예전 그대로)
 // 🔧 7일 · 하루 dayCap 줄 (넘치면 못 채점 → 회의 못 감·기준 아래 → 오래된 것부터 버림) · 그림자 s · 실전 영향 lv 줄은 따로 (증명·되돌림이 일반 줄에 밀려 사라지지 않게)
 const dropW = r => (r.gx ? 0 : r.k === 'more' || r.k === 'bar' ? 1 : 2);
 export function hbPrune(rows, now = Date.now()) {
-  const ok = rows.filter(r => r.at <= now + 60e3 && now - r.at <= (r.lv ? HB.lvDays : HB.days) * DAY).sort((a, b) => a.at - b.at);
-  const lv = ok.filter(r => r.lv).slice(-HB.lvCap), sh = ok.filter(r => r.s && !r.lv).slice(-HB.sCap);
+  const L = r => r.lv || r.rl;
+  const ok = rows.filter(r => r.at <= now + 60e3 && now - r.at <= (L(r) || r.q ? HB.lvDays : HB.days) * DAY).sort((a, b) => a.at - b.at);
+  const lv = ok.filter(L).slice(-HB.lvCap), sh = ok.filter(r => r.s && !L(r)).slice(-HB.sCap), qq = ok.filter(r => r.q && !r.s && !L(r)).slice(-HB.sCap);
   const byD = {};
-  for (const r of ok) if (!r.lv && !r.s) (byD[kstDay(r.at)] ||= []).push(r);
+  for (const r of ok) if (!L(r) && !r.s && !r.q) (byD[kstDay(r.at)] ||= []).push(r);
   const gen = Object.values(byD).flatMap(a => (a.length <= HB.dayCap ? a : [...a].sort((x, y) => dropW(y) - dropW(x) || y.at - x.at).slice(0, HB.dayCap)));
-  return [...lv, ...sh, ...gen].sort((a, b) => a.at - b.at);
+  return [...lv, ...sh, ...qq, ...gen].sort((a, b) => a.at - b.at);
 }
 const hbSave = (rows, now) => { save(HB.key, { v: 1, rows: hbPrune(rows, now) }); slim = null; };
 
@@ -52,6 +55,7 @@ export function hbWhy(r, b, need) {
   else if (r.zen && codesOf(r.zen.risk_codes).length) c = codesOf(r.zen.risk_codes);
   else if (rs === 'risk') { const t = r.guard?.team || {}; c = [...new Set(['AGGR', 'NEUT', 'CONS'].flatMap(k => (t[k]?.approve === false ? codesOf(t[k].risk_codes) : [])))]; }
   if ((r.ace?.rsc || r.zen?.rsc) && !c.includes('resistance')) c = ['resistance', ...c]; // 🧱 실전이 저항을 뺐는데도 관망 (다른 위험 · 거절권 못 씀)
+  const rlc = [...codesOf(r.ace?.rlc), ...codesOf(r.zen?.rlc)].filter(x => !c.includes(x)); if (rlc.length) c = [...new Set(rlc), ...c]; // 🛡 v228.99 실전이 약한 규칙을 뺐는데도 관망
   if (rs === 'weak' || r.bh || r.ace?.bar) c = [...c, 'below_bar']; // 🔧 승우 매수 의견이 🎚 기준 아래라 관망 (barHold) → '이유 없음' 이 아니라 기준 아래
   if (['insp', 'orc', 'zocap'].includes(rs)) c = [...c, 'insp'];
   if (!c.length) c = ['nocode'];
@@ -66,7 +70,7 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
   const need = fin(res.need) ? res.need : fin(res.needBase) ? res.needBase : null;
   const byM = new Map();
   for (const r of [res, ...(res.others || []), ...(res.extras || [])]) if (r?.market && r.decision && r.reason !== 'error' && !byM.has(r.market)) byM.set(r.market, r);
-  const rt = r3(rtOf(cfg)), live = rsLive(cfg, now), out = [];
+  const rt = r3(rtOf(cfg)), live = rsLive(cfg, now), out = [], rlOn = rlMode(cfg) !== 'off', rlL = rlOn ? rlLiveSet(cfg, now) : null;
   for (const b of res.board) {
     if (!b || b.pre || b.ai0 || typeof b.market !== 'string' || out.some(x => x.m === b.market)) continue;
     const pick = (snap?.picks || []).find(p => p.market === b.market) || null, r = byM.get(b.market) || null;
@@ -77,6 +81,13 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
     if (J?.known) row.rj = [J.rp, J.rn, J.lim, J.weak ? 1 : 0];
     if (W.k !== 'buy' && W.c.length === 1 && W.c[0] === 'resistance' && J?.weak) row.s = 1; // 🧱 저항 완화 그림자 매수
     if (W.k === 'buy' && live && J?.weak && (r?.ace?.rsc || r?.zen?.rsc || codeWall(pick))) row.lv = 1; // 🧱 실전 완화가 이 매수에 닿음
+    if (rlOn) { // 🛡 v228.99 코드 리스크 팀 규칙 (약하게 바꾸기 전) · 이유 하나뿐인 규칙 q · 약해진 규칙으로 산 rl
+      let h = null; try { h = rlHits(b.rk); } catch { h = null; }
+      if (h?.rh.length) row.rh = h.rh;
+      if (h?.rn.length) row.rn = h.rn;
+      const q = W.k !== 'buy' ? rlQ(W.c, h?.rh) : null; if (q) row.q = q;
+      if (W.k === 'buy' && rlL.size) { const rl = [...new Set([...(h?.rh || []), ...(r?.ace?.rlc || []), ...(r?.zen?.rlc || [])])].filter(c => rlL.has(c)); if (rl.length) row.rl = rl; }
+    }
     out.push(row);
   }
   return out;
@@ -89,7 +100,7 @@ export function hbMerge(rows, add, now = Date.now()) {
     const i = out.findIndex(y => y.m === x.m && !y.g && !y.gx && Math.abs(x.at - y.at) < HB.dedupMin * 60e3);
     if (i < 0) { out.push(x); n++; continue; }
     const y = out[i];
-    if (x.k === 'buy' && y.k === 'buy') { if (x.lv && !y.lv) { out[i] = { ...y, lv: 1 }; n++; } continue; }
+    if (x.k === 'buy' && y.k === 'buy') { let u = null; if (x.lv && !y.lv) u = { ...y, lv: 1 }; if (x.rl && !y.rl) u = { ...(u || y), rl: x.rl }; if (u) { out[i] = u; n++; } continue; } // 🛡 v228.99 rl 도 합침
     if (rankOf(x) > rankOf(y)) { out[i] = x; n++; }
   }
   return { rows: out, n };
@@ -156,6 +167,7 @@ async function hbGrade0(api, cfg, now, o) {
     if (B) {
       if (!r.b || (B.x != null && r.x !== B.x)) { Object.assign(r, B); n++; }
       if (!r.lv && r.rj?.[3] === 1 && r.at >= (rsState().liveAt || 0) && rsLive(cfg, r.at)) { r.lv = 1; n++; } // 🔧 v228.92 대기 계획 매수 등 완화된 후보를 산 것도 되돌림에 셈
+      if (!r.rl && r.rh) { const rl = rlMark(r, cfg); if (rl) { r.rl = rl; n++; } } // 🛡 v228.99 약해진 규칙이 걸린 후보를 회의 뒤에 산 것도 되돌림에 셈
     }
     else if (r.k === 'buy' && now - r.at >= HB.boughtMin * 60e3 && !r.c.includes('gate')) { r.c = ['gate']; n++; } // 매수 판정인데 안 삼 → 매수 직전 관문
   }
@@ -171,8 +183,9 @@ async function hbGrade0(api, cfg, now, o) {
       if (g) { r.g = g; n++; }
     }
   }
-  if (n) { const cur = hbRows(), keep = new Map(rows.map(r => [`${r.m}|${r.at}`, r])); hbSave(cur.map(r => { const k = keep.get(`${r.m}|${r.at}`); return k ? (r.lv && !k.lv ? { ...k, lv: 1 } : k) : r; }), now); } // 🔧 v228.92 채점 중 회의가 붙인 lv 는 남김 // 채점 중 새로 들어온 회의 줄도 남김
+  if (n) { const cur = hbRows(), keep = new Map(rows.map(r => [`${r.m}|${r.at}`, r])); hbSave(cur.map(r => { const k = keep.get(`${r.m}|${r.at}`); return k ? (r.lv && !k.lv ? { ...k, lv: 1, ...(r.rl && !k.rl ? { rl: r.rl } : {}) } : r.rl && !k.rl ? { ...k, rl: r.rl } : k) : r; }), now); } // 🔧 v228.92 채점 중 회의가 붙인 lv 는 남김 // 채점 중 새로 들어온 회의 줄도 남김
   try { const s = rsStep(cfg, hbRows(), boughtAvg(trades, cfg.mode, now).m, now); if (s) { slim = null; if (o.say) o.say(s.say); else pend = [...pend, s.say].slice(-5); } } catch { /* 기록만 */ }
+  try { for (const t of rlStep(cfg, hbRows(), boughtAvg(trades, cfg.mode, now).m, now)) { rlSlimV = null; if (o.say) o.say(t); else pend = [...pend, t].slice(-5); } } catch { /* 기록만 */ } // 🛡 v228.99
   return n;
 }
 // 엔진 v175Tick 고리 (10분마다 · 기다리지 않음 · 실패해도 매매 그대로)
@@ -274,3 +287,16 @@ export function hbCard(cfg = {}, now = Date.now(), sv = null, srv = false) {
   return L.join('');
 }
 export { rsMemoReset };
+
+// 🛡 v228.99 리스크팀 규칙 성적 (관망 성적표 줄 · 실제 거래 평균으로 · 서버 stSlice rl · 1.5KB 안 · 15초 기억)
+export const rlSumNow = (cfg = {}, now = Date.now(), trades = jTrades()) => rlSum(cfg, now, hbRows(), boughtAvg(trades, cfg.mode, now).m);
+let rlSlimV = null;
+export const rlSlimReset = () => { rlSlimV = null; };
+export function rlSlim(cfg = {}, now = Date.now(), o = {}) {
+  const key = `${rlMode(cfg)}|${cfg?.mode || ''}|${JSON.stringify(rlState()).length}`;
+  if (!o.force && rlSlimV && rlSlimV.key === key && now - rlSlimV.at < HB.memoMs && now >= rlSlimV.at) return rlSlimV.v;
+  let v = null;
+  try { const s = rlSumNow(cfg, now, Array.isArray(o.trades) ? o.trades : jTrades()); v = JSON.stringify(s).length <= 1500 ? s : { ...s, r: s.r.slice(0, 4) }; } catch { v = null; }
+  rlSlimV = { at: now, key, v };
+  return v;
+}

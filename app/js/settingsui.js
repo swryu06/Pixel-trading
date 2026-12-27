@@ -135,6 +135,7 @@ export const FIELDS = {
   strongPick: ['proof', '💪 강한 코인 AI 자리', '혼자 강한 순서로 AI 자리 · 증명되면 실전'],
   deskStrong: ['proof', '💪 유진 강한 코인 완화', 'BTC 5분만 막힌 강한 코인 · 증명되면 실전'],
   resistSoft: ['proof', '🧱 저항 완화 연습', '약한 저항은 안 막아 봄 · 증명되면 실전'],
+  riskLearn: ['proof', '🛡 리스크팀 규칙 공부', '막은 코인 성적 → 증명된 판단 규칙만 아슬로'],
   aceCond: ['proof', '⏳ 승우 조건부 승인', '기각 + 조건 → 5분 지켜봄 · 증명되면 실전'],
   aceNote: ['proof', '📝 승우 놓친 수익 오답노트', 'A/B 회의 40번씩 → 나으면 모든 회의'],
   taroPromote: ['proof', '민재 코드 승격', '코드가 확실히 나을 때만 차트 점수를 코드로'],

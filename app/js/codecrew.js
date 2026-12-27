@@ -323,7 +323,11 @@ export function riskInp(pick, sc, env = {}) {
 const r2n = v => +v.toFixed(2);
 export function riskRows(x, K = knobDefaults('RISK')) {
   const rows = [];
-  const chk = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
+  const chk0 = (code, on, near, text, ev) => rows.push({ code, on: !!on, near: !on && !!near, lv: on ? 1 : near ? 0.5 : 0, text, ev });
+  // 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js): 증명된 판단 규칙만 '걸림' → '아슬' (x.wk · 안전 규칙은 여기서도 절대 안 풂)
+  const chk = (code, on, near, text, ev) => (on && x.wk?.has?.(code) && !RULE_NEVER.includes(code)
+    ? rows.push({ code, on: false, near: true, lv: 0.5, wk: 1, text: `${text} → 🛡 약함: 막은 코인 성적으로 증명돼 아슬로만 셈`, ev: `${ev} (약함)` })
+    : chk0(code, on, near, text, ev));
   const sN = K.sell + 8, cN = r2n(K.chase15 * 0.75), rN = K.rsiHot - 5, spN = r2n(K.spread * 2 / 3), wN = r2n(K.wall * 0.625), dN = r2n(K.down60 / 2), bN = r2n(K.btc / 2);
   if (fin(x.buy)) chk('sell_pressure', x.buy <= K.sell, x.buy <= sN, `최근 체결 중 시장가 매수 ${x.buy}% (${K.sell}% 이하 걸림 · ${sN}% 이하 아슬아슬)`, `최근 체결 중 시장가 매수 ${x.buy}%`);
   if (x.sc) {
@@ -351,7 +355,12 @@ export const riskK = () => { const K = knobs('RISK'); try { const o = RISK_LIVE?
 // 🧱 v228.89 '바로 위 저항' 기준 연습 (rsoft.js 가 걸어 둠): 실전이고 이 후보 저항이 약하면 true → 호가 매도벽 저항은 '걸림' 대신 '아슬' (다른 위험은 그대로)
 var RS_WEAK; // eslint-disable-line no-var -- 함수 선언 + var: 모듈이 서로 부르는 순서와 상관없이 걸 수 있게
 export function setRsWeak(f) { RS_WEAK = typeof f === 'function' ? f : null; }
-export const riskChecks = (pick, sc, env = {}, K = riskK()) => { const x = riskInp(pick, sc, env); try { if (RS_WEAK?.(pick)) x.rsW = 1; } catch { /* 예전 기준 */ } return riskRows(x, K); };
+// 🛡 v228.99 리스크팀 규칙 공부 (risklearn.js 가 걸어 둠): 실전으로 약해진 규칙 코드 묶음(Set) → 그 규칙 '걸림'은 '아슬' (안 걸면 예전 그대로)
+//  안전 규칙(꼭대기 추격·호가 얇음·거래대금 없음·BTC 급락)은 묶음에 있어도 안 풂 (risklearn RL_HARD 와 같은 목록 · 두 번 막음)
+export const RULE_NEVER = Object.freeze(['chasing_top', 'thin_book', 'no_volume', 'btc_drop']);
+var RULE_WEAK; // eslint-disable-line no-var -- RS_WEAK 와 같은 이유
+export function setRuleWeak(f) { RULE_WEAK = typeof f === 'function' ? f : null; }
+export const riskChecks = (pick, sc, env = {}, K = riskK()) => { const x = riskInp(pick, sc, env); try { if (RS_WEAK?.(pick)) x.rsW = 1; } catch { /* 예전 기준 */ } try { const w = RULE_WEAK?.(pick); if (w instanceof Set && w.size) x.wk = w; } catch { /* 예전 기준 */ } return riskRows(x, K); };
 export const riskFind = (pick, sc, env) => riskChecks(pick, sc, env).filter(r => r.on).map(r => ({ code: r.code, ev: r.ev }));
 
 // 태오가 보는 상승 힘 (0~3점)

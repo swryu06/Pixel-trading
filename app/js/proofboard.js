@@ -13,6 +13,7 @@ import { OFF } from './prune.js';
 import { preds as jPreds, trades as jTrades } from './journal.js';
 import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
+import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
 import { CHASE, BEP, chaseLog, chaseTune, chaseGate, bePlusPairs, beSims, CONFIRM, confirmStats, DRIFT, driftStats, SPR } from './entry.js';
 import { measureStats, MEAS } from './journal.js';
@@ -61,7 +62,7 @@ const setv = (cfg, k) => cfg?.[k] ?? DEFAULT_SETTINGS[k];
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 const okId = k => typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k);
 // 🧮 v228.96 길 id → 심판 장치 이름 (같은 이름 · 'id:무엇' 묶음 · 이름이 다른 것만 여기)
-export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'] });
+export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'], rlSell: ['rl:sell_pressure'], rlDown: ['rl:downtrend'] }); // 🛡 v228.99
 // 길 하나의 마지막 심판 판정: null (심판이 안 봄) · { ok, why } (하나라도 보류면 보류)
 export function pbRef(id, V = {}) {
   const names = PB_RF[id] || [id], hit = [];
@@ -122,6 +123,13 @@ plRegister({ id: 'resistSoft', name: '🧱 저항 완화', set: 'resistSoft', ez
   progress: cx => {
     const rows = hbRows(), since = rsState().since || 0, P = rsProof(rows, since, boughtAvg(cx.trades(), cx.cfg.mode, cx.now).m);
     return { n: P.n, need: RS.minN, d: P.days, dNeed: RS.minDays, t: P.t, tNeed: RS.t, m: P.m, n24: rsProof(rows.filter(r => cx.now - r.at <= DAY), since).n };
+  } });
+// 🛡 v228.99 리스크팀 규칙 공부 (풀 수 있는 판단 규칙마다 한 줄 · rlProof 그대로 · 같은 기준)
+for (const c of RL_SOFT) plRegister({ id: RL_ID[c], name: `🛡 '${rlKo(c)}' 완화`, set: 'riskLearn', ez: '이 규칙 하나로만 막은 코인이 잘 됐으면 아슬로만', own: 'risklearn',
+  state: cx => { const m = rlMode(cx.cfg); if (m === 'off') return 'off'; const p = rlPhase(c, cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+  progress: cx => {
+    const rows = hbRows(), since = +rlState()[c]?.since || 0, P = rlProof(rows, c, since, rlBase(rows, since, boughtAvg(cx.trades(), cx.cfg.mode, cx.now).m));
+    return { n: P.n, need: RL.minN, d: P.days, dNeed: RL.minDays, t: P.t, tNeed: RL.t, m: P.m, mNeed: Math.max(0, fin(+P.base) ? +P.base : 0), n24: rlProof(rows.filter(r => cx.now - r.at <= DAY), c, since).n };
   } });
 // 🔓 노이즈 손절 위험 풀기 (noiseRelOf · 🌏 바이낸스 선행)
 plRegister({ id: 'noiseRel', name: '🔓 노이즈 기준 풀기', set: '', ez: '노이즈로만 막힌 신호가 비용 빼고 남으면 풂',
