@@ -19,6 +19,7 @@ import { refOk } from './labrf.js';
 import { tgSend } from './notify.js';
 import * as J from './journal.js';
 import { load, save, roWatch } from './store.js';
+import { twInstall, twSeen, twBuyK, twBought, twTk, twOpen, twTick, twClosed, twJudge, twView } from './tkwinrun.js'; // 🎯 유진 겹침 보너스 · 이긴 매매 키우기
 
 const fin = Number.isFinite;
 try { for (const T of TECH) J.ENTRY_LABEL[tkVia(T.id)] = `${TK.lane} · ${T.ko}`; } catch { /* 이름표 */ }
@@ -77,11 +78,12 @@ export function tkInstall(eng, o = {}) {
     if (typeof see0 === 'function') eng.tlSeeOne = function (...a) { this.__tlSee = 1; try { return see0.apply(this, a); } finally { this.__tlSee = 0; } };
     if (typeof want0 === 'function') eng.tlWant = function (p) { return isTkPos(p) ? tkTlWant(p, this.cfg) : want0.call(this, p); };
   }
+  try { twInstall(eng); } catch { /* 🎯 W 말만 */ }
   return true;
 }
 // 📐 v228.111 기술 길 보유에 목표가 지정가를 걸 수 있나 (산 뒤 · 나눠 팔기 전 · 더 사는 중·정리 중 아님 · 같은 코인 한 몫)
 export function tkTlOk(eng, p) {
-  if (!isTkPos(p) || p.mode !== 'live' || p.srv || p.partialDone || p.closedWhy || p.adding || p.sellAgain || p.locked || !(+p.target > 0) || !(+p.qty > 0) || !(+p.entry > 0)) return false;
+  if (!isTkPos(p) || p.mode !== 'live' || p.srv || p.partialDone || p.closedWhy || p.adding || p.sellAgain || p.locked || p.tk?.wt || !(+p.target > 0) || !(+p.qty > 0) || !(+p.entry > 0)) return false;
   return !((eng?.lotsOf?.(p.market, p.mode) || []).length > 1);
 }
 // 걸 값·양·이유: (B) 나눠 팔기면 목표의 60% 자리에 나눠 팔 양 ('partial') · 아니면 목표가에 전량 ('target')
@@ -108,6 +110,7 @@ export function tkClosed(eng, pos, now = Date.now()) {
   const r = { i: id, v: pos.tk?.v === 'A' ? 'A' : 'B', s: 0, p: 0, f: 1, ad: pos.tk?.ad ? 1 : 0, ...(kb ? { k: 1 } : {}), a: +pos.openedAt || now, m: String(pos.market).replace(/^KRW-/, ''), d: Math.round(d * 1e3) / 1e3, ...(fin(+t.maxPct) ? { x: +t.maxPct } : {}), h: kstHour(+pos.openedAt || now) };
   g.rows.push(r); DONE.add(pos.id); if (DONE.size > 500) DONE.delete(DONE.values().next().value);
   const R = (eng.__tk ||= tkRt());
+  twClosed(eng, R, pos, r); // 🎯 겹침·단독 결과 · W 따라가기 끝 표시
   if (/stop/.test(String(t.restWhy || t.why || ''))) R.coinAt[pos.market] = now + TK.coinCoolMs;
   try { tkSlipScan(); } catch { /* 📐 v228.117 밀림 기록만 */ }
   tkSave(g);
@@ -180,7 +183,8 @@ export async function tkRun(eng, now = Date.now()) {
   try { const U = new Set(R.U); for (const x of eng.up?.leads?.(now) || []) if (U.has(x.market)) addSig(R, { id: 'upb', m: x.market, at: now, e: R.ob[x.market]?.bid || eng.prices?.[x.market], why: `업비트 1분 +${x.up1m}% · 빗썸 ${x.bt1m}%` }); } catch { /* 업비트 없음 */ }
   { const L = (R.pend || []).filter(p => now > (p.t0 + TB.bars + 10) * 60e3); if (L.length) { R.pend = R.pend.filter(p => !L.includes(p)); for (const p of L) (g.rt ||= []).push([p.id, 'exp', Math.round(p.at / 60e3)]); } } // 📐 v228.117 봉을 못 받은 되돌림 대기는 놓침으로
   // 순간 신호 → 그림자 대기
-  for (const s of R.sig.splice(0)) { if (!(s.e > 0)) continue; queueSims(g, R, s, s.j0t ?? Math.floor(s.at / 60e3) + 1, now, cost); if (s.live !== false) R.live = [...(R.live || []), s].slice(-20); }
+  for (const s of R.sig.splice(0)) { if (!(s.e > 0)) continue; queueSims(g, R, s, s.j0t ?? Math.floor(s.at / 60e3) + 1, now, cost); twSeen(R, s, TECH_BY[s.id]?.fam, now); if (s.live !== false) R.live = [...(R.live || []), s].slice(-20); }
+  try { twTick(eng, R, now); } catch { /* 🎯 W 그림자 값 길 */ }
   // 채점
   resolveSims(g, R, now, cost);
   // ⑤ 나눠 사기 나머지 반
@@ -329,7 +333,8 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   }
   const st = stOf(g, s.id), v = st.v, ob = R.ob[s.m], name = nm(eng, s.m), cs = tkCost(eng.cfg), rtc = 2 * (cs.fee + cs.slip);
   // 📐 v228.117 실제 밀림: 이 코인 손절 체결이 손절선보다 아래로 밀린 EWMA → 크기 줄임 (손절은 안 넓힘) · 얇은 호가면 안 삼 ('thin')
-  const sd = slipLoad(), xs = slipOf(sd, s.m), sk0 = tkK(st) * (v === 'B' ? TK.half : 1), sizeK = Math.round(sk0 * slipK(plan.sl, xs, rtc) * 1e6) / 1e6;
+  const cbx = twBuyK(R, s, T.fam); // 🎯 겹침: 다른 묶음 기술 2분 안 같은 코인 → 증명 뒤 ×1.5 (다른 키움과 합쳐 ×1.5 까지)
+  const sd = slipLoad(), xs = slipOf(sd, s.m), sk0 = tkK(st) * (v === 'B' ? TK.half : 1) * cbx.k, sizeK = Math.round(sk0 * slipK(plan.sl, xs, rtc) * 1e6) / 1e6;
   { const th = thinNo(ob.bd, tkEst(eng, plan, sk0, rtc), slipOwn(sd, s.m) ? xs : 0); if (th) {
     const d = eng.st?.day; if (d) { d.tkThin = (+d.tkThin || 0) + 1; d.tkThinBy = { ...(d.tkThinBy || {}), [s.id]: (+d.tkThinBy?.[s.id] || 0) + 1 }; }
     R.why = { ...(R.why || {}), [s.id]: th }; try { eng.log?.(`📐 ${T?.ko || s.id} · ${name}: 안 삼 (${th})`); } catch { /* 기록만 */ }
@@ -351,9 +356,10 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
-    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(s.rt ? { rt: 1 } : {}) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.117 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
+    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(s.rt ? { rt: 1 } : {}), ...twTk(T.fam, cbx, R.B[s.m]?.S, rtc) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.117 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
   }, now, onBuy);
-  if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${plan.sl}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
+  if (r?.pos) { twBought(R, s.m); twOpen(eng, R, r.pos, now); }
+  if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}${cbx.cb ? ` · 🤝 겹침(${cbx.with.map(id => TECH_BY[id]?.ko || id).join('·')})${cbx.k > 1 ? ` ×${cbx.k}` : ''}` : ''}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${plan.sl}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
   if (r?.miss) { pushRow(g, { i: s.id, v, s: 0, p: 0, f: 0, a: now, m: s.m.replace(/^KRW-/, '') }); tkSave(g); try { eng.ui?.say?.('DESK', `📐 ${T.ko} · ${name}: 지정가 ${TK.makerT}초에 안 사져 취소 (미체결)`); } catch { /* 말만 */ } }
   if (r?.no && !r.miss) R.why = { ...(R.why || {}), [s.id]: r.no };
   return r || null;
@@ -440,6 +446,7 @@ export function tkJudgeAll(eng, g = tkLoad(), now = Date.now()) {
     }
   }
   if (ch) tkSave(g);
+  try { twJudge(eng, now); } catch { /* 🎯 겹침·W 상태 */ }
   return g.st;
 }
 
@@ -448,7 +455,9 @@ export function tkView(eng, now = Date.now()) {
   const g = tkLoad(); let tr = []; try { tr = J.trades(); } catch { tr = []; }
   const cost = tkCost(eng?.cfg || {});
   const dy = eng?.st?.day || {}, tick = { n: +dy.tkTick || 0, by: dy.tkTickBy || {} }; // 📐 v228.111 오늘 호가 단위로 거른 신호
-  return tkSum(eng?.cfg || {}, g.st, allRows(g), tr, now, eng?.st?.day?.tkBy || null, id => tuneOf(g, id, cost, now), tick, tkBx(eng, g, now)); // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
+  const v = tkSum(eng?.cfg || {}, g.st, allRows(g), tr, now, eng?.st?.day?.tkBy || null, id => tuneOf(g, id, cost, now), tick, tkBx(eng, g, now));
+  try { v.x = twView(now); } catch { /* 🎯 겹침·W 칸 */ }
+  return v; // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
 }
 // 📐 v228.117 카드 칸: 돌파 되돌림 (대기·성공·놓침·실패 · 7일) · 예전 vs 새 그림자 · 오늘 얇은 호가 · 코인별 실제 밀림
 export function tkBx(eng, g = tkLoad(), now = Date.now()) {
