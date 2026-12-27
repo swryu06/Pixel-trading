@@ -237,3 +237,35 @@ test('⚙ 설정 네 곳 · 옮기기 · 💾 LEVER_KEYS · SW · README · ☁�
   // 고정 파일 안 바꿈
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/techrun|techlanes/.test(read(f)), f);
 });
+
+test('🔧 검사: 겹친 close 는 실전 줄 한 번 · 못 사면 매수 걸기 말 안 함 · 크기 안 키움 · 고른 코인만 · 데스크 tk 배열은 5분봉 확인 그대로 · 서버 xw 고리', async () => {
+  mem.clear(); TR.tkReset();
+  const { eng } = fakeEng(); TR.tkInstall(eng);
+  const pos = { id: 'dup1', via: 'tk:rsi', mode: 'dry', market: 'KRW-A', entry: 100, cost: 10000, openedAt: T0, tk: { id: 'rsi', v: 'A', k: 10000 } };
+  const J = await import('../../app/js/journal.js');
+  J.logTrade({ pid: 'dup1', via: 'tk:rsi', market: 'KRW-A', pnl: 50, pct: 0.5, why: 'target', at: new Date(T0).toISOString(), mode: 'dry' });
+  eng.st.positions.push(pos);
+  await eng.close(pos); await eng.close(pos); // 두 번째는 이미 정리된 보유
+  const g = TR.tkLoad(); assert.equal(g.rows.filter(r => r.i === 'rsi' && !r.s).length, 1, '실전 줄 한 번만');
+  assert.equal(TR.tkClosed(eng, pos), null, '같은 보유 다시 적지 않음');
+  // 못 사는 이유(codeNo)면 '지정가 매수 걸기' 말 안 하고 codeBuy 안 부름
+  const { eng: e2, calls } = fakeEng(); e2.codeNo = () => '자동 매수가 아님';
+  const Rt = { U: ['KRW-A'], ob: { 'KRW-A': { bid: 100, ask: 100.05, sp: 0.05, at: T0, depth: 1e8 } }, famAt: {}, coinAt: {}, B: {} };
+  const s = { id: 'rsi', m: 'KRW-A', at: T0, e: 100, c: 100, why: 'x' };
+  const r = await TR.tkTry(e2, TR.tkLoad(), Rt, s, T0 + 1000);
+  assert.equal(r.no, '자동 매수가 아님'); assert.ok(!calls.some(c => c[0] === 'say' || c[0] === 'buy'));
+  // noUp · 고른 코인만
+  const { eng: e3, calls: c3 } = fakeEng(); await TR.tkTry(e3, TR.tkLoad(), { ...Rt, famAt: {} }, s, T0 + 1000);
+  assert.equal(c3.find(c => c[0] === 'buy')[1].noUp, 1);
+  const { eng: e4 } = fakeEng({ cfg: { coinMode: 'only', favorites: ['B'] } });
+  assert.match((await TR.tkTry(e4, TR.tkLoad(), { ...Rt, famAt: {} }, s, T0 + 1000)).no, /고른 코인/);
+  // 데스크 등 다른 보유의 tk(기술 id 배열)는 기술 길 보유가 아님
+  assert.equal(R.isTkPos({ via: 'desk', tk: ['a'] }), false);
+  const cfgW = { wickConfirm: 'on' }, other = { via: 'code', tk: ['a'], mode: 'dry', initStop: 99, stop: 100, entry: 101 };
+  assert.equal(R.wcActive(other, cfgW), R.wcActive({ ...other, tk: undefined }, cfgW));
+  // ☁️ srvhost: exitwho 고리가 주석 속으로 들어가지 않음
+  assert.match(read('app/js/srvhost.js'), /^import .*import \{ ewSumC, ewIn \} from '\.\/exitwho\.js';/m);
+  // 맞춤: 나눠 팔기 반(목표 60%)이 본전+비용 위
+  const xs = Array.from({ length: 40 }, (_, k) => ({ i: 'rsi', v: 'A', s: 1, f: 1, a: T0 + k, m: 'A', d: 0, x: 0.2 + (k % 3) * 0.05, n: -0.1, e: 0.1 }));
+  const tu = tkTune(xs, 'rsi'); assert.ok(!tu.tuned || TK.splitAt * tu.tg > 0.18, String(tu.tg));
+});

@@ -51,7 +51,7 @@ export function tkInstall(eng, o = {}) {
   eng.tick = async function (...a) { try { return await t0.apply(this, a); } finally { try { if (on() && !this.roOn) tkTick(this).catch(() => {}); } catch { /* 다음 틱 */ } } };
   // 판 거래 → 실전 줄 (close 뒤 · 보유가 없어졌으면)
   const c0 = eng.close;
-  if (typeof c0 === 'function') eng.close = async function (pos, ...a) { const r = await c0.call(this, pos, ...a); try { if (isTkPos(pos) && !(this.st?.positions || []).includes(pos)) tkClosed(this, pos); } catch { /* 기록만 */ } return r; };
+  if (typeof c0 === 'function') eng.close = async function (pos, ...a) { let had = false; try { had = isTkPos(pos) && (this.st?.positions || []).some(p => p.id === pos.id); } catch { had = false; } const r = await c0.call(this, pos, ...a); try { if (had && !(this.st?.positions || []).some(p => p.id === pos.id)) tkClosed(this, pos); } catch { /* 기록만 */ } return r; }; // 🔧 검사: 이 close 가 실제로 정리했을 때만 (겹친 점검이 늦게 와도 실전 줄 두 번 안 적음)
   // 🎯 목표가 미리 걸기(tplimit): 기술 길 (A) 한 번에 보유는 목표가에서 전부 팖 → 같이 걸 수 있음 (증명된 tplimit 이 실전일 때만 · 다른 보유는 그대로)
   const ok0 = eng.tlOk;
   if (typeof ok0 === 'function') eng.tlOk = function (p) { if (isTkPos(p)) { if (p.tk?.v !== 'A' || p.partialDone || p.closedWhy || !(+p.target > 0) || !(+p.qty > 0) || p.srv) return false; return !((this.lotsOf?.(p.market, p.mode) || []).length > 1); } return ok0.call(this, p); };
@@ -59,14 +59,15 @@ export function tkInstall(eng, o = {}) {
 }
 
 // 판 보유 → 실전 줄
+const DONE = new Set(); // 🔧 검사: 적은 보유 id (같은 보유 두 번 안 적음)
 export function tkClosed(eng, pos, now = Date.now()) {
-  const id = tkIdOf(pos.via); if (!id) return null;
+  const id = tkIdOf(pos.via); if (!id || DONE.has(pos.id)) return null;
   const g = tkLoad(); let t = null;
   try { const ts = J.trades(); for (let k = ts.length - 1, n = 0; k >= 0 && n < 50; k--, n++) if (ts[k]?.pid === pos.id) { t = ts[k]; break; } } catch { t = null; }
   if (!t || t.gone) return null;
   const k = +pos.tk?.k > 0 ? +pos.tk.k : +pos.origCost || +pos.cost || 0, d = k > 0 && fin(+t.pnl) ? +t.pnl / k * 100 : +t.pct;
   const r = { i: id, v: pos.tk?.v === 'A' ? 'A' : 'B', s: 0, p: 0, f: 1, ad: pos.tk?.ad ? 1 : 0, a: +pos.openedAt || now, m: String(pos.market).replace(/^KRW-/, ''), d: Math.round(d * 1e3) / 1e3, ...(fin(+t.maxPct) ? { x: +t.maxPct } : {}), h: kstHour(+pos.openedAt || now) };
-  g.rows.push(r);
+  g.rows.push(r); DONE.add(pos.id); if (DONE.size > 500) DONE.delete(DONE.values().next().value);
   const R = (eng.__tk ||= tkRt());
   if (/stop/.test(String(t.restWhy || t.why || ''))) R.coinAt[pos.market] = now + TK.coinCoolMs;
   tkSave(g);
@@ -212,6 +213,7 @@ export function tkNo(eng, g, R, s, now = Date.now()) {
   if (eng.cfg?.mode === 'hand') return '직접 주문 모드';
   if (eng.st?.kill) return '새 매수 멈춤';
   if (eng.btcCrash) return 'BTC 급락 중';
+  if (eng.cfg?.coinMode === 'only' && !(eng.cfg.favorites || []).includes(String(s.m).replace(/^KRW-/, ''))) return '⚙ 고른 코인만 모드에서 고른 코인이 아님'; // 🔧 검사: tk: 길은 codeNo 의 엄한 쪽이 아니라 여기서 봄
   const bad = tkBadHours(allRows(g), s.id, st.v); if (bad.includes(kstHour(now))) return `이 기술은 지금 시간(${kstHour(now)}시) 성적이 나빠 쉼`;
   const ob = R.ob[s.m]; if (!ob || now - ob.at > 120e3) return '호가 모름'; if (ob.sp > TK.spMax) return `호가 차이 ${ob.sp.toFixed(2)}% > ${TK.spMax}%`;
   const open = (eng.openAll?.() || eng.st?.positions || []).filter(p => tkIdOf(p.via));
@@ -235,6 +237,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   try { await eng.deskWarnLoad?.(now); } catch { /* 유의 목록 */ }
   const no = tkNo(eng, g, R, s, now), T = TECH_BY[s.id];
   if (no) { R.why = { ...(R.why || {}), [s.id]: no }; return { no }; }
+  { let cn = ''; try { cn = eng.codeNo?.(s.m, now, tkVia(s.id)) || ''; } catch (e) { cn = `확인 실패: ${e?.message || e}`; } if (cn) { R.why = { ...(R.why || {}), [s.id]: cn }; return { no: cn }; } } // 🔧 검사: 못 살 때 '매수 걸기' 말 안 함
   const st = stOf(g, s.id), plan = tuneOf(g, s.id, tkCost(eng.cfg), now), v = st.v, ob = R.ob[s.m], name = nm(eng, s.m);
   const bid = ob.bid, paper = !eng.broker?.live, t0 = Date.now(), inside = ob.ask - ob.bid > 2 * tickOf(ob.bid);
   const sizeK = tkK(st) * (v === 'B' ? TK.half : 1);
@@ -247,7 +250,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   };
   try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} 지정가 매수 걸기 (${tkStepKo(st)}${v === 'B' ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${plan.sl}% · ${plan.mm}분 · ${s.why})`); } catch { /* 화면·말 */ }
   const r = await eng.codeBuy({
-    m: s.m, name, px: bid, last: s.c || bid, stopPct: plan.sl, targetPct: plan.tg, sizeK, via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false,
+    m: s.m, name, px: bid, last: s.c || bid, stopPct: plan.sl, targetPct: plan.tg, sizeK, via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove,
     maker: { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}: ${s.why}`,
@@ -294,7 +297,7 @@ export async function tkAddOne(eng, pos, now = Date.now()) {
       pos.tk.ad = 1; pos.adding = true; eng.save?.(); // 결과를 몰라도 다시 안 삼
       (eng.dayNow?.() || eng.st.day).trades += 1;
       let f;
-      try { f = await eng.broker.buy(eng.st, pos.market, krw, px, { posId: pos.id, stopPct: +((1 - pos.stop / pos.entry) * 100).toFixed(2), targetPct: +((pos.target / pos.entry - 1) * 100).toFixed(2), scalp: false, name, via: pos.via, maxMove: TK.maxMove, noUp: 1 }); }
+      try { f = await eng.broker.buy(eng.st, pos.market, krw, px, { posId: pos.id, stopPct: +((1 - pos.stop / pos.entry) * 100).toFixed(2), targetPct: +((pos.target / pos.entry - 1) * 100).toFixed(2), scalp: false, name, via: pos.via, maxMove: Math.min(TK.maxMove, TK.addUp), noUp: 1 }); } // 🔧 검사: 기다린 사이 −0.15% 넘게 빠지면 안 삼 (첫 체결가 아래로 안 삼)
       catch (e) { if (e?.nofill) { pos.tk.ad = 0; pos.tk.adNo = 1; eng.tradeBack?.(); } throw e; }
       finally { delete pos.adding; eng.save?.(); }
       const cur = eng.st.positions.find(p => p.id === pos.id);
@@ -329,7 +332,8 @@ export function tkJudgeAll(eng, g = tkLoad(), now = Date.now()) {
 // ── 화면 ──────────────────────────────────────────────────────────────
 export function tkView(eng, now = Date.now()) {
   const g = tkLoad(); let tr = []; try { tr = J.trades(); } catch { tr = []; }
-  return tkSum(eng?.cfg || {}, g.st, allRows(g), tr, now, eng?.st?.day?.tkBy || null);
+  const cost = tkCost(eng?.cfg || {});
+  return tkSum(eng?.cfg || {}, g.st, allRows(g), tr, now, eng?.st?.day?.tkBy || null, id => tuneOf(g, id, cost, now)); // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
 }
 export const tkSumC = (eng, now = Date.now()) => tkSlim(tkIn(tkView(eng, now))); // ☁️ 서버 → 폰 (작게 · 폰 tkIn 이 다시 채움)
 // 🎯 유진 카드 (오늘 기술 매수 · 손익 · 📐 카드로)

@@ -123,7 +123,7 @@ export const XH = Object.freeze({ maxMin: 120, pad: 0.15 });
 export const xhOk = (pos, cfg) => !!pos?.scalp && !isDeskPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && cfg?.exitHold !== 'off' && pos.entry > 0 && pos.stop >= pos.entry * (1 + roundTripPct(cfg) / 100) - 1e-9;
 // 🪤 v211B 본전·추적 손절선(처음 손절선보다 올린 선)도 5분봉 마감 확인 · 비상선 = 손절선 −0.15% (처음 손절선 밑으로는 안 내려감) 에 닿으면 바로
 //  직접 주문·잠금·🐘·📦 보유는 안 함 · 처음 손절선이면 예전 🪤(fdActive) 그대로
-export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && !isDeskPos(pos) && !pos.tk && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
+export const wcActive = (pos, cfg) => XL.wick && cfg?.wickConfirm !== 'off' && !!pos && !isDeskPos(pos) && !isTkPos(pos) && pos.mode !== 'hand' && !pos.locked && !pos.big4 && !pos.grid && pos.initStop > 0 && pos.stop > pos.initStop * (1 + 1e-9) && !fdActive(pos, cfg);
 export const wcHard = pos => Math.max(pos.stop * (1 - XH.pad / 100), pos.initStop || 0);
 // 돌려줌: '' (그대로) · 'stop' (예전 손절) · 'hard' (비상 손절) · 'close' (5분봉 마감 확인)
 export function stopHit(pos, price, cfg, now = Date.now()) {

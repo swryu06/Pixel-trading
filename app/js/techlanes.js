@@ -296,7 +296,7 @@ export function tkTune(rows, id, cost = { fee: 0.04, slip: 0.05 }) {
   const ev = (tg, sl) => xs.reduce((s, r) => s + (r.n <= -sl ? -sl - mt : r.x > tg ? tg - mk : r.e - mt), 0) / xs.length;
   let best = { tg: F.tg, sl: F.sl, m: ev(F.tg, F.sl) }; const m0 = best.m;
   for (let tg = Math.max(0.2, F.tg * 0.5); tg <= F.tg * 2 + 1e-9; tg += 0.05) for (let sl = Math.max(0.25, F.sl * 0.5); sl <= Math.min(1.2, F.sl * 2) + 1e-9; sl += 0.05) {
-    if (tg < 2 * mk) continue; const m = ev(tg, sl); if (m > best.m + 1e-9) best = { tg, sl, m };
+    if (tg < 2 * mk || TK.splitAt * tg <= 2 * (cost.fee + cost.slip)) continue; const m = ev(tg, sl); // 🔧 검사: 나눠 팔기 반(목표 60%)이 본전+비용 선보다 위여야 (아니면 반 팔자마자 남은 반이 손절) if (m > best.m + 1e-9) best = { tg, sl, m };
   }
   return best.m > m0 ? { tg: r2(best.tg), sl: r2(best.sl), mm: F.mm, n: xs.length, tuned: true, m: r3(best.m), m0: r3(m0) } : { ...base, m0: r3(m0) };
 }
@@ -346,12 +346,12 @@ export function tkGuardNo(o) {
 
 // ── 화면 (작게 · 서버 → 폰 3KB 안) ─────────────────────────────────────────
 //  view: { md, today: { n, pnl, buy }, open, t: [[id, 상태, 오늘 매수, n7, 승률, 평균, t, 체결률, 목표, 손절, 방식, A 평균, B 평균]], skip }
-export function tkSum(cfg, stAll, rows, trades = [], now = Date.now(), dayBuy = null) {
+export function tkSum(cfg, stAll, rows, trades = [], now = Date.now(), dayBuy = null, tune = null) {
   const md = tkModeOf(cfg), d0 = kstDay(now), wk = now - 7 * 864e5, live = (trades || []).filter(t => isTkVia(t?.via) && t.mode === (cfg?.mode || 'dry'));
   const today = live.filter(t => kstDay(Date.parse(t.at)) === d0);
   const t = TECH.map(T => {
     const s = { ...tkSt0(), ...(stAll?.[T.id] || {}) }, rs = rows.filter(r => r.i === T.id && r.a >= wk), lv = rs.filter(r => r.v === s.v), fl = lv.filter(r => r.f && fin(r.d));
-    const W = wStat(fl.map(r => r.d)), all = lv.length, tu = tkTune(rows, T.id, tkCost(cfg));
+    const W = wStat(fl.map(r => r.d)), all = lv.length, tu = (tune ? tune(T.id) : null) || tkTune(rows, T.id, tkCost(cfg));
     const vA = wStat(rs.filter(r => r.v === 'A' && r.s && r.f && fin(r.d)).map(r => r.d)), vB = wStat(rs.filter(r => r.v === 'B' && r.s && r.f && fin(r.d)).map(r => r.d));
     const state = md === 'off' ? 'off' : s.off ? 'rest' : md === 'shadow' ? 'shadow' : `live${s.lv}`;
     return [T.id, state, dayBuy?.[T.id] || 0, W.n, W.n ? Math.round(fl.filter(r => r.d > 0).length / W.n * 100) : null, W.mean, W.t, all ? Math.round(fl.length / all * 100) : null, tu.tg, tu.sl, s.v, vA.mean, vB.mean];
