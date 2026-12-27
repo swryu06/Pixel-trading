@@ -252,7 +252,7 @@ export const methods = {
       if (row) v.rows.push({ ...row, at: now });
       // 🔧 v228.45 검사: 보유 중 목표가 파는 자리가 아니게 됐거나(📈·🏃·회의 더 들고 가기) 평균값이 바뀌었으면(더 사기) 그림자·증명에 안 넣음
       const same = m.e > 0 && Math.abs(e / m.e - 1) < 1e-4 && (!m.act || Math.abs((+pos.target || 0) / (m.e * (1 + m.cu / 100)) - 1) < 1e-4);
-      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct) && same && tgtExit(pos) && !pos.tf?.act) { // 🎯 v228.91 🎯 가 목표를 바꾼 보유는 실제 결과가 cu 목표 것이 아님 → 짝에서 뺌
+      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct) && same && tgtExit(pos) && !pos.tf?.act) { // 🎯 v228.92 🎯 가 목표를 바꾼 보유는 실제 결과가 cu 목표 것이 아님 → 짝에서 뺌
         const base = { at: now, ln: m.ln, m: t.market, act: m.act, cu: m.cu, alt: m.alt, net: +t.pct };
         const s = simAlt({ cu: m.cu, alt: m.alt, net: +t.pct, c: m.c, hA: !!m.hA, hC: !!m.hC, e: m.e, x: +t.exit, sl: +pos.stop });
         if (s.an != null) v.sh.push(shRow({ ...base, an: s.an }));

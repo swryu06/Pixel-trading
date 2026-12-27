@@ -15,7 +15,9 @@ export const GROUPS = [
   { id: 'tg', t: '✈️ 텔레그램 알림', note: '매수·매도·위험을 텔레그램으로. 봇 토큰·채팅 ID 는 이 폰에만 저장 (백업에 안 넣음).' },
   { id: 'backup', t: '💾 백업' },
 ];
-const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 AI (기본 끔)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '성안 · 계획 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 성안(BLITZ) 칸은 index.html 에서 숨김 (화면 줄 안 만듦)
+const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 AI (기본 끔)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '옛 계획 칸 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 옛 계획 칸(BLITZ)은 index.html 에서 숨김 (화면 줄 안 만듦) · 👥 v228.89 없어진 직원 이름은 안 보임
+// 👥 v228.89 직원 모델 칸 회색 한 줄 (agents.js 그대로: 토론은 1층 칸이 아니면 DP Haiku · 리스크는 Haiku 위원회 → 칸 모델은 코드 직원·위원회가 꺼진 옛 길만)
+const AMH = { BULL: '토론은 늘 Haiku (AI 비용) · 칸 모델은 안 씀', BEAR: '토론은 늘 Haiku (AI 비용) · 칸 모델은 안 씀', AGGR: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', NEUT: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', CONS: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', ZEN: "'다인 AI 계획' 켤 때만 · AI 비용" };
 // 칸 이름 → [묶음, 짧은 이름, 회색 한 줄] (순서 = 화면 순서)
 export const FIELDS = {
   // 🔑 연결
@@ -65,9 +67,9 @@ export const FIELDS = {
   macroOn: ['safe', '경제 일정 전후 쉼', 'FOMC·CPI 30분 전 ~ 60분 뒤 새 매수만 쉼'],
   macroList: ['safe', '경제 일정 날짜', '한 줄에 하나: YYYY-MM-DD HH:MM 이름'],
   // 👥 직원·AI
-  model: ['crew', '기본 AI 모델', '지훈·시완·리스크 점검 같은 나머지 일'],
-  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, ['AGGR', 'NEUT', 'CONS'].includes(k) ? '매수 회의는 Haiku 고정 · 옛 길의 AI 비용만 바뀜' : '이 직원의 AI 모델 · 비쌀수록 AI 비용 ↑']])), // 🐞 v228.16 리스크 팀 칸은 매수 회의에 안 쓰임을 알림
-  codeCrew: ['crew', '코드 직원', '재윤·헌재·성안·태오·서진·민호를 코드로 (AI 0원)'],
+  model: ['crew', '기본 AI 모델', '직원 칸이 없는 AI 일 · 🔌 AI 연결 확인'],
+  ...Object.fromEntries(Object.entries(AMS).map(([k, v]) => ['am-' + k, ['crew', v, AMH[k] || '이 직원의 AI 모델 · 비쌀수록 AI 비용 ↑']])), // 🐞 v228.16 · 👥 v228.89 실제 쓰는지는 위 👥 표 · 안 쓰면 회색
+  codeCrew: ['crew', '코드 직원', '재윤·헌재·대기 가격 코드 · 리스크 팀은 회의 Haiku'],
   autoTune: ['crew', '코드 직원 자동 조정', '거래 3번마다 기준 숫자 조정'],
   riskTeam: ['crew', '리스크 팀', '태오 → 민호 → 서진 차례로 · 서진 결론 → 승우 최종 승인'],
   inspectPanel: ['crew', '감사관 다인 (다인 감사)', '증명되면 승우 결재 전에 거부권'],
@@ -327,12 +329,28 @@ const same = (a, b) => {
 };
 export const isChanged = (name, value, D) => { if (NORESET.has(name)) return false; const d = formDefault(name, D); return d != null && !same(value, d); };
 
+// ☁️ v228.89 서버 보기 저장 diff (저장 줄 '저장 안 한 변경 N개'와 저장 때 보내는 칸이 같은 diff)
+//  c: 화면 → 설정 · srv: 서버 설정 · base: 채운 직후 화면 → 설정 (서버 값과 모양만 다른 칸은 대표님이 고친 게 아님) · skip: 안 보내는 칸 (키 등)
+export function patchOf(c, srv, base = null, skip = new Set()) {
+  const patch = {};
+  for (const [k, v] of Object.entries(c || {})) {
+    if (skip.has(k)) continue;
+    const j = JSON.stringify(v);
+    if (j === JSON.stringify(srv?.[k])) continue;
+    if (base && j === JSON.stringify(base[k])) continue;
+    patch[k] = v;
+  }
+  return patch;
+}
+
 // ── 화면 (브라우저에서만)
 // 📁 v181: 묶음 열림은 이 탭에 있는 동안만 기억 (앱을 켜거나 다른 탭에 갔다 오면 전부 접힘 · 폰에 저장 안 함)
 export const OPEN_KEY = 'pt.sui'; // 예전(v177~v180) 저장 자리 — 켤 때 지움
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function setupSettingsUI({ form, status } = {}) {
+// pending: () => 저장 안 한 변경 수 (☁️ 서버 보기: 저장 때 서버로 보낼 칸 수 · 아니면 null = 화면 칸 비교)
+// crew: () => 👥 지금 실제 방식 표 HTML · use: () => { 칸 이름: { why, other } } 지금 매수 회의에 안 쓰는 칸 (회색)
+export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
   const f = form || document.querySelector('#settings');
   if (!f || f.dataset.sui) return null;
   f.dataset.sui = '1';
@@ -421,6 +439,10 @@ export function setupSettingsUI({ form, status } = {}) {
   }
   for (const x of follow) { x.classList.add('sfol'); G.conn.body.appendChild(x); }
   // 🧪 전부 기본값(자동)으로
+  // 👥 v228.89 지금 실제 방식 표 (👥 직원·AI 묶음 맨 위 · 설정·상태로 계산)
+  const crewBox = mk('div', 'sui-crewnow hide'); crewBox.id = 'sui-crewnow';
+  G.crew.body.insertBefore(crewBox, G.crew.body.firstChild);
+  const crewPaint = () => { let h = ''; try { h = crew?.() || ''; } catch { h = ''; } crewBox.innerHTML = h; crewBox.classList.toggle('hide', !h); };
   const proofBtn = mk('div', 'btnrow sfol', '<button type="button" id="sui-proof-reset">🧪 전부 기본값(자동)으로</button>');
   G.proof.body.insertBefore(proofBtn, G.proof.body.children[1] || null);
   // 붙이기: 💾 백업 말고는 form 안 (저장 그대로), 💾 백업은 form 뒤 카드를 그대로 옮겨 담음
@@ -458,6 +480,20 @@ export function setupSettingsUI({ form, status } = {}) {
   const val = n => ctl(n)?.value ?? '';
   const names = () => [...new Set([...f.elements].filter(e => !e.closest?.('label')?.hidden).map(e => e.name).filter(Boolean))]; // 🐞 v228.16 숨긴 칸은 '바뀜' 수에 안 셈
   const changedNames = () => names().filter(n => isChanged(n, val(n)));
+  // 저장 안 한 변경 수: ☁️ 서버 보기면 저장 때 보낼 칸 수 (같은 diff) · 아니면 화면 칸 비교
+  const formDirty = () => names().filter(n => n in snap && !same(snap[n], val(n))).length;
+  const dirtyNow = () => { let p = null; try { p = pending?.(); } catch { p = null; } return Number.isFinite(p) ? p : formDirty(); };
+  // 지금 매수 회의에 안 쓰는 칸: 회색 + 작은 글 (고칠 수는 있음)
+  function idlePaint() {
+    let u = {}; try { u = use?.() || {}; } catch { u = {}; }
+    for (const [n, row] of Object.entries(rows)) {
+      const x = u[n]; row.classList.toggle('sui-idle', !!x);
+      let t = row.querySelector('.sidle');
+      if (!x) { t?.remove(); continue; }
+      if (!t) { t = mk('div', 'sidle'); row.appendChild(t); }
+      t.textContent = `${x.why}${x.other ? ` · ${x.other}` : ''}`;
+    }
+  }
   // 🔑 자동으로 여는 때: Claude 키가 없을 때 · 실전(자동 주문)인데 빗썸 키·서버 주소가 없을 때 (가상·직접 주문은 Claude 키만)
   const missing = () => ['claudeKey', ...(val('mode') === 'live' ? ['bithumbKey', 'bithumbSecret', 'relayIP'] : [])].some(n => ctl(n) && !String(val(n)).trim());
   const macroWarn = () => (doc.querySelector('#macroWarn')?.textContent || '').trim();
@@ -485,7 +521,8 @@ export function setupSettingsUI({ form, status } = {}) {
     }
     top.querySelector('#sui-changed').textContent = onlyChanged ? `✕ 전체 보기 (기본값과 다른 설정 ${ch.size}개)` : `● 기본값과 다른 설정 ${ch.size}개`;
     top.querySelector('#sui-changed').classList.toggle('on', onlyChanged);
-    const dirty = names().filter(n => n in snap && !same(snap[n], val(n))).length;
+    const dirty = dirtyNow();
+    idlePaint();
     bar.querySelector('#sui-dirty').textContent = dirty ? `저장 안 한 변경 ${dirty}개` : '바뀐 것 없음';
     bar.classList.toggle('dirty', !!dirty);
     lastDirty = dirty;
@@ -551,8 +588,8 @@ export function setupSettingsUI({ form, status } = {}) {
   restoreOpen();
   const api = {
     // main.js fillForm 끝 · 저장 뒤에 부름: 지금 값을 '저장된 값'으로
-    loaded() { fitBar(); snap = Object.fromEntries(names().map(n => [n, val(n)])); if (!filtering()) restoreOpen(); statusLine(); applyFilter(); },
-    refresh() { statusLine(); applyFilter(); },
+    loaded() { fitBar(); snap = Object.fromEntries(names().map(n => [n, val(n)])); if (!filtering()) restoreOpen(); statusLine(); crewPaint(); applyFilter(); },
+    refresh() { statusLine(); crewPaint(); applyFilter(); },
     // 📁 v181 탭에 들어올 때: 묶음·속 접기 전부 닫고 찾기·'바뀐 것만'도 처음 보기로 (넣고 저장 안 한 값은 그대로)
     collapse() {
       mem = {}; query = ''; onlyChanged = false;
@@ -560,7 +597,7 @@ export function setupSettingsUI({ form, status } = {}) {
       for (const d of f.querySelectorAll('details')) d.open = false;
       applyFilter();
     },
-    dirty() { return names().filter(n => n in snap && !same(snap[n], val(n))).length; }, // 저장 안 한 변경 수 (탭 바꿀 때 지우지 않으려고)
+    dirty() { return dirtyNow(); }, // 저장 안 한 변경 수 (탭 바꿀 때 지우지 않으려고 · 저장 줄과 같은 수)
     groups: G, rows,
   };
   return api;

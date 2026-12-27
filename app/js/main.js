@@ -181,7 +181,7 @@ import { loadOn, SM_MSG, fenceNow, offCost, offCostText, SRV_INSTALL_CMD } from 
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; // 🧾 v226.11 매매·회의 번호
 import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
-import { setupSettingsUI } from './settingsui.js'; // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
+import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
 window.__S = S; // 시험용 (기록 읽기 · 쓰기 바로 하기)
@@ -1611,7 +1611,7 @@ function showTab(name) {
   if (name !== prev && name === 'record') owner?.collapseAll?.();
   if (name !== prev && name === 'settings') sui?.collapse?.();
   if (name === 'record') renderRecord();
-  if (name === 'settings') { if (sui?.dirty?.()) sui.refresh(); else fillForm(); } // ⚙ v177 저장 안 한 변경이 있으면 지우지 않고 상태 줄만 새로
+  if (name === 'settings') { if (sui?.dirty?.()) sui.refresh(); else if (viewOnNow()) srvFill(); else fillForm(); } // ⚙ v177 저장 안 한 변경이 있으면 지우지 않고 상태 줄만 새로 · 🐞 v228.89 서버 보기면 서버 설정으로 채움 (이 폰 설정으로 채우면 서버와 다른 칸이 '바뀜'으로 세어져 저장 때 서버로 감)
   if (name === 'trade') renderTrade(engine);
   if (name === 'chart') renderChart(true);
 }
@@ -1764,7 +1764,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
 const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
-const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }) }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177
+const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }), pending: () => { try { return srvPending(); } catch { return null; } }, crew: () => crewNowHtml(), use: () => crewIdle() }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177 · 👥 v228.89 지금 실제 방식 표 · 회색 칸 · ☁️ 저장 줄 = 저장 diff
 function fillForm(over = null) {
   const c = over || S.settings(), f = $('#settings'); // ☁️ v228 over: 서버 설정 + 이 폰 키 (서버 모드)
   if (!c.relayKey) { c.relayKey = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); S.saveSettings(c); }
@@ -1926,21 +1926,32 @@ $('#coin-chips').onclick = e => {
 };
 document.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { $('#settings').elements.coinMode.value = b.dataset.cm; drawCoins(); beep(SFX.tap, 0.03); });
 $('#settings').elements.favorites.addEventListener('change', drawCoins);
+// 저장된 모델 칸 (☁️ 서버 보기면 서버 설정 · 아니면 이 폰) — 칸을 되돌릴 때 씀
+function amSaved() { try { return (viewOnNow() ? srvMerged() : S.settings()).agentModels || {}; } catch { return S.settings().agentModels || {}; } }
 // 👔 v228.68 승우 모델 칸 ↔ Haiku 결재 칸 같이 움직임 (Haiku 고르면 켬 · 다른 모델 고르면 끔)
 { const f = $('#settings'), am = f.elements['am-ACE'], hk = f.elements.aceHk;
-  if (am && hk) { am.addEventListener('change', () => { hk.value = am.value === 'hk' ? 'on' : 'off'; }); hk.addEventListener('change', () => { if (hk.value === 'on') am.value = 'hk'; else if (am.value === 'hk') am.value = S.settings().agentModels?.ACE && S.settings().agentModels.ACE !== 'hk' ? S.settings().agentModels.ACE : S.DEFAULT_SETTINGS.agentModels.ACE; }); } }
+  if (am && hk) { am.addEventListener('change', () => { hk.value = am.value === 'hk' ? 'on' : 'off'; }); hk.addEventListener('change', () => { if (hk.value === 'on') am.value = 'hk'; else if (am.value === 'hk') { const v = amSaved()?.ACE; am.value = v && !['hk', 'stf'].includes(v) ? v : S.DEFAULT_SETTINGS.agentModels.ACE; } }); } }
 // 🧠 v228.76 1층 모델 칸 ↔ ⚙ stfPlan 같이 움직임 ('1층 모델' 고르면 켬 · 그 칸들 중 하나라도 다른 모델 고르면 끔 → 나머지 칸은 저장된 모델로)
 { const f = $('#settings'), sp = f.elements.stfPlan, K = Object.keys(STF_AM).filter(a => f.elements['am-' + a]);
-  const stored = a => { const v = S.settings().agentModels?.[a]; return v && v !== 'stf' ? v : S.DEFAULT_SETTINGS.agentModels[a]; };
+  const stored = a => { const v = amSaved()?.[a]; return v && v !== 'stf' ? v : S.DEFAULT_SETTINGS.agentModels[a]; };
   const all = on => { for (const a of K) { const el = f.elements['am-' + a]; if (on) el.value = 'stf'; else if (el.value === 'stf') el.value = stored(a); } };
   if (sp) { sp.addEventListener('change', () => all(sp.value !== 'off')); for (const a of K) f.elements['am-' + a].addEventListener('change', ev => { if (ev.target.value === 'stf') { sp.value = 'on'; all(true); } else if (sp.value !== 'off') { sp.value = 'off'; all(false); } }); } }
-$('#settings').onsubmit = ev => {
-  ev.preventDefault();
-  const f = ev.target, c = S.settings();
+// 👥 v228.89 ⚙ 지금 실제 방식 표: 지금 도는 설정(☁️ 서버 보기면 서버 설정) + 지금 상태(☁️ 서버 값 st.sf·mx·ah·dh)
+function viewOnNow() { try { return !!viewer?.on && !!srvCfg; } catch { return false; } } // 처음 채울 때는 아직 서버 설정 전
+function crewNowHtml() {
+  let vw = false; try { vw = !!viewer?.on; } catch { vw = false; }
+  const st = engine.st || {};
+  return crewHtml(viewOnNow() ? srvMerged() : engine.cfg, crewState(vw ? { sf: st.sf, mx: st.mx, ah: st.ah, dh: st.dh, tp: st.tp } : null));
+}
+// 회색 칸: 화면 값 그대로 저장하면 될 설정으로 판정 (고치는 동안 바로 따라감)
+function crewIdle() { const f = $('#settings'); const c = formToCfg(f, viewOnNow() ? srvMerged() : null).c; return selUse(c, Object.fromEntries([...f.elements].filter(e => /^am-/.test(e.name)).map(e => [e.name, e.value]))); }
+// ⚙ v228.89 화면 칸 → 저장할 설정 (부작용 없음 · 검사·저장은 onsubmit) · base: 이 폰 설정 (☁️ 서버 보기면 서버 설정 + 이 폰 키)
+//  저장 줄 '저장 안 한 변경 N개'(서버 보기)도 이걸로 셈 → 저장 때 보내는 칸과 같은 diff
+function formToCfg(f, base = null) {
+  const B = base || S.settings(), c = structuredClone(B);
   for (const k of ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', 'model', 'mode']) c[k] = f.elements[k].value.trim();
   c.style = f.elements.style.value === 'swing' ? 'swing' : 'scalp';
-  c.agentModels = Object.fromEntries(AM.map(a => [a, ['hk', 'stf'].includes(f.elements['am-' + a].value) ? (S.settings().agentModels?.[a] && !['hk', 'stf'].includes(S.settings().agentModels[a]) ? S.settings().agentModels[a] : S.DEFAULT_SETTINGS.agentModels[a]) : f.elements['am-' + a].value])); // 🧠 v228.76 'stf' 도 (stfPlan 으로 · 모델 칸엔 저장된 값 그대로) // 👔 v228.68 'hk' 는 aceHk 로 (모델 칸엔 Fable 그대로 · 되돌릴 때 씀)
-  if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
+  c.agentModels = Object.fromEntries(AM.map(a => [a, ['hk', 'stf'].includes(f.elements['am-' + a].value) ? (B.agentModels?.[a] && !['hk', 'stf'].includes(B.agentModels[a]) ? B.agentModels[a] : S.DEFAULT_SETTINGS.agentModels[a]) : f.elements['am-' + a].value])); // 🐞 v228.89 되돌릴 모델은 base 에서 (서버 보기면 서버 설정 · 예전엔 이 폰 설정이 서버로 감) // 🧠 v228.76 'stf' 도 (stfPlan 으로 · 모델 칸엔 저장된 값 그대로) // 👔 v228.68 'hk' 는 aceHk 로 (모델 칸엔 Fable 그대로 · 되돌릴 때 씀)
   c.breakerHardStop = f.elements.breakerHardStop.value === 'true';
   c.simGate = f.elements.simGate.value !== 'false';
   for (const k of ['sprSkip', 'driftWait']) c[k] = f.elements[k].value !== 'false'; // 📏 · ⏱
@@ -2064,7 +2075,7 @@ $('#settings').onsubmit = ev => {
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
   if (f.elements.autoBak) c.autoBak = f.elements.autoBak.value !== 'false'; // 💾 v228.17 자동 백업
   if (f.elements.groupReview) c.groupReview = f.elements.groupReview.value !== 'false'; // 🗣 v220 단체 복기
-  if (f.elements.fx3d) { c.fx3d = f.elements.fx3d.value !== 'false'; if (!c.fx3d) fxFlush(); } // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움)
+  if (f.elements.fx3d) c.fx3d = f.elements.fx3d.value !== 'false'; // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움은 저장 때 onsubmit)
   if (f.elements.reportCarry) c.reportCarry = f.elements.reportCarry.value !== 'false'; // 📄 v226.18 보고서 들고 가기
   if (f.elements.autoSleepMin) c.autoSleepMin = [5, 10, 30].includes(+f.elements.autoSleepMin.value) ? +f.elements.autoSleepMin.value : 0; // 🌙 v193 자동 절전
   tgFormSave(f, c); // ✈️ v216 텔레그램 알림 (토큰·채팅 ID 는 이 폰 설정에만)
@@ -2077,6 +2088,13 @@ $('#settings').onsubmit = ev => {
   c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
   c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
   c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(10, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 50)); // 🔟 v175 후보 최대 10
+  return { c, numKept };
+}
+$('#settings').onsubmit = ev => {
+  ev.preventDefault();
+  const f = ev.target, { c, numKept } = formToCfg(f, viewer?.on && srvCfg ? srvMerged() : null); // ⚙ v228.89 칸 → 설정은 formToCfg 하나로 (☁️ 서버 보기면 서버 설정 위에)
+  if (c.relayIP && !relayBase(c.relayIP)) { $('#t-out').textContent = '서버 고정 IP는 1.2.3.4 같은 숫자 형식으로 넣어 주세요.'; return; }
+  if (f.elements.fx3d) { c.fx3d = f.elements.fx3d.value !== 'false'; if (!c.fx3d) fxFlush(); } // 🏆 v226.13 3D 결과 연출 (끄면 바로 치움 · 값은 formToCfg 와 같음)
   if (c.coinMode === 'only' && !c.favorites.length) { $('#t-out').textContent = '"고른 코인만"이면 코인을 하나 이상 골라 주세요.'; return; }
   const wasLive = engine.cfg.mode === 'live';
   if (c.mode !== engine.cfg.mode && engine.st.positions.length) { $('#t-out').textContent = '보유 중인 코인을 모두 판 뒤에 가상↔실전을 바꿀 수 있습니다.'; return; }
@@ -2516,6 +2534,7 @@ try {
 } catch (e) { console.error(e); autoBak = null; }
 // ⚙ 탭을 열면: 서버 모드 상자 · 서버 모드면 서버 설정으로 (showTab 은 v226.8 그대로 두고 감쌈)
 { const st0 = showTab; showTab = name => { st0(name); try { if (viewer?.on) viewer.vd?.kick('tab', 300); } catch { /* 화면만 */ } if (name === 'settings') { try { abPaint(); } catch { /* 화면만 */ } try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
+window.__ptViewer = viewer; // 시험용 (☁️ 서버 보기 ⚙ 채우기·저장 시험)
 try { const ch = $('#srv-chip'); if (ch && viewer) ch.onclick = () => { showTab('settings'); setTimeout(() => { try { $('#srv-mode-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); }; } catch { /* 화면만 */ } // 🔧 v228b 칩을 누르면 서버 카드
 // ☁️ v228.6 기록 탭 맨 위: 서버 기록 보기 한 줄 + 🔄 (서버 모드에서만)
 function vdLine() {
@@ -2620,19 +2639,29 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   finally { srvModeBox.busy = false; srvModeBox(); render(); }
 };
 // ⚙ 서버 모드일 때 설정: 서버 설정 + 이 폰 키 · 저장 = 바뀐 칸만 서버로
-let srvCfg = null;
+//  🐞 v228.89 저장 줄 엇갈림 고침: 예전엔 서버 저장 뒤(성공·'바뀐 칸이 없어요' 둘 다) 화면을 다시 안 채워 '저장 안 한 변경 N개'가 그대로 남았음
+//   (저장 줄은 화면 칸끼리 비교 · 저장은 설정끼리 비교 → 둘이 다른 diff · N>0 이면 탭을 바꿔도 서버 설정을 다시 안 읽어 계속 남음)
+//   → 저장 줄도 srvPatchOf (저장 때 보내는 칸과 같은 diff) · 저장 뒤엔 늘 서버 값으로 다시 채움
+let srvCfg = null, srvBase = null; // srvBase: 채운 직후 화면 → 설정 (서버 값과 모양만 다른 칸은 '바뀜' 아님)
+const SRV_SKIP = new Set([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode']);
+function srvMerged() { const mine = S.settings(), cfg = srvCfg || {}; const keep = Object.fromEntries([...SECRET_KEYS, 'relayIP', 'relayKey'].map(k => [k, mine[k]])); return { ...mine, ...cfg, ...keep, schedule: { ...mine.schedule, ...(cfg.schedule || {}) } }; }
+// 칸 수: 🎯 deskLooseAt 는 deskLoose 와 같이 따라가는 시각이라 안 셈 (한 칸 바꾸면 1개)
+const srvN = p => Object.keys(p).filter(k => k !== 'deskLooseAt').length;
+function srvPatchOf(c) { return srvCfg ? patchOf(c, srvCfg, srvBase, SRV_SKIP) : {}; } // settingsui.js patchOf (저장 줄과 저장이 같은 diff)
+// 저장 줄 '저장 안 한 변경 N개' (서버 보기만 · 아니면 null = 화면 칸 비교)
+function srvPending() { if (!viewer?.on || !srvCfg) return null; return srvN(srvPatchOf(formToCfg($('#settings'), srvMerged()).c)); }
+function srvFill() { const f = $('#settings'); srvBase = null; fillForm(srvMerged()); try { srvBase = formToCfg(f, srvMerged()).c; } catch { srvBase = null; } sui?.refresh?.(); }
 async function srvFillForm() {
-  try { const r = await viewer.link.get('settings'); if (r.j?.ok && r.j.s && typeof r.j.s === 'object') { srvCfg = r.j.s; const mine = S.settings(); const keep = Object.fromEntries([...SECRET_KEYS, 'relayIP', 'relayKey'].map(k => [k, mine[k]])); fillForm({ ...mine, ...srvCfg, ...keep, schedule: { ...mine.schedule, ...(srvCfg.schedule || {}) } }); } }
+  try { const r = await viewer.link.get('settings'); if (r.j?.ok && r.j.s && typeof r.j.s === 'object') { srvCfg = r.j.s; srvFill(); } }
   catch { $('#t-out').textContent = '서버 설정을 못 읽었어요 (이 폰 설정을 보여 줘요)'; }
 }
 async function srvSaveSettings(c) {
   if (!srvCfg) { $('#t-out').textContent = '서버 설정을 아직 못 읽었어요 · 다시 읽는 중 (이 폰 설정을 통째로 보내지 않아요)'; srvFillForm(); return; } // 🔧 v228b 검사
-  const base = srvCfg, patch = {};
-  for (const [k, v] of Object.entries(c)) { if ([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode'].includes(k)) continue; if (JSON.stringify(v) !== JSON.stringify(base[k])) patch[k] = v; }
-  if (!Object.keys(patch).length) { $('#t-out').textContent = '바뀐 칸이 없어요.'; return; }
-  $('#t-out').textContent = `☁️ 서버로 ${Object.keys(patch).length}칸 보내는 중…`;
+  const base = srvCfg, patch = srvPatchOf(c);
+  if (!srvN(patch)) { srvFill(); $('#t-out').textContent = '바뀐 칸이 없어요 (화면을 저장된 값으로).'; return; } // 🐞 v228.89 화면도 저장된 값으로 (저장 줄 0)
+  $('#t-out').textContent = `☁️ 서버로 ${srvN(patch)}칸 보내는 중…`;
   const r = await viewer.link.cmd('settings', { patch });
-  if (r?.ok) { srvCfg = { ...base, ...patch }; const mine = S.settings(); S.saveSettings({ ...mine, ...patch }); engine.cfg = { ...engine.cfg, ...patch }; $('#t-out').textContent = `✓ 서버에 저장했어요 (${Object.keys(patch).length}칸)`; }
+  if (r?.ok) { srvCfg = { ...base, ...patch }; const mine = S.settings(); S.saveSettings({ ...mine, ...patch }); engine.cfg = { ...engine.cfg, ...patch }; srvFill(); $('#t-out').textContent = `✓ 서버에 저장했어요 (${srvN(patch)}칸)`; } // 🐞 v228.89 저장한 값으로 다시 채움 (저장 줄 0)
   else { $('#t-out').textContent = `✗ ${r?.msg || '서버가 못 받았어요'} · 서버 설정으로 되돌려요`; srvFillForm(); }
   render();
 }
