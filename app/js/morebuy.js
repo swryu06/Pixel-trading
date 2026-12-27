@@ -260,7 +260,7 @@ export function mbProof(xs) {
 const meetT = t => !/^(desk|hunt|grid)/.test(String(t?.via || '')) && Number.isInteger(t?.mno);
 const deskT = t => /^desk/.test(String(t?.via || ''));
 export function mbLiveTrades(g, k, since = 0, trades = [], evs = mbState().ev, mode = null) {
-  const T = (trades || []).filter(t => t && !t.gone && !t.ai?.am && t.mode !== 'hand' && (!mode || (t.mode || 'dry') === mode) && fin(+t.pct) && fin(Date.parse(t.opened)));
+  const T = (trades || []).filter(t => t && !t.gone && !t.ai?.am && !t.ai?.ad && !t.ai?.adX && t.mode !== 'hand' && (!mode || (t.mode || 'dry') === mode) && fin(+t.pct) && fin(Date.parse(t.opened)));
   const E = (evs || []).filter(e => e && e.g === g && e.k === k && e.at >= since), used = new Set(), out = [];
   for (const e of E) {
     const desk = g === 'btc5' || g === 'ev', lo = e.at - 2 * 60e3, hi = e.at + (desk ? MB.winDesk : MB.winMeet) * 60e3;

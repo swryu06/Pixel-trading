@@ -32,6 +32,7 @@ import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰
 import { mrSlim } from './mixre.js'; // 🤝 v228.100 합의·재정리 → 폰 🤝 카드
 import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
 import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 → 폰 카드·📋
+import { adSlim } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 → 폰 카드
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
@@ -334,6 +335,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
     mb: (() => { try { return mbSlim(cfg, now, { trades, positions: st.positions || [] }) || null; } catch { return null; } })(), // 🛒 v228.106 매수 횟수 늘리기 (관문별 단계·막은 수·증명·깔때기 · 서버가 계산 · 1.5KB 안)
     am: (() => { try { return amSlim(cfg, now, { trades, watches: (engine?.amOn || []).filter(x => !x.done) }) || null; } catch { return null; } })(), // 👔 v228.111 승우 매수 늘리기 (항목별 산 수·평균·상태·조건 주문 · 서버가 계산 · 1.5KB 안)
+    ad: (() => { try { return adSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 📝 v228.126 다인·승우 더 사기 (항목별 산 수·평균·상태 · 관망 종류 채점 · 대기 작전 · 서버가 계산)
     rl: (() => { try { return rlSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🛡 v228.99 리스크팀 규칙 성적 (서버가 계산 · 1.5KB 안 · 없으면 null)
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)

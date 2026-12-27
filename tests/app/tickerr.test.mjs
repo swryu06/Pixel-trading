@@ -157,7 +157,7 @@ test('빗썸 주문 글: 지정가 거절에서 배움 (사기·팔기) · 값 �
 test('연결: tplimit·techrun 은 코인 칸(tickAt)으로 · 고정 파일(engine·broker·exitx·notify·labhr)은 안 바뀜 · sw · README', () => {
   const tl = read('app/js/tplimit.js'), tr = read('app/js/techrun.js');
   assert.match(tl, /tlWant\(p\) \{ return \{ px: tlPrice\(p\.target, p\.market\)/);
-  assert.equal((tr.match(/tlPrice\([^)]*, p\.market\)/g) || []).length, 3);
+  assert.equal((tr.match(/tlPrice\([^)]*, p\.market\)/g) || []).length, 4); // 🎯 v228.121 ④ 본전 지정가도 코인 칸으로
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.ok(!/tickat/.test(read('app/js/broker.js'))); assert.ok(!/tickat/.test(read('app/js/exitx.js')));
   assert.ok(read('app/sw.js').includes("'js/tickat.js'"));
