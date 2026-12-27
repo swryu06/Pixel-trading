@@ -53,7 +53,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
-import { mrTick, mrStart, mrDone, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
+import { MRE, mrTick, mrStart, mrDoneBy, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
@@ -915,7 +915,7 @@ export async function runResearch(llm, ctx, io) {
   const mrWait = !pr && !!mrS.now;
   const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })(); // (합의·재정리 실전 직원은 자기 처음 Haiku 답을 스스로 기다림 · base 가 Haiku 면 이미 mxAnyLive)
   let mx = null; try { mx = pr ? pr.mx || null : mxWait ? await mxDone(mxP) : null; } catch { mx = null; }
-  let mr = null; try { mr = pr ? pr.mr || null : mrWait ? await mrDone(mrS.now) : null; } catch { mr = null; }
+  let mr = null, mrLate = null; try { if (pr) mr = pr.mr || null; else if (mrWait) { const x = await mrDoneBy(mrS.now, mxT0 + MRE.waitMs); mr = x.mr; mrLate = x.late; } } catch { mr = null; } // ⏱ v228.106 실전 직원도 끝 시각까지만 (늦으면 그 직원은 지금 점수 · 답은 나중에 기록)
   const mxCodeR = { TARO: tc, DIANA: d, LEVI: l };
   let mxU = { live: new Set() }; try { mxU = mxUse(ctx.cfg, mx, { ...(tu && tc ? { TARO: tc } : {}), ...(ccA ? { DIANA: d, LEVI: l } : {}) }); } catch { mxU = { live: new Set() }; }
   let dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
@@ -1002,7 +1002,7 @@ export async function runResearch(llm, ctx, io) {
   try { mxParts(board, mx, { DIANA: d, LEVI: l }, mxU.live, { rec: !pr }); } catch { /* 🤝 v228.84 기록만: Haiku 점수 MXT·MXD·MXL · 실전 MXU · 재윤·헌재 칸은 코드 점수 (TC 는 늘 코드) */ }
   if (!pr && mxP && !mxWait) { try { mxLater(mxP, board, mxT0, mxShow); } catch { /* 🧪 연습: 답이 오면 기록에 나중에 붙임 (회의는 안 기다림) */ } }
   if (mr) { try { mrParts(board, mr, { DIANA: d, LEVI: l }, mrU.live, { rec: !pr }); } catch { /* 🤝 v228.100 기록만: 합친 점수 MCT·MCD·MCL · 실전 MRU · 재윤·헌재 칸은 코드 */ } }
-  if (!pr && mrS.later) { try { mrLater(mrS.later, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
+  if (!pr && (mrS.later || mrLate)) { try { mrLater({ ...(mrS.later || {}), ...(mrLate || {}) }, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
   // 🔟 AI 직원이 안 본 후보: AI 칸은 0점이 아니라 '없음' (📐 학습·성적표·환산이 0점으로 착각하지 않게) · 표시 ai0
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)

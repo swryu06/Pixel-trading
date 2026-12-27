@@ -1856,7 +1856,7 @@ function fillForm(over = null) {
   if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) f.elements.mixA.value = ['shadow', 'off'].includes(c.mixA) ? c.mixA : 'auto'; // 🤝 v228.84
   if (f.elements.riskLearn) f.elements.riskLearn.value = ['shadow', 'off'].includes(c.riskLearn) ? c.riskLearn : 'auto'; // 🛡 v228.99
-  if (f.elements.mixRe) f.elements.mixRe.value = ['shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'auto'; // 🤝 v228.100
+  if (f.elements.mixRe) f.elements.mixRe.value = ['auto', 'shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) f.elements.resistSoft.value = ['off', 'on'].includes(c.resistSoft) ? c.resistSoft : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) f.elements[k].value = ['off', 'on'].includes(c[k]) ? c[k] : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) f.elements.aceCond.value = ['shadow', 'off'].includes(c.aceCond) ? c.aceCond : 'auto'; // ⏳ v228.67
@@ -2047,7 +2047,7 @@ function formToCfg(f, base = null) {
   if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) c.mixA = ['shadow', 'off'].includes(f.elements.mixA.value) ? f.elements.mixA.value : 'auto'; // 🤝 v228.84
   if (f.elements.riskLearn) c.riskLearn = ['shadow', 'off'].includes(f.elements.riskLearn.value) ? f.elements.riskLearn.value : 'auto'; // 🛡 v228.99
-  if (f.elements.mixRe) c.mixRe = ['shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'auto'; // 🤝 v228.100
+  if (f.elements.mixRe) c.mixRe = ['auto', 'shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'live'; // 🤝 v228.100 · ✅ v228.106 기본 'live'
   if (f.elements.resistSoft) c.resistSoft = ['off', 'on'].includes(f.elements.resistSoft.value) ? f.elements.resistSoft.value : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) c[k] = ['off', 'on'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) c.aceCond = ['shadow', 'off'].includes(f.elements.aceCond.value) ? f.elements.aceCond.value : 'auto'; // ⏳ v228.67
