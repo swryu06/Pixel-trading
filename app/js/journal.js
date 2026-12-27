@@ -9,6 +9,7 @@ import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
 import { iaSlip } from './labia.js'; // 📏 v228.82 B1 이안 코인별 실제 미끄러짐 (10건↑ · 올리기만)
 import { ncRet } from './newscat.js'; // 📰 v228.46 뉴스 종류 후보 5·30·60분 수익
+import { dxScore } from './dainmix.js'; // 🤝 v228.99 섞은 계획 채점 (같은 창·같은 봉 · dhScore 바로 뒤)
 import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
 import { isCgr } from './gate5.js'; // 🔓 v228.44 ④ 🎚 확신도 구제 매수 유형
 
@@ -173,6 +174,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
   try { await dhScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 📝 v228.39 그림자 채점만 · 실패해도 예측 채점은 그대로 */ }
+  try { await dxScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 🤝 v228.99 섞은 계획 채점만 */ }
   if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};

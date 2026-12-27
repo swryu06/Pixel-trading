@@ -47,6 +47,7 @@ import { TU, tuneLine, yjModeOf } from './desktune.js'; // 🔧 v228.45 유진 �
 import { LD } from './deskladder.js'; // 🪜 v228.45 유진 나눠 사기
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
 import { ubMode, ubLive, ubState, UB } from './unblock.js'; // 🚪 v228.97
+import { DX, dxMode, dxLive, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.99
 import { wkMode, wkLive, wkState, WK } from './wgtkeep.js'; import { lmMode, lmState, LM_WHO, LM_KO } from './learnmore.js'; // ⚖️📐 v228.92
 import { jhLever } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드
 
@@ -214,6 +215,9 @@ export const LEVERS = [
   // 🚪 v228.97 대표님 결정 (바로 실전 · 되돌림 규칙만)
   { key: 'meetUnblock', ko: '🚪 회의 막힘 풀기', who: 'ZEN', kind: 'info', fam: false, eff: '약한 장에서 💪 혼자 강한 코인은 시장 하락분 빼고 회의 전 점검 (최대 +0.6 · 위험 회피 장 기준 1.5)',
     read: cfg => { const s = ubState(), m = ubMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && ubLive(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: UB.t }, 0, UB.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (풀어서 산 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : `켬 · 풀어서 연 회의 ${Array.isArray(s.m) ? s.m.length : 0}번 · 나빠지면 3일 되돌림` }, at: s.at ?? null, look: '' }; } },
+  // 🤝 v228.99 다인 코드+하이쿠 같이 쓰기 (그림자 → 증명 → 🧮 심판 → 실전)
+  { key: 'dainMix', ko: '🤝 다인 코드+하이쿠 같이', who: 'INSP', kind: 'info', fam: false, eff: '코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 가 한 번 더 정리 (예전 안전장치 그대로)',
+    read: cfg => { const s = dxState(), m = dxMode(cfg), ph = dxPhase(s), g = dxStats(undefined, { from: ph === 'live' ? 0 : s.from || 0, base: ph === 'live' ? 'lb' : dxBase(cfg) }); return { mode: m === 'off' ? 'off' : 'auto', on: dxLive(cfg), was: ph === 'rest', ev: { ...ev({ B: g.n, n: g.n, m: fin(g.x) && fin(g.b) ? +(g.x - g.b).toFixed(3) : null, t: g.t, crit: DX.t }, 0, DX.minPairs, 1, '쌍'), txt: ph === 'rest' ? '↩ 쉬는 중 (예전 계획)' : `${g.n}/${DX.minPairs}쌍 · 비슷 ${g.sim} · 다시 정리 ${g.re}${g.winPct != null ? ` · 이긴 ${g.winPct}%` : ''}` }, at: s.at ?? null, look: '' }; } },
   { key: 'learnMore', ko: '📐 학습 공식 다른 직원에게도', who: 'DIANA', kind: 'info', fam: false, eff: '재윤·헌재·하준 코드 점수도 배운 무게로 (새 회의로 한 번 더 확인한 뒤)',
     read: cfg => { const s = lmState(), on = LM_WHO.filter(w => s[w]?.on), cd = LM_WHO.filter(w => s[w]?.step === 'cand'); return { mode: lmMode(cfg) === 'off' ? 'off' : 'auto', on: lmMode(cfg) !== 'off' && on.length > 0, was: false, ev: { ...ev({}, 0, 0), txt: on.length ? `쓰는 중: ${on.map(w => LM_KO[w]).join('·')}` : cd.length ? `확인 중: ${cd.map(w => LM_KO[w]).join('·')}` : '시험 전' }, at: null, look: '' }; } },
 ];
