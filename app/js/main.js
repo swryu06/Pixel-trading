@@ -321,6 +321,9 @@ function logRow(l) {
 function renderLog(add = null) {
   const box = $('#log'); if (!box) return;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  // 🔧 v228.140 위 줄을 읽는 중이면(맨 아래 아님) 새 줄이 와도 화면이 움직이지 않게: 보던 줄을 기억했다가 같은 자리로 되돌림
+  let anc = null;
+  if (!atBottom) { try { const top = box.getBoundingClientRect().top; for (const el of box.querySelectorAll(':scope > .msg[data-k]')) { const r = el.getBoundingClientRect(); if (r.bottom > top + 1) { anc = { k: el.dataset.k, d: r.top - top }; break; } } } catch { anc = null; } }
   if (add && box.dataset.f === filter && box.querySelector(':scope > .msg')) {
     if (!logPass(add)) return;
     box.insertAdjacentHTML('beforeend', logRow(add));
@@ -332,6 +335,7 @@ function renderLog(add = null) {
     box.dataset.f = filter;
   }
   if (atBottom) box.scrollTop = box.scrollHeight;
+  else if (anc) { try { const el = [...box.querySelectorAll(':scope > .msg[data-k]')].find(x => x.dataset.k === anc.k); if (el) box.scrollTop += (el.getBoundingClientRect().top - box.getBoundingClientRect().top) - anc.d; } catch { /* 화면만 */ } }
   box.onclick ||= e => { const g = e.target?.closest?.('.grplay[data-grat]'); if (g) { grReplay(+g.dataset.grat); return; } const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
 // 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
