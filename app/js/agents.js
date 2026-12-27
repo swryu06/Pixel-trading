@@ -66,6 +66,7 @@ import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 �
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
+import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -794,10 +795,15 @@ export async function runResearch(llm, ctx, io) {
     // ※ 🎲 v172 ① 손절 위험 낮은 후보(기준 −0.5~)는 여기서 따로 안 낮춤 → 가장 나은 점수가 minNeed 아래면 회의 전에 잘릴 수 있음 (덜 사는 쪽 · v172 그대로)
     const minNeed = Math.min(+(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), dryNeed(scoreNeed('risk_on'), ctx.dry?.steps || 0)), top = rows.sort((a, b) => b.best0 - a.best0)[0], topP = rows.find(r => !r.p.sgInj); // 💪 v228.91 검사: 혼자 강해서 더한 후보(sgInj)만 닿으면 회의 안 엶 (회의 수·AI 비용 그대로) // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     kPreRows = rows; kPreMin = minNeed; // 🔟 v175 아래에서 AI 직원이 볼 후보 고르기
-    if (!topP || topP.best0 < minNeed) {
-      const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${(topP || top).p.name}도 코드 점수 ${(topP || top).code0}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${(topP || top).best0}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
+    // 🚪 v228.97 회의 막힘 풀기 (⚙ meetUnblock · 꺼짐·쉬는 중 → 예전 그대로): 💪 혼자 강한 코인만 후보 공통 하락분을 빼고 닿는지 봄 (best0 만 · 점수판·기준 그대로)
+    const ubOn = (() => { try { return ubLive(ctx.cfg); } catch { return false; } })();
+    const ubR = ubOn ? (() => { try { return ubRelief(rows, minNeed, true); } catch { return null; } })() : null;
+    if (ubR) { ctx.ubPre = ubR; if (ubR.mattered) { ctx.snap.ubM = { all: 1 }; try { io.say('ZEN', ubSayOpen(ubR)); } catch { /* 말만 */ } } }
+    if (!ubR?.pass) if (!topP || topP.best0 < minNeed) { // 🚪 완화로 닿으면(ubR.pass) 엶 · 못 닿으면 강한 줄(뺀 뒤 점수)도 기준 아래라 예전 점검과 같은 결과
+      const tb0 = topP || top, b0v = tb0.b0o ?? tb0.best0;
+      const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${tb0.p.name}도 코드 점수 ${tb0.code0}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${b0v}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${ubR ? (() => { try { return ubSayBlocked(ubR, minNeed); } catch { return ''; } })() : ''}${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
       io.say('ZEN', msg);
-      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code0, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, (c => c && { ...c, ...(r.code !== r.code0 ? { g0: +(r.code - r.code0).toFixed(2) } : {}) })(preCalc(r.p))]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (${r.code === r.code0 ? '' : '가점 빼고 '}코드 ${r.code0}점 + AI 최고 ${+(r.best0 - r.code0).toFixed(2)}점 · AI 회의 안 함${r.code === r.code0 ? '' : ` · 회의가 열리면 가점 넣어 코드 ${r.code}점`})`])) }; // 🔧 v226.22 고침 2: 회의 전 점수판은 가점 빼고 (💸 점검이 본 점수) · 그렇다고 이름표
+      return { board: rows.map(r => ({ market: r.p.market, name: r.p.name, total: r.code0, price: r.p.ticker.price, pre: true })), regime: 'risk_on', need: minNeed, needBase: minNeed, pre: { min: minNeed }, calc: Object.fromEntries(rows.map(r => [r.p.market, (c => c && { ...c, ...(r.code !== r.code0 ? { g0: +(r.code - r.code0).toFixed(2) } : {}) })(preCalc(r.p))]).filter(([, c]) => c)), evidence: [], analysts: { d: d0, l: l0, k: kPre }, decision: 'HOLD', reason: 'precheck', notes: Object.fromEntries(rows.map(r => [r.p.market, `💸 회의 전에 기준(${minNeed}점) 미달이라 AI 직원 안 부름 (${r.code === r.code0 ? '' : '가점 빼고 '}코드 ${r.code0}점 + AI 최고 ${+((r.b0o ?? r.best0) - r.code0).toFixed(2)}점 · AI 회의 안 함${r.code === r.code0 ? '' : ` · 회의가 열리면 가점 넣어 코드 ${r.code}점`})`])) }; // 🔧 v226.22 고침 2: 회의 전 점수판은 가점 빼고 (💸 점검이 본 점수) · 그렇다고 이름표
     }
   }
   // 🔟 v175 회의 후보 10개: 코드 직원(재윤·헌재·하준·민재 코드)·점수판·기록은 후보 전부 · AI 직원(기찬·민재·영민 · 커뮤니티 자료)은 aiPicksOf 로 고른 후보만
@@ -806,9 +812,12 @@ export async function runResearch(llm, ctx, io) {
   let aiCtx = ctx, aiOut = new Set();
   const aiWhy = new Map(); // 🔟 v226.22 AI 자리 밖 이유 (점수판 줄 설명 · 'reach' 기준에 못 닿음 · 'full' 자리 꽉 참 · 'front' 코드 점수 없이 앞 5개)
   if (!pr && ctx.snap.picks.length) {
-    const all = ctx.snap.picks, sub0 = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS);
+    const all = ctx.snap.picks, subN = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS);
+    let sub0 = subN;
+    // 🚪 v228.97 회의 막힘 풀기: 뺀 뒤 점수로 자격 · 💪 강한 코인 최소 2자리 (자리 수 그대로) · 예전 자리에 없던 강한 코인은 회의 번호 기록 (↩ 되돌림 셈)
+    if (kPreRows && ctx.ubPre?.on) { try { const old0 = aiPicksOf(all, ubOldRows(kPreRows), kPreMin, AI_PICKS), nw0 = ubSeats(all, subN, kPreRows, kPreMin, AI_PICKS), add = nw0.filter(p => !old0.includes(p)); sub0 = nw0; if (add.length && !ctx.snap.ubM?.all) { ctx.snap.ubM = { ms: add.map(p => p.market) }; io.say('ZEN', `💪 혼자 강한 코인에게 AI 자리: ${add.map(p => p.name).join(', ')} (시장 하락분 +${ctx.ubPre.adj}점 빼고 봄 · AI 자리 수·매수 기준은 그대로)`); } } catch { /* 예전 자리 그대로 */ } }
     // 💪 v228.91 혼자 강한 순서 (늘 계산 → 엔진이 그림자 기록 · 증명되면 실전: AI 자리만 이 순서 · 최대 수·AI 비용·매수 기준·리스크 팀·승우는 그대로)
-    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; if (on) { sub = alt; const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
@@ -997,6 +1006,10 @@ export async function runResearch(llm, ctx, io) {
   const needN = +(needBase + bAdd).toFixed(2); // 원래 기준 (🌫·🎲·🎯·🏆·🤝·⭐ 는 이 기준)
   // 🏜 v228.43 가뭄 모드 (엔진 ctx.dry · 실전 2시간 매수 0): 🛑 브레이크가 없을 때만 점수 기준을 낮춤 · 낮춘 기준으로만 통과한 후보는 기대 수익(ev)이 있으면 > 0 이어야 함
   const dry = !bAdd && ctx.dry?.steps > 0 ? ctx.dry : null, need = dry ? dryNeed(needN, dry.steps) : needN, dryOn = need < needN;
+  // 🚪 v228.97 약한 장 기준: 위험 회피(2점)에서 💪 혼자 강한 코인만 보통 기준 1.5점 (🛑 더하기 그대로 · 꺼짐·쉬는 중 → 예전 그대로) · 줄 ubS · 기준 ubN
+  const ubB = (() => { try { return v.regime === 'risk_off' && ubLive(ctx.cfg); } catch { return false; } })();
+  if (ubB) { try { for (const b of board) { const p = ctx.snap.picks.find(x => x.market === b.market); if (!b.ai0 && ubStrong(p)) { const n2 = Math.min(ubNeed(need, v.regime, true, bAdd), +(scoreNeed('neutral') + bAdd).toFixed(2)); /* 📉 v228.99 합침: 강한 코인은 보통 장 기준(표 값 · 📉 켬이면 1.25)과 1.5 중 낮은 쪽 */ if (n2 < need) { b.ubS = 1; b.ubN = n2; } } } const xs = board.filter(b => b.ubS), hit = xs.filter(b => Number.isFinite(b.total) && b.total >= b.ubN && b.total < need).map(b => b.market); if (hit.length && !ctx.snap.ubM?.all) ctx.snap.ubM = { ms: [...new Set([...(ctx.snap.ubM?.ms || []), ...hit])] }; /* ↩ 이 완화로만 넘은 코인 → 회의 번호 기록 */ if (xs.length) io.say('ZEN', `💪 위험 회피 장이지만 혼자 강한 ${xs.map(b => `${b.name}(${b.total}점)`).join(', ')}은(는) 보통 기준 ${xs[0].ubN}점으로 봐요 (다른 후보는 ${need}점 · 리스크 팀·승우 그대로)`); } catch { for (const b of board) { delete b.ubS; delete b.ubN; } /* 🚪 실패 → 예전 기준 */ } }
+  const needB = b => (b?.ubS && Number.isFinite(b.ubN) ? b.ubN : need);
   if (dryOn) io.say('ACE', `🏜 가뭄 모드 ${dry.steps}단계: 오래 못 사서 회의 통과 기준 ${needN} → ${need}점 (리스크 팀·다인·손절은 그대로)`);
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
   const blOnM = barLive() && needBase !== BL_OLD[v.regime]; // 📉 v228.98 낮춘 기준 (회의 말 · 결과 brl)
@@ -1049,7 +1062,7 @@ export async function runResearch(llm, ctx, io) {
   const below = b => b.ai0 ? outWhy(b) : b.dryNo ? `점수 ${b.total}점은 🏜 가뭄 기준(${need}점)만 넘었고 비용 뺀 기대 수익 ${Number.isFinite(dryEvB(b)) ? `${dryEvB(b)}% ≤ 0` : '모름'} → 보류` : evHold(b) ? (b.pkA === 'hold' ? `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🏆 ${pg?.ko || '토너먼트 우승 방식'}이 안 고름 → 보류 (토너먼트 증명됨)` : `점수 ${b.total}점은 기준(${need}점)을 넘었지만 🎯 기대 수익 ${b.ev}% < 0 → 보류 (관문 증명됨)`) : `기준(${need}점${bTxt}) 미달 · 토론 안 함${bAdd && b.total >= needBase ? ' (🛑 브레이크로 막힘)' : ''}${inGrayB(b) ? ` · 🌫 회색 구간 (${gOpen ? '열림' : '기록만'})` : ''}`;
   // 🌫 v171 회색 구간: 실제 기준 바로 아래 0.3점 안 후보 — 엔진이 증명돼 열린 분위기를 ctx.gray 로 넘길 때만 회의에 넣음 (크기 ×0.5) · 아니면 기록만
   const gOpen = ctx.gray?.[v.regime] === true && !bAdd, gLo = +(needN - GRAY_W).toFixed(2); // 🏜 회색 구간은 원래 기준 아래 (가뭄과 안 겹침)
-  const inGrayB = b => Number.isFinite(b?.total) && b.total < need && b.total >= gLo - 1e-9;
+  const inGrayB = b => Number.isFinite(b?.total) && b.total < needB(b) && b.total >= gLo - 1e-9;
   // 🤝 v182 합의 가점 (cnbonus.js · 엔진 ctx.cnBonus): 분석 직원 5명↑ 산다 · 합의 기대 + · 배운 합의 · 합계 < 기준 ≤ 합계 + 0.3 · 🛑 브레이크 없음
   //  그림자: 점수판 줄 cbn 만 (합계 그대로) · 증명돼 실전(live): 합계 +0.3 (cbT 원래 합계 · cbA) → 보통 회의 (토론·도현·다인·승우·리스크 팀 그대로)
   //  한 길만: 🎯·🏆 가 들인 후보 · 🌫 열린 회색 구간 후보 · 🎯 관문이 열린 날 기대 < 0 · 🏆 토너먼트가 열린 날 안 고른 후보 (넘었으면 보류됐을 후보) 엔 가점 안 씀 (그림자 기록 cbn 도 안 함) · 없음·실패 → 예전 그대로
@@ -1061,14 +1074,14 @@ export async function runResearch(llm, ctx, io) {
   // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ 💪 매수 강도 기대 문턱(+0.15/0.08/0.03%) 또는 분석 직원 합의(5/6 · 공격 4/6)↑만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
   //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 (💪 공격 4/6) · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
   const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
-  const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < need;
+  const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < needB(b); // 🚪 v228.97 검사: 강한 코인이 1.5점 기준을 넘었으면 🎯 길(크기 ×) 아님 · 보통 회의
   for (const b of board) if (dryOn && !b.ai0 && Number.isFinite(b.total) && b.total >= need && b.total < needN && !dryEvOkB(b)) b.dryNo = 1; // 🏜 낮춘 기준으로만 통과 + 비용 뺀 기대 > 0 아님 (모르면 보류 · 🔧 v228.43 검사 ③) → 보류
   const evIn = b => evIn0(b) && suF(b), evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold' || !!b?.dryNo);
-  const inMeet = b => !b.ai0 && !evHold(b) && suF(b) && (b.total >= need || (gOpen && inGrayB(b)) || evIn(b));
+  const inMeet = b => !b.ai0 && !evHold(b) && suF(b) && (b.total >= needB(b) || (gOpen && inGrayB(b)) || evIn(b));
   // 🎲 v172 ① 손절 위험 낮은 후보 (증명 + ⚙ 자동일 때만 · 기준 바로 아래)
   //  합칠 때 순서: 🌫 회색 구간(열림)으로 들어온 후보가 먼저 → 같은 후보는 lr 이 아님 (한 번만 · 크기 ×0.5 가 두 번 겹치지 않게)
   // 🎯 v179: 관문이 들인·보류한 후보(evA)는 🎲 아님 (한 길로만)
-  const lrOk = b => { if (bAdd || b?.ai0 || b?.evA || b?.pkA || !suF(b)) return false; if (Number.isFinite(b?.total) && b.total >= need) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, needN); } catch { return false; } };
+  const lrOk = b => { if (bAdd || b?.ai0 || b?.evA || b?.pkA || !suF(b)) return false; if (Number.isFinite(b?.total) && b.total >= needB(b)) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, needN); } catch { return false; } };
   // 🗣 v188 토론 항상 열기 (엔진 ctx.openDebate · ⚙ 끔 → 예전 그대로): 점수 관문은 참고만 · 옛 관문이면 토론 갔나(og 1/0)를 줄마다 남김 (그림자 비교)
   const od = openOn(ctx);
   if (od) for (const b of board) if (!b.ai0) { b.od = 1; let g = 0; try { g = inMeet(b) || lrOk(b) ? 1 : 0; } catch { g = 0; } b.og = g; }
@@ -1082,12 +1095,12 @@ export async function runResearch(llm, ctx, io) {
   const odF = b => odFloor(b) && suF(b); // 📐 v195 차트 단타면 자리 바닥도
   const odNo = b => od && !b.ai0 && !odF(b); // 🗣 v190 토론 바닥 밑 (점수 ≤ 0 · 합의 4/6 미만)
   const fNote = b => (b.hv ? `🚫 ${b.hv} · 사지 않음` : suO && odFloor(b) ? suFloorNote(b, bsk.ev) : floorNote(b)); // 📐 왜 토론 안 했나
-  const suNo = b => suO && !b.ai0 && !suF(b) && (od ? odFloor(b) : b.total >= need || (gOpen && inGrayB(b)) || evIn0(b));
+  const suNo = b => suO && !b.ai0 && !suF(b) && (od ? odFloor(b) : b.total >= needB(b) || (gOpen && inGrayB(b)) || evIn0(b));
   if (!top || (!od && !board.some(b => inMeet(b) || lrOk(b))) || (od && !board.some(b => !b.ai0 && odF(b)))) { // 🗣 v188 토론 항상 열기면 ai0 아닌 후보가 있는 한 토론 // 🎯 v179: 1등만 보던 것 → 아무 후보나 (관문이 아래 순위를 들일 수 있음 · 관문 없을 땐 예전과 같음: 점수 순이라 1등이 못 넘으면 아무도 못 넘음)
     base.notes = Object.fromEntries(board.map(b => [b.market, odNo(b) ? fNote(b) : suNo(b) ? fNote(b) : below(b)]));
     if (top && board.some(suNo)) io.say('ZEN', `📐 토론 안 함: ${board.filter(suNo).map(b => `${b.name} ${b.hv ? '큰 악재' : b.su?.id ? `${SU_KO[b.su.id]} 기대 ${Number.isFinite(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'}` : '차트 자리 없음'}`).join(', ')} → 기대 수익 < 비용 문턱 +${bsk.ev}% (AI 0원 · 💪 매수 강도).`);
     else if (od && top) io.say('ZEN', `🗣 토론 바닥: 모든 후보가 점수 0점 이하이고 분석 직원 ${OPEN.floorK}명 이상이 산다고 한 후보도 없어 토론 없이 관망합니다.`);
-    else if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= need && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? '토너먼트 우승 방식' : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
+    else if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= needB(b) && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? '토너먼트 우승 방식' : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
     else io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
     cnShow('관망'); // 🤝 v184
     cnAll(null, { notes: base.notes }); // 🔍 v223 토론 안 한 이유 (그림만)
@@ -1674,6 +1687,7 @@ export async function runResearch(llm, ctx, io) {
     try { const t = ahTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 👔 v228.46 Haiku → Fable 복귀 (한 번 말함) */ }
     try { const t = stfTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 🧠 v228.76 1층 모델 묶음 복귀·다시 (한 번 말함) */ }
     try { const t = wkTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* ⚖️ v228.92 무게 합계 유지 되돌림·다시 */ }
+    try { const t = ubTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 🚪 v228.97 회의 막힘 풀기 되돌림·다시 */ }
     try { const t = lmTick(ctx.cfg); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 📐 v228.92 학습 공식 실전·되돌림 (한 번 말함) */ }
     try { const t = afTick(ctx.cfg, () => jTrades()); if (t?.say) io.say('ACE', t.say); } catch { /* 📊 v228.67 체결 힘 빼기·다시 켬 */ }
     try { const t = anTick(ctx.cfg, () => preds()); if (t?.say) io.say('ACE', t.say); } catch { /* 📝 v228.67 오답노트 증명·쉼 */ }
@@ -1701,7 +1715,7 @@ export async function runResearch(llm, ctx, io) {
     io.say('ZEN', candHead(i + 1, cands.length, c)); // 🗂 v228.18 후보 줄 (이 후보 심사 시작)
     if (od && !c.og) io.say('ZEN', `📊 ${c.name} ${c.total}점 (기준 ${need}점 · ${c.total < need ? '참고만' : `${c.pkA ? '🏆' : '🎯'} 보류는 참고만`}) · 🗣 토론 항상 열기라 토론합니다.`); // 🗣 v188 옛 관문이면 토론 안 갔을 후보
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], zo ? ['BULL', 'BEAR'] : ['BULL', 'BEAR', 'ZEN'], calc?.[c.market] || null); // 📄 v226.18 계산표 한 줄 → 영향 큰 직원이 보고서 들고 감 (그림만) // 🧑‍⚖️ v191 도현 빼기면 도현은 자리에서 쉼 // 📄 자료 정리 끝 → 토론 팀에게 서류
-    const lr = c.total < need && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
+    const lr = c.total < needB(c) && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
     if (ei && c.pkA) io.say('ZEN', `🏆 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 토너먼트 우승 방식(${pg?.ko} · 증명됨)이 골라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${pg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${pg.size}` : ''}).`);
     else if (ei) io.say('ZEN', `🎯 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 비용 뺀 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}% (관문 증명됨)라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${evg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${evg.size}` : ''}).`);
     if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);

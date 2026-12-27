@@ -34,6 +34,7 @@ import { hbSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
 import { stfSlim } from './stf.js';
 import { blSlim as brlSlim } from './barlow.js'; // 📉 v228.98 → 폰 📋
+import { ubSlim } from './unblock.js'; // 🚪 v228.97 → 폰 📋
 import { wkSlim, holdMed } from './wgtkeep.js'; import { lmSlim } from './learnmore.js'; import { learnY, learnYN } from './scorelearn.js'; // ⚖️📐 v228.92 → 폰 📋 // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
@@ -319,6 +320,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
     wk: (() => { try { const y = learnY(cfg); return wkSlim(cfg, trades, now, undefined, { y, nx: learnYN(), hm: holdMed(trades) }); } catch { return undefined; } })(), // ⚖️ v228.92 무게 합계 유지 (원래→맞춘 · 되돌림 · 채점 시간 · 숫자만)
     brl: (() => { try { return brlSlim(cfg, trades, now); } catch { return undefined; } })(), // 📉 v228.98 기준 점수 반만 내리기 (쉼 · 낮춘 기준 거래 수·평균 · 숫자만)
+    ub: (() => { try { return ubSlim(cfg, trades, now); } catch { return undefined; } })(), // 🚪 v228.97 회의 막힘 풀기 (쉼 · 풀어서 산 거래 수·평균 · 숫자만)
     lm: (() => { try { return lmSlim(cfg); } catch { return undefined; } })(), // 📐 v228.92 재윤·헌재·하준 학습 공식 상태 (숫자만)
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
     sk: (() => { try { return skSlim(engine, cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // 💪🎯 v228.91 강한 코인 (지금) · AI 자리·유진 완화 연습 · 유진 막힘 이유 (서버가 계산 · 1.6KB 안)
