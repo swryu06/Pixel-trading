@@ -230,12 +230,12 @@ export function yrCard(cfg = {}, now = Date.now(), use = null, st = yrState(), e
   const off = cfg.yearTest === false, u = use || null, sc = Object.entries(st.scenes || {}).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
   const ago = ms => (fin(ms) ? `${Math.max(0, Math.round((now - ms) / 60e3))}분 전` : '—');
   const rl = st.rules, pass = rl ? Object.entries(rl.map || {}).filter(([, x]) => x.st === 'pass').map(([id]) => id) : [], fail = rl ? Object.entries(rl.map || {}).filter(([, x]) => x.st === 'fail').map(([id]) => id) : [];
-  return (off ? '<p class="note">⚙에서 꺼짐 · 받기·계산·도현 한 줄·이중 시험 모두 쉼 (받아 둔 차트는 그대로)</p>' : '')
+  return (off ? '<p class="note">⚙에서 꺼짐 · 받기·계산·다인 한 줄·이중 시험 모두 쉼 (받아 둔 차트는 그대로)</p>' : '')
     + (st.leak ? `<p class="note">⚠ 🔭 미래 엿보기 검사 실패 (${esc(st.leak.why)}) → 1년 줄·1년 시험을 껐어요</p>` : '')
     + `<div class="grid3"><div><span>받은 코인</span><b>${u ? u.coins : 0}</b><span>다 받은 줄 ${u ? u.done : 0}/${u ? u.series : 0}</span></div><div><span>봉</span><b>${u ? (u.bars / 1000).toFixed(0) + '천' : '—'}</b><span>${u ? u.mb : 0}MB / ${CC.maxMB}MB</span></div><div><span>🔭 엿보기 검사</span><b>${st.look ? (st.look.ok ? '✓' : '⚠') : '—'}</b><span>${st.look ? ago(st.look.at) : '하루 한 번'}</span></div></div>`
     + (sc.length ? `<table class="sb"><tr><th>코인</th><th>비슷한 장면</th><th>승률</th><th>평균 (비용 뺌)</th></tr>${sc.map(([m, x]) => `<tr><td>${esc(m.slice(4))}<br><small class="muted">${ago(x.at)}</small></td><td>${x.n}번</td><td>${x.w}%</td><td class="${x.m > 0 ? 'up' : x.m < 0 ? 'dn' : ''}">${x.m > 0 ? '+' : ''}${x.m}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 계산한 후보가 없어요 (차트를 받는 중이면 다 받은 코인부터).</p>')
     + `<p class="note">🧪 이중 시험: ${rl ? `대용 매수 ${rl.n}번 (${rl.how === 'real' ? `실제 매수 ${rl.nReal}건과 비슷한 순간` : '오르는 중 흉내 (실제 매수가 1년 차트에 아직 적음)'}) · 코인 ${rl.coins}개 · ${ago(rl.at)} · 통과 ${pass.length} · 불합격 ${fail.length}` : `1년 시험 대기 (15분봉 ${YR.minDays}일 넘게 다 받은 코인 ${YR.minCoins}개부터)`}</p>`
-    + `<p class="note">${u?.err ? `받기 오류: ${esc(u.err)} · ` : ''}빗썸 공개 봉만 천천히 (요청 사이 쉼) · 읽기만 창·오프라인이면 안 받음 · 백업엔 안 들어감 · 도현에겐 비슷한 장면 ${YR.minN}번 넘을 때만 한 줄 (참고만 · 점수·관문은 그대로)</p>`;
+    + `<p class="note">${u?.err ? `받기 오류: ${esc(u.err)} · ` : ''}빗썸 공개 봉만 천천히 (요청 사이 쉼) · 읽기만 창·오프라인이면 안 받음 · 백업엔 안 들어감 · 다인에겐 비슷한 장면 ${YR.minN}번 넘을 때만 한 줄 (참고만 · 점수·관문은 그대로)</p>`;
 }
 
 // ── 엔진 메서드 (Object.assign(Engine.prototype, …)) · 어떤 오류도 매매로 안 던짐 ──

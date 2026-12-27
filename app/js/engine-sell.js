@@ -1,7 +1,7 @@
 // 📡 보유 감시 → 매도 회의 · 매도 확인 (Engine 메서드 묶음)
 // 행동은 engine.js 안에 있을 때와 똑같음: Object.assign(Engine.prototype, …) 로 붙임
 import { nameOf } from './names.js';
-import { bithumbFor } from './bithumb.js';
+import { bithumbFor, row0 } from './bithumb.js';
 import { AI } from './ai.js';
 import { isCreditErr } from './llm.js';
 import { snapshot, coinPick, isStable } from './market.js';
@@ -248,7 +248,7 @@ export const methods = {
   async sellNow(id) {
     const pos = this.st.positions.find(p => p.id === id); if (!pos) return;
     // 🔧 v226.15 시세 요청이 실패해도 마지막 시세로 팖 (시장가 매도라 값은 기록용) · 그것도 없으면 이유를 알림
-    let px = 0; try { const [t] = await this.api.ticker(pos.market); px = +t?.trade_price || 0; } catch (e) { px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0; if (!(px > 0)) throw new Error(`시세를 못 받음 (${String(e?.message || e).slice(0, 40)})`); }
+    let px = 0; try { px = +row0(await this.api.ticker(pos.market))?.trade_price || 0; } catch (e) { px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0; if (!(px > 0)) throw new Error(`시세를 못 받음 (${String(e?.message || e).slice(0, 40)})`); }
     if (!(px > 0)) px = this.prices?.[pos.market] > 0 ? this.prices[pos.market] : 0;
     if (!(px > 0)) throw new Error('시세를 못 받음');
     await this.close(pos, 'manual', px);

@@ -381,8 +381,8 @@ test('🔍 카드 · 📸 한 줄: ⚙ 끔 · 기록 모으는 중 · 그림자(
   const kit = I.inspKit({ inspectPanel: 'auto', style: 'scalp', zenOff: false }, list, now);
   assert.equal(kit[0], '👻 그림자');
   // 🧑‍⚖️ v191 도현 빼기 켬(기본)이면 증명 전이라도 거부권을 쓴다고 적음 (그림자·기록만이라고 안 함)
-  assert.equal(I.inspKit({ inspectPanel: 'auto', style: 'scalp' }, list, now)[0], '🧑‍⚖️ 증명 전 거부권 (도현 빼기)');
-  assert.match(I.inspCard(list, { inspectPanel: 'auto', style: 'scalp' }, now), /증명 전이지만 도현 빼기라 거부권 씀/);
+  assert.equal(I.inspKit({ inspectPanel: 'auto', style: 'scalp' }, list, now)[0], '🧑‍⚖️ 증명 전 거부권 (판정 단계 빼기)');
+  assert.match(I.inspCard(list, { inspectPanel: 'auto', style: 'scalp' }, now), /증명 전이지만 판정 단계 빼기라 거부권 씀/);
   assert.equal(I.inspKit({ inspectPanel: 'shadow', style: 'scalp' }, list, now)[0], '👻 그림자', '⚙ 다인 그림자면 예전 길'); assert.match(kit[1], /^v1 · 거부 12\/20건 · 비교한 날 12\/8일 · t /);
   const html = I.inspCard(list, { inspectPanel: 'auto', style: 'scalp', zenOff: false }, now, '✓ 메시지');
   for (const s of ['👻 그림자', '검사원 4명', '감사관 다인 = 검사원 4명을 합친 직원', '발언율', '다음 무게', '거부권 증명', '12/20', '👥 직원 분석과 같이 보기', '주장에 씀', '🔍 다시 맞추기', 'id="insp-recal"', '✓ 메시지', '🪝 대기는 어느 쪽에도 안 셈',

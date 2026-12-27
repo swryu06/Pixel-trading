@@ -42,7 +42,7 @@ import { installErrLog, errTap } from './errlog.js'; // 🧯 v170 숨은 오류 
 import { installErrBox, ebList, ebAdd, ebFromErrlog, ebFromLog, ebSetSecrets, ebSetKnownIp, setupEbBox } from './errbox.js'; // 🧯 v228.19 서버 오류함 (오류·경고 200줄 · 48시간)
 installErrLog();
 try { errTap((k, m, w, t) => { const x = ebFromErrlog(k, m, w); ebAdd(x.k, x.s, x.m, t); }); installErrBox(); } catch { /* 🧯 오류함만 */ }
-import { bithumbFor, relayBase } from './bithumb.js';
+import { bithumbFor, relayBase, row0 } from './bithumb.js';
 import { runReboundTest } from './rebound.js';
 import { orderTest, Broker } from './broker.js'; // 📏 v228.82 Broker: 이안 체결·속도 고리 (바깥에서 감쌈 · broker.js 그대로)
 import { sellTooEarly, keptTooLong } from './sellmeet.js';
@@ -83,7 +83,7 @@ import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 �
 import { numCard, recalibrate, calMsg } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
-const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : w === 'INSPH' ? '🧠 다인 Haiku 계획' : w === 'LAB_EH' ? '🔬 은호 연구 (B1)' : w === 'LAB_HR' ? '🧯 하람 사고 보고 (B1)' : w === 'LABM' ? '🏛 연구실 회의 (B1)' : w === 'YJM' ? '🧭 유진·지훈 회의' : nameOf(w)); // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
+const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : w === 'INSPH' ? '🧠 다인 Haiku 계획' : w === 'LAB_EH' ? '🔬 은호 연구 (B1)' : w === 'LAB_HR' ? '🧯 하람 사고 보고 (B1)' : w === 'LABM' ? '🏛 연구실 회의 (B1)' : w === 'YJM' ? '🧭 유진·지훈 회의' : w === 'ZEN' ? '다인 (옛 판정)' : w === 'BLITZ' ? '다인 (옛 계획)' : nameOf(w)); // 🧹 v228.133 옛 도현·성안 몫 (다인 줄과 안 겹치게) // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { csNote } from './cheapsh.js'; // 🧪 v204 싼 모델 그림자 (💸 AI 비용표 한 줄)
@@ -165,7 +165,8 @@ import { ubHtml, ubSlim, ubIn } from './unblock.js'; // 🚪 v228.97 📋 회의
 import { wkHtml, wkSlim, wkIn, holdMed } from './wgtkeep.js'; import { lmHtml, lmIn } from './learnmore.js'; // ⚖️📐 v228.92 📋 줄 // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
 import { ahHtml, ahCard, ahUse } from './acehk.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
-import { setupHealth, healthHtml } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
+import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
+import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
@@ -871,18 +872,20 @@ try { if (engine.cfg?.desk10Say) { ui.say('DESK', S.DESK10_SAY); const c = S.set
 try { blSync(engine.cfg); } catch { /* 📉 v228.98 처음 기준표 (회의 시작 때 다시 정함) */ }
 try { if (engine.cfg?.desk5Say) { ui.say('DESK', S.DESK5_SAY); const c = S.settings(); delete c.desk5Say; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.desk5Say; } } catch { /* 🎯 데스크 동시 보유 3 → 5 알림만 (한 번) */ }
 try { if (engine.cfg?.lossNullSay) { ui.say('GUARD', '🛑 손실 한도 칸에 남아 있던 1.5%(예전 기본값)를 비워 💪 매수 강도를 따라가게 했어요. 직접 1.5%로 정하신 거면 ⚙ 손실 한도에 다시 적어 주세요.'); const c = S.settings(); delete c.lossNullSay; S.saveSettings(c); engine.cfg = { ...engine.cfg }; delete engine.cfg.lossNullSay; } } catch { /* 🔧 v199 알림만 */ }
-owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap(), autoDay: () => autoBak?.status().day || '' }); // 👔 v170
+let hw = null; try { hw = setupHw({ engine, view: () => S.srvView(), say: (a, t) => ui.say(a, t) }); setHealthLive(() => hw?.items() || []); } catch { hw = null; } // 🩺 v228.133 (못 달면 예전 그대로)
+function openHw() { const xs = (hw?.items() || []).filter(x => x.lv !== 'ok'); showCard(`<div class="recap"><header><b>🩺 고장 알림</b><button data-x aria-label="닫기">✕</button></header>${xs.length ? xs.map(x => `<p><b>${x.lv === 'bad' ? '⛔' : '⚠'} ${esc(x.ko)}</b><br>${esc(x.why)}${x.fix ? `<br>👉 ${esc(x.fix)}` : ''}</p>`).join('') : '<p>지금은 다시 괜찮아요.</p>'}<p class="note">고쳐지면 🔔 와 빨간 띠는 저절로 사라져요.</p></div>`); }
+owner = setupOwner({ engine, $, showTab: n => showTab(n), showCard: h => showCard(h), openRecap: () => openRecap(), autoDay: () => autoBak?.status().day || '', hw: () => hwNeeds(hw?.items() || []), openHealth: () => openHw() }); // 👔 v170 · 🩺 v228.133 hw
 try { dash = setupDash({ engine }); } catch { dash = null; } // 📱 v174 (실패해도 앱은 그대로)
 // 🎨 v194 사무실 탭 위쪽 (승인 시안) · 🔔 대표님 할 일이 있으면 그것 · 없으면 📋 직무표 · 발언 카드를 누르면 🖥 AGENT CONSOLE
 function openConsole() { const c = $('#console'); if (!c) return; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
 function openBell() {
   const b = $('#bell'); if (b && !b.classList.contains('hide')) { b.click(); return; }
   // 🔧 v221.1 할 일이 없으면 📋 직무표 대신 🔔 최근 알림 (매수·매도·위험)
-  const hot = /매수|매도|손절|체결|🚨|⛔|멈춤|한도|브레이크|정지|유의|악재/;
+  const hot = /매수|매도|손절|체결|🚨|⛔|멈춤|한도|브레이크|정지|유의|악재|AI 오류|빗썸 (?:오류|응답|연결)|키 (?:확인|거절)|충전금|🩺/; // 🩺 v228.133 고장 알림도
   const rows = logs.filter(l => l && hot.test(String(l.text || ''))).slice(-20).reverse();
   const tm = t => { try { return new Date((+t || 0) + 9 * 3600e3).toISOString().slice(11, 16); } catch { return ''; } };
-  const list = rows.length ? rows.map(l => `<li><small class="muted">${esc(tm(l.t))} · ${esc(nameOf(l.who) || l.who || '')}</small><br>${esc(String(l.text || '').slice(0, 160))}</li>`).join('') : '<li class="muted">최근 알림이 없어요.</li>';
-  showCard(`<header><b id="sheet-name">🔔 알림</b><span>대표님 할 일 없음 · 최근 ${rows.length}개</span><button data-x aria-label="닫기">✕</button></header><ul class="bell-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;max-height:60vh;overflow:auto">${list}</ul><p style="margin-top:10px"><button type="button" class="chip" id="bell-jobs">📋 직무표 보기</button></p>`);
+  const list = rows.length ? rows.map(l => `<li><small class="muted">${esc(tm(l.t))} · ${esc(nameOf(l.who) || l.who || '')}</small><br>${esc(koNames(String(l.text || '')).slice(0, 160))}</li>`).join('') : '<li class="muted">최근 알림이 없어요.</li>';
+  showCard(`<header><b id="sheet-name">🔔 알림</b><span>${(() => { const n = (owner?.needs?.() || []).length; return n ? `대표님 할 일 ${n}개` : '대표님 할 일 없음'; })()} · 최근 ${rows.length}개</span><button data-x aria-label="닫기">✕</button></header><ul class="bell-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;max-height:60vh;overflow:auto">${list}</ul><p style="margin-top:10px"><button type="button" class="chip" id="bell-jobs">📋 직무표 보기</button></p>`);
   $('#bell-jobs')?.addEventListener('click', () => { closeSheet(); showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ } });
 }
 try { cncard = setupCnCard({ $, S }); } catch { cncard = null; } // 🤝 v197
@@ -1549,12 +1552,12 @@ function renderRecord0() {
   $('#tunecard').innerHTML = knobTable(ts0).map(g => `<h3>${esc(g.name)}</h3><table class="sb"><tr><th>기준</th><th>지금</th><th>처음</th></tr>${g.rows.map(r => `<tr${r.v !== r.def ? ' style="font-weight:bold"' : ''}><td>${esc(r.label)}</td><td>${r.v}${r.v !== r.def ? ' 🔧' : ''}</td><td class="muted">${r.def}</td></tr>`).join('')}</table>`).join('')
     + (ts0.last?.length ? `<p class="note">마지막 확인 ${esc(new Date(Date.parse(ts0.lastAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}<br>${ts0.last.map(x => `${esc(WHO_KO[x.who] || x.who)}: ${esc(x.why)}`).join('<br>')}</p>` : '')
     + (ts0.log?.length ? `<h3>바뀐 기록</h3>${ts0.log.slice(0, 8).map(l => `<div class="row"><span>${l.revert ? '↩' : '🔧'} ${esc(WHO_KO[l.who] || l.who)}</span><small>${esc(l.why)} <span class="muted">${esc(new Date(Date.parse(l.at) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}</span></small></div>`).join('')}` : '')
-    + `<p class="note">다음 확인까지 거래 ${left}번 · 성안 손절·목표 다시 돌린 거래 ${exitTable().n}건${engine.cfg.autoTune === false ? ' · ⚙에서 꺼져 있음' : ''}</p><div class="btnrow"><button type="button" id="tune-reset">처음 기준으로 되돌리기</button></div>`;
+    + `<p class="note">다음 확인까지 거래 ${left}번 · 코드 손절·목표 다시 돌린 거래 ${exitTable().n}건${engine.cfg.autoTune === false ? ' · ⚙에서 꺼져 있음' : ''}</p><div class="btnrow"><button type="button" id="tune-reset">처음 기준으로 되돌리기</button></div>`;
   $('#tune-reset').onclick = () => { if (confirm('코드 직원 기준 숫자를 모두 처음 값으로 되돌릴까요?')) { resetTune(); renderRecord(); } };
   const dv = duelStats(), dc = (v, w, nm, sub) => `<div><span>${nm}</span><b class="${signCls(v)}">${cav(v)}</b><span>${sub}${w != null ? ` · 승률 ${w}%` : ''}</span></div>`;
   const tv = dv.team, won0 = n => Math.round(n || 0).toLocaleString();
   const teamHtml = tv.n ? `<h3>🏢 지금 팀 vs 코드 결재 팀 (회의 ${tv.n}번)</h3><div class="grid3">${dc(tv.teamSum, tv.teamWin, '👥 지금 팀 합계', `산 회의 ${tv.teamBuys}번`)}${dc(tv.codeSum, tv.codeWin, '🔢 코드 결재 팀 합계', `산 회의 ${tv.codeBuys}번`)}<div><span>아꼈을 AI 비용</span><b>${won0(tv.cost.sum)}원</b><span>회의당 ${won0(tv.cost.avg)}원</span></div></div>`
-    + (tv.plan.n ? `<p class="note">📐 같은 코인 손절·목표만 비교 (${tv.plan.n}건): 성안 계획 ${cav(tv.plan.team)} vs 시완 계획(코드) ${cav(tv.plan.code)}</p>` : '')
+    + (tv.plan.n ? `<p class="note">📐 같은 코인 손절·목표만 비교 (${tv.plan.n}건): 코드 계획 ${cav(tv.plan.team)} vs 시완 계획(코드) ${cav(tv.plan.code)}</p>` : '')
     + `<p class="note">${tv.n >= 20 ? (tv.codeSum >= tv.teamSum ? '✓ 코드 결재 팀이 지금 팀보다 같거나 나아요. 토론·판정·계획·리스크·최종을 코드로 바꿔도 될 만해요.' : '△ 지금 팀이 코드 결재 팀보다 나아요. AI 토론이 값을 하고 있어요.') : '회의 20번부터 판단해요.'} 합계 = 회의마다 산 거래의 % (안 샀으면 0)를 더한 값.</p>` : '';
   $('#duelcard').innerHTML = teamHtml + (dv.bought.n || dv.skipped.n ? `<h3>AI가 산 회의 ${dv.bought.n}번</h3><div class="grid3">${dc(dv.bought.ai, dv.bought.aiWin, '🤖 AI가 고른 코인', '실제 고른 것')}${dc(dv.bought.code, dv.bought.codeWin, '🔢 코드 1등이었다면', '같은 출구 규칙')}<div><span>둘이 다를 때</span><b>${dv.bought.aiBetter}:${dv.bought.codeBetter}</b><span>AI 승:코드 승 (같은 코인 ${dv.bought.same})</span></div></div>`
     + `<h3>AI가 안 산 회의 중 코드 1등이 기준 넘음 ${dv.skipped.n}번</h3><div class="grid3">${dc(dv.skipped.code, dv.skipped.codeWin, '🔢 코드 1등을 샀다면', '1시간 안')}${dc(0, null, '💤 안 삼 (현금)', '그대로 둠')}<div><span>채점 대기</span><b>${dv.wait}</b><span>회의</span></div></div>`
@@ -1739,7 +1742,7 @@ async function renderChart(fresh = false) {
     try {
       if (wbStale(wbH, curWb(), (engine.st.positions || []).some(p => p.market === chSel.market) ? null : chSel.market, Date.now())) { wbH = null; return renderChart(); } // ⏳ v228.52 샀거나·취소·새 대기 → 바로 다시 그림
       if (wbH && !tickWb(wbH, Date.now(), wpx)) { wbH = null; return renderChart(); } // ⏳ v228.52 남은 시간 · 끝나면 선 지움
-      const [t] = await engine.api.ticker(chSel.market);
+      const t = row0(await engine.api.ticker(chSel.market)); // 🧯 v228.133
       if (t && !chart.live(t.market, +t.trade_price)) renderChart();
     } catch { /* 다음 번에 */ }
   }, 5000);
@@ -2263,8 +2266,8 @@ $('#relay-test').onclick = async () => {
   try {
     const h = await fetch(base + '/health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.text()).catch(e => `ERR ${e.name}`);
     if (h.trim() !== 'ok') { out.textContent = `✗ 서버(${base})에 닿지 않습니다${h.includes('Timeout') ? ' (15초 동안 응답 없음)' : ''}.\n· 서버를 만든 지 5분이 안 됐으면 조금 기다리세요 (설치·인증서 발급 중)\n· AWS 방화벽(네트워킹)에 HTTPS 443, HTTP 80이 열려 있는지\n· 고정 IP를 서버에 붙였는지 확인하세요`; return; }
-    const [t] = await bithumbFor(c, {}).ticker('KRW-BTC');
-    out.textContent = `✓ 서버 연결 성공 · 빗썸 시세 받음 (비트코인 ${won(+t.trade_price)}원)\n이제 빗썸 API 키를 이 IP(${c.relayIP})로 발급해서 위 칸에 넣고 '잔고 확인'을 눌러 보세요.`;
+    const t = row0(await bithumbFor(c, {}).ticker('KRW-BTC')); // 🧯 v228.133
+    out.textContent = `✓ 서버 연결 성공 · 빗썸 시세 받음 (비트코인 ${won(+t?.trade_price || 0)}원)\n이제 빗썸 API 키를 이 IP(${c.relayIP})로 발급해서 위 칸에 넣고 '잔고 확인'을 눌러 보세요.`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 export const NEWS_UPDATE_CMD = 'sudo curl -fsSL https://swryu06.github.io/Pixel-trading/relay/Caddyfile -o /opt/pt-relay/Caddyfile && sudo systemctl restart pt-relay && echo 업데이트완료';
@@ -2320,7 +2323,7 @@ $('#t-public').onclick = async () => {
   try {
     const api = bithumbFor(formCfg(), {});
     const [ms, t] = await Promise.all([api.markets(), api.ticker('KRW-BTC')]);
-    out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+t[0].trade_price)}원`;
+    out.textContent = `✓ 빗썸 시세 연결 성공\n원화 마켓 ${ms.filter(m => m.market.startsWith('KRW-')).length}개 · 비트코인 ${won(+row0(t)?.trade_price || 0)}원`;
   } catch (e) { out.textContent = '✗ ' + redact(e.message); }
 };
 $('#t-check').onclick = async () => {

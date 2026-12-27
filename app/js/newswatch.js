@@ -282,7 +282,7 @@ export const methods = {
     const lag = clk() - w0, at = lag > NEWSW.lagSec * 1e3 ? now + lag : now; // 오래 걸렸으면 가격 받은 시각으로 (기록 시각과 가격이 같은 순간)
     const evs = r.evs.filter(v => at - v.pub <= NEWSW.freshMin * 60e3); // 그 시각 기준으로도 30분 안 기사만 (본 기사 표시는 이미 저장)
     if (!evs.length) return 0;
-    const tp = Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price])), ob = Object.fromEntries((obs || []).map(o => [o.market, o]));
+    const tp = Object.fromEntries((Array.isArray(ts) ? ts : []).filter(Boolean).map(t => [t.market, +t.trade_price])), ob = Object.fromEntries((Array.isArray(obs) ? obs : []).filter(Boolean).map(o => [o.market, o])); // 🧯 v228.133
     const held = new Set(this.st.positions.map(p => p.market)), on = !!S.load('newsGate', {})?.on, log = S.load('newsLog', null) || [];
     let warn = null;
     for (const v of evs) {
@@ -320,7 +320,7 @@ export const methods = {
     const lag = clk() - w0, at = lag > NEWSW.lagSec * 1e3 ? now + lag : now;
     const evs = r.evs.filter(v => at - v.pub <= NEWSW.freshMin * 60e3);
     if (!evs.length) return 0;
-    const tp = Object.fromEntries((ts || []).map(t => [t.market, +t.trade_price])), ob = Object.fromEntries((obs || []).map(o => [o.market, o]));
+    const tp = Object.fromEntries((Array.isArray(ts) ? ts : []).filter(Boolean).map(t => [t.market, +t.trade_price])), ob = Object.fromEntries((Array.isArray(obs) ? obs : []).filter(Boolean).map(o => [o.market, o])); // 🧯 v228.133
     const held = new Set(this.st.positions.map(p => p.market)), live = cnLive(this.cfg), log = S.load('newsLogCn', null) || [];
     let warn = null;
     for (const v of evs) {

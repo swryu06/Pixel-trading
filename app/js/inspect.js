@@ -486,12 +486,12 @@ export const methods = {
       const note = { summary: line, sections: [{ h: `${name} 감사 (사기 ${ip.P} vs 안 사기 ${ip.C})`, items: [
         ...INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { t: `${i.ico} ${i.ko} (${i.side === 'pro' ? '사기 쪽' : '안 사기 쪽'})`, sub: y?.fired?.length ? `세기 ${y.S} × 무게 ${y.w}` : '말 안 함', body: y?.fired?.length ? y.fired.slice(0, 2).map(f => ruleKo(f.rule)).join(' · ') : '' }; }),
         { t: tmp ? `🧮 임시 규칙 (${m.zero ? `정식 규칙 0개 · 문턱 위 기록 ${m.cal?.nAbove ?? 0}건` : `정식 규칙 전 · 문턱 위 기록 ${m.cal?.nAbove ?? 0}/${CAL.needN}건`} · 확실한 '안 사기'만 거름 · '확실' 없음)` : `🧮 정식 규칙 v${m.cal?.pv ?? '?'}`, body: '' },
-        { t: live ? '✓ 실전 (증명됨)' : zoM ? '🧑‍⚖️ 도현 빼기: 증명 전이라도 거부권 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
+        { t: live ? '✓ 실전 (증명됨)' : zoM ? '🧑‍⚖️ 판정 단계 빼기: 증명 전이라도 거부권 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자 (기록만 · 회의·승우에게 안 알림)', body: [pro && `사기 쪽: ${pro}`, con && `안 사기 쪽: ${con}`].filter(Boolean).join(' / ') },
       ] }] };
       // 🔧 v192 다인 판정 이유 노트 한 줄 (말할 때 agents sayAudit 가 zenoff.js auditPush 로 저장 · 다인을 누르면 최근 10개)
       const rv = v => (fin(+v) ? rnd(+v, 3) : v ?? null);
       const rec = { k: `${snap?.at ?? ''}|${b.market}`, m: b.market, name, v: ip.v, act, P: ip.P, C: ip.C, live: live ? 1 : 0, zo: zoM ? 1 : 0, audit: audit ? 1 : 0, stage: done ? 'done' : pre ? 'pre' : 'post',
-        fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 도현 빼기: |^📝 /, '') + why,
+        fate: !live && !zoM ? '👻 그림자: 기록만 (회의·승우에게 안 알림)' : mode.replace(/^ · /, '').replace(/^🧑‍⚖️ 판정 단계 빼기: |^📝 /, '') + why,
         by: INSPECTORS.map(i => { const y = (x.r?.by || []).find(z => z.id === i.id); return { id: i.id, ico: i.ico, ko: i.ko, side: i.side, S: y?.S ?? 0, w: y?.w ?? 1, f: (y?.fired || []).slice(0, 3).map(f => ({ t: ruleKo(f.rule), v: rv(f.v), ...(f.v2 != null ? { v2: rv(f.v2) } : {}) })) }; }),
         pro: pro || '', con: con || '', ...(tv?.fl?.length ? { fl: tv.fl.map(f => f.id) } : {}), ...(tv?.dw ? { dw: 1 } : tv?.veto ? { tv: 1 } : {}), ...(tmp ? { tmp: 1, nA: m.cal?.nAbove ?? 0, ...(m.zero ? { z: 1 } : {}) } : { cv: m.cal?.pv ?? null }) };
       return { ip, r: x.r, live, act, audit, line, aceLine, note, rec, ...(half && (live || zoM || half === 'w') ? { half } : {}), ...(warn ? { warn } : {}), ...(tv?.fl?.length ? { fl: tv.fl.map(f => f.id) } : {}) };
@@ -588,8 +588,8 @@ export function inspKit(cfg = {}, list = preds(), now = Date.now()) {
   if (s.off) return ['⚙ 끔', ''];
   if (!s.st) return ['모으는 중', `🧮 규칙이 생기면 시작${s.nAbove != null ? ` (문턱 위 ${s.nAbove}/${s.need}건)` : ''}`];
   const st = s.st, g = s.g;
-  const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : zoVeto(cfg) ? '🧑‍⚖️ 증명 전 거부권 (도현 빼기)' : '👻 그림자';
-  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}${s.zero ? ` · 🧮 규칙 0개${s.pz ? ' (도현 빼기 회의는 🧮 임시 규칙)' : ''}` : ''}`];
+  const state = st.mode === 'live' ? (s.act ? '✓ 실전 거부권' : cfg?.inspectPanel === 'shadow' ? '증명됨 (⚙ 그림자)' : '증명됨 (⚡스캘핑에서만)') : zoVeto(cfg) ? '🧑‍⚖️ 증명 전 거부권 (판정 단계 빼기)' : '👻 그림자';
+  return [state, `v${st.pv} · 거부 ${g.n}/${PROOF.minN}건 · 비교한 날 ${g.B}/${PROOF.minDays}일 · t ${g.t ?? '—'}${s.zero ? ` · 🧮 규칙 0개${s.pz ? ' (판정 단계 빼기 회의는 🧮 임시 규칙)' : ''}` : ''}`];
 }
 
 // ── 기록 탭 카드 '🔍 감사관 다인 (코드 · 0원)' ────────────────────────────────────
@@ -629,8 +629,8 @@ export function inspCard(list = preds(), cfg = {}, now = Date.now(), msg = '') {
   const cur = ipRows(list, p => p.ip.pv === st.pv, false), next = inspWeights(list), krw = krwPerPct(cfg);
   // 상태
   const days = st.at ? Math.max(1, Math.round((now - st.at) / 86400e3)) : 0;
-  const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `${zoVeto(cfg) ? '🧑‍⚖️ 증명 전이지만 도현 빼기라 거부권 씀 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자'} ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
-  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)${cal.rules.length ? '' : `<br><small class="muted">🧮 정식 규칙으로는 다인이 막는 게 없어요${provZero(cal) ? ' · 정식 규칙 0개라 도현 빼기 회의는 🧮 임시 규칙(뻔한 위험만 · 증명 자료 아님)으로 일해요' : ''} · 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 (그 전에 🧮 숫자 재검사의 '다시 맞추기'를 눌러도 돼요)</small>`}<br><small class="muted">🧮 ${autoText(cal).map(esc).join(' · ')}</small><br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
+  const state = st.mode === 'live' ? `✓ 실전 거부권 (${st.since ? kst(st.since) : ''}부터)${!inspLive(cfg) ? (cfg?.inspectPanel === 'shadow' ? ' · ⚙ 그림자라 실제로는 안 막음' : ' · ⚡스캘핑에서만 막음') : ''}` : `${zoVeto(cfg) ? '🧑‍⚖️ 증명 전이지만 판정 단계 빼기라 거부권 씀 (🎲 4개 중 1개는 승우 판단만 기록 → 증명 자료)' : '👻 그림자'} ${days}일째${st.rev ? ` (${kst(st.rev)} 되돌림 뒤 다시 증명 중)` : ''}`;
+  const head = `<p><b>${esc(state)}</b> · v${st.pv} (${st.at ? kst(st.at) : '—'} 시작 · 🧮 규칙 v${cal.pv} ${cal.rules.length}개)${cal.rules.length ? '' : `<br><small class="muted">🧮 정식 규칙으로는 다인이 막는 게 없어요${provZero(cal) ? ' · 정식 규칙 0개라 판정 단계 빼기 회의는 🧮 임시 규칙(뻔한 위험만 · 증명 자료 아님)으로 일해요' : ''} · 다음 기록 고비에 저절로 한 번 더 맞춰 봐요 (그 전에 🧮 숫자 재검사의 '다시 맞추기'를 눌러도 돼요)</small>`}<br><small class="muted">🧮 ${autoText(cal).map(esc).join(' · ')}</small><br><small class="muted">다음 확인: 한국 날짜가 바뀐 뒤 첫 회의 · ${st.mode === 'live' ? `최근 ${PROOF.revDays}일 실전에서 거부한 거래가 통과시킨 거래보다 나았거나, 거부한 거래를 샀으면 벌었을 때(t ≤ ${PROOF.revT}) 그림자로 되돌려요` : `거부 ${PROOF.minN}건·비교한 날 ${PROOF.minDays}일을 넘고, 거부한 거래가 통과시킨 거래보다 확실히 나쁘기를 ${PROOF.looks}번 연속이면 실전`}. 다인은 회의실이 살 것을 막기만 하고, 더 사게 하는 일은 없어요 (승우 결재 전에 거르면 다음 후보·⭐ 추가 심사도 안 해요).</small></p>`;
   // 검사원 표
   const rate = x => (cur.length ? Math.round(cur.filter(r => String(r.p.ip.i || '').includes(x.code)).length / cur.length * 100) : null);
   const hot = [];

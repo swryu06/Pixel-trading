@@ -52,8 +52,9 @@ export function chipSig(cfg, ctx = {}, now = Date.now(), keys = null) {
 }
 // 🔔 대표님만 할 수 있는 일 (한 곳에서만 정함 → 칩 숫자 · 누르면 첫 번째로)
 //  ctx: { st, cfg, autoOn, phase, today, bkDay, autoDay, storeBad, stateFail } · 💾 v228.17 autoDay: 자동 백업이 있는 마지막 날 (오늘이면 백업 알림 안 함)
-export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', autoDay = '', storeBad = [], stateFail = 0, memOnly = [], trades = null } = {}) {
+export function ownerNeeds({ st = {}, cfg = {}, autoOn = false, phase = '', today = '', bkDay = '', autoDay = '', storeBad = [], stateFail = 0, memOnly = [], trades = null, hw = [] } = {}) {
   const out = [], add = (k, t, go) => out.push({ k, t, go });
+  for (const x of Array.isArray(hw) ? hw : []) if (x?.k && x?.t) add(x.k, x.t, x.go || 'health'); // 🩺 v228.133 빗썸 연결 끊김 · Claude 키 거절 (맨 앞)
   if (storeBad.length || stateFail || memOnly.length) add('store', storeBad.length ? '💾 깨진 저장 기록 고치기' : '💾 폰 저장 공간 확인', 'store'); // 🚨 v178 memOnly: 중요 기록을 폰에 못 씀
   for (const p of st.positions || []) if (p?.exitFail?.alarmAt) add('stopsell', `🚨 ${p.name || p.market} 손절 매도가 안 됨`, 'trade');
   for (const p of st.positions || []) if (p?.mode === 'hand' && p?.sellAsk) add('hand', `✋ ${p.name || p.market} 빗썸 앱에서 팔고 '팔았어요'`, 'trade');
@@ -83,7 +84,7 @@ export function firstLine(text, max = 64) {
 }
 export const foldOpen = (fold, key) => (fold?._all ? true : fold?.[key] === 1);
 
-export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document, autoDay = () => '' } = {}) {
+export function setupOwner({ engine, $ = s => document.querySelector(s), showTab = () => {}, showCard = () => {}, openRecap = () => {}, doc = globalThis.document, autoDay = () => '', hw = () => [], openHealth = () => {} } = {}) {
   if (!doc?.querySelector) return { tick() {} };
   const strip = doc.querySelector('.strip'); // 🎨 v194 칩 줄은 ☰ 메뉴 창 안
   const mk = (tag, attrs = {}, html = '') => { const el = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.innerHTML = html; return el; };
@@ -100,7 +101,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
   // 🧯 오류 기록 카드 (기록 탭 맨 아래)
   const rec = doc.getElementById('tab-record');
   if (rec && !doc.getElementById('errcard')) rec.appendChild(mk('div', { class: 'px card' }, '<h2>🧯 숨은 오류 기록</h2><div id="errcard"></div>'));
-  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), autoDay: (() => { try { return String(autoDay() || ''); } catch { return ''; } })(), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, memOnly: S.memOnlyKeys(), trades: null, now });
+  const ctx = (now = Date.now()) => ({ st: engine.st, cfg: engine.cfg, autoOn: !!(engine.autoOn || engine.scalpAuto), phase: engine.ph().phase, today: engine.ph().kst.date, bkDay: S.load('bkDay', ''), autoDay: (() => { try { return String(autoDay() || ''); } catch { return ''; } })(), storeBad: S.badKeys(), stateFail: S.storeIssue.stateFail, memOnly: S.memOnlyKeys(), trades: null, now, hw: (() => { try { return hw() || []; } catch { return []; } })() });
   let tradesAt = 0, tradesC = null; // 백업 알림용 거래 일지는 1분에 한 번만 읽음 (매초 전체를 읽지 않게)
   const needs = () => { const c = ctx(); if (c.phase === 'off' && c.bkDay !== c.today && c.autoDay !== c.today) { if (!tradesC || c.now - tradesAt > 60e3) { tradesC = J.trades(); tradesAt = c.now; } c.trades = tradesC; } return ownerNeeds(c); };
   const go = it => {
@@ -110,6 +111,7 @@ export function setupOwner({ engine, $ = s => document.querySelector(s), showTab
     if (it.go === 'trade') { showTab('trade'); return scroll('#positions'); }
     if (it.go === 'approval') { showTab('office'); return scroll('#approval'); }
     if (it.go === 'backup') return openRecap();
+    if (it.go === 'health') return openHealth(); // 🩺 v228.133
     if (it.go === 'credit') return showCard('<div class="recap"><header><b>💳 Claude 충전금 부족</b><button data-x aria-label="닫기">✕</button></header><p>Anthropic 콘솔(console.anthropic.com)에서 충전해 주세요. 충전되면 30분 안에 저절로 다시 분석해요. 그동안 보유 코인 손절·정리는 계속 지켜요.</p></div>');
   };
   const rtOf = now => { try { return rtLight(engine.rtInfo?.(), engine.cfg, now); } catch { return null; } }; // ⚡ v197

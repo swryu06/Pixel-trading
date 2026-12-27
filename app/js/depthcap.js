@@ -96,7 +96,7 @@ export function installDepthCap(P = Broker.prototype) {
     // 이미 받은 호가(5초 안 · 실시간·조회)가 주문을 다 덮으면 그걸로 · 아니면 빗썸 호가 조회 한 번 (기존 주소)
     const cached = bookNow(market)?.units || null, cw = cached ? walkAsks(asksOf(cached), want) : null;
     let units = cw?.full ? cached : null;
-    if (!units) { try { const [ob] = await this.api.orderbook(market); units = ob?.orderbook_units || null; } catch { units = null; } }
+    if (!units) { try { const r = await this.api.orderbook(market), ob = Array.isArray(r) ? r[0] : null; units = ob?.orderbook_units || null; } catch { units = null; } }
     if (!units && cached) units = cached;
     const d = units ? dcPlan(units, want, dcCap(this.cfg), krw) : null;
     if (!d) return b0.call(this, st, market, krw, price, pl); // 호가를 못 읽으면 예전 그대로

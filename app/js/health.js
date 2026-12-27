@@ -8,6 +8,7 @@ import { SCALP } from './sim.js';
 import { RETENTION, IDB_KEYS } from './store.js';
 import { SKIP } from './backup.js';
 import { XH } from './risk.js';
+import { hwItems, mergeLive } from './hwatch.js'; // 🩺 v228.133 시세 연결 · AI 키 (지금 상태)
 
 export const HC = { firstMs: 20e3, everyMs: 6 * 3600e3, exMinMs: 5 * 60e3, exForceMs: 60e3, dustKRW: 5000, orderOldMin: 30, pendMin: 30, holdGraceMin: 30, longHoldMin: 24 * 60, lsWarn: 85, lsBad: 95, bigWarn: 0.9, capX: 1.2, bigRows: 30000, realTol: 5000, realFrac: 0.2, jLook: 300, saidKeep: 3 };
 export const LV_KO = { ok: '✓', warn: '⚠', bad: '⛔' };
@@ -187,6 +188,8 @@ export async function runHealth(engine, { now = Date.now(), exchange = true, for
     safe(() => checkStorage(usage || S.storeUsage()), 'store', '저장 공간'),
     safe(() => checkPending(st, now), 'pend', '결재 카드'),
     safe(() => checkCaps(loadFn), 'caps', '기록 상한'),
+
+    ...(() => { try { return hwItems(engine, now, { view: (() => { try { return S.srvView(); } catch { return false; } })() }); } catch { return []; } })(), // 🩺 v228.133
   ];
   if (exchange) {
     try { items.push(...await checkExchange({ cfg, st, api: engine?.api, prices: engine?.prices || {}, closing: engine?.closing, busy: () => !!(engine?.closing?.size || engine?.broker?.busy?.()), seq: () => engine?.broker?.seq?.() ?? 0, now, force })); }
@@ -199,7 +202,11 @@ export async function runHealth(engine, { now = Date.now(), exchange = true, for
 // ── 화면 ───────────────────────────────────────────────────────────────────
 export const lastHealth = () => { try { return S.load('health', null); } catch { return null; } };
 export const healthLine = res => (!res ? '🩺 점검: 아직 안 함' : `🩺 점검: 이상 ${res.n}${res.bad ? ` (⛔ ${res.bad})` : ''}`);
+// 🩺 v228.133 6시간 점검 사이에도 시세 연결 · AI 키는 지금 상태로 (main.js 가 setHealthLive 로 걸어 둠)
+let liveFn = null;
+export const setHealthLive = f => { liveFn = typeof f === 'function' ? f : null; };
 export function healthHtml(res = lastHealth()) {
+  if (res && liveFn) { try { res = mergeLive(res, liveFn()); } catch { /* 예전 결과 그대로 */ } }
   if (!res) return `<p class="note" id="hcline">${esc(healthLine(res))}</p>`;
   const t = new Date(res.at + KST).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
   const rows = (res.items || []).slice().sort((a, b) => RANK[b.lv] - RANK[a.lv]).map(x => `<div class="lv lv-${x.lv === 'ok' ? 'on' : x.lv === 'bad' ? 'off' : 'wait'}"><div class="lvh"><b>${LV_KO[x.lv] || ''} ${esc(x.ko)}</b></div>${x.why ? `<div class="lvb">${esc(x.why)}</div>` : ''}${x.lv !== 'ok' && x.fix ? `<div class="lve">👉 ${esc(x.fix)}</div>` : ''}</div>`).join('');

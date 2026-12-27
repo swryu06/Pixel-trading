@@ -155,7 +155,7 @@ test('♻ 회의: 재사용 후보는 건너뛰고 다음 후보 (3개 칸 안 �
   assert.match(r.notes['KRW-AAA'], /♻ 20분 안 같은 코인 · 지난 결론 도현 관망 재사용 \(토론 생략\)/);
   assert.deepEqual(r.odSkip, ['KRW-AAA', 'KRW-BBB']);
   assert.ok(o.said.some(([, t]) => /♻/.test(t)));
-  for (const m of ['KRW-CCC', 'KRW-DDD', 'KRW-EEE']) { assert.equal(odMemo[m].pass, false); assert.match(odMemo[m].verdict, /도현 관망/); assert.ok(odMemo[m].price > 0); }
+  for (const m of ['KRW-CCC', 'KRW-DDD', 'KRW-EEE']) { assert.equal(odMemo[m].pass, false); assert.match(odMemo[m].verdict, /다인 관망/); assert.ok(odMemo[m].price > 0); }
   // 다 재사용 → 심사 0 · 관망
   mem.clear();
   const all = Object.fromEntries(PICKS.map(p => [p.market, { at: now - 60e3, price: p.ticker.price, verdict: '도현 관망', pass: false }]));

@@ -1,5 +1,5 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
-import { binancePrices, binanceDerivs, binanceDerivs5, d5Cached } from './bithumb.js';
+import { binancePrices, binanceDerivs, binanceDerivs5, d5Cached, row0 } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures, volFeatures } from './ta.js';
 import { mcapOf } from './mcap.js'; // 📊 시총·유통량 (캐시만 읽음 · 요청 0)
 import { riskOf, relativeOf } from '../vendor/upstream.mjs';
@@ -388,7 +388,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const c60 = normCandles(await api.candles(market, 60, 120));
   if (c15.length < 60 || c60.length < 50) throw new Error('차트가 짧음');
   const f = features(c15, c60);
-  const [ob] = await api.orderbook([market]).catch(() => []);
+  const ob = row0(await api.orderbook([market]).catch(() => null)); // 🧯 v228.133
   const sp = Number.isFinite(spreadPct(ob)) ? +spreadPct(ob).toFixed(3) : MAX_SPREAD_PCT;
   const scalp = isScalp(cfg);
   const c5 = scalp ? normCandles(await api.candles(market, 5, 200)) : null;

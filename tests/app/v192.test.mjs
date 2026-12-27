@@ -100,7 +100,7 @@ test('🏷 화면 이름: dispWho (도현 빼기면 ZEN → INSP · 기록 키 �
   assert.equal(N.dispWho('ZEN', {}), 'INSP', '예전 설정(zenOff 없음)도 켬과 같음 (엔진 !== false)');
   assert.equal(N.dispWho('ZEN'), 'INSP', '📝 v229 cfg 없어도 다인'); assert.equal(N.dispWho('ACE', S.DEFAULT_SETTINGS), 'ACE');
   // 상태 줄: 'ZEN 관망' 같은 영어 키 없음
-  assert.equal(J.OUTCOME_LABEL.zen[0], '도현 관망'); assert.equal(J.OUTCOME_LABEL.ace[0], '승우 관망'); assert.equal(J.OUTCOME_LABEL.guard[0], '리스크 팀 반대');
+  assert.equal(J.OUTCOME_LABEL.zen[0], '다인 관망'); assert.equal(J.OUTCOME_LABEL.ace[0], '승우 관망'); assert.equal(J.OUTCOME_LABEL.guard[0], '리스크 팀 반대');
   const now = Date.now();
   assert.equal(OW.verdictWhy({ reason: 'zen', at: now }, now, S.DEFAULT_SETTINGS), '다인 관망 (방금)');
   assert.equal(OW.verdictWhy({ reason: 'zen', at: now }, now, { zenOff: false }), '다인 관망 (방금)', '📝 v229 늘 다인');

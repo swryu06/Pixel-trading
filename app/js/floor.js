@@ -2,6 +2,7 @@
 //  매매·AI 는 그대로 (보여 주기만). 시세는 빗썸 공개 API (사무실 탭이 보일 때만 · 절전·숨김이면 안 받음).
 import { AGENTS, nameOf, AWAY } from './office.js';
 import { ENTRY_LABEL } from './journal.js';
+import { row0 } from './bithumb.js'; // 🧯 v228.133
 
 export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '계획'], ['리스크', '점검'], ['승우', '결재'], ['주문', '실행']]; // 🐞 v228.16 v229 다인 계획 · 성안은 다인에 합침
 export const BIG6 = ['분석 중', '토론 중', '다인 계획', '리스크 점검', '승우 결재', '주문 실행'];
@@ -118,7 +119,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     busyFetch = true;
     try {
       const want = sel;
-      const [t] = await engine.api.ticker(want).catch(() => [null]);
+      const t = row0(await engine.api.ticker(want).catch(() => null)); // 🧯 v228.133 배열이 아니어도 안 터짐
       if (want === sel && t) { tk = t; tkAt = Date.now(); }
       if (barsKey !== key || Date.now() - barsAt > 30000) {
         const raw = await engine.api.candles(want, unit, 60).catch(() => null);

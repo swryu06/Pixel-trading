@@ -9,7 +9,7 @@ import { cnClean } from './cncard.js';
 import { fnv2, stripSettings } from './synccore.js';
 import { migKeys, rawOfKey } from './migrate.js';
 import { aiTrueOf } from './aitrue.js'; // 💸 v228.41 초기화 전 진짜 사용액
-import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb } from './bithumb.js';
+import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb, row0 } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackAudit 'KRW-ZZBK…')
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
@@ -55,6 +55,7 @@ import { bmSum } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (�
 import { rfSum } from './labrf.js'; import { qaSum } from './labqa.js'; // 🧮🩺 v228.92 B1 규리·보미 (📋 줄 → 폰 · stSlice lb3)
 import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.js'; import { tySum } from './labty.js'; import { sySum } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📋 줄 · 🧯 보고 → 폰 · stSlice lb2)
 import { wnOut } from './binance.js'; // 🌍 v228.89 감시 상태 · 바이낸스 시세 받은 기록 → 폰 (stSlice wn)
+import { hwOut } from './hwatch.js'; // 🩺 v228.133 고장 알림 (시세 연결 · AI 키 → 폰 · stSlice hw · 이상한 것만 · 정상이면 [])
 import { ldOut, ldSplit, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄 · 시각은 ldt)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -363,6 +364,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     ...(() => { try { const x = ldSplit(ldOut(cfg, { trades, now, max: LD_MAX, srv: true, cacheMs: 15e3 })); return { ld: x.b, ldt: x.t }; } catch { return { ld: null, ldt: null }; } })(), // 🧪 v228.83 B1 직원 자세히 (≤ 11000바이트 · 15초 기억 · 따로 보냄) · 1분마다 바뀌는 시각은 작은 ldt 로 (본문은 발견이 바뀔 때만 감)
     gw: (() => { try { return gwOut(null, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18, now); } catch { return null; } })(), // 🔓 v228.89 서버 문턱의 💱 호가 기준 · 🔓 풀린 기준 문장 → 폰 🚧 카드 (폰 기록 말고 서버 값)
     wn: (() => { try { return wnOut(engine); } catch { return null; } })(), // 🌍 v228.89 📡 감시 개수 · 마지막 시세 시각 · 받은 코인 수 · 실패 이유 (≤ 400바이트)
+    hw: (() => { try { return hwOut(engine, now); } catch { return []; } })(), // 🩺 v228.133 (≤ 400바이트)
     eq: nn(eq, 0), cash: nn(st.cash, 0), intents: (st.orderIntents || []).length, down: engine?.down ? String(engine.down.why || engine.down.msg || '빗썸 연결 문제').slice(0, 120) : '',
   };
 }
@@ -670,7 +672,7 @@ export async function offVerify(engine, { markets = [], dustKrw = 5000, bithumb 
       const base = lq > 0 ? Math.min(base0, Math.max(0, bal - lq)) : base0, extra = Math.max(0, bal - base);
       if (!(extra > 0)) continue;
       let px = +engine.prices?.[m] || 0;
-      if (!(px > 0)) { try { const [t] = await engine.api.ticker(m); px = +t?.trade_price || 0; } catch { px = 0; } }
+      if (!(px > 0)) { try { px = +row0(await engine.api.ticker(m))?.trade_price || 0; } catch { px = 0; } }
       if (!(px > 0) || extra * px >= dustKrw) held.add(m); // 값을 모르면 남은 것으로 (안전)
     }
   }

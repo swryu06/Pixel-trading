@@ -1,7 +1,7 @@
 // 화면에 보이는 한국 이름과 직책 (내부 키는 영어 그대로)
 export const NAMES = {
   SIM: ['시완', '시뮬'], NOVA: ['기찬', '뉴스'], TARO: ['민재', '차트'], DIANA: ['재윤', '돈 흐름'], VIBE: ['영민', '커뮤니티 심리'], LEVI: ['헌재', '파생'],
-  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['도현', '판정'], BLITZ: ['성안', '매매'], GUARD: ['리스크팀', '안전장치'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
+  BULL: ['강혁', '강세'], BEAR: ['동헌', '약세'], ZEN: ['다인', '판정'], BLITZ: ['다인', '매매'] /* 🧹 v228.133 옛 도현·성안 자리 → 화면 이름은 다인 (키는 그대로) */, GUARD: ['리스크팀', '안전장치'], WATCH: ['지훈', '보유 감시'], TAPE: ['하준', '체결·호가'],
   TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형 리스크'], NEUT: ['서진', '중립 · 위원회 결론'], CONS: ['민호', '보수형 리스크'], ACE: ['승우', '최종 승인 (승인·수정·기각)'], // 🛡 v229 TradingAgents 리스크 위원회 · 👔 포트폴리오 매니저
   CHIEF: ['수빈', '실장'], // 🧑‍💼 일일 보고 (회의·투표·채점엔 안 들어감)
   INSP: ['다인', '감사 · 계획 (코드)'], // 📝 v229 도현·성안 자리를 합침 · v228.20 계획은 코드 (토론 손절·목표 반영 · 긴 글은 직무표 jobs.js · 사무실 이름표 폭 안)
@@ -19,10 +19,16 @@ export const dispName = (k, cfg) => nameOf(dispWho(k, cfg));
 // AI가 동료를 영어 키(BULL·ZEN 등)로 부른 경우 화면에는 한국 이름으로. 'BULL의'·'[BEAR]'처럼 붙어 있어도 바꿈
 const KEY_RE = new RegExp(`(?<![A-Za-z0-9_])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'g');
 // 화면은 마크다운을 안 그리므로 AI가 쓴 **굵게** 별표도 같이 걷어 냄
-export const koNames = s => typeof s === 'string' ? s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0]) : s;
+// 🧹 v228.133 도현(ZEN)·성안(BLITZ)은 다인에 합쳐짐: AI 글·옛 엔진 글에 남은 옛 이름도 화면엔 다인 (앞 글자가 한글이면 다른 낱말이라 그대로)
+export const RETIRED_RE = /(?<![가-힣])(?:도현|성안)/g;
+export const noRetired = s => (typeof s === 'string' ? s.replace(RETIRED_RE, '다인') : s);
+export const koNames = s => typeof s === 'string' ? noRetired(s.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(KEY_RE, k => NAMES[k][0])) : s;
 // AI에게 알려 줄 동료 명단: "강혁(BULL, 강세)" …
 //  다인(INSP)은 뺌: 증명 전엔 AI 지시문이 예전 그대로여야 함 (증명 뒤 승우에게 가는 한 줄은 '감사관 다인'이라고 스스로 밝힘)
-export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP' && k !== 'DESK').map(([k, [n, r]]) => `${n}(${k}, ${r})`).join(', ');
+//  🧹 v228.133 AI 지시문은 글자 하나까지 예전 그대로 (옛 이름 도현·성안 · 캐시·증명 안 깨짐) → AI 가 옛 이름을 써도 화면은 koNames 가 다인으로
+const AI_OLD = Object.freeze({ ZEN: '도현', BLITZ: '성안' });
+export const aiNameOf = k => AI_OLD[k] || nameOf(k);
+export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP' && k !== 'DESK').map(([k, [n, r]]) => `${AI_OLD[k] || n}(${k}, ${r})`).join(', ');
 
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;
@@ -44,6 +50,7 @@ export function shortLine(text) {
 
 // 🔧 v228.18 접힌 콘솔 줄: 펼치면 전체 글만 한 번 (예전엔 접힌 첫 문장이 위에 남아 같은 말이 두 번 보였음 · CSS 가 펼침 때 .sh 를 숨김)
 export function foldHtml(text, esc) {
+  text = noRetired(text); // 🧹 v228.133 옛 기록 줄에 남은 도현·성안도 다인으로
   const sh = shortLine(text);
   return sh ? `<details class="more"><summary><span class="sh">${esc(sh)}</span> <small class="muted op">＋</small><small class="muted cl">－ 접기</small></summary><span class="full">${esc(text)}</span></details>` : esc(text);
 }

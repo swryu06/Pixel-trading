@@ -160,8 +160,8 @@ test('🔧 v226.36: 0개 규칙이면 고비 전엔 회의가 다시 맞추지 �
   S.save('numCal', { pv: 1, at: T0, nAbove: 90, rules: [] });
   const k0 = I.inspKit({ inspectPanel: 'auto' }, [], T0 + 100 * H);
   const h0 = I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H);
-  assert.match(h0, /정식 규칙 0개/); assert.match(h0, /도현 빼기 회의는 🧮 임시 규칙/); assert.match(h0, /다음 기록 고비에 저절로 한 번 더/); assert.match(h0, /다음 자동 다시 맞추기: 기록 \d+\/150/);
-  assert.match(k0[1], /규칙 0개 \(도현 빼기 회의는 🧮 임시 규칙\)/);
+  assert.match(h0, /정식 규칙 0개/); assert.match(h0, /판정 단계 빼기 회의는 🧮 임시 규칙/); assert.match(h0, /다음 기록 고비에 저절로 한 번 더/); assert.match(h0, /다음 자동 다시 맞추기: 기록 \d+\/150/);
+  assert.match(k0[1], /규칙 0개 \(판정 단계 빼기 회의는 🧮 임시 규칙\)/);
   assert.match(N.numCard(rows(100), T0 + 300 * H), /정식 규칙 0개라 임시 규칙으로 일함/);
   reset(); S.save('numCal', { pv: 1, at: T0, nAbove: 90, rules: [] });
   S.save('preds', rows(120));
@@ -176,8 +176,8 @@ test('🔧 v226.36: 0개 규칙이면 고비 전엔 회의가 다시 맞추지 �
   // 예전 150건에 맞춘 0개 규칙: 🔧 v226.36 부터 임시 규칙으로 일함 (예전엔 '임시 규칙 없음'으로 다인이 멈춤) · 150건 고비는 이미 넘어 맞춘 것이라 다시 안 맞춤
   reset(); I.autoTickReset(); S.save('numCal', { pv: 2, at: T0, nAbove: 150, rules: [] }); S.save('preds', rows(160));
   const k1 = I.inspKit({ inspectPanel: 'auto' }, [], T0 + 100 * H);
-  assert.match(k1[1], /규칙 0개 \(도현 빼기 회의는 🧮 임시 규칙\)/);
-  assert.match(I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H), /도현 빼기 회의는 🧮 임시 규칙/);
+  assert.match(k1[1], /규칙 0개 \(판정 단계 빼기 회의는 🧮 임시 규칙\)/);
+  assert.match(I.inspCard([], { inspectPanel: 'auto' }, T0 + 100 * H), /판정 단계 빼기 회의는 🧮 임시 규칙/);
   const y = I.methods.inspPre.call(self(), B, snapOf({}, { spreadPct: 0.9 }), { zo: 1, stage: 'pre' }, T0 + 302 * H);
   assert.equal(y?.ip?.tmp, 1, '150건 0개: 임시 규칙으로 일함'); assert.equal(y.act, 'N'); assert.equal(N.loadCal().pv, 2);
 });

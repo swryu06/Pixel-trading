@@ -331,7 +331,7 @@ test('🎯 카드 통계: 곳마다 건수·비율·그때 샀다면·실제(산
   // 꼬리표
   assert.equal(tagKo('g', 'spread'), '호가 차이'); assert.equal(tagKo('g', 'x:max'), '매수 막힘(보유 한도)'); assert.equal(tagKo('g', 'spr'), '📏 호가÷손절');
   assert.equal(tagKo('b', 's'), '회의 간격'); assert.equal(tagKo('m', 'score'), '점수 미달'); assert.equal(tagKo('m', 'fee'), '💸 수수료 못 넘음');
-  assert.equal(tagKo('m', 'zen:chasing_top', ks => `[${ks[0]}]`), '도현 관망([chasing_top])'); assert.equal(tagKo('w', 'exp'), '안 내려옴'); assert.equal(tagKo('l', 'meet'), '회의');
+  assert.equal(tagKo('m', 'zen:chasing_top', ks => `[${ks[0]}]`), '다인 관망([chasing_top])'); assert.equal(tagKo('w', 'exp'), '안 내려옴'); assert.equal(tagKo('l', 'meet'), '회의');
   assert.deepEqual(Object.keys(CAT), ['u', 'l', 'b', 'g', 'm', 'w', 'c', 'f', 'y']);
 });
 

@@ -199,9 +199,9 @@ export function edSay(d, why = {}, raw = null) {
 }
 export function rpNote(rp, ok, live = false) {
   if (!rp) return null;
-  const items = [{ t: `📝 성안 원래: ${sheetLine(rp.o)}` }, ...WHO.map(([k, n]) => ({ t: `🛡 ${n}: ${edLine(rp.ed[k])}`, body: rp.why?.[k] ? Object.values(rp.why[k]).filter(Boolean).join(' / ') : '' })),
+  const items = [{ t: `📝 코드 원래: ${sheetLine(rp.o)}` }, ...WHO.map(([k, n]) => ({ t: `🛡 ${n}: ${edLine(rp.ed[k])}`, body: rp.why?.[k] ? Object.values(rp.why[k]).filter(Boolean).join(' / ') : '' })),
     { t: `${ok ? '✅' : '✖'} 최종: ${sheetLine(rp.f)}`, body: `합치기: 칸마다 가운데값 · 손절은 민호가 좁히면 더 좁은 쪽 · ${ok ? '승우 결재' : '승우 관망이라 안 씀'} · ${live ? '🟢 실전 (주문에 씀)' : '그림자 (주문은 원래 계획서)'}` }];
-  return { h: '📝 계획서 (성안 → 🛡 리스크 팀 숫자 고치기 → ✅ 승우)', items };
+  return { h: '📝 계획서 (코드 계산 → 🛡 리스크 팀 숫자 고치기 → ✅ 승우)', items };
 }
 // 보유에 붙일 작은 모양
 export const rpSlim = rp => (rp?.o && rp?.f ? { o: rp.o, f: rp.f, ed: rp.ed, ...(rp.live ? { live: 1 } : {}) } : null);

@@ -95,7 +95,7 @@ test('🧭 (A) 🎲 표본 감사: 같은 FNV 표본이면 회의를 끝까지 �
   const l2 = fakeLLM({ ZEN: [ZENT()], BLITZ: [WAITP] }, PICKS3.slice(0, 2));
   const r2 = await runResearch(l2, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N', audit: true } }), { willReMeet: () => false }, { zenCheck: false }), io());
   assert.equal(r2.reason, 'insp'); assert.equal(r2.cf, 1); assert.equal(r2.wait, null); assert.equal(cnt(l2, 'BLITZ'), 0, '성안 대기 작전 안 부름');
-  assert.match(verdictLine(r2, ctx()), /표본 감사 회의 \(기록만 · 안 삼\): 도현 관망$/);
+  assert.match(verdictLine(r2, ctx()), /표본 감사 회의 \(기록만 · 안 삼\): 다인 관망$/);
   // 승우 관망(타이밍)이어도 대기 작전 없음
   const l3 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN, WAITP], ACE: [{ ...HOLD }] }, PICKS3.slice(0, 2));
   const r3 = await runResearch(l3, ctx(inspFake({ 'KRW-AAA': { live: true, act: 'N', audit: true } }), { willReMeet: () => false }), io());

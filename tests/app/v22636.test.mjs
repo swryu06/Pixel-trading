@@ -116,7 +116,7 @@ test('🧮 사람이 누르는 다시 맞추기도 같은 확인 · 메시지에
   assert.equal(x.ok, true); assert.match(x.msg, /그림자부터 다시 증명/); assert.match(x.msg, /반으로 나눠 확인 통과 \d+개/); assert.equal(x.st.mode, 'shadow');
   // main.js 🧮 버튼 메시지
   assert.match(read('app/js/main.js'), /numMsg = c \? `✓ 다시 맞췄어요: \$\{calMsg\(c\)\}`/);
-  assert.match(N.calMsg({ pv: 2, rules: [], ho: { cand: 3, pass: 0, nOld: 75, nNew: 75 } }), /규칙 0개 .* 통과 0개 .* 정식 규칙 0개라 🔍 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 일해요/);
+  assert.match(N.calMsg({ pv: 2, rules: [], ho: { cand: 3, pass: 0, nOld: 75, nNew: 75 } }), /규칙 0개 .* 통과 0개 .* 정식 규칙 0개라 🔍 다인은 판정 단계 빼기 회의에서 🧮 임시 규칙으로 일해요/);
 });
 
 test('🧮 자동 다시 맞추기가 0개여도 다인은 도현 빼기 회의에서 🧮 임시 규칙으로 계속 일함', () => {
@@ -137,8 +137,8 @@ test('🧮 자동 다시 맞추기가 0개여도 다인은 도현 빼기 회의�
   assert.match(nc, /다음 자동 다시 맞추기: 기록 \d+\/300/); assert.match(nc, /마지막 자동 다시 맞추기: .* \(150건 고비\) → 규칙 0개 · 반으로 나눠 확인 통과 0개/); assert.match(nc, /정식 규칙 0개라 임시 규칙으로 일함/);
   assert.match(nc, /고비 자동/);
   const ic = I.inspCard(list, { inspectPanel: 'auto', zenOff: true }, T0 + 401 * H);
-  assert.match(ic, /정식 규칙 0개라 도현 빼기 회의는 🧮 임시 규칙/); assert.match(ic, /다음 자동 다시 맞추기: 기록 \d+\/300/);
-  assert.match(I.inspKit({ inspectPanel: 'auto' }, list, T0 + 401 * H)[1], /규칙 0개 \(도현 빼기 회의는 🧮 임시 규칙\)/);
+  assert.match(ic, /정식 규칙 0개라 판정 단계 빼기 회의는 🧮 임시 규칙/); assert.match(ic, /다음 자동 다시 맞추기: 기록 \d+\/300/);
+  assert.match(I.inspKit({ inspectPanel: 'auto' }, list, T0 + 401 * H)[1], /규칙 0개 \(판정 단계 빼기 회의는 🧮 임시 규칙\)/);
   const zc = Z.zoCard([], { zenOff: true }, [], T0 + 401 * H);
   assert.match(zc, /다음 자동 다시 맞추기: 기록 \d+\/300/); assert.match(zc, /정식 규칙 0개라 임시 규칙으로 일함/); assert.match(zc, /마지막 자동 다시 맞추기/);
   // 일반 회의(도현 빼기 아님)는 예전 그대로 (0개 정식 규칙 · 그림자 · 임시 규칙 아님)
