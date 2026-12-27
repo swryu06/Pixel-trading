@@ -126,6 +126,7 @@ import { tlArm, tlSumOf, tlHtml, tlChart } from './tline.js'; // 📐✅📈 v22
 import { kcInstall, kcSum, kcHtml } from './keychk.js'; // 🔐 v228.69 키 권한 자동 점검 (읽기만)
 import { shInstall, shSum, shHtml } from './srvhealth.js'; // 🩺 v228.69 서버 건강
 import { rcViewC, rcIn, rcSlim, rcCardHtml, rcWire } from './routecard.js'; // 👥 v228.119 루트별 매수 성적표
+import { ssViewC, ssCardHtml } from './seatsplit.js'; // 🔬 v228.120 AI 자리 쪼개 보기
 import { yjlInstall, ylView, ylIn, ylSlim, ylCardHtml, ylSheetHtml, ylRvHtml, ylStaffHtml, ylLever } from './yjlearn.js'; // 🎯🧭 v228.111 유진 손절 공부 + 유진·지훈 복기 (1층 대표실 옆 📚 복기·매도실)
 import { TT_LABEL } from './tktime.js'; import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
 import { blInstall, blSum, blLoad, blHtml } from './btclead.js'; // 🔗 v228.69 비트코인 따라잡기 (그림자 → 증명 → 작게 실전)
@@ -1573,6 +1574,7 @@ function renderRecord0() {
   renderV175(); // 🌏📅💸🔭✖ v175
   renderLevers(); // 📋 v176
   { const el = $('#rccard'); if (el) { try { el.innerHTML = rcCardHtml(S.srvView() ? engine.st?.rcView : rcIn(rcSlim(rcViewC(engine.cfg, Date.now(), { trades: J.trades() }), 64000)), esc); rcWire(el); } catch (e) { el.innerHTML = `<p class="empty">루트별 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👥 v228.119
+  { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
   { const el = $('#pbcard'); if (el) { try { el.innerHTML = pbHtml(pbView0(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">연습 중인 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧪 v228.92
