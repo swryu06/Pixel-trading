@@ -9,8 +9,9 @@ import { slipModel } from './slippage.js'; // 🔬 v200 실제 슬리피지
 import { slipFor } from './slipreal.js'; // 📏 v228.41 실제 미끄러짐 (설정값보다 낮게는 안 함)
 import { iaSlip } from './labia.js'; // 📏 v228.82 B1 이안 코인별 실제 미끄러짐 (10건↑ · 올리기만)
 import { ncRet } from './newscat.js'; // 📰 v228.46 뉴스 종류 후보 5·30·60분 수익
-import { dxScore } from './dainmix.js'; // 🤝 v228.99 섞은 계획 채점 (같은 창·같은 봉 · dhScore 바로 뒤)
+import { dxScore } from './dainmix.js'; // 🤝 v228.101 섞은 계획 채점 (같은 창·같은 봉 · dhScore 바로 뒤)
 import { dhScore } from './dainhk.js'; // 📝 v228.39 다인 Haiku 그림자 쌍 채점 (같은 봉 · 비용 뺌)
+import { barLive } from './barlow.js'; // 📉 v228.98
 import { isCgr } from './gate5.js'; // 🔓 v228.44 ④ 🎚 확신도 구제 매수 유형
 
 export const trades = () => load('journal', []);
@@ -174,7 +175,7 @@ export async function scorePredictions(api, cfg, now = Date.now()) {
   const due = ps.filter(p => p.ret == null && now - Date.parse(p.at) >= p.horizonH * 3600e3);
   const xn = await scoreTeamExit(api, ps, now);
   try { await dhScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 📝 v228.39 그림자 채점만 · 실패해도 예측 채점은 그대로 */ }
-  try { await dxScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 🤝 v228.99 섞은 계획 채점만 */ }
+  try { await dxScore(api, trades(), now, load('state', {})?.positions || []); } catch { /* 🤝 v228.101 섞은 계획 채점만 */ }
   if (!due.length) { if (xn) saveScored(ps); return xn; }
   const rt = (cfg.feePct + cfg.slippagePct) * 2;
   const byM = {};
@@ -440,6 +441,7 @@ export function fillMeas({ planPx, spM, ob, avg, stopPct }) {
   if (ok) { m.mid = (ob.ask + ob.bid) / 2; if (avg > 0) m.slipMid = +((avg / m.mid - 1) * 100).toFixed(3); }
   if (sp != null) { m.sp = +sp.toFixed(3); if (stopPct > 0) m.spR = +(sp / stopPct).toFixed(2); }
   if (planPx > 0 && avg > 0) { m.planPx = planPx; m.drift = +((avg / planPx - 1) * 100).toFixed(2); }
+  if (Object.keys(m).length && barLive()) m.brl = 1; // 📉 v228.98 낮춘 기준(0.75·1.25·1.75)일 때 산 거래 (meas → 보유 → 거래 brl:1 · bl 은 BE+ 선이라 다른 이름 · 자동 복귀 판정)
   return Object.keys(m).length ? m : null;
 }
 // 📏 측정 카드: 새 기록(호가 차이 · 회의→체결 차이 · 빠른 감시 최고가)이 있는 거래가 minN건 넘으면 보여 줌

@@ -46,8 +46,9 @@ import { DW, deskWideOf, wideRecent, wideDayN } from './deskwide.js'; // 📏 �
 import { TU, tuneLine, yjModeOf } from './desktune.js'; // 🔧 v228.45 유진 기준 자동 조정
 import { LD } from './deskladder.js'; // 🪜 v228.45 유진 나눠 사기
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
+import { blMode, blOn, blState, BL } from './barlow.js'; // 📉 v228.98
 import { ubMode, ubLive, ubState, UB } from './unblock.js'; // 🚪 v228.97
-import { DX, dxMode, dxLive, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.99
+import { DX, dxMode, dxLive, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.101
 import { wkMode, wkLive, wkState, WK } from './wgtkeep.js'; import { lmMode, lmState, LM_WHO, LM_KO } from './learnmore.js'; // ⚖️📐 v228.92
 import { jhLever } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드
 
@@ -212,10 +213,13 @@ export const LEVERS = [
   // ⚖️📐 v228.92 대표님 결정 (바로 실전 · 되돌림 규칙만)
   { key: 'wgtKeep', ko: '⚖️ 직원 무게 합계 유지', who: 'ACE', kind: 'info', fam: false, eff: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 최소 ×0.8 · 스캘핑 채점 30분)',
     read: cfg => { const s = wkState(), m = wkMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && wkLive(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: WK.t }, 0, WK.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (바꾼 뒤 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : '켬 · 나빠지면 3일 되돌림' }, at: s.at ?? null, look: '' }; } },
+  // 📉 v228.98 대표님 결정 (바로 실전 · 되돌림 규칙만)
+  { key: 'barLow', ko: '📉 기준 점수 반만 내리기', who: 'VIBE', kind: 'info', fam: false, eff: '매수 기준 1·1.5·2 → 0.75·1.25·1.75 (🛑 브레이크·🎯 관문 그대로)',
+    read: cfg => { const s = blState(), m = blMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && blOn(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: BL.t }, 0, BL.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (낮춘 기준 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : '기준 0.75·1.25·1.75 · 나빠지면 3일 되돌림' }, at: s.at ?? null, look: '' }; } },
   // 🚪 v228.97 대표님 결정 (바로 실전 · 되돌림 규칙만)
   { key: 'meetUnblock', ko: '🚪 회의 막힘 풀기', who: 'ZEN', kind: 'info', fam: false, eff: '약한 장에서 💪 혼자 강한 코인은 시장 하락분 빼고 회의 전 점검 (최대 +0.6 · 위험 회피 장 기준 1.5)',
     read: cfg => { const s = ubState(), m = ubMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && ubLive(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: UB.t }, 0, UB.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (풀어서 산 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : `켬 · 풀어서 연 회의 ${Array.isArray(s.m) ? s.m.length : 0}번 · 나빠지면 3일 되돌림` }, at: s.at ?? null, look: '' }; } },
-  // 🤝 v228.99 다인 코드+하이쿠 같이 쓰기 (그림자 → 증명 → 🧮 심판 → 실전)
+  // 🤝 v228.101 다인 코드+하이쿠 같이 쓰기 (그림자 → 증명 → 🧮 심판 → 실전)
   { key: 'dainMix', ko: '🤝 다인 코드+하이쿠 같이', who: 'INSP', kind: 'info', fam: false, eff: '코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 가 한 번 더 정리 (예전 안전장치 그대로)',
     read: cfg => { const s = dxState(), m = dxMode(cfg), ph = dxPhase(s), g = dxStats(undefined, { from: ph === 'live' ? 0 : s.from || 0, base: ph === 'live' ? 'lb' : dxBase(cfg) }); return { mode: m === 'off' ? 'off' : 'auto', on: dxLive(cfg), was: ph === 'rest', ev: { ...ev({ B: g.n, n: g.n, m: fin(g.x) && fin(g.b) ? +(g.x - g.b).toFixed(3) : null, t: g.t, crit: DX.t }, 0, DX.minPairs, 1, '쌍'), txt: ph === 'rest' ? '↩ 쉬는 중 (예전 계획)' : `${g.n}/${DX.minPairs}쌍 · 비슷 ${g.sim} · 다시 정리 ${g.re}${g.winPct != null ? ` · 이긴 ${g.winPct}%` : ''}` }, at: s.at ?? null, look: '' }; } },
   { key: 'learnMore', ko: '📐 학습 공식 다른 직원에게도', who: 'DIANA', kind: 'info', fam: false, eff: '재윤·헌재·하준 코드 점수도 배운 무게로 (새 회의로 한 번 더 확인한 뒤)',

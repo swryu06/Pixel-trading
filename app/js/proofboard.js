@@ -44,8 +44,9 @@ import { SGP, sgMode, sgState, sgPhase } from './strongslot.js';
 import { TF, tfMode, tfLoad, tfProof, tfPhase } from './tgtfit.js'; // 🎯 v228.91
 import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 v228.96 학습 공식 (직원마다)
 import { TL } from './tarolearn.js';
+import { blMode as barLowMode, blState as barLowState, blRest as barLowRest } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
-import { DX, dxMode, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.99 다인 코드+하이쿠 같이
+import { DX, dxMode, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.101 다인 코드+하이쿠 같이
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
 
@@ -178,7 +179,7 @@ plRegister({ id: 'deskRg', name: '📉 유진 상황별 신호', set: 'deskRg', 
 plRegister({ id: 'dainHk', name: '🧠 다인 Haiku 계획', set: 'dainHk', ez: 'Haiku 계획이 코드 계획보다 나은가',
   state: cx => { const m = dhMode(cx.cfg); if (m === 'off' || m === 'ai') return 'off'; if (m === 'on') return 'live'; const p = dhPhase(dhState(), cx.now); return p === 'promoted' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
   progress: () => { const g = dhStats(dhLog(), { from: dhState().from || 0 }); return { n: g.n, need: DH.minPairs, m: fin(g.h) && fin(g.c) ? r2(g.h - g.c) : null, noEta: 1 }; } }); // 다른 쌍 55% 이김 조건은 개수로 어림 못 함 → 예상일 안 냄
-// 🤝 v228.99 다인 코드+하이쿠 같이 (섞은 계획 vs 지금 실전 계획 · 같은 채점)
+// 🤝 v228.101 다인 코드+하이쿠 같이 (섞은 계획 vs 지금 실전 계획 · 같은 채점)
 plRegister({ id: 'dainMix', name: '🤝 다인 코드+하이쿠 같이', set: 'dainMix', ez: '비슷하면 중간값 · 다르면 다시 정리가 더 나은가',
   state: cx => { const m = dxMode(cx.cfg); if (m === 'off') return 'off'; const p = dxPhase(dxState(), cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
   progress: cx => { const g = dxStats(dhLog(), { from: dxState().from || 0, base: dxBase(cx.cfg, cx.now) }); return { n: g.n, need: DX.minPairs, t: g.t, tNeed: DX.t, m: fin(g.x) && fin(g.b) ? r2(g.x - g.b) : null, noEta: 1 }; } });
@@ -232,6 +233,9 @@ plRegister({ id: 'learnMore', name: '📐 학습 공식 다른 직원에게도',
 // ⚖️ 직원 무게 합계 유지 (되돌림 점검만 · 증명 길이 아니라 상태만: 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'wgtKeep', name: '⚖️ 직원 무게 합계 유지', set: 'wgtKeep', ez: '깎인 직원 몫을 다른 직원에게 (합계 그대로 · 나쁘면 3일 되돌림)',
   state: cx => { const m = wkMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return wkRest(cx.now, wkState()) ? 'rest' : 'live'; } });
+// 📉 v228.98 기준 점수 반만 내리기 (되돌림 점검만 · 상태만)
+plRegister({ id: 'barLow', name: '📉 기준 점수 반만 내리기', set: 'barLow', ez: '매수 기준 0.75·1.25·1.75 (나쁘면 3일 예전 기준)',
+  state: cx => { const m = barLowMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return barLowRest(cx.now, barLowState()) ? 'rest' : 'live'; } });
 // 🚪 v228.97 회의 막힘 풀기 (되돌림 점검만 · 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'meetUnblock', name: '🚪 회의 막힘 풀기', set: 'meetUnblock', ez: '약한 장에서 혼자 강한 코인은 회의까지 (나쁘면 3일 되돌림)',
   state: cx => { const m = ubMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return ubRest(cx.now, ubState()) ? 'rest' : 'live'; } });

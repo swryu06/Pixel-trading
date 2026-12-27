@@ -33,9 +33,10 @@ import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강�
 import { hbSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
 import { stfSlim } from './stf.js';
+import { blSlim as brlSlim } from './barlow.js'; // 📉 v228.98 → 폰 📋
 import { ubSlim } from './unblock.js'; // 🚪 v228.97 → 폰 📋
 import { wkSlim, holdMed } from './wgtkeep.js'; import { lmSlim } from './learnmore.js'; import { learnY, learnYN } from './scorelearn.js'; // ⚖️📐 v228.92 → 폰 📋 // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
-import { dxSlim } from './dainmix.js'; // 🤝 v228.99
+import { dxSlim } from './dainmix.js'; // 🤝 v228.101
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
@@ -319,6 +320,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)
     au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
     wk: (() => { try { const y = learnY(cfg); return wkSlim(cfg, trades, now, undefined, { y, nx: learnYN(), hm: holdMed(trades) }); } catch { return undefined; } })(), // ⚖️ v228.92 무게 합계 유지 (원래→맞춘 · 되돌림 · 채점 시간 · 숫자만)
+    brl: (() => { try { return brlSlim(cfg, trades, now); } catch { return undefined; } })(), // 📉 v228.98 기준 점수 반만 내리기 (쉼 · 낮춘 기준 거래 수·평균 · 숫자만)
     ub: (() => { try { return ubSlim(cfg, trades, now); } catch { return undefined; } })(), // 🚪 v228.97 회의 막힘 풀기 (쉼 · 풀어서 산 거래 수·평균 · 숫자만)
     lm: (() => { try { return lmSlim(cfg); } catch { return undefined; } })(), // 📐 v228.92 재윤·헌재·하준 학습 공식 상태 (숫자만)
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
@@ -326,7 +328,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)
-    dx: (() => { try { return dxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.99 다인 코드+하이쿠 같이 (상태·쌍 수·평균·비슷/다시 정리 수·오늘 원 · 숫자만)
+    dx: (() => { try { return dxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.101 다인 코드+하이쿠 같이 (상태·쌍 수·평균·비슷/다시 정리 수·오늘 원 · 숫자만)
     dh: (() => { try { return dhSlim(now); } catch { return null; } })(), // 📝 v228.89 다인 계획 실전·쉼 (그림자면 없음 · ⚙ 👥 지금 실제 방식 표)
     tp: (() => { try { return tpSlim(); } catch { return 0; } })(), // 📈 v228.89 민재 코드 승격 (⚙ 👥 표)
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)

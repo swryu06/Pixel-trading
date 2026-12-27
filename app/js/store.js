@@ -817,10 +817,12 @@ export const DEFAULT_SETTINGS = {
   meetUnblock: 'auto',           // 🚪 v228.97 회의 막힘 풀기 (대표님: 바로 실전): 'auto' 약한 장에서 💪 혼자 강한 코인만 시장 하락분 빼고 회의 전 점검 · 위험 회피 장 기준 2→1.5 (강한 코인만) · 풀어서 산 거래 20건↑ 더 나쁘면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전 그대로
   ubV1: 1,                       // 🚪 v228.97 새로 설치한 폰은 옮기기(ubMigrate) 필요 없음
   wkV1: 1,                       // ⚖️📐 v228.92 새로 설치한 폰은 옮기기(wkMigrate) 필요 없음
+  barLow: 'auto',                // 📉 v228.98 기준 점수 반만 내리기 (대표님 결정 · 바로 실전): 'auto' 0.75·1.25·1.75 + 낮춘 기준으로 산 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 기준 · 'on' 되돌림 없음 · 'off' 예전 1·1.5·2
+  blV1: 1,                       // 📉 v228.98 새로 설치한 폰은 옮기기(blMigrate) 필요 없음
   regimeW: 'auto',               // 🧭 v228.46 시장 상황별 직원 가중치 (코드 · AI 0원): 추세장·횡보장·급변장마다 직원 점수↔결과 상관으로 무게 ×0.5~1.5 · 'auto' 그림자 → 40줄↑ · t>1 이면 실전 · 회의 매수 20번 합 < 0 이고 지금보다 못하면 3일 되돌림 · 'shadow' 기록만 · 'off' 끔 (regime.js)
   dainHk: 'shadow',             // 📝 v228.39 다인 계획 Haiku 깊게: 'shadow' 실전은 코드 · Haiku 계획은 뒤에서 기록만 (하루 1,000원) → 20쌍↑ 평균 더 높고 55%↑ 이기면 실전 전환 (15번 합이 코드보다 못하면 3일 되돌림) · 'on' 늘 Haiku · 'off' 끔 · dainAi===true 면 dainAi 가 이김 (dainhk.js)
-  dainMix: 'auto',              // 🤝 v228.99 다인 코드+하이쿠 같이 쓰기: 'auto' 그림자(코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 · 기록·채점) → 20쌍↑ 평균 더 높고 55%↑ 이기고 t > 1 · 앞뒤 절반 + · 🧮 심판 → 실전 (15번 합이 예전 계획 그림자보다 못하면 3일 쉼) · 'shadow' 기록만 · 'off' 예전 그대로 · dainHk 'off' 면 안 씀 (dainmix.js)
-  dmV1: 1,                       // 🤝 v228.99 새로 설치한 폰은 옮기기(dmMigrate) 필요 없음
+  dainMix: 'auto',              // 🤝 v228.101 다인 코드+하이쿠 같이 쓰기: 'auto' 그림자(코드·Haiku 계획이 비슷하면 중간값 · 다르면 Haiku 한 번 더 정리 · 기록·채점) → 20쌍↑ 평균 더 높고 55%↑ 이기고 t > 1 · 앞뒤 절반 + · 🧮 심판 → 실전 (15번 합이 예전 계획 그림자보다 못하면 3일 쉼) · 'shadow' 기록만 · 'off' 예전 그대로 · dainHk 'off' 면 안 씀 (dainmix.js)
+  dmV1: 1,                       // 🤝 v228.101 새로 설치한 폰은 옮기기(dmMigrate) 필요 없음
   mixA: 'auto',                 // 🤝 v228.84 민재·재윤·헌재 코드+Haiku 해석 (코드가 계산 → Haiku 깊게가 해석): 'auto' 🧪 연습(기록만) → 직원마다 짝 회의 30번↑·평균 +·t > 1.5·앞뒤 절반 + 면 실전 (20번↑ 평균 −·t < −1 이면 3일 코드) · 'shadow' 연습만 · 'off' 끔 · 하루 1,500원 (mixa.js)
   strongPick: 'auto',           // 💪 v228.91 회의 AI 자리를 혼자 강한 순서로: 'auto' 그림자 → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·지금 순서 평균 이상이면 실전 (20건↑ 평균 −·t < −1 → 3일 예전) · 'off' 늘 예전 (그림자 기록만) · 'on' 바로 실전
   deskStrong: 'auto',           // 💪 v228.91 유진 'BTC 5분 약함'에 막힌 혼자 강한 코인 완화: 'auto' 그림자 → 같은 증명 (유진 실제 평균 이상) → 실전 · 'off' · 'on'
@@ -1129,6 +1131,13 @@ export function wkMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.wkV1 >= 1) return false; wkFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 wkMigrate();
+// 📉 v228.98 (대표님 결정 · 바로 실전 · 한 번만 · blV1): 저장된 설정에 barLow 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function blFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'on', 'off'].includes(v.barLow)) v.barLow = 'auto'; v.blV1 = 1; return v; }
+export function blMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.blV1 >= 1) return false; blFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+blMigrate();
 // 🚪 v228.97 (대표님 결정 · 바로 실전 · 한 번만 · ubV1): 저장된 설정에 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function ubFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'on', 'off'].includes(v.meetUnblock)) v.meetUnblock = 'auto'; v.ubV1 = 1; return v; }
 export function ubMigrate(ls = LS) {
@@ -1136,7 +1145,7 @@ export function ubMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ubV1 >= 1) return false; ubFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 ubMigrate();
-// 🤝 v228.99 (대표님 결정 · 한 번만 · dmV1): 저장된 설정에 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+// 🤝 v228.101 (대표님 결정 · 한 번만 · dmV1): 저장된 설정에 칸이 없으면 'auto' (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function dmFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.dainMix)) v.dainMix = 'auto'; v.dmV1 = 1; return v; }
 export function dmMigrate(ls = LS) {
   if (!ls) return false;
