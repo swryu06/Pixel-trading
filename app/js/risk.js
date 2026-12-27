@@ -281,16 +281,16 @@ const modeOf = m => (m === 'live' || m === 'hand' ? m : 'dry');
 // 지금 모드 거래만 (가상·직접 주문 거래가 실전을 막지 않게)
 let EQ = 0; // 🔧 점검: 코인 쉼 문턱용 자본 (protectTrades·protectHits 가 cfg 로 적어 둠 · 모르면 1,000원 문턱)
 export const protectTrades = (trades, cfg) => { if (+cfg?.capitalKRW > 0) EQ = +cfg.capitalKRW; return (trades || []).filter(t => modeOf(t.mode) === modeOf(cfg?.mode)); };
-// 🔧 점검: 같은 코인을 P.mergeMs(2분) 안에 판 줄은 한 사건으로 (손익 합침 · 손실 = 줄 하나라도 손실이고 합계 < 0 · real = 그 손실이 −coinRealPct%↓) → [{ at, market, name, pnl, loss, real, n }]
+// 🔧 점검: 같은 코인을 P.mergeMs(2분) 안에 판 줄은 한 사건으로 (그 사건 첫 줄부터 2분 · 사슬로 안 늘어남) (손익 합침 · 손실 = 줄 하나라도 손실이고 합계 < 0 · real = 그 손실이 −coinRealPct%↓) → [{ at, market, name, pnl, loss, real, n }]
 export function lossEvents(done, P = PROTECT) {
   const xs = (done || []).filter(t => !t.gone && Number.isFinite(at(t))).sort((a, b) => at(a) - at(b)), last = new Map(), out = [];
   for (const t of xs) {
     const k = t.market || '', e = last.get(k), ms = P.mergeMs ?? 0;
     const real = Number.isFinite(+t.pct) ? +t.pct <= -(P.coinRealPct ?? 0.2) : (t.pnl || 0) < 0;
-    if (k && e && at(t) - e.at <= ms) { e.at = at(t); e.pnl += t.pnl || 0; e.l1 = e.l1 || isLoss(t, P); e.r1 = e.r1 || real; e.n++; }
-    else { const x = { at: at(t), market: t.market, name: t.name, pnl: t.pnl || 0, l1: isLoss(t, P), r1: real, n: 1 }; out.push(x); if (k) last.set(k, x); }
+    if (k && e && at(t) - e.t0 <= ms) { e.at = at(t); e.pnl += t.pnl || 0; e.l1 = e.l1 || isLoss(t, P); e.r1 = e.r1 || real; e.n++; }
+    else { const x = { at: at(t), t0: at(t), market: t.market, name: t.name, pnl: t.pnl || 0, l1: isLoss(t, P), r1: real, n: 1 }; out.push(x); if (k) last.set(k, x); }
   }
-  for (const e of out) { e.loss = e.n > 1 ? e.l1 && e.pnl < 0 : e.l1; e.real = e.r1 && e.l1 && e.pnl < 0; delete e.l1; delete e.r1; }
+  for (const e of out) { e.loss = e.n > 1 ? e.l1 && e.pnl < 0 : e.l1; e.real = e.r1 && e.l1 && e.pnl < 0; delete e.l1; delete e.r1; delete e.t0; }
   return out;
 }
 // 진짜 손실: 처음 손절 폭(stopPct0)이 있으면 pct < −lossX × 손절 폭, 없으면(예전 기록) 손익 < 0. 🧹 수동 정리는 안 셈

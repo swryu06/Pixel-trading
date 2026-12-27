@@ -175,9 +175,12 @@ export const methods = {
       let szx = null; { // 🔧 점검 ① 마지막 한도: ×k(>1)·넓은 손절·호가 칸 뒤에도 한 코인 한도·한 번 손실·하루 손실·현금·한 코인 남은 자리 안 (손실 한도도 다시 셈)
         let room = Infinity; // ➕ 더 사기는 daSizeFor 가 이미 한 코인 한도 − 지금 금액으로 봄
         if (!add) { try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; } }
-        const c = codeCap(sz, { cfg: this.cfg, eq, cash, lossLeft, room }), k1 = sz.krw;
-        sz.krw = c.krw; sz.maxLossKRW = c.maxLossKRW;
-        if (c.cut.length) this.log?.(`${tg} ${name}: 크기 ${k1.toLocaleString()}원 → ${c.krw.toLocaleString()}원 (${c.cut.join('·')})`);
+        // 🔧 점검 검토: splitX = 📐 나눠 사기(반 먼저)면 2 → 나머지 반까지 합친 금액으로 한도를 봄 (나머지 반은 codeBuy 를 안 거침) · slAct = 실제 손절 % (📐 흔들림으로 넓힌 손절 · 크기 계산엔 원래 손절을 넘김)
+        const sx = fin(+o.splitX) && +o.splitX > 1 ? Math.min(+o.splitX, 4) : 1, slA = Math.max(+sz.stopPct || 0, fin(+o.slAct) && +o.slAct > 0 ? +o.slAct : 0);
+        const c = codeCap({ krw: sz.krw * sx, stopPct: slA }, { cfg: this.cfg, eq, cash: cash * sx, lossLeft, room }), k1 = sz.krw;
+        sz.krw = !fin(+sz.krw) ? 0 : c.cut.length ? Math.min(Math.floor(sz.krw), Math.floor(c.krw / sx)) : Math.floor(sz.krw); // 숫자가 아니면 0 (→ 최소 주문)
+        sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
+        if (c.cut.length) this.log?.(`${tg} ${name}: 크기 ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원 (${c.cut.join('·')}${sx > 1 ? ' · 나머지 반 포함' : ''})`);
         const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
         if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }

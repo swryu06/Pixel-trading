@@ -198,3 +198,41 @@ test('README · 모델 이름 없음', () => {
   assert.match(rd.slice(j, j + 120), /^\n## v228\.\S+ 🔧 점검 결과 고치기 \(매수 금액 한도/, '첫 ## 자리');
   for (const f of ['codebuy.js', 'risk.js', 'tkrr.js', 'hunt.js', 'amwait.js']) assert.doesNotMatch(read(`app/js/${f}`).split('\n').filter(l => /점검/.test(l)).join('\n'), /claude|opus|sonnet|haiku|fable/i, f);
 });
+
+test('검토: 📐 나눠 사기(반 먼저)는 나머지 반까지 합쳐 한도 · 넓힌 손절로 한 번 손실 · 크기를 키우지 않음', async () => {
+  // 한 코인 한도 20만 · 손절 0.5% → 한 번 손실 1만/0.68% ≈ 147만 → 한 코인 한도가 묶음. 반 먼저 sizeK 0.75 (×1.5 겹침 × 0.5)
+  const { e, buys } = engine();
+  const r = await e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 0.5, targetPct: 1, via: 'tk:vwap', scalp: false, sizeK: 0.75, upK: 1.5, splitX: 2 });
+  assert.ok(r.pos, JSON.stringify(r)); assert.ok(buys[0].krw * 2 <= 200000, `반 ${buys[0].krw} × 2 ≤ 한 코인 한도`);
+  // 같은 조건 splitX 없으면 (한 번에) 15만 그대로 (한도 안 · 안 키움)
+  const b = engine(); const r2 = await b.e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 0.5, targetPct: 1, via: 'tk:vwap', scalp: false, sizeK: 0.75, upK: 1.5 });
+  assert.ok(r2.pos); assert.equal(b.buys[0].krw, 150000);
+  // 넓힌 손절 1.5% (크기 계산엔 0.5%) · sizeK 1.5 → 한 번 손실 1만 ÷ 1.68% ≈ 595,238 > 한 코인 20만 → 20만 · 손실 ≤ 1만
+  const c = engine({ cfg: { maxPositionPct: 100 } }); const r3 = await c.e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 0.5, targetPct: 1, via: 'tk:vwap', scalp: false, sizeK: 1.5, slAct: 1.5 });
+  assert.ok(r3.pos); assert.ok(c.buys[0].krw * (1.5 + 0.18) / 100 <= 10000 + 1, `${c.buys[0].krw}`);
+  // 한도 안이면 금액 그대로 (키우지 않음) · 최소 주문 아래로 줄면 깨끗이 안 삼
+  const d = engine(); const r4 = await d.e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 0.8, targetPct: 1.6, via: 'tk:vwap', scalp: false, sizeK: 0.2 });
+  const sp = RK.sizePlan({ price: 1000, plan: { stop_price: 992, target_price: 1016, size_pct: 100 }, atrPct: 0.4, cfg: d.e.cfg, equity: 1e6, cash: 1e6, guardMult: 1, dayLossLeftKRW: 20000, scalp: false });
+  assert.ok(r4.pos); assert.equal(d.buys[0].krw, Math.floor(sp.krw * 0.2));
+  const f = engine({ realized: -19990 }); const r5 = await f.e.codeBuy({ m: 'KRW-A', px: 1000, stopPct: 0.8, targetPct: 1.6, via: 'tk:vwap', scalp: false, sizeK: 1.4 });
+  assert.ok(r5.no && !f.buys.length, JSON.stringify(r5));
+});
+
+test('검토: 📐 나머지 반도 한 코인 남은 자리 안 (lotRoom)', async () => {
+  const pos = { id: 'p1', market: 'KRW-A', name: '에이', via: 'tk:vwap', mode: 'live', entry: 1000, qty: 10, cost: 10000, stop: 990, target: 1010, openedAt: Date.now() - 60e3, tk: { id: 'vwap', v: 'B', k: 40000, e0: 1000 } };
+  const got = [];
+  const eng = { codeIn: null, buyN: 0, closing: new Set(), st: { positions: [pos], day: { trades: 0 }, kill: false }, prices: { 'KRW-A': 1003 }, cfg: { mode: 'live' },
+    ph: () => ({ phase: 'trade' }), block: () => '', autoWhy: () => '', lotRoom: () => 12000,
+    broker: { cashKRW: async () => 1e6, buy: async (st, m, krw, px) => { got.push(krw); return { qty: krw / px, avg: px, cost: krw }; } }, save() {}, ui: { say() {}, deskSig() {} }, log() {} };
+  await TR.tkAddOne(eng, pos); assert.deepEqual(got, [12000]);
+  const p2 = { ...pos, id: 'p2', tk: { ...pos.tk } }; eng.st.positions = [p2]; eng.lotRoom = () => 3000; got.length = 0;
+  assert.equal(await TR.tkAddOne(eng, p2), null); assert.equal(got.length, 0); assert.equal(p2.tk.adNo, 1);
+});
+
+test('검토: 2분 묶음은 첫 줄부터 (사슬로 안 늘어남) · 공통 보호 말은 기다림 이유로 씀', () => {
+  const now = Date.parse('2026-12-20T03:00:00Z');
+  const T = sec => ({ at: new Date(now - 3600e3 + sec * 1e3).toISOString(), market: 'KRW-X', name: '엑스', pnl: -500, pct: -0.9, stopPct0: 0.8, mode: 'live' });
+  assert.equal(RK.lossEvents([T(0), T(90), T(180)]).length, 2, '0·90초 = 한 번 · 180초는 따로');
+  assert.equal(W.wnPick(['🛡 보호: 90분 안에 손실 2번이라 30분 쉽니다'], { name: '비트코인', market: 'KRW-BTC' }), '🛡 보호: 90분 안에 손실 2번이라 30분 쉽니다');
+  assert.equal(W.wnPick(['솔라나: 승우 수정'], { name: '비트코인', market: 'KRW-BTC' }), '');
+});

@@ -87,7 +87,7 @@ export function awChip(coins, rows, max = Infinity, keep = null, now = Date.now(
 // ── 2) 막힌 이유 ─────────────────────────────────────────────
 // GUARD 말들 → 이 코인 이유 한 줄 (이름·코인이 든 마지막 말 · 없으면 코인 이름이 앞에 없는 마지막 말)
 //  🔧 점검: '🤝 솔라나: …' 처럼 다른 코인 이름이 앞에 붙은 말은 안 씀 (맞는 줄이 없으면 '')
-const wnOther = s => /^(?:\S{1,3}\s)?[^\s:：]{1,20}[:：]/.test(s); // 앞 '➕ 비트코인: ' · 뒤 '(…)' 떼고 짧게 (wnShort)
+const wnOther = s => /^(?:[^\s\p{L}\p{N}]{1,4}\s)?(?!보호[:：]|선발대[:：])[^\s:：]{1,20}[:：]/u.test(s); // 🔧 검토: 앞은 그림 글자만 ('매수 실패:' 같은 말은 아님) · '🛡 보호:'·'🚩 선발대:' 는 코인 이름 아님 // 앞 '➕ 비트코인: ' · 뒤 '(…)' 떼고 짧게 (wnShort)
 export function wnPick(lines, res) {
   const L = (Array.isArray(lines) ? lines : []).map(s => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean); if (!L.length) return '';
   const nm = String(res?.name || ''), sym = String(res?.market || '').replace(/^KRW-/, '');

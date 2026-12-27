@@ -24,8 +24,8 @@ import { load, save, roWatch } from './store.js';
 import { ttReset, ttArm, ttCfResolve, ttNo, ttQueue, ttResolve, ttTick, ttTag, ttPlanFor, ttMark, ttOnTrade, ttViewOf } from './tktimerun.js'; // 🎯 v228.121 시간 손절 줄이기
 import { twInstall, twSeen, twBuyK, twBought, twTk, twOpen, twTick, twClosed, twJudge, twView } from './tkwinrun.js'; // 🎯 유진 겹침 보너스 · 이긴 매매 키우기
 import { mkLoad, mkInstall, mkSeen, mkStep, mkJudge, mkUse, mkSec, mkPrice, mkBegin, mkEndCur, mkCur, mkAfter, mkPaperFill, mkView, mkLine, MK } from './tkmaker.js'; // 💱 v228.133 유진 지정가 먼저
-import { HF, hfStats, hfPick, hfBudget, hfBusy, hfRt, hfOn, hfCount, hfView, hfLine } from './tkhot.js';
-import { rrMode, rrPlan, rrQueue, rrResolve, rrJudge, rrLive, rrEv, rrView, rrReset } from './tkrr.js'; // 🔧 점검 ⑤ 목표 1.5배 (그림자 먼저) // 🔥 v228.133 불붙은 코인 집중
+import { HF, hfStats, hfPick, hfBudget, hfBusy, hfRt, hfOn, hfCount, hfView, hfLine } from './tkhot.js'; // 🔥 v228.133 불붙은 코인 집중
+import { rrMode, rrPlan, rrQueue, rrResolve, rrJudge, rrLive, rrEv, rrView, rrReset } from './tkrr.js'; // 🔧 점검 ⑤ 목표 1.5배 (그림자 먼저)
 
 const fin = Number.isFinite;
 try { for (const T of TECH) J.ENTRY_LABEL[tkVia(T.id)] = `${TK.lane} · ${T.ko}`; } catch { /* 이름표 */ }
@@ -251,7 +251,7 @@ function addSig(R, s) {
 const rrXs = (R, s) => { try { return tkSurgeSlip(slipOf(slipLoad(), s.m), s.sv) || 0; } catch { return 0; } };
 // 🔧 점검 ⑤ 1.5배 그림자: 실전과 같은 계획(맞춤 → 되돌림 → 흔들림 검사 → 목표) vs 1.5배 계획 (넓힌 목표 · 안 삼) · 다른 것만 짝 대기
 function rrSeen(eng, g, R, s, now, cost) {
-  if (rrMode(eng.cfg) === 'off' || s.live === false || now - s.at > TK.freshMs || !(s.e > 0)) return false;
+  if (rrMode(eng.cfg) === 'off' || s.live === false || now - s.at > TK.freshMs || !(s.e > 0) || (isRt(s.id) && !s.rt)) return false; // 🔧 점검 검토: 실전이 안 사는 신호(돌파·호가 신호 봉)는 짝에서 뺌
   const T = TECH_BY[s.id], ob = R.ob[s.m]; if (!T || !(+ob?.bid > 0)) return false;
   const Sb = R.B[s.m]?.S, pl1 = tkPlanOf(g, s, ob, cost, now, Sb), rt = 2 * (cost.fee + cost.slip);
   const vp = tkVolPlan(pl1, tkAtrPct(Sb), Math.min(tkVolCap(FAM[T.fam]?.sl), lossCap(eng.cfg)), rt, +ob.bid, ob.tk); if (vp.no) return false;
@@ -444,7 +444,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid, ask: ob.ask });
   let r = null;
   try { r = await eng.codeBuy({
-    m: s.m, name, px: bid, last: s.c || bid, stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
+    m: s.m, name, px: bid, last: s.c || bid, stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(v === 'B' ? { splitX: 1 / TK.half } : {}), slAct: plan.sl, /* 🔧 점검 검토: 마지막 한도는 나머지 반 포함 · 실제(넓힌) 손절로 */ ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: mkOn ? { T: mkT, skip: true, inside: !!mkP?.inside, yj: 1, ...(paper ? { paperFill: () => mkPaperFill(eng, s.m, mkP?.p || bid, mkP?.inside, t0, mkT) } : {}) } : { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}${plan.vw ? ` · 흔들림 손절 −${plan.sl}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
@@ -505,7 +505,9 @@ async function tkAdds(eng, R, now) {
 }
 export async function tkAddOne(eng, pos, now = Date.now()) {
   if (eng.codeIn || eng.csIn || eng.fastIn || eng.clIn || eng.buyN > 0 || eng.closing?.has?.(pos.id) || (pos.tl && (pos.tl.fin || +pos.tl.pv > 0))) return null; // 📐 v228.111 걸린 목표 지정가는 broker.buy 앞(buyGuard)이 먼저 취소 · 이미 일부 팔렸으면 안 더 삼
-  const krw = Math.floor(+pos.tk.k - (+pos.origCost || +pos.cost)); if (!(krw >= 5000)) { pos.tk.adNo = 1; eng.save?.(); return null; }
+  let krw = Math.floor(+pos.tk.k - (+pos.origCost || +pos.cost));
+  try { const rm = typeof eng.lotRoom === 'function' ? eng.lotRoom(pos) : Infinity; if (fin(rm)) krw = Math.min(krw, Math.floor(rm)); } catch { /* 한도 모르면 그대로 (codeBuy 가 합친 금액으로 이미 봄) */ } // 🔧 점검 검토: 나머지 반도 한 코인 한도 안 (그사이 다른 코드 몫·자본 줄어듦)
+  if (!(krw >= 5000)) { pos.tk.adNo = 1; eng.save?.(); return null; }
   const ln = lastNoOf(eng, pos.market, 'codeIn', pos, true); if (ln) return null; // 🔧 점검: 나머지 반은 같은 매수 (하루 횟수 +1 로 안 봄)
   const px = +eng.prices?.[pos.market], name = pos.name || nm(eng, pos.market), T = TECH_BY[pos.tk.id];
   eng.codeIn = pos.market;
