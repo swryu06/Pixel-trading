@@ -314,6 +314,6 @@ test('⚙ huntDip: 기본 auto · 한 번만 옮김 · 4곳 (store · settingsui
 
 test('README: v228 🔥 급등 사냥 → 첫 눌림 반등 (첫 ## 앞)', () => {
   const r = read('app/README.md'), i = r.indexOf('\n## ');
-  assert.ok(r.indexOf('\n## v228.128 🔥 급등 사냥 → 첫 눌림 반등') >= i); // 합치기 뒤엔 다른 새 절이 앞에 올 수 있음
-  assert.ok(r.includes('🔥 급등 사냥 → 첫 눌림 반등'));
+  assert.equal(i, r.indexOf('\n## v228.')); // 합치기 뒤엔 다른 칸이 맨 앞일 수 있음
+  assert.match(r, /\n## v228\.\d+ 🔥 급등 사냥 → 첫 눌림 반등/);
 });

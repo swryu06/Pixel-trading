@@ -332,6 +332,7 @@ export function installSp(Engine) {
   try { import('./acecond.js').then(m => m.acInstall(Engine)).catch(() => {}); } catch { /* ⏳ v228.67 승우 조건부 승인 (같은 설치 자리 · engine.js 안 바꿈 · 돌아가며 읽는 고리를 피해 나중에 읽음) · 없어도 통과 순서는 그대로 */ }
   try { import('./strong.js').then(m => m.sgInstall(Engine)).catch(() => {}); } catch { /* 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./seatsplit.js').then(m => m.ssInstall(Engine)).catch(() => {}); } catch { /* 🔬 v228.120 AI 자리 쪼개 보기 (회의 끝 기록만 · engine.js 안 바꿈) */ }
+  try { import('./labmemo.js').then(m => m.lmInstallProto(Engine)).catch(() => {}); } catch { /* 📌 v228.125 연구소 메모 (회의 끝 맞은 메모 기록만 · engine.js 안 바꿈) */ }
   try { import('./morebuy.js').then(m => m.mbInstall(Engine)).catch(() => {}); } catch { /* 🛒 v228.106 매수 횟수 늘리기 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./acemore.js').then(m => m.amInstall(Engine)).catch(() => {}); } catch { /* 👔 v228.111 승우 매수 늘리기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.126 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
