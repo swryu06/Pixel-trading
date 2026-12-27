@@ -13,6 +13,7 @@
 //  📏 다른 가지의 mfetgt.js(MFE/MAE 기록)가 들어오면 그 MAE 를 같이 쓰도록 (지금은 없음 → 여기서 가볍게 따로 셈)
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 
 const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
@@ -128,7 +129,7 @@ export function ysTickState(v, cfg = {}, now = Date.now()) {
   const md = yjStopOf(cfg), S = (v.st ||= {}); let ch = false, say = '';
   if (S.off && now >= (+S.off.until || 0)) { S.was = S.off; delete S.off; S.from = now; ch = true; if (md === 'auto') say = ysBackSay(); }
   const p = ysProof(v.rows);
-  if (p.ok && !S.on) { S.on = { at: now, n: p.n, m: p.m, t: p.t }; ch = true; if (md === 'auto' && !say) say = ysOnSay(p); }
+  if (p.ok && !S.on && refOk('deskStop', () => ({ t: p.t, df: p.n - 1, n: p.n, rows: (v.rows || []).filter(r => r && r.sL > 0 && fin(r.l) && fin(r.a) && Math.abs(r.sL - r.s0) >= YS.diff).map(r => ({ m: r.m, at: r.t, v: r.l - r.a })) }), { ko: '🛑 유진 학습 손절', now })) { S.on = { at: now, n: p.n, m: p.m, t: p.t }; ch = true; if (md === 'auto' && !say) say = ysOnSay(p); }
   if (md === 'auto' && S.on && !S.off) {
     const r = ysRecent(v.rows, S.from || 0);
     if (r.off) { S.off = { at: now, until: now + YS.restMs, sum: r.sum, n: r.n }; ch = true; say = ysOffSay(r.sum); }

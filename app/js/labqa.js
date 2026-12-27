@@ -9,13 +9,13 @@
 //  새는 양 = |평균| × n (% 합) 큰 순 · n 8↑만 · 하나마다 정해진 고칠 거리 하나 (⚙ 이름만 알려 줌 · 안 바꿈)
 //  고칠 거리를 🔬 은호 실험 줄(qaQueue)에 넣음: 시험할 수 있는 것은 DSL 규칙과 함께 밤 02:20 은호 방식(ehReplay)으로 다시 걸어 은호 아이디어 목록에 ·
 //   규칙 없는 것은 은호 02:30 밤 실험의 '새는 곳' 메모(qaBad → ehInstall bad)로 · 하루 3개 · 같은 것 7일 안 다시 안 넣음
-//  아침 08:10 한국: 텔레그램 한 줄 (하루 한 번 · 열쇠 qa:am:날짜)
+//  아침 08:10 한국: 텔레그램 한 줄 (하루 한 번 · 열쇠 qa:am:날짜 · 10시 넘어 켜졌으면 그날은 건너뜀)
 import { load, save } from './store.js';
 import { tgSend } from './notify.js';
 import { setLabStatus, labAt, labKst, labStats, LAB_OFF } from './lab.js';
 import { EH, ehValid, ehReplay, ehSeries, ehLoad } from './labeh.js'; // 🔬 은호 규칙 모양·다시 걸기를 빌림 (labeh.js 는 안 고침)
 
-export const QA = Object.freeze({ key: 'labQaSt', qKey: 'labQaQ', qDay: 3, qKeep: 6, qSeenDays: 7, runHm: 2 * 60 + 20, dayHm: 7 * 60 + 50, amHm: 8 * 60 + 10, minN: 8, top: 3, loopMs: 60e3, memoMs: 5 * 60e3, refreshMs: 30 * 60e3, keepHist: 7, amEnd: 12 * 60 });
+export const QA = Object.freeze({ key: 'labQaSt', qKey: 'labQaQ', qDay: 3, qKeep: 6, qSeenDays: 7, runHm: 2 * 60 + 20, dayHm: 7 * 60 + 50, amHm: 8 * 60 + 10, minN: 8, top: 3, loopMs: 60e3, memoMs: 5 * 60e3, refreshMs: 30 * 60e3, keepHist: 7, amEnd: 10 * 60, qRuleDays: 7 });
 const fin = Number.isFinite, r2 = x => (fin(+x) ? +(+x).toFixed(2) : null), r3 = x => (fin(+x) ? +(+x).toFixed(3) : null);
 export const qaMode = cfg => (cfg?.labQa === 'off' ? 'off' : 'on');
 export function qaLoad() { try { const v = load(QA.key, null); if (v && typeof v === 'object') return v; } catch { /* 새로 */ } return {}; }
@@ -30,7 +30,7 @@ export const QA_FIX = Object.freeze({
   'ed:lane': { t: '그 길을 ⚙ 그림자로 두고 지켜보기 (설정 이름은 길마다)', set: '' },
   'ed:hour': { t: '⚙ 🕒 시간대 성적(hourGate) 자동 확인', set: 'hourGate' },
   'ed:sp': { t: '⚙ 🚧 선행 문턱(upGate) 켬 · 호가 넓은 자리 피하기', set: 'upGate', rule: R_TIGHT },
-  'ed:sc': { t: '점수 낮은 칸: ⚙ 점수 기준 자동 올리기 확인', set: 'scoreBar' },
+  'ed:sc': { t: '점수 낮은 칸: 📋 점수 기준(자동) 줄 확인', set: '' }, // 🔧 scoreBar 는 ⚙ 칸이 아니라 저장 이름
   hb: { t: '⚙ 🧱 저항 완화(resistSoft) 자동 · 관망 이유 완화 증명 기다리기', set: 'resistSoft', rule: R_MOM },
   be: { t: '⚙ 🛟 본전 보호 자동(bePlus 켬) · 심판 통과 기다리기', set: 'bePlus' },
   bp: { t: '⚙ 🛟 정직한 본전선(bePlus) 켬 유지', set: 'bePlus' },
@@ -98,18 +98,21 @@ export function qaKick(cfg = {}, now = Date.now()) {
   kickAt = now; qaRank(cfg, now).catch(() => {}); return true;
 }
 // ── 🔬 은호 실험 줄 (작게: 6개 · 본 열쇠 7일)
-export function qaQLoad() { try { const v = load(QA.qKey, null); if (v && typeof v === 'object') return { q: Array.isArray(v.q) ? v.q : [], qDay: String(v.qDay || ''), qN: +v.qN || 0, seen: v.seen && typeof v.seen === 'object' ? v.seen : {}, ...(v.last ? { last: v.last } : {}), ...(v.run ? { run: String(v.run) } : {}) }; } catch { /* 새로 */ } return { q: [], qDay: '', qN: 0, seen: {} }; }
+export function qaQLoad() { try { const v = load(QA.qKey, null); if (v && typeof v === 'object') return { q: Array.isArray(v.q) ? v.q : [], qDay: String(v.qDay || ''), qN: +v.qN || 0, seen: v.seen && typeof v.seen === 'object' ? v.seen : {}, seenR: v.seenR && typeof v.seenR === 'object' ? v.seenR : {}, ...(v.last ? { last: v.last } : {}), ...(v.run ? { run: String(v.run) } : {}) }; } catch { /* 새로 */ } return { q: [], qDay: '', qN: 0, seen: {}, seenR: {} }; }
 const qaQSave = v => { try { save(QA.qKey, v); } catch { /* 기록만 */ } return v; };
 export function qaQueue(item, now = Date.now()) {
   if (!item || typeof item !== 'object' || !item.key || !item.txt) return { ok: false, why: '모양' };
   const v = qaQLoad(), d = labKst(now).day, key = String(item.key).slice(0, 60);
   for (const k of Object.keys(v.seen)) if (now - (+v.seen[k] || 0) > QA.qSeenDays * 864e5) delete v.seen[k];
+  for (const k of Object.keys(v.seenR)) if (now - (+v.seenR[k] || 0) > QA.qRuleDays * 864e5) delete v.seenR[k];
   if (v.qDay !== d) { v.qDay = d; v.qN = 0; }
   if (v.seen[key] || v.q.some(x => x.key === key)) { qaQSave(v); return { ok: false, why: '이미 받음' }; }
   if (v.qN >= QA.qDay) return { ok: false, why: `오늘 ${QA.qDay}개 다 받음` };
-  const r = item.rule ? ehValid(item.rule) : null;
+  // 🔧 같은 규칙(이름)은 7일 안 한 번만 다시 걸어 봄 (다른 새는 곳이 같은 규칙을 가리켜도) · 그 밖엔 메모로만
+  let r = item.rule ? ehValid(item.rule) : null;
+  if (r?.ok && (v.seenR[r.rule.name] || v.q.some(x => x.rule?.name === r.rule.name))) r = null;
   v.q = [...v.q, { at: now, key, txt: String(item.txt).replace(/[<>\n\r]/g, ' ').slice(0, 60), src: String(item.src || '🩺').slice(0, 4), ...(r?.ok ? { rule: r.rule } : {}) }].slice(-QA.qKeep);
-  v.qN++; v.seen[key] = now;
+  v.qN++; v.seen[key] = now; if (r?.ok) v.seenR[r.rule.name] = now;
   qaQSave(v);
   return { ok: true, rule: !!r?.ok };
 }
@@ -121,19 +124,21 @@ export async function qaRunQ(eng, now = Date.now(), { series = ehSeries } = {}) 
   const out = [];
   if (R.length) {
     let ser = null; try { ser = await series(eng, now); } catch { ser = null; }
-    for (const x of R) {
-      if (!ser?.list?.length) { out.push({ at: now, txt: `${x.src} ${x.txt}`, src: x.src, bad: '봉 자료 없음' }); continue; }
+    for (const x of ser?.list?.length ? R : []) { // 🔧 봉 자료가 없으면 줄에 그대로 두고 다음 밤에 다시 (7일 지나면 버림)
       const r = ehReplay(x.rule, ser.list, ser.btc);
       out.push({ at: now, txt: `${x.src} ${x.txt}`, src: x.src, name: x.rule.name, rule: x.rule, oos: r.oos, n: r.n, pass: r.pass ? 1 : 0, coins: ser.list.length });
     }
-    try {
+    if (out.length) try {
       const w = ehLoad();
       w.ideas = [...(w.ideas || []), ...out].slice(-EH.keepIdeas);
-      w.pass = [...(w.pass || []), ...out.filter(o => o.pass).map(o => ({ at: now, name: `${o.src} ${o.name}`, rule: o.rule, oos: o.oos }))].slice(-EH.keepPass);
+      const had = new Set((w.pass || []).map(p => p?.name)); // 🔧 이미 합격 목록에 있는 같은 규칙은 다시 안 넣음
+      w.pass = [...(w.pass || []), ...out.filter(o => o.pass && !had.has(`${o.src} ${o.name}`)).map(o => ({ at: now, name: `${o.src} ${o.name}`, rule: o.rule, oos: o.oos }))].slice(-EH.keepPass);
       save(EH.key, w);
     } catch { /* 다음 밤 */ }
   }
-  const w2 = qaQLoad(); w2.q = w2.q.filter(x => !x.rule && x.at > now - 864e5); w2.last = { at: now, n: R.length, pass: out.filter(o => o.pass).length }; w2.run = labKst(now).day; qaQSave(w2);
+  const done = out.length > 0, w2 = qaQLoad();
+  w2.q = w2.q.filter(x => (x.rule ? !done && x.at > now - QA.qRuleDays * 864e5 : x.at > now - 864e5));
+  w2.last = { at: now, n: out.length, pass: out.filter(o => o.pass).length, ...(R.length && !done ? { wait: R.length } : {}) }; w2.run = labKst(now).day; qaQSave(w2);
   return { done: out.length, pass: out.filter(o => o.pass).length };
 }
 // 🔬 은호 실험 줄에 넣기 (하루 3개 · 같은 것 7일 안 안 넣음)
@@ -161,7 +166,7 @@ export async function qaTick(eng, { now = Date.now(), send = tgSend, gather = qa
     }
     const qv = qaQLoad(), rd = labAt(now, QA.runHm, qv.run || ''); // 🔬 밤 02:20 (은호 02:30 전)
     if (rd && qv.q.length) await qaRunQ(eng, now, { series }); else if (rd) { qv.run = rd; qaQSave(qv); }
-    const am = labKst(now).min < QA.amEnd ? labAt(now, QA.amHm, v.am || '') : ''; // 아침(12시 전)에만 · 늦게 켜졌으면 그날은 안 보냄
+    const am = labKst(now).min < QA.amEnd ? labAt(now, QA.amHm, v.am || '') : ''; // 아침(10시 전)에만 · 늦게 켜졌으면 그날은 안 보냄
     if (am && v.rank) { v.am = am; qaSave(v); try { send(qaAmText(v.rank), `qa:am:${am}`, cfg); } catch { /* 알림만 */ } }
     const t = v.rank?.top || [];
     setLabStatus('qual', 'work', `🟢 근무 중 · 새는 곳 ${t.length}${t[0] ? ` · 1위 ${t[0].ko.replace(/^\S+\s/, '').slice(0, 18)}` : ''}`);

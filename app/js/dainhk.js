@@ -175,7 +175,7 @@ export function dhTick(cfg, now = Date.now()) {
   if (ph === 'shadow') {
     const g = dhStats(dhLog(), { from: st.from || 0 });
     if (!dhPromoteOk(g)) return null;
-    if (!refOk('dainHk', () => ({ rows: dhLog().filter(r => r?.sc && fin(r.sc.cr) && fin(r.sc.hr) && r.at >= (st.from || 0)).map(r => ({ k: `dh|${r.id || r.at}`, m: r.m, at: r.at, v: r.sc.hr - r.sc.cr })) }), { ko: '📝 다인 Haiku 계획', now })) return null; // 🧮 v228.92 심판 보류 → 코드 계획 그대로
+    if (!refOk('dainHk', () => ({ rows: dhLog().filter(r => r?.sc && fin(r.sc.cr) && fin(r.sc.hr) && r.at >= (st.from || 0)).map(r => ({ m: r.m, at: r.at, v: r.sc.hr - r.sc.cr })) }), { ko: '📝 다인 Haiku 계획', now })) return null; // 🧮 v228.92 심판 보류 → 코드 계획 그대로
     save(DH.st, { ...st, ph: 'promoted', at: now, g: { n: g.n, h: g.h, c: g.c, w: g.winPct } });
     return { ph: 'promoted', say: `🧠 Haiku 계획이 코드보다 나아 실전 전환 (${g.n}쌍 · Haiku ${pc(g.h)} vs 코드 ${pc(g.c)} · 다른 쌍 ${g.winPct}% 이김)` };
   }

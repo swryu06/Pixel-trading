@@ -94,18 +94,74 @@ test('🧮 관문: 무장 전·⚙ 끔이면 예전 그대로 · 켜면 판정 �
   RF.rfArm(null);
 });
 
-test('🧮 매번 다시 셈하는 장치 (refLive): 되돌리기는 절대 안 막음 · 통과는 기억 · 처음 30분 안에 이미 실전이던 것은 그대로', () => {
+test('🧮 매번 다시 셈하는 장치 (refLive): 되돌리기는 절대 안 막음 · 통과는 기억 · 심판이 처음 볼 때 이미 실전이던 것은 그대로 (시간 제한 없음)', () => {
   fresh(); RF.rfArm(() => ({}));
   const bad = { rows: good({ coins: 2 }) };
-  assert.equal(RF.refLive('old', true, bad, { now: NOW }), true, '처음 켤 때 이미 실전 → 그대로');
-  assert.equal(RF.refLive('new', true, bad, { now: NOW + 31 * 60e3 }), false, '30분 뒤 새로 실전 가려 함 → 보류');
+  assert.equal(RF.refLive('old', true, bad, { now: NOW }), true, '처음 볼 때 이미 실전 → 그대로');
+  assert.equal(RF.refLive('new', false, bad, { now: NOW + 30 * 60e3 }), false, '실전 아님을 봄');
+  assert.equal(RF.refLive('new', true, bad, { now: NOW + 31 * 60e3 }), false, '실전 아님 → 실전 가려 함 → 보류');
   assert.equal(RF.refLive('new', false, bad, { now: NOW + 32 * 60e3 }), false, '되돌리기 (장치 자기 증명이 깨짐) → 그대로 false');
+  assert.equal(RF.refLive('ok', false, bad, { now: NOW + 39 * 60e3 }), false);
   assert.equal(RF.refLive('ok', true, () => ({ rows: good() }), { now: NOW + 40 * 60e3 }), true);
   RF.rfLatReset();
   assert.equal(RF.refLive('ok', true, bad, { now: NOW + 60 * 60e3 }), true, '통과 기억 (저장) → 근거가 바뀌어도 바로 안 끔');
   assert.equal(RF.refLive('ok', false, bad, { now: NOW + 61 * 60e3 }), false, '장치가 끄면 끔');
   assert.equal(RF.refLive('ok', true, bad, { now: NOW + 80 * 60e3 }), false, '끈 뒤 다시 가려면 다시 심판');
   RF.rfArm(null);
+});
+
+test('🔧 검사 2: 드물게 불리는 장치가 이미 실전이면 늦게 처음 봐도 안 끔 · ⚙ 끔 동안 실전이 된 것도 다시 켤 때 그대로', () => {
+  fresh(); let cfg = {}; RF.rfArm(() => cfg);
+  const weak = { rows: Array.from({ length: 20 }, (_, i) => ({ m: 'KRW-A', at: NOW - i * 3600e3, v: 0.1 + (i % 3) * 0.3 })) };
+  RF.refOk('other', { t: 3, df: 30 }, { now: NOW, coin: false });
+  assert.equal(RF.refLive('chase', true, () => weak, { now: NOW + 31 * 60e3 }), true, '31분 뒤 처음 봄 · 이미 실전 → 그대로');
+  assert.equal(RF.refWhy('chase'), '');
+  assert.equal(RF.refLive('chase', true, () => weak, { now: NOW + 5 * 864e5 }), true, '며칠 뒤에도 그대로');
+  // ⚙ 끔 동안: 실전 아님 → 실전 (예전 그대로 허락) → 다시 켜도 그대로
+  RF.refLive('lane', false, weak, { now: NOW });
+  cfg = { refGate: 'off' };
+  assert.equal(RF.refLive('lane', true, weak, { now: NOW + 864e5 }), true, '끔 = 예전');
+  cfg = {}; RF.rfLatReset();
+  assert.equal(RF.refLive('lane', true, () => weak, { now: NOW + 3 * 864e5 }), true, '다시 켜도 그때 실전이던 것은 안 끔');
+  // ⚙ 끔 동안 실전 아님이 되면 → 켠 뒤 실전 가려면 심판
+  cfg = { refGate: 'off' }; RF.refLive('lane', false, weak, { now: NOW + 4 * 864e5 }); cfg = {}; RF.rfLatReset();
+  assert.equal(RF.refLive('lane', true, () => weak, { now: NOW + 5 * 864e5 }), false);
+  RF.rfArm(null);
+});
+
+test('🔧 검사 1: K 는 📋 현황판 줄 수만 (보류가 K 를 올리지 않음) · 처음 보류 시각은 그대로', () => {
+  fresh(); RF.rfArm(() => ({})); RF.setRefK(5);
+  for (let i = 0; i < 30; i++) RF.refOk('l' + i, { t: 2.1, df: 29 }, { now: NOW + i, coin: false });
+  assert.equal(RF.refK(), 5, '보류 30개여도 K 5'); assert.equal(RF.refCrit(29), RF.refCrit(29, 5));
+  const h0 = RF.rfLoad().v.l0.h0; assert.equal(h0, NOW);
+  RF.refOk('l0', { t: 2.1, df: 29 }, { now: NOW + 11 * 60e3, coin: false });
+  assert.equal(RF.rfLoad().v.l0.h0, NOW, '다시 봐도 처음 보류 시각'); assert.equal(RF.rfLoad().v.l0.at, NOW + 11 * 60e3);
+  RF.rfArm(null);
+});
+
+test('🔧 검사 6: 저장 크기 · 메모리 사본 · 통과 장치 열쇠는 보류 장치보다 늦게 지움', () => {
+  fresh(); RF.rfArm(() => ({})); RF.setRefK(1);
+  assert.equal(RF.RF.keepKeys, 100);
+  assert.equal(RF.refOk('P', { rows: good({ n: 150 }) }, { now: NOW }), true);
+  assert.equal(RF.rfLoad().keys.P.length, 100);
+  assert.strictEqual(RF.rfLoad(), RF.rfLoad(), '저장이 안 바뀌면 다시 안 풂');
+  for (let i = 0; i < 70; i++) RF.refOk('h' + i, { rows: good({ coins: 2 }) }, { now: NOW + 1000 + i });
+  const s = RF.rfLoad(); assert.equal(Object.keys(s.v).length, 60); assert.ok(s.v.P && s.keys.P, '통과 장치는 남음');
+  // 다른 곳에서 저장하면 다시 읽음
+  S.save('refSt', { v: {}, keys: {}, lat: {}, day: '', dp: [], dh: [], log: [] });
+  assert.deepEqual(RF.rfLoad().v, {});
+  RF.rfArm(null);
+});
+
+test('🔧 검사 4·5: 본전 보호 1R 이면 심판 말 없음 · 같은 beSim 거래는 같은 열쇠 · 추격 대기 가짜 절반 없음', async () => {
+  const E = await import('../../app/js/entry.js');
+  for (const c of [null, { refGate: 'off' }, {}]) { fresh(); RF.rfArm(c ? () => c : null); const b = E.beTuneFor({}); if (b.r === 1) assert.ok(!String(b.why || '').includes('🧮'), JSON.stringify(c)); }
+  RF.rfArm(null);
+  const src = read('app/js/entry.js');
+  assert.ok(!src.includes('h: [1, 1]')); assert.ok(!src.includes('`bp|')); assert.ok(!read('app/js/dainhk.js').includes('`dh|'));
+  assert.equal(RF.refKey({ m: 'KRW-A', at: 5 }), 'KRW-A|5');
+  // 김프: 더 사는 가점만 심판
+  assert.match(read('app/js/kimp.js'), /lv === 'bon' \? `🌏 김프 \$\{lv\}` : null/);
 });
 
 test('🧮 연결: 🧱 저항 완화 (rsoft) · 보류면 그림자 그대로 · 끄면 예전처럼 실전 · 실전→쉼(되돌림)은 안 막음', () => {
@@ -149,7 +205,10 @@ test('🧮 연결: 자동으로 실전 가는 길마다 심판을 부름 (켜는
     rescue: /refOk\('rescue'/, themelane: /refOk\('theme'/, talk: /refOk\(`talk:\$\{l\.id\}`/, fastlane: /refOk\('fast'/, protgate: /refOk\('protRel'/, acecond: /refOk\('aceCond'/, acenote: /refOk\('aceNote'/, allin: /refOk\('dipWait'/,
     waitscore: /refOk\('waitTune'/, desklock: /refOk\('deskLock'/, tplimit: /refOk\('tpLimit'/, jhtm: /refOk\(`jhTm:\$\{md\}`/, jhwatch: /refOk\(`jhCal:\$\{k\}`/, deskladder: /refLive\('desk:ladder'/, deskup: /refLive\(`desk:yj:\$\{kind\}`/,
     btclead: /refLive\('btcLead'/, leadlane: /refLive\('leadLane'/, rplan: /refLive\('rPlan'/,
+    deskstop: /refOk\('deskStop'/, wall: /refLive\('wlProof'/, flagtune: /refOk\('flagTune'/, poslock: /refOk\('posLock:b'/,
   };
+  assert.match(read('app/js/jhwatch.js'), /refOk\('jhUp'[\s\S]*refOk\('jhFlow'[\s\S]*refOk\(`jhCal:/);
+  assert.match(read('app/js/labrf.js'), /안 막는 것 \(이유\)[\s\S]*exitx 매도 쪽/); assert.ok(!read('app/js/exitx.js').includes('labrf'), 'exitx 고정');
   for (const [f, re] of Object.entries(W)) assert.match(read(`app/js/${f}.js`), re, f);
   assert.ok(Object.keys(W).length >= 45);
   // 엔진·주문·알림은 안 건드림
@@ -204,6 +263,32 @@ test('🩺 🔬 은호 실험 줄: 같은 것 7일 안 안 넣음 · 하루 3개
   const q2 = QA.qaQLoad(); assert.ok(!q2.q.some(x => x.rule), '규칙 있는 것은 걸었으니 뺌'); assert.equal(q2.last.n, 1);
   // labeh.js 는 안 고침 · main 이 은호 메모에 보미 글을 붙임
   assert.match(read('app/js/main.js'), /b = \[\.\.\.b, \.\.\.qaBad\(engine\.cfg\)\]/);
+});
+
+test('🔧 검사 7·9·11: 같은 규칙은 7일에 한 번 · 합격 목록에 같은 것 안 쌓임 · 봉 자료 없으면 줄에 남겨 다음 밤 · ⚙ 아닌 이름 없음 · 아침 줄 10시 전', async () => {
+  fresh();
+  const R = QA.QA_FIX.chase.rule;
+  assert.equal(QA.QA_FIX['ed:chase'].rule, R, '같은 규칙을 가리키는 두 칸');
+  assert.equal(QA.qaQueue({ key: 'qa:ed:chase:x', txt: 'a', rule: R }, NOW).rule, true);
+  assert.equal(QA.qaQueue({ key: 'qa:chase', txt: 'b', rule: R }, NOW + 1).rule, false, '같은 이름 규칙은 메모로만');
+  // 봉 자료 없음 → 규칙 있는 것은 줄에 그대로 · 은호 목록에도 안 넣음
+  const n0 = (EH.ehLoad().ideas || []).length;
+  const r0 = await QA.qaRunQ({ cfg: {} }, NOW + 864e5, { series: async () => null });
+  assert.equal(r0.done, 0); assert.equal((EH.ehLoad().ideas || []).length, n0);
+  assert.ok(QA.qaQLoad().q.some(x => x.rule?.name === R.name), '다음 밤에 다시'); assert.equal(QA.qaQLoad().last.wait, 1);
+  // 다음 밤: 걸어 봄 · 합격이면 은호 합격 목록에 한 번만
+  const fakePass = async () => { const n = 400, t = Array.from({ length: n }, (_, i) => i * 5), c = Array.from({ length: n }, (_, i) => 100 + Math.sin(i / 7) * 3); return { list: [{ m: 'KRW-A', t, o: c, h: c, l: c, c, v: c, n }], btc: null }; };
+  const w0 = EH.ehLoad(); S.save(EH.EH.key, { ...w0, pass: [{ at: NOW, name: `🩺 ${R.name}`, rule: R, oos: {} }] });
+  await QA.qaRunQ({ cfg: {} }, NOW + 2 * 864e5, { series: fakePass });
+  assert.ok(!QA.qaQLoad().q.some(x => x.rule), '걸었으면 뺌');
+  assert.equal(EH.ehLoad().pass.filter(p => p.name === `🩺 ${R.name}`).length, 1, '합격 목록에 같은 것 안 쌓임');
+  // 7일 안: 새 열쇠여도 같은 규칙은 메모로만 · 8일 뒤엔 다시 규칙
+  assert.equal(QA.qaQueue({ key: 'qa:other', txt: 'c', rule: R }, NOW + 3 * 864e5).rule, false);
+  assert.equal(QA.qaQueue({ key: 'qa:other2', txt: 'd', rule: R }, NOW + 9 * 864e5).rule, true);
+  assert.equal(QA.QA_FIX['ed:sc'].set, '');
+  assert.equal(QA.QA.amEnd, 600);
+  assert.match(read('app/js/labqa.js'), /runHm: 2 \* 60 \+ 20/); assert.match(read('app/README.md'), /밤 02:20 은호 방식/);
+  assert.match(read('app/README.md'), /붙임\.\n\n## v228\.91/);
 });
 
 test('🩺 하루 한 번 순위 · 아침 08:10 한 줄 (하루 한 번만) · 끄면 쉼', async () => {

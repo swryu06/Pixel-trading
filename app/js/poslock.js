@@ -7,6 +7,7 @@
 import { load, save } from './store.js';
 import { PL, PLX, plMode, plOk, roundTripPct, exitRules, plSnap } from './risk.js';
 import { replayAdj, rpMinN, rpT } from './rpadj.js'; // ⏩ v228.69 과거 기록 검사
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (새 칸으로 바꿀 때만 · 기본 칸으로 돌리기는 안 막음)
 
 export const PLK = Object.freeze({ key: 'posLock', keep: 200, gridKeep: 300, waitMin: 2, maxAgeMin: 190, minN: 30, shrinkK: 10, tMin: 1, revN: 20, offDays: 3, xs: [0.6, 0.7, 0.8], ys: [0.3, 0.5, 0.7], everyMs: 60e3 });
 const fin = Number.isFinite, r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 1e4) / 1e4;
@@ -225,7 +226,7 @@ export async function plTick(eng, now = Date.now()) {
     const rb = plReplayChk(v, replayAdj('posLock', now), now);
     if (rb) { plSync(eng.cfg, now, v); eng.ui?.say?.('SIM', `🔒 보유 이익 잠금: ⏩ 과거 기록 검사가 '과거 나쁨'이라 고른 칸(x ${rb.x} · y ${rb.y})을 기본 칸으로 돌립니다 (그림자가 t ${rb.tMin} 을 넘으면 다시 고름).`); }
     const pk = plPick(v.grid, { x: PLX.x, y: PLX.y });
-    if (pk.best && !(v.best && v.best.x === pk.best.x && v.best.y === pk.best.y)) {
+    if (pk.best && !(v.best && v.best.x === pk.best.x && v.best.y === pk.best.y) && refOk('posLock:b', { t: pk.best.t, df: (pk.best.n || 0) - 1, n: pk.best.n }, { ko: '🔒 이익 잠금 칸', now })) { // 🧮 v228.92 심판 보류 → 지금 칸 그대로
       v.best = { x: pk.best.x, y: pk.best.y, at: now, why: pk.why, t: pk.best.t }; v.grid = []; // 바꾼 뒤엔 새 칸 기준으로 다시 셈
       eng.ui?.say?.('SIM', `🔒 보유 이익 잠금 배움: ${pk.why} → 목표 ${Math.round(pk.best.x * 100)}% 넘으면 최고 수익의 ${Math.round(pk.best.y * 100)}% 지킴으로 바꿉니다.`);
     }

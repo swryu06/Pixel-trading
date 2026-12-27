@@ -116,9 +116,9 @@ function refOf(cfg, now) { const x = rfDet(cfg, now); return x.on ? { ...x, last
 // 🩺 보미: 오늘 가장 새는 곳 (폰 혼자면 열 때 5분 넘었으면 뒤에서 새로 셈)
 function qualOf(cfg, now, srv = false) {
   if (qaMode(cfg) === 'off') return { on: 0 };
-  if (!srv) { try { qaKick(cfg, now); } catch { /* 저장된 값 */ } } // ☁️ 서버는 qaTick 이 30분마다 새로 셈 (ld 는 15초마다 불려서)
+  if (!srv) { try { qaKick(cfg, now); } catch { /* 저장된 값 */ } } // ☁️ 서버는 qaTick 이 30분마다 새로 셈 (ld 는 15초마다 불려서 · 폰이 열어도 서버엔 신호가 없음 → '🔄 서버 새로' 시각을 보여 줌)
   const x = qaDet(cfg, now);
-  return { on: 1, last: tm(x.last), nx: [['🩺 하루 순위', labNext(now, QA.dayHm)], ['☀️ 아침 한 줄', labNext(now, QA.amHm)]], n: Math.round(+x.n || 0), top: x.top.map(([k, n, m, t, f, r]) => [S(k, 40), Math.round(+n || 0), r3(m), t == null ? null : r2(t), S(f, 60), r ? 1 : 0]), push: x.push.map(([k, ok]) => [S(k, 30), ok ? 1 : 0]) };
+  return { on: 1, last: tm(x.last), nx: [['🩺 하루 순위', labNext(now, QA.dayHm)], ['☀️ 아침 한 줄', labNext(now, QA.amHm)], ...(srv ? [['🔄 서버 새로 (30분마다)', x.last ? x.last + QA.refreshMs : 0]] : [])], n: Math.round(+x.n || 0), top: x.top.map(([k, n, m, t, f, r]) => [S(k, 40), Math.round(+n || 0), r3(m), t == null ? null : r2(t), S(f, 60), r ? 1 : 0]), push: x.push.map(([k, ok]) => [S(k, 30), ok ? 1 : 0]) };
 }
 // 글마다 키 지우기
 const clean = x => (typeof x === 'string' ? redact(scrubKeys(x)) : Array.isArray(x) ? x.map(clean) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, clean(v)])) : x);

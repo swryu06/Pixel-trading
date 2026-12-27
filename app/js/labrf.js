@@ -3,16 +3,21 @@
 //  근거 x: { rows: [{ m 코인, at 시각, v 값 %, k 열쇠 }] · t · df (장치 자기 단위: 날짜·묶음) · h: [앞, 뒤 절반 평균] · days · coins }
 //  규칙 4개 (근거가 없는 규칙은 'n/a' 로 건너뜀 · 이유에 적음):
 //   (a) 여러 장치 동시 시험: 지금 시험 중인 장치 수 K 만큼 기준을 올림 (본페로니 · 한쪽 p = RF.a ÷ K)
-//       기준 t = max(RF.tMin, t(RF.a/K, 자유도)) · K = 📋 장치 현황판의 그림자·대기·꺼짐(다시 증명) 줄 수와
-//       심판이 최근 3일 보류한 장치 수 중 큰 쪽 (levers.js leverSync 10분마다 setRefK) · 정하기 전엔 RF.kDef
+//       기준 t = max(RF.tMin, t(RF.a/K, 자유도)) · K = 📋 장치 현황판의 그림자·대기·꺼짐(다시 증명) 줄 수만
+//       (levers.js leverSync 10분마다 setRefK) · 정하기 전엔 RF.kDef · 🔧 심판 보류 수는 안 셈 (보류가 K 를 올려 또 보류되는 고리 없음)
 //       예: K 10 · 자유도 29 → t ≥ 2.46 · K 25 → t ≥ 2.85 (📋 v176 전체 기준을 쓰는 장치는 그 기준과 둘 다 넘어야 함)
 //   (b) 최근 운: 시각 순 앞 절반 · 뒤 절반 평균 모두 > 0 · 한국 날짜 2일↑ (하루치로만 증명 안 됨)
 //   (c) 겹침: 다른 장치가 이미 통과에 쓴 같은 거래(코인·시각 열쇠)는 빼고 다시 셈 · 60% 넘게 겹치면 보류
 //   (d) 코인 수: 서로 다른 코인 8개↑ · 한 코인이 절반 넘으면 보류 (코인 하나로 증명 안 됨 · 코인별 장치는 이 규칙 빼고)
 //  보류 → 그 장치는 그림자 그대로 · "🧮 심판: 조금 더 지켜보기 (이유)" · 10분 뒤 다시 봄 · 통과 → 실전 허락
-//  [D] 매번 다시 셈하는 장치(refLive): 통과하면 증명이 깨질 때까지 기억 (깜빡이지 않게) · 처음 켤 때(30분 안) 이미 실전이던 것은 그대로 둠
+//  [D] 매번 다시 셈하는 장치(refLive): 통과하면 증명이 깨질 때까지 기억 (깜빡이지 않게)
+//      심판이 그 장치를 처음 볼 때 이미 실전이면 그대로 둠 (시간 제한 없음) · 심판이 '실전 아님'을 본 뒤 실전으로 가려 할 때만 심판
+//      ⚙ 끔 동안에도 본 상태만 기억 (다시 켜도 그때 실전이던 것은 안 끔)
+//  안 막는 것 (이유): 기본 켬 + 되돌리기만 있는 장치 (gate5 유진 비용·확신도 구제 · deskadd 추가 매수 · acevo 승우 거절권 · dainpred 거절 예측) ·
+//   말·계산만 (deskres 결과 한 줄 · timemachine 굴리기 · 증명은 jhtm 이 심판) · 대표님이 ⚙ 로 직접 켜는 것 ·
+//   exitx 매도 쪽 버티기·꼬리 확인·지정가 매도 (exitx.js 는 한 글자도 안 바꾸는 고정 파일 · 자기 증명 + 🧪 운 거르기 + 실전 되돌리기 그대로)
 //  무장(rfArm)은 앱(main.js)이 함 · 무장 전(시험·예전 화면)·⚙ 끔 = 예전 그대로 (심판 없음)
-import { load, save } from './store.js';
+import { load, save, keyVer } from './store.js';
 import { setLabStatus, labKst, labStats, LAB_OFF } from './lab.js';
 // Student t 기준값 (numbers.js 와 같은 셈 · 여기서 다시 둠: numbers.js → journal.js → 장치들 → 이 파일로 도는 불러오기 고리를 피함)
 function lgamma(x) {
@@ -49,8 +54,8 @@ function tCrit(p, df) {
 }
 
 export const RF = Object.freeze({
-  key: 'refSt', a: 0.1, tMin: 2, minCoins: 8, topMax: 0.5, ovMax: 0.6, memoMs: 10 * 60e3, keepLanes: 60, keepKeys: 300, keepLat: 300,
-  kDef: 10, kMax: 40, holdDays: 3, initMs: 30 * 60e3, keepLog: 30, loopMs: 60e3, minDays: 2,
+  key: 'refSt', a: 0.1, tMin: 2, minCoins: 8, topMax: 0.5, ovMax: 0.6, memoMs: 10 * 60e3, keepLanes: 60, keepKeys: 100, keepLat: 300,
+  kDef: 10, kMax: 40, keepLog: 30, loopMs: 60e3, minDays: 2,
 });
 export const RF_SAY = '🧮 심판: 조금 더 지켜보기';
 const fin = Number.isFinite, r2 = x => (fin(+x) ? +(+x).toFixed(2) : null), r3 = x => (fin(+x) ? +(+x).toFixed(3) : null);
@@ -64,10 +69,8 @@ export function rfOn() { if (!armed) return false; let c = {}; try { c = armed()
 // ── K (지금 시험 중인 장치 수)
 let kv = null;
 export function setRefK(k) { kv = k != null && fin(+k) ? Math.max(1, Math.min(RF.kMax, Math.round(+k))) : null; return refK(); }
-export function refK(v = null) {
-  const held = (() => { try { const s = v || rfLoad(), now = Date.now(); return Object.values(s.v || {}).filter(x => x && !x.ok && now - (+x.at || 0) <= RF.holdDays * 864e5).length; } catch { return 0; } })();
-  return Math.max(1, Math.min(RF.kMax, Math.max(kv ?? RF.kDef, held)));
-}
+// 🔧 v228.92 검사: 📋 현황판 줄 수만 (심판 보류 수·장치 안 칸(up:종류:이유 …)은 안 셈 → 보류가 K 를 올리는 고리 없음)
+export function refK() { return Math.max(1, Math.min(RF.kMax, kv ?? RF.kDef)); }
 // 📋 장치 현황판 줄 → 시험 중 장치 수 (그림자 · 대기 · 다시 증명)
 export const refKOf = rows => (rows || []).filter(r => r && ['shadow', 'wait', 'closed'].includes(r.state)).length;
 export function refCrit(df, K = refK()) {
@@ -76,22 +79,32 @@ export function refCrit(df, K = refK()) {
   return +Math.max(RF.tMin, c ?? 99).toFixed(2);
 }
 
-// ── 저장 (작게: 장치 60개 · 열쇠 장치마다 300 · 오늘 통과·보류 이름)
+// ── 저장 (작게: 장치 60개 · 열쇠 장치마다 100 · 오늘 통과·보류 이름 · nl 심판이 '실전 아님'을 본 장치)
+//  🔧 v228.92 검사: 메모리 사본 (저장 횟수 keyVer 가 같으면 다시 안 풂 · 쓸 때 같이 바꿈) → 신호마다 큰 글을 풀지 않음
+let C = null;
+const rfObj = v => (v && typeof v === 'object' ? { v: v.v && typeof v.v === 'object' ? v.v : {}, keys: v.keys && typeof v.keys === 'object' ? v.keys : {}, lat: v.lat && typeof v.lat === 'object' ? v.lat : {}, nl: v.nl && typeof v.nl === 'object' ? v.nl : {}, day: String(v.day || ''), dp: Array.isArray(v.dp) ? v.dp : [], dh: Array.isArray(v.dh) ? v.dh : [], log: Array.isArray(v.log) ? v.log : [] } : null);
 export function rfLoad() {
-  try { const v = load(RF.key, null); if (v && typeof v === 'object') return { v: v.v && typeof v.v === 'object' ? v.v : {}, keys: v.keys && typeof v.keys === 'object' ? v.keys : {}, lat: v.lat && typeof v.lat === 'object' ? v.lat : {}, day: String(v.day || ''), dp: Array.isArray(v.dp) ? v.dp : [], dh: Array.isArray(v.dh) ? v.dh : [], log: Array.isArray(v.log) ? v.log : [], init: +v.init || 0 }; } catch { /* 새로 */ }
-  return { v: {}, keys: {}, lat: {}, day: '', dp: [], dh: [], log: [], init: 0 };
+  let ver = -1; try { ver = keyVer(RF.key); } catch { ver = -1; }
+  if (C && ver >= 0 && C.ver === ver) return C.s;
+  let s = null; try { s = rfObj(load(RF.key, null)); } catch { s = null; }
+  s ||= { v: {}, keys: {}, lat: {}, nl: {}, day: '', dp: [], dh: [], log: [] };
+  C = ver >= 0 ? { ver, s } : null;
+  return s;
 }
+const trimObj = (o, n) => { const ks = Object.keys(o); if (ks.length > n) for (const k of ks.slice(0, ks.length - n)) delete o[k]; };
 function rfSave(s) {
   try {
-    const ids = Object.keys(s.v); if (ids.length > RF.keepLanes) for (const k of ids.sort((a, b) => (+s.v[a].at || 0) - (+s.v[b].at || 0)).slice(0, ids.length - RF.keepLanes)) delete s.v[k];
+    // 보류 장치부터 지움 (통과 장치의 겹침 열쇠를 먼저 잃지 않게) · 그다음 오래된 순
+    const ids = Object.keys(s.v); if (ids.length > RF.keepLanes) for (const k of ids.sort((a, b) => (s.v[a]?.ok ? 1 : 0) - (s.v[b]?.ok ? 1 : 0) || (+s.v[a]?.at || 0) - (+s.v[b]?.at || 0)).slice(0, ids.length - RF.keepLanes)) delete s.v[k];
     for (const k of Object.keys(s.keys)) if (!s.v[k]?.ok) delete s.keys[k]; else if (s.keys[k].length > RF.keepKeys) s.keys[k] = s.keys[k].slice(-RF.keepKeys);
-    const ls = Object.keys(s.lat); if (ls.length > RF.keepLat) for (const k of ls.slice(0, ls.length - RF.keepLat)) delete s.lat[k];
+    trimObj(s.lat, RF.keepLat); trimObj(s.nl, RF.keepLat);
     if (s.log.length > RF.keepLog) s.log.splice(0, s.log.length - RF.keepLog);
     save(RF.key, s);
   } catch { /* 기록만 */ }
+  try { C = { ver: keyVer(RF.key), s }; } catch { C = null; }
   return s;
 }
-export const rfReset = () => { kv = null; memo.clear(); };
+export const rfReset = () => { kv = null; memo.clear(); C = null; };
 
 // ── 근거 다듬기: rows [{ m 코인, at 시각, v 값(%), k 열쇠? }] → 쓸 수 있는 줄만
 const atMs = a => (typeof a === 'number' ? a : Date.parse(a));
@@ -168,7 +181,7 @@ export function refOk(id, x = {}, o = {}) {
   let r;
   try {
     const s = rfLoad(), xx = typeof x === 'function' ? x() : x;
-    r = refJudge(xx || {}, { ...o, id, K: refK(s), others: s.keys });
+    r = refJudge(xx || {}, { ...o, id, K: refK(), others: s.keys });
     rfNote(s, id, r, now, o.ko);
     rfSave(s);
   } catch { r = { ok: true }; } // 심판이 고장나면 예전 그대로 (매매를 멈추지 않음)
@@ -179,9 +192,8 @@ export function refOk(id, x = {}, o = {}) {
 function rfNote(s, id, r, now, ko) {
   const d = labKst(now).day;
   if (s.day !== d) { s.day = d; s.dp = []; s.dh = []; }
-  if (!s.init) s.init = now;
-  const prev = s.v[id];
-  s.v[id] = { at: now, ok: r.ok ? 1 : 0, why: r.why.slice(0, 3).map(w => String(w).slice(0, 50)), na: r.na, n: r.n, t: r.t, crit: r.crit, K: r.K, coins: r.coins, ...(ko ? { ko: String(ko).replace(/[<>\n\r]/g, '').slice(0, 24) } : {}) };
+  const prev = s.v[id], h0 = r.ok ? 0 : prev && !prev.ok ? +prev.h0 || +prev.at || now : now; // 처음 보류한 때 (다시 봐도 그대로)
+  s.v[id] = { at: now, ok: r.ok ? 1 : 0, ...(h0 ? { h0 } : {}), why: r.why.slice(0, 3).map(w => String(w).slice(0, 50)), na: r.na, n: r.n, t: r.t, crit: r.crit, K: r.K, coins: r.coins, ...(ko ? { ko: String(ko).replace(/[<>\n\r]/g, '').slice(0, 24) } : {}) };
   if (r.ok) { s.keys[id] = (r.keys || []).slice(-RF.keepKeys); if (!s.dp.includes(id)) s.dp.push(id); s.dh = s.dh.filter(x => x !== id); }
   else if (!s.dp.includes(id) && !s.dh.includes(id)) s.dh.push(id);
   if (!prev || prev.ok !== s.v[id].ok) s.log.push([now, id, r.ok ? 1 : 0, (r.why[0] || '').slice(0, 40)]);
@@ -191,21 +203,27 @@ function rfNote(s, id, r, now, ko) {
 export function refWhy(id) { try { const v = rfLoad().v[id]; return v && !v.ok ? `${RF_SAY} (${(v.why || []).join(' · ') || '근거 부족'})` : ''; } catch { return ''; } }
 
 // ── [D] 매번 다시 셈하는 장치: live = 장치 자기 증명 결과 · x 근거(함수 권장) → 실제로 실전으로 쓸지
-//  live 가 false 면 기억을 지움 (되돌리기는 그대로) · 통과 기억 · 처음 켠 뒤 30분 안에 이미 실전이던 것은 그대로 (갑자기 끄지 않음)
+//  live 가 false 면 기억을 지우고 '실전 아님을 봄'(nl) 표시 (되돌리기는 그대로) · 통과 기억
+//  🔧 v228.92 검사: 시간 창 없음 · 심판이 처음 볼 때 이미 실전이면 그대로 (드물게 불리는 장치도 안 끔) · nl 표시가 있을 때만 심판
+//   ⚙ 끔 동안에도 본 상태만 기억 (다시 켜도 그때 실전이던 것은 안 끔 · 매매 판단은 예전 그대로)
+function rfSeen(id, live) {
+  const want = live ? 1 : 0;
+  if (latM.get(id) === want) return;
+  const v = rfLoad(); let ch = false;
+  if (live) { if (!v.lat[id]) { v.lat[id] = 1; ch = true; } if (v.nl[id]) { delete v.nl[id]; ch = true; } }
+  else { if (v.lat[id]) { delete v.lat[id]; ch = true; } if (!v.nl[id]) { v.nl[id] = 1; ch = true; } }
+  latM.set(id, want); if (ch) rfSave(v);
+}
 export function refLive(id, live, x = {}, o = {}) {
-  if (!rfOn()) return !!live;
+  if (!armed) return !!live;
   try {
-    const now = o.now ?? Date.now();
-    let s = null;
-    const S = () => (s ||= rfLoad());
-    if (!live) { if (latM.get(id) !== 0) { latM.set(id, 0); const v = S(); if (v.lat[id]) { delete v.lat[id]; rfSave(v); } } return false; }
+    if (!rfOn() || !live) { rfSeen(id, !!live); return !!live; }
     if (latM.get(id) === 1) return true;
-    const v = S();
+    const v = rfLoad();
     if (v.lat[id]) { latM.set(id, 1); return true; }
-    if (!v.init) { v.init = now; rfSave(v); }
-    if (now - v.init < RF.initMs && !(id in v.v)) { v.lat[id] = 1; latM.set(id, 1); v.v[id] = { at: now, ok: 1, why: ['이미 실전이던 것 (심판 전)'], na: [], n: 0, t: null, crit: null, K: refK(v), coins: null }; rfSave(v); return true; }
+    if (!v.nl[id]) { v.lat[id] = 1; latM.set(id, 1); v.v[id] = { at: o.now ?? Date.now(), ok: 1, why: ['이미 실전이던 것 (심판 전)'], na: [], n: 0, t: null, crit: null, K: refK(), coins: null }; rfSave(v); return true; }
     const ok = refOk(id, x, o);
-    if (ok) { const w = rfLoad(); w.lat[id] = 1; rfSave(w); latM.set(id, 1); }
+    if (ok) { const w = rfLoad(); w.lat[id] = 1; delete w.nl[id]; rfSave(w); latM.set(id, 1); }
     return ok;
   } catch { return !!live; }
 }
@@ -217,7 +235,7 @@ export function rfDay(now = Date.now(), s = rfLoad()) { const d = labKst(now).da
 export function rfSum(cfg = {}, now = Date.now(), s = rfLoad()) {
   if (rfMode(cfg) === 'off') return { on: 0 };
   const D = rfDay(now, s), L = Object.entries(s.v).sort((a, b) => (+b[1].at || 0) - (+a[1].at || 0));
-  return { on: 1, p: D.p, h: D.h, K: refK(s), crit: refCrit(29, refK(s)), hold: L.filter(([, v]) => !v.ok).slice(0, 3).map(([id, v]) => [String(v.ko || id).slice(0, 24), String(v.why?.[0] || '').slice(0, 40)]) };
+  return { on: 1, p: D.p, h: D.h, K: refK(), crit: refCrit(29, refK()), hold: L.filter(([, v]) => !v.ok).slice(0, 3).map(([id, v]) => [String(v.ko || id).slice(0, 24), String(v.why?.[0] || '').slice(0, 40)]) };
 }
 export function rfIn(x) {
   if (!x || typeof x !== 'object') return null;
@@ -237,7 +255,7 @@ export function rfDet(cfg = {}, now = Date.now(), s = rfLoad()) {
   if (rfMode(cfg) === 'off') return { on: 0 };
   const D = rfDay(now, s), L = Object.entries(s.v).sort((a, b) => (+b[1].at || 0) - (+a[1].at || 0)).slice(0, 12);
   return {
-    on: 1, last: Math.max(0, ...Object.values(s.v).map(v => +v.at || 0)), p: D.p, h: D.h, K: refK(s), c: refCrit(29, refK(s)),
+    on: 1, last: Math.max(0, ...Object.values(s.v).map(v => +v.at || 0)), p: D.p, h: D.h, K: refK(), c: refCrit(29, refK()),
     L: L.map(([id, v]) => [String(v.ko || id).slice(0, 24), v.ok ? 1 : 0, +v.at || 0, (v.why || []).slice(0, 2).map(w => String(w).slice(0, 50)), fin(+v.n) ? +v.n : 0, fin(+v.t) ? +v.t : null, fin(+v.coins) ? +v.coins : null]),
   };
 }
@@ -247,7 +265,7 @@ export function rfTick(eng, { now = Date.now() } = {}) {
   const cfg = eng?.cfg || {};
   if (rfMode(cfg) === 'off') { setLabStatus('ref', 'off', LAB_OFF); return null; }
   const s = rfLoad(), D = rfDay(now, s);
-  setLabStatus('ref', 'work', `🟢 근무 중 · 오늘 통과 ${D.p} · 보류 ${D.h} · 시험 ${refK(s)}개`);
+  setLabStatus('ref', 'work', `🟢 근무 중 · 오늘 통과 ${D.p} · 보류 ${D.h} · 시험 ${refK()}개`);
   return D;
 }
 export function rfInstall(eng, { on = () => true, every = RF.loopMs, setI = setInterval } = {}) {
