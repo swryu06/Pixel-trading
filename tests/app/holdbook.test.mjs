@@ -19,7 +19,7 @@ const T0 = Date.parse('2026-12-20T03:00:00Z');
 const cfg = (o = {}) => ({ ...S.DEFAULT_SETTINGS, feePct: 0.04, slippagePct: 0.05, mode: 'dry', ...o }); // 왕복 비용 0.18%
 const reset = () => { mem.clear(); R.rsMemoReset(); H.hbSlimReset(); };
 
-const pick = (m, o = {}) => ({ market: m, name: m.slice(4), ticker: { price: 1000 }, book: { spreadPct: 0.2, imbalance: 0.1 }, sim: { stopPct: 0.8, targetPct: 1.2 }, cf: { rk: 1, r: 1, s: 1, rp: 2.5, rn: 1 }, tape: null, ...o });
+const pick = (m, o = {}) => ({ market: m, name: m.slice(4), ticker: { price: 1000 }, book: { spreadPct: 0.2, imbalance: 0.1 }, sim: { stopPct: 0.8, targetPct: 1.2 }, cf: { rk: 1, r: 1, s: 1, rp: 2.5, rn: 1 }, tape: { askCov: 2 }, ...o }); // 🔧 v228.92 호가를 2% 까지 봄 (못 보면 '모름')
 const brow = (m, total, o = {}) => ({ market: m, name: m.slice(4), price: 1000, total, plan: { sp: 0.8, tp: 1.2, rt: 0.2 }, ...o });
 const meet = () => {
   const res = {
@@ -50,13 +50,14 @@ test('🔭 기록: 사지 않은 회의 후보 · 이유 꼬리표 (승우 → �
   assert.equal(by['KRW-AAA'].rt, 0.18); assert.equal(by['KRW-AAA'].sp, 0.8); assert.equal(by['KRW-AAA'].tp, 1.2);
   assert.ok(!rows.some(r => r.m === 'KRW-ZZZ' || r.m === 'KRW-PRE'));
 });
-test('🔭 중복: 같은 코인 30분 안 다시 본 회의는 첫 줄만 · 30분 지나면 새 줄', () => {
+test('🔭 중복: 같은 코인 60분 안 다시 본 회의는 첫 줄만 (채점 60분 창이 안 겹치게) · 60분 지나면 새 줄', () => {
   reset();
   const { res, snap } = meet();
   H.hbMeet(res, snap, cfg(), T0);
   assert.equal(H.hbMeet(res, snap, cfg(), T0 + 10 * MIN), 0, '10분 뒤 재회의 → 안 셈');
-  assert.equal(H.hbMeet(res, snap, cfg(), T0 + 29 * MIN), 0);
-  assert.equal(H.hbMeet(res, snap, cfg(), T0 + 31 * MIN), 6);
+  assert.equal(H.hbMeet(res, snap, cfg(), T0 + 31 * MIN), 0, '🔧 v228.92 31분 뒤도 한 줄 (예전엔 새 줄 → 60분 창 절반 겹침)');
+  assert.equal(H.hbMeet(res, snap, cfg(), T0 + 59 * MIN), 0);
+  assert.equal(H.hbMeet(res, snap, cfg(), T0 + 61 * MIN), 6);
   assert.equal(H.hbRows().length, 12);
 });
 
@@ -167,8 +168,8 @@ test('🧱 새 규칙: 한계 = max(목표, 비용×2) · 가깝고 2번↑ 닿�
   assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: null, rn: null } }), c).weak, true, '위 저항 없음');
   assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 0.3, rn: 2 }, sim: { targetPct: 0.2 } }), c).lim, 0.36, '목표가 작으면 비용×2');
   assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 3, rn: 1 }, tape: { askWall: { distPct: 0.4, eatPct: 10 } } }), c).block, true, '가까운 큰 매도벽');
-  assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 3, rn: 1 }, tape: { askWall: { distPct: 0.4, eatPct: 60 } } }), c).weak, true, '먹히는 중인 벽은 안 막음');
-  assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 3, rn: 1 }, tape: { askWall: { distPct: 1.5, eatPct: 0 } } }), c).weak, true, '먼 벽');
+  assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 3, rn: 1 }, tape: { askCov: 2, askWall: { distPct: 0.4, eatPct: 60 } } }), c).weak, true, '먹히는 중인 벽은 안 막음');
+  assert.equal(R.rsJudge(pick('KRW-A', { cf: { rk: 1, rp: 3, rn: 1 }, tape: { askCov: 2, askWall: { distPct: 1.5, eatPct: 0 } } }), c).weak, true, '먼 벽');
   const U0 = R.rsJudge(pick('KRW-A', { cf: null }), c); assert.equal(U0.known, false); assert.equal(U0.weak, false, '차트 못 잼 → 예전 규칙');
 });
 test('🧱 그림자: 이유가 저항 하나뿐이고 새 규칙이면 안 막혔을 관망만 s · 다른 이유가 섞이면 아님', () => {
@@ -221,7 +222,7 @@ test('🧱 자동 실전 · ⚙ 끔·켬 · 되돌림 (20건↑ 평균 − · t 
 });
 
 // ── 🧱 실전 효과: 저항만 · 안전 장치는 그대로 ──────────────────────────
-const rpick = o => ({ market: 'KRW-A', name: 'A', ticker: { price: 1000 }, book: { spreadPct: 0.05, imbalance: -0.6 }, tape: { buyPct: 60 }, cf: { rk: 1, rp: 3, rn: 1 }, sim: { targetPct: 1.2 },
+const rpick = o => ({ market: 'KRW-A', name: 'A', ticker: { price: 1000 }, book: { spreadPct: 0.05, imbalance: -0.6 }, tape: { buyPct: 60, askCov: 2 }, cf: { rk: 1, rp: 3, rn: 1 }, sim: { targetPct: 1.2 },
   sf: { ret5m: 0.1, ret15m: 0.2, ret60m: 0.5, posIn60mRangePct: 50, value5mVsAvg: 1.2, m5: { rsi14: 55, aboveEma20: true, atrPct: 0.4 } }, ...o });
 test('🧱 실전: 코드 리스크 팀 호가 매도벽 저항 → 아슬 · 꼭대기 추격·호가 얇음·매도 쏠림은 그대로 걸림', () => {
   reset();
@@ -231,7 +232,7 @@ test('🧱 실전: 코드 리스크 팀 호가 매도벽 저항 → 아슬 · �
   const on = CC.riskChecks(rpick(), true).find(r => r.code === 'resistance');
   assert.equal(on.on, false); assert.equal(on.near, true); assert.match(on.text, /저항 있음\(약함\)/);
   assert.equal(CC.riskChecks(rpick({ cf: { rk: 1, rp: 0.5, rn: 3 } }), true).find(r => r.code === 'resistance').on, true, '단단한 저항은 실전에도 막음');
-  const bad = rpick({ book: { spreadPct: 0.9, imbalance: -0.6 }, tape: { buyPct: 30 }, sf: { ...rpick().sf, ret15m: 3, m5: { rsi14: 80, aboveEma20: true, atrPct: 0.4 } } });
+  const bad = rpick({ book: { spreadPct: 0.9, imbalance: -0.6 }, tape: { buyPct: 30, askCov: 2 }, sf: { ...rpick().sf, ret15m: 3, m5: { rsi14: 80, aboveEma20: true, atrPct: 0.4 } } });
   const rows = CC.riskChecks(bad, true), on2 = c => rows.find(r => r.code === c)?.on;
   assert.equal(on2('chasing_top'), true); assert.equal(on2('thin_book'), true); assert.equal(on2('sell_pressure'), true);
   const v = CC.riskTeamCode(bad, true, false, { rt: 0.2 });
@@ -289,8 +290,8 @@ test('⚙ resistSoft 네 곳 · LEVER_KEYS · SW · README 첫 칸', () => {
   const m = read('app/js/main.js');
   assert.match(m, /f\.elements\.resistSoft\.value = \['off', 'on'\]\.includes\(c\.resistSoft\)/); assert.match(m, /c\.resistSoft = \['off', 'on'\]\.includes\(f\.elements\.resistSoft\.value\)/);
   assert.ok(B.LEVER_KEYS.includes('holdBook') && B.LEVER_KEYS.includes('rsSoftSt'));
-  const sw = read('app/sw.js'); assert.match(sw, /'js\/holdbook\.js'/); assert.match(sw, /'js\/rsoft\.js'/); assert.match(sw, /pt-v228\.91/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.91'/);
+  const sw = read('app/sw.js'); assert.match(sw, /'js\/holdbook\.js'/); assert.match(sw, /'js\/rsoft\.js'/); assert.match(sw, /pt-v228\.92/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.92'/);
   const Rd = read('app/README.md'); assert.ok(Rd.indexOf('\n## v228.89 🔭 관망 성적표 + 🧱 저항 기준 연습') > 0);
   for (const f2 of ['app/js/holdbook.js', 'app/js/rsoft.js']) assert.ok(!/claude-|budget_tokens/.test(read(f2)), f2);
 });

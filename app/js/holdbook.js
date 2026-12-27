@@ -4,7 +4,7 @@
 //   점수 기준 아래 · 회의 못 감 · 매수 판정인데 매수 직전 관문에서 막힘). AI 밖 줄(ai0)은 안 셈 (회의 후보가 아님)
 //   코인 · 시각 · 기준 가격(매수가 썼을 값 = 현재가 + 호가 차이 절반 ≈ 매도 1호가) · 시완 손절·목표 · 이유 꼬리표 (여러 개)
 //   이유 꼬리표: 승우 위험 코드 → 없으면 도현 → 리스크 팀 반대 코드 (📉 점수 진단과 같은 RISK_KO) + below_bar · gate · insp · more · nocode
-//   같은 코인 30분 안 다시 본 회의는 한 줄만 (재회의·다시 훑기로 건수가 부풀지 않게) · 🔧 더 센 줄(AI 판정 > 회의 못 감·기준 아래 · 매수 > 관망)이 오면 바꿈 · 매수 줄은 안 버림 (lv 만 합침)
+//   같은 코인 60분 안 다시 본 회의는 한 줄만 (🔧 v228.92 채점 60분 창이 겹치지 않게) (재회의·다시 훑기로 건수가 부풀지 않게) · 🔧 더 센 줄(AI 판정 > 회의 못 감·기준 아래 · 매수 > 관망)이 오면 바꿈 · 매수 줄은 안 버림 (lv 만 합침)
 //  채점 (🔧 10분마다 엔진 v175Tick · 65분 뒤 · 16시간 안 · 한 번에 코인 24개): 🔧 진입 = 회의 끝 뒤 첫 5분봉 시가 + 호가 차이 절반 (회의 동안 오른 값을 안 놓침) · 그 뒤 5분봉으로 🔮 이때 샀다면(xr)과 같은 매도 규칙(analog exitWhy:
 //   손절·목표·20분 점검·본전·추적) → 30분 · 60분 (봉 수 말고 시각으로 자름) 수익 − 왕복 비용 (⚙ 수수료 + 미끄러짐 × 2) · 60분 안 최고 상승 (비용 전)
 //   그때 실제로 샀으면 (회의 뒤 30분 안 매수 · 보유) 관망 줄에서 빼고 b · 실제 거래 % x 를 남김 (🧱 되돌림용)
@@ -15,7 +15,7 @@ import { exitWhy } from './analog.js';
 import { RISK_KO } from './scorediag.js';
 import { RS, rsJudge, rsLive, rsMode, rsPhase, rsState, rsProof, rsRevert, rsStep, rtOf, codeWall, tOf, kstDay, rsMemoReset } from './rsoft.js';
 
-export const HB = Object.freeze({ key: 'holdBook', days: 7, dayCap: 120, sCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, boughtMin: 30, minN: 10, t: 1.5, maxTags: 6, slimRows: 10, slimMax: 1500, memoMs: 15e3 });
+export const HB = Object.freeze({ key: 'holdBook', days: 7, dayCap: 120, sCap: 300, lvCap: 120, lvDays: 30, dedupMin: 60, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, boughtMin: 30, minN: 10, t: 1.5, maxTags: 6, slimRows: 10, slimMax: 1500, memoMs: 15e3 });
 export const HB_KO = Object.freeze({ ...RISK_KO, below_bar: '점수 기준 아래', gate: '매수 직전 관문', insp: '다인 감사', more: '회의 못 감', nocode: '이유 없음' });
 const fin = Number.isFinite;
 const DAY = 86400e3;
@@ -81,7 +81,7 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
   }
   return out;
 }
-// 🔧 30분 안 같은 코인: 더 센 줄로 바꿈 (매수 3 > AI 판정 2 > 회의 못 감·기준 아래 1 · 그림자 s +0.5) · 매수 줄끼리는 lv 만 합침 · 같은 세기면 첫 줄 → { rows, n }
+// 🔧 HB.dedupMin(60분) 안 같은 코인: 더 센 줄로 바꿈 (매수 3 > AI 판정 2 > 회의 못 감·기준 아래 1 · 그림자 s +0.5) · 매수 줄끼리는 lv 만 합침 · 같은 세기면 첫 줄 → { rows, n }
 const rankOf = r => (r.k === 'buy' ? 3 : r.k === 'more' || r.k === 'bar' ? 1 : 2) + (r.s ? 0.5 : 0);
 export function hbMerge(rows, add, now = Date.now()) {
   const out = [...rows]; let n = 0;
@@ -153,7 +153,10 @@ async function hbGrade0(api, cfg, now, o) {
     if (r.b && fin(r.x)) continue;
     if (now - r.at < 2 * 60e3) continue;
     const B = hbBought(r, trades, pos);
-    if (B) { if (!r.b || (B.x != null && r.x !== B.x)) { Object.assign(r, B); n++; } }
+    if (B) {
+      if (!r.b || (B.x != null && r.x !== B.x)) { Object.assign(r, B); n++; }
+      if (!r.lv && r.rj?.[3] === 1 && r.at >= (rsState().liveAt || 0) && rsLive(cfg, r.at)) { r.lv = 1; n++; } // 🔧 v228.92 대기 계획 매수 등 완화된 후보를 산 것도 되돌림에 셈
+    }
     else if (r.k === 'buy' && now - r.at >= HB.boughtMin * 60e3 && !r.c.includes('gate')) { r.c = ['gate']; n++; } // 매수 판정인데 안 삼 → 매수 직전 관문
   }
   const due = rows.filter(r => !r.g && !r.gx && now - r.at >= HB.gradeMin * 60e3);
@@ -168,7 +171,7 @@ async function hbGrade0(api, cfg, now, o) {
       if (g) { r.g = g; n++; }
     }
   }
-  if (n) { const cur = hbRows(), keep = new Map(rows.map(r => [`${r.m}|${r.at}`, r])); hbSave(cur.map(r => keep.get(`${r.m}|${r.at}`) || r), now); } // 채점 중 새로 들어온 회의 줄도 남김
+  if (n) { const cur = hbRows(), keep = new Map(rows.map(r => [`${r.m}|${r.at}`, r])); hbSave(cur.map(r => { const k = keep.get(`${r.m}|${r.at}`); return k ? (r.lv && !k.lv ? { ...k, lv: 1 } : k) : r; }), now); } // 🔧 v228.92 채점 중 회의가 붙인 lv 는 남김 // 채점 중 새로 들어온 회의 줄도 남김
   try { const s = rsStep(cfg, hbRows(), boughtAvg(trades, cfg.mode, now).m, now); if (s) { slim = null; if (o.say) o.say(s.say); else pend = [...pend, s.say].slice(-5); } } catch { /* 기록만 */ }
   return n;
 }
@@ -204,7 +207,7 @@ export function hbSlim(cfg = {}, now = Date.now(), o = {}) {
   const key = `${rsMode(cfg)}|${cfg?.mode || ''}`;
   if (!o.force && slim && slim.key === key && now - slim.at < HB.memoMs && now >= slim.at) return slim.v;
   let v = null;
-  try { const s = hbSum(cfg, now); v = JSON.stringify(s).length <= HB.slimMax ? s : { ...s, r: s.r.slice(0, 4) }; } catch { v = null; }
+  try { const s = hbSum(cfg, now, hbRows(), Array.isArray(o.trades) ? o.trades : jTrades()); v = JSON.stringify(s).length <= HB.slimMax ? s : { ...s, r: s.r.slice(0, 4) }; } catch { v = null; }
   slim = { at: now, key, v };
   return v;
 }

@@ -118,8 +118,8 @@ export function crewHtml(cfg, S) {
   return `<div class="crewnow"><b>👥 지금 실제 방식</b><table><thead><tr><th>직원</th><th>지금 방식</th><th>어디서</th></tr></thead><tbody>${rows.map(r => `<tr data-k="${esc(r.k)}"><td>${esc(r.name)}</td><td>${esc(r.how)}</td><td>${esc(r.where)}</td></tr>`).join('')}</tbody></table><p class="note">설정과 지금 상태(쉼·실전·연습)로 계산 · 회색 칸은 지금 매수 회의에 안 쓰여요</p></div>`;
 }
 
-// ☁️ 서버 → 폰: 다인 계획 상태 아주 작게 (그림자면 없음)
-export const dhSlim = (now = Date.now(), st = dhState()) => { const p = dhPhase(st, now); return p === 'shadow' ? undefined : { p, ...(p === 'rest' && fin(st?.until) ? { u: st.until } : {}) }; };
-// ☁️ 서버 → 폰: 민재 코드 승격 (승격이면 1 · 아니면 없음)
-export const tpSlim = () => (load(PROMO_KEY, null)?.on === true ? 1 : undefined);
+// ☁️ 서버 → 폰: 다인 계획 상태 아주 작게 (그림자면 null · 🔧 v228.92 빈 칸으로 보내야 폰이 옛 값을 지움)
+export const dhSlim = (now = Date.now(), st = dhState()) => { const p = dhPhase(st, now); return p === 'shadow' ? null : { p, ...(p === 'rest' && fin(st?.until) ? { u: st.until } : {}) }; };
+// ☁️ 서버 → 폰: 민재 코드 승격 (승격이면 1 · 아니면 0)
+export const tpSlim = () => (load(PROMO_KEY, null)?.on === true ? 1 : 0); // 🔧 v228.92 아니면 0 (빈 칸이면 폰이 옛 1 을 계속 들고 있음)
 export const dhIn = M => (M && typeof M === 'object' && ['promoted', 'rest'].includes(M.p) ? { p: M.p, ...(M.u != null && fin(+M.u) ? { u: +M.u } : {}) } : null);

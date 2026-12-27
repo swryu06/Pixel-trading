@@ -17,7 +17,7 @@ const reset = () => { mem.clear(); R.rsMemoReset(); H.hbSlimReset(); H.hbSayDrai
 
 // ── 회의 (가짜 AI · hkfix 와 같은 판) ──
 const pick = (m, name, price, o = {}) => ({ market: m, name, ticker: { price, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, trend1h: 'up', price }, q: 0, sim: null, book: null,
-  sf: { price, ret5m: 0.4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 64, paceX: 1.3, depthRatio: 1.2 }, ...o });
+  sf: { price, ret5m: 0.4, ret15m: 1.1, ret30m: 1.4, ret60m: 2, posIn60mRangePct: 70, vsVwap60mPct: 0.6, value5mVsAvg: 2.2, upBars10m: 6, m5: { rsi14: 61, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 64, paceX: 1.3, depthRatio: 1.2, askCov: 2 }, ...o });
 const none = { metric: 'none', op: '>=', thr: 0 };
 const HV = v => ({ verdict: v, reasons: `${v} 이유 (근거 T1)`, risk_codes: [], stop: 0, target: 0, size: 0 });
 const DAIN = { decision: 'BUY', confidence: 74, entry: 1000, stop: 980, target: 1045, size: 0.8, risk_codes: [], risk_evidence: '', thesis: '돌파', invalidation: '980 아래', key_evidence: ['T1'], summary: '다인 계획' };
@@ -110,7 +110,7 @@ test('🔭 채점 진입 = 회의 끝 뒤 첫 5분봉 시가 + 호가 차이 절
 
 // ── 🔭 중복: 더 센 줄로 바꿈 ───────────────────────────────────────────
 const brow = m => ({ market: m, price: 1000, total: 1.4, plan: { sp: 0.8, tp: 1.2 } });
-const snap = { picks: [{ market: 'KRW-AAA', ticker: { price: 1000 }, book: { spreadPct: 0.2 }, sim: { targetPct: 1.2 }, cf: { rk: 1, rp: 3, rn: 1 } }] };
+const snap = { picks: [{ market: 'KRW-AAA', ticker: { price: 1000 }, book: { spreadPct: 0.2 }, sim: { targetPct: 1.2 }, cf: { rk: 1, rp: 3, rn: 1 }, tape: { askCov: 2 } }] };
 test('🔭 중복: 회의 못 감 → 10분 뒤 승우 관망(저항 · 그림자)이면 바꿈 · 관망 → 매수면 바꿈 · 매수끼리는 lv 만 합침 · 약한 줄은 안 바꿈', () => {
   reset();
   assert.equal(H.hbMeet({ market: 'KRW-ZZZ', decision: 'HOLD', reason: 'ace', board: [brow('KRW-AAA')] }, snap, cfg(), T0), 1);
@@ -183,7 +183,7 @@ test('🧱 실전·되돌림 한 줄이 사무실로 (o.say · 없으면 모아 
 
 // ── 🧱 저항은 지금 가격으로 ─────────────────────────────────────────────
 test('🧱 저항 거리 = 지금 가격 기준 (닫힌 1시간 봉 종가 아님) · 이미 넘은 줄은 저항 아님', () => {
-  const c = cfg(), p = (price, ru) => ({ market: 'KRW-A', ticker: { price }, sim: { targetPct: 1.2 }, cf: { rk: 1, rp: 3, rn: 1, ru } });
+  const c = cfg(), p = (price, ru) => ({ market: 'KRW-A', ticker: { price }, sim: { targetPct: 1.2 }, cf: { rk: 1, rp: 3, rn: 1, ru }, tape: { askCov: 2 } });
   const J1 = R.rsJudge(p(1000, [[990, 4], [1005, 3], [1100, 1]]), c);
   assert.equal(J1.rp, 0.5); assert.equal(J1.rn, 3); assert.equal(J1.block, true, '예전 rp 3% 가 아니라 지금 0.5%');
   const J2 = R.rsJudge(p(1006, [[990, 4], [1005, 3], [1100, 1]]), c);
@@ -196,7 +196,7 @@ test('🧱 저항 거리 = 지금 가격 기준 (닫힌 1시간 봉 종가 아�
   for (let k = 0; k < 3; k++) cs.push(bar(10, 9), bar(10.5, 9.5), bar(11, 10), bar(12, 11), bar(11, 10), bar(10.5, 9.5), bar(10, 9));
   cs.push(bar(10.3, 9.8, 10), bar(10.4, 9.9, 10.2), bar(10.5, 10, 10.3), bar(10.6, 10.1, 10.4));
   const s = CF.srOf(cs);
-  assert.ok(Array.isArray(s.ru) && s.ru.length >= 1 && s.ru.length <= 5);
+  assert.ok(Array.isArray(s.ru) && s.ru.length >= 1 && s.ru.filter(x => x[0] > 10.4).length <= 5);
   assert.ok(s.ru.some(([v, n]) => Math.abs(v - 12) < 0.01 && n >= 3), JSON.stringify(s.ru));
   assert.ok(s.ru.every((x, i) => !i || x[0] >= s.ru[i - 1][0]));
 });

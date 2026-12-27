@@ -165,6 +165,15 @@ export function gwOut(list = null, rtPct = 0.2, now = Date.now()) {
   if (!list) gwC = { at: now, rt: rtPct, v };
   return v;
 }
+// 🔧 v228.92 서버 stSlice (250ms) 용 nr: 30초 묶음 (매번 문턱 기록 전체를 다시 읽지 않게)
+let nrC = null;
+export function nrOut(rtPct = 0.2, now = Date.now()) {
+  if (nrC && now - nrC.at < 30e3 && now >= nrC.at && nrC.rt === rtPct) return nrC.v;
+  const v = nrIn(noiseRelOf(upGateLog(), rtPct, 'binance'));
+  nrC = { at: now, rt: rtPct, v };
+  return v;
+}
+export const nrOutReset = () => { nrC = null; };
 export function gwIn(x) {
   if (!x || typeof x !== 'object') return undefined;
   const o = {};

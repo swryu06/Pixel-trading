@@ -86,12 +86,13 @@ test('🔓 카드 줄 · 서버 → 폰 모양 검사', () => {
 test('🔓 서버 stSlice nr → 폰 viewer nrView → 🚧 카드 (서버 보기면 서버 값)', async () => {
   const H = await import('../../app/js/srvhost.js');
   const { save } = await import('../../app/js/store.js');
-  save('upGate', good(15));
+  save('upGate', good(15)); U.nrOutReset(); // 🔧 v228.92 nr 30초 묶음
   const sl = H.stSlice({ st: { positions: [], day: {} }, cfg: { mode: 'paper', feePct: 0.04, slippagePct: 0.06 } }, { now: Date.now() });
   assert.deepEqual(sl.nr, { n: 15, avg: 0.2, need: 15, on: true });
   assert.ok(JSON.stringify(sl.nr).length < 60);
   const src = f => readFileSync(new URL(`../../app/js/${f}`, import.meta.url), 'utf8');
-  assert.match(src('srvhost.js'), /nr: \(\(\) => \{ try \{ return nrIn\(noiseRelOf\(undefined, [^,]+, 'binance'\)\)/);
+  assert.match(src('srvhost.js'), /nr: \(\(\) => \{ try \{ return nrOut\([^,]+, now\)/); // 🔧 v228.92 30초 묶음 (upgate nrOut)
+  assert.match(src('upgate.js'), /const v = nrIn\(noiseRelOf\(upGateLog\(\), rtPct, 'binance'\)\)/);
   assert.match(src('viewer.js'), /st\.nrView = M\.nr \? nrIn\(M\.nr\)/);
   assert.match(src('main.js'), /kk === 'binance' \? \(\(\) => \{ try \{ const l = noiseRelLine\(S\.srvView\(\) \? engine\.st\?\.nrView : noiseRelOf\(/);
 });

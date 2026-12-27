@@ -157,7 +157,7 @@ test('👥 ⚙ 글: 없어진 직원 이름 안 보임 · 코드 직원 설명 �
 test('📝 다인 Haiku 계획 서버 칸: 그림자면 없음 · 작게', async () => {
   mem.clear();
   const H = C;
-  assert.equal(H.dhSlim(NOW, {}), undefined);
+  assert.equal(H.dhSlim(NOW, {}), null, '🔧 v228.92 그림자 = null (빈 칸이면 폰이 옛 값을 계속 씀)');
   const r = H.dhSlim(NOW, { ph: 'rest', until: NOW + 1e6 });
   assert.deepEqual(r, { p: 'rest', u: NOW + 1e6 }); assert.ok(JSON.stringify(r).length < 40);
   assert.deepEqual(H.dhIn(r), r); assert.equal(H.dhIn({ p: 'x' }), null); assert.deepEqual(H.dhIn({ p: 'promoted' }), { p: 'promoted' });
@@ -176,7 +176,7 @@ test('🐞 리뷰 고침: 민재 승격 · 승우 쉼 끝 시각 · 하준 그�
   // ☁️ 서버 보기: 서버 값 tp (이 폰 승격 무시)
   assert.match(C.crewRows(off, C.crewState({}, NOW)).find(r => r.k === 'TARO').how, /\(AI\)$/);
   assert.match(C.crewRows(off, C.crewState({ tp: 1 }, NOW)).find(r => r.k === 'TARO').how, /^코드/);
-  mem.clear(); assert.equal(C.tpSlim(), undefined);
+  mem.clear(); assert.equal(C.tpSlim(), 0, '🔧 v228.92 승격 아님 = 0');
   // 👔 승우: 서버 값 rest 인데 끝 시각 없음 = 쉼 아님 (ahRest 와 같음)
   assert.equal(C.crewState({ ah: { ph: 'rest' } }, NOW).ah.rest, false);
   assert.equal(C.crewState({ ah: { ph: 'rest', until: NOW + 1 } }, NOW).ah.rest, true);

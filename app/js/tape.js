@@ -41,6 +41,12 @@ export function tapeOf(ticks, ob, now = Date.now()) {
       return w ? { price: w.p, distPct: +(Math.abs(w.p / mid - 1) * 100).toFixed(2), x: r1(w.v / avg), krw: Math.round(w.v) } : null;
     };
     out.askWall = wall('ask'); out.bidWall = wall('bid');
+    // 🔧 v228.92 🧱 저항 완화용: 0.5% 밖 매도벽도 (보이는 호가 끝까지 · 가까운 것) · askCov = 본 매도 호가 끝까지 거리 % (그 너머는 모름)
+    const al = u.map(x => ({ p: x.ask_price, v: x.ask_price * x.ask_size })).filter(x => x.p > 0), aAvg = al.length ? al.reduce((s, x) => s + x.v, 0) / al.length : 0;
+    const dOf = p => +((p / mid - 1) * 100).toFixed(2);
+    out.askCov = al.length ? Math.max(0, dOf(Math.max(...al.map(x => x.p)))) : 0;
+    const far = al.filter(x => dOf(x.p) > TAPE.nearPct && aAvg > 0 && x.v >= TAPE.wallX * aAvg).sort((a, b) => a.p - b.p)[0];
+    out.askFar = far ? { price: far.p, distPct: dOf(far.p), x: r1(far.v / aAvg), krw: Math.round(far.v) } : null;
     // 🧱 매도벽 소진: 벽 가격(살짝 아래 포함)에서 최근 3분 시장가 매수로 체결된 금액 ÷ (그 금액 + 남은 벽)
     if (out.askWall) {
       const eat = sum(recent.filter(k => k.buy && k.p >= out.askWall.price * (1 - 0.0005)));
