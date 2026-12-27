@@ -135,6 +135,7 @@ import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 (📋 줄 · 카드)
+import { mrRows } from './mixre.js'; // 🤝 v228.100 합의·재정리 (🤝 카드 두 번째 줄)
 import { sgSlim as skSlim, sgHtml as skHtml, sgCard as skCard } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 (📋 줄 · 카드)
 const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim(engine, engine.cfg, Date.now(), { trades: J.trades() }); } catch { return null; } };
 import { hbHtml, hbCard } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (📋 줄 · 카드)
@@ -1369,7 +1370,7 @@ function bigLine(u, sz) {
   return '💽 큰 저장소 여는 중…';
 }
 // 📈 민재 AI vs 코드 카드 (기록 탭): 같은 회의 짝 비교 상태 · 숫자 · 규칙 한 줄
-function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = taroCard(taroPromoNow(engine.cfg), engine.cfg, taroLearnInfo()); const mx = $('#mixacard'); if (mx) { try { mx.innerHTML = mxCard(engine.cfg, Date.now(), S.srvView() ? engine.st.mx : null); } catch (e) { mx.innerHTML = `<p class="empty">${esc(e.message)}</p>`; } } } // + 🔧 코드 민재 학습 · 🤝 v228.84 코드+Haiku 해석 카드
+function renderTaroPromo() { const el = $('#taropromo'); if (el) el.innerHTML = taroCard(taroPromoNow(engine.cfg), engine.cfg, taroLearnInfo()); const mx = $('#mixacard'); if (mx) { try { mx.innerHTML = mxCard(engine.cfg, Date.now(), S.srvView() ? engine.st.mx : null, mrRows(engine.cfg, Date.now(), S.srvView() ? engine.st.mr : null)); } catch (e) { mx.innerHTML = `<p class="empty">${esc(e.message)}</p>`; } } } // + 🔧 코드 민재 학습 · 🤝 v228.84 코드+Haiku 해석 카드
 // 🧮 숫자 재검사 카드 (기록 탭): 기록이 그대로면 다시 안 셈(캐시) · 실패해도 다른 카드는 그대로
 let numMsg = '';
 function renderNum() { const el = $('#numcard'); if (!el) return; try { el.innerHTML = numCard(J.preds(), Date.now(), numMsg); } catch (e) { el.innerHTML = `<p class="empty">숫자 재검사를 못 그렸어요: ${esc(e.message)}</p>`; } }
@@ -1842,6 +1843,7 @@ function fillForm(over = null) {
   if (f.elements.aceHk) f.elements.aceHk.value = c.aceHk === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) f.elements.mixA.value = ['shadow', 'off'].includes(c.mixA) ? c.mixA : 'auto'; // 🤝 v228.84
+  if (f.elements.mixRe) f.elements.mixRe.value = ['shadow', 'off'].includes(c.mixRe) ? c.mixRe : 'auto'; // 🤝 v228.100
   if (f.elements.resistSoft) f.elements.resistSoft.value = ['off', 'on'].includes(c.resistSoft) ? c.resistSoft : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) f.elements[k].value = ['off', 'on'].includes(c[k]) ? c[k] : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) f.elements.aceCond.value = ['shadow', 'off'].includes(c.aceCond) ? c.aceCond : 'auto'; // ⏳ v228.67
@@ -2028,6 +2030,7 @@ function formToCfg(f, base = null) {
   if (f.elements.aceHk) c.aceHk = f.elements.aceHk.value === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) c.mixA = ['shadow', 'off'].includes(f.elements.mixA.value) ? f.elements.mixA.value : 'auto'; // 🤝 v228.84
+  if (f.elements.mixRe) c.mixRe = ['shadow', 'off'].includes(f.elements.mixRe.value) ? f.elements.mixRe.value : 'auto'; // 🤝 v228.100
   if (f.elements.resistSoft) c.resistSoft = ['off', 'on'].includes(f.elements.resistSoft.value) ? f.elements.resistSoft.value : 'auto'; // 🧱 v228.89
   for (const k of ['strongPick', 'deskStrong']) if (f.elements[k]) c[k] = ['off', 'on'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 💪 v228.91
   if (f.elements.aceCond) c.aceCond = ['shadow', 'off'].includes(f.elements.aceCond.value) ? f.elements.aceCond.value : 'auto'; // ⏳ v228.67

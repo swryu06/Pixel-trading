@@ -48,7 +48,7 @@ function realLLM() {
   return { l, sent, costs };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
+  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, mixRe: 'off' /* 🤝 v228.100 합의·재정리는 mixre.test 에서 */, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,
 });
@@ -263,7 +263,7 @@ test('☁️ 서버 → 폰: 작은 칸 (mxSlim → mxIn) · 📋 직원별 줄 
   assert.match(read('app/js/srvhost.js'), /mx: \(\(\) => \{ try \{ return mxSlim\(cfg, now\)/);
   assert.match(read('app/js/viewer.js'), /st\.mx = mxIn\(M\.mx\)/);
   assert.match(read('app/js/main.js'), /mxHtml\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.mx : null\)/);
-  assert.match(read('app/js/main.js'), /mxCard\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.mx : null\)/);
+  assert.match(read('app/js/main.js'), /mxCard\(engine\.cfg, Date\.now\(\), S\.srvView\(\) \? engine\.st\.mx : null(, mrRows\(.*?\? engine\.st\.mr : null\))?\)/); // 🤝 v228.100 합의·재정리 두 번째 줄
   assert.match(read('app/index.html'), /id="mixacard"/);
 });
 

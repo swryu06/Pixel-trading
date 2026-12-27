@@ -33,6 +33,7 @@ export const MX_KO = Object.freeze({ TARO: '민재', DIANA: '재윤', LEVI: '헌
 export const MX_ICON = Object.freeze({ TARO: '📈', DIANA: '💰', LEVI: '📉' });
 export const MX_ROLE = Object.freeze({ TARO: '차트', DIANA: '돈 흐름', LEVI: '파생' });
 export const MX_BILL = Object.freeze({ TARO: 'TAROH', DIANA: 'DIANAH', LEVI: 'LEVIH' }); // 비용 장부 (직원별)
+export const MX_RBILL = Object.freeze({ TARO: 'TAROR', DIANA: 'DIANAR', LEVI: 'LEVIR' }); // 🤝 v228.100 합의·재정리 장부 (mixre.js · 하루 한도는 이 기능과 같이 씀)
 export const MX_PART = Object.freeze({ TARO: 'MXT', DIANA: 'MXD', LEVI: 'MXL' }); // 점수판 parts: Haiku 원래 점수
 export const MX_CODE = Object.freeze({ TARO: 'TC', DIANA: 'DIANA', LEVI: 'LEVI' }); // 점수판 parts: 코드 점수 (짝)
 export const MX_BIT = Object.freeze({ TARO: 1, DIANA: 2, LEVI: 4 }); // parts.MXU: 실전으로 Haiku 점수를 쓴 직원
@@ -64,8 +65,10 @@ export const mxLive = (cfg, who, now = Date.now(), st = mxState()) => mxMode(cfg
 
 let fly = 0; // 💸 보냈지만 아직 비용이 안 적힌 요청 (예상 비용 합)
 export const mxFly = () => fly;
+export const mxFlyAdd = d => { fly = Math.max(0, fly + (+d || 0)); return fly; }; // 🤝 v228.100 합의·재정리도 같은 '아직 안 적힌 비용'을 씀
 // 💸 이 기능 오늘 비용 (세 직원 장부 합)
 export function mxCost(now = Date.now(), who = null) {
+  if (!who) { try { const d = load('aicost', {})?.[kstDay(now)] || {}; return MX_WHO.reduce((s, w) => s + (+d[MX_BILL[w]] || 0) + (+d[MX_RBILL[w]] || 0), 0); } catch { return 0; } } // 🤝 v228.100 하루 한도 = 해석 + 합의·재정리 장부 합 (who: 그 직원 해석 장부만 · 예전 그대로)
   try { const d = load('aicost', {})?.[kstDay(now)] || {}; return (who ? [who] : MX_WHO).reduce((s, w) => s + (+d[MX_BILL[w]] || 0), 0); } catch { return 0; }
 }
 // ⏳ 하루 나눠 쓰기: 한국 하루가 지난 만큼 (+ 앞당김 paceLead) 까지만 · 아침에 다 쓰고 남은 하루 0번이 되지 않게
@@ -407,6 +410,7 @@ export function mxLines(cfg, now = Date.now(), sv = null) {
 export const mxHtml = (cfg, now = Date.now(), sv = null) => { try { return mxLines(cfg, now, sv).map(l => `<p class="note mixa">${esc(l)}</p>`).join(''); } catch { return ''; } };
 export const MX_RULE = `코드가 숫자를 계산하고 Haiku 깊게가 그 숫자를 해석해요. 같은 회의 후보 중 실제로 더 오른 코인(비용 뺌)을 누가 더 잘 골랐는지 비교해서, 짝 회의 ${MXA.minN}번↑ · 2시간 칸 ${MXA.minB}개↑ · t > ${MXA.t} · 앞뒤 절반 모두 + 면 그 직원만 실전. 실전 뒤 ${MXA.revN}번↑ (${MXA.revB}칸↑) 평균 − · t < ${MXA.revT} 이면 ${MXA.offDays}일 코드로 돌아가요.`;
 export function mxCard(cfg, now = Date.now(), sv = null) {
+  const re = arguments.length > 3 && arguments[3] && typeof arguments[3] === 'object' ? arguments[3] : null; if (re) return mxCard(cfg, now, sv).split('</div>').map((x, i) => (i < MX_WHO.length && re[MX_WHO[i]] ? `${x}<small class="mixre">${esc(re[MX_WHO[i]])}</small>` : x)).join('</div>'); // 🤝 v228.100 re: 직원마다 합의·재정리 두 번째 줄 (mixre.js mrRows)
   const mode = mxMode(cfg), S = sv ? mxIn(sv) : mxSlim(cfg, now);
   if (!S) return '<p class="empty">아직 기록이 없어요</p>';
   const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');

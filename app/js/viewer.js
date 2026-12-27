@@ -34,6 +34,7 @@ import { stfIn } from './stf.js'; import { dhIn } from './crewnow.js'; // 📝 v
 import { ubIn } from './unblock.js'; // 🚪 v228.97
 import { wkIn } from './wgtkeep.js'; import { lmIn } from './learnmore.js'; // ⚖️📐 v228.92
 import { mxIn } from './mixa.js'; // 🤝 v228.84
+import { mrIn } from './mixre.js'; // 🤝 v228.100
 import { sgIn as skIn } from './strong.js'; // 💪🎯 v228.91
 import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
@@ -201,6 +202,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.wk = wkIn(M.wk) || undefined; st.lm = lmIn(M.lm) || undefined; // ⚖️📐 v228.92 (서버 값 · 화면용)
     st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
     st.mx = mxIn(M.mx) || undefined; // 🤝 v228.84 코드+Haiku 해석 (서버 값 · 화면용)
+    st.mr = mrIn(M.mr) || undefined; // 🤝 v228.100 합의·재정리 (서버 값 · 화면용)
     st.sk = skIn(M.sk) || undefined; // 💪🎯 v228.91 강한 코인 · 유진 막힘 이유 (서버 값 · 화면용)
     st.tp = M.tp === 1 ? 1 : undefined; // 📈 v228.89 민재 코드 승격 (서버 값 · ⚙ 👥 표)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
