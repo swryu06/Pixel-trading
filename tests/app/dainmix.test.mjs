@@ -293,7 +293,7 @@ test('⚙ 설정 4곳 · 한 번 옮기기 · 백업 · 📋 기록 칸 · sw ·
   assert.match(read('app/js/backup.js'), /if \(!\(o\.dmV1 >= 1\)\) dmFixS\(o\)/);
   assert.ok(B.LEVER_KEYS.includes('dainMixSt'));
   assert.match(read('app/sw.js'), /'js\/dainmix\.js'/);
-  assert.ok(read('app/README.md').split('\n## ').some(x => x.startsWith('v228.102 📝 다인 코드+하이쿠 같이 쓰기')) /* 🤝 v228.103 합치기: 맨 위 자리 대신 찾기 */);
+  assert.ok(read('app/README.md').includes('\n## v228.102 📝 다인 코드+하이쿠 같이 쓰기')); // 🏛 v228.103 합침: 더 새 버전 칸이 위에 올 수 있음
 });
 
 // ── 검사 고침: 돈 길 ───────────────────────────────────────────────────────

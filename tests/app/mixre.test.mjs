@@ -263,7 +263,7 @@ test('☁️ 서버 → 폰 · 🤝 카드 두 번째 줄 · ⚙ 네 곳 · 💾
   assert.ok(B.LEVER_KEYS.includes(R.MRE.st));
   assert.match(read('app/js/backup.js'), /if \(!\(o\.mrV1 >= 1\)\) mrFixS\(o\)/);
   assert.match(read('app/sw.js'), /'js\/mixre\.js'/);
-  assert.ok(read('app/README.md').includes('\n## v228.103 🤝 코드+하이쿠 합의·재정리'));
+  assert.ok(read('app/README.md').includes('\n## v228.104 🤝 코드+하이쿠 합의·재정리'));
   assert.equal(N.nameOf('TAROR'), '민재 재정리 (Haiku)'); assert.equal(J.baseWho('DIANAR'), 'DIANA'); assert.equal(J.baseWho('LEVIR'), 'LEVI');
   assert.match(read('app/js/proofboard.js'), /id: `mixRe\$\{who\.slice\(0, 1\)\}`/);
   const src = read('app/js/mixre.js');
