@@ -19,7 +19,7 @@ import { load, save, settings } from './store.js';
 import { refOk } from './labrf.js';
 import { exitWhy } from './analog.js';
 
-export const MB = Object.freeze({ st: 'mbSt', bk: 'mbBook', minN: 25, minDays: 3, minCoins: 6, t: 1.3, revN: 15, revT: -1, upN: 15, offDays: 3, days: 21, cap: 900, evCap: 400, evDays: 30, dedupMin: { pre: 60, zen: 60, btc5: 30 }, cntMin: 10, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, memoMs: 10e3, saveMs: 30e3, keepDays: 8, slimMax: 1500, winMeet: 30, winDesk: 10 });
+export const MB = Object.freeze({ st: 'mbSt', bk: 'mbBook', minN: 25, minDays: 3, minCoins: 6, t: 1.3, revN: 15, revT: -1, dryN: 12, upN: 15, offDays: 3, days: 21, cap: 900, evCap: 400, evDays: 30, dedupMin: { pre: 60, zen: 60, btc5: 30 }, cntMin: 10, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, minBars: 6, memoMs: 10e3, saveMs: 30e3, keepDays: 8, slimMax: 1500, winMeet: 30, winDesk: 10 });
 export const MB_G = Object.freeze(['pre', 'zen', 'btc5', 'ev']);
 // 단계 문턱 (막힌 정도 x 가 이 값 이하면 그 단계가 엶 · 1·2·3단계)
 export const MB_TH = Object.freeze({ pre: [0.1, 0.2, 0.3], zen: [0.2, 0.4, 0.6], btc5: [0.1, 0.2, 0.3], ev: [0.15, 0.3, 0.45] });
@@ -223,8 +223,9 @@ export function mbTick(eng, now = Date.now()) {
   busy = (async () => {
     try { if (eng.api?.candles) await mbGrade(eng.api, now); } catch { /* 채점 못 해도 그대로 */ }
     let evRows = []; try { evRows = typeof eng.deskL === 'function' ? eng.deskL()?.rows || [] : []; } catch { evRows = []; }
-    for (const t of mbStepAll(cfg, { evRows, hbRows: await hbLoad(), trades: jTrades(), now })) { try { eng.ui?.say?.('GUARD', t); } catch { /* 말만 */ } }
-  })().finally(() => { busy = null; });
+    let says = []; try { says = mbStepAll(cfg, { evRows, hbRows: await hbLoad(), trades: jTrades(), now }); } catch { says = []; } // 🔧 검사: 한 걸음이 터져도 처리 안 된 거부(서버 멈춤)가 안 나게
+    for (const t of says) { try { eng.ui?.say?.('GUARD', t); } catch { /* 말만 */ } }
+  })().catch(() => null).finally(() => { busy = null; });
   return busy;
 }
 const hbLoad = async () => { try { const s = load('holdBook', null); return Array.isArray(s?.rows) ? s.rows : []; } catch { return []; } };
@@ -282,13 +283,19 @@ export function mbStepAll(cfg, o = {}) {
   for (const g of MB_G) {
     const x = gs(st, g), ko = MB_KO[g];
     if (x.rest && fin(x.rest.until) && now >= x.rest.until) { const k = x.rest.k; x.since[k] = x.rest.until; delete x.rest; ch = true; says.push(`🛒 ${ko}: ${MB.offDays}일 쉼 끝 → ${k}단계 다시 연습 (새 줄만 셈)`); }
-    // ↩ 되돌림 (지금 실전 단계 · ⚙ 와 심판과 상관없이 늘 봄)
+    // ↩ 되돌림 (실전인 단계 1~lv 모두 · ⚙ 와 심판과 상관없이 늘 봄) · 🔧 검사: 빠른 길로 1→2→3 이 한 번에 켜지면 맨 위 단계만 보던 탓에 1·2단계 거래가 나빠도 안 내려갔음 → 가장 낮은 나쁜 단계 아래로 내림
+    //  💸 pre 는 회의만 엶 (AI 비용) → 그 단계로 연 회의 MB.dryN 번↑ 인데 산 거래 0건이면 비용만 쓰는 것 → 같은 되돌림
     if (x.lv >= 1) {
-      const R = mbRevert(mbLiveTrades(g, x.lv, +x.liveAt[x.lv] || 0, trades, st.ev, tm));
-      x.p.lv = { n: R.n, m: R.m, t: R.t };
-      if (R.bad) {
-        const k = x.lv, until = now + MB.offDays * DAY; x.lv = k - 1; x.rest = { k, until, at: now, n: R.n, m: R.m, t: R.t }; ch = true;
-        says.push(`↩ 🛒 ${ko} ${k}단계로 산 거래 ${R.n}건 평균 ${sg(R.m)} (t ${R.t}) → ${k - 1}단계로 내림 · ${MB.offDays}일 쉼 (${md(until)} 뒤 새 줄로 다시 연습)`);
+      let bad = null;
+      for (let k = 1; k <= x.lv; k++) {
+        const since = +x.liveAt[k] || 0, R = mbRevert(mbLiveTrades(g, k, since, trades, st.ev, tm));
+        if (k === x.lv) x.p.lv = { n: R.n, m: R.m, t: R.t };
+        const dry = g === 'pre' && R.n === 0 ? st.ev.filter(e => e && e.g === g && e.k === k && e.at >= since).length : 0;
+        if (R.bad || dry >= MB.dryN) { bad = { k, R, dry }; break; }
+      }
+      if (bad) {
+        const { k, R, dry } = bad, from = x.lv, until = now + MB.offDays * DAY; x.lv = k - 1; x.rest = { k, until, at: now, n: R.n, m: R.m, t: R.t, ...(dry ? { dry } : {}) }; ch = true;
+        says.push(`↩ 🛒 ${ko} ${k}단계${dry ? `로 연 회의 ${dry}번 · 산 거래 0건 (AI 비용만 씀)` : `로 산 거래 ${R.n}건 평균 ${sg(R.m)} (t ${R.t})`} → ${from}단계에서 ${k - 1}단계로 내림 · ${MB.offDays}일 쉼 (${md(until)} 뒤 새 줄로 다시 연습)`);
         continue;
       }
     }

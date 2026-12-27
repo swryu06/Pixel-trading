@@ -202,3 +202,36 @@ test('⚙ moreBuys 네 곳 · 한 번 옮기기 · 💾 mbSt·mbBook · SW · RE
   const D = read('app/js/desk.js'); assert.match(D, /this\.mbDeskF\(m, now, this\.deskBtc5\(now\)\)/); assert.match(D, /this\.mbDeskEv\(m, now, \{ en, need, rt \}\)/); assert.match(D, /const sgX = !!sgF \|\| !!mbF \|\| !!mbE;/);
   const A = read('app/js/agents.js'); assert.match(A, /mbPre\(ctx\.cfg, rows\.filter\(r => !r\.p\.sgInj\), minNeed\)/); assert.match(A, /const hold = !!dpl\.hold && !mbz\?\.pass;/); assert.match(A, /mbZen\(ctx\.cfg, pick, \{ mix: 1/);
 });
+
+test('🔧 검사: 되돌림은 실전 단계 1~lv 모두 봄 (빠른 길 1→2→3 뒤 1단계 거래가 나쁘면 0단계) · 💸 회의만 열고 산 거래 0건 12번 → 내림', () => {
+  reset();
+  const st = MBm.mbState(); st.t0 = T0 - 10 * DAY;
+  st.g.ev = { lv: 3, since: {}, liveAt: { 1: T0 - 8 * DAY, 2: T0 - 8 * DAY, 3: T0 - 8 * DAY }, p: {}, boot: 1 };
+  const T = []; st.ev = [];
+  for (let i = 0; i < 15; i++) { const at = T0 - 7 * DAY + i * 4 * 3600e3, m = `KRW-E${i % 8}`; st.ev.push({ g: 'ev', k: 1, m, at }); T.push(tr(m, at + MIN, -0.3 - (i % 3) * 0.1, { via: 'desk' })); }
+  S.save(MB.st, st); MBm._mbReset();
+  const says = MBm.mbStepAll(cfg(), { now: T0, trades: T });
+  const e = MBm.mbState().g.ev; assert.equal(e.lv, 0, '맨 위(3단계) 거래가 없어도 1단계가 나쁘면 0단계'); assert.equal(e.rest.k, 1); assert.match(says[0], /1단계로 산 거래 15건.*3단계에서 0단계로 내림/);
+  // 💸 회의 전 점검: 2단계로 연 회의 12번 · 산 거래 0건 → 1단계로 (AI 비용만)
+  reset(); const s2 = MBm.mbState(); s2.t0 = T0 - 10 * DAY;
+  s2.g.pre = { lv: 2, since: {}, liveAt: { 1: T0 - 8 * DAY, 2: T0 - 6 * DAY }, p: {}, boot: 1 };
+  s2.ev = Array.from({ length: 12 }, (_, i) => ({ g: 'pre', k: 2, m: '*', at: T0 - 5 * DAY + i * 6 * 3600e3 }));
+  S.save(MB.st, s2); MBm._mbReset();
+  const s2s = MBm.mbStepAll(cfg(), { now: T0, trades: [] });
+  const p = MBm.mbState().g.pre; assert.equal(p.lv, 1); assert.equal(p.rest.dry, 12); assert.match(s2s[0], /회의 12번 · 산 거래 0건/);
+  // 11번이면 그대로
+  reset(); const s3 = MBm.mbState(); s3.t0 = T0 - 10 * DAY; s3.g.pre = { lv: 2, since: {}, liveAt: { 1: T0 - 8 * DAY, 2: T0 - 6 * DAY }, p: {}, boot: 1 };
+  s3.ev = s2.ev.slice(0, 11); S.save(MB.st, s3); MBm._mbReset();
+  MBm.mbStepAll(cfg(), { now: T0, trades: [] }); assert.equal(MBm.mbState().g.pre.lv, 2);
+});
+
+test('🔧 검사: 한 걸음이 터져도 mbTick 은 거부 없이 끝남 · 🤝 같이 쓰기 재료 코드 계획은 관망을 안 풂 (쓰일 때만 mbCodeLate)', async () => {
+  reset();
+  const eng = { cfg: cfg(), api: null, deskL: () => { throw new Error('x'); }, ui: { say: () => { throw new Error('y'); } } };
+  const p = MBm.mbTick(eng, T0); assert.ok(p); await p; // 거부 없음
+  const a = read('app/js/agents.js');
+  assert.match(a, /c = dainPlanCode\(z0, true\)/);
+  assert.match(a, /return mbCodeLate\(c\); \}/);
+  assert.match(a, /if \(!r\?\.d\) return lp === c \? mbCodeLate\(c\) : lp;/);
+  assert.match(a, /if \(mbq && !noMb\)/);
+});
