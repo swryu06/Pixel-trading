@@ -8,7 +8,7 @@
 //  처음 받은 봉 200개로 지난 신호를 되짚어 그림자 줄(과거 · 무게 ×0.5)을 바로 채움 (저장 안 함 · 켤 때마다 다시)
 import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost, kstHour, kstDay, tkPrep, tkBarAll, wallOf, flowOf, tkSim, tkTune, tkBadHours, tkSt0, tkK, tkStepKo, tkJudge, tkGuardNo, tkSum, tkIn, tkSlim, rowPack, rowUnpack, tkProof, tkTickNo, tkTickBad, tkMarkTick } from './techlanes.js';
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
-import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.115 돌파 되돌림 · 실제 밀림 · 목표 상한
+import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
 import { deskCols, prepTf } from './desktech.js';
 import { normCandles } from './ta.js';
 import { isStable } from './market.js';
@@ -31,7 +31,7 @@ export function tkLoad() {
   let rt = [], old = [];
   try { const v = load(TK.key, {}); st = v && typeof v === 'object' && v.st ? v.st : {}; rt = Array.isArray(v?.rt) ? v.rt.filter(e => Array.isArray(e) && isBrk(e[0])) : []; } catch { st = {}; }
   try { const v = load(TK.logKey, []); rows = (Array.isArray(v) ? v : []).map(rowUnpack).filter(r => r && TECH_BY[r.i]); } catch { rows = []; }
-  try { const v = load(TB.oldKey, []); old = (Array.isArray(v) ? v : []).map(rowUnpack).filter(r => r && isBrk(r.i)); } catch { old = []; } // 📐 v228.115 돌파: 예전(신호 때 삼) 그림자 줄 (성적·증명엔 안 씀 · 비교만)
+  try { const v = load(TB.oldKey, []); old = (Array.isArray(v) ? v : []).map(rowUnpack).filter(r => r && isBrk(r.i)); } catch { old = []; } // 📐 v228.117 돌파: 예전(신호 때 삼) 그림자 줄 (성적·증명엔 안 씀 · 비교만)
   G = { st, rows, past: [], at: 0, rt, old, oldPast: [] };
   return G;
 }
@@ -48,7 +48,7 @@ export function tkSave(g = tkLoad()) {
 }
 const allRows = g => (g.past.length ? [...g.past, ...g.rows] : g.rows);
 const allOld = g => [...(g.oldPast || []), ...(g.old || [])];
-// 📐 v228.115 실제 밀림: 거래 일지의 실전 손절류 매도(손절선 대비 overStop) → 코인·전체 EWMA (새 거래만 · 바뀌면 저장)
+// 📐 v228.117 실제 밀림: 거래 일지의 실전 손절류 매도(손절선 대비 overStop) → 코인·전체 EWMA (새 거래만 · 바뀌면 저장)
 export function tkSlipScan(trades = null) {
   let d = slipLoad(); try { if (slipScan(d, trades || J.trades()) > 0) slipSave(d); } catch { /* 다음에 */ }
   return d;
@@ -109,13 +109,13 @@ export function tkClosed(eng, pos, now = Date.now()) {
   g.rows.push(r); DONE.add(pos.id); if (DONE.size > 500) DONE.delete(DONE.values().next().value);
   const R = (eng.__tk ||= tkRt());
   if (/stop/.test(String(t.restWhy || t.why || ''))) R.coinAt[pos.market] = now + TK.coinCoolMs;
-  try { tkSlipScan(); } catch { /* 📐 v228.115 밀림 기록만 */ }
+  try { tkSlipScan(); } catch { /* 📐 v228.117 밀림 기록만 */ }
   tkSave(g);
   return r;
 }
 
 // 엔진 쪽 런타임 (저장 안 함)
-export const tkRt = () => ({ U: [], uAt: 0, B: {}, ob: {}, obAt: 0, sims: [], cool: {}, famAt: {}, coinAt: {}, wall: {}, flAt: {}, lastBuy: 0, judgeAt: 0, seeded: new Set(), sig: [], pend: [] }); // 📐 v228.115 pend: 돌파 되돌림 대기
+export const tkRt = () => ({ U: [], uAt: 0, B: {}, ob: {}, obAt: 0, sims: [], cool: {}, famAt: {}, coinAt: {}, wall: {}, flAt: {}, lastBuy: 0, judgeAt: 0, seeded: new Set(), sig: [], pend: [] }); // 📐 v228.117 pend: 돌파 되돌림 대기
 
 export async function tkTick(eng, now = Date.now()) {
   if (eng.__tkBusy) return null;
@@ -143,7 +143,7 @@ export async function tkRun(eng, now = Date.now()) {
       for (const ob of Array.isArray(obs) ? obs : []) {
         const u = ob?.orderbook_units || [], b = +u[0]?.bid_price, a = +u[0]?.ask_price; if (!(b > 0 && a >= b)) continue;
         const m = ob.market, sp = (a - b) / ((a + b) / 2) * 100, w = wallOf(u), was = R.wall[m];
-        R.ob[m] = { bid: b, ask: a, sp, at: now, depth: u.slice(0, 3).reduce((s, x) => s + (+x.ask_price || 0) * (+x.ask_size || 0), 0), bd: u.slice(0, 3).reduce((s, x) => s + (+x.bid_price || 0) * (+x.bid_size || 0), 0), tk: bookTick(u) }; // 📐 v228.111 tk: 호가 목록에서 본 칸 사이 · 📐 v228.115 bd: 매수 1~3호가 합(원 · 얇은 호가)
+        R.ob[m] = { bid: b, ask: a, sp, at: now, depth: u.slice(0, 3).reduce((s, x) => s + (+x.ask_price || 0) * (+x.ask_size || 0), 0), bd: u.slice(0, 3).reduce((s, x) => s + (+x.bid_price || 0) * (+x.bid_size || 0), 0), tk: bookTick(u) }; // 📐 v228.111 tk: 호가 목록에서 본 칸 사이 · 📐 v228.117 bd: 매수 1~3호가 합(원 · 얇은 호가)
         if (w.wall && was === false) addSig(R, { id: 'wall', m, at: now, e: b, why: w.why });
         R.wall[m] = !!w.wall;
       }
@@ -178,7 +178,7 @@ export async function tkRun(eng, now = Date.now()) {
     }
   }
   try { const U = new Set(R.U); for (const x of eng.up?.leads?.(now) || []) if (U.has(x.market)) addSig(R, { id: 'upb', m: x.market, at: now, e: R.ob[x.market]?.bid || eng.prices?.[x.market], why: `업비트 1분 +${x.up1m}% · 빗썸 ${x.bt1m}%` }); } catch { /* 업비트 없음 */ }
-  { const L = (R.pend || []).filter(p => now > (p.t0 + TB.bars + 10) * 60e3); if (L.length) { R.pend = R.pend.filter(p => !L.includes(p)); for (const p of L) (g.rt ||= []).push([p.id, 'exp', Math.round(p.at / 60e3)]); } } // 📐 v228.115 봉을 못 받은 되돌림 대기는 놓침으로
+  { const L = (R.pend || []).filter(p => now > (p.t0 + TB.bars + 10) * 60e3); if (L.length) { R.pend = R.pend.filter(p => !L.includes(p)); for (const p of L) (g.rt ||= []).push([p.id, 'exp', Math.round(p.at / 60e3)]); } } // 📐 v228.117 봉을 못 받은 되돌림 대기는 놓침으로
   // 순간 신호 → 그림자 대기
   for (const s of R.sig.splice(0)) { if (!(s.e > 0)) continue; queueSims(g, R, s, s.j0t ?? Math.floor(s.at / 60e3) + 1, now, cost); if (s.live !== false) R.live = [...(R.live || []), s].slice(-20); }
   // 채점
@@ -200,7 +200,7 @@ function addSig(R, s) {
   R.cool[k] = s.at; R.sig.push(s); return true;
 }
 function queueSims(g, R, s, j0t, now, cost, o = 0) {
-  const pl0 = tuneOf(g, s.id, cost, now), plan = s.rt ? tkRtPlan(pl0, s.rt, s.e, R.ob[s.m]?.tk) : pl0, k = tkTickNo(s.e, plan, R.ob[s.m]?.tk) ? 1 : 0; // 📐 v228.111 호가 단위로 실전이 안 살 자리 → 그림자 줄도 성적 제외(k) · 📐 v228.115 되돌림 자리는 그 손절·목표
+  const pl0 = tuneOf(g, s.id, cost, now), plan = s.rt ? tkRtPlan(pl0, s.rt, s.e, R.ob[s.m]?.tk) : pl0, k = tkTickNo(s.e, plan, R.ob[s.m]?.tk) ? 1 : 0; // 📐 v228.111 호가 단위로 실전이 안 살 자리 → 그림자 줄도 성적 제외(k) · 📐 v228.117 되돌림 자리는 그 손절·목표
   for (const v of ['A', 'B']) R.sims.push({ id: s.id, v, m: s.m, a: s.at, e: s.e, j0t, plan, p: 0, k, ...(o ? { o: 1 } : {}), ...(s.rt ? { q: 1 } : {}), exp: now + (plan.mm + 30) * 60e3 });
 }
 // 목표·손절 맞춤은 기술마다 5분에 한 번만 계산 (그리드 계산이 무거움)
@@ -224,24 +224,24 @@ function onBars(eng, g, R, m, bars, now, cost) {
       const plan = tuneOf(g, x.id, cost, now);
       const tk = tkTickNo(S.c[k], plan, R.ob[m]?.tk) ? { k: 1 } : {}; // 📐 v228.111
       const brk = isBrk(x.id) && x.line > 0;
-      for (const v of ['A', 'B']) { const r = tkSim(S, k + 1, S.c[k], plan, v, cost); if (r) pushRow(g, { i: x.id, v, s: 1, p: 1, a: S.t[k] * 60e3 + 60e3, m: coin.replace(/^KRW-/, ''), ...tk, ...(brk ? { o: 1 } : {}), ...simRow(r) }); } // 📐 v228.115 돌파는 예전(신호 때) 줄 = 비교만
-      if (brk) { // 📐 v228.115 되돌림 확인 뒤 산 자리로 채점
+      for (const v of ['A', 'B']) { const r = tkSim(S, k + 1, S.c[k], plan, v, cost); if (r) pushRow(g, { i: x.id, v, s: 1, p: 1, a: S.t[k] * 60e3 + 60e3, m: coin.replace(/^KRW-/, ''), ...tk, ...(brk ? { o: 1 } : {}), ...simRow(r) }); } // 📐 v228.117 돌파는 예전(신호 때) 줄 = 비교만
+      if (brk) { // 📐 v228.117 되돌림 확인 뒤 산 자리로 채점
         const q = tkRtScan(S, k, x.line, tickReal(S.c[k], R.ob[m]?.tk));
         if (q.k === 'buy' && q.j < i) { const pr = tkRtPlan(plan, { line: x.line, lo: q.lo }, S.c[q.j], R.ob[m]?.tk), tq = tkTickNo(S.c[q.j], pr, R.ob[m]?.tk) ? { k: 1 } : {}; for (const v of ['A', 'B']) { const r = tkSim(S, q.j + 1, S.c[q.j], pr, v, cost); if (r) pushRow(g, { i: x.id, v, s: 1, p: 1, q: 1, a: S.t[q.j] * 60e3 + 60e3, m: coin.replace(/^KRW-/, ''), ...tq, ...simRow(r) }); } }
       }
     }
   }
   if (prev?.S?.n && prev.S.t[prev.S.n - 1] >= S.t[i]) return; // 새 닫힌 봉 없음
-  tkRtResolve(g, R, m, S, now); // 📐 v228.115 걸어 둔 돌파 되돌림 대기 (늦게 받은 봉이어도 결과는 셈)
+  tkRtResolve(g, R, m, S, now); // 📐 v228.117 걸어 둔 돌파 되돌림 대기 (늦게 받은 봉이어도 결과는 셈)
   const at = (S.t[i] + 1) * 60e3;
   if (now - at > TK.freshMs) return; // 늦게 받은 봉 (다시 켜짐 등) → 실전 신호 아님 (되짚기가 그림자로 셈)
   for (const x of tkBarAll(P, i)) {
     const s = { id: x.id, m, at, e: S.c[i], why: x.why, c: S.c[i], j0t: S.t[i] + 1 };
-    if (isBrk(x.id) && x.line > 0) { tkRtArm(g, R, s, x.line, S.t[i], now, cost); continue; } // 📐 v228.115 돌파 신호 봉에선 안 삼 → 되돌림 대기
+    if (isBrk(x.id) && x.line > 0) { tkRtArm(g, R, s, x.line, S.t[i], now, cost); continue; } // 📐 v228.117 돌파 신호 봉에선 안 삼 → 되돌림 대기
     if (!addSig(R, s)) continue;
   }
 }
-// 📐 v228.115 돌파 신호 → 되돌림 대기 걸기 (신호 쉼 10분 그대로) · 예전(신호 때 삼) 방식은 그림자 비교 줄만
+// 📐 v228.117 돌파 신호 → 되돌림 대기 걸기 (신호 쉼 10분 그대로) · 예전(신호 때 삼) 방식은 그림자 비교 줄만
 export function tkRtArm(g, R, s, line, t0, now = Date.now(), cost = { fee: 0.04, slip: 0.05 }) {
   const k = `${s.id}|${s.m}`; if (R.cool[k] && s.at - R.cool[k] < TK.sigCoolMs) return false;
   R.cool[k] = s.at;
@@ -269,7 +269,7 @@ export function tkRtResolve(g, R, m, S, now = Date.now()) {
 const simRow = r => (r.fill ? { f: 1, d: r.d, x: r.x, n: r.n, e: r.e, ad: r.add ? 1 : 0 } : { f: 0 });
 function pushRow(g, r) {
   r.h = kstHour(r.a);
-  if (r.o) { delete r.o; (r.p ? (g.oldPast ||= []) : (g.old ||= [])).push(r); if (g.oldPast?.length > 1500) g.oldPast.splice(0, g.oldPast.length - 1500); return; } // 📐 v228.115 예전(신호 때 삼) 돌파 비교 줄은 따로 (성적·증명·맞춤엔 안 씀)
+  if (r.o) { delete r.o; (r.p ? (g.oldPast ||= []) : (g.old ||= [])).push(r); if (g.oldPast?.length > 1500) g.oldPast.splice(0, g.oldPast.length - 1500); return; } // 📐 v228.117 예전(신호 때 삼) 돌파 비교 줄은 따로 (성적·증명·맞춤엔 안 씀)
   (r.p ? g.past : g.rows).push(r); if (g.past.length > 3000) g.past.splice(0, g.past.length - 3000);
 }
 function resolveSims(g, R, now, cost) {
@@ -316,9 +316,9 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   try { await eng.deskWarnLoad?.(now); } catch { /* 유의 목록 */ }
   const no = tkNo(eng, g, R, s, now), T = TECH_BY[s.id];
   if (no) { R.why = { ...(R.why || {}), [s.id]: no }; return { no }; }
-  if (isBrk(s.id) && !s.rt) { const w = '돌파는 신호 봉에서 안 삼 (되돌림 확인 뒤)'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 v228.115
+  if (isBrk(s.id) && !s.rt) { const w = '돌파는 신호 봉에서 안 삼 (되돌림 확인 뒤)'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 v228.117
   if (s.rt && !(+R.ob[s.m]?.bid > s.rt.line * TB.failK && !(+s.rt.lo > +R.ob[s.m].bid))) { const w = '되돌림 뒤 값이 돌파선·되돌림 저가 아래로 내려감'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 검토: 확인 봉 뒤 무너진 자리는 안 삼 (손절선이 이미 지난 값)
-  const plan = tkPlanOf(g, s, R.ob[s.m], tkCost(eng.cfg), now); // 📐 v228.115 되돌림 자리 손절 · 목표 상한 (호가 3칸↑)
+  const plan = tkPlanOf(g, s, R.ob[s.m], tkCost(eng.cfg), now); // 📐 v228.117 되돌림 자리 손절 · 목표 상한 (호가 3칸↑)
   { // 📐 v228.111 호가 단위: 한 칸 > 0.1% 코인 · 손절·목표가 호가 3칸 안 되는 자리는 안 삼 ('tick' · 오늘 센 수는 📐 카드에)
     const tn = tkTickNo(R.ob[s.m].bid, plan, R.ob[s.m].tk);
     if (tn) {
@@ -328,7 +328,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     }
   }
   const st = stOf(g, s.id), v = st.v, ob = R.ob[s.m], name = nm(eng, s.m), cs = tkCost(eng.cfg), rtc = 2 * (cs.fee + cs.slip);
-  // 📐 v228.115 실제 밀림: 이 코인 손절 체결이 손절선보다 아래로 밀린 EWMA → 크기 줄임 (손절은 안 넓힘) · 얇은 호가면 안 삼 ('thin')
+  // 📐 v228.117 실제 밀림: 이 코인 손절 체결이 손절선보다 아래로 밀린 EWMA → 크기 줄임 (손절은 안 넓힘) · 얇은 호가면 안 삼 ('thin')
   const sd = slipLoad(), xs = slipOf(sd, s.m), sk0 = tkK(st) * (v === 'B' ? TK.half : 1), sizeK = Math.round(sk0 * slipK(plan.sl, xs, rtc) * 1e6) / 1e6;
   { const th = thinNo(ob.bd, tkEst(eng, plan, sk0, rtc), slipOwn(sd, s.m) ? xs : 0); if (th) {
     const d = eng.st?.day; if (d) { d.tkThin = (+d.tkThin || 0) + 1; d.tkThinBy = { ...(d.tkThinBy || {}), [s.id]: (+d.tkThinBy?.[s.id] || 0) + 1 }; }
@@ -350,8 +350,8 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     m: s.m, name, px: bid, last: s.c || bid, stopPct: plan.sl, targetPct: plan.tg, sizeK, via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
-    thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}: ${s.why}`, // 📐 v228.115 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
-    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(s.rt ? { rt: 1 } : {}) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.115 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
+    thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
+    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(s.rt ? { rt: 1 } : {}) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.117 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
   }, now, onBuy);
   if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${plan.sl}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
   if (r?.miss) { pushRow(g, { i: s.id, v, s: 0, p: 0, f: 0, a: now, m: s.m.replace(/^KRW-/, '') }); tkSave(g); try { eng.ui?.say?.('DESK', `📐 ${T.ko} · ${name}: 지정가 ${TK.makerT}초에 안 사져 취소 (미체결)`); } catch { /* 말만 */ } }
@@ -359,7 +359,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   return r || null;
 }
 
-// 📐 v228.115 실전 계획: 맞춤 → (되돌림이면 그 자리 손절) → 목표 상한 · 호가 3칸↑
+// 📐 v228.117 실전 계획: 맞춤 → (되돌림이면 그 자리 손절) → 목표 상한 · 호가 3칸↑
 export function tkPlanOf(g, s, ob, cost, now = Date.now()) {
   const pl0 = tuneOf(g, s.id, cost, now), px = +ob?.bid > 0 ? +ob.bid : +s.e;
   const pl = s.rt ? tkRtPlan(pl0, s.rt, px, ob?.tk) : pl0;
@@ -428,7 +428,7 @@ export async function tkAddOne(eng, pos, now = Date.now()) {
 export function tkJudgeAll(eng, g = tkLoad(), now = Date.now()) {
   let ch = false;
   try { if (tkMarkTick(g.rows, J.trades()) > 0) ch = true; } catch { /* 📐 v228.111 호가 단위 손해 줄 표시 (일지 못 읽으면 다음에) */ }
-  try { tkSlipScan(); } catch { /* 📐 v228.115 실제 밀림 (다음에) */ }
+  try { tkSlipScan(); } catch { /* 📐 v228.117 실제 밀림 (다음에) */ }
   const rows = allRows(g);
   for (const T of TECH) {
     const { st, ev } = tkJudge(g.st[T.id], rows, T.id, now, (id, P) => { try { return refOk(`tk:${id}`, { rows: P.rows.map(r => ({ k: `${r.m}|${r.a}`, v: r.d, at: r.a, m: r.m })), t: P.t, n: P.n }, { now, ko: `📐 ${T.ko}`.slice(0, 24) }); } catch { return true; } });
@@ -450,7 +450,7 @@ export function tkView(eng, now = Date.now()) {
   const dy = eng?.st?.day || {}, tick = { n: +dy.tkTick || 0, by: dy.tkTickBy || {} }; // 📐 v228.111 오늘 호가 단위로 거른 신호
   return tkSum(eng?.cfg || {}, g.st, allRows(g), tr, now, eng?.st?.day?.tkBy || null, id => tuneOf(g, id, cost, now), tick, tkBx(eng, g, now)); // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
 }
-// 📐 v228.115 카드 칸: 돌파 되돌림 (대기·성공·놓침·실패 · 7일) · 예전 vs 새 그림자 · 오늘 얇은 호가 · 코인별 실제 밀림
+// 📐 v228.117 카드 칸: 돌파 되돌림 (대기·성공·놓침·실패 · 7일) · 예전 vs 새 그림자 · 오늘 얇은 호가 · 코인별 실제 밀림
 export function tkBx(eng, g = tkLoad(), now = Date.now()) {
   const wk = now - 7 * 864e5, rows = allRows(g), old = allOld(g), pend = eng?.__tk?.pend || [], rt = {}, cm = {};
   for (const id of BRK_IDS) {

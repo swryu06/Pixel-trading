@@ -21,7 +21,7 @@ import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, risk
 import { rsDrop, rsSay, rsNote, rsKo } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
 import { mbPre, mbZen, mbCapGap, MB_TH } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
-import { amMode, amGate, amRest, amParse, amAce, amSixRow, AM_SMALL_RULE, AM_G, AM_K } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
+import { amMode, amGate, amRest, amParse, amAce, amDain, amDainWallOnly, amSixRow, AM_SMALL_RULE, AM_G, AM_K } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 6가지
 import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문이 지금 쓰는 예측(예전·새)의 증명만 봄
@@ -1304,7 +1304,7 @@ export async function runResearch(llm, ctx, io) {
       let mbz = null; if (mbq && !noMb) { try { mbz = mbZen(ctx.cfg, pick, mbq); } catch { mbz = null; } } // 🛒 v228.106 근거 없는 다인 관망 → 증명된 단계만큼 리스크 위원회·승우에게 넘김
       if (mbz?.pass) { dpl.warn = [...(dpl.warn || []), `🛒 ${mbz.k}단계: 다인 관망 대신 리스크 위원회·승우가 정함`]; try { io.say('INSP', mbz.say); } catch { /* 말만 */ } }
       const hold = !!dpl.hold && !mbz?.pass; // 🛑 동헌 매도벽이 목표 바닥 아래 → 코드 관망 (0원 · 대기 작전 없음: 타이밍 이유 아님)
-      const d = { ok: true, src: 'code', code: 1, decision: hold ? 'HOLD' : 'BUY', conf: null, size: 1, entry: px, sp: dpl.sp, tp: dpl.tp, plan: dpl.plan, fixes: dpl.dropped.map(x => `안 받음: ${x}`), warn: dpl.warn, stopBy: dpl.stopBy, tgtBy: dpl.tgtBy, changed: dpl.changed };
+      const d = { ok: true, src: 'code', code: 1, decision: hold ? 'HOLD' : 'BUY', conf: null, size: 1, entry: px, sp: dpl.sp, tp: dpl.tp, plan: dpl.plan, fixes: dpl.dropped.map(x => `안 받음: ${x}`), warn: dpl.warn, stopBy: dpl.stopBy, tgtBy: dpl.tgtBy, changed: dpl.changed, ...(hold && dpl.hold ? { hold: dpl.hold } : {}) }; // 🧱 v228.112 hold: 동헌 매도벽 값 (7번 조건 주문이 봄)
       const z1 = { verdict: hold ? 'HOLD' : 'BUY', conviction: null, zo: 1, dain: 1, code: 1, ...(z0?.skipped ? { skipped: true } : {}), risk_codes: [], bull_best: '', bear_best: '',
         thesis: '📝 다인 계획 (코드 · 0원): 성안 계산에서 출발 · 토론 가격 제안으로 손절은 좁히기만 · 목표는 낮추기만(바닥 위) · 매수 여부는 리스크 위원회와 승우가 정함',
         invalidation: z0?.invalidation || '손절가 이탈, 또는 체결이 매도 쪽으로 쏠리며 거래대금이 꺼짐', key_evidence: myEv.slice(0, 5).map(e => e.id), summary: `📝 다인 계획 (코드 · 0원): ${dpl.line}`, size: 1 };
@@ -1508,8 +1508,14 @@ export async function runResearch(llm, ctx, io) {
       if (cf) return { ...out, decision: 'HOLD', reason: 'insp', wait: null, ...inspOf(az) };
       const held = !!az?.live && az.act !== 'B';
       const dd = dp?.d, dw = dd?.decision === 'WAIT' && dd.entry > 0 ? { wait_price: dd.entry, stop_price: dd.plan.stop_price, target_price: dd.plan.target_price, rationale: z.thesis, summary: `${pick.name} 🪝 다인 대기 ${Number(dd.entry).toLocaleString()}원` } : null; // 📝 v229 다인이 정한 대기 가격 (코드가 조인 값)
-      const wait = !odOut && !held && z.verdict === 'HOLD' && !ctx.willReMeet?.(top.market, sT(top), need) ? await timingWait(z, zx ? '다인' : '도현', dw) : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음
-      return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...inspOf(az), ...(preNo ? { preNo } : {}) };
+      const rmSoon0 = !!ctx.willReMeet?.(top.market, sT(top), need);
+      // 🧱 v228.115 다인 관망 이유가 '바로 위 저항·매도벽' 하나뿐 → 👔 7번 15분 조건 주문 ×0.5 (4번과 같은 지켜보기 · 걸 때 코드 리스크 팀 태오→민호→서진 · 공지·BTC 급락·호가 얇음이면 안 걸음)
+      let amD = null;
+      if (zx && !odOut && !held && !rmSoon0 && amMode(ctx.cfg) !== 'off' && amDainWallOnly(z, dp)) {
+        try { const rk = preRisk(pick, { entry: +pick.ticker.price, plan: dp.plan }, ctx, sc); amD = amDain({ z, dp, pick, cfg: ctx.cfg, rk, cf, held, io }); if (!amD && rk && !rk.ok) io.say('ACE', `👔 승우: ${pick.name} 다인 매도벽 조건 주문 안 걸음 (리스크 팀: ${String(rk.why || '반대').slice(0, 60)})`); } catch { amD = null; }
+      }
+      const wait = !odOut && !held && !amD?.w?.live && z.verdict === 'HOLD' && !rmSoon0 ? await timingWait(z, zx ? '다인' : '도현', dw) : null; // 🔁 곧 재회의할 코인은 대기 작전을 안 걸음 · 🧱 실전 조건 주문(7)을 걸었으면 대기 작전 안 겹침
+      return { ...out, decision: z.verdict === 'AVOID' ? 'AVOID' : 'HOLD', reason: 'zen', wait, ...inspOf(az), ...(preNo ? { preNo } : {}), ...(amD?.w ? { amW: amD.w, amP: { plan: dp.plan, guard: amD.guard, sc: sc ? 1 : 0 } } : {}) };
     }
 
     // 🧑‍⚖️ v191 도현 빼기: 다인은 토론 전에 이미 판정 (같은 판정 객체 · '사기'가 아니면 표본 감사만 여기까지 옴) → 리스크 팀 → 승우 · 한도면 확실만
