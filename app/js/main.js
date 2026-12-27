@@ -2352,13 +2352,15 @@ async function keepAwake() {
   if (!('wakeLock' in navigator)) return;
   try {
     wake = await navigator.wakeLock.request('screen');
-    wake.addEventListener('release', () => { if (engine.timer && document.visibilityState === 'visible') setTimeout(keepAwake, 1000); });
+    wake.addEventListener('release', () => { if (document.visibilityState === 'visible') setTimeout(keepAwake, 1000); }); // 📱 v228.109 앱이 보이는 동안은 늘 (☁️ 서버 보기 포함)
   } catch {
     wake = null;
     if (awakeVid?.paused !== false && Date.now() - awakeWarnAt > 30 * 60e3) { awakeWarnAt = Date.now(); ui.say('WATCH', '🔋 화면 꺼짐 방지가 막혔어요 (절전 모드일 수 있음). 충전기를 꽂고, 설정 > 디스플레이 및 밝기 > 자동 잠금을 \'안 함\'으로 해 주세요.'); }
   }
 }
-setInterval(() => { if (engine.timer) keepAwake(); }, 20e3); // 근무 중엔 20초마다 확인해서 풀렸으면 다시 걺
+setInterval(() => { keepAwake(); }, 20e3); // 📱 v228.109 앱이 켜져 보이는 동안은 (폰 근무·☁️ 서버 보기 모두) 20초마다 확인해서 풀렸으면 다시 걺
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); }); // 📱 v228.109 돌아오면 바로 화면 켜둠
+{ const kaTap = () => keepAwake(); document.addEventListener('touchend', kaTap, true); document.addEventListener('click', kaTap, true); } // 📱 v228.109 아이폰: 손길마다 다시 (영상·잠금 허용 조건)
 // ☁️ v226 이 폰에서 근무를 켜도 되나: 서버 보기 중이면 막음 · 실전이면 서버가 실전 매매 중인지 2초 안에 확인 (답이 애매하면 대표님께 묻고 켬)
 const needGate = () => !SRV_HOST && (viewOn(engine.cfg) || (engine.cfg.mode === 'live' && !!srvUrl(engine.cfg, 'status')));
 async function startGate(out, ask = true) { // ask false: 묻는 창 없이 (새 버전 적용 뒤 이어 켜기 · 애매하면 안 켬)
