@@ -16,6 +16,7 @@ import { nameOf, rosterKo } from './names.js';
 import { trades as jTrades, slipPct, STRONG, sitTags, aiCeil, roundTrip, preds, addOutcome, sceneRank, entryOff } from './journal.js';
 import { aceCode, aceSkip, aceRow, logAce } from './acecode.js';
 import { chaseAdj, fxCenter, calOf, LV } from './scorelearn.js';
+import { sgAlt, sgLiveNow, qMood } from './strongslot.js'; // 💪 v228.91 혼자 강한 코인 AI 자리 순서 (그림자 → 증명 → 실전)
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
 import { rsDrop, rsSay, rsNote } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
@@ -771,7 +772,7 @@ export async function runResearch(llm, ctx, io) {
     const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
     const bR0 = { DIANA: d0, LEVI: l0, TAPE: kPre, ...(tc0 ? { TARO_CODE: tc0 } : {}) }, bc0 = p => burstWith(bR0, W0, p); // 🔁 점수판 burstOf 와 같은 몰림 빼기
-    const rows = ctx.snap.picks.map(p => { const c0 = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p), code = c0 + sqB(p) * qXo(p) + cfA(p) + s2B(p) - (bc0(p)?.dup || 0); return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2), code0: +c0.toFixed(2), best0: +(c0 + ceilP(p)).toFixed(2) }; }); // 🔟 v226.22 자리 순서(code·best)는 점수판 합계와 같은 코드 가점
+    const rows = ctx.snap.picks.map(p => { const c0 = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p), code = c0 + sqB(p) * qXo(p) + cfA(p) + s2B(p) - (bc0(p)?.dup || 0); let bN = null; try { bN = +(c0 - qMood(p, QW0 * qXo(p)) + ceilP(p)).toFixed(2); } catch { bN = null; } return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2), code0: +c0.toFixed(2), best0: +(c0 + ceilP(p)).toFixed(2), ...(Number.isFinite(bN) ? { bestN: bN } : {}) }; }); // 💪 v228.91 bestN: 시장 몫(1시간 추세) 뺀 점수 (AI 자리 고르기에만 · 점수판·기준은 그대로) // 🔟 v226.22 자리 순서(code·best)는 점수판 합계와 같은 코드 가점
     // 🔧 v226.22 고침 1: 회의를 열지(💸 회의 전 점검)·기준에 닿는지는 예전 점수(code0·best0 · 가점 없이) 그대로 → 회의 수·AI 비용·매수 기회는 예전과 같음
     // 📏 계산 보기 (코드 점수만 · 분위기 판정 전): 자료가 있는 코드 직원 · 품질 · 장면 · 오른 정도 · AI 최고 가정
     const preCalc = p => { try {
@@ -798,7 +799,9 @@ export async function runResearch(llm, ctx, io) {
   let aiCtx = ctx, aiOut = new Set();
   const aiWhy = new Map(); // 🔟 v226.22 AI 자리 밖 이유 (점수판 줄 설명 · 'reach' 기준에 못 닿음 · 'full' 자리 꽉 참 · 'front' 코드 점수 없이 앞 5개)
   if (!pr && ctx.snap.picks.length) {
-    const all = ctx.snap.picks, sub = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS); // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    const all = ctx.snap.picks, sub0 = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS);
+    // 💪 v228.91 혼자 강한 순서 (늘 계산 → 엔진이 그림자 기록 · 증명되면 실전: AI 자리만 이 순서 · 최대 수·AI 비용·매수 기준·리스크 팀·승우는 그대로)
+    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, AI_PICKS), on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; if (on) { sub = alt; const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
