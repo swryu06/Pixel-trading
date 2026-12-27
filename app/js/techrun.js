@@ -8,7 +8,7 @@
 //  처음 받은 봉 200개로 지난 신호를 되짚어 그림자 줄(과거 · 무게 ×0.5)을 바로 채움 (저장 안 함 · 켤 때마다 다시)
 import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost, kstHour, kstDay, tkPrep, tkBarAll, wallOf, flowOf, tkSim, tkTune, tkBadHours, tkSt0, tkK, tkStepKo, tkJudge, tkGuardNo, tkSum, tkIn, tkSlim, rowPack, rowUnpack, tkProof, tkTickNo, tkTickBad, tkMarkTick } from './techlanes.js';
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
-import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.113 돌파 되돌림 · 실제 밀림 · 목표 상한
+import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.113 돌파 되돌림 · 실제 밀림 · 목표 상한
 import { deskCols, prepTf } from './desktech.js';
 import { normCandles } from './ta.js';
 import { isStable } from './market.js';
@@ -317,6 +317,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   const no = tkNo(eng, g, R, s, now), T = TECH_BY[s.id];
   if (no) { R.why = { ...(R.why || {}), [s.id]: no }; return { no }; }
   if (isBrk(s.id) && !s.rt) { const w = '돌파는 신호 봉에서 안 삼 (되돌림 확인 뒤)'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 v228.113
+  if (s.rt && !(+R.ob[s.m]?.bid > s.rt.line * TB.failK && !(+s.rt.lo > +R.ob[s.m].bid))) { const w = '되돌림 뒤 값이 돌파선·되돌림 저가 아래로 내려감'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 검토: 확인 봉 뒤 무너진 자리는 안 삼 (손절선이 이미 지난 값)
   const plan = tkPlanOf(g, s, R.ob[s.m], tkCost(eng.cfg), now); // 📐 v228.113 되돌림 자리 손절 · 목표 상한 (호가 3칸↑)
   { // 📐 v228.111 호가 단위: 한 칸 > 0.1% 코인 · 손절·목표가 호가 3칸 안 되는 자리는 안 삼 ('tick' · 오늘 센 수는 📐 카드에)
     const tn = tkTickNo(R.ob[s.m].bid, plan, R.ob[s.m].tk);
@@ -328,8 +329,8 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   }
   const st = stOf(g, s.id), v = st.v, ob = R.ob[s.m], name = nm(eng, s.m), cs = tkCost(eng.cfg), rtc = 2 * (cs.fee + cs.slip);
   // 📐 v228.113 실제 밀림: 이 코인 손절 체결이 손절선보다 아래로 밀린 EWMA → 크기 줄임 (손절은 안 넓힘) · 얇은 호가면 안 삼 ('thin')
-  const xs = slipOf(slipLoad(), s.m), sk0 = tkK(st) * (v === 'B' ? TK.half : 1), sizeK = Math.round(sk0 * slipK(plan.sl, xs, rtc) * 1e6) / 1e6;
-  { const th = thinNo(ob.bd, tkEst(eng, plan, sk0, rtc), xs); if (th) {
+  const sd = slipLoad(), xs = slipOf(sd, s.m), sk0 = tkK(st) * (v === 'B' ? TK.half : 1), sizeK = Math.round(sk0 * slipK(plan.sl, xs, rtc) * 1e6) / 1e6;
+  { const th = thinNo(ob.bd, tkEst(eng, plan, sk0, rtc), slipOwn(sd, s.m) ? xs : 0); if (th) {
     const d = eng.st?.day; if (d) { d.tkThin = (+d.tkThin || 0) + 1; d.tkThinBy = { ...(d.tkThinBy || {}), [s.id]: (+d.tkThinBy?.[s.id] || 0) + 1 }; }
     R.why = { ...(R.why || {}), [s.id]: th }; try { eng.log?.(`📐 ${T?.ko || s.id} · ${name}: 안 삼 (${th})`); } catch { /* 기록만 */ }
     return { no: 'thin', why: th };

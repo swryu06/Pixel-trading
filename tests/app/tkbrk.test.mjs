@@ -194,3 +194,21 @@ test('📐 카드: 돌파 되돌림 대기·성공·놓침·실패 · 예전 vs 
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/tkbrk/.test(read(f)), f);
   assert.ok(TECH.filter(T => T.fam === 'brk').every(T => TB.isBrk(T.id)) && TB.BRK_IDS.length === 5);
 });
+
+test('검토: 전체 밀림 평균만 높아도 자기 기록 없는 코인은 thin 아님 · 호가 합 0(모름)은 안 거름 · 목표 반올림이 손절 × 2 밑으로 안 감 · 되돌림 뒤 무너진 값은 안 삼', async () => {
+  mem.clear(); TR.tkReset();
+  const S0 = TB.slipLoad(); for (let i = 0; i < 5; i++) TB.slipAdd(S0, 'KRW-Z', 0.5, T0 + i); TB.slipSave(S0);
+  assert.ok(TB.slipOf(TB.slipLoad(), 'KRW-A') > TB.TB.slipMax, '전체 기본값은 0.25% 넘음');
+  const { eng, calls } = fakeEng();
+  const r = await TR.tkTry(eng, TR.tkLoad(), { U: ['KRW-A'], ob: obOk(), famAt: {}, coinAt: {}, B: {} }, { id: 'rsi', m: 'KRW-A', at: T0, e: 1000, c: 1000, why: 'y' }, T0 + 1000);
+  assert.ok(r.pos, JSON.stringify(r)); const a = calls.find(c => c[0] === 'buy')[1]; assert.ok(a.sizeK < 0.0625, '크기는 전체 기본값으로 줄임');
+  const { eng: e2 } = fakeEng();
+  const rz = await TR.tkTry(e2, TR.tkLoad(), { U: ['KRW-Z'], ob: { 'KRW-Z': obOk()['KRW-A'] }, famAt: {}, coinAt: {}, B: {} }, { id: 'rsi', m: 'KRW-Z', at: T0, e: 1000, c: 1000, why: 'y' }, T0 + 1000);
+  assert.equal(rz.no, 'thin', '자기 기록이 높은 코인은 thin');
+  assert.equal(TB.thinNo(0, 1e4, 0), '', '호가 합 0 = 모름');
+  for (let s = 0.3; s <= 1.2; s += 0.0013) { const t = TB.tkTgCap(9, s); assert.ok(t >= 2 * s - 1e-9, `${s} → ${t}`); }
+  mem.clear(); TR.tkReset();
+  const { eng: e3, calls: c3 } = fakeEng();
+  const r3 = await TR.tkTry(e3, TR.tkLoad(), { U: ['KRW-A'], ob: obOk({ bid: 990 }), famAt: {}, coinAt: {}, B: {} }, { id: 'vol', m: 'KRW-A', at: T0, e: 1000, c: 1000, why: 'x', rt: { line: 998, lo: 998.5 } }, T0 + 1000);
+  assert.match(r3.no, /돌파선/); assert.ok(!c3.some(c => c[0] === 'buy'));
+});

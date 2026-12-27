@@ -33,7 +33,7 @@ export function tkTgCap(tg, sl, px = 0, seen = 0) {
   sl = +sl; tg = +tg; if (!(sl > 0)) return tg;
   let t = Math.min(tkTgHi(sl), Math.max(up2(TB.rr * sl), fin(tg) ? tg : 0));
   if (+px > 0) { const tp = tickPct(+px, seen); if (fin(tp) && t < TB.ticks * tp - 1e-9) t = up2(TB.ticks * tp); }
-  return Math.round(t * 100) / 100;
+  return Math.max(Math.round(t * 100) / 100, up2(TB.rr * sl)); // 반올림이 손절 × 2 아래로 내리지 않게
 }
 
 // ── ① 되돌림 확인 ─────────────────────────────────────────────────────────
@@ -105,12 +105,14 @@ export function slipOf(d, m) {
   return r3(Math.max(0, +v || 0));
 }
 // 크기 배수: (손절 + 왕복) ÷ (손절 + 예상 밀림 + 왕복) → 손절까지 잃는 돈(원)이 밀림까지 넣어도 계획과 같게
+// 이 코인 자기 밀림 기록이 있나 (얇은 호가 거르기는 자기 기록 있는 코인만 · 전체 평균이 높다고 모든 코인을 막지 않음)
+export const slipOwn = (d, m) => +d?.by?.[m]?.n > 0;
 export const slipK = (sl, xs, rt) => (+sl > 0 && +xs > 0 ? (+sl + (+rt || 0)) / (+sl + +xs + (+rt || 0)) : 1);
-// 얇은 호가 ('' 이면 삼) · bd: 매수 1~3호가 합(원 · 모르면 거르지 않음) · est: 살 금액 어림
+// 얇은 호가 ('' 이면 삼) · bd: 매수 1~3호가 합(원 · 모르거나 0 이면 거르지 않음) · xs: 이 코인 자기 기록이 있을 때의 예상 밀림 (전체 기본값만으론 안 거름) · est: 살 금액 어림
 export function thinNo(bd, est, xs) {
   if (+xs > TB.slipMax + 1e-9) return `thin: 예상 밀림 ${r3(+xs)}% > ${TB.slipMax}%`;
   const need = Math.max(TB.thinX * (+est || 0), TB.thinKRW);
-  if (fin(bd) && bd >= 0 && bd < need) return `thin: 매수 1~3호가 ${Math.round(bd).toLocaleString()}원 < ${Math.round(need).toLocaleString()}원`;
+  if (fin(bd) && bd > 0 && bd < need) return `thin: 매수 1~3호가 ${Math.round(bd).toLocaleString()}원 < ${Math.round(need).toLocaleString()}원`;
   return '';
 }
 // 코인별 밀림 목록 (화면 · 최근 순 · n 건)
