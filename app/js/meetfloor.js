@@ -86,6 +86,7 @@ export function mfCand(res, out, cfg = {}, { price = null } = {}) {
   const buy = res.decision === 'BUY';
   const gate = buy ? SOFT_BUY[out] : res.reason === 'ace' ? SOFT_HOLD[out] : null;
   if (!gate) return null; // 막는 관문(HARD)이나 승우 앞에서 끝난 회의(다인 관망·리스크 위원회)는 아님
+  if (res.amW?.live) return { no: '👔 조건 주문이 이미 지켜봄' }; // 🔧 검사: 바닥으로 산 뒤 그 조건 주문이 ➕ 더 사면 ×0.3 이 아니게 됨 (설치 순서와 무관하게 막음)
   const sp0 = +pick.book?.spreadPct;
   if (!fin(sp0)) return { no: '호가 차이 모름' };
   if (sp0 / 2 > MF.spHalf + 1e-9) return { no: `호가 차이 반 ${r2(sp0 / 2)}% > ${MF.spHalf}%` };
@@ -105,8 +106,11 @@ export function mfCand(res, out, cfg = {}, { price = null } = {}) {
 export function mfRes(c, { price = null, now = Date.now() } = {}) {
   const r = c.res, pk = { ...r.pick, mf: 1, ...(price > 0 ? { ticker: { ...r.pick.ticker, price }, seenAt: now } : {}) };
   const sm = +r.guard.size_multiplier;
-  const { wait, extras, others, sizeX, extra, ...x } = r;
-  return { ...x, pick: pk, decision: 'BUY', mf: 1, strong: false, ace: { ...r.ace, decision: 'BUY' }, guard: { ...r.guard, approve: true, size_multiplier: Math.max(0.25, Math.min(1, sm > 0 ? sm : 1)) }, ai: { ...(r.ai || {}), mf: 1 }, via: r.via || undefined };
+  // 🔧 검사: 다른 '더 사기' 장치 꼬리표(👔 am·📝 ad·⏳ acd·👔 av 거절권)는 뗌 → 그 장치의 하루 한도·증명 성적에 안 섞이고, 그 장치가 연습 중이라 'conf' 로 되돌리지 않음 (크기는 아래 ×0.3 이 정함)
+  const { wait, extras, others, sizeX, extra, am, amK, amW, amP, acd, ad, adF, adX, forceProbe, ...x } = r;
+  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, ...ai0 } = r.ai || {};
+  const { av, am: _c1, amS, ...ace0 } = r.ace || {};
+  return { ...x, pick: pk, decision: 'BUY', mf: 1, strong: false, ace: { ...ace0, decision: 'BUY' }, guard: { ...r.guard, approve: true, size_multiplier: Math.max(0.25, Math.min(1, sm > 0 ? sm : 1)) }, ai: { ...ai0, mf: 1 }, via: r.via || undefined, ...(r.cfd && typeof r.cfd === 'object' ? { cfd: { ...r.cfd, ...(Array.isArray(r.cfd.cc) ? { cc: [...r.cfd.cc] } : {}) } } : {}) }; // 🎚 cfd 는 복사 (회의 결과를 안 건드림)
 }
 
 // ── 지금 바닥 매수를 해도 되나 (엔진 this) → '' 면 됨 ─────
@@ -157,7 +161,8 @@ export function mfCount(res, out, now = Date.now()) {
 const pool = eng => (eng.mfPool ||= new Map());
 async function tryFloor(eng, cands, { now = Date.now(), src = 'meet', price = null } = {}) {
   const mode = eng.cfg?.mode || 'dry';
-  const ok = cands.filter(c => c && c.res && !coinRecent(c.res.market, now, mode) && !(eng.st?.positions || []).some(p => p.market === c.res.market));
+  const ok = cands.filter(c => c && c.res && !coinRecent(c.res.market, now, mode) && !(eng.st?.positions || []).some(p => p.market === c.res.market)
+    && c.res.market !== eng.st?.reMeet?.market && c.res.market !== eng.st?.pending?.market); // 🔧 검사: 🔁 재회의 코인은 늘 막힘 → 다른 후보를 고름
   if (!ok.length) return null;
   ok.sort((a, b) => b.ev - a.ev);
   const c = ok[0], res2 = mfRes(c, { price, now }), nm = res2.name || res2.market;
@@ -174,6 +179,10 @@ async function tryFloor(eng, cands, { now = Date.now(), src = 'meet', price = nu
   if (bought) {
     const st = mfState(); st.buys.push({ at: now, m: res2.market, md: mode, src }); stSave();
     try { for (const w of [...(eng.st?.waits || [])]) if (w?.market === res2.market) eng.st.waits = eng.st.waits.filter(x => x !== w); eng.save?.(); } catch { /* 작전은 그대로 */ }
+    // 🔧 검사: 같은 코인을 지켜보던 👔 조건 주문 · ⏳ 조건부 · ⏳ 한 봉 더 보기도 끝 (바닥 매수 뒤 ➕ 더 사기·코드 몫으로 겹치지 않게)
+    try { for (const o of [...(eng.amOn || [])]) if (o?.m === res2.market && !o.done) eng.amEnd?.(o, 'floor', now); } catch { /* 기록만 */ }
+    try { for (const o of [...(eng.acOn || [])]) if (o?.m === res2.market && !o.done) eng.acEnd?.(o, 'floor', now); } catch { /* 기록만 */ }
+    try { if (Array.isArray(eng.nmW)) eng.nmW = eng.nmW.filter(w => w?.m !== res2.market); } catch { /* 기록만 */ }
   } else try { eng.ui?.say?.('GUARD', `🛎 ${nm}: 바닥 매수도 막는 관문에 걸려 안 삽니다 (${out})`); } catch { /* 말만 */ }
   eng.mfLast = { at: now, m: res2.market, out, src };
   return out;
@@ -218,12 +227,12 @@ export async function mfAfterWaits(eng, gone, now = Date.now()) {
 export function mfShrink(pd, cfg = {}) {
   if (!pd || !pd.ai?.mf || pd.mfDone) return null;
   pd.mfDone = 1;
-  const tot = (+pd.krw || 0) + (+pd.split?.rest || 0);
+  const tot = Math.max((+pd.krw || 0) + (+pd.split?.rest || 0), +pd.dca?.S || 0); // 🐘 나눠 사기 계획이면 전체(S) 기준
   const u0 = (+pd.cbx > 1 ? +pd.cbx : 1) * (+pd.vs?.r > 1 ? +pd.vs.r : 1) * (+pd.sizeK > 1 ? +pd.sizeK : 1);
   let krw = Math.floor(tot * MF.k / u0);
   if (krw < MF.minKRW) krw = Math.min(tot, MF.minKRW); // 혼자 팔 수 있는 최소 (평소 크기보다 크게는 안 함)
   if (!(krw > 0)) return null;
-  delete pd.split;
+  delete pd.split; delete pd.dca; // 🔧 검사: 🐘 dca 가 남으면 approveNow 가 p.krw = dca.S (전체) 로 되돌리거나 2·3차를 더 삼
   pd.krw = krw;
   const rt = ((+cfg.feePct || 0) + (+cfg.slippagePct || 0)) * 2;
   pd.maxLossKRW = Math.round(krw * ((+pd.stopPct || 0) + rt) / 100);
@@ -240,7 +249,12 @@ export function mfInstall(Engine) {
   const isMf = r => !!r?.mf;
   // 넘기는 관문 (바닥 매수 후보에만)
   wrap('needConf', function (o, a) { return this.mfNc ? 0 : o.apply(this, a); });
-  wrap('v196Pre', function (o, a) { const r = o.apply(this, a); return isMf(a[0]) && ['rdrop', 's2rest', 'lowconf'].includes(r) ? '' : r; });
+  wrap('v196Pre', function (o, a) {
+    const r = o.apply(this, a);
+    if (!isMf(a[0])) return r;
+    try { const cf = a[0].cfd; if (cf?.cgr) { delete cf.cgr; if (Array.isArray(cf.cc)) cf.cc = cf.cc.slice(0, 4); } } catch { /* 표시만 */ } // 🔧 검사: 🔓 확신도 구제 꼬리표(cfc[4])는 뗌 → 바닥 매수가 구제 성적(15건 합 · 3일 쉼)에 안 섞임
+    return ['rdrop', 's2rest', 'lowconf'].includes(r) ? '' : r;
+  });
   wrap('inspVeto', function (o, a) { return isMf(a[0]) ? null : o.apply(this, a); });
   wrap('lateCheck', function (o, a) { return isMf(a[0]) ? Promise.resolve(null) : o.apply(this, a); });
   wrap('gateGone', function (o, a) { return isMf(a[0]) ? '' : o.apply(this, a); });

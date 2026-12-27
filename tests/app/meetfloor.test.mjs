@@ -188,3 +188,43 @@ test('⚙ meetFloor 네 곳 · 한 번 옮기기 · 💾 · 📋 · SW · README
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/meetfloor|meetFloor|\.mf\b/.test(read(f2)), f2);
   assert.match(read('app/js/simpass.js'), /import\('\.\/meetfloor\.js'\)\.then\(m => m\.mfInstall\(Engine\)\)/);
 });
+
+test('🔧 검사: 다른 장치 꼬리표 뗌 · 👔 실전 조건 주문이 지켜보는 코인은 후보 아님 · 🐘 나눠 사기 계획도 ×0.3 (되돌려 키우지 않음)', () => {
+  const c = cfg0();
+  const r = M.mfRes(M.mfCand(res({ am: '3', amK: 0.3, ad: '2', adF: 1, acd: { k: 'x' }, forceProbe: true, ai: { am: '3', ad: '2', adX: 1, rp: 1 }, ace: { decision: 'BUY', confidence: 70, av: { verdict: 'reject' }, am: '3', amS: 1 } }), 'conf', c));
+  for (const k of ['am', 'amK', 'ad', 'adF', 'acd', 'forceProbe']) assert.equal(r[k], undefined, k);
+  assert.deepEqual(r.ai, { rp: 1, mf: 1 }); assert.equal(r.ace.av, undefined); assert.equal(r.ace.am, undefined); assert.equal(r.ace.amS, undefined);
+  const hold = o => res({ decision: 'HOLD', ace: { decision: 'HOLD', confidence: 70 }, wait: {}, ...o });
+  assert.match(M.mfCand(hold({ amW: { live: true, g: '4' } }), 'ace', c).no, /조건 주문/);
+  assert.ok(M.mfCand(hold({ amW: { live: false, g: '4' } }), 'ace', c)?.res, '연습 조건 주문은 그대로 후보');
+  const pd = { ai: { mf: 1 }, krw: 25000, stopPct: 0.7, dca: { S: 50000 }, split: { rest: 0 } };
+  const x = M.mfShrink(pd, c); assert.equal(x.tot, 50000); assert.equal(pd.krw, 15000); assert.equal(pd.dca, undefined); assert.equal(pd.split, undefined);
+  assert.equal(M.mfShrink(pd, c), null, '한 번만');
+});
+
+test('🔧 검사: 🔁 재회의 코인은 고르지 않음 · 산 뒤 같은 코인 👔·⏳·한 봉 더 보기 끝', async () => {
+  reset();
+  const { e } = await engine();
+  fresh(e); e.mfSince = Date.now() - 100 * MIN; e.st.reMeet = { market: 'KRW-AAA' };
+  assert.equal(await e.buyStep(res(), null), 'conf'); assert.equal(e.st.positions.length, 0, '재회의 코인'); assert.equal(M.mfState().buys.length, 0);
+  delete e.st.reMeet;
+  const ended = [];
+  e.amOn = [{ m: 'KRW-AAA', live: true }, { m: 'KRW-BBB', live: true }]; e.amEnd = (x, o) => { ended.push(['am', x.m, o]); e.amOn = e.amOn.filter(y => y !== x); };
+  e.acOn = [{ m: 'KRW-AAA', live: true }]; e.acEnd = (x, o) => { ended.push(['ac', x.m, o]); e.acOn = e.acOn.filter(y => y !== x); };
+  e.nmW = [{ m: 'KRW-AAA' }, { m: 'KRW-CCC' }];
+  fresh(e); e.mfSince = Date.now() - 100 * MIN;
+  await e.buyStep(res(), null);
+  assert.equal(e.st.positions[0]?.ai?.mf, 1);
+  assert.deepEqual(ended, [['am', 'KRW-AAA', 'floor'], ['ac', 'KRW-AAA', 'floor']]);
+  assert.deepEqual(e.amOn.map(x => x.m), ['KRW-BBB']); assert.deepEqual(e.nmW.map(x => x.m), ['KRW-CCC']);
+  delete e.amOn; delete e.acOn; delete e.amEnd; delete e.acEnd; delete e.nmW;
+});
+
+test('🔧 검사: 🎚 cfd 는 복사 · 바닥 매수엔 🔓 구제 꼬리표 안 붙음', async () => {
+  const c = cfg0(), r0 = res({ cfd: { v: 50, thr: 60, cc: [50, 50, 60, 0] } }), r = M.mfRes(M.mfCand(r0, 'conf', c));
+  assert.notEqual(r.cfd, r0.cfd); assert.notEqual(r.cfd.cc, r0.cfd.cc);
+  class F { v196Pre(x) { x.cfd.cgr = 1; x.cfd.cc = [...x.cfd.cc.slice(0, 4), 1]; return 'lowconf'; } }
+  M.mfInstall(F); const f = new F();
+  assert.equal(f.v196Pre(r), '', '🎚 넘김'); assert.equal(r.cfd.cgr, undefined); assert.equal(r.cfd.cc.length, 4);
+  const plain = res({ cfd: { cc: [1, 2, 3, 0] } }); assert.equal(f.v196Pre(plain), 'lowconf', '보통 회의는 그대로'); assert.equal(plain.cfd.cgr, 1);
+});
