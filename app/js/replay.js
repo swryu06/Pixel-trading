@@ -111,7 +111,7 @@ export function rpTrade(t) {
   if (!t || t.gone || !t.market || t.mode === 'hand') return null;
   const o = Date.parse(t.opened), c = Date.parse(t.at), e = +t.entry, x = +t.exit;
   if (!fin(o) || !fin(c) || c < o || !(e > 0) || !(x > 0)) return null;
-  return { m: t.market, o, c, e, x, sp: +t.stopPct0 > 0 ? +t.stopPct0 : 0, tg: +t.targetPct0 > 0 ? +t.targetPct0 : 0, via: String(t.via || ''), pct: +t.pct, raw: t };
+  return { m: t.market, o, c, e, x, sp: +t.stopPct0 > 0 ? +t.stopPct0 : 0, tg: +t.tf?.t0 > 0 ? +t.tf.t0 : +t.targetPct0 > 0 ? +t.targetPct0 : 0 /* 🎯 v228.91 맞춘 목표 전 값 */, via: String(t.via || ''), pct: +t.pct, raw: t };
 }
 // 1분봉 창: 산 1분 전 ~ 판 뒤 120분 (지금까지)
 export const rpWin = (t, now) => ({ from: t.o - 60e3, to: Math.min(now, t.c + RP.postMin * 60e3) });

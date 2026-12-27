@@ -32,7 +32,7 @@ test('✂ 승우 짧은 답 규칙: summary 에 확신을 적으라고 하지 �
   const ag = read('app/js/agents.js');
   assert.ok(!/결론·확신·이유/.test(ag));
   assert.match(ag, /확신 숫자는 confidence 에만/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.90';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.90'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.91';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.91'/);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
 });
