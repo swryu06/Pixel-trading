@@ -134,9 +134,9 @@ export function hbOutcome(row, w) {
 export function hbBought(row, trades = [], positions = [], o = {}) {
   const lo = row.at - 2 * 60e3, hi = row.at + HB.boughtMin * 60e3, vOk = x => !(o.via instanceof Set) || o.via.has(x?.via || 'meet'); // 💪 v228.91 via: 이 길로 산 것만 (없으면 다)
   const t = trades.find(t => t && !t.gone && t.market === row.m && vOk(t) && (o => fin(o) && o >= lo && o <= hi)(Date.parse(t.opened)));
-  if (t) return { b: 1, ...(fin(+t.pct) ? { x: r3(+t.pct) } : {}), ...(t.ai?.am ? { am: 1 } : {}) }; // 👔 v228.111 승우 매수 늘리기로 산 것 (저항 완화·규칙 공부 되돌림에 안 섞음)
+  if (t) return { b: 1, ...(fin(+t.pct) ? { x: r3(+t.pct) } : {}), ...(t.ai?.am || t.ai?.ad || t.ai?.adX ? { am: 1 } : {}) }; // 📝 v228.N 다인·승우 더 사기도 · 👔 v228.111 승우 매수 늘리기로 산 것 (저항 완화·규칙 공부 되돌림에 안 섞음)
   const p = positions.find(p => p && p.market === row.m && vOk(p) && fin(+p.openedAt) && +p.openedAt >= lo && +p.openedAt <= hi);
-  return p ? { b: 1, ...(p.ai?.am ? { am: 1 } : {}) } : null;
+  return p ? { b: 1, ...(p.ai?.am || p.ai?.ad || p.ai?.adX ? { am: 1 } : {}) } : null;
 }
 // 실제 거래 평균 (7일 · 같은 모드 · 직접 매매·지운 것 빼고)
 export function boughtAvg(trades = [], mode = 'dry', now = Date.now()) {

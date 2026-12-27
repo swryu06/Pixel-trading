@@ -333,6 +333,7 @@ export function installSp(Engine) {
   try { import('./strong.js').then(m => m.sgInstall(Engine)).catch(() => {}); } catch { /* 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./morebuy.js').then(m => m.mbInstall(Engine)).catch(() => {}); } catch { /* 🛒 v228.106 매수 횟수 늘리기 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./acemore.js').then(m => m.amInstall(Engine)).catch(() => {}); } catch { /* 👔 v228.111 승우 매수 늘리기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.N 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   const w0 = P.v175Wide;
   P.spInst = 1;
