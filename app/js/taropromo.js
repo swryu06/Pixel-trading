@@ -14,7 +14,7 @@
 //  ⚡스캘핑에서만 씀 (짝 자료 = 스캘핑 점수판 · 스윙 코드 점수는 다른 계산)
 import { preds, agentStats } from './journal.js';
 import { load, save, isEvidenceTeam } from './store.js';
-import { corr, meetStat, teamWeights, rankSkill, AG, CALIB } from './scorelearn.js';
+import { corr, meetStat, teamWeights, rankSkill, learnY, AG, CALIB } from './scorelearn.js';
 import { isScalp } from './sim.js';
 import { taroLearnCard } from './tarolearn.js'; // 🔧 코드 민재 학습 칸
 
@@ -131,7 +131,7 @@ export function taroWeights(cfg = {}, ag = agentStats(), R = rankSkill()) {
 }
 // 엔진·카드용: 저장 상태로 정하고 바뀌면 저장 · use = 승격 + ⚙ 켬 + ⚡스캘핑 · W = 승격 때 쓸 무게 (기준 지키기·점수판)
 export function taroPromoNow(cfg = {}, list = preds(), now = Date.now()) {
-  const prev = load(PROMO_KEY, null), W = taroWeights(cfg, agentStats(list), rankSkill(list));
+  const y = learnY(cfg, list, now), prev = load(PROMO_KEY, null), W = taroWeights(cfg, agentStats(list, undefined, y === 'x30' ? 'x30' : 'hit'), rankSkill(list, y)); // ⏱ v228.92 승격 무게도 회의와 같은 채점 시간 (⚖️ 켬 · ⚡스캘핑 · x30 120줄↑ → 30분)
   const ev = taroEvidence(list, prev?.since ?? null, W), st = taroDecide(ev, prev, now);
   const changed = !!st.on !== !!prev?.on;
   if (changed) save(PROMO_KEY, { on: st.on, since: st.since, n: st.n, blocks: st.blocks, t: st.t, mean: st.mean, why: st.why });

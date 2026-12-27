@@ -31,8 +31,9 @@ const putLog = a => { try { save(DPR.log, a.slice(-DPR.keep)); } catch { /* 기�
 export function dprAdd(row) { if (!row || !row.m) return; const a = dprLog(); a.push(row); putLog(a); }
 
 // 후보 숫자 (점수판 줄 b · 회의 후보 pick) → 비교할 특징
-export function dprFeat({ total, need, pick = null, rk = null, at = Date.now(), regime = null } = {}) {
-  const sf = pick?.sf || {};
+export function dprFeat({ total, need, pick = null, rk = null, at = Date.now(), regime = null, wkD = null } = {}) {
+  const sf = pick?.sf || {}; // ⚖️ v228.92 wkD: 무게 합계 유지로 바뀐 몫 → 예전 합계 크기로 비교 (예전 기록과 같은 자)
+  if (fin(+total) && fin(+wkD)) total = +total - +wkD;
   const f = {
     g: fin(+total) && fin(+need) ? r2(+total - +need) : null,
     r30: num(rk ? rk.r30 : sf.ret30m), pos: num(rk ? rk.pos : sf.posIn60mRangePct), vw: num(rk ? rk.vw : sf.vsVwap60mPct),
@@ -110,7 +111,7 @@ export function dprBoot(list = []) {
     const k = `${p.at}|${p.market}`, t = team.get(k); if (!t || t.big) continue;
     if (t.ip?.cf || ((p.ia === 'N' || t.ip?.v === 'N') && !t.ip?.dw)) continue;
     const at = Date.parse(p.at); if (!fin(at)) continue;
-    const f = dprFeat({ total: fin(+t.cfT) ? t.cfT : t.total, need: t.need, rk: t.rk || {}, at });
+    const f = dprFeat({ total: fin(+t.cfT) ? t.cfT : t.total, need: t.need, rk: t.rk || {}, at, wkD: t.wkD });
     const a = ace.get(k), v = !p.b && a && !a.code && !(Array.isArray(a.codes) && a.codes.length);
     out.push({ at, m: p.market, y: p.b ? 0 : 1, ...(v ? { v: 1 } : {}), f, bt: 1 });
   }

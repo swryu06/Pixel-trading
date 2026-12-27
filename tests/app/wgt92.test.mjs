@@ -115,7 +115,7 @@ const io = () => ({ said: [], busy() {}, say(a, t) { this.said.push([a, t]); }, 
 test('⚖️ 회의: 끔 = 예전 합계 그대로 (민재 몫만) · 켬 = 합계 유지 · 줄마다 wkD · 🎯 관문엔 예전 합계 · 점수판 기록 wk·wkD · AI 지시문 무게 그대로', async () => {
   mem.clear(); WK._resetWk();
   const seen = [];
-  const evGate = board => { seen.push(board.map(b => [b.market, b.total])); return null; };
+  const evGate = board => { seen.push(board.map(b => [b.market, +((b.total - (b.wkD || 0)).toFixed(2))])); return null; }; // 관문엔 실제 합계 + wkD (모델 입력만 예전 합계)
   const r0 = await runResearch(fakeLLM(PICKS), ctx({ wgtKeep: 'off' }, { evGate }), io());
   const a0 = r0.board.find(b => b.market === 'KRW-AAA'), b0 = r0.board.find(b => b.market === 'KRW-BBB');
   assert.equal(a0.total, 0.9); assert.equal(b0.total, 0.45); assert.ok(!('wkD' in a0)); assert.deepEqual(WK.wkTeam('KRW-AAA'), {});
@@ -125,7 +125,7 @@ test('⚖️ 회의: 끔 = 예전 합계 그대로 (민재 몫만) · 켬 = 합�
   // 민재 1.8 (합계 5 − 바닥 0.8×4) · 재윤·헌재 0.8 → 에이 1.8·2 + 0.8·2 + 0.8·2 = 6.8 · 비비 3.4
   assert.equal(a1.total, 6.8); assert.equal(b1.total, 3.4);
   assert.equal(a1.wkD, 5.9); assert.equal(b1.wkD, 2.95);
-  assert.deepEqual(seen.at(-1), old, '🎯 관문 입력은 예전 합계 (두 번 세지 않음)');
+  assert.deepEqual(seen.at(-1), old, '🎯 관문 모델 입력은 예전 합계 (두 번 세지 않음)');
   assert.deepEqual(WK.wkTeam('KRW-AAA'), { wk: 1, wkD: 5.9 });
   assert.deepEqual(WK.wkLast().w.map(x => x[0]), ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE']);
   assert.ok(r1.board.every(b => b.parts?.TARO !== undefined), '기록(parts)은 원래 점수');
@@ -266,13 +266,13 @@ test('📐 실전 적용: 재윤 회의 점수가 학습 점수로 (계산표 �
 test('☁️ 서버 → 폰 작은 칸 (wkSlim → wkIn · lmSlim → lmIn) · 📋 줄 · stSlice · viewer · main', () => {
   mem.clear(); WK._resetWk(); LM._resetLm();
   const now = Date.parse('2026-12-05T00:00:00Z');
-  S.save('wgtSt', { at: now - DAY, ph: 'rest', until: now + DAY, lw: { at: now, w: [['TARO_CODE', 0.55, 0.8], ['DIANA', 1, 1.22], ['NOVA', 1, 1.22], ['LEVI', 0.55, 0.8], ['VIBE', 0.96, 1.17], ['TAPE', 0.33, 0.8]] } });
+  S.save('wgtSt', { at: now - DAY, ph: 'on', lw: { at: now, w: [['TARO_CODE', 0.55, 0.8], ['DIANA', 1, 1.22], ['NOVA', 1, 1.22], ['LEVI', 0.55, 0.8], ['VIBE', 0.96, 1.17], ['TAPE', 0.33, 0.8]] } });
   const s = WK.wkSlim({ wgtKeep: 'auto' }, [], now, undefined, { y: 'x30', nx: 300, hm: 31 });
   assert.ok(JSON.stringify(s).length < 400, JSON.stringify(s).length);
   const v = WK.wkIn(JSON.parse(JSON.stringify(s)));
-  assert.equal(v.ph, 1); assert.equal(v.y, 1); assert.equal(v.nx, 300); assert.equal(v.hm, 31); assert.equal(v.w.length, 6);
+  assert.equal(v.ph, undefined); assert.equal(v.y, 1); assert.equal(v.nx, 300); assert.equal(v.hm, 31); assert.equal(v.w.length, 6);
   assert.deepEqual(WK.wkIn({ w: [['HACK', 1, 1], ['DIANA', 'x', 2]], n: -3 }), { n: 0, w: [] });
-  const line = WK.wkLine({ wgtKeep: 'auto' }, { ...v, u: Date.now() + DAY });
+  const line = WK.wkLine({ wgtKeep: 'auto' }, { ...v, ph: 1, u: Date.now() + DAY });
   assert.match(line, /⚖️ 직원 무게 합계 유지: ↩ 쉬는 중 .* · 민재 ×0\.55→×0\.8 · 재윤 ×1→×1\.22 .* 하준 ×0\.33→×0\.8 · 합계 4\.39→6\.01 · 최소 ×0\.8 · 채점 30분 \(짝 300줄\) · 보유 가운데 31분/);
   assert.match(WK.wkLine({ wgtKeep: 'off' }, {}), /끔/);
   assert.equal(WK.wkSlim({ wgtKeep: 'off' }, [], now), undefined);

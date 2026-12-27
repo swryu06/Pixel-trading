@@ -107,8 +107,9 @@ const refW = (ag, R) => {
   const g = rankGate({ ...ag }, R), w = k => (g[k]?.n >= 8 ? g[k].w : 1); // teamWeights 관문 → 회의 W() 와 같은 식
   return Object.fromEntries(ALL.map(k => [k, FX.includes(k) ? 0 : AG.includes(k) ? w(k) : BASE_W[k]]));
 };
-export const LEARN_KEY = 'learnOn'; // 🔁 지난 시험에서 쓰기로 했나 (폰에 저장 · 앱 다시 켜도 이어감)
-let memo = { at: 0, v: null };
+export const LEARN_KEY = 'learnOn'; // 🔁 지난 시험에서 쓰기로 했나 (폰에 저장 · 앱 다시 켜도 이어감) · ⏱ v228.92 y: 어느 결과 칸 공식인가 (다른 칸이면 쓰던 중 아님 → 엄격 시험부터)
+let memo = { xr: { at: 0, v: null }, x30: { at: 0, v: null } }; // ⏱ v228.92 결과 칸마다 따로 기억 (번갈아 불러도 서로 지우지 않음)
+const learnWas = y => { const s = load(LEARN_KEY, { on: false }) || {}; return !!s.on && (s.y || 'xr') === y; };
 //  was: 지금 학습 공식을 쓰는 중인가. 안 주면 자료 없이 부를 때만 폰 저장값, 자료를 넘기면 false (그 자료만으로 판단)
 //  cal: 📏 환산표(calibWeights 결과). 쓰는 중이면 학습도 환산 점수로 (회의가 환산 점수에 학습 무게를 곱하니까)
 //   · 시험 줄은 예전 70%로 만든 환산표로 바꿔서 잼 (최근 30%를 미리 보지 않게) · 비교 기준도 "기본 공식 + 환산"(학습이 안 돌 때 실제로 도는 공식)
@@ -118,9 +119,10 @@ export function learnWeights(list = null, now = Date.now(), ag = null, was = nul
   const useMemo = !list && !ag; // 부른 쪽이 자료를 안 줬을 때만 10분 기억 (ag 는 아래에서 채우니 미리 정함)
   if (cal === undefined) cal = useMemo ? calibWeights(null, now) : null;
   const calOn = !!(cal?.apply && AG.some(a => cal.T?.[a]?.tab));
-  if (useMemo && memo.v && now - memo.at < 10 * 60e3 && memo.v.calOn === calOn && (memo.v.y || 'xr') === y) return memo.v; // 환산표가 켜지고 꺼지면 다시 배움
-  if (was == null) was = useMemo ? !!load(LEARN_KEY, { on: false }).on : false;
-  const done = v => { if (useMemo) { memo = { at: now, v }; if (v.apply !== was) save(LEARN_KEY, { on: v.apply, at: now }); } return v; };
+  const mk = y === 'x30' ? 'x30' : 'xr', M = memo[mk];
+  if (useMemo && M.v && now - M.at < 10 * 60e3 && M.v.calOn === calOn) return M.v; // 환산표가 켜지고 꺼지면 다시 배움
+  if (was == null) was = useMemo ? learnWas(mk) : false;
+  const done = v => { if (useMemo) { memo[mk] = { at: now, v }; const s = load(LEARN_KEY, { on: false }) || {}; if (v.apply !== !!s.on || (s.y || 'xr') !== mk) save(LEARN_KEY, { on: v.apply, at: now, ...(mk !== 'xr' ? { y: mk } : {}) }); } return v; };
   const src = list || preds();
   const groups = learnRows(src, y), n = groups.reduce((t, g) => t + g.rows.length, 0);
   const cut = Math.floor(groups.length * LEARN.split), trG = groups.slice(0, cut), teG = groups.slice(cut), trRaw = trG.flatMap(g => g.rows);
@@ -172,7 +174,7 @@ export function blockT(lens, u, b, y) {
   const m = mean(d), s = sd(d) * Math.sqrt(d.length / (d.length - 1));
   return s > 0 ? +(m / (s / Math.sqrt(d.length))).toFixed(2) : m > 0 ? 9 : 0;
 }
-export function _resetLearn() { memo = { at: 0, v: null }; }
+export function _resetLearn() { memo = { xr: { at: 0, v: null }, x30: { at: 0, v: null } }; }
 
 // 🎓 직원(과 이미 오른 정도)별 순위 실력: 같은 회의 안 상관 · 건수 · 줄인 상관 · 상태
 export function rankSkill(list = preds(), y = 'xr') { return rankOf(learnRows(list, y).flatMap(g => g.rows)); }

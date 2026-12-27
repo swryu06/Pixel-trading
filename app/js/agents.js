@@ -750,7 +750,8 @@ export async function runResearch(llm, ctx, io) {
   // 🧠 v228.76 1층 모델: 민재는 늘 코드 (승격 증명 없이도 · 스윙도) · AI 비교 회의도 안 부름 (AI 0원) · 무게는 TARO_CODE (없으면 AI 민재 무게 그대로)
   const tu = ctx.taroUse?.code ? (stfA ? { ...ctx.taroUse, stf: 1, turn: () => false } : ctx.taroUse) : stfA ? stfTaroUse(ctx) : null, tb = s => taroScale(tu?.map, s);
   // ⚖️ v228.92 직원 무게 합계 유지 (wgtkeep.js · ⚙ wgtKeep · 꺼짐·쉬는 중 → null = 예전 그대로): 점수판에 더하는 직원 칸만 합계 = 직원 수 · 최소 ×0.8 (ctx.weights·지시문은 그대로)
-  const wkW = (() => { try { return wkFix(ctx.weights, ctx.cfg, { taro: tu ? 'TARO_CODE' : 'TARO', tape: !!(ctx.tapeRead || pr?.k) }); } catch { return null; } })(); let wkOld = false;
+  const wkTaro = tu ? 'TARO_CODE' : 'TARO'; // 회의 전(자리 고르기)은 체결 읽기가 있으면 하준 칸 포함 · 점수판은 아래에서 실제 하준 점수(k)가 있을 때만 다시 맞춤
+  let wkW = (() => { try { return wkFix(ctx.weights, ctx.cfg, { taro: wkTaro, tape: !!(ctx.tapeRead || pr?.k) }); } catch { return null; } })(), wkOld = false;
   // 🔟 v226.22 코드 가점(🗜 스퀴즈 · 📊 차트 특징 · 🟢 매매법 자리 · 🔁 같은 몰림 한 번만)은 회의 전 AI 자리 고르기와 점수판 합계가 같은 계산을 씀
   //  (예전엔 점수판 합계에만 있어 화면 1등이 AI 자리 밖이 되거나, 몰림이 겹쳐 부풀려진 코인이 자리를 가져갔음)
   // 🗜 시완 스퀴즈 해제 가점: 막 풀린 코인 + 최근 3일 같은 신호 성적이 비용 빼고 플러스일 때만 +0.5
@@ -872,6 +873,7 @@ export async function runResearch(llm, ctx, io) {
   if (suO && !pr) { const xs = ctx.snap.picks.filter(p => p.su?.id); io.say('TARO', xs.length ? `📐 차트 자리: ${xs.slice(0, 4).map(p => `${p.name} ${SU_KO[p.su.id]}${Number.isFinite(p.su.ev) ? ` (기대 ${p.su.ev > 0 ? '+' : ''}${p.su.ev}%)` : ''}`).join(', ')}` : '📐 차트 자리: 지금 후보엔 뚜렷한 단타 자리가 없어요'); }
   const n = await novaP;
   const k = await kP;
+  if (wkW) { try { wkW = wkFix(ctx.weights, ctx.cfg, { taro: wkTaro, tape: !!(k?.items?.length) }); } catch { wkW = null; } } // ⚖️ v228.92 하준 점수가 점수판에 없으면(체결 못 읽음 · 빈 답 · 지난 회의 재사용에 없음) 빼고 맞춤 (안 더하는 칸이 합계 몫을 가져가지 않게)
   const REG = { risk_on: '위험 선호', neutral: '중립', risk_off: '위험 회피' };
   if (!pr) io.busy('VIBE', true);
   const cm = await cmP;
@@ -994,7 +996,7 @@ export async function runResearch(llm, ctx, io) {
   if (bAdd) io.say('VIBE', `🛑 ${REG[v.regime] || v.regime} 기준 ${needBase} → ${need} (${bk.why || '통과 구간 성적이 손해'})`);
   // 🎯 v179 기대 수익 관문 (evgate.js · 엔진이 ctx.evGate 로 넘김): 후보마다 비용 뺀 기대 수익 ev · 그림자 표시 evW · 열렸을 때만 evA ('in' 기준 아래지만 회의 · 'hold' 기준 넘었지만 보류)
   //  모델 없음 · ⚙ 끔 · 실패 → null (예전 기준 그대로)
-  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD || b.wkD) ? board.map(b => (b.suD || b.wkD ? { ...b, total: +(sT(b) - (b.wkD || 0)).toFixed(2), ...(Number.isFinite(b.t0) && b.wkD ? { t0: +(b.t0 - b.wkD).toFixed(2) } : {}) } : b)) : board, v.regime, needN, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로
+  const evg = (() => { try { return ctx.evGate ? ctx.evGate(board.some(b => b.suD) ? board.map(b => (b.suD ? { ...b, total: sT(b) } : b)) : board, v.regime, needN, needBase) : null; } catch { return null; } })(); // 🔧 v195 검사: 관문은 예전 합계로 배웠으니 예전 합계(sT)로 · ⚖️ v228.92 wkD 는 줄에 그대로 실어 모델 입력(featOf)만 예전 합계로 (통과·보류 판단은 실제 합계) 예전 합계(sT)로
   for (const b of board) { const e = evg?.map?.get?.(b.market); if (e && Number.isFinite(e.ev)) { b.ev = e.ev; if (e.w) b.evW = 1; if (e.act) b.evA = e.act; } }
   // 🤝 v180 합의실 (consensus.js · 엔진 ctx.consensus · AI 0원): 분석 직원 6명이 토론 전에 서로 안 보고 낸 숫자 → k/6 · 합의 기대(비용 뺌) · 갈림 (점수판 줄 cn·cnK·cnD)
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
@@ -1148,7 +1150,7 @@ export async function runResearch(llm, ctx, io) {
     //  비슷한 지난 후보 12번↑ 중 90%↑가 거절됐으면 토론·다인 계획·리스크 위원회·승우를 안 부르고 관망 (결과 'orc' · zo 안 붙임 → DEB 줄 없음 · 스스로 배우는 고리 없음)
     if (zx && !dprBlock({ cfg: ctx.cfg, dpr: ctx.dpr, market: pick.market, strong, cf, big: isBigCap(pick.market), sure: zoc && a0.act === 'B' && zoSure(a0.ip) })) {
       let pj = null, f = null;
-      try { f = dprFeat({ total: top.total, need: needN, pick, regime: v?.regime || null }); pj = dprJudge(f, pick.market, dprHist(() => preds()), { av: avMode(ctx.cfg) !== 'off' }); } catch { pj = null; }
+      try { f = dprFeat({ total: top.total, need: needN, pick, regime: v?.regime || null, wkD: top.wkD }); pj = dprJudge(f, pick.market, dprHist(() => preds()), { av: avMode(ctx.cfg) !== 'off' }); } catch { pj = null; }
       if (pj?.skip) {
         io.say('INSP', dprSay(pj.n, pj.m));
         note('INSP', { summary: dprSay(pj.n, pj.m), sections: [{ h: `${pick.name} 🔮 다인 거절 예측`, items: [{ t: `비슷한 후보 ${pj.n}번 중 ${pj.m}번 거절 (${Math.round(pj.m / pj.n * 100)}%) · 기록 ${pj.rows}줄 · ${pj.days}일`, body: `점수 여유 ${f.g ?? '—'} · 30분 ${f.r30 ?? '—'}% · 1시간 위치 ${f.pos ?? '—'}% · VWAP ${f.vw ?? '—'}% · 호가 차이 ${f.sp ?? '—'}% · ${f.hr}시${pj.coin?.n ? ` · 이 코인 ${pj.coin.n}번 중 거절 ${Math.round(pj.coin.rate * 100)}%` : ''}` }] }] });
@@ -1610,7 +1612,7 @@ export async function runResearch(llm, ctx, io) {
       const pick = r.pick || ctx.snap.picks.find(p => p.market === c.market);
       dprHist(() => preds()); // 처음이면 점수판 기록에서 먼저 만듦
       const y = passes(r, ctx) ? 0 : 1, vg = y === 1 && r.reason === 'ace' && !!r.ace && !r.ace.code && !avConcrete(r.ace, RISK_KEYS); // v: 구체적 위험 없는 승우 관망 (👔 거절권만이면 매수가 됐을 후보 → 거절로 안 셈)
-      dprAdd({ at: Date.now(), m: c.market, y, ...(vg ? { v: 1 } : {}), f: dprFeat({ total: c.total, need: needN, pick, regime: v?.regime || null }) });
+      dprAdd({ at: Date.now(), m: c.market, y, ...(vg ? { v: 1 } : {}), f: dprFeat({ total: c.total, need: needN, pick, regime: v?.regime || null, wkD: c.wkD }) });
     } catch { /* 기록만 */ }
   };
   // 🩹 v226.15 한 후보 심사 중 AI 오류(잘린 답·과부하·통신 끊김)가 나도 회의 전체를 버리지 않음: 그 후보만 관망(reason 'error') · 앞에서 승우가 결재한 매수·점수판·직원 기록은 그대로

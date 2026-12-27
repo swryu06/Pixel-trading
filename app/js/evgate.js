@@ -335,13 +335,13 @@ export function evTick(cfg, now = Date.now(), { list = null } = {}) {
 }
 
 // ── 회의 연결 (엔진 → agents ctx.evGate) ──────────────────────────────────
-// 회의 중 후보 하나 → 점수판 줄과 같은 모양 (그 자리에서 숫자만)
+// 회의 중 후보 하나 → 점수판 줄과 같은 모양 (그 자리에서 숫자만) · ⚖️ v228.92 wkD 도 실음 (featOf 만 예전 합계로 · 통과 여부는 실제 합계)
 export function liveRow(b, pick, { need, needBase, btc15 = null, now = Date.now() } = {}) {
   let rk = {};
   // 엔진 기록과 같게: 점수판 후보에 rk 가 있을 때만 (스캘핑) · 그 값 + 빈 칸만 숫자표로 (엔진 rkPlus 와 같은 순서) → 스윙 회의는 배운 줄처럼 0
   try { rk = b?.rk ? { ...b.rk, ...numRk(pick || {}, { btc15: b.rk.btc ?? btc15 }, b.rk) } : {}; } catch { rk = {}; }
   const pn = (() => { try { return shakeOf(pick?.sim); } catch { return null; } })(), v = pick?.ticker?.value24hKRW;
-  return { at: new Date(now).toISOString(), parts: b.parts, total: b.total, t0: b.t0, knn: b.knn, need, needBase, rk, ...(fin(pn) ? { pn } : {}), ...(fin(+v) && v > 0 ? { v24: v / 1e8 } : {}) };
+  return { at: new Date(now).toISOString(), parts: b.parts, total: b.total, t0: b.t0, ...(fin(b?.wkD) ? { wkD: b.wkD } : {}), knn: b.knn, need, needBase, rk, ...(fin(pn) ? { pn } : {}), ...(fin(+v) && v > 0 ? { v24: v / 1e8 } : {}) };
 }
 // 회의 점수판 → Map(코인 → { ev, w(관문이라면 삼), act }) · 모델이 없거나 ⚙ 끔이면 null
 export function evBoard(cfg, board, picks, { regime, need, needBase, btc15 = null, now = Date.now(), m = evModel(), st = evState() } = {}) {

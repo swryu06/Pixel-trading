@@ -16,7 +16,11 @@
 //   바꾸기 전 40건 평균보다 낮고 t < −1 → 3일 예전 무게 방식 → 다시 켬 (그 뒤 거래만 셈) · 'on' 되돌림 없음 · 'off' 예전 그대로
 //  ⏱ 같은 스위치로 직원 무게 학습 채점을 회의 뒤 30분(x30)으로 (scorelearn learnY)
 //  🎯 관문: 관문 모델은 예전 합계로 배웠으니 회의가 그 회의의 예전 합계(합계 − wkD)를 넘김 (agents.js) · 점수판 줄에 wk·wkD 기록 → 다시 배울 때도 예전 합계로
-//   🛑 브레이크·🌫 회색·🏜 가뭄·🤖 낮은 점수 컷은 기록된 합계(새 크기)로 천천히 다시 배움 (8일·20묶음 · 바로 되조이지 않음 · 기준 자체는 안 바꿈)
+//   🛑 브레이크·🌫 회색·🏜 가뭄·🤖 낮은 점수 컷·🤝 합의 가점·⭐ 점수대는 기록된 합계(새 크기)로 천천히 다시 배움 (8일·20묶음 · 바로 되조이지 않음 · 기준 자체는 안 바꿈)
+//   🔮 다인 거절 예측(dprFeat)은 wkD 를 빼 예전 크기로 비교 (예전 기록과 같은 자)
+//   wkD 는 직원 칸 합(score)만의 차이: 🔁 같은 몰림 빼기(bc.dup)·🧭 시장 배수 몫(rgBoard)의 무게 차이는 안 넣음 (보통 0 · 많아야 몰림 몫 + RG.dMax)
+//  📐 학습 공식·🎓 관문이 이미 합계를 맞춘 무게라도 그 위에 다시 맞춤 (대표님 결정): 학습 0 → ×0.8 · 직원 칸 대 차트·장면·자리 칸 비율도 바뀜
+//   = 시험한 공식과 실제 회의 공식이 조금 다름 (📋 줄에 원래→맞춘 표시 · ↩ 자동 되돌림이 실제 거래로 지킴)
 import { load, save } from './store.js';
 import { stfCompare } from './stf.js';
 
@@ -121,7 +125,7 @@ export function holdMed(trades = []) {
 export function wkSlim(cfg, trades = [], now = Date.now(), st = wkState(), extra = {}) {
   if (wkMode(cfg) === 'off') return undefined;
   let r = { n: 0, mean: null, base: null, t: null }; try { if (fin(st.at)) r = stfCompare(trades, st.at, Math.max(st.at, fin(st.cut) ? st.cut : 0)); } catch { /* 숫자만 */ }
-  const lw = (last || st.lw)?.w || [];
+  const lw = wkRest(now, st) ? [] : (last || st.lw)?.w || []; // 쉬는 중엔 안 씀 → 보여 주지 않음
   return { ...(wkRest(now, st) ? { ph: 1, u: st.until } : {}), n: r.n, ...(fin(r.mean) ? { mean: r.mean } : {}), ...(fin(r.base) ? { base: r.base } : {}), ...(fin(r.t) ? { t: r.t } : {}),
     w: lw.filter(x => WK_KO[x[0]]).slice(0, 7).map(x => [x[0], r2(+x[1]), r2(+x[2])]), ...(extra.y === 'x30' ? { y: 1 } : {}), ...(fin(extra.nx) ? { nx: extra.nx } : {}), ...(fin(extra.hm) ? { hm: extra.hm } : {}) };
 }
@@ -140,7 +144,7 @@ export function wkLine(cfg, s) {
   const ws = (s?.w || []).map(x => `${WK_KO[x[0]]} ×${x[1]}→×${x[2]}`), b = (s?.w || []).reduce((t, x) => t + x[1], 0), a = (s?.w || []).reduce((t, x) => t + x[2], 0);
   const head = rest ? `↩ 쉬는 중 ~${md(s.u)} (예전 무게 방식)` : m === 'on' ? '✓ 켬 (되돌림 없음)' : '✓ 켬 (나빠지면 3일 되돌림)';
   const sc = s?.y === 1 ? `채점 30분 (짝 ${s.nx ?? '—'}줄)` : `채점 1시간 규칙 (30분 짝 ${s?.nx ?? 0}/120줄 모으는 중)`;
-  return `⚖️ 직원 무게 합계 유지: ${head}${ws.length ? ` · ${ws.join(' · ')} · 합계 ${r2(b)}→${r2(a)}` : ' · 회의 전'} · 최소 ×${WK.floor} · ${sc}${fin(s?.hm) ? ` · 보유 가운데 ${s.hm}분` : ''}`
+  return `⚖️ 직원 무게 합계 유지: ${head}${ws.length ? ` · ${ws.join(' · ')} · 합계 ${r2(b)}→${r2(a)}` : rest ? '' : ' · 회의 전'} · 최소 ×${WK.floor} · ${sc}${fin(s?.hm) ? ` · 보유 가운데 ${s.hm}분` : ''}`
     + ` · 바꾼 뒤 회의 거래 ${s?.n ?? 0}건${fin(s?.mean) ? ` 평균 ${pc(s.mean)}` : ''}${fin(s?.base) ? ` (전 40건 ${pc(s.base)})` : ''} · ${WK.n}건↑ 더 나쁘면(t < ${WK.t}) ${WK.offDays}일 예전 방식`;
 }
 export const wkHtml = (cfg, s) => { try { return `<p class="note wk">${esc(wkLine(cfg, s))}</p>`; } catch { return ''; } };

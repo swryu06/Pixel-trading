@@ -120,7 +120,8 @@ async function scoreTeamExit(api, ps, now) {
   const rideFill = p => p.xw === 'target' && Number.isFinite(p.xr) && p.xrd === undefined && young(p);
   const xvFill = p => age(p) >= XR.styleMin * 60e3 && young(p) && (p.xv && typeof p.xv === 'object' ? !('tl' in p.xv) : !('xv' in p) && buy(p));
   // ⏱ v228.92 예전 줄 (봉이 남은 16시간 안) 15·30분 한 번 채우기: 다른 채점으로 이미 그 코인 봉을 받을 때만 (이것 때문에 봉을 더 받지 않음)
-  const x3Fill = p => p.src === 'TEAM' && Number.isFinite(p.xr) && p.x30 === undefined && Number.isFinite(p.price) && young(p);
+  const x3On = (() => { try { return ['auto', 'on'].includes(settings()?.wgtKeep); } catch { return false; } })(); // ⚙ wgtKeep 'off' → 예전 그대로 (15·30분 칸 안 적음)
+  const x3Fill = p => x3On && p.src === 'TEAM' && Number.isFinite(p.xr) && p.x30 === undefined && Number.isFinite(p.price) && young(p);
   const xrDue = p => (p.xr === null && age(p) >= XR.min * 60e3) || redo(p) || (p.xv === null && age(p) >= XR.styleMin * 60e3) || rideFill(p) || xvFill(p);
   // 🩳 그림자 숏 (기록만): 다인 안 사기·대기 · 점수 ≤ −문턱 줄을 같은 봉으로 · 숏만 남은 코인은 한 번에 SHORT.extraPerRun 개까지만 봉을 더 받음
   const sxDue = p => p.sx === undefined && age(p) >= XR.min * 60e3 && young(p) && shortWant(p);
@@ -145,7 +146,7 @@ async function scoreTeamExit(api, ps, now) {
           p.x0 = +((w[0].open / p.price - 1) * 100).toFixed(3); // 회의 끝난 첫 5분봉 시가가 회의 가격과 얼마나 다른가 (점검용)
           if (x.why === 'target') rideSet(p, w); else { delete p.xrd; delete p.xru; } // 🏃 목표가 후보만
           if (p.nc) { try { ncRet(p, w); } catch { /* 📰 v228.46 기록만 */ } } // 📰 v228.46 뉴스 종류 후보: 같은 봉으로 5·30·60분 수익 (비용 뺌)
-          x3Set(p, w); // ⏱ v228.92 15·30분 (비용 뺌)
+          if (x3On) x3Set(p, w); // ⏱ v228.92 15·30분 (비용 뺌 · ⚙ 끔이면 안 적음)
           n++;
         }
         else if (now - t0 > XR.maxAgeH * 3600e3) { delete p.xr; n++; }
