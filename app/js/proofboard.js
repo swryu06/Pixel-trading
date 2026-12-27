@@ -28,6 +28,7 @@ import { PL, plMode, roundTripPct } from './risk.js';
 import { nameOf } from './names.js';
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
 import { MRE, mrMode, mrState, mrPh, mrFree, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다) · ✅ v228.106 바로 실전 (증명 없이 · 자동 복귀 n/12)
+import { ylState, ylProgress } from './yjlearn.js'; // 🎯 v228.111
 import { TY, tyLoad, tyStage } from './labty.js';
 import { NC, ncMode, ncState, ncProof } from './newscat.js';
 import { RG, rgMode, rgState, rgProof } from './regime.js';
@@ -329,6 +330,8 @@ plRegister({ id: 'stf', name: '🧠 1층 모델', set: 'stfPlan', ez: '토론·�
 
 // ⚙ 🧪 칸 중 진행을 못 읽는 것 (상태만) · 진짜 증명 길이 아닌 칸도 여기 (정리·검사·모드 등)
 // 📐 v228.108 유진 기술별 매수 길: 묶음 6줄 (바로 실전 ×0.25 · 진행 = ×0.5 증명에 가장 가까운 기술)
+// 🎯 v228.111 유진 손절 공부 (원인 규칙 그림자 → 증명 → 🧮 심판 → 실전 · 진행 = 가장 가까운 연습 규칙)
+plRegister({ id: 'yjLearn', name: '🎯 유진 손절 공부', set: 'yjLearn', ez: '손절 원인 규칙 → 증명된 것만 안 사기·반만 · 3일 쉼', state: cx => ylState(cx.cfg), progress: () => ylProgress() });
 for (const f of TK_FAM_IDS) plRegister({ id: `tk${f}`, name: `📐 유진 ${TK_FAM[f].ko}`, set: 'techLanes', ez: '기술마다 매수 길 · ×0.25 바로 실전 → 증명되면 ×0.5', state: cx => tkFamState(f, cx.cfg), progress: cx => tkFamProgress(f, cx.cfg) });
 export const PB_STATUS = Object.freeze([
   'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',

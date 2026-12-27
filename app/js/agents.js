@@ -1509,7 +1509,7 @@ export async function runResearch(llm, ctx, io) {
       const held = !!az?.live && az.act !== 'B';
       const dd = dp?.d, dw = dd?.decision === 'WAIT' && dd.entry > 0 ? { wait_price: dd.entry, stop_price: dd.plan.stop_price, target_price: dd.plan.target_price, rationale: z.thesis, summary: `${pick.name} 🪝 다인 대기 ${Number(dd.entry).toLocaleString()}원` } : null; // 📝 v229 다인이 정한 대기 가격 (코드가 조인 값)
       const rmSoon0 = !!ctx.willReMeet?.(top.market, sT(top), need);
-      // 🧱 v228.114 다인 관망 이유가 '바로 위 저항·매도벽' 하나뿐 → 👔 7번 15분 조건 주문 ×0.5 (4번과 같은 지켜보기 · 걸 때 코드 리스크 팀 태오→민호→서진 · 공지·BTC 급락·호가 얇음이면 안 걸음)
+      // 🧱 v228.115 다인 관망 이유가 '바로 위 저항·매도벽' 하나뿐 → 👔 7번 15분 조건 주문 ×0.5 (4번과 같은 지켜보기 · 걸 때 코드 리스크 팀 태오→민호→서진 · 공지·BTC 급락·호가 얇음이면 안 걸음)
       let amD = null;
       if (zx && !odOut && !held && !rmSoon0 && amMode(ctx.cfg) !== 'off' && amDainWallOnly(z, dp)) {
         try { const rk = preRisk(pick, { entry: +pick.ticker.price, plan: dp.plan }, ctx, sc); amD = amDain({ z, dp, pick, cfg: ctx.cfg, rk, cf, held, io }); if (!amD && rk && !rk.ok) io.say('ACE', `👔 승우: ${pick.name} 다인 매도벽 조건 주문 안 걸음 (리스크 팀: ${String(rk.why || '반대').slice(0, 60)})`); } catch { amD = null; }
