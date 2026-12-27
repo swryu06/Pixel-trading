@@ -134,7 +134,7 @@ const sgSave = (rows, now) => { save(SG.key, { v: 1, rows: sgPrune(rows, now) })
 // 30분 안 같은 코인 · 같은 묶음(그림자 a·i · 나머지 종류별)은 한 줄 · 실전 표시는 합침
 export function sgMerge(rows, add) {
   const out = [...rows]; let n = 0;
-  const grp = r => (r.k === 'i' ? 'a' : r.k);
+  const grp = r => (r.k === 'i' ? 'a' : r.k === 'o' ? `o${r.o || ''}` : r.k); // 🛠 v228.106 그림자 출신 줄(o)은 출신별로 따로 (j·u 가 서로 지우지 않게)
   for (const x of add) {
     const i = out.findIndex(y => y.m === x.m && grp(y) === grp(x) && !y.g && !y.gx && Math.abs(x.at - y.at) < SG.dedupMin * 60e3 && (x.k !== 'g' || (y.c?.[0] === x.c?.[0])));
     if (i < 0) { out.push(x); n++; continue; }
@@ -410,7 +410,7 @@ export function sgInstall(Engine) {
   // A: 1분 시세를 받은 뒤 (pollAll 성공 → kimpPollTick 자리)
   wrap('kimpPollTick', function (o, a) { try { this.skScanTick(a[0] ?? Date.now()); } catch { /* 💪 기록만 */ } return typeof o === 'function' ? o.apply(this, a) : undefined; });
   // B 실전: 혼자 강한 코인 2개를 1단계 깊게 볼 목록·회의 후보에
-  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg) && !(ubOnNow(this.cfg) && soLive('j'))) return w; /* 🛠 v228.106 💪 더하기 자리가 보통보다 나빠 3일 기록만이면 🚪 길로는 안 더함 (💪 AI 자리 증명 실전은 그대로) */ /* 🚪 v228.97 회의 막힘 풀기가 실전이면 💪 AI 자리 증명 없이도 더함 */ const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
+  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg) && !(ubOnNow(this.cfg) && soLive('j', Date.now(), undefined, this.cfg))) return w; /* 🛠 v228.106 💪 더하기 자리가 보통보다 나빠 3일 기록만이면 🚪 길로는 안 더함 (💪 AI 자리 증명 실전은 그대로) */ /* 🚪 v228.97 회의 막힘 풀기가 실전이면 💪 AI 자리 증명 없이도 더함 */ const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
   wrap('v175Picks', function (o, a) {
     const r = typeof o === 'function' ? o.apply(this, a) : undefined;
     try {
@@ -446,7 +446,7 @@ export function sgInstall(Engine) {
     skStrong(m, now = Date.now()) { const rs = this.skFresh(now); const x = rs?.by?.[m]; return x?.ok ? x : null; },
     skMeet(res, snap, now = Date.now()) {
       const held = (this.st?.positions || []).map(p => p.market);
-      let jSh = false; try { jSh = !sgLiveNow('pick', now, this.cfg) && ubOnNow(this.cfg, now) && !soLive('j', now); } catch { jSh = false; }
+      let jSh = false; try { jSh = !sgLiveNow('pick', now, this.cfg) && ubOnNow(this.cfg, now) && !soLive('j', now, undefined, this.cfg); } catch { jSh = false; }
       const add = sgMeetRows(res, snap, this.skFresh(now), this.cfg || {}, now, held, { jSh });
       if (!add.length) return 0;
       const M = sgMerge(sgRows(), add); if (M.n) sgSave(M.rows, now);

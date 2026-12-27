@@ -87,8 +87,9 @@ test('2) 출신 꼬리표: 보통 · 💪 더하기 · 🚪 하락분 빼고/자
   const rows = [{ p: a, best0: 2 }, { p: j, best0: 1.5 }, { p: u, best0: 1.3, b0o: 0.8, ubA: 0.5 }, { p: w, best0: 1.6 }, { p: b, best0: 1.1 }];
   assert.deepEqual(SO.soOrigins([a, j, u, w, b], { rows, min: 1, old0: [a, j, u, b], bl: true }), { 'KRW-A': 'n', 'KRW-J': 'j', 'KRW-U': 'u', 'KRW-W': 'u', 'KRW-L': 'b' });
   assert.deepEqual(SO.soOrigins([a, b], { rows, min: 1 }), { 'KRW-A': 'n', 'KRW-L': 'n' }, '📉 꺼짐이면 보통');
+  assert.deepEqual(SO.soOrigins([a, w], { rows, min: 1, old0: [a], seats0: [a] }), { 'KRW-A': 'n', 'KRW-W': 'n' }, '💪 강한 순서(alt)로만 들어온 코인은 🚪 아님');
   const src2 = read('app/js/agents.js');
-  assert.match(src2, /ctx\.snap\.sgM\.o = soOrigins\(/); assert.match(src2, /ubOn = ubOn0 && soLive\('u'\)/);
+  assert.match(src2, /ctx\.snap\.sgM\.o = soOrigins\(/); assert.match(src2, /ubOn = ubOn0 && soLive\('u', Date\.now\(\), undefined, ctx\.cfg\)/);
 });
 const row = (o, v, at, k = 'c') => ({ m: `KRW-${o}${at}`, at, px: 1, rt: 0.2, k, o, g: [v, v, v], ...(k === 'o' ? { s: 1 } : {}) });
 test('2) 💪 더하기 자리가 보통보다 나쁨 (12줄 · t ≤ −1.5 · 평균 < 0) → 켤 때 바로 3일 기록만 · 보통 자리는 그대로 · 3일 뒤 다시', () => {
@@ -102,11 +103,13 @@ test('2) 💪 더하기 자리가 보통보다 나쁨 (12줄 · t ≤ −1.5 · 
   const eng = { cfg: { meetUnblock: 'auto' }, polls: [{ at: NOW, px: {} }] };
   const r = SO.soTick(eng.cfg, SO.soBook(), NOW); assert.match(r.say[0], /💪 강한 코인 더하기 자리 14줄 .* → 3일 기록만/);
   assert.equal(SO.soLive('j', NOW + 60e3), false); assert.equal(SO.soLive('u', NOW + 60e3), true, '다른 몫과 보통 자리는 그대로');
+  assert.equal(SO.soLive('j', NOW + 60e3, undefined, { meetUnblock: 'on' }), true, "쉬는 중에 ⚙ 'on' 으로 바꾸면 되돌림 없음");
+  assert.equal(SO.soCheck([...rows, ...Array.from({ length: 20 }, (_, i) => ({ ...row('n', -5, T0 + i), lv: 1 }))], 'j').bm, SO.soCheck(rows, 'j').bm, '실전 영향(lv) 줄은 보통 기준에 안 섞임');
   assert.equal(SO.soTick(eng.cfg, rows, NOW + 60e3), null, '쉬는 중엔 다시 안 봄');
   const back = SO.soTick(eng.cfg, rows, NOW + 3 * DAY + 1); assert.match(back.say[0], /다시 실전/); assert.equal(SO.soLive('j', NOW + 3 * DAY + 2), true);
   assert.equal(SO.soCheck(rows, 'j', SO.soState().j.cut).n, 0, '그 뒤 줄만 셈');
   assert.match(read('app/js/strong.js'), /if \(!this\.soBoot\) \{ this\.soBoot = 1; try \{ soTick\(/);
-  assert.match(read('app/js/strong.js'), /!\(ubOnNow\(this\.cfg\) && soLive\('j'\)\)/);
+  assert.match(read('app/js/strong.js'), /!\(ubOnNow\(this\.cfg\) && soLive\('j', Date\.now\(\), undefined, this\.cfg\)\)/);
 });
 test('2) 회의 줄에 출신 o · 기록만일 때 그림자 줄 k o · 표 · 카드 · ☁️ 서버 → 폰', () => {
   fresh();
@@ -196,4 +199,8 @@ test('4) 매수 직후 진단 호가: 산 직후 호가 → 거래 sp(📏) → 
   assert.equal(ED.edSprPut('p9', T0, 0.123, { dep: [5e6, 3e6], e0: 101, eng: { __edSpSeen: seen } }), true);
   const r = ED.edLoad().r.p9; assert.equal(r.spr, 0.123); assert.deepEqual(r.dep, [5e6, 3e6]); assert.equal(r.e0, 101); assert.ok(seen.has('p9'));
   assert.equal(ED.edSprPut('p8', T0, NaN), false);
+});
+test('2) 그림자 출신 줄(k o): 💪(j)·🚪(u) 줄이 서로 합쳐지지 않음', () => {
+  const a = { m: 'KRW-X', at: NOW, px: 1, rt: 0.2, k: 'o', s: 1, o: 'j' }, b = { ...a, at: NOW + 1, o: 'u' }, c = { ...a, at: NOW + 2 };
+  const M = G.sgMerge([a], [b, c]); assert.equal(M.n, 1); assert.deepEqual(M.rows.map(r => r.o), ['j', 'u']);
 });

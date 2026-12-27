@@ -23,13 +23,14 @@ const stat = xs => { const n = xs.length, m = n ? xs.reduce((a, b) => a + b, 0) 
 
 // ── 꼬리표 (agents 가 AI 자리 고를 때 · 순수): list = 자리 코인 (pick 객체) → { market: 'n'|'j'|'u'|'b' }
 //  rows: 회의 전 점검 줄 { p, best0, b0o?, ubA? } · min: 가장 낮은 기준 · old0: 🚪 예전 값으로 고른 자리 (켜졌을 때만) · bl: 📉 낮춘 기준 실전
-export function soOrigins(list = [], { rows = null, min = 1, old0 = null, bl = false } = {}) {
+//  seats0: 🚪 가 고른 자리 (old0 비교는 이 안의 코인만 · 💪 강한 순서(alt)로만 들어온 코인을 🚪 로 잘못 적지 않게)
+export function soOrigins(list = [], { rows = null, min = 1, old0 = null, seats0 = null, bl = false } = {}) {
   const out = {};
   for (const p of list || []) {
     if (!p?.market) continue;
     const r = rows ? rows.find(x => x.p === p) : null, b0 = r ? (r.b0o ?? r.best0) : null;
     out[p.market] = p.sgInj ? 'j'
-      : (Array.isArray(old0) && !old0.includes(p)) || (r && r.ubA > 0 && fin(b0) && b0 < min) ? 'u'
+      : (Array.isArray(old0) && (!Array.isArray(seats0) || seats0.includes(p)) && !old0.includes(p)) || (r && r.ubA > 0 && fin(b0) && b0 < min) ? 'u'
         : bl && r && fin(b0) && b0 < min + SO.blD ? 'b' : 'n';
   }
   return out;
@@ -39,7 +40,8 @@ export function soOrigins(list = [], { rows = null, min = 1, old0 = null, bl = f
 export const soState = () => { try { const s = load(SO.key, {}); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 export const soRest = (part, now = Date.now(), st = soState()) => { const x = st?.[part]; return !!x && x.ph === 'rest' && fin(x.until) && now < x.until; };
 // 이 몫을 실전으로 써도 되나 (쉬는 중이 아니면 true · 상태를 못 읽으면 true = 예전 그대로)
-export const soLive = (part, now = Date.now(), st) => { try { return !soRest(part, now, st ?? soState()); } catch { return true; } };
+//  cfg 를 주면 meetUnblock 'auto' 일 때만 쉼을 따름 ('on' = 되돌림 없음 · 쉬는 중에 'on' 으로 바꿔도 바로 실전)
+export const soLive = (part, now = Date.now(), st, cfg) => { try { if (cfg && cfg.meetUnblock !== 'auto') return true; return !soRest(part, now, st ?? soState()); } catch { return true; } };
 
 // ── 줄 (💪 sgBook) · 채점된 것만 (g[1] = 60분 뒤 · 규칙대로 · 비용 뺌)
 export const soBook = () => { try { const s = load('sgBook', null); return Array.isArray(s?.rows) ? s.rows.filter(r => r && typeof r === 'object' && fin(r.at)) : []; } catch { return []; } };
@@ -53,7 +55,7 @@ export function soTable(rows = [], now = Date.now()) {
 // 비교 (순수): part 자리 (실전 'c' + 쉬는 동안 그림자 'o') vs 보통 자리 ('c' · 'n') · since 뒤
 export function soCheck(rows = [], part = 'j', since = 0) {
   const R = rows.filter(r => seatRow(r) && graded(r) && r.at >= since);
-  const A = stat(R.filter(r => r.o === part).map(r => r.g[1])), B = stat(R.filter(r => r.k === 'c' && r.o === 'n').map(r => r.g[1]));
+  const A = stat(R.filter(r => r.o === part).map(r => r.g[1])), B = stat(R.filter(r => r.k === 'c' && r.o === 'n' && !r.lv).map(r => r.g[1])); // 보통 자리 = 실전 영향(lv) 없는 줄만
   let t = null, t0 = null;
   if (A.n >= 2) {
     t0 = A.v > 0 ? r2(A.m / Math.sqrt(A.v / A.n)) : A.m < 0 ? -Infinity : A.m > 0 ? Infinity : 0;
