@@ -19,7 +19,8 @@ import { load, save } from './store.js';
 import { warnBlock } from './market.js';
 import { hbOutcome, hbBought, refPx } from './holdbook.js';
 import { rtOf, tOf, kstDay } from './rsoft.js';
-import { ubLive, ubRecord } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기 (강한 코인 후보 더하기 · 회의 번호 기록)
+import { ubLive, ubRecord } from './unblock.js';
+import { soLive, soTick, soSlim, soIn, soHtml, soLine } from './seatorg.js'; // 🛠 v228.106 AI 자리 코인 출신 (꼬리표 o · 표 · 💪 더하기·🚪 자리 3일 기록만) // 🚪 v228.97 회의 막힘 풀기 (강한 코인 후보 더하기 · 회의 번호 기록)
 import { refOk } from './labrf.js'; // 🧮 v228.96 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { SGP, SG_MEET_VIA, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
 
@@ -133,7 +134,7 @@ const sgSave = (rows, now) => { save(SG.key, { v: 1, rows: sgPrune(rows, now) })
 // 30분 안 같은 코인 · 같은 묶음(그림자 a·i · 나머지 종류별)은 한 줄 · 실전 표시는 합침
 export function sgMerge(rows, add) {
   const out = [...rows]; let n = 0;
-  const grp = r => (r.k === 'i' ? 'a' : r.k);
+  const grp = r => (r.k === 'i' ? 'a' : r.k === 'o' ? `o${r.o || ''}` : r.k); // 🛠 v228.106 그림자 출신 줄(o)은 출신별로 따로 (j·u 가 서로 지우지 않게)
   for (const x of add) {
     const i = out.findIndex(y => y.m === x.m && grp(y) === grp(x) && !y.g && !y.gx && Math.abs(x.at - y.at) < SG.dedupMin * 60e3 && (x.k !== 'g' || (y.c?.[0] === x.c?.[0])));
     if (i < 0) { out.push(x); n++; continue; }
@@ -143,7 +144,7 @@ export function sgMerge(rows, add) {
 }
 // 회의 한 번 → 줄 (순수): snap.sgM = { old, alt, live } (agents 가 AI 자리 고를 때 남김) · rs = 이번 1분 혼자 강함
 const halfSp = pick => { const v = +pick?.book?.spreadPct; return fin(v) && v > 0 ? v / 2 : 0; };
-export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = []) {
+export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [], so = {}) {
   const M = snap?.sgM; if (!M || !Array.isArray(M.old) || !Array.isArray(M.alt)) return [];
   const picks = snap?.picks || [], board = Array.isArray(res?.board) ? res.board : [], rt = r3(rtOf(cfg)), out = [];
   const one = (m, k, extra = {}) => {
@@ -154,11 +155,13 @@ export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [])
   };
   const live = !!M.live, cur = live ? M.alt : M.old;
   const inj = m => !!picks.find(p => p.market === m)?.sgInj; // 실전에서 혼자 강해서 더한 후보 (예전 순서에도 들어가도 실전 영향)
-  for (const m of cur) one(m, 'c', live && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {});
+  const O = M.o && typeof M.o === 'object' ? M.o : null, oOf = m => (O ? { o: ['n', 'j', 'u', 'b'].includes(O[m]) ? O[m] : 'n' } : {}); // 🛠 v228.106 자리 출신 (새 회의만 · 예전 줄은 없음)
+  for (const m of cur) one(m, 'c', { ...(live && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {}), ...oOf(m) });
+  for (const m of (Array.isArray(M.sh?.u) ? M.sh.u : []).filter(m => typeof m === 'string' && !cur.includes(m)).slice(0, 3)) one(m, 'o', { s: 1, o: 'u' }); // 🛠 🚪 자리 기록만: 받았을 자리 그림자
   if (!live) {
     for (const m of M.alt) if (!M.old.includes(m)) one(m, 'a', { s: 1 });
     const have = new Set([...picks.map(p => p.market), ...held]);
-    for (const m of (rs?.strong || []).filter(m => !have.has(m)).slice(0, SGP.inject)) { const x = rs.by[m]; if (x?.px > 0) out.push({ m, at: now, px: +(x.px * (1 + SG.injHs / 100)).toPrecision(8), rt, k: 'i', s: 1, hs: SG.injHs }); }
+    for (const m of (rs?.strong || []).filter(m => !have.has(m)).slice(0, SGP.inject)) { const x = rs.by[m]; if (x?.px > 0) { out.push({ m, at: now, px: +(x.px * (1 + SG.injHs / 100)).toPrecision(8), rt, k: 'i', s: 1, hs: SG.injHs }); if (so.jSh) out.push({ m, at: now, px: +(x.px * (1 + SG.injHs / 100)).toPrecision(8), rt, k: 'o', s: 1, o: 'j', hs: SG.injHs }); } } // 🛠 v228.106 💪 더하기 기록만(3일): 더했을 코인 그림자 (출신 표·다시 켤 때 셈)
   }
   return out;
 }
@@ -332,7 +335,8 @@ export function sgSum(eng, cfg = {}, now = Date.now(), o = {}) {
   const B = ph('pick', sgProofB(rows, sB.since || 0), sgRevertB(rows, sB.liveAt || 0));
   const D = ph('desk', sgProofD(rows, sD.since || 0, deskAvg(trades, cfg.mode, now).m), sgRevertD(trades, sD.liveAt || 0));
   const wait = rows.filter(r => r.s && !r.g && !r.gx && now - r.at <= SG.maxAgeH * 3600e3).length;
-  return { at: rs?.at || null, nAll: rs?.n || 0, mk15: rs?.mk?.[15] ?? null, top, B, D, C: ygSum(o.yg || ygState(), rows, now), w: wait };
+  let O; try { O = soSlim(cfg, now, rows); } catch { O = undefined; } // 🛠 v228.106 AI 자리 출신 표
+  return { at: rs?.at || null, nAll: rs?.n || 0, mk15: rs?.mk?.[15] ?? null, top, B, D, C: ygSum(o.yg || ygState(), rows, now), w: wait, ...(O ? { O } : {}) };
 }
 export function sgSlim(eng, cfg = {}, now = Date.now(), o = {}) {
   const key = `${sgMode(cfg, 'pick')}|${sgMode(cfg, 'desk')}|${cfg?.mode || ''}|${eng?.skRs?.at || 0}`;
@@ -351,7 +355,8 @@ export function sgIn(M) {
   const top = M.top.slice(0, SG.show).filter(x => Array.isArray(x) && /^[A-Z0-9]{1,20}$/.test(String(x[0]))).map(x => [String(x[0]), nOr(x[1]), nOr(x[2]), nOr(x[3]), (Array.isArray(x[4]) ? x[4] : []).filter(t => t in RS_KO).slice(0, 3), x[5] ? 1 : 0]);
   const C = M.C && typeof M.C === 'object' ? M.C : {};
   const g = (Array.isArray(C.g) ? C.g : []).slice(0, 8).filter(x => Array.isArray(x) && String(x[0]) in GATE_KO).map(x => [String(x[0]), nat(x[1]), nat(x[2]), nOr(x[3]), nat(x[4])]);
-  return { at: nOr(M.at), nAll: nat(M.nAll), mk15: nOr(M.mk15), top, B: phIn(M.B), D: phIn(M.D), C: { seen: nat(C.seen), buy: nat(C.buy), n: nat(C.n), g, mk: nOr(C.mk) }, w: nat(M.w) };
+  const O = soIn(M.O);
+  return { at: nOr(M.at), nAll: nat(M.nAll), mk15: nOr(M.mk15), top, B: phIn(M.B), D: phIn(M.D), C: { seen: nat(C.seen), buy: nat(C.buy), n: nat(C.n), g, mk: nOr(C.mk) }, w: nat(M.w), ...(O ? { O } : {}) };
 }
 
 // ── 글 (📋 줄 · 카드) ─────────────────────────────────────────────────
@@ -373,6 +378,7 @@ export function sgLines(S) {
     `💪 AI 자리 연습 ${phTxt(S.B, '새 순서로 산 거래')}`,
     `🎯 유진이 오늘 본 코인 ${C.seen} · 산 것 ${C.buy}${g0 ? ` · 가장 많이 막은 조건 ${GATE_KO[g0[0]] || g0[0]} (${g0[1]}번)` : ''}`,
     `💪 유진 강한 코인 완화 ${phTxt(S.D, '완화로 산 거래')}`,
+    ...(S.O ? [soLine(S.O)].filter(Boolean) : []), // 🛠 v228.106
   ];
 }
 export const sgHtml = S => { try { return sgLines(S).map(l => `<p class="note strong">${esc(l)}</p>`).join(''); } catch { return ''; } };
@@ -390,6 +396,7 @@ export function sgCard(S, srv = false) {
   L.push(`<p class="note"><b>🎯 유진이 오늘 본 코인 ${C.seen} · 산 것 ${C.buy}</b>${C.g[0] ? ` · 가장 많이 막은 조건 ${esc(GATE_KO[C.g[0][0]] || C.g[0][0])}` : ''}${fin(C.mk) ? ` · 시장 전체 관문 몫 ${C.mk}%` : ''}</p>`);
   if (C.g.length) L.push(`<table class="sb"><tr><th>조건</th><th>막은 수</th><th>빠진 수</th><th>30분 뒤 평균</th></tr>${C.g.map(x => `<tr><td>${esc(GATE_KO[x[0]] || x[0])}${GATE_MKT.has(x[0]) ? ' 🌐' : ''}</td><td>${x[1]}</td><td>${x[2]}</td><td class="${cls(x[3])}">${x[4] ? `${sg(x[3])} (${x[4]})` : '—'}</td></tr>`).join('')}</table><p class="note muted">막은 수 = 1분마다 코인 하나가 가장 멀리 가서 막힌 조건 · 빠진 수 = 함께 빠진 조건 전부 · 🌐 = 시장 전체 관문 · 30분 뒤 = 막힌 코인 표본(조건·시간마다 1개)을 샀다면 (비용 뺌)</p>`);
   L.push(`<p class="note"><b>💪 유진 강한 코인 완화 ${esc(phTxt(S.D, '완화로 산 거래'))}</b></p>`);
+  if (S.O) L.push(`<p class="note"><b>🪑 AI 자리 출신 (7일)</b></p>${soHtml(S.O)}`); // 🛠 v228.106
   L.push(`<p class="note muted">${esc(SG_RULE)}</p><p class="note muted">${esc(SG_RULE_B)}</p><p class="note muted">${esc(SG_RULE_D)}</p>`);
   return L.join('');
 }
@@ -403,7 +410,7 @@ export function sgInstall(Engine) {
   // A: 1분 시세를 받은 뒤 (pollAll 성공 → kimpPollTick 자리)
   wrap('kimpPollTick', function (o, a) { try { this.skScanTick(a[0] ?? Date.now()); } catch { /* 💪 기록만 */ } return typeof o === 'function' ? o.apply(this, a) : undefined; });
   // B 실전: 혼자 강한 코인 2개를 1단계 깊게 볼 목록·회의 후보에
-  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg) && !ubOnNow(this.cfg)) return w; /* 🚪 v228.97 회의 막힘 풀기가 실전이면 💪 AI 자리 증명 없이도 더함 */ const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
+  wrap('v175Wide', function (o, a) { const w = typeof o === 'function' ? o.apply(this, a) : null; try { if (!sgLiveNow('pick', Date.now(), this.cfg) && !(ubOnNow(this.cfg) && soLive('j', Date.now(), undefined, this.cfg))) return w; /* 🛠 v228.106 💪 더하기 자리가 보통보다 나빠 3일 기록만이면 🚪 길로는 안 더함 (💪 AI 자리 증명 실전은 그대로) */ /* 🚪 v228.97 회의 막힘 풀기가 실전이면 💪 AI 자리 증명 없이도 더함 */ const rs = this.skFresh(); if (!rs?.strong?.length) return w; const held = new Set((this.st?.positions || []).map(p => p.market)); return { ...(w || {}), strong: rs.strong.filter(m => !held.has(m)).slice(0, SGP.inject) }; } catch { return w; } });
   wrap('v175Picks', function (o, a) {
     const r = typeof o === 'function' ? o.apply(this, a) : undefined;
     try {
@@ -429,6 +436,7 @@ export function sgInstall(Engine) {
     skScanTick(now = Date.now()) {
       const last = this.polls?.at?.(-1); if (!last || last.at === this.skScanAt) return null;
       this.skScanAt = last.at;
+      if (!this.soBoot) { this.soBoot = 1; try { soTick(this.cfg || {}, sgRows(), now); } catch { /* 🛠 v228.106 켤 때 저장된 줄로 한 번 (이미 나쁘면 바로 기록만) */ } }
       const skip = m => { try { return /종목$/.test(warnBlock(m, now)); } catch { return false; } }; // 빗썸 유의·투자유의 코인은 뺌
       this.skRs = rsScan(this.polls, { skip });
       try { this.ygTick(now); } catch { /* 셈만 */ }
@@ -438,7 +446,8 @@ export function sgInstall(Engine) {
     skStrong(m, now = Date.now()) { const rs = this.skFresh(now); const x = rs?.by?.[m]; return x?.ok ? x : null; },
     skMeet(res, snap, now = Date.now()) {
       const held = (this.st?.positions || []).map(p => p.market);
-      const add = sgMeetRows(res, snap, this.skFresh(now), this.cfg || {}, now, held);
+      let jSh = false; try { jSh = !sgLiveNow('pick', now, this.cfg) && ubOnNow(this.cfg, now) && !soLive('j', now, undefined, this.cfg); } catch { jSh = false; }
+      const add = sgMeetRows(res, snap, this.skFresh(now), this.cfg || {}, now, held, { jSh });
       if (!add.length) return 0;
       const M = sgMerge(sgRows(), add); if (M.n) sgSave(M.rows, now);
       return M.n;
@@ -451,6 +460,7 @@ export function sgInstall(Engine) {
       const trades = jTrades(), say = t => { try { this.ui?.say?.('GUARD', t); } catch { /* 말만 */ } };
       return sgGrade(this.api, this.cfg || {}, now, { pend, trades, positions: this.st?.positions || [] }).then(n => {
         for (const w of ['pick', 'desk']) { try { const s = sgStep(w, this.cfg || {}, sgRows(), trades, now); if (s) { slim = null; say(s.say); } } catch { /* 기록만 */ } }
+        try { if (soTick(this.cfg || {}, sgRows(), now)) slim = null; } catch { /* 🛠 v228.106 자리 출신 확인 (카드 글만 · 텔레그램 없음) */ }
         return n;
       }).catch(() => 0);
     },

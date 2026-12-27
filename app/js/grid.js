@@ -12,6 +12,7 @@ import { isStable } from './market.js';
 import { capOf } from './setups.js';
 import * as J from './journal.js';
 import * as S from './store.js';
+import { ggCheck, ggStep, ggCount, GG_KO } from './gridguard.js'; // 🛠 v228.106 그리드 손해 줄이기 (⚙ gridGuard · 그림자 → 증명 → 실전)
 
 export const GRID = Object.freeze({ n: 24, minN: 16, minW: 1.2, maxW: 6, costX: 3, touchZ: 0.15, touchN: 2, slopeK: 0.3, buyZ: 0.25, sellZ: 0.75, atrK: 0.5, atrN: 14,
   maxCoins: 2, sizeK: 0.5, banH: 6, maxMin: 360, dayLossK: 0.3, lastN: 15, offDays: 3, everyMs: 60e3, scanN: 3, boxMs: 15 * 60e3, spMax: 0.3, key: 'gridState' });
@@ -134,6 +135,7 @@ export const methods = {
   },
   async gridRun(now = Date.now()) {
     this.gridBans(now);
+    if (now - (this.ggAt || 0) >= 10 * 60e3) { this.ggAt = now; try { const g = ggStep(this.cfg, gridTrades(this.cfg.mode), now); if (g?.say) this.log?.(g.say); } catch { /* 🛠 v228.106 기록만 */ } }
     const why = this.gridWhy(now); this.gridWhyNow = why;
     if (why) { this.gridSave(); return null; }
     const rt = roundTripPct(this.cfg), boxes = (this.gridBoxes ||= {}), list = this.gridList(now);
@@ -146,16 +148,22 @@ export const methods = {
       const b = boxes[m]; if (!b || b.no) continue;
       const px0 = this.prices?.[m] ?? this.polls?.at?.(-1)?.px?.[m];
       if (!(px0 > 0) || gridPlan(b, px0, rt, cap).no) continue;
-      const ob = (await this.api.orderbook([m]).catch(() => null))?.[0], u = ob?.orderbook_units?.[0], sp = bookImbalance(ob)?.spreadPct;
+      const ob = (await this.api.orderbook([m]).catch(() => null))?.[0], u = ob?.orderbook_units?.[0], bi = bookImbalance(ob), sp = bi?.spreadPct;
       if (!Number.isFinite(sp) || sp > GRID.spMax || !(+u?.ask_price > 0)) continue;
       const ask = +u.ask_price, pl = gridPlan(b, ask, rt, cap);
       if (pl.no) continue;
       const name = this.names?.[m] || m.slice(4);
-      const r = await this.codeBuy({ m, name, px: ask, stopPct: pl.stopPct, targetPct: pl.tgtPct, sizeK: this.laneK?.('grid', GRID.sizeK) ?? GRID.sizeK, via: 'grid', tag: '📦', who: 'SIM',
+      // 🛠 v228.106 그리드 지키기: 떨어지는 중·호가 넓음 → 실전이면 이번 1분은 미룸 · 그림자면 표시만 (⚙ 끔 → 예전 그대로)
+      let gg = null; try { gg = ggCheck(this.cfg, { polls: this.polls, m, px: ask, sp }, now); } catch { gg = null; }
+      if (gg?.live && gg.skip.length) { const nt = (this.ggNote ||= {}); if (now - (nt[m] || 0) >= 10 * 60e3) { nt[m] = now; this.log?.(`🛠 📦 박스 매매: ${name} 살 자리지만 ${gg.skip.map(k => GG_KO[k]).join('·')}이라 미뤄요 (다음 1분에 다시 봄)`); } try { ggCount(now); } catch { /* 셈만 */ } continue; }
+      // 🛠 v228.106 호가 기록: 산 순간 호가 차이·1호가 벽(원)·쏠림 → 거래 측정(meas) + 🩺 매수 직후 진단 (sp0 손절 칸은 안 건드림)
+      const dep = +u.bid_price > 0 && +u.ask_price > 0 ? [Math.round(+u.bid_price * (+u.bid_size || 0)), Math.round(+u.ask_price * (+u.ask_size || 0))] : null;
+      const meas = { ...(gg ? gg.meas : {}), ...(dep ? { obd: dep } : {}), ...(Number.isFinite(bi?.imbalance) ? { obi: bi.imbalance } : {}) };
+      const r = await this.codeBuy({ m, name, px: ask, spM: sp, meas, stopPct: pl.stopPct, targetPct: pl.tgtPct, sizeK: this.laneK?.('grid', GRID.sizeK) ?? GRID.sizeK, via: 'grid', tag: '📦', who: 'SIM',
         text: `📦 박스 매매: ${name} 6시간 상자 ${Math.round(b.lo).toLocaleString()}~${Math.round(b.hi).toLocaleString()}원 (폭 ${b.w}%) 아래쪽이라 작게 삽니다 → 위쪽 ${Math.round(pl.sell).toLocaleString()}원에서 팖`,
         thesis: `📦 박스 매매: 상자 ${b.lo}~${b.hi} (폭 ${b.w}% · 닿음 위 ${b.top} 아래 ${b.bot})`,
         extra: () => ({ grid: { lo: b.lo, hi: b.hi, sell: pl.sell, maxMin: GRID.maxMin } }) }, now);
-      if (r?.pos) { const g = this.gridG(); g.n.buy++; this.gridSave(); return r.pos; }
+      if (r?.pos) { const g = this.gridG(); g.n.buy++; this.gridSave(); const P = r.pos; import('./entrydip.js').then(E => E.edSprPut(P.id, P.openedAt, sp, { dep, e0: P.entry, eng: this })).catch(() => {}); return r.pos; }
       return null; // 한 번에 하나
     }
     this.gridSave();

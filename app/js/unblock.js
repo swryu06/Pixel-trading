@@ -12,6 +12,7 @@
 //     → 그 회의로 산 실전 닫힌 거래(ub) 20건↑ 평균이 같은 기간 다른 회의 거래 평균보다 낮거나 0 아래 · t < −1 → 3일 예전 방식 → 다시 켬 (그 뒤 거래만 셈)
 //  ⚙ meetUnblock: 'auto'(기본 · 바로 실전 + 되돌림) · 'on'(되돌림 없음) · 'off'(예전 그대로)
 import { load, save } from './store.js';
+import { soSlim, soIn, soHtml } from './seatorg.js'; // 🛠 v228.106 AI 자리 출신 표 · 💪 더하기·🚪 자리 3일 기록만 (카드 글)
 
 export const UB = Object.freeze({ st: 'ubSt', cap: 0.6, rsMin: 1.5, bad: Object.freeze(['sp', 'hot', 'far']), slots: 2, needStrong: 1.5, n: 20, t: -1, offDays: 3, mCap: 2000, teamMs: 30 * 60e3 });
 const fin = Number.isFinite;
@@ -144,12 +145,14 @@ export function ubTick(cfg, trades, now = Date.now()) {
 export function ubSlim(cfg, trades = [], now = Date.now(), st = ubState()) {
   if (ubMode(cfg) === 'off') return undefined;
   let r = { n: 0, mean: null, base: null, bn: 0, t: null }; try { if (fin(st.at)) r = ubCompare(trades, Math.max(st.at, fin(st.cut) ? st.cut : 0), st); } catch { /* 숫자만 */ }
-  return { ...(ubRest(now, st) ? { ph: 1, u: st.until } : {}), n: r.n, ...(fin(r.mean) ? { mean: r.mean } : {}), ...(fin(r.base) ? { base: r.base } : {}), bn: r.bn || 0, ...(fin(r.t) ? { t: r.t } : {}), k: Array.isArray(st.m) ? st.m.length : 0 };
+  let so; try { so = soSlim(cfg, now); } catch { so = undefined; }
+  return { ...(ubRest(now, st) ? { ph: 1, u: st.until } : {}), n: r.n, ...(fin(r.mean) ? { mean: r.mean } : {}), ...(fin(r.base) ? { base: r.base } : {}), bn: r.bn || 0, ...(fin(r.t) ? { t: r.t } : {}), k: Array.isArray(st.m) ? st.m.length : 0, ...(so ? { so } : {}) };
 }
 export const ubIn = M => {
   if (!M || typeof M !== 'object') return null;
   const n2 = v => (fin(+v) && v !== null ? r2(+v) : null), i = v => Math.max(0, Math.round(+v || 0));
-  return { ...(M.ph === 1 && fin(+M.u) ? { ph: 1, u: +M.u } : {}), n: i(M.n), ...(n2(M.mean) != null ? { mean: n2(M.mean) } : {}), ...(n2(M.base) != null ? { base: n2(M.base) } : {}), bn: i(M.bn), ...(n2(M.t) != null ? { t: n2(M.t) } : {}), k: i(M.k) };
+  const so = soIn(M.so);
+  return { ...(M.ph === 1 && fin(+M.u) ? { ph: 1, u: +M.u } : {}), n: i(M.n), ...(n2(M.mean) != null ? { mean: n2(M.mean) } : {}), ...(n2(M.base) != null ? { base: n2(M.base) } : {}), bn: i(M.bn), ...(n2(M.t) != null ? { t: n2(M.t) } : {}), k: i(M.k), ...(so ? { so } : {}) };
 };
 export function ubLine(cfg, s) {
   const m = ubMode(cfg);
@@ -159,4 +162,4 @@ export function ubLine(cfg, s) {
   return `🚪 회의 막힘 풀기: ${head} · 💪 혼자 강한 코인은 시장 하락분 빼고 회의 전 점검 (최대 +${UB.cap}) · 위험 회피 장 기준 2→1.5 (강한 코인만) · 풀어서 연 회의 ${s?.k ?? 0}번`
     + ` · 그 회의로 산 거래 ${s?.n ?? 0}건${fin(s?.mean) ? ` 평균 ${pc(s.mean)}` : ''}${fin(s?.base) ? ` (다른 회의 ${s.bn}건 ${pc(s.base)})` : ''} · ${UB.n}건↑ 더 나쁘면(t < ${UB.t}) ${UB.offDays}일 예전 방식`;
 }
-export const ubHtml = (cfg, s) => { try { return `<p class="note ub">${esc(ubLine(cfg, s))}</p>`; } catch { return ''; } };
+export const ubHtml = (cfg, s) => { try { return `<p class="note ub">${esc(ubLine(cfg, s))}</p>${ubMode(cfg) !== 'off' && s?.so ? soHtml(s.so) : ''}`; } catch { return ''; } }; // 🛠 v228.106 AI 자리 출신 표 · 기록만 글

@@ -99,7 +99,7 @@ test('✂ 무늬 뺀 성적: 전체(=은호 ehReplay 뒤 40%)와 추격 뺀 것�
 const okJ = { summary: '추격 자리는 빼고 다시 보기로', next: [{ who: 'lead', what: '추격 뺀 눌림 규칙 다시 걸기', why: '보미 새는 곳 1위' }, { who: 'ghost', what: 'x', why: 'y' }, { who: 'qual', what: '시간대 3시 다시 보기', why: 't −1' }, { who: 'acct', what: '넷째', why: '' }, { who: 'stop', what: '다섯째', why: '' }], drop: ['chaseLane', 'nope', 'chaseLane'] };
 test('🗣 JSON 검사: 모양이 틀리면 거절 · 모르는 직원 버림 · 3개까지 · 길이 자름', () => {
   assert.equal(BMm.bmValid(null).ok, false); assert.equal(BMm.bmValid({ summary: '', next: [], drop: [] }).ok, false);
-  assert.equal(BMm.bmValid({ summary: 'a', next: 'x', drop: [] }).ok, false); assert.equal(BMm.bmValid([1]).ok, false);
+  assert.deepEqual(BMm.bmValid({ summary: 'a', next: 'x', drop: [] }).v?.next, []); /* 🛠 v228.106 너그럽게: 모양 틀린 next 는 그 줄만 버림 */ assert.equal(BMm.bmValid([1]).ok, false);
   const v = BMm.bmValid({ ...okJ, summary: `${'가'.repeat(200)}\n둘째\n셋째` }).v;
   assert.equal(v.next.length, 3); assert.deepEqual(v.next.map(x => x.who), ['lead', 'qual', 'acct']);
   assert.equal(v.sum.length, 120); assert.deepEqual(v.drop, ['chaseLane', 'nope']);

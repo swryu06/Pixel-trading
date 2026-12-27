@@ -10,7 +10,10 @@
 //      d = 합친 점수 실력 − 지금 쓰는 점수 실력 → 짝 회의 30번↑ · 칸 20개↑ · 평균 > 0 · t > 1.5 · 앞뒤 절반 모두 + → 🧮 심판(refOk) → 그 직원만 🟢 실전
 //     ↩ 되돌림: 실전 뒤 짝 회의 20번↑ (칸 10개↑ · 최근 40번) 평균 < 0 · t < −1 → 3일 base → 다시 🧪 연습 (그 뒤 회의만 셈)
 //  4) 비용: 🤝 해석의 하루 1,500원을 같이 씀 (부르기 전 예상 비용 · 장부 TAROR·DIANAR·LEVIR) · 한도면 안 부르고 'cap' 기록 (base)
-//  5) ⚙ mixRe: 'auto'(기본 · 연습 → 증명 → 실전) · 'shadow'(기록만) · 'off'(더 안 부름 · 예전 그대로)
+//  5) ⚙ mixRe: 'live'(기본 · v228.106 바로 실전) · 'auto'(연습 → 증명 → 실전) · 'shadow'(기록만) · 'off'(더 안 부름 · 예전 그대로)
+//  6) ✅ v228.106 바로 실전 (대표님: "이거 바로 해줘"): 세 직원 모두 증명·심판 없이 실전 · 합친 점수 vs 지금 점수 짝 기록은 그대로 (카드용)
+//     ⚡ 빠른 되돌림: 실전 시작 뒤 결과 나온 짝 회의 12번↑ (최근 40번) 평균 < 0 · t < −1 → 그 직원만 🧪 연습 · 3일 쉼 (💤 기록만) → 그 뒤엔 'auto' 처럼 증명돼야 실전 (np)
+//     하루 1,500원 한도는 그대로 (넘으면 안 부름 → 지금 점수) · 회의는 실전 직원 답만 기다림 (첫 Haiku 30초 + 재정리 20초 · 늦으면 그 직원은 지금 점수)
 import { refOk } from './labrf.js';
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
@@ -22,6 +25,7 @@ export const MRE = Object.freeze({
   timeoutMs: 20e3, estKRW: 6, maxTokens: 6000, agreeMin: 0.25, gap: 0.5, bonusMax: 0.25,
   minN: 30, minB: 20, t: 1.5, revN: 20, revB: 10, revT: -1, revLast: 40, offDays: 3, blockH: 2,
   st: 'mixreSt', last: 'mixreLast', memoMs: 60e3,
+  fastN: 12, fastT: -1, waitMs: 56e3, // ✅ v228.106 바로 실전: 빠른 되돌림 짝 회의 수 · t · 회의가 실전 직원을 기다리는 최대 (회의 시작부터 · 첫 Haiku 32초 + 재정리 22초 + 여유)
 });
 export const MR_PART = Object.freeze({ TARO: 'MCT', DIANA: 'MCD', LEVI: 'MCL' }); // 점수판 parts: 합친 점수
 export const MR_BILL = MX_RBILL;
@@ -40,15 +44,24 @@ const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const short = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // ⚙ 모드 · 상태 ('shadow' 🧪 · 'live' 🟢 · 'rest' ↩ 3일 base)
-export const mrMode = cfg => (cfg?.mixRe === 'off' ? 'off' : cfg?.mixRe === 'shadow' ? 'shadow' : 'auto');
+export const MR_MODES = Object.freeze(['live', 'auto', 'shadow', 'off']);
+export const mrMode = cfg => (MR_MODES.includes(cfg?.mixRe) ? cfg.mixRe : 'live'); // ✅ v228.106 기본 'live' (칸 없음·모르는 값)
 export const mrState = () => { try { const s = load(MRE.st, {}); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 export function mrPhase(who, now = Date.now(), st = mrState()) {
   const s = st?.[who] || {};
   if (s.ph === 'rest' && fin(s.until) && now < s.until) return 'rest';
   return s.ph === 'live' ? 'live' : 'shadow';
 }
-// 실전: ⚙ auto · 🤝 해석이 켜짐 (첫 Haiku 가 없으면 합칠 것이 없음) · 그 직원 🟢
-export const mrLive = (cfg, who, now = Date.now(), st = mrState()) => mrMode(cfg) === 'auto' && mxMode(cfg) !== 'off' && mrPhase(who, now, st) === 'live';
+// ✅ v228.106 증명 없이 실전: ⚙ live · 되돌린 적 없음(np) · 증명된 실전(ph live)도 쉼(rest)도 아님
+export const mrFree = (cfg, who, st = mrState()) => { const s = st?.[who] || {}; return mrMode(cfg) === 'live' && !s.np && s.ph !== 'live' && s.ph !== 'rest'; };
+// ⚙ 모드까지 본 상태: 'live' · 'shadow' · 'rest'
+export function mrPh(cfg, who, now = Date.now(), st = mrState()) {
+  const p = mrPhase(who, now, st);
+  if (p === 'rest') return 'rest';
+  return mrFree(cfg, who, st) ? 'live' : p;
+}
+// 실전: ⚙ live·auto · 🤝 해석이 켜짐 (첫 Haiku 가 없으면 합칠 것이 없음) · 그 직원 🟢 (live 는 증명 없이도)
+export const mrLive = (cfg, who, now = Date.now(), st = mrState()) => ['live', 'auto'].includes(mrMode(cfg)) && mxMode(cfg) !== 'off' && mrPh(cfg, who, now, st) === 'live';
 
 // ── 1) 합치기 계산 ───────────────────────────────────────────────────
 // 'agree' 같은 쪽 · 'dis' 엇갈림 · 'mid' 그 사이 (base 그대로)
@@ -110,8 +123,8 @@ export function mrDisToday(who, now = Date.now()) { try { const o = load(MRE.las
 // 한 직원: 처음 Haiku 답(r) → 후보마다 합친 점수 { m: { s, b, k: 'agree'|'mid'|'re'|'fb'|'cap'|'none', f?, w? } }
 //  base: 그 직원 🤝 해석이 실전이고 답이 실전이면 Haiku 점수(코드 크기로 맞춤 · mxUse 와 같은 셈) · 아니면 코드 점수
 export async function mrRun(llm, who, r, rep, ctx = {}, { keyOk = true, now = Date.now(), timeoutMs = MRE.timeoutMs, list = null, st = mrState() } = {}) {
-  const live = mrLive(ctx.cfg, who, now, st);
-  if (!r?.ok || !r.map || !rep?.items?.length) return { ok: false, why: r?.why || 'Haiku 해석 없음', live };
+  const live = mrLive(ctx.cfg, who, now, st), rest = mrPhase(who, now, st) === 'rest' ? 1 : 0;
+  if (!r?.ok || !r.map || !rep?.items?.length) return { ok: false, why: r?.why || 'Haiku 해석 없음', live, ...(rest ? { rest } : {}) };
   let tab = null, baseRep = rep;
   if (r.live && mxLive(ctx.cfg, who, now)) { try { tab = mxMapOf(who, list || preds()); } catch { tab = null; } baseRep = mxApply(rep, r, tab) || rep; }
   const hx = baseRep !== rep;
@@ -140,7 +153,7 @@ export async function mrRun(llm, who, r, rep, ctx = {}, { keyOk = true, now = Da
       if (!a.ok) re = `fb:${a.why || '실패'}`;
     }
   }
-  return { ok: true, live, map, dis: dis.length, re };
+  return { ok: true, live, ...(rest ? { rest } : {}), map, dis: dis.length, re };
 }
 // 회의 시작: 처음 Haiku 답(mxP)이 오는 대로 직원마다 이어서 (기다리지 않음) → { TARO: Promise, … } · ⚙ 끔 → null (예전 그대로)
 export function mrStart(llm, ctx = {}, mxP = null, reps = {}, { keyOk = false, now = Date.now(), timeoutMs = MRE.timeoutMs } = {}) {
@@ -148,7 +161,7 @@ export function mrStart(llm, ctx = {}, mxP = null, reps = {}, { keyOk = false, n
   const out = {}, st = mrState();
   for (const who of MX_WHO) {
     if (!mxP[who] || !reps[who]?.items?.length) continue;
-    if (mrPhase(who, now, st) === 'rest') { out[who] = Promise.resolve({ ok: false, why: `↩ 쉼 ~${md(st[who].until)}`, rest: 1 }); continue; }
+    if (mrPhase(who, now, st) === 'rest' && mrMode(ctx.cfg) !== 'live') { out[who] = Promise.resolve({ ok: false, why: `↩ 쉼 ~${md(st[who].until)}`, rest: 1 }); continue; }
     out[who] = Promise.resolve(mxP[who]).then(r => mrRun(llm, who, r, reps[who], ctx, { keyOk, now, timeoutMs, st })).catch(e => ({ ok: false, why: short(e?.message || e, 40) }));
   }
   return Object.keys(out).length ? out : null;
@@ -166,11 +179,27 @@ export async function mrDone(ps) {
   const ks = Object.keys(ps), vs = await Promise.all(ks.map(k => Promise.resolve(ps[k]).catch(e => ({ ok: false, why: short(e?.message || e, 40) }))));
   return Object.fromEntries(ks.map((k, i) => [k, vs[i]]));
 }
+// ⏱ v228.106 실전 직원 기다림에 끝 시각: until 까지 안 온 직원은 { ok: false, why: '시간 초과' } (그 직원은 지금 점수) · 늦은 답은 late 로 (기록만 · 나중에 붙임)
+export async function mrDoneBy(ps, until = Date.now() + MRE.waitMs) {
+  if (!ps) return { mr: null, late: null };
+  const ks = Object.keys(ps), TO = {}, late = {};
+  let tm = null;
+  const cut = new Promise(res => { tm = setTimeout(() => res(TO), Math.max(0, (fin(until) ? until : Date.now() + MRE.waitMs) - Date.now())); });
+  try {
+    const vs = await Promise.all(ks.map(k => Promise.race([Promise.resolve(ps[k]).catch(e => ({ ok: false, why: short(e?.message || e, 40) })), cut])));
+    const mr = {};
+    ks.forEach((k, i) => {
+      if (vs[i] === TO) { mr[k] = { ok: false, why: '시간 초과', live: true }; late[k] = Promise.resolve(ps[k]).then(r => (r && typeof r === 'object' ? { ...r, live: false, late: 1 } : r)).catch(() => null); }
+      else mr[k] = vs[i];
+    });
+    return { mr, late: Object.keys(late).length ? late : null };
+  } finally { clearTimeout(tm); }
+}
 // 🟢 실전 직원만: 점수판용 복사본 (합친 점수 · 원래 rep 는 안 건드림) → { TARO?, DIANA?, LEVI?, live: Set }
 //  reps: 지금 쓰는 점수 rep (🤝 해석 실전이면 그 결과) · 다르면 바꿈
 export function mrUse(cfg, mr, reps = {}, { now = Date.now(), st = mrState() } = {}) {
   const out = { live: new Set() };
-  if (!mr || mrMode(cfg) !== 'auto') return out;
+  if (!mr || !['live', 'auto'].includes(mrMode(cfg))) return out;
   for (const who of MX_WHO) {
     const r = mr[who]; if (!r?.ok || !r.live || !mrLive(cfg, who, now, st) || !reps[who]?.items) continue;
     let k = 0;
@@ -232,7 +261,7 @@ export function mrLater(ps, board, t0, show = null) {
 // 회의 기록 한 줄 (엇갈림이 있을 때만): "🤝 합의·재정리 (🧪 연습): 엇갈림 2개 → 비트 코드 +1 · Haiku −1 → +0.5 거래대금이 받쳐 줌"
 export function mrSay(who, r, ctx = {}) {
   if (!r?.ok || !r.dis) return '';
-  const tag = r.live ? '🟢 실전 · 점수판에 씀' : '🧪 연습 · 기록만';
+  const tag = r.live ? '✅ 실전' : r.late ? '⏱ 늦음 · 기록만' : r.rest ? '💤 쉼 · 기록만' : '🧪 연습 · 기록만'; // ✅ v228.106 실전 · 💤 쉼
   if (r.re === 'cap') return `🤝 합의·재정리 (${tag}): 엇갈림 ${r.dis}개 · 오늘 한도라 다시 안 물음 → 지금 점수`;
   if (String(r.re).startsWith('fb')) return `🤝 합의·재정리 (${tag}): 엇갈림 ${r.dis}개 · 다시 정리 못 함 (${String(r.re).slice(3) || '실패'}) → 지금 점수`;
   const nm = m => (ctx.snap?.picks || []).find(p => p.market === m)?.name || String(m).replace(/^KRW-/, '');
@@ -269,6 +298,7 @@ export function mrEvidence(who, list = preds(), { from = 0, until = Infinity, la
 }
 export const mrPass = ev => !!ev && ev.n >= MRE.minN && ev.blocks >= MRE.minB && ev.mean > 0 && ev.t > MRE.t && ev.h1 > 0 && ev.h2 > 0;
 export const mrBad = ev => !!ev && ev.n >= MRE.revN && ev.blocks >= MRE.revB && ev.mean < 0 && ev.t < MRE.revT;
+export const mrFast = ev => !!ev && ev.n >= MRE.fastN && fin(ev.mean) && fin(ev.t) && ev.mean < 0 && ev.t < MRE.fastT; // ✅ v228.106 증명 없는 실전 빠른 되돌림
 // 🔁 점검 (회의마다 · 바뀌면 { say: [{ who, text }] })
 export function mrTick(cfg, list = null, now = Date.now()) {
   const mode = mrMode(cfg);
@@ -280,23 +310,33 @@ export function mrTick(cfg, list = null, now = Date.now()) {
     const s = st[who] || {}, nm = `${MX_ICON[who]} ${MX_KO[who]}`;
     if (s.ph === 'rest') {
       if (fin(s.until) && now < s.until) continue;
-      st = { ...st, [who]: { ph: 'shadow', from: fin(s.until) ? s.until : now } }; dirty = true;
-      say.push({ who, text: `🤝 ${nm} 합의·재정리: 3일 쉼 끝 → 다시 🧪 연습 (그 뒤 회의만 셈)` });
+      st = { ...st, [who]: { ph: 'shadow', from: fin(s.until) ? s.until : now, np: 1 } }; dirty = true; // ✅ v228.106 np: 되돌린 뒤엔 ⚙ 바로 실전이어도 증명돼야 실전
+      say.push({ who, text: `🤝 ${nm} 합의·재정리: 3일 쉼 끝 → 다시 🧪 연습 (그 뒤 회의만 셈 · 증명되면 실전)` });
       continue;
     }
-    if (mode !== 'auto') continue;
+    if (mode === 'shadow') continue;
+    if (mode !== 'live' && fin(s.la)) { const { la, ...rest } = s; st = { ...st, [who]: rest }; dirty = true; } // ⚙ 바로 실전이 아니면 시작 시각 지움 (다시 켜면 새로 셈)
     if (s.ph === 'live') {
       const ev = mrEvidence(who, ls(), { from: fin(s.at) ? s.at : 0, last: MRE.revLast });
       if (!mrBad(ev)) continue;
       const until = now + MRE.offDays * 86400e3;
-      st = { ...st, [who]: { ph: 'rest', until, offAt: now, n: ev.n, mean: ev.mean, t: ev.t } }; dirty = true;
+      st = { ...st, [who]: { ph: 'rest', until, offAt: now, n: ev.n, mean: ev.mean, t: ev.t, np: 1 } }; dirty = true;
       say.push({ who, text: `↩ 🤝 ${nm} 합의·재정리: 실전 뒤 짝 회의 ${ev.n}번 (${ev.blocks}칸) 평균 ${sg(ev.mean)} · t ${ev.t} → ${MRE.offDays}일 지금 점수 (${md(until)} 뒤 다시 연습)` });
+      continue;
+    }
+    if (mode === 'live' && !s.np) { // ✅ v228.106 증명 없이 실전 · 빠른 되돌림만 봄
+      if (!fin(s.la)) { st = { ...st, [who]: { ...(st[who] || {}), la: now } }; dirty = true; continue; }
+      const ev = mrEvidence(who, ls(), { from: s.la, last: MRE.revLast });
+      if (!mrFast(ev)) continue;
+      const until = now + MRE.offDays * 86400e3;
+      st = { ...st, [who]: { ph: 'rest', until, offAt: now, n: ev.n, mean: ev.mean, t: ev.t, np: 1, fast: 1 } }; dirty = true;
+      say.push({ who, text: `↩ 🤝 ${nm} 합의·재정리: 증명 없이 실전 뒤 짝 회의 ${ev.n}번 평균 ${sg(ev.mean)} · t ${ev.t} → 지금 점수보다 나빠 🧪 연습으로 · ${MRE.offDays}일 쉼 (💤 기록만 · ${md(until)} 뒤엔 증명돼야 실전)` });
       continue;
     }
     const ev = mrEvidence(who, ls(), { from: fin(s.from) ? s.from : 0 });
     if (!mrPass(ev)) continue;
     if (!refOk(`mixre:${who}`, { t: ev.t, df: ev.blocks - 1, n: ev.n, h: [ev.h1, ev.h2] }, { ko: `🤝 ${MX_KO[who]} 합의·재정리`, now })) continue; // 🧮 심판 보류 → 연습 그대로
-    st = { ...st, [who]: { ph: 'live', at: now, from: s.from ?? null, n: ev.n, mean: ev.mean, t: ev.t } }; dirty = true;
+    st = { ...st, [who]: { ph: 'live', at: now, from: s.from ?? null, n: ev.n, mean: ev.mean, t: ev.t, ...(s.np ? { np: 1 } : {}) } }; dirty = true;
     say.push({ who, text: `🟢 🤝 ${nm} 합의·재정리가 지금 점수보다 잘 골라 실전 (짝 회의 ${ev.n}번 · ${ev.blocks}칸 · 평균 ${sg(ev.mean)} · t ${ev.t} · 앞뒤 절반 모두 +) → 점수판에 합친 점수` });
   }
   if (dirty) save(MRE.st, st);
@@ -312,10 +352,10 @@ export function mrSlim(cfg, now = Date.now(), { list = null, force = false } = {
   const st = mrState(), s = {};
   let L = null; const ls = () => { if (L) return L; try { L = list || preds(); } catch { L = []; } return L; };
   for (const who of MX_WHO) {
-    const ph = mrPhase(who, now, st), x = st[who] || {};
+    const ph = mrPh(cfg, who, now, st), x = st[who] || {}, fr = ph === 'live' && mrFree(cfg, who, st);
     let ev = { n: 0, blocks: 0, mean: null, t: null };
-    try { ev = ph === 'live' ? mrEvidence(who, ls(), { from: fin(x.at) ? x.at : 0, last: MRE.revLast }) : ph === 'shadow' ? mrEvidence(who, ls(), { from: fin(x.from) ? x.from : 0 }) : ev; } catch { /* 숫자만 */ }
-    s[SHORT[who]] = { p: ph, n: ev.n || 0, b: ev.blocks || 0, ...(fin(ev.mean) ? { a: ev.mean } : {}), ...(fin(ev.t) ? { t: ev.t } : {}), ...(ph === 'rest' ? { u: x.until } : {}), x: mrDisToday(who, now), c: Math.round(mrCost(now, who)) };
+    try { ev = fr ? (fin(x.la) ? mrEvidence(who, ls(), { from: x.la, last: MRE.revLast }) : ev) : ph === 'live' ? mrEvidence(who, ls(), { from: fin(x.at) ? x.at : 0, last: MRE.revLast }) : ph === 'shadow' ? mrEvidence(who, ls(), { from: fin(x.from) ? x.from : 0 }) : ev; } catch { /* 숫자만 */ }
+    s[SHORT[who]] = { p: ph, ...(fr ? { f: 1 } : {}), n: ev.n || 0, b: ev.blocks || 0, ...(fin(ev.mean) ? { a: ev.mean } : {}), ...(fin(ev.t) ? { t: ev.t } : {}), ...(ph === 'rest' ? { u: x.until } : {}), x: mrDisToday(who, now), c: Math.round(mrCost(now, who)) };
   }
   const v = { m: mrMode(cfg), s };
   memo = { at: now, v, mode: mrMode(cfg) };
@@ -327,13 +367,14 @@ export function mrIn(M) {
   const s = {}, n0 = v => Math.max(0, Math.round(+v || 0));
   for (const k of ['T', 'D', 'L']) {
     const x = M.s?.[k]; if (!x || typeof x !== 'object') continue;
-    s[k] = { p: ['shadow', 'live', 'rest'].includes(x.p) ? x.p : 'shadow', n: n0(x.n), b: n0(x.b), ...(x.a !== null && fin(+x.a) ? { a: +x.a } : {}), ...(x.t !== null && fin(+x.t) ? { t: +x.t } : {}), ...(x.u !== null && fin(+x.u) ? { u: +x.u } : {}), x: n0(x.x), c: n0(x.c) };
+    s[k] = { p: ['shadow', 'live', 'rest'].includes(x.p) ? x.p : 'shadow', ...(x.f === 1 && x.p === 'live' ? { f: 1 } : {}), n: n0(x.n), b: n0(x.b), ...(x.a !== null && fin(+x.a) ? { a: +x.a } : {}), ...(x.t !== null && fin(+x.t) ? { t: +x.t } : {}), ...(x.u !== null && fin(+x.u) ? { u: +x.u } : {}), x: n0(x.x), c: n0(x.c) };
   }
-  return { m: ['auto', 'shadow', 'off'].includes(M.m) ? M.m : 'auto', s };
+  return { m: MR_MODES.includes(M.m) ? M.m : 'live', s };
 }
 const stTxt = (x, mode) => {
-  if (x?.p === 'rest') return `↩ 쉼 ~${fin(x.u) ? md(x.u) : '—'} (지금 점수)`;
-  if (x?.p === 'live') return mode === 'auto' ? `🟢 실전 ${x.n}번` : `🟢 증명됨 · ⚙ 연습만`;
+  if (x?.p === 'rest') return `↩ 💤 쉼 ~${fin(x.u) ? md(x.u) : '—'} (지금 점수${mode === 'live' ? ' · 기록만' : ''})`;
+  if (x?.p === 'live' && x.f) return `✅ 실전 (증명 없이 · 자동 복귀 ${Math.min(x.n || 0, MRE.fastN)}/${MRE.fastN})`; // ✅ v228.106
+  if (x?.p === 'live') return ['auto', 'live'].includes(mode) ? `🟢 실전 ${x.n}번` : `🟢 증명됨 · ⚙ 연습만`;
   return `🧪 연습 ${x?.n || 0}/${MRE.minN}`;
 };
 // 직원마다 "합의·재정리: 상태 n/30 · 평균 · t · 엇갈림 n회 · 오늘 ₩" (⚙ 끔이면 한 줄 끔)

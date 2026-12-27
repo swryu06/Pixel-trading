@@ -26,7 +26,7 @@ import { qaLoad, qaQueue } from './labqa.js';
 import { rfLoad } from './labrf.js';
 
 export const BM = Object.freeze({
-  key: 'labMeetSt', who: 'LABM', model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000, estKRW: 10, capKRW: 60, timeoutMs: 60e3,
+  key: 'labMeetSt', who: 'LABM', model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 4000, estKRW: 10, capKRW: 60, timeoutMs: 60e3,
   gapMs: 3 * 3600e3, perDay: 4, hmFrom: 8 * 60, minNew: 2, retryMs: 30 * 60e3, tgDay: 4,
   keep: 60, keepDays: 14, firstDays: 3, loopMs: 60e3, showMs: 60e3, runMs: 3 * 60e3, top: 8, nextMax: 3, dropMax: 5, qKeep: 3,
   xsHm: 3 * 60 + 10, xsMax: 8, xsKeep: 20,
@@ -34,6 +34,10 @@ export const BM = Object.freeze({
 export const BM_KIND = Object.freeze(['proven', 'dropped', 'leak', 'hold']);
 export const BM_KO = Object.freeze({ proven: '✅ 증명', dropped: '❌ 탈락', leak: '🩸 새는 곳', hold: '⏸ 보류' });
 export const BM_IDS = Object.freeze(LAB_STAFF.map(s => s.id));
+//  🛠 v228.106 회의실 실패 고침: Haiku 깊게 생각(adaptive)이 1000 토큰을 거의 다 써서 JSON 이 잘림 → 'AI 실패' (1원만 쓰고 30분마다 다시)
+//   · max_tokens 4000 (생각 + JSON) · 잘렸으면 같은 회의에서 생각 끄고 한 번만 더 (오늘 60원 상한 안에서만)
+//   · 답 읽기 너그럽게: 코드 울타리(```json)·앞뒤 글 걷고 첫 {...} 만 · 모르는 직원은 그 줄만 버림 (이름으로도 찾음) · 길이는 자름
+//   · 실패 이유를 남기고 보여 줌: '지금 안 하는 이유: 실패 (답이 잘림) · 30분 뒤' + '⚠ 마지막 실패 HH:MM'
 const fin = Number.isFinite, r2 = x => (x != null && x !== '' && fin(+x) ? +(+x).toFixed(2) : null), r3 = x => (x != null && x !== '' && fin(+x) ? +(+x).toFixed(3) : null); // 없는 숫자는 null (0 으로 안 바꿈)
 const clean = (s, n) => String(s ?? '').replace(/[<>\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 export const bmMode = cfg => (cfg?.labMeet === 'off' ? 'off' : cfg?.labMeet === 'board' ? 'board' : 'on');
@@ -175,7 +179,7 @@ export function bmSkip(eng, s, now = Date.now(), cost = bmCost(now)) {
   const nn = bmNew(s).length; if (nn < BM.minNew) return `새 글 ${nn}개 (2개↑에 회의)`;
   if (s.mDay === k.day && +s.mN >= BM.perDay) return `오늘 ${BM.perDay}번 다 함`;
   if (now - (+s.last?.at || 0) < BM.gapMs) return '지난 회의 3시간 안 됨';
-  if (now - (+s.tryAt || 0) < BM.retryMs) return '조금 전 실패 · 30분 뒤';
+  if (now - (+s.tryAt || 0) < BM.retryMs) return s.err?.why && +s.err.at >= (+s.tryAt || 0) ? `실패 (${clean(String(s.err.why).replace(/^AI 실패:\s*/, ''), 40)}) · 30분 뒤` : '조금 전 실패 · 30분 뒤';
   if (!eng?.llm?.ready) return 'AI 키 없음';
   if (cost + BM.estKRW > BM.capKRW) return `오늘 ${BM.capKRW}원 다 씀`;
   try { if (budgetOut(day, cfg)) return 'AI 하루 예산 다 씀'; if (aiSideOut(day, cfg)) return '곁 일 몫 다 씀'; } catch { /* 그대로 */ }
@@ -213,37 +217,89 @@ export function bmPrompt(inp) {
     user: `회의 자료 (JSON):\n${JSON.stringify(inp)}`,
   };
 }
-// 검사: 모양이 틀리면 거절 · 길이는 자름 · 모르는 직원은 버림
-export function bmValid(j) {
-  const no = why => ({ ok: false, why });
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return no('답이 JSON 이 아님');
-  if (typeof j.summary !== 'string' || !j.summary.trim()) return no('요약 없음');
-  if (!Array.isArray(j.next) || !Array.isArray(j.drop)) return no('next·drop 모양');
-  const next = [];
-  for (const x of j.next) {
-    if (next.length >= BM.nextMax) break;
-    if (!x || typeof x !== 'object' || !BM_IDS.includes(x.who) || typeof x.what !== 'string' || !x.what.trim()) continue;
-    next.push({ who: x.who, what: clean(x.what, 60), why: clean(x.why, 80) });
+// 🛠 v228.106 답 글 → JSON (코드 울타리 · 앞뒤 설명 글 · 첫 {...} 만) · 못 읽으면 null
+export function bmParse(t) {
+  if (t && typeof t === 'object') return Array.isArray(t) ? null : t;
+  let x = String(t ?? '').trim(); if (!x) return null;
+  const f = x.match(/```[A-Za-z]*\s*([\s\S]*?)```/); if (f) x = f[1].trim(); else x = x.replace(/^```[A-Za-z]*\s*/, '');
+  try { const j = JSON.parse(x); if (j && typeof j === 'object' && !Array.isArray(j)) return j; } catch { /* 아래 */ }
+  for (let i = x.indexOf('{'); i >= 0;) { // 바깥 {...} 만 (안 닫히면 잘린 답 → null · 안쪽 조각을 답으로 잘못 읽지 않게)
+    let d = 0, q = false, e = false, end = -1;
+    for (let k = i; k < x.length; k++) {
+      const c = x[k];
+      if (q) { if (e) e = false; else if (c === '\\') e = true; else if (c === '"') q = false; continue; }
+      if (c === '"') q = true; else if (c === '{') d++; else if (c === '}' && --d === 0) { end = k; break; }
+    }
+    if (end < 0) return null;
+    try { const j = JSON.parse(x.slice(i, end + 1)); if (j && typeof j === 'object') return j; } catch { /* 다음 바깥 { */ }
+    i = x.indexOf('{', end + 1);
   }
-  const drop = [...new Set(j.drop.filter(d => typeof d === 'string' && d.trim()).map(d => clean(d, 60)))].slice(0, BM.dropMax);
-  return { ok: true, v: { sum: clean(j.summary.split(/\n/).slice(0, 2).join(' '), 120), next, drop } };
+  return null;
 }
-export async function bmAsk(eng, { system, user, schema }) {
-  const r = await eng.llm.ask({ system, user, schema, model: BM.model, effort: BM.effort, think: 'adaptive', maxTokens: BM.maxTokens, who: BM.who, bill: BM.who, side: true, timeoutMs: BM.timeoutMs });
-  return r?.json ?? null;
+// 직원: id 그대로 · 아니면 이름·이모지 붙은 이름 ('🩺보미' · '보미')
+export function bmWho(w) {
+  const x = String(w ?? '').trim(); if (!x) return null;
+  if (BM_IDS.includes(x)) return x;
+  const lo = x.toLowerCase(); if (BM_IDS.includes(lo)) return lo;
+  const s = LAB_STAFF.find(y => y.name && (x === y.name || x.includes(y.name))); return s ? s.id : null;
+}
+// 검사 (너그럽게): 요약·다음 할 일 중 하나는 있어야 함 · 모르는 직원·빈 줄은 그 줄만 버림 · 길이는 자름 · next·drop 이 없으면 빈 배열
+export function bmValid(j0) {
+  const no = why => ({ ok: false, why });
+  let j = j0;
+  if (j && typeof j === 'object' && !Array.isArray(j) && !('summary' in j) && j.meeting && typeof j.meeting === 'object') j = j.meeting; // 한 겹 싸서 준 답
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return no('답이 JSON 이 아님');
+  const arr = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : typeof v === 'string' && v.trim() ? [v] : []);
+  const next = [];
+  for (const x of arr(j.next)) {
+    if (next.length >= BM.nextMax) break;
+    if (!x || typeof x !== 'object') continue;
+    const who = bmWho(x.who), what = typeof x.what === 'string' ? x.what : typeof x.task === 'string' ? x.task : '';
+    if (!who || !what.trim()) continue;
+    next.push({ who, what: clean(what, 60), why: clean(x.why, 80) });
+  }
+  const drop = [...new Set(arr(j.drop).filter(d => typeof d === 'string' && d.trim()).map(d => clean(d, 60)))].slice(0, BM.dropMax);
+  const sum0 = typeof j.summary === 'string' ? j.summary : typeof j.sum === 'string' ? j.sum : '';
+  if (!sum0.trim() && !next.length) return no('요약 없음');
+  const sum = sum0.trim() ? clean(sum0.split(/\n/).slice(0, 2).join(' '), 120) : `다음 할 일 ${next.length}개`;
+  return { ok: true, v: { sum, next, drop } };
+}
+// 실패 이유 (짧게 · 화면용)
+export function bmWhy(e) {
+  const m = String(e?.message || e || '');
+  if (/잘림|max_tokens/.test(m)) return '답이 잘림';
+  if (/time.?out|timed out|시간 초과|aborted/i.test(m)) return `시간 초과 (${Math.round(BM.timeoutMs / 1e3)}초)`;
+  if (/거절/.test(m)) return 'AI 거절';
+  if (/읽지 못|JSON/.test(m)) return '답을 JSON 으로 못 읽음';
+  if (/키가 없/.test(m)) return 'AI 키 없음';
+  if (e?.status) return `HTTP ${e.status} ${clean(m, 24)}`.trim();
+  return clean(m, 40) || '알 수 없음';
+}
+// o.noThink: 생각 끄고 (잘린 뒤 한 번 더)
+export async function bmAsk(eng, { system, user, schema }, o = {}) {
+  let r;
+  try { r = await eng.llm.ask({ system, user, schema, model: BM.model, effort: BM.effort, ...(o.noThink ? { noThink: true } : { think: 'adaptive' }), maxTokens: BM.maxTokens, who: BM.who, bill: BM.who, side: true, timeoutMs: BM.timeoutMs }); }
+  catch (e) { const j = e?.text ? bmParse(e.text) : null; if (j) return j; throw e; } // 🛠 울타리·앞뒤 글 때문에 못 읽었으면 여기서 다시 읽음
+  const j = r?.json && typeof r.json === 'object' ? r.json : bmParse(r?.text);
+  if (!j) throw new Error('AI 응답을 읽지 못했습니다');
+  return j;
 }
 const hhmm = t => new Date(+t + 9 * 3600e3).toISOString().slice(11, 16);
 const nm = id => { const x = labStaff(id); return x ? `${x.emoji}${x.name}` : id; };
 // 회의 한 번 (바깥에서 bmSkip 확인 뒤) → { ok, id?, skip? }
-export async function bmMeet(eng, now = Date.now(), { ask = bmAsk, send = tgSend, q = qaQueue, src = null } = {}) {
+export async function bmMeet(eng, now = Date.now(), { ask = bmAsk, send = tgSend, q = qaQueue, src = null, cost = bmCost } = {}) {
   const cfg = eng?.cfg || {};
   let s = bmLoad(); s.tryAt = now; s.run = { at: now }; bmSave(s);
   const inp = bmInput(s, now, src), newP = bmNew(s);
   let j = null, err = '';
-  try { j = await ask(eng, { ...bmPrompt(inp), schema: BM_SCHEMA }); } catch (e) { err = `AI 실패: ${clean(e?.message || e, 40)}`; }
+  const P = { ...bmPrompt(inp), schema: BM_SCHEMA };
+  try { j = await ask(eng, P); } catch (e) { err = bmWhy(e); }
+  // 🛠 v228.106 잘렸으면 같은 회의에서 생각 끄고 한 번만 더 (오늘 상한 60원 안일 때만)
+  if (err === '답이 잘림') { let c = 0; try { c = cost(now); } catch { c = BM.capKRW; } if (c + BM.estKRW <= BM.capKRW) { try { j = await ask(eng, P, { noThink: true }); err = ''; } catch (e) { err = `${bmWhy(e)} (다시 해도)`; } } }
+  if (err) err = `AI 실패: ${err}`;
   const r = err ? { ok: false, why: err } : bmValid(j);
   s = bmLoad(); delete s.run;
-  if (!r.ok) { s.err = { at: now, why: clean(r.why, 60) }; bmSave(s); return { ok: false, skip: r.why }; }
+  if (!r.ok) { s.err = { at: now, why: clean(r.why, 60) }; s.skip = bmSkip(eng, s, now); bmSave(s); return { ok: false, skip: r.why }; }
   const k = labKst(now); if (s.mDay !== k.day) { s.mDay = k.day; s.mN = 0; }
   s.mN = (+s.mN || 0) + 1;
   const id = `m${k.day.replace(/-/g, '').slice(2)}-${s.mN}`;
@@ -306,7 +362,8 @@ export function bmSum(cfg = {}, now = Date.now(), s = bmLoad()) {
     p: P.slice().sort((a, b) => (+b.pt || 0) - (+a.pt || 0)).slice(0, BM.top).map(p => [+p.at || 0, T(p.who, 8), T(p.kind, 8), T(p.ko || p.what, 40), ...effT(p.effect), p.merged ? 1 : 0]),
     last, run: s.run && now - (+s.run.at || 0) < BM.runMs ? +s.run.at : 0, ex: bmExTags(s, cfg, now),
     xs: Object.values(s.xs || {}).sort((a, b) => (+b.at || 0) - (+a.at || 0)).slice(0, 3).map(x => [T(x.name, 30), ...effT(x.all), ...effT(x.ex), (x.ex?.tags || []).filter(k => Object.hasOwn(BM_XT, k)), Math.round(+x.xn || 0)]),
-    skip: T(s.skip, 40), cost: Math.round(bmCost(now)), mn: s.mDay === day ? Math.round(+s.mN || 0) : 0,
+    skip: T(s.skip, 70), cost: Math.round(bmCost(now)), mn: s.mDay === day ? Math.round(+s.mN || 0) : 0,
+    ...(s.err?.at ? { er: [+s.err.at || 0, T(s.err.why, 60)] } : {}), // 🛠 v228.106 마지막 실패 [시각, 이유]
   };
 }
 const A = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
@@ -321,7 +378,8 @@ export function bmIn(x) {
     last: L ? { id: T(L.id, 16), at: +L.at || 0, sum: T(L.sum, 120), next: A(L.next, BM.nextMax).filter(Array.isArray).filter(a => BM_IDS.includes(a[0])).map(([w, wt, wy, q]) => [w, T(wt, 60), T(wy, 80), q ? 1 : 0]), drop: A(L.drop, BM.dropMax).filter(Array.isArray).map(([d, f]) => [T(d, 60), f ? 1 : 0]), who: A(L.who, 6).filter(w => BM_IDS.includes(w)) } : null,
     run: +x.run || 0, ex: A(x.ex, 3).filter(k => Object.hasOwn(BM_XT, k)),
     xs: A(x.xs, 3).filter(Array.isArray).map(([nm0, n, m, t, xn, xm, xt, tags, c]) => [T(nm0, 30), ...num3(n, m, t), ...num3(xn, xm, xt), A(tags, 3).filter(k => Object.hasOwn(BM_XT, k)), Math.round(+c || 0)]),
-    skip: T(x.skip, 40), cost: Math.round(+x.cost || 0), mn: Math.round(+x.mn || 0),
+    skip: T(x.skip, 70), cost: Math.round(+x.cost || 0), mn: Math.round(+x.mn || 0),
+    ...(Array.isArray(x.er) && +x.er[0] > 0 ? { er: [+x.er[0], T(x.er[1], 60)] } : {}),
   };
 }
 // 3D: 회의 중(또는 끝나고 60초)인지 · 누가 가는지
@@ -352,6 +410,7 @@ export function bmHtml(v, esc = s => String(s), now = Date.now()) {
     if (L.drop.length) h += box('✋ 그만해도 될 길 (제안만 · 자동으로 안 끔)', L.drop.map(([d, f]) => `${d}${f ? ' · 이미 스스로 증명 실패' : ''}`));
   } else h += p(v.on === 2 ? '⚙ 게시판만 (회의는 꺼짐 · AI 0원)' : '아직 회의 전이에요 · 새 글 2개↑ 모이면 (3시간에 한 번 · 하루 4번 · 08~24시)', ' muted');
   h += p(`💰 오늘 회의 ${v.mn}번 · Haiku ${v.cost}원 / ${BM.capKRW}원${v.skip && !v.run ? ` · 지금 안 하는 이유: ${v.skip}` : ''}`, ' muted');
+  if (Array.isArray(v.er) && v.er[0] > (L?.at || 0)) h += p(`⚠ 마지막 실패 ${kst(v.er[0], now)} · ${v.er[1]} (30분 뒤 다시 · 오늘 ${BM.capKRW}원 안)`, ' muted'); // 🛠 v228.106
   h += `</section><section class="ldsec"><h4>📌 공용 게시판 (${v.n}개 · 오늘 ${v.nt} · 회의 뒤 새 글 ${v.nw})</h4>`;
   h += v.p.length ? box('최근 8개', v.p.map(([at, w, k, ko, n, m, t, mg]) => `${kst(at, now)} ${BM_KO[k] || k} ${nm(w)} ${ko} · ${effS(n, m, t)}${mg ? ' · 합침' : ''}`)) : p('아직 올라온 글이 없어요 (규리 판정 · 은호 실험 · 보미 새는 곳이 생기면 자동으로)', ' muted');
   if (v.ex.length || v.xs.length) h += box(`✂ ${bmXLabel(v.ex)} 성적 (그림자 실험 숫자만 · 매매 그대로)`, v.xs.length ? v.xs.map(([n0, n, m, t, xn, xm, xt, tags, c]) => `${n0}: 전체 ${effS(n, m, t)} · ${bmXLabel(tags)} ${effS(xn, xm, xt)}${c ? ` (무늬 줄 ${c})` : ''}`) : ['밤 03:10 에 은호·보미 규칙을 다시 셈해요']);

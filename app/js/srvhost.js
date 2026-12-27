@@ -31,11 +31,13 @@ import { auBoard } from './aceup.js'; // ⏳📊📝 v228.67
 import { mxSlim } from './mixa.js'; // 🤝 v228.84 코드+해석 직원 → 폰 📋·카드
 import { mrSlim } from './mixre.js'; // 🤝 v228.100 합의·재정리 → 폰 🤝 카드
 import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강한 코인 · 유진 막힘 이유 → 폰 카드·📋
+import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
 import { stfSlim } from './stf.js';
 import { blSlim as brlSlim } from './barlow.js'; // 📉 v228.98 → 폰 📋
 import { ubSlim } from './unblock.js'; // 🚪 v228.97 → 폰 📋
+import { ggSlim } from './gridguard.js'; // 🛠 v228.106 그리드 지키기 → 폰 📋
 import { wkSlim, holdMed } from './wgtkeep.js'; import { lmSlim } from './learnmore.js'; import { learnY, learnYN } from './scorelearn.js'; // ⚖️📐 v228.92 → 폰 📋 // 🧠 v228.76 1층 모델 쉬는 묶음 → 폰 📋
 import { dxSlim } from './dainmix.js'; // 🤝 v228.102
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
@@ -323,11 +325,13 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     au: (() => { try { return auBoard(cfg, null, trades, now); } catch { return ''; } })(), // ⏳📊📝 v228.67 승우 승인률 세 줄 → 폰 📋
     wk: (() => { try { const y = learnY(cfg); return wkSlim(cfg, trades, now, undefined, { y, nx: learnYN(), hm: holdMed(trades) }); } catch { return undefined; } })(), // ⚖️ v228.92 무게 합계 유지 (원래→맞춘 · 되돌림 · 채점 시간 · 숫자만)
     brl: (() => { try { return brlSlim(cfg, trades, now); } catch { return undefined; } })(), // 📉 v228.98 기준 점수 반만 내리기 (쉼 · 낮춘 기준 거래 수·평균 · 숫자만)
+    gg: (() => { try { const md0 = cfg?.mode || 'dry'; return ggSlim(cfg, trades.filter(t => (t.mode || 'dry') === md0), now); } catch { return undefined; } })(), // 🛠 v228.106 그리드 지키기 (연습·실전·쉼 · 미뤘을 것 숫자만)
     ub: (() => { try { return ubSlim(cfg, trades, now); } catch { return undefined; } })(), // 🚪 v228.97 회의 막힘 풀기 (쉼 · 풀어서 산 거래 수·평균 · 숫자만)
     lm: (() => { try { return lmSlim(cfg); } catch { return undefined; } })(), // 📐 v228.92 재윤·헌재·하준 학습 공식 상태 (숫자만)
     sf: (() => { try { return stfSlim(trades, now); } catch { return undefined; } })(), // 🧠 v228.76 1층 모델 (쉬는 묶음 · 바꾼 뒤 회의 거래 수·평균)
     sk: (() => { try { return skSlim(engine, cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // 💪🎯 v228.91 강한 코인 (지금) · AI 자리·유진 완화 연습 · 유진 막힘 이유 (서버가 계산 · 1.6KB 안)
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
+    mb: (() => { try { return mbSlim(cfg, now, { trades, positions: st.positions || [] }) || null; } catch { return null; } })(), // 🛒 v228.106 매수 횟수 늘리기 (관문별 단계·막은 수·증명·깔때기 · 서버가 계산 · 1.5KB 안)
     rl: (() => { try { return rlSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🛡 v228.99 리스크팀 규칙 성적 (서버가 계산 · 1.5KB 안 · 없으면 null)
     tf: (() => { try { return tfSlim(cfg, engine?.tgfV?.(), now) || undefined; } catch { return undefined; } })(), // 🎯 v228.91 목표가 맞추기 요약 (서버가 계산 · 1KB 안)
     mx: (() => { try { return mxSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.84 민재·재윤·헌재 해석 (직원별 상태·짝 수·평균·t · 마지막 한 줄 3개씩 · 작게)
@@ -1058,11 +1062,13 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
       const pb = d.pb; if (pb) delete d.pb; // 🧪 v228.92 연습 중인 길(≤4KB · pbFit)도 따로 (보유가 많은 st 가 16KB 를 넘지 않게 · 없음(null)은 그냥 st 에)
+      let lb2 = null; if (d.lb2 && resBytes(d) > EMIT.ldJoin) { lb2 = d.lb2; delete d.lb2; } // 📐 v228.109 B1 연구소 2(≤8KB · 한글): 합이 크면만 따로 (📐 기술 길 tk · 🛒 mb 가 붙어 첫 st 가 16KB 를 넘지 않게)
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
       if (rs) emit({ t: 'st', d: { res: rs } });
       if (bw) emit({ t: 'st', d: { bw } });
+      if (lb2) emit({ t: 'st', d: { lb2 } });
       if (ac) emit({ t: 'st', d: { ac } });
       if (aw) emit({ t: 'st', d: { aw } });
       if (ld) emit({ t: 'st', d: { ld } });

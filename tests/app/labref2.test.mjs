@@ -101,7 +101,7 @@ test('🩺 보미: 💪 강한 코인 · 🎯 목표가 맞추기 숫자를 읽�
   // 새는 곳 → 고칠 거리
   const L = QA.qaLeaks({ ext: [...out.map(x => ({ ...x, id: `sg:${x.id}` })), ...tg.map(x => ({ ...x, id: `tgt:${x.id}` }))] });
   const top = QA.qaTop(L);
-  assert.ok(top.some(x => x.id === 'ext:sg:base' && x.set === 'strongPick'));
+  assert.ok(top.some(x => x.id === 'ext:sg:base' && x.set === '')) /* 🛠 v228.106 보통 AI 자리 그림자 성적은 보고만 (strongPick 탓 아님) */;
   assert.ok(top.some(x => x.id === 'ext:tgt:live' && x.set === 'tgtFit'));
 });
 

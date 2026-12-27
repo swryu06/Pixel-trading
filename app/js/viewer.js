@@ -35,12 +35,14 @@ import { dxIn } from './dainmix.js'; // 🤝 v228.102
 import { stfIn } from './stf.js'; import { dhIn } from './crewnow.js'; // 📝 v228.89 // 🧠 v228.76
 import { blIn as brlIn } from './barlow.js'; // 📉 v228.98
 import { ubIn } from './unblock.js'; // 🚪 v228.97
+import { ggIn } from './gridguard.js'; // 🛠 v228.106
 import { wkIn } from './wgtkeep.js'; import { lmIn } from './learnmore.js'; // ⚖️📐 v228.92
 import { mxIn } from './mixa.js'; // 🤝 v228.84
 import { mrIn } from './mixre.js'; // 🤝 v228.100
 import { sgIn as skIn } from './strong.js'; // 💪🎯 v228.91
 import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
 import { rlIn } from './risklearn.js'; // 🛡 v228.99
+import { mbIn } from './morebuy.js'; // 🛒 v228.106
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
 import { ahIn } from './acehk.js'; // 👔 v228.46
 import { labIn } from './lab.js'; import { cwIn } from './labcw.js'; import { mjIn } from './labmj.js'; import { ehIn } from './labeh.js'; // 🧪 v228.79 B1 1차 출근
@@ -204,6 +206,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.bw = Array.isArray(M.bw) ? bwIn(M.bw) : undefined;
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.brl = brlIn(M.brl) || undefined; // 📉 v228.98 (서버 값 · 화면용)
+    st.gg = ggIn(M.gg) || undefined; // 🛠 v228.106 그리드 지키기 (서버 값 · 화면용)
     st.ub = ubIn(M.ub) || undefined; // 🚪 v228.97 회의 막힘 풀기 (서버 값 · 화면용)
     st.wk = wkIn(M.wk) || undefined; st.lm = lmIn(M.lm) || undefined; // ⚖️📐 v228.92 (서버 값 · 화면용)
     st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
@@ -213,6 +216,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.tp = M.tp === 1 ? 1 : undefined; // 📈 v228.89 민재 코드 승격 (서버 값 · ⚙ 👥 표)
     st.dx = dxIn(M.dx) || undefined; // 🤝 v228.102 다인 코드+하이쿠 같이 (서버 값 · 화면용)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
+    st.mb = mbIn(M.mb) || undefined; // 🛒 v228.106 매수 횟수 늘리기 (서버 값 · 화면용)
     st.rl = rlIn(M.rl) || undefined; // 🛡 v228.99 리스크팀 규칙 성적 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)
     st.tf = tfIn(M.tf) || undefined; // 🎯 v228.91 목표가 맞추기 (서버 값 · 화면용)

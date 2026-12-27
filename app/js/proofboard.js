@@ -13,6 +13,7 @@ import { OFF } from './prune.js';
 import { preds as jPreds, trades as jTrades } from './journal.js';
 import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
+import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
 import { CHASE, BEP, chaseLog, chaseTune, chaseGate, bePlusPairs, beSims, CONFIRM, confirmStats, DRIFT, driftStats, SPR } from './entry.js';
@@ -25,7 +26,7 @@ import { PLK, plLoad, plPick } from './poslock.js';
 import { PL, plMode, roundTripPct } from './risk.js';
 import { nameOf } from './names.js';
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
-import { MRE, mrMode, mrState, mrPhase, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다)
+import { MRE, mrMode, mrState, mrPh, mrFree, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다) · ✅ v228.106 바로 실전 (증명 없이 · 자동 복귀 n/12)
 import { TY, tyLoad, tyStage } from './labty.js';
 import { NC, ncMode, ncState, ncProof } from './newscat.js';
 import { RG, rgMode, rgState, rgProof } from './regime.js';
@@ -49,6 +50,7 @@ import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 
 import { TL } from './tarolearn.js';
 import { blMode as barLowMode, blState as barLowState, blRest as barLowRest } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { GG, ggMode, ggState, ggPhase, ggProof } from './gridguard.js'; // 🛠 v228.106 그리드 지키기
 import { DX, dxMode, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
 import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
@@ -67,7 +69,7 @@ const setv = (cfg, k) => cfg?.[k] ?? DEFAULT_SETTINGS[k];
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 const okId = k => typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k);
 // 🧮 v228.96 길 id → 심판 장치 이름 (같은 이름 · 'id:무엇' 묶음 · 이름이 다른 것만 여기)
-export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'], rlSell: ['rl:sell_pressure'], rlDown: ['rl:downtrend'] }); // 🛡 v228.99
+export const PB_RF = Object.freeze({ gridGuard: ['gg'], strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'], rlSell: ['rl:sell_pressure'], mbPre: ['mb:pre'], mbZen: ['mb:zen'], mbBtc5: ['mb:btc5'], mbEv: ['mb:ev'], rlDown: ['rl:downtrend'] }); // 🛡 v228.99
 // 길 하나의 마지막 심판 판정: null (심판이 안 봄) · { ok, why } (하나라도 보류면 보류)
 export function pbRef(id, V = {}) {
   const names = PB_RF[id] || [id], hit = [];
@@ -129,6 +131,10 @@ plRegister({ id: 'resistSoft', name: '🧱 저항 완화', set: 'resistSoft', ez
     const rows = hbRows(), since = rsState().since || 0, P = rsProof(rows, since, boughtAvg(cx.trades(), cx.cfg.mode, cx.now).m);
     return { n: P.n, need: RS.minN, d: P.days, dNeed: RS.minDays, t: P.t, tNeed: RS.t, m: P.m, n24: rsProof(rows.filter(r => cx.now - r.at <= DAY), since).n };
   } });
+// 🛒 v228.106 매수 횟수 늘리기 (관문마다 한 줄 · 다음 단계 증명까지 · 단계 1~3 실전 · 쉼)
+for (const g of MB_G) plRegister({ id: `mb${g[0].toUpperCase()}${g.slice(1)}`, name: `🛒 ${MB_KO[g]}`.slice(0, 30), set: 'moreBuys', ez: '막은 후보가 비용 빼고 남은 만큼만 한 단계씩 풂 (최대 3단계)', own: 'morebuy',
+  state: cx => { const m = mbMode(cx.cfg); if (m === 'off') return 'off'; if (mbRest(g, cx.now)) return 'rest'; return m === 'auto' && (+mbState().g?.[g]?.lv || 0) >= 1 ? 'live' : 'shadow'; },
+  progress: cx => { const x = mbState().g?.[g] || {}, lv = +x.lv || 0; if (lv >= 3) return null; const P = x.p?.[lv + 1] || {}; void cx; return { n: +P.n || 0, need: MB.minN, d: +P.d || 0, dNeed: MB.minDays, t: fin(+P.t) && P.t !== null ? +P.t : null, tNeed: MB.t, m: fin(+P.m) && P.m !== null ? +P.m : null, mNeed: 0, noEta: 1 }; } });
 // 🛡 v228.99 리스크팀 규칙 공부 (풀 수 있는 판단 규칙마다 한 줄 · rlProof 그대로 · 같은 기준)
 for (const c of RL_SOFT) plRegister({ id: RL_ID[c], name: `🛡 '${rlKo(c)}' 완화`, set: 'riskLearn', ez: '이 규칙 하나로만 막은 코인이 잘 됐으면 아슬로만', own: 'risklearn',
   state: cx => { const m = rlMode(cx.cfg); if (m === 'off') return 'off'; const p = rlPhase(c, cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
@@ -160,9 +166,11 @@ for (const who of MX_WHO) {
 }
 // 🤝 v228.100 합의·재정리 (mrEvidence · 직원마다 한 줄 · 🤝 해석이 꺼지면 같이 꺼짐)
 for (const who of MX_WHO) {
-  plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리한 점수가 나은가',
-    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
-    progress: cx => { const s = mrState()[who] || {}, ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
+  plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리 · 바로 실전이면 실전(증명 없이 · 자동 복귀 n/12)',
+    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPh(cx.cfg, who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+    progress: cx => { const st = mrState(), s = st[who] || {};
+      if (mrFree(cx.cfg, who, st)) { const ev = fin(+s.la) ? mrEvidence(who, cx.preds(), { from: +s.la, last: MRE.revLast }) : { n: 0, blocks: 0, t: null, mean: null }; return { n: Math.min(ev.n, MRE.fastN), need: MRE.fastN, t: ev.t, m: ev.mean, noEta: true }; } // ✅ v228.106 실전(증명 없이 · 자동 복귀 n/12)
+      const ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
 }
 // 📍 태윤 손절 위치 (tyProof 가장 나은 칸)
 plRegister({ id: 'labTy', name: '📍 태윤 손절 위치', set: 'labTy', ez: '손절선을 지지선 아래로 조금 옮겨 봄',
@@ -255,6 +263,10 @@ plRegister({ id: 'barLow', name: '📉 기준 점수 반만 내리기', set: 'ba
 // 🚪 v228.97 회의 막힘 풀기 (되돌림 점검만 · 켬 · 쉬는 중 · 꺼짐)
 plRegister({ id: 'meetUnblock', name: '🚪 회의 막힘 풀기', set: 'meetUnblock', ez: '약한 장에서 혼자 강한 코인은 회의까지 (나쁘면 3일 되돌림)',
   state: cx => { const m = ubMode(cx.cfg); if (m === 'off') return 'off'; if (m === 'on') return 'on'; return ubRest(cx.now, ubState()) ? 'rest' : 'live'; } });
+// 🛠 v228.106 그리드 지키기 (그리드 거래의 '미뤘을 것' 표시 → ggProof 그대로)
+plRegister({ id: 'gridGuard', name: '🛠 그리드 지키기', set: 'gridGuard', ez: '내리는 중·호가 넓으면 그리드 매수를 미룸 (미뤘을 거래가 손해면 실전)',
+  state: cx => { const m = ggMode(cx.cfg); if (m === 'off') return 'off'; const p = ggPhase(cx.now, ggState()); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+  progress: cx => { const st = ggState(), T = cx.trades().filter(t => (t.mode || 'dry') === mdOf(cx.cfg)), P = ggProof(T, +st.since || 0); return { n: P.n, need: GG.minN, d: P.days, dNeed: GG.minDays, t: P.t, tNeed: GG.t, m: fin(P.km) && fin(P.sm) ? r2(P.km - P.sm) : null, n24: ggProof(T.filter(t => cx.now - (Date.parse(t.opened || t.at) || 0) <= DAY), +st.since || 0).n }; } });
 for (const [id, name, ez] of [['deskTl', '📐 유진 추세선 돌파', '추세선 돌파 신호'], ['brkClose', '✅ 돌파 마감 확인', '돌파 봉이 닫힐 때까지 확인'], ['runTl', '📈 남은 몫 추세선 매도', '남은 몫은 추세선이 깨질 때 팖']]) rowLane(id, name, id, ez, cx => tlnRows(cx.cfg, cx.now).find(r => r.key === id));
 // ⏳ 확인 매수 (기본 끔 · 켜면 실전 · confirmStats 짝 · 최근 30건 평균 < 0 이면 3일 쉼)
 const spm = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');

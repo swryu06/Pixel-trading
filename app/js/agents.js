@@ -20,6 +20,7 @@ import { sgAlt, sgLiveNow, qMood } from './strongslot.js'; // 💪 v228.91 혼�
 import { dianaCode, leviCode, taroCode, blitzPlan, blitzWait, riskTeamCode, riskInp, riskContra, burstParts, burstCut } from './codecrew.js';
 import { rsDrop, rsSay, rsNote, rsKo } from './rsoft.js'; // 🧱 v228.89 '바로 위 저항' 기준 연습 (실전일 때만 약한 저항을 안 막음)
 import { sceneIndex, sceneLines, sceneBlock } from './scenes.js';
+import { mbPre, mbZen, mbCapGap, MB_TH } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { barNeed, barLive, blTick, BL_OLD } from './barlow.js'; // 📉 v228.98 기준 점수 반만 내리기
 import { GRAY } from './scorebar.js'; // 🌫 v171 회색 구간 너비·크기
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문이 지금 쓰는 예측(예전·새)의 증명만 봄
@@ -53,7 +54,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
-import { mrTick, mrStart, mrDone, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
+import { MRE, mrTick, mrStart, mrDoneBy, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
 import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
@@ -69,6 +70,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { soOrigins, soLive } from './seatorg.js'; // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -798,10 +800,14 @@ export async function runResearch(llm, ctx, io) {
     const minNeed = Math.min(+(scoreNeed('risk_on') - (ctx.gray?.risk_on === true ? GRAY_W : 0)).toFixed(2), dryNeed(scoreNeed('risk_on'), ctx.dry?.steps || 0)), top = rows.sort((a, b) => b.best0 - a.best0)[0], topP = rows.find(r => !r.p.sgInj); // 💪 v228.91 검사: 혼자 강해서 더한 후보(sgInj)만 닿으면 회의 안 엶 (회의 수·AI 비용 그대로) // 🌫 v171 위험 선호 회색 구간이 열려 있으면 그만큼 낮은 점수도 회의 (회의 안 열어 놓치지 않게)
     kPreRows = rows; kPreMin = minNeed; // 🔟 v175 아래에서 AI 직원이 볼 후보 고르기
     // 🚪 v228.97 회의 막힘 풀기 (⚙ meetUnblock · 꺼짐·쉬는 중 → 예전 그대로): 💪 혼자 강한 코인만 후보 공통 하락분을 빼고 닿는지 봄 (best0 만 · 점수판·기준 그대로)
-    const ubOn = (() => { try { return ubLive(ctx.cfg); } catch { return false; } })();
+    const ubOn0 = (() => { try { return ubLive(ctx.cfg); } catch { return false; } })(), ubOn = ubOn0 && soLive('u', Date.now(), undefined, ctx.cfg); // 🛠 v228.106 🚪 자리 몫이 3일 기록만이면 하락분 빼기(A)·강한 코인 자리 안 함 (보통 자리·기준 B 그대로)
+    if (ubOn0 && !ubOn) ctx.soShU = 1;
     const ubR = ubOn ? (() => { try { return ubRelief(rows, minNeed, true); } catch { return null; } })() : null;
     if (ubR) { ctx.ubPre = ubR; if (ubR.mattered) { ctx.snap.ubM = { all: 1 }; try { io.say('ZEN', ubSayOpen(ubR)); } catch { /* 말만 */ } } }
-    if (!ubR?.pass) if (!topP || topP.best0 < minNeed) { // 🚪 완화로 닿으면(ubR.pass) 엶 · 못 닿으면 강한 줄(뺀 뒤 점수)도 기준 아래라 예전 점검과 같은 결과
+    // 🛒 v228.106 매수 횟수 늘리기 (morebuy.js): 아깝게 못 닿은 후보는 증명된 단계만큼(0.1·0.2·0.3점) 회의를 엶 (하루 4번) · 못 열면 1·2등을 0원 채점 줄로
+    let mbP = null;
+    if (!ubR?.pass && (!topP || topP.best0 < minNeed)) { try { mbP = mbPre(ctx.cfg, rows.filter(r => !r.p.sgInj), minNeed); } catch { mbP = null; } if (mbP?.pass) { ctx.mbPre = { k: mbP.k, gap: mbP.gap }; kPreMin = +(minNeed - MB_TH.pre[mbP.k - 1]).toFixed(2); /* 🔟 AI 직원 자리도 같은 칸까지 (안 그러면 아무도 안 봄) */ try { io.say('ZEN', mbP.say); } catch { /* 말만 */ } } }
+    if (!ubR?.pass && !mbP?.pass) if (!topP || topP.best0 < minNeed) { // 🚪 완화로 닿으면(ubR.pass) 엶 · 못 닿으면 강한 줄(뺀 뒤 점수)도 기준 아래라 예전 점검과 같은 결과
       const tb0 = topP || top, b0v = tb0.b0o ?? tb0.best0;
       const msg = `💸 코드 점수가 낮아 AI 회의를 열지 않아요: 가장 나은 ${tb0.p.name}도 코드 점수 ${tb0.code0}점 + AI 직원이 평소 주는 높은 점수 ${+ceil.toFixed(2)}점 = ${b0v}점으로 가장 낮은 기준(${minNeed}점)에 못 닿습니다 (AI 0원).${ubR ? (() => { try { return ubSayBlocked(ubR, minNeed); } catch { return ''; } })() : ''}${openOn(ctx) ? ' 🗣 토론 항상 열기여도 이 점검은 그대로예요 (AI 비용 아낌).' : ''}`;
       io.say('ZEN', msg);
@@ -815,11 +821,13 @@ export async function runResearch(llm, ctx, io) {
   const aiWhy = new Map(); // 🔟 v226.22 AI 자리 밖 이유 (점수판 줄 설명 · 'reach' 기준에 못 닿음 · 'full' 자리 꽉 참 · 'front' 코드 점수 없이 앞 5개)
   if (!pr && ctx.snap.picks.length) {
     const all = ctx.snap.picks, subN = aiPicksOf(all, kPreRows, kPreMin, AI_PICKS);
-    let sub0 = subN;
+    let sub0 = subN, old0 = null;
     // 🚪 v228.97 회의 막힘 풀기: 뺀 뒤 점수로 자격 · 💪 강한 코인 최소 2자리 (자리 수 그대로) · 예전 자리에 없던 강한 코인은 회의 번호 기록 (↩ 되돌림 셈)
-    if (kPreRows && ctx.ubPre?.on) { try { const old0 = aiPicksOf(all, ubOldRows(kPreRows), kPreMin, AI_PICKS), nw0 = ubSeats(all, subN, kPreRows, kPreMin, AI_PICKS), add = nw0.filter(p => !old0.includes(p)); sub0 = nw0; if (add.length && !ctx.snap.ubM?.all) { ctx.snap.ubM = { ms: add.map(p => p.market) }; io.say('ZEN', `💪 혼자 강한 코인에게 AI 자리: ${add.map(p => p.name).join(', ')} (시장 하락분 +${ctx.ubPre.adj}점 빼고 봄 · AI 자리 수·매수 기준은 그대로)`); } } catch { /* 예전 자리 그대로 */ } }
+    if (kPreRows && ctx.ubPre?.on) { try { old0 = aiPicksOf(all, ubOldRows(kPreRows), kPreMin, AI_PICKS); const nw0 = ubSeats(all, subN, kPreRows, kPreMin, AI_PICKS), add = nw0.filter(p => !old0.includes(p)); sub0 = nw0; if (add.length && !ctx.snap.ubM?.all) { ctx.snap.ubM = { ms: add.map(p => p.market) }; io.say('ZEN', `💪 혼자 강한 코인에게 AI 자리: ${add.map(p => p.name).join(', ')} (시장 하락분 +${ctx.ubPre.adj}점 빼고 봄 · AI 자리 수·매수 기준은 그대로)`); } } catch { /* 예전 자리 그대로 */ } }
     // 💪 v228.91 혼자 강한 순서 (늘 계산 → 엔진이 그림자 기록 · 증명되면 실전: AI 자리만 이 순서 · 최대 수·AI 비용·매수 기준·리스크 팀·승우는 그대로)
-    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    let sub = sub0; try { const alt = sgAlt(all, kPreRows, kPreMin, Math.min(AI_PICKS, sub0.length)) /* 🔧 검사: 예전 순서가 고른 수까지만 (바꾸기만 · 더하지 않음 → AI 글 길이 그대로) */, on = sgLiveNow('pick', Date.now(), ctx.cfg); ctx.snap.sgM = { old: sub0.map(p => p.market), alt: alt.map(p => p.market), live: on ? 1 : 0 }; try { ctx.snap.sgM.o = soOrigins([...new Set([...sub0, ...alt])], { rows: kPreRows, min: kPreMin, old0, seats0: sub0, bl: barLive() }); } catch { /* 🛠 v228.106 꼬리표만 */ } if (on) { sub = alt; if (kPreRows && ctx.ubPre?.on) { try { sub = ubSeats(all, alt, kPreRows, kPreMin, AI_PICKS); } catch { sub = alt; } } /* 🚪 v228.97 검사: 💪 AI 자리 실전이어도 강한 코인 최소 자리 */ const nw = alt.filter(p => !sub0.includes(p)); if (nw.length) io.say('ZEN', `💪 AI 자리를 혼자 강한 순서로 (증명됨): ${nw.map(p => p.name).join(', ')} (AI 자리 수·매수 기준은 그대로)`); } } catch { sub = sub0; } // 📐 v226.7 차트 단타도 부른 코인 → 코드 점수 순 (자리 기대 순 뺌 · 자리 점수는 코드 점수 안에)
+    // 🛠 v228.106 🚪 자리 몫이 기록만(3일)일 때: 하락분 빼기·강한 코인 자리를 했다면 받았을 코인 → 그림자 줄 (채점만 · 자리는 그대로)
+    if (ctx.soShU && kPreRows && ctx.snap.sgM) { try { const rc = kPreRows.map(r => ({ ...r })), ur = ubRelief(rc, kPreMin, true); if (ur?.on) { const w = ubSeats(all, aiPicksOf(all, rc, kPreMin, AI_PICKS), rc, kPreMin, AI_PICKS).filter(p => !sub.includes(p)).map(p => p.market); if (w.length) ctx.snap.sgM.sh = { u: w.slice(0, 3) }; } } catch { /* 기록만 */ } }
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
@@ -915,7 +923,7 @@ export async function runResearch(llm, ctx, io) {
   const mrWait = !pr && !!mrS.now;
   const mxWait = !pr && !!mxP && (() => { try { return mxAnyLive(ctx.cfg, mxP); } catch { return false; } })(); // (합의·재정리 실전 직원은 자기 처음 Haiku 답을 스스로 기다림 · base 가 Haiku 면 이미 mxAnyLive)
   let mx = null; try { mx = pr ? pr.mx || null : mxWait ? await mxDone(mxP) : null; } catch { mx = null; }
-  let mr = null; try { mr = pr ? pr.mr || null : mrWait ? await mrDone(mrS.now) : null; } catch { mr = null; }
+  let mr = null, mrLate = null; try { if (pr) mr = pr.mr || null; else if (mrWait) { const x = await mrDoneBy(mrS.now, mxT0 + MRE.waitMs); mr = x.mr; mrLate = x.late; } } catch { mr = null; } // ⏱ v228.106 실전 직원도 끝 시각까지만 (늦으면 그 직원은 지금 점수 · 답은 나중에 기록)
   const mxCodeR = { TARO: tc, DIANA: d, LEVI: l };
   let mxU = { live: new Set() }; try { mxU = mxUse(ctx.cfg, mx, { ...(tu && tc ? { TARO: tc } : {}), ...(ccA ? { DIANA: d, LEVI: l } : {}) }); } catch { mxU = { live: new Set() }; }
   let dU = mxU.DIANA || d, lU = mxU.LEVI || l, tcU = mxU.TARO || tc;
@@ -1002,7 +1010,7 @@ export async function runResearch(llm, ctx, io) {
   try { mxParts(board, mx, { DIANA: d, LEVI: l }, mxU.live, { rec: !pr }); } catch { /* 🤝 v228.84 기록만: Haiku 점수 MXT·MXD·MXL · 실전 MXU · 재윤·헌재 칸은 코드 점수 (TC 는 늘 코드) */ }
   if (!pr && mxP && !mxWait) { try { mxLater(mxP, board, mxT0, mxShow); } catch { /* 🧪 연습: 답이 오면 기록에 나중에 붙임 (회의는 안 기다림) */ } }
   if (mr) { try { mrParts(board, mr, { DIANA: d, LEVI: l }, mrU.live, { rec: !pr }); } catch { /* 🤝 v228.100 기록만: 합친 점수 MCT·MCD·MCL · 실전 MRU · 재윤·헌재 칸은 코드 */ } }
-  if (!pr && mrS.later) { try { mrLater(mrS.later, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
+  if (!pr && (mrS.later || mrLate)) { try { mrLater({ ...(mrS.later || {}), ...(mrLate || {}) }, board, mxT0, mrShow); } catch { /* 🧪 연습: 다시 정리 답이 오면 기록에 나중에 붙임 */ } }
   // 🔟 AI 직원이 안 본 후보: AI 칸은 0점이 아니라 '없음' (📐 학습·성적표·환산이 0점으로 착각하지 않게) · 표시 ai0
   for (const b of board) if (aiOut.has(b.market)) { b.ai0 = 1; for (const a of aiKeys) delete b.parts[a]; }
   // 📐 v195 큰 악재 (상장폐지·거래지원 종료·투자 유의/경고·유의 종목·입출금 중단·해킹): 차트가 좋아도 사지 않음 (토론·매수 안 함 · 기록은 그대로)
@@ -1266,32 +1274,35 @@ export async function runResearch(llm, ctx, io) {
     const dxClamp = j => dainPlanOf(j, blitzPlan(pick, sc), +pick.ticker.price, sc, dxRt());
     const dxItem = (c, h) => ({ m: pick.market, name: pick.name, mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), px: +pick.ticker.price, rt: dxRt(), c: dhPlan(c.d), h: dhPlan(h.d), cw: c.z?.summary || c.d?.plan?.rationale || '', hw: h.d?.plan?.rationale || h.d?.plan?.summary || '' });
     const dxPlanLive = async (z0, debateTxt, keyOk) => {
-      const hkLive = dhLive(ctx.cfg), c = dainPlanCode(z0), why = dhSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, live: true });
+      const hkLive = dhLive(ctx.cfg), c = dainPlanCode(z0, true), why = dhSkip({ cfg: ctx.cfg, day: ctx.day, keyOk, live: true });
       const h = why ? null : await dainPlanAi(z0, debateTxt, hkLive ? true : 'mix');
       const lp = hkLive && h?.ok ? h : c;
-      if (!h?.ok) { io.say('INSP', `📝 다인: Haiku 계획 ${why ? `안 부름 (${why})` : `못 씀 (${h?.why || '답 없음'})`} → 코드 계획`); return c; }
+      if (!h?.ok) { io.say('INSP', `📝 다인: Haiku 계획 ${why ? `안 부름 (${why})` : `못 씀 (${h?.why || '답 없음'})`} → 코드 계획`); return mbCodeLate(c); }
       let id = null; try { id = dhAdd({ at: Date.now(), mno: (() => { try { return sidSeq().m || 0; } catch { return 0; } })(), m: pick.market, px: +pick.ticker.price, sc: sc ? 1 : 0, live: 'mix', lb: hkLive ? 'hk' : 'code', c: dhPlan(c.d), h: dhPlan(h.d) }); } catch { id = null; }
       let r; try { r = await dxDecide(dxItem(c, h), { llm, cfg: ctx.cfg, day: ctx.day, keyOk, live: true, clampJ: dxClamp }); } catch (e) { r = { k: 'err', why: String(e?.message || e).slice(0, 40) }; }
       if (id) dxFill(id, dxRec(r));
       io.say('INSP', dxSay(r, pick.name));
-      if (!r?.d) return lp;
+      if (!r?.d) return lp === c ? mbCodeLate(c) : lp;
       const d = r.d, z1 = { ...(lp.z || {}), verdict: d.decision === 'BUY' ? 'BUY' : 'HOLD', conviction: d.conf ?? lp.z?.conviction ?? null, size: d.size, zo: 1, dain: 1, summary: `📝 다인 계획 (코드+하이쿠 ${r.k === 'mid' ? '중간값' : '다시 정리'}): ${d.decision} · 손절 −${d.sp}% · 목표 +${d.tp}% · 크기 ×${d.size}` };
       delete z1.code; delete z1.wait; delete z1.forced;
       if (d.decision === 'WAIT') { z1.wait = 1; z1.risk_codes = cleanRisks(z1.risk_codes); if (!isTimingHold(z1)) z1.risk_codes = [...z1.risk_codes, 'chasing_top']; }
-      else if (d.decision === 'HOLD') z1.risk_codes = cleanRisks(z1.risk_codes); // 🛡 섞은 관망은 관망 그대로 (enforceRisk 가 근거 칸이 빈 관망을 매수로 바꾸지 않게 · 코드 계획 관망과 같음)
+      else if (d.decision === 'HOLD') { z1.risk_codes = cleanRisks(z1.risk_codes); if (!z1.risk_codes.length) { let mz = null; try { mz = mbZen(ctx.cfg, pick, { mix: 1, sp: d.sp, tp: d.tp, rt: dxRt() }); } catch { mz = null; } if (mz?.pass) { z1.verdict = 'BUY'; z1.mb = mz.k; z1.summary += ` · 🛒 ${mz.k}단계: 위험 근거 없는 관망 → 리스크 위원회·승우가 정함`; try { io.say('INSP', mz.say); } catch { /* 말만 */ } } } } // 🛒 v228.106 위험 근거 없는 섞은 관망만 (증명된 단계 · 크기 그대로) // 섞은 관망은 관망 그대로 (enforceRisk 가 근거 칸이 빈 관망을 매수로 바꾸지 않게 · 코드 계획 관망과 같음)
       else enforceRisk(z1, 'verdict', io, 'INSP'); // BUY: 위험 칸 비움 (다인 AI 계획과 같은 규칙)
       return { ok: true, z: z1, plan: { ...d.plan, summary: d.plan.summary || z1.summary }, base: lp.base, d, hk: 1, mx: r.k };
     };
     // 📝 v228.20 다인 계획 (코드 · AI 0원): 성안 코드 계획 + 강혁·동헌 가격 제안으로 손절 좁히기 · 목표 낮추기(바닥 위)만 (dainplan.js debatePlan)
     //  매수는 안 정함 (z.verdict BUY · 확신 없음 = 예전 도현 빼기 자리표와 같은 모양) → 리스크 위원회 · 승우 · 코드 관문 · 다인 감사가 정함 · 관망은 동헌 매도벽이 목표 바닥 아래일 때만 (dpl.hold · 0원)
-    const dainPlanCode = z0 => {
+    const dainPlanCode = (z0, noMb = false) => { // 🛒 v228.106 검사: noMb = 🤝 같이 쓰기(dxPlanLive)의 재료 계획 → 여기서 관망을 풀지 않음 (안 쓰일 계획이 하루 몫·실전 일을 먹지 않게 · 섞은 계획에 몰래 안 섞이게) · 코드 계획이 그대로 쓰일 때만 mbCodeLate 로 풂
       const px = +pick.ticker.price, rtv = (() => { try { return roundTrip(ctx.cfg, pick.market, pick.book?.spreadPct); } catch { return null; } })();
       const base = blitzPlan(pick, sc);
       const sides = Object.fromEntries(hist.filter(h => h.num && (h.who === 'BULL' || h.who === 'BEAR')).map(h => [h.who, h.num]));
       let dpl;
       try { dpl = debatePlan(base, px, sc, rtv, sides); } catch { dpl = null; }
       if (!dpl?.plan || !dpl.line) dpl = { plan: { ...base, by: 'INSP', dsrc: 'code' }, changed: false, sp: +((1 - base.stop_price / px) * 100).toFixed(2), tp: +((base.target_price / px - 1) * 100).toFixed(2), stopBy: null, tgtBy: null, hold: null, warn: [], dropped: [], line: '(토론 제안 계산 못 함 · 성안 계산 그대로)' };
-      const hold = !!dpl.hold; // 🛑 동헌 매도벽이 목표 바닥 아래 → 코드 관망 (0원 · 대기 작전 없음: 타이밍 이유 아님)
+      const mbq = dpl.hold ? { gap: mbCapGap(dpl.hold, px), sp: dpl.sp, tp: dpl.tp, rt: rtv } : null;
+      let mbz = null; if (mbq && !noMb) { try { mbz = mbZen(ctx.cfg, pick, mbq); } catch { mbz = null; } } // 🛒 v228.106 근거 없는 다인 관망 → 증명된 단계만큼 리스크 위원회·승우에게 넘김
+      if (mbz?.pass) { dpl.warn = [...(dpl.warn || []), `🛒 ${mbz.k}단계: 다인 관망 대신 리스크 위원회·승우가 정함`]; try { io.say('INSP', mbz.say); } catch { /* 말만 */ } }
+      const hold = !!dpl.hold && !mbz?.pass; // 🛑 동헌 매도벽이 목표 바닥 아래 → 코드 관망 (0원 · 대기 작전 없음: 타이밍 이유 아님)
       const d = { ok: true, src: 'code', code: 1, decision: hold ? 'HOLD' : 'BUY', conf: null, size: 1, entry: px, sp: dpl.sp, tp: dpl.tp, plan: dpl.plan, fixes: dpl.dropped.map(x => `안 받음: ${x}`), warn: dpl.warn, stopBy: dpl.stopBy, tgtBy: dpl.tgtBy, changed: dpl.changed };
       const z1 = { verdict: hold ? 'HOLD' : 'BUY', conviction: null, zo: 1, dain: 1, code: 1, ...(z0?.skipped ? { skipped: true } : {}), risk_codes: [], bull_best: '', bear_best: '',
         thesis: '📝 다인 계획 (코드 · 0원): 성안 계산에서 출발 · 토론 가격 제안으로 손절은 좁히기만 · 목표는 낮추기만(바닥 위) · 매수 여부는 리스크 위원회와 승우가 정함',
@@ -1300,7 +1311,17 @@ export async function runResearch(llm, ctx, io) {
       // 🗂 v228.23 회의 기록 줄과 같이: 코인 이름 · 손절·목표 가격(원)이 맨 앞 문장 (콘솔이 접어도 보임)
       const nums = dpl.stopBy || dpl.tgtBy ? dpl.line : `손절 ${won(dpl.plan?.stop_price)}원(−${dpl.sp ?? '—'}%) · 목표 ${won(dpl.plan?.target_price)}원(+${dpl.tp ?? '—'}%) · 크기 ×1 ${dpl.line}`;
       io.say('INSP', `📝 ${pick.name} 다인 계획 (코드 · 0원): ${nums}${dpl.warn.length ? ` · ${dpl.warn.join(' · ')}` : ''}`);
-      return { ok: true, code: 1, z: z1, plan: dpl.plan, base, d };
+      return { ok: true, code: 1, z: z1, plan: dpl.plan, base, d, ...(noMb && mbq && hold ? { mbq } : {}) };
+    };
+    // 🛒 v228.106 검사: 🤝 같이 쓰기가 코드 계획으로 돌아갈 때만 (그 계획이 실제로 쓰임) 근거 없는 다인 관망을 증명된 단계만큼 풂
+    const mbCodeLate = c => {
+      if (!c?.mbq || c.d?.decision !== 'HOLD') return c;
+      let mz = null; try { mz = mbZen(ctx.cfg, pick, c.mbq); } catch { mz = null; }
+      if (!mz?.pass) return c;
+      const w = `🛒 ${mz.k}단계: 다인 관망 대신 리스크 위원회·승우가 정함`;
+      c.d.decision = 'BUY'; c.d.warn = [...(c.d.warn || []), w]; c.z.verdict = 'BUY';
+      try { io.say('INSP', mz.say); } catch { /* 말만 */ }
+      return c;
     };
     // 📝 v228.39 hk: true = 실전 Haiku 깊게 · 'shadow' = 그림자 (말·노트·바쁨 표시 없음 · 결과만 돌려줌 · 곁 일 몫)
     const dainPlanAi = async (z0, debateTxt, hk = false) => {
