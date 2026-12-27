@@ -301,7 +301,7 @@ test('⚙ strongPick · deskStrong 네 곳 · LEVER_KEYS · SW · README 첫 칸
   assert.match(m, /for \(const k of \['strongPick', 'deskStrong'\]\) if \(f\.elements\[k\]\) c\[k\] = \['off', 'on'\]\.includes\(f\.elements\[k\]\.value\)/);
   for (const k of ['sgBook', 'sgPickSt', 'sgDeskSt', 'yjGate']) assert.ok(B.LEVER_KEYS.includes(k), k);
   const sw = read('app/sw.js'); assert.match(sw, /'js\/strong\.js'/); assert.match(sw, /'js\/strongslot\.js'/);
-  assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.91 💪 혼자 강한 코인 찾기 + 🎯 유진 막힘 이유'));
+  assert.ok(read('app/README.md').includes('\n## v228.93 💪 혼자 강한 코인 찾기 + 🎯 유진 막힘 이유'));
   for (const f2 of ['app/js/strong.js', 'app/js/strongslot.js']) assert.ok(!/claude-|opus|sonnet|haiku|budget_tokens|https?:\/\//i.test(read(f2)), f2);
 });
 

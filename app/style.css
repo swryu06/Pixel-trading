@@ -1005,3 +1005,12 @@ p.sid{margin:0 0 4px}
 footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 둘째 줄 11px 을 담게 조금 넓게 (오토·지금 분석이 조금 좁아짐) */
 .menu-card h3.mh{margin:12px 0 6px;font-size:13px;font-weight:700;color:var(--mute)}
 @media(prefers-reduced-motion:reduce){.o3pill,.o3tag{transition:none}}
+/* 👥 v228.89 ⚙ 지금 실제 방식 표 · 지금 매수 회의에 안 쓰는 칸 (회색 · 고칠 수는 있음) */
+.sui-crewnow{margin:4px 0 8px;font-size:12px;line-height:1.35}
+.sui-crewnow table{width:100%;border-collapse:collapse;margin:4px 0;table-layout:fixed}
+.sui-crewnow th,.sui-crewnow td{text-align:left;padding:3px 4px;border-bottom:1px dashed #efe7dc;vertical-align:top;overflow-wrap:anywhere}
+.sui-crewnow th:first-child,.sui-crewnow td:first-child{width:3.6em}
+.sui-crewnow th:last-child,.sui-crewnow td:last-child{width:34%;color:var(--mute)}
+.srow.sui-idle>label>select{opacity:.5;background:#f3f0ea}
+.srow.sui-idle .sl{color:var(--mute)}
+.sidle{color:var(--mute);font-size:11px;margin-top:2px}
