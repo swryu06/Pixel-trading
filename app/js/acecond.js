@@ -219,14 +219,14 @@ export const acMethods = {
     let lot = null; try { lot = this.lotCodeOnly?.(x.m) || null; } catch { lot = null; } // 🤝 v228.126 코드 몫만 있는 코인은 따로 회의 몫 (propose 가 한도)
     if (!lot && (this.st?.positions || []).some(p => p.market === x.m)) return 'held';
     if (lot) { try { if (!(this.lotRoom(lot) >= 6000)) return 'held'; } catch { return 'held'; } } // 한 코인 한도 − 코드 몫 < 회의 몫 최소 (lots.js LOT.minBuy)
-    if ((this.st?.waits || []).some(w => w.market === x.m)) return 'wait';
+    if ((this.cfg?.waitGo === false || this.cfg?.waitGo === 'off') && (this.st?.waits || []).some(w => w.market === x.m)) return 'wait'; // 🟢 v228.x 조건 닿으면 그냥 삼: 같은 코인 대기 작전은 막지 않고 산 뒤 정리 (⚙ 끄면 예전 그대로)
     if (this.st?.kill) return 'kill';
     try { if (lot ? this.block?.(this.ph?.(), x.m, lot, false) : this.block?.(this.ph?.(), x.m)) return 'block'; } catch { return 'block'; }
     return '';
   },
   async acGo(x, px, now = Date.now()) {
     const r0 = x.res;
-    if (this.busy || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy';
+    if (this.busy || this.busyFloor || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy'; // 🔧 v228.x 검토: 🛎 바닥 매수가 도는 중에도 기다림 (같은 코인 두 번 안 사게)
     if (!this.timer || this.reloading) return 'halt'; // 기다리는 사이 멈춤·다시 불러오기 → 주문 안 함
     if (!acLive(this.cfg, now)) return 'off';
     const k = px / x.px0, pl = r0.plan || {};
@@ -235,7 +235,10 @@ export const acMethods = {
     this.busy = true; this.ui?.busy?.('ACE', true);
     try {
       this.ui?.say?.('ACE', `⏳ ${x.n}: 제가 건 조건(${acText(x.c)})이 닿았어요 · ${won(px)}원 → 같은 검사를 다시 거쳐 삽니다 (손절·목표 같은 %).`);
-      const tag = (await this.propose(res)) || 'buy';
+      let mg = 0; try { mg = (this.wgOthers?.(x.m, x) || []).length; } catch { mg = 0; } // 🟢 v228.x 같은 코인 다른 작전 → 산 뒤 정리 (waitgo.js)
+      if (mg) this.ui?.say?.('ACE', `👔 ${x.n}: 조건 닿음 → 삽니다 (같은 코인 다른 작전은 정리)`);
+      x.going = 1;
+      let tag; try { tag = (await this.propose(res)) || 'buy'; } finally { x.going = 0; }
       if ((tag === 'buy' || tag === 'probe') && this.st.reMeet?.market === x.m) { this.st.reMeet = null; this.save?.(); } // 이미 샀으니 재회의 안 함
       return tag;
     } catch (e) { this.ui?.say?.('GUARD', `⏳ ${x.n}: 조건부 매수 중 문제 (${String(e?.message || e).slice(0, 60)})`); return 'err'; }

@@ -142,6 +142,7 @@ const dip = (o = {}) => ({ market: 'KRW-W', name: 'W', kind: 'dip', entry: 1000,
 test('③ 회의 중에도 대기 작전 닿음·바닥·반등을 적고 작전은 줄에 그대로 · 시간 끝난 작전은 안 봄', async () => {
   const { e } = await engine();
   const w = dip(); e.st.waits = [w]; e.busy = true;
+  e.cfg.dipGo = false; // 🟢 v228.x 눌림 대기 바로 실전(⚙ dipGo 기본 켬)이면 눌림도 봄 → 예전 '꺼짐' 길을 보려고 끔
   let px = 999; e.api.ticker = async ms => [].concat(ms).map(market => ({ market, trade_price: String(px) }));
   assert.equal(await e.waitTrack(), null, '⚙ 눌림 대기 꺼짐(기본)이면 눌림 작전은 안 봄'); assert.equal(w.touch, undefined);
   e.cfg.dipWait = true;

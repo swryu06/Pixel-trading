@@ -127,8 +127,11 @@ export function deskNetK(cfg = {}, trades = [], now = Date.now(), v = aiLoad()) 
 
 // ── ⑥ ⏳ 눌림 대기 그림자 → 실전 ──────────────────────────────────────────
 //  ⚙ dipWait: true → 실전(대표님이 켬) · 'shadow' → 그림자 · false/없음 → ⚙ dipShadow 끔이 아니면 그림자 · 그림자가 증명되면 자동 실전(×0.5)
+//  🟢 v228.x 대표님 "그냥 사라고": ⚙ dipGo 켬(기본) → 회의·승우 눌림 대기도 실전 (평소 계획 크기 · ×0.5 승격 길·하루 3번 한도 안 씀 · 평소보다 안 키움)
+//     ⚙ 눌림 대기 '끔'(dipWait false + dipShadow false)을 고른 것은 그대로 끔 · ⚙ dipGo 끄면 예전 그대로 (그림자 → 증명 → ×0.5)
 export function dipMode(cfg = {}, v = aiLoad()) {
   if (cfg.dipWait === true) return 'live';
+  if (cfg.dipGo !== false && !(cfg.dipWait === false && cfg.dipShadow === false)) return 'live';
   const sh = cfg.dipWait === 'shadow' || cfg.dipShadow !== false;
   if (!sh) return 'off';
   return v.dip?.live ? 'auto' : 'shadow';
