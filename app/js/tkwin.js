@@ -90,7 +90,7 @@ export function twStep(st, px, P) {
   const be = P.e0 * (1 + P.rc / 100);
   if (P.split && !st.pd) { const half = P.e0 + P.at * (P.tg - P.e0); if (px >= half) { st.pd = 1; st.stop = Math.max(st.stop, be); return 'partial'; } }
   if (!st.wt && px >= P.e0 + TW.wSw * (P.tg - P.e0)) st.wt = 1;
-  if (px >= P.e0 + TW.wBe * (P.e0 - P.s0)) st.stop = Math.max(st.stop, be);
+  if (px >= P.e0 + TW.wBe * (P.e0 - P.s0) && be < px) st.stop = Math.max(st.stop, be); // 본전+비용 선이 지금 값 위면 안 올림 (바로 손해 매도 방지)
   if (st.wt) st.stop = Math.max(st.stop, st.peak * (1 - P.trW / 100));
   return '';
 }
@@ -108,9 +108,10 @@ export function twExit(pos, price, cfg = {}) {
   const k = pos.tk, st = { stop: +pos.stop || P.s0, peak: +k.wp || price, wt: !!k.wt, pd: !!pos.partialDone };
   const a = twStep(st, price, P);
   k.wp = st.peak;
-  if (st.wt && !k.wt) { k.wt = 1; k.wq = 'sw'; }
+  const sw = st.wt && !k.wt; if (sw) { k.wt = 1; k.wq = 'sw'; }
   if (a === 'partial') return 'partial'; // 엔진이 반 팔고 손절선을 본전+비용으로
   if (st.stop > (+pos.stop || 0) * (1 + 1e-12)) { const be = !(pos.stop >= P.e0); pos.stop = st.stop; if (!k.wq) k.wq = be ? 'be' : 'tr'; return 'trail'; }
+  if (sw) return 'trail'; // 따라 팔기로 바뀜은 바로 저장 (다시 켜져도 목표 지정가를 다시 안 걺)
   return '';
 }
 // 지금 방식(A·B) 흉내 (risk.js tkExit 그대로 · 같은 값 길) → 비용 뺀 % · null 이면 아직 안 끝남

@@ -120,6 +120,18 @@ test('W 실전(tkExit): +0.5R → 본전+비용 · 목표 80% → 목표 지정�
   assert.equal(W.twTrail(0.5, 0.3), 0.6);
 });
 
+test('W 검토: 본전+비용 선이 지금 값 위면 안 올림 · 따라 팔기로 바뀜은 손절선 그대로여도 저장(trail)', () => {
+  const cfg = { partialTakePct: 0 };
+  // 손절 폭 0.2% → +0.5R = +0.1% < 왕복 비용 0.18% → 올리면 바로 손해 매도 → 안 올림
+  const p = posOf({ stop: 998, initStop: 998 });
+  assert.equal(RK.tkExit(p, 1001, cfg, T0 + 60e3), ''); assert.equal(p.stop, 998);
+  assert.equal(RK.tkExit(p, 1002, cfg, T0 + 90e3), 'trail'); assert.ok(Math.abs(p.stop - 1001.8) < 1e-9 && p.stop < 1002);
+  // 80% 넘었는데 손절선이 이미 따라 팔기 선 위 → 그래도 'trail' 로 저장 (wt 가 다시 켜져도 남음)
+  const q = posOf({ stop: 1008.4 }); q.tk.wp = 1008.5;
+  assert.equal(RK.tkExit(q, 1008.5, cfg, T0 + 60e3), 'trail'); assert.equal(q.tk.wt, 1); assert.equal(q.stop, 1008.4);
+  assert.equal(RK.tkExit(q, 1008.5, cfg, T0 + 70e3), '', '두 번째부턴 조용히');
+});
+
 test('W + (B) 나눠 팔기: 나눠 판 뒤면 W 는 남은 반에만 · 그 전엔 나눠 팔기 먼저', () => {
   const cfg = { partialTakePct: 50 }, p = posOf({ tk: { v: 'B', ss: 1 } });
   assert.equal(RK.tkExit(p, 1002.5, cfg, T0 + 60e3), 'trail', '+0.5R 본전 (나눠 팔기 자리 1006 전)');
