@@ -23,7 +23,7 @@ export function labPopHtml(s, det = '') {
     + `<div class="lpm"><span>📍 ${esc(s.where || LAB_ZONES[s.zone] || '')}</span>${s.meta ? `<span>${esc(s.meta)}</span>` : (s.nos || []).length ? `<span>💡 대표님 아이디어 ${s.nos.map(n => '#' + n).join(' · ')}</span>` : '<span>💡 대표님이 고른 새 직원</span>'}</div></div>`;
 }
 
-// 🏛 v228.101 연구실 회의실 (직원 아님 · 큰 판만 · 3D 회의 탁자·머리 단추·이름표로 엶)
+// 🏛 v228.102 연구실 회의실 (직원 아님 · 큰 판만 · 3D 회의 탁자·머리 단추·이름표로 엶)
 export const LAB_MEET = Object.freeze({ id: 'meet', emoji: '🏛', name: '연구실 회의실', role: '📌 공용 게시판 · 🗣 연구 회의', desc: '직원들이 찾은 것(증명·탈락·새는 곳·보류)을 한 판에 모으고, 새 글이 모이면 Haiku 가 짧게 회의해 다음 그림자 실험 3개를 정해요 (매매·설정은 안 바꿈)', zone: '', where: '회의 탁자 (앞 가운데)', meta: '🗣 3시간에 한 번 · 하루 4번까지', nos: [], status: 'work', line: '' });
 // card: #labcard · opt: { srv, on(), gl(), force(), isPaused(), detail(id) → 자세히 글 (없으면 작은 카드), meet() → { on, who:Set } 3D 회의, meetHead() → 머리 줄 꼬리 }
 export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok: false }), force = () => false, isPaused = () => false, detail = null, meet = () => ({ on: false, who: new Set() }), meetHead = () => '' } = {}) {
@@ -71,7 +71,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
   box.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) show(b.dataset.lab); });
   const cnt = card.querySelector('#labcnt'), head = () => { if (cnt) { const t = labHeadText(); if (cnt.textContent !== t) cnt.textContent = t; } }; // 🧪 v228.89 머리 줄 = 진짜 상태 수
   head();
-  // 🏛 v228.101 머리 줄 꼬리 (📌 게시판 n · 마지막 회의 HH:MM) · 회의실 단추
+  // 🏛 v228.102 머리 줄 꼬리 (📌 게시판 n · 마지막 회의 HH:MM) · 회의실 단추
   const mh = card.querySelector('#labmeet'), mb = card.querySelector('#labmeetbtn'), mhead = () => { if (!mh) return; let t = ''; try { t = String(meetHead() || ''); } catch { t = ''; } if (mh.textContent !== t) mh.textContent = t; mh.hidden = !t; if (mb) mb.hidden = !t; }; // 🏛 ⚙ 끄면 단추도 숨김 (끈 것 = 예전 그대로)
   mhead(); const mtick = setInterval(() => { if (!dead) mhead(); }, 10e3);
   card.querySelector('#labmeetbtn')?.addEventListener('click', e => { e.stopPropagation(); show('meet'); });

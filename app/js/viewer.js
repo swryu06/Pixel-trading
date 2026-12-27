@@ -37,10 +37,11 @@ import { wkIn } from './wgtkeep.js'; import { lmIn } from './learnmore.js'; // �
 import { mxIn } from './mixa.js'; // 🤝 v228.84
 import { sgIn as skIn } from './strong.js'; // 💪🎯 v228.91
 import { hbIn } from './holdbook.js'; // 🔭🧱 v228.89
+import { rlIn } from './risklearn.js'; // 🛡 v228.99
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
 import { ahIn } from './acehk.js'; // 👔 v228.46
 import { labIn } from './lab.js'; import { cwIn } from './labcw.js'; import { mjIn } from './labmj.js'; import { ehIn } from './labeh.js'; // 🧪 v228.79 B1 1차 출근
-import { bmIn } from './labmeet.js'; // 🏛 v228.101 B1 연구실 회의실
+import { bmIn } from './labmeet.js'; // 🏛 v228.102 B1 연구실 회의실
 import { rfIn } from './labrf.js'; import { qaIn } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근
 import { iaIn } from './labia.js'; import { hrIn } from './labhr.js'; import { tyIn } from './labty.js'; import { syIn } from './labsy.js'; // 🧪 v228.82 B1 2차 출근
 import { ldIn } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (서버 값 · 보기만)
@@ -207,6 +208,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.sk = skIn(M.sk) || undefined; // 💪🎯 v228.91 강한 코인 · 유진 막힘 이유 (서버 값 · 화면용)
     st.tp = M.tp === 1 ? 1 : undefined; // 📈 v228.89 민재 코드 승격 (서버 값 · ⚙ 👥 표)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
+    st.rl = rlIn(M.rl) || undefined; // 🛡 v228.99 리스크팀 규칙 성적 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)
     st.tf = tfIn(M.tf) || undefined; // 🎯 v228.91 목표가 맞추기 (서버 값 · 화면용)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
@@ -230,7 +232,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.wnView = wnIn(M.wn); // 🌍 v228.89 서버의 📡 감시 개수 · 마지막 바이낸스 시세 (예전 서버면 undefined)
     st.lbView = M.lb && typeof M.lb === 'object' ? { cw: cwIn(M.lb.cw), mj: mjIn(M.lb.mj), eh: ehIn(M.lb.eh) } : undefined; if (M.lb && typeof M.lb === 'object') { try { labIn(M.lb.s); } catch { /* 그림만 */ } } // 🧪 v228.79 서버의 B1 직원 상태 · 📋 줄
     st.lb2View = M.lb2 && typeof M.lb2 === 'object' ? { ia: iaIn(M.lb2.ia), hr: hrIn(M.lb2.hr), ty: tyIn(M.lb2.ty), sy: syIn(M.lb2.sy) } : undefined; // 🧪 v228.82 서버의 B1 이안·하람·태윤·소율 📋 줄 · 🧯 보고
-    st.lbmView = M.lbm && typeof M.lbm === 'object' ? bmIn(M.lbm) : undefined; // 🏛 v228.101 서버의 B1 연구실 회의실 (게시판 · 마지막 회의)
+    st.lbmView = M.lbm && typeof M.lbm === 'object' ? bmIn(M.lbm) : undefined; // 🏛 v228.102 서버의 B1 연구실 회의실 (게시판 · 마지막 회의)
     st.lb3View = M.lb3 && typeof M.lb3 === 'object' ? { rf: rfIn(M.lb3.rf), qa: qaIn(M.lb3.qa) } : undefined; // 🧮🩺 v228.92 서버의 B1 규리·보미 📋 줄
     if (!V.ldc || V.ldc.ld !== M.ld || V.ldc.t !== M.ldt) V.ldc = { ld: M.ld, t: M.ldt, v: M.ld && typeof M.ld === 'object' ? ldIn(M.ld, M.ldt) || undefined : undefined }; // 🧪 v228.83 서버의 B1 직원 자세히 (말풍선 누르면) · 시각은 ldt · 바뀐 때만 다시 다듬음
     st.ldView = V.ldc.v;

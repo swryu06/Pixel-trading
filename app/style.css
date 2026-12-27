@@ -944,7 +944,7 @@ p.sid{margin:0 0 4px}
 .labtag i{width:6px;height:6px;border-radius:50%;display:block;flex:none;margin-right:1px}
 .labtag .le{font-size:11px}
 .labsign{display:none}
-/* 🏛 v228.101 연구실 회의실: 머리 둘째 줄 (📌 게시판 n · 마지막 회의) + 회의실 단추 · 3D 회의 말풍선 */
+/* 🏛 v228.102 연구실 회의실: 머리 둘째 줄 (📌 게시판 n · 마지막 회의) + 회의실 단추 · 3D 회의 말풍선 */
 .labmrow{position:absolute;right:9px;bottom:9px;z-index:6;display:flex;align-items:center;gap:6px;pointer-events:none}
 .labmeet{background:rgba(255,253,249,.95);border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:800 11px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#5a4a7a;white-space:nowrap}
 .labmeet[hidden],.labmeetbtn[hidden]{display:none}

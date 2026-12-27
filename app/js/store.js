@@ -658,7 +658,7 @@ export const DEFAULT_SETTINGS = {
   labTy: 'auto',                 // 📍 v228.82 B1 태윤 손절 위치 (꼬리 털림 · 그림자 → 증명 → 실전 회의 매수 처음 손절만 · 같은 원 손실 · 3일 되돌림) | 'shadow' | 'off'
   labSy: 'on',                   // 🗂 v228.82 B1 소율 살림 (주간 설정 점검 보고 · 저장 70%↑ 백업 뒤 오래된 기록 요약 · AI 0원) | 'off'
   labQa: 'on',                   // 🩺 v228.92 B1 보미 매매 품질 (하루 한 번 가장 새는 곳 3개 · 고칠 거리 → 🔬 은호 실험 줄 · 아침 08:10 텔레그램 한 줄 · 설정 안 바꿈 · AI 0원) | 'off'
-  labMeet: 'on',                 // 🏛 v228.101 B1 연구실 회의실: 'on' 📌 공용 게시판 + 🗣 Haiku 연구 회의 (새 글 2개↑ · 3시간에 한 번 · 하루 4번 · 08~24시 · 하루 60원) | 'board' 게시판만 (AI 0원) | 'off'
+  labMeet: 'on',                 // 🏛 v228.102 B1 연구실 회의실: 'on' 📌 공용 게시판 + 🗣 Haiku 연구 회의 (새 글 2개↑ · 3시간에 한 번 · 하루 4번 · 08~24시 · 하루 60원) | 'board' 게시판만 (AI 0원) | 'off'
   refGate: 'on',                 // 🧮 v228.92 B1 규리 증명 심판 (그림자 → 실전 바로 전에: 동시 시험 장치 수만큼 t 기준↑ · 앞뒤 절반 모두 + · 겹친 거래 뺌 · 코인 8개↑ · 되돌리기는 안 막음) | 'off' 예전 그대로
   keyChk: 'on',                  // 🔐 v228.69 빗썸 키 자동 점검 (읽기만 · 하루 한 번 + 켤 때): 만료 14일 전 알림 · 위험(출금 허용·만료 3일·인증 실패)이면 새 매수 멈춤 | 'off'
   srvHealth: 'on',               // 🩺 v228.69 서버 건강 (메모리·틱 지연·저장·오류 · 기준 넘으면 텔레그램 30분 1번): 'on' | 'off' 재기만
@@ -816,7 +816,7 @@ export const DEFAULT_SETTINGS = {
   wgtKeep: 'auto',               // ⚖️ v228.92 직원 무게 합계 유지 + 최소 ×0.8 + ⏱ 스캘핑 30분 채점 (대표님 결정 · 바로 실전): 'auto' 실전 + 바꾼 뒤 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전
   learnMore: 'auto',             // 📐 v228.92 학습 공식 다른 직원에게도 (재윤·헌재·하준 · 민재 학습 공식과 같은 방법): 'auto' 그림자 → 시험 → 새 회의 확인 → 실전 · 'on' 시험 통과하면 바로 · 'off' 기본 규칙
   meetUnblock: 'auto',           // 🚪 v228.97 회의 막힘 풀기 (대표님: 바로 실전): 'auto' 약한 장에서 💪 혼자 강한 코인만 시장 하락분 빼고 회의 전 점검 · 위험 회피 장 기준 2→1.5 (강한 코인만) · 풀어서 산 거래 20건↑ 더 나쁘면 3일 예전 방식 · 'on' 되돌림 없음 · 'off' 예전 그대로
-  lmV1: 1,                       // 🏛 v228.101 새로 설치한 폰은 옮기기(lmMigrate) 필요 없음
+  lmV1: 1,                       // 🏛 v228.102 새로 설치한 폰은 옮기기(lmMigrate) 필요 없음
   ubV1: 1,                       // 🚪 v228.97 새로 설치한 폰은 옮기기(ubMigrate) 필요 없음
   wkV1: 1,                       // ⚖️📐 v228.92 새로 설치한 폰은 옮기기(wkMigrate) 필요 없음
   barLow: 'auto',                // 📉 v228.98 기준 점수 반만 내리기 (대표님 결정 · 바로 실전): 'auto' 0.75·1.25·1.75 + 낮춘 기준으로 산 회의 거래 20건↑ 전 40건보다 나쁘고 t<−1 이면 3일 예전 기준 · 'on' 되돌림 없음 · 'off' 예전 1·1.5·2
@@ -827,6 +827,8 @@ export const DEFAULT_SETTINGS = {
   strongPick: 'auto',           // 💪 v228.91 회의 AI 자리를 혼자 강한 순서로: 'auto' 그림자 → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·지금 순서 평균 이상이면 실전 (20건↑ 평균 −·t < −1 → 3일 예전) · 'off' 늘 예전 (그림자 기록만) · 'on' 바로 실전
   deskStrong: 'auto',           // 💪 v228.91 유진 'BTC 5분 약함'에 막힌 혼자 강한 코인 완화: 'auto' 그림자 → 같은 증명 (유진 실제 평균 이상) → 실전 · 'off' · 'on'
   resistSoft: 'auto',           // 🧱 v228.89 '바로 위 저항' 기준 연습: 'auto' 그림자(가깝고 단단한 저항만 막는다면?) → 30건↑·3일↑·평균 +·t > 1.5·앞뒤 절반 +·산 거래 평균 이상이면 실전 (완화로 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'off' 예전 규칙 · 'on' 늘 실전 (rsoft.js)
+  riskLearn: 'auto',            // 🛡 v228.99 리스크팀 규칙 공부: 'auto' 규칙 하나로만 막은 관망 후보를 채점 → 판단 규칙(체결 매도 쏠림·하락 추세)만 30건↑·3일↑·코인 8↑·평균 +·t > 1.5·앞뒤 절반 +·실제 매수 평균 이상·🧮 심판이면 그 규칙 걸림 → 아슬 (약해진 채 산 거래 20건↑ 평균 −·t < −1 이면 3일 예전 규칙) · 'shadow' 성적만 · 'off' 예전 그대로 · 안전 규칙은 절대 안 풂 (risklearn.js)
+  rlV1: 1,                       // 🛡 v228.99 새로 설치한 폰은 옮기기(rlMigrate) 필요 없음
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
   aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
@@ -1145,7 +1147,7 @@ export function ubMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.ubV1 >= 1) return false; ubFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 ubMigrate();
-// 🏛 v228.101 (한 번만 · lmV1): 저장된 설정에 칸이 없거나 모르는 값이면 'on' (직접 고른 'board'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+// 🏛 v228.102 (한 번만 · lmV1): 저장된 설정에 칸이 없거나 모르는 값이면 'on' (직접 고른 'board'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function lmFixS(v) { if (!v || typeof v !== 'object') return v; if (!['on', 'board', 'off'].includes(v.labMeet)) v.labMeet = 'on'; v.lmV1 = 1; return v; }
 export function lmMigrate(ls = LS) {
   if (!ls) return false;
@@ -1176,6 +1178,13 @@ export function stfHiMigrate(ls = LS) {
   } catch { return false; }
 }
 stfHiMigrate();
+// 🛡 v228.99 리스크팀 규칙 공부 (대표님 결정 · 한 번만 · rlV1): 저장된 설정에 칸이 없거나 이상한 값이면 'auto' (직접 고른 'shadow'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function rlFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.riskLearn)) v.riskLearn = 'auto'; v.rlV1 = 1; return v; }
+export function rlMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.rlV1 >= 1) return false; rlFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+rlMigrate();
 // 승우 모델이 바뀐 시각 (없으면 0): 이 시각 이전 줄은 승우 확신도 학습에서 뺌
 export const aceEraAt = () => { const e = load('aceEra', null); return e && Number.isFinite(e.at) ? e.at : 0; };
 export const settings = () => load('settings', DEFAULT_SETTINGS);
