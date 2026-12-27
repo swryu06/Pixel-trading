@@ -106,7 +106,9 @@ function cfgOf(cfg, now) {
   return {
     on: 1, last: Math.max(tm(v.rev?.at), tm(v.use?.at)), nx: [['💽 저장 공간 확인', st ? st + SY.storeMs : 0], ['🗂 주간 설정 점검', labNext(now, SY.weekHm, SY.weekDow)]],
     use: v.use ? [Math.round(+v.use.ls || 0), Math.round(+v.use.idb || 0), tm(v.use.at)] : null,
-    act: v.act ? { at: tm(v.act.at), cut: Math.round(+v.act.cut || 0), by: (v.act.by || []).slice(0, 6).map(([k, n]) => [S(k, 20), Math.round(+n || 0)]), hi: Math.round(+v.act.hi || 0), after: v.act.after == null ? null : Math.round(+v.act.after) } : null,
+    top: Array.isArray(v.use?.top) ? v.use.top.slice(0, SY.top).filter(Array.isArray).map(([k, kb]) => [S(k, 24), Math.round(+kb || 0)]) : [], // 💽 v228.140 큰 기록 8개 (KB)
+    mv: v.mv ? [tm(v.mv.at), Math.round(+v.mv.n || 0), (v.mv.ks || []).slice(0, 6).map(k => S(k, 20))] : null,
+    act: v.act ? { at: tm(v.act.at), cut: Math.round(+v.act.cut || 0), by: (v.act.by || []).slice(0, 6).map(([k, n]) => [S(k, 20), Math.round(+n || 0)]), hi: Math.round(+v.act.hi || 0), after: v.act.after == null ? null : Math.round(+v.act.after), bk: v.act.bk === 'idb' ? 'idb' : '', em: v.act.em ? 1 : 0 } : null,
     skip: v.skip ? [tm(v.skip.at), S(v.skip.why, 40)] : null,
     rat: tm(v.rev?.at), c: (v.rev?.c || []).slice(0, 6).map(x => S(x.t, 80)), dead: (v.rev?.dead || []).slice(0, 6).map(x => [S(x.ko, 30), Math.round(+x.age || 0), Math.round(+x.n || 0)]), dup: Math.round(+v.rev?.dup || 0),
   };
@@ -183,7 +185,7 @@ const IN = {
   stop: x => ({ ...base(x), md: ['auto', 'shadow'].includes(x.md) ? x.md : 'auto', sg: T(x.sg, 8), k: r2(x.k), n: Math.round(+x.n || 0), mean: r3(x.mean), t: r2(x.t), pass: x.pass ? 1 : 0, by: A(x.by, 3).filter(Array.isArray).map(([k, n, m, t]) => [r2(k), Math.round(+n || 0), r3(m), r2(t)]), hs: Math.round(+x.hs || 0), hh: Math.round(+x.hh || 0), hunts: A(x.hunts, 5).filter(Array.isArray).map(([m, c]) => [T(m, 16), tm(c)]), ln: Math.round(+x.ln || 0), ls: r3(x.ls), off: tm(x.off), pend: Math.round(+x.pend || 0) }),
   ref: x => ({ ...base(x), p: Math.round(+x.p || 0), h: Math.round(+x.h || 0), K: Math.max(1, Math.round(+x.K || 1)), c: N(x.c), L: A(x.L, 12).filter(Array.isArray).map(([k, ok, at, why, n, t, c]) => [T(k, 24), ok ? 1 : 0, tm(at), A(why, 3).map(w => T(w, 50)), Math.round(+n || 0), N(t), N(c)]) }),
   qual: x => ({ ...base(x), nx: nxIn(x.nx), n: Math.round(+x.n || 0), top: A(x.top, 3).filter(Array.isArray).map(([k, n, m, t, f, r]) => [T(k, 40), Math.round(+n || 0), r3(m), N(t), T(f, 60), r ? 1 : 0]), push: A(x.push, 3).filter(Array.isArray).map(([k, ok]) => [T(k, 30), ok ? 1 : 0]) }),
-  cfg: x => ({ ...base(x), nx: nxIn(x.nx), use: Array.isArray(x.use) ? [Math.round(+x.use[0] || 0), Math.round(+x.use[1] || 0), tm(x.use[2])] : null, act: x.act && typeof x.act === 'object' ? { at: tm(x.act.at), cut: Math.round(+x.act.cut || 0), by: A(x.act.by, 6).filter(Array.isArray).map(([k, n]) => [T(k, 20), Math.round(+n || 0)]), hi: Math.round(+x.act.hi || 0), after: N(x.act.after) } : null, skip: Array.isArray(x.skip) ? [tm(x.skip[0]), T(x.skip[1], 40)] : null, rat: tm(x.rat), c: A(x.c, 6).map(s => T(s, 80)), dead: A(x.dead, 6).filter(Array.isArray).map(([k, a, n]) => [T(k, 30), Math.round(+a || 0), Math.round(+n || 0)]), dup: Math.round(+x.dup || 0) }),
+  cfg: x => ({ ...base(x), nx: nxIn(x.nx), use: Array.isArray(x.use) ? [Math.round(+x.use[0] || 0), Math.round(+x.use[1] || 0), tm(x.use[2])] : null, top: A(x.top, 8).filter(Array.isArray).map(([k, kb]) => [T(k, 24), Math.round(+kb || 0)]), mv: Array.isArray(x.mv) ? [tm(x.mv[0]), Math.round(+x.mv[1] || 0), A(x.mv[2], 6).map(k => T(k, 20))] : null, act: x.act && typeof x.act === 'object' ? { at: tm(x.act.at), cut: Math.round(+x.act.cut || 0), by: A(x.act.by, 6).filter(Array.isArray).map(([k, n]) => [T(k, 20), Math.round(+n || 0)]), hi: Math.round(+x.act.hi || 0), after: N(x.act.after), bk: x.act.bk === 'idb' ? 'idb' : '', em: x.act.em ? 1 : 0 } : null, skip: Array.isArray(x.skip) ? [tm(x.skip[0]), T(x.skip[1], 40)] : null, rat: tm(x.rat), c: A(x.c, 6).map(s => T(s, 80)), dead: A(x.dead, 6).filter(Array.isArray).map(([k, a, n]) => [T(k, 30), Math.round(+a || 0), Math.round(+n || 0)]), dup: Math.round(+x.dup || 0) }),
 };
 //  t: 서버의 ldt (시각 · 없으면 본문의 last·nx 그대로 = 예전 서버)
 export function ldIn(x, t = null) {
@@ -280,8 +282,9 @@ const F = {
   },
   cfg(x, now) {
     const it = [];
-    if (x.use) it.push([`💽 저장 공간 ${kst(x.use[2], now)}`, [`폰 ${x.use[0]}% · 큰 저장소 ${x.use[1]}% (${SY.hi}% 넘으면 정리)`]]);
-    if (x.act) it.push([`✂ 줄임 ${kst(x.act.at, now)} · ${x.act.cut}줄`, [`${x.act.hi}%${x.act.after != null ? ` → ${x.act.after}%` : ''} · 백업 뒤 달별 요약으로`, ...x.act.by.map(([k, n]) => `${k} ${n}줄`)]]);
+    if (x.use) it.push([`💽 저장 공간 ${kst(x.use[2], now)}`, [`폰 ${x.use[0]}% · 큰 저장소 ${x.use[1]}% (${SY.hi}% 넘으면 정리)`, ...(x.top?.length ? ['📊 폰에서 큰 기록:', ...x.top.map(([k, kb]) => `  ${k} ${kb}KB`)] : [])]]);
+    if (x.mv) it.push([`🧺 큰 저장소로 옮김 ${kst(x.mv[0], now)} · ${x.mv[1]}개`, x.mv[2].length ? [x.mv[2].join(' · ')] : []]);
+    if (x.act) it.push([`✂ 줄임 ${kst(x.act.at, now)} · ${x.act.cut}줄`, [`${x.act.hi}%${x.act.after != null ? ` → ${x.act.after}%` : ''} · ${x.act.em ? '💥 비상: 화면용 기록 오래된 줄만' : '백업 뒤 달별 요약으로'}`, ...(x.act.bk === 'idb' ? ['💽 백업 사본: 큰 저장소'] : x.act.em ? ['💽 백업 사본: 없음 (큰 저장소를 못 씀)'] : []), ...x.act.by.map(([k, n]) => `${k} ${n}줄`)]]);
     if (x.skip) it.push([`⏸ 안 줄임 ${kst(x.skip[0], now)}`, [x.skip[1]]]);
     if (x.rat) it.push([`🗂 설정 점검 ${kst(x.rat, now)}`, [...(x.c.length ? x.c.map(s => `⚠ ${s}`) : ['부딪히는 조합 없음']), ...x.dead.map(([k, a, n]) => `💤 ${k} · ${a}일째 그림자 · 묶음 ${n}`), ...(x.dup ? [`🧹 정리 후보에 이미 ${x.dup}개`] : [])]]);
     return { it, has: it.length, wait: '30분마다 저장 공간, 일요일 04:10 설정을 봐요' };

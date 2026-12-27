@@ -10,7 +10,7 @@
 //     · 증명 창 안의 줄은 안 지움: 기록마다 지킬 날(30~45일) 안 + 최근 300줄은 늘 남김
 //     · 🧩 themeLog 는 안 줄임 (테마 증명이 지금 판 모든 줄을 읽음 · 날짜 창 없음)
 //  ③ 📋 판 한 줄 · 텔레그램은 실제로 줄였을 때만
-import { load, save, DEFAULT_SETTINGS, storeUsage } from './store.js';
+import { load, save, DEFAULT_SETTINGS, storeUsage, spill as storeSpill, bigCopy, bigOn, SHRINK, NEWEST_FIRST } from './store.js';
 import { tgSend } from './notify.js';
 import { FIELDS } from './settingsui.js';
 import { LEVER_KEYS } from './backup.js';
@@ -19,6 +19,7 @@ import { setLabStatus, labAt, labKst, LAB_OFF } from './lab.js';
 
 export const SY = Object.freeze({
   key: 'labSySt', arc: 'labSyArc', weekHm: 4 * 60 + 10, weekDow: 0, loopMs: 60e3, storeMs: 30 * 60e3, hi: 70, deadDays: 30, minKeep: 300, keepIss: 12,
+  top: 8, emerg: 90, emCut: 0.2, emKeep: 50, // 💽 v228.140 top: 카드에 큰 기록 8개 · emerg: 백업 사본을 못 만들어도 폰 저장소가 90%↑면 화면용 기록 오래된 20%만 (50줄은 남김)
 });
 // 줄여도 되는 기록 (그림자·화면용 · 날짜 칸 · 지킬 날) — LEVER_KEYS(증명 상태)는 아래서 한 번 더 뺌
 export const SY_LOGS = Object.freeze([
@@ -81,7 +82,18 @@ export function syReview(cfg = {}, now = Date.now(), opt = {}) {
 export function syUse(u = null) {
   let s = u; if (!s) { try { s = storeUsage(); } catch { s = null; } }
   const ls = fin(+s?.pct) ? +s.pct : 0, e = s?.big?.est, idb = e && +e.quota > 0 ? Math.round(+e.usage / +e.quota * 100) : 0;
-  return { ls, idb, hi: Math.max(ls, idb) };
+  // 💽 v228.140 폰 저장소에서 가장 큰 기록 8개 [이름, KB] (카드 표)
+  const top = (Array.isArray(s?.keys) ? s.keys : []).filter(x => x && fin(+x.bytes)).sort((a, b) => b.bytes - a.bytes).slice(0, SY.top).map(x => [String(x.k).slice(0, 24), Math.round(+x.bytes / 1024)]);
+  return { ls, idb, hi: Math.max(ls, idb), top };
+}
+// 💥 비상 줄이기 (순수): 백업 사본을 어디에도 못 만들었고 폰 저장소가 SY.emerg%↑ 일 때만 · 화면용 기록(대화·회의·결재·매도 회의·실장 보고 + SY_LOGS)의 가장 오래된 20%만
+//  설정·보유·대기 주문·거래 일지·키·증명 상태(LEVER_KEYS)는 절대 안 건드림 → 100% 로 가서 보유 기록을 못 쓰는 일을 막음
+export const SY_EMERG = Object.freeze([...new Set([...SHRINK, ...SY_LOGS.map(x => x.k)])].filter(k => !LEVER_KEYS.includes(k) && !['state', 'settings', 'journal', 'preds'].includes(k)));
+export function syEmerg(rows, key) {
+  const a = Array.isArray(rows) ? rows : [];
+  if (a.length <= SY.emKeep) return { keep: a, cut: 0 };
+  const n = Math.min(a.length - SY.emKeep, Math.max(1, Math.floor(a.length * SY.emCut)));
+  return { keep: NEWEST_FIRST.has(key) ? a.slice(0, a.length - n) : a.slice(n), cut: n };
 }
 const atOf = x => { const a = x?.at ?? x?.t ?? x?.ts; const n = typeof a === 'number' ? a : Date.parse(a); return fin(n) ? n : NaN; };
 const valOf = x => { for (const f of ['ret', 'r', 'pnl', 'pnlPct', 'ret30', 'pct', 'x']) if (x && fin(+x[f]) && x[f] !== null && x[f] !== '') return +x[f]; return null; };
@@ -98,11 +110,28 @@ export function syCompact(rows, days, now = Date.now(), minKeep = SY.minKeep) {
   });
   return { keep, arc, cut };
 }
-export async function syStore(eng, { now = Date.now(), use = syUse, bak = async () => null, logs = SY_LOGS } = {}) {
-  const u = use();
+export async function syStore(eng, { now = Date.now(), use = syUse, bak = async () => null, logs = SY_LOGS, spill = storeSpill, copy = bigCopy, big = bigOn } = {}) {
+  let u = use();
   if (u.hi <= SY.hi) return { u, acted: 0 };
-  let snap = null; try { snap = await bak(); } catch { snap = null; }
-  if (!snap) return { u, acted: 0, why: '💾 백업 사본을 못 만들어 안 줄임' };
+  // 💽 v228.140 ⓪ 폰 저장소가 넘었으면 먼저 남은 큰 기록을 큰 저장소로 옮김 (지우지 않음 · 다시 읽어 같을 때만 폰에서 지움) → 그래도 넘으면 아래 줄이기
+  let mv = [];
+  if (u.ls > SY.hi) { try { const r = await spill(); mv = Array.isArray(r?.moved) ? r.moved : []; } catch { mv = []; } if (mv.length) { const u2 = use(); if (u2.hi <= SY.hi) return { u, acted: 0, mv, after: u2 }; u = { ...u2, was: u.hi }; } }
+  // ① 백업 사본: 💾 자동 백업(큰 저장소 'ptbak') → 안 되면 (주문·회의 중 · 다른 일 중) 줄일 기록만 큰 저장소 '__bak:sy' 에 (폰 저장소엔 절대 안 씀)
+  let snap = null, bk = '';
+  try { snap = await bak(); } catch { snap = null; }
+  if (snap) bk = 'idb';
+  else { try { snap = await copy([...new Set([...logs.map(x => x.k), ...SY_EMERG])], 'sy', now); } catch { snap = null; } if (snap) bk = 'idb'; }
+  if (!snap) {
+    // ② 큰 저장소도 못 씀 + 폰 저장소 SY.emerg%↑: 화면용 기록 오래된 줄만 조금 (100% 가 되어 보유 기록을 못 쓰는 일을 막음)
+    if (u.ls < SY.emerg || big()) return { u, acted: 0, mv, why: '💾 백업 사본을 못 만들어 안 줄임' };
+    let cut = 0; const by = [];
+    for (const k of SY_EMERG) {
+      let rows; try { rows = load(k, null); } catch { rows = null; }
+      const r = syEmerg(rows, k); if (!r.cut) continue;
+      try { save(k, r.keep); cut += r.cut; by.push([k, r.cut]); } catch { /* 다음 기록 */ }
+    }
+    return { u, acted: cut ? 1 : 0, cut, by, mv, bk: 'none', emerg: 1, after: use(), ...(cut ? {} : { why: '💾 백업 사본을 못 만들어 안 줄임' }) };
+  }
   const A = (() => { try { const v = load(SY.arc, null); return v && typeof v === 'object' ? v : {}; } catch { return {}; } })();
   let cut = 0; const by = [];
   for (const L of logs) {
@@ -115,11 +144,11 @@ export async function syStore(eng, { now = Date.now(), use = syUse, bak = async 
     try { save(L.k, r.keep); cut += r.cut; by.push([L.k, r.cut]); } catch { /* 다음 기록 */ }
   }
   if (cut) { try { save(SY.arc, A); } catch { /* 요약만 */ } }
-  return { u, acted: cut ? 1 : 0, cut, by, after: use() };
+  return { u, acted: cut ? 1 : 0, cut, by, mv, bk, after: use() };
 }
 
 // ── 글
-const sText = r => `🗂 소율 살림: 저장 ${r.u.hi}% (폰 ${r.u.ls}% · 큰 저장소 ${r.u.idb}%) > ${SY.hi}% → 💾 백업 뒤 오래된 기록 ${r.cut}줄을 달별 요약으로 줄임 (${r.by.map(([k, n]) => `${k} ${n}`).join(' · ')})${r.after ? ` → ${r.after.hi}%` : ''} · 증명 상태·증명 창 안 줄은 그대로`;
+const sText = r => r.emerg ? `🗂 소율 살림: 폰 저장 ${r.u.ls}% · 백업 사본을 못 만들어 💥 비상으로 화면용 기록 오래된 ${r.cut}줄만 지움 (${r.by.map(([k, n]) => `${k} ${n}`).join(' · ')})${r.after ? ` → ${r.after.ls}%` : ''} · 설정·보유·일지·증명은 그대로` : `🗂 소율 살림: 저장 ${r.u.hi}% (폰 ${r.u.ls}% · 큰 저장소 ${r.u.idb}%) > ${SY.hi}% → 💾 백업(💽 큰 저장소) 뒤 오래된 기록 ${r.cut}줄을 달별 요약으로 줄임 (${r.by.map(([k, n]) => `${k} ${n}`).join(' · ')})${r.after ? ` → ${r.after.hi}%` : ''} · 증명 상태·증명 창 안 줄은 그대로`;
 
 // ── 1분마다 (서버 페이지 · 서버 없는 폰)
 export async function syTick(eng, { now = Date.now(), send = tgSend, use = syUse, bak = async () => null, rows = null, sp = null } = {}) {
@@ -134,9 +163,11 @@ export async function syTick(eng, { now = Date.now(), send = tgSend, use = syUse
     if (now - (+v.stAt || 0) >= SY.storeMs) {
       v.stAt = now; sySave(v);
       const r = await syStore(eng, { now, use, bak });
-      v = syLoad(); v.use = { at: now, ...r.u };
-      if (r.acted) { v.act = { at: now, cut: r.cut, by: r.by.slice(0, 6), hi: r.u.hi, after: r.after?.hi ?? null }; try { send(sText(r), `sy:st:${labKst(now).day}:${now}`, cfg); } catch { /* 알림만 */ } }
+      v = syLoad(); v.use = { at: now, ...(r.after || r.u) };
+      if (r.mv?.length) v.mv = { at: now, n: r.mv.length, ks: r.mv.slice(0, 6) }; // 🧺 큰 저장소로 옮긴 기록
+      if (r.acted) { v.act = { at: now, cut: r.cut, by: r.by.slice(0, 6), hi: r.u.hi, after: r.after?.hi ?? null, bk: r.bk || '', ...(r.emerg ? { em: 1 } : {}) }; delete v.skip; try { send(sText(r), `sy:st:${labKst(now).day}:${now}`, cfg); } catch { /* 알림만 */ } }
       else if (r.why) v.skip = { at: now, why: r.why };
+      else if (r.mv?.length) delete v.skip;
       sySave(v);
     }
     sySt(cfg, v);
