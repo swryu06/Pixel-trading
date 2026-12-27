@@ -46,7 +46,8 @@ export function rowOfTrade(t) {
   if (!t || t.gone || t.mode === 'hand' || !fin(+t.pct) || !t.market) return null;
   const mx = Math.max(...[t.mfe, t.maxPct, t.wsPk].filter(x => x != null && fin(+x)).map(Number), -Infinity);
   if (!fin(mx)) return null;
-  const tg = +t.tf?.t0 > 0 ? +t.tf.t0 : fin(+t.targetPct0) && +t.targetPct0 > 0 ? +t.targetPct0 : null; // 🎯 v228.91 맞춘 목표로 산 거래는 처음(예전) 목표로 배움
+  if (t.tf?.act) return null; // 🎯 v228.91 맞춘 목표로 판 거래는 결과(pct)가 다른 목표에서 나와 안 배움
+  const tg = fin(+t.targetPct0) && +t.targetPct0 > 0 ? +t.targetPct0 : null;
   return { at: Date.parse(t.at) || 0, pid: t.pid ?? null, m: t.market, ln: laneOf(t), mfe: r2(Math.max(0, mx)), mae: fin(+t.mae) ? r2(Math.min(0, +t.mae)) : null, pct: r2(+t.pct), tg, hit: tg != null ? (mx >= tg ? 1 : 0) : null, ...(fin(+t.mtc) ? { c: +t.mtc } : {}), md: t.mode || '' };
 }
 // 처음 한 번: 일지에서 MFE 가 있는 거래를 채움 (같은 pid 는 한 번)
@@ -251,7 +252,7 @@ export const methods = {
       if (row) v.rows.push({ ...row, at: now });
       // 🔧 v228.45 검사: 보유 중 목표가 파는 자리가 아니게 됐거나(📈·🏃·회의 더 들고 가기) 평균값이 바뀌었으면(더 사기) 그림자·증명에 안 넣음
       const same = m.e > 0 && Math.abs(e / m.e - 1) < 1e-4 && (!m.act || Math.abs((+pos.target || 0) / (m.e * (1 + m.cu / 100)) - 1) < 1e-4);
-      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct) && same && tgtExit(pos)) {
+      if (m.L > 0 && mtMode(this.cfg) !== 'off' && fin(+t.pct) && same && tgtExit(pos) && !pos.tf?.act) { // 🎯 v228.91 🎯 가 목표를 바꾼 보유는 실제 결과가 cu 목표 것이 아님 → 짝에서 뺌
         const base = { at: now, ln: m.ln, m: t.market, act: m.act, cu: m.cu, alt: m.alt, net: +t.pct };
         const s = simAlt({ cu: m.cu, alt: m.alt, net: +t.pct, c: m.c, hA: !!m.hA, hC: !!m.hC, e: m.e, x: +t.exit, sl: +pos.stop });
         if (s.an != null) v.sh.push(shRow({ ...base, an: s.an }));
@@ -273,7 +274,7 @@ export function installMfe(P) {
   try { installTpLimit(P); } catch { /* 🎯 없어도 학습 목표는 그대로 (예전처럼 목표가에 시장가) */ }
   Object.assign(P, methods, tfMethods);
   const t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum;
-  P.tick = function (...a) { try { this.tfTick()?.catch?.(() => {}); } catch { /* 🎯 기록만 */ } try { this.mfeTick()?.catch?.(() => {}); } catch { /* 기록만 (기다리지 않음: 판 뒤 시세는 뒤에서) */ } return t0.apply(this, a); };
-  if (f0) P.fastCheck = function (pos, px, ...a) { try { this.tfSync(pos); } catch { /* 🎯 기록만 (📏 보다 먼저: 한 보유엔 하나만) */ } try { this.mfeSync(pos, px); } catch { /* 기록만 */ } return f0.call(this, pos, px, ...a); };
-  P.addCum = function (t, ...a) { try { this.tfClose(t); } catch { /* 🎯 기록만 */ } try { this.mfeClose(t); } catch { /* 기록만 */ } return a0.call(this, t, ...a); };
+  P.tick = function (...a) { try { this.tgfTick()?.catch?.(() => {}); } catch { /* 🎯 기록만 (tgfSync 가 📏 mfeSync 를 먼저 부름) */ } try { this.mfeTick()?.catch?.(() => {}); } catch { /* 기록만 (기다리지 않음: 판 뒤 시세는 뒤에서) */ } return t0.apply(this, a); };
+  if (f0) P.fastCheck = function (pos, px, ...a) { try { this.mfeSync(pos, px); } catch { /* 기록만 */ } try { this.tgfSync(pos); } catch { /* 🎯 기록만 (📏 다음: 📏 가 바꾼 보유는 안 바꿈) */ } return f0.call(this, pos, px, ...a); };
+  P.addCum = function (t, ...a) { try { this.tgfClose(t); } catch { /* 🎯 기록만 (📏 앞: 일지 tf.act 를 📏 가 봄) */ } try { this.mfeClose(t); } catch { /* 기록만 */ } return a0.call(this, t, ...a); };
 }
