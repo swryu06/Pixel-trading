@@ -1,4 +1,4 @@
-// 👥 v228.118 루트별 매수 성적표
+// 👥 v228.119 루트별 매수 성적표
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

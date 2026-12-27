@@ -1,5 +1,6 @@
 // 빗썸 Open API v1 (JWT 인증). 공개 시세는 키 없이, 잔고·주문은 키로.
 import { linkSeen } from './links.js'; // 🔌 v170 불빛 기록만 (요청 0)
+import { tickLearnErr, tickSeenBook } from './tickat.js'; // 🎯 v228.118 호가 단위 배우기
 const enc = new TextEncoder();
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64urlStr = s => b64url(enc.encode(s));
@@ -146,7 +147,7 @@ export class Bithumb {
   // ── 공개 시세
   markets() { return this._do('GET', '/v1/market/all', { params: { isDetails: true } }); } // 🚨 v226.15 isDetails: 투자유의(market_warning CAUTION)까지 받음
   ticker(markets) { return this._do('GET', '/v1/ticker', { params: { markets: [].concat(markets).join(',') } }); }
-  orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }); }
+  orderbook(markets) { return this._do('GET', '/v1/orderbook', { params: { markets: [].concat(markets).join(',') } }).then(r => { tickSeenBook(r); return r; }); } // 🎯 v228.118 호가 목록 칸 사이 기록
   // to: 이 시각 전 봉까지 (예: '2026-12-18T10:05:00+09:00'). 없으면 최신
   async candles(market, unit = 15, count = 200, to = '') {
     const path = unit === 'day' ? '/v1/candles/days' : `/v1/candles/minutes/${unit}`;
@@ -174,12 +175,15 @@ export class Bithumb {
   orders({ market, state = 'wait', limit = 20 } = {}) { return this._do('GET', '/v1/orders', { params: { market, state, limit }, auth: true }); }
   cancel(uuid) { return this._do('DELETE', '/v1/order', { params: { uuid }, auth: true }); }
   buyMarketKRW(market, krw) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'price', price: String(Math.floor(krw)) }, auth: true }); }
-  buyLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'limit', price: String(price), volume: fmtVol(volume) }, auth: true }); }
-  sellLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'ask', ord_type: 'limit', price: String(price), volume: fmtVol(volume) }, auth: true }); } // 💸 v211B 지정가 먼저 매도 (증명 전엔 안 씀)
+  // 🎯 v228.118 '호가단위를 잘못 입력 : 50' 거절이면 그 칸을 배움 (다음 지정가 값은 tickAt 이 그 칸으로) · 오류는 그대로 던짐
+  buyLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'bid', ord_type: 'limit', price: fmtPx(price), volume: fmtVol(volume) }, auth: true }).catch(e => { tickLearnErr(market, e, +price); throw e; }); }
+  sellLimit(market, price, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'ask', ord_type: 'limit', price: fmtPx(price), volume: fmtVol(volume) }, auth: true }).catch(e => { tickLearnErr(market, e, +price); throw e; }); } // 💸 v211B 지정가 먼저 매도 (증명 전엔 안 씀)
   sellMarket(market, volume) { return this._do('POST', '/v1/orders', { body: { market, side: 'ask', ord_type: 'market', volume: fmtVol(volume) }, auth: true }); }
 }
 
 // 소수 8자리까지 내림 (가진 것보다 많이 팔지 않게)
+// 🎯 v228.118 주문 값 글: 지수(1e-7)·소수 찌꺼기(0.30000000000000004) 없이
+export function fmtPx(p) { const n = +p; return Number.isFinite(n) ? n.toFixed(10).replace(/\.?0+$/, '') : String(p); }
 export function fmtVol(v) { return (Math.floor(v * 1e8) / 1e8).toFixed(8).replace(/\.?0+$/, ''); }
 
 // 해외 선행 가격 (바이낸스 공개 시세, 키 없음). 바이낸스에 없는 코인은 빠집니다.

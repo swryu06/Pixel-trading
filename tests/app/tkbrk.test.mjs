@@ -157,7 +157,7 @@ test('③ 목표 상한 [손절×2, min(손절×2.5, 1.5%)] · 호가 3칸↑ ·
   assert.equal(TB.tkTgCap(2.6, 0.6), 1.5); assert.equal(TB.tkTgCap(1.0, 0.6), 1.2); assert.equal(TB.tkTgCap(1.3, 0.6), 1.3);
   assert.equal(TB.tkTgCap(2.6, 0.8), 1.6, '손절 × 2 가 1.5% 보다 크면 손절 × 2');
   assert.equal(TB.tkTgCap(1.0, 0.3), 0.75);
-  assert.equal(TB.tkTgCap(1.0, 0.5, 100, 0.6), 1.8, '호가 3칸 (한 칸 0.6%)');
+  assert.equal(TB.tkTgCap(1.0, 0.5, 1000, 6), 1.8, '호가 3칸 (한 칸 0.6%)'); // 🎯 v228.118 빗썸 표: 100원은 1원 칸(1%) → 1000원·칸 6원으로
   for (const F of Object.values(FAM)) assert.equal(TB.tkTgCap(F.tg, F.sl), F.tg, `${F.ko} 기본값은 그대로`);
   // 자동 맞춤: 큰 MFE 로 목표를 끌어도 상한 안
   const rows = Array.from({ length: 60 }, (_, i) => ({ i: 'vol', v: 'B', s: 1, f: 1, a: T0 + i * 60e3, m: 'A', d: 0.1, x: i % 3 ? 3 : 1, n: i % 4 ? -0.1 : -0.4, e: 0.2 }));
