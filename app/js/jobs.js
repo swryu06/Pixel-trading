@@ -24,6 +24,7 @@ import { studyLine } from './sucardx.js'; // 📚 v208 매매법 공부
 import { suOn } from './setups.js';
 import { DK, dsLoad, dkLoad, coinProof, deskModeOf } from './desk.js'; // 🎯 v212 전담 데스크 (유진)
 import { huntModeOf, huLoad, huntBoardText, huntBaseModeOf, huntBaseText } from './hunt.js'; // 🔥 v219 하준 급등 사냥
+import { huntDipModeOf, huntDipText } from './huntdip.js'; // 🔥↘ v228.125 첫 눌림 반등
 import { huntTaroModeOf, huntTaroText } from './huntaro.js'; // 📈 v225.2 급등 매수 코드 민재
 import { swapModeOf, swapText, swLoad } from './deskswap.js'; // 🎯 v226.19 유진 1시간 교체
 import { sqhModeOf, sqhText, sqhLoad } from './sqzhist.js'; // 🗜 v226.29 유진 히스토그램 매매
@@ -65,6 +66,7 @@ const DEV = {
   big: { label: '🐘 큰 코인 4시간', kit: 'big' }, // 시완: 큰 코인 4시간 길 (그림자 → 증명되면 회의)
   theme: { label: '🧩 테마 동반 상승', kit: 'theme' }, // 영민: 테마 동반 상승 (그림자 → 증명되면 회의)
   hunt: { label: '🔥 급등 사냥', f: c => { const md = huntModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntBoardText(c, huLoad(), J.trades()).replace(/^🔥 급등 사냥(\(하준\))?: /, '')]; } }, // 🔥 v219
+  huntDip: { label: '🔥↘ 첫 눌림 반등', f: c => { const md = huntDipModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬 (증명되면 실전)', huntDipText(c, huLoad()).replace(/^🔥↘ 첫 눌림: /, '')]; } }, // 🔥↘ v228.125
   huntBase: { label: '🔥 급등 전 기준', f: c => { const md = huntBaseModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬 (증명되면)', huntBaseText(c, huLoad())]; } }, // 🔧 v226.16 하준 급등 전 1분봉 기준
   huntTaro: { label: '📈 급등 코드 민재', f: c => { const md = huntTaroModeOf(c); return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', huntTaroText(c, huLoad()).replace(/^📈 민재 차트 (관문: )?/, '')]; } }, // 📈 v225.2 🔥 급등은 코드 민재 (그림자 → 증명 → 관문)
   upticks: { label: '🧾 업비트 체결 쏠림', kit: 'upticks' }, // 하준: 업비트 선행 체결 (기록·그림자)
@@ -130,7 +132,7 @@ export const JOBS = {
   DIANA: { job: '호가·거래대금·김프 (코드 계산) · 🔁 같은 몰림 한 번만 · 🌏 김프 신호', devices: ['tune:DIANA', 'burst', 'kimp'] },
   VIBE: { job: '시장 분위기 → 매수 기준 점수 · 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 🌫 회색 구간 · 시총·유통량 기록 · 테마 동반 상승', devices: ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme'] },
   LEVI: { job: '펀딩비·미결제약정 (코드 계산) · 5분 선물 숫자 기록', devices: ['tune:LEVI', 'fut5'] },
-  TAPE: { job: '🔥 급등 찾기(1분마다) + 체결·호가 확인 · 🎯 실시간 급변·체결 강도 즉시 회의 → 하준이 늘 ×0.5 · 체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['hunt', 'huntBase', 'tune:TAPE', 'upticks', 'burst'] },
+  TAPE: { job: '🔥 급등 찾기(1분마다) + 체결·호가 확인 · 🎯 실시간 급변·체결 강도 즉시 회의 → 하준이 늘 ×0.5 · 체결·호가창 읽기 · 업비트 체결 쏠림 · 🔁 같은 몰림 한 번만', devices: ['hunt', 'huntDip', 'huntBase', 'tune:TAPE', 'upticks', 'burst'] },
   BULL: { job: '살 이유 정리 (강세 토론 · 숫자 근거, 코드가 검산)', devices: ['numdebate'] },
   BEAR: { job: '사면 안 될 이유 (숫자 근거, 코드가 검산) · 손실 부검 · 보호 · 🩳 그림자 숏 (기록만)', devices: ['numdebate', 'autopsy', 'protect', 'short'] },
   ZEN: { job: '🧑‍⚖️ 도현 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
