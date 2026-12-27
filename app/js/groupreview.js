@@ -24,7 +24,7 @@ export const LANE = {
   reentry: ['재진입', 'WATCH'], recon: ['잔고 확인', 'WATCH'],
   manual: ['수동 회의', 'ACE'],
 };
-export const laneOf = t => { const v = t?.via || 'meet'; const l = LANE[v] || ['기타', 'ACE']; return { id: v, ko: l[0], k: l[1] }; };
+export const laneOf = t => { const v = t?.via || 'meet'; const l = LANE[v] || (/^tk:/.test(v) ? ['유진 기술', 'DESK'] /* 🎯 v228.111 📐 기술 길은 유진 */ : ['기타', 'ACE']); return { id: v, ko: l[0], k: l[1] }; };
 const WHY = { stop: '손절', target: '익절', partial: '절반 익절', trailstop: '추적 익절', time: '시간 정리', scalptime: '20분 정리', scalpmax: '60분 정리', meetsell: '매도 회의', meethalf: '매도 회의 절반', autoend: '오토 종료', cutoff: '반납 전 정리', stale: '제자리 정리', manual: '수동 매도', warning: '유의 종목', upwarning: '업비트 공지', scoutavoid: '선발대 회수' };
 const whyKo = w => (w ? WHY[w] || '기타' : '');
 // 매도 회의로 절반 판 거래는 나머지가 끝난 이유(restWhy)로 셈

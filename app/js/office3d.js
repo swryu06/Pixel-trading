@@ -1506,6 +1506,8 @@ function makeRenderer(office, host, wrap, renderer) {
   };
   const mkTag = k => { const e = document.createElement('div'); e.className = 'o3tag'; layer.appendChild(e); return { e, txt: '', cls: '', k }; };
   // 누르기: 사람(가장 가까운 머리~몸) · 화이트보드 · 고양이
+  // 🧭 v228.111 방 바닥(네 모서리를 화면에 비춘 네모) 안을 눌렀나
+  const inRoom2D = ([x0, z0, x1, z1], px, py) => { const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([a, b]) => proj(a, 0, b)); let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const a = P[i], b = P[j]; if ((a.y > py) !== (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
   const onTap = ev => {
     const r = renderer.domElement.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = null, bd = 30;
@@ -1516,6 +1518,7 @@ function makeRenderer(office, host, wrap, renderer) {
     const b = boardRect(); if (b && x >= b.l && x <= b.r && y >= b.t && y <= b.b && !(best && bd < 12)) { office.onBoard?.(); return; }
     for (const [k, pl] of Object.entries(pills)) if (x >= pl.left && x <= pl.left + pl.w && y >= pl.top && y <= pl.top + pl.h) { office.tapWho(k); return; }
     if (best) { office.tapWho(best); return; }
+    { const q = proj(kat.x, kat.y + 0.3, kat.z); if (Math.hypot(q.x - x, q.y - y) >= 24 && office.onRoom && inRoom2D(RVR, x, y)) { office.onRoom('RVR'); return; } } // 🧭 v228.111 복기·매도실 바닥을 누르면 마지막 유진·지훈 복기
     const q = proj(kat.x, kat.y + 0.3, kat.z); if (Math.hypot(q.x - x, q.y - y) < 24) { catMeow(kat, t); office.tapCat(); dirty = true; } // 🐾 야옹 (작게 뛰며 '야옹')
   };
   renderer.domElement.addEventListener('click', onTap);

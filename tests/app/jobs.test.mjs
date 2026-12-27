@@ -38,7 +38,7 @@ test('📋 장치 주인: 시완 문턱·빠른 돌파·급등·회의 문턱·�
   assert.deepEqual(own('TAPE'), ['hunt', 'huntBase', 'tune:TAPE', 'upticks', 'burst']); // 🔥 v219 급등 사냥 · 🔧 v226.16 급등 전 기준 · 🧾 업비트 체결 쏠림
   assert.deepEqual(own('VIBE'), ['need', 'barcheck', 'passbrake', 'grayzone', 'mcap', 'theme']); // 🌫 v171 회색 구간 // 📏 기준 점수 검사 · 🛑 통과 구간 브레이크 · 📊 시총·유통량 · 🧩 테마 동반 상승
   assert.deepEqual(own('BLITZ').slice(0, 4), ['wait', 'chase', 'drift', 'beplus']);
-  assert.deepEqual(own('WATCH'), ['sellmeet', 'check20']);
+  assert.deepEqual(own('WATCH'), ['sellmeet', 'check20', 'yjLearn']); // 🎯 v228.111 🧭 유진 손절 같이 복기
   assert.deepEqual(own('BEAR'), ['numdebate', 'autopsy', 'protect', 'short']); // 🗣 숫자 토론 · 🩳 그림자 숏 (기록만)
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.ok(own(k).includes('spr') && own(k).includes('tune:RISK'));
   assert.deepEqual(own('ZEN'), ['rescue', 'evgate']); assert.deepEqual(own('BULL'), ['numdebate']); // 🔍 구조 매수 (🔍 검사 장치는 v168 부터 다인) · 🎯 v179 기대 수익 관문
