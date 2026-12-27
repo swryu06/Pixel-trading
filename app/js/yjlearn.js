@@ -43,6 +43,13 @@ export { isYjVia };
 const tkIdOfVia = via => (typeof via === 'string' && via.startsWith('tk:') ? via.slice(3) : null);
 const STOP_W = new Set(['stop', 'trailstop', 'bestop']);
 export const isStopT = t => STOP_W.has(String(t?.restWhy || t?.why || ''));
+// 🧭 v228.120 이긴 손절류(추적 손절·본전 보호가 이익에서 팔림)는 '손절'이 아님 → 복기 안 함 (노트는 공부용으로 그대로 적음)
+//  19:29 새턴 +0.22% 추적 손절이 '(손절)' 복기 · '🧭 아직 모름: 이김' 으로 나왔던 것 고침
+export const ylWin = n => num(n?.d) && n.d > 0;
+export const isLossStop = n => STOP_W.has(String(n?.w || '')) && !ylWin(n); // 복기·회의·손절 수는 이것만
+export const ylWinKo = n => (n?.w === 'bestop' ? '본전 보호' : STOP_W.has(String(n?.w || '')) ? '추적 익절' : '판 거래');
+const NAME_PFX = /^\s*(?:👀\s*지훈|🎯\s*유진)\s*:\s*/u; // 대본 한 줄 앞에 이름이 또 붙지 않게 (화면이 이름을 붙임)
+export const ylNoName = t => { let x = String(t ?? ''); while (NAME_PFX.test(x)) x = x.replace(NAME_PFX, ''); return x; };
 
 // ── 통계 (작게)
 export function ylStat(xs) {
@@ -350,26 +357,28 @@ export function ylSayLine(n, st, notes) {
   const rel = Object.values(st.rules).filter(r => (r.key === n.G || r.key === n.L) && YL_RULE_BY[r.rid]?.cz === c0 && r.ph !== 'rest' && (() => { try { return YL_RULE_BY[r.rid].f(n.f || {}); } catch { return false; } })()).sort((a, b) => (a.ph === 'live' ? -1 : 0) - (b.ph === 'live' ? -1 : 0) || (b.n || 0) - (a.n || 0))[0];
   const tail = rel ? ` → ${rel.ph === 'live' ? '실전' : '연습'} 규칙 '${YL_RULE_BY[rel.rid].ko} ${rel.act === 'skip' ? '안 사기' : '반만'}' ${rel.ph === 'live' ? '켜짐' : `시험 중 (${Math.min(rel.n || 0, YL.minW)}/${YL.minW})`}` : '';
   const att = n.att ? ` · 🧭 ${ATT_KO[n.att]}` : '';
+  if (ylWin(n)) return `🎯 유진 ${ylWinKo(n)}: ${n.nm || n.m} ${sg(n.d)}% (복기 안 함 · 공부 노트만)`; // 🧭 v228.120
   return `🎯 유진 손절 복기: ${n.nm || n.m} ${sg(n.d)}% · ${ylNoteKo(n)}${c0 && same > 1 ? ` · 같은 이유 ${same}번째` : ''}${att}${tail}`;
 }
 // 🧭 유진·지훈 복기 대본 (복기·매도실 · 그림만)
 export function ylScript(n, st, notes, now = Date.now()) {
   const f = n.f || {}, lines = [];
-  lines.push({ k: 'DESK', t: `🧭 유진·지훈 복기 · ${n.nm || n.m} ${sg(n.d)}% (${STOP_W.has(n.w) ? '손절' : '판 거래'})` });
+  const win = ylWin(n), loss = isLossStop(n), wk = loss ? '손절' : win ? ylWinKo(n) : '판 거래'; // 🧭 v228.120 이긴 추적 손절·본전 보호는 '손절' 아님
+  lines.push({ k: 'DESK', t: `🧭 유진·지훈 복기 · ${n.nm || n.m} ${sg(n.d)}% (${wk})` });
   const fk = ylFeatKo(f);
   lines.push({ k: 'DESK', t: `산 쪽: 산 뒤 최고 ${sg(n.x)}%${fk ? ` · ${fk}` : ''}` });
-  const sl = [`${STOP_W.has(n.w) ? '손절' : '판 값'} ${sg(n.d)}%`];
+  const sl = [`${loss ? '손절' : win ? wk : '판 값'} ${sg(n.d)}%`];
   if (num(n.oS) && n.oS > 0) sl.push(`선보다 −${r2(n.oS)}% 미끄러짐`); if (num(n.lag) && n.lag > 0) sl.push(`${Math.round(n.lag)}초`);
   if (num(n.h)) sl.push(`${Math.round(n.h)}분 보유`);
   sl.push(num(n.ph) ? `판 뒤 30분 최고 ${sg(n.ph)}%` : '판 뒤 30분 지켜볼게요');
   lines.push({ k: 'WATCH', t: `판 쪽: ${sl.join(' · ')}` });
-  lines.push({ k: n.att === 'S' ? 'WATCH' : 'DESK', t: `🧭 ${n.att ? ATT_KO[n.att] : '아직 모름'}: ${ylNoteKo(n)}` });
+  if (!win) lines.push({ k: n.att === 'S' ? 'WATCH' : 'DESK', t: `🧭 ${n.att ? ATT_KO[n.att] : '아직 모름'}: ${ylNoteKo(n)}` }); // 🧭 v228.120 이긴 거래는 원인 줄 없음
   const say = ylSayLine(n, st, notes), m = say.match(/→ (.+)$/);
   lines.push({ k: 'DESK', t: m ? `→ ${m[1]}` : '→ 같은 일이 더 쌓이면 규칙 후보로 시험할게요' });
   const ja = Object.values(st.alt).filter(a => (a.key === n.G || a.key === n.L) && JH_ALTS.includes(a.alt) && a.ph !== 'rest').sort((a, b) => (b.t ?? -9) - (a.t ?? -9))[0];
-  lines.push({ k: 'WATCH', t: ja ? `👀 지훈 매도 공부: ${ALT_KO[ja.alt]} ${ja.ph === 'live' ? '실전' : `연습 ${Math.min(ja.n || 0, YL.jhN)}/${YL.jhN}`} (평균 ${sg(ja.m)}%p)` : '👀 지훈: 판 쪽은 같은 값 길로 다른 방식도 채점 중이에요' });
+  lines.push({ k: 'WATCH', t: ja ? `매도 공부: ${ALT_KO[ja.alt]} ${ja.ph === 'live' ? '실전' : `연습 ${Math.min(ja.n || 0, YL.jhN)}/${YL.jhN}`} (평균 ${sg(ja.m)}%p)` : '판 쪽은 같은 값 길로 다른 방식도 채점 중이에요' }); // 🧭 v228.120 이름은 화면이 붙임 ('👀 지훈: 👀 지훈:' 겹침 고침)
   lines.push({ k: 'DESK', t: '🧭 복기 끝 · 자리로 갈게요' });
-  return { at: now, kind: 'stop', lines: lines.map(x => ({ k: x.k, t: String(x.t).slice(0, 110) })) };
+  return { at: now, kind: 'stop', lines: lines.map(x => ({ k: x.k, t: ylNoName(x.t).slice(0, 110) })) };
 }
 // 🧯 하람 사고 보고 한 줄 (그 거래의 손절 노트가 있으면)
 export function ylHrLine(t, st = ylLoad(), notes = ylLog()) {
@@ -487,7 +496,7 @@ export function ylOnClose(eng, t, pos, now = Date.now(), { send = tgSend } = {})
   const c = ylClass(n); n.cs = c.cs; n.att = c.att;
   const L = ylLog(); L.push(n); ylLogSave(L);
   R.tr.delete(t.pid); R.post.push(n);
-  if (STOP_W.has(n.w)) {
+  if (isLossStop(n)) { // 🧭 v228.120 이익에서 판 추적 손절·본전 보호는 복기·'손절 복기' 말 안 함 (노트는 위에서 적음)
     const st = ylLoad();
     try { eng.ui?.say?.('DESK', ylSayLine(n, st, L)); } catch { /* 말만 */ }
     if (now - R.revAt >= YL.revGapMs) { R.revAt = now; const s = ylScript(n, st, L, now); st.rv = { at: now, nm: n.nm || n.m, d: n.d, att: n.att, cs: n.cs, lines: s.lines.slice(0, 8) }; ylSave(st); try { R.onReview?.(s); } catch { /* 그림만 */ } }
@@ -556,7 +565,7 @@ export function ylCost(now = Date.now()) { try { return +load('aicost', {})?.[ks
 export function ylMeetDue(st, notes, now = Date.now()) {
   const h = kstHour(now), slot = `${kstDay(now)}:${h}`;
   if (!YL.meetH.includes(h) || st.meet?.slot === slot) return null;
-  const since = +st.meet?.at || 0, stops = notes.filter(n => n.c > since && STOP_W.has(n.w));
+  const since = +st.meet?.at || 0, stops = notes.filter(n => n.c > since && isLossStop(n));
   return stops.length >= YL.meetMin ? { slot, stops } : null;
 }
 export function ylMeetPrompt(stops, st) {
@@ -622,7 +631,7 @@ export function ylView(cfg = {}, now = Date.now(), { trades = [], tkV = null, no
     const ta = at(t); if (ta < wk) continue;
     const n = byPid.get(t.pid), k = t.via === 'desk' ? `d:${n?.i && DESK_TAG_KO[n.i] ? n.i : tagOfTrade(t)}` : `k:${tkIdOfVia(t.via)}`, r = row(k);
     r.wn++; if (kstDay(ta) === d0) r.dn++; if (+t.pct > 0) r.w++; r.ds.push(+t.pct || 0); r.sum += +t.pnl || 0;
-    if (isStopT(t)) { r.st++; if (n?.att === 'B' || n?.att === 'M') r.sB++; if (n?.att === 'S' || n?.att === 'M') r.sS++; if ((n?.cs || []).includes('tick')) r.tk++; }
+    if (isStopT(t) && !(+t.pct > 0)) { r.st++; if (n?.att === 'B' || n?.att === 'M') r.sB++; if (n?.att === 'S' || n?.att === 'M') r.sS++; if ((n?.cs || []).includes('tick')) r.tk++; }
   }
   const tkRow = id => (tkV?.t || []).find(x => x[0] === id) || null, tkSt = s => (/^live/.test(s || '') ? `x${['0.25', '0.5', '1'][+String(s).slice(4) || 0]}` : s === 'rest' ? 'rest' : s === 'shadow' ? 'sh' : s === 'off' ? 'off' : '');
   const R = [];
@@ -634,10 +643,10 @@ export function ylView(cfg = {}, now = Date.now(), { trades = [], tkV = null, no
     .map(r => [r.id, r.ph === 'live' ? 'L' : r.ph === 'rest' ? 'R' : r.ok && +r.cr > 0 && -(r.t ?? 0) >= +r.cr ? 'W' : 'S', r.act === 'skip' ? 's' : 'h', r.n || 0, r.mW ?? null, r.mO ?? null, r.t ?? null, (r.blk || []).length, r3(ylStat((r.blk || []).map(x => x.d)).mean)]);
   const al = Object.values(st.alt).filter(a => a.ph !== 'shadow' || (a.n || 0) >= 5).sort((a, b) => ({ live: 0, rest: 1, shadow: 2 }[a.ph] - { live: 0, rest: 1, shadow: 2 }[b.ph]) || (b.t ?? -9) - (a.t ?? -9)).slice(0, 10)
     .map(a => [a.id, a.ph === 'live' ? 'L' : a.ph === 'rest' ? 'R' : a.ok && a.dom && !a.po && +a.cr > 0 && (a.t ?? 0) >= +a.cr ? 'W' : 'S', a.n || 0, a.m ?? null, a.t ?? null]);
-  const cz = {}, att = {}; for (const n of notes) if (n.c >= wk && STOP_W.has(n.w)) { for (const c of n.cs || []) cz[c] = (cz[c] || 0) + 1; if (n.att) att[n.att] = (att[n.att] || 0) + 1; }
-  const no = notes.filter(n => STOP_W.has(n.w)).slice(-10).reverse().map(n => [n.c, n.nm || n.m, n.G, n.d, (n.cs || []).join(','), n.att || '', n.ok ? 1 : 0]);
+  const cz = {}, att = {}; for (const n of notes) if (n.c >= wk && isLossStop(n)) { for (const c of n.cs || []) cz[c] = (cz[c] || 0) + 1; if (n.att) att[n.att] = (att[n.att] || 0) + 1; }
+  const no = notes.filter(isLossStop).slice(-10).reverse().map(n => [n.c, n.nm || n.m, n.G, n.d, (n.cs || []).join(','), n.att || '', n.ok ? 1 : 0]);
   const mt = st.meet?.at ? { at: st.meet.at, s: String(st.meet.sum || st.meet.skip || '').slice(0, 120), i: (st.meet.ideas || []).map(x => `${x.who === 'WATCH' ? '👀' : '🎯'} ${x.what}`.slice(0, 50)) } : null;
-  const rv = st.rv ? { at: st.rv.at, l: (st.rv.lines || []).slice(0, 8).map(x => [x.k, String(x.t).slice(0, 90)]) } : null;
+  const rv = st.rv ? { at: st.rv.at, l: (st.rv.lines || []).slice(0, 8).map(x => [x.k, ylNoName(x.t).slice(0, 90)]) } : null;
   return { md: ylMode(cfg), top: [sumD.length, Math.round(sumD.reduce((a, t) => a + (+t.pnl || 0), 0)), sumW.length, Math.round(sumW.reduce((a, t) => a + (+t.pnl || 0), 0))], r: R, ru, al, cz, att, no, mt, rv, cost: Math.round(ylCost(now)) };
 }
 const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
@@ -732,7 +741,7 @@ export function ylCardHtml(v0, esc = s => String(s)) {
 export function ylRvHtml(v0, esc = s => String(s)) {
   const v = ylIn(v0);
   if (!v?.rv?.l?.length) return '<p class="empty">아직 🧭 유진·지훈 복기가 없어요. 유진 손절이 나면 1층 대표실 옆 📚 복기·매도실에서 해요.</p>';
-  return `<p class="note">🧭 ${esc(hhmm(v.rv.at))} 유진·지훈 복기 (📚 복기·매도실)</p><ul class="yllist">${v.rv.l.map(([k, t]) => `<li><b>${k === 'WATCH' ? '👀 지훈' : '🎯 유진'}</b>: ${esc(t)}</li>`).join('')}</ul>`;
+  return `<p class="note">🧭 ${esc(hhmm(v.rv.at))} 유진·지훈 복기 (📚 복기·매도실)</p><ul class="yllist">${v.rv.l.map(([k, t]) => `<li><b>${k === 'WATCH' ? '👀 지훈' : '🎯 유진'}</b>: ${esc(ylNoName(t))}</li>`).join('')}</ul>`;
 }
 export function ylStaffHtml(v0, esc = s => String(s)) {
   const v = ylIn(v0); if (!v) return '';
@@ -741,7 +750,7 @@ export function ylStaffHtml(v0, esc = s => String(s)) {
 // 📋 직무표 줄 [상태, 숫자]
 export function ylJobRow(cfg = {}) {
   const md = ylMode(cfg), st = ylLoad(), L = Object.values(st.rules).filter(r => r.ph === 'live').length + Object.values(st.alt).filter(a => a.ph === 'live').length;
-  return [{ auto: '자동 (증명된 것만 실전)', shadow: '기록만', off: '⚙ 끔' }[md], `실전 ${L} · 손절 노트 ${ylLog().filter(n => STOP_W.has(n.w)).length}`];
+  return [{ auto: '자동 (증명된 것만 실전)', shadow: '기록만', off: '⚙ 끔' }[md], `실전 ${L} · 손절 노트 ${ylLog().filter(isLossStop).length}`];
 }
 // 🧪 현황판 진행 (가장 증명에 가까운 연습 규칙)
 export function ylProgress() {
