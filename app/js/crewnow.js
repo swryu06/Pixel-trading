@@ -1,0 +1,118 @@
+// 👥 v228.89 ⚙ "지금 실제 방식" 표 + 지금 매수 회의에 안 쓰는 모델 칸 회색
+//  표를 손으로 적지 않음: 회의가 실제로 보는 설정(cfg)·상태(쉼·실전·연습)를 같은 함수로 읽어 줄을 만듦 → 나중에 바뀌어도 그대로 맞음
+//   🧠 1층 모델(stf.js stfOn·stfEff·쉼) · 🤝 코드+Haiku 해석(mixa.js) · 👔 승우(acehk.js) · 📝 다인 계획(dainhk.js · dainplan DP) · 🔢 코드 직원(codeCrew)
+//   🛡 리스크 위원회 = agents.js hkOn (zenOff · riskHaiku · 1층 모델) · 🗣 토론은 늘 Haiku (agents.js numDebateReq · 토론 라운드: 1층 칸 아니면 DP)
+//   🧑‍💼 수빈 보고·연구 · 📡 지훈 매도 회의는 정해진 모델 (chief.js · research.js · agents.js SELL_MODEL)
+//  ☁️ 서버 보기 폰: 상태는 서버 값 (engine.st.sf · mx · ah · dh) · 설정은 서버 설정
+import { DEFAULT_SETTINGS } from './store.js';
+import { STF, EFF_KO, stfOn, stfState, STF_REV } from './stf.js';
+import { MXA, MX_WHO, mxMode, mxState, mxPhase } from './mixa.js';
+import { AH, AH_NAME, ahMode, ahState, ahRest } from './acehk.js';
+import { DP } from './dainplan.js';
+import { dhMode, dhState, dhPhase } from './dainhk.js';
+import { REVIEW_MODEL } from './review.js';
+import { CHIEF_MODEL } from './chief.js';
+import { SELL_MODEL } from './agents.js';
+import { nameOf } from './names.js';
+
+export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK']);
+const fin = Number.isFinite;
+const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SHORT = { TARO: 'T', DIANA: 'D', LEVI: 'L' };
+// 모델 이름 → 화면 이름 (예: Haiku 5.5)
+export function modelKo(id) {
+  const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(String(id || ''));
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : String(id || '기본 모델');
+}
+const amOf = (cfg, k) => cfg?.agentModels?.[k] && !['hk', 'stf'].includes(cfg.agentModels[k]) ? cfg.agentModels[k] : DEFAULT_SETTINGS.agentModels[k] || cfg?.model || DEFAULT_SETTINGS.model;
+
+// 지금 상태 (sv: ☁️ 서버 보기 폰이 받은 값 { sf, mx, ah, dh } · 없으면 이 기기 저장값)
+export function crewState(sv = null, now = Date.now()) {
+  const rest = {}, mx = {}, out = { now, rest, mx, ah: null, dh: null };
+  if (sv) {
+    for (const g of STF_REV) if (fin(+sv.sf?.rest?.[g]) && +sv.sf.rest[g] > now) rest[g] = +sv.sf.rest[g];
+    for (const w of MX_WHO) { const x = sv.mx?.s?.[SHORT[w]]; if (x) mx[w] = { p: x.p === 'rest' && fin(+x.u) && +x.u <= now ? 'shadow' : x.p, u: x.u }; }
+    if (sv.ah) out.ah = { rest: sv.ah.ph === 'rest' && (!fin(+sv.ah.until) || +sv.ah.until > now), until: sv.ah.until };
+    if (sv.dh) out.dh = { p: sv.dh.p === 'rest' && fin(+sv.dh.u) && +sv.dh.u <= now ? 'shadow' : sv.dh.p, u: sv.dh.u };
+    return out;
+  }
+  try { const st = stfState(); for (const g of STF_REV) if (st?.[g]?.ph === 'rest' && fin(st[g].until) && now < st[g].until) rest[g] = st[g].until; } catch { /* 없음 */ }
+  try { const st = mxState(); for (const w of MX_WHO) mx[w] = { p: mxPhase(w, now, st), u: st?.[w]?.until }; } catch { /* 없음 */ }
+  try { const st = ahState(); out.ah = { rest: ahRest(now, st), until: st.until }; } catch { /* 없음 */ }
+  try { const st = dhState(); out.dh = { p: dhPhase(st, now), u: st.until }; } catch { /* 없음 */ }
+  return out;
+}
+
+// 🧠 1층 묶음 깊이 (쉬는 중이면 깊게 + "↩ 깊게로 쉬는 중")
+const stfHow = (g, S) => (S.rest[g] ? `Haiku ${EFF_KO[STF.deep]} (↩ ${EFF_KO[STF.deep]}로 쉬는 중 ~${md(S.rest[g])})` : `Haiku ${EFF_KO[STF[g].effort]}`);
+// 🤝 해석 상태 (민재·재윤·헌재 · 코드 점수를 쓰는 때만)
+function mxHow(cfg, who, S) {
+  const m = mxMode(cfg); if (m === 'off') return '코드';
+  const x = S.mx[who] || { p: 'shadow' };
+  if (x.p === 'rest') return `코드 (해석 쉼${fin(+x.u) ? ` ~${md(+x.u)}` : ''})`;
+  if (x.p === 'live' && m === 'auto') return `코드+Haiku ${EFF_KO[MXA.effort]} 해석`;
+  return '코드 (Haiku 해석은 연습만)';
+}
+// 리스크 팀 길 (agents.js runResearch hkOn 과 같은 판정)
+export const riskPath = cfg => (cfg?.riskTeam === false ? 'off' : cfg?.zenOff === true && (cfg?.riskHaiku !== false || stfOn(cfg)) ? 'hk' : cfg?.codeCrew !== false ? 'code' : 'ai');
+
+// 직원 줄: [{ k, name, how, where, buy }] (buy: 매수 회의에서 하는 일인가)
+export function crewRows(cfg = {}, S = crewState(null)) {
+  const stf = stfOn(cfg), cc = cfg.codeCrew !== false, ccA = cc || stf, rp = riskPath(cfg);
+  const ana = k => (stf ? stfHow('ana', S) : `${modelKo(amOf(cfg, k))} (AI)`);
+  const dbt = stf ? stfHow('dbt', S) : `Haiku ${EFF_KO[DP.effort]}`;
+  const risk = rp === 'off' ? '안 부름 (리스크 팀 끔)' : rp === 'hk' ? `${stf ? stfHow('risk', S) : `Haiku ${EFF_KO[DP.effort]}`} (늦으면 코드)` : rp === 'code' ? '코드' : `${modelKo(amOf(cfg, 'AGGR'))} (옛 AI 길)`;
+  const riskOf = k => (rp === 'ai' ? `${modelKo(amOf(cfg, k))} (옛 AI 길)` : risk);
+  const dm = dhMode(cfg), dh = S.dh || { p: 'shadow' };
+  const insp = dm === 'ai' ? `${modelKo(amOf(cfg, 'ZEN'))} 계획 (AI)` : dm === 'on' || (dm === 'shadow' && dh.p === 'promoted') ? `Haiku ${EFF_KO[DP.dhEffort]} 계획 · 감사는 코드` : dm === 'shadow' && dh.p === 'rest' ? `코드 (Haiku 계획 쉼${fin(+dh.u) ? ` ~${md(+dh.u)}` : ''})` : dm === 'shadow' ? '코드 (Haiku 계획은 그림자)' : '코드';
+  const ahOn = ahMode(cfg) === 'on', ahR = !!S.ah?.rest;
+  const ace = ahOn && !ahR ? `${AH_NAME.x} · ${AH_NAME.s} (점수 ${AH.lo} 기준)` : `${modelKo(amOf(cfg, 'ACE'))} 점수별 깊이${ahOn && ahR ? ` (↩ 쉬는 중${fin(+S.ah?.until) ? ` ~${md(+S.ah.until)}` : ''})` : ''}`;
+  const chief = [cfg.chiefReport !== false ? `보고 ${modelKo(CHIEF_MODEL)}` : '', cfg.research !== 'off' ? `연구 ${modelKo(REVIEW_MODEL)}` : ''].filter(Boolean).join(' · ') || '꺼짐';
+  const desk = cfg.deskMode === 'off' ? '꺼짐' : cfg.deskMode === 'shadow' ? '코드 (그림자만)' : '코드';
+  const R = {
+    SIM: ['코드 (시뮬)', '매수 회의 (후보)'],
+    NOVA: [ana('NOVA'), '매수 회의'],
+    TARO: [stf ? mxHow(cfg, 'TARO', S) : `${modelKo(amOf(cfg, 'TARO'))} (AI · 코드 승격되면 코드)`, '매수 회의'],
+    DIANA: [ccA ? mxHow(cfg, 'DIANA', S) : `${modelKo(amOf(cfg, 'DIANA'))} (AI)`, '매수 회의'],
+    VIBE: [ana('VIBE'), '매수 회의'],
+    LEVI: [ccA ? mxHow(cfg, 'LEVI', S) : `${modelKo(amOf(cfg, 'LEVI'))} (AI)`, '매수 회의'],
+    BULL: [dbt, '매수 회의 (토론)'],
+    BEAR: [dbt, '매수 회의 (토론)'],
+    INSP: [insp, '매수 회의 (계획·감사)'],
+    WATCH: [`코드 감시${cfg.sellMeet !== false ? ` · 매도 회의 ${modelKo(SELL_MODEL)}` : ''}`, '다른 일 (보유·매도)'],
+    TAPE: ['코드', `매수 회의 (체결)${cfg.huntMode !== 'off' ? ' · 급등 사냥' : ''}`],
+    AGGR: [riskOf('AGGR'), '매수 회의 (리스크)'],
+    NEUT: [riskOf('NEUT'), '매수 회의 (리스크)'],
+    CONS: [riskOf('CONS'), '매수 회의 (리스크)'],
+    ACE: [ace, '매수 회의 (결재)'],
+    CHIEF: [chief, '다른 일 (보고·연구)'],
+    DESK: [desk, '다른 일 (전담 데스크)'],
+  };
+  return CREW_KEYS.map(k => ({ k, name: nameOf(k), how: R[k][0], where: R[k][1], buy: /^매수 회의/.test(R[k][1]) }));
+}
+
+// 모델 칸이 지금 매수 회의 길에 쓰이나 (안 쓰이면 { why, other }) · 칸 값 'stf'·'hk' 는 1층 모델·승우 Haiku 켬/끔 칸이라 늘 씀
+//  model: 기본 AI 모델 — agentModels 에 없는 직원 (다인 대기 가격 AI = 코드 직원 끔) · 🔌 AI 연결 확인
+export function selUse(cfg = {}, vals = {}) {
+  const out = {}, stf = stfOn(cfg), cc = cfg.codeCrew !== false, rp = riskPath(cfg);
+  const off = (n, other) => { out[n] = { why: '지금 매수 회의엔 안 씀', other }; };
+  const v = n => vals[n];
+  if (cc) off('model', '옛 길·점검 일에만');
+  if (dhMode(cfg) !== 'ai') off('am-ZEN', '다인 AI 계획 켤 때만');
+  for (const k of ['BULL', 'BEAR']) if (v('am-' + k) !== 'stf') off('am-' + k, '토론은 늘 Haiku · 어디에도 안 씀');
+  for (const k of ['DIANA', 'LEVI']) if (v('am-' + k) !== 'stf' && (stf || cc)) off('am-' + k, '코드 직원 끌 때만');
+  for (const k of ['AGGR', 'NEUT', 'CONS']) if (v('am-' + k) !== 'stf' && rp !== 'ai') off('am-' + k, rp === 'off' ? '리스크 팀 켤 때만' : '옛 길에만');
+  if (dhMode(cfg) === 'ai') off('dainHk', '다인 AI 계획 끌 때만');
+  return out;
+}
+
+// 표 HTML (⚙ 👥 직원·AI 묶음 맨 위)
+export function crewHtml(cfg, S) {
+  let rows = []; try { rows = crewRows(cfg, S); } catch { return ''; }
+  return `<div class="crewnow"><b>👥 지금 실제 방식</b><table><thead><tr><th>직원</th><th>지금 방식</th><th>어디서</th></tr></thead><tbody>${rows.map(r => `<tr data-k="${esc(r.k)}"><td>${esc(r.name)}</td><td>${esc(r.how)}</td><td>${esc(r.where)}</td></tr>`).join('')}</tbody></table><p class="note">설정과 지금 상태(쉼·실전·연습)로 계산 · 회색 칸은 지금 매수 회의에 안 쓰여요</p></div>`;
+}
+
+// ☁️ 서버 → 폰: 다인 계획 상태 아주 작게 (그림자면 없음)
+export const dhSlim = (now = Date.now(), st = dhState()) => { const p = dhPhase(st, now); return p === 'shadow' ? undefined : { p, ...(p === 'rest' && fin(st?.until) ? { u: st.until } : {}) }; };
+export const dhIn = M => (M && typeof M === 'object' && ['promoted', 'rest'].includes(M.p) ? { p: M.p, ...(M.u != null && fin(+M.u) ? { u: +M.u } : {}) } : null);
