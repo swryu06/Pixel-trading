@@ -69,7 +69,9 @@ test('① 호가 계열(flow · wall) 신호 때 안 삼 → 되돌림 대기 ·
 });
 
 test('① 호가 계열 대기 취소: 달아남(+0.6%) · 기준선 × 0.997 아래 마감 · 3봉 지남 · 📐 카드 줄', () => {
-  assert.equal(armed([{ o: 1007, h: 1010, l: 1007, c: 1010 }]).out[0]?.k, 'run', '안 내려오고 +0.6%↑ → 놓침');
+  assert.equal(armed([{ o: 1008, h: 1013, l: 1008, c: 1013 }]).out[0]?.k, 'run', '안 내려오고 신호 봉 마감(1006) +0.6%↑ → 놓침');
+  const up = armed([{ o: 1007, h: 1010, l: 1007, c: 1010 }]); assert.equal(up.out.length, 0, '기준선 +0.6% 위지만 신호 봉 마감 +0.6% 아래 → 아직 대기 (큰 봉 다음 봉에서 바로 놓침 아님)'); assert.equal(up.R.pend.length, 1);
+  assert.equal(TB.tkRtScan(colsOf([{ o: 1000, h: 1006.5, l: 1000, c: 1006 }, { o: 1007, h: 1010, l: 1007, c: 1010 }]), 0, 1003).k, 'run', '돌파(runRef 없음)는 예전대로 선 기준');
   assert.equal(armed([{ o: 1004, h: 1004, l: 995, c: 999 }]).out[0]?.k, 'fail', '1003 × 0.997 아래 마감 → 실패');
   const hover = { o: 1006, h: 1007, l: 1005.5, c: 1006.5 };
   const w = armed([hover, hover]); assert.equal(w.out.length, 0); assert.equal(w.R.pend.length, 1, '2봉은 아직 대기');
@@ -191,4 +193,12 @@ test('⑤ 대본 한 줄 앞 이름 겹침 없음 (👀 지훈: 👀 지훈: · 
   // 🧯 하람 줄 (손해 손절) 은 예전 그대로
   mem.clear(); Y.ylReset(); Y.ylLogSave([{ ...n, id: 7 }]);
   assert.match(Y.ylHrLine({ pid: 7 }), /^📚 배운 것: 빅타임 −0\.92% · 산 뒤 못 오름 · 🧭 산 탓/);
+});
+
+test('② 흔들림 검사: 넓힌 손절도 ⚙ 손실 한도(maxLossPct) 안 · 넘으면 vol (codeBuy 는 원래 손절만 보므로)', async () => {
+  mem.clear(); TR.tkReset();
+  const { eng, calls } = fakeEng({ cfg: { maxLossPct: 0.6 } });
+  const R = { U: ['KRW-A'], ob: obOk(), famAt: {}, coinAt: {}, B: { 'KRW-A': { S: wobS(0.004) } } }; // ATR 0.4 → 손절 0.8 필요 > ⚙ 0.6
+  const r = await TR.tkTry(eng, TR.tkLoad(), R, { id: 'rsi', m: 'KRW-A', at: T0, e: 1000, c: 1000, why: 'y' }, T0 + 1000);
+  assert.equal(r.no, 'vol', JSON.stringify(r)); assert.match(r.why, /한도 0\.6%/); assert.ok(!calls.some(c => c[0] === 'buy'));
 });

@@ -10,6 +10,7 @@ import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost,
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.120 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
+import { capOf as lossCapOf } from './setups.js'; // 📐 v228.120 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
 import { deskCols, prepTf } from './desktech.js';
 import { normCandles } from './ta.js';
 import { isStable } from './market.js';
@@ -256,6 +257,7 @@ export function tkBkArm(g, R, s, now = Date.now(), cost = { fee: 0.04, slip: 0.0
   return tkRtArm(g, R, s, 0, Math.floor(s.at / 60e3), now, cost);
 }
 // 마지막 닫힌 1분봉 거래 배수 (호가 신호의 급등 판단)
+const lossCap = cfg => { let c = NaN; try { c = +lossCapOf(cfg); } catch { c = NaN; } return Number.isFinite(c) && c > 0 ? c : Infinity; };
 const svOf = (R, m) => { const P = R.B[m]?.P; if (!P) return 0; const i = P.S.n - 1, a = P.I.va?.[i]; return a > 0 ? P.S.v[i] / a : 0; };
 // 걸어 둔 되돌림 대기 하나씩: 성공 → 매수 신호 (그 봉 마감 값 · 되돌림 저가 · 돌파선) · 놓침·실패 → 기록 (📐 카드)
 export function tkRtResolve(g, R, m, S, now = Date.now()) {
@@ -266,7 +268,7 @@ export function tkRtResolve(g, R, m, S, now = Date.now()) {
     if (p.bk && i0 < 0 && S.n && S.t[S.n - 1] > p.t0) for (let k = S.n - 1; k >= 0; k--) if (S.t[k] < p.t0) { i0 = k; break; } // 📐 v228.120 신호 분에 거래가 없으면 그 앞 봉
     if (p.bk && !(p.line > 0) && i0 >= 0) p.line = tkBkRef(S, i0); // 📐 v228.120 호가 묶음 기준선: 신호 봉 몸통 가운데
     const late = now > (p.t0 + TB.bars + 3) * 60e3;
-    const r = i0 >= 0 && p.line > 0 ? tkRtScan(S, i0, p.line, tickReal(p.line, R.ob[m]?.tk)) : { k: '' };
+    const r = i0 >= 0 && p.line > 0 ? tkRtScan(S, i0, p.line, tickReal(p.line, R.ob[m]?.tk), p.bk ? S.c[i0] : 0) : { k: '' }; // 📐 v228.120 호가 묶음 달아남 = 신호 봉 마감 +0.6%
     const kind = r.k || (late ? 'exp' : '');
     if (!kind) { keep.push(p); continue; }
     (g.rt ||= []).push([p.id, kind, Math.round(p.at / 60e3)]);
@@ -330,7 +332,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   if (s.rt && !(+R.ob[s.m]?.bid > s.rt.line * TB.failK && !(+s.rt.lo > +R.ob[s.m].bid))) { const w = '되돌림 뒤 값이 돌파선·되돌림 저가 아래로 내려감'; R.why = { ...(R.why || {}), [s.id]: w }; return { no: w }; } // 📐 검토: 확인 봉 뒤 무너진 자리는 안 삼 (손절선이 이미 지난 값)
   const pl1 = tkPlanOf(g, s, R.ob[s.m], tkCost(eng.cfg), now); // 📐 v228.117 되돌림 자리 손절 · 목표 상한 (호가 3칸↑)
   // 📐 v228.120 흔들림 검사: 손절 < 1분 ATR × 2 → 손절 넓히고 크기 줄임 (잃는 돈 그대로) · 한도 넘으면 안 삼 ('vol')
-  const vp = tkVolPlan(pl1, tkAtrPct(R.B[s.m]?.S), tkVolCap(FAM[T?.fam]?.sl), 2 * (tkCost(eng.cfg).fee + tkCost(eng.cfg).slip), +R.ob[s.m].bid, R.ob[s.m].tk), plan = vp.plan;
+  const vp = tkVolPlan(pl1, tkAtrPct(R.B[s.m]?.S), Math.min(tkVolCap(FAM[T?.fam]?.sl), lossCap(eng.cfg)), 2 * (tkCost(eng.cfg).fee + tkCost(eng.cfg).slip), +R.ob[s.m].bid, R.ob[s.m].tk), plan = vp.plan;
   if (vp.no) {
     const d = eng.st?.day; if (d) { d.tkVol = (+d.tkVol || 0) + 1; d.tkVolBy = { ...(d.tkVolBy || {}), [s.id]: (+d.tkVolBy?.[s.id] || 0) + 1 }; }
     R.why = { ...(R.why || {}), [s.id]: vp.no }; try { eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: 안 삼 (${vp.no})`); } catch { /* 기록만 */ }

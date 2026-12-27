@@ -12,7 +12,7 @@
 // 📐 v228.120 급등 추격 막기 (19:55 빅타임: 📊 체결 매수 우위 급증이 급등 순간 사서 1분 만에 손절 · 손절선보다 0.34% 아래 체결 → −1.84R)
 //  ④ 호가 묶음(wall · flow)도 신호 때 안 사고 되돌림 대기 (돌파와 같은 판정 tkRtScan)
 //     기준선 = 신호가 난 1분봉 몸통 가운데 ((시가 + 종가) ÷ 2 · 음봉이면 종가) — 급등 봉 꼭대기가 아니라 산 사람들이 지키는 자리
-//     신호 분에 거래가 없으면 그 앞 봉 · 1~3봉 안에 저가가 기준선 +0.15% (또는 + 1호가) 안 · 기준선 위 양봉 마감 → 삼 · 기준선 × 0.997 아래 마감 → 실패 · +0.6% 달아남·3봉 → 놓침
+//     신호 분에 거래가 없으면 그 앞 봉 · 1~3봉 안에 저가가 기준선 +0.15% (또는 + 1호가) 안 · 기준선 위 양봉 마감 → 삼 · 기준선 × 0.997 아래 마감 → 실패 · 신호 봉 마감 +0.6% 달아남·3봉 → 놓침
 //  ⑤ 흔들림 검사 (모든 기술 길 실전): 1분 ATR(14) % (닫힌 봉 14개 참 범위 평균 ÷ 마지막 마감)
 //     손절 < ATR × 2 → 손절을 ATR × 2 로 넓힘 (한도 = min(묶음 기본 손절 × 2, 1.2%)) · 목표는 상한 규칙 안 (≥ 손절 × 2) · 크기 × (원래 손절 + 왕복) ÷ (새 손절 + 왕복) → 손절까지 잃는 돈(원) 그대로
 //     넓혀야 할 손절이 한도를 넘으면 안 삼 ('vol' · 기술마다 오늘 셈 · 📐 카드)
@@ -53,16 +53,16 @@ export function tkTgCap(tg, sl, px = 0, seen = 0) {
 // ── ① 되돌림 확인 ─────────────────────────────────────────────────────────
 // 봉 i0 (돌파 신호 봉) 뒤 닫힌 봉을 봄 → { k: ''(아직) | 'buy' | 'run' | 'fail' | 'exp', j(그 봉), lo(되돌림 저가) }
 //  S.t 는 분 · 빈 분(거래 없는 분)도 3분으로 셈
-export function tkRtScan(S, i0, line, tick = 0) {
+export function tkRtScan(S, i0, line, tick = 0, runRef = 0) {
   if (!(line > 0) || !(i0 >= 0) || i0 >= S.n) return { k: 'fail', j: i0 };
-  const t0 = S.t[i0];
+  const t0 = S.t[i0], runAt = Math.max(line, +runRef > 0 ? +runRef : 0) * (1 + TB.run / 100); // 📐 v228.120 runRef: 호가 묶음은 달아남을 신호 봉 마감 기준으로 (몸통 가운데 기준이면 큰 봉 다음 봉에서 바로 놓침)
   for (let j = i0 + 1; j < S.n; j++) {
     const dt = S.t[j] - t0; if (dt > TB.bars) return { k: 'exp', j: j - 1 };
     const o = S.o[j], l = S.l[j], c = S.c[j];
     if (c < line * TB.failK) return { k: 'fail', j };
     const touch = l <= line * (1 + TB.near / 100) || (tick > 0 && l <= line + tick);
     if (touch && c > line && c > o) return { k: 'buy', j, lo: l };
-    if (!touch && c >= line * (1 + TB.run / 100)) return { k: 'run', j };
+    if (!touch && c >= runAt) return { k: 'run', j };
     if (dt >= TB.bars) return { k: 'exp', j };
   }
   return { k: '' };
