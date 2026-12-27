@@ -39,6 +39,7 @@ import { ahIn } from './acehk.js'; // 👔 v228.46
 import { labIn } from './lab.js'; import { cwIn } from './labcw.js'; import { mjIn } from './labmj.js'; import { ehIn } from './labeh.js'; // 🧪 v228.79 B1 1차 출근
 import { iaIn } from './labia.js'; import { hrIn } from './labhr.js'; import { tyIn } from './labty.js'; import { syIn } from './labsy.js'; // 🧪 v228.82 B1 2차 출근
 import { ldIn } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (서버 값 · 보기만)
+import { pbTake } from './proofboard.js'; // 🧪 v228.92
 import { rpIn } from './replay.js'; import { spIn as shpIn } from './shprune.js'; // ⏩🧹 v228.69
 
 export const VMSG = Object.freeze({
@@ -211,6 +212,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.gwView = gwIn(M.gw); // 🔓 v228.89 서버 문턱의 💱 · 🔓 기준 문장 (예전 서버면 undefined → 폰 기록으로)
     st.nrView = M.nr ? nrIn(M.nr) || undefined : undefined; // 🔓 v228.89 서버의 노이즈 손절 위험 풀기 진행 (🚧 카드)
     st.rckView = M.rck ? rpIn(M.rck) || undefined : undefined; // ⏩ v228.69 서버의 과거 기록 검사 (📋 · 예전 서버면 없음)
+    st.pbView = M.pb ? pbTake(M.pb) || undefined : undefined; // 🧪 v228.92 서버의 연습 중인 길
     st.shpView = M.shp ? shpIn(M.shp) || undefined : undefined; // 🧹 v228.69 서버의 그림자 정리 후보 (📋)
     st.auView = typeof M.au === 'string' ? M.au.slice(0, 1500) : undefined; // ⏳📊📝 v228.67 서버의 승우 승인률 세 줄
     st.dlkView = typeof M.dlk === 'string' ? M.dlk.slice(0, 800) : undefined; // 🔒📏 v228.64 서버의 유진 이익 잠금 · 길별 학습 목표 줄

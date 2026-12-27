@@ -36,6 +36,7 @@ import { stfSlim } from './stf.js'; // 🧠 v228.76 1층 모델 쉬는 묶음 �
 import { ahSlim } from './acehk.js'; import { dhSlim, tpSlim } from './crewnow.js'; // 📝 v228.89 // 👔 v228.46 승우 결재 깊이 한 줄 → 폰 장치 현황판
 import { dcState } from './debcon.js'; // 🔄 v228.46 토론 기여도 요약 → 폰 카드 (st 'dcb')
 import { dlBoard } from './desklock.js'; import { mfeBoard } from './mfetgt.js'; import { tlBoard } from './tplimit.js'; // 🔒📏 v228.64
+import { pbOut } from './proofboard.js'; // 🧪 v228.92 연습 중인 길 → 폰
 import { rpOut, rpLoad } from './replay.js'; import { spOut as shpOut, spTunnel, isSpM } from './shprune.js'; // ⏩🧹 v228.69 과거 기록 검사 · 그림자 정리 (폰 📋 · 유지/되돌리기 터널)
 import { rgChip } from './regime.js'; import { drLineNow } from './deskrg.js'; import { scLineNow } from './deskscore.js'; // 🧠 v228.70 유진 점수 줄 (stSlice dsc) // 📉 v228.53 유진 상황별 신호 줄 (stSlice drg) // 🧭 v228.46 시장 상황 칩 (stSlice rg)
 import { i4LineNow } from './ind4.js'; // 📊 v228.70 새 지표 4개 줄 (stSlice i4)
@@ -327,6 +328,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     dsc: (() => { try { return scLineNow(cfg, () => trades, engine, now); } catch { return ''; } })(), // 🧠 v228.70 유진 점수 (폰 📋 장치 현황판)
     rck: (() => { try { return rpOut(rpLoad(), !!engine?._rpJ); } catch { return null; } })(), // ⏩ v228.69 과거 기록 검사 → 폰 📋
     nr: (() => { try { return nrOut((+cfg.feePct + +cfg.slippagePct) * 2 || 0.18, now); } catch { return null; } })(), // 🔧 v228.92 30초 묶음 // 🔓 v228.89 노이즈 손절 위험 풀기 진행 (🌏 바이낸스 선행) → 폰 🚧 카드
+    pb: (() => { try { return pbOut(now); } catch { return null; } })(), // 🧪 v228.92 연습 중인 길 (서버가 10분마다 계산 · 저장값만 · ≤ 4KB · 바뀔 때만 감)
     shp: (() => { try { return shpOut(); } catch { return null; } })(), // 🧹 v228.69 그림자 정리 후보 → 폰 📋
     drg: (() => { try { return drLineNow(cfg, () => engine?.deskL?.()?.rows || [], now); } catch { return ''; } })(), // 📉 v228.53 유진 상황별 신호 (폰 📋 장치 현황판)
     i4: (() => { try { return i4LineNow(cfg, () => engine?.deskS?.() || {}, () => engine?.deskL?.()?.i4rows || [], now); } catch { return ''; } })(), // 📊 v228.70 새 지표 4개 (폰 📋)
@@ -1039,6 +1041,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       let ld = d.ld; if (ld) { delete d.ld; if (resBytes(d) + resBytes(ld) < EMIT.ldJoin) { d.ld = ld; ld = null; } } // 🧪 v228.83 B1 직원 자세히(≤11000바이트): 바이트로 셈 (한글 3바이트) · 같이 실어 스트림 한 줄 16KB 넘을 것 같으면 따로
       const ac = d.ac; delete d.ac; // 💾 v228.20 캐시 요약(≤3KB)도 따로
       const aw = d.aw; delete d.aw; // 🧾 v228.26 비용 요약(≤2KB)도 따로
+      const pb = d.pb; if (pb) delete d.pb; // 🧪 v228.92 연습 중인 길(≤4KB · pbFit)도 따로 (보유가 많은 st 가 16KB 를 넘지 않게 · 없음(null)은 그냥 st 에)
       const bw = d.bw?.length ? d.bw : undefined; if (bw) delete d.bw; // 📈 v228.9 큰 코인 대기도 따로 (≤ 2KB · 빈 목록은 그냥 st 에)
       if (Object.keys(d).length) emit({ t: 'st', d });
       if (cn) emit({ t: 'st', d: { cn } });
@@ -1047,6 +1050,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       if (ac) emit({ t: 'st', d: { ac } });
       if (aw) emit({ t: 'st', d: { aw } });
       if (ld) emit({ t: 'st', d: { ld } });
+      if (pb) emit({ t: 'st', d: { pb } });
       saveCnt();
     } catch { /* 다음에 */ }
   };
