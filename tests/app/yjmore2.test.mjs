@@ -114,7 +114,7 @@ test('📦 자리 5 → 10 (1~20) · 6번째↑ 자리 표시 · 20번 손해면
   assert.equal(D.DK.maxOpen, 10); assert.equal(D.deskMaxOf({}), 10); assert.equal(D.deskMaxOf({ deskMaxOpen: 20 }), 20); assert.equal(D.deskMaxOf({ deskMaxOpen: 21 }), 10); assert.equal(D.deskMaxOf({ deskMaxOpen: 4 }), 4);
   assert.equal(S.DEFAULT_SETTINGS.deskMaxOpen, 10); assert.equal(S.DEFAULT_SETTINGS.maxOpen, S.DEFAULT_SETTINGS.maxOpen, '전체 보유 수는 그대로');
   const good = [{ m: 'KRW-A', t: now0 - H, net: 0.5 }];
-  const P = n => Array.from({ length: n }, (_, i) => ({ market: `KRW-Z${i}`, via: 'desk', qty: 1, entry: 1, stop: 0.9 }));
+  const P = n => Array.from({ length: n }, (_, i) => ({ market: `KRW-Z${i}`, via: 'desk', qty: 1, entry: 1, cost: 1, stop: 0.9 })); // 🔧 점검: cost 가 없으면 평가 손익이 NaN → 마지막 한도가 안 삼
   fresh(good); let { e } = engine({ cfg: { deskMaxOpen: undefined } });
   e.st.positions = P(9); assert.doesNotMatch(e.deskNo('KRW-A', Date.now()) || '', /보유는/);
   e.st.positions = P(10); assert.match(e.deskNo('KRW-A', Date.now()), /보유는 10개까지/);

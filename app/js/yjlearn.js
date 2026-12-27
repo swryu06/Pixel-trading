@@ -445,7 +445,7 @@ export function yjlInstall(eng, o = {}) {
       // 🧭 v228.128 ⬆ 키우기 ×1.15: 줄이기(바닥 ×0.5) 뒤에 곱함 · 🤝 겹침 ×1.5(o0.upK) 와 합쳐 ×1.5 까지
       const up0 = gk?.up > 1 ? gk.up : 1, up = Math.max(1, Math.min(up0, YG.upCap / Math.max(1, +o0.upK || 1))), dn = gk?.dn ?? gk?.k ?? 1;
       const K = Math.round(Math.max(YG.floor, (a.act === 'half' ? 0.5 : 1) * dn) * up * 1000 + 1e-6) / 1000;
-      if (live && K !== 1) { ox.sizeK = Math.round((ox.sizeK ?? ox.size ?? 0.5) * K * 1000) / 1000; delete ox.size; ctx.ap.push(a.act === 'half' ? 'half' : K < 1 ? 'gk' : 'gu'); }
+      if (live && K !== 1) { ox.sizeK = Math.round((ox.sizeK ?? ox.size ?? 0.5) * K * 1000) / 1000; delete ox.size; ctx.ap.push(a.act === 'half' ? 'half' : K < 1 ? 'gk' : 'gu'); if (up > 1) ox.szx = { ...(o0.szx && typeof o0.szx === 'object' ? o0.szx : {}), gu: up }; } // 🔧 점검: ⬆ 배수 적음 (codeBuy 가 다 합쳐 ×1.5 까지)
       if (gk && up0 > 1 && up === 1) gk = { ...gk, ids: gk.ids.filter(id => !(gsv?.g?.[id]?.k > 1)) }; // 키우기를 못 쓴 매수는 키우기 되돌리기 채점에서 뺌
       if (live && gk?.ids?.length) ctx.gk = gk.ids;
       // 📏 손절 한 칸 넓히기 (🎯 데스크만): 🛑 학습 손절(yjStop)·📏 넓은 손절(ATR)이 이미 정한 신호는 안 건드림 (두 공부가 같은 손절 폭을 두고 안 싸움)

@@ -36,14 +36,29 @@ test('🛡 진짜 손실만 셈: 처음 손절 폭의 절반보다 더 잃은 �
   assert.deepEqual(protectHits(gone, cfgL, 'KRW-A', NOW).map(h => h.rule), ['dd']);
 });
 
-test('🛡 자주 잃는 코인: 진짜 손실이 있어야 · 그 코인 마지막 거래 뒤 최대 24시간', () => {
-  const done = [T(3000, { pnl: -5000 }), T(600, { pnl: 2000, pct: 0.5 })];
-  assert.deepEqual(coinHits(done, 'KRW-A', NOW).map(h => h.rule), ['week']);
-  assert.match(coinProtect(done, 'KRW-A', NOW), /14시간 쉽니다/);
-  assert.equal(coinProtect(done, 'KRW-A', NOW + 14 * 3600e3), '', '24시간 지나면 다시 봄 (쉬는 코인은 새 거래가 없어 끝이 없던 것)');
+test('🛡 자주 잃는 코인: 진짜 손실 2번↑ · 합계 손실 ≥ 자본 0.05% · 손실 크기만큼 4~22시간 (🔧 점검)', () => {
+  const done = [T(3000, { pnl: -5000 }), T(1500, { pnl: -2000 }), T(600, { pnl: 2000, pct: 0.5 })]; // 합계 −5,000원 = 자본 0.5% → 22시간
+  assert.deepEqual(coinHits(done, 'KRW-A', NOW, PROTECT, 1e6).map(h => h.rule), ['week']);
+  assert.match(coinProtect(done, 'KRW-A', NOW, PROTECT, {}, 1e6), /12시간 쉽니다/);
+  assert.equal(coinProtect(done, 'KRW-A', NOW + 12 * 3600e3, PROTECT, {}, 1e6), '', '마지막 거래 뒤 22시간 지나면 다시 봄 (쉬는 코인은 새 거래가 없어 끝이 없던 것)');
+  assert.equal(coinProtect([T(3000, { pnl: -5000 }), T(600, { pnl: 2000, pct: 0.5 })], 'KRW-A', NOW, PROTECT, {}, 1e6), '', '진짜 손실 1번은 안 쉼');
   const scratches = [T(3000, { pnl: -300, pct: -0.3 }), T(600, { pnl: -200, pct: -0.2 })];
-  assert.equal(coinProtect(scratches, 'KRW-A', NOW), '', '합계 손실이어도 작은 손실뿐이면 안 쉼');
-  assert.equal(PROTECT.coinMaxRestH, 24);
+  assert.equal(coinProtect(scratches, 'KRW-A', NOW, PROTECT, {}, 1e6), '', '합계 손실이어도 작은 손실뿐이면 안 쉼');
+  // run2: −14원 합계 · 5번 중 4번 이김 → 안 쉼 (예전엔 22시간)
+  const small = [T(3000, { pnl: -400, pct: -1 }), T(2000, { pnl: 100, pct: 0.3 }), T(1500, { pnl: 90, pct: 0.3 }), T(900, { pnl: 100, pct: 0.3 }), T(600, { pnl: 96, pct: 0.3 })];
+  assert.equal(coinProtect(small, 'KRW-A', NOW, PROTECT, {}, 1e6), '', '−14원은 안 쉼');
+  // 작은 손실(0.06%)은 4시간 쯤만
+  const lit = [T(200, { pnl: -400, pct: -1 }), T(100, { pnl: -200, pct: -0.5 })];
+  const h = coinHits(lit, 'KRW-A', NOW, PROTECT, 1e6).find(x => x.rule === 'week'); assert.ok(h); assert.match(h.why, /3시간 쉽니다/, '4시간 − 지난 100분');
+  assert.equal(PROTECT.coinMaxRestH, 22);
+});
+
+test('🛡 같은 코인 2분 안에 판 코드 몫 + 회의 몫은 손실 한 번 (🔧 점검)', () => {
+  const two = [T(20, { market: 'KRW-X', pnl: -800, pct: -0.9 }), T(19, { market: 'KRW-X', pnl: -900, pct: -0.95 })];
+  assert.equal(protectBlock(two, cfgL, '', NOW), '', '같은 코인 1분 안 두 줄 = 1번 → 연속 손실 아님');
+  assert.match(protectBlock([...two, T(10, { market: 'KRW-Y' })], cfgL, '', NOW), /손실 2번이라/, '다른 코인 손실이 더 있으면 2번');
+  assert.match(protectBlock([T(20, { market: 'KRW-X' }), T(15, { market: 'KRW-X' })], cfgL, '', NOW), /손실 2번이라/, '5분 떨어지면 따로');
+  assert.equal(coinProtect(two, 'KRW-X', NOW + 3 * 3600e3, PROTECT, {}, 1e6), '', '한 사건 → 7일 쉼(2번↑) 아님');
 });
 
 test('🛡 풀린 규칙(off)은 안 막고, 다른 규칙은 그대로', () => {

@@ -828,7 +828,7 @@ html{background:var(--bg)}
 .cncard .cn-empty{font-size:12px;padding:2px 0}
 /* 🔍 v223 왜 안 샀나 한 줄 (말줄임 · 누르면 펼침) */
 .cncard .cn-why{flex:1 0 100%;min-width:0;font-size:11.5px;font-weight:600;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cncard .cn-why.ok{color:#1f9a4a}
+.cncard .cn-why.cn-buy{color:#1f9a4a;background:none}
 .cncard .cn-nw{flex:1 0 100%;min-width:0;font-size:11px;font-weight:600;color:#b7791f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cncard .cn-wx{grid-column:1/-1;font-size:12px;line-height:1.45;padding-top:3px;word-break:keep-all}
 .cncard .cn-last{display:block;width:100%;border:0;background:none;padding:0;color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer;margin:-2px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1033,3 +1033,8 @@ footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 �
   .hchips:not(:has(> :not(.hide):not([hidden]))){display:none}
   .brand .ver,.brand .chip.srvchip{overflow:visible;text-overflow:clip;flex:none}
 }
+/* 🔧 점검: 📐 기술 길 표 (358px 폰에서 글자가 세로로 깨지던 것) · 옆으로 밀어 봄 · 420px↓ 는 t·체결률·방식 숨김 */
+.tk-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+table.tk{border-collapse:collapse;font-size:12px}
+table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;text-align:left}
+@media (max-width:420px){table.tk .tk-lo{display:none}}

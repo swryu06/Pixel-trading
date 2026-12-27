@@ -25,7 +25,7 @@ import { capOf, suCapOf } from './setups.js';
 import { normCandles } from './ta.js';
 import * as J from './journal.js';
 import { verdict as rbVerdict } from './robust.js'; // 🔧 v226.16 급등 전 기준 증명 (운 거르기)
-import { dipMethods, dipTrim, dipCoins, dipRest, huntDipModeOf, huntDipText } from './huntdip.js'; // 🔥↘ v228.128 급등 뒤 첫 눌림 반등
+import { dipMethods, dipTrim, dipCoins, dipRest, huntDipModeOf, huntDipText, isDipTr } from './huntdip.js'; // 🔥↘ v228.128 급등 뒤 첫 눌림 반등
 import { taroMethods, huntTaroModeOf, huntTaroBlock, huntTaroGateOn, huntTaroPick, huntTaroText, tcText, tcText2, tcRowOf, TK_KO } from './huntaro.js'; // 📈 v225.2 급등 매수에 코드 민재
 
 const fin = Number.isFinite;
@@ -192,10 +192,11 @@ export function huntBaseText(cfg = {}, hs = huLoad()) {
 
 // ── ③ 쉼·관문 (순수) ──────────────────────────────────────────────────────
 // 진 코인 15분 · 오늘 연속 2번 짐 → 오늘 · 최근 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
-export function huntRest(trades = [], m = null, now = Date.now(), mode = null, P = HU) {
+//  🔧 점검: 3일 쉼은 🔥↘ 첫 눌림 거래를 뺌 (첫 눌림은 자기 3일 쉼 dipRest) · 오늘 연속 손절·코인 15분은 같이 봄 · pids: 첫 눌림 보유 id
+export function huntRest(trades = [], m = null, now = Date.now(), mode = null, P = HU, pids = null) {
   const T = huntTr(trades, mode); if (!T.length) return null;
-  const last = T.at(-1), la = Date.parse(last.at), L = T.slice(-P.liveN), sum = L.reduce((a, t) => a + t.pct, 0);
-  if (L.length >= P.liveMin && sum < 0 && now < la + P.restMs) return { until: la + P.restMs, why: `🔥 급등 사냥 최근 ${L.length}번 합계 ${r2(sum)}% → 3일 쉼`, kind: '3d' };
+  const T0 = T.filter(t => !isDipTr(t, pids)), last = T0.at(-1), la = last ? Date.parse(last.at) : -Infinity, L = T0.slice(-P.liveN), sum = L.reduce((a, t) => a + t.pct, 0);
+  if (last && L.length >= P.liveMin && sum < 0 && now < la + P.restMs) return { until: la + P.restMs, why: `🔥 급등 사냥 최근 ${L.length}번 합계 ${r2(sum)}% → 3일 쉼`, kind: '3d' };
   const D = T.filter(t => kstDay(Date.parse(t.at)) === kstDay(now));
   if (D.length >= P.stopsDay && D.slice(-P.stopsDay).every(t => t.pct < 0)) return { until: Date.parse(kstDay(now) + 'T00:00:00+09:00') + 86400e3, why: `🔥 급등 사냥 오늘 연속 ${P.stopsDay}번 손절 → 오늘 쉼`, kind: 'day' };
   if (m) { const lm = T.filter(t => t.market === m).at(-1); if (lm && lm.pct < 0 && now - Date.parse(lm.at) < P.coolMs) return { until: Date.parse(lm.at) + P.coolMs, why: '손절 뒤 15분 쉼', kind: 'cool' }; }
@@ -203,8 +204,8 @@ export function huntRest(trades = [], m = null, now = Date.now(), mode = null, P
 }
 // 급등 성적 관문 → '' | 이유 (실전 최근 6번 3번↑ 합계 < 0 · 산 그림자 10줄↑ 평균 ≤ 0)
 //  🔧 v219 검사: 실전은 최근 3일만 · 그림자는 최근 20줄만 (관문이 닫혀도 찾기·그림자는 계속 → 영원히 안 닫힘)
-export function huntGate(trades = [], rows = [], mode = null, P = HU, now = Date.now()) {
-  const T = huntTr(trades, mode).filter(t => now - Date.parse(t.at) < P.gDays * 86400e3).slice(-P.gN), ts = T.reduce((a, t) => a + t.pct, 0);
+export function huntGate(trades = [], rows = [], mode = null, P = HU, now = Date.now(), pids = null) { // 🔧 점검: 🔥↘ 첫 눌림 거래는 뺌 (자기 관문 따로)
+  const T = huntTr(trades, mode).filter(t => !isDipTr(t, pids) && now - Date.parse(t.at) < P.gDays * 86400e3).slice(-P.gN), ts = T.reduce((a, t) => a + t.pct, 0);
   if (T.length >= P.gMin && ts < 0) return `🔥 급등 실전 최근 ${T.length}번 합계 ${r2(ts)}%`;
   const R = (rows || []).filter(r => r?.ok && fin(r.net)).slice(-P.gRows);
   if (R.length >= P.shMin) { const mm = R.reduce((a, r) => a + r.net, 0) / R.length; if (!(mm > 0)) return `🔥 급등 그림자 ${R.length}줄 평균 ${r3(mm)}%`; }
@@ -222,7 +223,7 @@ export function huntBoardText(cfg = {}, hs = huLoad(), trades = [], now = Date.n
 export function huntCardHtml({ cfg = {}, hs = huLoad(), trades = [], names = {}, esc = s => String(s ?? ''), now = Date.now() } = {}) {
   const pc = v => (fin(v) ? `${v > 0 ? '+' : ''}${(+v).toFixed(2)}%` : '—'), md = huntModeOf(cfg);
   const hot = (hs.hot || []).filter(h => h?.m && now - (h.at || 0) < DP.maxMs), d = hs.days?.[kstDay(now)] || {};
-  const rest = huntRest(trades, null, now, cfg.mode), gate = huntGate(trades, hs.rows, cfg.mode, HU, now);
+  const rest = huntRest(trades, null, now, cfg.mode, HU, hs.dpids), gate = huntGate(trades, hs.rows, cfg.mode, HU, now, hs.dpids);
   const R = (hs.rows || []).filter(r => fin(r.net)), ok = R.filter(r => r.ok), no = R.filter(r => !r.ok), avg = a => (a.length ? a.reduce((s, r) => s + r.net, 0) / a.length : null);
   const rows = hot.map(h => `<tr><td>🔥 ${esc(names[h.m] || nm(h.m))}</td><td>${esc(`평소 ${h.x}배${fin(h.xNow) ? ` → 지금 ${h.xNow}배` : ''}`)}</td><td>${esc(`남은 ${hotLeft(h, now)}분${h.lowAt ? ` · 식는 중 ${Math.round((now - h.lowAt) / 60e3)}/${DP.fadeMs / 60e3}분` : ''}`)}</td><td>${esc(fin(h.tcB) || fin(h.tcL) ? tcText2(h.tcB, h.tcL) : fin(h.tc) ? tcText(h.tc) : '—')}</td></tr>`).join('');
   return `<p class="note">${esc(huntBoardText(cfg, hs, trades, now))} · 코드 · AI 0원</p>`
@@ -282,8 +283,8 @@ export const methods = {
     if ((this.openAll?.() || this.st.positions || []).filter(isHuntPos).length >= HU.maxOpen) return `🔥 급등 사냥 보유는 ${HU.maxOpen}개까지`;
     if ((this.st.day?.hunt || 0) >= HU.maxDay) return `오늘 🔥 급등 사냥 매수 ${HU.maxDay}번을 다 씀`;
     let tr; try { tr = J.trades(); } catch { return '성적 확인 실패'; }
-    const r = huntRest(tr, m, now, this.cfg.mode); if (r) return `😴 ${r.why}`;
-    const g = huntGate(tr, this.huntS().rows, this.cfg.mode, HU, now); if (g) return g;
+    const r = huntRest(tr, m, now, this.cfg.mode, HU, this.huntS().dpids); if (r) return `😴 ${r.why}`;
+    const g = huntGate(tr, this.huntS().rows, this.cfg.mode, HU, now, this.huntS().dpids); if (g) return g;
     const s = this.huntStats(now)?.[m] || null, px = this.huntPx(m, now); if (!(px > 0)) return '🔥 지금 값 모름 (10초 안 시세·호가 없음)'; // 🔧 v219 검사: 낡은 값으로 늦은 추격을 보지 않음
     const ch = hotChase(h, s, px); if (ch) return ch; // 살 때마다 늦은 추격 다시
     const wn = typeof this.deskWarnNo === 'function' ? this.deskWarnNo(m, now) : '빗썸 유의 목록을 못 읽음'; if (wn) return wn; // 못 읽으면 안 삼
@@ -331,7 +332,7 @@ export const methods = {
       hs.cool ||= {}; for (const k of Object.keys(hs.cool)) if (!(hs.cool[k] > now)) delete hs.cool[k];
       for (const d of pr.drop) if (d.cool) hs.cool[d.m] = now + DP.coolMs;
       let hot = pr.keep; const ins = [];
-      let gate = ''; try { gate = huntGate(J.trades(), hs.rows, this.cfg?.mode, HU, now); } catch { gate = '성적 확인 실패'; }
+      let gate = ''; try { gate = huntGate(J.trades(), hs.rows, this.cfg?.mode, HU, now, hs.dpids); } catch { gate = '성적 확인 실패'; }
       if (stats && hot.length < HU.hotN) { // 🔧 v219 검사: 관문이 닫혀도 찾음 (그림자가 쌓여야 풀림 · 사는 건 huntNo 가 막음)
         const warnNo = m => (typeof this.deskWarnNo === 'function' ? this.deskWarnNo(m, now) : '빗썸 유의 목록을 못 읽음');
         const cs = hotPick(stats, { hot, cool: hs.cool, coins, now, warnNo }).slice(0, 4);

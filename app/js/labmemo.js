@@ -244,7 +244,7 @@ export function lmInstall(eng, o = {}) {
       const sz = +(o0.sizeK ?? o0.size ?? 0.5), B = fin(+o0.lmB) && +o0.lmB > 0 ? +o0.lmB : sz;
       const kw = lmKOf(hit), live = md === 'auto' ? hit.filter(lmLive) : [], ka = lmKOf(live);
       row = { m: o0.m, at: now, ids: hit.map(m => m.id), ...(kw !== 1 ? { kw: r3(kw) } : {}) };
-      if (ka !== 1 && sz > 0) { const z = lmSize(sz, B, ka); if (z !== sz) { ox = { ...o0, sizeK: z }; delete ox.size; row.ka = r3(z / sz); } }
+      if (ka !== 1 && sz > 0) { const z = lmSize(sz, B, ka); if (z !== sz) { ox = { ...o0, sizeK: z, ...(z > sz ? { szx: { ...(o0.szx && typeof o0.szx === 'object' ? o0.szx : {}), lm: z / sz } } : {}) }; delete ox.size; row.ka = r3(z / sz); } } // 🔧 점검: 키움 배수 적음 (codeBuy 가 다 합쳐 ×1.5 까지)
     } catch { ox = o0; row = null; }
     if (ox.lmB != null) { ox = { ...ox }; delete ox.lmB; }
     const r = await b0.call(this, ox, now, onBuy);
@@ -254,11 +254,12 @@ export function lmInstall(eng, o = {}) {
   return true;
 }
 // 바깥 고리 (yjlInstall 뒤): 유진 공부가 줄이기 전 원래 크기를 적어 둠 (lmB)
+//  🔧 점검 ②: lmB = 키우기 전 길 기본 크기 (sizeK ÷ 🤝 겹침 upK) → ✅ ×1.15 도 기본 × 1.5 안 (예전엔 겹침 ×1.5 가 든 크기를 기본으로 봐 ×1.725) · szB 로 codeBuy 까지 넘김 (pos.szx.b)
 export function lmInstallOuter(eng) {
   if (!eng || eng.__lmOut || typeof eng.codeBuy !== 'function') return false;
   eng.__lmOut = true;
   const b0 = eng.codeBuy;
-  eng.codeBuy = function (o0, ...a) { try { if (o0 && isYj(o0.via) && !o0.add && o0.lmB == null && act()) o0 = { ...o0, lmB: +(o0.sizeK ?? o0.size ?? 0.5) }; } catch { /* 그대로 */ } return b0.call(this, o0, ...a); };
+  eng.codeBuy = function (o0, ...a) { try { if (o0 && isYj(o0.via) && !o0.add && o0.lmB == null) { const b = +(o0.sizeK ?? o0.size ?? 0.5) / Math.max(1, +o0.upK || 1); o0 = { ...o0, ...(act() ? { lmB: b } : {}), ...(o0.szB == null ? { szB: Math.round(b * 1e6) / 1e6 } : {}) }; } } catch { /* 그대로 */ } return b0.call(this, o0, ...a); };
   return true;
 }
 // 👔 승우 · 📝 다인 한 줄 (그 후보가 실전 메모에 맞을 때만) · 그림자면 '' + 넣었을 것만 적음

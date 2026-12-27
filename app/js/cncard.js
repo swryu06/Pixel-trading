@@ -117,7 +117,7 @@ export function cnCardHtml(data, { now = Date.now(), open = new Set(), noneOpen 
   if (!d || (!d.rows.length && !d.none.length)) return `${head}<div class="cn-empty lbl">아직 합의 기록이 없어요 · 다음 회의 뒤에 나와요</div>`;
   const wOn = !!d.wv, oo = d.out && d.out.at >= d.at ? d.out : null; // 🔍 v223 회의가 끝난 기록만 (회의 중·옛 기록엔 줄 없음)
   const rows = d.rows.map(r => {
-    const wl = wOn ? `<span class="cn-why${whyOf(r, oo, d.at).buy ? ' ok' : ''}">${esc(whyText(r, oo, d.at))}</span>` : '';
+    const wl = wOn ? `<span class="cn-why${whyOf(r, oo, d.at).buy ? ' cn-buy' : ''}">${esc(whyText(r, oo, d.at))}</span>` : '';
     const on = open.has(r.m), dots = CN_ORDER.map((_, i) => { const x = dirOf(r, i); return `<i class="${x > 0 ? 'y' : x < 0 ? 'n' : 'z'}"></i>`; }).join('');
     const tags = `${r.deb ? `<span class="cn-tg">${debTx(r)}</span>` : ''}${r.raw ? '<span class="cn-raw">(임시)</span>' : ''}`;
     const btn = `<button type="button" class="cn-row${on ? ' on' : ''}" data-m="${esc(r.m)}" aria-expanded="${on}"><span class="cn-nm">${esc(r.nm)}</span>${fin(r.t) ? `<span class="cn-t">${esc(ptx(r.t))}</span>` : ''}<span class="cn-k">${r.k}/${r.n || 6}</span><span class="cn-dots" aria-hidden="true">${dots}</span><span class="cn-ev ${r.ev > 0 ? 'up' : r.ev < 0 ? 'dn' : ''}">${pct(r.ev)}</span>${tags}${wl}${r.nw ? `<span class="cn-nw">${esc(cnNwText(r))}</span>` : ''}</button>`;

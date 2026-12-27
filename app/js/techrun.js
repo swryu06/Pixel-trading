@@ -24,7 +24,8 @@ import { load, save, roWatch } from './store.js';
 import { ttReset, ttArm, ttCfResolve, ttNo, ttQueue, ttResolve, ttTick, ttTag, ttPlanFor, ttMark, ttOnTrade, ttViewOf } from './tktimerun.js'; // 🎯 v228.121 시간 손절 줄이기
 import { twInstall, twSeen, twBuyK, twBought, twTk, twOpen, twTick, twClosed, twJudge, twView } from './tkwinrun.js'; // 🎯 유진 겹침 보너스 · 이긴 매매 키우기
 import { mkLoad, mkInstall, mkSeen, mkStep, mkJudge, mkUse, mkSec, mkPrice, mkBegin, mkEndCur, mkCur, mkAfter, mkPaperFill, mkView, mkLine, MK } from './tkmaker.js'; // 💱 v228.133 유진 지정가 먼저
-import { HF, hfStats, hfPick, hfBudget, hfBusy, hfRt, hfOn, hfCount, hfView, hfLine } from './tkhot.js'; // 🔥 v228.133 불붙은 코인 집중
+import { HF, hfStats, hfPick, hfBudget, hfBusy, hfRt, hfOn, hfCount, hfView, hfLine } from './tkhot.js';
+import { rrMode, rrPlan, rrQueue, rrResolve, rrJudge, rrLive, rrEv, rrView, rrReset } from './tkrr.js'; // 🔧 점검 ⑤ 목표 1.5배 (그림자 먼저) // 🔥 v228.133 불붙은 코인 집중
 
 const fin = Number.isFinite;
 try { for (const T of TECH) J.ENTRY_LABEL[tkVia(T.id)] = `${TK.lane} · ${T.ko}`; } catch { /* 이름표 */ }
@@ -41,7 +42,7 @@ export function tkLoad() {
   G = { st, rows, past: [], at: 0, rt, old, oldPast: [] };
   return G;
 }
-export function tkReset() { G = null; try { ttReset(); } catch { /* 🎯 v228.121 */ } }
+export function tkReset() { G = null; try { ttReset(); } catch { /* 🎯 v228.121 */ } try { rrReset(); } catch { /* 🔧 ⑤ */ } }
 const ro = () => { try { return roWatch(); } catch { return false; } };
 export function tkSave(g = tkLoad()) {
   if (ro()) return;
@@ -143,7 +144,7 @@ export async function tkRun(eng, now = Date.now()) {
     const P = (eng.polls || []).at(-1);
     if (P?.acc) { R.U = Object.entries(P.acc).filter(([m, v]) => /^KRW-/.test(m) && !isStable(m) && v > 0 && P.px?.[m] > 0).sort((a, b) => b[1] - a[1]).slice(0, TK.universe).map(([m]) => m); R.uAt = now; }
     let mkM = []; try { mkM = mkLoad().rows.filter(r => !r.r && !r.x).map(r => r.m); } catch { mkM = []; } // 💱 채점 기다리는 줄의 코인 봉도 남김
-    const keep = new Set([...R.U, ...(R.hf?.c || []).map(c => c.m), ...mkM, ...R.sims.map(q => q.m), ...(R.pend || []).map(p => p.m), ...(R.cfp || []).map(p => p.m), ...(R.ttq || []).map(q => q.m), ...(eng.st?.positions || []).filter(isTkPos).map(p => p.market)]);
+    const keep = new Set([...R.U, ...(R.hf?.c || []).map(c => c.m), ...mkM, ...R.sims.map(q => q.m), ...(R.pend || []).map(p => p.m), ...(R.cfp || []).map(p => p.m), ...(R.ttq || []).map(q => q.m), ...(R.rrq || []).map(q => q.m), ...(eng.st?.positions || []).filter(isTkPos).map(p => p.market)]);
     for (const m of Object.keys(R.B)) if (!keep.has(m)) delete R.B[m]; // 빠진 코인 봉은 버림 (되짚기는 한 번만 · 과거 줄 겹침 없음)
   }
   if (!R.U.length) return null;
@@ -196,17 +197,19 @@ export async function tkRun(eng, now = Date.now()) {
   // 순간 신호 → 그림자 대기
   for (const s of R.sig.splice(0)) {
     if (!(s.e > 0)) continue; queueSims(g, R, s, s.j0t ?? Math.floor(s.at / 60e3) + 1, now, cost); twSeen(R, s, TECH_BY[s.id]?.fam, now); if (s.live !== false) R.live = [...(R.live || []), s].slice(-20);
+    try { rrSeen(eng, g, R, s, now, cost); } catch { /* 🔧 점검 ⑤ 1.5배 그림자 (기록만) */ }
     try { hfCount(eng, R, s.m, now); if (s.live !== false && now - s.at <= TK.freshMs) mkSeen(eng.cfg, s, TECH_BY[s.id]?.fam, R.ob[s.m], tkPlanOf(g, s, R.ob[s.m], cost, now, R.B[s.m]?.S), now); } catch { /* 🔥💱 v228.133 기록만 */ }
   }
   try { twTick(eng, R, now); } catch { /* 🎯 W 그림자 값 길 */ }
   // 채점
   resolveSims(g, R, now, cost);
   try { ttResolve(R, now, cost); ttTick(eng, R, now, isTkPos); } catch { /* 🎯 v228.121 짝 채점 · 본전 지정가 말 (다음 틱) */ }
+  try { rrResolve(R, now, cost); } catch { /* 🔧 점검 ⑤ 1.5배 짝 채점 (다음 틱) */ }
   // ⑤ 나눠 사기 나머지 반
   if (tkModeOf(eng.cfg) === 'live') { try { await tkAdds(eng, R, now); } catch { /* 다음 틱 */ } }
   try { await mkStep(eng, m => R.B[m]?.S, now, cost); } catch { /* 💱 v228.133 채점 (다음 틱) */ }
   // ⑥ 상태 (5분마다)
-  if (now - R.judgeAt > 5 * 60e3) { R.judgeAt = now; tkJudgeAll(eng, g, now); try { mkJudge(eng.cfg, now, undefined, t => eng.ui?.say?.('DESK', t)); } catch { /* 💱 */ } }
+  if (now - R.judgeAt > 5 * 60e3) { R.judgeAt = now; tkJudgeAll(eng, g, now); try { mkJudge(eng.cfg, now, undefined, t => eng.ui?.say?.('DESK', t)); } catch { /* 💱 */ } try { rrJudge(eng.cfg, now, undefined, t => eng.ui?.say?.('DESK', t)); } catch { /* 🔧 ⑤ */ } }
   // ④ 실전 매수 (한 틱 1번 · 30초 간격)
   if (tkModeOf(eng.cfg) === 'live' && now - R.lastBuy >= TK.buyGapMs) {
     const L = (R.live || []).filter(s => now - s.at <= TK.freshMs); R.live = L;
@@ -243,6 +246,18 @@ function addSig(R, s) {
   R.cool[k] = s.at;
   if (!isBrk(s.id)) { try { if (ttArm(R, s)) return true; } catch { /* 🎯 v228.121 ⑤ 확인 매수 (못 걸면 예전처럼 바로) */ } }
   R.sig.push(s); return true;
+}
+// 🔧 점검 ⑤ 예상 밀림 (실전과 같은 셈: 코인 손절 밀림 기록 · 급등이면 더)
+const rrXs = (R, s) => { try { return tkSurgeSlip(slipOf(slipLoad(), s.m), s.sv) || 0; } catch { return 0; } };
+// 🔧 점검 ⑤ 1.5배 그림자: 실전과 같은 계획(맞춤 → 되돌림 → 흔들림 검사 → 목표) vs 1.5배 계획 (넓힌 목표 · 안 삼) · 다른 것만 짝 대기
+function rrSeen(eng, g, R, s, now, cost) {
+  if (rrMode(eng.cfg) === 'off' || s.live === false || now - s.at > TK.freshMs || !(s.e > 0)) return false;
+  const T = TECH_BY[s.id], ob = R.ob[s.m]; if (!T || !(+ob?.bid > 0)) return false;
+  const Sb = R.B[s.m]?.S, pl1 = tkPlanOf(g, s, ob, cost, now, Sb), rt = 2 * (cost.fee + cost.slip);
+  const vp = tkVolPlan(pl1, tkAtrPct(Sb), Math.min(tkVolCap(FAM[T.fam]?.sl), lossCap(eng.cfg)), rt, +ob.bid, ob.tk); if (vp.no) return false;
+  let plan = vp.plan; if (plan.vw && pl1.tt) { try { plan = ttPlanFor(plan, T.fam, +ob.bid, ob.tk, Sb, cost, now); } catch { /* 넓힌 손절 그대로 */ } }
+  const rr = rrPlan(plan, { fam: T.fam, rt, xs: rrXs(R, s) }); if (!rr.skip && !rr.w) return false;
+  return rrQueue(R, { m: s.m, a: s.at, e: s.e, j0t: s.j0t ?? Math.floor(s.at / 60e3) + 1, id: s.id, cur: { tg: plan.tg, sl: plan.sl, mm: plan.mm }, rr: rr.skip ? null : { tg: rr.tg, sl: plan.sl, mm: plan.mm }, L: rrLive(eng.cfg) ? 1 : 0 }, now);
 }
 function queueSims(g, R, s, j0t, now, cost, o = 0) {
   const pl0 = tuneOf(g, s.id, cost, now), plan = ttPl(s.rt ? tkRtPlan(pl0, s.rt, s.e, R.ob[s.m]?.tk) : pl0, s, R, cost, now), k = tkTickNo(s.e, plan, R.ob[s.m]?.tk) ? 1 : 0; // 📐 v228.111 호가 단위로 실전이 안 살 자리 → 그림자 줄도 성적 제외(k) · 📐 v228.117 되돌림 자리는 그 손절·목표
@@ -387,6 +402,11 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     R.why = { ...(R.why || {}), [s.id]: vp.no }; try { eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: 안 삼 (${vp.no})`); } catch { /* 기록만 */ }
     return { no: 'vol', why: vp.no };
   }
+  let rrW = 0; if (rrLive(eng.cfg)) { // 🔧 점검 ⑤ 증명된 뒤: 비용 뺀 목표 ≥ 손절 × 1.5 (모자라면 목표 넓힘 · 상한 넘거나 넓힌 손절 > 목표 상한이면 안 삼)
+    const c0 = tkCost(eng.cfg), rr = rrPlan(plan, { fam: T?.fam, rt: 2 * (c0.fee + c0.slip), xs: rrXs(R, s) });
+    if (rr.skip) { const w = `📐 목표 1.5배: ${rr.skip}`; R.why = { ...(R.why || {}), [s.id]: w }; try { rrEv('s', now); eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: 안 삼 (${w})`); } catch { /* 기록만 */ } return { no: 'rr', why: w }; }
+    if (rr.w) { plan = { ...plan, tg: rr.tg }; rrW = 1; }
+  }
   { // 📐 v228.111 호가 단위: 한 칸 > 0.1% 코인 · 손절·목표가 호가 3칸 안 되는 자리는 안 삼 ('tick' · 오늘 센 수는 📐 카드에)
     const tn = tkTickNo(R.ob[s.m].bid, plan, R.ob[s.m].tk);
     if (tn) {
@@ -428,7 +448,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: mkOn ? { T: mkT, skip: true, inside: !!mkP?.inside, yj: 1, ...(paper ? { paperFill: () => mkPaperFill(eng, s.m, mkP?.p || bid, mkP?.inside, t0, mkT) } : {}) } : { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}${plan.vw ? ` · 흔들림 손절 −${plan.sl}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)
-    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(xs > xs0 ? { sx: 1 } : {}), ...(plan.vw ? { vw: sl0 } : {}), ...(s.rt ? { rt: 1 } : {}), ...twTk(T.fam, cbx, R.B[s.m]?.S, rtc), ...ttg, ...(s.cf ? { cf: 1 } : {}) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.117 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
+    extra: (f = {}) => { if (k0 == null) k0 = +f.cost || 0; const e0 = +f.avg > 0 ? +f.avg : bid; return { stop: e0 * (1 - plan.sl / 100), initStop: e0 * (1 - plan.sl / 100), target: e0 * (1 + plan.tg / 100), /* 기술 계획 그대로 (스윙 크기 계산의 손절 0.6%↑·목표 1.5R 대신) */ tk: { id: s.id, fam: T.fam, v, mm: plan.mm, ss: v === 'B' ? 1 : 0, tr, at: TK.splitAt, e0, k: Math.round(v === 'B' ? 2 * k0 : k0), lv: st.lv, tkT, ...(xs > 0 ? { xs } : {}), ...(xs > xs0 ? { sx: 1 } : {}), ...(plan.vw ? { vw: sl0 } : {}), ...(s.rt ? { rt: 1 } : {}), ...twTk(T.fam, cbx, R.B[s.m]?.S, rtc), ...ttg, ...(s.cf ? { cf: 1 } : {}), ...(rrW ? { rr: 1 } : {}) } }; }, // 📐 v228.111 tkT: 산 때 호가 단위(원) · 📐 v228.117 xs: 예상 밀림 % · rt: 되돌림 확인 뒤 삼
   }, now, onBuy); }
   finally {
     const cur = mkOn ? mkCur() : null, vol = cur?.vol || 0; if (mkOn) mkEndCur();
@@ -439,7 +459,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
       else if (mkOn && x?.kind === 3) eng.ui?.say?.('DESK', `💱 ${T.ko} · ${name}: 지정가 조금 사짐 (${Math.round(x.q * 100)}%) → 산 만큼만 보유 (남은 돈은 안 쫓음)`);
     } catch { /* 기록만 */ }
   }
-  if (r?.pos) { twBought(R, s.m); twOpen(eng, R, r.pos, now); }
+  if (r?.pos) { twBought(R, s.m); twOpen(eng, R, r.pos, now); if (rrW) { try { rrEv('w', now); } catch { /* 셈만 */ } } }
   if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}${cbx.cb ? ` · 🤝 겹침(${cbx.with.map(id => TECH_BY[id]?.ko || id).join('·')})${cbx.k > 1 ? ` ×${cbx.k}` : ''}` : ''}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${plan.sl}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
   if (r?.miss) { pushRow(g, { i: s.id, v, s: 0, p: 0, f: 0, a: now, m: s.m.replace(/^KRW-/, '') }); tkSave(g); if (!mkOn) { try { eng.ui?.say?.('DESK', `📐 ${T.ko} · ${name}: 지정가 ${TK.makerT}초에 안 사져 취소 (미체결)`); } catch { /* 말만 */ } } }
   if (r?.no && !r.miss) R.why = { ...(R.why || {}), [s.id]: r.no };
@@ -486,7 +506,7 @@ async function tkAdds(eng, R, now) {
 export async function tkAddOne(eng, pos, now = Date.now()) {
   if (eng.codeIn || eng.csIn || eng.fastIn || eng.clIn || eng.buyN > 0 || eng.closing?.has?.(pos.id) || (pos.tl && (pos.tl.fin || +pos.tl.pv > 0))) return null; // 📐 v228.111 걸린 목표 지정가는 broker.buy 앞(buyGuard)이 먼저 취소 · 이미 일부 팔렸으면 안 더 삼
   const krw = Math.floor(+pos.tk.k - (+pos.origCost || +pos.cost)); if (!(krw >= 5000)) { pos.tk.adNo = 1; eng.save?.(); return null; }
-  const ln = lastNoOf(eng, pos.market, 'codeIn', pos); if (ln) return null;
+  const ln = lastNoOf(eng, pos.market, 'codeIn', pos, true); if (ln) return null; // 🔧 점검: 나머지 반은 같은 매수 (하루 횟수 +1 로 안 봄)
   const px = +eng.prices?.[pos.market], name = pos.name || nm(eng, pos.market), T = TECH_BY[pos.tk.id];
   eng.codeIn = pos.market;
   const lock = fn => (typeof eng.buyLock === 'function' ? eng.buyLock(fn) : fn());
@@ -494,10 +514,10 @@ export async function tkAddOne(eng, pos, now = Date.now()) {
     return await lock(async () => {
       const cash = await eng.broker.cashKRW(eng.st); if (!(cash * 0.995 >= krw)) { pos.tk.adNo = 1; return null; }
       pos.tk.ad = 1; pos.adding = true; eng.save?.(); // 결과를 몰라도 다시 안 삼
-      (eng.dayNow?.() || eng.st.day).trades += 1;
+      // 🔧 점검: 나머지 반은 새 매수가 아님 → 오늘 매수 횟수 안 셈 (회의 선발대 채우기와 같음)
       let f;
       try { f = await eng.broker.buy(eng.st, pos.market, krw, px, { posId: pos.id, stopPct: +((1 - pos.stop / pos.entry) * 100).toFixed(2), targetPct: +((pos.target / pos.entry - 1) * 100).toFixed(2), scalp: false, name, via: pos.via, maxMove: Math.min(TK.maxMove, TK.addUp), noUp: 1 }); } // 🔧 검사: 기다린 사이 −0.15% 넘게 빠지면 안 삼 (첫 체결가 아래로 안 삼)
-      catch (e) { if (e?.nofill) { pos.tk.ad = 0; pos.tk.adNo = 1; eng.tradeBack?.(); } throw e; }
+      catch (e) { if (e?.nofill) { pos.tk.ad = 0; pos.tk.adNo = 1; } throw e; }
       finally { delete pos.adding; eng.save?.(); }
       const cur = eng.st.positions.find(p => p.id === pos.id);
       if (!cur) { eng.orphanBuy?.(pos, f, +((1 - pos.stop / pos.entry) * 100).toFixed(2), +((pos.target / pos.entry - 1) * 100).toFixed(2)); eng.save?.(); return null; }
@@ -541,6 +561,7 @@ export function tkView(eng, now = Date.now()) {
   try { v.tt = ttViewOf(eng, now, tr); } catch { /* 🎯 v228.121 */ }
   try { v.x = twView(now); } catch { /* 🎯 겹침·W 칸 */ }
   try { v.mk = mkView(eng?.cfg || {}, now); } catch { /* 💱 v228.133 */ }
+  try { v.rr = rrView(eng?.cfg || {}, now); } catch { /* 🔧 점검 ⑤ */ }
   try { const z = hfView(eng, now); if (z) v.fz = z; } catch { /* 🔥 v228.133 */ }
   return v; // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
 }

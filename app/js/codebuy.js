@@ -31,6 +31,30 @@ export function codeSize(sz, k = 0.5) {
   return out;
 }
 
+// 🔧 점검 ①② 크기 키우기 합계 · 마지막 한도 (대표님 승인: '키움은 다 합쳐 ×1.5 까지 · 키워도 한 코인 한도·한 번 손실·하루 손실·현금 안')
+//  키움 배수: o.upK (📐 🤝 겹침 ×1.5) · o.szx.gu (🧭 유진 ⬆ 키우기 ×1.15) · o.szx.lm (📌 연구소 메모 ✅ ×1.15) → 곱 ≤ SZX.upCap (넘으면 그만큼 줄임)
+export const SZX = Object.freeze({ upCap: 1.5 });
+export function szUp(o = {}) {
+  const f = x => (fin(+x) && +x > 1 ? +x : 1), z = o.szx && typeof o.szx === 'object' ? o.szx : {};
+  const up = f(o.upK) * f(z.gu) * f(z.lm);
+  return { up: Math.round(up * 1e4) / 1e4, k: up > SZX.upCap + 1e-9 ? SZX.upCap / up : 1 };
+}
+// 마지막 한도 (순수): 크기 × k 뒤에 다시 — 한 코인 한도(byCap) · 한 번 손실(riskPerTradePct · 하루 손실 남은 돈) · 현금 × 0.995 · 코드 몫 남은 자리(room)
+//  sz: { krw, stopPct } · 돌려줌 { krw, maxLossKRW, cut: [이유] }
+export function codeCap(sz, { cfg = {}, eq = 0, cash = Infinity, lossLeft = Infinity, room = Infinity } = {}) {
+  const rt = roundTripPct(cfg), sl = +sz?.stopPct > 0 ? +sz.stopPct : 0, cut = [];
+  let krw = Math.floor(+sz?.krw || 0);
+  const lim = [
+    ['한 코인 한도', eq > 0 ? eq * (+cfg.maxPositionPct || 100) / 100 : Infinity],
+    ['한 번 손실 한도', eq > 0 && sl > 0 ? Math.min(eq * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / ((sl + rt) / 100) : Infinity],
+    ['하루 손실 남은 돈', sl > 0 && fin(lossLeft) ? Math.max(0, lossLeft) / ((sl + rt) / 100) : Infinity],
+    ['현금', fin(cash) ? cash * 0.995 : Infinity],
+    ['한 코인 남은 자리', fin(room) ? Math.max(0, room) : Infinity],
+  ];
+  for (const [w, v] of lim) if (fin(v) && krw > Math.floor(v)) { krw = Math.max(0, Math.floor(v)); cut.push(w); }
+  return { krw, maxLossKRW: Math.round(krw * (sl + rt) / 100), cut };
+}
+
 // 🔁🆕 v203 길인가 (via 를 모르면 엄한 쪽)
 export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.via || via === S2_VIA || via === 'desk' || via === 'hunt' || via === 'sqzh'; // 🗜 v226.29 유진 히스토그램도 엄한 쪽 · 🟢 v211 매매법 코드 매수 · 🎯 v212 전담 데스크도 엄한 쪽 (손절 폭 상한 1.2% · 회의 중·결재 대기 안 삼) // ⏳ v206 한 봉 더 보기도 엄한 쪽
 // 🎯 v228.26 코드 길 (대표님: "유진이 3일째 매수가 없어 · 총동원"): 회의 중·다른 코인 결재 대기에도 삼 · 🔁·🆕·모르는 길은 예전처럼 엄하게
@@ -45,9 +69,9 @@ const dayKey = via => (via === NM.via ? 'nm' : via === S2_VIA ? 's2' : via === '
 //  key: 자기 잠금(fastIn·codeIn)은 잠깐 빼고 봄 (자기 자신 때문에 막히지 않게 · 동기라 그사이 다른 길이 못 끼어듦) · '' 이면 됨
 // 🔧 v222 보유 + 결과를 모르는 매수(보유가 될 수 있음) · 길마다 보유 수 셀 때
 export const openOf = eng => { try { return typeof eng?.openAll === 'function' ? eng.openAll() : eng?.st?.positions || []; } catch { return eng?.st?.positions || []; } };
-export function lastNoOf(eng, m, key, add = null) { // ➕ v228.62 add: 더 살 보유 ('이미 보유'·보유 수에서 뺌 · 하루 횟수는 +1)
+export function lastNoOf(eng, m, key, add = null, same = false) { // ➕ v228.62 add: 더 살 보유 ('이미 보유'·보유 수에서 뺌 · 하루 횟수는 +1) · 🔧 점검 same: 같은 매수의 나머지 (📐 나머지 반 · 하루 횟수 +1 로 안 봄)
   const v = eng[key]; eng[key] = null;
-  try { return (eng.st?.kill ? '새 매수 멈춤' : '') || (add ? eng.block(eng.ph(), m, add, false) : eng.block(eng.ph(), m)) || eng.autoWhy?.(0, m) || ''; } catch (e) { return `확인 실패: ${e?.message || e}`; } finally { eng[key] = v; }
+  try { return (eng.st?.kill ? '새 매수 멈춤' : '') || (add ? eng.block(eng.ph(), m, add, !!same) : eng.block(eng.ph(), m)) || eng.autoWhy?.(0, m) || ''; } catch (e) { return `확인 실패: ${e?.message || e}`; } finally { eng[key] = v; }
 }
 
 export const methods = {
@@ -119,8 +143,9 @@ export const methods = {
       const cash = await this.broker.cashKRW(this.st);
       const base = this.st.day.startEquity || this.equity();
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + (this.dayUnreal ? this.dayUnreal() : this.unrealized()); // 🔧 v199 오늘 손실용 평가 손익
-      const px = o.px, scalp = o.scalp ?? strict;
-      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: Math.min(this.equity(), this.cfg.capitalKRW * 2), cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), (o.sizeK ?? o.size ?? 0.5) * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
+      const px = o.px, scalp = o.scalp ?? strict, eq = Math.min(this.equity(), this.cfg.capitalKRW * 2);
+      const uz = szUp(o), k0 = +(o.sizeK ?? o.size ?? 0.5), kU = uz.k < 1 ? Math.round(k0 * uz.k * 1e6) / 1e6 : k0; // 🔧 점검 ② 키움 곱 ≤ ×1.5
+      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: eq, cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), kU * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (wide) { // 📏 크기는 1.2% 손절로 정한 금액 × (1.2 ÷ 실제 손절%) → 손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절 (riskPerTradePct·하루 손실 그대로)
@@ -146,6 +171,15 @@ export const methods = {
         if (!(addRoom > DA_ROOM_MIN)) { this.log?.(`${tg} ${name}: ${daHead}: 수익 여유 < 값 움직임 한도`); return { no: `${daHead}: 수익 여유 < 값 움직임 한도` }; }
         if (lp) { this.log?.(`${tg} ${name}: ${daHead}: 성적 쉼 중`); return { no: `${daHead}: 성적 쉼 중` }; } // 🔧 검사: 쉼 맛보기 중엔 더 안 삼
         sz.krw = az.krw; sz.maxLossKRW = Math.round(sz.krw * (sz.stopPct + roundTripPct(this.cfg)) / 100);
+      }
+      let szx = null; { // 🔧 점검 ① 마지막 한도: ×k(>1)·넓은 손절·호가 칸 뒤에도 한 코인 한도·한 번 손실·하루 손실·현금·한 코인 남은 자리 안 (손실 한도도 다시 셈)
+        let room = Infinity; // ➕ 더 사기는 daSizeFor 가 이미 한 코인 한도 − 지금 금액으로 봄
+        if (!add) { try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; } }
+        const c = codeCap(sz, { cfg: this.cfg, eq, cash, lossLeft, room }), k1 = sz.krw;
+        sz.krw = c.krw; sz.maxLossKRW = c.maxLossKRW;
+        if (c.cut.length) this.log?.(`${tg} ${name}: 크기 ${k1.toLocaleString()}원 → ${c.krw.toLocaleString()}원 (${c.cut.join('·')})`);
+        const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
+        if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
@@ -195,6 +229,7 @@ export const methods = {
         const style = o.via === 'desk' ? null : this.exitPickFor?.({ name }, null) || null; // 🎯 v222 데스크는 매도 방식 고르기 안 함 (증명한 계획 그대로)
         pos = { id, ...(meas ? { meas } : {}), beR: beTuneFor(this.cfg).r, ...bePlusPos(this.cfg, J.trades()), auto: true, scalp: true, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, tag: o.tag, thesis: o.thesis || head, regime: null, sit: [], lessonIds: [], ...(o.su ? { su: o.su } : {}), ...(fin(o.spread) ? { sp0: +o.spread.toFixed(3) } : {}), ...styleFields(style), ...(style ? { xp: 1 } : {}), ...ex };
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };
+      if (szx) pos.szx = szx; // 🔧 점검: 크기 배수 내역 (길 기본 b · 겹침 cb · 유진 ⬆ gu · 메모 lm · 곱 up · 줄인 uc · 한도 cut)
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
       if (aiTag) pos.ai = { ...(pos.ai || {}), ...aiTag }; // 🚀 rp 쉼 맛보기 (lane)
       if (lad) this.ladAttach?.(pos, lad, f, sz.targetPct); // 🪜 v228.45 나머지 반은 데스크가 60초 동안 (손절선 그대로)

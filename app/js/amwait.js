@@ -85,12 +85,14 @@ export function awChip(coins, rows, max = Infinity, keep = null, now = Date.now(
 }
 
 // ── 2) 막힌 이유 ─────────────────────────────────────────────
-// GUARD 말들 → 이 코인 이유 한 줄 (이름·코인이 든 마지막 말 · 없으면 마지막 말) · 앞 '➕ 비트코인: ' · 뒤 '(…)' 떼고 짧게
+// GUARD 말들 → 이 코인 이유 한 줄 (이름·코인이 든 마지막 말 · 없으면 코인 이름이 앞에 없는 마지막 말)
+//  🔧 점검: '🤝 솔라나: …' 처럼 다른 코인 이름이 앞에 붙은 말은 안 씀 (맞는 줄이 없으면 '')
+const wnOther = s => /^(?:\S{1,3}\s)?[^\s:：]{1,20}[:：]/.test(s); // 앞 '➕ 비트코인: ' · 뒤 '(…)' 떼고 짧게 (wnShort)
 export function wnPick(lines, res) {
   const L = (Array.isArray(lines) ? lines : []).map(s => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean); if (!L.length) return '';
   const nm = String(res?.name || ''), sym = String(res?.market || '').replace(/^KRW-/, '');
-  const hit = [...L].reverse().find(s => (nm && s.includes(nm)) || (sym && s.includes(sym))) || L[L.length - 1];
-  return wnShort(hit, nm);
+  const hit = [...L].reverse().find(s => (nm && s.includes(nm)) || (sym && s.includes(sym))) || [...L].reverse().find(s => !wnOther(s));
+  return hit ? wnShort(hit, nm) : '';
 }
 export function wnShort(s, nm = '') {
   let t = String(s ?? '').replace(/\s+/g, ' ').trim();

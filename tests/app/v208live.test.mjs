@@ -116,7 +116,7 @@ test('⑧ 연결: 엔진 크기 ×0.5 + 찔끔 바닥 · 🔁·🆕·⏳ 코드 
   assert.match(eng, /if \(s2X < 1\) szIn\.floorMult = \(szIn\.floorMult \?\? 1\) \* s2X;/);
   assert.ok(eng.indexOf('let s2X = 1') < eng.indexOf('const riskShrink'), '✖ 조합 ×1.5 가 ×0.5 를 되돌리지 않게 (riskShrink 가 mult 를 봄)');
   const cb = read('app/js/codebuy.js');
-  assert.match(cb, /if \(s2\?\.rest\)/); assert.match(cb, /\(o\.sizeK \?\? o\.size \?\? 0\.5\) \* \(s2\?\.half \? s2\.m : 1\)/);
+  assert.match(cb, /if \(s2\?\.rest\)/); assert.match(cb, /k0 = \+\(o\.sizeK \?\? o\.size \?\? 0\.5\)[\s\S]*kU \* \(s2\?\.half \? s2\.m : 1\)/); // 🔧 점검: 키움 곱 ≤ ×1.5 (kU) 뒤에 ×0.5
   const cl = read('app/js/codelane.js'); assert.match(cl, /note\('😴 새 매매법 쉼'\)/); assert.match(cl, /clSizeK\(J\.trades\(\), this\.cfg\.mode\) \* s2h/);
   assert.match(read('app/js/funnel.js'), /s2rest: '😴 새 매매법 쉼'/);
   assert.match(read('app/js/main.js'), /suSubs\(undefined, esc, J\.trades\(\), engine\.cfg\?\.mode\)/);
