@@ -851,6 +851,8 @@ export const DEFAULT_SETTINGS = {
   mbV1: 1,                       // 🛒 v228.106 새로 설치한 폰은 옮기기(mbMigrate) 필요 없음
   aceMore: 'live',              // 👔 v228.111 승우 매수 늘리기 6가지 (대표님 승인): 'live' 저항만 이유인 관망 약함 ×0.5·강함 15분 조건 주문 ×0.5 · 🤏 작게 사기 ×0.3 · 확신 조금 모자람 ×0.25 · 숫자 없는 관망 다시 묻기(하루 6번) · 2등도 ×0.5 (하루 15건 · 항목마다·전체 손해면 3일 연습) · 'shadow' 기록·채점만 · 'off' 예전 그대로
   amV1: 1,                       // 👔 v228.111 새로 설치한 폰은 옮기기(amMigrate) 필요 없음
+  dupWait: 'live',              // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정): 'live' 살아 있는 ⏳ 작전이 있는데 3분 넘게 뒤 다른 회의가 또 작전 → 그 작전이 사면 ×1.5 (한 코인 한도·한 번 손실 한도·하루 손실·현금·다른 키우기와 합쳐 ×1.5 안) · 최근 10건(5건↑) 합 < 0 이면 3일 쉼 · 'off' 예전 그대로 (새 작전이 덮음 · ×1)
+  dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
   ipV2: 1,                       // 🔍 v228.103 새로 설치한 폰은 옮기기(ipMigrate) 필요 없음 (기본이 이미 끔)
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
@@ -1285,6 +1287,13 @@ export function amMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.amV1 >= 1) return false; amFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 amMigrate();
+// ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정 · 한 번만 · dwV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function dwFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.dupWait)) v.dupWait = 'live'; v.dwV1 = 1; return v; }
+export function dwMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.dwV1 >= 1) return false; dwFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+dwMigrate();
 // 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
 //  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
 export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }

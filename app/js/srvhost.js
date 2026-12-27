@@ -34,6 +34,7 @@ import { sgSlim as skSlim } from './strong.js'; // 💪🎯 v228.91 혼자 강�
 import { mbSlim } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기 → 폰 카드·📋
 import { adSlim } from './acedain.js'; // 📝 v228.126 다인·승우 더 사기 → 폰 카드
 import { awOf } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록에 (보기만)
+import { dwSum } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 → 폰 대기 목록 한 줄
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
 import { hbSlim, rlSlim } from './holdbook.js'; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 → 폰 카드·📋
 import { tfSlim } from './tgtfit.js'; // 🎯 v228.91 목표가 맞추기 (서버가 셈 → 폰 기록 카드 · 📋)
@@ -283,6 +284,7 @@ export function waitsOf(ws, { now = Date.now(), held = [] } = {}) {
     // 📈 v228.9 차트 선: sp·tp 계획 손절·익절 · at ATR % (반등 셈) · tch 눌림에 닿은 뒤 최저가 (반등 대기 값)
     ...(+w.plan?.stop_price > 0 ? { sp: f(w.plan.stop_price) } : {}), ...(+w.plan?.target_price > 0 ? { tp: f(w.plan.target_price) } : {}),
     ...(+w.atrPct > 0 ? { at: f(w.atrPct) } : {}), ...(+w.touch?.low > 0 ? { tch: { low: f(w.touch.low) } } : {}),
+    ...(w.dwx ? { dwx: 1 } : {}), // ⏳⏳ v228.137 작전 겹침 (폰 대기 목록 '⏳⏳ 겹침 ×1.5')
   }));
 }
 export function watchOf(w) {
@@ -337,6 +339,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     sk: (() => { try { return skSlim(engine, cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // 💪🎯 v228.91 강한 코인 (지금) · AI 자리·유진 완화 연습 · 유진 막힘 이유 (서버가 계산 · 1.6KB 안)
     hb: (() => { try { return hbSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🔭🧱 v228.89 관망 성적표 요약 (서버가 계산 · 1.5KB 안) · 🔧 v228.92 없으면 null (폰이 옛 값을 계속 들고 있지 않게) · 이번에 읽은 일지 씀
     mb: (() => { try { return mbSlim(cfg, now, { trades, positions: st.positions || [] }) || null; } catch { return null; } })(), // 🛒 v228.106 매수 횟수 늘리기 (관문별 단계·막은 수·증명·깔때기 · 서버가 계산 · 1.5KB 안)
+    dwx: (() => { try { return dwSum(cfg, now, { trades }); } catch { return undefined; } })(), // ⏳⏳ v228.137 작전 겹침 ×1.5 (상태·최근 거래 합·×1.5−×1 차이 · 숫자만)
     am: (() => { try { return amSlim(cfg, now, { trades, watches: (engine?.amOn || []).filter(x => !x.done) }) || null; } catch { return null; } })(), // 👔 v228.111 승우 매수 늘리기 (항목별 산 수·평균·상태·조건 주문 · 서버가 계산 · 1.5KB 안)
     ad: (() => { try { return adSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 📝 v228.126 다인·승우 더 사기 (항목별 산 수·평균·상태 · 관망 종류 채점 · 대기 작전 · 서버가 계산)
     rl: (() => { try { return rlSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 🛡 v228.99 리스크팀 규칙 성적 (서버가 계산 · 1.5KB 안 · 없으면 null)
