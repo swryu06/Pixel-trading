@@ -6,6 +6,7 @@
 //   · 다른 작업에서 생기는 길은 plRegister({ id, name, ... }) 로 스스로 들어옴 (💪 강한 코인 찾기 · 🎯 목표가 등)
 //  예상 증명일: 📋 장치 현황판의 leverEta 그대로 (최근 7일 늘어난 표본 · 길이 센 최근 24시간 표본이 있으면 그 속도 · t 는 √n 에 비례 · 60일 넘으면 어려움)
 //  서버가 10분마다 계산해 저장 → 폰(서버 보기)은 st.pb 작은 묶음만 받아 보여 줌 (≤ PB.slimMax 바이트)
+import { lmLoad as lmoLoad, lmMode as lmoMode, LM as LMO } from './labmemo.js'; // 📌 v228.125
 import { load, save, DEFAULT_SETTINGS, srvView, roWatch } from './store.js';
 import { LEVERS, leverRows, leverEta, ETA, etaNote, near } from './levers.js';
 import { FIELDS } from './settingsui.js';
@@ -178,6 +179,10 @@ for (const who of MX_WHO) {
       if (mrFree(cx.cfg, who, st)) { const ev = fin(+s.la) ? mrEvidence(who, cx.preds(), { from: +s.la, last: MRE.revLast }) : { n: 0, blocks: 0, t: null, mean: null }; return { n: Math.min(ev.n, MRE.fastN), need: MRE.fastN, t: ev.t, m: ev.mean, noEta: true }; } // ✅ v228.106 실전(증명 없이 · 자동 복귀 n/12)
       const ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
 }
+// 📌 v228.125 연구소 메모 (메모마다 그림자 → 🧮 심판 → 실전 · 가장 앞선 그림자 메모의 맞은 n · t)
+plRegister({ id: 'labMemo', name: '📌 연구소 메모', set: 'labMemo', ez: '연구 회의 메모로 유진 크기·승우 한 줄',
+  state: cx => { if (lmoMode(cx.cfg) === 'off') return 'off'; const m = lmoLoad().mem.filter(x => x.ph !== 'off'); return m.some(x => x.ph === 'live' || x.ph === 'ok') ? 'live' : 'shadow'; },
+  progress: cx => { const b = lmoLoad().mem.filter(x => x.ph === 'shadow' && x.cond).sort((p, q) => (+q.e?.[0] || 0) - (+p.e?.[0] || 0))[0]; return { n: +b?.e?.[0] || 0, need: LMO.nProof, t: b?.e?.[2] ?? null, tNeed: LMO.tProof, m: b?.e?.[1] ?? null }; } });
 // 📍 태윤 손절 위치 (tyProof 가장 나은 칸)
 plRegister({ id: 'labTy', name: '📍 태윤 손절 위치', set: 'labTy', ez: '손절선을 지지선 아래로 조금 옮겨 봄',
   state: cx => { const s = tyStage(cx.cfg, tyLoad(), cx.now).stage; return s === 'off' ? 'off' : s === 'rev' ? 'rest' : s === 'live' ? 'live' : 'shadow'; },
