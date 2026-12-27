@@ -320,7 +320,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     sg: sgOut(engine, trades, now), // 🟠🏜 v228.43 쉼 절반 매수 · 가뭄 모드 → 폰 📋 장치 현황판
     acct: acctOut(st.acct), // 💰 v228.34 빗썸 실제 계좌 (원화·코인·합계) → 폰 '원화 확인 중'이 안 풀리던 것
     wc: watchOf(st.watch), // ☁️ v228.7 시완(SIM)이 훑은 코인 → 폰 차트 탭 SIM 칩 (예전엔 폰에 남은 옛 코인)
-    wt: waitsOf(st.waits, { now, held: st.positions || [] }), // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
+    wt: waitsOf(st.waits, { now, held: (st.positions || []).filter(p => !isCodeLot(p)) }), // 🤝 v228.126 코드 몫만 있는 코인의 대기도 보임 // ☁️ v228.4 대기 작전 (차트 탭 대기 목록·차트 선용 · 보기만)
     bw: bwOf(now, undefined, { held: st.positions || [], cfg }), // 📈 v228.9 🐘 큰 코인 눌림·반등 대기 (폰 차트 칩·선 · 따로 st 로 보냄)
     wb: wbOut(st), // ⏳ v228.52 대기 매수 (🔬 부검·🪝 추격·🔍 다인 눌림 · ⏳ 확인 매수) → 폰 결정 카드·차트 선 (숫자만)
     pd: st.pending?.market && MKT_RE.test(String(st.pending.market)) ? { m: st.pending.market, n: String(st.pending.name || st.pending.market.slice(4)).slice(0, 30), ...pdNums(st.pending) } : null, // 📈 v228.9 결재 대기 칩 · ⏳ v228.52 크기 맞춘 진입·손절·목표 (숫자만)

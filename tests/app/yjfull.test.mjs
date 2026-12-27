@@ -166,7 +166,7 @@ test('🧠 닫힐 때마다 바로 다시 셈 → 다음 매수 크기 · 🧭 �
   await eng.close(r.pos, -0.6);
   const gs = G.ygLoad(); assert.equal(gs.g['tk:brk:hi02']?.k, 0.85, '닫히자마자 다시 셈 (10분 안 기다림)'); assert.equal(gs.last.id, r.pos.id);
   assert.ok(calls.some(c => c[0] === 'log' && /🧠 유진 배움/.test(c[1])), '손절 뒤 콘솔 한 줄');
-  const rv = Y.ylLoad().rv; assert.ok(rv.lines.some(l => /→ 다음엔 15분 고점 0\.2% 안이면 ×0\.85로 살게요 \(방금 ×1→×0\.85 · 근거 \d+건/.test(l.t)), JSON.stringify(rv.lines)); // 🧭 v228.130 📚 배운 것 줄 → 다음엔 이렇게
+  const rv = Y.ylLoad().rv; assert.ok(rv.lines.some(l => /→ 다음엔 15분 고점 0\.2% 안이면 ×0\.85로 살게요 \(방금 ×1→×0\.85 · 근거 \d+건/.test(l.t)), JSON.stringify(rv.lines)); // 🧭 v228.131 📚 배운 것 줄 → 다음엔 이렇게
   const r2 = await eng.codeBuy({ m: 'KRW-AAA', px: 3000, stopPct: 0.5, targetPct: 0.8, via: 'tk:box', sizeK: 0.5 });
   const o2 = calls.filter(c => c[0] === 'buy').at(-1)[1]; assert.equal(o2.sizeK, 0.425, '×0.85'); assert.deepEqual(r2.pos.yl.gk, ['tk:brk:hi02']); assert.deepEqual(r2.pos.yl.ap, ['gk']);
   await eng.close(r2.pos, 0.8); assert.deepEqual(Y.ylLog().at(-1).gk, ['tk:brk:hi02'], '노트에 배수 규칙 (되돌리기 채점용)');

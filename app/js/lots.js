@@ -16,7 +16,10 @@ import * as S from './store.js';
 export const LOT = Object.freeze({ minSell: 6000, minBuy: 6000, waitMs: 30e3 }); // minBuy: 회의 몫 최소 (빗썸 최소 5,000원 + 여유 = 혼자 팔 수 있는 6,000원 · 그 아래면 안 삼)
 // 두 몫을 다 파는 이유 (sellAll·유의 점검·반납 정리 등은 몫마다 부르지만 한 주문으로 같이 · 'lotmerge' = 같이 판 몫이 다시 팔 때)
 export const LOT_ALL = new Set(['warning', 'upwarning', 'cutoff', 'manual', 'autoend', 'srvoff', 'lotmerge']);
-export const isCodeLot = p => !!p && p.mode !== 'hand' && codeLane(p.via);
+// 🤝 v228.126 📐 유진 기술별 매수 길(via 'tk:…')도 코드 몫 (예전엔 회의 보유로 셈 → 회의가 그 코인을 못 삼)
+export const isCodeLot = p => !!p && p.mode !== 'hand' && (codeLane(p.via) || (typeof p.via === 'string' && p.via.startsWith('tk:')));
+// 코드 몫 주인 이름 (말에만): 🎯 유진 (데스크·기술 길·🗜) · 🔥 하준 · 그 밖 코드
+export const lotWho = p => (p?.via === 'hunt' ? '하준' : p?.via === 'desk' || p?.via === 'sqzh' || String(p?.via || '').startsWith('tk:') ? '유진' : '코드');
 export const lotLabel = p => (isCodeLot(p) ? '코드 몫' : '회의 몫');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const won = n => Math.round(+n || 0).toLocaleString();
@@ -32,7 +35,21 @@ export const methods = {
   lotCap() { return Math.floor(Math.min(this.equity(), this.cfg.capitalKRW * 2) * this.cfg.maxPositionPct / 100); },
   // 코드 몫이 쓰는 돈: 산 금액 + ✂ 아직 안 산 나머지 반 (살 수 있는 상태일 때)
   lotUsed(lot) { const s = lot?.ssp; return (+lot?.cost || 0) + (s?.live && ['wait', 'buy', 'unk'].includes(s.st) ? +s.rest || 0 : 0); },
-  lotRoom(lot) { return Math.floor(this.lotCap() - this.lotUsed(lot)); },
+  // 🤝 v228.126 같은 코인 코드 몫이 둘 이상이어도 다 뺌 (예전엔 하나만 빼 한 코인 한도를 넘길 수 있었음)
+  lotRoom(lot) {
+    const cs = lot?.market ? (this.st?.positions || []).filter(p => p?.market === lot.market && p.mode === lot.mode && isCodeLot(p)) : [];
+    if (lot && !cs.includes(lot)) cs.push(lot);
+    return Math.floor(this.lotCap() - cs.reduce((a, p) => a + this.lotUsed(p), 0));
+  },
+  // 🤝 v228.126 이 코인을 코드 몫만 들고 있나 (회의 몫·직접 주문·다른 모드 보유 없음) → 그 코드 몫 · 아니면 null
+  //  회의 쪽 매수 길(⏳ 대기 작전·👔 조건 주문·⏳ 승우 조건·🔍 구조 매수)이 '이미 보유'로 막지 않고 따로 회의 몫으로 (engine.propose 가 크기·한도)
+  lotCodeOnly(m) {
+    if (!m || !this.cfg || this.cfg.mode === 'hand') return null;
+    const ps = (this.st?.positions || []).filter(p => p?.market === m);
+    if (!ps.length || !ps.every(p => p.mode === this.cfg.mode && isCodeLot(p))) return null;
+    return ps[0];
+  },
+  lotSepSay(lot, name) { try { this.ui?.say?.('GUARD', `🤝 ${name || lot?.name || lot?.market}: ${lotWho(lot)} 몫은 따로 · 회의 몫으로 삽니다`); } catch { /* 말만 */ } },
   lotFullSay(lot, name) {
     const cap = this.lotCap(), room = Math.max(0, this.lotRoom(lot));
     this.ui.say('GUARD', `🤝 ${name}: 코드 몫 ${won(this.lotUsed(lot))}원이 이미 있어 한 코인 한도 ${won(cap)}원까지 남은 게 ${won(room)}원 (혼자 팔 수 있는 6,000원 아래 · 빗썸 최소 5,000원 + 여유) → 회의 몫은 안 삽니다 (오늘 매수 횟수 안 셈).`);
@@ -126,6 +143,7 @@ async function sellBoth(eng, c0, pos, sibs, why, px, fraction) {
 export function installLots(P) {
   if (P.__lots) return;
   P.__lots = true;
+  installLotWait(P);
   const c0 = P.close, si0 = P.settleIntents;
   try { Object.defineProperty(P, '__close0', { value: c0, configurable: true }); } catch { /* 🎯 v228.69 목표가 지정가 체결 기록용 (몫 나누기 없이 이 몫만) */ }
   // 💾 앱이 다시 켜졌을 때: 두 몫 같이 매도 기록은 맨 앞 몫에 '다시 팔기' → 그 close 가 ② 로 두 몫 같이 맞춤
@@ -174,4 +192,34 @@ export function installLots(P) {
     }
     return sellBoth(this, c0, pos, sibs, why, px, full ? fraction : 1); // 전부 파는 이유면 이 몫도 전부
   };
+}
+
+// 🤝 v228.126 대표님 '유진이 산 거 때문에 회의팀 매수를 막지 마': ⏳ 대기 작전(waitPre·recheck)의 막힘 확인에 코드 몫을 뺌 (engine.propose 와 같게)
+//  engine.js 는 그대로 · waitPre/recheck 의 첫 await 전 (동기 부분) 동안만 이 작전 코인 표시 → 그 안의 blockOrd(ph, 코인) 만 코드 몫을 skipPos 로
+//  회의 몫이 이미 있으면(더 사기) · 직접 주문·다른 모드 보유가 섞였으면 예전 그대로 · 다른 막힘(손실·브레이커·멈춤·공지·횟수·자리)은 그대로
+//  오늘 매수 횟수는 +1 (sameTrade false) · 크기·한 코인 한도는 propose(lotCapSz)·approveNow(lotGate) 가 그대로
+export function installLotWait(P) {
+  if (P.__lotWait) return;
+  P.__lotWait = true;
+  const b0 = P.blockOrd, wp0 = P.waitPre, rc0 = P.recheck;
+  if (typeof b0 === 'function') P.blockOrd = function (...a) {
+    const w = this.lotWW;
+    if (w && a.length === 2 && a[1] === w.market) {
+      let lot = null; try { lot = this.lotCodeOnly?.(w.market) || null; } catch { lot = null; }
+      if (lot) {
+        let room = 0; try { room = this.lotRoom(lot); } catch { room = 0; }
+        if (!(room >= LOT.minBuy)) return `🤝 ${lotWho(lot)} 몫이 한 코인 한도를 거의 다 써 회의 몫 자리가 없음 (${won(Math.max(0, room))}원 < ${won(LOT.minBuy)}원)`; // AI 재확인 전에 (어차피 propose 가 안 삼)
+        const r = b0.call(this, a[0], a[1], lot, false);
+        if (!r) { const s = (this.lotSaid ||= new WeakSet()); if (!s.has(w)) { s.add(w); this.lotSepSay(lot, w.name); } }
+        return r;
+      }
+    }
+    return b0.apply(this, a);
+  };
+  const mark = f => function (w, ...a) {
+    const o = this.lotWW; this.lotWW = w && typeof w.market === 'string' ? w : null;
+    try { return f.call(this, w, ...a); } finally { this.lotWW = o; } // async 면 첫 await 전까지만 (그 뒤 다른 길의 blockOrd 는 예전 그대로)
+  };
+  if (typeof wp0 === 'function') P.waitPre = mark(wp0);
+  if (typeof rc0 === 'function') P.recheck = Object.assign(mark(rc0), rc0);
 }
