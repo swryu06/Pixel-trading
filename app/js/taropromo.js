@@ -12,6 +12,7 @@
 //  승격 중 무게: 차트 칸 = 관문 안 걸린 보통 직원(민재(코드) 성적표 무게) · 📐 학습 공식은 쉼 (taroWeights)
 //  승격 중에도 AI 민재를 3번에 1번 부름(비교용 · 기록은 늘 AI 것 · 점수판엔 안 넣음) → 짝 자료가 계속 쌓여 되돌릴 수 있음
 //  ⚡스캘핑에서만 씀 (짝 자료 = 스캘핑 점수판 · 스윙 코드 점수는 다른 계산)
+import { refOk, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { preds, agentStats } from './journal.js';
 import { load, save, isEvidenceTeam } from './store.js';
 import { corr, meetStat, teamWeights, rankSkill, AG, CALIB } from './scorelearn.js';
@@ -117,6 +118,7 @@ export function taroDecide(ev, prev = null, now = Date.now()) {
   // 되돌린 적 있으면 되돌린 뒤 짝 회의만으로 같은 시험 (승격 뒤 나빴던 구간은 옛 자료에 그대로 남아 전체 시험만으론 바로 다시 통과함)
   const re = prev?.since != null, b = re ? ev.post || { n: 0, blocks: 0, mean: null, t: null, h1: null, h2: null } : ev;
   const pass = b.n >= P.minN && b.blocks >= P.minM && b.mean > 0 && b.t >= P.t && b.h1 > 0 && b.h2 > 0 && !(ev.shift > P.share);
+  if (pass && !refOk('taroPromo', { t: b.t, df: b.blocks - 1, n: b.n, h: [b.h1, b.h2] }, { ko: '📈 민재 코드 승격', now })) return { on: false, since: prev?.since ?? null, ...nums, why: refWhy('taroPromo') || RF_SAY }; // 🧮 v228.92 심판 보류 → AI 그대로 (짝 회의 단위 · 코인 규칙 n/a)
   if (pass) return { on: true, since: now, ...nums, why: `✓ 코드가 더 잘 고름 (${re ? '되돌린 뒤 ' : ''}짝 회의 ${b.n}번 · 2시간 칸 ${b.blocks}개 · 평균 ${sg(b.mean)} · t ${b.t} · 앞뒤 절반 모두 +) → 코드 점수 사용` };
   return { on: false, since: prev?.since ?? null, ...nums, why: waitWhy(b, ev.shift, re) };
 }

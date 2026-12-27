@@ -9,6 +9,8 @@ import { iaLoad, iaMode, iaTable, IA, IA_CAUSE } from './labia.js';
 import { hrLoad, hrMode, hrCost, HR } from './labhr.js';
 import { tyLoad, tyStage, tyModeOf, TY } from './labty.js';
 import { syLoad, syMode, SY } from './labsy.js';
+import { rfDet, rfMode, RF } from './labrf.js'; // 🧮 v228.92 규리 증명 심판
+import { qaDet, qaKick, qaMode, QA } from './labqa.js'; // 🩺 v228.92 보미 매매 품질
 import { scrubKeys, redact } from './redact.js';
 
 export const LD_MAX = 11000; // ☁️ 서버 → 폰 자세히 묶음 최대 바이트 (한글은 글자당 3바이트 · 따로 보내도 스트림 한 줄 16KB 한도 안)
@@ -109,6 +111,15 @@ function cfgOf(cfg, now) {
     rat: tm(v.rev?.at), c: (v.rev?.c || []).slice(0, 6).map(x => S(x.t, 80)), dead: (v.rev?.dead || []).slice(0, 6).map(x => [S(x.ko, 30), Math.round(+x.age || 0), Math.round(+x.n || 0)]), dup: Math.round(+v.rev?.dup || 0),
   };
 }
+// 🧮 규리: 장치별 마지막 판정 (최근 12개) · 오늘 통과·보류
+function refOf(cfg, now) { const x = rfDet(cfg, now); return x.on ? { ...x, last: tm(x.last), L: x.L.map(([k, ok, at, why, n, t, c]) => [S(k, 24), ok ? 1 : 0, tm(at), (why || []).map(w => S(w, 50)), Math.round(+n || 0), t == null ? null : r2(t), c == null ? null : Math.round(+c)]) } : { on: 0 }; }
+// 🩺 보미: 오늘 가장 새는 곳 (폰 혼자면 열 때 5분 넘었으면 뒤에서 새로 셈)
+function qualOf(cfg, now, srv = false) {
+  if (qaMode(cfg) === 'off') return { on: 0 };
+  if (!srv) { try { qaKick(cfg, now); } catch { /* 저장된 값 */ } } // ☁️ 서버는 qaTick 이 30분마다 새로 셈 (ld 는 15초마다 불려서)
+  const x = qaDet(cfg, now);
+  return { on: 1, last: tm(x.last), nx: [['🩺 하루 순위', labNext(now, QA.dayHm)], ['☀️ 아침 한 줄', labNext(now, QA.amHm)]], n: Math.round(+x.n || 0), top: x.top.map(([k, n, m, t, f, r]) => [S(k, 40), Math.round(+n || 0), r3(m), t == null ? null : r2(t), S(f, 60), r ? 1 : 0]), push: x.push.map(([k, ok]) => [S(k, 30), ok ? 1 : 0]) };
+}
 // 글마다 키 지우기
 const clean = x => (typeof x === 'string' ? redact(scrubKeys(x)) : Array.isArray(x) ? x.map(clean) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, clean(v)])) : x);
 const enc = new TextEncoder();
@@ -122,6 +133,7 @@ const SHRINK = [
   o => { for (const r of o.report?.reps || []) { r.l = r.l.slice(0, 3).map(s => s.slice(0, 100)); r.c = r.c.slice(0, 120); } },
   o => { if (o.cfg?.c) { o.cfg.c = o.cfg.c.slice(0, 3); o.cfg.dead = o.cfg.dead.slice(0, 3); } if (o.fill?.err) o.fill.err = o.fill.err.slice(0, 3); if (o.guard?.al) o.guard.al = o.guard.al.slice(0, 3); },
   o => { const R = o.report?.reps; if (R) while (R.length > 0 && len(o) > o.__max) R.pop(); },
+  o => { if (o.ref?.L) o.ref.L = o.ref.L.slice(0, 5).map(r => [...r.slice(0, 3), r[3].slice(0, 1), ...r.slice(4)]); },
   o => { for (const k of Object.keys(o)) if (o[k] && typeof o[k] === 'object' && len(o) > o.__max) o[k] = { on: o[k].on, last: o[k].last || 0, cut: 1 }; },
 ];
 let memo = null;
@@ -129,7 +141,7 @@ let memo = null;
 export function ldOut(cfg = {}, { trades = null, now = Date.now(), max = 0, srv = false, cacheMs = 0 } = {}) {
   if (cacheMs > 0 && memo && now - memo.at < cacheMs && now >= memo.at && memo.max === max) return memo.o;
   const o = {}; // 마지막·다음 시각은 ldSplit 이 따로 뺌 (본문은 값이 바뀔 때만 폰으로)
-  for (const [id, f] of [['lead', () => leadOf(cfg, now, srv)], ['acct', () => acctOf(cfg, trades, now)], ['fill', () => fillOf(cfg, now)], ['guard', () => guardOf(cfg, now)], ['report', () => reportOf(cfg, now)], ['stop', () => stopOf(cfg, now)], ['cfg', () => cfgOf(cfg, now)]]) {
+  for (const [id, f] of [['lead', () => leadOf(cfg, now, srv)], ['acct', () => acctOf(cfg, trades, now)], ['fill', () => fillOf(cfg, now)], ['guard', () => guardOf(cfg, now)], ['report', () => reportOf(cfg, now)], ['stop', () => stopOf(cfg, now)], ['cfg', () => cfgOf(cfg, now)], ['ref', () => refOf(cfg, now)], ['qual', () => qualOf(cfg, now, srv)]]) {
     try { o[id] = clean(f()); } catch { o[id] = null; }
   }
   if (max > 0 && len(o) > max) {
@@ -169,6 +181,8 @@ const IN = {
   guard: x => ({ ...base(x), nx: nxIn(x.nx), iss: A(x.iss, 5).map(s => T(s, 80)), al: A(x.al, 6).filter(Array.isArray).map(([at, t]) => [tm(at), T(t, 80)]), fixN: Math.round(+x.fixN || 0), fx: A(x.fx, 5).filter(Array.isArray).map(([at, t]) => [tm(at), T(t, 80)]), dg: x.dg && typeof x.dg === 'object' ? { at: tm(x.dg.at), v: T(x.dg.v, 16), ok: x.dg.ok ? 1 : 0, crit: x.dg.crit ? 1 : 0, n: Math.round(+x.dg.n || 0), bad: A(x.dg.bad, 6).filter(Array.isArray).map(([id, g]) => [T(id, 12), T(g, 40)]) } : null, bug: x.bug && typeof x.bug === 'object' ? { at: tm(x.bug.at), n: Math.round(+x.bug.n || 0), L: A(x.bug.L, 10).map(s => T(s, 90)) } : null }),
   report: x => ({ ...base(x), cost: Math.round(+x.cost || 0), reps: A(x.reps, HR.keep).filter(r => r && typeof r === 'object').map(r => ({ at: tm(r.at), k: T(r.k, 30), nm: T(r.nm, 16), pct: N(r.pct), pnl: Math.round(+r.pnl || 0), r: N(r.r), c: T(r.c, 200), f: A(r.f, 3).map(s => T(s, 80)), l: A(r.l, 14).map(s => T(s, 160)), ai: r.ai ? 1 : 0, sk: T(r.sk, 40) })) }),
   stop: x => ({ ...base(x), md: ['auto', 'shadow'].includes(x.md) ? x.md : 'auto', sg: T(x.sg, 8), k: r2(x.k), n: Math.round(+x.n || 0), mean: r3(x.mean), t: r2(x.t), pass: x.pass ? 1 : 0, by: A(x.by, 3).filter(Array.isArray).map(([k, n, m, t]) => [r2(k), Math.round(+n || 0), r3(m), r2(t)]), hs: Math.round(+x.hs || 0), hh: Math.round(+x.hh || 0), hunts: A(x.hunts, 5).filter(Array.isArray).map(([m, c]) => [T(m, 16), tm(c)]), ln: Math.round(+x.ln || 0), ls: r3(x.ls), off: tm(x.off), pend: Math.round(+x.pend || 0) }),
+  ref: x => ({ ...base(x), p: Math.round(+x.p || 0), h: Math.round(+x.h || 0), K: Math.max(1, Math.round(+x.K || 1)), c: N(x.c), L: A(x.L, 12).filter(Array.isArray).map(([k, ok, at, why, n, t, c]) => [T(k, 24), ok ? 1 : 0, tm(at), A(why, 3).map(w => T(w, 50)), Math.round(+n || 0), N(t), N(c)]) }),
+  qual: x => ({ ...base(x), nx: nxIn(x.nx), n: Math.round(+x.n || 0), top: A(x.top, 3).filter(Array.isArray).map(([k, n, m, t, f, r]) => [T(k, 40), Math.round(+n || 0), r3(m), N(t), T(f, 60), r ? 1 : 0]), push: A(x.push, 3).filter(Array.isArray).map(([k, ok]) => [T(k, 30), ok ? 1 : 0]) }),
   cfg: x => ({ ...base(x), nx: nxIn(x.nx), use: Array.isArray(x.use) ? [Math.round(+x.use[0] || 0), Math.round(+x.use[1] || 0), tm(x.use[2])] : null, act: x.act && typeof x.act === 'object' ? { at: tm(x.act.at), cut: Math.round(+x.act.cut || 0), by: A(x.act.by, 6).filter(Array.isArray).map(([k, n]) => [T(k, 20), Math.round(+n || 0)]), hi: Math.round(+x.act.hi || 0), after: N(x.act.after) } : null, skip: Array.isArray(x.skip) ? [tm(x.skip[0]), T(x.skip[1], 40)] : null, rat: tm(x.rat), c: A(x.c, 6).map(s => T(s, 80)), dead: A(x.dead, 6).filter(Array.isArray).map(([k, a, n]) => [T(k, 30), Math.round(+a || 0), Math.round(+n || 0)]), dup: Math.round(+x.dup || 0) }),
 };
 //  t: 서버의 ldt (시각 · 없으면 본문의 last·nx 그대로 = 예전 서버)
@@ -253,6 +267,17 @@ const F = {
     if (x.ln) it.push([`🟢 실전 ${x.ln}번`, [`원래 손절 대비 합 ${sg(x.ls, 3)}`]]);
     return { it, has: x.n || x.hs || x.ln, wait: `처음 손절선에서 팔린 거래를 판 뒤 31분에 채점해요 (${x.n}/${TY.minN})` };
   },
+  ref(x, now) {
+    const it = [[`🧮 오늘 통과 ${x.p} · 보류 ${x.h}`, [`시험 중 장치 ${x.K}개 → 30건 근거면 t ${x.c ?? '—'}↑ · 앞뒤 절반 모두 + · 하루치만은 안 됨 · 다른 장치와 겹친 거래는 뺌 · 코인 ${RF.minCoins}개↑`]]];
+    if (x.L.length) it.push(['⚖ 장치별 마지막 판정 (새 것부터)', x.L.flatMap(([k, ok, at, why, n, t, c]) => [`${ok ? '✅ 통과' : '⏸ 보류'} ${k} · ${kst(at, now)}${n ? ` · n ${n}` : ''}${t != null ? ` · t ${t}` : ''}${c != null ? ` · 코인 ${c}` : ''}`, ...(!ok && why.length ? why.map(w => `  → ${w}`) : [])])]);
+    return { it, has: x.L.length, wait: '그림자 장치가 실전으로 가려 할 때 봐요 (되돌리기는 안 막음)' };
+  },
+  qual(x, now) {
+    const it = [];
+    if (x.top.length) it.push([`🩺 오늘 가장 새는 곳 (${x.n}곳 중)`, x.top.flatMap(([k, n, m, t, f, r], i) => [`${i + 1}) ${k} · n ${n} · 평균 ${sg(m, 3)}${t != null ? ` · t ${t}` : ''}`, `  고칠 거리: ${f}${r ? ' (🔬 은호가 규칙으로 시험)' : ''}`])]);
+    if (x.push.length) it.push(['🔬 은호 실험 줄에 넣음', x.push.map(([k, ok]) => `${ok ? '✅ 넣음' : '— 이미 있음·오늘 다 참'} ${k}`)]);
+    return { it, has: x.top.length, wait: '기록이 8건↑ 쌓인 칸부터 봐요 (설정은 안 바꿈)' };
+  },
   cfg(x, now) {
     const it = [];
     if (x.use) it.push([`💽 저장 공간 ${kst(x.use[2], now)}`, [`폰 ${x.use[0]}% · 큰 저장소 ${x.use[1]}% (${SY.hi}% 넘으면 정리)`]]);
@@ -276,6 +301,7 @@ export function ldHtml(id, d, esc = s => String(s), now = Date.now(), { srv = fa
   for (const [l, t] of x.nx || []) h += p(`⏭ ${l}: ${t > 0 ? kst(t, now) : '1분마다'}`);
   if (id === 'report') h += p('⏭ 30초마다 판 거래를 봐요');
   if (id === 'stop') h += p('⏭ 1분마다 채점');
+  if (id === 'ref') h += p('⏭ 장치가 실전으로 가려 할 때마다 (10분 기억)');
   if (x.cut) h += p('(폰 전송 크기 때문에 줄였어요)', ' muted');
   h += '</section><section class="ldsec"><h4>🔎 발견한 것</h4>';
   let r; try { r = F[id](x, now); } catch { r = null; }

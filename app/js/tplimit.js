@@ -12,6 +12,7 @@
 //        걸었다면 − 실제 (같은 수수료 · 지정가는 슬리피지 없음) · 증명: 30번↑ · 평균 > 0 · t > 1 · '닿기만 하고 손절로 끝난' 경우 0
 //        되돌림: 실전 최근 20번 합(실제 − 목표가에서 시장가였다면) < 0 → 3일 그림자 · 고아 주문·두 번 판 것 발견 → 바로 끄고 GUARD 알림
 //  저장 'tpLimitLog' · 어떤 오류도 매매로 안 던짐 (매도 길 오류는 '다시 시도' 로)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음에 다시)
 import { load, save, srvView, roWatch } from './store.js';
 import { Broker, noFill, unknownErr } from './broker.js';
 import { tickOf } from './wall.js';
@@ -157,7 +158,7 @@ export function tlProof(v, mode = 'auto', now = Date.now()) {
   if (now < (+S.offUntil || 0)) return null;
   const sh = tlShadow(v.rows), ts = tStat(sh.map(r => r.d)), rk = sh.filter(r => r.rk).length;
   S.last = { ...ts, rk };
-  if (ts.n >= TL.proofN && ts.mean > 0 && ts.t > TL.tMin && !rk) { Object.assign(S, { live: 1, liveAt: now, why: 'proof', at: now }); return 'live'; }
+  if (ts.n >= TL.proofN && ts.mean > 0 && ts.t > TL.tMin && !rk && refOk('tpLimit', () => ({ rows: sh.filter(r => fin(r.d)).map(r => ({ m: r.m, at: r.at, v: r.d })) }), { ko: '🎯 목표가 미리 걸기', now })) { Object.assign(S, { live: 1, liveAt: now, why: 'proof', at: now }); return 'live'; }
   return null;
 }
 export const tlLive = (v, cfg) => tlModeOf(cfg) === 'auto' && !!v?.st?.live && !(Date.now() < (+v.st.offUntil || 0));

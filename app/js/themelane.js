@@ -19,6 +19,7 @@
 //   증명된 뒤 최근 14일(증명 뒤 기록만) 날짜 3개↑ · 평균 < 0 · t ≤ −1 이면 그림자로 (새 버전으로 처음부터)
 //  ⚙ themeLane: auto(기본: 증명되면 ⚡스캘핑에서 덜 오른 코인을 바로 회의 — 📰 뉴스 신호처럼 · 사는 건 회의가 정함 · 회의·매수 길의 모든 막기 그대로)
 //   · shadow(기록·채점·증명만 · 회의 안 엶) · off(아무것도 안 함: 받기·기록·채점 모두 쉼)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { load, save, room } from './store.js';
 import { isStable, warnRead } from './market.js';
 import { cgJSON, cgFree } from './community.js';
@@ -265,7 +266,7 @@ export function themeDaily(cfg = {}, log = themeLog(), now = Date.now(), P = THE
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
     if (!g.ok && enough(g, P)) st.f = (st.f || 0) + 1; // 모였는데 못 넘음 → 다음 확인부터 기준을 올림
     st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, ok: g.ok, at: now };
-    if (st.looks >= P.looks) { st.mode = 'live'; st.since = now; st.hist = [{ at: now, k: 'live', why: `증명됨: ${g.n}묶음 · ${g.B}일 · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · ${P.looks}번 연속` }, ...(st.hist || [])].slice(0, HIST); changed = 'live'; }
+    if (st.looks >= P.looks && refOk('theme', refDay(g), { ko: '🧩 테마 동반', now })) { st.mode = 'live'; st.since = now; st.hist = [{ at: now, k: 'live', why: `증명됨: ${g.n}묶음 · ${g.B}일 · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · ${P.looks}번 연속` }, ...(st.hist || [])].slice(0, HIST); changed = 'live'; }
   }
   save(ST_KEY, st);
   return { st, changed, g };

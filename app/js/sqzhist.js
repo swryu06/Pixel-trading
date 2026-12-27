@@ -17,6 +17,7 @@
 //     · 켠 뒤 시험 기간(새 날짜 5~20일) 평균이 + 가 아니면 다시 그림자
 //  ⑤ 실전 크기: 첫 20번 ×0.5 · 그 뒤 최근 20번 합계 ≥ 0 이면 ×1 · 동시 보유 2개 · 하루 8번 (모두 유진 데스크 몫과 따로)
 //  말: 그림자는 말 안 함 (콘솔 한 줄만) · 실전 사고팔 때만 '🎯 유진 · 🗜 히스토그램' (DESK)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 꺼진 그대로 · 다음 날 다시)
 import { load, save } from './store.js';
 import { squeezeSeries, sqzFired } from './sim.js';
 import { CS, planAt, walkPlan, topCheck, colsToBars } from './chartsig.js'; // 🔧 고침 1: ⚡ 🗜 풀림 길 짝 = 그 길의 진짜 규칙
@@ -171,7 +172,7 @@ export function sqhDaily(v, now = Date.now(), md = 'auto') {
   // 🔧 고침 3: 시험 기간에 실패해 끈 뒤(v.cut)엔 끈 뒤 새 기록만으로 다시 증명 (다른 장치처럼 · 예전 좋은 기록으로 다음 날 바로 다시 켜지 않게)
   const g = sqhProof(fin(v.cut) ? v.rows.filter(r => r && r.t > v.cut) : v.rows);
   v.chk = { n: g.n, B: g.B, mean: g.mean, t: g.t, crit: g.crit, luck: g.luck, pm: g.pm, pt: g.pt, ok: g.ok, ...(fin(v.cut) ? { cut: v.cut } : {}) };
-  if (!v.on && g.ok && md === 'auto') { v.on = true; v.at = now; return 'on'; }
+  if (!v.on && g.ok && md === 'auto' && refOk('sqzHist', () => ({ ...refDay(g), rows: (fin(v.cut) ? v.rows.filter(r => r && r.t > v.cut) : v.rows).filter(r => r && fin(r.net)).map(r => ({ m: r.m, at: r.t, v: r.net })) }), { ko: '🗜 스퀴즈 기록', now })) { v.on = true; v.at = now; return 'on'; }
   if (v.on) {
     const post = probWin(v.rows.filter(r => fin(r.net) && r.t >= (v.at || 0)), r => kday(r.t)), B = new Set(post.map(r => kday(r.t))).size, m = mean(post.map(r => r.net));
     v.post = { B, m: r3(m) };

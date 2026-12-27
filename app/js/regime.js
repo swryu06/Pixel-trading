@@ -6,8 +6,9 @@
 //    (지금 무게 = 📐 학습·🎓 관문·📏 환산이 이미 전체 상관을 담음 → 그 위에 곱함 · 후보 하나 바뀜은 ±1점까지)
 //  · 그림자: 점수판 줄에 mg(상황)·mgD(바뀌었을 몫) → 증명(40줄↑ · 회의 1등 xr 차이 t>1) → 실전 (⚙ regimeW auto)
 //  · 실전 뒤 회의 매수 20번 합 < 0 이고 그림자(지금 무게)보다 못하면 3일 되돌림
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, isEvidenceTeam } from './store.js';
-import { pairT, proofOk, revertOf } from './newscat.js';
+import { pairT, pairRows, proofOk, revertOf } from './newscat.js';
 
 export const RG = Object.freeze({ adxT: 25, btcV: 1, atrP: 0.8, atrMinHist: 20, atrFix: 1.5, brUp: 55, brDn: 45, upFr: 0.6, dnFr: 0.4, hist: 200, eta: 2, k: 20, minN: 30, wMin: 0.5, wMax: 1.5, dMax: 1, last: 800, proofN: 40, revN: 20, restDays: 3, memoMs: 10 * 60e3, teamMs: 20 * 60e3, stepMs: 4 * 60e3, st: 'regimeSt' });
 export const RG_KO = { t: '추세장', r: '횡보장', v: '급변장' };
@@ -121,6 +122,7 @@ export function rgTick(cfg, now = Date.now(), list = null) {
   }
   const P = rgProof(list, st.from || 0);
   if (!proofOk(P, RG.proofN)) return null;
+  if (!refOk('regime', () => ({ rows: pairRows((Array.isArray(list) ? list : load('preds', [])).filter(p => isEvidenceTeam(p) && p.mg && fin(p.xr) && fin(p.total) && fin(p.mgD) && Date.parse(p.at) >= (st.from || 0)).slice(-RG.last), p => p.total - (p.mgA ? p.mgD : 0), p => p.total + (p.mgA ? 0 : p.mgD), () => true), t: P.t, df: P.meets - 1 }), { ko: '🧭 상황별 가중치', now })) return null; // 🧮 v228.92 심판 보류 → 그림자 그대로
   save(RG.st, { ...st, ph: 'act', at: now, P });
   return { say: `🧭 상황별 가중치 실전: ${P.n}줄 · 회의 ${P.meets}번 1등 차이 +${P.d}% (t ${P.t}) → 시장 상황마다 직원 무게 ×0.5~1.5` };
 }

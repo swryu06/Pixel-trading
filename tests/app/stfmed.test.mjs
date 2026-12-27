@@ -45,7 +45,8 @@ test('⚡ 범위 안: 토론·리스크·기찬·영민 요청 = Haiku 보통 (m
 test('🤝 범위 밖은 aa42524 와 같은 요청: 민재·재윤·헌재 코드+Haiku 해석 · 📝 다인 · 👔 승우 · 🧪 B1 · 고정 파일', async () => {
   // 민재·재윤·헌재 (mixa.js): 파일 그대로 + 실제 요청 칸 = Haiku 깊게 · 8000 · 30초
   const base = at0(BASE, 'app/js/mixa.js');
-  if (base != null) assert.equal(read('app/js/mixa.js'), base, 'mixa.js 그대로');
+  const noRef = t => t.split('\n').filter(l => !l.includes('🧮 v228.92')).join('\n'); // 🧮 v228.92 증명 심판 줄 (실전으로 가기 전 관문 · 요청 값은 그대로)만 빼고 비교
+  if (base != null) assert.equal(noRef(read('app/js/mixa.js')), base, 'mixa.js 그대로 (심판 줄 빼고)');
   assert.deepEqual([X.MXA.model, X.MXA.effort, X.MXA.think, X.MXA.maxTokens, X.MXA.timeoutMs], ['claude-haiku-5-5', 'high', 'adaptive', 8000, 30e3]);
   const reqs = []; const llm = { ask: async q => { reqs.push(q); return { json: { items: [{ market: 'KRW-A', score: 1, view: 'x' }] } }; } };
   for (const who of X.MX_WHO) await X.mxAsk(llm, who, { items: [{ market: 'KRW-A', score: 1 }] }, { snap: { picks: [{ market: 'KRW-A', name: '에이' }] } }, { live: true });
@@ -63,7 +64,7 @@ test('🤝 범위 밖은 aa42524 와 같은 요청: 민재·재윤·헌재 코�
   }
   // 👔 승우 · 🧪 B1 · 고정 파일 · 다인 Haiku 파일: 한 글자도 안 바뀜
   for (const f of ['app/js/acehk.js', 'app/js/fabtier.js', 'app/js/labeh.js', 'app/js/labhr.js', 'app/js/dainhk.js', 'app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/llm.js']) {
-    const b = at0(f === 'app/js/acehk.js' ? '04890b5' : BASE, f); if (b != null) assert.equal(read(f), b, f); // 👔 acehk.js 는 v228.87 승우 매우 깊게 합친 판과 같음
+    const b = at0(f === 'app/js/acehk.js' ? '04890b5' : BASE, f); if (b != null) assert.equal(f === 'app/js/dainhk.js' ? noRef(read(f)) : read(f), b, f); // 👔 acehk.js 는 v228.87 승우 매우 깊게 합친 판과 같음
   }
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
 });
@@ -138,7 +139,7 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(html, /Haiku 매우 깊게/, '승우 글 (v228.87 매우 깊게)');
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
-  assert.match(read('app/sw.js'), /pt-v228\.91/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.91'/);
+  assert.match(read('app/sw.js'), /pt-v228\.92/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.92'/);
 });
 
 test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {

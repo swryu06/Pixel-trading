@@ -7,6 +7,7 @@
 //     · 문턱 바로 아래로 통과(회의실이 삼): ×0.5 → 결과 변화 −0.5 × xr · 문턱 바로 위로 막힘(회의실이 살 후보 · 🎲 표본 감사로 앎): ×0.5 로 삼 → +0.5 × xr
 //     · 두 쪽 따로 같은 엄격한 증명 · 켠 뒤 시험 기간 (묶음 30↑ · 날짜 5↑ · t ≥ 📋 기준 · 앞뒤 절반 + · 운 거르기) · 그 전엔 기록만 · ⚙ 기본 그림자
 //  ydProof: 위 둘과 🎯 유진 1시간 교체가 같이 쓰는 증명 (날짜 칸 평균의 t)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, isEvidenceTeam } from './store.js';
 import { clusterRows, nbOf, REPLAY } from './numbers.js';
 import { riskCrit, probWin, probFail } from './famcrit.js';
@@ -80,7 +81,7 @@ export function ruleDaily(cfg = {}, list = [], ids = [], now = Date.now(), force
   for (const id of ids) {
     const s = sc[id];
     if (off[id]) { if (!(s.mean > 0) || !(s.t >= RULE.backT) || probFail(s.pB, s.pM)) { delete off[id]; ch.push({ id, k: 'on', s }); } }
-    else if (s.ok) { if (md === 'auto') { off[id] = { at: now, n: s.n, mean: s.mean, t: s.t }; ch.push({ id, k: 'off', s }); } else ch.push({ id, k: 'would', s }); }
+    else if (s.ok) { if (md === 'auto' && refOk(`inspRule:${id}`, refDay(s), { ko: `🔍 임시 규칙 ${id} 끄기`, now })) { off[id] = { at: now, n: s.n, mean: s.mean, t: s.t }; ch.push({ id, k: 'off', s }); } else ch.push({ id, k: 'would', s }); }
   }
   const st = { off, day: today, sc: Object.fromEntries(ids.map(id => [id, { n: sc[id].n, B: sc[id].B, mean: sc[id].mean, t: sc[id].t, crit: sc[id].crit, d: sc[id].d, ok: sc[id].ok }])) };
   try { save(RULE.key, st); } catch { /* 다음에 */ }
@@ -101,7 +102,7 @@ export function grayOf(ip, gap, gapTmp) {
 }
 // 회의실이 살 후보(ip.a) 중 회색 구간 줄 → 바꿨을 때 결과 변화 (통과 ×0.5: −½xr · 막힘 ×0.5: +½xr)
 export function grayRows(list = [], gap = 0.25, gapTmp = 0.5) {
-  return teamRows(list, p => p.ip.a === 1 && p.ip.x !== 1 && !!grayOf(p.ip, gap, gapTmp)).map(r => { const k = grayOf(r.p.ip, gap, gapTmp); return { t: r.t, g: r.m, k, v: (k === 'p' ? -1 : 1) * (1 - GRAY.x) * cut(r.p.xr) }; });
+  return teamRows(list, p => p.ip.a === 1 && p.ip.x !== 1 && !!grayOf(p.ip, gap, gapTmp)).map(r => { const k = grayOf(r.p.ip, gap, gapTmp); return { t: r.t, g: r.m, k, v: (k === 'p' ? -1 : 1) * (1 - GRAY.x) * cut(r.p.xr), ...(r.p?.market ? { mk: r.p.market } : {}) }; });
 }
 // 🔧 v226.19 검사: 두 쪽을 따로 증명 ('p' 통과 ×0.5 = 덜 삼 · 'b' 막힘 ×0.5 = 더 삼 · 한쪽 성적으로 다른 쪽이 켜지지 않게)
 //  → { ...'b' 증명 (📋 더 사게 하는 장치 · 기존 칸 이름 그대로), p: 'p' 증명, nP, nB }
@@ -120,7 +121,7 @@ export function grayDaily(cfg = {}, list = [], gap = 0.25, gapTmp = 0.5, now = D
   const g = grayStats(list, gap, gapTmp), ch = [];
   const one = (k, on0, at0, s) => {
     let on = md === 'auto' && !!on0, at = on ? at0 ?? null : null;
-    if (!on && md === 'auto' && s.ok) { on = true; at = now; ch.push({ k, c: 'on', s }); }
+    if (!on && md === 'auto' && s.ok && (k !== 'b' || refOk(`inspGray:${k}`, { ...refDay(s), rows: g.xs.filter(x => x.k === k).map(x => ({ m: x.mk, at: x.t, v: x.v })) }, { ko: `🔍 다인 회색 ${k}`, now }))) { on = true; at = now; ch.push({ k, c: 'on', s }); }
     else if (on) {
       const post = probWin(g.xs.filter(x => x.k === k && x.t >= (at || 0)), x => kday(x.t)), B = new Set(post.map(x => kday(x.t))).size;
       if (probFail(B, mean(post.map(x => x.v))) || !(s.mean > 0)) { on = false; at = null; ch.push({ k, c: 'off', s }); }

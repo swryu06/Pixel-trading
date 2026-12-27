@@ -8,6 +8,7 @@
 //     증명: 25건↑ · t > 1.5 → 손절선을 최근 30초 저가 아래로 올림 (지금 손절선보다 낮추지 않음)
 //  ⚙ jhUp · jhCal · jhFlow: 'auto'(기본: 증명 전 그림자) | 'shadow' | 'off'
 //  실전 15번 합이 손해면 그림자로 되돌림 (그 뒤 기록으로 다시 증명)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, srvView } from './store.js';
 import { roundTripPct, isDeskPos } from './risk.js';
 import { holdAlt, kindOf, SELL } from './sellmeet.js';
@@ -283,7 +284,7 @@ export const jhMethods = {
       if (jhMode(this.cfg, 'jhCal') === 'auto') for (const k of new Set(rows.map(r => r.k))) {
         const c = (C[k] ||= {});
         if (c.on && calRev(rows, k, c.at || 0)) { Object.assign(c, { on: false, cut: now, was: 1 }); ch = true; say(`📊 보정 되돌림: ${keyKo(k)} 실전 15번 합이 손해라 원래 결정대로 (다시 증명).`); }
-        else if (!c.on) { const p = calProof(rows, k, c.cut || 0); if (p.ok) { Object.assign(c, { on: true, at: now }); ch = true; say(`📊 보정 실전: ${keyKo(k)} → 손절선 올림 (그림자 ${p.n}건 평균 +${p.mean}%).`); } }
+        else if (!c.on) { const p = calProof(rows, k, c.cut || 0); if (p.ok && refOk(`jhCal:${k}`, () => ({ t: p.t, df: p.n - 1, rows: rows.filter(r => r.k === k && !r.live && r.at > (c.cut || 0) && fin(r.d)).map(r => ({ m: r.m, at: r.at, v: r.d })) }), { ko: '📊 지훈 보정', now })) { Object.assign(c, { on: true, at: now }); ch = true; say(`📊 보정 실전: ${keyKo(k)} → 손절선 올림 (그림자 ${p.n}건 평균 +${p.mean}%).`); } }
       } }
     if (ch) jhSave(st);
     return ch;

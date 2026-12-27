@@ -27,6 +27,7 @@
 //  쓰는 매수 (보통 회의 매수만): 정기 회의(meet) · 🔁 재회의(remeet) · 지금 분석(manual) 의 새 매수
 //  안 쓰는 매수 (급한 매수 · 늘 지금 방식): ⚡ 빠른 돌파(fast) · 🚩 선발대 · 📰 뉴스 · 🧩 테마 · 📢 상장 · 📈 업비트 · 🌏 바이낸스 선행 ·
 //   ⚡ 급등·박스 돌파 회의 · ⏳ 대기 작전(눌림·돌파) · 🔬 눌림·⏳ 확인 대기 · 🧪 맛보기 · ⏱ 타이밍 · 🔍 구조 매수 · ✂ 나눠 사기 나머지 · ➕ 추가 매수 · ⭐ 빠른 길(p.fast) · 🚩 선발대 채우기(topUp)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, room, storeIssue } from './store.js';
 import { trades as jTrades } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
@@ -199,6 +200,7 @@ export function makerStep(s0, recs, now = Date.now()) {
     const p1 = best('p1'), p2 = best('p2');
     let pick = p1;
     if (p2) { const v = pairT(T[p2], T[p1 || p2.replace('p2', 'p1')]); if (v.B >= MAKER.minDays && v.mean > 0 && v.t != null && v.t >= makerCrit(v.B)) pick = p2; } // P2 는 같은 날 P1 보다 확실히 나을 때만 (P1 이 증명 전이어도 같은 T초 P1 과 비교)
+    if (pick && !refOk(`maker:${pick}`, refDay(T[pick]), { ko: `🏷 지정가 ${pick}`, now })) pick = null; // 🧮 v228.92 심판 보류 → 닫힌 그대로
     if (pick) change = { kind: 'mopen', arm: pick, B: T[pick].B, n: T[pick].n, m: T[pick].mean, t: T[pick].t, crit: T[pick].crit };
   } else {
     const a = s.on, A = makerPool(recs, a, s.from), Lv = makerPool(recs, 'L', s.from);

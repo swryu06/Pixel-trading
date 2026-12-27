@@ -21,6 +21,7 @@
 //  켜지면 (⚙ 자동 · ⚡스캘핑): 새 신호 코인을 바로 회의 (📰·🧩 처럼) · 회의는 그대로 (토론·도현·다인·승우·리스크 팀) + 후보에 한 줄 '🐘 큰 코인 4시간 길 (증명됨): 4시간 보유 계획'
 //   산 것만 4시간 계획(손절·목표·본전·240분)으로 팖 · 다른 보유는 그대로 · ✖ ×1.5 · 대기 작전 없음 · 다른 길로 이미 들어온 후보면 아무것도 안 더함
 //   회의 중에 꺼지면 안 삼 (gateGone) · 🪟 보기만 창은 기록도 회의도 안 함
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, room, storeIssue, roWatch } from './store.js';
 import { dayT, kstDay, barCrit, BAR } from './scorebar.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
@@ -186,7 +187,7 @@ export function bigStep(s0, days, now = Date.now(), mode = 'auto') {
   let change = null;
   if (!s.open) {
     s.up = T.ok ? Math.min(BIG.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= BIG.looks) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit };
+    if (s.up >= BIG.looks && refOk('big', refDay(T), { ko: '🐘 큰 코인 4시간', now })) change = { kind: 'open', D: T.D, B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit };
   } else {
     const after = (days || []).filter(x => (!s.from || x.d > s.from) && x.xs?.length);
     const A = bigProof(after, null, s.k ?? null), W = bigProof(after.slice(0, FAM.probMax), null, s.k ?? null); // 📋 시험 기간: 켠 뒤 처음 20일 (신호가 있던 날만)

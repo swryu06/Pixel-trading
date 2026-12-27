@@ -8,6 +8,7 @@
 // 🛟 본전 보호: 지금은 손절 폭만큼(1R) 오르면 손절선을 본전으로 올림. 끝난 거래마다 1분봉으로
 //   0.5R·0.6R·0.7R·0.8R·1R 에 올렸다면 결과가 어땠을지 계산해서, 평균 수익이 가장 좋은 값을 씀 (15건부터, 0.03%p 넘게 나을 때만).
 //   재시뮬은 실제 매도 규칙 그대로 (backtest.simTrade: 20분 점검 · 점검 뒤 추적 손절 · 손절 아래 시가 포함). 예전 방식(손절·목표·본전만) 기록은 안 섞음
+import { refOk, refLive, refWhy, coinOfKey, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, isEvidenceTeam } from './store.js';
 import { SCALP } from './sim.js';
 import { simTrade } from './backtest.js';
@@ -256,7 +257,9 @@ export function beTune(m = beSims(), o = {}) {
   if (g(rb, best.r) < 0) return { r: 1, n: vs.length, rows, why: `${best.r}R이 앞 2/3엔 낫지만 최근 1/3엔 1R보다 못해 1R` };
   return { r: best.r, n: vs.length, rows, why: `${why} (앞 2/3 +${g(ra, best.r).toFixed(2)}%p · 최근 1/3 +${g(rb, best.r).toFixed(2)}%p)` };
 }
-export const beTuneFor = cfg => beTune(undefined, { hold: cfg?.bePlus !== false });
+// 🧮 v228.92 증명 심판: 1R 이 아닌 시점으로 옮길 때만 봄 (근거: 그 시점 − 1R 짝 · 코인은 beSim 열쇠) · 보류면 1R (예전) · 1R 로 돌아가는 것은 안 막음
+const beRowsOf = (r, m = beSims()) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)).filter(([, v]) => v?.m === BE.m).slice(-BE.recent).filter(([, v]) => Number.isFinite(v[r]) && Number.isFinite(v[1])).map(([k, v]) => ({ k, m: coinOfKey(k), at: Date.parse(k.replace(/KRW-[A-Z0-9]+$/, '')) || 0, v: v[r] - v[1] }));
+export const beTuneFor = cfg => { const b = beTune(undefined, { hold: cfg?.bePlus !== false }); return refLive('beTune', b.r !== 1, () => ({ rows: beRowsOf(b.r) }), { ko: '🛟 본전 보호 시점' }) ? b : { ...b, r: 1, why: `${RF_SAY} · ${b.why}` }; };
 
 // ── 🛟 BE+ 정직한 본전선 관문 (⚙ bePlus). 끄거나 관문이 닫히면 새 포지션은 예전 선(왕복 비용)
 //  그림자: 끝난 거래마다 cur(지금 선) · plus(BE+ 선) 짝을 1분봉으로 (beSimFor). 15건부터, 앞 2/3 · 최근 1/3 둘 다
@@ -296,6 +299,7 @@ export function bePlusGate(cfg, list = [], m = beSims(), now = Date.now()) {
   }
   const ok = s => s.d >= 0 && s.wp > s.wc, bad = !ok(a) ? a : !ok(b) ? b : null;
   if (bad) return { ...base, ...lv, a, b, t, why: `${bad === a ? '앞 2/3' : '최근 1/3'}에서 BE+ ${bad.d < 0 ? `수익 ${bad.d}%p 줄어` : '승률이 안 올라'} 예전 선` };
+  if (!refOk('bePlus', () => ({ rows: Object.entries(m).filter(([, v]) => v?.m === BE.m && Number.isFinite(v.cur) && Number.isFinite(v.plus)).sort(([x], [y]) => (x < y ? -1 : 1)).slice(-BEP.recent).map(([k, v]) => ({ k: `bp|${k}`, m: coinOfKey(k), at: Date.parse(k.replace(/KRW-[A-Z0-9]+$/, '')) || 0, v: v.plus - v.cur })) }), { ko: '🛟 BE+ 본전선', now })) return { ...base, ...lv, a, b, t, why: refWhy('bePlus') || RF_SAY }; // 🧮 v228.92 심판 보류 → 예전 선 (다음에 다시)
   save('bePlusSt', { on: 1, at: now });
   return { ...base, on: true, ...lv, a, b, t, why: `그림자 ${ps.length}건 앞 2/3·최근 1/3 모두 승률↑ 수익 같거나↑` };
 }
@@ -402,7 +406,18 @@ export const chasePremise = (ps = preds()) => chaseSplit(ps.filter(p => isEviden
 // 후보 기록이 모자랄 때만: 산 거래(수수료 뺀 %)에서 추격 태그가 나머지보다 나쁜가 (각 10건↑). 눌림·추격 대기로 산 거래(px0)는 뺌 (제 효과가 제 근거를 지우지 않게)
 export const chaseTradePrem = (ts = trades(), mode = 'dry') => chaseSplit(ts.filter(t => t.mode === spMode(mode) && !t.gone && t.scalp !== false && spFin(t.pct) && !(t.px0 > 0)).slice(-300), t => chaseTags(t.sit).length > 0, t => t.pct, CHASE.tradeN);
 // 지금 켜졌나: { on, f(깊이 배수), why, off?(쉼), premise?(전제 틀림), none?(근거 없음), t(깊이 표), pr(후보 기록), tp?(산 거래) }
+// 🧮 v228.92 증명 심판: 켜는 근거마다 (후보 기록 · 짝 · 산 거래) 심판이 봄 · 보류면 예전 그대로 (그림자 짝은 계속 쌓임) · 끄는 쪽은 안 막음
 export function chaseGate(cfg, now = Date.now(), o = {}) {
+  const g = chaseGate0(cfg, now, o);
+  if (!g.on) { refLive('chase', false); return g; }
+  const ev = () => {
+    if (g.pr?.sig) { const ps = (o.preds || preds()).filter(p => isEvidenceTeam(p) && p.rk && spFin(p.xr) && !p.expired); return { t: -g.pr.t, df: g.pr.n1 + g.pr.n0 - 2, n: g.pr.n1, h: [1, 1], coins: ps.filter(p => chaseRow(p.rk)).map(p => p.market) }; }
+    if (g.tp?.sig) { const ts = (o.ts || trades()).filter(t => t.mode === spMode(cfg?.mode) && !t.gone && spFin(t.pct) && chaseTags(t.sit).length); return { t: -g.tp.t, df: g.tp.n1 + g.tp.n0 - 2, n: g.tp.n1, h: [1, 1], coins: ts.map(t => t.market) }; }
+    const i = CHASE.fs.indexOf(g.t?.best?.f); return { rows: (o.list || chaseLog()).filter(chaseDone).slice(-CHASE.recent).map(e => ({ m: e.m, at: e.at, v: e.df[i < 0 ? 1 : i] })) };
+  };
+  return refLive('chase', true, ev, { ko: '🪝 추격 대기', now }) ? g : { ...g, on: false, ref: 1, why: `${refWhy('chase') || RF_SAY} · ${g.why}` };
+}
+function chaseGate0(cfg, now = Date.now(), o = {}) {
   if (cfg?.chaseWait === false) return { on: false, sw: 0, f: CHASE.f0, why: '⚙에서 꺼짐' };
   if (cfg?.mode === 'hand') return { on: false, sw: 0, f: CHASE.f0, why: '직접 주문 모드는 안 씀' };
   const list = o.list || chaseLog(), t = chaseTune(list), off = chaseOff(now, list), pr = chasePremise(o.preds || preds()), base = { on: false, f: t.f, t, pr }, sg = v => `${v > 0 ? '+' : ''}${v}%`;

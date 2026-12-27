@@ -10,6 +10,7 @@
 //   · up·nS 는 표시 줄 평균도 + · 새 날짜로 2번 연속 → 켬 · 증명이 풀리면 끔 (그 뒤 날짜로만 다시) · 켠 뒤 시험 기간 (probFail)
 //  켜지면 (⚙ chartFeat 자동): 점수 합계 조정 (CF.adj): 오름 맞음 +0.3 · 저항 근처 −0.3 · 지지 근처 +0.2 (증명된 칸만) · 점수판 줄 cfA
 //   ⚙ 그림자: 기록·증명만 · ⚙ 끔: 기록도 안 함 (예전 그대로)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { clusterRows } from './numbers.js';
@@ -189,7 +190,7 @@ export function cfStep(s0, rows, today, now = Date.now()) {
     g.look = { day: today, B: P.B, n: P.n, m: P.m, t: P.t, crit: P.crit, ok: P.ok };
     if (!g.on) {
       g.up = P.ok ? Math.min(CF.looks, (g.up || 0) + 1) : 0;
-      if (g.up >= CF.looks) { Object.assign(g, { on: true, up: 0, at: now, from: dayAdd(today, -1), k: DIR[k] > 0 ? famK() : null }); changes.push({ kind: 'on', key: k, ...P }); }
+      if (g.up >= CF.looks && (DIR[k] <= 0 || refOk(`cf:${k}`, refDay(P), { ko: `📊 차트 특징 ${k}`, now }))) { Object.assign(g, { on: true, up: 0, at: now, from: dayAdd(today, -1), k: DIR[k] > 0 ? famK() : null }); changes.push({ kind: 'on', key: k, ...P }); }
     } else {
       const W = cfProof(rows, k, g.from || null, g.k ?? null), pf = DIR[k] > 0 && probFail(W.B, W.mA);
       g.look.pB = W.B; g.look.pM = W.mA;

@@ -18,6 +18,7 @@
 //   켠 뒤 처음 20일 시험 기간 (probFail) · 증명 풀리면 닫음 (cut) · ⚙ scalpSplit: auto(기본 · 증명되면 실전) / off / on(증명 없이 실전)
 //  안전: 두 번 안 삼 (코인마다 하나 · 매수 잠금 · 다른 더 사기·매도 중이면 안 삼) · 20분 지나면 끝 (앱이 꺼졌다 켜져도 지난 자리로 안 삼 · 확인 봉이 2분 넘게 지났으면 안 삼)
 //   · 결과를 모르는 주문은 posId 로 같은 보유에 합침 (v222) · 일지·손익·AI 점수는 한 거래 · 그림자 채점은 매매에 안 닿음 (오류도 안 던짐)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, roWatch } from './store.js';
 import { riskCrit, heldCrit, famK, probFail, FAM } from './famcrit.js';
 import { dayT, kstDay, barCrit } from './scorebar.js';
@@ -238,7 +239,7 @@ export function sspStep(s0, days, now = Date.now()) {
   let change = null;
   if (!s.open) {
     s.up = T.ok ? Math.min(SSP.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= SSP.looks) change = { kind: 'open', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, sM: T.sM, oM: T.oM };
+    if (s.up >= SSP.looks && refOk('scalpSplit', refDay(T), { ko: '✂ 스캘핑 나눠 사기', now })) change = { kind: 'open', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, sM: T.sM, oM: T.oM };
   } else {
     const after = (days || []).filter(x => (!s.from || x.d > s.from) && x.xs?.length).slice(0, FAM.probMax), W = sspProof(after, null, s.k ?? null);
     s.look.pB = W.D; s.look.pM = W.mean;

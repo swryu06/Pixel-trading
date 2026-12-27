@@ -9,6 +9,7 @@
 //  ✅ 증명(⚙ 자동): 순서가 다른 정기 회의 40번↑ · 예측 통과율(새 > 지금) · 실제 통과율(심사한 후보 중 새 순서 3자리 안 > 지금) · 짝 비교 xr t > −0.5
 //     ② 는 ①이 실전일 때 + 넓게 훑기 그림자 40번↑ (바꿀 후보 xr − 바뀔 후보 xr 짝 t > −0.5)
 //  ↩ 되돌리기: 실전 뒤 회의 20번의 실제 산 거래 합 < 0 이고 같은 회의 지금 순서 추정보다 나쁘면 3일 그림자로
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { dprLog, dprFeat, dprLab } from './dainpred.js';
 import { preds, trades, simcal } from './journal.js';
@@ -315,10 +316,10 @@ export function spTick(cfg, { now = Date.now(), list = null, trs = null } = {}) 
         return { say: `🎯 시완 통과 순서: 새 순서로 바꾼 뒤 회의 ${A.length}번 산 거래 합 ${act}% (지금 순서였으면 약 ${est}%) → ${SP.offDays}일 그림자로 되돌립니다 (자동 되돌리기)` };
       }
     }
-    if (!st.w && g?.wProven) { putSt({ ...nx, w: true, wAt: now }); return { say: `🔭 넓게 훑기 증명 (${g.wn}번 · 바꾼 코인 평균 ${g.wmd > 0 ? '+' : ''}${g.wmd}%p · t ${g.wt}) → 회의 후보 낮은 자리를 더 나은 코인으로 바꿉니다` }; }
+    if (!st.w && g?.wProven && refOk('simPassW', { t: g.wt, df: (g.wn || 0) - 1, n: g.wn }, { ko: '🔭 넓게 훑기', now })) { putSt({ ...nx, w: true, wAt: now }); return { say: `🔭 넓게 훑기 증명 (${g.wn}번 · 바꾼 코인 평균 ${g.wmd > 0 ? '+' : ''}${g.wmd}%p · t ${g.wt}) → 회의 후보 낮은 자리를 더 나은 코인으로 바꿉니다` }; }
     putSt(nx); return null;
   }
-  if (spMode(cfg) === 'auto' && g?.proven) {
+  if (spMode(cfg) === 'auto' && g?.proven && refOk('simPass', { t: g.t, df: (g.n || 0) - 1, n: g.n }, { ko: '🎯 시완 통과 순서', now })) { // 🧮 v228.92 심판 보류 → 그림자 그대로 (회의 단위 · 코인·절반 규칙 n/a)
     putSt({ ...nx, on: true, onAt: now, w: false, said: 1 });
     return { say: `🎯 시완 통과 순서 증명: 순서가 다른 회의 ${g.n}번 · 예측 매수 ${g.pn} vs ${g.pc} · 실제 통과율 ${Math.round(g.rn * 100)}% vs ${Math.round(g.rc * 100)}% · xr 차이 ${g.md > 0 ? '+' : ''}${g.md}%p (t ${g.t}) → 오늘부터 새 순서로 심사 3자리를 정합니다` };
   }

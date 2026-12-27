@@ -15,6 +15,7 @@
 //   (아무 이득 없는 세계 · 장 흐름 공유 30% · 매번 다시 봄 · 잘못 켜짐: 흐름 1시간 300~1000줄 0.5~1.5% · 6시간 1000줄 2.5% · 2000줄 4% · 24시간 300줄 0%,
 //    24시간 1000줄은 약 10% (며칠 이어지는 흐름은 남는 힘과 구별이 안 됨 · 그 흐름이 이어지는 동안은 실제로도 +) · 진짜 +0.4%면 72~98% 켬)
 //  켜지면 ⚡스캘핑 자동 매수에서 평소 크기의 1/4로 바로 삼 (🚫 최소 매수 크기 바닥은 안 씀 · 5,000원↑ · 빠른 돌파 보유 1개 · 하루 6번). 실제 거래는 매수 유형 'fast' → 🧭 성적이 나쁘면 쉼
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { load, save } from './store.js';
 import { SCALP } from './sim.js';
 import { simTrade, openedOf } from './backtest.js';
@@ -91,9 +92,9 @@ export function fastEps(rows, min = FAST.epMin) {
   const open = {}, out = [];
   for (const r of [...rows].sort((a, b) => a.at - b.at)) {
     const c = open[r.m];
-    if (c && r.at - c.t < min * 60e3) { c.xs.push(r.net); c.t = r.at; } else out.push(open[r.m] = { t0: r.at, t: r.at, xs: [r.net] });
+    if (c && r.at - c.t < min * 60e3) { c.xs.push(r.net); c.t = r.at; } else out.push(open[r.m] = { t0: r.at, t: r.at, xs: [r.net], m: r.m });
   }
-  return out.map(c => ({ t0: c.t0, n: c.xs.length, x: mean(c.xs) }));
+  return out.map(c => ({ t0: c.t0, n: c.xs.length, x: mean(c.xs), m: c.m }));
 }
 // 시간 칸 통계: 묶음 → H시간 칸 평균(시간 순) → t. 옆 칸끼리 이어진 장 흐름(L칸까지)은 Newey-West(바틀렛)로 분산에 넣음 → 흐름이 길어도 t 가 부풀지 않게
 //  돌려줌 { m(칸 수), mean, t, h1, h2(앞·뒤 절반 칸 평균) }
@@ -142,7 +143,7 @@ export function fastStep(st0, rows, now = Date.now(), P = FAST) {
   if (st.s === 'cand') {
     const C = fastConf(eps, st.cand, f, P);
     if (!C.ready) return { st, T, C, nw: C.n };
-    return C.ok && T.pass ? { st: { s: 'on', since: st.since, at: now, ...F }, changed: 'on', T, C, nw: C.n, nm: C.mean } : { st: { s: 'sh', since: st.cand, at: now, f: f + 1 }, changed: 'fail', T, C, nw: C.n, nm: C.mean };
+    return C.ok && T.pass && refOk('fast', { t: C.t, df: C.n - 1, n: C.n, rows: eps.filter(c => c.t0 > st.cand).map(c => ({ m: c.m, at: c.t0, v: c.x })) }, { ko: '⚡ 빠른 돌파', now }) ? { st: { s: 'on', since: st.since, at: now, ...F }, changed: 'on', T, C, nw: C.n, nm: C.mean } : { st: { s: 'sh', since: st.cand, at: now, f: f + 1 }, changed: 'fail', T, C, nw: C.n, nm: C.mean };
   }
   return T.pass ? { st: { s: 'cand', since: st.since, cand: now, at: now, ...F }, changed: 'cand', T } : { st, T };
 }

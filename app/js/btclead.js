@@ -7,6 +7,7 @@
 //  ③ 그림자: 그 값에 샀다고 적고 (손절·목표 = 스캘핑 계획 scalpPlan · 손절 1.2% 상한) → 65분 뒤 1분봉 실제 길로 채점 (수수료 0.04 + 미끄러짐 0.05 · 양쪽)
 //  ④ 증명: 채점 30줄↑ · 평균 > 0 · 신호(묶음)별 t > 2 → ⚙ 'auto' 면 📢📦 코드 매수 길(codeBuy · 잠금·모든 확인 그대로) · 첫 20번 ×0.5
 //  ⑤ 되돌리기: 실전 최근 20번(5번↑) 손익 % 합 < 0 → 3일 그림자만
+import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { normCandles } from './ta.js';
 import { scalpPlan, SCALP } from './sim.js';
 import { sizePlan } from './risk.js';
@@ -147,7 +148,9 @@ export const blSizeK = (trades, P = BL) => (blLive(trades).length < P.halfN ? P.
 export function blStage(cfg, st, now = Date.now()) {
   const md = blMode(cfg); if (md === 'off') return 'off';
   if (+st?.off > now) return 'rest';
-  return md === 'auto' && blProof(st?.rows).ok ? 'live' : 'shadow';
+  if (md !== 'auto') return 'shadow';
+  const P = blProof(st?.rows);
+  return refLive('btcLead', P.ok, () => ({ t: P.t, df: P.ev - 1, n: P.n, rows: (st?.rows || []).filter(r => fin(r?.net)).map(r => ({ m: r.m, at: r.at, v: r.net })) }), { ko: '🔗 비트코인 따라잡기', now }) ? 'live' : 'shadow'; // 🧮 v228.92 심판 보류 → 그림자
 }
 
 // ── 저장

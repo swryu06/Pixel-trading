@@ -4,6 +4,7 @@
 //  · 종류별 평균 → 전체 평균 쪽으로 k=8 줄임 → 기찬 점수 몫 ×0.5~1.5 (부호는 절대 안 바뀜 · 해킹·유의 악재는 덜 나쁘게 안 만듦)
 //  · 그림자: 점수판 줄에 nc(종류)·ncD(바뀌었을 몫) 기록 → 증명(뉴스 후보 30↑ · 회의 1등 xr 차이 t>1) → 실전 (⚙ newsCal auto)
 //  · 실전 뒤 뉴스 매수 20번 합 < 0 이고 그림자(원래 점수)보다 못하면 3일 되돌림
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, isEvidenceTeam } from './store.js';
 
 export const NC = Object.freeze({ k: 8, minAll: 8, ref: 1, sMin: 0.5, sMax: 1.5, last: 800, proofN: 30, proofT: 1, revN: 20, restDays: 3, memoMs: 10 * 60e3, teamMs: 20 * 60e3, st: 'newsCalSt' });
@@ -101,6 +102,17 @@ export function pairT(rs, raw, alt, cnt) {
   const m = mean(ds), sd = ds.length > 1 ? Math.sqrt(ds.reduce((s, x) => s + (x - m) ** 2, 0) / (ds.length - 1)) : 0;
   return { n, meets: ds.length, d: r3(m), t: sd > 0 ? +(m / (sd / Math.sqrt(ds.length))).toFixed(2) : null };
 }
+// 🧮 v228.92 증명 심판용: 회의마다 { at, m(다른 점수 1등 코인), v(1등 xr 차이) } (pairT 와 같은 묶음)
+export function pairRows(rs, raw, alt, cnt) {
+  const g = new Map(), out = [];
+  for (const p of rs || []) { if (!g.has(p.at)) g.set(p.at, []); g.get(p.at).push(p); }
+  for (const [at, arr] of g) {
+    if (arr.length < 2 || !arr.some(cnt)) continue;
+    const top = f => arr.reduce((a, p) => (f(p) > f(a) ? p : a), arr[0]), b = top(alt);
+    out.push({ at: Date.parse(at) || 0, m: b.market || '', v: b.xr - top(raw).xr, k: `meet|${at}` });
+  }
+  return out;
+}
 export const proofOk = (P, needN) => P.n >= needN && P.d > 0 && P.t != null && P.t > NC.proofT;
 // 되돌림: 실전(act) 뒤 실제 매수 줄(합계 ≥ 기준) 최근 revN 번 합 < 0 이고, 같은 기간 원래 점수로 샀을 줄 합보다 못함
 export function revertOf(rs, { flag, delta, n = NC.revN }) {
@@ -126,6 +138,7 @@ export function ncTick(cfg, now = Date.now(), list = null) {
   }
   const P = ncProof(list, st.from || 0);
   if (!proofOk(P, NC.proofN)) return null;
+  if (!refOk('newsCal', () => ({ rows: pairRows(rowsOf(list).filter(p => fin(p.xr) && fin(p.total) && fin(p.ncD) && Date.parse(p.at) >= (st.from || 0)).slice(-NC.last), p => p.total - (p.ncA ? p.ncD : 0), p => p.total + (p.ncA ? 0 : p.ncD), p => !!p.nc), t: P.t, df: P.meets - 1 }), { ko: '📰 뉴스 종류 맞춤', now })) return null; // 🧮 v228.92 심판 보류 → 그림자 그대로
   save(NC.st, { ph: 'act', at: now, P });
   return { say: `📰 뉴스 종류 맞춤 실전: 뉴스 후보 ${P.n}개 · 회의 ${P.meets}번 1등 차이 +${P.d}% (t ${P.t}) → 기찬 점수 몫을 종류별로 ×0.5~1.5` };
 }

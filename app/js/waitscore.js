@@ -24,6 +24,7 @@
 //    (하루 넘게 이어지는 흐름은 진짜 차이와 구별이 어려움 · ⚙ 눌림 대기 기본 꺼짐) · 진짜 +0.3%p 면 600줄에 약 80% 켬)
 //   켠 뒤엔 평균 > 0 · t ≥ 1 인 동안 유지 (저장 'waitTune': { on, at } 또는 후보 { c: 후보가 된 때 마지막 줄 시각 })
 //   now 는 카드에 보여 주기만 (회의가 기다리라 한 작전을 바로 사기로 바꾸지 않음). 기록이 얇으면 오늘 그대로(끝까지)
+import { refOk, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { simTrade } from './backtest.js';
 import { barMs, nowBars, driftLog } from './entry.js';
@@ -94,6 +95,7 @@ export function waitTune(cfg, list = waitLog(), now = Date.now()) {
   const f = clStat(waitClusters(rows.filter(e => e.at > st.c + WS.gapH * 3600e3), d)); // 후보가 된 뒤 36시간 지나 세운 작전만 (같은 장 흐름이 두 시험을 같이 통과시키지 않게)
   if (f.m < WS.freshC) return { ...base, s, f, cand: 1, why: `${stat} → 확인 중: ${WS.gapH}시간 뒤 새 작전 ${f.m}/${WS.freshC}묶음` };
   if (!good(f)) { save('waitTune', { c: lastAt }); return { ...base, s, f, cand: 1, why: `${stat} · 새 ${f.m}묶음 ${sg(f.mean)}%p · t ${f.t} (확인 못 함 → 다시 ${WS.freshC}묶음)` }; }
+  if (!refOk('waitTune', { t: f.t, df: (f.m || 0) - 1, n: f.m, h: [s.h1, s.h2] }, { ko: '⏳ 절반 깊이 대기', now })) return { ...base, s, f, cand: 1, ref: 1, why: `${stat} · ${refWhy('waitTune') || RF_SAY}` }; // 🧮 v228.92 심판 보류 → 후보 그대로
   save('waitTune', { on: 1, at: now });
   return { on: true, dep: 'half', s, f, why: `${stat} · 앞 ${sg(s.h1)} · 뒤 ${sg(s.h2)} · 새 ${f.m}묶음 ${sg(f.mean)}%p · t ${f.t}` };
 }
