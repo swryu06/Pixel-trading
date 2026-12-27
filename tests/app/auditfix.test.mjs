@@ -195,7 +195,7 @@ test('화면: 🔍 산 것 ✅ 초록 위 초록 아님 · 📐 표 좁은 폰 �
 
 test('README · 모델 이름 없음', () => {
   const rd = read('app/README.md');
-  assert.match(rd, /\n## v228\.\S+ 🔧 점검 결과 고치기 \(매수 금액 한도/, 'README 칸 있음');
+  assert.match(rd, /\n## v228\.\S+ 🔧 점검 결과 고치기 \(매수 금액 한도/, '## 자리'); // 🎚 v228.136 뒤로 새 절이 붙어도
   for (const f of ['codebuy.js', 'risk.js', 'tkrr.js', 'hunt.js', 'amwait.js']) assert.doesNotMatch(read(`app/js/${f}`).split('\n').filter(l => /점검/.test(l)).join('\n'), /claude|opus|sonnet|haiku|fable/i, f);
 });
 
