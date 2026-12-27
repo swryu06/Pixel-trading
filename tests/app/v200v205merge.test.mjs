@@ -43,7 +43,7 @@ test('🤖 코드 매수 한 길: 📖 넓은 호가로 안 삼 → 하루·오�
     ui: { say: (w, t) => said.push(t), fx() {}, popup() {} },
     broker: { cashKRW: async () => 1e6, buy: async () => { throw Object.assign(new Error('📖 A 호가 차이가 넓어 사지 않습니다'), { bookSkip: true, nofill: true }); } },
   };
-  const r = await e.codeBuy({ m: 'KRW-A', px: 3000, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0); // 🎯 v228.115 빗썸 실제 호가 표: 100원은 1원 칸(1%) → 3000원
+  const r = await e.codeBuy({ m: 'KRW-A', px: 3000, stopPct: 1, targetPct: 2, via: 'reentry', tag: 'reentry' }, T0); // 🎯 v228.118 빗썸 실제 호가 표: 100원은 1원 칸(1%) → 3000원
   assert.match(r.no, /호가 차이/); assert.equal(e.st.day.trades, 0); assert.equal(e.st.day.code, 0); assert.equal(errs, 0); assert.equal(e.codeIn, null);
   assert.ok(!said.some(t => /코드 매수 실패/.test(t))); assert.ok(logs.some(t => /호가 차이/.test(t)));
   // 진짜 실패는 그대로 실패 (오류로 셈)

@@ -29,7 +29,7 @@ function eng(o = {}) {
     ui: { say() {}, fx() {}, popup() {} },
     broker: { cashKRW: async () => 1e6, buy: async (st, m, krw, px) => { bought.push({ m, krw, px }); return { qty: krw / px, avg: px, cost: krw }; } },
     krwMarkets: async () => ['KRW-ABC', 'KRW-BTC'],
-    // 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 3000원대로
+    // 🎯 v228.118 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 3000원대로
     api: { warnings: async () => [], orderbook: async () => [{ orderbook_units: [{ ask_price: 3000, bid_price: 2997, ask_size: 10, bid_size: 10 }] }], candles: async () => Array.from({ length: 15 }, (_, i) => ({ candle_date_time_kst: '2026-12-22T11:' + String(45 + i).padStart(2, '0') + ':00', opening_price: 2970, high_price: 2970, low_price: 2970, trade_price: 2970, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 })) },
   };
   Object.assign(e, o);

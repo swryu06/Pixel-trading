@@ -7,9 +7,11 @@
 //   2 🎚 승우 매수인데 확신이 기준보다 5점 이내로 모자람 (🧪 맛보기가 못 사는 경우만 · 맛보기가 사면 안 더함) → ×0.25
 //   3 🔁 숫자 근거 없는 승우 관망 → 코드 숫자표를 보여 주고 한 번 다시 묻기 (하루 6번 · 같은 모델·예산) → 매수면 평소 크기 (뒤 관문 그대로)
 //   6 ➕ 같은 회의 2등 후보도 기준·위원회·승우를 통과하면 ×0.5 (회의당 1개 · 새 회의 안 엶 · 심사 하나만 더)
+//   7 🧱 v228.115 다인이 '바로 위 저항·매도벽' 하나만으로 관망 (승우 앞에서 멈춤) → 4번과 같은 15분 조건 주문 ×0.5
+//        걸 때·닿을 때 둘 다 코드 리스크 팀(태오→민호→서진 · 타이밍 위험은 안 셈)이 막으면 안 삼 · 공지·BTC 급락·호가 얇음이면 안 걸음
 //  순서: 저항 강함→4 · 약함/모름→1 · 승우 SMALL_BUY→5 · 그 밖 기준 아래 매수→2 · 숫자 없는 관망→3
-//  안전: 꼬리표 pos.ai.am = '1'~'6' (거래 trade.ai.am) · 하루 이 길로 산 것 15건까지 · 손절·예산·동시 보유·하루 손실·브레이커·공지·호가 얇음·BTC 급락·틱 검사는 그대로
-//   ↩ 자동 복귀: 항목마다 최근 15건 비용 뺀 평균 < 0 · t < −1 → 그 항목 3일 연습(기록만) · 전체 최근 30건 평균 < 0 · t < −1.5 → 6개 모두 3일 연습
+//  안전: 꼬리표 pos.ai.am = '1'~'7' (거래 trade.ai.am) · 하루 이 길로 산 것 15건까지 · 손절·예산·동시 보유·하루 손실·브레이커·공지·호가 얇음·BTC 급락·틱 검사는 그대로
+//   ↩ 자동 복귀: 항목마다 최근 15건 비용 뺀 평균 < 0 · t < −1 → 그 항목 3일 연습(기록만) · 전체 최근 30건 평균 < 0 · t < −1.5 → 7개 모두 3일 연습
 //   연습(⚙ shadow · 쉼 · 하루 한도)은 그때 샀다면을 줄로 남기고 60분 뒤 비용 빼고 채점 (holdbook 과 같은 셈 · mbOutcome)
 //  가벼운 모듈 (store · rsoft · acevo · morebuy 만 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js 안 바꿈)
 import { load, save, srvView } from './store.js';
@@ -18,9 +20,9 @@ import { avConcrete } from './acevo.js';
 import { mbOutcome, tOf, kstDay } from './morebuy.js';
 
 export const AM = Object.freeze({ st: 'aceMoreSt', log: 'aceMoreLog', bk: 'aceMoreBook', wk: 'aceMoreW', dayCap: 15, rqCap: 6, itN: 15, itT: -1, gN: 30, gT: -1.5, offDays: 3, lowGap: 5, watchMin: 15, trigMs: 60e3, brkVol: 1.2, volN: 20, band: 0.3, maxW: 3, runPct: 0.5, runR: 0.5, pollMs: 10e3, dedupMin: 60, days: 21, cap: 900, gradeMin: 65, maxAgeH: 16, perRun: 24, tickMs: 10 * 60e3, keepLog: 400, slimMax: 1500 });
-export const AM_G = Object.freeze(['1', '2', '3', '4', '5', '6']);
-export const AM_K = Object.freeze({ 1: 0.5, 2: 0.25, 3: 1, 4: 0.5, 5: 0.3, 6: 0.5 });
-export const AM_KO = Object.freeze({ 1: '🧱 저항 약함 → 작게', 2: '🎚 확신 조금 모자람', 3: '🔁 숫자표 보고 다시 묻기', 4: '⏳ 저항 넘으면·눌리면 사기', 5: '🤏 승우 작게 사기', 6: '➕ 2등도 작게' });
+export const AM_G = Object.freeze(['1', '2', '3', '4', '5', '6', '7']);
+export const AM_K = Object.freeze({ 1: 0.5, 2: 0.25, 3: 1, 4: 0.5, 5: 0.3, 6: 0.5, 7: 0.5 });
+export const AM_KO = Object.freeze({ 1: '🧱 저항 약함 → 작게', 2: '🎚 확신 조금 모자람', 3: '🔁 숫자표 보고 다시 묻기', 4: '⏳ 저항 넘으면·눌리면 사기', 5: '🤏 승우 작게 사기', 6: '➕ 2등도 작게', 7: '🧱 다인 매도벽 → 넘으면 사' });
 export const AM_PH = Object.freeze({ l: '실전', r: '쉼', s: '연습', o: '꺼짐', c: '오늘 한도' });
 const HARD = ['notice', 'btc_drop', 'thin_book']; // 숫자 근거가 없어도 다시 묻지 않는 위험 (공지·BTC 급락·호가 얇음)
 const fin = Number.isFinite;
@@ -34,7 +36,7 @@ const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-
 const won = v => (+v).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
 const rtOf = cfg => { const v = ((+cfg?.feePct || 0) + (+cfg?.slippagePct || 0)) * 2; return fin(v) && v > 0 ? v : 0.18; };
 // 빗썸 호가 단위 (wall.js tickOf 와 같은 표 · 가벼운 모듈이라 따로)
-export const amTickSz = p => { p = +p || 0; return p >= 1e6 ? 1000 : p >= 5e5 ? 500 : p >= 1e5 ? 100 : p >= 5e4 ? 50 : p >= 1e4 ? 10 : p >= 5e3 ? 5 : p >= 100 ? 1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001; }; // 🎯 v228.115 빗썸 실제 표
+export const amTickSz = p => { p = +p || 0; return p >= 1e6 ? 1000 : p >= 5e5 ? 500 : p >= 1e5 ? 100 : p >= 5e4 ? 50 : p >= 1e4 ? 10 : p >= 5e3 ? 5 : p >= 100 ? 1 : p >= 10 ? 0.01 : p >= 1 ? 0.001 : 0.0001; }; // 🎯 v228.118 빗썸 실제 표
 const pxR = v => +(+v).toPrecision(8);
 
 export const amMode = cfg => (cfg?.aceMore === 'off' ? 'off' : cfg?.aceMore === 'shadow' ? 'shadow' : 'live');
@@ -114,10 +116,10 @@ export function amStep(cfg, trades = [], now = Date.now()) {
   const st = amState(), says = [], tm = cfg?.mode === 'live' ? 'live' : cfg?.mode === 'dry' ? 'dry' : null, T = tagged(trades, tm);
   let ch = false;
   for (const g of AM_G) { const x = (st.it[g] ||= {}); if (x.rest && !restOn(x, now)) { x.from = +x.rest.until; delete x.rest; ch = true; says.push(`👔 승우 매수 늘리기 ${g}번(${AM_KO[g]}): ${AM.offDays}일 연습 끝 → 다시 실전 (그 뒤 거래만 셈)`); } }
-  if (st.g.rest && !restOn(st.g, now)) { st.g.from = +st.g.rest.until; delete st.g.rest; ch = true; says.push(`👔 승우 매수 늘리기: 전체 ${AM.offDays}일 연습 끝 → 6가지 다시 실전`); }
+  if (st.g.rest && !restOn(st.g, now)) { st.g.from = +st.g.rest.until; delete st.g.rest; ch = true; says.push(`👔 승우 매수 늘리기: 전체 ${AM.offDays}일 연습 끝 → ${AM_G.length}가지 다시 실전`); }
   if (!restOn(st.g, now)) {
     const xs = T.filter(x => x.at >= (+st.g.from || 0)).slice(-AM.gN), S = amStat(xs);
-    if (S.n >= AM.gN && S.m < 0 && S.t != null && S.t < AM.gT) { const until = now + AM.offDays * DAY; st.g.rest = { until, at: now, ...S }; ch = true; says.push(`↩ 👔 승우 매수 늘리기로 산 최근 ${S.n}건 평균 ${sg(S.m)} (t ${S.t}) → 6가지 모두 ${AM.offDays}일 연습 (기록만 · ${md(until)} 뒤 다시)`); }
+    if (S.n >= AM.gN && S.m < 0 && S.t != null && S.t < AM.gT) { const until = now + AM.offDays * DAY; st.g.rest = { until, at: now, ...S }; ch = true; says.push(`↩ 👔 승우 매수 늘리기로 산 최근 ${S.n}건 평균 ${sg(S.m)} (t ${S.t}) → ${AM_G.length}가지 모두 ${AM.offDays}일 연습 (기록만 · ${md(until)} 뒤 다시)`); }
   }
   for (const g of AM_G) {
     const x = st.it[g]; if (restOn(x, now)) continue;
@@ -144,14 +146,14 @@ const codesOf = a => [...new Set((Array.isArray(a?.risk_codes) ? a.risk_codes : 
 export function amWatchSpec(pick, plan, J, o = {}) {
   const px = +pick?.ticker?.price, now = o.now ?? Date.now(); if (!(px > 0) || !J) return null;
   const ru = Array.isArray(pick?.cf?.ru) ? pick.cf.ru.filter(x => Array.isArray(x) && +x[0] > 0).map(x => [+x[0], +x[1] || 0]) : [];
-  let lvl = null;
-  if (J.why === 'wall') { const w = +pick?.tape?.askWall?.price; lvl = w > px ? w : fin(+J.wall) ? px * (1 + J.wall / 100) : null; }
+  let lvl = fin(+o.lvl) && +o.lvl > px ? +o.lvl : null; // 7: 다인이 본 매도벽 값 그대로
+  if (!(lvl > px) && J.why === 'wall') { const w = +pick?.tape?.askWall?.price; lvl = w > px ? w : fin(+J.wall) ? px * (1 + J.wall / 100) : null; }
   if (!(lvl > px)) { const up = ru.filter(x => x[0] > px).sort((a, b) => a[0] - b[0])[0]; lvl = up ? up[0] : fin(+J.rp) && J.rp > 0 ? px * (1 + J.rp / 100) : null; }
   const stop = +plan?.stop_price; if (!(lvl > px) || !(stop > 0 && stop < px)) return null;
   const supL = ru.filter(x => x[0] < px && x[0] > stop).sort((a, b) => b[0] - a[0])[0], e = +o.entry;
   const sup = supL ? supL[0] : e > stop && e <= px ? e : px;
   const tg = +plan?.target_price, sp0 = +pick?.book?.spreadPct;
-  return { lvl: pxR(lvl), brk: pxR(lvl + amTickSz(lvl)), sup: pxR(sup), lo: pxR(sup * (1 - AM.band / 100)), stop: pxR(stop), px0: px, sp: r3((1 - stop / px) * 100), ...(tg > px ? { tp: r3((tg / px - 1) * 100) } : {}), ...(fin(sp0) && sp0 > 0 ? { hs: r3(sp0 / 2) } : {}), at: now, until: now + AM.watchMin * 60e3, why: J.why || 'level' };
+  return { lvl: pxR(lvl), brk: pxR(lvl + amTickSz(lvl)), sup: pxR(sup), lo: pxR(sup * (1 - AM.band / 100)), stop: pxR(stop), px0: px, sp: r3((1 - stop / px) * 100), ...(tg > px ? { tp: r3((tg / px - 1) * 100) } : {}), ...(fin(sp0) && sp0 > 0 ? { hs: r3(sp0 / 2) } : {}), at: now, until: now + AM.watchMin * 60e3, why: J.why || 'level', ...(o.g ? { g: String(o.g) } : {}) };
 }
 // 어느 항목인가 (순수 · a 를 안 고침): { g, k, w?, J? } | null
 //  o: { a, bar{need,min,po}, pick, plan, cfg, keys(RISK_KEYS), ngCut, acd(승우 조건부 실전), unread, entry, now }
@@ -224,6 +226,47 @@ export async function amAce(o = {}) {
       : `👔 승우: ${nm} 확신 ${Math.round(c0)}%로 기준 ${bar.need}%에 조금 모자라 아주 작게 사요 (×${P.k})`;
   say(t); return { g: P.g, k: P.k, say: t };
 }
+// ── 7 🧱 다인 매도벽 관망 (승우 앞에서 멈춘 회의 · v228.112) ─────────────
+// 다인 관망 이유가 '바로 위 저항·매도벽' 하나뿐인가: 코드 계획 = 동헌 매도벽이 목표 바닥 아래(d.hold) · 위험 칸 없음 / AI·섞은 계획 = 위험 칸이 resistance 하나
+export function amDainWallOnly(z, dp) {
+  if (!z || !dp?.ok || z.verdict !== 'HOLD' || z.wait || dp.d?.decision !== 'HOLD') return false;
+  const codes = codesOf(z);
+  if (dp.code) return !!dp.d?.hold && !codes.length;
+  return codes.length === 1 && codes[0] === 'resistance';
+}
+// 코드 리스크 팀 사전 검토(agents preRisk) → 막는 이유 ('' 이면 통과): 서진 손익 비율 · 둘 이상 반대 · 공지·BTC 급락·호가 얇음
+export function amRkWhy(rk) {
+  if (!rk || typeof rk !== 'object') return '리스크 팀 검토 없음';
+  if (!rk.ok) return String(rk.why || '리스크 팀 반대').slice(0, 80);
+  const hard = [...new Set(Object.values(rk.codes || {}).flat())].filter(c => HARD.includes(c));
+  return hard.length ? `위험 ${hard.join('·')}` : '';
+}
+// 리스크 팀 결론 → 주문 크기 칸 (서진 크기 · 1 위로 안 감)
+export function amDainGuard(rk) {
+  const v = rk?.views || {}, n = +v.NEUT?.size_multiplier;
+  return { approve: true, size_multiplier: fin(n) && n > 0 ? Math.max(0.25, Math.min(1, n)) : 1, premortem: String(v.CONS?.premortem || v.CONS?.key_risk || ''), summary: '🧱 다인 매도벽 조건 주문 (코드 리스크 팀 통과)', code: true };
+}
+// 어느 조건 주문인가 (순수): o { z, dp, pick, cfg, rk, cf, held, now } → { g:'7', k, w, J } | null
+export function amDainPick(o = {}) {
+  const { z, dp, pick, cfg = {} } = o;
+  if (o.cf || o.held || !amDainWallOnly(z, dp) || amRkWhy(o.rk)) return null;
+  const px = +pick?.ticker?.price; if (!(px > 0)) return null;
+  let J = null; try { J = rsJudge(pick, cfg); } catch { J = null; }
+  const hv = +dp.d?.hold?.v, J7 = { ...(J || {}), why: 'wall' };
+  const w = amWatchSpec(pick, dp.plan, J7, { entry: px, now: o.now, g: '7', ...(hv > px ? { lvl: hv } : {}) });
+  return w ? { g: '7', k: AM_K[7], w, J: J7 } : null;
+}
+// 다인 관망 직후 (agents judge · 승우 안 부름): { g:'7', k, w, guard, say } 또는 null (예전 그대로)
+export function amDain(o = {}) {
+  const cfg = o.cfg || {}, now = o.now ?? Date.now();
+  if (amMode(cfg) === 'off') return null;
+  const P = amDainPick({ ...o, cfg, now }); if (!P) return null;
+  const gate = amGate(cfg, '7', now); if (gate === 'off') return null;
+  const w = { ...P.w, live: gate === 'live' }, nm = o.pick?.name || o.pick?.market || '';
+  const t = `👔 승우: ${nm} 다인 매도벽 관망 (${won(w.lvl)}원) → ${amWatchText(w)} · ×${P.k}${w.live ? '' : ' · 👻 연습 (닿으면 기록만)'}`;
+  try { o.io?.say?.('ACE', t); } catch { /* 말만 */ }
+  return { g: '7', k: P.k, w, guard: amDainGuard(o.rk), say: t };
+}
 // 6번 연습 줄 (2등이 통과했지만 기록만)
 export function amSixRow(r, cfg, now = Date.now()) { try { const row = amRowOf('6', r?.pick, r?.plan, cfg, now); return row ? amAddRow(row, now) : false; } catch { return false; } }
 
@@ -256,12 +299,13 @@ export const amMethods = {
   amAdd(r, now = Date.now()) {
     try {
       const w = r?.amW; if (!w || !r.market || r.decision === 'BUY' || amMode(this.cfg) === 'off' || srvView()) return null;
-      const live = !!w.live && amGate(this.cfg, '4', now) === 'live';
+      const g = AM_G.includes(String(w.g)) ? String(w.g) : '4', live = !!w.live && amGate(this.cfg, g, now) === 'live';
       for (const o of this.amOn || []) if (o.m === r.market) o.done = 1;
       this.amOn = (this.amOn || []).filter(x => !x.done);
       while (this.amOn.length >= AM.maxW) this.amOn.shift().done = 1;
       const x = { id: `${r.market}|${now}`, m: r.market, n: r.name || r.market, w, at: now, live, res: live ? r : null };
       this.amOn.push(x); this.amLoaded = 1; wSave(this.amOn);
+      if (g === '7') try { this.ui?.say?.('ACE', `👔 승우: ${x.n} 🧱 다인 매도벽 조건 주문 걸어 둠 · ${amWatchText(w)}${live ? '' : ' · 👻 연습'}`); } catch { /* 말만 */ }
       return x;
     } catch { return null; }
   },
@@ -281,13 +325,20 @@ export const amMethods = {
     const r0 = x.res;
     if (this.busy || this.st?.pending || this.buyN > 0 || this.waitIn) return 'busy';
     if (!this.timer || this.reloading) return 'halt';
-    if (amGate(this.cfg, '4', now) !== 'live') return 'off';
-    const k = px / x.w.px0, pl = r0.plan || {};
+    const g = AM_G.includes(String(x.w?.g)) ? String(x.w.g) : '4';
+    if (amGate(this.cfg, g, now) !== 'live') return 'off';
+    if (g === '7' && !(+r0?.amP?.plan?.stop_price > 0 && r0?.amP?.guard)) return 'no'; // 🧱 다인 계획·리스크 팀 칸 없이는 안 삼 (크기·손절 모름)
+    const k = px / x.w.px0, pl = r0.plan || r0.amP?.plan || {};
     const res = { ...r0, decision: 'BUY', pick: { ...r0.pick, ticker: { ...(r0.pick?.ticker || {}), price: px }, seenAt: now }, plan: { ...pl, ...(pl.stop_price > 0 ? { stop_price: pl.stop_price * k } : {}), ...(pl.target_price > 0 ? { target_price: pl.target_price * k } : {}) },
-      ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', risk_codes: [], confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, am: '4' }, guard: { ...(r0.guard || {}), approve: true }, wait: null, acd: undefined, amW: undefined, am: '4', amK: AM_K[4], ai: { ...(r0.ai || {}), am: '4' }, extra: false };
+      ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', risk_codes: [], confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, am: g }, guard: { ...(r0.guard || r0.amP?.guard || {}), approve: true }, wait: null, acd: undefined, amW: undefined, amP: undefined, am: g, amK: AM_K[g], ai: { ...(r0.ai || {}), am: g }, extra: false };
     this.busy = true; this.ui?.busy?.('ACE', true);
     try {
-      this.ui?.say?.('ACE', `👔 승우: ${x.n} 조건 닿음 · ${won(px)}원 → 같은 검사를 다시 거쳐 작게 사요 (×${AM_K[4]} · 손절·목표 같은 %).`);
+      if (g === '7') { // 🧱 닿은 값으로 코드 리스크 팀(태오→민호→서진)을 한 번 더 (막으면 안 삼)
+        let why = '';
+        try { const A = await import('./agents.js'); const rk = A.preRisk(res.pick, { entry: px, plan: res.plan }, { cfg: this.cfg, btc15: (() => { try { return this.btc15?.() ?? null; } catch { return null; } })(), day: this.st?.day || {} }, r0.amP?.sc !== 0); why = amRkWhy(rk); if (!why) { const s = amDainGuard(rk).size_multiplier; res.guard.size_multiplier = Math.min(+res.guard.size_multiplier > 0 ? +res.guard.size_multiplier : 1, s); } } catch { why = '리스크 팀 검토를 못 함'; }
+        if (why) { this.ui?.say?.('GUARD', `👔 ${x.n}: 🧱 조건은 닿았지만 리스크 팀이 막아 안 삽니다 (${why}).`); return 'risk'; }
+      }
+      this.ui?.say?.('ACE', `👔 승우: ${x.n} ${g === '7' ? '🧱 다인 매도벽 ' : ''}조건 닿음 · ${won(px)}원 → 같은 검사를 다시 거쳐 작게 사요 (×${AM_K[g]} · 손절·목표 같은 %).`);
       const tag = (await this.propose(res)) || 'buy';
       if ((tag === 'buy' || tag === 'probe') && this.st.reMeet?.market === x.m) { this.st.reMeet = null; this.save?.(); }
       return tag;
@@ -303,7 +354,7 @@ export const amMethods = {
       for (const x of [...this.amOn]) {
         if (x.done) continue;
         if (amMode(this.cfg) === 'off') { this.amEnd(x, 'off', now); continue; }
-        if (now > +x.w.until + 65e3) { this.amEnd(x, 'exp', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${AM.watchMin}분 안에 조건이 안 닿아 취소해요.`); continue; }
+        if (now > +x.w.until + 65e3) { this.amEnd(x, 'exp', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${x.w?.g === '7' ? '🧱 다인 매도벽 ' : ''}${AM.watchMin}분 안에 조건이 안 닿아 취소해요.`); continue; }
         if (x.trig && now - (+x.trigAt || 0) > AM.trigMs) { this.amEnd(x, 'busy', now); this.ui?.say?.('ACE', `👔 승우: ${x.n} 조건은 닿았지만 다른 주문이 오래 걸려 취소해요 (낡은 값으로 안 삼).`); continue; } // 🔧 검토: 닿은 뒤 1분 넘게 못 샀으면 손절 깨짐·값 변화를 못 본 낡은 신호 → 취소
         let R = x.trig || null;
         if (!R) {
@@ -313,11 +364,12 @@ export const amMethods = {
           R = amBarStep(x, bars, now); x.next = Math.floor(now / 60e3) * 60e3 + 63e3; wSave(this.amOn);
         }
         if (!R?.act) continue;
-        if (R.act === 'exp' || R.act === 'stop') { this.amEnd(x, R.act, now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${R.act === 'stop' ? `손절 ${won(x.w.stop)}원이 깨져` : `${AM.watchMin}분이 지나`} 조건 주문 취소.`); continue; }
+        if (R.act === 'exp' || R.act === 'stop') { this.amEnd(x, R.act, now); this.ui?.say?.('ACE', `👔 승우: ${x.n} ${x.w?.g === '7' ? '🧱 ' : ''}${R.act === 'stop' ? `손절 ${won(x.w.stop)}원이 깨져` : `${AM.watchMin}분이 지나`} 조건 주문 취소.`); continue; }
         const no = this.amNo(x, R.px, R.ref);
         if (no) { this.amEnd(x, no, now); if (x.live) this.ui?.say?.('GUARD', `👔 ${x.n}: 조건은 닿았지만 ${no === 'run' ? '너무 올라 (추격 한도)' : no === 'held' ? '이미 보유 중' : no === 'wait' ? '대기 주문이 있어' : '새 매수가 막혀'} 안 삽니다.`); continue; }
-        if (!x.live || !x.res || amGate(this.cfg, '4', now) !== 'live') {
-          try { const row = amRowOf('4', { market: x.m, ticker: { price: R.px } }, null, this.cfg, now, { sp: x.w.sp, tp: x.w.tp, hs: x.w.hs }); if (row) amAddRow(row, now); } catch { /* 기록만 */ }
+        const xg = AM_G.includes(String(x.w?.g)) ? String(x.w.g) : '4';
+        if (!x.live || !x.res || amGate(this.cfg, xg, now) !== 'live') {
+          try { const row = amRowOf(xg, { market: x.m, ticker: { price: R.px } }, null, this.cfg, now, { sp: x.w.sp, tp: x.w.tp, hs: x.w.hs }); if (row) amAddRow(row, now); } catch { /* 기록만 */ }
           this.amEnd(x, 'met', now); this.ui?.say?.('ACE', `👔👻 ${x.n}: 조건(${R.act === 'brk' ? '저항 돌파' : '눌림 뒤 양봉'}) 닿음 · ${won(R.px)}원 (연습: 주문 없이 기록만 · 60분 뒤 채점)`); continue;
         }
         const r = await this.amGo(x, R.px, now);
@@ -393,7 +445,7 @@ export function amSum(cfg = {}, now = Date.now(), o = {}) {
     const until = Math.max(restOn(x, now) ? +x.rest.until : 0, restOn(st.g, now) ? +st.g.rest.until : 0);
     return [g, +d0.k?.[g] || 0, lg.filter(e => e.g === g && kstDay(e.at) >= d7).length, S.n, S.m, S.t, ph, until, R.filter(y => kstDay(y.at) === kstDay(now)).length, G.length, r3(mean(G))];
   });
-  const w = (o.watches || amWatches(now)).filter(x => now <= +x.w.until).slice(0, AM.maxW).map(x => [x.m, String(x.n || x.m).slice(0, 20), +x.w.brk, +x.w.sup, +x.w.until, x.live ? 1 : 0]);
+  const w = (o.watches || amWatches(now)).filter(x => now <= +x.w.until).slice(0, AM.maxW).map(x => [x.m, String(x.n || x.m).slice(0, 20), +x.w.brk, +x.w.sup, +x.w.until, x.live ? 1 : 0, AM_G.includes(String(x.w.g)) ? String(x.w.g) : '4']);
   return { md: mode, r, w, d: [+d0.n || 0, AM.dayCap, +d0.rq || 0, AM.rqCap] };
 }
 const nOr = v => (v != null && v !== '' && fin(+v) ? +v : null);
@@ -401,7 +453,7 @@ const nn = v => Math.max(0, Math.round(+v || 0));
 export function amIn(M) {
   if (!M || typeof M !== 'object' || !Array.isArray(M.r)) return null;
   const r = M.r.slice(0, AM_G.length).filter(x => Array.isArray(x) && AM_G.includes(String(x[0]))).map(x => [String(x[0]), nn(x[1]), nn(x[2]), nn(x[3]), nOr(x[4]), nOr(x[5]), Object.keys(AM_PH).includes(x[6]) ? x[6] : 's', nn(x[7]), nn(x[8]), nn(x[9]), nOr(x[10])]);
-  const w = (Array.isArray(M.w) ? M.w : []).slice(0, AM.maxW).filter(x => Array.isArray(x) && typeof x[0] === 'string').map(x => [x[0], String(x[1] || x[0]).slice(0, 20), nOr(x[2]), nOr(x[3]), nn(x[4]), x[5] ? 1 : 0]);
+  const w = (Array.isArray(M.w) ? M.w : []).slice(0, AM.maxW).filter(x => Array.isArray(x) && typeof x[0] === 'string').map(x => [x[0], String(x[1] || x[0]).slice(0, 20), nOr(x[2]), nOr(x[3]), nn(x[4]), x[5] ? 1 : 0, AM_G.includes(String(x[6])) ? String(x[6]) : '4']);
   const d = Array.isArray(M.d) ? M.d.slice(0, 4).map(nn) : [0, AM.dayCap, 0, AM.rqCap]; while (d.length < 4) d.push(0);
   return { md: ['live', 'shadow', 'off'].includes(M.md) ? M.md : 'live', r, w, d };
 }
@@ -419,14 +471,14 @@ export function amLine(S, now = Date.now()) {
   return `👔 승우 매수 늘리기${S.md === 'shadow' ? ' (⚙ 연습 · 기록만)' : ''}: 오늘 ${S.d[0]}/${S.d[1]}건 · 실전 ${L.length ? L.join('·') : '없음'}${R.length ? ` · 쉼 ${R.join('·')}` : ''} · 다시 묻기 ${S.d[2]}/${S.d[3]}${S.w.length ? ` · 조건 주문 ${S.w.length}개 (${S.w.map(x => `${x[1]} ${Math.max(0, Math.round((x[4] - now) / 60e3))}분`).join(', ')})` : ''}`;
 }
 export const amHtml = S => { try { const t = amLine(S); return t ? `<p class="note acemore">${esc(t)}</p>` : ''; } catch { return ''; } };
-export const AM_RULE = `승우 관망·애매한 매수를 작게 삽니다: 1 저항 약함 ×0.5 · 4 저항 강함이면 ${AM.watchMin}분 조건 주문(저항+1틱 위 마감·거래량 ×${AM.brkVol} 또는 지지 −${AM.band}% 띠 눌림 뒤 양봉) ×0.5 · 5 승우 '작게 사기' ×0.3 · 2 확신 ${AM.lowGap}점 이내 모자람 ×0.25 · 3 숫자 없는 관망은 숫자표로 한 번 더 (하루 ${AM.rqCap}번) · 6 2등도 통과하면 ×0.5. 하루 ${AM.dayCap}건까지 · 항목마다 최근 ${AM.itN}건 평균 − · t < ${AM.itT} 이면 그 항목 ${AM.offDays}일 연습 · 전체 ${AM.gN}건 평균 − · t < ${AM.gT} 이면 모두 ${AM.offDays}일 연습. 손절·예산·동시 보유·하루 손실·브레이커·공지·호가·BTC 급락 검사는 그대로.`;
+export const AM_RULE = `승우 관망·애매한 매수를 작게 삽니다: 1 저항 약함 ×0.5 · 4 저항 강함이면 ${AM.watchMin}분 조건 주문(저항+1틱 위 마감·거래량 ×${AM.brkVol} 또는 지지 −${AM.band}% 띠 눌림 뒤 양봉) ×0.5 · 5 승우 '작게 사기' ×0.3 · 2 확신 ${AM.lowGap}점 이내 모자람 ×0.25 · 3 숫자 없는 관망은 숫자표로 한 번 더 (하루 ${AM.rqCap}번) · 6 2등도 통과하면 ×0.5 · 7 다인이 매도벽 하나로 관망하면 4번과 같은 조건 주문 ×0.5 (걸 때·닿을 때 코드 리스크 팀). 하루 ${AM.dayCap}건까지 · 항목마다 최근 ${AM.itN}건 평균 − · t < ${AM.itT} 이면 그 항목 ${AM.offDays}일 연습 · 전체 ${AM.gN}건 평균 − · t < ${AM.gT} 이면 모두 ${AM.offDays}일 연습. 손절·예산·동시 보유·하루 손실·브레이커·공지·호가·BTC 급락 검사는 그대로.`;
 export function amCard(S, srv = false, now = Date.now()) {
   if (srv && !S) return '<p class="empty">서버 값 기다리는 중</p>';
   if (!S) return '<p class="empty">아직 기록이 없어요</p>';
   const cls = v => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
   const L = [`<p class="note"><b>${esc(amLine(S, now))}</b></p>`];
   L.push(`<table class="sb"><tr><th>항목</th><th>산 수<br><small>오늘/7일</small></th><th>비용 뺀 평균<br><small>실전 거래</small></th><th>연습 줄<br><small>60분 채점</small></th><th>상태</th></tr>${S.r.map(x => `<tr><td>${x[0]} ${esc(AM_KO[x[0]])} <small>×${AM_K[x[0]]}</small></td><td>${x[1]}/${x[2]}</td><td class="${cls(x[4])}">${x[3] ? `${sg(x[4])} <small>${x[3]}건${x[5] != null ? ` · t ${x[5]}` : ''}</small>` : '—'}</td><td class="${cls(x[10])}">${x[9] ? `${sg(x[10])} <small>${x[9]}건</small>` : x[8] ? `<small>오늘 ${x[8]}줄</small>` : '—'}</td><td><small>${esc(AM_PH[x[6]] || x[6])}${x[6] === 'r' && x[7] ? ` ~${md(x[7])}` : ''}</small></td></tr>`).join('')}</table>`);
-  L.push(S.w.length ? `<p class="note">⏳ 걸어 둔 조건 주문: ${S.w.map(x => `${esc(x[1])} ${won(x[2])}원 넘으면 · ${won(x[3])}원 눌리면 (${Math.max(0, Math.round((x[4] - now) / 60e3))}분 남음${x[5] ? '' : ' · 연습'})`).join(' / ')}</p>` : '<p class="note muted">⏳ 걸어 둔 조건 주문 없음</p>');
+  L.push(S.w.length ? `<p class="note">⏳ 걸어 둔 조건 주문: ${S.w.map(x => `${x[6] === '7' ? '🧱 ' : ''}${esc(x[1])} ${won(x[2])}원 넘으면 · ${won(x[3])}원 눌리면 (${Math.max(0, Math.round((x[4] - now) / 60e3))}분 남음${x[5] ? '' : ' · 연습'})`).join(' / ')}</p>` : '<p class="note muted">⏳ 걸어 둔 조건 주문 없음</p>');
   L.push(`<p class="note">오늘 더 산 수 ${S.d[0]}/${S.d[1]} · 숫자표 다시 묻기 ${S.d[2]}/${S.d[3]}</p>`);
   L.push(`<p class="note muted">${esc(AM_RULE)}</p>`);
   return L.join('');
@@ -435,5 +487,5 @@ export function amKit(S) {
   if (!S) return ['—', '아직 없음'];
   if (S.md === 'off') return ['⚙ 끔', '예전 그대로'];
   const L = S.r.filter(x => x[6] === 'l').length;
-  return [S.md === 'shadow' ? '연습' : `🟢 실전 ${L}/6`, `오늘 ${S.d[0]}/${S.d[1]}건`];
+  return [S.md === 'shadow' ? '연습' : `🟢 실전 ${L}/${AM_G.length}`, `오늘 ${S.d[0]}/${S.d[1]}건`];
 }

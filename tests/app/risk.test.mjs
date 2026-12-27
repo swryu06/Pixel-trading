@@ -8,7 +8,7 @@ const st = () => { const s = structuredClone(DEFAULT_STATE); s.day = { date: 'd'
 const T = { phase: 'trade' };
 
 test('손절까지 가도 자본의 0.7% 남짓만 잃는 크기', () => {
-  const z = sizePlan({ price: 3000, plan: { stop_price: 2940, target_price: 3120, size_pct: 100 }, atrPct: 0.8, cfg, equity: 1e6, cash: 1e6 }); // 🎯 v228.115 빗썸 표: 100원은 1원 칸(1%) → 3000원으로
+  const z = sizePlan({ price: 3000, plan: { stop_price: 2940, target_price: 3120, size_pct: 100 }, atrPct: 0.8, cfg, equity: 1e6, cash: 1e6 }); // 🎯 v228.118 빗썸 표: 100원은 1원 칸(1%) → 3000원으로
   assert.equal(z.stopPct, 2);
   assert.ok(z.maxLossKRW <= 7000 + 1, z.maxLossKRW);
   assert.ok(z.krw <= 300000);

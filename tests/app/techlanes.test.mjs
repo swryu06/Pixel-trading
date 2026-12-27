@@ -187,7 +187,7 @@ test('📐 끔이면 예전 그대로 (요청 0) · 고리: tick·close·tlOk (�
   assert.equal(eng.tlOk({ via: 'tk:rsi', tk: { v: 'B' }, target: 1, qty: 1, entry: 1, mode: 'live', partialDone: true }), false);
 });
 
-// 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 값 3000원으로 (호가 거르기에 안 걸리게)
+// 🎯 v228.118 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 값 3000원으로 (호가 거르기에 안 걸리게)
 test('📐 실전 매수: 🎯 유진이 말함 · via tk:<id> · 지정가 30초 · ×0.25 (나눠 사기면 반) · 미체결이면 줄 · 횟수 되돌림', async () => {
   mem.clear(); TR.tkReset();
   const { eng, calls } = fakeEng();

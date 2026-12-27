@@ -112,7 +112,7 @@ test('📢 공지 읽기: 원화 마켓 디지털 자산 추가 · 신규 거래
   assert.equal(UL.ulUp([], 110), null);
 });
 
-// 🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 값 ×30 (비율은 그대로)
+// 🎯 v228.118 빗썸 실제 호가 표: 100원대는 1원 칸(1%) → 호가 3칸 거르기에 걸려 값 ×30 (비율은 그대로)
 const PXK = 30;
 const book = (ask, bid) => [{ orderbook_units: [{ ask_price: ask * PXK, bid_price: bid * PXK, ask_size: 10, bid_size: 10 }] }];
 const c1 = (n, px) => Array.from({ length: n }, (_, i) => ({ candle_date_time_kst: '2026-12-22T11:' + String(45 + i).padStart(2, '0') + ':00', opening_price: px * PXK, high_price: px * PXK, low_price: px * PXK, trade_price: px * PXK, candle_acc_trade_price: 1, candle_acc_trade_volume: 1 }));
@@ -384,7 +384,7 @@ test('📦 v204 연결: 진짜 엔진에 붙음 · tick 한 줄 · 📋 현황�
   const ls = e.v204Lines(); assert.ok(ls.some(t => /^📢 상장 공지 매매/.test(t))); assert.ok(ls.some(t => /^📦 박스 매매/.test(t))); assert.ok(ls.some(t => /^🚀 BTC 급등/.test(t))); assert.ok(ls.some(t => /^⏱ 회의 간격/.test(t))); assert.ok(ls.some(t => /^🧪 싼 모델/.test(t)));
   assert.match(read('app/js/engine.js'), /try \{ this\.v204Tick\?\.\(\); \} catch/);
   assert.match(read('app/js/main.js'), /imBoardHtml\(\) \+ v204Html\(\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.114';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.118';$/m);
   for (const f of ['tp3', 'codebuy', 'uplist', 'grid', 'btcalt', 'flow', 'pace', 'cheapsh', 'v204']) assert.match(sw, new RegExp(`'js/${f}\\.js'`), f);
   const md = read('app/README.md'); assert.match(md, /## 📦 v204/); for (const k of ['📢 업비트 상장 공지 매매', '📦 박스권 그리드', '🚀 BTC 급등 → 알트 묶음', '🌊 실시간 체결 강도', '⏱ 바쁜 시간 회의 배분', '🧪 분석 직원 싼 모델 그림자', '📈 분할 익절 3단계', '⏳ 대기 작전 동시 여러 개']) assert.ok(md.includes(k), k);
 });

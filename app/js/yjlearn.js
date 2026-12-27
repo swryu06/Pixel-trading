@@ -683,6 +683,25 @@ export function ylLever(v) {
 export function ylTopHtml(v, esc = s => String(s)) {
   return `<p class="note"><b>오늘 유진 ${v.top[0]}건 ${esc(won(v.top[1]))} · 7일 ${v.top[2]}건 ${esc(won(v.top[3]))}</b>${v.md !== 'auto' ? ` · ⚙ ${v.md === 'off' ? '손절 공부 끔' : '손절 공부 기록만'}` : ''}</p>`;
 }
+// 📋 v228.116 성적표 위 요약 (대표님 요청): 7일 승률 · 비용 뺀 평균 · 잘 되는 3 · 안 되는 3 · 손절 산/판 · 배운 규칙
+export function ylSumHtml(v, esc = s => String(s)) {
+  if (!v || !Array.isArray(v.r)) return '';
+  const rs = v.r.filter(r => r[3] > 0), n = rs.reduce((a, r) => a + r[3], 0);
+  if (!n) return `<div class="ylsum"><p class="note"><b>📋 요약</b> · 7일 유진 매매 아직 없음</p></div>`;
+  const w = rs.reduce((a, r) => a + (r[4] != null ? Math.round(r[4] * r[3] / 100) : 0), 0);
+  const mN = rs.filter(r => r[5] != null), mw = mN.reduce((a, r) => a + r[3], 0), m = mw ? mN.reduce((a, r) => a + r[5] * r[3], 0) / mw : null;
+  const st = rs.reduce((a, r) => a + (r[9] || 0), 0), sB = rs.reduce((a, r) => a + (r[10] || 0), 0), sS = rs.reduce((a, r) => a + (r[11] || 0), 0);
+  const by = [...rs].sort((a, b) => b[6] - a[6]), nm = r => esc(rowKo(r[0]));
+  const good = by.filter(r => r[6] > 0).slice(0, 3).map(r => `${nm(r)} ${esc(won(r[6]))} (${r[3]}건)`).join(' · ') || '아직 없음';
+  const bad = by.filter(r => r[6] < 0).reverse().slice(0, 3).map(r => `${nm(r)} ${esc(won(r[6]))} (${r[3]}건)`).join(' · ') || '없음';
+  const live = (v.ru || []).filter(r => r[1] === 'L').length + (v.al || []).filter(r => r[1] === 'L').length, tst = (v.ru || []).filter(r => r[1] === 'S' || r[1] === 'W').length;
+  const tot = v.top?.[3] ?? rs.reduce((a, r) => a + r[6], 0), mood = tot > 0 ? '🟢 벌고 있어요' : tot < 0 ? '🔴 잃고 있어요' : '⚪ 본전';
+  return `<div class="ylsum" style="border:2px solid #2a231e;border-radius:10px;padding:8px;margin:6px 0"><p class="note"><b>📋 요약 · 7일 ${mood}</b></p><ul class="yllist">`
+    + `<li>매매 ${n}건 · 승률 ${Math.round(w / n * 100)}% · 비용 뺀 평균 ${m == null ? '—' : esc(sg(Math.round(m * 1e3) / 1e3))}% · 합계 ${esc(won(tot))}</li>`
+    + `<li>👍 잘 되는 매수법: ${good}</li><li>👎 안 되는 매수법: ${bad}</li>`
+    + `<li>🛑 손절 ${st}건 (🧭 산 탓 ${sB} · 판 탓 ${sS})</li>`
+    + `<li>🧪 배운 규칙: 실전 ${live} · 시험 중 ${tst}</li></ul></div>`;
+}
 export function ylSheetHtml(v0, esc = s => String(s)) {
   const v = ylIn(v0); if (!v) return '<p class="empty">아직 성적표가 없어요 (서버 값을 기다리는 중일 수 있어요)</p>';
   const fams = [...new Set(v.r.map(r => famOf(r[0])))];
@@ -692,7 +711,7 @@ export function ylSheetHtml(v0, esc = s => String(s)) {
   const body = fams.sort((a, b) => v.r.filter(r => famOf(r[0]) === b).reduce((x, r) => x + r[6], 0) - v.r.filter(r => famOf(r[0]) === a).reduce((x, r) => x + r[6], 0)).map(f => v.r.filter(r => famOf(r[0]) === f).map(line).join('') + sub(f)).join('');
   const lr = [...v.ru.map(r => `<tr><td>🧪 ${esc(ylKeyKo(r[0]))} '${esc(ylRuleKo(r[0]))} ${r[2] === 's' ? '안 사기' : '반만'}'</td><td>${esc(PH_KO[r[1]] || r[1])}</td><td colspan="2">${r[3]}</td><td colspan="2">있을 때 ${esc(sg(r[4]))}% · 없을 때 ${esc(sg(r[5]))}%</td><td>${r[7] ? `막음 ${r[7]} (${esc(sg(r[8]))}%)` : ''}</td><td>${r[6] ?? '—'}</td><td colspan="3"></td></tr>`),
     ...v.al.map(a => `<tr><td>${JH_ALTS.includes(String(a[0]).split(':').at(-1)) ? '👀' : '🎯'} ${esc(ylKeyKo(a[0]))} ${esc(ylRuleKo(a[0]))}</td><td>${esc(PH_KO[a[1]] || a[1])}</td><td colspan="2">${a[2]}</td><td colspan="2">짝 차이 ${esc(sg(a[3], 3))}%p</td><td></td><td>${a[4] ?? '—'}</td><td colspan="3"></td></tr>`)].join('');
-  return ylTopHtml(v, esc) + `<div class="ylsheet" style="overflow-x:auto"><table class="yltab"><thead><tr><th>매수법</th><th>상태</th><th>오늘</th><th>7일</th><th>승률</th><th>비용 뺀 평균</th><th>합계</th><th>t</th><th>체결률</th><th>손절 (산/판)</th><th>호가 단위</th></tr></thead><tbody>${body}${lr ? `<tr class="sub"><td colspan="11"><b>🧪 배운 규칙·방식 (그림자 → 증명 → 🧮 심판 → 실전)</b></td></tr>${lr}` : ''}</tbody></table></div>`
+  return ylTopHtml(v, esc) + ylSumHtml(v, esc) + `<div class="ylsheet" style="overflow-x:auto"><table class="yltab"><thead><tr><th>매수법</th><th>상태</th><th>오늘</th><th>7일</th><th>승률</th><th>비용 뺀 평균</th><th>합계</th><th>t</th><th>체결률</th><th>손절 (산/판)</th><th>호가 단위</th></tr></thead><tbody>${body}${lr ? `<tr class="sub"><td colspan="11"><b>🧪 배운 규칙·방식 (그림자 → 증명 → 🧮 심판 → 실전)</b></td></tr>${lr}` : ''}</tbody></table></div>`
     + '<p class="note">7일 합계 순 · 손절 (산 탓/판 탓) · 호가 단위 = 손절이 3틱 안이라 좁았던 손절 수 · 체결률은 📐 기술 길 지정가만</p>';
 }
 export function ylCardHtml(v0, esc = s => String(s)) {
@@ -704,7 +723,7 @@ export function ylCardHtml(v0, esc = s => String(s)) {
   const al = v.al.map(a => `<li>${esc(PH_KO[a[1]] || a[1])} ${esc(ylKeyKo(a[0]))}: ${esc(ylRuleKo(a[0]))} · 같은 값 길 ${a[2]}건 차이 ${esc(sg(a[3], 3))}%p · t ${a[4] ?? '—'}</li>`).join('');
   const no = v.no.map(n => `<li>${esc(hhmm(n[0]))} ${esc(n[1])} ${esc(sg(n[3]))}% · ${esc(n[4] ? n[4].split(',').map(c => CZ_KO[c] || c).join(' · ') : '원인 없음')}${n[5] ? ` · 🧭 ${esc(ATT_KO[n[5]])}` : ''}${n[6] ? '' : ' (판 뒤 30분 보는 중)'}</li>`).join('');
   const mt = v.mt ? `<p class="note">🧭 하이쿠 회의 ${esc(hhmm(v.mt.at))}: ${esc(v.mt.s)}${v.mt.i.length ? `<br>💡 ${v.mt.i.map(esc).join(' · ')}` : ''} · 오늘 ${v.cost}원/${YL.capKRW}원</p>` : `<p class="note">🧭 하이쿠 회의: 13시·21시 (그 사이 유진 손절 ${YL.meetMin}번↑일 때만 · 하루 ${YL.capKRW}원)</p>`;
-  return ylTopHtml(v, esc) + `<p><button type="button" data-yl="sheet">📊 유진 매수법 성적표</button> <button type="button" data-yl="rv">🧭 마지막 복기</button></p>`
+  return ylTopHtml(v, esc) + ylSumHtml(v, esc) + `<p><button type="button" data-yl="sheet">📊 유진 매수법 성적표</button> <button type="button" data-yl="rv">🧭 마지막 복기</button></p>`
     + `<p class="note">7일 손절 원인: ${esc(cz)}${at ? `<br>🧭 ${esc(at)}` : ''}</p>`
     + `<h4>🧪 배운 규칙 (산 쪽 · 유진)</h4>${ru ? `<ul class="yllist">${ru}</ul>` : `<p class="empty">아직 후보 없음 (규칙마다 있을 때 ${YL.minW}건 · 없을 때 ${YL.minO}건↑ 필요)</p>`}`
     + `<h4>👀 지훈 매도 공부 · 손절 폭·눌림 (같은 값 길 채점)</h4>${al ? `<ul class="yllist">${al}</ul>` : '<p class="empty">아직 채점 줄 없음</p>'}`

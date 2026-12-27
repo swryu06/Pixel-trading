@@ -163,7 +163,7 @@ test('🎬 복기 장면: 진짜 회의가 방을 쓰면 시작 안 함 (그림�
   const main = read('app/js/main.js'); assert.match(main, /office\.onRoom = k => \{ if \(k === 'RVR'\) ylOpen\('rv'\); \}/); assert.match(main, /makePlayer\(office, \{ hold: \(\) => office\.reviewBusy\(\) \}\)/);
 });
 
-// 가짜 엔진 (🎯 v228.115 빗썸 실제 호가 표: 100원대는 1원 칸(1%)이라 값 3000원으로)
+// 가짜 엔진 (🎯 v228.118 빗썸 실제 호가 표: 100원대는 1원 칸(1%)이라 값 3000원으로)
 function fakeEng(cfg = {}) {
   const calls = [];
   const eng = {

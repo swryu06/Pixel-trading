@@ -15,7 +15,7 @@
 import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음에 다시)
 import { load, save, srvView, roWatch } from './store.js';
 import { Broker, noFill, unknownErr } from './broker.js';
-import { tickAt, tickDec, tickLearnErr } from './tickat.js'; // 🎯 v228.115 호가 단위 배우기
+import { tickAt, tickDec, tickLearnErr } from './tickat.js'; // 🎯 v228.118 호가 단위 배우기
 import { tgtExit, laneOf } from './mfetgt.js';
 import { isDeskPos, isSqzhPos, isTkPos } from './risk.js';
 
@@ -36,7 +36,7 @@ const unk = msg => Object.assign(new Error(msg), { unknown: true });
 export const fmtPx = p => (+p >= 100 ? Math.round(+p).toLocaleString('en-US') : String(+(+p).toPrecision(6)));
 
 // 목표가 → 빗썸 호가 단위로 올린 값 (목표 이상 · 아래로는 절대 안 감) · 단위가 너무 커서 0.25% 넘게 올라가면 0 (안 검)
-//  🎯 v228.115 코인(m)을 주면 표 · 빗썸 오류에서 배운 칸 · 호가 목록 칸 사이 중 가장 넓은 칸 (tickAt)
+//  🎯 v228.118 코인(m)을 주면 표 · 빗썸 오류에서 배운 칸 · 호가 목록 칸 사이 중 가장 넓은 칸 (tickAt)
 export function tlPrice(tg, m = '') {
   tg = +tg; if (!(tg > 0)) return 0;
   const tk = x => tickAt(m, x);
@@ -230,7 +230,7 @@ export const methods = {
     try { o = await pr; } catch (e) {
       if (unknownErr(e)) { this.log?.(`🎯 ${name} 목표가 매도 결과를 몰라요 → 빗썸 목록에서 찾아 맞춤`); return t; }
       delete p.tl; this.tlUnreg('?', p.id);
-      // 🎯 v228.115 '호가단위를 잘못 입력 : 50' → 그 칸을 배우고 새 값으로 바로 한 번 더 (목표 위로 0.25% 안일 때만 · tlWant 가 배운 칸으로 다시 계산)
+      // 🎯 v228.118 '호가단위를 잘못 입력 : 50' → 그 칸을 배우고 새 값으로 바로 한 번 더 (목표 위로 0.25% 안일 때만 · tlWant 가 배운 칸으로 다시 계산)
       const tk = !again ? tickLearnErr(m, e, px, now) : 0;
       if (tk) {
         let W = null; try { W = this.tlWant(p); } catch { W = null; }
