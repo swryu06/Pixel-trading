@@ -67,7 +67,7 @@ export function blTick(cfg, trades, now = Date.now()) {
   if (st.ph === 'rest' && !blRest(now, st)) {
     const end = fin(st.until) ? Math.min(st.until, now) : now;
     st = { at: st.at, ph: 'on', cut: end }; dirty = true;
-    say.push('📉 기준 점수 반만 내리기: 3일 쉼 끝 → 다시 0.75·1.25·1.75 (그 뒤 거래만 셈)');
+    if (m === 'auto') say.push('📉 기준 점수 반만 내리기: 3일 쉼 끝 → 다시 0.75·1.25·1.75 (그 뒤 거래만 셈)');
   } else if (m === 'auto' && st.ph !== 'rest') {
     let T = []; try { T = typeof trades === 'function' ? trades() : trades || []; } catch { T = []; }
     const r = blCompare(T, st.at, Math.max(st.at, fin(st.cut) ? st.cut : 0));
@@ -97,7 +97,7 @@ export const blIn = M => {
 export function blLine(cfg, s, now = Date.now()) {
   const m = blMode(cfg);
   if (m === 'off') return '📉 기준 점수 반만 내리기: ⚙ 끔 (예전 기준 1·1.5·2)';
-  const rest = s?.ph === 1 && fin(s.u) && s.u > now;
+  const rest = m === 'auto' && s?.ph === 1 && fin(s.u) && s.u > now; // 'on' 은 쉬지 않음
   const head = rest ? `↩ 쉬는 중 ~${md(s.u)} (예전 기준 1·1.5·2)` : `✓ 기준 0.75·1.25·1.75 (반만 내림${m === 'on' ? ' · 되돌림 없음' : ''})`;
   return `📉 기준 점수 반만 내리기: ${head} · 🛑 브레이크·🎯 기대 수익 관문은 그대로 · 낮춘 기준으로 산 회의 거래 ${s?.n ?? 0}건${fin(s?.mean) ? ` 평균 ${pc(s.mean)}` : ''}${fin(s?.base) ? ` (전 40건 ${pc(s.base)})` : ''}`
     + (m === 'auto' ? ` · ${BL.n}건↑ 더 나쁘면(t < ${BL.t}) ${BL.offDays}일 예전 기준` : '');

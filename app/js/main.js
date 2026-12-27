@@ -1995,7 +1995,7 @@ function formToCfg(f, base = null) {
   if (f.elements.evGate) { const v = f.elements.evGate.value; c.evGate = EV_MODES.includes(v) ? v : 'auto'; } // 🎯 v179
   for (const k of ['newsCal', 'regimeW']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = ['shadow', 'off'].includes(v) ? v : 'auto'; } // 📰🧭 v228.46
   for (const k of ['wgtKeep', 'learnMore']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = ['on', 'off'].includes(v) ? v : 'auto'; } // ⚖️📐 v228.92
-  if (f.elements.barLow) { const v = f.elements.barLow.value; c.barLow = ['on', 'off'].includes(v) ? v : 'auto'; try { blSync(c); } catch { /* 📉 v228.98 다음 회의가 다시 정함 */ } }
+  if (f.elements.barLow) { const v = f.elements.barLow.value; c.barLow = ['on', 'off'].includes(v) ? v : 'auto'; } // 📉 v228.98 (기준표는 저장 뒤 blSync · formToCfg 는 미리 보기에도 쓰여 여기선 안 바꿈)
   if (f.elements.tourney) { const v = f.elements.tourney.value; c.tourney = TN_MODES.includes(v) ? v : 'auto'; } // 🏆 v180
   if (f.elements.cnBonus) { const v = f.elements.cnBonus.value; c.cnBonus = CNB_MODES.includes(v) ? v : 'auto'; } // 🤝 v182
   if (f.elements.chartFeat) { const v = f.elements.chartFeat.value; c.chartFeat = CF_MODES.includes(v) ? v : 'auto'; } // 📊 v190
@@ -2124,6 +2124,7 @@ $('#settings').onsubmit = ev => {
   if (viewer?.on) { srvSaveSettings(c); return; } // ☁️ v228 서버 모드: 바뀐 칸만 서버로 (먼저 화면 · 서버 답으로 확정)
   S.saveSettings(c);
   const running = !!engine.timer; engine.stop(); engine.reload();
+  try { blSync(engine.cfg); } catch { /* 📉 v228.98 저장한 설정으로 기준표 (다음 회의가 다시 정함) */ }
   const viewNow = !SRV_HOST && viewOn(engine.cfg); // ☁️ v226 서버 보기로 바꾸면 이 폰 근무는 끔
   if (running && !viewNow) engine.start(); else if (running) { letSleep(); ui.say('GUARD', '☁️ 서버 보기로 바꿔서 이 폰 근무를 껐어요. 서버에서 매매합니다.'); }
   tgMute(viewNow); try { srvView?.sync(); } catch { /* 화면만 */ }

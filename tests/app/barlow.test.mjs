@@ -137,3 +137,16 @@ test('📉 설정 4곳 · 옮기기 · 백업 · 📋 줄 · 서버 → 폰', ()
   assert.match(BLm.blLine({ barLow: 'off' }, {}), /끔/); assert.equal(BLm.blSlim({ barLow: 'off' }, [], now), undefined);
   assert.deepEqual(BLm.blIn({ n: -3, mean: 'x' }), { n: 0 });
 });
+
+test('📉 리뷰 고침: ⚙ 켬(되돌림 없음)은 예전 쉼 기록이 남아도 쉬는 중이라 안 보임 · formToCfg(미리 보기)는 기준표를 안 바꿈 · 저장 뒤 blSync', () => {
+  const now = Date.now();
+  assert.doesNotMatch(BLm.blLine({ barLow: 'on' }, { ph: 1, u: now + DAY, n: 0 }, now), /쉬는 중/);
+  assert.match(BLm.blLine({ barLow: 'on' }, { ph: 1, u: now + DAY, n: 0 }, now), /되돌림 없음/);
+  const m = read('app/js/main.js'), f = m.slice(m.indexOf('function formToCfg('), m.indexOf('\n}\n', m.indexOf('function formToCfg(')));
+  assert.ok(!/blSync\(/.test(f), 'formToCfg 는 미리 보기(crewIdle·srvPending)에도 쓰임');
+  assert.match(m, /S\.saveSettings\(c\);\n  const running = !!engine\.timer; engine\.stop\(\); engine\.reload\(\);\n  try \{ blSync\(engine\.cfg\); \}/);
+  // 'on' 에서 예전 쉼이 끝나도 '쉼 끝' 말 없음 (원래 켜져 있었음)
+  mem.clear(); BLm._setBl(false);
+  S.save('barLowSt', { at: now - 10 * DAY, ph: 'rest', until: now - 1000, cut: now - 4 * DAY });
+  assert.equal(BLm.blTick({ barLow: 'on' }, [], now), null); assert.equal(BLm.barLive(), true);
+});
