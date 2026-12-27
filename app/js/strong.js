@@ -5,7 +5,8 @@
 //    확인: 5분 거래대금이 자기 평소(1시간 ÷ 12)보다 늘었나 · 1시간 거래대금 평균가(VWAP) 위 · 10분씩 저점이 높아짐 · 1분마다 BTC 보다 덜 빠짐(꾸준함) · 눌렸다 버팀
 //    벌점 (은호가 손해로 증명한 추격): 막 터진 급등(5분 거래대금 3배↑ + 15분 오름의 대부분이 최근 5분) · 과열(15분 +2.5%↑ · 1시간 범위 꼭대기 + 5분 +1%) ·
 //      1시간 평균가보다 +2.5%↑ 위 · 비트 따라 오름(올랐는데 시장보다 더 오른 몫이 거의 없음 → 점수 0.5 상한)
-//    점수 1.5↑ · 15분·60분 둘 다 시장보다 강함 · 급등·과열 벌점 없음 = '혼자 강한 코인'
+//    점수 1.5↑ · 15분·60분 둘 다 시장보다 강함 · 급등·과열 벌점 없음 · 버팀(눌림 버팀 또는 저점 높아짐+평균가 위+5분 +0.2% 이하) = '혼자 강한 코인'
+//    (검사: 과열 = entry.js 추격 규칙(15분 +1%↑ · 1시간 범위 85%↑)도 · 15분 많이 앞선 뒤 5분 더 오름·5분 오르며 거래 늘어남은 가점 없음)
 //  B 회의 AI 자리 (strongslot.sgAlt): 시장 몫(1시간 추세) 뺀 점수 + 혼자 강함 순서로 AI 자리 5개를 고르면? → 그림자로 그때 샀다면 채점 (🔭 관망 성적표와 같은 채점)
 //    · 그림자 줄 = 새 순서엔 있는데 지금 순서엔 없는 코인 (a) + 회의 후보 밖 혼자 강한 코인 최대 2개 (i) · 비교 = 지금 순서가 AI 에 보낸 코인 (c)
 //    · 증명: 그림자 30건↑ · 3일↑ · 평균 > 0 · t > 1.5 · 앞뒤 절반 + · 지금 순서 평균 이상 → ⚙ strongPick 자동이면 실전 (AI 자리 순서 · 후보에 2개 더함)
@@ -18,9 +19,9 @@ import { load, save } from './store.js';
 import { warnBlock } from './market.js';
 import { hbOutcome, hbBought, refPx } from './holdbook.js';
 import { rtOf, tOf, kstDay } from './rsoft.js';
-import { SGP, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
+import { SGP, SG_MEET_VIA, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
 
-export const SG = Object.freeze({ key: 'sgBook', gk: 'yjGate', days: 7, kCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 16, tickMs: 10 * 60e3, minHv: 5e7, top: 40, strongS: 1.5, show: 5, gDays: 3, gSampDay: 80, slimMax: 1600, memoMs: 15e3, injHs: 0.05, ageMs: 3 * 60e3, yjMin: 5 });
+export const SG = Object.freeze({ key: 'sgBook', gk: 'yjGate', days: 7, kCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 16, tickMs: 10 * 60e3, minHv: 5e7, top: 40, strongS: 1.5, show: 5, gDays: 3, gSampDay: 80, slimMax: 1600, memoMs: 15e3, injHs: 0.05, ageMs: 3 * 60e3, yjMin: 5, csCap: 500, waitMin: 8 });
 export const RS_KO = Object.freeze({ ex: '시장보다 강함', vol: '거래 늘어남', vw: '평균가 위', hl: '저점 높아짐', st: '꾸준히 강함', pb: '눌림 버팀', sp: '막 터진 급등', hot: '과열', far: '1시간 평균보다 너무 위', sync: '비트 따라 오름', thin: '체결 없음' });
 export const GATE_KO = Object.freeze({
   data: '시세·호가 없음', btc5: 'BTC 5분 약함', ae: '자리·눌림 없음', bc: '체결·호가 약함', de: '추세 없음', n2: '신호 2개 미만', st_rg: '🌦 장세 필터', st_tr: '🧭 1·4시간 내림', st_pump: '🎈 빗썸만 오름', st: '🎓 공부 필터', strict: '🎓 신호 더 필요',
@@ -85,21 +86,24 @@ export function rsScan(polls, o = {}) {
     let up = 0, nn = 0; for (let i = 1; i < tail.length; i++) { const a = +tail[i].px?.[x.m], b = +tail[i - 1].px?.[x.m]; if (a > 0 && b > 0) { nn++; if (a / b - 1 >= bStep[i - 1] - 1e-12) up++; } }
     const steady = nn >= 6 && up / nn >= 0.6;
     const tg = [];
-    let s = 0.9 * cl(e15 / 0.8, -1.5, 1.5) + (fin(e60) ? 0.7 * cl(e60 / 1.5, -1, 1.5) : 0) + (fin(e5) ? 0.3 * cl(e5 / 0.4, -0.5, 0.5) : 0) + (fin(e30) ? 0.3 * cl(e30 / 1, -0.5, 0.8) : 0);
+    // 🔧 v228.91 검사: 15분에 이미 많이 앞섰으면 5분 더 오름(e5 > 0 · r5 ≥ 0.3)은 점수 안 줌 (막 뛰는 코인 = 은호가 증명한 추격)
+    const pump = e15 >= 0.8 && ((fin(e5) && e5 > 0) || (fin(x.r5) && x.r5 >= 0.3));
+    let s = 0.9 * cl(e15 / 0.8, -1.5, 1.5) + (fin(e60) ? 0.7 * cl(e60 / 1.5, -1, 1.5) : 0) + (fin(e5) ? 0.3 * cl(e5 / 0.4, -0.5, pump ? 0 : 0.5) : 0) + (fin(e30) ? 0.3 * cl(e30 / 1, -0.5, 0.8) : 0);
     if (e15 > 0.3 && (!fin(e60) || e60 > 0)) tg.push('ex');
-    if (fin(vx) && vx >= 1.3 && vx <= 4) { s += 0.3; tg.push('vol'); }
+    if (fin(vx) && vx >= 1.3 && vx <= 4 && !(fin(x.r5) && x.r5 > 0.3)) { s += 0.3; tg.push('vol'); } // 🔧 검사: 5분에 오르는 중 거래 늘어남은 가점 없음 (터지는 중)
     if (above) { s += 0.3; tg.push('vw'); }
     if (hl) { s += 0.4; tg.push('hl'); }
     if (steady) { s += 0.3; tg.push('st'); }
     if (fin(e60) && e60 >= 1 && fin(x.r5) && x.r5 <= 0 && x.r5 >= -0.8 && above && hl) { s += 0.3; tg.push('pb'); }
     const spike = fin(vx) && vx >= 3 && fin(x.r5) && x.r5 >= 0.6 && (!fin(x.r15) || x.r5 >= 0.6 * x.r15);
-    const hot = (fin(x.r15) && x.r15 >= 2.5) || (pos >= 95 && fin(x.r5) && x.r5 >= 1);
+    const hot = (fin(x.r15) && x.r15 >= 2.5) || (pos >= 95 && fin(x.r5) && x.r5 >= 1) || (fin(x.r15) && x.r15 >= 1 && pos >= 85); // 🔧 검사: entry.js 추격 규칙과 같게 (15분 +1%↑ · 1시간 범위 85%↑)
     if (spike) { s -= 1.2; tg.push('sp'); }
     if (hot) { s -= 1; tg.push('hot'); }
     if (fin(far) && far >= 2.5) { s -= 0.7; tg.push('far'); }
     if (fin(x.r15) && x.r15 > 0.5 && e15 < 0.3) { s = Math.min(s, 0.5); tg.push('sync'); }
     if (!(x.v5 > 0)) { s -= 0.5; tg.push('thin'); }
-    const strong = s >= SG.strongS && e15 > 0 && (!fin(e60) || e60 > 0) && !spike && !hot && x.v5 > 0;
+    const held = tg.includes('pb') || (hl && above && fin(x.r5) && x.r5 <= 0.2); // 🔧 검사: '강함' = 버팀 (눌림 버팀 · 또는 저점 높아짐 + 평균가 위 + 5분 +0.2% 이하) · 아직 뛰는 중은 아님
+    const strong = s >= SG.strongS && e15 > 0 && (!fin(e60) || e60 > 0) && !spike && !hot && x.v5 > 0 && held;
     by[x.m] = { m: x.m, s: r2(s), e5: r2(e5), e15: r2(e15), e60: r2(e60), r15: r2(x.r15), vx: r1(vx), px, tg, ...(strong ? { ok: 1 } : {}) };
   }
   const all = Object.values(by).sort((a, b) => (b.ok || 0) - (a.ok || 0) || b.s - a.s);
@@ -144,7 +148,8 @@ export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [])
     out.push({ m, at: now, px, rt, k, ...(hs > 0 ? { hs: r3(hs) } : {}), ...(fin(sp) && sp > 0 ? { sp: r3(sp) } : {}), ...(fin(tp) && tp > 0 ? { tp: r3(tp) } : {}), ...extra });
   };
   const live = !!M.live, cur = live ? M.alt : M.old;
-  for (const m of cur) one(m, 'c', live && !M.old.includes(m) ? { lv: 1 } : {});
+  const inj = m => !!picks.find(p => p.market === m)?.sgInj; // 실전에서 혼자 강해서 더한 후보 (예전 순서에도 들어가도 실전 영향)
+  for (const m of cur) one(m, 'c', live && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {});
   if (!live) {
     for (const m of M.alt) if (!M.old.includes(m)) one(m, 'a', { s: 1 });
     const have = new Set([...picks.map(p => p.market), ...held]);
@@ -154,8 +159,10 @@ export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [])
 }
 
 // ── 채점 (🔭 관문 성적표와 같은 방법 · 10분마다 · 65분 뒤 · 16시간 안 · 한 번에 코인 16개) ─────
+const MEETV = new Set(SG_MEET_VIA); // 🔧 검사: 회의 길로 산 거래만 (유진·코드 길 거래는 AI 자리 되돌림에 안 셈)
 const kstMs = s => Date.parse(String(s).replace(' ', 'T') + '+09:00');
 let busy = null;
+export const sgBusy = () => !!busy;
 export function sgGrade(api, cfg = {}, now = Date.now(), o = {}) {
   if (busy) return busy;
   busy = sgGrade0(api, cfg, now, o).finally(() => { busy = null; });
@@ -166,7 +173,7 @@ async function sgGrade0(api, cfg, now, o) {
   let n = (o.pend || []).length;
   for (const r of rows) {
     if (r.k !== 'c' || (r.b && fin(r.x)) || now - r.at < 2 * 60e3) continue;
-    const B = hbBought(r, trades, pos); if (B && (!r.b || (B.x != null && r.x !== B.x))) { Object.assign(r, B); n++; }
+    const B = hbBought(r, trades, pos, { via: MEETV }); if (B && (!r.b || (B.x != null && r.x !== B.x))) { Object.assign(r, B); n++; }
   }
   const byM = {};
   for (const r of rows.filter(r => !r.g && !r.gx && now - r.at >= SG.gradeMin * 60e3)) { if (now - r.at > SG.maxAgeH * 3600e3) { r.gx = 1; n++; continue; } (byM[r.m] ||= []).push(r); }
@@ -269,7 +276,7 @@ export function tryGate(no = '') {
 export function ygMark(cur, m, now, stage, code, all = null, px = null) {
   const min = Math.floor(now / 60e3), r = RANK[stage] ?? 0, L = (cur[m] ||= []);
   let e = L.find(x => x.min === min);
-  if (!e) { e = { min, r: -1, c: '', a: [], px: null }; L.push(e); if (L.length > 3) L.shift(); }
+  if (!e) { e = { min, r: -1, c: '', a: [], px: null }; L.push(e); if (L.length > 3) { const i = L.findIndex(x => !(x.w > 0)); L.splice(i < 0 ? 0 : i, 1); } } // 결과 기다리는 칸은 안 버림
   if (r >= e.r) { e.r = r; e.c = code; if (px > 0) e.px = px; }
   if (Array.isArray(all) && all.length) e.a = [...new Set([...e.a, ...all])].slice(0, 8);
   else if (code && !e.a.includes(code)) e.a = [...e.a, code].slice(0, 8);
@@ -282,10 +289,10 @@ export function ygFlush(state, cur, now, o = {}) {
   for (const [m, L] of Object.entries(cur)) {
     const keep = [];
     for (const e of L) {
-      if (e.min > lim) { keep.push(e); continue; }
+      if (e.min > lim || (e.w > 0 && e.min > lim - SG.waitMin)) { keep.push(e); continue; } // 매수 길 결과 기다리는 칸은 8분까지 둠 (늦게 와도 같은 칸 · 두 번 안 셈)
       if (!e.c) continue;
-      const at = e.min * 60e3, d = (days[kstDay(at)] ||= { n: 0, buy: 0, cs: [], f: {}, a: {}, h: {}, smN: 0, smH: {} }), hh = String(kstHour(at));
-      d.n++; if (!d.cs.includes(m) && d.cs.length < 60) d.cs.push(m);
+      const at = e.min * 60e3, d = (days[kstDay(at)] ||= { n: 0, buy: 0, nc: 0, cs: [], f: {}, a: {}, h: {}, smN: 0, smH: {} }), hh = String(kstHour(at));
+      d.n++; if (!d.cs.includes(m)) { d.nc = (d.nc ?? d.cs.length) + 1; if (d.cs.length < SG.csCap) d.cs.push(m); } // 🔧 검사: 본 코인 수는 따로 셈 (목록은 원화 코인 수만큼까지)
       if (e.c === 'buy') d.buy++;
       d.f[e.c] = (d.f[e.c] || 0) + 1;
       for (const c of e.a) d.a[c] = (d.a[c] || 0) + 1;
@@ -306,7 +313,7 @@ export function ygSum(state = ygState(), rows = sgRows(), now = Date.now()) {
   const g30 = {}; for (const r of rows) if (r.k === 'g' && kstDay(r.at) === kstDay(now) && fin(r.g?.[0])) (g30[r.c?.[0]] ||= []).push(r.g[0]);
   const g = Object.entries(d.f).filter(([c]) => c !== 'buy').sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c, n]) => [c, n, d.a?.[c] || n, r3(mean(g30[c] || [])), (g30[c] || []).length]);
   const blk = Object.entries(d.f).filter(([c]) => c !== 'buy').reduce((s, [, n]) => s + n, 0), mkN = Object.entries(d.f).filter(([c]) => GATE_MKT.has(c)).reduce((s, [, n]) => s + n, 0);
-  return { seen: d.cs.length, buy: d.buy || 0, n: d.n, g, mk: blk ? Math.round(mkN / blk * 100) : null };
+  return { seen: d.nc ?? d.cs.length, buy: d.buy || 0, n: d.n, g, mk: blk ? Math.round(mkN / blk * 100) : null };
 }
 
 // ── 요약 (서버 계산 → 폰) ────────────────────────────────────────────
@@ -363,7 +370,7 @@ export function sgLines(S) {
   ];
 }
 export const sgHtml = S => { try { return sgLines(S).map(l => `<p class="note strong">${esc(l)}</p>`).join(''); } catch { return ''; } };
-export const SG_RULE = `💪 혼자 강한 점수: 원화 코인마다 5·15·30·60분 수익에서 시장(전체 코인 가운데값과 BTC 평균)을 뺀 몫 + 거래 늘어남·평균가 위·저점 높아짐·꾸준함·눌림 버팀. 막 터진 급등·과열·1시간 평균보다 너무 위는 벌점, BTC 따라 오른 코인은 점수 상한 (은호: 추격은 손해). 요청 0 (이미 받는 1분 시세만).`;
+export const SG_RULE = `💪 혼자 강한 점수: 원화 코인마다 5·15·30·60분 수익에서 시장(전체 코인 가운데값과 BTC 평균)을 뺀 몫 + 거래 늘어남·평균가 위·저점 높아짐·꾸준함·눌림 버팀. 막 터진 급등·과열·1시간 평균보다 너무 위는 벌점, BTC 따라 오른 코인은 점수 상한 (은호: 추격은 손해). 💪 표시는 아직 뛰는 중이 아니라 버티는 코인만. 요청 0 (이미 받는 1분 시세만).`;
 export const SG_RULE_B = `💪 AI 자리 연습: 시장 분위기 몫(1시간 추세)을 뺀 점수 + 혼자 강함 순서로 AI 자리 ${SGP.inject + 3}개를 골랐다면? 새 순서에만 있는 코인과 후보 밖 강한 코인(최대 ${SGP.inject}개)을 그림자로 30·60분 채점 (규칙대로 팔았으면 · 비용 뺌). ${SGP.minN}건↑ · ${SGP.minDays}일↑ · 평균 + · t > ${SGP.t} · 앞뒤 절반 + · 지금 순서 평균 이상이면 실전. AI 자리 수·AI 비용·매수 기준·리스크 팀·승우는 그대로. 실전 뒤 ${SGP.revN}건↑ 평균 − · t < ${SGP.revT} 면 ${SGP.offDays}일 예전 방식.`;
 export const SG_RULE_D = `💪 유진 강한 코인 완화: 'BTC 5분 약함'(시장 전체 관문)에만 막힌 신호인데 코인이 혼자 강하면 그림자 매수 (손절·기대 관문은 그대로 계산). 증명 기준은 위와 같고 유진 실제 거래 평균 이상이어야 실전. 실전이어도 손절 거리·기대·코인 증명·유의·보유 수·하루 횟수·쉼·BTC 15분 급락·시장 폭·서킷 브레이커는 그대로.`;
 export function sgCard(S, srv = false) {
@@ -404,7 +411,13 @@ export function sgInstall(Engine) {
   wrap('v175Res', function (o, a) { const r = typeof o === 'function' ? o.apply(this, a) : undefined; try { this.skMeet(a[0], a[1]); } catch { /* 💪 기록만 */ } return r; });
   wrap('v175Tick', function (o, a) { const r = typeof o === 'function' ? o.apply(this, a) : null; try { this.skTick(a[0] ?? Date.now()); } catch { /* 💪 채점 (기다리지 않음) */ } return r; });
   // C: 유진 매수 길 결과 (산 것 · 막은 관문)
-  wrap('deskTry', async function (o, a) { const [m, x, now0] = a; const r = await o.apply(this, a); try { const now = now0 ?? Date.now(); if (r?.pos) this.yjMark(m, now, 'buy', 'buy'); else this.yjMark(m, now, 'try', tryGate(r?.no || '주문 안 됨')); } catch { /* 셈만 */ } void x; return r; });
+  wrap('deskTry', async function (o, a) {
+    const [m, x, now0] = a, now = now0 ?? Date.now(); let e = null;
+    try { e = ygMark((this.ygCur ||= {}), m, now, 'data', ''); e.w = (e.w || 0) + 1; } catch { e = null; } // 결과 올 때까지 이 칸을 셈에 안 넣음
+    let r; try { r = await o.apply(this, a); } finally { if (e) e.w = Math.max(0, (e.w || 1) - 1); }
+    try { if (r?.pos) this.yjMark(m, now, 'buy', 'buy'); else this.yjMark(m, now, 'try', tryGate(r?.no || '주문 안 됨')); } catch { /* 셈만 */ }
+    void x; return r;
+  });
   Object.assign(P, {
     skFresh(now = Date.now()) { const rs = this.skRs; return rs && now - rs.at <= SG.ageMs + 60e3 ? rs : null; },
     skScanTick(now = Date.now()) {
@@ -426,6 +439,7 @@ export function sgInstall(Engine) {
     },
     skTick(now = Date.now()) {
       if (!this.api?.candles || now - (this.skAt || 0) < SG.tickMs) return null;
+      if (sgBusy()) return null; // 🔧 검사: 채점 중이면 표본을 안 꺼냄 (다음 1분에 다시 · 표본 안 잃음)
       this.skAt = now;
       const pend = this.skPend || []; this.skPend = [];
       const trades = jTrades(), say = t => { try { this.ui?.say?.('GUARD', t); } catch { /* 말만 */ } };

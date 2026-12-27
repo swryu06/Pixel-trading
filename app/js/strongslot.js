@@ -40,17 +40,20 @@ export function qMood(p, qw = 0.5) {
   return qw * (tr - rel);
 }
 const sKey = p => { const s = +p?.sgr?.s; return fin(s) ? clamp(s, -2, 3) : 0; };
-// 💪 새 AI 자리 순서: 기준에 닿을 수 있는 후보 (예전 점수 best0 또는 시장 몫 뺀 bestN 중 하나라도) → 🎯 부른 코인 먼저 → bestN + 0.3 × 혼자 강함 점수 순 · cap 개 (예전과 같은 최대 수)
+// 💪 새 AI 자리 순서: 기준에 닿을 수 있는 후보 (예전 점수 best0 · aiPicksOf 와 같은 자격 → 못 닿는 코인이 살 수 있는 후보 자리를 안 뺏음) → 🎯 부른 코인 먼저
+//  → bestN(가점 넣은 코드 점수 − 시장 몫 + AI 최고) + 0.3 × 혼자 강함 점수 순 → 같으면 시완 추천(ri) 먼저 · cap 개 (예전 순서가 고른 수를 안 넘음 · AI 비용 그대로)
 //  rows 없으면 (회의 전 코드 점수 없음): 🎯 부른 코인 → 혼자 강함 점수 순
 export function sgAlt(picks = [], rows = null, minNeed = 1, cap = 5) {
-  const fo = p => (p?.focus ? 1 : 0);
+  const fo = p => (p?.focus ? 1 : 0), ri = p => (p?.sim?.ri ? 1 : 0);
   let keep;
   if (rows) {
-    keep = rows.filter(r => Math.max(r.best0 ?? r.best, fin(r.bestN) ? r.bestN : -Infinity) >= minNeed)
-      .map(r => [r, (fin(r.bestN) ? r.bestN : r.best0 ?? r.best) + SGP.rsW * sKey(r.p)])
-      .sort((a, b) => fo(b[0].p) - fo(a[0].p) || b[1] - a[1]).slice(0, cap).map(x => x[0].p);
-  } else keep = picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || sKey(b[0]) - sKey(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
+    keep = rows.filter(r => (r.best0 ?? r.best) >= minNeed)
+      .map(r => [r, (fin(r.bestN) ? r.bestN : r.best) + SGP.rsW * sKey(r.p)])
+      .sort((a, b) => fo(b[0].p) - fo(a[0].p) || b[1] - a[1] || ri(b[0].p) - ri(a[0].p)).slice(0, cap).map(x => x[0].p);
+  } else keep = picks.map((p, i) => [p, i]).sort((a, b) => fo(b[0]) - fo(a[0]) || sKey(b[0]) - sKey(a[0]) || ri(b[0]) - ri(a[0]) || a[1] - b[1]).slice(0, cap).map(x => x[0]);
   const s = new Set(keep);
   return picks.filter(p => s.has(p));
 }
+// 회의 길로 산 거래 (engine MEET_VIA 와 같음 · 무거운 engine.js 를 안 읽으려고 복사 · 테스트가 같은지 봄) → 💪 AI 자리 되돌림은 이 길로 산 거래만 셈 (유진·코드 길 빼고)
+export const SG_MEET_VIA = Object.freeze(['meet', 'manual', 'breakout', 'upbit', 'binance', 'listing', 'news', 'theme', 'big', 'remeet', 'instant', 'surge', 'wait', 'wbreak', 'probe', 'timing', 'rescue', 'fast']);
 export { DAY };

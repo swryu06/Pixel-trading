@@ -72,23 +72,32 @@ test('💪 시장 몫 빼기: 1시간 추세 ±1 → 시장보다 1시간 더 �
   assert.equal(SL.qMood({ f: { trend1h: 'down' } }, 0.5), 0);
   assert.equal(SL.qMood({ f: { trend1h: 'up' }, sgr: { e60: 2 } }, 0.5), 0);
 });
-test('💪 AI 자리: 새 순서도 최대 AI_PICKS 개 · 시장 몫 빼면 닿는 강한 코인이 자리 받음 · 부른 코인 먼저', () => {
+test('💪 AI 자리: 새 순서도 최대 AI_PICKS 개 · 닿을 수 있는 코인 중 시장 몫 뺀 점수로 자리 · 못 닿는 코인은 자리 못 뺏음 · 부른 코인 먼저', () => {
   const P = n => ({ market: `KRW-${n}`, name: n });
-  const ps = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(P);
-  ps[0].sgr = { s: 2.5, e60: 2 }; ps[1].sgr = { s: -1 }; ps[7].focus = true;
-  const rows = ps.map((p, i) => ({ p, best0: [0.8, 1.5, 1.4, 1.3, 1.2, 1.1, 1.05, 1.0][i], best: [0.8, 1.5, 1.4, 1.3, 1.2, 1.1, 1.05, 1.0][i], bestN: [1.8, 1.5, 1.4, 1.3, 1.2, 1.1, 1.05, 1.0][i] }));
+  const ps = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Z'].map(P);
+  ps[0].sgr = { s: 2.5, e60: 2 }; ps[1].sgr = { s: -1 }; ps[7].focus = true; ps[8].sgr = { s: 3, e60: 3 };
+  const b0 = [1.02, 1.5, 1.4, 1.3, 1.2, 1.1, 1.05, 1.0, 0.8], bN = [1.9, 1.5, 1.4, 1.3, 1.2, 1.1, 1.05, 1.0, 2.5];
+  const rows = ps.map((p, i) => ({ p, best0: b0[i], best: b0[i], bestN: bN[i] }));
   const old = A.aiPicksOf(ps, rows, 1, A.AI_PICKS), alt = SL.sgAlt(ps, rows, 1, A.AI_PICKS);
   assert.equal(A.AI_PICKS, 5);
   assert.equal(old.length, 5); assert.equal(alt.length, 5, 'AI 자리 수 그대로 (AI 비용 그대로)');
   assert.ok(!old.includes(ps[0]) && alt.includes(ps[0]), '혼자 강한 A 는 새 순서에서만');
+  assert.ok(!alt.includes(ps[8]), '예전 점수로 기준에 못 닿는 Z 는 bestN 이 높아도 자리 못 받음 (못 사는 코인)');
   assert.ok(alt.includes(ps[7]), '부른 코인 먼저');
+  // 같은 점수면 시완 추천(ri) 먼저
+  const q = ['X', 'Y'].map(P); q[1].sim = { ri: 1 };
+  assert.equal(SL.sgAlt(q, q.map(p => ({ p, best0: 1.2, best: 1.2, bestN: 1.2 })), 1, 1)[0], q[1]);
   // 아무도 못 닿으면 빈 자리
-  assert.equal(SL.sgAlt(ps, rows.map(r => ({ ...r, best0: 0.1, bestN: 0.2 })), 1, 5).length, 0);
+  assert.equal(SL.sgAlt(ps, rows.map(r => ({ ...r, best0: 0.1, bestN: 5 })), 1, 5).length, 0);
   // 점수 없음: 혼자 강함 순
-  assert.equal(SL.sgAlt(ps, null, 1, 2)[0], ps[0]);
+  assert.ok(SL.sgAlt(ps, null, 1, 2).includes(ps[8]));
   const src = read('app/js/agents.js');
-  assert.match(src, /sgAlt\(all, kPreRows, kPreMin, AI_PICKS\)/); assert.match(src, /bestN: bN/);
+  assert.match(src, /sgAlt\(all, kPreRows, kPreMin, Math\.min\(AI_PICKS, sub0\.length\)\)/, '예전 순서가 고른 수까지만 (바꾸기만)'); assert.match(src, /bestN: bN/);
+  assert.match(src, /bN = \+\(code - qMood\(/, 'bestN 은 가점 넣은 code 에서 (자리 순서 가점 그대로)');
+  assert.match(src, /topP = rows\.find\(r => !r\.p\.sgInj\)/, '더한 강한 코인만으로 회의 안 엶');
+  assert.match(src, /if \(!topP \|\| topP\.best0 < minNeed\)/);
   assert.match(src, /const needBase = scoreNeed\(v\.regime\)|needBase/, '매수 기준 줄 그대로');
+  assert.match(read('app/js/market.js'), /!s\.listing && s\.sim\?\.pass\)\.slice\(0, 2\)/, '더하는 강한 코인도 시완 통과만');
 });
 test('💪 1단계 훑기: 실전일 때 강한 코인 최대 2개를 깊게 볼 목록 맨 앞 (거래대금·호가 차이 기준 통과만)', () => {
   const t = (m, v) => ({ market: m, trade_price: 100, acc_trade_price_24h: v });
@@ -294,4 +303,85 @@ test('⚙ strongPick · deskStrong 네 곳 · LEVER_KEYS · SW · README 첫 칸
   const sw = read('app/sw.js'); assert.match(sw, /'js\/strong\.js'/); assert.match(sw, /'js\/strongslot\.js'/);
   assert.ok(read('app/README.md').split('\n## ')[1].startsWith('v228.91 💪 혼자 강한 코인 찾기 + 🎯 유진 막힘 이유'));
   for (const f2 of ['app/js/strong.js', 'app/js/strongslot.js']) assert.ok(!/claude-|opus|sonnet|haiku|budget_tokens|https?:\/\//i.test(read(f2)), f2);
+});
+
+// ── 🔧 검사 고침 (v228.91 리뷰) ─────────────────────────────────────
+test('🔧 검사 1: 1시간 꼭대기에서 15분 +1%↑ 계속 오르며 거래 몰린 코인 = 추격 (과열 · 💪 아님) · 버팀 없는 코인도 💪 아님', () => {
+  const ph = [], t0 = T0, N = 30;
+  for (let i = 0; i <= 75; i++) {
+    const px = {}, acc = {};
+    px['KRW-BTC'] = 1e8 * (1 - 0.0001 * i); acc['KRW-BTC'] = 1e9 * i;
+    for (let k = 0; k < N; k++) { px['KRW-C' + k] = 1000 * (1 - 0.0001 * i); acc['KRW-C' + k] = 2e6 * i; }
+    const r = i < 15 ? 0 : i < 60 ? (i - 15) / 45 * 0.008 : 0.008 + (i - 60) / 15 * 0.014;
+    px['KRW-X'] = 1000 * (1 + r); acc['KRW-X'] = 3e6 * i + (i > 70 ? 6e6 * (i - 70) : 0);
+    ph.push({ at: t0 + i * MIN, px, acc });
+  }
+  const x = G.rsScan(ph, { minHv: 1e6 }).by['KRW-X'];
+  assert.ok(x.tg.includes('hot'), 'entry.js 추격 규칙 (15분 +1%↑ · 1시간 범위 85%↑)');
+  assert.ok(!x.ok, '💪 아님');
+  assert.ok(!x.tg.includes('vol'), '5분 오르는 중 거래 늘어남은 가점 없음');
+  // 버팀 조건: 저점 높아짐 + 평균가 위 + 5분 +0.2% 이하 (또는 눌림 버팀)
+  const src = read('app/js/strong.js');
+  assert.match(src, /const held = tg\.includes\('pb'\) \|\| \(hl && above && fin\(x\.r5\) && x\.r5 <= 0\.2\)/);
+  assert.match(src, /&& x\.v5 > 0 && held;/);
+  assert.match(src, /pump = e15 >= 0\.8 && \(\(fin\(e5\) && e5 > 0\) \|\| \(fin\(x\.r5\) && x\.r5 >= 0\.3\)\)/);
+});
+test('🔧 검사 5·9: 본 코인 수는 60개 넘어도 셈 · 매수 길 결과 기다리는 칸은 늦게 와도 한 번만 셈', () => {
+  const cur = {}, st = { days: {} }, t = T0 + 10 * MIN + 5e3;
+  for (let i = 0; i < 90; i++) G.ygMark(cur, `KRW-K${i}`, t, 'conf', 'btc5', ['btc5'], 10);
+  G.ygFlush(st, cur, t + 3 * MIN);
+  G.ygMark(cur, 'KRW-K1', t + 3 * MIN, 'conf', 'btc5', ['btc5'], 10); G.ygFlush(st, cur, t + 6 * MIN);
+  assert.equal(G.ygSum(st, [], t + 6 * MIN).seen, 90, '같은 코인은 한 번 · 60개 상한 없음');
+  // 늦은 결과: 기다리는 표시(w) 칸은 8분까지 남김 → 결과가 같은 칸에 → 한 번 셈
+  const c2 = {}, s2 = { days: {} };
+  const e = G.ygMark(c2, 'KRW-A', t, 'ev', 'ev', null, 5); e.w = 1;
+  G.ygFlush(s2, c2, t + 4 * MIN);
+  assert.ok(c2['KRW-A'], '결과 기다리는 칸은 안 셈');
+  e.w = 0; G.ygMark(c2, 'KRW-A', t, 'try', 'cap', null, 5);
+  G.ygFlush(s2, c2, t + 5 * MIN);
+  const d = Object.values(s2.days)[0];
+  assert.equal(d.n, 1); assert.deepEqual(d.f, { cap: 1 });
+  const src = read('app/js/strong.js');
+  assert.match(src, /e\.w = \(e\.w \|\| 0\) \+ 1/, 'deskTry 앞에서 칸을 잡음');
+  const dk = read('app/js/desk.js');
+  assert.match(dk, /if \(!\(px > 0\)\) \{ try \{ this\.yjMark\?\.\(m, now, 'data', 'data'\)/, '시세 없음도 셈');
+  assert.match(dk, /deskModeOf\(this\.cfg\) !== 'auto' \? 'time' : 'proof'/, '⚙ 그림자만 = 매수 모드 아님');
+});
+test('🔧 검사 6: 실전에서 더한 강한 코인(sgInj)이 예전 순서에도 들어가도 실전 표시 (되돌림 셈)', () => {
+  const pk = m => ({ market: m, ticker: { price: 1000 }, book: { spreadPct: 0.1 }, sim: { stopPct: 0.8, targetPct: 1.2 } });
+  const snap = { picks: [pk('KRW-A'), { ...pk('KRW-S'), sgInj: 1 }], sgM: { old: ['KRW-A', 'KRW-S'], alt: ['KRW-A', 'KRW-S'], live: 1 } };
+  const res = { board: snap.picks.map(p => ({ market: p.market, price: 1000, plan: { sp: 0.8, tp: 1.2 } })) };
+  const rows = G.sgMeetRows(res, snap, null, cfg(), T0);
+  assert.deepEqual(rows.map(r => [r.m, r.lv || 0]), [['KRW-A', 0], ['KRW-S', 1]]);
+});
+test('🔧 검사 7·8: 채점 중이면 표본을 안 꺼냄 · AI 자리 되돌림은 회의 길로 산 거래만', async () => {
+  reset();
+  // 8: 유진(desk) 거래는 안 셈 · 회의 길(via 없음 = meet)은 셈
+  const row = { m: 'KRW-A', at: T0, k: 'c' }, op = new Date(T0 + MIN).toISOString();
+  const V = new Set(SL.SG_MEET_VIA);
+  assert.equal(H.hbBought(row, [{ market: 'KRW-A', opened: op, pct: 1, via: 'desk' }], [], { via: V }), null);
+  assert.equal(H.hbBought(row, [{ market: 'KRW-A', opened: op, pct: 1, via: 'codeLane' }], [], { via: V }), null);
+  assert.deepEqual(H.hbBought(row, [{ market: 'KRW-A', opened: op, pct: 1 }], [], { via: V }), { b: 1, x: 1 });
+  assert.deepEqual(H.hbBought(row, [{ market: 'KRW-A', opened: op, pct: 1, via: 'desk' }], []), { b: 1, x: 1 }, '관망 성적표는 예전 그대로');
+  const eng = read('app/js/engine.js').match(/export const MEET_VIA = Object\.freeze\((\[[^\]]*\])\)/)[1];
+  assert.deepEqual(JSON.parse(eng.replace(/'/g, '"')), [...SL.SG_MEET_VIA], 'engine MEET_VIA 와 같음');
+  // 7: 채점 중 skTick → 표본 그대로
+  let rel; const api = { candles: () => new Promise(r => { rel = () => r([]); }) };
+  S.save(G.SG.key, { v: 1, rows: [{ m: 'KRW-A', at: T0 - 70 * MIN, px: 1, rt: 0.1, k: 'a', s: 1 }] });
+  const p1 = G.sgGrade(api, cfg(), T0);
+  assert.ok(G.sgBusy());
+  function E() {} G.sgInstall(E);
+  const e = new E(); e.api = api; e.cfg = cfg(); e.skPend = [{ m: 'KRW-B', at: T0, px: 1, rt: 0.1, k: 'y', s: 1 }];
+  assert.equal(e.skTick(T0 + 11 * MIN), null);
+  assert.equal(e.skPend.length, 1, '표본 안 잃음');
+  rel(); await p1;
+  assert.ok(!G.sgBusy());
+});
+test('🔧 검사 4: 유진 완화 실전 신호는 그림자·공부 기록·점수 매수 길에 안 들어감', () => {
+  const dk = read('app/js/desk.js');
+  assert.match(dk, /if \(!sgX\) v\.open\.push\(sh\);/);
+  assert.match(dk, /if \(!sgX\) \{ try \{ this\.ladShadow/);
+  assert.match(dk, /if \(!sgX\) \{\n\s+this\.deskLogSave\(now\); dayBump\(ds, 'sig', now\)/);
+  assert.match(dk, /if \(!sgX\) \{\n\s+try \{ if \(ys\) this\.ysOpen/);
+  assert.match(dk, /&& sh && !xp\.sgF/);
 });

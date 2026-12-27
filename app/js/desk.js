@@ -923,7 +923,7 @@ export const methods = {
   },
   // 한 코인 판단 (1초에 한 번) → 신호면 그림자 기록 · 증명된 코인이면 공통 길로 매수
   deskEval(m, now = Date.now(), doSamp = false) {
-    const c = ((this.dkC ||= {})[m] ||= {}), px = this.prices?.[m]; if (!(px > 0)) return null;
+    const c = ((this.dkC ||= {})[m] ||= {}), px = this.prices?.[m]; if (!(px > 0)) { try { this.yjMark?.(m, now, 'data', 'data'); } catch { /* 🎯 v228.91 셈만 */ } return null; }
     const fs = flowStat(this.dkFl?.[m] || [], now), bk = this.dkBk?.[m], imb = bk && now - bk.at <= 6e3 ? imbOf(bk.units) : null, smp = (c.smp ||= { br: [], val: [], imb: [] });
     if (doSamp) { if (fin(fs.br)) smp.br.push(fs.br); if (fs.val > 0) smp.val.push(fs.val); if (fin(imb)) smp.imb.push(imb); for (const k of ['br', 'val', 'imb']) if (smp[k].length > DK.sampKeep) smp[k].splice(0, smp[k].length - DK.sampKeep); }
     if (now - (c.evAt || 0) < DK.evalMs - 50) return null; c.evAt = now;
@@ -1026,22 +1026,28 @@ export const methods = {
     let ys = null; try { ys = this.ysPlan?.(m, now, { f, s0: sto.stopPct, cap, minD: Math.max(DK.minDist, 2 * (sp || 0), rt || 0) }) || null; } catch { ys = null; }
     // 🔓 v228.44 ⑥ 60초 재시도로 다시 난 같은 신호 (한 번만 · 첫 신호 5분 안): 그림자·깔때기·감사는 첫 신호 것 그대로 (두 번 안 셈)
     const rty = c.rty?.st === 'wait' && now - c.rty.sig <= DK.sigMs && deskRtyOf(this.cfg) !== 'off' ? c.rty : null; if (c.rty && !rty) c.rty = null; if (rty) rty.st = 'used';
+    // 💪 v228.91 검사: 강한 코인 완화 실전 신호(sgF)는 그림자·공부 기록(코인 증명·종류 증명·나눠 사기·학습 손절·이익 잠금·감사·하루 신호 수)에 안 넣음 → 완화 길이 보통 매수를 증명해 주지 않음
+    const sgX = !!sgF;
     // 그림자 (늘 · 실전이어도 같이 적음)
     const v = this.deskL(), ds = this.deskS();
     let sh = rty?.sh || null, dx = rty ? rty.dx || null : null;
     if (!rty) {
-      v.open = (v.open || []).filter(s => !(s.m === m && s.st === 'wait' && !s.sk)); // 📐 v228.70 다른 가족(sk) 그림자는 안 지움
-      sh = { at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}), ...(LG?.fresh ? { lg: 1 } : {}), ...(sg?.tag ? { sx: sg.tag } : {}), ...this.i4Row?.(m, now), ...(wide ? { wd: 1 } : {}), ...(tv ? { tv } : {}) };
+      if (!sgX) v.open = (v.open || []).filter(s => !(s.m === m && s.st === 'wait' && !s.sk)); // 📐 v228.70 다른 가족(sk) 그림자는 안 지움
+      sh = { ...(sgX ? { sgF: 1 } : {}), at: now, m, bid, ask, mk: mkt ? 1 : 0, s: sto.stopPct, tg, rt, st: 'wait', f: Object.keys(f).filter(k => f[k] && k !== 'F').join(''), ...(tks.length ? { tk: tks.map(h => h.id).join(',') } : {}), ...(LG?.fresh ? { lg: 1 } : {}), ...(sg?.tag ? { sx: sg.tag } : {}), ...this.i4Row?.(m, now), ...(wide ? { wd: 1 } : {}), ...(tv ? { tv } : {}) };
       try { drTag(this, sh, now); } catch { /* 📉 v228.53 상황 표시만 */ } if (sf) sh.sf = sf; // 🧠 v228.70 그때 값
-      v.open.push(sh);
-      try { this.ladShadow?.(m, sh, now); } catch { /* 🪜 v228.45 나눠 사기 그림자 */ }
-      try { dx = this.deepTag?.(m, sh, now, { entry, ask, bid, px, rt }) || null; } catch { dx = null; } // 🔬📓🗺 v218 거르기 표시 · 증명된 것만 실전
-      this.deskLogSave(now); dayBump(ds, 'sig', now); dayBump(ds, 'sh', now); this.dkSaveLater();
-      try { this.fnLaneHit?.('desk', 'sig'); this.fnLaneHit?.('desk', 'pass'); } catch { /* 기록만 */ }
+      if (!sgX) v.open.push(sh);
+      if (!sgX) { try { this.ladShadow?.(m, sh, now); } catch { /* 🪜 v228.45 나눠 사기 그림자 */ } }
+      try { dx = this.deepTag?.(m, sh, now, { entry, ask, bid, px, rt, ...(sgX ? { loose: 1 } : {}) }) || null; } catch { dx = null; } // 🔬📓🗺 v218 거르기 표시 · 증명된 것만 실전 (💪 완화 신호는 깊은 그림자 안 만듦)
+      if (!sgX) {
+        this.deskLogSave(now); dayBump(ds, 'sig', now); dayBump(ds, 'sh', now); this.dkSaveLater();
+        try { this.fnLaneHit?.('desk', 'sig'); this.fnLaneHit?.('desk', 'pass'); } catch { /* 기록만 */ }
+      }
       try { this.ui?.deskSig?.(m); } catch { /* 화면 */ }
-      try { if (ys) this.ysOpen?.({ at: now, m, f: sh.f, bid, ask, mk: mkt, s0: sto.stopPct, sL: ys.sL, tg, rt, act: ys.act }, now); } catch { /* 🛑 기록만 */ }
-      try { this.dlOpen?.({ at: now, m, bid, ask, mk: mkt, s: sto.stopPct, tg, rt }, now); } catch { /* 🔒 v228.64 이익 잠금 그림자 (기록만) */ }
-      this.deskAudit(m, sh, now).catch(() => null); // 🔍 v212 다인 감사 그림자 (기다리지 않음 · 판정만 그림자 줄에)
+      if (!sgX) {
+        try { if (ys) this.ysOpen?.({ at: now, m, f: sh.f, bid, ask, mk: mkt, s0: sto.stopPct, sL: ys.sL, tg, rt, act: ys.act }, now); } catch { /* 🛑 기록만 */ }
+        try { this.dlOpen?.({ at: now, m, bid, ask, mk: mkt, s: sto.stopPct, tg, rt }, now); } catch { /* 🔒 v228.64 이익 잠금 그림자 (기록만) */ }
+        this.deskAudit(m, sh, now).catch(() => null); // 🔍 v212 다인 감사 그림자 (기다리지 않음 · 판정만 그림자 줄에)
+      }
     } else { try { dayBump(ds, 'rty', now); this.dkSaveLater(); } catch { /* 셈만 */ } }
     c.dxSig = { at: now, dx }; // ⑥ 재시도 때 같은 거르기 표시
     delete (this.dkRe ||= {})[m]; // ↩ 새 신호가 나면 예전 놓친 신호는 버림
@@ -1049,7 +1055,7 @@ export const methods = {
     let live = pr.live && deskModeOf(this.cfg) === 'auto', trial = null;
     if (!live && deskModeOf(this.cfg) === 'auto') { try { const z = this.deskTrialOk(m, now); if (z.ok) { live = true; trial = z; } } catch { trial = null; } } // 🟡 시험: 🟢 아닌 코인 · 손해 아님 · 줄인 점수 > 0 → ×0.5 실전
     let fam = null; if (!live && deskModeOf(this.cfg) === 'auto') { try { const z = this.deskFamOk(m, famKeyOf(f), now); if (z.ok) { live = true; fam = z; } } catch { fam = null; } } // 🟢 v228.68 종류 증명: 데스크 전체에서 증명된 종류 → ×0.5 실전
-    if (!live) { try { this.yjMark?.(m, now, 'proof', 'proof'); } catch { /* 🎯 셈만 */ } }
+    if (!live) { try { this.yjMark?.(m, now, 'proof', deskModeOf(this.cfg) !== 'auto' ? 'time' : 'proof'); } catch { /* 🎯 셈만 (⚙ 그림자만 = 매수 모드 아님) */ } }
     if (!live) fu(null, deskModeOf(this.cfg) !== 'auto' ? '⚙ 그림자만' : `이 코인 뺌 (${pr.why})`);
     if (!live && now - (c.sayAt || 0) > DK.sayMs) { c.sayAt = now; this.ui?.say?.('DESK', `🎯 ${name}: ${why0} → 그림자 기록 (${pr.why})`); }
     if (live && dx?.no) { try { this.yjMark?.(m, now, 'deep', 'deep'); } catch { /* 🎯 셈만 */ } }
@@ -1057,7 +1063,7 @@ export const methods = {
     else {
       const xp = { ...(sgF ? { sgF: 1 } : {}), at: now, name, why: why0, entry, ask, last: px, sp, stopPct: ys?.act ? ys.sL : sto.stopPct, ...(ys?.sL ? { ys: { s: ys.sL, s0: sto.stopPct, at: sh?.at ?? now, ...(ys.act ? { a: 1 } : {}) } } : {}), tg: dx?.tg > 0 && dx.tg < tg ? dx.tg : tg, mkt, rt, need, need0: r3(rt * kOld), cap, prof: pNear ? prof : null, ...(dx?.half ? { dsz: 0.5 } : {}), su: A?.id || null, ...(A?.px > 0 ? { lvl: A.px } : {}) /* ✅ v228.70 검사: 돌파 기준선 = 자리 봉 종가 */, f, en, b, sh, sg, tk: tks.map(h => h.id), ...(trial ? { trial: trial.why } : {}), ...(fam ? { fam: fam.k } : {}), ...(wide ? { wide } : {}), ...(pr.bt ? { bt: 1 } : {}), ...(ep.evx ? { evx: 1 } : {}), ...(hp ? { hp } : {}), ...(rty ? { rty: 1 } : {}) };
       if (live) this.deskTry(m, xp, now).catch(() => null);
-      else if (deskModeOf(this.cfg) === 'auto' && !dx?.no && sh) { try { this.scTry?.(m, now, { kind: 'main', row: sh, need: 0, x: xp }); } catch { /* 🧠 v228.70 데스크 전체 ⛔ 로 꺼진 신호도 점수로 (코인 자기 ⛔ 는 deskNo 가 막음) */ } }
+      else if (deskModeOf(this.cfg) === 'auto' && !dx?.no && sh && !xp.sgF /* 💪 v228.91 검사: 완화 신호는 점수 매수 길 안 씀 */) { try { this.scTry?.(m, now, { kind: 'main', row: sh, need: 0, x: xp }); } catch { /* 🧠 v228.70 데스크 전체 ⛔ 로 꺼진 신호도 점수로 (코인 자기 ⛔ 는 deskNo 가 막음) */ } }
     }
     return { f, en, live, ...(trial ? { trial: 1 } : {}), ...(fam ? { fam: 1 } : {}) };
   },

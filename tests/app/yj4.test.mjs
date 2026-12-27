@@ -187,7 +187,7 @@ test('🔧 ⑦ 엔진: 데스크 B·C·E 가 자동 조정 기준을 씀 (auto �
   assert.match(src, /famB\(fs, smp, thr\('B', 'q', DK\.p80\)\)/); assert.match(src, /famC\(imb, smp\.imb, W, ask, thr\('C', 'q', DK\.p75\)\)/); assert.match(src, /wallP, 1\.5, thr\('E', 'rsi', 25\)\)/);
   assert.deepEqual(D.tvOf({ br: 0.7 }, { br: Array(40).fill(0).map((_, i) => i / 40), imb: [] }, null, { rsiMin: 21.234 }), { Bq: 0.725, Ersi: 21.23 });
   assert.equal(D.tvOf({}, {}, null, null), null);
-  for (const re of [/\.\.\.\(s\.tv \? \{ tv: s\.tv \} : \{\}\) \/\* 🔧/, /\.\.\.\(wide \? \{ wd: 1 \} : \{\}\), \.\.\.\(tv \? \{ tv \} : \{\}\) \};\n(?:      try \{ drTag\(this, sh, now\); \} catch[^\n]*\n)?      v\.open\.push\(sh\);\n      try \{ this\.ladShadow/, /this\.yjTick\?\.\(now\)/, /yjInstall\(\{ shStep, deskStop/]) assert.match(src, re);
+  for (const re of [/\.\.\.\(s\.tv \? \{ tv: s\.tv \} : \{\}\) \/\* 🔧/, /\.\.\.\(wide \? \{ wd: 1 \} : \{\}\), \.\.\.\(tv \? \{ tv \} : \{\}\) \};\n(?:      try \{ drTag\(this, sh, now\); \} catch[^\n]*\n)?      (?:if \(!sgX\) )?v\.open\.push\(sh\);\n      (?:if \(!sgX\) \{ )?try \{ this\.ladShadow/, /this\.yjTick\?\.\(now\)/, /yjInstall\(\{ shStep, deskStop/]) assert.match(src, re);
   // deskTry → codeBuy: 종류·바뀐 기준 꼬리표 (일지 ai) · 재진입 안 함 · 깔때기 안 셈
   e.cfg.yjTune = 'auto'; book(1001); e.dkBk = { 'KRW-A': book(1001) };
   const seen = []; e.codeBuy = async o => { seen.push(o); return { no: 'test' }; };
