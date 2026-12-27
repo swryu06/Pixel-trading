@@ -30,6 +30,7 @@ import { edIn } from './entrydip.js'; // 🩺 v228.89
 import { kcIn } from './keychk.js'; import { shIn } from './srvhealth.js'; import { blIn } from './btclead.js'; import { ewIn } from './exitwho.js'; // 🔐🩺 v228.69
 import { daIn } from './deskadd.js'; // ➕ v228.62
 import { waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기 작전은 차트에서 없앰 (서버 end · 없으면 expiresAt)
+import { dxIn } from './dainmix.js'; // 🤝 v228.102
 import { stfIn } from './stf.js'; import { dhIn } from './crewnow.js'; // 📝 v228.89 // 🧠 v228.76
 import { blIn as brlIn } from './barlow.js'; // 📉 v228.98
 import { ubIn } from './unblock.js'; // 🚪 v228.97
@@ -208,6 +209,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.mr = mrIn(M.mr) || undefined; // 🤝 v228.100 합의·재정리 (서버 값 · 화면용)
     st.sk = skIn(M.sk) || undefined; // 💪🎯 v228.91 강한 코인 · 유진 막힘 이유 (서버 값 · 화면용)
     st.tp = M.tp === 1 ? 1 : undefined; // 📈 v228.89 민재 코드 승격 (서버 값 · ⚙ 👥 표)
+    st.dx = dxIn(M.dx) || undefined; // 🤝 v228.102 다인 코드+하이쿠 같이 (서버 값 · 화면용)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
     st.rl = rlIn(M.rl) || undefined; // 🛡 v228.99 리스크팀 규칙 성적 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)

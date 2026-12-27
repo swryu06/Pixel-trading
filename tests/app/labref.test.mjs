@@ -199,7 +199,7 @@ test('🧮 연결: 자동으로 실전 가는 길마다 심판을 부름 (켜는
   const W = {
     rsoft: /refOk\('rsoft'/, upgate: /refLive\(`up:\$\{kind\}:spread`[\s\S]*refLive\(`up:\$\{kind\}:\$\{tag\}`[\s\S]*refLive\(`up:\$\{kind\}:noiseRel`/, entry: /refLive\('beTune'[\s\S]*refOk\('bePlus'[\s\S]*refLive\('chase'/,
     mixa: /refOk\(`mixa:\$\{who\}`/, desk: /refLive\(`desk:fam:\$\{k\}`/, newswatch: /refOk\(rid,/, newscat: /refOk\('newsCal'/, regime: /refOk\('regime'/, taropromo: /refOk\('taroPromo'/,
-    evgate: /refOk\('evGate'/, combo: /refOk\(`combo:\$\{k\}`/, simup: /refOk\(rid, refDay\(T\.chk\)/, kimp: /`🌏 김프 \$\{lv\}`/, simpass: /refOk\('simPass'[\s\S]*|refOk\('simPassW'/, dainhk: /refOk\('dainHk'/,
+    evgate: /refOk\('evGate'/, combo: /refOk\(`combo:\$\{k\}`/, simup: /refOk\(rid, refDay\(T\.chk\)/, kimp: /`🌏 김프 \$\{lv\}`/, simpass: /refOk\('simPass'[\s\S]*|refOk\('simPassW'/, dainhk: /refOk\('dainHk'/, dainmix: /refOk\('dainMix'/,
     labty: /refLive\('labTy'/, biglane: /refOk\('big'/, bigdca: /refOk\('bigDca'/, cnbonus: /refOk\('cnBonus'/, tourney: /refOk\('tourney'/, scalpsplit: /refOk\('scalpSplit'/, chartfeat: /DIR\[k\] <= 0 \|\| refOk\(`cf:\$\{k\}`/,
     votesize: /refOk\(rid, refDay\(P\)/, scorebar: /refOk\(`gray:\$\{g\}`/, maker: /refOk\(`maker:\$\{pick\}`/, inspplus: /refOk\(`inspRule:\$\{id\}`[\s\S]*refOk\(`inspGray:\$\{k\}`/, deskswap: /refOk\('deskSwap'/, sqzhist: /refOk\('sqzHist'/,
     rescue: /refOk\('rescue'/, themelane: /refOk\('theme'/, talk: /refOk\(`talk:\$\{l\.id\}`/, fastlane: /refOk\('fast'/, protgate: /refOk\('protRel'/, acecond: /refOk\('aceCond'/, acenote: /refOk\('aceNote'/, allin: /refOk\('dipWait'/,
