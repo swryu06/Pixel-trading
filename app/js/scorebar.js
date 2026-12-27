@@ -20,6 +20,7 @@
 //  ⭐ 두 번째 끄기 (⚙ passBrake auto 일 때만 적용): 예전 끄기 규칙(scoreBands)은 그대로 + ⭐ 묶음(기본 문턱 +1.5↑ · 모든 분위기)의
 //     날짜 평균이 8일↑·20묶음↑에서 ≤ 0 이면 끔. 한 번 꺼지면(어느 규칙으로든) 다시 켜기는 더 깐깐하게: 꺼진 뒤 새 날짜로
 //     ⭐ 묶음 날짜 평균 > 0 (8일↑ · 20묶음↑) + 예전 규칙도 켜짐 → ⭐를 끄기는 예전보다 쉬워지기만 함
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { tCrit, nbOf, clusterRows, REPLAY } from './numbers.js';
@@ -246,7 +247,7 @@ export function grayStep(s0, recs, g, now = Date.now(), braked = false) {
   const T = grayTest(recs, g, s.open ? (s.k ?? null) : undefined);
   s.chk = { day: kstDay(now), B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit, ok: T.ok };
   let change = null;
-  if (!s.open) { s.up = T.ok ? Math.min(GRAY.looks, (s.up || 0) + 1) : 0; if (s.up >= GRAY.looks) change = { g, kind: 'gopen', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit }; }
+  if (!s.open) { s.up = T.ok ? Math.min(GRAY.looks, (s.up || 0) + 1) : 0; if (s.up >= GRAY.looks && refOk(`gray:${g}`, refDay(T), { ko: `🌫 회색 구간 ${g}`, now })) change = { g, kind: 'gopen', B: T.B, n: T.n, m: T.mean, t: T.t, crit: T.crit }; }
   else {
     const A = poolOf(recs, g, [GRAY.cell], typeof s.from === 'string' ? s.from : null); // 연 뒤 새 날짜만
     s.chk.aB = A.B; s.chk.aM = A.mean;

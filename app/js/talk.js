@@ -16,6 +16,7 @@
 //       · 새 날짜로 2번 연속 (30분마다 같은 자료로 다시 세도 한 번으로 셈)
 //     증명된 것이 깨지면 바로 '만료'(다시 안 씀 · 같은 교훈이 또 나와도 새로 안 만듦)
 //     증명된 것만 도현·승우 지시문에 한 줄씩 (최대 3줄 · t 큰 순) · 강혁·동헌은 절대 안 봄
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades } from './journal.js';
 import { riskCrit, famK, probFail, FAM } from './famcrit.js'; // 📋 v176 · 🔧 v176 검사 (켤 때 K 고정 · 시험 기간)
@@ -219,7 +220,7 @@ export function recheckLessons(ls, pts, now = Date.now()) {
       if (!pf.ok) l.up = 0;
       else if (ld && ld !== l.lk) { l.up = (l.up || 0) + 1; l.lk = ld; } // 새 날짜 자료일 때만 한 번으로 셈
       l.pf.up = l.up || 0;
-      if ((l.up || 0) >= TALK.looks) { l.st = 'proven'; l.pAt = now; if (up) l.k = famK(); ch.push(['up', l]); }
+      if ((l.up || 0) >= TALK.looks && (!up || refOk(`talk:${l.id}`, { t: pf.t, df: (pf.days || 0) - 1, n: pf.n, days: pf.days }, { ko: `💬 교훈 ${String(l.name || l.id).slice(0, 12)}`, now }))) { l.st = 'proven'; l.pAt = now; if (up) l.k = famK(); ch.push(['up', l]); }
     } else if (l.st === 'proven' && !pf.ok) { l.st = 'expired'; l.xAt = now; l.why = pf.why; ch.push(['exp', l]); }
     else if (l.st === 'proven' && up) { // 🔧 v176 검사: '더 벌었음' 교훈도 켠 뒤 시험 기간 (증명 뒤 처음 20일 날짜 차이 평균이 + 아니면 만료)
       const P = postDiff(l.rule, pts, l.pAt || 0); l.pf.pB = P.B; l.pf.pm = P.mean;

@@ -8,6 +8,7 @@
 //    손절·하루 손실·킬·정리·유의·브레이커 같은 센 매도는 회의를 안 거치므로 손대지 않음 · 손절선은 올리기만
 //    되돌림: 실전 동안 한 일 최근 20개 합계 < 0 → 그림자 · 3일 동안 다시 증명 안 함
 //  · 저장: pt.jhTmLog (제안 줄) · pt.jhTmSt (모드마다 증명 상태) · 💾 백업 LEVER_KEYS
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음에 다시)
 import { load, save } from './store.js';
 import * as J from './journal.js';
 import { tmRun, seedOf } from './timemachine.js';
@@ -204,7 +205,7 @@ export function jhProof(rows, mode, st0 = {}, now = Date.now()) {
   const s = { ...(st0 || {}) }, md = mdOf(mode); let changed = '', why = '';
   if (!s.on) {
     const xs = jhDedup((rows || []).filter(r => r?.md === md && !r.act && fin(r.o) && r.at >= (s.revAt || 0))), st = statOf(xs.map(r => r.o));
-    if (now >= (s.offUntil || 0) && st.n >= JH.minN && st.m > 0 && st.t > JH.tMin) { s.on = true; s.at = now; s.why = why = `⏳ 지훈 타임머신 증명: 제안 ${st.n}개 평균 이득 +${st.m}% (t ${st.t}) → 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림)`; changed = 'on'; }
+    if (now >= (s.offUntil || 0) && st.n >= JH.minN && st.m > 0 && st.t > JH.tMin && refOk(`jhTm:${md}`, () => ({ rows: xs.map(r => ({ m: r.m, at: r.at, v: r.o })) }), { ko: '⏳ 지훈 타임머신', now })) { s.on = true; s.at = now; s.why = why = `⏳ 지훈 타임머신 증명: 제안 ${st.n}개 평균 이득 +${st.m}% (t ${st.t}) → 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림)`; changed = 'on'; }
     s.chk = { n: st.n, m: st.m, t: st.t, at: now };
     return { s, changed, why, n: st.n, st };
   }

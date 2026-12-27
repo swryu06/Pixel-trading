@@ -10,6 +10,7 @@
 //  실전 길: 🎯 기대 수익 선수가 이기면 v179 관문(evGate)에 맡김 (두 번 안 들임) · 다른 선수가 이기면 회의 ctx.pickGate (evGate 와 같은 모양)
 //        관문은 한 번에 하나만: evGate 가 열려 있으면 그것 · 아니면 토너먼트 우승자 · 들인 후보도 토론·다인·승우·리스크 팀 그대로 · ✖ ×1.5 · 대기 작전 없음
 //  ⚙ tourney 자동(기본) / 그림자 / 끔
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save, storeIssue } from './store.js';
 import { preds } from './journal.js';
 import { tCrit, clusterRows } from './numbers.js';
@@ -170,7 +171,7 @@ export function tnStep(s0, recs, now = Date.now(), mode = 'auto') {
     s.look = { day: kstDay(now), w, D: best?.D ?? tnTable(recs, s.cut || null).D, n: best?.n, B: best?.B, m: best?.mean, t: best?.t, crit: best?.crit, win: best?.win, winB: best?.winB, perDay: best?.perDay, perDayB: best?.perDayB, ok: !!best };
     if (!best || prev !== w) s.up = 0;
     s.up = best ? Math.min(TN.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= TN.looks) change = { kind: 'open', w, D: best.D, n: best.n, m: best.mean, t: best.t, crit: best.crit, win: best.win, winB: best.winB, perDay: best.perDay, perDayB: best.perDayB };
+    if (s.up >= TN.looks && refOk('tourney', refDay(best), { ko: '🏆 토너먼트', now })) change = { kind: 'open', w, D: best.D, n: best.n, m: best.mean, t: best.t, crit: best.crit, win: best.win, winB: best.winB, perDay: best.perDay, perDayB: best.perDayB };
   } else {
     const T = tnProof(recs, s.w, s.cut || null, s.k ?? null), A = tnProof(recs, s.w, s.from, s.k ?? null);
     const W = tnProof((recs || []).filter(x => goodRec(x) && (!s.from || x.d > s.from)).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, FAM.probMax), s.w, null, s.k ?? null);

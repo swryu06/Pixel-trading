@@ -9,6 +9,7 @@
 //   🟢 실전: 닿으면 회의 결과 그대로(리스크 위원회 결론 포함) 지금 가격으로 손절·목표를 같은 % 로 다시 맞춰 엔진 propose (확신도 관문·한도·새 매수 멈춤·브레이커·기대 수익·호가 깊이·타임머신 등 그대로)
 //         회의 가격보다 min(0.5%, 손절 폭 × 0.5) 넘게 올랐으면 안 삼 · 손절 값 아래로 내려가면 끝 · 보유·결재 대기·대기 작전 코인이면 안 삼
 //   ↩ 실전 조건부 매수 최근 20건 합 < 0 → 3일 그림자 → 다시 실전
+import { refOk, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, srvView } from './store.js';
 import { tapeOf, TAPE } from './tape.js';
 import { simTrade, kstTo } from './backtest.js';
@@ -105,11 +106,14 @@ export function acTick(cfg, { trades = () => jTrades(), preds = () => jPreds() }
   if (acMode(cfg) !== 'auto') return null;
   const st = acState();
   if (acRest(now, st)) return null;
-  if (st.ph === 'rest') { save(AC.st, { ...st, ph: 'live', from: st.until }); return { say: '⏳ 승우 조건부: 3일 그림자 끝 → 다시 실전 (그 뒤 거래만 셈)' }; }
+  const acEv = () => ({ rows: acLog().filter(e => !e.live && fin(e.x1)).map(e => ({ m: e.m, at: e.at, v: e.x1 })) });
+  // 🧮 v228.92 증명 심판: 3일 그림자 끝 → 예전엔 증명 없이 바로 실전 · 이제 심판이 그림자 근거를 보고 보류면 그림자(증명 길)로
+  if (st.ph === 'rest') { if (!refOk('aceCond', acEv, { ko: '⏳ 승우 조건부', now })) { save(AC.st, { ...st, ph: 'shadow', from: st.until }); return { say: `⏳ 승우 조건부: 3일 그림자 끝 → ${refWhy('aceCond') || RF_SAY} (다시 증명부터)` }; } save(AC.st, { ...st, ph: 'live', from: st.until }); return { say: '⏳ 승우 조건부: 3일 그림자 끝 → 다시 실전 (그 뒤 거래만 셈)' }; }
   if (st.ph !== 'live') {
     let P = []; try { P = preds(); } catch { P = []; }
     const pr = acProof(acLog(), P);
     if (!pr.ok) return null;
+    if (!refOk('aceCond', acEv, { ko: '⏳ 승우 조건부', now })) return null; // 🧮 심판 보류 → 그림자 그대로
     save(AC.st, { ...st, ph: 'live', from: now, proofAt: now });
     return { say: `⏳ 승우 조건부 증명: 닿은 조건 ${pr.n}건 · 그때 샀다면 평균 ${pc(pr.mean)} (t ${pr.t}) · 보통 승인 ${pc(pr.am)} → 실전으로 삽니다` };
   }

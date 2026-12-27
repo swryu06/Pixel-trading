@@ -3,7 +3,7 @@
 import { LAB_STAFF, LAB_ZONES, LAB_DOT, labMode, labStatusText, onLabChange, labStaff, labHeadText } from './lab.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ZONE_ORDER = ['chief', 'desk', 'ctrl', 'stop', 'ops'];
+const ZONE_ORDER = ['chief', 'desk', 'ctrl', 'stop', 'ops', 'judge']; // 🧮 v228.92 심판석
 
 // 칩 목록 (3D 끔·WebGL 없음·실패) — 구역별 · 그림 루프 없음
 export function labChipsHtml() {
@@ -20,7 +20,7 @@ export function labPopHtml(s, det = '') {
     + `<div class="lph"><span class="le">${s.emoji}</span><b>${esc(s.name)}</b><span class="lr">${esc(s.role)}</span></div>`
     + `<p class="lpd">${esc(s.desc)}</p>`
     + (det ? `<div class="ldbody">${det}</div>` : `<div class="lps"><i style="background:${LAB_DOT[s.status]}"></i>${esc(labStatusText(s))}</div>`)
-    + `<div class="lpm"><span>📍 ${esc(LAB_ZONES[s.zone] || '')}</span><span>💡 대표님 아이디어 ${(s.nos || [s.no]).map(n => '#' + n).join(' · ')}</span></div></div>`;
+    + `<div class="lpm"><span>📍 ${esc(LAB_ZONES[s.zone] || '')}</span>${(s.nos || []).length ? `<span>💡 대표님 아이디어 ${s.nos.map(n => '#' + n).join(' · ')}</span>` : '<span>💡 대표님이 고른 새 직원</span>'}</div></div>`;
 }
 
 // card: #labcard · opt: { srv, on(), gl(), force(), isPaused(), detail(id) → 자세히 글 (없으면 작은 카드) }

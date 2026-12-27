@@ -14,6 +14,7 @@
 //     부검·수수료·호가·추격 대기)로 '🔍 구조' 유형으로 삼 · 1시간 2번까지 · 🤖 오토 모드 매수 횟수·고른 코인 그대로 ·
 //     보유·결재 대기·대기 작전 코인 · 🔍 다인이 '사기'가 아니라고 본 줄은 안 삼
 //     되돌리기: 최근 14일 실전 줄 날짜 평균 < 0 이고 t ≤ −1 → 그림자로 (새 버전 rv · 규칙도 지금 기록으로 다시)
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds, trades, entryOff, recordPrediction } from './journal.js';
 import { rowNums, applyRules, numStats, calibrate, ruleKo, clusterRows, REPLAY, CAL, nbOf } from './numbers.js';
@@ -156,7 +157,7 @@ export function rescueDaily(cfg = {}, list = preds, now = Date.now()) {
     st.looks = g.ok ? (st.looks || 0) + 1 : 0;
     if (!g.ok && enough(g)) st.f = (st.f || 0) + 1; // 모였는데 못 넘음 → 다음 확인부터 기준을 올림
     st.last = { n: g.n, B: g.B, day: g.day, mean: g.mean, t: g.t, crit: g.crit, vs: g.vs, vsT: g.vsT, ok: g.ok, at: now };
-    if (st.looks >= RESCUE.looks) { st.mode = 'live'; st.since = now; histAdd(st, { at: now, k: 'live', rv: st.rv, why: `증명됨: ${g.n}묶음 · ${g.B}일 · 평균 ${g.mean}% · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · 같은 날 나머지보다 ${g.vs}%p (t ${g.vsT} ≥ ${g.vsCrit}) · ${RESCUE.looks}번 연속 → 실전` }); }
+    if (st.looks >= RESCUE.looks && refOk('rescue', refDay(g), { ko: '🛟 문턱 아래 구제', now })) { st.mode = 'live'; st.since = now; histAdd(st, { at: now, k: 'live', rv: st.rv, why: `증명됨: ${g.n}묶음 · ${g.B}일 · 평균 ${g.mean}% · t ${g.t} ≥ ${g.crit} · 앞뒤 절반 + · 같은 날 나머지보다 ${g.vs}%p (t ${g.vsT} ≥ ${g.vsCrit}) · ${RESCUE.looks}번 연속 → 실전` }); }
   }
   save(RESCUE_KEY, st);
   return st;

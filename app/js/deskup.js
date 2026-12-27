@@ -10,6 +10,7 @@
 //  실전: ⚙ 'auto' + 증명 + 쉼 아님 → 데스크 매수 길(deskTry: 데스크 보유 수·하루 횟수·코인 증명·쉼·유의·관문·잠금 그대로) · 첫 20번 ×0.5
 //  되돌리기: 그 종류 실전(일지 ai.yk) 최근 15번(5번↑) 손익 % 합 < 0 → 3일 그림자만
 //  저장: deskSt(ds.yj) · deskLog(v.yjOpen · v.yjRows) 안 (서버 모드와 같이 옮겨짐 · 새 저장 칸 없음)
+import { refLive, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { upGet } from './upbit.js';
 import { statA, aggSum } from './robust.js';
 import { costOf } from './slippage.js';
@@ -128,7 +129,9 @@ export const methods = {
       const S = (Y[kind] ||= {}), md = yjModeOf(this.cfg, K.set);
       if (S.off && now >= +S.off.until) { S.was = S.off; delete S.off; S.from = now; ch = true; if (md === 'auto') this.ui?.say?.('DESK', `🎯 유진 ${K.ko} 3일 쉼 끝 · 증명되면 다시 실전`); }
       if (md === 'auto' && !S.off) { const r = yjRecent(tr, kind, { mode: this.cfg?.mode || null, from: S.from || 0 }); if (r.off) { S.off = { at: now, until: now + YU.restMs, sum: r.sum, n: r.ln }; ch = true; this.ui?.say?.('DESK', `🎯 유진 ${K.ko} 실전 최근 ${r.ln}번 합계 ${r.sum}% → 3일 그림자만 (자동 되돌리기)`); } }
-      const p = yjProof(v.yjRows || [], kind, r => yjPass(kind, r.tv || {}, Y.tn, this.cfg, now));
+      const p0 = yjProof(v.yjRows || [], kind, r => yjPass(kind, r.tv || {}, Y.tn, this.cfg, now));
+      const p = p0.ok && md === 'auto' && !refLive(`desk:yj:${kind}`, true, () => ({ t: p0.t, df: p0.n - 1, n: p0.n, coins: (v.yjRows || []).filter(r => r.k === kind).map(r => r.m) }), { ko: `🎯 유진 ${K.ko}`, now }) ? { ...p0, ok: false, why: `${refWhy(`desk:yj:${kind}`) || RF_SAY} · ${p0.why}` } : p0; // 🧮 v228.92 심판 보류 → 그림자만
+      if (!p0.ok) refLive(`desk:yj:${kind}`, false);
       const was = !!S.pf?.ok; S.pf = { ok: p.ok, n: p.n, m: p.m, t: p.t, at: now }; if (was !== p.ok) { ch = true; if (md === 'auto') this.ui?.say?.('DESK', `🎯 유진 ${K.ko}: ${p.ok ? '✅ 증명 → 실전' : '증명 풀림 → 그림자만'} (${p.why})`); }
     }
     // 🔧 기준 조정 (그림자 줄 + 데스크 줄)

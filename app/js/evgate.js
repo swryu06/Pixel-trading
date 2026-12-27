@@ -14,6 +14,7 @@
 //     열리면: 기대 수익 ≥ 문턱인 후보는 기준 아래여도 회의에 (토론·다인·승우·리스크 팀은 그대로) · 기준을 넘었어도 기대 수익 < 0 이면 보류 (승률 몫)
 //     크기: 연 뒤 5일은 관문으로 들어온 후보 ×0.5 (찔끔 바닥도 ×0.5) → 연 뒤 평균 > 0 이면 보통 · 아니면 자동으로 닫음 · 5~20일은 시험 기간(probFail)에 걸리면 닫음. 증명이 한 번이라도 풀리면 닫음
 //  문턱(0 · 0.05 · 0.1 · 0.2%)은 다시 배울 때만 고름: 승률 ≥ 지금 기준 승률인 문턱 중 (평균 × 묶음 수) 가장 큰 것
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, storeIssue, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { tCrit, clusterRows, numRk } from './numbers.js';
@@ -260,7 +261,8 @@ export function evStep(s0, recs, th, now = Date.now(), mode = 'auto') {
   if (!s.open) {
     if (prevTh !== (okTh ? th : null)) s.up = 0; // 문턱이 바뀌면 처음부터 (다른 문턱 두 번은 2번 연속이 아님)
     s.up = T.ok ? Math.min(EV.looks, (s.up || 0) + 1) : 0;
-    if (s.up >= EV.looks) change = { kind: 'open', th, D: T.D, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB };
+    if (s.up >= EV.looks && !refOk('evGate', { t: T.t, df: (T.B ?? T.D) - 1, n: T.n }, { ko: '🎯 기대 수익 관문', now })) s.look.ref = 1; // 🧮 v228.92 심판 보류 → 닫힌 그대로 (다음 날 다시 · 날짜 묶음이라 코인·절반 규칙 n/a)
+    else if (s.up >= EV.looks) change = { kind: 'open', th, D: T.D, n: T.n, m: T.mean, t: T.t, crit: T.crit, win: T.win, winB: T.winB, perDay: T.perDay, perDayB: T.perDayB };
   } else {
     const A = evProof(recs, th, s.from, s.k ?? null);
     // 📋 v176 시험 기간 창: 연 뒤 처음 FAM.probMax 날짜만 (5~20일 평균 + 아니면 닫음 · 20일 다 채우고 + 면 📋 K 에서 빠짐)

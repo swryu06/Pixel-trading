@@ -46,6 +46,7 @@ import { LM_WHO, LM_KO, LM_AB, lmMode, lmState } from './learnmore.js'; // 📐 
 import { TL } from './tarolearn.js';
 import { ubMode, ubState, ubRest } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
 import { wkMode, wkState, wkRest } from './wgtkeep.js'; // ⚖️ v228.96 직원 무게 합계 유지
+import { rfLoad, rfMode } from './labrf.js'; // 🧮 v228.96 길마다 심판 판정 (보여 주기만)
 
 export const PB = Object.freeze({ key: 'pbBoard', hist: 'pbHist', everyMs: 10 * 60e3, memoMs: 60e3, slimMax: 4000, maxRows: 80 });
 export const PB_KO = Object.freeze({ shadow: '연습', live: '실전', rest: '쉬는 중', off: '꺼짐', on: '켬' });
@@ -60,6 +61,16 @@ const mdOf = cfg => (cfg?.mode === 'live' ? 'live' : 'dry');
 const setv = (cfg, k) => cfg?.[k] ?? DEFAULT_SETTINGS[k];
 const quiet = () => { try { return srvView() || roWatch(); } catch { return false; } };
 const okId = k => typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k);
+// 🧮 v228.96 길 id → 심판 장치 이름 (같은 이름 · 'id:무엇' 묶음 · 이름이 다른 것만 여기)
+export const PB_RF = Object.freeze({ strongPick: ['sg:pick'], deskStrong: ['sg:desk'], chartFeat: ['cf'], combo: ['combo'], voteSize: ['voteSize', 'vs'], learnMore: ['lm'], learnMoreD: ['lm:DIANA'], learnMoreL: ['lm:LEVI'], learnMoreK: ['lm:TAPE'] });
+// 길 하나의 마지막 심판 판정: null (심판이 안 봄) · { ok, why } (하나라도 보류면 보류)
+export function pbRef(id, V = {}) {
+  const names = PB_RF[id] || [id], hit = [];
+  for (const [k, v] of Object.entries(V || {})) if (v && names.some(n => k === n || k.startsWith(`${n}:`))) hit.push(v);
+  if (!hit.length) return null;
+  const bad = hit.find(v => !v.ok);
+  return bad ? { ok: 0, why: String(bad.why?.[0] || '근거 부족').replace(/[<>\n\r|]/g, '').slice(0, 24) } : { ok: 1, why: '' };
+}
 
 // ── 명부 ─────────────────────────────────────────────────────────────
 const LANES = [];
@@ -89,6 +100,7 @@ export function pbCtx(cfg = {}, now = Date.now(), o = {}) {
     preds: () => once('pr', () => o.preds || jPreds()) || [],
     trades: () => once('tr', () => o.trades || jTrades()) || [],
     ug: () => once('ug', () => o.upGate || upGateLog()) || [],
+    rf: () => once('rf', () => (o.rf !== undefined ? o.rf : rfMode(cfg) === 'off' ? null : rfLoad().v)) || null, // 🧮 v228.96
   };
 }
 
@@ -278,7 +290,7 @@ export const PB_STATUS = Object.freeze([
   'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
-  'aceHk', 'aceFlow',
+  'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
 ]);
 const stOfSet = (cfg, k) => { const v = setv(cfg, k); return v === false || v === 'off' ? 'off' : v === 'shadow' ? 'shadow' : 'on'; };
 for (const k of PB_STATUS) plRegister({ id: k, name: FIELDS[k]?.[1] || k, set: k, ez: String(FIELDS[k]?.[2] || '').slice(0, 60), state: cx => stOfSet(cx.cfg, k) });
@@ -304,7 +316,8 @@ export function pbRow(L, cx, hist = {}) {
     rate = fin(+p.n24) ? +p.n24 : eta?.rate ?? null;
   }
   const e = p ? { B: +p.d || 0, n: +p.n || 0, t: fin(+p.t) ? +p.t : null, crit: +p.tNeed || 0, minDays: +p.dNeed || 0, minN: +p.need || 0, dir: p.dir || 1 } : null;
-  return { id: L.id, st, p: p ? { n: +p.n || 0, need: +p.need || 0, d: +p.d || 0, dNeed: +p.dNeed || 0, u: UNIT_I(p.u), t: fin(+p.t) ? r2(p.t) : null, tNeed: fin(+p.tNeed) ? r2(p.tNeed) : null, m: fin(+p.m) ? +(+p.m).toFixed(3) : null } : null, eta, r: rate == null ? null : r2(rate), near: e ? near(e) : 0, err };
+  let rf = null; try { const V = cx.rf?.(); rf = V ? pbRef(L.id, V) : null; } catch { rf = null; } // 🧮 v228.96 심판 판정 (보여 주기만)
+  return { id: L.id, st, ...(rf ? { rf } : {}), p: p ? { n: +p.n || 0, need: +p.need || 0, d: +p.d || 0, dNeed: +p.dNeed || 0, u: UNIT_I(p.u), t: fin(+p.t) ? r2(p.t) : null, tNeed: fin(+p.tNeed) ? r2(p.tNeed) : null, m: fin(+p.m) ? +(+p.m).toFixed(3) : null } : null, eta, r: rate == null ? null : r2(rate), near: e ? near(e) : 0, err };
 }
 // 정렬: 연습 중 예상일 있는 것 (가까운 순) → 연습 (증명에 가까운 순) → 쉬는 중 → 실전 → 켬 → 꺼짐
 const RANK = { shadow: 0, rest: 1, live: 2, on: 3, off: 4 };
@@ -328,12 +341,13 @@ export function pbCompute(cfg = {}, now = Date.now(), o = {}) {
 //  p 한 줄: 'id,st,n,need,d,dNeed,u,t,tNeed,m,r,etaD' (빈 칸 = 없음 · etaD 일 · −1 표본 부족 · −2 어려움)
 const cell = v => (v == null || !fin(+v) ? '' : String(+(+v).toFixed(3)));
 export function pbView(rows = [], now = Date.now()) {
-  const p = [], s = {};
+  const p = [], s = {}, f = {};
   for (const r of rows) {
+    if (r.rf) f[r.id] = r.rf.ok ? 'p' : `h${r.rf.why || ''}`; // 🧮 v228.96 p 통과 · h이유 보류
     if (r.p && p.length < PB.maxRows) { const P = r.p, e = r.eta; p.push([r.id, ST_CODE[r.st], P.n, P.need, P.d || '', P.dNeed || '', P.u || '', P.t, P.tNeed, P.m, r.r, !e ? null : e.no ? (e.why === 'trend' ? -2 : -1) : e.d].map((v, i) => (i < 2 ? v : v === '' ? '' : cell(v))).join(',').replace(/,+$/, '')); }
     else (s[ST_CODE[r.st]] ||= []).push(r.id); // 진행 줄이 PB.maxRows 를 넘으면 상태만 목록으로 (길이 사라지지 않게)
   }
-  return { at: now, p, s: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.join(' ')])) };
+  return { at: now, p, s: Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.join(' ')])), ...(Object.keys(f).length ? { f } : {}) };
 }
 // 받은 묶음 → 화면용 [id, st, n, need, d, dNeed, u, t, tNeed, m, r, etaD] 배열 (모양 검사 · 실패하면 null)
 export function pbIn(x) {
@@ -344,11 +358,13 @@ export function pbIn(x) {
       .map(a => [a[0], a[1], int(a[2]), int(a[3]), int(a[4]), int(a[5]), Math.min(PB_UNITS.length - 1, int(a[6])), num(a[7]), num(a[8]), num(a[9]), num(a[10]), num(a[11]) == null ? null : Math.max(-2, Math.min(999, Math.round(+a[11])))]);
     const s = {};
     for (const [k, v] of Object.entries(x.s && typeof x.s === 'object' ? x.s : {})) { const ids = Array.isArray(v) ? v : typeof v === 'string' ? v.slice(0, 3000).split(' ') : []; if (CODE_ST[k]) s[k] = ids.filter(okId).slice(0, 150); }
-    return { at: num(x.at) || 0, p, s };
+    const f = {}; // 🧮 v228.96 심판 판정 (모양 검사)
+    for (const [k, v] of Object.entries(x.f && typeof x.f === 'object' && !Array.isArray(x.f) ? x.f : {}).slice(0, 150)) if (okId(k) && typeof v === 'string' && /^[ph]/.test(v)) f[k] = v.replace(/[<>\n\r]/g, '').slice(0, 25);
+    return { at: num(x.at) || 0, p, s, ...(Object.keys(f).length ? { f } : {}) };
   } catch { return null; }
 }
 // 서버로 보낼 모양 (pbIn 결과 → 글자 묶음 · 같은 모양으로 다시 읽힘)
-const pbPack = v => (v ? { at: v.at, p: v.p.map(a => a.map((x, i) => (i < 2 ? x : x == null || (i >= 4 && i <= 6 && !x) ? '' : cell(x))).join(',').replace(/,+$/, '')), s: Object.fromEntries(Object.entries(v.s).map(([k, ids]) => [k, ids.join(' ')])) } : null);
+const pbPack = v => (v ? { at: v.at, p: v.p.map(a => a.map((x, i) => (i < 2 ? x : x == null || (i >= 4 && i <= 6 && !x) ? '' : cell(x))).join(',').replace(/,+$/, '')), s: Object.fromEntries(Object.entries(v.s).map(([k, ids]) => [k, ids.join(' ')])), ...(v.f ? { f: v.f } : {}) } : null);
 export const pbLoad = () => { try { const v = load(PB.key, null); return v && typeof v === 'object' ? v : null; } catch { return null; } };
 // 서버 · 혼자 도는 폰: 10분마다 계산해 저장 (서버 보기 폰은 안 함)
 export function pbTick(eng, now = Date.now(), { force = false, ...o } = {}) {
@@ -378,8 +394,12 @@ const pbBytes = x => (typeof TextEncoder === 'function' ? new TextEncoder().enco
 export function pbFit(x, max = PB.slimMax) {
   if (!x) return null;
   const p = [...x.p], s = { ...x.s };
-  let y = { at: x.at, p, s };
-  while (pbBytes(y) > max && p.length) { const [id, c] = p.pop().split(','); s[c] = s[c] ? `${s[c]} ${id}` : id; y = { at: x.at, p, s }; }
+  let f = x.f && Object.keys(x.f).length ? { ...x.f } : null; // 🧮 v228.96 넘치면 판정 이유부터 줄이고 그다음 판정 통째로 뺌
+  const mk = () => ({ at: x.at, p, s, ...(f ? { f } : {}) });
+  let y = mk();
+  if (f && pbBytes(y) > max) { f = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v[0]])); y = mk(); }
+  while (pbBytes(y) > max && p.length) { const [id, c] = p.pop().split(','); s[c] = s[c] ? `${s[c]} ${id}` : id; y = mk(); }
+  if (pbBytes(y) > max && f) { f = null; y = mk(); }
   return pbBytes(y) <= max ? y : null;
 }
 // 서버 보기 폰이 받은 값 (📋 직무표 줄도 이걸 씀)
@@ -432,11 +452,13 @@ export function pbLine(v) {
 export function pbKit(cfg = {}, now = Date.now()) {
   try { const v = pbNow(cfg, now), S = pbSummary(v); return [`연습 ${S.sh} · 실전 ${S.live} · 쉼 ${S.rest}`, S.top ? `가장 가까운 길 ${LNAME(S.top[0])?.name || S.top[0]} D-${S.top[11]}` : '예상일 아직 없음']; } catch { return ['—', '']; }
 }
+// 🧮 v228.96 심판 판정 한 줄 ('p' 통과 · 'h이유' 보류 · 없으면 '')
+export const pbRefText = c => (typeof c !== 'string' || !c ? '' : c[0] === 'p' ? '🧮 심판: 통과' : `🧮 심판: 보류${c.length > 1 ? ` (${c.slice(1)})` : ''}`);
 const CLS = { s: 'wait', l: 'on', r: 'wait', o: 'off', n: 'sh' };
 export function pbHtml(v, now = Date.now()) {
   if (!v) return '<p class="empty">🧪 아직 안 셈 (서버가 10분마다 계산해요)</p>';
-  const line = a => { const L = LNAME(a[0]), eta = pbEtaText(a, v.at || now);
-    return `<div class="lv lv-${CLS[a[1]]}"><div class="lvh"><b>${esc(L?.name || a[0])}</b><span class="lvc">${PB_KO[CODE_ST[a[1]]]}</span></div><div class="lvb">증명까지 ${esc(pbProg(a))}${a[1] === 's' ? ` · ${speed(a[10])} → ${esc(eta)}` : eta ? ` · ${esc(eta)}` : ''}</div>${L?.ez ? `<div class="lve">${esc(L.ez)}</div>` : ''}</div>`; };
+  const line = a => { const L = LNAME(a[0]), eta = pbEtaText(a, v.at || now), rf = pbRefText(v.f?.[a[0]]);
+    return `<div class="lv lv-${CLS[a[1]]}"><div class="lvh"><b>${esc(L?.name || a[0])}</b><span class="lvc">${PB_KO[CODE_ST[a[1]]]}</span></div><div class="lvb">증명까지 ${esc(pbProg(a))}${a[1] === 's' ? ` · ${speed(a[10])} → ${esc(eta)}` : eta ? ` · ${esc(eta)}` : ''}</div>${rf ? `<div class="lvb">${esc(rf)}</div>` : ''}${L?.ez ? `<div class="lve">${esc(L.ez)}</div>` : ''}</div>`; };
   const grp = k => (v.s[k] || []).map(id => esc(LNAME(id)?.name || id)).join(' · ');
   const rest = ['s', 'r', 'l', 'n', 'o'].filter(k => v.s[k]?.length).map(k => `<div class="lvb"><b>${PB_KO[CODE_ST[k]]} ${v.s[k].length}</b> ${grp(k)}</div>`).join('');
   return `<p class="lvs"><b>${esc(pbLine(v))}</b></p><p class="note">증명 기준은 그대로예요. 예상일은 어림이에요: 최근 표본 속도가 그대로이고 평균도 그대로라고 볼 때 (${md(v.at || now, 0)} 계산).</p>`

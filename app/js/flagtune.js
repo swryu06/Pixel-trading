@@ -9,6 +9,7 @@
 //  · 적용 뒤: 판정이 다른 최근 20줄 합 < 0 → 기본값으로 되돌리고 3일 쉼
 import { load, save, isEvidenceTeam } from './store.js';
 import { riskRows, knobs, knobDefaults, setRiskLive, SERIOUS, KNOBS } from './codecrew.js';
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 
 export const FT = Object.freeze({ key: 'flagTune', band: 0.25, every: 10, minN: 40, minSide: 8, step: 0.05, lo: 0.8, hi: 1.3, recent: 400, proofN: 30, proofT: 1, actN: 20, lockMs: 3 * 86400e3, keepHist: 80, keepLog: 30, runMs: 15 * 60e3 });
 const fin = Number.isFinite;
@@ -149,7 +150,7 @@ export function ftRun(preds, mode = MODE, now = Date.now(), base = knobs('RISK')
     // 증명 → 적용 (⚙ auto 만)
     const p = ftProof(preds, st, base);
     st.proof = { n: p.n, sum: p.sum, t: p.t };
-    if (mode === 'auto' && Object.keys(st.tuned).length && p.n >= FT.proofN && p.sum > 0 && p.t > FT.proofT) {
+    if (mode === 'auto' && Object.keys(st.tuned).length && p.n >= FT.proofN && p.sum > 0 && p.t > FT.proofT && refOk('flagTune', { t: p.t, df: p.n - 1, n: p.n }, { ko: '🚩 깃발 기준', now })) { // 🧮 v228.92 심판 보류 → 그림자 그대로
       st.act = { at: now, t: { ...st.tuned }, n: 0, sum: 0 };
       logIt('act', `조정 기준 증명: 판정이 다른 ${p.n}줄 합 +${p.sum}% (t ${p.t}) → 실제 회의에 씀`);
     }

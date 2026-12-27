@@ -6,6 +6,7 @@
 //  증명 (그림자 먼저): 교체할 뻔한 때마다 기록 → 6시간 동안 들어올 코인 그림자 평균 − 뺄 코인 그림자 평균 (dl)
 //   → 30건↑ · 5일↑ · 날짜 평균 t ≥ 📋 묶음 기준(riskCrit) · 앞뒤 절반 + · 운 거르기(가장 좋은 코인·날 빼도 +) → 증명됨
 //   · ⚙ 자동 + 증명됨일 때만 실제로 바꿈 · 켠 뒤 시험 기간(새 날짜 5~20일) 평균이 + 가 아니면 다시 그림자
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 꺼진 그대로 · 다음 날 다시)
 import { load, save } from './store.js';
 import { statA, aggSum } from './robust.js';
 import { deskClusters, deskBanOf, deskBanKeep } from './desk.js';
@@ -71,7 +72,7 @@ export function swapDaily(s, now = Date.now(), md = 'auto') {
   s.day = today;
   const g = swapProof(s.log);
   s.chk = { n: g.n, B: g.B, mean: g.mean, t: g.t, crit: g.crit, luck: g.luck, ok: g.ok };
-  if (!s.on && g.ok && md === 'auto') { s.on = true; s.at = now; return 'on'; }
+  if (!s.on && g.ok && md === 'auto' && refOk('deskSwap', () => ({ ...refDay(g), rows: s.log.filter(e => fin(e.dl)).map(e => ({ m: e.in, at: e.at, v: e.dl })) }), { ko: '🎯 유진 1시간 교체', now })) { s.on = true; s.at = now; return 'on'; }
   if (s.on) {
     const post = probWin(s.log.filter(e => fin(e.dl) && e.at >= (s.at || 0)), e => kday(e.at)), B = new Set(post.map(e => kday(e.at))).size, m = mean(post.map(e => e.dl));
     if (probFail(B, m) || (B > 20 && !(g.mean > 0))) { s.on = false; s.was = now; return 'off'; }

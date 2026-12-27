@@ -15,6 +15,7 @@
 //     B: 코드 매수 거래 중 갈린 것 15개↑ · 5일↑ · 안 갈린 것 15개↑ · 갈린 쪽 평균 < 안 갈린 쪽 · Welch t ≤ −2
 //        · 가장 나쁜 코인 하나 / 가장 나쁜 날 하나를 빼도 갈린 쪽이 더 나쁨
 //     ⚙ voteSize · voteEsc: 그림자(기본) · 자동(증명되면 실전) · 끔
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save } from './store.js';
 import { dayT, barCrit, kstDay } from './scorebar.js';
 import { riskCrit } from './famcrit.js';
@@ -130,10 +131,10 @@ export function aceKrw() {
   try { const c = load('aicache', {}) || {}, k = load('aicost', {}) || {}; let krw = 0, n = 0; for (const [d, m] of Object.entries(c)) { const a = m?.ACE, w = +k?.[d]?.ACE; if (a?.n > 0 && w > 0) { krw += w; n += a.n; } } return n > 0 ? Math.round(krw / n) : VS.aceKrw; } catch { return VS.aceKrw; }
 }
 // 하루 한 번 (순수): 2번 연속 → 켬 · 켜진 동안 풀리면 끔 (그 뒤 날짜로만)
-function stepOne(s0, P, ld, now) {
+function stepOne(s0, P, ld, now, rid = 'voteSize') {
   const s = { on: false, up: 0, ...(s0 && typeof s0 === 'object' ? s0 : {}) };
   let change = null;
-  if (!s.on) { s.up = P.ok ? Math.min(VS.looks, (s.up || 0) + 1) : 0; if (s.up >= VS.looks) { change = 'on'; Object.assign(s, { on: true, up: 0, at: now }); } }
+  if (!s.on) { s.up = P.ok ? Math.min(VS.looks, (s.up || 0) + 1) : 0; if (s.up >= VS.looks && refOk(rid, refDay(P), { ko: '🗳 다수결 크기', now })) { change = 'on'; Object.assign(s, { on: true, up: 0, at: now }); } }
   else if (!P.ok) { change = 'off'; Object.assign(s, { on: false, up: 0, at: now, cut: ld }); }
   return { s, change };
 }
@@ -143,7 +144,7 @@ export function vsStep(s0, trades, now = Date.now(), mode = null) {
   s.seen = today;
   const done = (trades || []).filter(t => t?.at && dayOf(t) <= ld); // 닫힌 날만
   const PA = vsProof(done, s.a?.cut || null, mode), PB = escProof(done, s.b?.cut || null, mode), changes = [];
-  const a = stepOne(s.a, PA, ld, now), b = stepOne(s.b, PB, ld, now);
+  const a = stepOne(s.a, PA, ld, now, 'voteSize:a'), b = stepOne(s.b, PB, ld, now, 'voteSize:b');
   s.a = { ...a.s, look: { day: today, ...PA } }; s.b = { ...b.s, look: { day: today, ...PB } };
   if (a.change) changes.push({ kind: a.change, dev: 'size', ...PA });
   if (b.change) changes.push({ kind: b.change, dev: 'esc', ...PB });

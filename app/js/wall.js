@@ -10,6 +10,7 @@
 import { load, save } from './store.js';
 import { roundTripPct } from './risk.js';
 import { statA, aggSum, verdict } from './robust.js';
+import { refLive } from './labrf.js'; // 🧮 v228.92 증명 심판 (그림자 → 실전으로 바뀔 때만)
 
 export const WL = Object.freeze({
   nearPct: 0.6, topN: 15, medK: 5, minKRW: 2e6, holdMs: 20e3, goneMs: 3e3, flickMs: 60e3, flickMax: 2, everyMs: 1000, freshMs: 5000,
@@ -176,7 +177,7 @@ export function wallBoardText(v = wlLoad(), now = Date.now()) {
 export const methods = {
   // 호가 한 건 → 벽 기록 (1초에 한 번 · 실패해도 매매 그대로)
   wallSee(b) { try { if (this.cfg?.wallTrade !== 'off') wallFeed(b.market, b.units, b.at || Date.now()); } catch { /* 보조 */ } },
-  wallLive(now = Date.now()) { return wlProof(undefined, now).ok; },
+  wallLive(now = Date.now()) { const p = wlProof(undefined, now); return refLive('wlProof', p.ok, () => ({ t: p.t, df: (p.n || 0) - 1, n: p.n, rows: (wlLoad().rows || []).filter(r => !r.live && fin(r.diff)).map(r => ({ m: r.m, at: r.t, v: r.diff })) }), { ko: '🧱 벽 아래 손절', now }); }, // 🧮 v228.92 심판
   // 매수 앞 (broker.preBuy · 호가 관문 다음): '' | 안 사는 이유 | { krw, stopPx } (증명된 뒤 벽 손절로 크기 ↑)
   //  🔧 v210 검사: 대기값(wlPend)은 저장되는 상태(st)에 · 들어오자마자 그 코인 예전 대기값을 지움 (예전 매수의 벽 손절이 다음 매수에 붙지 않게)
   async wallGate(m, krw = 0, px = 0, plan = {}, now = Date.now()) {

@@ -2,6 +2,7 @@
 //  먼저 기록만(그림자) → 호재 기사(상장·제휴·출시)가 비용 빼고 확실히 플러스로 증명되면 새 호재 기사에 바로 회의 (⚙ newsWatch · ⚡스캘핑)
 //  회의가 결정 (직접 안 삼) · 보유 코인 악재 기사는 알림만 (자동 매도·매도 회의 없음)
 //  행동은 engine.js 안에 있을 때와 똑같음: Object.assign(Engine.prototype, …) 로 붙임
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { fetchFeeds, coinMatcher, articleId, RELEVANT, SENT_ICON, CN_FEED, cnMode, cnLive } from './news.js';
 import { roundTripPct } from './risk.js';
 import { bookImbalance, normCandles } from './ta.js';
@@ -182,7 +183,7 @@ export const newsCrit = B => riskCrit(B, NEWSW.onT); // 📋 전체 기준 (날�
 //  🔧 v176 검사: 켜기 = 날짜 평균 · 날짜 minDays↑ · 묶음 minN↑ · t ≥ 전체 기준(날짜) · 앞뒤 절반 + · 새 날짜에 한 번만 보고 2번 연속 (피드 볼 때마다 보던 것)
 //   · 켠 뒤: 예전처럼 t < offT 또는 평균 ≤ 0 → 끔 + 시험 기간 (켠 뒤 처음 20일 날짜 평균이 + 아니면 끔)
 //   · 끈 뒤: 그 뒤 기사(at > from)로만 다시 증명 (끄자마자 같은 기록으로 다시 켜지던 것)
-export function newsGate(log, prev = null, now = Date.now()) {
+export function newsGate(log, prev = null, now = Date.now(), rid = 'news') {
   const st = newsStats(log), was = !!prev?.on, mean = st.mean ?? 0, today = kd(now), from = fin(prev?.from) ? prev.from : 0;
   let on = was, up = fin(prev?.up) ? prev.up : 0, seen = prev?.seen || '', why = '', D = null;
   if (was) {
@@ -193,7 +194,7 @@ export function newsGate(log, prev = null, now = Date.now()) {
     D = newsDays(from ? (log || []).filter(x => x.at > from) : log);
     const ok = D.B >= NEWSW.minDays && D.n >= NEWSW.minN && D.mean >= NEWSW.minMean && D.t != null && D.t >= newsCrit(D.B) && D.h1 > 0 && D.h2 > 0;
     up = ok ? up + 1 : 0; seen = today;
-    if (up >= NEWSW.looks) { on = true; up = 0; why = 'proof'; }
+    if (up >= NEWSW.looks && refOk(rid, () => ({ rows: (from ? (log || []).filter(x => x.at > from) : log || []).filter(x => x.s === '호재' && Number.isFinite(x.n30) && Number.isFinite(x.at)).map(x => ({ m: x.m, at: x.at, v: x.n30 })), t: D.t, df: D.B - 1 }), { ko: rid === 'newsCn' ? '⚡ 코인니스 속보' : '📰 뉴스 관문', now })) { on = true; up = 0; why = 'proof'; } // 🧮 v228.92 심판 보류 → 그림자 그대로 (내일 다시)
   }
   const flip = on !== was;
   return { on, at: flip ? now : prev?.at || 0, st, flip, from: flip && !on ? now : from, up, seen, D, why };
@@ -372,7 +373,7 @@ export const methods = {
       Object.assign(e, scoreCn(e, cache[key], newsCost(this.cfg, e, spDef), rtFlat), { sc: 1 }); n++;
     }
     if (n) S.save('newsLogCn', log);
-    const prev = S.load('newsGateCn', {}) || {}, g = newsGate(log, prev, now);
+    const prev = S.load('newsGateCn', {}) || {}, g = newsGate(log, prev, now, 'newsCn');
     if (g.flip || g.seen !== (prev.seen || '') || g.up !== (prev.up || 0)) S.save('newsGateCn', gateSave(g));
     if (g.flip) {
       const auto = cnMode(this.cfg) === 'auto';

@@ -3,6 +3,7 @@
 //  지금: 유령을 한국 날짜로 묶은 날짜 평균 · 날짜 minDays↑ · 유령 minN↑ · 평균 + · t ≥ riskCrit(날짜, 자기 기준, 규칙 4개) · 새 날짜로 2번 연속 → 풂
 //   · 풀린 뒤: 예전처럼 최근 유령 t < 0 이면 다시 켬 + 시험 기간 (풀린 뒤 처음 20일 날짜 평균이 + 아니면 다시 켬)
 //   · 다시 켠 뒤엔 그 뒤 유령으로만 다시 증명 (같은 자료로 또 풀리지 않게)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
 import { riskCrit, probFail, probWin } from './famcrit.js';
 import { tCrit } from './numbers.js';
 import { setProtStep } from './journal.js';
@@ -35,7 +36,7 @@ export function protStep(s0, gs, xs, now = Date.now(), tOf = null, minN = PROTG.
     const ok = D.B >= PROTG.minDays && D.n >= minN && D.mean > 0 && D.t != null && D.t >= crit;
     s.seen = today; s.up = ok ? (s.up || 0) + 1 : 0;
     s.chk = { day: today, B: D.B, n: D.n, m: r2(D.mean), t: r2(D.t), crit: r2(crit), ok };
-    if (s.up >= PROTG.looks) change = { off: true, why: 'proof' };
+    if (s.up >= PROTG.looks && refOk('protRel', { t: D.t, df: D.B - 1, n: D.n, days: D.B }, { ko: '🛡 보호 장치 풀기', now })) change = { off: true, why: 'proof' };
   }
   if (change) Object.assign(s, { off: change.off, at: now, up: 0, ...(change.off ? {} : { from: now }) });
   return { s, change };

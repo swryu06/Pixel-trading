@@ -9,6 +9,7 @@
 //  실전 ② 는 broker.js 를 안 바꾸고 위(데스크)에서: 매수호가가 ② 값 이하로 내려오면 그 값에 broker.buy(같은 보유 posId · 매수호가 지정가 · 안 사지면 안 삼)
 //   → 빗썸에 미리 걸어 두는 주문이 아니라 '닿으면 거는' 주문 (60초 안 · 손절·하루 손실·킬·브레이커·유의·관문은 broker 주문 직전 확인 그대로)
 //  저장: deskSt(ds.yj.lad) · deskLog(v.ladOpen · v.ladRows) 안
+import { refLive, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { tstat } from './allin.js';
 import { MIN_ORDER_KRW, roundTripPct, splitHard } from './risk.js';
 import { YJ_FN } from './deskup.js';
@@ -135,7 +136,9 @@ export const methods = {
     const S = this.ladS(), md = yjModeOf(this.cfg, 'yjLadder'); let ch = false;
     if (S.off && now >= +S.off.until) { S.was = S.off; delete S.off; S.from = now; ch = true; }
     if (md === 'auto' && !S.off) { let tr = []; try { tr = J.trades(); } catch { tr = []; } const r = ladRecent(tr, { mode: this.cfg?.mode || null, from: S.from || 0 }); if (r.off) { S.off = { at: now, until: now + LD.restMs, sum: r.sum, n: r.n }; ch = true; this.ui?.say?.('DESK', `🎯 유진 🪜 나눠 사기 실전 최근 ${r.n}번 합계 ${r.sum}% → 3일 그림자만 (자동 되돌리기)`); } }
-    const p = ladProof(this.deskL().ladRows || []), was = !!S.pf?.ok;
+    const p0 = ladProof(this.deskL().ladRows || []), was = !!S.pf?.ok;
+    const p = p0.ok && md === 'auto' && !refLive('desk:ladder', true, () => ({ rows: (this.deskL().ladRows || []).filter(r => fin(r.d)).map(r => ({ m: r.m, at: r.t, v: r.d })) }), { ko: '🪜 유진 나눠 사기', now }) ? { ...p0, ok: false, why: `${refWhy('desk:ladder') || RF_SAY} · ${p0.why}` } : p0; // 🧮 v228.92 심판 보류 → 한 번에 사기 그대로
+    if (!p0.ok) refLive('desk:ladder', false);
     S.pf = { ok: p.ok, n: p.n, m: p.m, t: p.t, f2: p.f2, why: p.why, at: now };
     if (was !== p.ok) { ch = true; if (md === 'auto') this.ui?.say?.('DESK', `🎯 유진 🪜 나눠 사기: ${p.ok ? '✅ 증명 → 실전 (반은 지금 · 반은 조금 아래 지정가)' : '증명 풀림 → 한 번에 사기로 (그림자는 계속)'} (${p.why})`); }
     if (ch) this.deskSaveS(this.deskS());

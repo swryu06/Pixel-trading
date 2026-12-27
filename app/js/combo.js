@@ -9,6 +9,7 @@
 //  🔧 v178: ⭐ 점수대 조합은 뺌 (⭐ 후보는 크기가 이미 평소라 ×1.5 가 붙을 일이 없음 → 조합 3개 · 유의수준 ÷ 3)
 //   🛑 브레이크가 그 분위기 기준을 올렸거나 ⭐ 가산점이 꺼져 있으면 ×1 (손해로 증명된 점수대 · 꺼진 ⭐ 를 조합이 되돌리지 않게)
 //   최소 크기 바닥·계획 크기 때문에 ×1.5 를 붙여도 금액이 같으면 ×1 (하루 3번·연속 손실에 안 셈) · 맛보기 크기 정리(orphan)·수동 정리(gone) 거래는 안 셈
+import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 꺼진 그대로 · 다음 날 다시)
 import { load, save } from './store.js';
 import { dailyLoad, poolOf, RBANDS, REGS, REG_KO, barCrit, kstDay, dayAdd, BAR } from './scorebar.js';
 import { halves } from './proof175.js';
@@ -61,7 +62,7 @@ export function comboTick(cfg, trades = [], now = Date.now(), recs = dailyLoad()
     if (fresh) {
       const T = s.on ? comboTest(recs, k, s.from, CB.closeWin) : comboTest(recs, k, s.from);
       s.chk = { day: kstDay(now), ok: T.ok, bad: T.bad, ...T.chk };
-      if (!s.on) { s.dn = 0; s.up = T.ok ? s.up + 1 : 0; if (s.up >= CB.looks) { Object.assign(s, { on: true, up: 0, from: ld, at: now }); changes.push({ key: k, kind: 'open', ...T.chk }); } }
+      if (!s.on) { s.dn = 0; s.up = T.ok ? s.up + 1 : 0; if (s.up >= CB.looks && refOk(`combo:${k}`, refDay(T.chk), { ko: `×1.5 조합 ${k}`, now })) { Object.assign(s, { on: true, up: 0, from: ld, at: now }); changes.push({ key: k, kind: 'open', ...T.chk }); } }
       else { s.up = 0; s.dn = T.bad ? s.dn + 1 : 0; if (s.dn >= CB.looks) { Object.assign(s, { on: false, dn: 0, from: ld, at: now }); changes.push({ key: k, kind: 'close', why: 'proof', ...T.chk }); } }
     }
     st.c[k] = s;

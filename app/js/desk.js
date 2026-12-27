@@ -27,6 +27,7 @@
 //  🟡 v228.30 시험 매수 (desktrial.js · ⚙ deskTrial): 🟢 아닌 코인도 그 코인 기록이 손해 쪽 아님(묶음 15↑ · t ≤ −1 아님 · ⛔ 아님) + 고르기와 같은 줄인 점수(k=20) > 0
 //     → 원래 규칙 신호만 ×0.5 실전 (pos.dk.trial · 데스크 하루 6번) · 최근 시험 15번 합 < 0 → 3일 쉼 (채팅 · 작동 불빛 · 📋) · 🟢 코인은 그대로
 //  손절·하루 손실·브레이커·거부권·잠금·block 은 하나도 안 풂 (모든 매수가 codeNo → codeBuy → lastNoOf → broker.preBuy 를 지남)
+import { refLive, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, roWatch } from './store.js';
 import { statA, aggSum, verdict } from './robust.js';
 import { liveSetup, suState, evStat, SU_IDS, SU_KO, capOf, suCapOf, stopCapOf, coinArr, colsOf } from './setups.js';
@@ -1169,7 +1170,11 @@ export const methods = {
     if (deskModeOf(this.cfg) !== 'auto') return { ok: false, why: '⚙ 그림자만', k };
     try {
       const z = this.deskFamState(now, fresh), ds = this.deskS(), rows = this.deskL().rows || [];
-      return { ...famElig({ cfg: this.cfg || {}, proof: z.proof, k, off: z.off, ownNo: famOwnNo(rows, m, ds.since?.[m] || 0), banned: deskBanOf(ds, rows, m) }), k };
+      const r = { ...famElig({ cfg: this.cfg || {}, proof: z.proof, k, off: z.off, ownNo: famOwnNo(rows, m, ds.since?.[m] || 0), banned: deskBanOf(ds, rows, m) }), k };
+      const P = z.proof?.[k]; // 🧮 v228.92 증명 심판: 데스크 전체 종류 증명이 실전으로 쓰이기 전에 (종류마다 · 근거 묶음 수·t·코인 수)
+      if (r.ok && !refLive(`desk:fam:${k}`, !!P?.ok, () => ({ t: P?.t, n: P?.n, df: (P?.n || 0) - 1, coins: P?.coins }), { ko: `🎯 데스크 종류 ${k}`, now })) return { ok: false, why: refWhy(`desk:fam:${k}`) || RF_SAY, k };
+      if (!P?.ok) refLive(`desk:fam:${k}`, false);
+      return r;
     } catch (e) { return { ok: false, why: `확인 실패: ${e?.message || e}`, k }; }
   },
   // 🟢 👀·⚡ 처럼 deskTry 로 바로 오는 신호: 🟢 실전 아닌 코인이면 종류 증명 표시 (x 에 바로 씀 → 유진 결과 줄도 '(종류 증명)')

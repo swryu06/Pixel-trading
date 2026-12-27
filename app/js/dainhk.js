@@ -8,6 +8,7 @@
 //  자동 전환: 채점 쌍 20개↑ · Haiku 평균 > 코드 평균 · 결과가 다른 쌍에서 Haiku 가 55%↑ 이김 → 실전 Haiku (다인이 한 번 말함)
 //  자동 되돌림: 전환 뒤 Haiku 로 실제 산 거래 최근 15번 합 < 같은 창 코드 그림자 합 → 3일 코드 (한 번 말함) → 3일 뒤 그 뒤 쌍만 다시 셈
 //  비용: 이 길(INSPH) 하루 1,000원 · AI 하루 예산·곁 일 몫·서킷 브레이커가 걸려 있으면 안 부름 · 키 없음·오프라인이면 안 부름
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save } from './store.js';
 import { AI_SIDE } from './risk.js';
 
@@ -174,6 +175,7 @@ export function dhTick(cfg, now = Date.now()) {
   if (ph === 'shadow') {
     const g = dhStats(dhLog(), { from: st.from || 0 });
     if (!dhPromoteOk(g)) return null;
+    if (!refOk('dainHk', () => ({ rows: dhLog().filter(r => r?.sc && fin(r.sc.cr) && fin(r.sc.hr) && r.at >= (st.from || 0)).map(r => ({ m: r.m, at: r.at, v: r.sc.hr - r.sc.cr })) }), { ko: '📝 다인 Haiku 계획', now })) return null; // 🧮 v228.92 심판 보류 → 코드 계획 그대로
     save(DH.st, { ...st, ph: 'promoted', at: now, g: { n: g.n, h: g.h, c: g.c, w: g.winPct } });
     return { ph: 'promoted', say: `🧠 Haiku 계획이 코드보다 나아 실전 전환 (${g.n}쌍 · Haiku ${pc(g.h)} vs 코드 ${pc(g.c)} · 다른 쌍 ${g.winPct}% 이김)` };
   }

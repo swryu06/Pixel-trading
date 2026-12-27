@@ -15,6 +15,7 @@
 //     ↩ 되돌림: 실전 뒤 짝 회의 20번↑ · 칸 10개↑(최근 40번까지)이 평균 < 0 · t < −1 → 그 직원만 3일 코드 → 다시 🧪 연습 (그 뒤 회의만 셈)
 //  4) 비용: 직원별 장부 TAROH·DIANAH·LEVIH (비용표 '민재 해석 (Haiku)' 등) · 이 기능 하루 1,500원 (부르기 전 예상 비용을 잡음 · 하루에 나눠 씀) · AI 하루 예산 · 연습은 곁 일 몫
 //  5) 📐 민재 학습(tarolearn)은 코드 입력(ti)·코드 점수(TC)로만 배움 → Haiku 점수는 안 섞임 (MXT 칸에만)
+import { refOk } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, isEvidenceTeam } from './store.js';
 import { preds } from './journal.js';
 import { meetStat } from './scorelearn.js';
@@ -272,6 +273,7 @@ export function mxTick(cfg, list = null, now = Date.now()) {
     }
     const ev = mxEvidence(who, ls(), { from: fin(s.from) ? s.from : 0 });
     if (!mxPass(ev)) continue;
+    if (!refOk(`mixa:${who}`, { t: ev.t, df: ev.blocks - 1, n: ev.n, h: [ev.h1, ev.h2] }, { ko: `🤝 ${MX_KO[who]} 해석`, now })) continue; // 🧮 v228.92 심판 보류 → 연습 그대로 (짝 회의 단위 · 코인 규칙 n/a)
     st = { ...st, [who]: { ph: 'live', at: now, from: s.from ?? null, n: ev.n, mean: ev.mean, t: ev.t } }; dirty = true;
     say.push({ who, text: `🟢 🤝 ${nm} 해석이 코드보다 잘 골라 실전 (짝 회의 ${ev.n}번 · ${ev.blocks}칸 · 평균 ${sg(ev.mean)} · t ${ev.t} · 앞뒤 절반 모두 +) → 점수판에 Haiku 점수` });
   }
