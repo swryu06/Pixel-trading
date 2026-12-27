@@ -74,7 +74,7 @@ export const methods = {
   },
   // 회의·결재·매수가 도는 중에도 (엔진 틱 · 기다리지 않음): 대기 작전 시세 한 번 → 닿음·바닥·돌파만 적음
   async waitTrack(now = Date.now()) {
-    const ws = (this.st?.waits || []).filter(w => w?.market && waitLive(w, now) && (w.kind === 'breakout' || w.dw || this.cfg?.dipWait !== false)); // ⏳ 눌림 대기 꺼짐이면 checkWaits 가 접을 작전은 안 봄
+    const ws = (this.st?.waits || []).filter(w => w?.market && waitLive(w, now) && (w.kind === 'breakout' || w.dw || this.cfg?.dipWait !== false || (this.cfg?.dipGo !== false && this.cfg?.dipShadow !== false))); // ⏳ 눌림 대기 꺼짐이면 checkWaits 가 접을 작전은 안 봄
     if (!ws.length || this.wtIn) return null;
     this.wtIn = true;
     try {

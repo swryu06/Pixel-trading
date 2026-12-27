@@ -220,12 +220,14 @@ test('⑤ deskEvShadow: 코인마다 5분 · 열린 줄 45개 · ⚙ 끔', () =>
 
 test('⑥ 눌림 대기 그림자: 모드 · 그림자 기록만 · 증명 → 실전 ×0.5 하루 3번 · 실전 손해 → 그림자', async () => {
   reset();
-  assert.equal(AL.dipMode({ dipWait: true }), 'live');
-  assert.equal(AL.dipMode({ dipWait: false }), 'shadow', '예전 끔 저장도 그림자 (주문 없음)');
-  assert.equal(AL.dipMode({ dipWait: false, dipShadow: false }), 'off');
-  assert.equal(AL.dipMode({ dipWait: 'shadow', dipShadow: false }), 'shadow');
+  // 🟢 v228.x 눌림 대기 바로 실전(⚙ dipGo)이 기본 켬 → 이 시험은 예전 그림자 길을 보려고 dipGo: false (끄면 예전 그대로) · 기본값은 waitgo.test 에서
+  assert.equal(AL.dipMode({}), 'live'); assert.equal(AL.dipMode({ dipWait: false, dipShadow: false }), 'off', '⚙ 끔을 고른 것은 그대로 끔');
+  assert.equal(AL.dipMode({ dipGo: false, dipWait: true }), 'live');
+  assert.equal(AL.dipMode({ dipGo: false, dipWait: false }), 'shadow', '예전 끔 저장도 그림자 (주문 없음)');
+  assert.equal(AL.dipMode({ dipGo: false, dipWait: false, dipShadow: false }), 'off');
+  assert.equal(AL.dipMode({ dipGo: false, dipWait: 'shadow', dipShadow: false }), 'shadow');
   assert.equal(S.DEFAULT_SETTINGS.dipShadow, true);
-  const { e, buys } = engine({ cfg: { dipWait: false } });
+  const { e, buys } = engine({ cfg: { dipWait: false, dipGo: false } });
   let rc = 0; e.recheck = async () => { rc++; return 'buy'; };
   e.block = () => '';
   const w = wait('KRW-A'); e.addWaits([w]);
@@ -236,16 +238,16 @@ test('⑥ 눌림 대기 그림자: 모드 · 그림자 기록만 · 증명 → �
   // 승격: 가격 온 30묶음↑ · t > 0 · 비용 뺀 평균 > 0 (🔧 v228.31 검사: full 은 이미 비용을 뺀 값 · 안 온 줄은 안 셈)
   const mk = (i, full, o = {}) => ({ id: 'r' + i, at: T0 + i * 3 * 3600e3, m: 'KRW-' + (i % 7), kind: 'wait', sh: 1, full, rt: 0.2, out: 'fill', fp: 995, ...o });
   const weak = Array.from({ length: 32 }, (_, i) => mk(i, -0.1 - (i % 3) * 0.02));
-  assert.equal(AL.dipTick({}, weak, [], T0).md, 'shadow', '비용 뺀 평균이 마이너스면 안 올림');
+  assert.equal(AL.dipTick({ dipGo: false }, weak, [], T0).md, 'shadow', '비용 뺀 평균이 마이너스면 안 올림');
   const never = Array.from({ length: 32 }, (_, i) => mk(i, 0.5 + (i % 3) * 0.1, { out: 'exp', fp: undefined }));
-  assert.equal(AL.dipTick({}, never, [], T0).md, 'shadow', '가격이 안 온 그림자는 증거 아님');
+  assert.equal(AL.dipTick({ dipGo: false }, never, [], T0).md, 'shadow', '가격이 안 온 그림자는 증거 아님');
   const good = Array.from({ length: 32 }, (_, i) => mk(i, 0.5 + (i % 3) * 0.1));
-  assert.equal(AL.dipTick({}, good.slice(0, 29), [], T0).md, 'shadow', '30묶음 전엔 안 올림');
-  const up = AL.dipTick({}, good, [], T0 + 1);
+  assert.equal(AL.dipTick({ dipGo: false }, good.slice(0, 29), [], T0).md, 'shadow', '30묶음 전엔 안 올림');
+  const up = AL.dipTick({ dipGo: false }, good, [], T0 + 1);
   assert.equal(up.md, 'auto'); assert.match(up.say, /실전으로 올립니다/);
-  assert.equal(AL.dipMode({}), 'auto');
+  assert.equal(AL.dipMode({ dipGo: false }), 'auto');
   // 실전: 하루 3번 · ×0.5 · 꼬리표
-  const a = engine({ cfg: { dipWait: false } }); a.e.block = () => '';
+  const a = engine({ cfg: { dipWait: false, dipGo: false } }); a.e.block = () => '';
   let rc2 = 0; a.e.recheck = async () => { rc2++; return 'waitno'; };
   for (let i = 0; i < 4; i++) { const x = wait('KRW-L' + i); a.e.addWaits([x]); assert.equal(x.dwl, 1); await a.e.waitHit(x, 994); }
   assert.equal(rc2, 3, '하루 3번까지만 실전 재확인 (넷째는 기록만)');
@@ -255,12 +257,12 @@ test('⑥ 눌림 대기 그림자: 모드 · 그림자 기록만 · 증명 → �
   // 되돌림: 실전 15번↑ t < −1
   const at = AL.aiLoad().dip.live;
   const L = Array.from({ length: 15 }, (_, i) => tr(at + (i + 1) * 3600e3, -0.4 - (i % 3) * 0.1, { via: 'wait', ai: { dw: 1 } }));
-  const dn = AL.dipTick({}, good, L, at + 20 * 3600e3);
+  const dn = AL.dipTick({ dipGo: false }, good, L, at + 20 * 3600e3);
   assert.equal(dn.md, 'shadow'); assert.match(dn.say, /그림자로/);
-  assert.equal(AL.dipMode({}), 'shadow');
-  assert.equal(AL.dipTick({}, good, [], at + 21 * 3600e3).md, 'shadow', '되돌린 뒤 새 그림자로만 다시 증명');
+  assert.equal(AL.dipMode({ dipGo: false }), 'shadow');
+  assert.equal(AL.dipTick({ dipGo: false }, good, [], at + 21 * 3600e3).md, 'shadow', '되돌린 뒤 새 그림자로만 다시 증명');
   // 그림자 작전은 실전 작전 자리(3개)를 안 뺏음
-  const b = engine({ cfg: { dipWait: false } });
+  const b = engine({ cfg: { dipWait: false, dipGo: false } });
   b.e.addWaits([wait('KRW-B1', { kind: 'breakout', entry: 1005 }), wait('KRW-B2', { kind: 'breakout', entry: 1005 }), wait('KRW-B3', { kind: 'breakout', entry: 1005 })]);
   b.e.addWaits([wait('KRW-S1')]);
   assert.equal(b.e.st.waits.filter(x => x.kind === 'breakout').length, 3);

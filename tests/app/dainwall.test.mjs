@@ -137,7 +137,9 @@ test('엔진: 돌파 마감 → 코드 리스크 팀 다시 → ×0.5 매수 (�
   // 거래량이 모자란 돌파 → 아직 안 삼
   e = await go(raw(1031, { vol: 11 })); assert.equal(e.got, undefined); assert.equal(e.amOn.length, 1);
   // 손절 깨짐 → 취소
-  e = await go(raw(1000, { low: 979 })); assert.equal(e.got, undefined); assert.equal(e.amOn.length, 0); assert.ok(e.said.some(([, t]) => /손절 980원이 깨져 조건 주문 취소/.test(t)));
+  // 🟢 v228.x 조건 닿으면 그냥 삼(⚙ waitGo 기본 켬): 손절 아래에서 마감해야 취소 (꼬리만 찍고 올라오면 그대로 지켜봄) · 끄면 예전처럼 꼬리만 닿아도 취소
+  e = await go(raw(979)); assert.equal(e.got, undefined); assert.equal(e.amOn.length, 0); assert.ok(e.said.some(([, t]) => /손절 980원이 깨져 조건 주문 취소/.test(t)));
+  e = await go(raw(1000, { low: 979 }), T0 + 61e3, cfg({ waitGo: false })); assert.equal(e.got, undefined); assert.equal(e.amOn.length, 0); assert.ok(e.said.some(([, t]) => /손절 980원이 깨져 조건 주문 취소/.test(t)));
   // 15분 지남 → 취소
   reset(); e = mk(); e.api = { candles: async () => raw(1000) }; e.amAdd(r0, T0);
   await e.amTickE(T0 + 15 * MIN + 66e3); assert.equal(e.amOn.length, 0); assert.ok(e.said.some(([, t]) => /🧱 다인 매도벽 15분 안에 조건이 안 닿아 취소/.test(t)), e.said.map(x => x[1]).join('\n'));

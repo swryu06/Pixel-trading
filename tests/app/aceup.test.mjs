@@ -316,13 +316,16 @@ test('⏳ 고침1: 위 매도벽 — 호가 못 읽음·벽을 그냥 치움은 
 
 test('⏳ 고침2: 그림자도 실전이 안 살 것(추격 한도·보유·대기·킬·막힘)은 닿음으로 안 셈', async () => {
   const now = T0;
-  for (const [set, out] of [[e => {}, 'run'], [e => { e.st.positions = [{ market: 'KRW-A' }]; }, 'held'], [e => { e.st.waits = [{ market: 'KRW-A' }]; }, 'wait'], [e => { e.st.kill = 1; }, 'kill'], [e => { e.block = () => '🔁 재회의 기다리는 중'; e.ph = () => 'x'; }, 'block']]) {
+  for (const [set, out] of [[e => {}, 'run'], [e => { e.st.positions = [{ market: 'KRW-A' }]; }, 'held'], [e => { e.st.waits = [{ market: 'KRW-A' }]; e.cfg.waitGo = false; /* 🟢 v228.x 조건 닿으면 그냥 삼(기본 켬)이면 같은 코인 대기 작전이 있어도 실전이 삼 (산 뒤 정리) → 닿음으로 셈 · 예전 길은 끔으로 */ }, 'wait'], [e => { e.st.kill = 1; }, 'kill'], [e => { e.block = () => '🔁 재회의 기다리는 중'; e.ph = () => 'x'; }, 'block']]) {
     reset(); const e = fakeEng({ ticks: tk(10, out === 'run' ? 1006 : 1004, now) }); set(e);
     e.acAdd(res0(), now); await e.acTickE(now + 11e3);
     const r = S.load(C.AC.log, [])[0];
     assert.equal(r.out, out); assert.equal(r.mAt, undefined, `${out}: 닿음 기록 없음`);
     assert.equal(C.acProof(S.load(C.AC.log, [])).n, 0);
   }
+  // 🟢 v228.x 켬(기본): 같은 코인 대기 작전은 막지 않음 → 그림자도 닿음 (실전이면 삼)
+  reset(); const e = fakeEng({ ticks: tk(10, 1004, now) }); e.st.waits = [{ market: 'KRW-A' }];
+  e.acAdd(res0(), now); await e.acTickE(now + 11e3); assert.equal(S.load(C.AC.log, [])[0].out, 'met');
 });
 
 test('⏳ 고침3: 기다리는 사이 멈춤·다시 불러오기면 주문 안 함 · stop() 이 실전 조건 끝냄', async () => {

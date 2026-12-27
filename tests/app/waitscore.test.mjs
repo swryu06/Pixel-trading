@@ -318,7 +318,7 @@ test('⏳ 엔진 결과: 안 옴 · 칼날 · 반등 없음 · 추격 · 가격 
   a.e.addWaits([mk('KRW-A8', 994, { kind: 'breakout' })]); a.e.setPx(994.2);
   await a.e.checkWaits(T + 60e3).catch(() => {}); assert.equal(W.waitLog().at(-1).r, 'err');
   // ⚙ 눌림 대기 꺼짐 · 막힘
-  a.e.st.waits = []; a.e.addWaits([mk('KRW-B1')]); a.e.cfg.dipWait = false; a.e.setPx(1000);
+  a.e.st.waits = []; a.e.addWaits([mk('KRW-B1')]); a.e.cfg.dipWait = false; a.e.cfg.dipGo = false; /* 🟢 v228.x dipGo 기본 켬이면 그대로 실전 → 예전 그림자 전환 길 */ a.e.setPx(1000);
   await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'dsw', '🚀⑥ 그림자 모드여도 남아 있던 실전 눌림은 접음');
   a.e.addWaits([mk('KRW-B0')]); a.e.cfg.dipShadow = false;
   await a.e.checkWaits(T + 60e3); assert.equal(W.waitLog().at(-1).out, 'dsw', '완전히 끔'); a.e.cfg.dipWait = true; a.e.cfg.dipShadow = true;

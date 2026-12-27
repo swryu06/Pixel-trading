@@ -58,7 +58,7 @@ test('🔧 ⑥ 결재받은 회의 중 오름 눌림은 그림자·승격 눌림
   reset();
   for (const live of [0, Date.now()]) {
     S.save('allin', live ? { dip: { live } } : {});
-    const { e, said } = engine({ cfg: { dipWait: false } });
+    const { e, said } = engine({ cfg: { dipWait: false, dipGo: false } }) /* 🟢 v228.x 예전 그림자·승격 길 (dipGo 기본 켬이면 바로 실전) */;
     const ap = wait('KRW-AP', { approved: true, guardMult: 1 }), sh = wait('KRW-SH');
     e.addWaits([ap, sh]);
     assert.ok(!e.st.waits.includes(ap), live ? '자동 실전: 결재받은 눌림 안 세움' : '그림자: 결재받은 눌림 안 세움');
@@ -77,7 +77,7 @@ test('🔧 ⑥ 결재받은 회의 중 오름 눌림은 그림자·승격 눌림
 test('🔧 ⑥ 실전 → 그림자로 되돌리면 남은 승격 눌림은 바로 접고 안 삼', async () => {
   reset();
   S.save('allin', { dip: { live: Date.now() } });
-  const { e, buys } = engine({ cfg: { dipWait: false } }); e.block = () => '';
+  const { e, buys } = engine({ cfg: { dipWait: false, dipGo: false } }) /* 🟢 v228.x 예전 그림자·승격 길 (dipGo 기본 켬이면 바로 실전) */; e.block = () => '';
   let rc = 0; e.recheck = async () => { rc++; return 'buy'; };
   const w = wait('KRW-D'); e.addWaits([w]); assert.equal(w.dwl, 1);
   S.save('allin', { dip: { live: 0, was: Date.now(), why: 't' } });

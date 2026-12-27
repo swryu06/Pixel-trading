@@ -81,7 +81,7 @@ test('🛡 회의: ⚡스캘핑 돌파 작전은 사전 검토 · 몇 시간 단
   m = await meet({ style: 'swing', dipWait: true }, { wait_price: 990, stop_price: 980, target_price: 1010, rationale: '', summary: '눌림' });
   assert.equal(m.r.waits.length, 1); assert.equal(m.r.waits[0].pre, undefined); assert.equal(m.pre.length, 0);
   // ⚡ 눌림인데 눌림 대기 끔(기본): 엔진이 어차피 버리니 사전 검토·'작전 사전 반대' 기록 없음 (매도 쏠림 + BTC 급락이라 검토했다면 막혔을 장면)
-  m = await meet({ style: 'scalp', dipWait: false }, { wait_price: 995, breakout_price: 0, stop_price: 990, target_price: 1005, rationale: '', summary: '눌림' }, { ...top(35), sim: { stopPct: 0.6, targetPct: 1.2 } });
+  m = await meet({ style: 'scalp', dipWait: false, dipGo: false /* 🟢 v228.x dipGo 기본 켬이면 눌림도 실전이라 사전 검토함 → 예전 끔 길 */ }, { wait_price: 995, breakout_price: 0, stop_price: 990, target_price: 1005, rationale: '', summary: '눌림' }, { ...top(35), sim: { stopPct: 0.6, targetPct: 1.2 } });
   assert.equal(m.pre.length, 0); assert.equal(m.r.waits.length, 1);
   assert.ok(!load('outcomes', []).some(o => o.reason === 'waitpre'));
 });

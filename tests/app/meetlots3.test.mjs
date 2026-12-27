@@ -140,8 +140,10 @@ test('👔 조건 주문 amNo · ⏳ 승우 조건 acNo: 코드 몫만 있으면
   { const { e } = engine(); e.st.positions = [tk()]; e.st.kill = true; assert.equal(e.amNo(am, 1e8, 0), 'kill'); assert.equal(e.acNo(ac, 1e8), 'kill'); }
   { const { e } = engine(); e.st.positions = [tk()]; Object.defineProperty(e, 'brakeLevel', { value: 'stopped' }); assert.equal(e.amNo(am, 1e8, 0), 'block'); assert.equal(e.acNo(ac, 1e8), 'block'); }
   { const { e } = engine(); e.st.positions = [tk()]; e.cfg.maxTradesPerDay = 1; e.st.day.trades = 1; assert.equal(e.amNo(am, 1e8, 0), 'block', '오늘 매수 횟수는 코드 몫이 있어도 그대로'); assert.equal(e.acNo(ac, 1e8), 'block'); }
-  { const { e } = engine(); e.st.positions = [tk()]; e.st.waits = [wait()]; assert.equal(e.amNo(am, 1e8, 0), 'wait'); assert.equal(e.acNo(ac, 1e8), 'wait'); }
-  { const { e } = engine(); e.st.positions = [tk()]; e.st.pending = { market: M }; assert.equal(e.amNo(am, 1e8, 0), 'wait'); }
+  // 🟢 v228.x 조건 닿으면 그냥 삼(⚙ waitGo 기본 켬): 같은 코인 대기 작전·도는 주문은 막지 않음 (산 뒤 정리 · 도는 주문은 amGo 가 60초 다시) · 끄면 예전처럼 'wait'
+  { const { e } = engine(); e.st.positions = [tk()]; e.st.waits = [wait()]; assert.equal(e.amNo(am, 1e8, 0), ''); assert.equal(e.acNo(ac, 1e8), ''); }
+  { const { e } = engine(); e.st.positions = [tk()]; e.st.waits = [wait()]; e.cfg.waitGo = false; assert.equal(e.amNo(am, 1e8, 0), 'wait'); assert.equal(e.acNo(ac, 1e8), 'wait'); }
+  { const { e } = engine(); e.st.positions = [tk()]; e.st.pending = { market: M }; e.cfg.waitGo = false; assert.equal(e.amNo(am, 1e8, 0), 'wait'); }
 });
 
 test('🔍 구조 매수 · 화면 대기 목록: 코드 몫만 있는 코인은 \'이미 보유\'로 안 막음 / 대기를 안 숨김', () => {

@@ -315,9 +315,12 @@ test('⏳ 4 엔진 지켜보기: 닿으면 같은 검사로 ×0.5 (손절·목�
   e = mk(); e.api = { candles: async () => raw(1010) }; e.amAdd(r0, t0); await e.amTickE(t0 + 61e3); assert.equal(e.got, undefined);
   // 보유 중 → 안 삼
   e = mk(); e.st.positions = [{ market: 'KRW-W' }]; e.api = { candles: async () => raw(1004) }; e.amAdd(r0, t0); await e.amTickE(t0 + 61e3); assert.equal(e.got, undefined);
-  // 다시 켬: 저장된 조건은 기록만 (주문 없음) · 연습 줄
+  // 다시 켬: 🟢 v228.x 조건 닿으면 그냥 삼(⚙ waitGo 기본 켬) → 실전이던 조건은 줄인 회의 결과(r)로 실전 이어 봄 (예전: 늘 기록만)
   reset(); e = mk(); e.api = { candles: async () => raw(1004) }; e.amAdd(r0, t0);
-  const e2 = mk(); e2.api = e.api; await e2.amTickE(t0 + 61e3); assert.equal(e2.got, undefined, '다시 켜면 주문 안 함'); assert.equal(AMm.amRows().filter(r => r.g === '4').length, 1);
+  let e2 = mk(); e2.api = e.api; await e2.amTickE(t0 + 61e3); assert.equal(e2.got?.length, 1, '다시 켜도 실전이면 삼'); assert.equal(e2.got[0].am, '4');
+  // ⚙ waitGo 끔 = 예전 그대로: 다시 켜면 기록만 (주문 없음) · 연습 줄
+  reset(); e = mk(); e.cfg = cfg({ waitGo: false }); e.api = { candles: async () => raw(1004) }; e.amAdd(r0, t0);
+  e2 = mk(); e2.cfg = cfg({ waitGo: false }); e2.api = e.api; await e2.amTickE(t0 + 61e3); assert.equal(e2.got, undefined, '다시 켜면 주문 안 함'); assert.equal(AMm.amRows().filter(r => r.g === '4').length, 1);
   // 서버 보기(폰)는 안 지켜봄
   assert.equal(read('app/js/acemore.js').includes('if (this.amBusy || srvView()) return;'), true);
 });
@@ -341,7 +344,14 @@ test('🔧 검토 고침: SMALL_BUY 대소문자 · 꼬리표 매수는 대기 �
   m.amAdd({ market: 'KRW-W', name: '더블유', decision: 'HOLD', amW: w, pick: { market: 'KRW-W', ticker: { price: 1000 } }, plan: { stop_price: 980, target_price: 1030 }, ace: { decision: 'HOLD' }, guard: {} }, t0);
   await m.amTickE(t0 + 61e3); assert.equal(m.amOn.length, 1); assert.ok(m.amOn[0].trig);
   await m.amTickE(t0 + 61e3 + 30e3); assert.equal(m.amOn.length, 1, '1분 안: 그대로');
-  await m.amTickE(t0 + 61e3 + 75e3); assert.equal(m.amOn.length, 0, '1분 넘음: 취소');
+  // 🟢 v228.x 조건 닿으면 그냥 삼(⚙ waitGo 기본 켬): 다른 회의·다른 코인 주문으로 바쁜 것은 조건 시간 안에서 계속 다시 (지금 값으로) · 같은 코인 주문이 도는 중이면 예전처럼 1분
+  await m.amTickE(t0 + 61e3 + 75e3); assert.equal(m.amOn.length, 1, '다른 일로 바쁨: 1분 넘어도 조건 시간 안이면 다시');
+  m.busy = false; m.st.pending = { market: 'KRW-W' }; await m.amTickE(t0 + 61e3 + 90e3); assert.equal(m.amOn.length, 1); assert.equal(m.amOn[0].trigM, 1);
+  await m.amTickE(t0 + 61e3 + 160e3); assert.equal(m.amOn.length, 0, '같은 코인 주문이 1분 넘게 돎: 취소');
+  // ⚙ 끔 = 예전 그대로: 무엇이든 바쁘면 1분 넘으면 취소
+  const m2 = new E(); m2.cfg = cfg({ waitGo: false }); m2.ui = { say() {}, busy() {} }; m2.st = { positions: [], waits: [] }; m2.timer = 1; m2.needConf = () => 65; m2.block = () => ''; m2.ph = () => ({}); m2.api = { candles: async () => raw }; m2.busy = true;
+  m2.amAdd({ market: 'KRW-W', name: '더블유', decision: 'HOLD', amW: w, pick: { market: 'KRW-W', ticker: { price: 1000 } }, plan: { stop_price: 980, target_price: 1030 }, ace: { decision: 'HOLD' }, guard: {} }, t0);
+  await m2.amTickE(t0 + 61e3); assert.ok(m2.amOn[0].trig); await m2.amTickE(t0 + 61e3 + 75e3); assert.equal(m2.amOn.length, 0, '예전: 1분 넘음 취소');
   // 소스: 연습 조건(w.live 아님)은 대기 작전·조건부를 막지 않음 · 🤏 못 붙인 작게 사기는 관망 · 2등은 1등과 다른 코인만
   const ag = read('app/js/agents.js');
   assert.ok(ag.includes('const amW = amX?.w?.live ? amX.w : null;') && ag.includes("!bh && !amW && a.decision === 'HOLD'"));
