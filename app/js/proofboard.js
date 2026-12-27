@@ -18,6 +18,7 @@ import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js';
+import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
 import { NREL, noiseRelOf, upGateLog } from './upgate.js';
@@ -146,6 +147,10 @@ for (const g of MB_G) plRegister({ id: `mb${g[0].toUpperCase()}${g.slice(1)}`, n
 for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.slice(0, 30), set: 'aceMore', ez: '승우 관망·애매한 매수를 작게 · 손해면 그 항목 3일 연습', own: 'acemore',
   state: cx => { const m = amMode(cx.cfg); if (m === 'off') return 'off'; if (amRest(g, cx.now)) return 'rest'; return m === 'live' ? 'live' : 'shadow'; },
   progress: cx => { let T = []; try { T = (cx.trades() || []).filter(t => String(t?.ai?.am || '') === g && fin(+t.pct)).slice(-AM.itN).map(t => ({ v: +t.pct })); } catch { T = []; } const S = amStat(T); return { n: S.n, need: AM.itN, t: S.t, tNeed: AM.itT, m: S.m, mNeed: 0, noEta: 1 }; } });
+// 🛎 v228.x 회의 매수 바닥 (바로 실전 · 최근 8건(5건↑) 합 < −1.5% 면 하루 쉼)
+plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',
+  state: cx => { const p = mfPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { const from = +mfState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.mf && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-MF.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: MF.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: MF.sumMin, noEta: 1 }; } });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)
 plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait', ez: '같은 코인 작전이 두 회의에서 겹치면 ×1.5 · 손해면 3일 쉼', own: 'dupwait',
   state: cx => { const p = dwPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
