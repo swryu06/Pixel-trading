@@ -334,7 +334,7 @@ export function installSp(Engine) {
   try { import('./seatsplit.js').then(m => m.ssInstall(Engine)).catch(() => {}); } catch { /* 🔬 v228.120 AI 자리 쪼개 보기 (회의 끝 기록만 · engine.js 안 바꿈) */ }
   try { import('./morebuy.js').then(m => m.mbInstall(Engine)).catch(() => {}); } catch { /* 🛒 v228.106 매수 횟수 늘리기 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./acemore.js').then(m => m.amInstall(Engine)).catch(() => {}); } catch { /* 👔 v228.111 승우 매수 늘리기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
-  try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.125 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.126 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   const w0 = P.v175Wide;
   P.spInst = 1;
