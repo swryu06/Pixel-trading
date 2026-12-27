@@ -230,3 +230,21 @@ test('☁️ 서버 보기(폰)면 아무것도 안 함 (공부는 엔진 주인
   assert.match(read('app/README.md'), /## v228\.\d+ 🎯 유진 완전체 학습 \(과거 공부 · 조금씩 반영 · 손절마다 하이쿠 규칙\)/);
   for (const f of ['app/js/yjgrow.js', 'app/js/yjback.js']) assert.doesNotMatch(read(f), /claude-|haiku-\d|sonnet-\d|opus-\d/i, '모델 이름 없음');
 });
+
+test('🔧 검사: 우연 방지 (작은 차이·묶음 적음) · 실전 평균도 같은 쪽 · 센 규칙 2개만 곱함 · 빗썸 통째 장애면 쉼', async () => {
+  reset();
+  const base = { nW: 14, t: -1.8, eff: -0.3, share: 0.2, ag: 4, h: [-1, -1], kW: 6, lm: -0.4 };
+  assert.equal(G.ygLevel(base), 0.7);
+  assert.equal(G.ygLevel({ ...base, eff: -0.02 }), 1, '줄인 차이가 너무 작음');
+  assert.equal(G.ygLevel({ ...base, kW: 2 }), 1, '코인×날 묶음 2개');
+  assert.equal(G.ygLevel({ ...base, lm: 0.1 }), 0.85, '실전 있을 때 평균이 없을 때보다 좋음 → ×0.85 에서 멈춤');
+  const g3 = { g: Object.fromEntries(['hi02', 'rsi70', 'vol4'].map(r => [`tk:brk:${r}`, { id: `tk:brk:${r}`, key: 'tk:brk', rid: r, k: 0.85 }])) };
+  const r = G.ygK(g3, 'tk', 'tk:brk', { hi15: 0.1, rsi: 80, vr: 9 });
+  assert.equal(r.ids.length, 2); assert.equal(r.k, 0.722, '0.85 × 0.85 (셋째는 안 곱함)');
+  // 빗썸 통째 장애: 3코인 연속 실패 → 쉼 (코인을 줄줄이 건너뛰고 '끝'으로 적지 않음)
+  const clock = { t: T0 }; let n = 0;
+  const eng = { cfg: {}, polls: [{ acc: { 'KRW-AAA': 9, 'KRW-BBB': 8, 'KRW-CCC': 7, 'KRW-DDD': 6 }, px: { 'KRW-AAA': 1, 'KRW-BBB': 1, 'KRW-CCC': 1, 'KRW-DDD': 1 } }], api: { candles: async () => { n++; throw new Error('429'); } }, log: () => {} };
+  const res = await BK.ybRun(eng, { sleep: async ms => { clock.t += ms; }, now: () => clock.t });
+  assert.equal(res.done, false); assert.equal(n, 9, '3코인 × 3번'); const st = BK.ybLoad(); assert.equal(st.fullAt, 0); assert.equal(st.ph, 'run'); assert.match(st.err, /15분 뒤 다시/);
+  assert.equal(BK.ybTick(eng, clock.t + 2 * 60e3), null, '15분 안엔 다시 안 함');
+});

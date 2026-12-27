@@ -1,7 +1,7 @@
 // 🧠 v228.121 🎯 유진 완전체 학습 ② 조금씩 반영 + ③ 손절마다 하이쿠 규칙 (대표님: "손절을 할 때마다 학습 후 완전체가 되었으면 해" · 4번 = 셋 다)
 //  ② 규칙(길 × 숫자 문턱)마다 '있을 때 − 없을 때' 차이를 증거만큼만 믿음 (경험적 베이즈: 사전 강도 20 으로 0 쪽으로 줄임)
 //     ×1 (약함) → ×0.85 (있을 때 6건↑ · t ≤ −1) → ×0.7 (12건↑ · t ≤ −1.5 · 두 절반 같은 쪽) → ×0.5 (🧮 심판 증명 · 예전 길) → 안 사기 (증명 · t ≤ −2.5 · 예전 길)
-//     📚 과거 공부 노트(yjback)는 무게 0.5 · 실전 있을 때 4건↑ 이 같은 쪽이어야 ×0.85 아래로 감 · 한 번 살 때 곱한 배수 바닥 ×0.5 · 실전 배수 규칙 12개까지
+//     📚 과거 공부 노트(yjback)는 무게 0.5 · 실전 있을 때 4건↑ 이 같은 쪽이어야 ×0.85 아래로 감 · 한 번 살 때 센 규칙 2개만 곱함 · 바닥 ×0.5 · 줄인 차이 −0.05%p↑ · 코인×날 묶음 3개↑ · 실전 배수 규칙 12개까지
 //     유진 거래가 닫힐 때마다 바로 다시 셈 (이긴 거래도 → 규칙이 풀림) · 배수 뒤 실전이 앞보다 나쁘면 그 규칙 3일 쉼
 //  ③ 유진 손실(%≤0)마다 하이쿠에게 '이 손절을 설명하는 피할 규칙 하나' (정해진 숫자 이름만 · 엄격 JSON) → 과거+실전 노트로 바로 검증
 //     (있을 때 20건↑ · t ≤ −1.5 · 두 절반) 통과 → ② 의 후보 (×1 에서 증거만큼) · 탈락은 숫자와 함께 기록 · 하루 20번 · 30원 (장부 YJR)
@@ -11,7 +11,7 @@ import { YL, YL_RULES, YL_RULE_BY, ylLoad, ylLog, ylWorse, ylMode, kstDay } from
 import { ybNotes } from './yjback.js';
 
 export const YG = Object.freeze({
-  key: 'yjgSt', prior: 20, bfW: 0.5, n1: 6, t1: -1, k1: 0.85, n2: 12, t2: -1.5, k2: 0.7, kP: 0.5, floor: 0.5, agree: 4, maxAct: 12, minO: 10, keep: 60, shareMax: 0.5,
+  key: 'yjgSt', prior: 20, bfW: 0.5, n1: 6, t1: -1, k1: 0.85, n2: 12, t2: -1.5, k2: 0.7, kP: 0.5, floor: 0.5, agree: 4, maxAct: 12, minO: 10, keep: 60, shareMax: 0.5, eff1: -0.05, minK: 3, stack: 2,
   restMs: 3 * 864e5, revN: 15, revB: 30,
   who: 'YJR', capKRW: 30, estKRW: 2, dayMax: 20, hkN: 20, hkT: -1.5, hkMax: 12, jac: 0.8, maxTokens: 3000, timeoutMs: 90e3, logKeep: 12,
 });
@@ -71,15 +71,17 @@ export function ygEval(rows, f) {
   const a = [...W].sort((p, q) => p.a - q.a), k = Math.floor(a.length / 2);
   out.h = [r3(wMean(a.slice(0, k)) - mO), r3(wMean(a.slice(k)) - mO)];
   out.ag = W.filter(r => !r.bf && r.d < mO).length;
+  out.kW = cW.k; { const lw = wMean(W.filter(r => !r.bf)); out.lm = lw == null ? null : r3(lw - mO); } // 🔧 검사: 묶음 수 · 실전 있을 때 평균 − 없을 때 평균
   return out;
 }
 // 증거 → 배수 (proven: 🧮 심판을 넘은 예전 길 규칙 = ×0.5)
 export function ygLevel(e, proven = false) {
   if (proven) return YG.kP;
   let k = 1;
-  if (e && e.t != null && e.eff < 0 && e.share <= YG.shareMax && e.nW >= YG.n1 && e.t <= YG.t1) k = YG.k1;
+  // 🔧 검사: 규칙 18개 × 길 여럿 = 여러 번 시험 → 우연 방지: 줄인 차이가 −0.05%p 보다 커야 · 코인×날 묶음 3개↑
+  if (e && e.t != null && e.eff <= YG.eff1 && !(e.kW < YG.minK) && e.share <= YG.shareMax && e.nW >= YG.n1 && e.t <= YG.t1) k = YG.k1;
   if (k === YG.k1 && e.nW >= YG.n2 && e.t <= YG.t2 && e.h && e.h[0] < 0 && e.h[1] < 0) k = YG.k2;
-  if (k < YG.k1 && e.ag < YG.agree) k = YG.k1; // 과거 공부만으로는 ×0.85 까지 · 실전 4건↑ 같은 쪽이어야 더
+  if (k < YG.k1 && (e.ag < YG.agree || e.lm >= 0 || e.lm === null)) k = YG.k1; // 과거 공부만으로는 ×0.85 까지 · 실전 4건↑ 같은 쪽 (실전 있을 때 평균도 없을 때보다 나빠야) 이어야 더
   return k;
 }
 const keysOf = n => [n.L, n.G].filter(Boolean);
@@ -140,7 +142,7 @@ export function ygK(gs, L, G, f, st = null) {
     const fn = ruleF(gs, g.rid); if (!fn || !hit(fn, f)) continue;
     const b = best.get(g.rid); if (!b || g.k < b.k || (g.k === b.k && g.key === G)) best.set(g.rid, g); // 같으면 묶음(G) 쪽
   }
-  const xs = [...best.values()], k = xs.reduce((p, g) => p * g.k, 1);
+  const xs = [...best.values()].sort((p, q) => p.k - q.k).slice(0, YG.stack), k = xs.reduce((p, g) => p * g.k, 1); // 🔧 검사: 비슷한 규칙끼리(고점 가까움·20봉 위·RSI 높음) 같은 증거를 여러 번 곱하지 않게 센 2개만
   return { k: Math.max(YG.floor, Math.round(k * 1000) / 1000), ids: xs.map(g => g.id) };
 }
 // 배운 것 한 줄 (이 거래 숫자에 걸린 규칙 중 · 바뀐 것 먼저)

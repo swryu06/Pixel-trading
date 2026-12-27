@@ -19,7 +19,7 @@ import { FK, ygRecalc } from './yjgrow.js';
 
 export const YB = Object.freeze({
   key: 'yjbSt', logKey: 'yjbLog', days: 14, incPages: 8, page: 200, univ: 40, win: 200, step: 20,
-  gapMs: 600, busyMs: 2000, errMs: 30e3, dayReq: 5000, maxErr: 3, keepLs: 2000, keepIdb: 8000, incGapMs: 6 * 3600e3, tryMs: 60e3,
+  gapMs: 600, busyMs: 2000, errMs: 30e3, dayReq: 5000, maxErr: 3, keepLs: 2000, keepIdb: 8000, incGapMs: 6 * 3600e3, tryMs: 60e3, holdMs: 15 * 60e3, skipRow: 3,
 });
 export const ybPages = (mode, days = YB.days) => (mode === 'inc' ? YB.incPages : Math.ceil(days * 1440 / YB.page) + 1);
 const fin = Number.isFinite, num = v => typeof v === 'number' && fin(v);
@@ -52,7 +52,7 @@ export function ybAdd(notes, keep = room(YB.keepLs, YB.keepIdb)) {
 export function ybLoad() {
   let v = null; try { v = load(YB.key, null); } catch { v = null; }
   v = v && typeof v === 'object' ? v : {};
-  return { ph: v.ph || '', mode: v.mode || '', list: Array.isArray(v.list) ? v.list : [], i: +v.i || 0, to: v.to || '', pg: +v.pg || 0, fullAt: +v.fullAt || 0, incDay: v.incDay || '', req: v.req && typeof v.req === 'object' ? v.req : { d: '', n: 0 }, done: +v.done || 0, skip: Array.isArray(v.skip) ? v.skip.slice(-20) : [], err: v.err || '', at0: +v.at0 || 0, said: +v.said || 0 };
+  return { ph: v.ph || '', mode: v.mode || '', list: Array.isArray(v.list) ? v.list : [], i: +v.i || 0, to: v.to || '', pg: +v.pg || 0, fullAt: +v.fullAt || 0, incDay: v.incDay || '', req: v.req && typeof v.req === 'object' ? v.req : { d: '', n: 0 }, done: +v.done || 0, skip: Array.isArray(v.skip) ? v.skip.slice(-YB.univ - 1) : [], err: v.err || '', at0: +v.at0 || 0, said: +v.said || 0 };
 }
 export const ybSave = s => { if (quiet()) return s; try { save(YB.key, s); } catch { /* 기록만 */ } return s; };
 
@@ -109,7 +109,7 @@ export function ybDue(st, now = Date.now()) {
   return '';
 }
 const sleep0 = ms => new Promise(r => { const t = setTimeout(r, ms); t?.unref?.(); });
-const rtOf = eng => (eng.__yb ||= { run: null, tryAt: 0, bars: [], m: '', btc: new Map() });
+const rtOf = eng => (eng.__yb ||= { run: null, tryAt: 0, bars: [], m: '', btc: new Map(), cs: 0, holdTo: 0 });
 // 한 번 돌기 (끝나거나 · 멈추라 하거나 · 오늘 요청을 다 쓸 때까지) → { req, notes, done }
 export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () => Date.now(), log = null } = {}) {
   const R = rtOf(eng), st = ybLoad(), t0 = now(), mode = ybDue(st, t0), say = t => { try { (log || eng.log?.bind(eng))?.(t); } catch { /* 말만 */ } };
@@ -138,11 +138,15 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
     catch (e) { err++; st.err = String(e?.message || e).slice(0, 60); }
     req++; st.req.n++;
     if (nb == null) {
-      if (err >= YB.maxErr) { st.skip = [...st.skip, m].slice(-20); st.i++; R.m = ''; err = 0; }
+      if (err >= YB.maxErr) {
+        // 🔧 검사: 빗썸이 통째로 안 될 때(끊김·429 폭주) 코인을 줄줄이 건너뛰고 '끝'으로 적지 않게 · 3코인 연속이면 15분 쉼 (그 코인부터 다시)
+        if (++R.cs >= YB.skipRow) { R.cs = 0; R.m = ''; R.holdTo = now() + YB.holdMs; st.err = `빗썸 응답 없음 · ${YB.holdMs / 60e3}분 뒤 다시 (${st.err})`.slice(0, 80); ybSave(st); break; }
+        st.skip = [...st.skip, m].slice(-YB.univ - 1); st.i++; R.m = ''; err = 0;
+      }
       ybSave(st); await sleep(YB.errMs); continue;
     }
     const fresh = nb.filter(b => b?.t && (!st.to || b.t < st.to));
-    R.bars.push(...fresh); st.pg++;
+    R.cs = 0; R.bars.push(...fresh); st.pg++;
     if (fresh.length) st.to = fresh.reduce((x, b) => (b.t < x ? b.t : x), fresh[0].t);
     if (st.pg >= need || fresh.length < YB.page * 0.5) { // 이 코인 다 받음 → 다시 돌리기 (봉은 안 남김)
       const bars = R.bars; R.bars = []; R.m = '';
@@ -157,7 +161,7 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
   if (!done) ybSave(st); // 멈춘 이유·오늘 요청 수
   if (done) {
     const n = ybNotes().length;
-    if (st.mode === 'full') st.fullAt = now();
+    if (st.mode === 'full' && st.skip.length <= st.list.length / 2) st.fullAt = now(); // 🔧 검사: 반 넘게 못 받았으면 처음 공부를 다시 (다음 날 예산으로)
     Object.assign(st, { ph: 'done', incDay: kstDay(now()), done: (st.done || 0) + 1, list: [], i: 0, to: '', pg: 0 });
     ybSave(st);
     say(`📚 유진 과거 공부 끝: 새 노트 ${notes} · 모두 ${n} (요청 ${req}번)`);
@@ -168,7 +172,7 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
 // 엔진 틱마다 (yjlInstall 이 부름 · 기다리지 않음)
 export function ybTick(eng, now = Date.now(), { act = () => true, ...o } = {}) {
   if (!eng || quiet() || !act() || ylMode(eng.cfg) === 'off' || !eng.api?.candles) return null;
-  const R = rtOf(eng); if (R.run || now - R.tryAt < YB.tryMs) return null;
+  const R = rtOf(eng); if (R.run || now - R.tryAt < YB.tryMs || now < R.holdTo) return null;
   R.tryAt = now;
   if (!ybDue(ybLoad(), now)) return null;
   R.run = ybRun(eng, { act, ...o }).catch(() => null).finally(() => { R.run = null; });
