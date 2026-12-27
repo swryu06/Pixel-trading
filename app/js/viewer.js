@@ -189,6 +189,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.spView = M.sp ? spIn(M.sp) : undefined; // 🎯 v228.51 서버의 시완 통과 순서 (📋 장치 현황판 · 예전 서버면 없음)
     st.sf = stfIn(M.sf) || undefined; // 🧠 v228.76 1층 모델 (서버 값 · 화면용)
     st.mx = mxIn(M.mx) || undefined; // 🤝 v228.84 코드+Haiku 해석 (서버 값 · 화면용)
+    st.tp = M.tp === 1 ? 1 : undefined; // 📈 v228.89 민재 코드 승격 (서버 값 · ⚙ 👥 표)
     st.dh = dhIn(M.dh) || undefined; // 📝 v228.89 다인 계획 (서버 값 · ⚙ 👥 표)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)

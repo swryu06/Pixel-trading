@@ -83,7 +83,7 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   const sub = main.slice(main.indexOf("$('#settings').onsubmit"), main.indexOf("$('#reset-dry').onclick"));
   assert.match(sub, /S\.saveSettings\(c\);[\s\S]*fillForm\(\); \/\/ ⚙ v177/);
   // 탭을 바꿔도 저장 안 한 변경은 지우지 않음
-  assert.match(main, /if \(name === 'settings'\) \{ if \(sui\?\.dirty\?\.\(\)\) sui\.refresh\(\); else fillForm\(\); \}/);
+  assert.match(main, /if \(name === 'settings'\) \{ if \(sui\?\.dirty\?\.\(\)\) sui\.refresh\(\); else if \(viewOnNow\(\)\) srvFill\(\); else fillForm\(\); \}/); // 🐞 v228.89 서버 보기면 서버 설정으로
   // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
   assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');

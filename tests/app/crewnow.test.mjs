@@ -128,10 +128,10 @@ test('🐞 저장 줄 = 저장 diff (☁️ 서버 보기: "저장 안 한 변�
   // main.js 연결: 저장 줄 pending = srvPending (같은 srvPatchOf) · 서버 저장 뒤(성공·바뀐 칸 없음) 늘 다시 채움
   const main = read('app/js/main.js');
   assert.match(main, /pending: \(\) => \{ try \{ return srvPending\(\); \} catch \{ return null; \} \}/);
-  assert.match(main, /function srvPending\(\) \{ if \(!viewer\?\.on \|\| !srvCfg\) return null; return Object\.keys\(srvPatchOf\(formToCfg\(\$\('#settings'\), srvMerged\(\)\)\.c\)\)\.length; \}/);
+  assert.match(main, /function srvPending\(\) \{ if \(!viewer\?\.on \|\| !srvCfg\) return null; return srvN\(srvPatchOf\(formToCfg\(\$\('#settings'\), srvMerged\(\)\)\.c\)\); \}/);
   const sv = main.slice(main.indexOf('async function srvSaveSettings'), main.indexOf('function srvDesk'));
   assert.match(sv, /const base = srvCfg, patch = srvPatchOf\(c\);/);
-  assert.match(sv, /if \(!Object\.keys\(patch\)\.length\) \{ srvFill\(\);/);
+  assert.match(sv, /if \(!srvN\(patch\)\) \{ srvFill\(\);/);
   assert.match(sv, /if \(r\?\.ok\) \{[^\n]*srvFill\(\);/);
   // 저장 줄 · 탭 돌아올 때 dirty() 둘 다 같은 수
   const ui = read('app/js/settingsui.js');
@@ -161,4 +161,35 @@ test('📝 다인 Haiku 계획 서버 칸: 그림자면 없음 · 작게', async
   const r = H.dhSlim(NOW, { ph: 'rest', until: NOW + 1e6 });
   assert.deepEqual(r, { p: 'rest', u: NOW + 1e6 }); assert.ok(JSON.stringify(r).length < 40);
   assert.deepEqual(H.dhIn(r), r); assert.equal(H.dhIn({ p: 'x' }), null); assert.deepEqual(H.dhIn({ p: 'promoted' }), { p: 'promoted' });
+});
+
+test('🐞 리뷰 고침: 민재 승격 · 승우 쉼 끝 시각 · 하준 그림자 · 서버 보기 탭 채우기·되돌릴 모델·deskLoose 수', () => {
+  mem.clear();
+  const off = { ...cfg0(), stfPlan: 'off', style: 'scalp' };
+  // 📈 민재: 1층 모델 끔 · 승격 전 = AI · 승격(⚙ 켬 · ⚡스캘핑) = 코드 (🤝 해석 상태 따라)
+  assert.equal(C.crewRows(off, C.crewState(null, NOW)).find(r => r.k === 'TARO').how, `${C.modelKo(off.agentModels.TARO && !['hk', 'stf'].includes(off.agentModels.TARO) ? off.agentModels.TARO : D.agentModels.TARO)} (AI)`);
+  S.save('taroPromo', { on: true, since: NOW - 1e6 });
+  assert.match(C.crewRows(off, C.crewState(null, NOW)).find(r => r.k === 'TARO').how, /^코드/);
+  assert.match(C.crewRows({ ...off, taroPromote: false }, C.crewState(null, NOW)).find(r => r.k === 'TARO').how, /\(AI\)$/);
+  assert.match(C.crewRows({ ...off, style: 'swing' }, C.crewState(null, NOW)).find(r => r.k === 'TARO').how, /\(AI\)$/);
+  assert.equal(C.tpSlim(), 1);
+  // ☁️ 서버 보기: 서버 값 tp (이 폰 승격 무시)
+  assert.match(C.crewRows(off, C.crewState({}, NOW)).find(r => r.k === 'TARO').how, /\(AI\)$/);
+  assert.match(C.crewRows(off, C.crewState({ tp: 1 }, NOW)).find(r => r.k === 'TARO').how, /^코드/);
+  mem.clear(); assert.equal(C.tpSlim(), undefined);
+  // 👔 승우: 서버 값 rest 인데 끝 시각 없음 = 쉼 아님 (ahRest 와 같음)
+  assert.equal(C.crewState({ ah: { ph: 'rest' } }, NOW).ah.rest, false);
+  assert.equal(C.crewState({ ah: { ph: 'rest', until: NOW + 1 } }, NOW).ah.rest, true);
+  // 🔥 하준: 그림자 = 기록만
+  assert.match(C.crewRows({ ...cfg0(), huntMode: 'shadow' }, C.crewState(null, NOW)).find(r => r.k === 'TAPE').where, /급등 사냥 \(기록만\)$/);
+  assert.doesNotMatch(C.crewRows({ ...cfg0(), huntMode: 'off' }, C.crewState(null, NOW)).find(r => r.k === 'TAPE').where, /급등/);
+  // main.js: 서버 보기면 탭 열 때 서버 설정으로 채움 · 되돌릴 모델은 base · deskLooseAt 안 셈 · 서버 → 폰 tp
+  const main = read('app/js/main.js');
+  assert.match(main, /if \(name === 'settings'\) \{ if \(sui\?\.dirty\?\.\(\)\) sui\.refresh\(\); else if \(viewOnNow\(\)\) srvFill\(\); else fillForm\(\); \}/);
+  assert.match(main, /c\.agentModels = Object\.fromEntries\(AM\.map\(a => \[a, \['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(B\.agentModels/);
+  assert.match(main, /const stored = a => \{ const v = amSaved\(\)\?\.\[a\];/);
+  assert.match(main, /const srvN = p => Object\.keys\(p\)\.filter\(k => k !== 'deskLooseAt'\)\.length;/);
+  assert.match(main, /tp: st\.tp \} : null\)/);
+  assert.match(read('app/js/srvhost.js'), /tp: \(\(\) => \{ try \{ return tpSlim\(\); \}/);
+  assert.match(read('app/js/viewer.js'), /st\.tp = M\.tp === 1 \? 1 : undefined;/);
 });

@@ -10,7 +10,7 @@ test('👔 승우 칸에 Haiku · 기본 · 저장은 aceHk 로', () => {
   assert.equal(formDefault('am-ACE', { aceHk: 'off', agentModels: { ACE: 'claude-fable-5-2' } }), 'claude-fable-5-2');
   const m = rd('js/main.js');
   assert.match(m, /if \(f\.elements\['am-ACE'\] && c\.aceHk !== 'off'\) f\.elements\['am-ACE'\]\.value = 'hk'/);
-  assert.match(m, /\['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(S\.settings\(\)\.agentModels/, "'hk' 는 모델 칸에 안 들어감 (🧠 v228.76 'stf' 도)");
+  assert.match(m, /\['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(B\.agentModels/, "'hk' 는 모델 칸에 안 들어감 (🧠 v228.76 'stf' 도)");
   assert.match(m, /hk\.value = am\.value === 'hk' \? 'on' : 'off'/);
 });
 test('🔀 v228.79 승우 칸 hk = Haiku+Sonnet 섞어 쓰기 (값 hk 그대로 · 설정 읽기·저장 그대로)', () => {
@@ -20,5 +20,5 @@ test('🔀 v228.79 승우 칸 hk = Haiku+Sonnet 섞어 쓰기 (값 hk 그대로 
   assert.equal(formDefault('am-ACE'), 'hk');
   assert.equal(formDefault('am-ACE', { aceHk: 'on', agentModels: { ACE: 'claude-fable-5-2' } }), 'hk');
   const m = rd('js/main.js');
-  assert.match(m, /\['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(S\.settings\(\)\.agentModels/, "'hk' 는 모델 칸에 안 들어감 (Fable 그대로 · 되돌릴 때 씀 · 🔀 v228.80 합침: 🧠 'stf' 도)");
+  assert.match(m, /\['hk', 'stf'\]\.includes\(f\.elements\['am-' \+ a\]\.value\) \? \(B\.agentModels/, "'hk' 는 모델 칸에 안 들어감 (Fable 그대로 · 되돌릴 때 씀 · 🔀 v228.80 합침: 🧠 'stf' 도)");
 });
