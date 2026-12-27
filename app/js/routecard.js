@@ -14,8 +14,9 @@ export const RC_ROUTES = Object.freeze({
 });
 export const RC_MAIN = Object.freeze(['yj', 'sw', 'hj', 'di', 'mj']);
 const K2R = { DESK: 'yj', ACE: 'sw', TAPE: 'hj', BLITZ: 'di', ZEN: 'di', INSP: 'di', TARO: 'mj', SIM: 'gd', NOVA: 'nv' };
-// LANE 에 없는 코드 매수 길 (codeBuy who) · 회의 종류(meetKind)
-const EXTRA = { hunt: 'TAPE', sqzh: 'DESK', btclead: 'BLITZ', surge: 'ACE', listing: 'ACE', upbit: 'ACE', binance: 'ACE', zo: 'ACE' };
+// LANE 에 없는 코드 매수 길 (codeBuy who) · 회의 종류(meetKind: 박스 돌파·뉴스·테마·급등·상장·바이낸스 → 승우 회의) · 📐 매매법 17개(s2code)는 코드 길(민재)
+//  (upbit 은 LANE 이 ⚡ 하준 업비트 선행으로 먼저 잡음)
+const EXTRA = { hunt: 'TAPE', sqzh: 'DESK', btclead: 'BLITZ', s2code: 'TARO', surge: 'ACE', listing: 'ACE', binance: 'ACE', breakout: 'ACE', news: 'ACE', theme: 'ACE', scout: 'ACE', zo: 'ACE' };
 const AM_MORE = new Set(['1', '2', '3', '5', '6']), AM_COND = new Set(['4', '7']);
 const SW_SUB = { base: '회의 기본', more: '👔 매수 늘리기', cond: '⏳🧱 조건 주문' };
 const fin = Number.isFinite;
@@ -44,17 +45,25 @@ export function rcView(cfg = {}, now = Date.now(), { trades = [] } = {}) {
   const md = cfg.mode || 'dry';
   const ts = (Array.isArray(trades) ? trades : []).filter(t => t && !t.gone && fin(+t.pct) && t.pct !== null && typeof t.at === 'string' && (t.mode || 'dry') === md);
   const d0 = kstDay(now), wk = now - 7 * 864e5;
-  const R = {}, top = { dn: 0, ds: 0, wn: 0, ws: 0 };
+  const R = {}, top = { dn: 0, ds: 0, wn: 0, ws: 0, ww: 0 };
   for (const t of ts) {
     const { r, s } = routeOf(t), x = R[r] ||= { a: acc(), s: {} };
     add(x.a, t, d0, wk); add(x.s[s] ||= acc(), t, d0, wk);
     const ta = Date.parse(t.at) || 0;
-    if (ta >= wk) { top.wn++; top.ws += +t.pnl || 0; if (kstDay(ta) === d0) { top.dn++; top.ds += +t.pnl || 0; } }
+    if (ta >= wk) { top.wn++; if (+t.pct > 0) top.ww++; top.ws += +t.pnl || 0; if (kstDay(ta) === d0) { top.dn++; top.ds += +t.pnl || 0; } }
   }
   for (const id of RC_MAIN) R[id] ||= { a: acc(), s: {} };
   const rows = Object.entries(R).map(([id, x]) => [...row(id, x.a), Object.entries(x.s).map(([sid, a]) => row(sid, a)).sort((p, q) => q[5] - p[5] || q[6] - p[6]).slice(0, RC.subMax)]);
   rows.sort((p, q) => (q[2] > 0) - (p[2] > 0) || q[5] - p[5] || q[6] - p[6] || RC_MAIN.indexOf(p[0]) - RC_MAIN.indexOf(q[0]));
-  return { md, top: [top.dn, Math.round(top.ds), top.wn, Math.round(top.ws)], r: rows };
+  return { md, top: [top.dn, Math.round(top.ds), top.wn, Math.round(top.ws), top.ww], r: rows };
+}
+// 📱 폰·서버 둘 다 렌더/전송마다 일지 전체를 다시 훑지 않게: 같은 모드 · 같은 일지(길이·끝 거래) · 같은 분이면 저장된 값
+let C0 = null;
+export function rcViewC(cfg = {}, now = Date.now(), { trades = [] } = {}) {
+  const a = Array.isArray(trades) ? trades : [], z = a[a.length - 1];
+  const k = `${cfg.mode || 'dry'}|${a.length}|${z?.at || ''}|${z?.pnl ?? ''}|${a[0]?.at || ''}|${Math.floor(now / 60e3)}`;
+  if (C0?.k === k && C0.a === a.length) return C0.v;
+  const v = rcView(cfg, now, { trades: a }); C0 = { k, a: a.length, v }; return v;
 }
 
 const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
@@ -78,9 +87,9 @@ export function rcIn(x) {
   const id = v => String(v ?? '').replace(/[^A-Za-z0-9:_-]/g, '').slice(0, 12);
   const rw = r => [id(r[0]), n0(r[1]), n0(r[2]), nm(r[3]), nm(r[4]), n0(r[5]), n0(r[6]), nm(r[7]), n0(r[8])];
   const r = x.r.filter(a => Array.isArray(a) && RC_ROUTES[a[0]]).slice(0, 12).map(a => { const o = rw(a); if (Array.isArray(a[9])) o.push(a[9].filter(Array.isArray).slice(0, RC.subMax).map(rw)); return o; });
-  return { md: ['dry', 'live', 'hand'].includes(x.md) ? x.md : 'dry', top: [0, 1, 2, 3].map(i => n0((x.top || [])[i])), r };
+  return { md: ['dry', 'live', 'hand'].includes(x.md) ? x.md : 'dry', top: [0, 1, 2, 3].map(i => n0((x.top || [])[i])).concat(Array.isArray(x.top) && x.top.length > 4 ? [n0(x.top[4])] : []), r };
 }
-export const rcSumC = (eng, now = Date.now(), o = {}) => rcSlim(rcView(eng?.cfg || {}, now, o));
+export const rcSumC = (eng, now = Date.now(), o = {}) => rcSlim(rcViewC(eng?.cfg || {}, now, o));
 
 // ── 글자 · 화면
 const won = x => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(Math.round(+x || 0)).toLocaleString('ko-KR')}원`;
@@ -99,7 +108,7 @@ export function rcSumHtml(v, esc = s => String(s)) {
   const t = v?.top || [0, 0, 0, 0];
   if (!live.length) return `<p class="note"><b>오늘 ${t[0]}건 · 7일 ${t[2]}건</b> · 7일 매매 아직 없음</p>`;
   const by = [...live].sort((a, b) => b[5] - a[5]), best = by[0], worst = by.at(-1);
-  const w = live.reduce((a, r) => a + Math.round((r[3] || 0) * r[2] / 100), 0);
+  const w = t.length > 4 ? t[4] : live.reduce((a, r) => a + Math.round((r[3] || 0) * r[2] / 100), 0); // 예전 서버(4칸)면 줄에서 셈
   return `<p class="note"><b>오늘 ${t[0]}건 ${esc(won(t[1]))} · 7일 ${t[2]}건 ${esc(won(t[3]))} · 승률 ${t[2] ? Math.round(w / t[2] * 100) : 0}%</b><br>`
     + `👍 제일 잘함 ${esc(rcName(best[0]))} ${esc(won(best[5]))}${best[2] < RC.low ? ' (표본 적음)' : ''}`
     + (by.length > 1 ? ` · 👎 제일 못함 ${esc(rcName(worst[0]))} ${esc(won(worst[5]))}${worst[2] < RC.low ? ' (표본 적음)' : ''}` : '') + '</p>';
