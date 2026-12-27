@@ -22,6 +22,7 @@ export const TT = Object.freeze({
   cap: Object.freeze({ dip: 0.5, sup: 0.5, book: 0.5, trend: 0.7, brk: 0.7, mkt: 0.6 }), // ① 묶음 목표 상한 %
   floor: 0.5, hi: 1.0, mvK: 0.8, mvWin: 15, mvN: 31, // ② 0.5% 바닥 · 1.0% (움직임 × 0.8 > 1.0 일 때만) · 15분 창 · 창 31개 (봉 45개)
   slK: 1, costAdd: 0.25, ticks: 3, // 목표 ≥ 손절 × 1 · 왕복 비용 + 0.25% · 호가 3칸
+  splitAt: 0.6, splitPad: 0.01, // (B) 나눠 팔기 자리(목표의 60%)가 본전+비용 선보다 위 (tkTune 검사와 같음) (비용이 큰 설정에서 반 팔자마자 남은 반이 손절되지 않게 · techlanes TK.splitAt 과 같음)
   take: 0.2, // 시간 끝 비용 뺀 +0.2%↑ → 시간 익절
   beMin: 10, beMs: 10 * 60e3, // ④ 본전 지정가 10분
   cfBars: 2, cfMin: 0.999, chase: 0.4, // ⑤ 확인 봉 2개까지 · 종가 ≥ 신호 × 0.999 · +0.4% 넘게 달아나면 안 삼
@@ -53,7 +54,7 @@ export function ttTarget(o = {}) {
   let tg = cap;
   if (o.f2 && fin(+o.mv) && +o.mv > 0) { const w = TT.mvK * +o.mv; tg = o.f1 && w > TT.hi ? TT.hi : Math.min(cap, Math.max(TT.floor, w)); }
   const rt = fin(+o.rt) ? +o.rt : 0.18;
-  tg = Math.max(tg, sl > 0 ? sl * TT.slK : 0, rt + TT.costAdd);
+  tg = Math.max(tg, sl > 0 ? sl * TT.slK : 0, rt + TT.costAdd, (rt + TT.splitPad) / TT.splitAt);
   if (+o.px > 0) { const tp = tickPct(+o.px, +o.seen || 0); if (fin(tp)) tg = Math.max(tg, TT.ticks * tp); }
   return up2(tg);
 }

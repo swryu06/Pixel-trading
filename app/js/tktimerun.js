@@ -106,18 +106,22 @@ export function ttResolve(R, now = Date.now(), cost = { fee: 0.04, slip: 0.05 })
 const MK = new Map(); // 판 거래 이름표 (pos id → { i1, tk, be, tg })
 export function ttMark(pos) {
   const k = pos?.tk; if (!k?.tt || !pos.id) return;
-  MK.set(pos.id, { i1: k.tt.i1 ? 1 : 0, tk: k.tt.tk ? 1 : 0, be: k.be ? 1 : 0, bp: +k.be?.px || 0, tg: +pos.target || 0 });
+  const o = MK.get(pos.id); // 🔧 검사: 사건 수는 보유 하나에 한 번 (본전 지정가 일부 체결 → 나머지 매도도 같은 이름표)
+  MK.set(pos.id, { i1: k.tt.i1 ? 1 : 0, tk: k.tt.tk ? 1 : 0, be: k.be || o?.be ? 1 : 0, bp: +k.be?.px || +o?.bp || 0, tg: +pos.target || 0, ...(o?.c ? { c: o.c } : {}) });
   if (MK.size > 300) MK.delete(MK.keys().next().value);
 }
 // addCum 고리: 일지에 쓰기 전 이름 바꾸기 + 사건 수
 export function ttOnTrade(t, now = Date.now()) {
   const mk = t && t.pid != null ? MK.get(t.pid) : null; if (!mk) return '';
-  MK.delete(t.pid);
+  // 🔧 검사: 지우지 않음 (일부 체결 기록 뒤 같은 매도의 나머지도 이름표를 받게 · 300개에서 오래된 것부터 빠짐) · 사건은 한 번만 셈
   const st = ttLoad(), w = ttRelabel(t, mk);
-  if (w === 'tktake') ttEvAdd(st, 'tk', now);
-  if (mk.be) ttEvAdd(st, w === 'tkbe' ? 'bef' : /stop/.test(String(t.why)) ? 'bes' : 'bet', now);
+  if (!mk.c && (w || mk.be)) {
+    mk.c = 1;
+    if (w === 'tktake') ttEvAdd(st, 'tk', now);
+    if (mk.be) ttEvAdd(st, w === 'tkbe' ? 'bef' : /stop/.test(String(t.why)) ? 'bes' : 'bet', now);
+    st.dirty = 1;
+  }
   if (w) t.why = w;
-  st.dirty = 1;
   return w;
 }
 export function ttTick(eng, R, now = Date.now(), isTk = () => false) {

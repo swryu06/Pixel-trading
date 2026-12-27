@@ -255,3 +255,15 @@ test('📐 카드 · 서버 → 폰 · 이름표 · README · SW · 고정 파�
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/tktime|ttEnd/.test(read(f)), f);
   const tx = read('app/js/tktime.js') + read('app/js/tktimerun.js'); assert.ok(!/claude-|gpt-|sonnet|opus|haiku/i.test(tx), '모델 이름 없음');
 });
+
+test('🔧 검사: 비용이 큰 설정 → 나눠 팔기 자리(목표 60%)가 본전+비용 위 · 일부 체결 뒤 나머지도 같은 이름표 (사건은 한 번)', () => {
+  const tg = X.ttTarget({ fam: 'dip', sl: 0.3, tg0: 1, rt: 0.5, f1: 1, f2: 0 });
+  assert.ok(TT.splitAt * tg > 0.5, `${tg}`);
+  assert.equal(X.ttTarget({ fam: 'dip', sl: 0.5, tg0: 1, rt: 0.18, f1: 1, f2: 0 }), 0.5, '보통 비용에선 그대로');
+  mem.clear(); TR.tkReset();
+  const p = { id: 'pX', market: 'KRW-XX', via: 'tk:vwap', entry: 1000, target: 1005, tk: { id: 'vwap', tt: { i1: 1, i2: 1, be: 1, i5: 1 }, be: { at: NOW, px: 1003 } } };
+  XR.ttMark(p);
+  const a = { pid: 'pX', why: 'target', exit: 1003, pct: 0.1 }, b = { pid: 'pX', why: 'target', exit: 1002, pct: 0.05 };
+  assert.equal(XR.ttOnTrade(a, NOW), 'tkbe'); XR.ttMark(p); assert.equal(XR.ttOnTrade(b, NOW), 'tkbe');
+  const v = XR.ttViewOf({}, NOW + 1e3, []); assert.equal(v.c.bef, 1, '한 번만 셈');
+});
