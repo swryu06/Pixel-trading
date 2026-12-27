@@ -273,8 +273,8 @@ test('📝 teamXrNear: 결재 전 30분 안 같은 코인 가장 가까운 회�
 // ── 승우 회의 · 설정 · 백업 · 서버 · 화면
 test('👔 승우 회의 결재: 조건부 칸·문장(켬일 때 늘 같게) · 체결 힘 자료 맨 앞 · 노트는 가끔 바뀌는 칸 · 실전 조건이면 대기 작전 대신', () => {
   const a = read('app/js/agents.js');
-  assert.match(a, /schema: hk \? ACE_HK_SCHEMA\(acOn\) :/);
-  assert.match(a, /\(acOn \? AC_RULE : ''\) \+ \(anT \? dynS\(anT, 3\) : ''\) \+ sceneDyn\(aScn\)/);
+  assert.match(a, /schema: hk \? ACE_HK_SCHEMA\(acOn(, amP)?\) :/); // 👔 v228.111 amP: 🤏 small_buy 칸
+  assert.match(a, /\(acOn \? AC_RULE : ''\) \+ (\(amP \? AM_SMALL_RULE : ''\) \+ )?\(anT \? dynS\(anT, 3\) : ''\) \+ sceneDyn\(aScn\)/); // 👔 v228.111 고정 문장
   assert.match(a, /user: `\$\{afB \? `\$\{afB\}\\n\\n` : ''\}\$\{riskData\}/);
   assert.match(a, /const wait = !acLv && !odOut/);
   assert.match(a, /\.\.\.\(acd \? \{ acd \} : \{\}\)/);
@@ -291,7 +291,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 →
   }
   for (const k of ['aceCondSt', 'aceCondLog', 'aceFlowSt', 'aceFlowLog', 'aceNoteSt', 'aceNoteLog']) assert.ok(B.LEVER_KEYS.includes(k), k);
   for (const f of ['acecond', 'aceflow', 'acenote', 'aceup']) assert.ok(read('app/sw.js').includes(`'js/${f}.js'`), f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.110';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.111';$/m);
   const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.69 👔 승우 승인률 올리기 (⏳ 조건부 승인 · 📊 체결 힘 먼저 · 📝 놓친 수익 오답노트)'));
   assert.match(read('app/js/srvhost.js'), /au: \(\(\) => \{ try \{ return auBoard\(/);
   assert.match(read('app/js/viewer.js'), /st\.auView = typeof M\.au === 'string'/);
@@ -347,8 +347,8 @@ test('⏳ 고침4: 🔁 재회의 기다리는 코인은 조건부 안 받음 (a
   const e = new E(); await e.buyStep({ ...res0(), others: [res0({ market: 'KRW-B' })] });
   assert.deepEqual(e.acOn.map(x => x.m), ['KRW-B']);
   const ag = read('app/js/agents.js');
-  assert.match(ag, /if \(acOn && !veto && !cf && !bh && !rmSoon && a\.decision === 'HOLD'\)/, 'acd 도 대기 작전과 같은 재회의 규칙');
-  assert.match(ag, /a\.decision === 'HOLD' && !rmSoon \? await timingWait\(a, '승우'\)/);
+  assert.match(ag, /if \(acOn && !veto && !cf && !bh && !rmSoon && (!amX\?\.w && )?a\.decision === 'HOLD'\)/, 'acd 도 대기 작전과 같은 재회의 규칙');
+  assert.match(ag, /a\.decision === 'HOLD' && !rmSoon \? await timingWait\(a, '승우'\)/); assert.match(ag, /!bh && !amX\?\.w && a\.decision === 'HOLD' && !rmSoon/, '👔 v228.111 ⏳ 조건 주문이면 대기 작전 안 겹침');
 });
 
 test('⏳ 고침5: 채점 못 하는 줄은 바로 버림 · 실패한 줄은 뒤로 (앞자리 막지 않음)', async () => {

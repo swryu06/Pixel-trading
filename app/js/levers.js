@@ -48,6 +48,7 @@ import { LD } from './deskladder.js'; // 🪜 v228.45 유진 나눠 사기
 import { sqhLoad, sqhModeOf, sqhLive, sqhProof, SQH } from './sqzhist.js'; // 🗜 v226.29
 import { blMode, blOn, blState, BL } from './barlow.js'; // 📉 v228.98
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106
+import { AM, AM_G, amMode, amState, amRest, amToday, amStat } from './acemore.js'; // 👔 v228.111
 import { ubMode, ubLive, ubState, UB } from './unblock.js'; // 🚪 v228.97
 import { DX, dxMode, dxLive, dxState, dxPhase, dxStats, dxBase } from './dainmix.js'; // 🤝 v228.102
 import { wkMode, wkLive, wkState, WK } from './wgtkeep.js'; import { lmMode, lmState, LM_WHO, LM_KO } from './learnmore.js'; // ⚖️📐 v228.92
@@ -222,6 +223,10 @@ export const LEVERS = [
     read: cfg => { const st = mbState(), m = mbMode(cfg), now = Date.now(), L = MB_G.map(g => [g, +st.g?.[g]?.lv || 0]), on = m === 'auto' && L.some(([, k]) => k >= 1), rest = MB_G.some(g => mbRest(g, now, st));
       const best = MB_G.map(g => st.g?.[g]?.p?.[(+st.g?.[g]?.lv || 0) + 1] || {}).sort((a, b) => (+b.n || 0) - (+a.n || 0))[0] || {};
       return { mode: m === 'off' ? 'off' : 'auto', on, was: rest, ev: { ...ev({ B: best.d, n: best.n, m: best.m, t: best.t, crit: MB.t }, MB.minDays, MB.minN, 1, '날짜'), txt: `단계 ${L.map(([g, k]) => `${MB_KO[g].split(' ')[0]}${k}`).join(' · ')}${m === 'shadow' ? ' (⚙ 기록만)' : ''}` }, at: null, look: '' }; } },
+  // 👔 v228.111 대표님 승인 6가지 (바로 실전 · 하루 15건 · 항목마다·전체 손해면 3일 연습)
+  { key: 'aceMore', ko: '👔 승우 매수 늘리기', who: 'ACE', kind: 'info', fam: false, eff: '저항만 이유인 관망·작게 사기·확신 조금 모자람·숫자 없는 관망 다시 묻기·2등도 → 작게 (안전 규칙 그대로)',
+    read: cfg => { const m = amMode(cfg), now = Date.now(), rest = AM_G.filter(g => amRest(g, now)), st = amState(); const T = (() => { try { return (load('journal', []) || []).filter(t => t?.ai?.am && Number.isFinite(+t.pct)).slice(-AM.gN).map(t => ({ v: +t.pct })); } catch { return []; } })(), S = amStat(T);
+      return { mode: m === 'off' ? 'off' : m === 'shadow' ? 'shadow' : 'auto', on: m === 'live' && rest.length < AM_G.length, was: rest.length > 0, ev: { ...ev({ B: S.n, n: S.n, m: S.m, t: S.t, crit: AM.gT }, 0, AM.gN, -1, '거래'), txt: `오늘 ${amToday(now, st)}/${AM.dayCap}건${rest.length ? ` · 쉼 ${rest.join('·')}` : ''}${m === 'shadow' ? ' (⚙ 연습)' : ''}` }, at: null, look: '' }; } },
   // 🚪 v228.97 대표님 결정 (바로 실전 · 되돌림 규칙만)
   { key: 'meetUnblock', ko: '🚪 회의 막힘 풀기', who: 'ZEN', kind: 'info', fam: false, eff: '약한 장에서 💪 혼자 강한 코인은 시장 하락분 빼고 회의 전 점검 (최대 +0.6 · 위험 회피 장 기준 1.5)',
     read: cfg => { const s = ubState(), m = ubMode(cfg); return { mode: m === 'off' ? 'off' : 'auto', on: m !== 'off' && ubLive(cfg), was: s.ph === 'rest', ev: { ...ev({ B: s.n, n: s.n, m: s.mean, t: s.t, crit: UB.t }, 0, UB.n, -1, '거래'), txt: s.ph === 'rest' ? `↩ 쉬는 중 (풀어서 산 ${s.n}건 평균 ${s.mean}% · t ${s.t})` : `켬 · 풀어서 연 회의 ${Array.isArray(s.m) ? s.m.length : 0}번 · 나빠지면 3일 되돌림` }, at: s.at ?? null, look: '' }; } },
