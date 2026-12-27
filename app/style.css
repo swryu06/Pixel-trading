@@ -944,6 +944,15 @@ p.sid{margin:0 0 4px}
 .labtag i{width:6px;height:6px;border-radius:50%;display:block;flex:none;margin-right:1px}
 .labtag .le{font-size:11px}
 .labsign{display:none}
+/* 🏛 v228.103 연구실 회의실: 머리 둘째 줄 (📌 게시판 n · 마지막 회의) + 회의실 단추 · 3D 회의 말풍선 */
+.labmrow{position:absolute;right:9px;bottom:9px;z-index:6;display:flex;align-items:center;gap:6px;pointer-events:none}
+.labmeet{background:rgba(255,253,249,.95);border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:800 11px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#5a4a7a;white-space:nowrap}
+.labmeet[hidden],.labmeetbtn[hidden]{display:none}
+.labmeetbtn{pointer-events:auto;min-height:32px;padding:4px 10px;border-radius:10px;border:1px solid #c9a24a;background:#2b3140;color:#f3eee2;font:800 11px/1.2 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;cursor:pointer;box-shadow:0 4px 12px -8px rgba(40,30,20,.6)}
+.labflat .labbox{padding-bottom:44px}
+.labmtag{background:#2b3140;color:#f3eee2;border-color:#c9a24a}
+.labmtag.on{background:#5a4a7a;border-color:#ffd76a;color:#fff7e0;border-radius:10px 10px 10px 2px}
+.labtag .lm{font-size:11px;margin-left:2px}.labtag .lm[hidden]{display:none}
 .labwait{height:240px;display:grid;place-items:center;font:800 13px/1 'Apple SD Gothic Neo',sans-serif;color:#8a7a68}
 .labchips{display:grid;gap:8px;padding:6px 10px 12px}
 .labzn{font:800 11px/1.2 'Apple SD Gothic Neo',sans-serif;color:#a65f3a;margin:0 0 4px;letter-spacing:.3px}

@@ -10,6 +10,7 @@ import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 
 import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum, mjHtml, mjIdle } from './labmj.js'; import { ehInstall, ehSum, ehHtml, ehFindMark } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호)
 import { iaInstall, iaWrapBroker, iaSum, iaHtml, iaMode } from './labia.js'; import { hrInstall, hrSum, hrHtml, hrCardHtml } from './labhr.js'; import { tyInstall, tySum, tyHtml } from './labty.js'; import { syInstall, sySum, syHtml } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율)
 import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum, qaHtml, qaBad } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근 (규리 증명 심판 · 보미 매매 품질)
+import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
@@ -82,7 +83,7 @@ import { taroPromoNow, taroCard } from './taropromo.js'; // 📈 민재 코드 �
 import { numCard, recalibrate, calMsg } from './numbers.js'; // 🧮 숫자 재검사 카드 (읽기만)
 import { inspCard, inspRecal } from './inspect.js'; // 🔍 감사관 다인 카드
 import { talkCard, TALK_WHO } from './talk.js'; // 🗣 v171 복기 대화 카드
-const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : w === 'INSPH' ? '🧠 다인 Haiku 계획' : w === 'LAB_EH' ? '🔬 은호 연구 (B1)' : w === 'LAB_HR' ? '🧯 하람 사고 보고 (B1)' : nameOf(w)); // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
+const costName = w => (w === TALK_WHO ? '🗣 복기 대화' : w === 'CHIEF_RS' ? '🔬 수빈 연구' : w === 'CHIEF_SN' ? '🛡 수빈 안전망 보고' : w === 'INSP_REFL' ? '📝 다인 교훈' : w === 'ACE_REV' ? '🧑‍💼 승우 복기' : w === 'INSPH' ? '🧠 다인 Haiku 계획' : w === 'LAB_EH' ? '🔬 은호 연구 (B1)' : w === 'LAB_HR' ? '🧯 하람 사고 보고 (B1)' : w === 'LABM' ? '🏛 연구실 회의 (B1)' : nameOf(w)); // 🧾 v228.20 다인 교훈·승우 복기는 장부를 따로 // 💸 비용표 이름 (복기 대화는 직원이 아님)
 import { newNumsCard } from './newnums.js'; // 📊 새 숫자 카드 (읽기만)
 import { themeCard } from './themelane.js'; // 🧩 테마 동반 상승 카드
 import { csNote } from './cheapsh.js'; // 🧪 v204 싼 모델 그림자 (💸 AI 비용표 한 줄)
@@ -838,6 +839,7 @@ try { blInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔗 v228.69 �
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' }); iaInstall(engine, { on: () => !S.srvView() }); hrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } } }); tyInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); syInstall(engine, { on: () => !S.srvView(), bak: async () => (autoBak ? autoBak.take('sy') : null) }); } catch { /* 🧪 v228.82 B1 이안·하람·태윤·소율 (서버 페이지 · 서버 없는 폰) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
+try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 B1 연구실 회의실 (서버 페이지 · 서버 없는 폰) · 못 달면 게시판 없이 예전 그대로 */ }
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
 { let su = null, suAt = 0; try { shInstall(engine, { send: () => SRV_HOST, get: () => { const t = Date.now(); if (t - suAt > 300e3) { suAt = t; try { su = S.storeUsage(); } catch { su = null; } } let errs = null; try { errs = ebList(); } catch { errs = null; } return { usage: su, errs, bxOk: (() => { try { return linkOf('bithumb').ok; } catch { return 0; } })() }; } }); } catch { /* 🩺 v228.69 재기만 */ } }
 setInterval(() => { try { if ((SRV_HOST || !S.srvView()) && !engine.roOn) mrTick({ cfg: engine.cfg, trades: J.trades() }).catch(() => {}); } catch { /* 📅 v228.69 다음 분 */ } }, 60e3);
@@ -946,8 +948,10 @@ const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
 // 🧪 v228.76 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
 const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
-function labDetail(id) { const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
-let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
+let bmVC = { t: 0, v: null }; // 🏛 폰 혼자면 2초 기억 (3D 0.5초마다 · 머리 줄 10초마다 묻기 때문에 저장소를 매번 안 읽음)
+function bmView() { const sv = !!S.srvView?.(), t = Date.now(); try { if (sv) return engine.st?.lbmView ?? null; if (t - bmVC.t < 2e3) return bmVC.v; bmVC = { t, v: bmIn(bmSum(engine.cfg, t)) }; return bmVC.v; } catch { return null; } } // 🏛 v228.103 회의실 (☁️ 폰은 서버 값)
+function labDetail(id) { if (id === 'meet') { try { return bmHtml(bmView(), esc, Date.now()); } catch { return ''; } } const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
+let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()) }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
   if (!faceGl) faceGl = glInfo();
@@ -1868,6 +1872,7 @@ function fillForm(over = null) {
   for (const k of ['labCw', 'labMj', 'labEh']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🧪 v228.79 B1 채원·무진·은호
   for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; if (f.elements.labTy) f.elements.labTy.value = ['auto', 'shadow', 'off'].includes(c.labTy) ? c.labTy : 'auto'; // 🧪 v228.82 B1 이안·하람·소율 · 📍 태윤
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
+  if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.btcLead) f.elements.btcLead.value = ['auto', 'shadow', 'off'].includes(c.btcLead) ? c.btcLead : 'auto'; // 🔗 v228.69
   if (f.elements.replayChk) f.elements.replayChk.value = c.replayChk === 'off' ? 'off' : 'on'; // ⏩ v228.69 과거 기록 검사
   if (f.elements.prune) f.elements.prune.value = c.prune === 'off' ? 'off' : 'on'; // 🧹 v228.69 오래된 그림자 정리
@@ -2057,6 +2062,7 @@ function formToCfg(f, base = null) {
   for (const k of ['labCw', 'labMj', 'labEh']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🧪 v228.79 B1 채원·무진·은호
   for (const k of ['labIa', 'labHr', 'labSy']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; if (f.elements.labTy) c.labTy = ['auto', 'shadow', 'off'].includes(f.elements.labTy.value) ? f.elements.labTy.value : 'auto'; // 🧪 v228.82 B1 이안·하람·소율 · 📍 태윤
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
+  if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.btcLead) c.btcLead = ['auto', 'shadow', 'off'].includes(f.elements.btcLead.value) ? f.elements.btcLead.value : 'auto'; // 🔗 v228.69
   if (f.elements.replayChk) c.replayChk = f.elements.replayChk.value === 'off' ? 'off' : 'on'; // ⏩ v228.69 과거 기록 검사
   if (f.elements.prune) c.prune = f.elements.prune.value === 'off' ? 'off' : 'on'; // 🧹 v228.69 오래된 그림자 정리
