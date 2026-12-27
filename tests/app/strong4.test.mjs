@@ -124,6 +124,27 @@ test('엔진: 화면 사례 (다인 관망을 넘겼는데 승우 관망 확신 
   reset();
 });
 
+test('검토: 회의 결론이 다른 후보(🔍 다인 거름)여도 같은 회의의 💪 후보를 삼 · 💪 후보가 막히면 🛎 바닥도 안 붙음 · 예외 글 부정·가정은 예외 아님', async () => {
+  reset();
+  const { e, said } = await engine();
+  const eth = { ...res({ market: 'KRW-ETH', name: '이더리움', reason: 'insp', decision: 'HOLD', ace: undefined, zen: undefined, plan: undefined, pick: pick({ market: 'KRW-ETH', name: '이더리움' }) }) };
+  fresh(e); said.length = 0;
+  const main = { ...eth, others: [res()] };
+  assert.equal(await e.buyStep(main, null), 'buy', said.join('\n'));
+  assert.equal(e.st.positions[0].market, 'KRW-BTC'); assert.equal(e.st.positions[0].ai.s4, 1);
+  assert.ok(main.s4 && main.others[0].s4, '같은 회의 후보에 표시 (🛎 바닥 안 붙음)');
+  // 막힘 (호가 넓음 · 다인 관망을 넘긴 회의) → 관망 + 🛎 후보 아님
+  reset(); fresh(e);
+  const r1 = res({ decision: 'BUY', ace: { decision: 'BUY', confidence: 95 }, pick: pick({ book: { spreadPct: 0.7 } }) });
+  assert.equal(await e.buyStep(r1, null), 'zen'); assert.equal(e.st.positions.length, 0);
+  assert.equal(mfCand(r1, 'zen', cfg0()), null, '💪 막힌 회의에 🛎 ×0.3 안 붙음');
+  for (const t of ['유의미한 거래량 증가', '비트코인 급락 위험은 낮음', 'BTC가 급락하면 손절', '손절을 넓게 잡음', '호가 얇지 않음', '공지 없음']) assert.equal(M.s4Exc({ texts: [t] }), '', t);
+  // 토론 전 (agents): 💪 조건이면 다인 거름·거절 예측으로 안 끊음
+  assert.equal(M.s4Pre(cfg0(), btcRow()), true); assert.equal(M.s4Pre(cfg0(), btcRow({ hv: 1 })), false); assert.equal(M.s4Pre(cfg0({ strongBuy: 'off' }), btcRow()), false); assert.equal(M.s4Pre(cfg0(), btcRow({ total: 3.9 })), false);
+  assert.match(read('app/js/agents.js'), /zx && !s4P && !dprBlock/);
+  reset();
+});
+
 test('겹치지 않음: 💪 매수 결과는 📝 ×0.5 · 🛎 ×0.3 · 👔 꼬리표를 뗌 · ⏳⏳ 는 ×1 · 키운 배수는 빼고 평소 크기까지만', () => {
   const r = M.s4Res(res({ am: '3', amK: 0.3, ad: '2', adF: 1, dw5: 1, mf: 1, forceProbe: true, wait: { x: 1 }, ai: { am: '3', dw5: 1, dw5k: 0.5, mf: 1, rp: 1 }, ace: { decision: 'HOLD', confidence: 42, av: { v: 1 }, avX: 0.5, am: '3' }, zen: { dw5: 1, s4: { buy: 4 } } }), { buy: 4, no: 0, sc: 5.4 });
   for (const k of ['am', 'amK', 'ad', 'adF', 'dw5', 'mf', 'forceProbe', 'wait']) assert.equal(r[k], undefined, k);

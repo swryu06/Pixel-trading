@@ -40,15 +40,21 @@ export function s4Votes(row) {
   const no = Math.max(0, nv - buy);
   return { buy, no, sc: r2(sc), ok: buy >= S4.buy && no <= S4.no && sc >= S4.score - 1e-9 };
 }
+// 토론 전 (agents): 이 후보가 💪 조건이면 🔍 다인 토론 전 거름 · 🔮 다인 거절 예측으로 회의를 끊지 않음 (다인 관망이어도 삼 · 토론·다인 계획·리스크 위원회·승우는 그대로)
+export function s4Pre(cfg, row, now = Date.now()) {
+  try { if (s4Mode(cfg) === 'off' || cfg?.mode === 'hand' || row?.hv || !s4Votes(row)?.ok) return false; return s4Phase(cfg, now) !== 'rest'; } catch { return false; }
+}
 export const s4Say = (nm, q, tail = '다인 관망이어도 삽니다') => `💪 ${nm}: 사요 ${q.buy} · 안 사요 ${q.no} · ${q.sc}점 → 압도적 합의라 ${tail}`;
 
 // ── 예외 (순수): 손절이 너무 멂 · 공지·유의 · BTC 급락 · 호가 넓음·얇음 → 이유 글 | '' ─────
 export const S4_EXC_CODE = Object.freeze({ notice: '공지·유의', btc_drop: 'BTC 급락', thin_book: '호가 얇음' });
+//  🔧 검토: 글 찾기는 부정·가정 말(없음·아님·않음·낮음·하면·경우·뒤)이 바로 뒤에 오면 예외 아님 · '유의미'·'유의해' 같은 보통 말은 공지·유의로 안 봄
+const NEG = '(?!.{0,8}(없|아니|아님|않|낮|적음|하면|할 ?경우|할 ?때|시 |대비|뒤|이후|후 |후에|후엔))';
 export const S4_EXC_TXT = Object.freeze([
-  [/손절.{0,10}(멀|넓|깊)|손실 ?한도.{0,6}(넘|초과)/, '손절이 너무 멂'],
-  [/(유의|공지|상장 ?폐지|상폐|거래 ?지원 ?종료|입출금 ?(중단|정지))(?!.{0,4}(없|아님|안 ))/, '공지·유의'],
-  [/(BTC|비트코인|비트).{0,6}(급락|폭락)/, 'BTC 급락'],
-  [/호가.{0,6}(넓|얇|공백)|스프레드.{0,6}(넓|큼|커)|밀림 ?큼/, '호가 넓음·얇음'],
+  [new RegExp(`(?:손절.{0,6}(너무|지나치게|과하게|과도하게).{0,4}(멀|넓|깊)|손절.{0,4}(멂|멀어|멀다|멀고|멀리)|손실 ?한도.{0,6}(넘|초과))${NEG}`), '손절이 너무 멂'],
+  [new RegExp(`(?:투자 ?유의|거래 ?유의|유의 ?(종목|지정|촉구)|공지|상장 ?폐지|상폐|거래 ?지원 ?종료|입출금 ?(중단|정지))${NEG}`), '공지·유의'],
+  [new RegExp(`(?:(BTC|비트코인|비트).{0,6}(급락|폭락))${NEG}`), 'BTC 급락'],
+  [new RegExp(`(?:호가.{0,6}(넓|얇|공백)|스프레드.{0,6}(넓|큼|커)|밀림 ?큼)${NEG}`), '호가 넓음·얇음'],
 ]);
 export function s4Exc({ codes = [], texts = [], hv = false, spreadPct = null } = {}) {
   if (hv) return '큰 악재 뉴스';
@@ -187,16 +193,29 @@ export function s4Install(Engine) {
   wrap('gateGone', function (o, a) { return is4(a[0]) ? '' : o.apply(this, a); });
   wrap('feeMinFor', function (o, a) { return a[0]?.s4 ? 0 : o.apply(this, a); }); // 💸 배운 문턱만 넘김 (목표 > 왕복 비용 기본 확인은 feeGate 가 그대로)
   wrap('buyStep', async function (o, a) {
-    const res = a[0], now = Date.now();
-    let x = null; try { x = s4Try(this, res, now); } catch { x = null; }
-    if (x?.deny) { try { this.log?.(`💪 ${res.name || res.market}: 압도적 합의 매수 못 함 (${x.deny}) → 관망 그대로`, 'ACE'); } catch { /* 말만 */ } return o.call(this, { ...res, decision: 'HOLD', reason: 'zen', wait: null }, a[1], null); }
+    const res0 = a[0], now = Date.now();
+    let x = null; try { x = s4Try(this, res0, now); } catch { x = null; }
+    // 🔧 검토: 회의 결론(main)이 매수가 아니면 같은 회의의 다른 후보(others)도 봄 (💪 후보 뒤에 🔍 다인이 거른 후보가 있으면 main 이 그 후보가 됨)
+    let res = res0;
+    if (!x?.res && res0 && res0.decision !== 'BUY' && Array.isArray(res0.others)) {
+      for (const r of res0.others) { let y = null; try { y = s4Try(this, r, now); } catch { y = null; } if (y?.res) { x = y; res = r; break; } }
+      if (res !== res0 && x?.res) x.res.others = [res0, ...res0.others.filter(r => r !== res)]; // 다른 후보의 조건 주문(⏳ 승우)은 예전처럼 그대로 받게
+    }
+    // 💪 후보가 있었으면 (샀든 막혔든) 🛎 바닥 ×0.3 은 이 회의에 안 붙음 (바깥 감싸기가 같은 객체를 봄 · 이중 주문 없음)
+    const mark = () => { try { for (const r of [res0, ...(Array.isArray(res0?.others) ? res0.others : [])]) if (r && typeof r === 'object' && !r.s4) r.s4 = { x: 1 }; } catch { /* 표시만 */ } };
+    if (x?.deny) { mark(); try { this.log?.(`💪 ${res0.name || res0.market}: 압도적 합의 매수 못 함 (${x.deny}) → 관망 그대로`, 'ACE'); } catch { /* 말만 */ } return o.call(this, { ...res0, decision: 'HOLD', reason: 'zen', wait: null }, a[1], null); }
     if (!x?.res) return o.apply(this, a);
+    mark();
     const nm = res.name || res.market;
     try { this.ui?.say?.('ACE', s4Say(nm, x.q, x.tail)); } catch { /* 말만 */ }
     const out = await o.call(this, x.res, a[1], null);
     if (out === 'buy' || out === 'probe') {
+      try { for (const r of [res0, ...(Array.isArray(res0?.others) ? res0.others : [])]) if (r?.market === res.market) { delete r.acd; delete r.amW; } } catch { /* 같은 코인 조건 주문은 안 받음 (바깥 감싸기가 같은 객체를 봄) */ }
+      try { for (const w of [...(this.acOn || [])]) if (w?.m === res.market && !w.done && typeof this.acEnd === 'function') this.acEnd(w, 's4'); } catch { /* ⏳ 승우 조건부 승인 (같은 코인 · 이미 삼) */ }
       const st = s4State(); st.buys.push({ at: now, m: res.market, md: this.cfg?.mode || 'dry' }); stSave();
       try { if (Array.isArray(this.st?.waits)) { this.st.waits = this.st.waits.filter(w => w?.market !== res.market); this.save?.(); } } catch { /* 작전은 그대로 */ }
+      try { for (const w of [...(this.amOn || [])]) if (w?.m === res.market && !w.done && typeof this.amEnd === 'function') this.amEnd(w, 's4'); } catch { /* 👔 승우 조건 주문 (같은 코인 · 이미 삼) */ }
+      try { if (Array.isArray(this.nmW)) this.nmW = this.nmW.filter(w => w?.m !== res.market); } catch { /* 기록만 */ }
     } else try { this.ui?.say?.('GUARD', `💪 ${nm}: 압도적 합의 매수도 막는 관문에 걸려 안 삽니다 (${out})`); } catch { /* 말만 */ }
     this.s4Last = { at: now, m: res.market, out };
     return out;

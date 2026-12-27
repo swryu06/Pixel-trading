@@ -73,7 +73,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
-import { s4Dain } from './strong4.js'; // 💪 v228.x 압도적 합의는 다인 관망이어도 리스크 위원회·승우로
+import { s4Dain, s4Pre } from './strong4.js'; // 💪 v228.x 압도적 합의는 다인 관망이어도 리스크 위원회·승우로
 import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
@@ -1186,6 +1186,7 @@ export async function runResearch(llm, ctx, io) {
     //  🔧 v226.19 증명된(실전) 🪝 대기는 도현 빼기에서도 막지 않고 진짜 눌림 대기로 (토론 → 승우 → 매수 때 🪝 눌림 대기 · inspVeto 'W') · 증명 전 대기는 막고 증명에 거부로 셈 (inspPrep wb)
     const zBlk = zoc && a0.act !== 'B' && !(a0.live && a0.act === 'W');
     const cf = zoc ? zBlk && !!a0.audit : !!pre && pre.act === 'N' && !!pre.audit;
+    const s4P = !cf && s4Pre(ctx.cfg, top); // 💪 v228.x 압도적 합의 (토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0): 🔍 다인 토론 전 거름 · 🔮 거절 예측으로 안 끊음 (다인 관망이어도 삼 · 아래 s4Dain)
     // 📝 v228.126 3 🛣 강한 합의 고속도로: 분석 직원 6/6 산다 · 점수 ≥ 기준 + 1 · 안전 위험 없음 → 다인 계획은 코드만 (하이쿠 기다림 없음) · 리스크 위원회·승우는 그대로
     const adHw = (() => { try { return zo && !odOut && !cf && adFast({ cfg: ctx.cfg, cn: cn0, total: sT(top) - (top.xcA && Number.isFinite(top.xcT) ? +(top.total - top.xcT) : top.cbA && Number.isFinite(top.cbT) ? +(top.total - top.cbT) : 0) /* 🔧 검토: 🤝·🔧 가점 뺀 점수로 */, need: needN, rk: top.rk, hv: top.hv, nw: top.nw }); } catch { return false; } })();
     if (zx && !zoSaid) { zoSaid = true; io.say('INSP', `📝 회의 순서: 토론 → 다인 계획 (${ctx.cfg.dainAi === true ? 'AI · 확신·손절·목표' : '코드 · 0원 · 토론 손절·목표 반영'}) → 리스크 위원회(태오 → 민호 → 서진 결론) → 승우 최종 승인`); }
@@ -1195,14 +1196,16 @@ export async function runResearch(llm, ctx, io) {
       const t = `🔍 ${pick.name}: 다인이 이번엔 못 봐요 (${zWhy}) → 토론·리스크 팀·승우로`; io.say('INSP', t.length <= 70 ? t : `🔍 ${pick.name}: 다인 못 봄 (${zWhy})`); }
     if (zoc) {
       sayAudit(a0);
-      if (zBlk && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(a0), ...gz, zo: { ia: a0.act } };
+      if (zBlk && !cf && s4P) io.say('INSP', `💪 ${pick.name}: 다인이 토론 전에 거르지만 압도적 합의(토론 전 표 사요 ${top.cnK} · 점수 ${top.total}점)라 토론·리스크 위원회·승우까지 봐요`);
+      else if (zBlk && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(a0), ...gz, zo: { ia: a0.act } };
     } else {
       if (pre) sayAudit(pre);
-      if (pre && pre.act === 'N' && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(pre), ...gz };
+      if (pre && pre.act === 'N' && !cf && s4P) io.say('INSP', `💪 ${pick.name}: 다인 감사는 안 사기지만 압도적 합의(토론 전 표 사요 ${top.cnK} · 점수 ${top.total}점)라 토론·리스크 위원회·승우까지 봐요`);
+      else if (pre && pre.act === 'N' && !cf) return { ...base, market: pick.market, name: pick.name, pick, debate: [], strong, decision: 'HOLD', reason: 'insp', ipre: 1, wait: null, ...inspOf(pre), ...gz };
     }
     // 🔮 v228.34 다인 거절 예측 (다인 토론 전 감사 바로 뒤 · 🚩 선발대·승우 한도보다 먼저 · 코드 · 0원 · dainpred.js 주석)
     //  비슷한 지난 후보 12번↑ 중 90%↑가 거절됐으면 토론·다인 계획·리스크 위원회·승우를 안 부르고 관망 (결과 'orc' · zo 안 붙임 → DEB 줄 없음 · 스스로 배우는 고리 없음)
-    if (zx && !dprBlock({ cfg: ctx.cfg, dpr: ctx.dpr, market: pick.market, strong, cf, big: isBigCap(pick.market), sure: zoc && a0.act === 'B' && zoSure(a0.ip) })) {
+    if (zx && !s4P && !dprBlock({ cfg: ctx.cfg, dpr: ctx.dpr, market: pick.market, strong, cf, big: isBigCap(pick.market), sure: zoc && a0.act === 'B' && zoSure(a0.ip) })) { // 💪 v228.x 압도적 합의 후보는 거절 예측으로 안 끊음
       let pj = null, f = null;
       try { f = dprFeat({ total: top.total, need: needN, pick, regime: v?.regime || null, wkD: top.wkD }); pj = dprJudge(f, pick.market, dprHist(() => preds()), { av: avMode(ctx.cfg) !== 'off' }); } catch { pj = null; }
       if (pj?.skip) {
@@ -1474,7 +1477,7 @@ export async function runResearch(llm, ctx, io) {
     if (zx) { dp = await dainPlan(z, debate); if (dp.z) z = dp.z; }
     // 💪 v228.x 압도적 합의 (strong4.js · ⚙ strongBuy): 토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 이면 다인(도현) 관망 이유와 상관없이 리스크 위원회·승우로 (살 때 ×1 · 엔진이 조심 관문을 넘김)
     //  손절이 너무 멂·공지·유의·BTC 급락·호가 넓음/얇음이면 관망 그대로 · 아래 📝 다인 더 사기·약한 관망 ×0.5 보다 먼저 (겹치지 않음)
-    if (z && z.verdict === 'HOLD' && !odOut && !cf && (!zx || dp?.ok)) {
+    if (z && z.verdict === 'HOLD' && !cf && (!zx || dp?.ok)) { // 🔧 검토: 🗣 옛 관문 아래(odOut)여도 (대표님: 점수 4.0↑ · 사요 4↑ 이면 삼 · 회의 중 관문 닫힘은 엔진이 💪 에만 넘김)
       try {
         const s4 = s4Dain({ z, dp, top, pick, cfg: ctx.cfg, io, hv: top.hv });
         if (s4) { z.verdict = 'BUY'; z.s4 = s4.q; delete z.wait; z.risk_codes = []; if (dp?.d) { dp.d.decision = 'BUY'; dp.d.warn = [...(dp.d.warn || []), s4.warn]; } io.say('INSP', s4.warn); }
