@@ -114,7 +114,12 @@ export function dgPlan(e, x = {}) {
   const s0 = +x.stopPct; if (!(s0 > 0)) return null;
   const lo = Math.max(2 * (+x.rt || 0), DG.stopMin, DG.minDist, 2 * (+x.sp || 0)), hi = +x.cap > 0 ? +x.cap : DG.cap0;
   let s = null;
-  if (fin(+e.s) && +e.s > 0 && !x.wide && !x.ys?.a && hi >= lo) { const c = r2(Math.max(lo, Math.min(hi, +e.s))); if (Math.abs(c - s0) >= DG.diff - 1e-9) s = c; } // 📏 넓은 손절 · 🛑 학습 손절(증명)이 이미 정했으면 그대로
+  // 🔧 검토: 배운 쪽으로만 움직임 (배운 값이 좁은데 아래 한도 때문에 오히려 넓어지는 일 없음 · 넓을 땐 목표 % 넘지 않음 = v228.139 '목표 ≥ 손절')
+  const tg = +x.tg > 0 ? +x.tg : Infinity, hi2 = Math.min(hi, Math.max(s0, tg));
+  if (fin(+e.s) && +e.s > 0 && !x.wide && !x.ys?.a && hi >= lo) {
+    const c = r2(Math.max(lo, Math.min(hi2, +e.s)));
+    if (Math.abs(c - s0) >= DG.diff - 1e-9 && (+e.s < s0 ? c < s0 : c > s0)) s = c;
+  } // 📏 넓은 손절 · 🛑 학습 손절(증명)이 이미 정했으면 그대로
   const sE = s ?? s0;
   let d = 0;
   if (fin(+e.d) && +e.d > 0 && !x.mkt && !x.re && !x.rty) d = r2(Math.min(+e.d, DG.dMax, sE / 2));
@@ -176,6 +181,12 @@ export function dgEnsure(eng, now = Date.now(), o = {}) {
     if (eng) eng.dgChkAt = now;
     const c = dgCheck(cfg, T(), now, s); if (c.ch) ch = true; if (c.say) say(c.say);
   }
+  // 🔧 검토: 켠 직후 빗썸 유의 목록을 아직 못 읽었으면 읽기를 걸고 이번엔 안 고름 (유의 코인이 하루 단골이 되지 않게 · 10분 넘게 못 읽으면 그냥 고름 · 공지 막힘은 그대로 뺌)
+  const wOk = !!eng?.dkWarn?.set || typeof eng?.deskWarnLoad !== 'function' || o.rows;
+  if (s.day !== kd(now) && !wOk) {
+    if (!eng.dgW0) eng.dgW0 = now;
+    if (now - eng.dgW0 < 10 * 60e3) { try { eng.deskWarnLoad(now)?.catch?.(() => null); } catch { /* 다음에 */ } if (ch) dgSave(s); return s; }
+  }
   if (s.day !== kd(now)) {
     let rows = [], ys = [];
     try { rows = o.rows || eng?.deskL?.()?.rows || load('deskLog', null)?.rows || []; } catch { rows = []; }
@@ -205,11 +216,16 @@ export function dgInstall(Engine) {
     let g = null;
     try { dgEnsure(this, now); const e = dgOn(this.cfg, m, now); if (e && x && !x.sgF) g = dgPlan(e, x) || { m, s: null, s0: +x.stopPct, d: 0 }; } catch { g = null; }
     if (!g) return dt.call(this, m, x, now, ...rest);
-    let x1 = x;
-    if (g.d > 0) { try { const w = await this.dgDip(m, x, g.d); if (w) { x1 = w; g.dh = 1; } } catch { x1 = x; } }
+    let x1 = x, t1 = now;
+    if (g.d > 0) {
+      const W = (this.dgWait ||= new Set()); if (W.has(m)) return { no: '🎯 같은 코인 단골 눌림 기다리는 중' }; // 🔧 검토: 기다리는 사이 같은 코인 신호가 또 와도 두 번 안 삼
+      W.add(m);
+      try { const w = await this.dgDip(m, x, g.d); if (w) { x1 = w; g.dh = 1; } } catch { x1 = x; } finally { W.delete(m); }
+      t1 = Date.now(); // 🔧 검토: 기다렸으면 (눌림 없이 원래 값이어도) 관문은 지금 시각으로
+    }
     const P0 = (this.dgPend ||= {}); P0[m] = g;
     try {
-      const r = await dt.call(this, m, x1, g.dh ? Date.now() : now, ...rest);
+      const r = await dt.call(this, m, x1, t1, ...rest);
       if (r?.pos && !r.add) { try { const s = dgState(); bump(s, 'b', Date.now()); dgSave(s); } catch { /* 셈만 */ } }
       return r;
     } finally { if (P0[m] === g) delete P0[m]; }

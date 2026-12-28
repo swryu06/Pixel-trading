@@ -190,3 +190,32 @@ test('🎯 설정 네 곳 · 옮기기 · 백업 · LEVER_KEYS · 증명판 · S
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   assert.doesNotMatch(read('app/js/dangol.js'), /setInterval/, '새 폴러 없음 (눌림 기다림은 신호 한 번 · 60초까지만)');
 });
+
+test('🎯 검토 고침: 배운 쪽으로만 · 목표 % 넘게 안 넓힘 · 같은 코인 눌림 기다림 두 번 안 삼 · 유의 목록 읽기 전엔 안 고름', async () => {
+  const x = { stopPct: 0.35, rt: 0.1, sp: 0.05, cap: 1.2, tg: 0.6 };
+  assert.equal(D.dgPlan({ m: 'KRW-A', s: 0.3 }, x).s, null, '배운 값이 좁은데 아래 한도(0.5) 때문에 넓어지면 안 바꿈');
+  assert.equal(D.dgPlan({ m: 'KRW-A', s: 1.1 }, { ...x, stopPct: 0.4 }).s, 0.6, '넓힐 땐 목표 % 까지만');
+  assert.equal(D.dgPlan({ m: 'KRW-A', s: 1.1 }, { ...x, stopPct: 0.7 }).s, null, '원래 손절이 이미 목표보다 넓으면 더 안 넓힘');
+  reset();
+  class E {
+    constructor() { this.cfg = cfg0(); this.timer = 1; this.prices = {}; this.book = { bid: 100, ask: 100.1 }; this.logs = []; this.bought = []; this.dgDipMs = 40; this.dgStep = 5; }
+    log(t) { this.logs.push(t); }
+    deskBook() { return this.book; }
+    async deskTry(m, x) { return this.codeBuy({ m, via: 'desk', px: x.entry, stopPct: x.stopPct, text: 'buy', extra: () => ({}) }); }
+    codeBuy(o) { this.bought.push(o); return { pos: { market: o.m, ai: o.ai } }; }
+  }
+  D.dgInstall(E);
+  const s = D.dgState(); s.day = D.kd(Date.now()); s.list = [{ m: 'KRW-A', n: 20, m0: 0.3, d: 0.2 }]; D.dgSave(s);
+  const e = new E(); e.dgChkAt = Date.now();
+  const xx = { entry: 100, ask: 100.1, stopPct: 1, rt: 0.2, sp: 0.1, cap: 1.2, tg: 1.5 };
+  const [a, b] = await Promise.all([e.deskTry('KRW-A', xx), e.deskTry('KRW-A', xx)]);
+  assert.ok(a.pos); assert.match(b.no, /단골 눌림 기다리는 중/); assert.equal(e.bought.length, 1);
+  // 유의 목록 못 읽었으면 이번엔 안 고름 (읽기를 걺)
+  reset();
+  let asked = 0;
+  const eng = { cfg: cfg0(), dgChkAt: Date.now(), deskWarnLoad: async () => { asked++; return null; }, deskL: () => ({ rows: rowsOf('KRW-A', 20, 0.3) }), ysV: () => ({ rows: [] }) };
+  const t0 = Date.now();
+  assert.notEqual(D.dgEnsure(eng, t0).day, D.kd(t0)); assert.equal(asked, 1);
+  eng.dkWarn = { at: t0, set: new Set(['KRW-A']) };
+  const s2 = D.dgEnsure(eng, t0 + 1000); assert.equal(s2.day, D.kd(t0)); assert.equal(s2.list.length, 0, '유의 코인 빠짐');
+});
