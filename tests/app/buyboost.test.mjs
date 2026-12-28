@@ -69,7 +69,7 @@ test('🚩 정찰 구제 매수 (가짜 엔진): ×0.3 · 말 · 15분 1번 · �
   let t = now0;
   assert.equal(await AB.abAfterMeet(eng, coin('KRW-AAA', { b: ne }), '', t), 'buy', '정찰 실전: 그림자 없이 바로 삼');
   assert.equal(calls[0].ai.wmk, 0.3, '증명 전 ×0.3'); assert.equal(calls[0].wm, 1);
-  assert.match(said.join('\n'), /🚩 정찰 ×0\.3 AAA: 가중 점수 0\.\d+ \(승우 관망이어도 · 증명 전이라 작게 · 보통 자리\)/);
+  assert.match(said.join('\n'), /🚩 정찰 ×0\.3 AAA: 가중 점수 0\.\d+ \(승우 관망이어도 · 보통 자리라 늘 작게\)/);
   assert.equal(await AB.abAfterMeet(eng, coin('KRW-BBB', { b: ne }), '', t + 10 * 60e3), null, '15분에 1번');
   for (const m of ['KRW-BBB', 'KRW-CCC', 'KRW-DDD']) { t += 16 * 60e3; assert.equal(await AB.abAfterMeet(eng, coin(m, { b: ne }), '', t), 'buy', m); }
   t += 16 * 60e3;
@@ -89,6 +89,9 @@ test('🚩 정찰 구제 매수 (가짜 엔진): ×0.3 · 말 · 15분 1번 · �
   // 증명되면 ×0.5·×1 (정찰 상한 없음)
   calls.length = 0; S.save('abMeetSt', { p: { w: { on: true, sa: now0 } } });
   assert.equal(await AB.abAfterMeet(eng, coin('KRW-GGG'), '', t + 3600e3), 'buy'); assert.ok(calls[0].ai.wmk >= 0.5, `풀린 뒤 ×${calls[0].ai.wmk}`);
+  // 🔧 검토: 보통 자리 후보는 증명 뒤에도 ×0.3 (정찰)
+  calls.length = 0; S.save('abMeetSt', { p: { w: { on: true, sa: now0 } } });
+  assert.equal(await AB.abAfterMeet(eng, coin('KRW-HHH', { b: ne }), '', t + 2 * 3600e3), 'buy'); assert.equal(calls[0].ai.wmk, 0.3, '보통 자리는 늘 ×0.3');
   clr();
 });
 test('🚩 🔎 관문 현황: 정찰 실전 (×0.3 · 증명 n/15) · 폰 조각', () => {
@@ -163,6 +166,14 @@ test('🎯 종류 빨리 실전: 열릴 때 한 줄 · 최근 15번(8↑) 손해
   assert.match(FMm.famElig({ cfg: {}, proof, k: 'flow', off: ds.fam.off }).why, /쉼/);
   const d2 = {}; FMm.famTick(d2, { mode: 'dry' }, [], Object.keys(proof), now0, proof);
   const T7 = T('flow').slice(1); assert.equal(FMm.famTick(d2, { mode: 'dry' }, T7, Object.keys(proof), now0 + 3600e3, proof).say.length, 0, '7번이면 아직');
+  { // 🔧 검토: 증명이 잠깐 빠졌다 다시 열려도 되돌리기 셈이 처음부터 시작하지 않음 (한 줄도 다시 안 냄)
+    const d3 = {}; FMm.famTick(d3, { mode: 'dry' }, [], Object.keys(proof), now0, proof);
+    const lost = { ...proof, flow: { ...proof.flow, ok: false, fast: undefined } };
+    FMm.famTick(d3, { mode: 'dry' }, [], Object.keys(lost), now0 + 1800e3, lost);
+    assert.equal(FMm.famTick(d3, { mode: 'dry' }, [], Object.keys(proof), now0 + 3600e3, proof).say.length, 0, '다시 열림 줄 없음');
+    FMm.famTick(d3, { mode: 'dry' }, T('flow'), Object.keys(proof), now0 + 7200e3, proof);
+    assert.equal(d3.fam.off.flow?.fast, 1, '첫 실전 뒤 손해를 잊지 않음');
+  }
   const dk = read('app/js/desk.js');
   assert.match(dk, /famProof\(famRows\(\{[^)]*\}\), \{ fast: famFastOf\(this\.cfg\) === 'live' \}\)/);
   assert.match(dk, /famTick\(ds, this\.cfg \|\| \{\}, tr, Object\.keys\(proof\), now, proof\)/);
@@ -180,6 +191,8 @@ test('🎯 목표 ≥ 손절: 하람 사고(+0.49/−0.72) 건너뜀 · 좁힘 �
   assert.equal(TG.tgFit({ tg: 0.6, sl: 0.9, vw: 1 }, { rt: 0.18 }).act, 'skip', '흔들림으로 넓힌 손절은 안 좁힘');
   assert.equal(TG.tgFit({ tg: 0.8, sl: 0.6 }, { rt: 0.18 }).act, '', '목표 ≥ 손절이면 그대로');
   assert.equal(TG.tgFit({ tg: 0.6, sl: 0.6 }, {}).act, '');
+  { const c = TG.tgFit({ tg: 0.6127, sl: 0.8 }, { rt: 0.18 }); assert.equal(c.act, 'tight', '목표 소수 길어도 좁힘'); assert.ok(c.plan.sl <= 0.6127 && c.plan.sl >= 0.5, `${c.plan.sl}`); }
+  { const c = TG.tgFit({ tg: 0.5004, sl: 0.8 }, { rt: 0.18 }); assert.equal(c.act, 'tight'); assert.equal(c.plan.sl, 0.5, '최소 폭 아래로 안 좁힘'); }
   assert.equal(TG.tgMode({}), 'live'); assert.equal(TG.tgMode({ tkTgSl: 'off' }), 'off');
   const tr2 = read('app/js/techrun.js');
   assert.match(tr2, /if \(tgMode\(eng\.cfg\) === 'live'\) \{/); assert.match(tr2, /return \{ no: 'tgsl', why: tf\.why \};/);

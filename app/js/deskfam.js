@@ -100,7 +100,7 @@ export function famTick(ds = {}, cfg = {}, trades = [], keys = [], now = Date.no
       const f = famRecent(trades, k, { mode: cfg?.mode || null, from: Math.max(from[k] || 0, +F.on?.[k] || 0), n: FM.fRevN });
       if (f.n >= FM.fRevMin && (f.sum < 0 || f.sum / f.n < 0)) { off[k] = { at: now, until: now + FM.restMs, sum: f.sum, n: f.n, fast: 1 }; if (F.on?.[k]) delete F.on[k]; ch = true; say.push(famFastOffSay(k, f)); continue; }
       if (!F.on?.[k]) { (F.on ||= {})[k] = now; ch = true; say.push(famFastOnSay(k, P)); }
-    } else if (proof && F.on?.[k] && !P?.ok) { delete F.on[k]; ch = true; }
+    } // 🔧 검토: 증명이 잠깐 빠져도 F.on 은 남김 (다시 열릴 때 되돌리기 셈이 처음부터 시작해 손해를 잊지 않게 · 지움은 3일 그림자 때만)
   }
   return { ch, say };
 }

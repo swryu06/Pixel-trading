@@ -19,9 +19,10 @@ export function tgFit(plan, o = {}) {
   const tg = +plan?.tg, sl = +plan?.sl;
   if (!(tg > 0) || !(sl > 0) || tg >= sl - 1e-9) return { plan, act: '', why: '' };
   const rt = fin(+o.rt) && +o.rt > 0 ? +o.rt : 0.18, lo = Math.max(TG.floor, TG.rtK * rt, fin(+o.min) ? +o.min : 0);
-  const nsl = Math.ceil(Math.max(tg, lo) * 1e3 - 1e-6) / 1e3;
+  // 🔧 검토: 새 손절은 최소 폭(lo) ≤ 새 손절 ≤ 목표 (목표를 소수 셋째 자리로 내림 · 올림하면 목표 소수가 길 때 괜히 건너뜀)
+  const nsl = lo <= tg + 1e-9 ? Math.max(lo, Math.floor(tg * 1e3 + 1e-6) / 1e3) : Infinity;
   if (plan.vw) return { plan, act: 'skip', why: `${TG.ko} (목표 +${r2(tg)}% < 흔들림으로 넓힌 손절 −${r2(sl)}%)` };
-  if (nsl > tg + 1e-9 || !(nsl < sl - 1e-9)) return { plan, act: 'skip', why: `${TG.ko} (목표 +${r2(tg)}% < 손절 −${r2(sl)}% · 최소 폭 −${r2(lo)}%)` };
+  if (!fin(nsl) || nsl > tg + 1e-9 || !(nsl < sl - 1e-9)) return { plan, act: 'skip', why: `${TG.ko} (목표 +${r2(tg)}% < 손절 −${r2(sl)}% · 최소 폭 −${r2(lo)}%)` };
   return { plan: { ...plan, sl: nsl, sl0: +plan.sl0 > 0 ? +plan.sl0 : sl, tgs: sl }, act: 'tight', why: `🎯 목표 ≥ 손절: 손절 −${r2(sl)}% → −${r2(nsl)}% (목표 +${r2(tg)}%)` };
 }
 

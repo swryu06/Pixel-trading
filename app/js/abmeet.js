@@ -19,7 +19,7 @@
 //  🔎 관문 현황 (매일 칸 · 8일): 승우 앞/뒤 막힌 곳 · 승우 결재 한도 (회의·작전 · 다 쓴 때) · 직원 찬성/관망 오늘 vs 7일 · 거절 이유 Top 3 '샀다면' · B안 상태 · ⭐ 길
 //  🚩 v228.x 정찰 실전 (대표님 결정 1 · ⚙ 'scout' 기본 · 'auto' 는 한 번 옮김 scV1): 바로 실전이지만 증명 전엔 구제 매수 늘 ×0.3
 //   실전 ⚖ 꼬리표 거래로 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+) → ×0.5·×1 풀림 (= 예전 자동 실전)
-//   W ≥ 지금 정찰 문턱 + HARD 통과면 보통 자리 후보도 (하루 4건까지) · 15분에 1번 · 하루 12번 · 최근 15건 합 < −1.5% → 3일 그림자
+//   W ≥ 지금 정찰 문턱 + HARD 통과면 보통 자리 후보도 (하루 4건까지 · 증명 뒤에도 늘 ×0.3) · 15분에 1번 · 하루 12번 · 최근 15건 합 < −1.5% → 3일 그림자
 //  가벼운 모듈 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js 안 바꿈 · 서버 → 폰 1.5KB 안
 import { load, save } from './store.js';
 import { exitWhy } from './analog.js';
@@ -541,9 +541,9 @@ export async function abAfterMeet(eng, res, out, now = Date.now()) {
   if (cand && !bought && !wmWhyNot(eng, now, st)) {
     const r = [res, ...(res.others || [])].find(x => x?.market === cand.m);
     if (r && wmOk(r, eng) && !(st.buys || []).some(b => b?.m === cand.m && now - +b.at < AB.coinMs)) {
-      const cap = abScout(cfg, 'w', st, now) || (cand.k === 'o' && abScout(cfg, 'o', st, now)), q = cap ? Math.min(cand.q, AB.scK) : cand.q; // 🚩 증명 전엔 ×0.3 까지
+      const cap = abScout(cfg, 'w', st, now) || (cand.k === 'o' && abScout(cfg, 'o', st, now)) || !cand.e, q = cap ? Math.min(cand.q, AB.scK) : cand.q; // 🚩 증명 전엔 ×0.3 까지
       const res2 = wmRes(r, q, { oc: cand.k === 'o', W: cand.W, now }), nm = res2.name || res2.market;
-      if (cap) try { eng.ui?.say?.('ACE', `🚩 정찰 ×${q} ${nm}: 가중 점수 ${cand.W} (승우 관망이어도 · 증명 전이라 작게${cand.e ? '' : ' · 보통 자리'}${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
+      if (cap) try { eng.ui?.say?.('ACE', `🚩 정찰 ×${q} ${nm}: 가중 점수 ${cand.W} (승우 관망이어도 · ${cand.e ? '증명 전이라 작게' : '보통 자리라 늘 작게'}${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
       else try { eng.ui?.say?.('ACE', `⚖ ${nm}: 가중 회의 점수 ${cand.W} → ×${q} ${q < 1 ? '정찰 ' : ''}매수 (분석·다인·위원회·승우 무게 합 · 조심 관문만 넘김${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
       eng.busyFloor = true;
       try { eng.mfNc = 1; const pr = eng.propose(res2); eng.mfNc = 0; took = (await pr) || 'buy'; } catch (e) { eng.mfNc = 0; took = 'err'; try { eng.log?.(`⚖ ${nm}: 구제 매수 오류 ${e.message}`, 'GUARD'); } catch { /* 말만 */ } } finally { eng.busyFloor = false; }
