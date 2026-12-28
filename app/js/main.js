@@ -1931,6 +1931,7 @@ function fillForm(over = null) {
   if (f.elements.moreBuys) f.elements.moreBuys.value = ['shadow', 'off'].includes(c.moreBuys) ? c.moreBuys : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) f.elements.dupWait.value = c.dupWait === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
   for (const k of ['dainSoft', 'waitReal', 'yjSeat']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 👔 v228.x 회의 매수 늘리기 3가지
+  if (f.elements.seatSwap) f.elements.seatSwap.value = c.seatSwap === 'off' ? 'off' : 'live'; // 🪑 v228.x
   if (f.elements.meetFloor) f.elements.meetFloor.value = c.meetFloor === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   if (f.elements.scoreBonus) f.elements.scoreBonus.value = c.scoreBonus === 'off' ? 'off' : 'live'; // 🏅 v228.x
@@ -2138,6 +2139,7 @@ function formToCfg(f, base = null) {
   if (f.elements.moreBuys) c.moreBuys = ['shadow', 'off'].includes(f.elements.moreBuys.value) ? f.elements.moreBuys.value : 'auto'; // 🛒 v228.106
   if (f.elements.dupWait) c.dupWait = f.elements.dupWait.value === 'off' ? 'off' : 'live'; // ⏳⏳ v228.137
   for (const k of ['dainSoft', 'waitReal', 'yjSeat']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 👔 v228.x 회의 매수 늘리기 3가지
+  if (f.elements.seatSwap) c.seatSwap = f.elements.seatSwap.value === 'off' ? 'off' : 'live'; // 🪑 v228.x
   if (f.elements.meetFloor) c.meetFloor = f.elements.meetFloor.value === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   if (f.elements.scoreBonus) c.scoreBonus = f.elements.scoreBonus.value === 'off' ? 'off' : 'live'; // 🏅 v228.x

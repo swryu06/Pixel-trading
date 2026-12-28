@@ -21,6 +21,7 @@
 //  🛎 회의 매수 바닥(meetfloor.js)과 겹치면: 크기는 작은 쪽 하나만 (안 곱함)
 //  가벼운 모듈 (store 만) · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js 안 바꿈
 import { load, save } from './store.js';
+import { sqUncap } from './seatq.js'; // 🪑 v228.x 보통 자리 바꾸기 실전이면 유진 신호 자리 1~2개 한도 없앰 (보통 자리 1개는 남김)
 
 export const M3 = Object.freeze({
   st: 'meet3St', log: 'meet3Log', keep: 300, tickMs: 5 * 60e3, offDays: 3,
@@ -267,9 +268,11 @@ export function yjSeats(o = {}) {
   if (!cand.length) return null;
   const sc = p => { const r = rowOf(p); return r && fin(r.code) ? r.code : -sub.indexOf(p) / 100; }; // 점검 줄이 없으면 뒤 자리가 약함
   const weak = sub.filter(p => !p.focus && !hotK(p)).sort((a, b) => sc(a) - sc(b));
+  const un = sqUncap(o.cfg), max = un ? Infinity : M3.yjMax, ord = p => !p.focus && !p.sgInj && !hotK(p); // 🪑 한도 없음 · 보통 자리 1개는 대조군으로 남김
   const ins = [];
   for (const c of cand) {
-    if (ins.length >= M3.yjMax || !weak.length) break;
+    if (ins.length >= max || !weak.length) break;
+    if (un) { const k = weak.findIndex(p => !ord(p) || sub.filter(ord).length > 1); if (k < 0) break; if (k > 0) weak.unshift(weak.splice(k, 1)[0]); }
     const out = weak.shift(), i = sub.indexOf(out); if (i < 0) continue;
     sub[i] = c.p;
     ins.push({ p: c.p, out, k: c.k, say: `🎯→👔 유진 신호 코인 ${c.p.name || c.p.market} 회의 자리에 (${c.k === 'sig' ? '10분 안 유진 신호' : '🔥 집중 코인'} · ${out.name || out.market} 자리와 바꿈 · AI 자리 수 그대로)` });

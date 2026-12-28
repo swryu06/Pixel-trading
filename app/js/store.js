@@ -864,7 +864,7 @@ export const DEFAULT_SETTINGS = {
   model56V: 1,                    // 🧠 v226.17 새로 설치한 폰은 모델 옮기기(model56) 필요 없음 (처음 저장 뒤 코드 판정을 끄거나 알림을 다시 띄우지 않게)
   aceCode: false,                 // 🤖 승우 분명한 경우 코드 판정 · 🧠 v226.17 기본 끔 (승우는 AI 로만 결재 · 코드 판정은 그림자 비교 기록만 · ⚙에서 켜야 켜짐)
   fastStop: true,                 // 🎯 손절선 근처면 1.5초마다 따로 감시
-  bePlus: true,                   // 🛟 정직한 본전선(BE+): 손절 매도가 실제로 밀리는 만큼 본전선을 올림 (그림자 짝 15건·앞뒤 모두 승률↑·수익 같거나↑일 때만, 아니면 예전 선)
+  bePlus: false,                  // ✋ v228.x 기본 끔 (연구실 회의: 증명 실패 · 그만해도 될 길 · ⚙ 에서 다시 켤 수 있음) · 🛟 정직한 본전선(BE+): 손절 매도가 실제로 밀리는 만큼 본전선을 올림 (그림자 짝 15건·앞뒤 모두 승률↑·수익 같거나↑일 때만, 아니면 예전 선)
   execPick: true,                 // 🧑‍💼🛡 v228.13 주문 방식 고르기: 승우(코드) 매수 바로·지정가·나눠 · 지훈 매도 손절 바로·익절 지정가 (끄면 예전 길)
   limitBuy: true,                 // 💱 실전 매수는 최우선 매도호가 지정가 먼저 (5초 안 안 사지면 시장가)
   sellFix: true,                  // 🏃 '더 들고 가기' 채점이 나쁘면 목표가·20분 점검에서 그냥 팖
@@ -986,6 +986,9 @@ export const DEFAULT_SETTINGS = {
   waitReal: 'live',             // 👔 v228.x ② 작전 현실화: 'live' '넘으면 사' 돌파 작전 가격이 보통 30분 움직임보다 멀면 지금 값 + 0.8×움직임으로 당김 (손익 비율 1.2↑ · 최근 15건(5건↑) 합 < 0 이면 3일 원래 규칙) · 'off' 예전 그대로
   yjSeat: 'live',               // 👔 v228.x ③ 유진 신호 코인 회의 자리: 'live' 10분 안 🎯 유진 신호·🔥 집중 코인에게 가장 약한 AI 자리 1~2개 (자리 수 그대로) · 'off' 예전 그대로
   m3V1: 1,                       // 👔 v228.x 새로 설치한 폰은 옮기기(m3Migrate) 필요 없음
+  seatSwap: 'live',             // 🪑 v228.x 보통 AI 자리 → 증명된 출처로 (대표님 결정 1): 'live' 회의마다 보통 자리를 60분 뒤 성적이 보통보다 0.15%p↑ 나은 출처(🎯 유진 신호·💪 강한 코인·⏳ 시완 장면 · n 30↑)의 후보로 바꿈 (자리 수·AI 비용 그대로 · 보통 자리 1개 남김 · 🎯 유진 신호 자리 1~2개 한도 없앰 · 바꾼 자리 최근 40건(20건↑)이 보통보다 나쁘면 3일 끔) · 'off' 예전 그대로
+  sqV1: 1,                       // 🪑 v228.x 새로 설치한 폰은 옮기기(sqMigrate) 필요 없음
+  beOffV1: 1,                    // ✋ v228.x 새로 설치한 폰은 옮기기(beOffMigrate) 필요 없음 (기본이 이미 끔)
   ipV2: 1,                       // 🔍 v228.103 새로 설치한 폰은 옮기기(ipMigrate) 필요 없음 (기본이 이미 끔)
   stfPlan: 'on',                // 🧠 v228.76 1층 직원 모델 (대표님 결정): 'on' 토론(강혁·동헌)·리스크(태오·민호·서진) Haiku 보통 (⚡ v228.87 medium · ⏱ v228.85 8000 · 토론 40초 · 태오·민호 30초 · 서진 40초+20초 한 번) · 기찬·영민 Haiku 보통 · 하준·민재·헌재·재윤 코드 (AI 0원) · 묶음마다 20건↑ 결과가 전보다 나쁘면(t < −1) 그 묶음만 3일 깊게 (v228.86 설정) (stf.js) · 'off' 예전 모델
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
@@ -1441,6 +1444,20 @@ export function m3Migrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.m3V1 >= 1) return false; m3FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 m3Migrate();
+// 🪑 v228.x 보통 AI 자리 → 증명된 출처로 (대표님 결정 · 한 번만 · sqV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function sqFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.seatSwap)) v.seatSwap = 'live'; v.sqV1 = 1; return v; }
+export function sqMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.sqV1 >= 1) return false; sqFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+sqMigrate();
+// ✋ v228.x 🛟 BE+ 끔 (연구실 회의: '이미 스스로 증명에 실패' · 대표님 결정 3 · 한 번만 · beOffV1): 저장된 값이 켬이어도 끔 · 그 뒤 ⚙ 에서 다시 켜면 그대로 · 예전 백업(backup.js)도 같은 규칙
+export function beOffFixS(v) { if (!v || typeof v !== 'object') return v; v.bePlus = false; v.beOffV1 = 1; return v; }
+export function beOffMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.beOffV1 >= 1) return false; beOffFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+beOffMigrate();
 // 🛎 v228.x 회의 매수 바닥 (대표님 요청 · 한 번만 · mfV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function mfFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.meetFloor)) v.meetFloor = 'live'; v.mfV1 = 1; return v; }
 export function mfMigrate(ls = LS) {

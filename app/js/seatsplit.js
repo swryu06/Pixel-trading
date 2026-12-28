@@ -23,7 +23,7 @@ export const SS_DIM = Object.freeze({
 export const SS_ORDER = Object.freeze(Object.keys(SS_DIM));
 export const SS_KO = Object.freeze({
   r: { buy: '✅ 샀음', bh: '매수 판정인데 안 삼', ace: '🧑‍💼 승우 관망', dain: '🔍 다인 거름', zen: '🗣 토론 관망', risk: '🛡 리스크 막음', bar: '점수 기준 아래', more: '심사 못 감', etc: '기타', '?': '기록 없음' },
-  o: { n: '보통', j: '💪 더하기', u: '🚪 막힘 풀기', b: '📉 낮춘 기준', y: '🎯 유진 신호', '-': '꼬리표 전' }, // 👔 v228.x y: 유진 신호 코인 회의 자리 (meet3.js)
+  o: { n: '보통', j: '💪 더하기', u: '🚪 막힘 풀기', b: '📉 낮춘 기준', y: '🎯 유진 신호', s: '⏳ 시완 장면', '-': '꼬리표 전' }, // 👔 v228.x y: 유진 신호 코인 회의 자리 (meet3.js) · 🪑 v228.x s: 보통 자리를 바꾼 시완 장면 코인 (seatq.js)
   h: { 0: '0–3시', 3: '3–6시', 6: '6–9시', 9: '9–12시', 12: '12–15시', 15: '15–18시', 18: '18–21시', 21: '21–24시' },
   sp: { a: '1% 미만', b: '1–2%', c: '2% 이상', z: '없음' },
   hs: { a: '0.05% 미만', b: '0.05–0.15%', c: '0.15% 이상' },
@@ -155,9 +155,14 @@ let memo = null;
 export const ssReset = () => { memo = null; };
 const sgLoad = () => { try { const s = load('sgBook', null); return Array.isArray(s?.rows) ? s.rows : []; } catch { return []; } };
 const hbLoad = () => { try { const s = load('holdBook', null); return Array.isArray(s?.rows) ? s.rows : []; } catch { return []; } };
+// 🪑 v228.x 보통 자리 바꾸기 카드 줄 (seatq.js 가 붙임 · 같은 기록으로 같이 셈 · 순환 import 없게 고리로)
+let sqHook = null;
+export const ssSqHook = f => { sqHook = typeof f === 'function' ? f : null; memo = null; };
 export function ssViewC(now = Date.now(), o = {}) {
   if (memo && now - memo.at < SS.memoMs && now >= memo.at) return memo.v;
-  const v = ssView({ sg: o.sg || sgLoad(), hb: o.hb || hbLoad(), ss: o.ss || ssRows(), now });
+  const sg = o.sg || sgLoad(), ss = o.ss || ssRows();
+  const v = ssView({ sg, hb: o.hb || hbLoad(), ss, now });
+  if (sqHook) { try { const q = sqHook(now, sg, ss); if (Array.isArray(q)) v.sq = q; } catch { /* 카드 줄만 */ } }
   memo = { at: now, v }; return v;
 }
 
@@ -166,7 +171,7 @@ const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
 export function ssSlim(v, max = SS.max) {
   if (!v || !Array.isArray(v.d)) return null;
   const pm = x => (fin(x) ? Math.round(x * 100) : null), pt = x => (fin(x) ? Math.round(x * 10) : null);
-  const o = { n: v.n, m: pm(v.m), m3: pm(v.m30), t: pt(v.t), w: v.w, rc: v.rec, d: v.d.map(([dim, bs]) => [dim, ...bs.flatMap(([b, n, m, t, w]) => [b, n, pm(m), pt(t), w])]), bh: [v.bh[0], pm(v.bh[1]), v.bh[2], pm(v.bh[3]), pt(v.bh[4]), v.bh[5], pm(v.bh[6])] };
+  const o = { n: v.n, m: pm(v.m), m3: pm(v.m30), t: pt(v.t), w: v.w, rc: v.rec, d: v.d.map(([dim, bs]) => [dim, ...bs.flatMap(([b, n, m, t, w]) => [b, n, pm(m), pt(t), w])]), bh: [v.bh[0], pm(v.bh[1]), v.bh[2], pm(v.bh[3]), pt(v.bh[4]), v.bh[5], pm(v.bh[6])], ...(Array.isArray(v.sq) ? { sq: [v.sq[0], v.sq[1], v.sq[2], pm(v.sq[3]), v.sq[4], pm(v.sq[5])] } : {}) };
   while (B(o) > max) {
     let wi = -1, wj = -1, wn = Infinity;
     o.d.forEach((a, i) => { for (let j = 1; j < a.length; j += 5) { const leak = a[j + 3] != null && a[j + 3] <= SS.leakT * 10 && a[j + 1] >= SS.minN; if (!leak && a[j + 1] < wn) { wn = a[j + 1]; wi = i; wj = j; } } });
@@ -185,8 +190,8 @@ export function ssIn(x) {
     for (let j = 1; j + 4 < a.length + 0 && bs.length < 10; j += 5) { const id = String(a[j]); if (!SS_KO[a[0]][id]) continue; bs.push([id, n0(a[j + 1]), pc(a[j + 2]), tt(a[j + 3]), Math.min(100, n0(a[j + 4]))]); }
     if (bs.length) d.push([a[0], bs]);
   }
-  const h = Array.isArray(x.bh) ? x.bh : [];
-  return { n: n0(x.n), m: pc(x.m), m30: pc(x.m3), t: tt(x.t), w: Math.min(100, n0(x.w)), rec: n0(x.rc), d, bh: [n0(h[0]), pc(h[1]), n0(h[2]), pc(h[3]), tt(h[4]) ?? 0, n0(h[5]), pc(h[6])] };
+  const h = Array.isArray(x.bh) ? x.bh : [], q = Array.isArray(x.sq) ? x.sq : null;
+  return { ...(q ? { sq: [Math.min(2, n0(q[0])), n0(q[1]), n0(q[2]), pc(q[3]), n0(q[4]), pc(q[5])] } : {}), n: n0(x.n), m: pc(x.m), m30: pc(x.m3), t: tt(x.t), w: Math.min(100, n0(x.w)), rec: n0(x.rc), d, bh: [n0(h[0]), pc(h[1]), n0(h[2]), pc(h[3]), tt(h[4]) ?? 0, n0(h[5]), pc(h[6])] };
 }
 let slimM = null;
 export const ssSumC = (eng, now = Date.now()) => { const v = ssViewC(now); if (slimM?.v !== v) slimM = { v, s: ssSlim(v) }; return slimM.s; };
@@ -195,12 +200,16 @@ export const ssSumC = (eng, now = Date.now()) => { const v = ssViewC(now); if (s
 const pcs = x => (x == null || !fin(x) ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}%`);
 const ts = x => (x == null || !fin(x) ? '—' : `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(1)}`);
 const col = v => (v > 0 ? '#1f7a3a' : v < 0 ? '#b3261e' : 'inherit');
+// 🪑 v228.x [단계 0 실전·1 자동 끔·2 ⚙ 끔, 오늘, 바꾼 n, 바꾼 평균%, 보통 n, 보통 평균%] → 한 줄
+export const ssSqLine = a => { const [ph, t, n, m, bn, bm] = a; return `🪑 자리 바꿈 오늘 ${t} · 바꾼 자리 성적 ${n ? `${n}건 ${pcs(m)}` : '—'} vs 보통 ${bn ? `${bn}건 ${pcs(bm)}` : '—'}${ph === 1 ? ' · ↩ 3일 끔' : ph === 2 ? ' · ⚙ 끔' : ''}`; };
 export const ssName = (dim, b) => `${SS_DIM[dim]?.ko || dim} ${SS_KO[dim]?.[b] || b}`;
 export function ssCardHtml(v0, esc = s => String(s)) {
   const v = v0 && Array.isArray(v0.d) && Array.isArray(v0.bh) ? v0 : null;
   if (!v) return '<p class="empty">아직 셈이 없어요 (서버 값을 기다리는 중일 수 있어요)</p>';
-  if (!v.n) return '<p class="empty">7일 안 채점된 AI 자리 코인이 아직 없어요 (회의 뒤 65분이 지나면 채점돼요).</p>';
+  const sqP = Array.isArray(v.sq) ? `<p class="note">${esc(ssSqLine(v.sq))}</p>` : ''; // 🪑 v228.x
+  if (!v.n) return `${sqP}<p class="empty">7일 안 채점된 AI 자리 코인이 아직 없어요 (회의 뒤 65분이 지나면 채점돼요).</p>`;
   const L = ssLeaks(v), out = [];
+  if (sqP) out.push(sqP);
   out.push(`<p class="note"><b>${L.length ? `가장 새는 곳: ${L.map(x => `${esc(ssName(x.dim, x.b))} (${x.n}건 ${pcs(x.m)} · t ${ts(x.t)})`).join(' · ')}` : '가장 새는 곳: 아직 t −2 아래 칸 없음'}</b></p>`);
   out.push(`<p class="note">AI 자리 코인 ${v.n}건 · 60분 뒤 <span style="color:${col(v.m)}">${pcs(v.m)}</span> (t ${ts(v.t)} · 이긴 ${v.w}%)${v.m30 != null ? ` · 30분 뒤 ${pcs(v.m30)}` : ''}</p>`);
   const [nb, mb, nh, mh, dt, nx, mx] = v.bh;

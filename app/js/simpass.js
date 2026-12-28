@@ -337,6 +337,7 @@ export function installSp(Engine) {
   try { import('./acemore.js').then(m => m.amInstall(Engine)).catch(() => {}); } catch { /* 👔 v228.111 승우 매수 늘리기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./amwait.js').then(m => m.wnInstall(Engine)).catch(() => {}); } catch { /* ⏳ v228.127 막힌 이유 (회의 매수가 막히면 GUARD 말 한 줄을 합의 카드 '왜 안 샀나'에 · engine.js 안 바꿈 · 매매 그대로) */ }
   try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.126 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./seatq.js').then(m => m.sqInstall(Engine)).catch(() => {}); } catch { /* 🪑 v228.x 보통 자리 바꾸기: 회의 자료에 빼야 하는 코인 (보유·쉬는 코인) · engine.js 안 바꿈 */ }
   try { import('./meet3.js').then(m => m.m3Install(Engine)).catch(() => {}); } catch { /* 👔 v228.x 회의 매수 늘리기 3가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./strong4.js').then(m => m.s4Install(Engine)).catch(() => {}); } catch { /* 💪 v228.x 압도적 합의는 다인 관망이어도 삼 (조심 관문만 넘겨 ×1 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./meetfloor.js').then(m => m.mfInstall(Engine)).catch(() => {}); } catch { /* 🛎 v228.x 회의 매수 바닥 (90분 못 사면 조심 관문만 넘겨 ×0.3 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

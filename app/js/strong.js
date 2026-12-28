@@ -22,6 +22,7 @@ import { rtOf, tOf, kstDay } from './rsoft.js';
 import { ubLive, ubRecord } from './unblock.js';
 import { soLive, soTick, soSlim, soIn, soHtml, soLine } from './seatorg.js'; // 🛠 v228.106 AI 자리 코인 출신 (꼬리표 o · 표 · 💪 더하기·🚪 자리 3일 기록만) // 🚪 v228.97 회의 막힘 풀기 (강한 코인 후보 더하기 · 회의 번호 기록)
 import { refOk } from './labrf.js'; // 🧮 v228.96 증명 심판 (보류면 그림자 그대로 · 다음 확인 때 다시)
+import { SQ_SRC } from './seatq.js'; // 🪑 v228.x 바꾼 자리 꼬리표 q
 import { SGP, SG_MEET_VIA, sgMode, sgState, sgPut, sgPhase, sgLive, sgLiveNow, sgMemoReset } from './strongslot.js';
 
 export const SG = Object.freeze({ key: 'sgBook', gk: 'yjGate', days: 7, kCap: 300, lvCap: 120, lvDays: 30, dedupMin: 30, gradeMin: 65, maxAgeH: 16, perRun: 16, tickMs: 10 * 60e3, minHv: 5e7, top: 40, strongS: 1.5, show: 5, gDays: 3, gSampDay: 80, slimMax: 1600, memoMs: 15e3, injHs: 0.05, ageMs: 3 * 60e3, yjMin: 5, csCap: 500, waitMin: 8 });
@@ -155,8 +156,9 @@ export function sgMeetRows(res, snap, rs, cfg = {}, now = Date.now(), held = [],
   };
   const live = !!M.live, cur = live ? M.alt : M.old;
   const inj = m => !!picks.find(p => p.market === m)?.sgInj; // 실전에서 혼자 강해서 더한 후보 (예전 순서에도 들어가도 실전 영향)
-  const O = M.o && typeof M.o === 'object' ? M.o : null, oOf = m => (O ? { o: ['n', 'j', 'u', 'b', 'y'].includes(O[m]) ? O[m] : 'n' } : {}); // 🛠 v228.106 자리 출신 (새 회의만 · 예전 줄은 없음)
-  for (const m of cur) one(m, 'c', { ...(live && O?.[m] !== 'y' && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {}), ...oOf(m) }); // 👔 v228.x o 'y' 🎯 유진 신호 자리 (💪 되돌림 lv 에는 안 셈 · 기준 평균에서 뺌)
+  const O = M.o && typeof M.o === 'object' ? M.o : null, oOf = m => (O ? { o: ['n', 'j', 'u', 'b', 'y', 's'].includes(O[m]) ? O[m] : 'n' } : {}); // 🛠 v228.106 자리 출신 (새 회의만 · 예전 줄은 없음) · 🪑 v228.x 's' ⏳ 시완 장면
+  const Q = M.q && typeof M.q === 'object' ? M.q : null, qOf = m => (Q && SQ_SRC.includes(Q[m]) ? { q: Q[m] } : {}); // 🪑 v228.x 보통 자리를 바꾼 자리 (출처 · 🪑 자동 끔·카드가 셈)
+  for (const m of cur) one(m, 'c', { ...(live && O?.[m] !== 'y' && !Q?.[m] && (!M.old.includes(m) || inj(m)) ? { lv: 1 } : {}), ...oOf(m), ...qOf(m) }); // 👔 v228.x o 'y' 🎯 유진 신호 자리 (💪 되돌림 lv 에는 안 셈 · 기준 평균에서 뺌)
   for (const m of (Array.isArray(M.sh?.u) ? M.sh.u : []).filter(m => typeof m === 'string' && !cur.includes(m)).slice(0, 3)) one(m, 'o', { s: 1, o: 'u' }); // 🛠 🚪 자리 기록만: 받았을 자리 그림자
   if (!live) {
     for (const m of M.alt) if (!M.old.includes(m)) one(m, 'a', { s: 1 });

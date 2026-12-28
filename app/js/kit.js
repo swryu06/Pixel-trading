@@ -91,7 +91,7 @@ function kitRows0(c, ctx) {
   add('theme', '🧩 테마 동반 상승', () => themeKit(c)); // 영민: 같은 테마가 같이 오를 때 덜 오른 코인 (그림자 → 증명되면 회의만)
   add('upticks', '🧾 업비트 체결 쏠림', () => ubKit(c)); // 하준: 업비트 선행 체결 사는 쪽 % · 속도 (기록·그림자만)
   add('beplus', '🛟 BE+ 본전선', () => {
-    if (c.bePlus === false) return ['⚙ 끔', ''];
+    if (c.bePlus === false) return ['✋ 꺼짐', '증명 실패 · ⚙ 에서 다시 켤 수 있음']; // ✋ v228.x
     const tl = J.trades(), g = bePlusGate(c, tl), bl = J.beLevel(c, tl, J.stopOver(c, tl));
     return [g.on ? '✓ 켬' : '👻 그림자', `+${(+bl).toFixed(2)}%${g.n ? ` · 그림자 ${g.n}건 승률 ${g.all.winC}→${g.all.winP}%` : ''}`];
   });

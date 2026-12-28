@@ -241,7 +241,7 @@ test('🛟 새 포지션: 관문이 열렸을 때만 beLvl (⚙ 끄면 예전 �
 });
 
 test('⚙ 스위치: 기본 켬 · 설정 화면 · 불러오기/저장', () => {
-  assert.equal(S.DEFAULT_SETTINGS.bePlus, true);
+  assert.equal(S.DEFAULT_SETTINGS.bePlus, false, '✋ v228.x 기본 끔 (증명 실패)');
   const html = readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   assert.match(html, /<select name="bePlus"><option value="true">켬[^<]*<\/option><option value="false">끔/);
   const main = readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');

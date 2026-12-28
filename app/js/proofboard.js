@@ -19,6 +19,7 @@ import { RS, rsMode, rsPhase, rsState, rsProof } from './rsoft.js';
 import { hbRows, boughtAvg } from './holdbook.js';
 import { MB, MB_G, MB_KO, mbMode, mbState, mbRest } from './morebuy.js'; // 🛒 v228.106 매수 횟수 늘리기
 import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js';
+import { sqPhase } from './seatq.js'; // 🪑 v228.x
 import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode } from './cnbase.js'; // 🤝 v228.x
@@ -96,7 +97,7 @@ export function pbRef(id, V = {}) {
 const LANES = [];
 export function plRegister(l) {
   if (!l || !okId(l.id) || typeof l.state !== 'function') return false;
-  const x = { id: l.id, name: String(l.name || l.id).slice(0, 30), set: typeof l.set === 'string' ? l.set : '', ez: String(l.ez || '').slice(0, 80), state: l.state, progress: typeof l.progress === 'function' ? l.progress : null, own: l.own || '' };
+  const x = { id: l.id, name: String(l.name || l.id).slice(0, 30), set: typeof l.set === 'string' ? l.set : '', ez: String(l.ez || '').slice(0, 80), state: l.state, progress: typeof l.progress === 'function' ? l.progress : null, own: l.own || '', ...(l.offKo ? { offKo: String(l.offKo).slice(0, 24) } : {}) }; // ✋ v228.x offKo: 꺼짐 대신 보일 말
   const i = LANES.findIndex(y => y.id === x.id);
   if (i >= 0) LANES[i] = x; else LANES.push(x);
   return true;
@@ -182,6 +183,9 @@ plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait
   plRegister({ id: 'yjSeat', name: '🎯→👔 유진 신호 회의 자리', set: 'yjSeat', ez: '10분 안 유진 신호·🔥 집중 코인에게 AI 자리 1~2개 (자리 수 그대로)', own: 'meet3',
     state: cx => (yjPhase(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 }
+// 🪑 v228.x 보통 AI 자리 → 증명된 출처로 (실전 · 바꾼 자리가 보통보다 나쁘면 3일 끔)
+plRegister({ id: 'seatSwap', name: '🪑 보통 자리 바꾸기', set: 'seatSwap', ez: '보통 AI 자리를 60분 성적이 나은 출처 후보로 · 나쁘면 3일 끔', own: 'seatq',
+  state: cx => { const p = sqPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; }, progress: null });
 // 🛡 v228.99 리스크팀 규칙 공부 (풀 수 있는 판단 규칙마다 한 줄 · rlProof 그대로 · 같은 기준)
 for (const c of RL_SOFT) plRegister({ id: RL_ID[c], name: `🛡 '${rlKo(c)}' 완화`, set: 'riskLearn', ez: '이 규칙 하나로만 막은 코인이 잘 됐으면 아슬로만', own: 'risklearn',
   state: cx => { const m = rlMode(cx.cfg); if (m === 'off') return 'off'; const p = rlPhase(c, cx.now); return p === 'live' && m === 'auto' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
@@ -202,7 +206,7 @@ plRegister({ id: 'chaseWait', name: '🪝 추격 매수 대기', set: 'chaseWait
   state: cx => { if (cx.cfg.chaseWait === false || cx.cfg.mode === 'hand') return 'off'; if (+load('chaseOff', {})?.until > cx.now) return 'rest'; return chaseGate(cx.cfg, cx.now, { preds: cx.preds(), ts: cx.trades() }).on ? 'live' : 'shadow'; },
   progress: cx => { const L = chaseLog(), t = chaseTune(L); return { n: t.n, need: CHASE.minN, m: t.best ? r2(t.best.avg) : null, n24: chaseTune(L.filter(e => cx.now - e.at <= DAY)).n }; } });
 // 🛟 정직한 본전선 BE+ (bePlusPairs · 저장 상태)
-plRegister({ id: 'bePlus', name: '🛟 본전 보호 BE+', set: 'bePlus', ez: '본전선을 비용만큼 올려 둠',
+plRegister({ id: 'bePlus', name: '🛟 본전 보호 BE+', set: 'bePlus', ez: '본전선을 비용만큼 올려 둠', offKo: '✋ 꺼짐 (증명 실패)', // ✋ v228.x 연구실 회의: 이미 스스로 증명 실패 → 기본 끔 (⚙ 에서 다시 켤 수 있음)
   state: cx => { if (cx.cfg.bePlus === false) return 'off'; if (+load('bePlusOff', {})?.until > cx.now) return 'rest'; return load('bePlusSt', {})?.on ? 'live' : 'shadow'; },
   progress: () => ({ n: bePlusPairs(beSims()).length, need: BEP.minN }) });
 // 🤝 민재·재윤·헌재 해석 (mxEvidence · 직원마다 한 줄)
@@ -554,8 +558,8 @@ const CLS = { s: 'wait', l: 'on', r: 'wait', o: 'off', n: 'sh' };
 export function pbHtml(v, now = Date.now()) {
   if (!v) return '<p class="empty">🧪 아직 안 셈 (서버가 10분마다 계산해요)</p>';
   const line = a => { const L = LNAME(a[0]), eta = pbEtaText(a, v.at || now), rf = pbRefText(v.f?.[a[0]]);
-    return `<div class="lv lv-${CLS[a[1]]}"><div class="lvh"><b>${esc(L?.name || a[0])}</b><span class="lvc">${PB_KO[CODE_ST[a[1]]]}</span></div><div class="lvb">증명까지 ${esc(pbProg(a))}${a[1] === 's' ? ` · ${speed(a[10])} → ${esc(eta)}` : eta ? ` · ${esc(eta)}` : ''}</div>${rf ? `<div class="lvb">${esc(rf)}</div>` : ''}${L?.ez ? `<div class="lve">${esc(L.ez)}</div>` : ''}</div>`; };
-  const grp = k => (v.s[k] || []).map(id => esc(LNAME(id)?.name || id)).join(' · ');
+    return `<div class="lv lv-${CLS[a[1]]}"><div class="lvh"><b>${esc(L?.name || a[0])}</b><span class="lvc">${a[1] === 'o' && L?.offKo ? esc(L.offKo) : PB_KO[CODE_ST[a[1]]]}</span></div><div class="lvb">증명까지 ${esc(pbProg(a))}${a[1] === 's' ? ` · ${speed(a[10])} → ${esc(eta)}` : eta ? ` · ${esc(eta)}` : ''}</div>${rf ? `<div class="lvb">${esc(rf)}</div>` : ''}${L?.ez ? `<div class="lve">${esc(L.ez)}</div>` : ''}</div>`; };
+  const grp = k => (v.s[k] || []).map(id => { const L = LNAME(id); return esc(L?.name || id) + (k === 'o' && L?.offKo ? ` ${esc(L.offKo)}` : ''); }).join(' · '); // ✋ v228.x
   const rest = ['s', 'r', 'l', 'n', 'o'].filter(k => v.s[k]?.length).map(k => `<div class="lvb"><b>${PB_KO[CODE_ST[k]]} ${v.s[k].length}</b> ${grp(k)}</div>`).join('');
   return `<p class="lvs"><b>${esc(pbLine(v))}</b></p><p class="note">증명 기준은 그대로예요. 예상일은 어림이에요: 최근 표본 속도가 그대로이고 평균도 그대로라고 볼 때 (${md(v.at || now, 0)} 계산).</p>`
     + `<div class="lvlist">${v.p.map(line).join('')}</div>${rest ? `<details class="pr"><summary><small class="muted">진행을 못 읽는 길 (상태만)</small></summary>${rest}</details>` : ''}`;
