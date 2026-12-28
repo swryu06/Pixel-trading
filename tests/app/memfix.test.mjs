@@ -71,6 +71,12 @@ test('겹친 점검 건너뛰기: 앞 점검이 도는 중(60초 안)이면 다�
   f.slow = 0; await f.tick(); assert.equal(f.ran, 2);
   f.mxRun = Date.now() - 61e3; await f.tick(); assert.equal(f.ran, 3, '60초 넘게 막혀 있으면 새로 돎');
   f.boom = new Error('x'); await assert.rejects(f.tick()); assert.equal(f.mxRun, 0, '실패해도 풀림');
+  // 보유가 있거나 앞 점검이 회의 중이면 건너뛰지 않음 (손절 감시)
+  for (const set of [g => { g.st.positions = [{ market: 'KRW-BTC' }]; }, g => { g.busy = true; }, g => { g.st.orderIntents = [{}]; }, g => { g.surging = true; }]) {
+    const g = new F(); g.slow = 40; set(g);
+    await Promise.all([g.tick(), g.tick()]);
+    assert.equal(g.ran, 2, '겹쳐도 돎'); assert.ok(!g.mxOver);
+  }
 });
 
 test('오류 폭풍 정지는 20분 건강하면 풀림 (GUARD · 텔레그램 글) · 오류 나면 처음부터 · 빗썸 이상이면 안 풀림', () => {

@@ -1,7 +1,8 @@
 // 🚑 v228.147 가짜 브레이커 정지 고침 (대표님 "1,2,3,4ㄱ")
 //  ① 잠깐 시세 조회(GET) 실패(8초 응답 없음 · 연결 못 함 · 답 모양 이상 · 빗썸 5xx·429)는 서킷 브레이커 오류로 안 셈
 //     → 주문·잔고 바꾸는 요청 실패 · 키·인증 오류 · AI 오류는 예전처럼 셈 · 빗썸이 진짜 안 되면 엔진의 '빗썸 응답 이상'(down) 멈춤이 새 매수를 막고 저절로 풀림
-//  ② 점검(tick)이 아직 도는데(60초 안) 다음 점검이 오면 건너뜀 (느린 응답 때 조회가 겹겹이 쌓이지 않게 · 60초 넘으면 새로 돎 → 손절 감시는 안 멈춤)
+//  ② 점검(tick)이 아직 도는데(60초 안) 다음 점검이 오면 건너뜀 (느린 응답 때 조회가 겹겹이 쌓이지 않게 · 60초 넘으면 새로 돎)
+//     보유·주문·결재 대기가 있거나 앞 점검이 회의 중이면 건너뛰지 않음 (손절 감시는 예전처럼 5초마다)
 //  ③ 오류가 연달아 나서 걸린 서킷 브레이커 정지(by:'breaker' · 오류 폭풍)는 20분 동안 건강하면(브레이커 정상 · 빗썸 정상 · 점검 성공) 저절로 풀림
 //     → GUARD + 텔레그램 '✅ 오류가 멎어 새 매수 다시 (서킷 브레이커 자동 풀림)' · 그 멈춤이 꺼 둔 오토는 대표님 설정대로 다시 켬
 //     비용 한도(spend) · 같은 주문 반복 거절(repeat_loop) · 대표님 멈춤 · 손실 관련 멈춤은 그대로 (▶ 새 매수 다시로만)
@@ -30,6 +31,13 @@ export function mxStorm(kw) {
   return /오류가 연달아/.test(String(kw.why || ''));
 }
 
+// 건너뛰어도 되는 때: 보유·주문·결재 대기가 없고 앞 점검이 회의(AI) 중이 아님 → 손절·주문 확인 점검은 예전처럼 겹쳐도 돎
+//  (tick 안에서 회의(cycle)를 기다리면 30~120초 걸림 → 그동안 보유 손절 점검을 막으면 안 됨)
+export function mxIdle(e) {
+  const st = e?.st || {};
+  return !e?.busy && !e?.surging && !(st.positions?.length) && !(st.orderIntents?.length) && !st.pending && !(e?.buyN > 0);
+}
+
 export function mxInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.mxInst) return;
   P.mxInst = 1;
@@ -55,7 +63,7 @@ export function mxInstall(Engine) {
   const t0 = P.tick;
   if (typeof t0 === 'function') P.tick = async function (...a) {
     const now = Date.now();
-    if (this.mxRun && now - this.mxRun < MX.tickMaxMs) { this.mxOver = (this.mxOver || 0) + 1; return; }
+    if (this.mxRun && now - this.mxRun < MX.tickMaxMs && mxIdle(this)) { this.mxOver = (this.mxOver || 0) + 1; return; }
     const me = now; this.mxRun = me;
     try {
       const r = await t0.apply(this, a);
