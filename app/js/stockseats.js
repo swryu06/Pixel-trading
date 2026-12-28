@@ -115,7 +115,7 @@ export function mountStock(el, { srv = false, open = () => {}, isPaused = () => 
   const c = cv.getContext('2d'); if (!c) return null;
   const talk = {}; let until = 0, timer = 0;
   const draw = () => {
-    if (document.hidden || isPaused()) return;
+    if (document.hidden || isPaused() || !cv.offsetParent) return; // 다른 탭이면(안 보이면) 안 그림 · 배터리
     const t = Date.now();
     if (t > until) { // 💬 가끔 한 명만 짧게 (말은 쉬는 말뿐 · 매매 말 없음)
       for (const k of Object.keys(talk)) delete talk[k];
