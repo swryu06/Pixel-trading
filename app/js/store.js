@@ -728,7 +728,7 @@ export const DEFAULT_SETTINGS = {
   dailyLossPct: 2,                // 하루 손실 한도
   maxTradesPerDay: 4,
   maxOpen: 2,
-  minConfidence: 60,              // 최종 판정 확신도가 이 이상이어야 제안 · 🔓 v228.x A안 6: 65 → 60 (기준 아래 10 안은 ¼ 맛보기)
+  minConfidence: 50,              // 최종 판정 확신도가 이 이상이어야 제안 · 🔓 v228.x A안 6: 65 → 60 (기준 아래 10 안은 ¼ 맛보기) · 🔥 v228.x 승우 공격: 60 → 50 (⚙ aceAggr 끄면 60)
   social: true,                   // 🗣 영민이 해외 커뮤니티 글(StockTwits·/biz/·Bluesky·Mastodon) 수·분위기도 봄
   btcGuard: true,                 // 📉 ⚡스캘핑: BTC 15분 -0.7% 이하면 새로 안 삼 + 급락 시작 때 보유 손절선 당김
   confCalib: true,                // 🎯 거래 30건부터 확신 구간별 실제 결과로 매수 기준 ±5 (55~85)
@@ -1006,6 +1006,8 @@ export const DEFAULT_SETTINGS = {
   sigCand: 'live',              // 🎯 v228.x 신호 후보 (대표님 결정 5): 'live' 회의 후보 10 중 최대 4자리를 10분 안 유진 신호·🔥·스퀴즈·눌림 코인에게 (있을 때만 · 기존 거르기 그대로 · 신호 후보 30분 최근 60줄(30↑) 평균 < 다른 후보 − 0.1%p → 3일 쉼) · 'off' 예전 후보
   clV1: 1,                       // 🔎⚖🎯 v228.x 새로 설치한 폰은 옮기기(clMigrate) 필요 없음
   wfV1: 1,                      // ⚖🗣 v228.x 새로 설치한 폰은 옮기기(wfMigrate) 필요 없음
+  aceAggr: 'live',              // 🔥🪙 v228.x 승우 공격 성향 (대표님 결정 '1,2'): 'live' 승우 지시문에 '관망도 비용 · 비용 뺀 기대 수익 + 면 산다 · 애매하면 작게' + 확신 기준 50 · 관망인데 위험 신호 코드가 없고 HARD 막음 없고 기대 수익 + 면 작게 사기 ×0.3 · 'off' 예전 지시문 · 기준 60
+  agV1: 1,                      // 🔥 v228.x 새로 설치한 폰은 옮기기(agMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
   dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
@@ -1533,6 +1535,28 @@ export function wfMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.wfV1 >= 1) return false; wfFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 wfMigrate();
+// 🔥🪙 v228.x 승우 공격 성향 (대표님 결정 '1,2' · 한 번만 · agV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로)
+//  켜짐이면 확신 기준 60(예전 기본) → 50 · 직접 바꾼 다른 값은 그대로 · 예전 백업(backup.js)도 같은 규칙
+export function agFixS(v) {
+  if (!v || typeof v !== 'object') return v;
+  if (!['live', 'off'].includes(v.aceAggr)) v.aceAggr = 'live';
+  if (v.aceAggr === 'live' && (v.minConfidence === 60 || v.minConfidence === '60')) v.minConfidence = 50;
+  v.agV1 = 1; return v;
+}
+export function agMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.agV1 >= 1) return false; agFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+agMigrate();
+// ⚙ 저장할 때 🔥 켬/끔이 바뀌면 확신 기준도 같이 (끔: 50 → 60 · 켬: 60 → 50 · 다른 값은 직접 고른 값이라 그대로)
+export function agSync(c, was) {
+  if (!c || typeof c !== 'object') return c;
+  const on = c.aceAggr !== 'off', on0 = was !== 'off';
+  if (on === on0) return c;
+  if (!on && +c.minConfidence === 50) c.minConfidence = 60;
+  if (on && +c.minConfidence === 60) c.minConfidence = 50;
+  return c;
+}
 // 🎲 v228.x 시완 업그레이드 (대표님 결정 1·2 · 한 번만 · swV1): 칸이 없거나 모르는 값이면 기본 (shakeGate 'live' · sceneEv 'auto') · 직접 고른 값은 그대로 · 예전 백업(backup.js)도 같은 규칙
 export function swFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.shakeGate)) v.shakeGate = 'live'; if (!['auto', 'shadow', 'off'].includes(v.sceneEv)) v.sceneEv = 'auto'; v.swV1 = 1; return v; }
 export function swMigrate(ls = LS) {

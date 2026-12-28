@@ -41,7 +41,7 @@ import { s4Sum } from './strong4.js'; // 💪 v228.x 압도적 합의 매수 →
 import { sbSum } from './scorebonus.js'; // 🏅 v228.x 점수 가산 → 폰 한 줄 (stSlice sb · 숫자만)
 import { upsSum } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 → 폰 카드 (숫자만 · 작게)
 import { dgSum } from './dangol.js'; // 🎯 v228.x 유진 단골 10 → 폰 카드 (숫자만 · 작게)
-import { wfSum } from './wfloor.js'; import { zcSum } from './scorezc.js'; // ⚖ v228.x 점수 영점 → 폰 📉 점수 진단 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 → 폰 카드 (숫자만 · 작게)
+import { wfSum } from './wfloor.js'; import { agSum } from './aceaggr.js'; import { zcSum } from './scorezc.js'; // ⚖ v228.x 점수 영점 → 폰 📉 점수 진단 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 → 폰 카드 (숫자만 · 작게)
 import { abSum } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 → 폰 카드 (숫자만 · 1.5KB 안 · 30초 기억)
 import { csSum, csIn } from './candscene.js'; import { swSum, swIn } from './siwanup.js'; // 🚧📈 v228.x → 폰 🎲 카드 (숫자만 · 1.5KB 안) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 → 폰 🎲 카드 (숫자만 · 1.5KB 안 · 30초 기억)
 import { mfSum } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기 → 폰 카드·사무실 한 줄 (숫자만)
@@ -359,6 +359,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     ups: (() => { try { return upsSum(cfg, now); } catch { return undefined; } })(), // 🏯 v228.x 업비트 그림자 (빗썸 vs 업비트 · 숫자 14개)
     dg: (() => { try { return dgSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🎯 v228.x 유진 단골 10 (코인 10 · 단골 vs 그 외 · 숫자만)
     wf: (() => { try { return wfSum(cfg, now, { trades }); } catch { return undefined; } })(), // ⚖🗣 v228.x (숫자 12개)
+    ag: (() => { try { return agSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🔥 v228.x 승우 공격 (숫자 5개)
     zc: (() => { try { return zcSum(cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // ⚖ v228.x 점수 영점 (직원 7명 평균 · 숫자만 · 작게)
     ab: (() => { try { return abSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🔎 v228.x 회의 관문 현황 (승우 앞/뒤 · 한도 · 찬반 · Top 3 · B안 · 숫자만)
     cs: (() => { try { return csIn(csSum(cfg, now)) || undefined; } catch { return undefined; } })(),
