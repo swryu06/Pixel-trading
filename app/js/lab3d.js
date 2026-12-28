@@ -53,6 +53,13 @@ const ROUTE = {
   cfg: [{ x: -7.6, z: 2.0, f: '-x', w: 3200, act: 'reach' }, { x: -7.6, z: 4.0, f: '-x', w: 3200, act: 'reach' }, { x: -6.2, z: 5.3, f: 'cam', w: 2600, act: 'idle' }],
 };
 
+// 📈 v228.169 주식팀 구석 (태민 · 아이 · 앞쪽 손절 벤치와 회의실 사이 빈 바닥 · 연구소 직원 아님: 걷기·회의·일 없음 · 자리에서 타자만)
+export const STK_SEAT = Object.freeze({ STK_CODE: Object.freeze({ x: -3.75, z: 5.35, f: '-z', sit: true }), STK_AI: Object.freeze({ x: -1.75, z: 5.35, f: '-z', sit: true }) });
+export const STK_RUG = Object.freeze({ x: -2.75, z: 4.95, w: 4.2, d: 2.5 });
+export const STK_SIGN = Object.freeze({ x: -4.55, z: 5.95 }); // 깔개 앞 왼쪽 모서리
+// 주식팀 그림 틀(stockseats look) → 3D 사람 모습 (같은 색 · 안경/긴 머리)
+export const stkLook3 = l => { const o = { hair: l?.hair || '#333', shirt: l?.shirt || '#888' }; if (l?.pants) o.pants = l.pants; if (l?.kind === 'glasses') o.glasses = l.glass || '#2a2a2a'; if (l?.kind === 'long') o.long = true; if (l?.acc && l?.kind === 'glasses') o.collar = l.acc; return o; };
+
 // 🏛 v228.103 연구실 회의실 (앞 가운데 빈 바닥 · 긴 탁자 + 둥근 의자 6개 · 📌 게시판 판) · 회의 중이면 참석자가 걸어와 앉음
 export const MEET_T = Object.freeze({ x: 2.0, z: 4.7 });
 const MEET_SEATS = [[-0.8, -1], [0.8, 1], [0.8, -1], [-0.8, 1], [0, -1], [0, 1]].map(([dx, side]) => ({ x: MEET_T.x + dx, z: MEET_T.z + side * 0.68, f: side < 0 ? '+z' : '-z' }));
@@ -66,7 +73,7 @@ const MEET_EXIT = {
   acct: [[2.3, 2.5]], fill: [[5.3, 2.5]], stop: [], cfg: [[-7.6, MEET_LANE]],
 };
 
-export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {}, meet = () => ({ on: false, who: new Set() }) } = {}) {
+export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {}, meet = () => ({ on: false, who: new Set() }), stock = [] } = {}) {
   const info = glInfo();
   if (!info.ok || (info.soft && !force)) return null;
   const three = await import('./../vendor/three.module.min.js');
@@ -78,11 +85,11 @@ export async function createLab3d(box, { force = false, isPaused = () => false, 
     renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
     renderer.shadowMap.enabled = false; renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1.02; // 사무실과 같음
     wrap.appendChild(renderer.domElement);
-    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet });
+    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock: Array.isArray(stock) ? stock.filter(s => s && STK_SEAT[s.id]) : [] });
   } catch (e) { try { renderer.dispose(); renderer.forceContextLoss?.(); } catch { /* 이미 */ } wrap.remove(); throw e; }
 }
 
-function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
+function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock = [] }) {
   const { T, C, M, mesh, at, rbox, cyl, sphere, person, pose, chair3, desk3, plant, canvasTex, glowTex, bake, glassBox, roundTable, floorTex, rugTex } = K;
   const own = []; // 이 파일이 만든 그림·재료 (정리용 · 공유 재료 캐시 M 은 안 지움)
   const mat = (o) => { const m = new T.MeshStandardMaterial(o); own.push(m); return m; };
@@ -310,6 +317,20 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     const pole = at(cyl(0.025, 0.025, 0.9, C.frame, 8), mx - 1.45, 0.45, mz - 0.95); stat.add(pole);
   }
 
+  // ── 📈 주식팀 구석 (v228.169 · 앞 왼쪽 · 초록 깔개 + 책상 2 + 작은 세움 간판 · 오리지널)
+  if (stock.length) {
+    const { x: rx, z: rz, w: rw, d: rd } = STK_RUG;
+    rug(rx, rz, rw, rd, '#9fb79a', '#f3e6d3');
+    const a = stock.some(s => s.id === 'STK_CODE') ? deskAt(STK_SEAT.STK_CODE, { mons: 2, seed: 8 }, '#2f8a5a') : null;
+    const b = stock.some(s => s.id === 'STK_AI') ? deskAt(STK_SEAT.STK_AI, { mons: 1, seed: 9 }, '#5a4fc8') : null;
+    if (a) for (const [dx, r] of [[-0.55, 0.15], [0.52, -0.1]]) { const p = rbox(0.24, 0.012, 0.32, 0.004, '#fffdf4'); p.rotation.y = r; a.add(at(p, dx, 0.8, 0.1)); } // 공부 노트
+    if (b) { b.add(at(cyl(0.045, 0.04, 0.09, '#f2efe9', 10), 0.55, 0.85, 0.15)); b.add(at(rbox(0.22, 0.012, 0.3, 0.004, '#fff3a8'), -0.5, 0.8, 0.12)); } // 컵 · 결재 메모
+    const sgT = tex(320, 80, q => { q.fillStyle = '#24402f'; q.fillRect(0, 0, 320, 80); q.strokeStyle = '#c8f5a0'; q.lineWidth = 4; q.strokeRect(4, 4, 312, 72); text(q, '📈 주식팀 · 모의 준비', 160, 42, 'bold 28px sans-serif', '#f3eee2'); });
+    const sgM = plane(1.2, 0.3, sgT, 0.3); sgM.rotation.y = YAW.cam; at(sgM, STK_SIGN.x, 1.05, STK_SIGN.z); stat.add(sgM);
+    stat.add(at(cyl(0.025, 0.025, 0.9, C.frame, 8), STK_SIGN.x, 0.45, STK_SIGN.z));
+    stat.add(at(plant(0.75), rx + rw / 2 - 0.25, 0, rz + rd / 2 - 0.25)); blob(rx + rw / 2 - 0.25, rz + rd / 2 - 0.25, 0.75);
+  }
+
   stat.add(bake(stat)); // 고정 가구 합치기 (그리기 횟수 ↓) · 빛나는 화면(dyn)은 그대로
 
   // ── 사람
@@ -325,6 +346,18 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     Object.assign(c, { s, sp, sh, seed, route, ri: 0, wait: route ? route[0].w * (0.3 + (seed % 7) / 10) : 0, pos: { x: sp.x, z: sp.z }, yaw: YAW[sp.f], sit: sp.sit ? 1 : 0, ph: 0, walkAmt: 0, act: sp.sit ? 'type' : 'idle', reachT: 0 });
     c.root.position.set(sp.x, 0, sp.z); c.root.rotation.y = c.yaw;
     people.push(c);
+  }
+  // 📈 주식팀 (연구소 직원 아님 · people 에 안 넣음 → 회의·길·상태 바꾸기와 안 이어짐 · 자리에서 타자만)
+  const stkPeople = [];
+  for (const s of stock) {
+    const sp = STK_SEAT[s.id];
+    const c = person(stkLook3(s.look));
+    c.root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    const sh = blob(sp.x, sp.z, 1.0, 1.0, dyn);
+    scene.add(c.root);
+    Object.assign(c, { s, sp, sh, seed: (s.name.charCodeAt(0) * 7) % 97, route: null, ri: 0, wait: 0, pos: { x: sp.x, z: sp.z }, yaw: YAW[sp.f], sit: 1, ph: 0, walkAmt: 0, act: 'type', reachT: 0, stk: true });
+    c.root.position.set(sp.x, 0, sp.z); c.root.rotation.y = c.yaw;
+    stkPeople.push(c);
   }
   const SPEED = 0.0011; // m/ms
   // 🏛 v228.103 회의: 참석자는 길(MEET_LANE)로 들어와 회의 자리에 앉아 말함 · 끝나면 원래 길(없으면 제자리)로
@@ -411,16 +444,25 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     e.querySelector('i').style.background = LAB_DOT[c.s.status];
     layer.appendChild(e); pills[c.s.id] = { e, w: 0, h: 0 };
   }
+  for (const c of stkPeople) { // 📈 회색 점 (근무 아님 · 준비 중)
+    const e = document.createElement('button'); e.type = 'button'; e.className = 'labtag labstk'; e.dataset.lab = c.s.id; e.setAttribute('aria-label', `${c.s.name} · 📈 주식팀 (모의 준비 · 거래 안 함)`);
+    e.innerHTML = `<i></i><span class="le">${c.s.emoji}</span><b>${c.s.name}</b>`;
+    e.querySelector('i').style.background = LAB_DOT.off;
+    layer.appendChild(e); pills[c.s.id] = { e, w: 0, h: 0 };
+  }
   // 🏛 회의실 이름표 (누르면 회의실 판) · 회의 중이면 탁자 위 '🗣 연구 회의' 말풍선 + 앉은 사람 이름표에 🗣
   for (const c of people) { const m = document.createElement('span'); m.className = 'lm'; m.textContent = '🗣'; m.hidden = true; pills[c.s.id].e.appendChild(m); pills[c.s.id].m = m; }
   const mtag = document.createElement('button'); mtag.type = 'button'; mtag.className = 'labtag labmtag'; mtag.dataset.lab = 'meet'; mtag.setAttribute('aria-label', '연구실 회의실 · 게시판 · 연구 회의'); mtag.innerHTML = '<span class="le">🏛</span><b>회의실</b>'; layer.appendChild(mtag);
   const mpl = { e: mtag, w: 0, h: 0 };
+  // 📈 주식팀 구석 이름표 (글만 · 누르면 아님 · 간판 자리)
+  let spl = null;
+  if (stkPeople.length) { const e = document.createElement('span'); e.className = 'labtag labstksign'; e.textContent = '📈 주식팀'; e.setAttribute('aria-hidden', 'true'); layer.appendChild(e); spl = { e, w: 0, h: 0 }; }
   const zl = document.createElement('div'); zl.className = 'labsign'; zl.textContent = LAB_NAME; layer.appendChild(zl);
   layer.addEventListener('click', e => { const b = e.target.closest?.('[data-lab]'); if (b) { e.stopPropagation(); onPick(b.dataset.lab); } });
   const onTap = ev => {
     const r = renderer.domElement.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = null, bd = 34;
-    for (const c of people) for (const hy of [1.0, 1.7]) { const q = proj(c.pos.x, hy - (c.sit > 0.5 ? 0.35 : 0), c.pos.z), d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = c; } }
+    for (const c of [...people, ...stkPeople]) for (const hy of [1.0, 1.7]) { const q = proj(c.pos.x, hy - (c.sit > 0.5 ? 0.35 : 0), c.pos.z), d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = c; } }
     if (best) onPick(best.s.id);
     else { const q = proj(MEET_T.x, 0.8, MEET_T.z); if (Math.hypot(q.x - x, q.y - y) < 48) onPick('meet'); } // 🏛 회의 탁자
   };
@@ -434,11 +476,18 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
       const q = proj(c.pos.x, 2.3 - c.sit * 0.42 + c.body.position.y, c.pos.z);
       items.push({ k: c.s.id, x: q.x, y: q.y, w: pl.w, h: pl.h });
     }
+    for (const c of stkPeople) {
+      const pl = pills[c.s.id];
+      if (!pl.w) { pl.w = pl.e.offsetWidth || 54; pl.h = pl.e.offsetHeight || 18; }
+      const q = proj(c.pos.x, 2.3 - c.sit * 0.42 + c.body.position.y, c.pos.z);
+      items.push({ k: c.s.id, x: q.x, y: q.y, w: pl.w, h: pl.h });
+    }
+    if (spl) { if (!spl.w) { spl.w = spl.e.offsetWidth || 60; spl.h = spl.e.offsetHeight || 18; } const q = proj(STK_RUG.x - 0.3, -0.6, LFZ + 0.35); /* 깔개 앞 (사람 이름표 아래 · 안 다툼) */ items.push({ k: '#s', x: q.x, y: q.y, w: spl.w, h: spl.h }); }
     const talk = people.some(c => c.meet && c.sit > 0.5);
     if (mtag.classList.contains('on') !== talk) { mtag.classList.toggle('on', talk); mtag.innerHTML = talk ? '<span class="le">🗣</span><b>연구 회의</b>' : '<span class="le">🏛</span><b>회의실</b>'; mpl.w = 0; }
     if (!mpl.w) { mpl.w = mtag.offsetWidth || 60; mpl.h = mtag.offsetHeight || 18; }
     { const q = talk ? proj(MEET_T.x, 1.9, MEET_T.z) : proj(MEET_T.x - 1.45, 1.5, MEET_T.z - 0.95); items.push({ k: '#m', x: q.x, y: q.y, w: mpl.w, h: mpl.h }); }
-    for (const b of pillLayout(items, BW, BH, { pad: 3, gap: 2, iter: 30 })) (b.k === '#m' ? mtag : pills[b.k].e).style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
+    for (const b of pillLayout(items, BW, BH, { pad: 3, gap: 2, iter: 30 })) (b.k === '#m' ? mtag : b.k === '#s' ? spl.e : pills[b.k].e).style.transform = `translate(${b.left.toFixed(1)}px,${b.top.toFixed(1)}px)`;
   }
 
   // ── 그리기 루프 (카드가 보일 때만 · 초당 20번 · 절전·숨은 탭이면 멈춤)
@@ -448,6 +497,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet }) {
     t += dt;
     meetSync(t);
     for (const c of people) step(c, dt, t);
+    for (const c of stkPeople) step(c, dt, t);
     renderer.render(scene, cam); dirty = false;
     overlay();
   }

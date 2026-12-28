@@ -183,5 +183,5 @@ test('백업 · sw · main · README', async () => {
   assert.equal(dst2.getItem('pt.stockLog'), '[]'); // 모양이 틀리면 안 덮음
   assert.ok(read('app/sw.js').includes("'js/stockcore.js'"));
   assert.match(read('app/js/main.js'), /stkLogBind\(\{ load: S\.load, save: S\.save \}\)/);
-  assert.match(read('app/README.md').match(/^## .*$/m)[0], /^## v228\.\S+ 📈 주식팀 모의 기본 \(장 시간·휴장일·비용·기록\)$/);
+  assert.match(read('app/README.md'), /^## v228\.\S+ 📈 주식팀 모의 기본 \(장 시간·휴장일·비용·기록\)$/m); // 📈 v228.169 합침: 맨 앞 절은 태민·아이 → 픽셀 랩스일 수 있음
 });
