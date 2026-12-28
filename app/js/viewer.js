@@ -52,6 +52,7 @@ import { adIn } from './acedain.js'; // 📝 v228.126
 import { s4In } from './strong4.js'; // 💪 v228.x
 import { mfIn } from './meetfloor.js'; // 🛎 v228.x
 import { abIn } from './abmeet.js'; // 🔎 v228.x
+import { dgIn } from './dangol.js'; // 🎯 v228.x
 import { wfIn } from './wfloor.js'; // ⚖🗣 v228.x
 import { sbIn } from './scorebonus.js'; // 🏅 v228.x
 import { m3In } from './meet3.js'; import { dwIn } from './dupwait.js'; import { amIn } from './acemore.js'; import { awIn } from './amwait.js'; // ⏳ v228.127 // 👔 v228.111
@@ -236,6 +237,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.awView = awIn(M.amw) || undefined; // ⏳ v228.127 👔 승우 조건 주문 (서버 값 · 대기 목록·차트 선)
     st.s4 = s4In(M.s4) || undefined; // 💪 v228.x 압도적 합의 매수 (서버 값 · 화면용)
     st.sb = sbIn(M.sb) || undefined; // 🏅 v228.x 점수 가산 한 줄 (서버 값 · 화면용)
+    st.dg = dgIn(M.dg) || undefined; // 🎯 v228.x 유진 단골 10 (서버 값)
     st.wf = wfIn(M.wf) || undefined; // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (서버 값)
     st.ab = abIn(M.ab) || undefined; // 🔎 v228.x 회의 관문 현황 (서버 값 · 화면용)
     st.mf = mfIn(M.mf) || undefined; // 🛎 v228.x 회의 매수 바닥 · 깔때기 (서버 값 · 화면용)

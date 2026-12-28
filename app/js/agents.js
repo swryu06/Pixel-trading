@@ -75,7 +75,7 @@ import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete }
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
 import { s4Dain, s4Pre } from './strong4.js'; // 💪 v228.x 압도적 합의는 다인 관망이어도 리스크 위원회·승우로
-import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; import { sqSwap, sqTag, sqMarkY } from './seatq.js'; /* 🪑 v228.x 보통 자리 바꾸기 */ // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
+import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; import { sqSwap, sqTag, sqMarkY } from './seatq.js'; import { dgOrder } from './dangol.js'; /* 🎯 v228.x 유진 단골 10 */ /* 🪑 v228.x 보통 자리 바꾸기 */ // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 // 확신도: AI가 0~1로 답해도 0~100으로 (0.66 → 66)
@@ -849,6 +849,7 @@ async function runResearch0(llm, ctx, io) {
     try { const y = yjSeats({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx.yjHot, M: ctx.snap.sgM, skip: ctx.sqSkip }); if (y) { sub = y.sub; yjTag(ctx.snap.sgM, y.ins); sqMarkY(ctx.snap.sgM, y.ins); for (const x of y.ins) io.say('ZEN', x.say); } } catch { /* 예전 자리 그대로 */ }
     // 🪑 v228.x 보통 AI 자리 → 증명된 출처로 (seatq.js · ⚙ seatSwap): 60분 뒤 성적이 보통보다 0.15%p↑ 나은 출처(n 30↑)의 후보로 보통 자리를 바꿈 (자리 수·AI 비용 그대로 · 보통 자리 1개는 남김) · 말은 회의마다 한 줄
     try { const q = sqSwap({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, M: ctx.snap.sgM, hot: ctx.yjHot, skip: ctx.sqSkip }); if (q?.note) io.say('ZEN', q.note); if (q?.ins?.length) { sub = q.sub; sqTag(ctx.snap.sgM, q.ins); io.say('ZEN', q.say); } } catch { /* 예전 자리 그대로 */ }
+    try { const dq = dgOrder(ctx.cfg, sub, ctx.yjHot); if (dq.moved.length) { sub = dq.sub; io.say('ZEN', `🎯 유진 단골 신호 → 회의 앞으로: ${dq.moved.map(m => m.replace(/^KRW-/, '')).join(', ')} (자리 수 그대로)`); } } catch { /* 🎯 v228.x 유진 단골 10 · 예전 순서 그대로 */ }
     if (sub.length < all.length) {
       aiOut = new Set(all.filter(p => !sub.includes(p)).map(p => p.market)); aiCtx = { ...ctx, snap: { ...ctx.snap, picks: sub } }; ctx.aiCut = aiOut.size;
       const nReach = kPreRows ? kPreRows.filter(r => (r.best0 ?? r.best) >= kPreMin).length : null;
