@@ -190,7 +190,8 @@ export function alInstall(Engine) {
   // 오토는 시작할 때 기준을 적어 둠 → 자동으로 바꾼 기준(45~60)이면 ⚙ 기준을 따름 (직접 고른 70·80 은 그대로)
   wrap('needConf', function (o, a) {
     const v = o.apply(this, a);
-    try { const s = alState(), m = +this.st?.auto?.minConf; if (this.autoOn && fin(+s.cur) && +this.cfg?.minConfidence === +s.cur && m >= AL.lo && m <= AL.hi && alTuneOn(this.cfg) && typeof this.baseConf === 'function') return this.baseConf(); } catch { /* 예전 그대로 */ }
+    // 🔧 검토: 오토 기준이 기본값(50·60)이거나 자동 전·자동이 거친 값일 때만 (오토를 55 로 직접 켰으면 그대로)
+    try { const s = alState(), m = +this.st?.auto?.minConf, ok = new Set([AG.conf, AG.conf0, +s.base, ...(Array.isArray(s.h) ? s.h.flatMap(x => (Array.isArray(x) ? [+x[1], +x[2]] : [])) : [])]); if (this.autoOn && fin(+s.cur) && +this.cfg?.minConfidence === +s.cur && m >= AL.lo && m <= AL.hi && ok.has(m) && alTuneOn(this.cfg) && typeof this.baseConf === 'function') return this.baseConf(); } catch { /* 예전 그대로 */ }
     return v;
   });
 }

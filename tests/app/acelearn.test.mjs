@@ -122,6 +122,7 @@ test('🎚 엔진: 회의 자료 앞에서 한 번 · 오토도 자동 기준을
   const e = new E();
   assert.equal(e.needConf(), 45);
   e.st.auto.minConf = 70; assert.equal(e.needConf(), 70);
+  e.st.auto.minConf = 55; assert.equal(e.needConf(), 55, '오토를 55 로 직접 켰으면 그대로');
   e.st.auto.minConf = 50; e.cfg = { minConfidence: 45, aceTune: 'off' }; assert.equal(e.needConf(), 50, '자동 끔이면 예전 그대로');
   e.cfg = { minConfidence: 45 }; e.meetCtx(); assert.equal(n, 1); assert.equal(e.cfg.minConfidence, 45, '오늘 이미 봄');
   mem.clear();
@@ -138,7 +139,9 @@ test('⚙ 네 곳 · 옮기기 · 💾 · 📋 · SW · ☁️ · README · 고�
   const m = read('app/js/main.js');
   assert.match(m, /for \(const k of \['aceMiss', 'aceTune'\]\) if \(f\.elements\[k\]\) f\.elements\[k\]\.value = c\[k\] === 'off' \? 'off' : 'live';/);
   assert.match(m, /for \(const k of \['aceMiss', 'aceTune'\]\) if \(f\.elements\[k\]\) c\[k\] = f\.elements\[k\]\.value === 'off' \? 'off' : 'live';/);
-  assert.match(m, /S\.agSync\(c, B\.aceAggr, B\.minConfidence\);[^\n]*\n\s*alSync\(c, B\.minConfidence\);/);
+  assert.match(m, /alSync\(c, B\.minConfidence\);[^\n]*\n\s*S\.agSync\(c, B\.aceAggr, B\.minConfidence\);/, 'agSync 앞에서 되돌림');
+  { const st = { cur: 50, base: 55 }, c = L.alSync({ aceAggr: 'off', minConfidence: 50 }, 50, st); S.agSync(c, 'live', 50); assert.equal(c.minConfidence, 55, '자동 전 직접 고른 55 로 (agSync 가 60 으로 안 바꿈)'); }
+  { const st = { cur: 45, base: 50 }, c = L.alSync({ aceAggr: 'off', minConfidence: 45 }, 45, st); S.agSync(c, 'live', 45); assert.equal(c.minConfidence, 60); }
   assert.match(m, /el\.innerHTML = alCard\(alNow\(\), esc\)/);
   assert.match(read('app/index.html'), /<div id="abcard"><\/div><\/div>\n\s*<div class="px card"><h2>📈 승우 결재 성적표/);
   assert.deepEqual(S.alFixS({}), { aceMiss: 'live', aceTune: 'live', alV1: 1 });
