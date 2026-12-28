@@ -2342,7 +2342,7 @@ function formToCfg(f, base = null) {
   c.schedule.weekend = [f.elements.weS.value || '08:30', f.elements.weE.value || '21:00'];
   c.schedule.holidays = f.elements.holidays.value.split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
   c.favorites = f.elements.favorites.value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
-  S.agSync(c, B.aceAggr); // 🔥 v228.x 켬/끔을 바꾸면 확신 기준도 같이 (끔 50 → 60 · 켬 60 → 50)
+  S.agSync(c, B.aceAggr, B.minConfidence); // 🔥 v228.x 켬/끔을 바꾸면 확신 기준도 같이 (끔 50 → 60 · 켬 60 → 50)
   c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(10, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 50)); // 🔟 v175 후보 최대 10
   return { c, numKept };
 }

@@ -31,7 +31,7 @@ const putAg = s => { try { save(AG.st, s); } catch { /* 기록만 */ } return s;
 
 // ── 1 🔥 지시문 (고정 문장 · sm: 🤏 small_buy 칸이 있을 때) ───────────────
 //  cv: 🪙 코드 전환이 있는 결재 (회의 승우) · 대기 작전 결재는 전환이 없어 그 말은 뺌
-export const AG_STANCE = (sm, cv = true) => ` 🔥 공격 원칙: 관망도 비용입니다 (놓친 기회). 비용을 뺀 기대 수익이 플러스면 삽니다. 애매하면 관망 말고 ${sm ? 'small_buy(작게 사기)' : '크기를 줄인 매수(크기 0.25~0.3)'}를 고르세요. 관망(HOLD·reject)은 risk_codes 에서 데이터로 확인된 위험 신호를 하나 이상 골라야만 됩니다${cv ? ` (못 고르면 코드가 작게 사기 ×${AG.k} 로 바꿉니다)` : ''}.`;
+export const AG_STANCE = (sm, cv = true) => ` 🔥 공격 원칙: 관망도 비용입니다 (놓친 기회). 비용을 뺀 기대 수익이 플러스면 삽니다. 애매하면 관망 말고 ${sm ? 'small_buy(작게 사기)' : '크기를 줄인 매수'}를 고르세요. 관망(HOLD·reject)은 risk_codes 에서 데이터로 확인된 위험 신호를 하나 이상 골라야만 됩니다${cv ? ' (못 고르면 코드가 작은 크기 매수로 바꿉니다)' : ''}.`;
 export const agPrompt = (cfg, sm, cv = true) => (agLive(cfg) ? AG_STANCE(sm, cv) : '');
 
 // ── 2 🪙 관망 → 작게 사기 (순수) ───────────────────────────────────────
@@ -47,6 +47,7 @@ export function agWhyNot(o = {}) {
   if (!agHeld(a, o.bar)) return '관망 아님';
   if (o.unread) return '답을 못 읽음';
   if (o.busy || a.am || a.amS || a.dv || a.av) return '다른 길';
+  if (o.rest) return '👔 거절권만 쉼';
   const c = agCodes(a); if (c.length) return `위험 신호 ${c.join('·')}`;
   if (o.hard) return `막음 ${o.hard}`;
   if (!(fin(+o.ev) && +o.ev > 0)) return `기대 수익 ${fin(+o.ev) ? sg(+o.ev) : '—'}%`;
@@ -122,6 +123,13 @@ export function agInstall(Engine) {
     const res = a[0];
     if (res?.ag) { const a2 = [...a]; a2[1] = a2[1] ?? Date.now(); a2[2] = { ...(a2[2] || {}), noWait: true }; return o.apply(this, a2); }
     return o.apply(this, a);
+  });
+  // 🔧 검토: 오토는 시작할 때 확신 기준을 적어 둠(st.auto.minConf) → 예전 60 으로 켜 둔 오토(서버 늘 켬)는 50 이 안 먹음
+  //  🔥 실전 · ⚙ 기준이 50(기본) · 오토 기준이 예전 기본 60(또는 50) 일 때만 ⚙ 기준을 따름 (직접 고른 70·80·90 은 그대로)
+  wrap('needConf', function (o, a) {
+    const v = o.apply(this, a);
+    try { const m = +this.st?.auto?.minConf; if (this.autoOn && agLive(this.cfg) && +this.cfg?.minConfidence === AG.conf && (m === AG.conf0 || m === AG.conf) && typeof this.baseConf === 'function') return this.baseConf(); } catch { /* 예전 그대로 */ }
+    return v;
   });
   wrap('approveNow', async function (o, a) {
     try { const pd = this.st?.pending; if (pd?.ai?.ag && !pd.agDone) { const r = agCap(pd, this.cfg); if (r) this.log?.(`🪙 ${pd.name || pd.market}: 작게 사기 전환은 키운 배수 없이 → ${won(r.tot)}원 → ${won(r.krw)}원`, 'ACE'); } } catch { /* 크기 그대로 */ }

@@ -1549,10 +1549,11 @@ export function agMigrate(ls = LS) {
 }
 agMigrate();
 // ⚙ 저장할 때 🔥 켬/끔이 바뀌면 확신 기준도 같이 (끔: 50 → 60 · 켬: 60 → 50 · 다른 값은 직접 고른 값이라 그대로)
-export function agSync(c, was) {
+export function agSync(c, was, conf0 = undefined) {
   if (!c || typeof c !== 'object') return c;
   const on = c.aceAggr !== 'off', on0 = was !== 'off';
   if (on === on0) return c;
+  if (conf0 !== undefined && +c.minConfidence !== +conf0) return c; // 🔧 검토: 같은 저장에서 확신 기준도 직접 바꿨으면 그 값 그대로
   if (!on && +c.minConfidence === 50) c.minConfidence = 60;
   if (on && +c.minConfidence === 60) c.minConfidence = 50;
   return c;

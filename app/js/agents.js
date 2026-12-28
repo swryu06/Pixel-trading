@@ -1773,8 +1773,8 @@ async function runResearch0(llm, ctx, io) {
     if (!skip && !veto && !cf && aReq && !amX?.w && !(acOn && a.cond && (() => { try { return acLive(ctx.cfg); } catch { return false; } })())) {
       try {
         const held = agHeld(a, bar), rr = held ? { market: pick.market, pick, plan, ace: { ...a, risk_codes: a.forced === 'HOLD' ? [] : a.risk_codes }, zen: z || null, guard: { team: views || {} } } : null;
-        const hard = (h => (h === 'stopfar' ? '' : h)) /* 손절 멂(stopfar)은 ⚖ 정찰 손절 규칙이라 뺌 (×0.3 이 크기로 막음) */(rr ? abHardNo(rr, ctx.cfg) : ''), ev = rr ? abEvOf(rr, { rt: ((+ctx.cfg.feePct || 0) + (+ctx.cfg.slippagePct || 0)) * 2 + (+pick.book?.spreadPct > 0 ? +pick.book.spreadPct : 0) }).ev : null;
-        if (held && !agWhyNot({ cfg: ctx.cfg, a: a.forced === 'HOLD' && a.decision === 'BUY' ? { ...a, risk_codes: [] } : a, bar, hard, ev, skip, veto, cf, unread: !!av?.unread })) {
+        const hard = (h => (h === 'stopfar' ? '' : h)) /* 손절 멂(stopfar)은 ⚖ 정찰 손절 규칙이라 뺌 (×0.3 이 크기로 막음) */(rr ? abHardNo(rr, ctx.cfg, { b: top }) : '') /* 점수판 큰 악재(hv)도 막음 */, ev = rr ? abEvOf(rr, { rt: ((+ctx.cfg.feePct || 0) + (+ctx.cfg.slippagePct || 0)) * 2 + (+pick.book?.spreadPct > 0 ? +pick.book.spreadPct : 0) }).ev : null;
+        if (held && !agWhyNot({ cfg: ctx.cfg, a: a.forced === 'HOLD' && a.decision === 'BUY' ? { ...a, risk_codes: [] } : a, bar, hard, ev, skip, veto, cf, unread: !!av?.unread, busy: !!au?.live && au.act === 'W' /* 다인 대기 한 줄 관망은 뒤따르는 길 없음 (insp 와 같음) */, rest: !!(av && hk && zx && (() => { try { return avBlock(ctx.cfg) === 'rest'; } catch { return false; } })()) /* 같은 자리 👔 거절권만이 손해로 쉬는 중이면 안 바꿈 */ })) {
           agApply(a, { bar, cap: hk?.size ? Math.min(1, hk.size) : 1 });
           if (av) av.verdict = 'approve';
           try { agTake(); } catch { /* 셈만 */ }

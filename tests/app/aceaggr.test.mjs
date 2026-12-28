@@ -17,8 +17,9 @@ test('🔥 모드 · 위험 신호 목록 = 회의 risk_codes 목록 · 지시�
   assert.deepEqual([...G.AG_CODES].sort(), Object.keys(A.RISKS).sort());
   assert.equal(G.agPrompt({ aceAggr: 'off' }, true), '');
   const t = G.agPrompt({}, true);
-  assert.match(t, /관망도 비용입니다 \(놓친 기회\)/); assert.match(t, /비용을 뺀 기대 수익이 플러스면 삽니다/); assert.match(t, /애매하면 관망 말고 small_buy\(작게 사기\)/); assert.match(t, /×0\.3/);
-  assert.match(G.agPrompt({}, false), /크기를 줄인 매수\(크기 0\.25~0\.3\)/);
+  assert.match(t, /관망도 비용입니다 \(놓친 기회\)/); assert.match(t, /비용을 뺀 기대 수익이 플러스면 삽니다/); assert.match(t, /애매하면 관망 말고 small_buy\(작게 사기\)/); assert.match(t, /못 고르면 코드가 작은 크기 매수로 바꿉니다/);
+  assert.match(G.agPrompt({}, false), /크기를 줄인 매수를 고르세요/); assert.doesNotMatch(G.agPrompt({}, false), /0\.25~0\.3/, 'ACE_TIMING(0.25~0.5)과 안 부딪힘');
+  assert.doesNotMatch(t, /×0\.3/, '👔 거절권만 ×0.5 안내와 안 부딪힘 (숫자 없음)');
   assert.equal(G.agPrompt({}, true), G.agPrompt({ aceAggr: 'live' }, true), '고정 문장 (캐시 그대로)');
 });
 test('🪙 바꿔도 되나: 관망 · 코드 없음 · HARD 없음 · 기대 수익 + 만 · 다른 길·끔·표본 감사·못 읽음이면 안 함', () => {
@@ -34,6 +35,8 @@ test('🪙 바꿔도 되나: 관망 · 코드 없음 · HARD 없음 · 기대 �
   for (const k of ['skip', 'veto', 'cf']) assert.equal(G.agWhyNot({ ...o, [k]: true }), '승우 결재 아님', k);
   assert.equal(G.agWhyNot({ ...o, unread: true }), '답을 못 읽음');
   for (const k of ['am', 'amS', 'dv', 'av']) assert.equal(G.agWhyNot({ ...o, a: { ...o.a, [k]: 1 } }), '다른 길', k);
+  assert.equal(G.agWhyNot({ ...o, busy: true }), '다른 길', '다인 대기 한 줄 관망');
+  assert.equal(G.agWhyNot({ ...o, rest: true }), '👔 거절권만 쉼');
   assert.equal(G.agWhyNot({ ...o, a: { decision: 'BUY', risk_codes: [] } }), '관망 아님');
   // enforceRisk 가 코드 없는 반대를 낮은 확신 매수로 넘겼는데 🎚 기준 아래 → 곧 관망이라 같은 '관망'
   assert.ok(G.agHeld({ decision: 'BUY', forced: 'HOLD', confidence: 35 }, bar));
@@ -160,9 +163,11 @@ test('🔧 두 번 안 삼: ⚖ 정찰 구제 · 🛎 회의 바닥은 ag 후보
   const s = read('app/js/agents.js');
   const iAg = s.indexOf('agApply(a, { bar'), iDv = s.indexOf('await dvRun(');
   assert.ok(iAg > 0 && iDv > iAg, '🪙 이 🗣 앞');
+  assert.match(s, /abHardNo\(rr, ctx\.cfg, \{ b: top \}\)/, '점수판 큰 악재(hv)도 HARD');
+  assert.match(s, /busy: !!au\?\.live && au\.act === 'W'/); assert.match(s, /avBlock\(ctx\.cfg\) === 'rest'/);
   assert.match(s, /OPP_RULE \+ ACE_TIMING\(amP\) \+ agPrompt\(ctx\.cfg, amP\) \+ FAIR_RULE/);
   assert.match(s, /ACE_TIMING\(false\) \+ agPrompt\(ctx\.cfg, false, false\) \+ RISK_RULE/);
-  assert.doesNotMatch(G.agPrompt({}, false, false), /코드가 작게 사기/, '대기 작전 결재는 전환이 없어 그 말 없음');
+  assert.doesNotMatch(G.agPrompt({}, false, false), /못 고르면 코드가/, '대기 작전 결재는 전환이 없어 그 말 없음');
 });
 
 // ── ⚙ 네 곳 · 옮기기 · 백업 · 📋 · SW · ☁️ · README · 고정 파일 ─────────
@@ -173,7 +178,7 @@ test('⚙ 네 곳 · 확신 기준 50 · 옮기기(60 → 50 한 번) · 켬/끔
   const m = read('app/js/main.js');
   assert.match(m, /if \(f\.elements\.aceAggr\) f\.elements\.aceAggr\.value = c\.aceAggr === 'off' \? 'off' : 'live';/);
   assert.match(m, /if \(f\.elements\.aceAggr\) c\.aceAggr = f\.elements\.aceAggr\.value === 'off' \? 'off' : 'live';/);
-  assert.match(m, /S\.agSync\(c, B\.aceAggr\)/);
+  assert.match(m, /S\.agSync\(c, B\.aceAggr, B\.minConfidence\)/);
   assert.match(m, /abCard\(abNow\(\)\) \+ wfCard\(wfNow\(\)\) \+ agCard\(agNow\(\)\)/);
   assert.deepEqual(S.agFixS({ minConfidence: 60 }), { minConfidence: 50, aceAggr: 'live', agV1: 1 });
   assert.equal(S.agFixS({ minConfidence: 70 }).minConfidence, 70, '직접 바꾼 값은 그대로');
@@ -184,6 +189,8 @@ test('⚙ 네 곳 · 확신 기준 50 · 옮기기(60 → 50 한 번) · 켬/끔
   assert.equal(S.agSync({ aceAggr: 'live', minConfidence: 60 }, 'off').minConfidence, 50);
   assert.equal(S.agSync({ aceAggr: 'off', minConfidence: 55 }, 'live').minConfidence, 55);
   assert.equal(S.agSync({ aceAggr: 'live', minConfidence: 60 }, 'live').minConfidence, 60, '안 바꿨으면 그대로');
+  assert.equal(S.agSync({ aceAggr: 'off', minConfidence: 50 }, 'live', 55).minConfidence, 50, '같은 저장에서 직접 50 으로 바꿨으면 그대로');
+  assert.equal(S.agSync({ aceAggr: 'off', minConfidence: 50 }, 'live', 50).minConfidence, 60);
   const B = await import('../../app/js/backup.js');
   assert.ok(B.LEVER_KEYS.includes('aceAggrSt'));
   assert.match(read('app/js/backup.js'), /if \(!\(o\.agV1 >= 1\)\) agFixS\(o\);/);
@@ -197,4 +204,15 @@ test('⚙ 네 곳 · 확신 기준 50 · 옮기기(60 → 50 한 번) · 켬/끔
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/aceaggr|aceAggr/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.doesNotMatch(read('app/js/aceaggr.js'), /claude-|haiku-\d|sonnet-\d|opus-\d/i, '모델 이름 없음');
+});
+
+test('🔧 오토 확신 기준: 예전 60 으로 켠 오토도 🔥 실전 · ⚙ 50 이면 ⚙ 따름 · 직접 고른 70 · 끔이면 예전 그대로', () => {
+  class E { constructor() { this.cfg = { minConfidence: 50 }; this.st = { auto: { on: true, minConf: 60 } }; } get autoOn() { return !!this.st.auto?.on; } baseConf() { return this.cfg.minConfidence; } needConf() { return this.autoOn ? Math.max(this.baseConf(), this.st.auto.minConf) : this.baseConf(); } }
+  G.agInstall(E);
+  const e = new E();
+  assert.equal(e.needConf(), 50);
+  e.st.auto.minConf = 70; assert.equal(e.needConf(), 70, '직접 고른 값');
+  e.st.auto.minConf = 60; e.cfg = { minConfidence: 60, aceAggr: 'off' }; assert.equal(e.needConf(), 60);
+  e.cfg = { minConfidence: 55 }; assert.equal(e.needConf(), 60, '⚙ 직접 바꾼 값이면 예전 그대로');
+  e.st.auto.on = false; e.cfg = { minConfidence: 50 }; assert.equal(e.needConf(), 50);
 });
