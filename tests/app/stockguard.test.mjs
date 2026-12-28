@@ -264,7 +264,7 @@ test('카드 · sw · 백업 모양 · README', () => {
     assert.ok(read('app/sw.js').includes("'js/stockguard.js'"));
     assert.match(read('app/js/backup.js'), /stockProofSt: v => /);
     const rd = read('app/README.md');
-    assert.equal(rd.match(/^## .*$/m)[0], '## v228.170 📈 주식팀 모의 보호 (증명 기준·기준선·분리·아이 예산·현실 체결·액면분할)');
+    assert.match(rd, /^## v228\.\S+ 📈 주식팀 모의 보호 \(증명 기준·기준선·분리·아이 예산·현실 체결·액면분할\)$/m); // 🔑 v228.171 토스 키 칸 절이 위에 올라옴
   });
 });
 
