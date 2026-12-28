@@ -8,21 +8,21 @@ const S = await import('../../app/js/store.js');
 const Z = await import('../../app/js/zenoff.js');
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 
-test('기본 80 (⚙ 없음 · 기본 설정)', () => {
+test('기본 160 (⚙ 없음 · 기본 설정 · 🔓 v228.x A안 2: 80 → 160)', () => {
   mem.clear();
-  assert.equal(Z.ZO.cap, 80);
-  assert.equal(Z.aceCapOf(undefined), 80); assert.equal(Z.aceCapOf({}), 80);
-  assert.equal(Z.capRead(Date.now()).max, 80);
-  assert.match(read('app/js/store.js'), /^\s*aceCap: 80,/m);
+  assert.equal(Z.ZO.cap, 160);
+  assert.equal(Z.aceCapOf(undefined), 160); assert.equal(Z.aceCapOf({}), 160);
+  assert.equal(Z.capRead(Date.now()).max, 160);
+  assert.match(read('app/js/store.js'), /^\s*aceCap: 160,/m);
 });
 
-test('⚙ 값 지킴 · 범위 끝값 · 이상한 값 → 80', () => {
+test('⚙ 값 지킴 · 범위 끝값 · 이상한 값 → 160', () => {
   assert.equal(Z.aceCapOf({ aceCap: 30 }), 30);
   assert.equal(Z.aceCapOf({ aceCap: '120' }), 120);
   assert.equal(Z.aceCapOf({ aceCap: 55.6 }), 56);
   assert.equal(Z.aceCapOf({ aceCap: 5 }), 20); assert.equal(Z.aceCapOf({ aceCap: 0 }), 20);
   assert.equal(Z.aceCapOf({ aceCap: 999 }), 200);
-  for (const v of ['', null, 'abc', NaN, Infinity, {}]) assert.equal(Z.aceCapOf({ aceCap: v }), 80, String(v));
+  for (const v of ['', null, 'abc', NaN, Infinity, {}]) assert.equal(Z.aceCapOf({ aceCap: v }), 160, String(v));
   assert.equal(Z.capRead(Date.now(), { aceCap: 30 }).max, 30);
 });
 
@@ -30,8 +30,8 @@ test('오늘 센 수 그대로 이어서 (저장 모양 { d, n } 그대로)', ()
   mem.clear();
   const now = Date.now(), d = Z.kstDay(now);
   S.save('zoCap', { d, n: 40 }); // 예전 한도 40 을 다 쓴 날
-  assert.deepEqual(Z.capRead(now), { d, n: 40, max: 80 });
-  assert.equal(Z.capOk(Z.capRead(now), false), true, '80 이면 더 봄');
+  assert.deepEqual(Z.capRead(now), { d, n: 40, max: 160 });
+  assert.equal(Z.capOk(Z.capRead(now), false), true, '160 이면 더 봄');
   assert.equal(Z.capTake(now), 41);
   assert.deepEqual(S.load('zoCap', null), { d, n: 41 });
   assert.equal(Z.capRead(now + 86400e3).n, 0, '다음 날 0');
@@ -40,11 +40,11 @@ test('오늘 센 수 그대로 이어서 (저장 모양 { d, n } 그대로)', ()
 test('한도 끝에서: 확실 후보만', () => {
   mem.clear();
   const now = Date.now(), d = Z.kstDay(now);
-  S.save('zoCap', { d, n: 79 });
+  S.save('zoCap', { d, n: 159 });
   assert.equal(Z.capOk(Z.capRead(now), false), true);
-  S.save('zoCap', { d, n: 80 });
+  S.save('zoCap', { d, n: 160 });
   assert.equal(Z.capOk(Z.capRead(now), false), false); assert.equal(Z.capOk(Z.capRead(now), true), true);
-  assert.equal(Z.capOk(Z.capRead(now, { aceCap: 100 }), false), true, '⚙ 100 이면 아직 됨');
+  assert.equal(Z.capOk(Z.capRead(now, { aceCap: 180 }), false), true, '⚙ 180 이면 아직 됨');
   S.save('zoCap', { d, n: 30 });
   assert.equal(Z.capOk(Z.capRead(now, { aceCap: 30 }), false), false, '⚙ 30 이면 찼음');
   // 회의는 ⚙ 값으로 읽음 · 성적표도

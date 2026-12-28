@@ -46,7 +46,7 @@ export function tnRows(list = [], lo = -Infinity) {
   for (const p of list || []) {
     if (!p || p.src !== 'TEAM') continue;
     const t = Date.parse(p.at); if (!fin(t) || t < lo || typeof p.market !== 'string' || !teamRow(p)) continue; // lo: 이보다 오래된 줄은 안 풂 (틱 가볍게)
-    out.push({ t, d: kstDay(t), m: p.market, at: String(p.at), x: featOf(p), y: fin(p.xr) ? clamp(p.xr, TN.lo, TN.hi) : null, pend: p.xr === null, pass: fin(p.need) && p.total >= p.need, lev: fin(p.ev) ? p.ev : null, v: votesOf(p), cn: fin(p.cn) ? p.cn : null, cnK: fin(p.cnK) ? p.cnK : null, cnD: fin(p.cnD) ? p.cnD : null });
+    out.push({ t, d: kstDay(t), m: p.market, at: String(p.at), x: featOf(p), y: fin(p.xr) ? clamp(p.xr, TN.lo, TN.hi) : null, pend: p.xr === null, pass: fin(p.need) && p.total >= p.need, lev: fin(p.ev) ? p.ev : null, v: votesOf(p), cn: fin(p.cn) ? p.cn : null, cnK: fin(p.cnK) ? p.cnK : null, cnD: fin(p.cnD) ? p.cnD : null, ...(typeof p.so === 'string' ? { so: p.so } : {}) }); // 🔓 v228.x so: 자리 출처 (🤝 바탕 출처별)
   }
   return out.sort((a, b) => a.t - b.t || (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
 }
@@ -222,7 +222,7 @@ export function tnTick(cfg, now = Date.now(), { list = null } = {}) {
   // 🤝 합의 모델 (회의 한 줄 · 사무실 표지판 · 점수판 cn) · ⚖ 실전 무게: 6시간에 한 번 (⚙ 와 상관없이 · AI 0원)
   const m0 = load(CN_KEY, null);
   const old6 = Array.isArray(st.hw) && st.hw.length !== CS_STAFF.length; // 🔧 v226.15b 6시간 다시 배움이 먼저 7명으로 바꿔도 아래 관문 초기화는 꼭 함
-  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length) || (Array.isArray(m0.e) && !m0.mb)) { // 🤝 v228.x 크기별 바탕 없는 예전 모델 → 바로 다시 배움 // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
+  if (!m0 || !fin(m0.at) || now - m0.at >= TN.retrainH * 3600e3 || now < m0.at || (Array.isArray(m0.e) && m0.e.length !== CS_STAFF.length) || (Array.isArray(m0.e) && !m0.mb) || (Array.isArray(m0.e) && m0.mb && !m0.mb.src)) { // 🔓 v228.x 출처별 바탕 없는 모델 → 바로 다시 배움 // 🤝 v228.x 크기별 바탕 없는 예전 모델 → 바로 다시 배움 // 🔧 v210.2 직원 수 바뀌면 바로 다시 배움
     const R = RW().filter(r => fin(r.y) && r.t <= now && r.t >= now - CS.trainDays * 86400e3);
     const H = hitsOf(L(), now), m = csTrain(R, H), m6 = csTrain(R, H, NS6); // 🤝 v212 6명(하준 뺌) 모델도 같이 (7명이 확실히 나쁘면 이걸 씀)
     save(CN_KEY, m ? { ...m, at: now, ...(m6 ? { m6 } : {}), mb: cbTrain(R, { lo: CS.lo, hi: CS.hi }) } : { at: now, none: true, n: R.length }); // 🤝 v228.x mb: 바탕 크기별 (대형 · 그 외 · 같은 30일 채점 끝난 줄)

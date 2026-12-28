@@ -22,7 +22,7 @@ import { AM, AM_G, AM_KO, amMode, amRest, amStat } from './acemore.js';
 import { sqPhase } from './seatq.js'; // 🪑 v228.x
 import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
-import { cbMode } from './cnbase.js'; // 🤝 v228.x
+import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
@@ -167,6 +167,11 @@ plRegister({ id: 'strongBuy', name: '💪 압도적 합의 매수', set: 'strong
   progress: cx => { let T = []; try { const from = +s4State().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.s4 && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-S4.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: S4.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 plRegister({ id: 'baseBySize', name: '🤝 합의 바탕 크기별', set: 'baseBySize', ez: '합의 바탕을 대형·그 외 따로 (20줄 모자라면 절반)', own: 'cnbase',
   state: cx => (cbMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
+// 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김 (켬/끔 · 바로 실전)
+plRegister({ id: 'baseBySrc', name: '🤝 합의 바탕 출처별', set: 'baseBySrc', ez: '바탕을 자리 출처별 30일 결과로 (20줄 모자라면 크기별)', own: 'cnbase',
+  state: cx => (cbSrcMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
+plRegister({ id: 'hideBase', name: '🙈 승우에겐 바탕 숨김', set: 'hideBase', ez: 'AI 에게는 직원 몫 합만 · 관문은 전체 기대 그대로', own: 'consensus',
+  state: cx => (cx.cfg?.hideBase === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)
 plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait', ez: '같은 코인 작전이 두 회의에서 겹치면 ×1.5 · 손해면 3일 쉼', own: 'dupwait',
   state: cx => { const p = dwPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

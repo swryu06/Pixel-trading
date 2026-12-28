@@ -238,7 +238,7 @@ test('🔧 🤝 합의 한 줄: 🤝 합의 투표가 토너먼트에서 증명�
   assert.equal(on({}), false, '다른 선수 우승');
   S.save(T.STATE_KEY, { g: { open: true, mode: 'auto', w: 'cons', full: true, blk: 1 } });
   assert.equal(on({}), false, '🎯 관문에 막힘');
-  assert.match(read('app/js/agents.js'), /const cnP = !cnL \? '' : cn0\.raw \? `\$\{cnL\} \(임시 · 배운 무게 없음 · 참고만\)` : .*ctx\.cnPrompt\?\.\(\).* \? cnL : `\$\{cnL\} \(참고용 · 아직 증명 전 — 토론·데이터가 우선\)`/); // 🤝 합의 항상: 증명 전·임시는 꼬리표
+  assert.match(read('app/js/agents.js'), /const cnTag = l => \(!l \? '' : cn0\.raw \? `\$\{l\} \(임시 · 배운 무게 없음 · 참고만\)` : .*ctx\.cnPrompt\?\.\(\).* \? l : `\$\{l\} \(참고용 · 아직 증명 전 — 토론·데이터가 우선\)`\);/); assert.match(read('app/js/agents.js'), /const cnP = cnTag\(cnL\)/); // 🤝 합의 항상: 증명 전·임시는 꼬리표 · 🔓 v228.x cnTag 로 묶음 (바탕 숨긴 줄·전체 줄 같은 꼬리표)
   lsData.clear();
 });
 

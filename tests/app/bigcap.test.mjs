@@ -44,7 +44,7 @@ test('🎚 기준 아래 BUY → 관망 · 승우 한 줄 · ✅ 최종 계획�
   const r = await A.runResearch(llm, ctx(ETH, {}, { style: 'scalp' }), o);
   const ace = llm.reqs.find(q => q.who === 'ACE');
   assert.ok(ace, '승우 부름');
-  assert.match(ace.user, /🎚 이번 매수 기준: 매수 확신 64%\. 확신이 64%보다 낮으면 BUY 가 아니라 HOLD\(관망\)/);
+  assert.match(ace.user, /🎚 이번 매수 기준: 매수 확신 64%\. 확신이 64%보다 낮아도 사는 근거가 있으면 HOLD 대신 크기를 줄인 매수/); // 🔓 v228.x A안 3 (문구 바꿈 · 기준·관망 판정은 그대로)
   assert.equal(r.decision, 'HOLD'); assert.equal(r.ace.decision, 'HOLD'); assert.equal(r.bh, 1); assert.equal(r.wait, null);
   assert.equal(r.guard.approve, false);
   assert.ok(o.said.some(([w, t]) => w === 'ACE' && t.includes('매수 의견이지만 확신 42% < 기준 64라 이번엔 안 삼 (관망)')), o.said.map(x => x.join(':')).join('\n'));
@@ -116,14 +116,15 @@ test('🏦 대형 코인은 🤖 코드 판정으로 대신 안 함 · 승우 �
   mem.clear();
   const d = Z.capRead().d; S.save('zoCap', { d, n: 999 });
   const ace = { decision: 'HOLD', confidence: 30, size_multiplier: 0.5, summary: '관망' };
+  const IA = { inspectPanel: 'auto' }; // 🔓 v228.x A안 2: 감사 끔(기본)이면 점수 ≥ 기준+1 후보는 한도 면제 → 이 검사는 감사 켬(못 봄)으로 예전 한도 길을 봄 (면제는 abplan.test)
   let llm = fakeLLM(ace, ETH), o = io();
-  let r = await A.runResearch(llm, ctx(ETH), o);
+  let r = await A.runResearch(llm, ctx(ETH, {}, IA), o);
   assert.ok(llm.calls.includes('ACE'), '한도를 다 써도 대형 코인은 승우');
   assert.notEqual(r.reason, 'zocap');
   assert.ok(o.said.some(([w, t]) => w === 'ACE' && t.startsWith(B.BIG_SAY) && /다 썼지만/.test(t)), o.said.map(x => x.join(':')).join('\n'));
   mem.clear(); S.save('zoCap', { d, n: 999 });
   llm = fakeLLM(ace, SMALL); o = io();
-  r = await A.runResearch(llm, ctx(SMALL), o);
+  r = await A.runResearch(llm, ctx(SMALL, {}, IA), o);
   assert.ok(!llm.calls.includes('ACE')); assert.equal(r.reason, 'zocap');
   // 🤖 코드 판정: 대형 코인은 aceSkip 이 맞아도 진짜 승우 (소스)
   const src = read('app/js/agents.js');

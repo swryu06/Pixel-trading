@@ -117,7 +117,7 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
   const r = await runResearch(llm, ctx({ consensus: board => C.csBoard(board, { m: M, cfg: {} }), cnPrompt: () => true }), o);
   assert.equal(r.decision, 'BUY');
   const by = w => llm.reqs.filter(q => q.who === w);
-  for (const w of ['ZEN', 'ACE']) { assert.ok(by(w).length, w); assert.ok(by(w).every(q => /🤝 합의실 \(분석 직원 7명이 서로 안 보고 낸 점수\): \d\/7 산다/.test(q.user)), w); }
+  for (const w of ['ZEN', 'ACE']) { assert.ok(by(w).length, w); assert.ok(by(w).every(q => /🤝 (합의실 \(분석 직원 7명이 서로 안 보고 낸 점수\): \d\/7 산다|합의 몫 [+−]?\d\.\d\d \(사요 \d\/7)/ /* 🔓 v228.x ⚙ hideBase: 승우·도현엔 바탕 숨긴 몫 줄 */.test(q.user)), w); }
   for (const w of ['BULL', 'BEAR', 'TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'BLITZ']) for (const q of by(w)) assert.doesNotMatch(txt(q), /합의/, w);
   assert.ok(by('BULL').length && by('BEAR').length, '토론은 열림');
   // 한 줄은 짧게 (AI 비용)
@@ -133,15 +133,15 @@ test('🤝 지시문: 합의 한 줄은 도현(ZEN)·승우(ACE)에만 · 강혁
     const l3 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o3 = io();
     await runResearch(l3, ctx({ consensus: board => C.csBoard(board, { m, cfg: {} }), cnPrompt: () => on }), o3);
     const b3 = w => l3.reqs.filter(q => q.who === w);
-    for (const w of ['ZEN', 'ACE']) { assert.ok(b3(w).length, w); for (const q of b3(w)) { const ln = q.user.split('\n').find(l => l.startsWith('🤝 합의실')); assert.ok(ln && tag.test(ln), `${w} m ${!!m} · on ${on}: ${ln}`); assert.doesNotMatch([q.system, q.shared].filter(Boolean).join('\n'), /합의실/, '캐시 쪽엔 없음'); } }
-    for (const w of ['BULL', 'BEAR', 'TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'BLITZ']) for (const q of b3(w)) assert.doesNotMatch(txt(q), /합의실/, w);
+    for (const w of ['ZEN', 'ACE']) { assert.ok(b3(w).length, w); for (const q of b3(w)) { const ln = q.user.split('\n').find(l => l.startsWith('🤝 합의')); assert.ok(ln && tag.test(ln), `${w} m ${!!m} · on ${on}: ${ln}`); assert.doesNotMatch([q.system, q.shared].filter(Boolean).join('\n'), /합의실/, '캐시 쪽엔 없음'); } }
+    for (const w of ['BULL', 'BEAR', 'TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'BLITZ']) for (const q of b3(w)) assert.doesNotMatch(txt(q), /합의실|합의 몫/, w);
     assert.ok(o3.cons.length >= 1, '사무실 표지판은 그대로');
   }
   // 합의가 없으면(실패) 예전 그대로 · 한 줄 없음
   mem.clear();
   const llm2 = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), r2 = await runResearch(llm2, ctx({ consensus: () => { throw new Error('x'); } }), io());
   assert.equal(r2.decision, 'BUY'); assert.equal(r2.market, r.market);
-  assert.ok(llm2.reqs.every(q => !/합의실/.test(txt(q)))); assert.ok(r2.board.every(x => x.cn === undefined));
+  assert.ok(llm2.reqs.every(q => !/합의실|합의 몫/.test(txt(q)))); assert.ok(r2.board.every(x => x.cn === undefined));
   // 엔진: 점수판 줄에 cn · cnK · cnD · pkA 를 남김 (v178 묶어 쓰기 안)
   const eng = read('app/js/engine.js');
   assert.match(eng, /\.\.\.\(Number\.isFinite\(b\.cn\) \? \{ cn: b\.cn, cnK: b\.cnK, cnD: b\.cnD \} : \{\}\), \.\.\.\(b\.pkA \? \{ pkA: b\.pkA \} : \{\}\)/);
@@ -371,8 +371,8 @@ test('🤝 합의 항상 승우에게: cnPrompt 없음·터짐 → 참고용 꼬
     for (const w of ['ZEN', 'ACE']) {
       const a = rq.filter(q => q.who === w), b = live.filter(q => q.who === w);
       assert.ok(a.length && a.length === b.length, w);
-      a.forEach((q, i) => { assert.equal(q.system, b[i].system, `${w} system 같음`); assert.equal(q.shared, b[i].shared, `${w} shared 같음`); assert.ok(q.user.split('\n').some(l => /^🤝 합의실 .*\(참고용 · 아직 증명 전 — 토론·데이터가 우선\)$/.test(l)), w); });
+      a.forEach((q, i) => { assert.equal(q.system, b[i].system, `${w} system 같음`); assert.equal(q.shared, b[i].shared, `${w} shared 같음`); assert.ok(q.user.split('\n').some(l => /^🤝 합의(실| 몫) .*\(참고용 · 아직 증명 전 — 토론·데이터가 우선\)$/.test(l)), w); });
     }
-    for (const q of rq) if (!['ZEN', 'ACE'].includes(q.who)) assert.doesNotMatch([q.system, q.shared, q.user].filter(Boolean).join('\n'), /합의실/, q.who);
+    for (const q of rq) if (!['ZEN', 'ACE'].includes(q.who)) assert.doesNotMatch([q.system, q.shared, q.user].filter(Boolean).join('\n'), /합의실|합의 몫/, q.who);
   }
 });

@@ -26,7 +26,7 @@ import { simTrade, kstTo } from './backtest.js';
 import { normCandles } from './ta.js';
 import { SCALP } from './sim.js';
 
-export const ZO = { cap: 80, capMin: 20, capMax: 200, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 95, sureDays: 5, sureP2: 0.025, minDays: 3 };
+export const ZO = { cap: 160, capW: 80, capMin: 20, capMax: 200, sureP: 1, sureC: 0.25, waitMax: 30, pctMax: 2, keep: 200, scoreMin: 95, sureDays: 5, sureP2: 0.025, minDays: 3 };
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -44,15 +44,21 @@ export const zoSure = ip => !!ip && !ip.tmp && ip.v === 'B' && fin(+ip.P) && fin
 // ④ 승우 하루 한도 (한국 날짜)
 //  🔧 v226.33 ⚙ aceCap (정수 20~200 · 기본 80 · 비었거나 숫자 아님 → 80 · 범위 밖 → 끝값) · 세는 곳 'zoCap' { d, n } 모양 그대로 (오늘 센 수 이어서)
 export const aceCapOf = cfg => { const r = cfg?.aceCap, v = r == null || r === '' ? NaN : Math.round(+r); return fin(v) ? clamp(v, ZO.capMin, ZO.capMax) : ZO.cap; };
-export function capRead(now = Date.now(), cfg) {
-  const d = kstDay(now), s = load('zoCap', null);
-  return { d, n: s && s.d === d && fin(+s.n) ? +s.n : 0, max: aceCapOf(cfg) };
+//  🔓 v228.x A안 2: 기본 80 → 160 · 대기 작전 재확인·결재(kind 'w')는 따로 셈 ('zoCapW' · 자기 한도 ZO.capW · 회의 결재 한도를 안 깎음 · 막지는 않음 예전처럼)
+//   at: 그날 한도를 다 쓴 시각 (🔎 관문 현황 카드 '다 쓴 때')
+export function capRead(now = Date.now(), cfg, kind = 'm') {
+  const k = kind === 'w' ? 'w' : 'm', d = kstDay(now), s = load(k === 'w' ? 'zoCapW' : 'zoCap', null), ok = s && s.d === d;
+  return { d, n: ok && fin(+s.n) ? +s.n : 0, max: k === 'w' ? ZO.capW : aceCapOf(cfg), ...(ok && fin(+s.at) ? { at: +s.at } : {}) };
 }
-export function capTake(now = Date.now()) {
-  const c = capRead(now), n = c.n + 1;
-  save('zoCap', { d: c.d, n });
+export function capTake(now = Date.now(), kind = 'm', cfg) {
+  const k = kind === 'w' ? 'w' : 'm', c = capRead(now, cfg, k), n = c.n + 1;
+  const v = { d: c.d, n, ...(fin(c.at) ? { at: c.at } : n >= c.max ? { at: now } : {}) };
+  if (k === 'w') save('zoCapW', v); else save('zoCap', v);
   return n;
 }
+// 🔓 v228.x A안 2: ⚙ 다인 감사 끔이면 '확실' 이 생길 수 없음 → 점수가 기준 + 1 이상이면 그 후보도 한도 면제 (압도적 점수 · 다인 확실 대신)
+export const ZO_OFF_M = 1;
+export const zoSureOff = (cfg, total, need) => cfg?.inspectPanel === 'off' && fin(+total) && fin(+need) && +total >= +need + ZO_OFF_M;
 // 한도가 찼으면 확실한 후보만: true = 승우에게 가도 됨
 export const capOk = (c, sure) => !c || c.n < c.max || !!sure;
 

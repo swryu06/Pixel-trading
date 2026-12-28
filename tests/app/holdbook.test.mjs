@@ -253,7 +253,7 @@ test('🧱 실전: 도현·승우 관망 이유에서 약한 저항만 뺌 (다�
   assert.match(R.rsNote(rpick(), cfg({ resistSoft: 'on' })), /🧱 저항 있음\(약함\): 위 저항 \+3% · 닿음 1번/);
   const A = read('app/js/agents.js');
   assert.match(A, /if \(z\.verdict === 'HOLD'\) \{ const rj = rsDrop\(z, pick, ctx\.cfg\);[^\n]+\n\s+enforceRisk\(z, 'verdict', io, 'ZEN'\);/);
-  assert.match(A, /if \(!skip && !av && a\.decision === 'HOLD'\) \{ const rj = rsDrop\(a, pick, ctx\.cfg\);[^\n]+\n\s+if \(!skip && !av\) enforceRisk\(a, 'decision', io, 'ACE'\);/);
+  assert.match(A, /if \(!skip && !av && a\.decision === 'HOLD'\) \{ const rj = rsDrop\(a, pick, ctx\.cfg\);[^\n]+\n\s+if \(!skip && !av\) enforceRisk\(a, 'decision', io, 'ACE', bar\.min\);/);
   // 안전 장치(유동성·공지·예산·동시 보유·손절)는 이 기능이 안 건드림
   for (const f of ['app/js/rsoft.js', 'app/js/holdbook.js']) { const src = read(f); assert.ok(!/entryBlock|protectBlock|maxOpen\s*=|checkExit|budgetOut/.test(src), f); }
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

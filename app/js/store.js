@@ -728,7 +728,7 @@ export const DEFAULT_SETTINGS = {
   dailyLossPct: 2,                // 하루 손실 한도
   maxTradesPerDay: 4,
   maxOpen: 2,
-  minConfidence: 65,              // 최종 판정 확신도가 이 이상이어야 제안
+  minConfidence: 60,              // 최종 판정 확신도가 이 이상이어야 제안 · 🔓 v228.x A안 6: 65 → 60 (기준 아래 10 안은 ¼ 맛보기)
   social: true,                   // 🗣 영민이 해외 커뮤니티 글(StockTwits·/biz/·Bluesky·Mastodon) 수·분위기도 봄
   btcGuard: true,                 // 📉 ⚡스캘핑: BTC 15분 -0.7% 이하면 새로 안 삼 + 급락 시작 때 보유 손절선 당김
   confCalib: true,                // 🎯 거래 30건부터 확신 구간별 실제 결과로 매수 기준 ±5 (55~85)
@@ -979,6 +979,9 @@ export const DEFAULT_SETTINGS = {
   strongBuy: 'live',            // 💪 v228.x 압도적 합의 매수 (대표님 결정): 'live' 토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 이면 다인 관망·승우 관망이어도 조심 관문만 넘겨 ×1 (손절 멂·공지·BTC 급락·호가 넓음은 관망 · 막는 관문 그대로 · 최근 10건 합 < 0 이면 3일 쉼) · 'off' 예전 그대로
   baseBySize: 'live',           // 🤝 v228.x 합의 바탕 크기별 (대표님 결정): 'live' 바탕(최근 30일 평균 결과)을 대형 · 그 외 따로 (20줄 모자라면 전체 바탕 절반) · 'off' 예전 그대로 (바탕 하나)
   s4V1: 1,                       // 💪 v228.x 새로 설치한 폰은 옮기기(s4Migrate) 필요 없음
+  baseBySrc: 'live',            // 🔓 v228.x 합의 바탕 출처별 (대표님 결정 1): 'live' 바탕을 후보가 들어온 자리 출처(보통·🎯 유진·💪 강한·⏳ 시완·🚪·📉·🪑 바꾼 자리)별 30일 결과로 (출처 줄 20개↑ · 모자라면 크기별 → 절반) · 'off' 크기별 그대로
+  hideBase: 'live',             // 🔓 v228.x 승우·도현·다인 AI 에게는 바탕을 숨김 (대표님 결정 2): 'live' '🤝 합의 몫 +0.20 (사요 4/7)' 처럼 직원 몫 합(+ 🏅 가산)만 · 코드 관문은 그대로 전체 기대 · 'off' 예전 줄 (바탕 포함 기대)
+  abV1: 1,                       // 🔓 v228.x 새로 설치한 폰은 옮기기(abMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
   dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
@@ -999,7 +1002,7 @@ export const DEFAULT_SETTINGS = {
   jhTm: 'auto',                // ⏳ v228.48 지훈 팔기 전 타임머신 (jhtm.js · AI 0원): 'auto' 매도 회의 직전 15분 1,000번 굴려 그림자 제안 → 지금 모드 채점 40개↑ 평균 이득 > 0 · t > 1 이면 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선 올림) · 'shadow' 기록만 · 'off' 끔
   inspTerr: true,                // ⛔ v228.16 다인 입뺀은 형편없는 코인만 (inspterr.js): 숫자로 본 심한 위험 2개↑·유의 종목만 회의를 끝냄 · 나머지 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5) / false = 예전처럼 다인 판정대로 막음
   inspTerrCap: 25,               // ⛔ v228.16 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑·유의만 막음 · 5~100)
-  aceCap: 80,                    // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 · zenoff.js aceCapOf)
+  aceCap: 160,                   // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 → 80 · 🔓 v228.x A안 2: 160 · 대기 작전 결재는 따로 셈 · zenoff.js aceCapOf)
   odReuse: false,                // ♻ v228.20 20분 안 같은 코인 지난 결론 재사용 (토론 생략): 기본 끔 (대표님 요청 · 켜면 AI 아낌)
   openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   yearTest: true,               // 📈 v189 1년 시험: 15분봉 1년·5분봉 90일을 천천히 받아 (빗썸 공개 봉 · 폰 'ptc' DB · 백업 안 함) 시완 비슷한 장면 1년 시험(도현 참고 한 줄) · 🔬 부검 규칙 이중 시험 · 🔭 미래 엿보기 검사 / false = 안 받고 안 씀
@@ -1472,6 +1475,20 @@ export function s4Migrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.s4V1 >= 1) return false; s4FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 s4Migrate();
+// 🔓 v228.x A안 (대표님 결정 · 한 번만 · abV1): 승우 하루 한도 80 → 160 · 확신 기준 65 → 60 (저장된 값이 예전 기본값 그대로일 때만 · 직접 바꾼 값은 그대로)
+//  + 🤝 바탕 출처별 · 승우엔 바탕 숨김: 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function abFixS(v) {
+  if (!v || typeof v !== 'object') return v;
+  if (v.aceCap === 80 || v.aceCap === '80') v.aceCap = 160;
+  if (v.minConfidence === 65 || v.minConfidence === '65') v.minConfidence = 60;
+  for (const k of ['baseBySrc', 'hideBase']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
+  v.abV1 = 1; return v;
+}
+export function abMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.abV1 >= 1) return false; abFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+abMigrate();
 // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 · 한 번만 · sbV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function sbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.scoreBonus)) v.scoreBonus = 'live'; v.sbV1 = 1; return v; }
 export function sbMigrate(ls = LS) {

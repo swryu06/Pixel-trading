@@ -1,5 +1,6 @@
 // 🌏 v175 묶음 (엔진에 붙는 것 · 카드 · 📸 줄 · ⚙ 칸): 김프 · 큰 경제 일정 쉬기 · 비용 문턱 학습 · 전체 코인 1단계 훑기 · 잘 맞는 조합 ×1.5
 //  모두 코드 · AI 0원 · 어떤 오류도 매매로 안 넘어옴 (실패하면 예전대로)
+import { soOf } from './cnbase.js'; // 🔓 v228.x 점수판 줄 자리 출처 so
 import { load, storeIssue } from './store.js';
 import { preds, trades as jTrades } from './journal.js';
 import { bnAll } from './binance.js';
@@ -79,7 +80,7 @@ export const methods = {
   // 회의 화면 결과(계산 보기)에 김프 한 줄
   v175Res(res, snap) { try { const kp = Object.fromEntries((snap?.picks || []).filter(p => p.kp).map(p => [p.market, p.kp])); if (Object.keys(kp).length) res.kp = kp; } catch { /* 표시만 */ } try { hbMeet(res, snap, this.cfg); } catch { /* 🔭 v228.89 관망 성적표 기록만 */ } },
   // 점수판 줄: 24시간 거래대금(억 원 · 💸 비용 문턱 규모)
-  v175Team(snap, market) { let a = {}; try { a = { ...ncTeam(market), ...rgTeam(market), ...wkTeam(market), ...lmTeam(market), ...blTeam(), ...ubTeam(market) }; } catch { a = {}; } /* 📰🧭 v228.46 nc·ncD·mg·mgD 그림자 칸 */ try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1), ...a } : a; } catch { return a; } },
+  v175Team(snap, market) { let a = {}; try { a = { ...ncTeam(market), ...rgTeam(market), ...wkTeam(market), ...lmTeam(market), ...blTeam(), ...ubTeam(market) }; } catch { a = {}; } try { const so = soOf(snap?.sgM, market); if (so) a.so = so; } catch { /* 🔓 v228.x 자리 출처 (🤝 바탕 출처별이 배움) */ } /* 📰🧭 v228.46 nc·ncD·mg·mgD 그림자 칸 */ try { const v = snap?.picks?.find(p => p.market === market)?.ticker?.value24hKRW; return fin(+v) && v > 0 ? { v24: rnd(v / 1e8, 1), ...a } : a; } catch { return a; } },
   // 📅 지금 쉬는 창이면 이유 (block 이 부름 · 보유·손절·매도는 block 을 안 거침)
   macroBlock(now = Date.now()) { try { this.macroHit = M.macroNow(this.cfg, now); if (this.macroHit && this.softLet?.('econ', now)) { this.macroHit = null; return ''; } return this.macroHit ? M.macroWhy(this.macroHit) : ''; } catch { this.macroHit = null; return ''; } }, // 🟠 v228.43 ⚙ softGate 자동: 막지 않음 (주문 때 ×0.5)
   // 📅 쉬는 동안 15분에 한 번: 회의라면 올라갔을 1등을 '샀다면' 유령으로 (시세만 · AI 0원)

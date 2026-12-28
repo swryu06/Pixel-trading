@@ -97,6 +97,16 @@ export const splitKo = d => (!fin(d) ? '—' : d < CS.lowD ? '낮음' : d < CS.h
 const pc = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(rnd(v, 2))}%`);
 // 회의 한 줄 (도현 · 승우만 · 짧게: AI 비용)
 export const csLine = c => (c && fin(c.ev) ? `🤝 합의실 (분석 직원 ${c.n}명이 서로 안 보고 낸 점수): ${c.k}/${c.n} 산다 · 기대 ${pc(c.ev)} (비용 뺌) · 의견 갈림 ${splitKo(c.d)}` : '');
+// 🔓 v228.x 바탕 숨긴 한 줄 (⚙ hideBase · 승우·도현·다인 AI 에게만): 직원 몫 합 (+ 🏅 점수 가산) · 사요 k/n · 갈림 (바탕·비용은 안 보임 · 코드 관문은 전체 기대 그대로)
+//  임시(배운 무게 없음)면 몫 합이 곧 점수 환산이라 그대로 (비용도 안 뺌)
+export const hbMode = cfg => (cfg?.hideBase === 'off' ? 'off' : 'live');
+export function csShare(c) {
+  if (!c || !Array.isArray(c.g)) return null;
+  const s = c.g.filter(fin).reduce((a, x) => a + +x, 0), sb = fin(c.sb) && +c.sb > 0 ? +c.sb : 0;
+  return { s: rnd(s, 2), sb: rnd(sb, 2), t: rnd(s + sb, 2) };
+}
+const p2 = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
+export const csLineH = c => { const x = csShare(c); return x && fin(c.k) ? `🤝 합의 몫 ${p2(x.t)} (사요 ${c.k}/${c.n}${x.sb ? ` · 🏅 점수 가산 ${p2(x.sb)} 포함` : ''}) · 의견 갈림 ${splitKo(c.d)}` : ''; };
 // 사무실 카드 글: '🤝 합의: 5/6 산다 · 기대 +0.15% · 갈림 낮음'
 export const csCard = c => (c && fin(c.ev) ? `🤝 합의: ${c.k}/${c.n} 산다 · 기대 ${pc(c.ev)} · 갈림 ${splitKo(c.d)}` : '');
 
@@ -164,9 +174,9 @@ export function csBoard(board, { m = null, cfg = {}, use = c67Use() } = {}) {
   let mb = M?.mb; if (!mb && !m) { try { mb = load(CN_KEY, null)?.mb; } catch { mb = null; } } // 🤝 v228.x 6명 모델은 위 모델의 크기별 바탕을 같이 씀 (같은 줄)
   for (const b of board || []) {
     if (!b || b.ai0 || b.pre) continue;
-    const bp = M && fin(M.m0) ? cbPick({ m0: M.m0, mb }, b.market, cfg) : null; // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 자료 부족이면 절반)
+    const bp = M && fin(M.m0) ? cbPick({ m0: M.m0, mb }, b.market, cfg, undefined, b.so || null) : null; // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 자료 부족이면 절반) · 🔓 출처별이 먼저 (b.so = 회의 자리 출처)
     const v = votesOf(b), c = csVote(M, six ? v.slice(0, NS6) : v, cost, bp ? bp.b : null);
-    if (c) out.set(b.market, bp && !c.raw ? { ...c, bk: bp.k, bn: bp.n } : c);
+    if (c) out.set(b.market, bp && !c.raw ? { ...c, bk: bp.k, bn: bp.n, ...(bp.s ? { bs: bp.s } : {}) } : c);
   }
   return out;
 }

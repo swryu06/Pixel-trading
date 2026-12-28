@@ -236,7 +236,7 @@ test('👔 위원회 통과 후보: 위험 코드 없는 기각 → ×0.5 매수
   const ace = llm.reqs.find(q => q.who === 'ACE'); assert.match(ace.system, /위원회까지 통과한 후보는 매수가 기본/);
   // 🔧 지시문이 규칙과 맞음: '기준 아래 승인 → 기각' 문장 대신 ×0.5 매수 · 회의 자료의 🎚 줄도
   assert.match(ace.system, /낮은 approve·modify 는 코드가 ×0\.5 매수로/); assert.ok(!/approve·modify 를 해도 코드가 기각으로/.test(ace.system));
-  assert.match(ace.user, /구체적 위험 없는 기각은 코드가 ×0\.5 크기로 삽니다/); assert.ok(!/기준 아래 매수는 코드가 사지 않습니다/.test(ace.user));
+  assert.match(ace.user, /구체적 위험 없는 기각은 코드가 ×0\.5 크기로 삽니다/); assert.ok(!/HOLD·reject 는 데이터로 확인된 위험 코드/.test(ace.user)); // 🔓 v228.x A안 3 문구
   // 🔧 승우 한 줄: '✅ 승인'이 아니라 '⚖ 승우 기각 → 거절권만'
   assert.ok(o.said.some(([w, t]) => w === 'ACE' && /^⚖ 승우 기각 → 거절권만 ×0\.5 매수 \(승우: 불확실\)/.test(t)), o.said.map(x => x[1]).join('\n'));
   assert.ok(!o.said.some(([w, t]) => w === 'ACE' && /✅ 승우 승인/.test(t)));
@@ -278,7 +278,7 @@ test('👔 하루 한도 · ⚙ 끔 · 쉬는 중이면 승우 기각이 최종 
   llm = fakeLLM(REJ(), Pk); o = io();
   assert.deepEqual(seeB(await A.runResearch(llm, ctx(Pk, { aceVeto: 'off' }), o), o), ['HOLD', 'ace', false, false]);
   assert.ok(!/위원회까지 통과한 후보는 매수가 기본/.test(llm.reqs.find(q => q.who === 'ACE').system));
-  assert.match(llm.reqs.find(q => q.who === 'ACE').system, /approve·modify 를 해도 코드가 기각으로/); assert.match(llm.reqs.find(q => q.who === 'ACE').user, /기준 아래 매수는 코드가 사지 않습니다/);
+  assert.match(llm.reqs.find(q => q.who === 'ACE').system, /approve·modify 를 해도 코드가 기각으로/); assert.match(llm.reqs.find(q => q.who === 'ACE').user, /HOLD·reject 는 데이터로 확인된 위험 코드/); // 🔓 v228.x A안 3: 기준 아래 → 작게·크기 줄인 매수 (HOLD 는 위험 코드 있을 때만)
   mem.clear(); S.save(V.AV.st, { offUntil: Date.now() + 86400e3 });
   llm = fakeLLM(REJ(), Pk); o = io();
   assert.deepEqual(seeB(await A.runResearch(llm, ctx(Pk), o), o), ['HOLD', 'ace', false, false]);

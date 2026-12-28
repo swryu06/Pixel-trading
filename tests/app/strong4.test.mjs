@@ -163,7 +163,7 @@ test('겹치지 않음: 💪 매수 결과는 📝 ×0.5 · 🛎 ×0.3 · 👔 �
 test('🤝 바탕 크기별: 대형 · 그 외 따로 (20줄↑) · 모자라면 전체 절반 · 합의 값(cn)이 바뀜 · 카드 글', () => {
   const big = m => m === 'KRW-BTC' || m === 'KRW-ETH';
   const rows = [...Array.from({ length: 25 }, () => ({ m: 'KRW-BTC', y: 0.1 })), ...Array.from({ length: 30 }, () => ({ m: 'KRW-AAA', y: -0.6 })), { m: 'KRW-ETH', y: null }];
-  const mb = CB.cbTrain(rows, { big }); assert.deepEqual(mb, { big: { n: 25, m0: 0.1 }, oth: { n: 30, m0: -0.6 } });
+  const mb = CB.cbTrain(rows, { big }); assert.deepEqual(mb, { big: { n: 25, m0: 0.1 }, oth: { n: 30, m0: -0.6 }, src: {} }); // 🔓 v228.x src: 출처별 (줄에 so 없으면 빈칸)
   const m = { m0: -0.37, mb };
   assert.deepEqual(CB.cbPick(m, 'KRW-BTC', cfg0(), big), { b: 0.1, k: 'big', n: 25 });
   assert.deepEqual(CB.cbPick(m, 'KRW-AAA', cfg0(), big), { b: -0.6, k: 'oth', n: 30 });

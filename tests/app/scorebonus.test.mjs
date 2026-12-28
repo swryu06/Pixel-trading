@@ -174,7 +174,7 @@ test('회의: 점수 3↑ 후보 합의 기대에 가산 → 승우 한 줄 숫�
   const run = async (cfgX, MM = M2) => {
     reset();
     const llm = fakeLLM({ ZEN: [ZEN('BUY')], BLITZ: [PLAN], ACE: [{ decision: 'BUY', confidence: 80, summary: '산다' }] }, PICKS), o = io(), all = [];
-    const c = ctx({ consensus: board => C.csBoard(board, { m: MM, cfg: { baseBySize: 'off' } /* 🔀 합치기: 이 검사는 바탕 하나로 (🤝 바탕 크기별은 strong4.test) */ }), cnPrompt: () => true }); Object.assign(c.cfg, cfgX);
+    const c = ctx({ consensus: board => C.csBoard(board, { m: MM, cfg: { baseBySize: 'off' } /* 🔀 합치기: 이 검사는 바탕 하나로 (🤝 바탕 크기별은 strong4.test) */ }), cnPrompt: () => true }); Object.assign(c.cfg, { hideBase: 'off' } /* 🔓 v228.x 이 검사는 바탕 포함 '기대' 줄을 봄 (숨긴 몫 줄은 abplan.test) */, cfgX);
     o.consensusAll = d => all.push(d);
     const r = await runResearch(llm, c, o);
     return { r, o, all, ace: llm.reqs.filter(q => q.who === 'ACE').map(q => q.user.split('\n').find(l => l.startsWith('🤝 합의실'))) };
