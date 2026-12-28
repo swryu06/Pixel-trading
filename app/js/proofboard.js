@@ -25,7 +25,7 @@ import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
 import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
-import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode } from './abmeet.js';
+import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
@@ -179,8 +179,8 @@ plRegister({ id: 'hideBase', name: '🙈 승우에겐 바탕 숨김', set: 'hide
 // 🔓 v228.x B안 ⚖ · ⏱ · ⚡ (그림자 → 15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+ → 실전 · 15건 합 < −1.5% 면 그림자로) · 🚩 정찰 청산 (켬/끔)
 for (const [k, id, name, ez] of [['w', 'wMeet', '⚖ 가중 회의 점수', '직원 무게 합 W → ×1·×0.5·×0.3 구제 매수'], ['o', 'oppCost', '⏱ 기회비용', '60분 못 사면 정찰 문턱 −0.025 (바닥 0.38)'], ['s', 'scalpCrit', '⚡ 스캘핑 기준', '확신도 📊 칸을 1·5분 짧은 칸으로']]) {
   plRegister({ id, name, set: id, ez, own: 'abmeet',
-    state: cx => { const p = abPhase(cx.cfg, k); return p === 'off' ? 'off' : p === 'live' ? 'live' : 'shadow'; },
-    progress: () => { try { const S = abStat(shadowVals(abRows(), k, +abState().p?.[k]?.from || 0)); return { n: S.n, need: AB.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: AB.proofT, noEta: 1 }; } catch { return null; } } });
+    state: cx => { const p = abPhase(cx.cfg, k); return p === 'off' ? 'off' : p === 'live' || p === 'scout' ? 'live' : 'shadow'; }, // 🚩 정찰 실전 = 실전 (×0.3)
+    progress: cx => { try { const P = abState().p?.[k] || {}; const S = abPhase(cx.cfg, k) === 'scout' ? abStat(scLive(cx.trades?.() || [], k, cx.cfg?.mode || 'dry', +P.sa || 0)) : abStat(shadowVals(abRows(), k, +P.from || 0)); return { n: S.n, need: AB.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: AB.proofT, noEta: 1 }; } catch { return null; } } });
 }
 // 🔎 v228.x 후보 고르기 고침 (그림자 → 같은 스캔 고친 쪽 − 예전 쪽 30분 40스캔↑ + · t>1 또는 48시간 25스캔↑ + → 실전 · 최근 40스캔 − 면 그림자로) · 🛡 장면 예측 거꾸로 구간 막기 (켬/끔)
 plRegister({ id: 'candFix', name: '🔎 후보 고르기 고침', set: 'candFix', ez: '돌파 가점은 성적 + 일 때만 · 이미 오른 코인 감점', own: 'candscene',
@@ -205,6 +205,11 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
 plRegister({ id: 'dangol', name: '🎯 유진 단골 10', set: 'dangol', ez: '30일 n 15↑·평균+ 코인 10개 → 회의 앞으로 · 코인 맞춤 손절·눌림', own: 'dangol',
   state: cx => { const p = dgPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +dgState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.dg && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-DG.last); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DG.lastMin, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
+// 🎯 v228.x 유진 신호 빨리 실전 (15묶음·코인 4·t>1 · 빨리 연 종류는 최근 15번 손해면 3일 그림자) · 목표 ≥ 손절 (바로 실전 · 켬/끔)
+plRegister({ id: 'famFast', name: '🎯 유진 신호 빨리 실전', set: 'famFast', ez: '종류 15묶음·코인 4개·t>1 이면 실전 · 손해면 3일 그림자', own: 'deskfam',
+  state: cx => (cx.cfg?.famFast === 'off' || cx.cfg?.deskFam === 'off' ? 'off' : 'live'), progress: null });
+plRegister({ id: 'tkTgSl', name: '🎯 유진 기술 목표 ≥ 손절', set: 'tkTgSl', ez: '목표 < 손절이면 손절 좁힘 (0.5%·왕복×2 아래 안 됨) · 안 되면 안 삼', own: 'tktgsl',
+  state: cx => (cx.cfg?.tkTgSl === 'off' ? 'off' : 'live'), progress: null });
 plRegister({ id: 'scoutExit', name: '🚩 정찰 청산', set: 'scoutExit', ez: '정찰 매수 25분 · 손절 0.5~0.8% · +0.4% 본전', own: 'abmeet',
   state: cx => (sxMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)

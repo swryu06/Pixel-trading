@@ -2005,7 +2005,7 @@ function fillForm(over = null) {
   if (f.elements.meetFloor) f.elements.meetFloor.value = c.meetFloor === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
-  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) f.elements[k].value = ['shadow', 'off'].includes(c[k]) ? c[k] : 'auto'; // 🔓 v228.x B안
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) f.elements.scoutExit.value = c.scoutExit === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) f.elements.candFix.value = ['shadow', 'off'].includes(c.candFix) ? c.candFix : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) f.elements.sceneGuard.value = c.sceneGuard === 'off' ? 'off' : 'live'; // 🛡 v228.x
@@ -2065,6 +2065,7 @@ function fillForm(over = null) {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 (기본 그림자 · 🎯 v226.24 1시간 교체는 기본 자동)
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskFam) f.elements.deskFam.value = c.deskFam === 'off' ? 'off' : 'on'; // 🟢 v228.68 유진 신호 종류 증명
+  for (const k of ['famFast', 'tkTgSl']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 🎯 v228.x 유진 빨리 실전 · 목표≥손절
   if (f.elements.deskTrial) f.elements.deskTrial.value = c.deskTrial === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
   if (f.elements.deskRe) f.elements.deskRe.value = c.deskRe === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) f.elements.deskBt.value = c.deskBt === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명
@@ -2223,7 +2224,7 @@ function formToCfg(f, base = null) {
   if (f.elements.meetFloor) c.meetFloor = f.elements.meetFloor.value === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
-  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) c[k] = ['shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 🔓 v228.x B안
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) c.scoutExit = f.elements.scoutExit.value === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) c.candFix = ['shadow', 'off'].includes(f.elements.candFix.value) ? f.elements.candFix.value : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) c.sceneGuard = f.elements.sceneGuard.value === 'off' ? 'off' : 'live'; // 🛡 v228.x
@@ -2283,6 +2284,7 @@ function formToCfg(f, base = null) {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 · 🎯 v226.24
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskFam) c.deskFam = f.elements.deskFam.value === 'off' ? 'off' : 'on'; // 🟢 v228.68 유진 신호 종류 증명
+  for (const k of ['famFast', 'tkTgSl']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 🎯 v228.x 유진 빨리 실전 · 목표≥손절
   if (f.elements.deskTrial) c.deskTrial = f.elements.deskTrial.value === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
   if (f.elements.deskRe) c.deskRe = f.elements.deskRe.value === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) c.deskBt = f.elements.deskBt.value === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명

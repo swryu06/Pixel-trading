@@ -17,6 +17,9 @@
 //   n ≥ 15 · 평균 > 0 · t > 1.0 → 실전 · 또는 48시간 지나고 n ≥ 10 · 평균 > 0 → 실전
 //   ↩ 실전 뒤 그 꼬리표 거래 최근 15건 합 < −1.5% 또는 최근 20건 평균 < 0 → 그림자로 (그 뒤 줄만 다시 셈)
 //  🔎 관문 현황 (매일 칸 · 8일): 승우 앞/뒤 막힌 곳 · 승우 결재 한도 (회의·작전 · 다 쓴 때) · 직원 찬성/관망 오늘 vs 7일 · 거절 이유 Top 3 '샀다면' · B안 상태 · ⭐ 길
+//  🚩 v228.x 정찰 실전 (대표님 결정 1 · ⚙ 'scout' 기본 · 'auto' 는 한 번 옮김 scV1): 바로 실전이지만 증명 전엔 구제 매수 늘 ×0.3
+//   실전 ⚖ 꼬리표 거래로 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+) → ×0.5·×1 풀림 (= 예전 자동 실전)
+//   W ≥ 지금 정찰 문턱 + HARD 통과면 보통 자리 후보도 (하루 4건까지 · 증명 뒤에도 늘 ×0.3) · 15분에 1번 · 하루 12번 · 최근 15건 합 < −1.5% → 3일 그림자
 //  가벼운 모듈 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js 안 바꿈 · 서버 → 폰 1.5KB 안
 import { load, save } from './store.js';
 import { exitWhy } from './analog.js';
@@ -34,11 +37,12 @@ export const AB = Object.freeze({
   proofN: 15, proofT: 1.0, fastMs: 48 * 3600e3, fastN: 10, revN: 15, revSum: -1.5, revM: 20,
   gradeMin: 65, maxAgeH: 16, perRun: 10, tickMs: 10 * 60e3, minBars: 4,
   sxMin: 25, sxLo: 0.5, sxHi: 0.8, sxBe: 0.4, memoMs: 30e3, slimMax: 1500,
+  scK: 0.3, scGapMs: 15 * 60e3, scDayMax: 12, scNeDay: 4, scRestMs: 3 * 86400e3, // 🚩 정찰 실전: ×0.3 · 15분에 1번 · 하루 12번 · 보통 자리 하루 4번 · 되돌리면 3일 그림자
 });
 export const AB_PARTS = Object.freeze(['w', 'o', 's']);
 export const AB_KO = Object.freeze({ w: '⚖ 가중 회의 점수', o: '⏱ 기회비용', s: '⚡ 스캘핑 기준' });
 const SET_OF = Object.freeze({ w: 'wMeet', o: 'oppCost', s: 'scalpCrit' });
-export const AB_MODES = Object.freeze(['auto', 'shadow', 'off']);
+export const AB_MODES = Object.freeze(['scout', 'auto', 'shadow', 'off']); // 🚩 'scout' 정찰 실전 (기본)
 export const HARD_CODES = Object.freeze(['notice', 'btc_drop', 'thin_book']);
 const fin = Number.isFinite;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -52,15 +56,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const codesOf = a => (Array.isArray(a) ? a.filter(x => typeof x === 'string' && /^[a-z_]{2,16}$/.test(x)) : []);
 
 // ── ⚙ 모드 · 상태 ─────────────────────────────────────────────────────
-export const abMode = (cfg, k) => { const v = cfg?.[SET_OF[k]]; return AB_MODES.includes(v) ? v : 'auto'; };
+export const abMode = (cfg, k) => { const v = cfg?.[SET_OF[k]]; return AB_MODES.includes(v) ? v : 'scout'; };
 export const sxMode = cfg => (cfg?.scoutExit === 'off' ? 'off' : 'live');
 export function abState() { try { const s = load(AB.st, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } }
 const putSt = s => { try { save(AB.st, s); } catch { /* 기록만 */ } return s; };
 const partOf = (st, k) => (st?.p?.[k] && typeof st.p[k] === 'object' ? st.p[k] : {});
-// 실전인가: ⚙ 자동 + 증명됨
-export const abLive = (cfg, k, st = abState()) => abMode(cfg, k) === 'auto' && partOf(st, k).on === true;
-// 상태 한 글자: 'off' · 'shadow' · 'live'
-export const abPhase = (cfg, k, st = abState()) => (abMode(cfg, k) === 'off' ? 'off' : abLive(cfg, k, st) ? 'live' : 'shadow');
+// 실전인가: ⚙ 자동 + 증명됨 · 🚩 정찰: 되돌려 3일 쉬는 중이 아니면 늘 실전
+export const scRest = (st, k, now = Date.now()) => +partOf(st, k).sr > now;
+export const abLive = (cfg, k, st = abState(), now = Date.now()) => { const md = abMode(cfg, k); return md === 'auto' ? partOf(st, k).on === true : md === 'scout' ? !scRest(st, k, now) : false; };
+// 🚩 정찰 실전인데 아직 증명 전 (→ 구제 매수 ×0.3 상한)
+export const abScout = (cfg, k, st = abState(), now = Date.now()) => abMode(cfg, k) === 'scout' && !scRest(st, k, now) && partOf(st, k).on !== true;
+// 상태 한 글자: 'off' · 'shadow' · 'scout' · 'live'
+export const abPhase = (cfg, k, st = abState(), now = Date.now()) => (abMode(cfg, k) === 'off' ? 'off' : abScout(cfg, k, st, now) ? 'scout' : abLive(cfg, k, st, now) ? 'live' : 'shadow');
 
 // ── 기록 줄 { at, m, px, hs?, rt, sp, tp, t(이유 꼬리표), k?('w'|'o'|'s'), W?, q?(크기), e?(정찰 자격), hv?(HARD), b?(실제로 삼), g?[20분, 60분], gx? } ──
 export function abRows() { try { const a = load(AB.log, []); return Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && typeof r.m === 'string' && fin(r.at)) : []; } catch { return []; } }
@@ -327,6 +334,7 @@ export function abStep(cfg, { now = Date.now(), rows = abRows(), trades = [] } =
     if (abMode(cfg, k) === 'off') continue;
     const P = st.p[k] = { ...partOf(st, k) };
     if (!fin(P.from)) P.from = now;
+    if (abMode(cfg, k) === 'scout') { const t = scStep(P, k, md, trades, rows, now); if (t) says.push(t); continue; }
     if (P.on === true) {
       const xs = (trades || []).filter(t => t && !t.gone && fin(+t.pct) && (t.mode || 'dry') === md && liveTag(k)(t) && (Date.parse(t.opened || t.at) || 0) >= (+P.at || 0)).sort((a, b) => (Date.parse(a.opened || a.at) || 0) - (Date.parse(b.opened || b.at) || 0)).map(t => +t.pct);
       const why = revertWhy(xs);
@@ -342,6 +350,24 @@ export function abStep(cfg, { now = Date.now(), rows = abRows(), trades = [] } =
   return says;
 }
 
+// 🚩 정찰 실전 한 부분 (P 를 고침) → 말 | ''
+//  쉼(sr) 끝 → 다시 정찰 (그 뒤 거래만) · 실전 꼬리표 거래(sa 뒤) 최근 15건 합 < −1.5% (풀린 뒤엔 20건 평균 < 0 도) → 3일 그림자
+//  증명 전: 실전 거래로 proofOk → on (×0.5·×1 풀림)
+const tOpen = t => Date.parse(t?.opened || t?.at) || 0;
+export const scLive = (trades, k, md, from = 0) => (trades || []).filter(t => t && !t.gone && fin(+t.pct) && (t.mode || 'dry') === md && liveTag(k)(t) && tOpen(t) >= (+from || 0)).sort((a, b) => tOpen(a) - tOpen(b)).map(t => +t.pct);
+export function scStep(P, k, md, trades, rows, now = Date.now()) {
+  if (+P.sr > now) { const S = stat(shadowVals(rows, k, P.from)); P.g = { n: S.n, m: S.m, t: S.t }; return ''; }
+  let say = '';
+  if (+P.sr > 0) { delete P.sr; P.sa = now; P.on = false; say = `🚩 ${AB_KO[k]}: 3일 그림자 끝 → 다시 정찰 실전 (×${AB.scK} · 그 뒤 거래만 셈)`; }
+  if (!fin(P.sa)) P.sa = now;
+  const xs = scLive(trades, k, md, P.sa), a = xs.slice(-AB.revN), s = a.reduce((x, y) => x + y, 0);
+  const why = P.on === true ? revertWhy(xs) : a.length >= AB.revN && s < AB.revSum ? `최근 ${a.length}건 합 ${sg(s)}% < ${AB.revSum}%` : '';
+  if (why) { Object.assign(P, { on: false, sr: now + AB.scRestMs, from: now, back: now, why }); return `↩ 🚩 ${AB_KO[k]} 정찰: ${why} → 3일 그림자 (${kd(now + AB.scRestMs).slice(5)} 까지)`; }
+  const S = stat(xs); P.L = { n: S.n, m: S.m, t: S.t };
+  if (P.on !== true && proofOk(S, P.sa, now)) { Object.assign(P, { on: true, at: now }); delete P.why; return `✅ ${AB_KO[k]}: 정찰 실전 ${S.n}건 평균 ${sg(S.m)}% · t ${S.t} → 증명 · ×0.5·×1 풀림`; }
+  return say;
+}
+
 // ── B2 ⏱ 회의 길 매수 시계 · 승우 한 줄 ─────────────────────────────────
 export function mbOf(trades = [], positions = [], mode = 'dry', now = Date.now()) {
   const d = kd(now), tO = t => Date.parse(t?.opened || '') || +t?.openedAt || 0;
@@ -351,7 +377,7 @@ export function mbOf(trades = [], positions = [], mode = 'dry', now = Date.now()
 // 승우 user 한 줄 (⚙ oppCost 실전일 때만 · 60분↑ 못 샀을 때만)
 export function ocLine(cfg, now = Date.now(), st = abState()) {
   try {
-    if (!abLive(cfg, 'o', st)) return '';
+    if (!abLive(cfg, 'o', st, now)) return '';
     const mb = st.mb, since = Math.max(+mb?.last || 0, +st.since || 0, +st.ws || 0); // 🔧 검사: 근무 시작(ws)부터 셈 (밤사이 쉰 시간은 '못 산 시간' 아님)
     if (!(since > 0)) return '';
     const mins = Math.floor((now - since) / 60e3); if (mins < AB.ocMin) return '';
@@ -464,15 +490,16 @@ export function wmRes(r, k, { oc = false, W = null, now = Date.now() } = {}) {
 // 구제 매수를 해도 되나 → '' 면 됨
 export function wmWhyNot(eng, now = Date.now(), st = abState()) {
   const cfg = eng?.cfg || {};
-  if (!abLive(cfg, 'w', st)) return '그림자';
+  if (!abLive(cfg, 'w', st, now)) return '그림자';
   if (cfg.mode === 'hand' || !(eng.autoOn || eng.scalpAuto)) return '자동 매수 아님';
   let ph = null; try { ph = eng.ph?.(); } catch { ph = null; }
   if (ph?.phase !== 'trade') return '근무 시간 아님';
   if (eng.busyFloor || eng.st?.pending || eng.buyN > 0) return '다른 주문 중';
   const bs = (Array.isArray(st.buys) ? st.buys : []).filter(b => (b.md || 'dry') === (cfg.mode || 'dry'));
   const lastB = bs.reduce((a, b) => Math.max(a, +b.at || 0), 0);
-  if (now - lastB < AB.gapMs) return '20분에 1번';
-  if (bs.filter(b => kd(+b.at) === kd(now)).length >= AB.dayMax) return `오늘 ${AB.dayMax}번 다 씀`;
+  const sc = abMode(cfg, 'w') === 'scout', gap = sc ? AB.scGapMs : AB.gapMs, dmx = sc ? AB.scDayMax : AB.dayMax; // 🚩 정찰 실전: 15분에 1번 · 하루 12번
+  if (now - lastB < gap) return `${Math.round(gap / 60e3)}분에 1번`;
+  if (bs.filter(b => kd(+b.at) === kd(now)).length >= dmx) return `오늘 ${dmx}번 다 씀`;
   return '';
 }
 // 구제 매수 후보로 써도 되나 (🛎 mfCand 와 같은 거름: 💪 압도적 합의 후보(샀든 막혔든) · 🐘 4시간 · ⭐ 추가 · 👔 조건 주문이 지켜봄 · 🔁 재회의 코인 · 회의 자료가 모자람 → 안 씀)
@@ -508,15 +535,19 @@ export async function abAfterMeet(eng, res, out, now = Date.now()) {
   // ⚖ 실전 구제: 자격 · HARD 아님 · 기대 > 0 · 가장 W 높은 하나 (기회비용으로만 닿은 줄은 ⏱ 실전일 때만)
   let took = null;
   const rOf = m => [res, ...(res.others || [])].find(x => x?.market === m);
-  const cand = rows.filter(r => r.k && r.e && !r.hv && (r.k === 'w' || abLive(cfg, 'o', st)) && wmOk(rOf(r.m), eng)).sort((a, b) => b.W - a.W)[0] || null;
+  //  🚩 정찰 실전: 정찰 자격이 없는 보통 자리 후보도 (W ≥ 지금 정찰 문턱 · HARD 통과 · 하루 4건까지)
+  const scOn = abMode(cfg, 'w') === 'scout' && abLive(cfg, 'w', st, now), neN = (Array.isArray(st.buys) ? st.buys : []).filter(b => b?.ne && (b.md || 'dry') === mode && kd(+b.at) === kd(now)).length;
+  const cand = rows.filter(r => r.k && (r.e || (scOn && neN < AB.scNeDay)) && !r.hv && (r.k === 'w' || abLive(cfg, 'o', st, now)) && wmOk(rOf(r.m), eng)).sort((a, b) => b.W - a.W)[0] || null;
   if (cand && !bought && !wmWhyNot(eng, now, st)) {
     const r = [res, ...(res.others || [])].find(x => x?.market === cand.m);
     if (r && wmOk(r, eng) && !(st.buys || []).some(b => b?.m === cand.m && now - +b.at < AB.coinMs)) {
-      const res2 = wmRes(r, cand.q, { oc: cand.k === 'o', W: cand.W, now }), nm = res2.name || res2.market;
-      try { eng.ui?.say?.('ACE', `⚖ ${nm}: 가중 회의 점수 ${cand.W} → ×${cand.q} ${cand.q < 1 ? '정찰 ' : ''}매수 (분석·다인·위원회·승우 무게 합 · 조심 관문만 넘김${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
+      const cap = abScout(cfg, 'w', st, now) || (cand.k === 'o' && abScout(cfg, 'o', st, now)) || !cand.e, q = cap ? Math.min(cand.q, AB.scK) : cand.q; // 🚩 증명 전엔 ×0.3 까지
+      const res2 = wmRes(r, q, { oc: cand.k === 'o', W: cand.W, now }), nm = res2.name || res2.market;
+      if (cap) try { eng.ui?.say?.('ACE', `🚩 정찰 ×${q} ${nm}: 가중 점수 ${cand.W} (승우 관망이어도 · ${cand.e ? '증명 전이라 작게' : '보통 자리라 늘 작게'}${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
+      else try { eng.ui?.say?.('ACE', `⚖ ${nm}: 가중 회의 점수 ${cand.W} → ×${q} ${q < 1 ? '정찰 ' : ''}매수 (분석·다인·위원회·승우 무게 합 · 조심 관문만 넘김${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
       eng.busyFloor = true;
       try { eng.mfNc = 1; const pr = eng.propose(res2); eng.mfNc = 0; took = (await pr) || 'buy'; } catch (e) { eng.mfNc = 0; took = 'err'; try { eng.log?.(`⚖ ${nm}: 구제 매수 오류 ${e.message}`, 'GUARD'); } catch { /* 말만 */ } } finally { eng.busyFloor = false; }
-      if (took === 'buy' || took === 'probe') { cand.b = 1; st = abState(); st.buys = [...(Array.isArray(st.buys) ? st.buys : []), { at: now, m: cand.m, md: mode, q: cand.q }].slice(-30); putSt(st); wmClean(eng, res, cand.m, now); }
+      if (took === 'buy' || took === 'probe') { cand.b = 1; st = abState(); st.buys = [...(Array.isArray(st.buys) ? st.buys : []), { at: now, m: cand.m, md: mode, q, ...(cand.e ? {} : { ne: 1 }), ...(cap ? { sc: 1 } : {}) }].slice(-30); putSt(st); wmClean(eng, res, cand.m, now); }
       else try { eng.ui?.say?.('GUARD', `⚖ ${nm}: 구제 매수도 막는 관문에 걸려 안 삽니다 (${took})`); } catch { /* 말만 */ }
     }
   }
@@ -552,8 +583,9 @@ export function abSum(cfg = {}, now = Date.now(), o = {}) {
   const parts = {};
   for (const k of AB_PARTS) {
     const P = partOf(st, k), S = stat(shadowVals(rows, k, P.from || 0)), md = cfg.mode || 'dry';
-    const L = T.filter(t => t && !t.gone && fin(+t.pct) && (t.mode || 'dry') === md && liveTag(k)(t) && (Date.parse(t.opened || t.at) || 0) >= (+P.at || 0)).map(t => +t.pct);
-    parts[k] = [abPhase(cfg, k, st) === 'off' ? 0 : abLive(cfg, k, st) ? 2 : 1, S.n, S.m, S.t, P.on ? L.length : 0, P.on && L.length ? r2(L.reduce((a, b) => a + b, 0)) : null];
+    const ph = abPhase(cfg, k, st, now), sc = abMode(cfg, k) === 'scout'; // 🚩 정찰: 정찰 시작(sa) 뒤 실전 거래 · 3 = 정찰 실전 (증명 전)
+    const L = T.filter(t => t && !t.gone && fin(+t.pct) && (t.mode || 'dry') === md && liveTag(k)(t) && (Date.parse(t.opened || t.at) || 0) >= (sc ? +P.sa || 0 : +P.at || 0)).map(t => +t.pct), lv = ph === 'live' || ph === 'scout';
+    parts[k] = [ph === 'off' ? 0 : ph === 'scout' ? 3 : ph === 'live' ? 2 : 1, S.n, S.m, S.t, lv ? L.length : 0, lv && L.length ? r2(L.reduce((a, b) => a + b, 0)) : null];
   }
   const sx = T.filter(t => t && !t.gone && fin(+t.pct) && ((t.ai?.wm && +t.ai.wmk <= 0.5) || t.ai?.mf)).slice(-20).map(t => +t.pct);
   const v = {
@@ -571,7 +603,7 @@ export function abIn(x) {
   if (!x || typeof x !== 'object') return null;
   const c = v => Math.max(0, Math.round(fin(+v) ? +v : 0)), nn = v => (v == null || !fin(+v) ? null : +v);
   const ob = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^[a-z_]{2,16}$/.test(k)).slice(0, 16).map(([k, v]) => [k, c(v)]));
-  const parts = {}; for (const k of AB_PARTS) { const p = Array.isArray(x.parts?.[k]) ? x.parts[k] : []; parts[k] = [c(p[0]) % 3, c(p[1]), nn(p[2]), nn(p[3]), c(p[4]), nn(p[5])]; }
+  const parts = {}; for (const k of AB_PARTS) { const p = Array.isArray(x.parts?.[k]) ? x.parts[k] : []; parts[k] = [c(p[0]) % 4, c(p[1]), nn(p[2]), nn(p[3]), c(p[4]), nn(p[5])]; }
   return {
     m: c(x.m), sg: c(x.sg), pre: ob(x.pre), post: ob(x.post), rej: (Array.isArray(x.rej) ? x.rej : []).filter(r => Array.isArray(r) && /^[a-z_]{2,16}$/.test(r[0])).slice(0, 4).map(r => [r[0], c(r[1])]),
     cap: (Array.isArray(x.cap) ? x.cap : []).slice(0, 6).map(c), st: Object.fromEntries(STAFF.map(s => [s, (Array.isArray(x.st?.[s]) ? x.st[s] : []).slice(0, 2).map(nn)])),
@@ -580,7 +612,7 @@ export function abIn(x) {
   };
 }
 const ko = t => TAG_KO[t] || t;
-const PH_KO = ['꺼짐', '그림자', '실전'];
+const PH_KO = ['꺼짐', '그림자', '실전', '정찰 실전'];
 // 🛎 깔때기 카드에 붙는 한 줄 (승우 앞/뒤)
 export function abFunnel(x) {
   if (!x) return '';
@@ -598,12 +630,12 @@ export function abLines(x) {
     `승우 결재: 회의 ${cap[0] ?? 0}/${cap[1] ?? 0}${cap[2] ? ` (${t(cap[2])} 다 씀)` : ''} · 작전 ${cap[3] ?? 0}/${cap[4] ?? 0}${cap[5] ? ` (${t(cap[5])} 다 씀)` : ''}`,
     `찬성률 오늘/7일: ${STAFF.map(s => `${STAFF_KO[s]} ${x.st?.[s]?.[0] ?? '—'}/${x.st?.[s]?.[1] ?? '—'}%`).join(' · ')}`,
     x.top?.length ? `거절 이유 Top 3 (7일 · 샀다면 20분/60분 · 비용 뺌): ${x.top.map(([k, n, g, a, b]) => `${ko(k)} ${n}건${g ? ` ${sg(a)}/${sg(b)}%` : ' (채점 전)'}`).join(' · ')}` : '거절 이유: 아직 기록 없음',
-    `B안: ${AB_PARTS.map(k => { const p = x.parts?.[k] || []; return `${AB_KO[k]} ${PH_KO[p[0] ?? 1]} (그림자 ${p[1] || 0}건${fin(p[2]) ? ` ${sg(p[2])}% t ${p[3]}` : ''}${p[0] === 2 ? ` · 실전 ${p[4]}건 합 ${sg(p[5])}%` : ''})`; }).join(' · ')}`,
+    `B안: ${AB_PARTS.map(k => { const p = x.parts?.[k] || []; return p[0] === 3 ? `${AB_KO[k]} 정찰 실전 (${k === 's' ? '' : `×${AB.scK} · `}증명 ${Math.min(p[4] || 0, AB.proofN)}/${AB.proofN}${p[4] ? ` · 합 ${sg(p[5])}%` : ''})` : `${AB_KO[k]} ${PH_KO[p[0] ?? 1]} (그림자 ${p[1] || 0}건${fin(p[2]) ? ` ${sg(p[2])}% t ${p[3]}` : ''}${p[0] === 2 ? ` · 실전 ${p[4]}건 합 ${sg(p[5])}%` : ''})`; }).join(' · ')}`,
     `🚩 정찰 청산 (${AB.sxMin}분 · 손절 ${AB.sxLo}~${AB.sxHi}% · +${AB.sxBe}% 본전): ${x.sx?.[0] ? '실전' : '꺼짐'} · 최근 ${x.sx?.[1] || 0}건${fin(x.sx?.[2]) ? ` 평균 ${sg(x.sx[2])}%` : ''}`,
   ];
   return out;
 }
-export const AB_RULE = `회의 후보가 어디서 멈췄는지 승우 앞(점수·🔮·한도·감사·다인·코드 바닥·위원회)과 뒤(기각·기준·확신도·수수료·매수)로 나눠 셉니다. B안은 그림자로 먼저 '샀다면' 20·60분(비용 뺌)을 채점해 ${AB.proofN}건↑ 평균 + t > ${AB.proofT} (또는 48시간·${AB.fastN}건↑ 평균 +) 이면 실전, 실전 뒤 ${AB.revN}건 합 < ${AB.revSum}% 또는 ${AB.revM}건 평균 < 0 이면 그림자로 돌아갑니다.`;
+export const AB_RULE = `회의 후보가 어디서 멈췄는지 승우 앞(점수·🔮·한도·감사·다인·코드 바닥·위원회)과 뒤(기각·기준·확신도·수수료·매수)로 나눠 셉니다. B안은 그림자로 먼저 '샀다면' 20·60분(비용 뺌)을 채점해 ${AB.proofN}건↑ 평균 + t > ${AB.proofT} (또는 48시간·${AB.fastN}건↑ 평균 +) 이면 실전, 실전 뒤 ${AB.revN}건 합 < ${AB.revSum}% 또는 ${AB.revM}건 평균 < 0 이면 그림자로 돌아갑니다. 🚩 정찰 실전(기본)은 바로 실전이되 증명 전엔 ×${AB.scK} · ${AB.scGapMs / 60e3}분에 1번 · 하루 ${AB.scDayMax}번 (보통 자리 ${AB.scNeDay}번) · 최근 ${AB.revN}건 합 < ${AB.revSum}% 면 3일 그림자.`;
 export function abCard(x) {
   if (!x) return '<p class="empty">아직 기록이 없어요.</p>';
   return abLines(x).map(l => `<p class="note">${esc(l)}</p>`).join('') + `<p class="note">${esc(AB_RULE)}</p>`;

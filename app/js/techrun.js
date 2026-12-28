@@ -26,6 +26,7 @@ import { twInstall, twSeen, twBuyK, twBought, twTk, twOpen, twTick, twClosed, tw
 import { mkLoad, mkInstall, mkSeen, mkStep, mkJudge, mkUse, mkSec, mkPrice, mkBegin, mkEndCur, mkCur, mkAfter, mkPaperFill, mkView, mkLine, MK } from './tkmaker.js'; // 💱 v228.133 유진 지정가 먼저
 import { HF, hfStats, hfPick, hfBudget, hfBusy, hfRt, hfOn, hfCount, hfView, hfLine } from './tkhot.js'; // 🔥 v228.133 불붙은 코인 집중
 import { rrMode, rrPlan, rrQueue, rrResolve, rrJudge, rrLive, rrEv, rrView, rrReset } from './tkrr.js'; // 🔧 점검 ⑤ 목표 1.5배 (그림자 먼저)
+import { tgMode, tgFit, tgCount, tgQueue, tgResolve, tgView, tgReset } from './tktgsl.js'; // 🎯 v228.x 목표 ≥ 손절 (대표님 결정 3)
 import { exMode, exHit, exKo, exMinStop, exCapOf, exQueue, exResolve, exJudge, exLive, exEv, exView, exReset } from './tkexh.js'; // 🌋 극단 몰림 거르기 (그림자 먼저) · 🛑 손절 최소 폭 (바로 실전)
 
 const fin = Number.isFinite;
@@ -43,7 +44,7 @@ export function tkLoad() {
   G = { st, rows, past: [], at: 0, rt, old, oldPast: [] };
   return G;
 }
-export function tkReset() { G = null; try { ttReset(); } catch { /* 🎯 v228.121 */ } try { rrReset(); } catch { /* 🔧 ⑤ */ } try { exReset(); } catch { /* 🌋 */ } }
+export function tkReset() { G = null; try { ttReset(); } catch { /* 🎯 v228.121 */ } try { rrReset(); } catch { /* 🔧 ⑤ */ } try { exReset(); } catch { /* 🌋 */ } try { tgReset(); } catch { /* 🎯 목표≥손절 */ } }
 const ro = () => { try { return roWatch(); } catch { return false; } };
 export function tkSave(g = tkLoad()) {
   if (ro()) return;
@@ -210,6 +211,7 @@ export async function tkRun(eng, now = Date.now()) {
   resolveSims(g, R, now, cost);
   try { ttResolve(R, now, cost); ttTick(eng, R, now, isTkPos); } catch { /* 🎯 v228.121 짝 채점 · 본전 지정가 말 (다음 틱) */ }
   try { rrResolve(R, now, cost); } catch { /* 🔧 점검 ⑤ 1.5배 짝 채점 (다음 틱) */ }
+  try { tgResolve(R, now, cost); } catch { /* 🎯 목표<손절 건너뛴 신호 '샀다면' (다음 틱) */ }
   // ⑤ 나눠 사기 나머지 반
   if (tkModeOf(eng.cfg) === 'live') { try { await tkAdds(eng, R, now); } catch { /* 다음 틱 */ } }
   try { await mkStep(eng, m => R.B[m]?.S, now, cost); } catch { /* 💱 v228.133 채점 (다음 틱) */ }
@@ -466,6 +468,16 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     if (rr.skip) { const w = `📐 목표 1.5배: ${rr.skip}`; R.why = { ...(R.why || {}), [s.id]: w }; try { rrEv('s', now); eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: 안 삼 (${w})`); } catch { /* 기록만 */ } return { no: 'rr', why: w }; }
     if (rr.w) { plan = { ...plan, tg: rr.tg }; rrW = 1; }
   }
+  if (tgMode(eng.cfg) === 'live') { // 🎯 v228.x 목표 ≥ 손절 (대표님 결정 3): 목표 < 손절이면 손절을 max(목표, 왕복×2, 0.5%) 로 좁힘 (원래보다 좁을 때만) · 안 되면 안 삼
+    let rq = 0; try { rq = +J.roundTrip(eng.cfg || {}, s.m, 0); } catch { rq = 0; } const c1 = tkCost(eng.cfg); if (!(fin(rq) && rq > 0)) rq = 2 * (c1.fee + c1.slip);
+    const tf = tgFit(plan, { rt: rq, min: TK.slMin });
+    if (tf.act === 'skip') {
+      R.why = { ...(R.why || {}), [s.id]: tf.why };
+      try { tgCount(1, now); tgQueue(R, { m: s.m, a: now, e: +R.ob[s.m]?.bid || s.e, j0t: Math.floor(now / 60e3) + 1, plan: { tg: plan.tg, sl: plan.sl, mm: plan.mm } }, now); eng.log?.(`📐 ${T?.ko || s.id} · ${nm(eng, s.m)}: 안 삼 (${tf.why})`); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T?.ko || s.id} ${nm(eng, s.m)}: ${tf.why}`); } catch { /* 기록만 */ }
+      return { no: 'tgsl', why: tf.why };
+    }
+    if (tf.act === 'tight') { plan = tf.plan; try { tgCount(0, now); } catch { /* 셈만 */ } }
+  }
   { // 📐 v228.111 호가 단위: 한 칸 > 0.1% 코인 · 손절·목표가 호가 3칸 안 되는 자리는 안 삼 ('tick' · 오늘 센 수는 📐 카드에)
     const tn = tkTickNo(R.ob[s.m].bid, plan, R.ob[s.m].tk);
     if (tn) {
@@ -491,7 +503,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   let mkOn = false; try { mkOn = mkUse(eng.cfg, T.fam) && !mkCur() && eng.cfg?.limitBuy !== false; } catch { mkOn = false; } // ⚙ 지정가 먼저 매수 끔이면 예전 (지정가를 안 거니 다 못 삼이 됨)
   const mkT = mkOn ? mkSec(eng.cfg) : TK.makerT, mkP = mkOn ? mkPrice(bid, ob.ask, tkT) : null;
   const slTx = Math.round(plan.sl * 1e3) / 1e3; // 🛑 손절 최소 폭은 호가 칸에 맞춘 값 (말은 소수 셋째 자리)
-  const xsKo = (xs > 0 ? ` · ${xs > xs0 ? '급등 ' : ''}예상 밀림 ${xs}% → 크기 ×${Math.round(slipK(plan.sl, xs, rtc) * 100) / 100}` : '') + (plan.vw ? ` · 흔들림 ${vp.atr}% → 손절 −${sl0}→−${slTx}% · 크기 ×${Math.round(vp.k * 100) / 100}` : '') + (plan.mw ? ` · 🛑 손절 최소 폭 −${slTx}% (왕복 × 2) · 크기 ×${Math.round(msK * 100) / 100}` : '');
+  const xsKo = (xs > 0 ? ` · ${xs > xs0 ? '급등 ' : ''}예상 밀림 ${xs}% → 크기 ×${Math.round(slipK(plan.sl, xs, rtc) * 100) / 100}` : '') + (plan.vw ? ` · 흔들림 ${vp.atr}% → 손절 −${sl0}→−${slTx}% · 크기 ×${Math.round(vp.k * 100) / 100}` : '') + (plan.mw ? ` · 🛑 손절 최소 폭 −${slTx}% (왕복 × 2) · 크기 ×${Math.round(msK * 100) / 100}` : '') + (plan.tgs ? ` · 🎯 목표≥손절: 손절 −${Math.round(plan.tgs * 100) / 100}→−${slTx}%` : '');
   let k0 = null; const ttg = ttTag(now); // 🎯 v228.121 산 때 켜진 항목 (시간 끝 판단)
   const tr = Math.round(Math.max(0.25, plan.sl * 0.7) * 100) / 100;
   const onBuy = () => {
@@ -625,6 +637,7 @@ export function tkView(eng, now = Date.now()) {
   try { v.x = twView(now); } catch { /* 🎯 겹침·W 칸 */ }
   try { v.mk = mkView(eng?.cfg || {}, now); } catch { /* 💱 v228.133 */ }
   try { v.rr = rrView(eng?.cfg || {}, now); } catch { /* 🔧 점검 ⑤ */ }
+  try { v.tg = tgView(eng?.cfg || {}, now); } catch { /* 🎯 목표≥손절 */ }
   try { v.ex = exView(eng?.cfg || {}, now); } catch { /* 🌋 */ }
   try { const z = hfView(eng, now); if (z) v.fz = z; } catch { /* 🔥 v228.133 */ }
   return v; // 🔧 검사: 맞춤은 5분 캐시 (서버 조각마다 21번 격자 계산 안 함)
