@@ -228,3 +228,24 @@ test('🏯 전달 서버 /upbit/orderbook: 같은 묶음 · KRW 코인 10개까�
   assert.match(blk, /not method GET[\s\S]*respond "method not allowed" 405/); assert.match(blk, /respond "bad markets" 400/);
   assert.match(c, /handle \/upbit\/ticker\/\* \{\n\t\t@ms path_regexp ms/, '시세 경로 그대로');
 });
+
+test('🏯 검토 고침: 새 매수는 못 닫힌 예전 그림자와 안 섞임 · 앱 밖 매도(gone)·결과 확인(recon)이면 닫음 · 시간 정리는 손절 밀림 아님', async () => {
+  reset();
+  fakeUp({ ob: { 'KRW-AAA': [[1001, 1000, 1000, 1000]] } });
+  const e = fakeEng({ buyR: { qty: 1, avg: 1000, cost: 1001, uuid: 'b' } }); e.st = { positions: [] }; UPS.upsAttach(e);
+  await e.broker.buy({}, 'KRW-AAA', 1001, 1000); await UPS.upsIdle();
+  assert.equal(UPS.upsState().open['KRW-AAA'].bQ, 1);
+  await e.broker.buy({}, 'KRW-AAA', 1001, 1000); await UPS.upsIdle();
+  assert.equal(UPS.upsState().open['KRW-AAA'].bQ, 1, '보유 없던 새 매수 → 새로 시작');
+  e.st.positions = [{ market: 'KRW-AAA' }];
+  await e.broker.buy({}, 'KRW-AAA', 1001, 1000); await UPS.upsIdle();
+  assert.equal(UPS.upsState().open['KRW-AAA'].bQ, 2, '보유 중 더 사기는 합침');
+  const e3 = { cfg: e.cfg, st: e.st, broker: { cfg: e.cfg, live: true, buy: async () => null, sell: async () => ({ proceeds: 0, avg: 1000, fee: 0, qty: 0, gone: true }) } }; UPS.upsAttach(e3);
+  await e3.broker.sell({}, { market: 'KRW-AAA', qty: 2, mode: 'live', stop: 990 }, 1000, 'stop', { whole: true }); await UPS.upsIdle();
+  assert.equal(UPS.upsState().open['KRW-AAA'], undefined, 'gone → 닫음');
+  assert.equal(UPS.upsRows().length, 0);
+  const e4 = fakeEng({ buyR: { qty: 1, avg: 1000, cost: 1001, uuid: 'b' }, sellR: { proceeds: 1000, avg: 1001, qty: 1, uuid: 's' } }); e4.st = { positions: [] }; UPS.upsAttach(e4);
+  await e4.broker.buy({}, 'KRW-AAA', 1001, 1000); await UPS.upsIdle();
+  await e4.broker.sell({}, { market: 'KRW-AAA', qty: 1, mode: 'live', stop: 990 }, 1001, 'cutoff', { whole: true }); await UPS.upsIdle();
+  const [r] = UPS.upsRows(); assert.ok(r, '한 줄'); assert.equal(r.sb, undefined, '반납 정리는 손절 밀림에 안 셈');
+});

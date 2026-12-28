@@ -147,8 +147,8 @@ const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim
 import { s4Card, s4Sum, s4In } from './strong4.js'; // 💪 v228.x 압도적 합의 매수 한 줄 (🛎 깔때기 카드 아래)
 import { mfCard, mfLine, mfSum, mfIn } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기
 import { abCard, abSum, abIn, abFunnel } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 · B안 상태
-import { dgSum, dgIn, dgCard } from './dangol.js';
-import { upsSum, upsIn, upsCard } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 (카드) // 🎯 v228.x 유진 단골 10 (카드)
+import { dgSum, dgIn, dgCard } from './dangol.js'; // 🎯 v228.x 유진 단골 10 (카드)
+import { upsSum, upsIn, upsCard } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 (카드)
 import { csSum, csIn, csCard as cssCard } from './candscene.js'; import { swSum, swIn, swCard } from './siwanup.js'; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (🎲 카드) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드)
 import { wfSum, wfIn, wfCard, wfDiagLine } from './wfloor.js'; // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (관문 현황 카드 줄 · 점수 진단 한 줄)
 import { sbLine, sbSum, sbIn } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 카드 아래 한 줄)

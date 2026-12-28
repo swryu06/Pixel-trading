@@ -18,7 +18,7 @@ export const UP = Object.freeze({
   half: 0.05, coalMs: 3000, minN: 30, memoMs: 30e3, fee: 0.05, pxMs: 60e3, missMs: 3600e3, thin: 0.5,
 });
 const fin = Number.isFinite, DAY = 864e5;
-const STOP_WHY = new Set(['stop', 'trailstop', 'scalpmax', 'cutoff', 'scoutavoid']);
+const STOP_WHY = new Set(['stop', 'trailstop']); // 손절선에 닿아 판 것만 (시간 정리·반납 정리·선발대 피함은 손절선과 상관없음)
 const r3 = v => (fin(v) ? Math.round(v * 1000) / 1000 : null);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const okM = m => /^KRW-[A-Z0-9]{1,12}$/.test(m || '');
@@ -121,6 +121,7 @@ export const upsIdle = () => Promise.all([...chain.values()]); // 시험·점검
 function queue(m, fn) { const p = (chain.get(m) || Promise.resolve()).then(fn, fn).catch(() => null); chain.set(m, p); p.finally(() => { if (chain.get(m) === p) chain.delete(m); }); return p; }
 
 // ── 빗썸 실제 매수 체결 → 업비트 같은 돈으로 샀다면
+//  o.fresh: 빗썸에 이 코인 보유가 없던 새 매수 → 예전에 못 닫힌 그림자 거래(앱 밖에서 판 것 등)와 섞지 않음
 export function upsBuy(eng, m, r, o = {}) {
   const cfg = eng?.cfg || {}, now = o.now ?? Date.now();
   if (upsMode(cfg) === 'off' || ro() || !okM(m) || !r?.uuid || r.recon || !(+r.qty > 0) || !(+r.cost > 0) || !(+r.avg > 0)) return null;
@@ -131,7 +132,7 @@ export function upsBuy(eng, m, r, o = {}) {
     const fee = upFee(cfg), funds = +r.cost / (1 + fee / 100);
     const w = q.u ? walkAsks(q.u, funds) : { qty: funds / (q.px * (1 + UP.half / 100)), avg: q.px * (1 + UP.half / 100), thin: 0 };
     if (!w) return null;
-    const s = upsState(), x = s.open[m] && now - (+s.open[m].at || 0) < UP.openMs ? s.open[m] : { at: now, bQ: 0, bC: 0, bF: 0, uQ: 0, uC: 0, uF: 0, sQ: 0, sP: 0, uP: 0, e: 1, bs: [], us: [] };
+    const s = upsState(), x = !o.fresh && s.open[m] && now - (+s.open[m].at || 0) < UP.openMs ? s.open[m] : { at: now, bQ: 0, bC: 0, bF: 0, uQ: 0, uC: 0, uF: 0, sQ: 0, sP: 0, uP: 0, e: 1, bs: [], us: [] };
     x.bQ += +r.qty; x.bC += +r.cost; x.bF += +r.qty * +r.avg; x.uQ += w.qty; x.uC += +r.cost; x.uF += funds; x.e = x.e && q.e ? 1 : 0;
     if (fin(bs)) x.bs.push(r3(bs)); if (fin(q.sp)) x.us.push(r3(q.sp)); x.bs = x.bs.slice(-6); x.us = x.us.slice(-6);
     if (w.thin) x.th = 1;
@@ -143,7 +144,11 @@ export function upsBuy(eng, m, r, o = {}) {
 // ── 빗썸 실제 매도 체결 → 업비트에서 같은 양을 팔았다면 · 다 팔면 한 줄
 export function upsSell(eng, pos, price, why, f, opt = {}, o = {}) {
   const cfg = eng?.cfg || {}, now = o.now ?? Date.now(), m = pos?.market;
-  if (upsMode(cfg) === 'off' || ro() || !okM(m) || !f || f.gone || f.recon || !f.uuid || !(+f.qty > 0) || !(+f.avg > 0) || !fin(+f.proceeds)) return null;
+  if (upsMode(cfg) === 'off' || ro() || !okM(m) || !f) return null;
+  if (f.gone || f.recon || !f.uuid || !(+f.qty > 0) || !(+f.avg > 0) || !fin(+f.proceeds)) { // 앱 밖에서 판 것·결과 확인 매도: 비교 못 함 → 그 코인 그림자 거래를 닫음 (다음 매수와 안 섞임)
+    if (f.gone || f.recon) queue(m, () => { const s = upsState(); if (s.open[m]) { delete s.open[m]; stSave(s, now); } return null; });
+    return null;
+  }
   const bs = bkSp(m, now, f), stop = +pos?.stop || 0;
   return queue(m, async () => {
     const s = upsState(), x = s.open[m];
@@ -178,8 +183,9 @@ export function upsAttach(eng) {
   const b0 = b.buy, s0 = b.sell;
   if (typeof b0 !== 'function' || typeof s0 !== 'function') return false;
   b.buy = async function (st, market, krw, price, plan = {}, ...a) {
+    let fresh = false; try { const P = eng.st?.positions; fresh = Array.isArray(P) && !P.some(p => p?.market === market); } catch { fresh = false; } // 보유 목록을 모르면 합침 (예전 그대로)
     const r = await b0.call(b, st, market, krw, price, plan, ...a);
-    try { if (b.live) upsBuy(eng, market, r); } catch { /* 기록만 */ }
+    try { if (b.live) upsBuy(eng, market, r, { fresh }); } catch { /* 기록만 */ }
     return r;
   };
   b.sell = async function (st, pos, price, why = '', opt = {}, ...a) {
