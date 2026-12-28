@@ -10,3 +10,9 @@ test('🔧 서버 확인 멈춤: 1분 뒤 그만 기다리기 단추 · 누르�
   assert.match(src, /function giveUpCheck\(\) \{\s*if \(!V\.on \|\| !V\.checkOff\) return;\s*leave\(\); reloadLocal\(\);/);
   assert.match(src, /V\.checkOff = true; V\.checkAt = now\(\);/);
 });
+test('🔧 v228.152 전달 서버 답 없음·예전 버전이어도 ⚙ 서버 모드 상자는 보이고 이유 + 다시 확인', () => {
+  const m = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
+  assert.match(m, /show = srv5 \|\| on \|\| !!engine\.cfg\.relayIP/);
+  assert.match(m, /if \(!srv5 && !on\) \{ \$\('#srv-mode-state'\)\.textContent = SRV_NOVER; try \{ srvReprobe\(\); \}/);
+  assert.match(m, /toggle\('hide', on \|\| !!wz \|\| !!hb \|\| !srv5\)/);
+});
