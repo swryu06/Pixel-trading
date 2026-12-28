@@ -207,6 +207,8 @@ import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHea
 import { acPack, acUnpack, awPack, awUnpack, costView } from './acsum.js'; // 💾 v228.20 서버 → 폰 캐시 통계 요약 · 🧾 v228.26 비용(원) 요약
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit, srvIdle } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeAutoBak, abLine, abRow, AB, AB_MSG, kstDay as abDay, kstHM as abHM, lastTradeAt as abLastTrade } from './autobak.js'; // 💾 v228.17 자동 백업
+import { findLocal, mergeLocal, mergeInto, rcCall, pullRecRows, mFind, mMerge, recRow, dayCheck, REC_KEYS, RC_MSG } from './recrecover.js'; // 🧾 v228.x 잃은 기록 찾기
+import { secretVals as rcVals } from './migrate.js';
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
 import { loadOn, SM_MSG, fenceNow, offCost, offCostText, SRV_INSTALL_CMD } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
@@ -772,6 +774,63 @@ async function abClick(ev) {
   }
 }
 try { $('#ab-box')?.addEventListener('click', e => { abClick(e).catch(err => { const el = $('#ab-msg'); if (el) el.textContent = `✗ ${err?.message || err}`; }); }); } catch { /* 화면만 */ }
+// 🧾 v228.x 잃은 기록 찾기 (⚙ 💾 백업 안 · 자동 백업 목록 위): 남은 사본(이 폰 자동 백업 · 서버에서 받은 사본 · ☁️ 서버 모드면 서버 사본·보관본)에서
+//  지금 기록에 없는 거래·교훈·결과만 찾아 합침 (없는 줄만 · 🧾 복구 표시 · 몇 번 눌러도 한 번만) · 보유·주문·설정·키는 안 건드림
+const rcS = { list: [], busy: false, note: '' };
+const rcSay = t => { const e = $('#rc-msg'); if (e) e.textContent = t; };
+function rcPaint() {
+  const el = $('#rc-list'); if (!el) return;
+  const pend = viewer?.recsPending ? RC_MSG.pend : '';
+  let dc = null; try { dc = dayCheck(JSON.parse(localStorage.getItem('pt.srvDay') || 'null'), J.trades()); } catch { dc = null; }
+  const rows = rcS.list.filter(x => x.miss > 0 || x.missing?.aicost > 0).map(x => `<label class="ab-row"><input type="checkbox" data-rc="${x.local ? 'L' : 'S'}${esc(x.id)}" checked> ${esc(recRow(x, { where: x.local ? '이 폰 ' : '서버 ' }))}</label>`).join('');
+  const none = rcS.list.length && !rows ? `<p class="note">${esc(RC_MSG.none)}</p>` : '';
+  el.innerHTML = `${pend ? `<p class="note">${esc(pend)}</p>` : ''}${dc && dc.t > dc.have ? `<p class="note">서버 오늘 장부 ${esc(dc.d.slice(5))}: 매수 ${dc.t}번 · 이 기록 ${dc.have}건</p>` : ''}${rows}${none}${rcS.note ? `<p class="note">${esc(rcS.note)}</p>` : ''}`;
+  const m = $('#rc-merge'), d = $('#rc-dl'); if (m) m.disabled = !rows || rcS.busy; if (d) d.disabled = !rows || rcS.busy;
+}
+async function rcFind() {
+  rcS.busy = true; rcS.note = ''; rcSay('🧾 찾는 중… (사본이 많으면 30초쯤)'); rcPaint();
+  try {
+    const vals = rcVals(engine.cfg);
+    let srv = [];
+    if (viewer?.on && viewer.link) { try { const r = await rcCall(viewer.link, mFind()); srv = (Array.isArray(r.list) ? r.list : []).map(x => ({ ...x, local: false })); } catch (e) { rcS.note = e?.old ? RC_MSG.old : `서버 사본을 못 봤어요 (${String(e?.message || e).slice(0, 40)}) · 이 폰 사본만 봤어요`; } }
+    const local = await findLocal({ S, ab: autoBak, vals });
+    rcS.list = [...srv, ...local];
+    const n = rcS.list.reduce((a, x) => a + (x.missing?.journal || 0), 0);
+    rcSay(n ? `🧾 빠진 거래가 남은 사본 ${rcS.list.filter(x => x.miss > 0).length}개 (같은 거래가 여러 사본에 있을 수 있어요 · 합치면 한 번만 들어가요)` : RC_MSG.none);
+  } finally { rcS.busy = false; rcPaint(); }
+}
+const rcPicked = () => [...document.querySelectorAll('#rc-list input[data-rc]:checked')].map(i => ({ local: i.dataset.rc[0] === 'L', id: i.dataset.rc.slice(1) }));
+async function rcMerge() {
+  const pick = rcPicked(); if (!pick.length) { rcSay('합칠 사본을 골라 주세요'); return; }
+  const n = Math.max(...pick.map(p => rcS.list.find(x => x.id === p.id && !!x.local === p.local)?.miss || 0), 0);
+  if (!confirm(RC_MSG.ask1(n)) || !confirm(RC_MSG.ask2)) return;
+  rcS.busy = true; rcPaint(); rcSay('🧾 합치는 중…');
+  const vals = rcVals(engine.cfg), got = { journal: 0, lessons: 0, outcomes: 0, aicost: 0 }, add = r => { for (const k of Object.keys(got)) got[k] += +r?.n?.[k] || 0; };
+  try {
+    const srvPick = pick.filter(p => !p.local);
+    if (srvPick.length && viewer?.on && viewer.link) {
+      for (const p of srvPick) { const r = await rcCall(viewer.link, mMerge(p.id)); if (r.err) throw new Error(r.err); add(r); }
+      // 서버가 합친 줄(복구 표시)을 이 폰 기록에도 (기록 탭 달력 · 서버 모드를 꺼도 남게)
+      for (const k of REC_KEYS) { try { const rows = await pullRecRows(viewer.link, k); mergeInto(S, { [k]: rows }, { vals }); } catch (e) { rcS.note = `서버에 합친 줄을 이 폰으로 못 받았어요 (${k}) · 다시 찾기→합치기`; } }
+    }
+    for (const p of pick.filter(x => x.local)) add(await mergeLocal({ S, ab: autoBak, id: p.id, vals }));
+    try { viewer?.jReset?.(); } catch { /* 화면만 */ }
+    rcSay(`✓ 🧾 합쳤어요: 거래 ${got.journal} · 교훈 ${got.lessons} · 결과 ${got.outcomes}${got.aicost ? ` · AI 비용 ${got.aicost}일` : ''} (다시 눌러도 두 번 안 들어가요)`);
+    pushLog('SYS', `🧾 잃은 기록 합침: 거래 ${got.journal}건`);
+    try { render(); } catch { /* 화면만 */ }
+  } catch (e) { rcSay(`✗ 합치기 멈춤: ${String(e?.message || e).slice(0, 60)}${String(e?.message) === 'busy' ? ` · ${RC_MSG.busy}` : ''}`); }
+  finally { rcS.busy = false; }
+  await rcFind().catch(() => {});
+}
+async function rcDl() {
+  const pick = rcPicked().filter(p => p.local); if (!pick.length) { rcSay('파일로 받기는 이 폰 사본만 돼요 (서버 사본은 💾 자동 백업 목록의 \'서버에서 받음\' 줄)'); return; }
+  for (const p of pick) { const m = autoBak?.status().list.find(x => x.id === p.id); const obj = m && await autoBak.getObj(p.id); if (!obj) continue; const name = `pixel-trading-backup-${abDay(m.at)}-${abHM(m.at).replace(':', '')}-${m.kind}.json`; if (await bkFile(obj, name)) rcSay(`✓ ${name}`); }
+}
+try {
+  $('#rc-find')?.addEventListener('click', () => { rcFind().catch(e => rcSay(`✗ ${e?.message || e}`)); });
+  $('#rc-merge')?.addEventListener('click', () => { rcMerge().catch(e => rcSay(`✗ ${e?.message || e}`)); });
+  $('#rc-dl')?.addEventListener('click', () => { rcDl().catch(e => rcSay(`✗ ${e?.message || e}`)); });
+} catch { /* 화면만 */ }
 async function loadBackup(file) {
   if (viewer?.on) { bkMsg(VMSG.importBlock); return; } // ☁️ v228 서버 모드: 서버 기록이 진짜
   if (S.bigRO()) { bkMsg('💽 다른 창에서 이 앱이 켜져 있어 이 창에선 불러올 수 없어요 · 다른 창을 닫으면 이 창이 이어받아요 (잠시 뒤 다시)'); return; } // 🔧 v180 재검사: 읽기만 하는 창은 큰 기록을 못 써 불러온 기록이 사라짐
@@ -1949,7 +2008,7 @@ function fillForm(over = null) {
   if (f.elements.meetFloor) f.elements.meetFloor.value = c.meetFloor === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
-  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) f.elements[k].value = ['shadow', 'off'].includes(c[k]) ? c[k] : 'auto'; // 🔓 v228.x B안
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) f.elements.scoutExit.value = c.scoutExit === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) f.elements.candFix.value = ['shadow', 'off'].includes(c.candFix) ? c.candFix : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) f.elements.sceneGuard.value = c.sceneGuard === 'off' ? 'off' : 'live'; // 🛡 v228.x
@@ -2011,6 +2070,7 @@ function fillForm(over = null) {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 (기본 그림자 · 🎯 v226.24 1시간 교체는 기본 자동)
   if (f.elements.deskEntry) f.elements.deskEntry.value = c.deskEntry === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskFam) f.elements.deskFam.value = c.deskFam === 'off' ? 'off' : 'on'; // 🟢 v228.68 유진 신호 종류 증명
+  for (const k of ['famFast', 'tkTgSl']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 🎯 v228.x 유진 빨리 실전 · 목표≥손절
   if (f.elements.deskTrial) f.elements.deskTrial.value = c.deskTrial === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
   if (f.elements.deskRe) f.elements.deskRe.value = c.deskRe === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) f.elements.deskBt.value = c.deskBt === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명
@@ -2169,7 +2229,7 @@ function formToCfg(f, base = null) {
   if (f.elements.meetFloor) c.meetFloor = f.elements.meetFloor.value === 'off' ? 'off' : 'live'; // 🛎 v228.x
   for (const k of ['strongBuy', 'baseBySize']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 💪🤝 v228.x
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
-  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) c[k] = ['shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'auto'; // 🔓 v228.x B안
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) c.scoutExit = f.elements.scoutExit.value === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) c.candFix = ['shadow', 'off'].includes(f.elements.candFix.value) ? f.elements.candFix.value : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) c.sceneGuard = f.elements.sceneGuard.value === 'off' ? 'off' : 'live'; // 🛡 v228.x
@@ -2231,6 +2291,7 @@ function formToCfg(f, base = null) {
   for (const k of ['deskSwap', 'inspRule', 'inspGray']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : k === 'deskSwap' ? 'auto' : 'shadow'; // 🎯🔍 v226.19 · 🎯 v226.24
   if (f.elements.deskEntry) c.deskEntry = f.elements.deskEntry.value === 'maker' ? 'maker' : 'step'; // 🎯 v225
   if (f.elements.deskFam) c.deskFam = f.elements.deskFam.value === 'off' ? 'off' : 'on'; // 🟢 v228.68 유진 신호 종류 증명
+  for (const k of ['famFast', 'tkTgSl']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 🎯 v228.x 유진 빨리 실전 · 목표≥손절
   if (f.elements.deskTrial) c.deskTrial = f.elements.deskTrial.value === 'off' ? 'off' : 'auto'; // 🟡 유진 시험 매수
   if (f.elements.deskRe) c.deskRe = f.elements.deskRe.value === 'off' ? 'off' : 'auto'; // ↩ v228.38 눌림 재진입
   if (f.elements.deskBt) c.deskBt = f.elements.deskBt.value === 'off' ? 'off' : 'auto'; // 📚 v228.38 봉 증명
@@ -2723,7 +2784,7 @@ try {
   setInterval(() => { autoBak.tick().finally(() => abPaint()); }, AB.tickMs);
 } catch (e) { console.error(e); autoBak = null; }
 // ⚙ 탭을 열면: 서버 모드 상자 · 서버 모드면 서버 설정으로 (showTab 은 v226.8 그대로 두고 감쌈)
-{ const st0 = showTab; showTab = name => { st0(name); try { if (viewer?.on) viewer.vd?.kick('tab', 300); } catch { /* 화면만 */ } if (name === 'settings') { try { abPaint(); } catch { /* 화면만 */ } try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
+{ const st0 = showTab; showTab = name => { st0(name); try { if (viewer?.on) viewer.vd?.kick('tab', 300); } catch { /* 화면만 */ } if (name === 'settings') { try { abPaint(); rcPaint(); } catch { /* 화면만 */ } try { srvModeBox(); if (viewer?.on && !sui?.dirty?.()) srvFillForm(); } catch (e) { console.error(e); } } }; }
 window.__ptViewer = viewer; // 시험용 (☁️ 서버 보기 ⚙ 채우기·저장 시험)
 try { const ch = $('#srv-chip'); if (ch && viewer) ch.onclick = () => { showTab('settings'); setTimeout(() => { try { $('#srv-mode-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* 화면만 */ } }, 50); }; } catch { /* 화면만 */ } // 🔧 v228b 칩을 누르면 서버 카드
 // ☁️ v228.6 기록 탭 맨 위: 서버 기록 보기 한 줄 + 🔄 (서버 모드에서만)

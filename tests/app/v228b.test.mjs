@@ -268,7 +268,7 @@ test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설�
   const h = H.makeSrvHost({ engine: e, S: S2, ls, emit: () => {}, ui: {}, setI: () => 0 });
   const P = phone(); const snap = MG.snapshot({ ls: P.ls, S: P.S, run: { run: true, auto: false, kill: true }, cfg: SEC });
   const items = [...snap.items].map(([k, x]) => ({ k, raw: x.raw }));
-  const r = h.api.adopt({ items });
+  const r = await h.api.adopt({ items });
   assert.equal(r.ok, true); assert.deepEqual(r.h, MG.manifestOf(snap), '다시 읽은 지문 = 폰 목록');
   const set = S2.settings(); assert.equal(set.bithumbKey, 'SRVKEY-111111111'); assert.equal(set.fenceTok, 'F'.repeat(43)); assert.equal(set.capitalKRW, 2e6);
   assert.equal(h.api.start().ok, false, '펜스 전엔 안 켬'); h.api.mode(true);
@@ -366,7 +366,7 @@ test('v226.8 그대로: broker·exitx·notify 는 한 글자도 안 바뀜 · �
     for (const w of ['lease.js', 'sync.js', 'takeover', 'fenceIntents', 'roLease', 'drainHold', 'tgPrime', 'syncTake']) assert.equal(s.includes(w), false, `${f}: ${w}`);
   }
   assert.equal(fs.existsSync(new URL('../../app/js/lease.js', import.meta.url)), false); assert.equal(fs.existsSync(new URL('../../app/js/sync.js', import.meta.url)), false);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.155';$/m);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.158';$/m);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.deepEqual(B.SECRET_KEYS, ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']);
   for (const k of ['srvOn', 'srvSeq', 'dataUse', 'sosLog']) assert.ok(B.SKIP.has(k), k);

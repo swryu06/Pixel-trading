@@ -42,7 +42,7 @@ function oldLLM() {
   } };
 }
 const octx = o => ({
-  cfg: { ...DEFAULT_SETTINGS, aceMore: 'off' /* 👔 v228.111 승우 매수 늘리기 끔 = 예전 시험 */, stfPlan: 'off', codeCrew: false, style: 'scalp', relayUrl: '', relayIP: '', riskTeam: false, maxReview: 1, debateRounds: 2, ...o }, snap: { picks: [OPK()], market: { btcKimchi: 0.9 } }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...DEFAULT_SETTINGS, aceMore: 'off' /* 👔 v228.111 승우 매수 늘리기 끔 = 예전 시험 */, wMeet: 'shadow', oppCost: 'shadow', scalpCrit: 'shadow' /* 🚩 v228.x 정찰 실전 전 (예전 'auto' 증명 전 = 그림자) = 예전 시험 */, stfPlan: 'off', codeCrew: false, style: 'scalp', relayUrl: '', relayIP: '', riskTeam: false, maxReview: 1, debateRounds: 2, ...o }, snap: { picks: [OPK()], market: { btcKimchi: 0.9 } }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, btc15: 0.1, needConf: 65,
   agentLessons: a => [{ date: '2026-12-01', market: 'KRW-AAA', outcome: '손실', text: `${a} 교훈` }], agentRules: () => [],
   newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
@@ -364,7 +364,7 @@ test('🗣 저장 · 카드 · 📸 한 장 요약 · 📋 직무표 · ⚙ · �
   assert.match(main, /f\.elements\.debateNumeric\.value = String\(c\.debateNumeric !== false\)/);
   assert.match(main, /c\.debateNumeric = f\.elements\.debateNumeric\.value !== 'false'/);
   assert.match(main, /renderDebate\(\); \/\/ 🗣/);
-  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.155'/);
+  assert.match(sw, /'js\/debatestats\.js'/); assert.match(sw, /const V = 'pt-v228.158'/);
 });
 
 test('🗣 숫자 토론 도우미: 직원 결과 줄 · 검산 표시 · dc 크기 제한', () => {

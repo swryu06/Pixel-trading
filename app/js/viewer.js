@@ -8,6 +8,7 @@ import { makeLink, playQueue, countCnt, summaryText, MSG, SL } from './srvlink.j
 import { sosState, makeViewGate, sosSell, sosLog, flushExtsell, sosCardHtml, openBithumb, SOS_MSG, lotsByCoin } from './sos.js';
 import { loadOn, saveOn, fenceNow, switchOn, switchOffFlat, resumeArming, bootRule, resolveRule, offDone, abortText, offProgText, zeroOf, SM, SM_MSG } from './srvmode.js';
 import { snapshot, pullRecords, secretVals } from './migrate.js';
+import { RC_MSG } from './recrecover.js'; // 🧾 v228.x 멈춤으로 나가도 서버 거래 기록 받기
 import { dataLine } from './datause.js';
 import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
@@ -552,20 +553,26 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   function goStale(m = null) {
     // 🔧 v228 3회차: 펜스 꺼짐 + 서버 상태 모름(m 없음 · 서버 프로그램이 죽은 채 pt-fence off --force 등) = 서버 코인이 남았을 수 있음 → 보유 카드 (목록이 비어도 '모름 · 빗썸 앱 확인')
     const o = loadOn(ls), held = srvMaybeHeld(m) ? ((V.M.snapAt || V.M.cachedAt) ? (V.M.pos || []).slice() : (loadSrvPos(ls, o.sid)?.pos || [])) : null;
+    markRecs(o, 'stale'); // 🧾 v228.x 멈춤으로 나가도 서버 거래 기록은 받아야 함 (서버가 답하면 저절로)
     leave(); reloadLocal();
     if (held) holdStale(staleWhy(m), held); else V.stale = { at: now(), why: staleWhy(m) };
-    saveOn({ ...(o.sid ? { sid: o.sid } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
+    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
     if (held) saveHeld();
     pushLog('GUARD', V.stale.why); paint();
+    pullRecs().catch(() => false);
   }
   // 🔧 v228.152 서버가 '빗썸으로 다시 확인 중'(held -1) 에서 오래 멈춤 → 노란 띠가 영영 남고 ⚙ 서버 모드 켜기가 숨음
   //  → 1분 뒤 '그만 기다리기': 보기만을 끝내고 멈춤 화면(보유 0 으로 이어서 · 보기만)으로
   function giveUpCheck() {
     if (!V.on || !V.checkOff) return;
+    // 🧾 v228.x 사고 (12-28): 여기서 서버 번호(sid)·켠 때(at)를 지우고 기록 받기(pullRecs)를 건너뜀 → 서버 거래 기록을 영영 못 받았음
+    const o = loadOn(ls);
+    markRecs(o, 'giveup');
     leave(); reloadLocal();
     V.stale = { at: now(), why: CHK_STALE };
-    saveOn({ on: false, stale: true }, ls);
+    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true }, ls);
     pushLog('GUARD', CHK_STALE); paint();
+    pullRecs().catch(() => false);
   }
   // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 보유 0 으로 (🔧 'ON = 0개일 때만': 서버가 남긴 코인도 맡지 않음 · 🆘 카드는 남김)
   async function resumeStale() {
@@ -623,6 +630,28 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       paint();
     } finally { V.finishing = false; }
   }
+  // 🧾 v228.x 멈춤(그만 기다리기 · 펜스 꺼짐 · 다시 연 앱)으로 나갈 때도 받을 기록 표시 (같은 sid 가 이미 기다리면 그대로)
+  //  서버는 끄기가 끝나면 끄기 번호(offing · sid2)를 자기 번호로 씀 → 끄는 중이었으면 그 번호 먼저 (rsid: 멈춤 화면에 남긴 것) · 아니면 켠 번호
+  function recSids(o) { return [o?.offing, o?.rsid, o?.sid].map(x => String(x || '')).filter(x => /^[0-9a-f]{16}$/.test(x)); }
+  function markRecs(o, why = '') {
+    const ids = recSids(o), sid = ids[0] || '';
+    if (!sid) return false;
+    let r = null; try { r = JSON.parse(ls?.getItem(RECS_KEY) || 'null'); } catch { r = null; }
+    if (r && !r.done && ids.includes(String(r.sid || ''))) return true;
+    try { ls?.setItem(RECS_KEY, JSON.stringify({ sid, since: Math.max(0, (+o.at || 0) - 60e3), done: false, ...(why ? { why } : {}) })); } catch { /* 그대로 */ }
+    return true;
+  }
+  function recsPending() { try { const r = JSON.parse(ls?.getItem(RECS_KEY) || 'null'); return r && !r.done && /^[0-9a-f]{16}$/.test(String(r.sid || '')) ? r : null; } catch { return null; } }
+  // 받을 기록이 남음: 한 줄 알림 (한 번) · 서버 모드가 아닐 때 1분마다 다시 받기 (서버가 답하면 저절로)
+  let recSaid = false, recTryAt = 0;
+  function recsRetry() {
+    const r = recsPending(); if (!r || V.on || V.finishing || V.recBusy) return;
+    if (!recSaid) { recSaid = true; pushLog('GUARD', RC_MSG.pend); }
+    if (now() - recTryAt < (+r.tries > 30 ? 600e3 : 60e3)) return; // 30번 넘게 못 받으면 10분마다 (서버를 계속 두드리지 않게)
+    recTryAt = now(); V.recBusy = true;
+    pullRecs().then(ok => { if (ok) { pushLog('GUARD', '🧾 서버 거래 기록을 받았어요'); paint(); } }).catch(() => false).finally(() => { V.recBusy = false; });
+  }
+  try { setI(() => { try { recsRetry(); } catch { /* 다음에 */ } }, 5e3); } catch { /* 시험 */ }
   // 끄기 뒤 기록 받기 (pt.srvRecs 가 남아 있으면 · 켤 때·보일 때 다시) · 같은 줄은 두 번 안 들어감
   async function pullRecs() {
     let r = null; try { r = JSON.parse(ls?.getItem(RECS_KEY) || 'null'); } catch { r = null; }
@@ -791,6 +820,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.lostAt) return { ok: false, msg: SM_MSG.lostWait };
     if (V.wz) return { ok: false, waiting: true, msg: V.wz.msg || SM_MSG.waitZero(zeroOf(engine).n) };
     { const z0 = zeroOf(engine); if (!z0.zero && !engine.timer) { const t = SM_MSG.waitStopped(z0.n + z0.intents); pushLog('GUARD', `☁️ ${t}`); paint(); return { ok: false, stopped: true, msg: t }; } } // 🔧 v228 z5회차
+    if (recsPending()) { const ok = await pullRecs().catch(() => false); if (!ok) { pushLog('GUARD', `🧾 ${RC_MSG.pendOn}`); toast(RC_MSG.pendOn); } } // 🧾 v228.x 못 받은 서버 기록 먼저 (못 받아도 켜기는 서버 기록을 지우지 않고 합침)
     if (V.stale || loadOn(ls).stale) carryStale(); // 🔧 v228 z4회차: 멈춤 화면·보기만에서 바로 켬 → 서버의 오늘 장부를 먼저 이어받음 (서버가 0 부터 다시 세지 않게)
     waitZero({ full, onProgress });
     const z = zeroOf(engine);
@@ -830,17 +860,19 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       //  → 바로 '멈춤' 이 아님: 보기만(주문 안 함)으로 두고 5초마다 다시 확인 (recheck · 세 번 못 받으면 그때 멈춤) · 서버가 '쉼 · 보유 0' 이라고 할 때만 이 폰이 주인
       if (resolveRule('off', m, o.offing || '') === 'unknown') { enter(o.sid || '?'); V.checkOff = true; V.checkAt = now(); V.fenceAt = now() - 60e3; paint(); return 'checking'; }
       const held = srvMaybeHeld(m); // 🔧 v228 3회차
+      markRecs(o, 'boot'); // 🧾 v228.x
       if (held) holdStale(staleWhy(m), loadSrvPos(ls, o.sid)?.pos || []); else V.stale = { at: now(), why: staleWhy(m) };
-      saveOn({ ...o, offing: undefined, on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); return 'stale';
+      saveOn({ ...o, offing: undefined, ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); pullRecs().catch(() => false); return 'stale';
     }
     pullRecs().catch(() => {}); // 지난 끄기 뒤 못 받은 기록
     if (o.wz && !o.on && !o.arming) { waitZero({ full: o.wz.full !== false }); V.wz.at = +o.wz.at || now(); V.wz.msg = SM_MSG.waitZero(zeroOf(engine).n); pushLog('GUARD', `☁️ ${V.wz.msg}`); return 'normal'; } // 0개 기다림 이어서 (새 매수 멈춤)
     if (o.stale && o.held) { holdStale(SM_MSG.staleHeld, loadSrvPos(ls, o.sid)?.pos || []); paint(); return 'stale'; } // 🔧 v228 2회차: 서버가 남긴 보유 카드 그대로
-    if (o.stale) { V.stale = { at: now() }; paint(); return 'stale'; }
+    if (o.stale) { if (!markRecs(o, 'boot') && !recsPending()) pushLog('GUARD', RC_MSG.stale); V.stale = { at: now() }; paint(); return 'stale'; } // 🧾 v228.x 예전 '그만 기다리기' 는 sid 를 지웠음 → 찾기 안내
     return 'normal';
   }
   return {
     resetDayAi() { try { const d = V.M.day; if (d) d.ai = 0; const j = ls?.getItem(DAY_KEY); if (j) { const o = JSON.parse(j); o.ai = 0; ls.setItem(DAY_KEY, JSON.stringify(o)); } } catch { /* 메모리만 */ } }, // 🧹 v228.34 오늘 AI 비용 0원 (폰이 이어받는 값도)
+    get recsPending() { return recsPending(); }, markRecs, giveUpCheck, goStale, jReset() { V.jLocal = null; pullJournalSoon(300); }, // 🧾 v228.x
     get on() { return V.on; }, get V() { return V; }, link, vd, enter, leave, press, B, paint, frame, backlog, boot, pullConsole, logSays, turnOn, turnOff, cancelWait, tryZero, get waiting() { return V.wz ? { at: V.wz.at, msg: V.wz.msg, busy: !!V.wzBusy } : null; }, gate, syncEngine, recheck, localOk, resumeStale, watch, finishOff, srvUpd, linkNow, bannerText, back, pullRecs, get offing() { return loadOn(ls).offing || ''; }, get lostWait() { return !!V.lostAt; }, get heldBlock() { return heldBlock(); },
     set onEnter(f) { onEnterHook = typeof f === 'function' ? f : () => {}; },
     exportNote: VMSG.exportNote, importBlock: VMSG.importBlock,

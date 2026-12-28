@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { atomicWrite } from './mode.mjs';
 import { gzipSync } from 'node:zlib';
 import { fnv2, DENY_KEYS, validKey } from './synccore.mjs';
@@ -472,6 +473,45 @@ async function dataRoute(q, ctx, vals) {
   return { code: 200, json: { ok: true, k, tag: c.tag, h: c.h, i, n: c.n, enc: 'gz', z: c.z, rows: c.rows, b: c.parts[i] } };
 }
 
+// 🧾 v228.x 서버 디스크에 남긴 기록 사본 (설치 전 보관 /var/lib/pt-srv-old/<ts>/*.json · 켜기 전 /var/lib/pt-srv/preimport-*.json)
+//  → [{ kind:'old'|'pre', at, name, data:{journal,lessons,outcomes,aicost} }] · 키 값이 섞인 파일은 뺌 · 큰 것은 maxBytes 까지
+export const RC_PRE = 'KRW-ZZRC';
+export const OLD_KEYS = ['journal', 'lessons', 'outcomes', 'aicost'];
+// 보관본 목록 지문 (이름·크기·시각만 · 내용은 안 읽음) → 같으면 앱에 다시 안 보냄
+export function oldRecSig({ oldDir = '/var/lib/pt-srv-old', lib = '', keepDirs = 2 } = {}) {
+  const out = [];
+  const st = f => { try { const x = statSync(f); return `${x.size}:${Math.round(x.mtimeMs)}`; } catch { return '-'; } };
+  let dirs = []; try { dirs = readdirSync(oldDir).filter(d => /^\d{8,16}$/.test(d)).sort((a, b) => +b - +a).slice(0, keepDirs); } catch { dirs = []; }
+  for (const d of dirs) { let fs = []; try { fs = readdirSync(path.join(oldDir, d)).filter(f => f.endsWith('.json')).sort(); } catch { fs = []; } for (const f of fs) out.push(`${d}/${f}@${st(path.join(oldDir, d, f))}`); }
+  if (lib) { let fs = []; try { fs = readdirSync(lib).filter(f => /^preimport-\d{10,16}\.json$/.test(f)).sort(); } catch { fs = []; } for (const f of fs) out.push(`${f}@${st(path.join(lib, f))}`); }
+  return out.join('|');
+}
+const oldRank = f => (f === 'live.json' ? 0 : f === 'mirror.json' ? 1 : /^preimport-/.test(f) ? 2 : 3);
+export function readOldRecs({ oldDir = '/var/lib/pt-srv-old', lib = '', vals = [], maxBytes = 32 << 20, keepDirs = 2 } = {}) {
+  const out = []; let tot = 0;
+  const sv = (vals || []).filter(v => typeof v === 'string' && v.length >= 8);
+  const take = (file, name, kind, at0) => {
+    let st; try { st = statSync(file); } catch { return; }
+    if (!st.isFile() || st.size > 48 << 20 || tot + st.size > maxBytes) return;
+    let raw; try { raw = readFileSync(file, 'utf8'); } catch { return; }
+    if (sv.some(v => raw.includes(v))) return;
+    let o; try { o = JSON.parse(raw); } catch { return; }
+    if (!plain(o) || !plain(o.data)) return;
+    const data = {}; let n = 0;
+    for (const k of OLD_KEYS) { const v = o.data[k]; if (typeof v === 'string') { data[k] = v; n++; } else if (v != null && typeof v === 'object') { data[k] = JSON.stringify(v); n++; } }
+    if (!n) return;
+    tot += st.size;
+    out.push({ kind: o.kind === 'pre' || kind === 'pre' ? 'pre' : 'old', at: +o.at || at0 || Math.round(st.mtimeMs), name, data });
+  };
+  let dirs = []; try { dirs = readdirSync(oldDir).filter(d => /^\d{8,16}$/.test(d)).sort((a, b) => +b - +a).slice(0, keepDirs); } catch { dirs = []; }
+  for (const d of dirs) {
+    let fs = []; try { fs = readdirSync(path.join(oldDir, d)).filter(f => /^[A-Za-z0-9._-]{1,80}\.json$/.test(f)).sort((a, b) => oldRank(a) - oldRank(b) || (a < b ? 1 : a > b ? -1 : 0)).slice(0, 30); } catch { fs = []; } // 지금 기록(live)·거울·켜기 전 먼저 (자동 백업 사본이 많아도 안 밀려남)
+    for (const f of fs) take(path.join(oldDir, d, f), `${d}/${f}`, /^preimport-/.test(f) ? 'pre' : 'old', (+d < 1e11 ? +d * 1000 : +d));
+  }
+  if (lib) { let fs = []; try { fs = readdirSync(lib).filter(f => /^preimport-\d{10,16}\.json$/.test(f)).sort().slice(-3); } catch { fs = []; } for (const f of fs) take(path.join(lib, f), f, 'pre', 0); }
+  return out;
+}
+
 // 기록(journal) 중 since 뒤 것만 (200개까지 · 새것 먼저든 나중이든 시간으로)
 export function journalSince(raw, since = 0, max = 200) {
   let a; try { a = JSON.parse(raw || '[]'); } catch { return []; }
@@ -592,6 +632,7 @@ export async function handle(req, ctx) {
           if (c.cmd === 'reload') return { ok: true, msg: safe(await ctx.reload(false)) };
           if (c.cmd === 'update') return { ok: true, msg: safe(await ctx.update()) };
           if (c.cmd === 'ackAudit') ctx.ackAudit?.(c.arg.m);
+          if (c.cmd === 'ackAudit' && c.arg.m.startsWith(RC_PRE)) { try { await ctx.recPrep?.(); } catch { /* 보관본 없이 찾기 */ } } // 🧾 v228.x 서버 디스크 보관본을 앱에 먼저
           const buys = BUY_CMDS.has(c.cmd) && !(c.cmd === 'auto' && c.arg?.on === false);
           if (M && (buys || TRADE_CMDS.has(c.cmd))) {
             if (!M.shouldTrade() && !(c.cmd === 'extsell' && typeof M.bookFix === 'function' && M.bookFix())) return { ok: false, why: 'mode', msg: '☁️ 서버 모드가 꺼져 있어요' }; // 🔧 z3회차: 강제 꺼짐 뒤 🆘 매도 → 장부만 맞춤

@@ -163,8 +163,106 @@ srv_clean() {
   [ -f "$FDIR/mode-on" ] && { echo "❌ 그사이 ☁️ 서버 모드가 켜졌어요 → 지우지 않았어요 · 폰에서 끈 뒤 다시"; systemctl start pt-srv >/dev/null 2>&1 || true; exit 1; }
   if [ -d /var/lib/pt-srv ]; then find /var/lib/pt-srv -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true; fi
   rm -f /etc/pt-relay/fence-on "$FDIR"/phone-* "$FDIR"/server-* 2>/dev/null || true
-  echo "예전 서버 기록을 지웠어요 (깨끗이 새로 · 키는 그대로)"
+  echo "예전 서버 기록을 지웠어요 (깨끗이 새로 · 키는 그대로 · 거래 기록은 $OLDREC 에 보관)"
 }
+# 🧾 v228.x 다시 깔기 전에 예전 서버 거래 기록을 보관 (srv_clean 이 /var/lib/pt-srv 를 지우기 전 · 서버 프로그램이 아직 도는 동안)
+#  /var/lib/pt-srv-old/<시각>/ (폴더 700 · 파일 600 · pt-srv 만 읽음 · 마지막 2개) · 거래 일지·교훈·회의 결과·AI 비용만
+#  · 서버 자동 백업 사본(ptbak · ackAudit 'KRW-ZZBK…') · 지금 앱 기록(/mode/records) · 사본 거울의 거래 일지 · 켜기 전 사본(preimport-*.json)
+#  · 크롬 기록(profile)·설정은 절대 안 가져감 (키가 있음) · 키 값(/etc/pt-srv/secrets.json 등)이 섞인 기록은 버림 · 실패해도 설치는 계속
+#  앱 ⚙ 🧾 잃은 기록 찾기가 이 보관본도 찾아 합쳐요
+OLDREC=/var/lib/pt-srv-old
+#  🔧 검토: 하위 셸 '( … )' 로 돎 → umask·변수가 설치 나머지로 새지 않음 · 부르는 곳은 '|| true' (보관이 실패해도 set -e 로 설치가 멈추지 않음)
+#   폴더·파일은 root 것 · pt-srv 무리는 읽기만 (750 · 640) → 서버 앱(pt-srv)이 이 안에 링크를 심어 root 의 chmod·chown 을 다른 파일로 돌리지 못함
+srv_rescue() (
+  [ -n "$SRV_OLD" ] || exit 0
+  [ -d /var/lib/pt-srv ] || exit 0
+  command -v node >/dev/null 2>&1 || { echo "⚠ node 가 없어 예전 서버 거래 기록을 보관하지 못했어요"; exit 0; }
+  umask 077
+  RTS=$(date +%s); ROUT="$OLDREC/$RTS"
+  RDIR=$(mktemp -d) || { echo "⚠ 예전 서버 거래 기록 보관 임시 폴더를 못 만들었어요"; exit 0; }
+  if [ -L "$OLDREC" ]; then echo "⚠ $OLDREC 가 링크예요 · 보관하지 않았어요"; rm -rf "$RDIR"; exit 0; fi
+  mkdir -p "$ROUT" 2>/dev/null || { rm -rf "$RDIR"; echo "⚠ 예전 서버 거래 기록 보관 폴더를 못 만들었어요"; exit 0; }
+  cat > "$RDIR/rescue.js" <<'PTRESCUE'
+const fs = require('fs'), path = require('path'), zlib = require('zlib');
+const E = process.env, URL0 = E.PT_URL || 'http://127.0.0.1:8790', OUT = E.PT_OUT, LIB = E.PT_LIB || '/var/lib/pt-srv';
+const T0 = Date.now(), MAXMS = +E.PT_MAXMS || 240e3, KEYS = ['journal', 'lessons', 'outcomes', 'aicost'];
+const rd = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const tok = (rd(E.PT_TOKF || '/etc/pt-srv/srv-token') || '').trim();
+const vals = [];
+const addV = v => { if (typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())) vals.push(v.trim()); else if (v && typeof v === 'object') for (const x of Object.values(v)) addV(x); };
+try { addV(JSON.parse(rd(E.PT_SEC || '/etc/pt-srv/secrets.json') || '{}')); } catch {}
+for (const f of [E.PT_TOKF || '/etc/pt-srv/srv-token', E.PT_FTOKF || '/etc/pt-srv/fence-token']) addV(rd(f));
+const leak = s => vals.some(v => s.includes(v));
+let n = 0;
+const put = (name, at, src, data) => {
+  const d = {}; let k = 0;
+  for (const x of KEYS) { const v = data && data[x]; if (typeof v === 'string' && v.length) { d[x] = v; k++; } }
+  if (!k) return;
+  const body = JSON.stringify({ v: 1, kind: 'old', at: +at || T0, src, data: d });
+  if (leak(body)) { console.log('  · ' + src + ': 키 값이 섞여 뺐어요'); return; }
+  fs.writeFileSync(path.join(OUT, name), body, { mode: 0o600 }); n++;
+};
+const late = () => Date.now() - T0 > MAXMS;
+const call = async (p, body) => {
+  if (!tok || typeof fetch !== 'function') return null;
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20e3);
+  try {
+    const r = await fetch(URL0 + p, body ? { method: 'POST', headers: { 'x-pt-srv': tok, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal } : { headers: { 'x-pt-srv': tok }, signal: ac.signal });
+    return await r.json();
+  } catch { return null; } finally { clearTimeout(t); }
+}
+const bk = async m => { for (let w = 0; w < 10; w++) { const j = await call('/cmd', { cmd: 'ackAudit', arg: { m } }); const r = j && j.run; if (r && r.wait && !late()) { await new Promise(x => setTimeout(x, Math.min(5e3, +r.wait || 1e3))); continue; } return r || null; } return null; };
+(async () => {
+  // 1) 서버 자동 백업 사본 (거래 일지가 든 사본 전부)
+  const L = await bk('KRW-ZZBKL000000');
+  const list = L && Array.isArray(L.list) ? L.list.filter(m => m && /^[0-9A-Z]{6}$/.test(String(m.id))) : [];
+  for (const m of list) {
+    if (late()) break;
+    const bufs = []; let np = 1, ok = true;
+    for (let i = 0; i < np && ok; i++) {
+      if (late() || i >= 1296) { ok = false; break; }
+      const r = await bk('KRW-ZZBKP' + m.id + i.toString(36).toUpperCase().padStart(3, '0'));
+      if (!r || r.err || typeof r.b !== 'string') { ok = false; break; }
+      if (i === 0) np = Math.max(1, +r.n || 1);
+      bufs.push(Buffer.from(r.b, 'base64url'));
+    }
+    if (!ok) { console.log('  · 자동 백업 ' + m.id + ' 을 다 못 받았어요'); continue; }
+    let raw = null; try { const b = Buffer.concat(bufs); raw = (m.enc === 'gz' ? zlib.gunzipSync(b) : b).toString('utf8'); } catch { raw = null; }
+    let o = null; try { o = JSON.parse(raw); } catch {}
+    if (o && o.data && typeof o.data === 'object') put('bak-' + m.id + '.json', m.at, 'bak:' + String(m.kind || '').slice(0, 8), o.data);
+  }
+  // 2) 지금 앱 기록 (꺼짐 · 쉼일 때 서버가 주는 거래 일지·교훈·결과)
+  let mj = null; try { mj = JSON.parse(rd(path.join(LIB, 'mode.json')) || 'null'); } catch {}
+  const sid = mj && /^[0-9a-f]{16}$/.test(String(mj.sid || '')) ? mj.sid : '';
+  if (sid && !late()) {
+    const data = {};
+    for (const k of ['journal', 'lessons', 'outcomes']) {
+      const bufs = []; let np = 1, ok = true;
+      for (let i = 0; i < np && ok; i++) { const j = await call('/mode/records?sid=' + sid + '&k=' + k + '&since=0&i=' + i); if (!j || !j.ok || typeof j.b !== 'string') { ok = false; break; } np = Math.max(1, +j.n || 1); bufs.push(Buffer.from(j.b, 'base64url')); }
+      if (ok) { try { data[k] = zlib.gunzipSync(Buffer.concat(bufs)).toString('utf8'); } catch {} }
+    }
+    put('live.json', T0, 'live', data);
+  }
+  // 3) 사본 거울의 거래 일지 (마지막 값)
+  try { const meta = JSON.parse(rd(path.join(LIB, 'mirror', 'meta.json')) || 'null'); const f = meta && meta.keys && meta.keys.journal && meta.keys.journal.file; if (f && /^[A-Za-z0-9._-]+$/.test(f)) { const raw = rd(path.join(LIB, 'mirror', 'v', f)); if (raw) put('mirror.json', T0, 'mirror', { journal: raw }); } } catch {}
+  // 4) 켜기 전 사본 (그대로 · 키 값 검사)
+  try { for (const f of fs.readdirSync(LIB).filter(x => /^preimport-\d{10,16}\.json$/.test(x))) { const raw = rd(path.join(LIB, f)); if (raw && !leak(raw)) { fs.writeFileSync(path.join(OUT, f), raw, { mode: 0o600 }); n++; } } } catch {}
+  console.log('예전 서버 거래 기록 보관: ' + n + '개');
+})().catch(e => { console.log('⚠ 예전 서버 거래 기록 보관 중 문제: ' + String(e && e.message || e).slice(0, 80)); });
+PTRESCUE
+  PT_OUT="$ROUT" PT_LIB=/var/lib/pt-srv node "$RDIR/rescue.js" 2>/dev/null || echo "⚠ 예전 서버 거래 기록을 다 보관하지 못했어요 (설치는 계속)"
+  rm -rf "$RDIR" 2>/dev/null || true
+  if [ -z "$(ls -A "$ROUT" 2>/dev/null)" ]; then rmdir "$ROUT" 2>/dev/null || true; fi
+  # 마지막 2개만
+  ls -1 "$OLDREC" 2>/dev/null | grep -E '^[0-9]+$' | sort -rn | tail -n +3 | while read -r d; do rm -rf "${OLDREC:?}/$d"; done || true
+  # root 것 · pt-srv 무리 읽기만 (링크는 따라가지 않음: -h · find ! -type l)
+  chown -hR root:pt-srv "$OLDREC" 2>/dev/null || true
+  find "$OLDREC" -mindepth 1 -type l -exec rm -f {} + 2>/dev/null || true
+  chmod 750 "$OLDREC" 2>/dev/null || true
+  find "$OLDREC" -mindepth 1 -maxdepth 1 -type d -exec chmod 750 {} + 2>/dev/null || true
+  find "$OLDREC" -mindepth 2 -maxdepth 2 -type f -exec chmod 640 {} + 2>/dev/null || true
+  exit 0
+)
 srv_guard
 
 echo "ℹ 설치 중 전달 서버가 몇 초 다시 켜질 수 있어요 (폰 주문은 다시 시도됨)."
@@ -583,6 +681,7 @@ fi
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
 srv_guard  # 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버 모드가 켜졌을 수 있음)
+srv_rescue || true  # 🧾 v228.x 지우기 전에 예전 서버 거래 기록을 /var/lib/pt-srv-old 에 (서버 프로그램이 아직 도는 동안)
 srv_clean  # 깔려 있던 서버: 끄고 (끈 뒤 펜스를 한 번 더 봄) 예전 서버 기록을 지움 · 서버 모드 꺼짐 · 보유 0 확인 뒤 (꺼짐이면 서버는 못 삼 · 폰이 주인)
 srv_swap
 systemctl restart pt-srv
