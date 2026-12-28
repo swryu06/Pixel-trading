@@ -19,7 +19,7 @@ export const DEV_ONLY = new Set(['idbGone', 'idbUsed', 'srvPos', 'srvDay', 'srvR
 // 🛡 v170: 깨진 원본 사본('<key>.bad')은 백업에 안 넣음 (설정 사본엔 키가 들어 있을 수 있음)
 const isBadCopy = name => /\.bad2?$/.test(name); // '.bad2': 두 번째 사고 원본
 // 불러올 때 모양 검사 (깨진 값으로 덮어쓰지 않음)
-const SHAPE = { journal: Array.isArray, preds: Array.isArray, settings: v => !!v && typeof v === 'object' && !Array.isArray(v) };
+const SHAPE = { journal: Array.isArray, preds: Array.isArray, stockLog: Array.isArray, settings: v => !!v && typeof v === 'object' && !Array.isArray(v) };
 const PREFIX = 'pt.';
 
 const keysOf = ls => Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter(k => k && k.startsWith(PREFIX));

@@ -2,6 +2,7 @@
 //  지금은 자리 + 정보 카드만: 거래 없음 · 네트워크 요청 없음 · AI 부름 없음 · 저장 없음 · 코인 매매·회의·엔진과 안 이어짐
 //  그림은 픽셀 사무실(office.js)의 오리지널 그림 함수를 그대로 씀 (새 외부 그림 없음)
 import { pxChar, pxDesk, pxCarpet, pxPlant, pxShelf } from './office.js';
+import { usClockLines } from './stockcore.js'; // 📈 v228.168 장 시간·휴장일 (Intl 뉴욕 시간대 · 요청 없음)
 
 export const STK_HEAD = '📈 주식팀 (모의 준비)';
 export const STK_STATE = '모의 준비 중 · 토스 키 아직 없음 · 거래 안 함';
@@ -65,6 +66,7 @@ export function stkSheetHtml(id, now = Date.now(), esc = esc0) {
     + `<h4>📋 하는 일</h4><ul>${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
     + `<h4>📌 상태</h4><ul><li>${esc(STK_STATE)}</li></ul>`
     + `<h4>🕘 미국 정규장 (한국 시각)</h4><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li></ul>`
+    + `<h4>🕒 지금 미국 장</h4><ul>${usClockLines(now).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
     + `<h4>➡ 다음 단계</h4><ul><li>${esc(STK_NEXT)}</li></ul>`;
 }
 

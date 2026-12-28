@@ -11,6 +11,7 @@ import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum
 import { iaInstall, iaWrapBroker, iaSum, iaHtml, iaMode } from './labia.js'; import { hrInstall, hrSum, hrHtml, hrCardHtml } from './labhr.js'; import { tyInstall, tySum, tyHtml } from './labty.js'; import { syInstall, sySum, syHtml } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율)
 import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum, qaHtml, qaBad } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근 (규리 증명 심판 · 보미 매매 품질)
 import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
+import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { mountStock, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음)
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
@@ -1054,6 +1055,7 @@ function bmView() { const sv = !!S.srvView?.(), t = Date.now(); try { if (sv) re
 function labDetail(id) { if (id === 'meet') { try { return bmHtml(bmView(), esc, Date.now()); } catch { return ''; } } const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
 // 📈 v228.167 주식팀 자리: 카드만 (거래·네트워크·AI·저장 없음 · 서버 페이지면 숨김)
 function openStk(k) { const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return; card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc); $('#sheet').classList.remove('hide'); $('#sheet-x').onclick = closeSheet; beep(SFX.open, 0.03); }
+try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의 · 아직 쓰는 곳 없음) */ }
 try { mountStock($('#stkcard'), { srv: SRV_HOST, open: openStk, isPaused: () => office.paused }); } catch (e) { console.warn('주식팀 자리', e); }
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()) }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); }
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)

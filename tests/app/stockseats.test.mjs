@@ -78,5 +78,5 @@ test('sw · 화면 · README', () => {
   const html = readFileSync(new URL('../../app/index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('id="stkcard"') && html.includes('data-stk="STK_CODE"') && html.includes('data-stk="STK_AI"'));
   const rd = readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8');
-  assert.match(rd.match(/^## .*$/m)[0], /^## v228\.\S+ 📈 주식팀 자리 \(태민 · 아이\) · 모의 준비$/);
+  assert.match(rd, /^## v228\.\S+ 📈 주식팀 자리 \(태민 · 아이\) · 모의 준비$/m); // 📈 v228.168 합침: 맨 앞 절은 주식팀 모의 기본일 수 있음
 });
