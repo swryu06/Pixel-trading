@@ -105,6 +105,12 @@ test('🎚 하루 한 번 · 09시 뒤 첫 회의 · ⚙ 저장 · 콘솔 한 �
   // 직접 바꾸면 따라가기 멈춤
   eng.cfg = { minConfidence: 50 }; L.alStep(eng, NOW + 24 * H, o(up)); assert.equal(eng.cfg.minConfidence, 45);
   eng.cfg.minConfidence = 55; L.alStep(eng, NOW + 25 * H, o(up)); assert.equal(L.alState().cur, undefined, '직접 바꾼 값');
+  // ↩ 🔥 쉬는 중(자동 되돌림): 자동 안 함 · 50 으로만 되돌림 (60 은 aceaggr 가 쉼 동안만 씀 → 쉼 끝나면 다시 50)
+  eng.cfg = { minConfidence: 50 }; L.alStep(eng, NOW + 48 * H, o(up)); assert.equal(eng.cfg.minConfidence, 45);
+  S.save('aceAggrSt', { rest: { at: NOW, until: NOW + 100 * H } });
+  const rr = L.alStep(eng, NOW + 49 * H, o(up)); assert.deepEqual([rr.from, rr.to], [45, 50], '쉼 → 50');
+  assert.equal(L.alStep(eng, NOW + 72 * H, o(up)), null, '쉬는 동안 자동 안 함'); assert.equal(eng.cfg.minConfidence, 50);
+  S.save('aceAggrSt', {});
   // ⚙ 저장 때 되돌림 (alSync)
   const st = { cur: 45, base: 50 };
   assert.equal(L.alSync({ aceAggr: 'off', minConfidence: 45 }, 45, st).minConfidence, 60);

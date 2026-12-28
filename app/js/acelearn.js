@@ -13,7 +13,7 @@
 //  engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 새 요청·새 시계 없음 · 서버 → 폰 작은 묶음 (al · 30초 기억)
 import { load, save, settings as sGet, saveSettings as sSet, srvView } from './store.js';
 import { hbRows, HB_KO } from './holdbook.js';
-import { AG, agLive } from './aceaggr.js';
+import { AG, agLive, agMode } from './aceaggr.js';
 
 export const AL = Object.freeze({ st: 'aceLearnSt', mDays: 3, up: 1, dn: -1, nUp: 2, nDn: 1, lnMax: 60, memoMs: 10 * 60e3, days: 7, hN: 40, bN: 20, hMin: 0.10, bMax: -0.10, step: 5, lo: 45, hi: 60, hour: 9, slimMs: 30e3, hist: 10 });
 const DAY = 86400e3;
@@ -142,7 +142,8 @@ const setConf = (eng, v, o = {}) => {
   if (eng?.cfg) eng.cfg.minConfidence = v;
 };
 // 되돌릴 값: 자동 전 값 (🔥 끔이면 50 → 60 · agSync 와 같은 규칙)
-const backOf = (st, cfg) => { const b = fin(+st.base) ? +st.base : AG.conf; return !agLive(cfg) && b === AG.conf ? AG.conf0 : b; };
+// ↩ 🔥 쉬는 중이면 50 으로만 (쉼은 aceaggr 가 60 으로 바꿔 씀 · 쉼 끝나면 다시 50) · ⚙ 끔이면 60
+const backOf = (st, cfg) => { const b = fin(+st.base) ? +st.base : AG.conf; return agMode(cfg) !== 'live' && b === AG.conf ? AG.conf0 : b; };
 // ⚙ 저장 때: 🔥 또는 자동을 끄면 자동으로 바꾼 값 되돌림 (같은 저장에서 확신 기준을 직접 바꿨으면 그대로)
 export function alSync(c, conf0 = undefined, st = alState()) {
   if (!c || typeof c !== 'object' || alTuneOn(c) || !fin(+st.cur)) return c;

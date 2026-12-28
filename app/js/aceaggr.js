@@ -5,13 +5,14 @@
 //    승우가 관망인데 코드가 하나도 없고 · 코드 관문(HARD 막음 hardNo · 비용 뺀 기대 수익 > 0)을 다 넘으면 → 작게 사기 ×0.3 (꼬리표 ai.ag)
 //    키운 배수(🤝 조합·🗳 표·크기 배수)와 안 겹침 · 다른 줄이기와는 작은 쪽 하나 · 매수 직전 관문(확신·🎚·늦음·비용·브레이커)은 엔진 그대로
 //    순서: 승우 자기 결정(👔 거절권만·매수 늘리기)이 먼저 → 🪙 → 그 뒤 🗣 사는 쪽 의견·⚖ 정찰 구제는 안 붙음 (한 회의 한 길만)
-//  자동 되돌리기는 이번에 안 넣음 (대표님이 고른 건 1·2) · 카드엔 최근 15건 합만 보여 줌
-//  가벼운 모듈 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 서버 → 폰 숫자 5개
-import { load, save } from './store.js';
+//  ↩ 자동 되돌림: 지금 모드 🔥·🪙 꼬리표 매수 끝난 것 최근 15건(8건부터) 합 < −1.5% → 3일 쉼 (예전 지시문 · 🪙 없음 · 확신 60 · ⚙ 저장 값은 안 바꿈)
+//    쉼이 끝나면 그 뒤에 연 거래만 다시 셈 · 점검은 엔진 tick 마다 한 번 (☁️ 서버 보기·다른 창 보기만이면 안 함) · 🪙 전환은 하루 15번까지
+//  가벼운 모듈 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 서버 → 폰 숫자 6개
+import { load, save, srvView, roWatch } from './store.js';
 import { dvMult, DV } from './wfloor.js';
 import { isScalp } from './sim.js';
 
-export const AG = Object.freeze({ st: 'aceAggrSt', k: 0.3, conf: 50, conf0: 60, n: 15, days: 8 });
+export const AG = Object.freeze({ st: 'aceAggrSt', k: 0.3, conf: 50, conf0: 60, n: 15, days: 8, min: 8, cut: -1.5, restD: 3, cap: 15 });
 // 관망에 댈 수 있는 위험 신호 (agents RISKS 키와 같음 · 승우 양식 enum)
 export const AG_CODES = Object.freeze(['sell_pressure', 'chasing_top', 'no_volume', 'notice', 'thin_book', 'btc_drop', 'data_conflict', 'resistance', 'downtrend']);
 const fin = Number.isFinite;
@@ -25,9 +26,12 @@ const tOpen = t => Date.parse(t?.opened || '') || +t?.openedAt || Date.parse(t?.
 const jTrades = () => { try { const t = load('journal', []); return Array.isArray(t) ? t : []; } catch { return []; } };
 
 export const agMode = cfg => (cfg?.aceAggr === 'off' ? 'off' : 'live');
-export const agLive = cfg => agMode(cfg) === 'live';
 export const agState = () => { try { return obj0(load(AG.st, null)); } catch { return {}; } };
 const putAg = s => { try { save(AG.st, s); } catch { /* 기록만 */ } return s; };
+// ↩ 쉬는 중이면 남은 날 (올림) · 아니면 0
+export const agRestLeft = (now = Date.now(), st = agState()) => { const u = +obj0(st.rest).until; return fin(u) && now < u ? Math.ceil((u - now) / 86400e3) : 0; };
+// 실전 = ⚙ 켬 · 쉬는 중 아님 (쉬는 동안 예전 지시문 · 🪙 없음 · 꼬리표 agS 없음)
+export const agLive = (cfg, now = Date.now(), st) => { if (agMode(cfg) !== 'live') return false; try { return !agRestLeft(now, st || agState()); } catch { return true; } };
 
 // ── 1 🔥 지시문 (고정 문장 · sm: 🤏 small_buy 칸이 있을 때) ───────────────
 //  cv: 🪙 코드 전환이 있는 결재 (회의 승우) · 대기 작전 결재는 전환이 없어 그 말은 뺌
@@ -40,14 +44,16 @@ export const agCodes = a => [...new Set((Array.isArray(a?.risk_codes) ? a.risk_c
 export const agHeld = (a, bar) => !!a && (a.decision === 'HOLD' || (a.forced === 'HOLD' && a.decision === 'BUY' && !!bar && fin(+bar.min) && !(+a.confidence >= +bar.min)));
 // 바꿔도 되나 → '' 이면 됨 · o: { cfg, a, bar, hard: hardNo 결과, ev: 비용 뺀 기대 수익 %, skip, veto, cf, unread, busy: 다른 길이 이미 잡음 }
 export function agWhyNot(o = {}) {
-  const a = o.a;
+  const a = o.a, now = fin(+o.now) ? +o.now : Date.now(), st = o.st || agState();
   if (agMode(o.cfg) === 'off') return '끔';
+  { const d = agRestLeft(now, st); if (d) return `쉼 (${d}일 남음)`; }
   if (o.cfg?.mode === 'hand') return '직접 주문';
   if (o.skip || o.veto || o.cf) return '승우 결재 아님';
   if (!agHeld(a, o.bar)) return '관망 아님';
   if (o.unread) return '답을 못 읽음';
   if (o.busy || a.am || a.amS || a.dv || a.av) return '다른 길';
   if (o.rest) return '👔 거절권만 쉼';
+  if ((+obj0(obj0(st.d)[kd(now)]).n || 0) >= AG.cap) return '하루 한도';
   const c = agCodes(a); if (c.length) return `위험 신호 ${c.join('·')}`;
   if (o.hard) return `막음 ${o.hard}`;
   if (!(fin(+o.ev) && +o.ev > 0)) return `기대 수익 ${fin(+o.ev) ? sg(+o.ev) : '—'}%`;
@@ -75,6 +81,27 @@ export function agRes(R, o = {}) {
   if (o.on && !o.skip && !x.forced && !x.am && !x.dv && !x.av && !x.adW) return { ...R, ai: { ...(R.ai || {}), agS: 1 } }; // 승우 자기 매수만 (코드가 바꾼 매수 · 다른 길 꼬리표는 뺌)
   return R;
 }
+
+// ── ↩ 자동 되돌림 ──────────────────────────────────────────────────────
+// 지금 모드 · 🔥(agS)·🪙(ag) 꼬리표 · 끝난(now 전에 닫힌) 거래 · from 뒤에 연 것 · 최근 AG.n 건의 pct (비용 뺀 실제 수익률)
+export function agRecent(cfg = {}, T = [], now = Date.now(), from = 0) {
+  const mode = cfg.mode || 'dry';
+  return (Array.isArray(T) ? T : []).filter(t => t && !t.gone && (t.ai?.ag || t.ai?.agS) && (t.mode || 'dry') === mode && fin(+t.pct) && tOpen(t) >= (+from || 0) && !(Date.parse(t.at || '') > now))
+    .sort((a, b) => tOpen(a) - tOpen(b)).slice(-AG.n).map(t => +t.pct);
+}
+// 점검 (엔진 tick 마다 한 번) · 쉬게 했으면 { say } 한 번 (상태에 적어 두므로 다음 tick 엔 안 나옴)
+export function agTick(cfg, trades, now = Date.now()) {
+  if (agMode(cfg) !== 'live') return null;
+  const st = agState(); if (agRestLeft(now, st)) return null;
+  let xs; try { xs = agRecent(cfg, typeof trades === 'function' ? trades() : trades, now, st.from); } catch { return null; }
+  if (xs.length < AG.min) return null;
+  const sum = r2(xs.reduce((a, b) => a + b, 0));
+  if (!(sum < AG.cut)) return null;
+  const until = now + AG.restD * 86400e3;
+  putAg({ ...st, rest: { at: now, until, sum, n: xs.length }, from: until });
+  return { until, sum, n: xs.length, say: `🔥 승우 공격 모드 ${AG.restD}일 쉼: 최근 ${xs.length}건 합 −${Math.abs(sum).toFixed(2)}% → 원래 성향 (확신 ${AG.conf0})` };
+}
+const agRo = eng => { try { return !!eng?.roOn || srvView() || roWatch(); } catch { return !!eng?.roOn; } };
 
 // ── 엔진에 붙이기 (simpass installSp 자리) ──────────────────────────────
 // 주문 직전: 키운 배수 빼기 (평소 크기 × 0.3 위로 안 감 · 🗣 dvCap 과 같은 셈)
@@ -113,7 +140,7 @@ export function agInstall(Engine) {
   });
   wrap('propose', async function (o, a) {
     const res = a[0];
-    if (res?.ag && !agLive(this.cfg)) { try { this.ui?.say?.('GUARD', `🪙 ${res.name || res.market}: 작게 사기 전환이 꺼져 안 삽니다`); } catch { /* 말만 */ } return 'conf'; }
+    if (res?.ag && !agLive(this.cfg)) { try { this.ui?.say?.('GUARD', `🪙 ${res.name || res.market}: 작게 사기 전환이 ${agMode(this.cfg) === 'off' ? '꺼져' : '쉬는 중이라'} 안 삽니다`); } catch { /* 말만 */ } return 'conf'; }
     const out = await o.apply(this, a);
     try { if (res?.ag && (out === 'buy' || out === 'probe')) agMarkBuy(); } catch { /* 셈만 */ }
     return out;
@@ -126,10 +153,20 @@ export function agInstall(Engine) {
   });
   // 🔧 검토: 오토는 시작할 때 확신 기준을 적어 둠(st.auto.minConf) → 예전 60 으로 켜 둔 오토(서버 늘 켬)는 50 이 안 먹음
   //  🔥 실전 · ⚙ 기준이 50(기본) · 오토 기준이 예전 기본 60(또는 50) 일 때만 ⚙ 기준을 따름 (직접 고른 70·80·90 은 그대로)
+  //  ↩ 쉬는 동안: ⚙ 기준이 50(공격 기본)이면 60 으로 셈 (그 자리에서만 · ⚙ 저장 값은 그대로 · 직접 고른 값은 그대로)
   wrap('needConf', function (o, a) {
+    try {
+      const c = this.cfg;
+      if (c && agMode(c) === 'live' && +c.minConfidence === AG.conf && agRestLeft()) { this.cfg = { ...c, minConfidence: AG.conf0 }; try { return o.apply(this, a); } finally { this.cfg = c; } }
+    } catch { /* 예전 그대로 */ }
     const v = o.apply(this, a);
     try { const m = +this.st?.auto?.minConf; if (this.autoOn && agLive(this.cfg) && +this.cfg?.minConfidence === AG.conf && (m === AG.conf0 || m === AG.conf) && typeof this.baseConf === 'function') return this.baseConf(); } catch { /* 예전 그대로 */ }
     return v;
+  });
+  // ↩ 되돌림 점검: tick 마다 한 번 · 매매하는 엔진만 (☁️ 서버 보기 폰 · 🪟 다른 창 보기만은 안 함) · 회의 전에 (이번 tick 부터 쉼)
+  wrap('tick', function (o, a) {
+    try { if (!agRo(this)) { const t = agTick(this.cfg, jTrades); if (t?.say) this.log?.(t.say, 'ACE'); } } catch { /* 매매 그대로 */ }
+    return o.apply(this, a);
   });
   wrap('approveNow', async function (o, a) {
     try { const pd = this.st?.pending; if (pd?.ai?.ag && !pd.agDone) { const r = agCap(pd, this.cfg); if (r) this.log?.(`🪙 ${pd.name || pd.market}: 작게 사기 전환은 키운 배수 없이 → ${won(r.tot)}원 → ${won(r.krw)}원`, 'ACE'); } } catch { /* 크기 그대로 */ }
@@ -137,24 +174,24 @@ export function agInstall(Engine) {
   });
 }
 
-// ── 요약 (서버 → 폰 · 숫자 5개) · 카드 줄 ────────────────────────────────
-// [상태 0 꺼짐·2 실전, 오늘 전환, 오늘 산 것, 최근 n건, 합 %] · 최근 = 🔥 원칙으로 산 것(agS) + 🪙 전환(ag) · 지금 모드만
+// ── 요약 (서버 → 폰 · 숫자 6개) · 카드 줄 ────────────────────────────────
+// [상태 0 꺼짐·1 쉼·2 실전, 오늘 전환, 오늘 산 것, 최근 n건, 합 %, 쉼 남은 날] · 최근 = 🔥 원칙으로 산 것(agS) + 🪙 전환(ag) · 지금 모드만 · 쉼이 끝난 뒤에 연 것만
 export function agSum(cfg = {}, now = Date.now(), o = {}) {
-  const T = Array.isArray(o.trades) ? o.trades : jTrades(), mode = cfg.mode || 'dry', x = obj0(obj0((o.st || agState()).d)[kd(now)]);
-  const xs = T.filter(t => t && !t.gone && (t.ai?.ag || t.ai?.agS) && (t.mode || 'dry') === mode && fin(+t.pct)).sort((a, b) => tOpen(a) - tOpen(b)).slice(-AG.n).map(t => +t.pct);
-  return [agLive(cfg) ? 2 : 0, +x.n || 0, +x.b || 0, xs.length, xs.length ? r2(xs.reduce((a, b) => a + b, 0)) : null];
+  const st = o.st || agState(), T = Array.isArray(o.trades) ? o.trades : jTrades(), x = obj0(obj0(st.d)[kd(now)]);
+  const xs = agRecent(cfg, T, now, st.from), rd = agMode(cfg) === 'live' ? agRestLeft(now, st) : 0;
+  return [agMode(cfg) !== 'live' ? 0 : rd ? 1 : 2, +x.n || 0, +x.b || 0, xs.length, xs.length ? r2(xs.reduce((a, b) => a + b, 0)) : null, rd];
 }
 export function agIn(x) {
   if (!Array.isArray(x)) return null;
-  const c = v => Math.max(0, Math.round(fin(+v) ? +v : 0));
-  return [c(x[0]) === 2 ? 2 : 0, c(x[1]), c(x[2]), Math.min(AG.n, c(x[3])), x[4] == null || !fin(+x[4]) ? null : +x[4]];
+  const c = v => Math.max(0, Math.round(fin(+v) ? +v : 0)), p = c(x[0]);
+  return [p === 2 || p === 1 ? p : 0, c(x[1]), c(x[2]), Math.min(AG.n, c(x[3])), x[4] == null || !fin(+x[4]) ? null : +x[4], Math.min(AG.restD, c(x[5]))];
 }
 export function agLine(x) {
   if (!x) return '';
-  const [p, n, b, k, s] = x;
-  return `🔥 승우 공격: ${p === 2 ? '실전' : '꺼짐'} · 작게 사기 전환 오늘 ${n || 0}${b ? ` (산 것 ${b})` : ''} · 최근 ${k || 0}건${fin(s) ? ` 합 ${sg(s)}%` : ''}`;
+  const [p, n, b, k, s, d] = x;
+  return `🔥 승우 공격: ${p === 2 ? '실전' : p === 1 ? `쉼 (${d || 1}일 남음)` : '꺼짐'} · 작게 사기 전환 오늘 ${n || 0}/${AG.cap}${b ? ` (산 것 ${b})` : ''} · 최근 ${k || 0}건${fin(s) ? ` 합 ${sg(s)}%` : ''}`;
 }
-export const AG_RULE = `🔥 승우는 '관망도 비용 · 비용 뺀 기대 수익 + 면 산다 · 애매하면 작게' 로 정하고 최종 확신 기준은 ${AG.conf} (끄면 ${AG.conf0}). 🪙 관망인데 위험 신호 코드가 없고 HARD 막음이 없고 비용 뺀 기대 수익이 + 면 작게 사기 ×${AG.k} (키운 배수 없음 · 같은 회의 🗣·⚖ 구제는 안 붙음).`;
+export const AG_RULE = `🔥 승우는 '관망도 비용 · 비용 뺀 기대 수익 + 면 산다 · 애매하면 작게' 로 정하고 최종 확신 기준은 ${AG.conf} (끄면 ${AG.conf0}). 🪙 관망인데 위험 신호 코드가 없고 HARD 막음이 없고 비용 뺀 기대 수익이 + 면 작게 사기 ×${AG.k} (키운 배수 없음 · 같은 회의 🗣·⚖ 구제는 안 붙음 · 하루 ${AG.cap}번). ↩ 최근 ${AG.n}건(${AG.min}건부터) 합 < ${AG.cut}% 면 ${AG.restD}일 쉼 (원래 성향 · 확신 ${AG.conf0}).`;
 export function agCard(x) {
   const t = agLine(x);
   return t ? `<p class="note">${esc(t)}</p><p class="note muted">${esc(AG_RULE)}</p>` : '';

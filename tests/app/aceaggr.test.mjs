@@ -70,12 +70,12 @@ test('🔎 카드 줄 · 서버 → 폰 숫자 5개 · 다듬기', () => {
   G.agTake(NOW); G.agTake(NOW); G.agMarkBuy(NOW);
   const T = [tr(1, 0.5, { ag: 1 }), tr(2, -0.2, { agS: 1 }), tr(3, 9, { dv: 1 }), tr(4, 1, { ag: 1 }, 'live')];
   const x = G.agSum({ mode: 'dry' }, NOW, { trades: T });
-  assert.deepEqual(x, [2, 2, 1, 2, 0.3]);
+  assert.deepEqual(x, [2, 2, 1, 2, 0.3, 0]);
   assert.ok(JSON.stringify(x).length < 40);
   assert.deepEqual(G.agIn(JSON.parse(JSON.stringify(x))), x);
-  assert.equal(G.agIn(null), null); assert.deepEqual(G.agIn([7, -1, 'x', 99, 'y']), [0, 0, 0, 15, null]);
-  assert.equal(G.agLine(x), '🔥 승우 공격: 실전 · 작게 사기 전환 오늘 2 (산 것 1) · 최근 2건 합 +0.30%');
-  assert.equal(G.agLine(G.agSum({ aceAggr: 'off' }, NOW, { trades: [] })), '🔥 승우 공격: 꺼짐 · 작게 사기 전환 오늘 2 (산 것 1) · 최근 0건');
+  assert.equal(G.agIn(null), null); assert.deepEqual(G.agIn([7, -1, 'x', 99, 'y']), [0, 0, 0, 15, null, 0]); assert.deepEqual(G.agIn([1, 0, 0, 0, null, 9]), [1, 0, 0, 0, null, 3]);
+  assert.equal(G.agLine(x), '🔥 승우 공격: 실전 · 작게 사기 전환 오늘 2/15 (산 것 1) · 최근 2건 합 +0.30%');
+  assert.equal(G.agLine(G.agSum({ aceAggr: 'off' }, NOW, { trades: [] })), '🔥 승우 공격: 꺼짐 · 작게 사기 전환 오늘 2/15 (산 것 1) · 최근 0건');
   assert.match(G.agCard(x), /🔥 승우 공격: 실전/); assert.equal(G.agCard(null), '');
   const many = Array.from({ length: 20 }, (_, i) => tr(i, 0.1, { agS: 1 }));
   assert.equal(G.agSum({}, NOW, { trades: many })[3], 15, '최근 15건');
@@ -200,7 +200,7 @@ test('⚙ 네 곳 · 확신 기준 50 · 옮기기(60 → 50 한 번) · 켬/끔
   assert.match(read('app/js/srvhost.js'), /ag: \(\(\) => \{ try \{ return agSum\(cfg, now, \{ trades \}\)/);
   assert.match(read('app/js/viewer.js'), /st\.ag = agIn\(M\.ag\)/);
   assert.match(read('app/js/simpass.js'), /import\('\.\/aceaggr\.js'\)\.then\(m => m\.agInstall\(Engine\)\)/);
-  const md = read('app/README.md'); assert.ok(md.includes('\n## v228.162 🔥 승우 공격 성향 · 🪙 애매하면 작게 사기\n'), 'README 절 (🧪📈 v228.x 가 그 앞에 붙음)');
+  const md = read('app/README.md'); assert.ok(md.indexOf('\n## v228.162 🔥 승우 공격 성향 · 🪙 애매하면 작게 사기') >= 0, 'README 절'); assert.match(md, /\n## v228\.\S+ 🔥 승우 공격 자동 되돌림/); // 🌊 합친 뒤: 맨 앞 절은 아닐 수 있음
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/aceaggr|aceAggr/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.doesNotMatch(read('app/js/aceaggr.js'), /claude-|haiku-\d|sonnet-\d|opus-\d/i, '모델 이름 없음');
@@ -215,4 +215,68 @@ test('🔧 오토 확신 기준: 예전 60 으로 켠 오토도 🔥 실전 · �
   e.st.auto.minConf = 60; e.cfg = { minConfidence: 60, aceAggr: 'off' }; assert.equal(e.needConf(), 60);
   e.cfg = { minConfidence: 55 }; assert.equal(e.needConf(), 60, '⚙ 직접 바꾼 값이면 예전 그대로');
   e.st.auto.on = false; e.cfg = { minConfidence: 50 }; assert.equal(e.needConf(), 50);
+});
+
+// ── ↩ 자동 되돌림 · 하루 한도 ──────────────────────────────────────────
+const DAY = 86400e3, N = Date.now(); // 지금 시각 (agLive·agPrompt 는 지금 시각으로 봄)
+const trC = (i, pct, ai = { ag: 1 }, mode = 'dry', t0 = N) => ({ id: 'c' + i, opened: new Date(t0 - (60 - i) * 60e3).toISOString(), at: new Date(t0 - (59 - i) * 60e3).toISOString(), pct, mode, ai });
+test('↩ 되돌림: 8건 이상 합 < −1.5 → 3일 쉼 (7건이면 안 함 · −1.5 딱이면 안 함 · 다른 모드·꼬리표·아직 안 끝난 것 안 셈)', () => {
+  mem.clear();
+  const seven = Array.from({ length: 7 }, (_, i) => trC(i, -0.5));
+  assert.equal(G.agTick({}, seven, N), null, '7건이면 안 함');
+  const edge = Array.from({ length: 8 }, (_, i) => trC(i, -0.1875)); assert.equal(G.agTick({}, edge, N), null, '−1.5 딱은 안 함');
+  const noise = [trC(20, -9, { dv: 1 }), trC(21, -9, { ag: 1 }, 'live'), { ...trC(22, -9), at: new Date(N + 60e3).toISOString() }, { ...trC(23, -9), gone: true }];
+  assert.equal(G.agTick({}, [...seven, ...noise], N), null, '다른 꼬리표 · 다른 모드 · 앞으로 끝날 것 · 사라진 것 안 셈');
+  assert.equal(G.agTick({ aceAggr: 'off' }, [...seven, trC(9, -0.5)], N), null, '끔이면 안 봄');
+  const T = [...seven, trC(9, -0.5, { agS: 1 })];
+  const r = G.agTick({}, () => T, N);
+  assert.equal(r.n, 8); assert.equal(r.sum, -4);
+  assert.equal(r.say, '🔥 승우 공격 모드 3일 쉼: 최근 8건 합 −4.00% → 원래 성향 (확신 60)');
+  assert.equal(G.agTick({}, T, N + 60e3), null, '한 번만');
+  assert.equal(G.agRestLeft(N), 3); assert.equal(G.agLive({}, N), false); assert.equal(G.agLive({}), false);
+  assert.equal(G.agPrompt({}, true), '', '예전 지시문');
+  assert.equal(G.agWhyNot({ cfg: {}, a: { decision: 'HOLD', risk_codes: [] }, bar: { need: 50, min: 40 }, ev: 1, now: N }), '쉼 (3일 남음)');
+  assert.equal(G.agRes({ decision: 'BUY' }, { on: G.agLive({}), a: {} }).ai, undefined, '쉬는 동안 agS 꼬리표 없음');
+  const x = G.agSum({}, N + DAY + 60e3, { trades: T });
+  assert.equal(x[0], 1); assert.equal(x[5], 2); assert.match(G.agLine(x), /^🔥 승우 공격: 쉼 \(2일 남음\)/);
+  assert.deepEqual(G.agIn(JSON.parse(JSON.stringify(x))), x);
+  assert.equal(G.agMode({}), 'live', '⚙ 값은 그대로 (proofboard 상태)');
+});
+test('↩ 3일 뒤 다시 실전 · 쉼 끝난 뒤에 연 거래만 셈', () => {
+  const st = G.agState(), end = st.rest.until;
+  assert.equal(st.from, end);
+  const T0 = Array.from({ length: 8 }, (_, i) => trC(i, -0.5));
+  assert.equal(G.agRestLeft(end - 1), 1); assert.equal(G.agRestLeft(end), 0); assert.equal(G.agLive({}, end), true);
+  assert.equal(G.agTick({}, T0, end + 60e3), null, '쉼 전 거래는 안 셈');
+  assert.equal(G.agSum({}, end + 60e3, { trades: T0 })[3], 0);
+  const T1 = [...T0, ...Array.from({ length: 7 }, (_, i) => trC(i, -1, { ag: 1 }, 'dry', end + DAY))];
+  assert.equal(G.agTick({}, T1, end + DAY + 60e3), null, '쉼 뒤 7건');
+  const r = G.agTick({}, [...T1, trC(8, -1, { ag: 1 }, 'dry', end + DAY)], end + DAY + 60e3);
+  assert.equal(r?.n, 8, '쉼 뒤 8건이면 다시 쉼');
+});
+test('🪙 하루 15번 한도', () => {
+  mem.clear();
+  const o = { cfg: {}, a: { decision: 'HOLD', risk_codes: [] }, bar: { need: 50, min: 40 }, hard: '', ev: 0.12, now: N };
+  for (let i = 0; i < 14; i++) G.agTake(N);
+  assert.equal(G.agWhyNot(o), '');
+  G.agTake(N); assert.equal(G.agWhyNot(o), '하루 한도');
+  assert.equal(G.agWhyNot({ ...o, now: N + DAY }), '', '다음 날 다시');
+});
+test('↩ 엔진: tick 마다 한 번 점검 (보기만인 창·☁️ 서버 보기는 안 함) · 쉬는 동안 확신 60 (⚙ 값은 그대로 · 직접 고른 값 그대로)', async () => {
+  mem.clear();
+  const T = Array.from({ length: 8 }, (_, i) => trC(i, -0.5));
+  S.save('journal', T);
+  class E { constructor() { this.cfg = { mode: 'dry', minConfidence: 50 }; this.st = { auto: { on: true, minConf: 50 } }; this.logs = []; this.n = 0; } get autoOn() { return !!this.st.auto?.on; } baseConf() { return this.cfg.minConfidence; } needConf() { return this.autoOn ? Math.max(this.baseConf(), this.st.auto.minConf) : this.baseConf(); } async tick() { this.n++; return 'ok'; } log(t) { this.logs.push(t); } }
+  G.agInstall(E);
+  const e = new E();
+  assert.equal(e.needConf(), 50);
+  e.roOn = true; assert.equal(await e.tick(), 'ok'); assert.equal(e.logs.length, 0, '보기만인 창은 안 함'); assert.equal(G.agRestLeft(), 0);
+  e.roOn = false; await e.tick(); await e.tick();
+  assert.equal(e.n, 3); assert.equal(e.logs.length, 1, '말은 한 번'); assert.match(e.logs[0], /3일 쉼: 최근 8건 합 −4\.00%/);
+  const c0 = e.cfg;
+  assert.equal(e.needConf(), 60, '쉬는 동안 60'); assert.equal(e.cfg, c0, '⚙ 객체 그대로'); assert.equal(e.cfg.minConfidence, 50, '⚙ 값 그대로');
+  e.st.auto.minConf = 70; assert.equal(e.needConf(), 70, '직접 고른 오토 값');
+  e.st.auto.on = false; e.cfg = { mode: 'dry', minConfidence: 55 }; assert.equal(e.needConf(), 55, '직접 바꾼 ⚙ 값');
+  e.cfg = { mode: 'dry', minConfidence: 50, aceAggr: 'off' }; assert.equal(e.needConf(), 50, '끔이면 예전 그대로');
+  assert.match(read('app/js/aceaggr.js'), /const agRo = eng => \{ try \{ return !!eng\?\.roOn \|\| srvView\(\) \|\| roWatch\(\);/, '☁️ 서버 보기 폰은 안 함');
 });
