@@ -192,11 +192,12 @@ const vals = [];
 const addV = v => { if (typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())) vals.push(v.trim()); else if (v && typeof v === 'object') for (const x of Object.values(v)) addV(x); };
 try { addV(JSON.parse(rd(E.PT_SEC || '/etc/pt-srv/secrets.json') || '{}')); } catch {}
 for (const f of [E.PT_TOKF || '/etc/pt-srv/srv-token', E.PT_FTOKF || '/etc/pt-srv/fence-token']) addV(rd(f));
-const leak = s => vals.some(v => s.includes(v));
+const leak = s => vals.some(v => { for (let i = 0, x = v; i < 3; i++, x = JSON.stringify(x).slice(1, -1)) if (s.includes(x)) return true; return false; }); // 🔑 v228 검토: 따옴표·\ 가 든 값(토스 시크릿 등)은 JSON 안(기록 속 JSON 을 또 JSON 으로)에서 바뀌어 보임 → 그 모양도
 let n = 0;
 const put = (name, at, src, data) => {
   const d = {}; let k = 0;
-  for (const x of KEYS) { const v = data && data[x]; if (typeof v === 'string' && v.length) { d[x] = v; k++; } }
+  // 🔑 v228 검토: 빈 기록('[]'·'{}'·'null')은 안 셈 → 새로 깐 빈 서버의 보관본이 '마지막 2개' 를 차지해 예전 진짜 보관본을 밀어내지 않게 (빈 것뿐이면 폴더를 안 만듦)
+  for (const x of KEYS) { const v = data && data[x]; if (typeof v === 'string' && v.length && !/^\s*(\[\s*\]|\{\s*\}|null|"")\s*$/.test(v)) { d[x] = v; k++; } }
   if (!k) return;
   const body = JSON.stringify({ v: 1, kind: 'old', at: +at || T0, src, data: d });
   if (leak(body)) { console.log('  · ' + src + ': 키 값이 섞여 뺐어요'); return; }
@@ -244,7 +245,7 @@ const bk = async m => { for (let w = 0; w < 10; w++) { const j = await call('/cm
     put('live.json', T0, 'live', data);
   }
   // 3) 사본 거울의 기록 (마지막 값) · 🔑 v228 업데이트 검사: 거래 일지만이 아니라 교훈·회의 결과·AI 비용도 (서버 앱이 답이 없어 1)·2) 를 못 받아도 거울은 디스크에 있음)
-  try { const meta = JSON.parse(rd(path.join(LIB, 'mirror', 'meta.json')) || 'null'); const d = {}; for (const k of KEYS) { const f = meta && meta.keys && meta.keys[k] && meta.keys[k].file; if (f && /^[A-Za-z0-9._-]+$/.test(f)) { const raw = rd(path.join(LIB, 'mirror', 'v', f)); if (raw) d[k] = raw; } } put('mirror.json', T0, 'mirror', d); } catch {}
+  try { const meta = JSON.parse(rd(path.join(LIB, 'mirror', 'meta.json')) || 'null'); const d = {}; for (const k of KEYS) { const f = meta && meta.keys && meta.keys[k] && !meta.keys[k].del && meta.keys[k].file; if (f && /^[A-Za-z0-9._-]+$/.test(f)) { const raw = rd(path.join(LIB, 'mirror', 'v', f)); if (raw) d[k] = raw; } } put('mirror.json', T0, 'mirror', d); } catch {}
   // 4) 켜기 전 사본 (그대로 · 키 값 검사)
   try { for (const f of fs.readdirSync(LIB).filter(x => /^preimport-\d{10,16}\.json$/.test(x))) { const raw = rd(path.join(LIB, f)); if (raw && !leak(raw)) { fs.writeFileSync(path.join(OUT, f), raw, { mode: 0o600 }); n++; } } } catch {}
   console.log('예전 서버 거래 기록 보관: ' + n + '개');

@@ -135,6 +135,17 @@ test('설치 보관(srv_rescue): 서버 앱이 답이 없어도 거울의 거래
   const out2 = path.join(D, 'out2'); mkdirSync(out2);
   r = await new Promise(ok => { const c = spawn(process.execPath, [f], { env: { PATH: process.env.PATH, PT_URL: 'http://127.0.0.1:1', PT_OUT: out2, PT_LIB: lib, PT_TOKF: path.join(D, 'tok'), PT_FTOKF: path.join(D, 'none'), PT_SEC: path.join(D, 'sec.json') } }); let so = ''; c.stdout.on('data', d => { so += d; }); c.on('close', code => ok({ code, so })); });
   assert.deepEqual(readdirSync(out2), []); assert.match(r.so, /키 값이 섞여 뺐어요/); assert.ok(!r.so.includes(T2));
+  const run2 = (o, sec) => new Promise(ok => { const c = spawn(process.execPath, [f], { env: { PATH: process.env.PATH, PT_URL: 'http://127.0.0.1:1', PT_OUT: o, PT_LIB: lib, PT_TOKF: path.join(D, 'tok'), PT_FTOKF: path.join(D, 'none'), PT_SEC: sec } }); let so = ''; c.stdout.on('data', d => { so += d; }); c.on('close', code => ok({ code, so })); });
+  // 따옴표가 든 토스 시크릿은 JSON 안에서 \" 로 바뀌어도 찾음
+  const Q = 'TOSS"SECRET\\fake_99', sq = path.join(D, 'secq.json'); writeFileSync(sq, JSON.stringify({ bithumbKey: 'SECRETKEY-12345678', toss: { k1: T1, k2: Q } }));
+  writeFileSync(path.join(lib, 'mirror', 'v', 'lessons.2.json'), JSON.stringify([{ t: Q }]));
+  const out3 = path.join(D, 'out3'); mkdirSync(out3); r = await run2(out3, sq);
+  assert.deepEqual(readdirSync(out3), []); assert.match(r.so, /키 값이 섞여 뺐어요/);
+  // 빈 기록뿐이면 (새로 깐 빈 서버) 보관본을 안 만듦 → '마지막 2개' 에서 예전 진짜 보관본을 밀어내지 않음 · 지운 칸(del)은 안 가져감
+  writeFileSync(path.join(lib, 'mirror', 'meta.json'), JSON.stringify({ keys: { journal: { file: 'journal.3.json' }, lessons: { file: 'lessons.2.json' }, outcomes: { file: 'outcomes.1.json', del: 1 } } }));
+  writeFileSync(path.join(lib, 'mirror', 'v', 'journal.3.json'), '[]'); writeFileSync(path.join(lib, 'mirror', 'v', 'lessons.2.json'), ' {} ');
+  const out4 = path.join(D, 'out4'); mkdirSync(out4); r = await run2(out4, path.join(D, 'sec.json'));
+  assert.equal(r.code, 0); assert.deepEqual(readdirSync(out4), []);
 });
 
 test('주식팀 카드: 서버 상태의 토스 키 참/거짓 → 서버에 있음 / 아직 없음', async () => {
