@@ -139,12 +139,13 @@ test('🎯 ⑦ 그림자 → 🟢 실전: 30줄 · 평균 > 0 · t ≥ 1.5 · �
   assert.equal(D.coinProof(good, 'A', { st: 'fail', why: '뒤 −' }).live, false, '전체 🧪 안 됨');
 });
 
-test('🎯 ⑥ 쉼 · 재진입: 이긴 뒤 바로 · 진 뒤 15분 · 오늘 연속 2번 짐 → 오늘 · 최근 15번 합계 < 0 → 3일', () => {
+test('🎯 ⑥ 쉼 · 재진입: 이긴 뒤 바로 · 진 뒤 15분 · 오늘 연속 3번 짐 → 오늘 · 최근 15번 합계 < 0 → 3일', () => {
   const now = KST('2026-12-01T14:00:00'), at = ms => new Date(ms).toISOString(), t = (dt, pct, o = {}) => ({ via: 'desk', market: 'KRW-A', at: at(now - dt), pct, mode: 'live', ...o });
   assert.equal(D.coinRest([t(60e3, 0.8)], 'KRW-A', now), null, '이긴 뒤 다시 삼');
   assert.equal(D.coinRest([t(5 * 60e3, -0.5)], 'KRW-A', now).kind, 'cool');
   assert.equal(D.coinRest([t(20 * 60e3, -0.5)], 'KRW-A', now), null, '15분 지나면 다시');
-  const two = D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-A', now);
+  assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-A', now), null, '2번은 안 쉼 (v228: 3번)');
+  const two = D.coinRest([t(120 * 60e3, -0.5), t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-A', now);
   assert.equal(two.kind, 'day'); assert.equal(two.until, KST('2026-12-02T00:00:00'));
   assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-B', now), null, '다른 코인은 그대로');
   assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5, { via: 'codeLane' })], 'KRW-A', now), null, '데스크 매매만 셈');

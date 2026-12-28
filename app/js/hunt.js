@@ -8,7 +8,7 @@
 //     · 값이 급등 VWAP(찾은 뒤 1분봉) 위) + 차트 확인 (손절은 구조(최근 1분봉 6개 저점·매수벽) 아래 ≤ 1.2% · 기대 ≥ 왕복 비용 × 1.5)
 //     → 성안(BLITZ)이 공통 코드 매수 길(codeBuy via 'hunt')로 삼: 늘 ×0.5 (졸업 없음) · 🧱 벽으로 크기 안 키움
 //  ③ 한도·쉼 (데스크와 따로): 동시 보유 2개 · 하루 20번 (st.day.hunt) · 전체 보유 수·하루 손실은 같이 씀 (block)
-//     · 진 코인 15분 쉼 · 오늘 연속 2번 지면 오늘 쉼 · 최근 15번(5번↑) 합계 < 0 → 3일 쉼
+//     · 진 코인 15분 쉼 · 오늘 연속 3번 지면 오늘 쉼 · 최근 15번(5번↑) 합계 < 0 → 3일 쉼
 //     · 급등 성적 관문 (최근 3일 실전 최근 6번 3번↑ 합계 < 0 · 최근 그림자 20줄 중 10줄↑ 평균 ≤ 0) → 안 삼 (찾기·그림자는 계속 → 풀릴 수 있음)
 //  ④ 그림자: 하준이 안 산 신호도 '샀다면' 결과를 적음 (나중에 기준 고르기용) · 산 신호도 같이 (관문용)
 //  ⚙ huntMode 'auto'(기본) | 'shadow'(그림자만) | 'off'
@@ -36,7 +36,7 @@ const med = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) =
 
 export const HU = Object.freeze({
   hotN: DP.hotN, maxOpen: 2, maxDay: 20, half: 0.5, maxMin: DK.maxMin, beR: DK.beR,
-  coolMs: 15 * 60e3, stopsDay: 2, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
+  coolMs: 15 * 60e3, stopsDay: 3, /* v228: 2→3 대표님 요청 */ liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
   gN: 6, gMin: 3, shMin: 10, gDays: 3, gRows: 20,
   // 하준 체결 확인
   winMs: 60e3, brMin: 0.6, burstK: 1.3, baseWin: 20, baseMin: 4, buyMin: 3, oneMax: 0.5, wallK: 3, supMin: -0.1, bookMs: 4e3, pxMs: 60e3, pxNow: 10e3, flHold: 2 * 60e3,
@@ -191,7 +191,7 @@ export function huntBaseText(cfg = {}, hs = huLoad()) {
 }
 
 // ── ③ 쉼·관문 (순수) ──────────────────────────────────────────────────────
-// 진 코인 15분 · 오늘 연속 2번 짐 → 오늘 · 최근 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
+// 진 코인 15분 · 오늘 연속 3번 짐 → 오늘 · 최근 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
 //  🔧 점검: 3일 쉼은 🔥↘ 첫 눌림 거래를 뺌 (첫 눌림은 자기 3일 쉼 dipRest) · 오늘 연속 손절·코인 15분은 같이 봄 · pids: 첫 눌림 보유 id
 export function huntRest(trades = [], m = null, now = Date.now(), mode = null, P = HU, pids = null) {
   const T = huntTr(trades, mode); if (!T.length) return null;
@@ -290,7 +290,7 @@ export const methods = {
     const wn = typeof this.deskWarnNo === 'function' ? this.deskWarnNo(m, now) : '빗썸 유의 목록을 못 읽음'; if (wn) return wn; // 못 읽으면 안 삼
     return '';
   },
-  // 🔥↘ v228.128 첫 눌림 반등의 codeNo 몫: 급등 사냥 한도·쉼은 같이 (보유 2 · 하루 20 · 코인 15분·오늘 연속 2번 쉼) · 급등 성적 관문·3일 쉼 대신 첫 눌림 자기 관문 (실전 15번 → 3일) · 늦은 추격은 '고점 × 0.995 아래'로 이미 봄
+  // 🔥↘ v228.128 첫 눌림 반등의 codeNo 몫: 급등 사냥 한도·쉼은 같이 (보유 2 · 하루 20 · 코인 15분·오늘 연속 3번 쉼) · 급등 성적 관문·3일 쉼 대신 첫 눌림 자기 관문 (실전 15번 → 3일) · 늦은 추격은 '고점 × 0.995 아래'로 이미 봄
   huntDipNo(m, now = Date.now()) {
     if (huntModeOf(this.cfg) !== 'auto') return '🔥 급등 사냥 실전 아님 (⚙ huntMode)';
     if (huntDipModeOf(this.cfg) !== 'auto') return '🔥↘ 첫 눌림 그림자만';
@@ -298,7 +298,7 @@ export const methods = {
     if ((this.openAll?.() || this.st.positions || []).filter(isHuntPos).length >= HU.maxOpen) return `🔥 급등 사냥 보유는 ${HU.maxOpen}개까지`;
     if ((this.st.day?.hunt || 0) >= HU.maxDay) return `오늘 🔥 급등 사냥 매수 ${HU.maxDay}번을 다 씀`;
     let tr; try { tr = J.trades(); } catch { return '성적 확인 실패'; }
-    const r = huntRest(tr, m, now, this.cfg.mode, { ...HU, liveMin: Infinity }); if (r) return `😴 ${r.why}`; // 코인 15분 · 오늘 연속 2번은 같이 · 3일 쉼은 첫 눌림 자기 것 (아래)
+    const r = huntRest(tr, m, now, this.cfg.mode, { ...HU, liveMin: Infinity }); if (r) return `😴 ${r.why}`; // 코인 15분 · 오늘 연속 3번은 같이 · 3일 쉼은 첫 눌림 자기 것 (아래)
     const d = dipRest(tr, now, this.cfg.mode, this.huntS().dpids); if (d) return `😴 ${d.why}`;
     const wn = typeof this.deskWarnNo === 'function' ? this.deskWarnNo(m, now) : '빗썸 유의 목록을 못 읽음'; if (wn) return wn;
     return '';

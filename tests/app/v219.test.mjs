@@ -141,13 +141,14 @@ test('🔥 한도: 보유 2개 (예전 데스크 🔥 보유도 셈) · 하루 2
   assert.equal(CB.codeStrict('hunt'), true, '엄한 쪽 (회의 중·결재 대기 안 삼 · 손절 상한)');
 });
 
-test('😴 쉼 (하준 따로): 진 코인 15분 · 오늘 2연패 → 오늘 · 최근 15번 합계 < 0 → 3일 · 관문: 실전 6번 3번↑ 합계 < 0 · 산 그림자 10줄 평균 ≤ 0', () => {
+test('😴 쉼 (하준 따로): 진 코인 15분 · 오늘 3연패 → 오늘 · 최근 15번 합계 < 0 → 3일 · 관문: 실전 6번 3번↑ 합계 < 0 · 산 그림자 10줄 평균 ≤ 0', () => {
   const now = Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) + 'T12:00:00+09:00'); // 🔧 v219 검사: 그날 정오 (자정 직후에도 확인)
   assert.match(H.huntRest([tr(-0.5, { market: 'KRW-H', at: iso(now - 60e3) })], 'KRW-H', now, 'live').why, /15분/);
   assert.equal(H.huntRest([tr(-0.5, { market: 'KRW-H', at: iso(now - 60e3) })], 'KRW-X', now, 'live'), null, '다른 코인은 됨');
   const day0 = Date.parse(new Date(now + 9 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00+09:00');
   const two = [tr(-0.3, { at: iso(day0 + 60e3), market: 'KRW-A' }), tr(-0.4, { at: iso(day0 + 120e3), market: 'KRW-B' })];
-  assert.equal(H.huntRest(two, 'KRW-H', now, 'live').kind, 'day');
+  assert.equal(H.huntRest(two, 'KRW-H', now, 'live'), null, '2연패는 안 쉼 (v228: 3번)');
+  assert.equal(H.huntRest([...two, tr(-0.2, { at: iso(day0 + 180e3), market: 'KRW-C' })], 'KRW-H', now, 'live').kind, 'day');
   const many = Array.from({ length: 15 }, (_, i) => tr(i % 2 ? 0.5 : -0.7, { at: iso(now - (20 - i) * 86400e3 / 10) }));
   assert.equal(H.huntRest(many, null, now, 'live').kind, '3d');
   assert.equal(H.huntRest(many, null, now, 'paper'), null, '모드 따로');
@@ -239,7 +240,7 @@ test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · �
   assert.match(read('app/js/v204.js'), /this\.huntBoard\?\.\(now\)/);
   assert.match(read('app/js/hunt.js'), /ui\?\.say\?\.\('TAPE', `🔥 .* 급등 찾음/);
   assert.ok(!/claude-|anthropic|https?:\/\//.test(read('app/js/hunt.js').replace(/\/\/.*$/gm, '')), 'AI·새 주소 없음');
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.160';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.161';$/m);
   assert.match(read('app/README.md'), /v219 급등 사냥은 하준에게/);
 });
 
