@@ -14,6 +14,7 @@
 //   · 최근 10건(5건↑) 합 < 0 → 3일 쉼 · 비용은 💸 승우 줄 '🗣 사는 쪽' (장부 ACE_DV)
 //  가벼운 모듈 · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 서버 → 폰 숫자만
 import { load, save } from './store.js';
+import { isScalp } from './sim.js';
 
 export const WF = Object.freeze({ st: 'wfSt', x: 0.7, lo: 0.3, hi: 1, n: 10, minN: 5, offMs: 3 * 86400e3, days: 8, mkMax: 40, tickMs: 10 * 60e3 });
 export const DV = Object.freeze({ st: 'dvaSt', k: 0.5, kS: 0.3, near: 1.0, perDay: 30, n: 10, minN: 5, offMs: 3 * 86400e3, days: 8, maxTokens: 2000, timeoutMs: 30e3, lines: 5, lineMax: 160, starM: 1.5, scoreCut: 0.5 });
@@ -151,7 +152,8 @@ export async function dvRun(o = {}) {
   try { o.parse?.(j); } catch { /* 그대로 */ }
   const asked = j.verdict ? j.verdict !== 'reject' : j.decision === 'BUY';
   let av2 = null; try { av2 = o.reapply ? o.reapply(j) : null; } catch { av2 = null; }
-  if (!asked || j.decision !== 'BUY' || j.forced || av2?.unread) { say(dvSay(nm, '관망 그대로')); return null; }
+  const hard2 = (Array.isArray(j.risk_codes) ? j.risk_codes : []).filter(c => DV_HARD.includes(c)); // 🔧 검사: 다시 답한 승우가 HARD 위험을 적었으면 안 삼
+  if (!asked || j.decision !== 'BUY' || j.forced || av2?.unread || hard2.length) { say(dvSay(nm, hard2.length ? `위험 ${[...new Set(hard2)].join('·')} → 관망 그대로` : '관망 그대로')); return null; }
   try { const gA = o.ground?.(j); if (gA?.a) Object.assign(j, gA.a); } catch { /* 확신 그대로 */ }
   const k = j.amS ? Math.min(DV.k, DV.kS) : DV.k;
   return { j, av2, k, pts, say: dvSay(nm, `${j.amS ? '작게 사기' : '매수'} ×${k} (확신 ${Math.round(+j.confidence || 0)}% · 기준·검사 그대로)`) };
@@ -202,7 +204,7 @@ export function wfInstall(Engine) {
     try {
       const k = +res.dvK > 0 ? Math.min(DV.k, +res.dvK) : DV.k, cfg = this.cfg || {};
       const sb = res.board?.find?.(b => b?.market === res.market), need = fin(+res.need) ? +res.need : null;
-      const sc = cfg.scoreSize !== false && !res.probe && !res.sizeX && sb && fin(+sb.total) && need != null && (+sb.total < need + DV.starM || (typeof this.starOn === 'function' && !this.starOn())) ? DV.scoreCut : 1; // ⭐ 미만 ×0.5 가 뒤에서 걸릴 것 (그와 작은 쪽 하나)
+      const sc = isScalp(cfg) && cfg.scoreSize !== false && !res.probe && !res.sizeX && sb && fin(+sb.total) && need != null && (+sb.total < need + DV.starM || (typeof this.starOn === 'function' && !this.starOn())) ? DV.scoreCut : 1; // ⭐ 미만 ×0.5 가 뒤에서 걸릴 것 (그와 작은 쪽 하나)
       const m = dvMult(k, { g: res.guard?.size_multiplier, xi: x?.m, sc });
       if (!(m > 0 && m < 1)) return x;
       return { m, why: [x?.m > 0 && x.m < 1 ? x.why : '', `🗣 사는 쪽 의견 듣고 산 것 ×${k} (다른 줄이기와 작은 쪽)`].filter(Boolean).join(' · ') };
@@ -214,6 +216,12 @@ export function wfInstall(Engine) {
     const out = await o.apply(this, a);
     try { if (res?.dv && (out === 'buy' || out === 'probe')) dvMarkBuy(); } catch { /* 셈만 */ }
     return out;
+  });
+  // 🔧 검사: 사는 쪽 의견 매수가 회의 중 올라 ⏱ 대기 작전으로 바뀌면 작전엔 ×0.5·꼬리표가 안 따라감 → 대기로 안 바꿈 (👔 am · 📝 ad 와 같은 방식)
+  wrap('lateCheck', function (o, a) {
+    const res = a[0];
+    if (res?.dv) { const a2 = [...a]; a2[1] = a2[1] ?? Date.now(); a2[2] = { ...(a2[2] || {}), noWait: true }; return o.apply(this, a2); }
+    return o.apply(this, a);
   });
   wrap('approveNow', async function (o, a) {
     try { const pd = this.st?.pending; if (pd?.ai?.dv && !pd.dvDone) { const r = dvCap(pd, this.cfg); if (r) this.log?.(`🗣 ${pd.name || pd.market}: 사는 쪽 의견 매수는 키운 배수 없이 → ${won(r.tot)}원 → ${won(r.krw)}원`, 'ACE'); } } catch { /* 크기 그대로 */ }

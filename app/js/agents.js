@@ -1755,7 +1755,7 @@ async function runResearch0(llm, ctx, io) {
     if (a.amS && !a.am && a.decision === 'BUY') { a.decision = 'HOLD'; if (a.verdict) a.verdict = 'reject'; if (av) av.verdict = 'reject'; }
     // 🗣 v228.x 사는 쪽 의견 (wfloor.js · ⚙ devil 'live'): 승우 관망 · 점수 ≥ 기준 − 1 · HARD 위험(공지·BTC 급락·호가 얇음·하락 추세) 없음 · 한 회의 1번 · 하루 30번 · 예산 안
     //  → Haiku 가 같은 자료 숫자로만 사는 근거 (자료에 없는 숫자 줄은 버림) → 승우에게 한 번 더 (같은 모델·깊이 · 지시문 그대로 · user 끝에만) → 사면 ×0.5 (작게 사기 ×0.3) · 꼬리표 dv
-    if (!skip && !veto && !cf && aReq && a.decision === 'HOLD' && !a.am && !amX?.w && !(acOn && a.cond && (() => { try { return acLive(ctx.cfg); } catch { return false; } })())) {
+    if (!skip && !veto && !cf && aReq && a.decision === 'HOLD' && !a.am && !a.amS && !amX?.w && !(acOn && a.cond && (() => { try { return acLive(ctx.cfg); } catch { return false; } })())) {
       try {
         const dvCodes = [...(Array.isArray(a.risk_codes) ? a.risk_codes : []), ...Object.values(views || {}).flatMap(x => (Array.isArray(x?.risk_codes) ? x.risk_codes : [])), ...(Array.isArray(z?.risk_codes) ? z.risk_codes : [])];
         const X = await dvRun({ cfg: ctx.cfg, a, nm: pick.name, total: top.total, need: needB(top), codes: dvCodes, mno: auMno, budget: budgetOut(ctx.day, ctx.cfg), data: aReq.user, aReq, pct: pct100, parse: j => amParse(j, true), say: t => io.say('ACE', t),
@@ -1805,7 +1805,7 @@ async function runResearch0(llm, ctx, io) {
       try { const w5 = adWait5({ cfg: ctx.cfg, a, w: wait, sc, pick, plan }); if (w5) { a.decision = 'BUY'; if (a.verdict) a.verdict = 'approve'; a.confidence = Math.max(+a.confidence || 0, bar.need); a.noCal = true; a.forced = a.forced || 'ad5'; a.adW = 1; a.risk_codes = []; a.size_multiplier = Math.max(0.25, Math.min(+a.size_multiplier > 0 ? +a.size_multiplier : 1, hk?.size ? Math.min(1, hk.size) : 1)); /* 🔧 검토: 관망 크기 0·빈 값이 그대로 가지 않게 (👔 aceMore 와 같은 범위) */ g.approve = true; g.size_multiplier = a.size_multiplier; out.guardMult = a.size_multiplier; adHalfWait(wait); io.say('ACE', `📝 ${pick.name}: ${AD_KO[5]} → 기록상 안 온 작전이 손해였어요 → 절반(×${w5.k})은 지금 사고 절반은 ${Number(wait.entry).toLocaleString()}원 작전 그대로`); } } catch { /* 예전 그대로 */ }
     }
     // 📝 v228.126 다인 자리 5번: 승우가 사면 다인 대기 작전도 절반 크기로 같이 (가격이 오면 ➕ 추가 매수 · 리스크 팀·승우 결재 그대로)
-    if (!waitF && z?.ad === '5' && adZ0 && a.decision === 'BUY' && !bh) { try { const w5 = await timingWait(adZ0, '다인', adDw0); if (w5) waitF = adHalfWait(w5); } catch { /* 지금 산 절반만 */ } }
+    if (!waitF && z?.ad === '5' && adZ0 && a.decision === 'BUY' && !bh && !a.dv) { try { const w5 = await timingWait(adZ0, '다인', adDw0); if (w5) waitF = adHalfWait(w5); } catch { /* 지금 산 절반만 */ } }
     const amPart = (amG => (amG ? { am: amG, amK: amG === '3' ? (+a.amK3 > 0 ? +a.amK3 : 1) : AM_K[amG], ai: { ...(out.ai || {}), am: amG } } : {}))(a.am && AM_G.includes(String(a.am)) && a.decision === 'BUY' ? String(a.am) : null);
     const adPart = (() => { try { return adTag(amPart, { z, a, bh, adHw, xc: !!top.xcA, out }); } catch { return {}; } })(); // 📝 v228.126 꼬리표 ad · adF · adX (am 과 겹치면 크기 하나만)
     const dsPart = (() => { try { return dsTag(z, a, bh, { ...amPart, ...adPart }, out); } catch { return {}; } })(); // 👔 v228.x ① 다인 약한 관망 꼬리표 dw5 (👔·📝 줄이기와 겹치면 작은 크기 하나만)

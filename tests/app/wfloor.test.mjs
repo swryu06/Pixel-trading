@@ -115,6 +115,11 @@ test('🗣 dvRun: Haiku 근거 → 승우 다시 (같은 요청 + 붙인 글) ·
   assert.equal(X, null); assert.equal(asked, 0, '근거 없으면 승우 안 부름'); assert.match(said.at(-1), /사는 근거가 없어/);
   X = await W.dvRun({ ...base, mno: 4, haiku: async () => ({ json: { points: ['15분 1.1%'], weak: false } }), ask: async () => ({ json: { decision: 'BUY' } }) });
   assert.equal(X, null, '같은 회의 두 번 안 함');
+  said.length = 0;
+  X = await W.dvRun({ ...base, mno: 5, say: t => said.push(t), haiku: async () => ({ json: { points: ['15분 1.1%'], weak: false } }), ask: async () => ({ json: { decision: 'BUY', confidence: 80, risk_codes: ['notice', 'resistance'] } }) });
+  assert.equal(X, null, '🔧 검사: 다시 답한 승우가 HARD 위험(공지)을 적었으면 안 삼'); assert.match(said.at(-1), /위험 notice → 관망 그대로$/);
+  X = await W.dvRun({ ...base, mno: 6, haiku: async () => ({ json: { points: ['15분 1.1%'], weak: false } }), ask: async () => ({ json: { decision: 'BUY', confidence: 80, risk_codes: ['resistance'] } }) });
+  assert.equal(X.k, 0.5, '저항은 타이밍이라 됨');
 });
 
 // ── 회의 (agents) ─────────────────────────────────────────────────────
@@ -243,12 +248,17 @@ test('⚙ 네 곳 · 옮기기 · 💾 LEVER_KEYS · 📋 · SW · 💸 비용 �
 });
 test('🔧 엔진 감싸기: s2SizeX 작은 쪽 · 끔이면 안 삼 · 키운 배수 뺌 · 10분 자동 쉼', async () => {
   mem.clear();
-  class E { constructor() { this.cfg = { mode: 'dry' }; this.said = []; this.ui = { say: (a, t) => this.said.push(t) }; this.st = {}; } s2SizeX() { return null; } async propose() { return 'buy'; } async approveNow() { return 'ok'; } v175Tick() { return 1; } log() {} starOn() { return true; } }
+  class E { constructor() { this.cfg = { mode: 'dry', style: 'scalp' }; this.said = []; this.ui = { say: (a, t) => this.said.push(t) }; this.st = {}; } s2SizeX() { return null; } async propose() { return 'buy'; } lateCheck(r, n, o) { return o || null; } async approveNow() { return 'ok'; } v175Tick() { return 1; } log() {} starOn() { return true; } }
   W.wfInstall(E); W.wfInstall(E);
   const e = new E();
   assert.equal(e.s2SizeX({ market: 'A' }), null);
   assert.deepEqual(e.s2SizeX({ market: 'A', dv: 1, dvK: 0.5, guard: { size_multiplier: 1 } }).m, 0.5);
   assert.equal(e.s2SizeX({ market: 'A', dv: 1, dvK: 0.5, guard: { size_multiplier: 1 }, need: 1.79, board: [{ market: 'A', total: 2 }] }), null, '⭐ 미만 ×0.5 가 뒤에서 걸림 → 더 안 줄임');
+  e.cfg = { mode: 'dry' }; // 🔧 검사: ⚡ 스캘핑이 아니면 엔진의 ⭐ 미만 ×0.5 가 안 걸림 → 예상하지 않고 ×0.5 그대로 (×1 로 새지 않게)
+  assert.equal(e.s2SizeX({ market: 'A', dv: 1, dvK: 0.5, guard: { size_multiplier: 1 }, need: 1.79, board: [{ market: 'A', total: 2 }] }).m, 0.5);
+  e.cfg = { mode: 'dry', style: 'scalp' };
+  assert.deepEqual(e.lateCheck({ market: 'A', dv: 1 }, 5, {}), { noWait: true }, '🔧 검사: 사는 쪽 의견 매수는 ⏱ 대기 작전으로 안 바뀜');
+  assert.equal(e.lateCheck({ market: 'A' }, 5, null), null);
   assert.equal(await e.propose({ market: 'A', dv: 1 }), 'buy');
   assert.equal(W.dvState().d[W.kd(Date.now())].b, 1);
   e.cfg = { mode: 'dry', devil: 'off' };
@@ -256,4 +266,9 @@ test('🔧 엔진 감싸기: s2SizeX 작은 쪽 · 끔이면 안 삼 · 키운 �
   e.st.pending = { krw: 15000, cbx: 1.5, stopPct: 0.5, ai: { dv: 1 } };
   await e.approveNow(); assert.equal(e.st.pending.krw, 10000);
   assert.equal(e.v175Tick(), 1);
+});
+test('🔧 검사: 🤏 작게 사기 실패로 막은 관망엔 사는 쪽 의견 안 붙음 · 사는 쪽 의견 매수엔 📝 다인 5번 절반 대기 작전 안 붙음', () => {
+  const s = read('app/js/agents.js');
+  assert.match(s, /a\.decision === 'HOLD' && !a\.am && !a\.amS && !amX\?\.w/);
+  assert.match(s, /z\?\.ad === '5' && adZ0 && a\.decision === 'BUY' && !bh && !a\.dv\)/);
 });
