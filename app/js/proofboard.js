@@ -27,6 +27,7 @@ import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매
 import { CF, cfPhase, cfState, cfDiffs, cfFrom, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
+import { MT, mtPhase, mtState, mtLast } from './meettwo.js'; // 👯 v228.x
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
@@ -201,6 +202,10 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
     state: cx => { const p = ph(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
     progress: cx => { let T = []; try { const from = +st().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.[tag] && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-N.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: N.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 }
+// 👯 v228.x 한 회의에서 2개 사기 (바로 실전 · 2번째 매수 최근 15건(8건↑) 합 < −1.5% → 3일 쉼)
+plRegister({ id: 'meetTwo', name: '👯 한 회의에서 2개 사기', set: 'meetTwo', ez: '1번째 뒤 다른 테마 승우 통과 코인 하나 더 ×0.5 · 하루 12번', own: 'meettwo',
+  state: cx => { const p = mtPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { try { const L = mtLast(mtState(), cx.trades() || [], cx.cfg?.mode || 'dry'); return { n: L.n, need: MT.minN, m: L.s, mNeed: MT.cut, noEta: 1 }; } catch { return null; } } });
 // ⚖ v228.x 직원 점수 영점 (바로 실전 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼)
 plRegister({ id: 'scoreCenter', name: '⚖ 직원 점수 영점', set: 'scoreCenter', ez: '직원마다 3일 점수 평균을 0 으로 (±2) · 기록·EV 는 원래 점수', own: 'scorezc',
   state: cx => { const p = zcPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

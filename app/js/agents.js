@@ -66,6 +66,7 @@ import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } fr
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
 import { dxMode, dxLive, dxDecide, dxRec, dxFill, dxSay, dxTick } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이 쓰기
+import { mtMode, mtRun } from './meettwo.js'; // 👯 v228.x 한 회의에서 2개 사기
 import { acMode, acLive, acParse, acSay, AC_SCHEMA, AC_RULE } from './acecond.js'; // ⏳ v228.67 승우 조건부 승인
 import { afUse, afBlock, afShort, afMark, afTick } from './aceflow.js'; // 📊 v228.67 체결 힘 먼저
 import { anArm, anText, anMark, anTick, anAB } from './acenote.js'; // 📝 v228.67 놓친 수익 오답노트 (A/B)
@@ -2009,13 +2010,32 @@ async function runResearch0(llm, ctx, io) {
       else if (inspStop(r, ctx)) break; // 🔍 위와 같은 불변식: 다인이 거른 ⭐ 후보 다음 ⭐ 후보는 안 봄 (예전엔 승우 매수면 여기서 멈췄음)
     }
   }
+  // 👯 v228.x 한 회의에서 2개 사기 (meettwo.js · ⚙ meetTwo): 1번째 통과 · ⭐·🧾 추가가 없을 때만 (회의당 최대 2개) · 이미 통과한 다른 테마 후보 먼저 → 없으면 다음 순위 하나만 같은 심사 (AI 예산 30%↑ 남을 때 · ⭐·🧾 가 더 심사했으면 안 함) · 사면 ×0.5 · ai.two
+  const twoNo = new Set(); // 같은 테마(또는 상관 높음)라 2번째로 안 산 코인 → ➕ 2등으로도 안 삼
+  if (win && !extras.length && ctx.extraOk && mtMode(ctx.cfg) !== 'off') {
+    try {
+      const x2 = await mtRun({ cfg: ctx.cfg, day: ctx.day, win, results, no: twoNo, ok: r => passes(r, ctx), fresh: !mjRan && results.length === amN0, pool: od ? cands : over.filter(inMeet),
+        done: b => !!b.ai0 || results.some(r => r?.market === b.market) || ocut.some(x => x.market === b.market) || lcut.some(x => x.market === b.market) || pskip.some(x => x.market === b.market) || odSkip.includes(b.market),
+        why: c => (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || (od ? reviewStop(1, ctx, Date.now() - t0) : reviewStop(1, ctx, Date.now() - t0, c, need)) || (budgetOut(ctx.day, ctx.cfg) ? '오늘 AI 예산을 다 써서' : '') || noBuy(c)?.why || '',
+        review: async c => {
+          if (shSkip(c, true) || lcSkip(c)) return null; // 🚧 · 🤖 (AI 안 부름)
+          const r = await judgeSafe(c);
+          if (r?.reason === 'orc') { orcCut(c, r); return null; }
+          if (!r) return null;
+          if (od) { r.od = 1; r.og = c.og ? 1 : 0; c.dj = 1; }
+          r.wait = null; results.push(r); notes[c.market] = '👯 2번째 심사: ' + verdictLine(r, ctx); return r;
+        },
+        note: (m, t) => { notes[m] = t; }, say: t => io.say('ZEN', t) });
+      if (x2) { extras.push(x2); notes[x2.market] = `👯 2번째 매수 ×${x2.sizeX} · ` + verdictLine(x2, ctx); }
+    } catch { /* 예전 그대로 (회의당 1개) */ }
+  }
   // 👔 v228.111 ➕ 6번 2등도 작게 (acemore.js): 1등 통과 · ⭐·🧾 추가가 없을 때만 · 이미 심사한 통과 후보를 먼저 쓰고, 없으면 다음 후보 하나만 같은 관문으로 심사 (새 회의 안 엶 · 회의당 1개 · ×0.5)
   if (win && !mjRan && !extras.length && ctx.extraOk && amMode(ctx.cfg) !== 'off') {
     try {
-      const g6 = amGate(ctx.cfg, '6'), ok6 = r => r && r !== win && r.market && r.market !== win.market && !r.amW && passes(r, ctx) && r.reason !== 'insp'; // 🔧 검토: 1등과 같은 코인은 안 삼
+      const g6 = amGate(ctx.cfg, '6'), ok6 = r => r && r !== win && r.market && r.market !== win.market && !r.amW && passes(r, ctx) && r.reason !== 'insp' && !twoNo.has(r.market); // 🔧 검토: 1등과 같은 코인은 안 삼
       let r6 = results.find(ok6) || null;
       if (!r6 && results.length === amN0 && g6 === 'live') { // 🔧 검토: 연습(쉼·한도·⚙ shadow)이면 새 심사(AI 비용·회의 결과 바뀜) 안 함 · 이미 심사한 후보만 기록
-        const c = board.find(b => !b.ai0 && b.total >= need && !evHold(b) && suF(b) && !results.some(r => r?.market === b.market) && !ocut.some(x => x.market === b.market) && !lcut.some(x => x.market === b.market) && !pskip.some(x => x.market === b.market) && !odSkip.includes(b.market));
+        const c = board.find(b => !b.ai0 && b.total >= need && !evHold(b) && suF(b) && !results.some(r => r?.market === b.market) && !ocut.some(x => x.market === b.market) && !lcut.some(x => x.market === b.market) && !pskip.some(x => x.market === b.market) && !odSkip.includes(b.market) && !twoNo.has(b.market));
         if (c) {
           const why = (ctx.extraWhy ? ctx.extraWhy(win.market) : !ctx.extraOk(win.market) ? '보유 자리·손실 여유 없음' : '') || reviewStop(1, ctx, Date.now() - t0, c, need) || (budgetOut(ctx.day, ctx.cfg) ? '오늘 AI 예산을 다 써서' : '') || noBuy(c)?.why || '';
           if (why) notes[c.market] = `심사 안 함: ➕ 2등 후보지만 ${why}`;

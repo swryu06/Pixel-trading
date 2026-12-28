@@ -1005,6 +1005,8 @@ export const DEFAULT_SETTINGS = {
   scoreCenter: 'live',          // ⚖ v228.x 직원 점수 영점 (대표님 결정 4): 'live' 직원(AI·코드)마다 최근 3일 점수 평균을 빼고 ±2 로 잘라 점수판 합계에 (기록·지시문·EV 는 원래 점수 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼) · 'off' 예전 합계
   sigCand: 'live',              // 🎯 v228.x 신호 후보 (대표님 결정 5): 'live' 회의 후보 10 중 최대 4자리를 10분 안 유진 신호·🔥·스퀴즈·눌림 코인에게 (있을 때만 · 기존 거르기 그대로 · 신호 후보 30분 최근 60줄(30↑) 평균 < 다른 후보 − 0.1%p → 3일 쉼) · 'off' 예전 후보
   clV1: 1,                       // 🔎⚖🎯 v228.x 새로 설치한 폰은 옮기기(clMigrate) 필요 없음
+  meetTwo: 'live',              // 👯 v228.x 한 회의에서 2개 사기 (대표님 결정 '26 ㄱ'): 'live' 1번째 매수 뒤 같은 회의에서 승우가 통과시킨 다른 코인(다른 테마 · 테마 모르면 30분 상관 < 0.7)을 ×0.5 로 하나 더 (모든 관문 그대로 · 하루 12번 · 최근 15건(8건↑) 합 < −1.5% → 3일 쉼) · 'off' 예전 그대로
+  mtV1: 1,                       // 👯 v228.x 새로 설치한 폰은 옮기기(mtMigrate) 필요 없음
   wfV1: 1,                      // ⚖🗣 v228.x 새로 설치한 폰은 옮기기(wfMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
@@ -1585,6 +1587,13 @@ export function clMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.clV1 >= 1) return false; clFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 clMigrate();
+// 👯 v228.x 한 회의에서 2개 사기 (대표님 결정 · 한 번만 · mtV1): meetTwo 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function mtFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.meetTwo)) v.meetTwo = 'live'; v.mtV1 = 1; return v; }
+export function mtMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mtV1 >= 1) return false; mtFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+mtMigrate();
 // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 · 한 번만 · sbV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function sbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.scoreBonus)) v.scoreBonus = 'live'; v.sbV1 = 1; return v; }
 export function sbMigrate(ls = LS) {

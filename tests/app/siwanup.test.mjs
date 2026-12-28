@@ -184,7 +184,7 @@ test('⚙ 네 곳 · 옮기기 · 백업 · LEVER_KEYS · 📋 증명판 · 연�
   assert.ok(ids.includes('shakeGate') && ids.includes('sceneEv'));
   assert.ok(read('app/sw.js').includes("'js/siwanup.js'"));
   const ag = read('app/js/agents.js');
-  assert.equal((ag.match(/shSkip\(c, /g) || []).length, 4, '회의 심사 · 🧾 여러 코인 · ⭐ 추가 · ➕ 2등');
+  assert.equal((ag.match(/shSkip\(c, /g) || []).length, 5, '회의 심사 · 🧾 여러 코인 · ⭐ 추가 · ➕ 2등 · 👯 2번째');
   assert.match(ag, /if \(shSkip\(c, i === cands\.length - 1 && !nx\)\) \{ prev = \{ name: c\.name, reason: 'shake' \}; if \(nx\) cands\.push\(nx\); continue; \}/);
   assert.equal(ML.stopWhy({ reason: 'shake' }), ML.STOP_TXT.shake);
   assert.match(read('app/js/market.js'), /s\.sim\.knn = evMark\(s\.sim\.knn, cfg\)/);
