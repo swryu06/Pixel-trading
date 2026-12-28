@@ -2738,6 +2738,7 @@ srvBoot();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && viewer && !viewer.on && srv5) fenceNowCheck(); });
 // 🔧 v228 guide: 켤 때 예전 전달 서버였는데 그사이 서버 설치(srv-install)를 했으면 → 다시 열거나 안내 창을 닫을 때 버전을 다시 봄
 //  새 버전이면 srv5 → ⚙ ☁️ 서버 모드 켜기 단추가 보임 + 펜스 확인 (켤 때 srv-5.1 이었던 것과 같게) · 서버 모드 상태는 안 바꿈
+const SRV_NOVER = '☁️ 서버가 지금 답이 없거나 예전 버전이에요 → 라이트세일 브라우저 SSH 에서 아래 「서버 모드 설치 명령 복사」 명령 (또는 sudo pt-srv-status) · 끝나면 몇 초 뒤 ☁️ 서버 모드 켜기 단추가 나와요';
 async function srvReprobe() {
   if (!viewer || !srvBoot.done || srv5 || viewer.on || !engine.cfg.relayIP || srvReprobe.busy) return; // 켤 때 확인(srvBoot)이 끝난 뒤에만
   srvReprobe.busy = true;
@@ -2751,7 +2752,7 @@ meter.du = du; meter.base = () => relayBase(engine.cfg.relayIP) || ''; // 📶 �
 // ⚙ 서버 모드 상자: 켜기 · 끄기 · 학습 기록 같이 · 진행 · 📶
 function srvModeBox() {
   const box = $('#srv-mode-box'); if (!box || !viewer) return;
-  const on = viewer.on, show = srv5 || on;
+  const on = viewer.on, show = srv5 || on || !!engine.cfg.relayIP; // 🔧 v228.152 전달 서버가 답이 없거나 예전 버전이어도 상자는 보임 (켜기 단추가 '사라진' 것처럼 안 보이게 · 이유를 적음)
   box.classList.toggle('hide', !show);
   const lg = document.querySelector('#settings [name="srvMode"]')?.closest('label'); if (lg) lg.classList.toggle('hide', srv5 || on); // v226 서버 보기는 예전 서버에서만
   if (!show) return;
@@ -2759,7 +2760,8 @@ function srvModeBox() {
   const est = on ? 0 : viewer.estimate(true);
   const offing = on && !!viewer.offing, wz = !on && viewer.waiting, hb = !on && viewer.heldBlock; // 🔧 z1: 서버가 남긴 코인 카드가 있으면 켜기 숨김
   $('#srv-mode-state').textContent = offing ? (viewer.V.offProg || '☁️ 서버가 전부 팔고 끄는 중…') : on ? '☁️ 서버 모드 켜짐 · 서버가 매매해요 · 이 폰은 보기·조종만' : wz ? `⏳ ${wz.msg || SM_MSG.waitZero(engine.st.positions.length)}` : hb ? VMSG.onHeld : '☁️ 서버 모드 꺼짐 · 이 폰이 매매해요';
-  $('#srv-on').classList.toggle('hide', on || !!wz || !!hb); $('#srv-off').classList.toggle('hide', !on);
+  $('#srv-on').classList.toggle('hide', on || !!wz || !!hb || !srv5); $('#srv-off').classList.toggle('hide', !on);
+  if (!srv5 && !on) { $('#srv-mode-state').textContent = SRV_NOVER; try { srvReprobe(); } catch { /* 다음에 */ } } // 🔧 v228.152 5초마다 다시 봄 (설치·재시작이 끝나면 켜기 단추가 나옴)
   const wc = $('#srv-wait-cancel'); if (wc) { wc.classList.toggle('hide', !wz); wc.disabled = !!wz?.busy; }
   $('#srv-on').disabled = busy; $('#srv-off').disabled = busy || offing;
   const lb = $('#srv-full-l'); if (lb) { lb.classList.toggle('hide', on); if (!on) lb.lastChild.textContent = ` 학습 기록까지 옮기기 (약 ${(est / 1048576).toFixed(1)}MB · 데이터 사용)`; } // 끌 때는 서버가 전부 팔고 기록(일지)만 덧붙임

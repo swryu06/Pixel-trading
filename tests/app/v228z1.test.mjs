@@ -50,7 +50,7 @@ test('☁️ z1 폰: 서버가 코인을 남긴 채 꺼짐 (보유 카드) → �
     assert.equal(R.v.heldBlock, false);
   } finally { done(R.v); }
   // 화면: 보유 카드면 켜기 버튼 숨김
-  assert.match(read('app/js/main.js'), /classList\.toggle\('hide', on \|\| !!wz \|\| !!hb\)/);
+  assert.match(read('app/js/main.js'), /classList\.toggle\('hide', on \|\| !!wz \|\| !!hb(?: \|\| !srv5)?\)/ /* v228.152 서버 답 없으면 켜기도 숨김 */);
 });
 
 test('☁️ z1 폰: 취소가 확인 안 된 지정가 매수가 빗썸에 남음 + 그 뒤 매도로 coinBase.at 이 바뀜 → openMine 이 셈 (켜기 기다림)', async () => {
