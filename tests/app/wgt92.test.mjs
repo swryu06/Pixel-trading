@@ -108,7 +108,7 @@ const fakeLLM = picks => ({ calls: [], async ask(q) {
 // 민재만 ×0.45 · 나머지 직원 ×0 (예전이면 합계 = 민재 몫만)
 const W = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 0.45 } };
 const ctx = (cfg, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, wFloor: 'off', devil: 'off' /* ⚖🗣 v228.x 끔 = 예전 합계·예전 결재 */, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: PICKS.map(p => ({ ...p })), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: W, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65, ...extra,
 });
 const io = () => ({ said: [], busy() {}, say(a, t) { this.said.push([a, t]); }, note() {}, recall: () => [] });

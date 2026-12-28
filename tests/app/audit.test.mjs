@@ -52,7 +52,7 @@ function inspFake(spec) {
   return Object.assign(f, { ips, seen });
 }
 const ctx = (insp, extra = {}, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, aceMore: 'off' /* 👔 v228.111 승우 매수 늘리기 끔 = 예전 시험 */, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: extra.picks || PICKS3.slice(0, 2), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, wFloor: 'off', devil: 'off' /* ⚖🗣 v228.x 끔 = 예전 합계·예전 결재 */, aceMore: 'off' /* 👔 v228.111 승우 매수 늘리기 끔 = 예전 시험 */, stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2, ...cfg }, snap: { picks: extra.picks || PICKS3.slice(0, 2), market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, ...(insp ? { insp } : {}), ...extra,
 });
