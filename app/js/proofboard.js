@@ -28,7 +28,7 @@ import { TD, tdPhase, tdState } from './tidebar.js'; // 🌊 v228.x 상승장 �
 import { CF, cfPhase, cfState, cfDiffs, cfFrom, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
-import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
+import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode } from './aceaggr.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -206,6 +206,10 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
     state: cx => { const p = ph(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
     progress: cx => { let T = []; try { const from = +st().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.[tag] && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-N.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: N.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 }
+// 🔥🪙 v228.x 승우 공격 성향 · 애매하면 작게 사기 (바로 실전 · 자동 되돌리기 없음 · 최근 15건 합만 보여 줌)
+plRegister({ id: 'aceAggr', name: '🔥 승우 공격 성향', set: 'aceAggr', ez: '관망도 비용 · 확신 기준 50 · 이유 없는 관망은 작게 사기 ×0.3', own: 'aceaggr',
+  state: cx => (agMode(cx.cfg) === 'off' ? 'off' : 'live'),
+  progress: cx => { let T = []; try { const tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => (t?.ai?.ag || t?.ai?.agS) && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm)).slice(-AG.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: AG.n, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 // ⚖ v228.x 직원 점수 영점 (바로 실전 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼)
 plRegister({ id: 'scoreCenter', name: '⚖ 직원 점수 영점', set: 'scoreCenter', ez: '직원마다 3일 점수 평균을 0 으로 (±2) · 기록·EV 는 원래 점수', own: 'scorezc',
   state: cx => { const p = zcPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

@@ -57,7 +57,7 @@ import { abIn } from './abmeet.js'; // 🔎 v228.x
 import { dgIn } from './dangol.js'; // 🎯 v228.x
 import { upsIn } from './upshadow.js'; // 🏯 v228.x
 import { csIn } from './candscene.js'; import { swIn } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 막기
-import { wfIn } from './wfloor.js'; import { zcIn } from './scorezc.js'; // ⚖ v228.x // ⚖🗣 v228.x
+import { wfIn } from './wfloor.js'; import { agIn } from './aceaggr.js'; import { zcIn } from './scorezc.js'; // ⚖ v228.x // ⚖🗣 v228.x
 import { sbIn } from './scorebonus.js'; // 🏅 v228.x
 import { m3In } from './meet3.js'; import { dwIn } from './dupwait.js'; import { amIn } from './acemore.js'; import { awIn } from './amwait.js'; // ⏳ v228.127 // 👔 v228.111
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
@@ -245,6 +245,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.dg = dgIn(M.dg) || undefined; // 🎯 v228.x 유진 단골 10 (서버 값)
     st.zc = zcIn(M.zc) || undefined; // ⚖ v228.x 점수 영점 (서버 값 · 📉 점수 진단)
     st.wf = wfIn(M.wf) || undefined; // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (서버 값)
+    st.ag = agIn(M.ag) || undefined; // 🔥 v228.x 승우 공격 (서버 값 · 숫자 5개)
     st.ab = abIn(M.ab) || undefined; // 🔎 v228.x 회의 관문 현황 (서버 값 · 화면용)
     st.sw = swIn(M.sw) || undefined; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (서버 값 · 🎲 카드)
     st.cs = csIn(M.cs) || undefined; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (서버 값 · 🎲 카드)

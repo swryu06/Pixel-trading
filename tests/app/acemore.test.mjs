@@ -236,7 +236,7 @@ const meet = async (ace, c = {}, o = { cf: WEAKCF }) => {
 };
 
 test('회의: 끔 = 예전 그대로 (지시문·양식·결정·기록) · 실전이면 저항 약함 관망 → ×0.5 매수 꼬리표 · 강함 → 조건 칸 · 🤏 small_buy → ×0.3', async () => {
-  const off = await meet([REJ(['resistance'])], { aceMore: 'off', aceVeto: 'off' });
+  const off = await meet([REJ(['resistance'])], { aceMore: 'off', aceVeto: 'off', aceAggr: 'off' /* 🔥 v228.x 공격 원칙 끔 = 예전 지시문 */ });
   assert.equal(off.r.decision, 'HOLD'); assert.equal(off.r.am, undefined); assert.equal(off.r.amW, undefined);
   assert.ok(!off.aceReq[0].system.includes('작게 사기')); assert.deepEqual(off.aceReq[0].schema.properties.verdict.enum, ['approve', 'modify', 'reject']);
   assert.equal(mem.get('pt.aceMoreBook'), undefined); assert.equal(mem.get('pt.aceMoreSt'), undefined);

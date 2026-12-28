@@ -180,7 +180,7 @@ test('폰 보기 · 🔎 관문 현황 줄 · 작게', () => {
   assert.match(T.tdCard(y), /^<p class="note td">🌊 상승장 완화: 지금 켜짐/);
   assert.match(read('app/js/srvhost.js'), /td: \(\(\) => \{ try \{ return tdSum\(cfg, now, \{ trades \}\);/);
   assert.match(read('app/js/viewer.js'), /st\.td = tdIn\(M\.td\) \|\| undefined;/);
-  assert.match(read('app/js/main.js'), /abCard\(abNow\(\)\) \+ wfCard\(wfNow\(\)\) \+ tdCard\(tdNowV\(\)\)/);
+  assert.match(read('app/js/main.js'), /abCard\(abNow\(\)\) \+ wfCard\(wfNow\(\)\) \+ (?:agCard\(agNow\(\)\) \+ )?tdCard\(tdNowV\(\)\)/);
   T._tdReset();
 });
 
