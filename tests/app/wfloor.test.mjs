@@ -240,7 +240,7 @@ test('⚙ 네 곳 · 옮기기 · 💾 LEVER_KEYS · 📋 · SW · 💸 비용 �
   assert.match(read('app/js/srvhost.js'), /wf: \(\(\) => \{ try \{ return wfSum\(cfg, now, \{ trades \}\)/);
   assert.match(read('app/js/viewer.js'), /st\.wf = wfIn\(M\.wf\)/);
   assert.match(read('app/js/simpass.js'), /import\('\.\/wfloor\.js'\)\.then\(m => m\.wfInstall\(Engine\)\)/);
-  const md = read('app/README.md'); const i = md.indexOf('## v228.N ⚖ 직원 무게 바닥 · 🗣 승우 관망 때 사는 쪽 의견 한 번 더');
+  const md = read('app/README.md'); const i = md.indexOf('## v228.150 ⚖ 직원 무게 바닥 · 🗣 승우 관망 때 사는 쪽 의견 한 번 더');
   assert.ok(i > 0, 'README 절');
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/wfloor|wFloor|devil|ACE_DV/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
