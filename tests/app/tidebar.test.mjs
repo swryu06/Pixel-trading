@@ -40,8 +40,16 @@ test('판정: 켜는 조건 · 쫓지 않기(60분 +2.5% · 15분 +1.5%) · BTC 
   assert.equal(T.tdJudge(x({ b15: 1.6 })).hard, 1, 'BTC 15분 급등');
   assert.equal(T.tdJudge({ ...x(), b60: null }).on, false, '60분 모르면 안 켬');
   for (const f of [{ crash: 1 }, { brk: '서킷 브레이커' }, { bad: '큰 경제 일정' }]) assert.equal(T.tdJudge(x(), f).on, false, JSON.stringify(f));
-  assert.deepEqual(T.tdFlags({ btcCrash: true, brakeLevel: 'steering', st: { kill: false }, macroBlock: () => '' }), { crash: 1, brk: '서킷 브레이커' });
-  assert.deepEqual(T.tdFlags({ brakeLevel: 'healthy', st: {}, macroBlock: () => 'FOMC' }), { bad: '큰 경제 일정' });
+  assert.deepEqual(T.tdFlags({ btcCrash: true, brakeLevel: 'steering', st: { kill: false }, cfg: { macroList: '2020-01-01 00:00 X' } }), { crash: 1, brk: '서킷 브레이커' });
+  // 📅 큰 일정: 엔진 macroBlock 은 안 부름 (⚙ softGate 가 풀어 줘도 '' 가 아니라 일정 그대로 봄 · macroHit 안 바꿈)
+  const kst = new Date(now + 9 * 3600e3).toISOString(), ev = `${kst.slice(0, 10)} ${kst.slice(11, 16)} FOMC`;
+  let called = 0; const e2 = { brakeLevel: 'healthy', st: {}, cfg: { macroList: ev }, macroBlock: () => { called++; return ''; } };
+  assert.deepEqual(T.tdFlags(e2), { bad: '큰 경제 일정' }); assert.equal(called, 0);
+  assert.deepEqual(T.tdFlags({ ...e2, cfg: { macroList: ev, macroOn: false } }), {});
+  // 깜빡임 막기: 켜져 있으면 끄는 문턱이 낮음 (BTC 15분 +0.2% · 오른 코인 55% · 가운데값 +0.15% → 켜진 채로 · 새로 켜지진 않음)
+  const mid = { ...x(), b15: 0.2, br: 55, med: 0.15 };
+  assert.equal(T.tdJudge(mid).on, false); assert.equal(T.tdJudge(mid, {}, true).on, true);
+  assert.equal(T.tdJudge({ ...mid, b15: 0.1 }, {}, true).on, false); assert.equal(T.tdJudge({ ...x(), b15: 1.6 }, {}, true).hard, 1, '급등은 켜져 있어도 바로');
   assert.equal(T.tdOnSay({ b15: 0.4, br: 68 }), '🌊 시장 같이 오름 (BTC +0.4% · 오른 코인 68%) → 회의 기준 한 단계 완화');
 });
 
@@ -68,8 +76,11 @@ test('기준 −0.5 (바닥 0.5 · 높아지지 않음) · 이 완화로만 넘�
   assert.equal(T.tdNeed(1.5), 1); assert.equal(T.tdNeed(2.25), 1.75); assert.equal(T.tdNeed(0.75), 0.5); assert.equal(T.tdNeed(0.4), 0.4);
   const bd = [{ market: 'A', total: 1.6 }, { market: 'B', total: 1.2 }, { market: 'C', total: 0.9 }, { market: 'D', total: 1.1, ai0: 1 }, { market: 'E', total: 1.3, ubS: 1 }, { market: 'F', total: 1.0 }];
   assert.deepEqual(T.tdMark(bd, 1, 1.5), ['B', 'F']);
+  { const b2 = [{ market: 'B', total: 1.2, hv: '상장폐지' }]; assert.deepEqual(T.tdMark(b2, 1, 1.5), [], '큰 악재 줄은 표시 안 함'); }
+  { const b3 = [{ market: 'B', total: 1.2, tdP: 1 }]; assert.deepEqual(T.tdMark(b3, 1.5, 1.5), []); assert.equal(b3[0].tdP, undefined); assert.equal(T.tdLastMeet(), null, '완화 아닌 회의는 지난 표시를 지움 (다른 회의 작전에 안 붙음)'); }
+  T.tdMark(bd, 1, 1.5);
   assert.equal(bd[0].tdP, undefined); assert.equal(bd[2].tdP, undefined); assert.equal(bd[3].tdP, undefined); assert.equal(bd[4].tdP, undefined);
-  const d = T.tdState().d[T.kd(Date.now())]; assert.equal(d.n, 1); assert.equal(d.p, 2);
+  const d = T.tdState().d[T.kd(Date.now())]; assert.equal(d.n, 3); assert.equal(d.p, 4);
   assert.equal(T.tdOf({ decision: 'BUY', market: 'B', board: bd }), true); assert.equal(T.tdOf({ decision: 'BUY', market: 'A', board: bd }), false);
   assert.equal(T.tdOf({ decision: 'HOLD', market: 'B', board: bd }), false);
   assert.equal(T.tdOf({ decision: 'BUY', market: 'B' }, { market: 'B', td: 1 }), true, '대기 작전 w.td');
@@ -147,7 +158,7 @@ test('회의 (agents.js): 완화면 기준 −0.5 · 🏜 가뭄·🤝·🔧 가
   assert.match(a, /need = tdOn \? tdNeed\(needN\) : dry \? dryNeed\(needN, dry\.steps\) : needN, dryOn = !tdOn && need < needN, tdM = tdOn && need < needN;/);
   assert.match(a, /ctx\.dry\?\.steps > 0 && !tdOn \? ctx\.dry : null/);
   assert.match(a, /return dryOn \|\| tdM \? \[\] \/\* 🌊/); assert.match(a, /return dryOn \|\| tdM \? \[\] : adXc\(/);
-  assert.match(a, /if \(tdM\) \{ try \{ const ms = tdMark\(board, need, needN\);/);
+  assert.match(a, /\{ try \{ const ms = tdMark\(board, need, needN\); if \(tdM\) for \(const b of board\) if \(b\.tdP\) \{ if \(!!evg\?\.open && Number\.isFinite\(b\.ev\) && b\.ev < 0\) b\.evA = 'hold'; else if \(!!pg && pg\.map\?\.get\?\.\(b\.market\)\?\.pick === 0\) b\.pkA = 'hold'; \}/, '낮춘 기준으로 넘은 후보도 🎯 기대 < 0 · 🏆 안 고름이면 보류');
   assert.match(a, /tdBarOn\(ctx\.cfg\) \? tdNeed\(scoreNeed\('risk_on'\)\) : Infinity/);
   // 🎯 기대 수익·합의 관문은 원래 기준(needN)으로 그대로
   assert.match(a, /ctx\.evGate\(.*v\.regime, needN, needBase\)/);

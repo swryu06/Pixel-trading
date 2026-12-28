@@ -1144,7 +1144,7 @@ async function runResearch0(llm, ctx, io) {
   const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
   const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < needB(b); // 🚪 v228.97 검사: 강한 코인이 1.5점 기준을 넘었으면 🎯 길(크기 ×) 아님 · 보통 회의
   for (const b of board) if (dryOn && !b.ai0 && Number.isFinite(b.total) && b.total >= need && b.total < needN && !dryEvOkB(b)) b.dryNo = 1; // 🏜 낮춘 기준으로만 통과 + 비용 뺀 기대 > 0 아님 (모르면 보류 · 🔧 v228.43 검사 ③) → 보류
-  if (tdM) { try { const ms = tdMark(board, need, needN); if (ms.length && !pr) io.say('VIBE', `🌊 상승장 완화로만 기준을 넘은 후보: ${board.filter(b => b.tdP).map(b => `${b.name}(${b.total}점)`).join(', ')} → 사면 ×0.5`); } catch { /* 🌊 표시만 */ } }
+  { try { const ms = tdMark(board, need, needN); if (tdM) for (const b of board) if (b.tdP) { if (!!evg?.open && Number.isFinite(b.ev) && b.ev < 0) b.evA = 'hold'; else if (!!pg && pg.map?.get?.(b.market)?.pick === 0) b.pkA = 'hold'; } /* 🌊 낮춘 기준으로 넘은 후보도 🎯 기대 < 0 · 🏆 안 고름이면 보류 (관문 그대로) */ if (ms.length && !pr) io.say('VIBE', `🌊 상승장 완화로만 기준을 넘은 후보: ${board.filter(b => b.tdP).map(b => `${b.name}(${b.total}점)`).join(', ')} → 사면 ×0.5`); } catch { /* 🌊 표시만 */ } }
   const evIn = b => evIn0(b) && suF(b), evHold = b => !b?.ai0 && (b?.evA === 'hold' || b?.pkA === 'hold' || !!b?.dryNo);
   const inMeet = b => !b.ai0 && !evHold(b) && suF(b) && (b.total >= needB(b) || (gOpen && inGrayB(b)) || evIn(b));
   // 🎲 v172 ① 손절 위험 낮은 후보 (증명 + ⚙ 자동일 때만 · 기준 바로 아래)

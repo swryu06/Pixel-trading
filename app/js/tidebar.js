@@ -10,11 +10,12 @@
 //  가벼운 모듈 (store 만) · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 서버 → 폰 숫자만
 import { load, save } from './store.js';
 import { isScalp } from './sim.js';
+import { macroNow } from './macro.js';
 
 export const TD = Object.freeze({
   st: 'tideBarSt', b15: 0.3, br: 60, med: 0.2, b60Max: 2.5, b15Max: 1.5, step: 0.5, floor: 0.5, k: 0.5,
   n: 15, minN: 8, sumMin: -1.5, offMs: 3 * 86400e3, freshMs: 3 * 60e3, lo15: 14 * 60e3, hi15: 17 * 60e3, lo60: 55 * 60e3, hi60: 66 * 60e3,
-  minCoins: 30, days: 8, meetMs: 20 * 60e3, tickMs: 10 * 60e3, minGapMs: 2 * 60e3,
+  b15Off: 0.15, brOff: 50, medOff: 0.1, minCoins: 30, days: 8, meetMs: 20 * 60e3, tickMs: 10 * 60e3, minGapMs: 2 * 60e3,
 });
 const fin = Number.isFinite;
 const r2 = v => Math.round(v * 100) / 100;
@@ -66,7 +67,8 @@ export function tdCalc(polls, now = Date.now()) {
   return { b15: r2(b15), b60: b60 == null ? null : r2(b60), br: Math.round(rs.filter(r => r > 0).length / rs.length * 100), med: r2(med), n: rs.length, at: last.at };
 }
 // 판정 (순수): x + 막는 표시(flags) → { on, why, hard }
-export function tdJudge(x, f = {}) {
+//  켜져 있으면(was) 끄는 문턱은 조금 낮게 (BTC 15분 > +0.15% · 오른 코인 ≥ 50% · 가운데값 > +0.1%) → 문턱 근처에서 1~2분마다 켜졌다 꺼졌다 안 함 (급등·급락·브레이커는 바로 끔)
+export function tdJudge(x, f = {}, was = false) {
   if (f.crash) return { on: false, why: 'BTC 급락', hard: 1 };
   if (f.brk) return { on: false, why: f.brk, hard: 1 };
   if (f.bad) return { on: false, why: f.bad, hard: 1 };
@@ -74,9 +76,10 @@ export function tdJudge(x, f = {}) {
   if (x.b15 > TD.b15Max) return { on: false, why: `BTC 15분 ${sg(x.b15)}% 급등 (쫓지 않음)`, hard: 1 };
   if (x.b60 == null) return { on: false, why: 'BTC 60분 시세 모자람' };
   if (x.b60 > TD.b60Max) return { on: false, why: `BTC 60분 ${sg(x.b60)}% 급등 (쫓지 않음)`, hard: 1 };
-  if (!(x.b15 > TD.b15)) return { on: false, why: `BTC 15분 ${sg(x.b15)}%` };
-  if (!(x.br >= TD.br)) return { on: false, why: `오른 코인 ${x.br}%` };
-  if (!(x.med > TD.med)) return { on: false, why: `가운데값 ${sg(x.med)}%` };
+  const b15 = was ? TD.b15Off : TD.b15, br = was ? TD.brOff : TD.br, med = was ? TD.medOff : TD.med;
+  if (!(x.b15 > b15)) return { on: false, why: `BTC 15분 ${sg(x.b15)}%` };
+  if (!(x.br >= br)) return { on: false, why: `오른 코인 ${x.br}%` };
+  if (!(x.med > med)) return { on: false, why: `가운데값 ${sg(x.med)}%` };
   return { on: true, why: '' };
 }
 export const tdOnSay = x => `🌊 시장 같이 오름 (BTC ${sg1(x.b15)}% · 오른 코인 ${x.br}%) → 회의 기준 한 단계 완화`;
@@ -88,7 +91,7 @@ export function tdFlags(eng) {
   try { if (eng?.btcCrash) f.crash = 1; } catch { /* 모름 */ }
   try { const lv = eng?.brakeLevel; if (lv && lv !== 'healthy') f.brk = '서킷 브레이커'; } catch { /* 모름 */ }
   try { if (eng?.st?.kill) f.brk = '새 매수 멈춤'; } catch { /* 모름 */ }
-  try { const mb = eng?.macroBlock?.(); if (mb) f.bad = '큰 경제 일정'; } catch { /* 모름 */ }
+  try { if (macroNow(eng?.cfg || {})) f.bad = '큰 경제 일정'; } catch { /* 모름 */ } // 📅 엔진 macroBlock 은 안 부름 (macroHit 을 바꾸고 ⚙ softGate 가 풀어 주면 '' → 큰 일정에도 켜질 수 있음)
   try { if (eng?.brLow) f.bad = f.bad || '시장 폭 낮음'; } catch { /* 모름 */ }
   return f;
 }
@@ -106,8 +109,8 @@ export const tdNeed = need => (fin(need) ? Math.min(need, Math.max(TD.floor, r2(
 export function tdEval(eng, now = Date.now()) {
   const cfg = eng?.cfg || {}, st = tdState(), says = [];
   let x = null; try { x = tdCalc(eng?.polls, now); } catch { x = null; }
-  const j = tdJudge(x, tdFlags(eng));
   const was = CUR.on;
+  const j = tdJudge(x, tdFlags(eng), was);
   let on = j.on;
   if (!on && was && !j.hard && CUR.miss < 1) { on = true; CUR.miss = (CUR.miss || 0) + 1; } else if (on) CUR.miss = 0; // 한 번 빠진 건 봐줌 (깜빡임 막기 · 급등·급락·브레이커는 바로 끔)
   if (!on) CUR.miss = 0;
@@ -139,12 +142,14 @@ export function tdGuard(st, trades = [], { now = Date.now(), mode = null } = {})
 
 // ── 회의 (agents.js): 이 완화로만 넘은 후보 표시 · 기록 ─────
 let LAST = null; // { at, ms: Set }
+//  완화가 아닌 회의(need ≥ needN)도 불러서 지난 표시를 지움 (예전 완화 회의 표시가 20분 안 다른 회의의 작전에 붙지 않게)
 export function tdMark(board, need, needN, now = Date.now()) {
   const ms = [];
+  if (!(fin(need) && fin(needN) && need < needN)) { LAST = null; for (const b of Array.isArray(board) ? board : []) if (b) delete b.tdP; return ms; }
   for (const b of Array.isArray(board) ? board : []) {
     if (!b) continue;
     delete b.tdP;
-    if (b.ai0 || b.ubS || !fin(+b.total)) continue;
+    if (b.ai0 || b.ubS || b.hv || !fin(+b.total)) continue;
     if (+b.total >= need - 1e-9 && +b.total < needN - 1e-9) { b.tdP = 1; ms.push(b.market); }
   }
   LAST = { at: now, ms: new Set(ms) };
