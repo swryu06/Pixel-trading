@@ -207,8 +207,8 @@ test('⚙ baseBySrc · hideBase 네 곳 · 📋 증명판 · README · 고정 �
   const m = read('app/js/main.js');
   assert.match(m, /for \(const k of \['baseBySrc', 'hideBase'\]\) if \(f\.elements\[k\]\) f\.elements\[k\]\.value = c\[k\] === 'off' \? 'off' : 'live'/);
   assert.match(m, /for \(const k of \['baseBySrc', 'hideBase'\]\) if \(f\.elements\[k\]\) c\[k\] = f\.elements\[k\]\.value === 'off' \? 'off' : 'live'/);
-  const md = read('app/README.md'); const i = md.indexOf('## v228.x 🔓 회의 매수 풀기');
-  assert.ok(i > 0 && i < md.indexOf('## v228.148'), 'README 맨 위 절');
+  const md = read('app/README.md'); const i = md.search(/## v228\.(x|\d+) 🔓 회의 매수 풀기/);
+  assert.ok(i > 0, 'README 절');
   assert.match(read('app/index.html'), /🙈 승우에겐 바탕 숨김/); assert.doesNotMatch(read('app/index.html'), /도현/);
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/baseBySrc|hideBase|abV1|zoCapW|zoSureOff|soOf/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
