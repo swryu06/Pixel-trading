@@ -52,6 +52,7 @@ import { adIn } from './acedain.js'; // 📝 v228.126
 import { s4In } from './strong4.js'; // 💪 v228.x
 import { mfIn } from './meetfloor.js'; // 🛎 v228.x
 import { abIn } from './abmeet.js'; // 🔎 v228.x
+import { csIn } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 막기
 import { sbIn } from './scorebonus.js'; // 🏅 v228.x
 import { m3In } from './meet3.js'; import { dwIn } from './dupwait.js'; import { amIn } from './acemore.js'; import { awIn } from './amwait.js'; // ⏳ v228.127 // 👔 v228.111
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
@@ -233,6 +234,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.s4 = s4In(M.s4) || undefined; // 💪 v228.x 압도적 합의 매수 (서버 값 · 화면용)
     st.sb = sbIn(M.sb) || undefined; // 🏅 v228.x 점수 가산 한 줄 (서버 값 · 화면용)
     st.ab = abIn(M.ab) || undefined; // 🔎 v228.x 회의 관문 현황 (서버 값 · 화면용)
+    st.cs = csIn(M.cs) || undefined; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (서버 값 · 🎲 카드)
     st.mf = mfIn(M.mf) || undefined; // 🛎 v228.x 회의 매수 바닥 · 깔때기 (서버 값 · 화면용)
     st.dwx = dwIn(M.dwx) || undefined; // ⏳⏳ v228.137 작전 겹침 ×1.5 (서버 값 · 화면용)
     st.m3 = m3In(M.m3) || undefined; // 👔 v228.x 회의 매수 늘리기 3가지 (서버 값 · 화면용)

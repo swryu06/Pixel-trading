@@ -53,6 +53,12 @@ test('🛡 sgMark · sgTie: 막힌 칸만 꼬리표 · 끔 · 새 장면 예측(
   assert.equal(C.sgTie(m, 0.5), -C.SG.pen);
   assert.equal(C.sgTie(C.sgMark({ ...k, pWin: 52 }, {}, G), 0.5), 0);
   assert.equal(C.sgTie(k, 0.5), 0.5);
+  // 막기는 '올리지 못함'만: − 장면 점수는 그대로 (0 으로 올려 앞당기지 않음)
+  assert.equal(C.sgTie(C.sgMark({ ...k, pWin: 52 }, {}, G), -0.4), -0.4);
+  assert.equal(C.sgTie(m, -0.5), -0.5);
+  assert.equal(C.sgHide(m), true);
+  assert.equal(C.sgHide({ ...m, ev: -0.2 }), false, '− 예측은 숨기지 않음');
+  assert.equal(C.sgHide(k), false);
 });
 
 test('🛡 막힌 장면은 AI 자료 · 장면 문 · 점수판 · 서진 · 즉시 회의 · 정찰 자리 · 시완 재정렬에서 올리지 않음', () => {
@@ -68,14 +74,20 @@ test('🛡 막힌 장면은 AI 자료 · 장면 문 · 점수판 · 서진 · �
   assert.equal(CC.rrEv({ sim: { ...sim, knn: { ...sim.knn, evCal: -0.4 } } }, 0.8).scene, -0.4, '− 평균은 예전대로');
   assert.equal(SP.spNet(null, { sim }, null), null);
   assert.equal(SP.spNet(null, { sim: { knn: { n: 3, ev: 0.3 } } }, null), 0.3);
-  assert.equal(SU.provenEdge({ knn: sim.knn }, { simUp: 'auto' }, { pf: { old: true } }), null);
+  assert.equal(SU.provenEdge({ knn: sim.knn }, {}, { sc: { old: { on: true } } }), 0, '+ 차이는 0');
+  assert.ok(SU.provenEdge({ knn: { ...sim.knn, gd: undefined } }, {}, { sc: { old: { on: true } } }) > 0, '막힘 없으면 예전대로');
   const bars = Array.from({ length: 60 }, (_, i) => ({ open: 100 + i * 0.1, high: 101 + i * 0.1, low: 99 + i * 0.1, close: 100 + i * 0.1, volume: 1 }));
   const sceneOf = () => ({ n: 50, pWin: 46, ev: 1, baseEv: 0, calN: 0 });
   const on = IN.scanRows([{ market: 'KRW-A', bars }], { floor: 0.1, scenesOf: () => [1], sceneOf, cal: k => k });
   const off = IN.scanRows([{ market: 'KRW-A', bars }], { floor: 0.1, scenesOf: () => [1], sceneOf, cal: k => ({ ...k, gd }) });
   assert.equal(on.length, 1); assert.equal(off.length, 0);
-  assert.match(read('app/js/agents.js'), /if \(k\.gd\) return 0; \/\* 🛡/);
-  assert.match(read('app/js/numbers.js'), /!p\.sim\.knn\.gd/);
+  assert.match(read('app/js/agents.js'), /return k\.gd \? Math\.min\(0, e\) : e; \}; \/\* 🛡/);
+  assert.match(read('app/js/numbers.js'), /!sgHide\(p\.sim\.knn\)/);
+  // − 장면은 막힌 칸이어도 그대로 (AI 자료 · 정찰 · 시완 재정렬)
+  const neg = { ...sim.knn, ev: -0.3, evCal: -0.35 };
+  assert.ok('winRate' in A.simRefOf({ sim: { ...sim, knn: neg } }).similarScenes, '− 예측은 AI 자료 그대로 (해시 그대로)');
+  assert.equal(SP.spNet(null, { sim: { knn: neg } }, null), -0.3);
+  assert.ok(Math.abs(SU.provenEdge({ knn: neg }, {}, { sc: { old: { on: true } } }) + 0.45) < 1e-9);
   assert.match(read('app/js/market.js'), /sgTie\(s\.sim\.knn, knnTie\(s\.sim\.knn\)\)/);
   assert.match(read('app/js/market.js'), /if \(s\.sim\?\.knn\) s\.sim\.knn = sgMark\(s\.sim\.knn, cfg\)/);
 });
@@ -172,7 +184,7 @@ test('⚙ 네 곳 · 옮기기 · 백업 · LEVER_KEYS · 증명판 · SW · 서
   const ids = PB.pbLanes().map(l => l.id);
   assert.ok(ids.includes('candFix') && ids.includes('sceneGuard'));
   assert.match(read('app/sw.js'), /'js\/candscene\.js'/);
-  assert.match(read('app/js/srvhost.js'), /cs: \(\(\) => \{ try \{ return csSum\(cfg, now\)/);
+  assert.match(read('app/js/srvhost.js'), /cs: \(\(\) => \{ try \{ return csIn\(csSum\(cfg, now\)\)/);
   assert.match(read('app/js/viewer.js'), /st\.cs = csIn\(M\.cs\)/);
 });
 

@@ -146,8 +146,8 @@ import { sgSlim as skSlim, sgHtml as skHtml, sgCard as skCard } from './strong.j
 const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim(engine, engine.cfg, Date.now(), { trades: J.trades() }); } catch { return null; } };
 import { s4Card, s4Sum, s4In } from './strong4.js'; // 💪 v228.x 압도적 합의 매수 한 줄 (🛎 깔때기 카드 아래)
 import { mfCard, mfLine, mfSum, mfIn } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기
-import { abCard, abSum, abIn, abFunnel } from './abmeet.js';
-import { csSum, csIn, csCard as cssCard } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드) // 🔎 v228.x 회의 관문 현황 · B안 상태
+import { abCard, abSum, abIn, abFunnel } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 · B안 상태
+import { csSum, csIn, csCard as cssCard } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드)
 import { sbLine, sbSum, sbIn } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 카드 아래 한 줄)
 import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
 import { hbHtml, hbCard, rlSumNow } from './holdbook.js'; import { rlHtml, rlCard } from './risklearn.js'; // 🛡 v228.99 리스크팀 규칙 성적 // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (📋 줄 · 카드)

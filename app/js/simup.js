@@ -66,9 +66,9 @@ export function rerank({ pn, mv, edge = null }) {
 //  ※ ② 날짜 칸 증명(sceneProven)만 봄 · v171 sceneRank 는 일부러 안 봄 (agents.js sceneFor 의 장면 문보다 엄격 → 증명 안 된 + 차이가 안 들어감)
 export function provenEdge(sim, cfg, st = null) {
   const v = sceneProven(cfg, st), k = v === 'new' ? sim?.k2 : v === 'old' ? (sim?.knnOld || sim?.knn) : null;
-  if (!k?.n || k.gd) return null; // 🛡 v228.x 거꾸로 구간은 안 씀
+  if (!k?.n) return null;
   const e = (k.calN ? k.evCal : k.ev) - k.baseEv;
-  return fin(e) ? e : null;
+  return fin(e) ? (k.gd ? Math.min(0, e) : e) : null; // 🛡 v228.x 거꾸로 구간은 가점만 0
 }
 // ③ 스캔마다 (market.js): 재정렬 점수(sim.rr) · 시완 추천 후보(sim.rc) · ⚙ 자동 + 증명이면 최대 2개를 회의 후보에 (sim.ri)
 //  더한 코인은 30분 동안 그대로 (추천 상위 3개에서 빠지면 바로 뺌) → 스캔마다 후보가 바뀌어 '안 바뀐 회의 건너뛰기'가 깨지지 않게

@@ -2,7 +2,7 @@
 //  🛡 장면 막기 (⚙ sceneGuard 'live' 기본 · 'off'):
 //   채점 끝난 장면 예측 줄(simcal anNet · 비용 뺀 60분 '규칙대로 팔았으면' · 끝난 줄만 → 엿보기 없음)을 예측 승률 칸(AN_CAL)마다 봄
 //   칸 건수 ≥ 10 이고 (실제 평균 < 0 또는 실제 승률 < 예측 − 15%p) → 그 칸 예측은 점수·순위·확신·크기를 올리지 못함
-//   (순위 knnTie 0 · 점수판 장면 0 · 서진 찬성 근거 아님 · 즉시 회의 장면 길 안 엶 · 정찰 자리 기대값 안 씀 · AI 자료엔 '장면 예측 이 구간 안 맞음')
+//   (가점만 막음 · 감점은 그대로: 순위 knnTie ≤ 0 · 점수판 장면 ≤ 0 · 서진 찬성 근거 아님 · 즉시 회의 장면 길 안 엶 · 정찰 자리 기대값 안 씀 · AI 자료엔 '장면 예측 이 구간 안 맞음')
 //   뚜렷이 거꾸로 (칸 건수 ≥ 30 · 그 아래 예측 칸들보다 실제 평균이 낮음 Welch t < −2) → 순위에만 작은 감점 (−0.2 · 끝)
 //   막힘이 없으면 예전 그대로 (자료 모양·AI 글 안 바뀜)
 //  🔎 후보 고치기 (⚙ candFix 'auto' 기본 · 'shadow' 기록만 · 'off' 끔): 깊게 본 코인 순위에
@@ -58,8 +58,11 @@ export function sgOf(knn, cfg, G = null) {
 }
 // 장면 예측에 꼬리표 (gd) 붙이기 · 막힘 아니면 그대로 (같은 객체)
 export const sgMark = (knn, cfg, G = null) => { const g = sgOf(knn, cfg, G); return g ? { ...knn, gd: g } : knn; };
-// 순위 장면 점수: 막힌 칸이면 0 (뚜렷이 거꾸로면 −0.2) · 아니면 예전 값
-export const sgTie = (knn, base) => (knn?.gd ? (knn.gd.inv ? -SG.pen : 0) : base);
+// 순위 장면 점수: 막힌 칸이면 가점만 0 (감점은 그대로 · 뚜렷이 거꾸로면 −0.2 까지) · 아니면 예전 값
+//  막기는 '올리지 못함'만: 낮은 칸(예: 0~40%) 의 − 예측을 0 으로 올려 그 코인을 앞당기면 안 됨
+export const sgTie = (knn, base) => (knn?.gd ? Math.min(fin(base) ? base : 0, knn.gd.inv ? -SG.pen : 0) : base);
+// 막힌 칸 예측을 숨길까: 예측이 + 쪽(기준선보다 나음)일 때만 · − 예측은 그대로 보여 줌 (AI 자료·직원 숫자 · 안 바뀌면 해시도 그대로)
+export const sgHide = k => { if (!k?.gd) return false; const e = (k.calN ? k.evCal : k.ev) - k.baseEv; return !(fin(e) && e <= 0); };
 // 막힌 칸 이어 붙이기: '40~60%'
 export function sgLine(G = sgBands()) {
   const out = []; let cur = null;
@@ -158,7 +161,7 @@ export const wOf = pickWhy;
 // 같은 스캔 안 고른 코인 평균보다 (30분 · 비용 뺌) → [{ w, n, m, t }]
 export function cfMon(rows = simcal(), now = Date.now()) {
   const from = now - CF.days * 86400e3, by = new Map();
-  for (const r of rows || []) { if (!r || r.expired) continue; const t0 = Date.parse(r.at); if (!(t0 >= from)) continue; const v = netOf(r); if (v == null) continue; const k = String(r.at); if (!by.has(k)) by.set(k, [[], []]); by.get(k)[r.picked ? 0 : 1].push([r.w || 'q', v]); }
+  for (const r of rows || []) { if (!r || r.expired || (r.picked && !r.w)) continue; /* w 없는 예전 고른 줄은 이유를 몰라 뺌 ('q' 로 섞지 않음) */ const t0 = Date.parse(r.at); if (!(t0 >= from)) continue; const v = netOf(r); if (v == null) continue; const k = String(r.at); if (!by.has(k)) by.set(k, [[], []]); by.get(k)[r.picked ? 0 : 1].push([r.w || 'q', v]); }
   const per = {};
   for (const [a, b] of by.values()) {
     if (!a.length || !b.length) continue;
