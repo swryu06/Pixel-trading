@@ -259,7 +259,7 @@ test('⚙ meetTwo 네 곳 · 한 번 옮기기 · 백업 · 💾 LEVER_KEYS · S
   assert.match(read('app/js/backup.js'), /if \(!\(o\.mtV1 >= 1\)\) mtFixS\(o\);/);
   assert.ok(B.LEVER_KEYS.includes('meetTwoSt'));
   assert.match(read('app/sw.js'), /'js\/meettwo\.js'/);
-  const Rd = read('app/README.md'); assert.equal(Rd.indexOf('\n## '), Rd.indexOf('\n## v228.166 👯 한 회의에서 2개 사기'));
+  const Rd = read('app/README.md'); assert.ok(Rd.includes('\n## v228.166 👯 한 회의에서 2개 사기')); // 📈 v228.N 주식팀 자리가 맨 위로 올라감
   assert.ok(!/claude-|opus|sonnet|haiku/i.test(read('app/js/meettwo.js')), '모델 이름 없음');
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/meettwo|meetTwo/.test(read(f2)), f2);

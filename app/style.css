@@ -1046,3 +1046,12 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 /* 🔧 v228.136 콘솔 맨 아래 줄이 아래 버튼 줄에 가리지 않게: 콘솔 안 아래 여백 + 콘솔 카드 아래 여백 */
 .log{padding-bottom:28px;scroll-padding-bottom:28px}
 #console{margin-bottom:calc(var(--barh,72px) * .25 + 12px)}
+
+/* 📈 v228.N 주식팀 자리 (태민 · 아이 · 모의 준비) */
+#tab-office .card.stkcard,.stkcard{position:relative;padding:0;overflow:hidden;border:0;border-radius:16px;margin-bottom:9px;background:#b9c9b2;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 8px 22px -10px rgba(0,0,0,.55);color:var(--ink)}
+.stkcard canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:pointer}
+.stkhead{position:absolute;left:8px;top:7px;z-index:2;pointer-events:none;display:flex;align-items:center;gap:4px;max-width:calc(100% - 16px)}
+.stkttl{white-space:nowrap;background:rgba(255,253,249,.95);border:1px solid var(--line);border-radius:9px;padding:3px 7px;font:800 10px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:var(--ink);box-shadow:0 4px 12px -8px rgba(80,50,20,.4)}
+.stknote{white-space:nowrap;background:rgba(255,253,249,.9);border:1px solid var(--line);border-radius:9px;padding:2px 7px;font:700 9px/1.25 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#8a5a14}
+.stkbtns{position:absolute;left:8px;bottom:6px;z-index:2;display:flex;gap:4px}
+.stkbtns button{min-height:24px;padding:2px 7px;border:1px solid var(--line);border-radius:9px;background:rgba(255,253,249,.95);font:700 10px/1.2 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:var(--ink);cursor:pointer}

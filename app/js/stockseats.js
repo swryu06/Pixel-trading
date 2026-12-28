@@ -1,0 +1,135 @@
+// 📈 v228.N 주식팀 자리 (태민 · 아이) · 모의 준비
+//  지금은 자리 + 정보 카드만: 거래 없음 · 네트워크 요청 없음 · AI 부름 없음 · 저장 없음 · 코인 매매·회의·엔진과 안 이어짐
+//  그림은 픽셀 사무실(office.js)의 오리지널 그림 함수를 그대로 씀 (새 외부 그림 없음)
+import { pxChar, pxDesk, pxCarpet, pxPlant, pxShelf } from './office.js';
+
+export const STK_HEAD = '📈 주식팀 (모의 준비)';
+export const STK_STATE = '모의 준비 중 · 토스 키 아직 없음 · 거래 안 함';
+export const STK_NEXT = '토스 키(서버 sudo pt-keys) → 시세 연결 → 모의 매매';
+
+// 직원 2명 (사무실 직원·B1 연구소와 다른 새 이름)
+//  look: 사무실 캐릭터 틀(12x16)의 색·모양 (office.js drawChar 가 그림)
+export const STK_STAFF = Object.freeze([
+  Object.freeze({
+    id: 'STK_CODE', emoji: '🤖', name: '태민', role: '주식 코드 · 신호·계산·리스크 (AI 0원)', tag: 'STOCK CODE',
+    look: Object.freeze({ kind: 'glasses', hair: '#2b3a2a', skin: '#f0c9a2', shirt: '#2f8a5a', acc: '#c8f5a0', pants: '#1f2a24', glass: '#1d2540' }),
+    lines: Object.freeze([
+      '📚 주식 전용 기술 공부 (차트·거래량·장 시간·실적 일정)',
+      '🔎 신호 찾기 → 후보 1~3개만 아이에게 올림',
+      '🧮 기대 수익 계산 (수수료·세금 뺀 값)',
+      '🛡 리스크·크기·손절·익절 정함',
+      '📊 성적 관리 (모의 매매 기록)',
+      '💸 AI 비용 0원 (코드만)',
+    ]),
+    idle: Object.freeze(['📚 공부 중', '☕', '🔑 키 기다리는 중', '…']),
+  }),
+  Object.freeze({
+    id: 'STK_AI', emoji: '🧠', name: '아이', role: '주식 AI · 최종 결재', tag: 'STOCK AI',
+    look: Object.freeze({ kind: 'long', hair: '#3a2a5a', skin: '#f4cfae', shirt: '#5a4fc8', acc: '#ffd84a', pants: '#232040' }),
+    lines: Object.freeze([
+      '🗳 최종 결재: 태민이 올린 후보 1~3개만 봄',
+      '🙈 숫자·사실·RSS 뉴스 제목만 받음 (태민 추천은 숨김)',
+      '⚖ 반대 이유 2 → 찬성 이유 2 → 목표 먼저 닿을 확률 %',
+      '🔁 3번 묻고 평균 · 크게 다르면 작게 사거나 안 삼',
+      '📈 확률 성적표로 부풀림 자동 보정',
+      '✋ 크기·손절·익절은 안 정함 (태민 몫)',
+    ]),
+    idle: Object.freeze(['☕', '📖 읽는 중', '…', '🔑 키 기다리는 중']),
+  }),
+]);
+export const stkStaff = id => STK_STAFF.find(s => s.id === id) || null;
+
+// ── 🇺🇸 서머타임 (미국 규칙: 3월 둘째 일요일 02:00 ~ 11월 첫째 일요일 02:00, 동부 시각)
+const sunday = (y, m, nth) => { const d1 = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + ((7 - d1) % 7) + 7 * (nth - 1); };
+export function usDst(ms = Date.now()) {
+  const t = Number(ms); if (!Number.isFinite(t)) return false;
+  const y = new Date(t).getUTCFullYear();
+  const start = Date.UTC(y, 2, sunday(y, 2, 2), 7); // 02:00 EST = 07:00 UTC
+  const end = Date.UTC(y, 10, sunday(y, 10, 1), 6); // 02:00 EDT = 06:00 UTC
+  return t >= start && t < end;
+}
+// 미국 정규장 (한국 시각)
+export const US_KST = Object.freeze({ dst: '22:30~05:00', std: '23:30~06:00' });
+export function usHoursKst(ms = Date.now()) {
+  const dst = usDst(ms);
+  return { dst, hours: dst ? US_KST.dst : US_KST.std, label: dst ? '서머타임' : '평시' };
+}
+
+// ── 카드 (사무실 직원 카드와 같은 #sheet-card 모양 · 글만)
+const esc0 = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export function stkSheetHtml(id, now = Date.now(), esc = esc0) {
+  const s = stkStaff(id); if (!s) return '';
+  const u = usHoursKst(now), other = u.dst ? `평시 ${US_KST.std}` : `서머타임 ${US_KST.dst}`;
+  return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+    + `<p class="sum">${esc(STK_HEAD)} · ${esc(s.tag)}</p>`
+    + `<h4>📋 하는 일</h4><ul>${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
+    + `<h4>📌 상태</h4><ul><li>${esc(STK_STATE)}</li></ul>`
+    + `<h4>🕘 미국 정규장 (한국 시각)</h4><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li></ul>`
+    + `<h4>➡ 다음 단계</h4><ul><li>${esc(STK_NEXT)}</li></ul>`;
+}
+
+// ── 그림 (작은 주식팀 구석 · 논리 360x88 · 2배로 또렷하게)
+export const STK_W = 360, STK_H = 88;
+const SC2 = 2, OL = '#23202a', FONT = 'Galmuri11, monospace';
+export const STK_SEATS = Object.freeze({ STK_CODE: [222, 62], STK_AI: [306, 62] });
+// 누를 자리 (사람 몸 + 책상 · 이름표)
+export function stkHit(x, y) {
+  for (const s of STK_STAFF) {
+    const [sx, sy] = STK_SEATS[s.id];
+    if (x >= sx - 30 && x <= sx + 30 && y >= sy - 50 && y <= sy + 22) return s.id;
+  }
+  return null;
+}
+const R = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
+function tag(c, text, x, y) {
+  c.font = `8px ${FONT}`; c.textBaseline = 'middle';
+  const w = Math.ceil(c.measureText(text).width) + 6, l = Math.round(x - w / 2);
+  R(c, OL, l - 1, y - 1, w + 2, 12); R(c, '#fffdf4', l, y, w, 10); c.fillStyle = '#23202a'; c.fillText(text, l + 3, y + 5.5);
+}
+function bubble(c, text, x, y, left = false) {
+  c.font = `8px ${FONT}`; c.textBaseline = 'middle';
+  const w = Math.ceil(c.measureText(text).width) + 8, l = Math.round(left ? Math.max(2, x - 14 - w) : Math.min(STK_W - w - 2, x + 14));
+  R(c, OL, l - 1, y - 1, w + 2, 13); R(c, '#ffffff', l, y, w, 11); R(c, '#ffffff', left ? l + w - 5 : l + 2, y + 11, 3, 2);
+  c.fillStyle = '#3a3448'; c.fillText(text, l + 4, y + 6);
+}
+export function stkDraw(c, t = 0, talk = {}) {
+  c.imageSmoothingEnabled = false;
+  pxCarpet(c, 0, 0, STK_W, STK_H, '#b9c9b2', '#c3d2bc');
+  R(c, '#8a9a84', 0, 0, STK_W, 3); // 윗벽 선
+  pxShelf(c, 250, 24, 28); pxPlant(c, 346, 84); pxPlant(c, 160, 84);
+  for (const s of STK_STAFF) {
+    const [x, y] = STK_SEATS[s.id], k = Math.floor(t / 400) + (s.id === 'STK_AI' ? 3 : 0);
+    pxChar(c, s.look, x, y, { blink: k % 11 === 0, type: (k % 6 < 3) ? 0 : (k % 2) + 1 });
+    pxDesk(c, x, y + 4, { wide: 40, paper: s.id === 'STK_CODE' });
+    tag(c, `${s.emoji} ${s.name}`, x, y - 46);
+    if (talk[s.id]) bubble(c, talk[s.id], x, 28, s.id === 'STK_AI');
+  }
+}
+
+// ── 화면에 달기 (DOM 있을 때만 · 보일 때만 0.4초마다 다시 그림 · 저장 없음)
+export function mountStock(el, { srv = false, open = () => {}, isPaused = () => false } = {}) {
+  if (!el || typeof document === 'undefined') return null;
+  if (srv) { el.hidden = true; return null; }
+  const cv = el.querySelector('canvas'); if (!cv) return null;
+  cv.width = STK_W * SC2; cv.height = STK_H * SC2;
+  const c = cv.getContext('2d'); if (!c) return null;
+  const talk = {}; let until = 0, timer = 0;
+  const draw = () => {
+    if (document.hidden || isPaused()) return;
+    const t = Date.now();
+    if (t > until) { // 💬 가끔 한 명만 짧게 (말은 쉬는 말뿐 · 매매 말 없음)
+      for (const k of Object.keys(talk)) delete talk[k];
+      if (Math.random() < 0.35) { const s = STK_STAFF[Math.random() < 0.5 ? 0 : 1]; talk[s.id] = s.idle[Math.floor(Math.random() * s.idle.length)]; }
+      until = t + 4000 + Math.random() * 5000;
+    }
+    c.setTransform(SC2, 0, 0, SC2, 0, 0); stkDraw(c, t, talk);
+  };
+  cv.addEventListener('click', ev => {
+    const r = cv.getBoundingClientRect(); if (!r.width) return;
+    const id = stkHit((ev.clientX - r.left) * STK_W / r.width, (ev.clientY - r.top) * STK_H / r.height);
+    if (id) open(id);
+  });
+  for (const b of el.querySelectorAll('[data-stk]')) b.addEventListener('click', () => open(b.dataset.stk));
+  draw(); timer = setInterval(draw, 400);
+  return { draw, stop: () => clearInterval(timer) };
+}
