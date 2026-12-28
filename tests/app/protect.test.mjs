@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { protectBlock, protectHits, coinHits, coinProtect, isLoss, protectTrades, PROTECT } from '../../app/js/risk.js';
+PROTECT.streakN = 2; // 옛 장치 확인 테스트는 2번 기준으로 (실제 기본은 3번 · streak3.test.mjs)
 import * as J from '../../app/js/journal.js';
 import * as S from '../../app/js/store.js';
 import { addGhost, ghosts, autopsyRun, PROT_GHOST, PROT_KEEP } from '../../app/js/autopsy.js';
