@@ -130,7 +130,7 @@ test('A5 enforceRisk: 승우 강제 매수 확신 상한 = 맛보기 바닥 (bar
 
 // ── A6 · 한 번 옮기기 ────────────────────────────────────────────────────
 test('A6 확신 기준 60 · abMigrate: 예전 기본값(80·65)일 때만 옮김 · 직접 바꾼 값 그대로 · 한 번만 · 백업도', () => {
-  assert.equal(S.DEFAULT_SETTINGS.minConfidence, 60); assert.equal(S.DEFAULT_SETTINGS.abV1, 1);
+  assert.equal(S.DEFAULT_SETTINGS.minConfidence, 50 /* 🔥 v228.x 승우 공격: 60 → 50 (aceaggr.test) */); assert.equal(S.DEFAULT_SETTINGS.abV1, 1);
   const ls = new Map(), store = { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)) };
   assert.equal(S.abMigrate(store), false, '설정 없으면 안 함');
   ls.set('pt.settings', JSON.stringify({ aceCap: 80, minConfidence: 65 }));

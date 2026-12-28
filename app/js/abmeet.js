@@ -504,7 +504,7 @@ export function wmWhyNot(eng, now = Date.now(), st = abState()) {
 }
 // 구제 매수 후보로 써도 되나 (🛎 mfCand 와 같은 거름: 💪 압도적 합의 후보(샀든 막혔든) · 🐘 4시간 · ⭐ 추가 · 👔 조건 주문이 지켜봄 · 🔁 재회의 코인 · 회의 자료가 모자람 → 안 씀)
 export function wmOk(r, eng = null) {
-  if (!r || typeof r !== 'object' || r.s4 || r.bigIn || r.extra || r.mf || r.wm || r.amW?.live) return false;
+  if (!r || typeof r !== 'object' || r.s4 || r.bigIn || r.extra || r.mf || r.wm || r.ag || r.amW?.live) return false; // 🪙 v228.x 작게 사기 전환(ag) 후보는 ⚖ 정찰 구제가 다시 안 삼
   if (!r.pick?.ticker || !r.plan || !r.guard || !r.zen || !Array.isArray(r.debate) || !r.analysts) return false;
   if (eng && (r.market === eng.st?.reMeet?.market || r.market === eng.st?.pending?.market)) return false;
   return true;

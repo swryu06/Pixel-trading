@@ -344,10 +344,12 @@ export function installSp(Engine) {
   try { import('./scorezc.js').then(m => m.zcInstall(Engine)).catch(() => {}); } catch { /* ⚖ v228.x 점수 영점 (자동 쉼 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./meettwo.js').then(m => m.mtInstall(Engine)).catch(() => {}); } catch { /* 👯 v228.x 한 회의에서 2개 사기 (2번째는 1번째 산 뒤에만 · 하루 12번 · 자동 쉼 · 같은 설치 자리) · 없어도 매매 그대로 */ }
   try { import('./wfloor.js').then(m => m.wfInstall(Engine)).catch(() => {}); } catch { /* ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (크기 ×0.5 · 키운 배수 빼기 · 자동 쉼 · 같은 설치 자리) · 없어도 매매 그대로 */ }
+  try { import('./aceaggr.js').then(m => m.agInstall(Engine)).catch(() => {}); } catch { /* 🔥🪙 v228.x 승우 작게 사기 전환 (크기 ×0.3 · 키운 배수 빼기 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./abmeet.js').then(m => m.abInstall(Engine)).catch(() => {}); } catch { /* 🔓 v228.x B안 ⚖ 가중 회의 점수 · ⏱ 기회비용 · ⚡ 스캘핑 기준 · 🚩 정찰 청산 · 🔎 관문 현황 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./meetfloor.js').then(m => m.mfInstall(Engine)).catch(() => {}); } catch { /* 🛎 v228.x 회의 매수 바닥 (90분 못 사면 조심 관문만 넘겨 ×0.3 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./waitgo.js').then(m => m.wgInstall(Engine)).catch(() => {}); } catch { /* 🟢 v228.x 👔 조건 닿으면 그냥 삼 (산 뒤 같은 코인 다른 작전 정리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./dupwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); } catch { /* ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./tidebar.js').then(m => m.tdInstall(Engine)).catch(() => {}); } catch { /* 🌊 v228.x 상승장 회의 기준 완화 (1분 시세로 판정 · 꼬리표 · ×0.5 · 자동 복귀 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./memfix.js').then(m => m.mxInstall(Engine)).catch(() => {}); } catch { /* 🚑 v228.147 잠깐 조회 실패는 브레이커에 안 셈 · 겹친 점검 건너뜀 · 오류 폭풍 정지는 20분 건강하면 풀림 (engine.js 안 바꿈) */ }
   try { import('./upshadow.js').then(m => m.upsInstall(Engine)).catch(() => {}); } catch { /* 🏯 v228.x 업비트 그림자 (빗썸 실제 체결마다 업비트 호가 1번 · 기록만 · engine.js·broker.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./dangol.js').then(m => m.dgInstall(Engine)).catch(() => {}); } catch { /* 🎯 v228.x 유진 단골 10 (회의 앞으로 · 코인 맞춤 손절·눌림 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

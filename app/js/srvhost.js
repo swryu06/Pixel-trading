@@ -42,10 +42,11 @@ import { sbSum } from './scorebonus.js'; // 🏅 v228.x 점수 가산 → 폰 �
 import { upsSum } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 → 폰 카드 (숫자만 · 작게)
 import { dgSum } from './dangol.js'; // 🎯 v228.x 유진 단골 10 → 폰 카드 (숫자만 · 작게)
 import { mtSum } from './meettwo.js'; // 👯 v228.x 한 회의에서 2개 사기 → 폰 카드 (숫자 4개)
-import { wfSum } from './wfloor.js'; import { zcSum } from './scorezc.js'; // ⚖ v228.x 점수 영점 → 폰 📉 점수 진단 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 → 폰 카드 (숫자만 · 작게)
+import { wfSum } from './wfloor.js'; import { agSum } from './aceaggr.js'; import { zcSum } from './scorezc.js'; // ⚖ v228.x 점수 영점 → 폰 📉 점수 진단 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 → 폰 카드 (숫자만 · 작게)
 import { abSum } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 → 폰 카드 (숫자만 · 1.5KB 안 · 30초 기억)
 import { csSum, csIn } from './candscene.js'; import { swSum, swIn } from './siwanup.js'; // 🚧📈 v228.x → 폰 🎲 카드 (숫자만 · 1.5KB 안) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 → 폰 🎲 카드 (숫자만 · 1.5KB 안 · 30초 기억)
 import { mfSum } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기 → 폰 카드·사무실 한 줄 (숫자만)
+import { tdSum } from './tidebar.js'; // 🌊 v228.x 상승장 회의 기준 완화 → 폰 🔎 관문 현황 줄 (숫자만 · 작게)
 import { dwSum } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 → 폰 대기 목록 한 줄
 import { amSlim } from './acemore.js'; // 👔 v228.111 승우 매수 늘리기 → 폰 카드·📋
 import { lcSlim } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표 → 폰 카드·판정 상자 (stSlice lcb · 1.5KB 안)
@@ -361,11 +362,13 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     dg: (() => { try { return dgSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🎯 v228.x 유진 단골 10 (코인 10 · 단골 vs 그 외 · 숫자만)
     mt: (() => { try { return mtSum(cfg, now, { trades }); } catch { return undefined; } })(), // 👯 v228.x (숫자 4개)
     wf: (() => { try { return wfSum(cfg, now, { trades }); } catch { return undefined; } })(), // ⚖🗣 v228.x (숫자 12개)
+    ag: (() => { try { return agSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🔥 v228.x 승우 공격 (숫자 5개)
     zc: (() => { try { return zcSum(cfg, now, { trades }) || undefined; } catch { return undefined; } })(), // ⚖ v228.x 점수 영점 (직원 7명 평균 · 숫자만 · 작게)
     ab: (() => { try { return abSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🔎 v228.x 회의 관문 현황 (승우 앞/뒤 · 한도 · 찬반 · Top 3 · B안 · 숫자만)
     cs: (() => { try { return csIn(csSum(cfg, now)) || undefined; } catch { return undefined; } })(),
     sw: (() => { try { return swIn(swSum(cfg, now)) || undefined; } catch { return undefined; } })(), // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (숫자만 · 1.5KB 안) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (숫자만 · 1.5KB 안)
     mf: (() => { try { return mfSum(cfg, now, { trades, positions: st.positions || [] }); } catch { return undefined; } })(), // 🛎 v228.x 회의 매수 바닥 · 오늘 깔때기 (숫자만)
+    td: (() => { try { return tdSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🌊 v228.x 상승장 완화 (켜짐·오늘 분·산 것·최근 15건 합 · 숫자만)
     dwx: (() => { try { return dwSum(cfg, now, { trades }); } catch { return undefined; } })(), // ⏳⏳ v228.137 작전 겹침 ×1.5 (상태·최근 거래 합·×1.5−×1 차이 · 숫자만)
     am: (() => { try { return amSlim(cfg, now, { trades, watches: (engine?.amOn || []).filter(x => !x.done) }) || null; } catch { return null; } })(), // 👔 v228.111 승우 매수 늘리기 (항목별 산 수·평균·상태·조건 주문 · 서버가 계산 · 1.5KB 안)
     ad: (() => { try { return adSlim(cfg, now, { trades }) || null; } catch { return null; } })(), // 📝 v228.126 다인·승우 더 사기 (항목별 산 수·평균·상태 · 관망 종류 채점 · 대기 작전 · 서버가 계산)

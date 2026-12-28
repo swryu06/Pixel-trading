@@ -24,11 +24,12 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
+import { TD, tdPhase, tdState } from './tidebar.js'; // 🌊 v228.x 상승장 회의 기준 완화
 import { CF, cfPhase, cfState, cfDiffs, cfFrom, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
 import { MT, mtPhase, mtState, mtLast } from './meettwo.js'; // 👯 v228.x
-import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
+import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode } from './aceaggr.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -166,6 +167,10 @@ plRegister({ id: 'scoreBonus', name: '🏅 압도적 점수 가산점', set: 'sc
 plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',
   state: cx => { const p = mfPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +mfState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.mf && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-MF.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: MF.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: MF.sumMin, noEta: 1 }; } });
+// 🌊 v228.x 상승장 회의 기준 완화 (바로 실전 · 최근 15건(8건↑) 합 < −1.5% 면 3일 끔)
+plRegister({ id: 'tideBar', name: '🌊 상승장 회의 기준 완화', set: 'tideBar', ez: '시장 같이 오르면 회의 기준 −0.5 · 이걸로만 넘어 산 것 ×0.5 · 손해면 3일 끔', own: 'tidebar',
+  state: cx => { const p = tdPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { const from = +tdState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.td && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-TD.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: TD.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: TD.sumMin, noEta: 1 }; } });
 // 💪 v228.x 압도적 합의 매수 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼) · 🤝 합의 바탕 크기별 (켬/끔)
 plRegister({ id: 'strongBuy', name: '💪 압도적 합의 매수', set: 'strongBuy', ez: '사요 4↑·안 사요 1↓·4점↑ 이면 다인 관망이어도 ×1 · 손해면 3일 쉼', own: 'strong4',
   state: cx => { const p = s4Phase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
@@ -206,6 +211,10 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
 plRegister({ id: 'meetTwo', name: '👯 한 회의에서 2개 사기', set: 'meetTwo', ez: '1번째 뒤 다른 테마 승우 통과 코인 하나 더 ×0.5 · 하루 12번', own: 'meettwo',
   state: cx => { const p = mtPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { try { const L = mtLast(mtState(), cx.trades() || [], cx.cfg?.mode || 'dry'); return { n: L.n, need: MT.minN, m: L.s, mNeed: MT.cut, noEta: 1 }; } catch { return null; } } });
+// 🔥🪙 v228.x 승우 공격 성향 · 애매하면 작게 사기 (바로 실전 · 자동 되돌리기 없음 · 최근 15건 합만 보여 줌)
+plRegister({ id: 'aceAggr', name: '🔥 승우 공격 성향', set: 'aceAggr', ez: '관망도 비용 · 확신 기준 50 · 이유 없는 관망은 작게 사기 ×0.3', own: 'aceaggr',
+  state: cx => (agMode(cx.cfg) === 'off' ? 'off' : 'live'),
+  progress: cx => { let T = []; try { const tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => (t?.ai?.ag || t?.ai?.agS) && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm)).slice(-AG.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: AG.n, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 // ⚖ v228.x 직원 점수 영점 (바로 실전 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼)
 plRegister({ id: 'scoreCenter', name: '⚖ 직원 점수 영점', set: 'scoreCenter', ez: '직원마다 3일 점수 평균을 0 으로 (±2) · 기록·EV 는 원래 점수', own: 'scorezc',
   state: cx => { const p = zcPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
