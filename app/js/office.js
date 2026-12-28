@@ -278,7 +278,7 @@ function desk(c, a, b, { busy = false, mons = 1, wide = 40, paper = true, plate 
   if (plate) { box(c, '#3a2a20', a - 10, top - 5, 20, 4); R(c, '#e8b830', a - 8, top - 4, 16, 2); }
   box(c, '#b0703a', a - 6, b + 5, 12, 6); R(c, '#8a5426', a - 6, b + 9, 12, 2); R(c, OL, a - 1, b + 12, 2, 3);
 }
-// 📈 v228.N 주식팀 자리 (stockseats.js)가 같은 픽셀 그림을 씀 (새 그림 없음 · 이 파일의 오리지널 그대로)
+// 📈 v228.167 주식팀 자리 (stockseats.js)가 같은 픽셀 그림을 씀 (새 그림 없음 · 이 파일의 오리지널 그대로)
 export { drawChar as pxChar, desk as pxDesk, carpet as pxCarpet, plant as pxPlant, shelf as pxShelf };
 function meetTable(c) {
   box(c, '#d9b47e', 132, 66, 96, 34); R(c, '#eccb98', 132, 66, 96, 3); R(c, '#b88d55', 132, 96, 96, 4);

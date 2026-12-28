@@ -1047,7 +1047,7 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 .log{padding-bottom:28px;scroll-padding-bottom:28px}
 #console{margin-bottom:calc(var(--barh,72px) * .25 + 12px)}
 
-/* 📈 v228.N 주식팀 자리 (태민 · 아이 · 모의 준비) */
+/* 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비) */
 #tab-office .card.stkcard,.stkcard{position:relative;padding:0;overflow:hidden;border:0;border-radius:16px;margin-bottom:9px;background:#b9c9b2;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 8px 22px -10px rgba(0,0,0,.55);color:var(--ink)}
 .stkcard canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:pointer}
 .stkhead{position:absolute;left:8px;top:7px;z-index:2;pointer-events:none;display:flex;align-items:center;gap:4px;max-width:calc(100% - 16px)}
