@@ -984,7 +984,7 @@ export const DEFAULT_SETTINGS = {
   wMeet: 'scout',               // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B1 ⚖ 가중 회의 점수: 'auto' 그림자 → 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+)되면 실전 구제 매수 (×1·×0.5·×0.3) · 'shadow' 기록만 · 'off' 끔
   oppCost: 'scout',             // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B2 ⏱ 기회비용: 'auto' 회의 길 매수 없이 60분마다 정찰 문턱 −0.025 (바닥 0.38) · 증명되면 실전 (승우 한 줄) · 'shadow' · 'off'
   scalpCrit: 'scout',           // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B3 ⚡ 스캘핑 기준: 'auto' 확신도 📊 칸을 1·5분 짧은 칸으로 · 승우 자료 하루 VaR 뺌 (증명되면 실전) · 'shadow' · 'off'
-  candFix: 'auto',              // 🔎 v228.x 후보 고르기 고침: 'auto' 돌파 가점은 3일 돌파 성적 + 일 때만 · 이미 오른 코인 감점 → 그림자로 같은 스캔 '고친 쪽만 − 예전 쪽만' 30분 (비용 뺌) 40스캔↑ + · t>1 (또는 48시간 25스캔↑ +) 면 실전 · 최근 40스캔 − 면 되돌림 · 'shadow' 기록만 · 'off' 끔
+  candFix: 'live',              // 🔎 v228.x 후보 고르기 고침 (대표님 결정 1 · 실전): 'live' 고친 순위로 바로 (돌파 가점은 3일 돌파 성적 + 일 때만 · 이미 오른 코인 감점) · 같은 스캔 '고친 쪽만 − 예전 쪽만' 30분 비교는 계속 · 최근 40스캔(20↑) − 면 그림자로 · 'auto' 그림자 → 증명되면 실전 · 'shadow' 기록만 · 'off' 끔
   shakeGate: 'live',            // 🚧 v228.x 흔들림 거르기 (대표님 결정 1): 'live' 시완 20분 안 흔들림 손절 확률 ≥ 35% 회의 후보는 토론·승우 안 부르고 다음 후보 (💪 압도적 합의 · 🪑 증명된 출처 자리 · 사요 5↑ 빼고) · 35%↑ 칸 최근 100건(40↑) 실제 < 30% 면 3일 쉼 · 'off' 예전대로
   sceneEv: 'auto',              // 📈 v228.x 장면 기대 수익 예측 (대표님 결정 2): 'auto' 그림자 → 예측 4칸 순서 맞고 맨 위 칸 + · 40건↑ · t>1 (또는 48시간 25건↑) 면 실전 (승률 대신 장면 신호) · 맨 위 칸 최근 40건 − 면 그림자 · 'shadow' 기록만 · 'off' 끔
   swV1: 1,                       // 🎲 v228.x 새로 설치한 폰은 옮기기(swMigrate) 필요 없음
@@ -1002,6 +1002,9 @@ export const DEFAULT_SETTINGS = {
   upShadow: 'on',               // 🏯 v228.x 업비트 그림자 (대표님 결정 · 키 없이): 'on' 빗썸 실제 체결마다 업비트 호가 한 번 → 같은 거래를 업비트에서 했다면 (주문 없음 · 기록만) · 'off' 안 봄
   upFeePct: 0.05,               // 🏯 v228.x 업비트 수수료 % (한쪽 · 0~1)
   upV1: 1,                       // 🏯 v228.x 새로 설치한 폰은 옮기기(upMigrate) 필요 없음
+  scoreCenter: 'live',          // ⚖ v228.x 직원 점수 영점 (대표님 결정 4): 'live' 직원(AI·코드)마다 최근 3일 점수 평균을 빼고 ±2 로 잘라 점수판 합계에 (기록·지시문·EV 는 원래 점수 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼) · 'off' 예전 합계
+  sigCand: 'live',              // 🎯 v228.x 신호 후보 (대표님 결정 5): 'live' 회의 후보 10 중 최대 4자리를 10분 안 유진 신호·🔥·스퀴즈·눌림 코인에게 (있을 때만 · 기존 거르기 그대로 · 신호 후보 30분 최근 60줄(30↑) 평균 < 다른 후보 − 0.1%p → 3일 쉼) · 'off' 예전 후보
+  clV1: 1,                       // 🔎⚖🎯 v228.x 새로 설치한 폰은 옮기기(clMigrate) 필요 없음
   wfV1: 1,                      // ⚖🗣 v228.x 새로 설치한 폰은 옮기기(wfMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
@@ -1512,7 +1515,7 @@ export function abMigrate(ls = LS) {
 }
 abMigrate();
 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기 (대표님 결정 · 한 번만 · csV1): 칸이 없거나 모르는 값이면 기본 (candFix 'auto' · sceneGuard 'live') · 직접 고른 값은 그대로 · 예전 백업(backup.js)도 같은 규칙
-export function csFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.candFix)) v.candFix = 'auto'; if (!['live', 'off'].includes(v.sceneGuard)) v.sceneGuard = 'live'; v.csV1 = 1; return v; }
+export function csFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'auto', 'shadow', 'off'].includes(v.candFix)) v.candFix = 'live'; if (!['live', 'off'].includes(v.sceneGuard)) v.sceneGuard = 'live'; v.csV1 = 1; return v; }
 export function csMigrate(ls = LS) {
   if (!ls) return false;
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.csV1 >= 1) return false; csFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
@@ -1569,6 +1572,19 @@ export function upMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.upV1 >= 1) return false; upFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 upMigrate();
+// 🔎⚖🎯 v228.x 후보 고르기 실전 · 점수 영점 · 신호 후보 (대표님 결정 1·4·5 · 한 번만 · clV1): candFix 'auto'(예전 기본)·없음·모르는 값 → 'live' ('shadow'·'off' 그대로)
+//  scoreCenter · sigCand 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙 (csFixS 뒤)
+export function clFixS(v) {
+  if (!v || typeof v !== 'object') return v;
+  if (!['shadow', 'off'].includes(v.candFix)) v.candFix = 'live';
+  for (const k of ['scoreCenter', 'sigCand']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
+  v.clV1 = 1; return v;
+}
+export function clMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.clV1 >= 1) return false; clFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+clMigrate();
 // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 · 한 번만 · sbV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function sbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.scoreBonus)) v.scoreBonus = 'live'; v.sbV1 = 1; return v; }
 export function sbMigrate(ls = LS) {

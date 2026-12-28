@@ -149,6 +149,7 @@ export function scoreDiagCard(preds, o = {}) {
   const rk = D.riskChg.filter(x => Math.abs(x.d) >= 0.05).slice(0, 3);
   L.push(`<p class="note">⚖ 위험 이유 (회의 대비): ${rk.length ? esc(rk.map(x => `${RISK_KO[x.k] || x.k} ${pc(x.from)}→${pc(x.to)}`).join(' · ')) : '큰 변화 없음'}</p>`);
   L.push(`<p class="note">⚖ 직원 무게 변화: ${D.wChg.length ? esc(D.wChg.slice(0, 4).map(x => `${nameOf(x.k)} ×${x.from.toFixed(2)}→×${x.to.toFixed(2)}`).join(' · ')) : '변화 없음 또는 기록 쌓는 중 (v214 부터)'}</p>`);
+  if (typeof o.zcLine === 'function') { try { const t = o.zcLine(); if (t) L.push(`<p class="note">${esc(t)}</p>`); } catch { /* ⚖ v228.x 영점 한 줄만 */ } } // ⚖ 영점: 영민 −0.92→0 …
   if (typeof o.wfLine === 'function') { try { const t = o.wfLine(D.wr || {}); if (t) L.push(`<p class="note">${esc(t)}</p>`); } catch { /* ⚖ v228.x 한 줄만 */ } } // ⚖ v228.x 무게 바닥 ×0.7 (원래 ×0.41)
   L.push(`<p class="note">🌡 시장: 고점 근처 후보 ${pc(p.hiShare)} → ${pc(r.hiShare)} · BTC 24시간 ${fin(D.btc.p) ? sg(D.btc.p, 1) + '%' : '—'} → ${fin(D.btc.r) ? sg(D.btc.r, 1) + '%' : '—'} · BTC 15분 ${fin(p.btc15) ? sg(p.btc15) + '%' : '—'} → ${fin(r.btc15) ? sg(r.btc15) + '%' : '—'}</p>`);
   return L.join('');

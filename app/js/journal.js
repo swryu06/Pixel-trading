@@ -787,7 +787,7 @@ let xnNew = [];
 export function drainXn() { const a = xnNew; xnNew = []; return a; }
 //  🔧 v199 gp(su, 가격, 비용): 📐 자리 코인이면 실제 계획 { sp, tp, xo } → ps·pt·xo 로 남겨 ln(실제 계획으로 팔았으면) 채점 · 모든 새 줄 pg:1 (회의 문턱은 ln)
 // 🔎 v228.x 회의 후보를 고른 이유 (candscene.js 이유별 성적): 넓게 바꿈 · 강한 코인 · 부름 · 시완 추천 · 박스 돌파 · 스퀴즈 · 고른 코인 · 급등 · 차트 점수
-export const pickWhy = p => (p?.spx ? 'wd' : p?.sgInj ? 'sg' : p?.focus ? 'fo' : p?.sim?.ri ? 'ri' : p?.sim?.breakout && !p.sim.breakout.late ? 'bo' : p?.sim?.squeeze?.fired ? 'sq' : p?.fav ? 'fav' : p?.sim?.hot ? 'hot' : 'q');
+export const pickWhy = p => (p?.spx ? 'wd' : p?.sgInj ? 'sg' : p?.sgc ? 'sn' /* 🎯 v228.x 신호 후보 */ : p?.focus ? 'fo' : p?.sim?.ri ? 'ri' : p?.sim?.breakout && !p.sim.breakout.late ? 'bo' : p?.sim?.squeeze?.fired ? 'sq' : p?.fav ? 'fav' : p?.sim?.hot ? 'hot' : 'q');
 export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
   const picked = new Set((snap.picks || []).map(p => p.market)), pk = new Map((snap.picks || []).map(p => [p.market, p]));
   const gpOf = s => { try { const su = s.su || pk.get(s.market)?.su, g = gp && su?.id ? gp(su, s.price, s.rtPct) : null; return g && Number.isFinite(g.sp) && Number.isFinite(g.tp) ? { ps: g.sp, pt: g.tp, ...(g.xo ? { xo: g.xo } : {}) } : {}; } catch { return {}; } };

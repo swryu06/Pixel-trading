@@ -24,10 +24,10 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
-import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
+import { CF, cfPhase, cfState, cfDiffs, cfFrom, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
-import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
+import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -185,7 +185,7 @@ for (const [k, id, name, ez] of [['w', 'wMeet', '⚖ 가중 회의 점수', '직
 // 🔎 v228.x 후보 고르기 고침 (그림자 → 같은 스캔 고친 쪽 − 예전 쪽 30분 40스캔↑ + · t>1 또는 48시간 25스캔↑ + → 실전 · 최근 40스캔 − 면 그림자로) · 🛡 장면 예측 거꾸로 구간 막기 (켬/끔)
 plRegister({ id: 'candFix', name: '🔎 후보 고르기 고침', set: 'candFix', ez: '돌파 가점은 성적 + 일 때만 · 이미 오른 코인 감점', own: 'candscene',
   state: cx => cfPhase(cx.cfg),
-  progress: () => { try { const st = cfState(), S = cfStat(cfDiffs().filter(x => x.at >= (st.from || 0)).map(x => x.d)); return { n: S.n, need: CF.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: CF.proofT, noEta: 1 }; } catch { return null; } } });
+  progress: cx => { try { const st = cfState(), S = cfStat(cfDiffs().filter(x => x.at >= cfFrom(cx.cfg, st)).map(x => x.d)); return { n: S.n, need: CF.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: CF.proofT, noEta: 1 }; } catch { return null; } } });
 plRegister({ id: 'sceneGuard', name: '🛡 장면 예측 거꾸로 구간 막기', set: 'sceneGuard', ez: '안 맞는 예측 구간은 점수·순위·크기를 안 올림', own: 'candscene',
   state: cx => (csgMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // 🚧 v228.x 흔들림 거르기 (바로 실전 · 35%↑ 칸 실제 < 30% 면 3일 쉼) · 📈 장면 기대 수익 예측 (그림자 → 맨 위 칸 40건↑ + · t>1 → 실전 · 최근 40건 − 면 그림자로)
@@ -201,6 +201,14 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
     state: cx => { const p = ph(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
     progress: cx => { let T = []; try { const from = +st().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.[tag] && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-N.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: N.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 }
+// ⚖ v228.x 직원 점수 영점 (바로 실전 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼)
+plRegister({ id: 'scoreCenter', name: '⚖ 직원 점수 영점', set: 'scoreCenter', ez: '직원마다 3일 점수 평균을 0 으로 (±2) · 기록·EV 는 원래 점수', own: 'scorezc',
+  state: cx => { const p = zcPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { const from = +zcState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.zc && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-ZC.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: ZC.minN2, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
+// 🎯 v228.x 신호 후보 (바로 실전 · 신호 후보 30분 최근 60줄(30↑) 평균 < 다른 후보 − 0.1%p → 3일 쉼)
+plRegister({ id: 'sigCand', name: '🎯 신호 후보', set: 'sigCand', ez: '10분 안 유진·🔥·스퀴즈·눌림 코인에 회의 후보 최대 4자리', own: 'sigcand',
+  state: cx => { const p = scPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: () => { try { const C = scCmp(undefined, +scState().from || 0); return { n: C.n, need: SC.minN, m: C.m != null && C.o != null ? Math.round((C.m - C.o) * 1000) / 1000 : null, mNeed: -SC.gap, noEta: 1 }; } catch { return null; } } });
 // 🎯 v228.x 유진 단골 10 (바로 실전 · 단골 거래 최근 15건(8건↑) 합 < 0 · 평균이 그 외 유진보다 0.1%p↓ 면 3일 쉼)
 plRegister({ id: 'dangol', name: '🎯 유진 단골 10', set: 'dangol', ez: '30일 n 15↑·평균+ 코인 10개 → 회의 앞으로 · 코인 맞춤 손절·눌림', own: 'dangol',
   state: cx => { const p = dgPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

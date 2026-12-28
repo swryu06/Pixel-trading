@@ -395,7 +395,7 @@ test('📏 ⑭ 회의: AI 민재가 숫자 없이 준 + 점수는 절반으로 �
     return { json: j, text: JSON.stringify(j) };
   } };
   const said = [];
-  const ctx = { cfg: { ...DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '' }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  const ctx = { cfg: { ...DEFAULT_SETTINGS, scoreCenter: 'off' /* ⚖ v228.x 영점 끔 = 예전 합계 */, stfPlan: 'off', codeCrew: false, style: 'swing', relayUrl: '' }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
     window: '21:00', minutesLeft: 150, today: '2026-12-17', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }), needConf: 65 };
   const r = await AG.runResearch(llm, ctx, { say: (a, t) => said.push([a, t]), busy() {}, note() {}, recall: () => [] });
   const b = m => r.board.find(x => x.market === m);
@@ -423,7 +423,7 @@ test('📏 ⑮ 검토: 승우 확신도·도현 토론 확신도도 숫자 근�
   const ag = read('app/js/agents.js');
   assert.match(ag, /const gA = aceGround\(a\)/); assert.match(ag, /const gZ = zenGround\(z, hist\.filter\(h => h\.who === 'BULL'\)/);
   assert.ok(ag.indexOf('logAce(aceRow(') < ag.indexOf('const gA = aceGround(a)'), '승우 그림자 기록은 원래 답으로');
-  assert.match(ag, /fin\(ngScore\(\(r\?\.items \|\| \[\]\)\.find\(i => i\.market === m\)\)/, '합계만 깎은 값');
+  assert.match(ag, /const i = \(r\?\.items \|\| \[\]\)\.find\(x => x\.market === m\), v = fin\(ngScore\(i\)/, '합계만 깎은 값'); // ⚖ v228.x 영점: 같은 ngScore 값을 zcIn 이 받음 (그 뒤 영점)
 });
 
 test('📏 v210.1 기본은 그림자: 숫자 없어도 점수·확신도 안 깎음 (ngShadow 기록만)', () => {

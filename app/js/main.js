@@ -150,6 +150,7 @@ import { abCard, abSum, abIn, abFunnel } from './abmeet.js'; // 🔎 v228.x 회�
 import { dgSum, dgIn, dgCard } from './dangol.js'; // 🎯 v228.x 유진 단골 10 (카드)
 import { upsSum, upsIn, upsCard } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 (카드)
 import { csSum, csIn, csCard as cssCard } from './candscene.js'; import { swSum, swIn, swCard } from './siwanup.js'; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (🎲 카드) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드)
+import { zcSum, zcIn, zcDiagLine } from './scorezc.js'; // ⚖ v228.x 점수 영점 (📉 점수 진단 한 줄)
 import { wfSum, wfIn, wfCard, wfDiagLine } from './wfloor.js'; // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (관문 현황 카드 줄 · 점수 진단 한 줄)
 import { sbLine, sbSum, sbIn } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 카드 아래 한 줄)
 import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
@@ -1697,7 +1698,7 @@ function renderRecord0() {
   { const el = $('#lccard'); if (el) { try { el.innerHTML = lcCard(engine.cfg, Date.now(), S.srvView() ? engine.st.lcb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">확신도 막힌 매수 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎚 v228.x
   { const el = $('#hbcard'); if (el) { try { el.innerHTML = hbCard(engine.cfg, Date.now(), S.srvView() ? engine.st.hb : null, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">관망 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔭🧱 v228.89
   { const el = $('#tfcard'); if (el) { try { el.innerHTML = tfCard(tfNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">목표가 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.91
-  { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })(), wfLine: wr => wfDiagLine(wr, engine.cfg, nameOf) }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214
+  { const el = $('#diagcard'); if (el) { try { el.innerHTML = scoreDiagCard(J.preds(), { esc, nameOf, ngLive: (() => { try { return ngpLoad().live; } catch { return false; } })(), wfLine: wr => wfDiagLine(wr, engine.cfg, nameOf), zcLine: () => zcDiagLine(S.srvView?.() ? zcIn(engine.st?.zc) : zcSum(engine.cfg, Date.now(), { trades: J.trades() }), nameOf) }); } catch (e) { el.innerHTML = `<p class="empty">점수 진단을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📉 v214
   { const el = $('#cngcard'); if (el) { try { el.innerHTML = cnGaugeCard(J.preds(), { cfg: engine.cfg, esc, nameOf }); } catch (e) { el.innerHTML = `<p class="empty">합의 몫 눈금 점검을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📏 v223
   { const el = $('#evcard'); if (el) { try { el.innerHTML = evCard(engine.cfg, Date.now()); } catch (e) { el.innerHTML = `<p class="empty">기대 수익 관문 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v179
   { const el = $('#bigcard'); if (el) { try { el.innerHTML = bigCard({ cfg: engine.cfg, names: engine.names || {}, req: engine.bigReqN?.() || 0 }) + dcaCard({ cfg: engine.cfg }) + sspCard({ cfg: engine.cfg }); } catch (e) { el.innerHTML = `<p class="empty">큰 코인 4시간 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🐘 v186
@@ -2010,7 +2011,8 @@ function fillForm(over = null) {
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
   for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) f.elements[k].value = ['auto', 'shadow', 'off'].includes(c[k]) ? c[k] : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) f.elements.scoutExit.value = c.scoutExit === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
-  if (f.elements.candFix) f.elements.candFix.value = ['shadow', 'off'].includes(c.candFix) ? c.candFix : 'auto'; // 🔎 v228.x
+  if (f.elements.candFix) f.elements.candFix.value = ['auto', 'shadow', 'off'].includes(c.candFix) ? c.candFix : 'live'; // 🔎 v228.x
+  for (const k of ['scoreCenter', 'sigCand']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // ⚖🎯 v228.x
   if (f.elements.sceneGuard) f.elements.sceneGuard.value = c.sceneGuard === 'off' ? 'off' : 'live'; // 🛡 v228.x
   if (f.elements.shakeGate) f.elements.shakeGate.value = c.shakeGate === 'off' ? 'off' : 'live'; // 🚧 v228.x
   if (f.elements.sceneEv) f.elements.sceneEv.value = ['shadow', 'off'].includes(c.sceneEv) ? c.sceneEv : 'auto'; // 📈 v228.x
@@ -2231,7 +2233,8 @@ function formToCfg(f, base = null) {
   for (const k of ['baseBySrc', 'hideBase']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // 🔓 v228.x 바탕 출처별 · 승우엔 바탕 숨김
   for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (f.elements[k]) c[k] = ['auto', 'shadow', 'off'].includes(f.elements[k].value) ? f.elements[k].value : 'scout'; // 🔓 v228.x B안 · 🚩 정찰 실전 기본
   if (f.elements.scoutExit) c.scoutExit = f.elements.scoutExit.value === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
-  if (f.elements.candFix) c.candFix = ['shadow', 'off'].includes(f.elements.candFix.value) ? f.elements.candFix.value : 'auto'; // 🔎 v228.x
+  if (f.elements.candFix) c.candFix = ['auto', 'shadow', 'off'].includes(f.elements.candFix.value) ? f.elements.candFix.value : 'live'; // 🔎 v228.x
+  for (const k of ['scoreCenter', 'sigCand']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // ⚖🎯 v228.x
   if (f.elements.sceneGuard) c.sceneGuard = f.elements.sceneGuard.value === 'off' ? 'off' : 'live'; // 🛡 v228.x
   if (f.elements.shakeGate) c.shakeGate = f.elements.shakeGate.value === 'off' ? 'off' : 'live'; // 🚧 v228.x
   if (f.elements.sceneEv) c.sceneEv = ['shadow', 'off'].includes(f.elements.sceneEv.value) ? f.elements.sceneEv.value : 'auto'; // 📈 v228.x

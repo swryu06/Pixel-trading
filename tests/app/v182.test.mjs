@@ -244,7 +244,7 @@ const BUY = { decision: 'BUY', confidence: 80, summary: '산다' };
 // 에이 = 민재 2점 × 0.45 = 0.9 · 비비 = 0.45 · 위험 선호 기준 1 → 에이만 0.9 < 1 ≤ 1.2
 const W = { ...Object.fromEntries(['DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 0 }])), TARO: { n: 20, w: 0.45 } };
 const ctx = (extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, wFloor: 'off', devil: 'off' /* ⚖🗣 v228.x 끔 = 예전 합계·예전 결재 */, barLow: 'off', wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, wFloor: 'off', devil: 'off', scoreCenter: 'off' /* ⚖🗣 v228.x 끔 = 예전 합계·예전 결재 · ⚖ v228.x 영점 끔 */, barLow: 'off', wgtKeep: 'off', stfPlan: 'off', codeCrew: false, riskTeam: false, style: 'swing', relayUrl: '', strongFast: false, maxReview: 2 }, snap: { picks: PICKS, market: {} }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-20', weights: W, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, consensus: board => new Map(board.map(b => [b.market, { k: 5, n: 6, ev: 0.2, d: 0.1, raw: false }])), ...extra,
 });

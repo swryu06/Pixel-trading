@@ -9,7 +9,7 @@ import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { spWideList, spWide, spBars } from './simpass.js'; // 🎯🔭 v228.51 넓게 훑기 (그림자 → 증명 → 실전 · 받은 봉만)
-import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; import { evMark, evStep } from './siwanup.js'; // 📈 v228.x 장면 기대 수익 예측 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
+import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; import { scPick, scSay } from './sigcand.js'; // 🎯 v228.x 신호 후보 import { evMark, evStep } from './siwanup.js'; // 📈 v228.x 장면 기대 수익 예측 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
@@ -277,7 +277,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   const rank0 = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + sqUp(s) + s.q + (s.fav ? 0.3 : 0) + sgTie(s.sim.knn, knnTie(s.sim.knn)); // 🛡 v228.x 막힌 구간 장면 점수는 0 (뚜렷이 거꾸로면 −0.2)
   const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null; // 🔎 v228.x 정렬 전에 (후보 고치기가 돌파 성적을 봄)
   let rank = rank0;
-  if (scalp) { try { if (!ghost) cfStep(cfg); rank = cfRank(scored, rank0, boStats, cfg, cfg.candidates).rank; } catch { rank = rank0; } } // 🔎 v228.x 후보 고치기: 그림자면 꼬리표만 (ca·cb) · 증명되면 고친 순위
+  if (scalp) { try { if (!ghost) cfStep(cfg, Date.now(), { say: log }); rank = cfRank(scored, rank0, boStats, cfg, cfg.candidates).rank; } catch { rank = rank0; } } // 🔎 v228.x 후보 고치기: 그림자면 꼬리표만 (ca·cb) · 증명되면 고친 순위
   scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = !scalp && cfg.simGate !== false; // ⚡ 스캘핑은 시완이 회의를 막지 않음
@@ -321,6 +321,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   if (scalp && w1 && !ghost && Array.isArray(wide?.strong) && wide.strong.length) { // 💪 v228.91 혼자 강한 코인을 회의 후보에 더함 (실전일 때만 · 최대 2개 · 깊게 본 코인 · 시완·팀 기준 통과만 · 회의 전 점검은 이 코인만으로 회의를 안 엶)
     try { const have = new Set(picks.map(p => p.market)), add = wide.strong.filter(m => !have.has(m)).map(m => scored.find(s => s.market === m)).filter(s => s && !s.thin && !s.listing && s.sim?.pass).slice(0, 2); for (const s of add) s.sgInj = 1; if (add.length) { picks = [...picks, ...add]; log(`💪 혼자 강한 코인을 회의 후보에 더해요: ${add.map(s => s.name).join(', ')} (증명됨)`); } } catch { /* 예전 후보 그대로 */ }
   }
+  if (scalp && !ghost && wide?.sgc) { try { const r = scPick(picks, scored, cfg, { kind: wide.sgc.kind, ok: wide.sgc.ok, spOk: m => !(spreads[m] > MAX_SPREAD_PCT) }); if (r.add.length) { picks = r.picks; log(scSay(r)); } } catch { /* 🎯 v228.x 신호 후보: 실패하면 예전 후보 그대로 */ } } // 🎯 v228.x 10분 안 신호 코인 최대 4자리 (꼬리표 sgc → 채점 줄 w 'sn')
   const suSlim = su => ({ id: su.id, stopPx: su.stopPx, ...(Number.isFinite(su.targetPx) ? { targetPx: su.targetPx } : {}), ...(Number.isFinite(su.stopLo) ? { stopLo: su.stopLo } : {}), at: su.at, price: su.price }); // 🔧 v199 시완 채점이 실제 계획으로도 채점 (ln)
   const simList = scored.map(s => ({ market: s.market, name: s.name, ...s.sim, ...(s.su?.id && Number.isFinite(s.su.stopPx) ? { su: suSlim(s.su) } : {}) })).sort((a, b) => (b.mc?.ev ?? -99) - (a.mc?.ev ?? -99));
   const at = new Date().toISOString();

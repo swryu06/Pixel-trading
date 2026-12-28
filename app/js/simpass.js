@@ -340,6 +340,8 @@ export function installSp(Engine) {
   try { import('./seatq.js').then(m => m.sqInstall(Engine)).catch(() => {}); } catch { /* 🪑 v228.x 보통 자리 바꾸기: 회의 자료에 빼야 하는 코인 (보유·쉬는 코인) · engine.js 안 바꿈 */ }
   try { import('./meet3.js').then(m => m.m3Install(Engine)).catch(() => {}); } catch { /* 👔 v228.x 회의 매수 늘리기 3가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./strong4.js').then(m => m.s4Install(Engine)).catch(() => {}); } catch { /* 💪 v228.x 압도적 합의는 다인 관망이어도 삼 (조심 관문만 넘겨 ×1 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./sigcand.js').then(m => m.scInstall(Engine)).catch(() => {}); } catch { /* 🎯 v228.x 신호 후보 (1단계 자료에 신호 종류 · 자동 쉼 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./scorezc.js').then(m => m.zcInstall(Engine)).catch(() => {}); } catch { /* ⚖ v228.x 점수 영점 (자동 쉼 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./wfloor.js').then(m => m.wfInstall(Engine)).catch(() => {}); } catch { /* ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (크기 ×0.5 · 키운 배수 빼기 · 자동 쉼 · 같은 설치 자리) · 없어도 매매 그대로 */ }
   try { import('./abmeet.js').then(m => m.abInstall(Engine)).catch(() => {}); } catch { /* 🔓 v228.x B안 ⚖ 가중 회의 점수 · ⏱ 기회비용 · ⚡ 스캘핑 기준 · 🚩 정찰 청산 · 🔎 관문 현황 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./meetfloor.js').then(m => m.mfInstall(Engine)).catch(() => {}); } catch { /* 🛎 v228.x 회의 매수 바닥 (90분 못 사면 조심 관문만 넘겨 ×0.3 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

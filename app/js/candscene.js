@@ -10,11 +10,14 @@
 //   ② 이미 오른 코인 감점 (받은 5분봉 · 요청 0 · 🚪 회의 문턱과 같은 기준): 30분 +1%↑ −1 · 1시간 평균가 +0.8%↑ −0.5 · 5분 RSI ≥ 68 −0.5 (합 −1.5 까지)
 //   스캔마다 고친 순위 상위(ca)와 예전 순위 상위(cb)를 시완 채점 줄에 남김 → 같은 스캔 안에서 '고친 쪽만 고른 코인' − '예전 쪽만 고른 코인' 30분 뒤 (비용 뺌)
 //   그림자 → 40스캔↑ 평균 + · t > 1 또는 48시간 지나 25스캔↑ 평균 + → 실전 · 실전 뒤 최근 40스캔(20↑) 평균 < 0 → 그림자로 (그 뒤 줄만 다시 셈)
+//  🔎 v228.x 실전 (⚙ candFix 'live' 기본 · 대표님 결정 1 · 예전 'auto' 는 한 번 'live' 로): 증명 기다리지 않고 고친 순위로 고름
+//   같은 스캔 그림자 비교(고친 쪽만 − 예전 쪽만 30분 · 비용 뺌)는 계속 · 실전 뒤 최근 40스캔(20↑) 평균 < 0 → 그림자로 (콘솔 한 줄) → 다시 증명되면 실전
 //  📊 고른 이유별 성적 (7일): 회의 후보를 고른 이유(📦 돌파 · 🎯 부름 · 🎲 시완 · 💪 강함 …)마다 같은 스캔 안 고른 코인보다 30분 뒤 (비용 뺌) 얼마나 나았나
 //  가벼운 모듈 · engine.js·broker.js·notify.js·exitx.js·labhr.js 안 바꿈 · 새 요청·새 시계 없음 · 서버 → 폰 1.5KB 안
 import { load, save } from './store.js';
 import { simcal, AN_CAL, pickWhy } from './journal.js';
 import { welchT, GATE } from './meetgate.js';
+import { scBrief } from './sigcand.js'; // 🎯 v228.x 신호 후보 (🎲 카드 한 줄)
 
 const fin = Number.isFinite;
 const r2 = v => (fin(v) ? Math.round(v * 100) / 100 : null);
@@ -78,11 +81,14 @@ export function sgLine(G = sgBands()) {
 // ── 🔎 후보 고르기 고침 ─────────────────────────────────────────────
 export const CF = Object.freeze({ st: 'candFixSt', boN: 30, boBonus: 0.5, r30: GATE.ret30Max, vw: GATE.vwapMax, rsi: GATE.rsiMax, pR: -1, pV: -0.5, pS: -0.5, pMax: -1.5,
   proofN: 40, proofT: 1, fastMs: 48 * 3600e3, fastN: 25, revN: 40, revMin: 20, rtDef: 0.2, days: 7, monMin: 10, memoMs: 10 * 60e3, sumMs: 30e3, slimMax: 1500 });
-export const CF_MODES = Object.freeze(['auto', 'shadow', 'off']);
-export const cfMode = cfg => (CF_MODES.includes(cfg?.candFix) ? cfg.candFix : 'auto');
+export const CF_MODES = Object.freeze(['live', 'auto', 'shadow', 'off']);
+export const cfMode = cfg => (CF_MODES.includes(cfg?.candFix) ? cfg.candFix : 'live');
 export function cfState() { try { const s = load(CF.st, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } }
 const putSt = s => { try { save(CF.st, s); } catch { /* 기록만 */ } return s; };
-export const cfLive = (cfg, st = cfState()) => cfMode(cfg) === 'auto' && st.on === true;
+// 'live': 되돌림(lvOff) 전까지 실전 · 'auto': 증명(on) 뒤 실전
+export const cfLive = (cfg, st = cfState()) => { const m = cfMode(cfg); return m === 'live' ? !st.lvOff : m === 'auto' && st.on === true; };
+// 지금 단계가 시작된 때 (비교 줄을 이때부터 셈)
+export const cfFrom = (cfg, st = cfState()) => { const m = cfMode(cfg); if (m === 'live') return +(st.lvOff || st.lvAt) || 0; return +(st.on ? st.at : st.from) || 0; };
 export const cfPhase = (cfg, st = cfState()) => (cfMode(cfg) === 'off' ? 'off' : cfLive(cfg, st) ? 'live' : 'shadow');
 export const boGood = st => !!(st && st.n >= CF.boN && st.avg > 0);
 // 5분봉 RSI 14 (Wilder)
@@ -125,7 +131,7 @@ export function cfRank(scored, rank0, boStats, cfg, N) {
     for (const s of top(rank0)) if (s.sim) s.sim.cb = 1;
     for (const s of top(rank1)) if (s.sim) s.sim.ca = 1;
   } catch { /* 꼬리표만 */ }
-  const live = mode === 'auto' && cfLive(cfg);
+  const live = cfLive(cfg);
   return { live, rank: live ? rank1 : rank0 };
 }
 const netOf = r => (fin(r?.ret30) ? r.ret30 - (fin(r.rt) ? r.rt : CF.rtDef) : null);
@@ -138,12 +144,31 @@ export function cfDiffs(rows = simcal()) {
   return out.sort((x, y) => x.at - y.at);
 }
 let stepAt = 0;
-// 증명 · 되돌림 (스캔마다 부름 · 10분 기억)
+const say = (o, t) => { try { o?.say?.(t); } catch { /* 말만 */ } };
+// 🔎 'live': 실전 뒤 최근 40스캔(20↑) 평균 < 0 → 그림자로 · 그림자면 'auto' 와 같은 증명으로 다시 실전
+function cfStepLive(st, now, ds, o) {
+  if (!fin(st.lvAt)) { st.lvAt = now; return putSt(st); }
+  if (!st.lvOff) {
+    const S = stat(ds.filter(x => x.at >= st.lvAt).slice(-CF.revN).map(x => x.d));
+    if (S.n >= CF.revMin && S.m < 0) {
+      say(o, `↩ 🔎 후보 고르기 고침: 최근 ${S.n}스캔 고친 쪽만 − 예전 쪽만 30분 ${sg(S.m)}% < 0 → 그림자로 (예전 순위 · 비교는 계속 · 다시 증명되면 실전)`);
+      return putSt({ ...st, lvOff: now, rev: now, rv: [S.n, S.m] });
+    }
+    return st;
+  }
+  const S = stat(ds.filter(x => x.at >= st.lvOff).map(x => x.d));
+  const ok = (S.n >= CF.proofN && S.m > 0 && S.t > CF.proofT) || (now - st.lvOff >= CF.fastMs && S.n >= CF.fastN && S.m > 0);
+  if (!ok) return st;
+  say(o, `🔎 후보 고르기 고침: 그림자 ${S.n}스캔 평균 ${sg(S.m)}% (t ${S.t}) → 다시 실전`);
+  const nx = { ...st, lvAt: now, pf: [S.n, S.m, S.t] }; delete nx.lvOff; return putSt(nx);
+}
+// 증명 · 되돌림 (스캔마다 부름 · 10분 기억) · o.say(글): 콘솔 한 줄
 export function cfStep(cfg, now = Date.now(), o = {}) {
   if (cfMode(cfg) === 'off') return cfState();
   if (!o.force && now - stepAt < CF.memoMs && stepAt <= now) return cfState();
   stepAt = now;
   const st = { ...cfState() };
+  if (cfMode(cfg) === 'live') return cfStepLive(st, now, cfDiffs(o.rows || simcal()), o);
   if (!fin(st.from)) { st.from = now; return putSt(st); }
   const ds = cfDiffs(o.rows || simcal());
   if (!st.on) {
@@ -160,7 +185,7 @@ export function cfStep(cfg, now = Date.now(), o = {}) {
 export const _cfReset = () => { stepAt = 0; };
 
 // ── 📊 고른 이유별 성적 ─────────────────────────────────────────────
-export const W_KO = Object.freeze({ fo: '🎯 부름(돌파·즉시)', bo: '📦 박스 돌파', sq: '🗜 스퀴즈', ri: '🎲 시완 추천', sg: '💪 강한 코인', wd: '🔭 넓게 바꿈', fav: '⭐ 고른 코인', hot: '🔥 급등 코인', q: '📊 차트 점수' });
+export const W_KO = Object.freeze({ sn: '🎯 신호 후보', fo: '🎯 부름(돌파·즉시)', bo: '📦 박스 돌파', sq: '🗜 스퀴즈', ri: '🎲 시완 추천', sg: '💪 강한 코인', wd: '🔭 넓게 바꿈', fav: '⭐ 고른 코인', hot: '🔥 급등 코인', q: '📊 차트 점수' });
 // 회의 후보를 고른 이유 (journal recordSimScalp 가 줄에 w 로 남김)
 export const wOf = pickWhy;
 // 같은 스캔 안 고른 코인 평균보다 (30분 · 비용 뺌) → [{ w, n, m, t }]
@@ -183,9 +208,9 @@ export function csSum(cfg = {}, now = Date.now(), o = {}) {
   let v = null;
   try {
     const rows = o.rows || simcal(), G = o.G || sgBands(o.rows || null, now), st = o.st || cfState(), ph = cfPhase(cfg, st);
-    const ds = cfDiffs(rows), S = stat(ds.filter(x => x.at >= (st.on ? st.at || 0 : st.from || 0)).map(x => x.d));
+    const ds = cfDiffs(rows), S = stat(ds.filter(x => x.at >= cfFrom(cfg, st)).map(x => x.d));
     const mon = cfMon(rows, now).filter(x => x.w === 'all' || x.n >= CF.monMin).slice(0, 6).map(x => [x.w, x.n, x.m, x.t]);
-    v = { g: sgMode(cfg), gb: sgLine(G), gi: (G.bands || []).filter(b => b.inv).map(b => b.band).join(' · '), p: ph, n: S.n, m: S.m, t: S.t, ...(st.rev ? { rv: 1 } : {}), mon };
+    v = { g: sgMode(cfg), gb: sgLine(G), gi: (G.bands || []).filter(b => b.inv).map(b => b.band).join(' · '), p: ph, n: S.n, m: S.m, t: S.t, ...(st.rev ? { rv: 1 } : {}), ...(cfMode(cfg) === 'live' ? { lv: 1 } : {}), mon, ...((x => (x ? { sc: x } : {}))(scBrief(cfg, rows, now))) };
   } catch { v = null; }
   if (!o.rows) sumMemo = { at: now, v };
   return v;
@@ -195,14 +220,16 @@ export function csIn(x) {
   if (!x || typeof x !== 'object') return null;
   const nn = v => (v == null || !fin(+v) ? null : +v), s = (v, k = 60) => String(v ?? '').slice(0, k);
   const mon = (Array.isArray(x.mon) ? x.mon : []).slice(0, 6).filter(r => Array.isArray(r) && (r[0] === 'all' || W_KO[r[0]])).map(r => [r[0], Math.max(0, Math.round(nn(r[1]) || 0)), nn(r[2]), nn(r[3])]);
-  const v = { g: x.g === 'off' ? 'off' : 'live', gb: s(x.gb), gi: s(x.gi), p: ['live', 'shadow', 'off'].includes(x.p) ? x.p : 'shadow', n: Math.max(0, Math.round(nn(x.n) || 0)), m: nn(x.m), t: nn(x.t), ...(x.rv ? { rv: 1 } : {}), mon };
+  const sc = Array.isArray(x.sc) ? [Math.max(0, Math.min(2, Math.round(nn(x.sc[0]) || 0))), Math.max(0, Math.round(nn(x.sc[1]) || 0)), nn(x.sc[2]), nn(x.sc[3])] : null; // 🎯 신호 후보 [단계 0 끔·1 쉼·2 실전, 줄 수, 신호 평균, 그 외 평균]
+  const v = { g: x.g === 'off' ? 'off' : 'live', gb: s(x.gb), gi: s(x.gi), p: ['live', 'shadow', 'off'].includes(x.p) ? x.p : 'shadow', n: Math.max(0, Math.round(nn(x.n) || 0)), m: nn(x.m), t: nn(x.t), ...(x.rv ? { rv: 1 } : {}), ...(x.lv ? { lv: 1 } : {}), mon, ...(sc ? { sc } : {}) };
   return JSON.stringify(v).length <= CF.slimMax ? v : { ...v, mon: v.mon.slice(0, 2) };
 }
 const PH_KO = { live: '실전', shadow: '그림자', off: '끔' };
 export function csCard(v) {
   if (!v) return '';
   const g = v.g === 'off' ? '🛡 장면 예측 막기: ⚙ 끔' : v.gb ? `🛡 거꾸로 구간 막음: ${esc(v.gb)}${v.gi ? ` (뚜렷이 거꾸로 ${esc(v.gi)} → 순위 조금 감점)` : ''} · 이 구간 예측은 점수·순위·크기를 안 올려요` : '🛡 장면 예측 막기: 막힌 구간 없음 (칸마다 10건↑ 채점부터)';
-  const cf = v.p === 'off' ? '🔎 후보 고치기: ⚙ 끔' : `🔎 후보 고치기 (돌파 가점은 성적 + 일 때만 · 이미 오른 코인 감점): <b>${PH_KO[v.p]}</b> · 고친 쪽만 고른 코인 − 예전 쪽 30분 ${sg(v.m)}% (${v.n}스캔${v.t != null ? ` · t ${v.t}` : ''})${v.p === 'shadow' ? ` → ${CF.proofN}스캔↑ + · t > ${CF.proofT} 이면 실전` : ''}${v.rv ? ' · ↩ 한 번 되돌림' : ''}`;
+  const cf = v.p === 'off' ? '🔎 후보 고치기: ⚙ 끔' : `🔎 후보 고치기 (돌파 가점은 성적 + 일 때만 · 이미 오른 코인 감점): <b>${PH_KO[v.p]}</b>${v.lv ? ' (live)' : ''} · 고친 쪽만 고른 코인 − 예전 쪽 30분 ${sg(v.m)}% (${v.n}스캔${v.t != null ? ` · t ${v.t}` : ''})${v.p === 'shadow' ? ` → ${CF.proofN}스캔↑ + · t > ${CF.proofT} 이면 실전` : v.lv ? ` · 최근 ${CF.revN}스캔(${CF.revMin}↑) − 면 그림자로` : ''}${v.rv ? ' · ↩ 한 번 되돌림' : ''}`;
+  const SC_KO = ['⚙ 끔', '3일 쉼', '실전'], sc = v.sc ? `<br>🎯 신호 후보 (회의 후보 10 중 최대 4자리 · 10분 안 유진·🔥·스퀴즈·눌림): <b>${SC_KO[v.sc[0]] || '실전'}</b> · 신호 후보 30분 ${sg(v.sc[2])}% vs 그 외 ${sg(v.sc[3])}% (${v.sc[1]}줄 · 비용 뺌)` : '';
   const mon = (v.mon || []).length ? `<br>📊 고른 이유별 (7일 · 같은 스캔 안 고른 코인보다 30분 · 비용 뺌): ${v.mon.map(([w, n, m, t]) => `${w === 'all' ? '전체' : W_KO[w] || w} ${sg(m)}%p (${n}${t != null ? ` · t ${t}` : ''})`).join(' · ')}` : '';
-  return `<p class="note">${g}<br>${cf}${mon}</p>`;
+  return `<p class="note">${g}<br>${cf}${sc}${mon}</p>`;
 }

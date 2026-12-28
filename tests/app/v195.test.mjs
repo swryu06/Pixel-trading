@@ -223,7 +223,7 @@ function fakeLLM(sc, picks, news = [], zv = 'HOLD') {
   } };
 }
 const W1 = Object.fromEntries(['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'].map(a => [a, { n: 20, w: 1 }]));
-const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, stfPlan: 'off', buyStrength: 'safe', codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
+const cfg0 = o => ({ ...S.DEFAULT_SETTINGS, scoreCenter: 'off' /* ⚖ v228.x 영점 끔 = 예전 합계 */, stfPlan: 'off', buyStrength: 'safe', codeCrew: false, riskTeam: false, style: 'scalp', relayUrl: '', strongFast: false, maxReview: 2, zenCheck: false, openDebate: false, zenOff: false, preCheck: false, ...o });
 const ctx = (picks, extra = {}, cfg = {}, su = true) => ({
   cfg: cfg0(cfg), snap: { picks: picks.map(p => ({ ...p, ticker: { ...p.ticker } })), market: {}, ...(su ? { su: true } : {}) }, day: { trades: 0, realized: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: { ...W1, Q: { n: 8, w: 0.5 }, KNN: { n: 8, w: 0 }, SETUP: { n: 8, w: 1 } }, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),

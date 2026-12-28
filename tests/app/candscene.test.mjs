@@ -106,11 +106,13 @@ test('🔎 후보 고침: 돌파 가점은 돌파 성적이 + (30건↑)일 때�
   assert.equal(C.extPen(null), 0);
 });
 
+// 🔎 v228.x 실전 기본('live') 뒤: 예전 'auto' (그림자 → 증명) 길은 candFix 'auto' 로 직접 봄
+const AUTO = { candFix: 'auto' };
 test('🔎 후보 고침: 스캔마다 예전·고친 상위에 cb·ca 꼬리표 · 그림자면 예전 순위 · 끔이면 꼬리표 없음', () => {
   mem.clear();
   const mk = (m, q, bo) => ({ market: m, q, sim: { ...(bo ? { breakout: { late: false, volX: 2 } } : {}) }, c5: c5(40, 0) });
   const sc = [mk('A', 0, true), mk('B', 3), mk('C', 2)], r0 = s => s.q + (s.sim.breakout ? 12 : 0);
-  const r = C.cfRank(sc, r0, { n: 5, avg: -1 }, {}, 1);
+  const r = C.cfRank(sc, r0, { n: 5, avg: -1 }, AUTO, 1);
   assert.equal(r.live, false); assert.equal(r.rank, r0);
   assert.equal(sc[0].sim.cb, 1); assert.equal(sc[0].sim.ca, undefined); assert.equal(sc[1].sim.ca, 1);
   const sc2 = [mk('A', 0, true), mk('B', 3)];
@@ -118,7 +120,7 @@ test('🔎 후보 고침: 스캔마다 예전·고친 상위에 cb·ca 꼬리표
   assert.equal(sc2[0].sim.cb, undefined);
   // 실전 상태면 고친 순위
   S.save(C.CF.st, { on: true, at: 1, from: 0 });
-  const r2 = C.cfRank([mk('A', 0, true), mk('B', 3)], r0, null, {}, 1);
+  const r2 = C.cfRank([mk('A', 0, true), mk('B', 3)], r0, null, AUTO, 1);
   assert.equal(r2.live, true); assert.notEqual(r2.rank, r0);
   assert.equal(C.cfRank([mk('A', 0, true)], r0, null, { candFix: 'shadow' }, 1).live, false);
   mem.clear();
@@ -130,22 +132,22 @@ test('🔎 증명: 같은 스캔 고친 쪽만 − 예전 쪽만 40스캔↑ + �
   const scan = (i, a, b) => { const at = new Date(t0 + i * 5 * 60e3).toISOString(); return [{ at, market: 'A', ret30: a, rt: 0.2, ca: 1, picked: true }, { at, market: 'B', ret30: b, rt: 0.2, cb: 1 }, { at, market: 'C', ret30: 0, rt: 0.2, ca: 1, cb: 1, picked: true }]; };
   const good = Array.from({ length: 45 }, (_, i) => scan(i, 0.3 + (i % 3) * 0.1, -0.1)).flat();
   assert.equal(C.cfDiffs(good).length, 45);
-  let st = C.cfStep({}, t0 - 1, { rows: good, force: true });
+  let st = C.cfStep(AUTO, t0 - 1, { rows: good, force: true });
   assert.equal(st.on, undefined); assert.ok(Number.isFinite(st.from));
-  st = C.cfStep({}, t0 + 10 * 3600e3, { rows: good, force: true });
+  st = C.cfStep(AUTO, t0 + 10 * 3600e3, { rows: good, force: true });
   assert.equal(st.on, true);
-  assert.equal(C.cfPhase({}), 'live'); assert.equal(C.cfPhase({ candFix: 'shadow' }), 'shadow'); assert.equal(C.cfPhase({ candFix: 'off' }), 'off');
+  assert.equal(C.cfPhase(AUTO), 'live'); assert.equal(C.cfPhase({ candFix: 'shadow' }), 'shadow'); assert.equal(C.cfPhase({ candFix: 'off' }), 'off');
   const bad = [...good, ...Array.from({ length: 45 }, (_, i) => scan(200 + i, -0.5, 0.1)).flat()];
   S.save(C.CF.st, { ...st, at: t0 + 100 * 5 * 60e3 });
-  st = C.cfStep({}, t0 + 30 * 3600e3, { rows: bad, force: true });
+  st = C.cfStep(AUTO, t0 + 30 * 3600e3, { rows: bad, force: true });
   assert.equal(st.on, false); assert.ok(st.rev);
   // 그림자 모드는 실전으로 안 감
   mem.clear(); C.cfStep({ candFix: 'shadow' }, t0 - 1, { rows: good, force: true });
   assert.notEqual(C.cfStep({ candFix: 'shadow' }, t0 + 10 * 3600e3, { rows: good, force: true }).on, true);
   // 48시간 지나 25스캔↑ + 면 실전
-  mem.clear(); C.cfStep({}, t0 - 1, { rows: [], force: true });
+  mem.clear(); C.cfStep(AUTO, t0 - 1, { rows: [], force: true });
   const few = Array.from({ length: 26 }, (_, i) => scan(i, 0.2, 0.1)).flat();
-  assert.equal(C.cfStep({}, t0 + 49 * 3600e3, { rows: few, force: true }).on, true);
+  assert.equal(C.cfStep(AUTO, t0 + 49 * 3600e3, { rows: few, force: true }).on, true);
   mem.clear();
 });
 
@@ -174,8 +176,8 @@ test('📱 폰 조각 · 카드: 1.5KB 안 · 모르는 이유 버림 · 끔 표
 });
 
 test('⚙ 네 곳 · 옮기기 · 백업 · LEVER_KEYS · 증명판 · SW · 서버 조각', () => {
-  assert.equal(S.DEFAULT_SETTINGS.candFix, 'auto'); assert.equal(S.DEFAULT_SETTINGS.sceneGuard, 'live');
-  assert.deepEqual(S.csFixS({ candFix: 'x' }), { candFix: 'auto', sceneGuard: 'live', csV1: 1 });
+  assert.equal(S.DEFAULT_SETTINGS.candFix, 'live'); // 🔎 v228.x 실전 (대표님 결정 1) assert.equal(S.DEFAULT_SETTINGS.sceneGuard, 'live');
+  assert.deepEqual(S.csFixS({ candFix: 'x' }), { candFix: 'live', sceneGuard: 'live', csV1: 1 }); // 🔎 v228.x 모르는 값 → 'live'
   assert.deepEqual(S.csFixS({ candFix: 'off', sceneGuard: 'off' }), { candFix: 'off', sceneGuard: 'off', csV1: 1 });
   assert.match(read('app/js/backup.js'), /if \(!\(o\.csV1 >= 1\)\) csFixS\(o\)/);
   assert.ok(B.LEVER_KEYS.includes('candFixSt'));
