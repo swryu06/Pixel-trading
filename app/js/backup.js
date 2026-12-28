@@ -4,6 +4,7 @@
 //  보유 코인·대기 주문 같은 "지금 상태"(state)는 백업에 넣지 않음 (옛 보유 코인이 되살아나면 위험).
 import { predShrink, DEFAULT_SETTINGS, swap226Fix, fabTierFix, desk5Fix, desk10Fix, stfFix, stfHiFix, wkFixS, blFixS, ubFixS, rlFixS, dmFixS, lmFixS, mrFixS, mr2FixS, ipFixS, sbFixS, ggFixS, mbFixS, tkFixS, ylFixS, amFixS, dwFixS, m3FixS, sqFixS, abFixS, csFixS, swFixS, bbFixS, beOffFixS, mfFixS, s4FixS, hdFixS, mkFixS, rrFixS, exFixS, wfFixS, dgFixS, upFixS, clFixS, agFixS, alFixS, tdFixS, mtFixS, skFixS } from './store.js';
 export const BACKUP_APP = 'pixel-trading-backup';
+export const LIVE_CTL_KEYS = Object.freeze(['stockLive', 'stockLiveAdopt', 'stockAiResume']); // 🔒 v228.174 검토: 토스 실전 단추 칸 (백업에서 안 불러옴)
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok']; // ☁️ v228 fenceTok: 서버 안의 앱만 갖는 주문 표 (어디에도 안 보냄) // ✈️ v216 텔레그램 봇 토큰·채팅 ID 도 안 넣음
 // 🐞 v226.14 이 폰 값 그대로 두는 설정 (불러와도 안 바뀜): 가상/실전 모드 · 전달 서버 주소 · 서버 보기 · 자본 · AI 하루 예산 · 오늘 임시 근무(schedule.extra)
 //  SAFE_DEF: 이 폰에 값이 없으면 백업 값도 안 씀 (기본값으로 · 가상·서버 안 봄) · 나머지는 이 폰에 없을 때만 백업 값
@@ -84,6 +85,7 @@ export function restoreBackup(obj, ls = globalThis.localStorage, { quota = RESTO
       try {
         const o = JSON.parse(v), cur = JSON.parse(ls.getItem(PREFIX + 'settings') || '{}');
         for (const s of SECRET_KEYS) { delete o[s]; if (cur[s]) o[s] = cur[s]; }
+        for (const k of LIVE_CTL_KEYS) { delete o[k]; if (Object.prototype.hasOwnProperty.call(cur, k)) o[k] = cur[k]; } // 🔒 v228.174 검토: 실전 켜기·장부 맞추기·다시 시작은 백업으로 안 바뀜 (켜기는 카드 두 번 확인으로만)
         for (const k of KEEP_LOCAL) { if (Object.prototype.hasOwnProperty.call(cur, k) && (!SETUP_ONLY.has(k) || setUp(cur, k) || !Object.prototype.hasOwnProperty.call(o, k))) o[k] = cur[k]; else if (SAFE_DEF.has(k)) delete o[k]; }
         // 🎯 v226.24 고침 3: v226.24 전 백업(swap226V 없음)은 폰 옮기기(store.js swap226)와 같은 규칙으로 옮김
         //  예전 기본 그림자·없음 → 자동 + 대화 알림 한 번(swap226Say) · 끔·자동은 그대로 · v226.24 뒤 백업은 고른 값 그대로 (고침 2처럼 조용히 그림자로 돌아가지 않게)

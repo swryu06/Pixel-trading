@@ -29,6 +29,14 @@ const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yo
 export const maskAcct = s => { const t = String(s || '').replace(/\D/g, ''); return t ? `****${t.slice(-4)}` : '****'; };
 const errOf = (code, why, extra = {}) => Object.assign(new Error(why), { code, why, ...extra });
 
+// 🔒 검토: __ptToss 를 부른 화면이 서버 앱 맨 위 화면인가 (APP_URL 과 같은 출처·경로 · 메인 프레임만 · iframe·다른 사이트는 거절)
+export function tossCallerOk(src, appUrl) {
+  try {
+    const f = src?.frame, pg = src?.page; if (!f || !pg || f !== pg.mainFrame?.()) return false;
+    const u = new URL(f.url()), a = new URL(appUrl);
+    return u.origin === a.origin && u.pathname.startsWith(a.pathname);
+  } catch { return false; }
+}
 // 주문 하나 검사 (순수 · 앱의 stockinspect.js aiCheck 와 같은 규칙 · 여기 것이 마지막 관문)
 //  o: { cid, sym, side: 'BUY'|'SELL', usd?, qty? } · ctx: { plan, n, bpUSD, sellable, total, px, krwPerUsd, acct, mkt }
 export function tossGuard(o, ctx) {
@@ -59,7 +67,7 @@ export function tossGuard(o, ctx) {
 
 // keys(): { k1: client_id, k2: client_secret } | null · fetch · now · store { load(), save(o) } (키 없는 장부: 하루 건수 · 이 앱 주문 번호)
 export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, store = null, base = process.env.PT_TOSS_API || TOSS.base } = {}) {
-  const T = { tok: null, exp: 0, acct: null, acctN: 0, acctMask: '', cal: null, calAt: 0, fx: null, fxAt: 0, plans: new Map(), lastErr: '' };
+  const T = { kid: '', tok: null, exp: 0, acct: null, acctN: 0, acctMask: '', cal: null, calAt: 0, fx: null, fxAt: 0, plans: new Map(), lastErr: '' };
   let J = { day: { d: '', n: 0 }, own: {} };
   try { const o = store?.load?.(); if (o && typeof o === 'object') J = { day: o.day && typeof o.day === 'object' ? { d: String(o.day.d || ''), n: +o.day.n || 0 } : J.day, own: o.own && typeof o.own === 'object' ? o.own : {} }; } catch { /* 새로 */ }
   const save = () => { try { const cut = now() - 14 * 864e5; for (const [k, v] of Object.entries(J.own)) if (!(+v.at > cut)) delete J.own[k]; store?.save?.(J); } catch { /* 디스크 */ } };
@@ -99,8 +107,9 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     throw last;
   }
   async function token() {
+    const k = keys(); if (!k?.k1 || !k?.k2) { T.tok = null; throw errOf('nokey', '토스 키 없음 (sudo pt-keys)'); }
+    if (T.kid !== k.k1) { T.kid = k.k1; T.tok = null; T.exp = 0; T.acct = null; T.acctMask = ''; } // 🔒 검토: pt-keys 로 키를 바꾸면 예전 토큰·계좌 기억을 버림 (다른 계좌로 주문 안 감)
     if (T.tok && now() < T.exp) return T.tok;
-    const k = keys(); if (!k?.k1 || !k?.k2) throw errOf('nokey', '토스 키 없음 (sudo pt-keys)');
     let j = null, last = null;
     for (let i = 0; i < 3 && !j; i++) {
       try { j = await raw('POST', PATHS.token, { form: { grant_type: 'client_credentials', client_id: k.k1, client_secret: k.k2 }, auth: false }); }

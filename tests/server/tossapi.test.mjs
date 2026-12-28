@@ -140,7 +140,8 @@ test('🔑 부르는 길은 명세의 조회 + 주문 만들기 + 주문 취소�
   assert.match(src, /^\/\/ pt-srv-ver: srv-5\.1$/m);
   assert.deepEqual([...TOSS.syms], ['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']); assert.equal(maskAcct('12-3456-789'), '****6789');
   const run = readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8');
-  assert.match(run, /TOSS_WRITE\.has\(op\) && !ctl\.shouldTrade\(\)/); assert.match(run, /exposeFunction\('__ptToss'/);
+  assert.match(run, /TOSS_WRITE\.has\(op\) && op !== 'cancelOwn' && !ctl\.shouldTrade\(\)/); assert.match(run, /exposeBinding\('__ptToss', \(src, op, raw\) => \(tossCaller\(src\)/);
+  assert.doesNotMatch(run, /exposeFunction\('__ptToss'/);
   const inst = readFileSync(new URL('../../relay/srv-install.sh', import.meta.url), 'utf8');
   assert.equal((inst.match(/synccore\.mjs toss\.mjs/g) || []).length, 3);
 });
@@ -151,4 +152,30 @@ test('🔑 GET /toss: 서버 토큰 필요 · 키 값은 가림', async () => {
   const r = await L.handle({ method: 'GET', path: '/toss', headers: { 'x-pt-srv': 'T'.repeat(20) } }, ctx);
   assert.equal(r.code, 200); assert.equal(r.json.toss.acct.mask, '****7890'); assert.ok(!JSON.stringify(r.json).includes(K2));
   const old = await L.handle({ method: 'GET', path: '/toss', headers: { 'x-pt-srv': 'T'.repeat(20) } }, { ...ctx, tossCheck: undefined }); assert.equal(old.code, 404);
+});
+
+test('🔒 검토: __ptToss 는 서버 앱 맨 위 화면(같은 출처·경로)만 · iframe·다른 사이트 거절', async () => {
+  const { tossCallerOk } = await import('../../server/toss.mjs');
+  const APP = 'https://swryu06.github.io/Pixel-trading/app/';
+  const pg = (url) => { const main = { url: () => url }; return { page: { mainFrame: () => main }, frame: main }; };
+  assert.equal(tossCallerOk(pg('https://swryu06.github.io/Pixel-trading/app/'), APP), true);
+  assert.equal(tossCallerOk(pg('https://swryu06.github.io/Pixel-trading/app/index.html?x=1'), APP), true);
+  assert.equal(tossCallerOk(pg('https://evil.example/'), APP), false);
+  assert.equal(tossCallerOk(pg('https://swryu06.github.io/other/'), APP), false, '같은 github.io 의 다른 저장소');
+  const p = pg(APP); assert.equal(tossCallerOk({ page: p.page, frame: { url: () => APP } }, APP), false, 'iframe');
+  assert.equal(tossCallerOk(null, APP), false); assert.equal(tossCallerOk({ page: p.page, frame: { url: () => { throw new Error('x'); } } }, APP), false);
+});
+
+test('🔒 검토: pt-keys 로 토스 키를 바꾸면 예전 토큰·계좌를 버리고 새로 받음', async () => {
+  const F = await fakeServer();
+  try {
+    let k = { k1: K1, k2: K2 };
+    const t = makeToss({ keys: () => k, base: F.base, now: () => START + 60 * 60e3, sleep: async () => {} });
+    const tokN = () => F.S.hits.filter(h => h.p === '/oauth2/token').length;
+    assert.equal((await t.check()).ok, true); const n0 = tokN();
+    assert.equal((await t.check()).ok, true); assert.equal(tokN(), n0, '같은 키면 토큰 다시 안 받음');
+    k = { k1: 'other-client-id-0000', k2: K2 }; const r = await t.check();
+    assert.equal(tokN(), n0 + 1, '새 키로 토큰을 다시 받으려 함'); assert.equal(r.ok, false, '틀린 새 키 → 예전 토큰으로 계속 쓰지 않음');
+    assert.ok(!JSON.stringify(r).includes(K2));
+  } finally { F.close(); }
 });

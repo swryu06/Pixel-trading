@@ -14,7 +14,7 @@ import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
 import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
-import { makeToss } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
+import { makeToss, tossCallerOk } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -132,11 +132,12 @@ async function tossOp(op, raw) {
   op = String(op || '');
   if (!TOSS_READ.has(op) && !TOSS_WRITE.has(op)) return JSON.stringify({ ok: false, why: '없는 일' });
   if (!tossKeys) return JSON.stringify({ ok: false, why: '토스 키 없음 (sudo pt-keys)' });
-  if (TOSS_WRITE.has(op) && !ctl.shouldTrade()) return JSON.stringify({ ok: false, code: 'market', why: '서버 모드가 꺼져 있어 서버 앱은 주문 안 함' }); // 주문은 서버 모드 주인(서버 앱)만
+  if (TOSS_WRITE.has(op) && op !== 'cancelOwn' && !ctl.shouldTrade()) return JSON.stringify({ ok: false, code: 'market', why: '서버 모드가 꺼져 있어 서버 앱은 주문 안 함' }); // 주문은 서버 모드 주인(서버 앱)만
   const r = await toss.op(op, arg);
   if (op === 'order' || op === 'cancelOwn') log(`토스 ${op}: ${r?.ok ? '됨' : '안 됨 ' + String(r?.code || '')} ${String(arg?.sym || '').slice(0, 6)} ${String(arg?.side || '')}`);
   return redactAll(JSON.stringify(r ?? null));
 }
+const tossCaller = src => { const ok = tossCallerOk(src, APP_URL); if (!ok) log('토스 길: 앱 화면 아닌 곳에서 부름 → 거절'); return ok; };
 async function tossCheck() { if (!tossKeys) return { ok: false, why: '토스 키 없음 (sudo pt-keys)' }; if (Date.now() - tossChk.at < 60e3 && tossChk.r) return tossChk.r; tossChk = { at: Date.now(), r: await toss.check() }; return tossChk.r; }
 const pageAlive = () => !!(page && !page.isClosed() && !crashed && !opening);
 
@@ -638,7 +639,8 @@ async function launch() {
   // 🔧 v228 z5회차: 앱이 보유·주문 기록을 바꿀 때마다 바로 사본에 (fsync) · 앱은 매수 주문을 이게 끝난 뒤에 보냄 (크롬은 localStorage 를 늦게 써서 갑자기 죽으면 잃음)
   await c.exposeFunction('__ptDurable', raw => durableState(raw)).catch(e => log('__ptDurable 실패: ' + short(e)));
   // 🔑 v228.174 서버 앱만 쓰는 토스 길 (폰·다른 곳엔 없음) · 키·토큰은 안 넘어감 · 답은 가린 글
-  await c.exposeFunction('__ptToss', (op, raw) => tossOp(op, raw).catch(e => JSON.stringify({ ok: false, why: redactAll(short(e)).slice(0, 80) }))).catch(e => log('__ptToss 실패: ' + short(e)));
+  //  🔒 검토: exposeBinding 으로 부른 곳을 확인 → 앱 주소(APP_URL 과 같은 출처)의 맨 위 화면만 · 다른 사이트·끼워 넣은 창(iframe)은 거절
+  await c.exposeBinding('__ptToss', (src, op, raw) => (tossCaller(src) ? tossOp(op, raw).catch(e => JSON.stringify({ ok: false, why: redactAll(short(e)).slice(0, 80) })) : Promise.resolve(JSON.stringify({ ok: false, why: '앱 화면이 아님' })))).catch(e => log('__ptToss 실패: ' + short(e)));
   c.on('close', onClose);
   await exclusive(() => openPage('시작'));
 }

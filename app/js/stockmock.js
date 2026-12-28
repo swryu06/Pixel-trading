@@ -971,7 +971,7 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   // ═══ 🔑 v228.174 실전 (서버 앱 페이지만 · 기본 꺼짐) + 🧠 아이 하루 요약 ═══
   const ldL = () => { try { const v = io.load(LIVE_KEY, null); return v && typeof v === 'object' && v.v === 2 ? v : null; } catch { return null; } };
   const svL = st => { try { io.save(LIVE_KEY, st); } catch { /* 저장 */ } };
-  const LV = { check: null, checkAt: 0, nextAt: 0, busy: false, need: '', err: '' };
+  const LV = { check: null, checkAt: 0, nextAt: 0, busy: false, need: '', err: '', ctlKey: '' };
   const tgs = (t, k) => { try { tg(t, k); } catch { /* 알림만 */ } };
   async function liveBars(t, need) {
     if (M.bars && t - M.barsAt < 30 * 60e3 && need.every(s => M.bars[s])) return M.bars;
@@ -980,13 +980,23 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   async function live0() {
     const t = now();
     if (typeof tossRun !== 'function' || !writer()) return 'nolive';
-    if (LV.busy || t < LV.nextAt) return 'wait';
     const c = C(), LC = liveCfg(c);
     let stL = ldL();
+    // 🔒 검토: 대표님 단추(실전 끄기 · 장부 맞추기 · 다시 시작)는 기다리는 시간(최대 30분)을 건너뛰고 바로 처리
+    const ctl = (!LC.on && (stL?.live?.on || stL?.live?.cancelPend)) || (LC.on && LC.adopt && LC.adopt !== stL?.live?.adoptDone) || (LC.on && LC.resume && stL?.live && LC.resume !== stL.live.resumeDone);
+    const ctlKey = ctl ? `${LC.on}|${LC.adopt}|${LC.resume}|${!!stL?.live?.on}` : '', jump = !!ctl && ctlKey !== LV.ctlKey; // 바뀐 단추마다 한 번만 건너뜀
+    if (LV.busy || (t < LV.nextAt && !jump)) return 'wait';
+    if (jump) LV.ctlKey = ctlKey;
     LV.busy = true;
     try {
-      if (!LC.on) { // '실전 끄기' → 이 앱 열린 주문만 취소 · 바로 모의
-        if (stL?.live?.on) { const r = await liveOff(stL, tossRun); svL(r.st); tgs(`🟢 실전 끔 → 모의로 · 이 앱이 낸 열린 주문 ${r.n}건 취소 (다른 주문은 안 건드림)`, `stkoff:${t}`); log({ kind: 'order', msg: `실전 끔 · 취소 ${r.n}건`, by: AI_BY }, t); }
+      if (!LC.on) { // '실전 끄기' → 이 앱 열린 주문만 취소 · 바로 모의 (취소 실패면 다음 확인 때 다시)
+        if (stL?.live?.on || stL?.live?.cancelPend) {
+          const again = !stL.live.on; const r = await liveOff(stL, tossRun, t); svL(r.st);
+          const msg = r.ok ? `🟢 실전 끔 → 모의로 · 이 앱이 낸 열린 주문 ${r.n}건 취소 (다른 주문은 안 건드림)` : `🚨 ${AI_BY}: 실전 끔 → 모의로 · 그러나 열린 주문 취소 실패 (${r.why}) · 2분 뒤 다시 · 급하면 토스 앱에서 취소`;
+          if (r.ok || !again) tgs(msg, `stkoff:${r.ok ? 'ok' : 'fail'}:${etDate(t)}`);
+          log({ kind: r.ok ? 'order' : 'error', msg: r.ok ? `실전 끔 · 취소 ${r.n}건` : `실전 끔 · 취소 실패 (${r.why})`, by: AI_BY }, t);
+          LV.nextAt = t + (r.ok ? 10 * 60e3 : 2 * 60e3); return 'off';
+        }
         LV.nextAt = t + 10 * 60e3; return 'off';
       }
       if (!LV.check || t - LV.checkAt > (LV.check.ok ? 6 * 3600e3 : 10 * 60e3)) { LV.check = await tossRun('check'); LV.checkAt = t; }
@@ -999,7 +1009,7 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
         stL = liveAdopt(snap, base, t, LC); svL(stL);
         tgs(`🔴 실전 시작: 토스 잔고로 장부 맞춤 (${(snap.hold || []).map(h => `${h.sym} ${+h.qty.toFixed(4)}주`).join(' · ') || '보유 없음'} · 달러 $${Math.round(snap.usd || 0)}) · ${aiLimitLine(v1Value(stL).tot, LC.ai)}`, `stkadopt:${LC.adopt}`);
       }
-      if (!stL.live.on) { stL.live.on = true; stL.live.since = t; }
+      if (!stL.live.on) { stL.live.on = true; stL.live.since = t; delete stL.live.cancelPend; }
       LV.need = '';
       const r = await liveRun({ st: stL, barsBy: await liveBars(t, v1Need(stL, LC)), now: t, cfg: c, toss: tossRun });
       r.st.live.check = LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct?.mask || '', at: LV.checkAt } : null;

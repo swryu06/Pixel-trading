@@ -14,6 +14,7 @@ import { aiCfg, aiCheck, aiReconcile, SOFT_TXT, AI_BY, AI_BLOCK_KO, diffText } f
 export const LIVE_KEY = 'stockLive';
 export const SYM_W = Object.freeze({ VOO: 'vault', SPXL: 'core', TQQQ: 'core', NVDL: 'swing', TSLL: 'swing' });
 const FINAL = new Set(['FILLED', 'CANCELED', 'REJECTED', 'REPLACED']);
+export const LIVE_FEE_PAD = 0.003; // 🔒 검토: 금액 매수 때 수수료 자리 (살 수 있는 달러의 0.3%)
 const r2 = x => Math.round(x * 100) / 100, r6 = x => Math.round(x * 1e6) / 1e6, r8 = x => Math.round(x * 1e8) / 1e8;
 const f2 = x => Math.floor(x * 100 + 1e-9) / 100, f6 = x => Math.floor(x * 1e6 + 1e-9) / 1e6;
 const usd = x => `$${(Math.round((+x || 0) * 100) / 100).toLocaleString('en-US')}`;
@@ -124,21 +125,31 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss }) {
   for (const o of Object.values(L.orders || {})) {
     if (o.final) continue;
     const x = await toss('get', { cid: o.cid });
-    if (!x?.ok) { open++; continue; }
+    if (!x?.ok) {
+      // 🔒 검토: runner 가 이 주문을 모름 (토스 주문 기록 파일 잃음) · 36시간 넘으면 '모름' 으로 닫음 → 수량은 아래 장부 맞추기가 토스 실제로 확인 (설명 안 되면 막기)
+      if (/이 앱 주문 아님/.test(String(x?.why || '')) && now - o.at > 36 * 3600e3) { o.final = true; o.status = 'UNKNOWN'; notes.push(`${AI_BY}: ${o.sym} 주문 결과를 runner 가 몰라 닫음 → 토스 잔고로 확인`); continue; }
+      open++; continue;
+    }
     o.status = x.status;
     if (FINAL.has(x.status)) { liveFill(st, o, x, now, rep); o.final = true; } else open++;
   }
   for (const [k, o] of Object.entries(L.orders)) if (o.final && now - o.at > 7 * 864e5) delete L.orders[k];
   // ③ 장부 ↔ 토스 잔고 (주문 전마다)
   const snap = await toss('snap');
-  if (!snap?.ok) { notes.push(`토스 조회 못 함: ${String(snap?.why || '').slice(0, 60)}`); return { st, rep, urgent, notes }; }
+  if (!snap?.ok) { const w = String(snap?.why || '').slice(0, 60); if (L.snapErr !== `${d}:${w}`) { L.snapErr = `${d}:${w}`; notes.push(`토스 조회 못 함: ${w}`); } return { st, rep, urgent, notes }; } // 🔒 검토: 같은 오류는 하루 한 번만 알림
+  L.snapErr = '';
   const realQty = Object.fromEntries((snap.hold || []).map(h => [h.sym, h.qty])), busy = open > 0 || (snap.open || []).some(o => o.own);
   const skip = new Set((snap.open || []).map(o => o.sym));
   const depRecent = (st.deps || []).filter(x => x.src !== 'live' && now - x.at < 14 * 864e5).reduce((a, x) => a + (+x.usd || 0), 0);
   const total = v1Value(st).tot;
-  const rec = aiReconcile({ qty: ledQty(st), cash: ledCash(st) }, { qty: realQty, cash: snap.usd, krwUsd: snap.krw > 0 && snap.fx > 0 ? snap.krw / snap.fx : 0 }, { skip, busy, total, depRecent });
+  const pxEv = Object.fromEntries((snap.hold || []).map(h => [h.sym, { prev: +st.px?.[h.sym]?.c || 0, last: +h.last || 0 }]));
+  const rec = aiReconcile({ qty: ledQty(st), cash: ledCash(st) }, { qty: realQty, cash: snap.usd, krwUsd: snap.krw > 0 && snap.fx > 0 ? snap.krw / snap.fx : 0 }, { skip, busy, total, depRecent, px: pxEv });
   for (const a of rec.adopt) {
-    if (a.kind === 'split') { const w = SYM_W[a.sym], b = st.w[w][a.sym]; b.qty = r8(a.to); b.avgCost = r6(b.avgCost / a.r); notes.push(`${AI_BY}: ✂ ${a.sym} 분할 ${a.r >= 1 ? `${a.r}:1` : `1:${Math.round(1 / a.r)}`} → 장부 수량·평단 맞춤`); }
+    if (a.kind === 'split') {
+      const w = SYM_W[a.sym], b = st.w[w][a.sym]; b.qty = r8(a.to); b.avgCost = r6(b.avgCost / a.r);
+      if (st.px?.[a.sym]?.c > 0) st.px[a.sym].c = r6(st.px[a.sym].c / a.r); // 🔒 검토: 장부가 아는 지난 종가도 분할 뒤 값으로 → v1Step 의 일봉 분할 맞춤이 한 번 더 곱하지 않게
+      if (st.bh?.[a.sym]?.qty > 0) st.bh[a.sym].qty = r8(st.bh[a.sym].qty * a.r);
+      notes.push(`${AI_BY}: ✂ ${a.sym} 분할 ${a.r >= 1 ? `${a.r}:1` : `1:${Math.round(1 / a.r)}`} → 장부 수량·평단 맞춤`); }
     else if (a.kind === 'round') { const w = SYM_W[a.sym]; st.w[w][a.sym].qty = r8(a.to); }
     else if (a.kind === 'cashround') st.w.vault.VOO.cash = r6(Math.max(0, st.w.vault.VOO.cash + a.usd));
     else if (a.kind === 'div') { st.w.vault.VOO.cash = r6(st.w.vault.VOO.cash + a.usd); notes.push(`${AI_BY}: 💵 배당·이자 ${usd(a.usd)} → 금고 VOO 대기 현금 (장부에 넣음)`); }
@@ -164,8 +175,10 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss }) {
     const go = [];
     for (const o of list) {
       if (L.orders[o.cid]) continue; // 같은 장 같은 종목 두 번 없음
+      // 🔒 검토: 수수료가 금액 위에 붙어도 '살 수 있는 달러 부족' 거절이 안 나게 0.3% 남김 (계획과 2% 안이면 줄여서 냄 · 그보다 모자라면 미룸)
+      if (o.side === 'BUY' && o.usd * (1 + LIVE_FEE_PAD) > bp) { const cap = f2(bp / (1 + LIVE_FEE_PAD)); if (cap >= V1.minUSD && cap >= o.usd * 0.98) o.usd = cap; }
       if (o.side === 'BUY' && o.usd > bp + 0.01) { short += o.usd - bp; continue; } // 💱 달러 모자람 → 미룸 (막지 않음)
-      if (o.side === 'BUY') bp -= o.usd;
+      if (o.side === 'BUY') bp -= o.usd * (1 + LIVE_FEE_PAD);
       go.push(o);
     }
     if (short > 0 && L.fxD !== d) { L.fxD = d; notes.push(`💱 환전 필요: ${usd(short)} 부족 (토스 앱에서 환전) · 다음 확인 때 다시 해요`); }
@@ -198,11 +211,12 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss }) {
   return { st, rep, urgent, notes };
 }
 // 실전 '끄기': 이 앱이 낸 열린 주문만 취소 → 바로 모의로
-export async function liveOff(st, toss) {
-  let n = 0;
-  try { const r = await toss('cancelOwn', {}); n = +r?.n || 0; } catch { /* 아래 */ }
-  if (st?.live) { st.live.on = false; st.live.offAt = Date.now(); for (const p of Object.values(st.pend || {})) delete p.cid; }
-  return { st, n };
+//  🔒 검토: 취소가 실패하면 (토스·runner 오류) 'cancelPend' 로 남겨 다음 확인 때 다시 · 실패를 알림에 그대로 (예전: 실패해도 '0건 취소' 로 조용히 끝남)
+export async function liveOff(st, toss, now = Date.now()) {
+  let n = 0, ok = false, why = '';
+  try { const r = await toss('cancelOwn', {}); ok = r?.ok === true; n = +r?.n || 0; why = ok ? '' : String(r?.why || '취소 못 함').slice(0, 60); } catch (e) { why = String(e?.message || e).slice(0, 60); }
+  if (st?.live) { st.live.on = false; st.live.offAt = now; st.live.cancelPend = !ok; for (const p of Object.values(st.pend || {})) delete p.cid; }
+  return { st, n, ok, why };
 }
 // 카드 줄 (실전)
 export function liveLines(st, { check = null, cfg = {} } = {}) {

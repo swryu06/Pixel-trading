@@ -96,8 +96,13 @@ test('🧠 아이 단단한 막기: 종목 밖 · 하루 12건 · 이상한 금�
 });
 
 test('🧠 아이 장부 맞추기: 분할·반올림·작은 배당은 넣음 · 큰 입금은 기다림 · 설명 안 되는 차이만 막음', () => {
-  const r = I.aiReconcile({ qty: { SPXL: 10, TQQQ: 3, VOO: 1 }, cash: 100 }, { qty: { SPXL: 30, TQQQ: 3.0005, VOO: 1 }, cash: 103 }, { total: 10000 });
+  const r = I.aiReconcile({ qty: { SPXL: 10, TQQQ: 3, VOO: 1 }, cash: 100 }, { qty: { SPXL: 30, TQQQ: 3.0005, VOO: 1 }, cash: 103 }, { total: 10000, px: { SPXL: { prev: 150, last: 50.4 } } });
   assert.equal(r.ok, true);
+  // 🔒 검토: 값 증거 없는 '같은 수만큼 더 산 것'은 분할로 안 봄 → 막기
+  const noPx = I.aiReconcile({ qty: { SPXL: 10 }, cash: 100 }, { qty: { SPXL: 20 }, cash: 100 }, { total: 10000 }); assert.equal(noPx.ok, false);
+  const samePx = I.aiReconcile({ qty: { SPXL: 10 }, cash: 100 }, { qty: { SPXL: 20 }, cash: 100 }, { total: 10000, px: { SPXL: { prev: 150, last: 151 } } }); assert.equal(samePx.ok, false, '값이 그대로면 분할 아님');
+  // 적어 둔 입금이 아직 안 들어옴 (원화 0 이어도) → 기다림 (막지 않음)
+  const wait = I.aiReconcile({ qty: {}, cash: 1100 }, { qty: {}, cash: 100, krwUsd: 0 }, { depRecent: 1000 }); assert.equal(wait.ok, true); assert.equal(wait.fxNeed, 1000);
   assert.deepEqual(r.adopt.map(a => a.kind).sort(), ['div', 'round', 'split']);
   const big = I.aiReconcile({ qty: {}, cash: 100 }, { qty: {}, cash: 5100 }, { total: 10000 }); assert.equal(big.ok, true); assert.equal(big.extra, 5000);
   const fx = I.aiReconcile({ qty: {}, cash: 1100 }, { qty: {}, cash: 100, krwUsd: 1000 }, { depRecent: 1000 }); assert.equal(fx.ok, true); assert.equal(fx.fxNeed, 1000);
@@ -156,7 +161,9 @@ function liveSt(o) { const st = led(o); st.lastD = M.lastDecided(NOW); st.live =
 
 test('🔑 실전 한 번: 한도 넘어도 규칙 주문은 자동 실행 + 사후 보고 ⚠ (승인 단계 없음)', async () => {
   const st = liveSt({ cash: { 'vault.VOO': 3000 }, val: { 'core.SPXL': 7000 }, pend: { 'vault.VOO': { act: 'buy', atD: '2026-12-29', why: 'vault' } } });
-  const T = fakeToss(st);
+  // 🔒 검토: 살 수 있는 달러가 매수 금액과 딱 같으면 수수료 자리 0.3% 를 남기고 냄 (계획과 2% 안 · 막지 않음)
+  { const s2 = structuredClone(st), T2 = fakeToss(s2); const r2 = await LV.liveRun({ st: s2, now: NOW, cfg: { stockLive: true }, toss: T2.fn }); assert.deepEqual(r2.urgent, []); assert.equal([...T2.orders.values()][0].usd, 2991.02); }
+  const T = fakeToss(st, { usd: 3100 });
   const r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: T.fn });
   assert.deepEqual(r.urgent, []);
   assert.deepEqual([...T.orders.values()].map(o => [o.cid, o.side, o.usd]), [['pt-261229-VOO-B', 'BUY', 3000]]);
@@ -207,13 +214,49 @@ test('🔑 실전: 🔒 줄이기 체결 → 그 돈은 금고로 → 그 뒤에
   assert.deepEqual([...T.orders.keys()], ['pt-261229-TQQQ-T']);
   r = await LV.liveRun({ st: r.st, now: NOW + 60e3, cfg: { stockLive: true }, toss: T.fn });
   assert.equal(T.orders.size, 1, '줄이기 체결 전엔 VOO 확정 매수 안 함');
-  const T2 = fakeToss({ w: { vault: { VOO: { cash: 1999, qty: 10 } }, core: { SPXL: { cash: 0, qty: 0 }, TQQQ: { cash: 0, qty: 60 } }, swing: { NVDL: { cash: 0, qty: 0 }, TSLL: { cash: 0, qty: 0 } } } }, { get: () => ({ ok: true, status: 'FILLED', filledQty: 20, avgPx: 100, filledUSD: 2000, comm: 1, tax: 0 }) });
+  const T2 = fakeToss({ w: { vault: { VOO: { cash: 1999, qty: 10 } }, core: { SPXL: { cash: 0, qty: 0 }, TQQQ: { cash: 0, qty: 60 } }, swing: { NVDL: { cash: 0, qty: 0 }, TSLL: { cash: 0, qty: 0 } } } }, { usd: 2100, get: () => ({ ok: true, status: 'FILLED', filledQty: 20, avgPx: 100, filledUSD: 2000, comm: 1, tax: 0 }) });
   T2.orders.set('pt-261229-TQQQ-T', { qty: 20 });
   r = await LV.liveRun({ st: r.st, now: NOW + 120e3, cfg: { stockLive: true }, toss: T2.fn });
   assert.equal(r.st.w.vault.VOO.cash, 1999, '줄이기 돈(수수료 뺀) → 금고'); assert.ok(T2.orders.has('pt-261229-VOO-L'), [...T2.orders.keys()].join());
   assert.ok(r.rep.some(x => x.startsWith('📡 지훈: ✅ 체결 TQQQ 매도 20주')));
   assert.ok(r.rep.some(x => x.startsWith('🤖 태민: 📤 주문 VOO 매수 $1,999')));
-  const off = await LV.liveOff(r.st, T2.fn); assert.equal(off.n, 1); assert.equal(off.st.live.on, false);
+  const off = await LV.liveOff(r.st, T2.fn); assert.equal(off.n, 1); assert.equal(off.st.live.on, false); assert.equal(off.ok, true); assert.equal(off.st.live.cancelPend, false);
+  // 🔒 검토: 취소 실패는 조용히 넘어가지 않음 → cancelPend 로 남아 다음 확인 때 다시
+  const bad = await LV.liveOff(structuredClone(r.st), async () => ({ ok: false, why: '서버 모드 꺼짐' })); assert.equal(bad.ok, false); assert.equal(bad.st.live.cancelPend, true); assert.match(bad.why, /서버 모드/);
+});
+
+test('🔒 검토: runner 가 모르는 주문은 36시간 뒤 닫고 잔고로 확인 · 같은 조회 오류 알림은 하루 한 번', async () => {
+  const st = liveSt({ val: { 'core.SPXL': 1000 } });
+  st.live.orders['pt-261227-SPXL-S'] = { cid: 'pt-261227-SPXL-S', k: 'core.SPXL', sym: 'SPXL', side: 'SELL', kind: 'sell', d: '2026-12-27', at: NOW - 48 * 3600e3, status: 'SUBMITTED' };
+  const T = fakeToss(st, { get: () => ({ ok: false, why: '이 앱 주문 아님' }) });
+  const r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: T.fn });
+  assert.equal(r.st.live.orders['pt-261227-SPXL-S'].final, true); assert.equal(r.st.live.orders['pt-261227-SPXL-S'].status, 'UNKNOWN');
+  const down = async op => (op === 'snap' ? { ok: false, why: '토스 응답 없음' } : { ok: true });
+  const a = await LV.liveRun({ st: r.st, now: NOW, cfg: { stockLive: true }, toss: down });
+  assert.equal(a.notes.filter(x => /토스 조회 못 함/.test(x)).length, 1);
+  const b = await LV.liveRun({ st: a.st, now: NOW + 600e3, cfg: { stockLive: true }, toss: down });
+  assert.equal(b.notes.filter(x => /토스 조회 못 함/.test(x)).length, 0, '같은 날 같은 오류는 다시 안 보냄');
+});
+
+test('🔒 검토: 분할을 장부에 넣으면 지난 종가도 분할 뒤 값으로 (일봉 분할 맞춤이 두 번 곱하지 않음)', async () => {
+  const st = liveSt({ val: { 'core.SPXL': 1500 } }); // SPXL 값 100 × 15주
+  st.px.SPXL = { d: st.lastD, c: 200 };
+  const q0 = st.w.core.SPXL.qty;
+  const T = fakeToss(st, { hold: [{ sym: 'SPXL', qty: q0 * 2, avg: 40, last: 100 }] });
+  const r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: T.fn });
+  assert.equal(r.urgent.length, 0, r.urgent.join()); assert.equal(r.st.w.core.SPXL.qty, q0 * 2); assert.equal(r.st.px.SPXL.c, 100);
+  assert.ok(r.notes.some(x => /✂ SPXL 분할 2:1/.test(x)));
+});
+
+test('🔒 검토: 백업 불러오기는 실전 켜기·장부 맞추기·다시 시작 칸을 바꾸지 않음', async () => {
+  const B = await import('../../app/js/backup.js');
+  assert.deepEqual([...B.LIVE_CTL_KEYS], ['stockLive', 'stockLiveAdopt', 'stockAiResume']);
+  const mem = new Map([['pt.settings', JSON.stringify({ stockLive: false })]]);
+  const ls = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
+  const r = B.restoreBackup({ app: B.BACKUP_APP, data: { settings: JSON.stringify({ stockLive: true, stockLiveAdopt: 'aOLD', stockAiResume: 'rOLD' }) } }, ls);
+  assert.equal(r.ok, true, r.why);
+  const o = JSON.parse([...mem.entries()].find(([k]) => /settings$/.test(k))[1]);
+  assert.equal(o.stockLive, false); assert.equal('stockLiveAdopt' in o, false); assert.equal('stockAiResume' in o, false);
 });
 
 test('🔑 켜는 길: 토스 확인 ✅ → 실전 켜기 → 장부 맞춤 (승인 단계 없음) · 장부 맞추기 = 토스 잔고', () => {
