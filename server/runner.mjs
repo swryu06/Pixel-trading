@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -480,16 +480,18 @@ function memInfo() {
     const cg = readFileSync('/proc/self/cgroup', 'utf8').split('\n').find(l => l.startsWith('0::'));
     if (cg) {
       const dir = path.join('/sys/fs/cgroup', cg.slice(3).trim()), rd = f => { try { return readFileSync(path.join(dir, f), 'utf8'); } catch { return ''; } };
-      const n = +rd('memory.current');
-      if (n > 0) return { rss: Math.round(n / 1048576), total, limit: cgLimitMB(rd('memory.high'), rd('memory.max')) }; // 한도(MemoryHigh)에 대해 잼
+      const cur = rd('memory.current'), n = +cur;
+      if (n > 0) return { rss: cgUsedMB(cur, rd('memory.stat')) ?? Math.round(n / 1048576), raw: Math.round(n / 1048576), total, limit: cgLimitMB(rd('memory.high'), rd('memory.max')) }; // 한도(MemoryHigh)에 대해 잼 · 🚑 v228.147 파일 캐시는 뺌
     }
   } catch { /* cgroup v1 등 */ }
   return { rss: Math.round((os.totalmem() - os.freemem()) / 1048576), total };
 }
 const kstHour = (t = Date.now()) => new Date(t + 9 * 3600e3).getUTCHours();
+let recycleHeldSaid = 0;
 async function recycleOnce() {
   if (busy || stopping || !pageAlive() || ctl.m.phase !== 'idle') return;
   const mem = memInfo();
+  { const s0 = loadState(); if (+s0.recycleBefore > 0 && !(+s0.recycleAfter > 0) && Date.now() - (+s0.recycleAt || 0) >= 3 * 60e3 && mem.rss > 0) saveState({ recycleAfter: mem.rss }); } // 🚑 v228.147 정리 뒤 메모리 (줄었나)
   const st = await bridge.status().catch(() => null);
   if (!st) return;
   beatSeen = beatOf(st);
@@ -497,14 +499,16 @@ async function recycleOnce() {
   const flat = !pos.length && !(+st.intents > 0);
   const idle = await bridge.idle();
   const dist = pos.length ? Math.min(...pos.map(p => (+p.px > 0 && +p.stop > 0 ? ((+p.px - +p.stop) / +p.px) * 100 : 0))) : null;
-  const last = +loadState().recycleAt || T0;
-  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, limitMB: mem.limit || null, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist, intents: +st.intents || 0 });
+  const rs = loadState(), last = +rs.recycleAt || T0;
+  const lastDrop = +rs.recycleBefore > 0 && +rs.recycleAfter > 0 ? (rs.recycleBefore - rs.recycleAfter) / rs.recycleBefore : null; // 🚑 v228.147 지난 정리가 줄인 몫
+  const d = decideRecycle({ rssMB: mem.rss, totalMB: mem.total, limitMB: mem.limit || null, upMs: Date.now() - T0, sinceRecycleMs: Date.now() - last, lastGoMs: +rs.recycleAt > 0 ? Date.now() - rs.recycleAt : null, lastDrop, kstHour: kstHour(), flat, idle, meeting: false, minStopDistPct: dist, intents: +st.intents || 0 });
+  if (d.want && Date.now() - (recycleHeldSaid || 0) > 60 * 60e3) { recycleHeldSaid = Date.now(); log(`크롬 메모리 정리 쉼 (${d.want} · ${Math.round(d.pct)}% · ${d.why === 'cool' ? '지난 정리 뒤 얼마 안 됨' : '지난 정리가 메모리를 못 줄임'})`); }
   if (d.warn) { alert(`크롬 메모리가 많아요 (${Math.round(d.pct)}%) · 손절이 가까운 보유가 있어 정리를 미뤄요`, 'mem', 60 * 60e3); hub.push('alert', { k: 'mem', x: '크롬 메모리 많음 · 정리 미룸' }); }
   if (!d.go) return;
   log(`크롬 메모리 정리 (${d.why} · ${Math.round(d.pct)}%)`);
   if (pos.length) alert(`크롬 메모리 정리 (보유 ${pos.length}개 · 약 20초)`, 'recycle', 0);
   const ok = await exclusive(() => drainAndOpen('메모리 정리', false));
-  if (ok) saveState({ recycleAt: Date.now() });
+  if (ok) saveState({ recycleAt: Date.now(), recycleBefore: mem.rss, recycleAfter: 0 });
 }
 function loopRecycle() { if (!stopping) recycleOnce().catch(e => log('정리 오류: ' + short(e))).finally(() => setTimeout(loopRecycle, 5 * 60e3)); }
 

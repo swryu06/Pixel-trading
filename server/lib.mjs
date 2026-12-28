@@ -222,7 +222,41 @@ export function cgLimitMB(highTxt, maxTxt) {
   const a = [mb(highTxt), mb(maxTxt)].filter(x => x != null);
   return a.length ? Math.min(...a) : null;
 }
+// 🚑 v228.147 memory.stat 글 → { 이름: 바이트 }
+export function cgStat(txt) {
+  const o = {};
+  for (const l of String(txt ?? '').split('\n')) { const m = l.trim().match(/^([a-z_]+)\s+(\d+)$/); if (m) o[m[1]] = +m[2]; }
+  return o;
+}
+// 🚑 v228.147 페이지 캐시(파일 캐시)를 뺀 메모리 MB: memory.current − inactive_file → 없으면 anon + kernel(또는 kernel_stack+slab+sock) → 없으면 memory.current (예전)
+//  (memory.current 는 크롬 디스크·IndexedDB 파일 캐시까지 세서 MemoryHigh 에 늘 붙어 있었음 → 5분마다 '메모리 정리' 로 페이지를 다시 열었음)
+export function cgUsedMB(curTxt, statTxt) {
+  const MB = 1048576, cur = Number(String(curTxt ?? '').trim()), st = cgStat(statTxt), ok = v => Number.isFinite(v) && v >= 0;
+  if (cur > 0 && ok(st.inactive_file) && st.inactive_file < cur) return Math.round((cur - st.inactive_file) / MB);
+  if (ok(st.anon) && st.anon > 0) {
+    const k = ok(st.kernel) ? st.kernel : (st.kernel_stack || 0) + (st.slab || 0) + (st.sock || 0) + (st.pagetables || 0);
+    return Math.round((st.anon + k) / MB);
+  }
+  return cur > 0 ? Math.round(cur / MB) : null;
+}
+// 🚑 v228.147 정리 사이 쉬기: 정리(mem·critical)는 지난 정리에서 60분 뒤 · 지난 정리가 메모리를 10% 넘게 못 줄였으면 6시간 뒤 · 'extreme' 은 30분 뒤 (크롬이 죽으면 crash 길은 그대로)
+//  s.lastGoMs = 지난 정리부터 ms (기록 없으면 null) · s.lastDrop = 지난 정리가 줄인 몫 (0.25 = 25% · 모르면 null)
+export const RECYCLE_GAP = Object.freeze({ coolMs: 60 * 60e3, extremeMs: 30 * 60e3, minDrop: 0.10, noHelpMs: 6 * 3600e3 });
+const gapOf = s => (s.lastGoMs == null || !Number.isFinite(+s.lastGoMs) ? null : +s.lastGoMs);
+export function recycleHold(s, why) {
+  const g = gapOf(s); if (g == null) return null;
+  if (why === 'extreme') return g < RECYCLE_GAP.extremeMs ? 'cool' : null;
+  if (g < RECYCLE_GAP.coolMs) return 'cool';
+  if (why !== 'age' && s.lastDrop != null && Number.isFinite(+s.lastDrop) && +s.lastDrop < RECYCLE_GAP.minDrop && g < RECYCLE_GAP.noHelpMs) return 'nohelp';
+  return null;
+}
 export function decideRecycle(s) {
+  const d = decideRecycle0(s);
+  if (!d.go) return d;
+  const h = recycleHold(s, d.why);
+  return h ? { go: false, why: h, pct: d.pct, want: d.why } : d;
+}
+function decideRecycle0(s) {
   const B = recycleBase(s);
   const pct = B.base > 0 ? (s.rssMB / B.base) * 100 : 0;
   if (!s.flat && pct > B.extreme && !s.intents) return { go: true, why: 'extreme', pct, held: true }; // 주문 중만 아니면 회의 중이어도
