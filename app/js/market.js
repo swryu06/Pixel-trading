@@ -9,7 +9,7 @@ import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { spWideList, spWide, spBars } from './simpass.js'; // 🎯🔭 v228.51 넓게 훑기 (그림자 → 증명 → 실전 · 받은 봉만)
-import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
+import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; import { evMark, evStep } from './siwanup.js'; // 📈 v228.x 장면 기대 수익 예측 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
@@ -106,7 +106,7 @@ export async function mapLimit(items, n, fn) {
 export const MIN_PICKS = 3;
 // 🔎 비슷한 장면 점수는 순서를 살짝만 바꿈 (기준선보다 0.3%p 나으면 +0.5, 나쁘면 -0.5까지). 막지는 않음
 //  🔧 v226.15 차이는 보정 전 ev − 기준선 (보정 evCal 은 모든 코인에 같은 값을 더해 기준선에는 안 더해져서, 거의 다 −0.5 바닥에 붙었음)
-export const knnTie = k => { const e = k?.n ? (k.ev - k.baseEv) : NaN; return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
+export const knnTie = k => { const e = k?.n ? (k.eL && Number.isFinite(k.ep) ? k.ep : k.ev - k.baseEv) : NaN; /* 📈 v228.x 기대 수익 예측 실전이면 그 값 */ return Number.isFinite(e) ? Math.max(-0.5, Math.min(0.5, e / 0.3 * 0.5)) : 0; };
 // 팀 눈높이 사전 검사 (AI 0원): SIM은 통과해도 팀이 늘 거절하는 모양(1시간 하락 추세, 과열, 롱 과열, 비트코인 급락장)은
 // 회의 전에 걸러서 "열린 회의는 대부분 매수로" 이어지게 합니다.
 export function teamCheck(f, deriv, btcChg24h, cfg = {}) {
@@ -266,6 +266,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       const scenes = buildScenes(series, btcBars);
       for (const s of scored) if (s.sim?.scalp) { s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim)); await new Promise(r => setTimeout(r, 0)); } // 🔧 v226.15 코인 사이에 쉼 (화면·1초 시계가 안 멈추게)
       try { for (const s of scored) if (s.sim?.knn) s.sim.knn = sgMark(s.sim.knn, cfg); } catch { /* 🛡 v228.x 거꾸로 구간이면 gd 꼬리표 (못 붙이면 예전대로) */ }
+      try { if (!ghost) evStep(cfg); for (const s of scored) if (s.sim?.knn) s.sim.knn = evMark(s.sim.knn, cfg); } catch { /* 📈 v228.x 장면 기대 수익 예측 ep (그림자면 기록만 · 실전이면 장면 신호 · 못 붙이면 예전대로) */ }
       if (!ghost) try { sceneStep(series, btcBars, scored, cfg); } catch (e) { log(`시완 새 장면 찾기 실패 (예전 것 그대로): ${e.message}`); } // 🎲 v172 (받은 봉만 · 요청 0)
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }

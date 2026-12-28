@@ -61,8 +61,10 @@ export const sgMark = (knn, cfg, G = null) => { const g = sgOf(knn, cfg, G); ret
 // 순위 장면 점수: 막힌 칸이면 가점만 0 (감점은 그대로 · 뚜렷이 거꾸로면 −0.2 까지) · 아니면 예전 값
 //  막기는 '올리지 못함'만: 낮은 칸(예: 0~40%) 의 − 예측을 0 으로 올려 그 코인을 앞당기면 안 됨
 export const sgTie = (knn, base) => (knn?.gd ? Math.min(fin(base) ? base : 0, knn.gd.inv ? -SG.pen : 0) : base);
+// 📈 v228.x 장면 신호 (siwanup 장면 기대 수익 예측이 실전이면 그 값 · 아니면 예전 '보정 평균 − 기준선')
+export const kEdge = k => (k?.eL && fin(k.ep) ? k.ep : k ? (k.calN ? k.evCal : k.ev) - k.baseEv : NaN);
 // 막힌 칸 예측을 숨길까: 예측이 + 쪽(기준선보다 나음)일 때만 · − 예측은 그대로 보여 줌 (AI 자료·직원 숫자 · 안 바뀌면 해시도 그대로)
-export const sgHide = k => { if (!k?.gd) return false; const e = (k.calN ? k.evCal : k.ev) - k.baseEv; return !(fin(e) && e <= 0); };
+export const sgHide = k => { if (!k?.gd) return false; const e = kEdge(k); return !(fin(e) && e <= 0); };
 // 막힌 칸 이어 붙이기: '40~60%'
 export function sgLine(G = sgBands()) {
   const out = []; let cur = null;

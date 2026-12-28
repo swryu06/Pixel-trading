@@ -147,7 +147,7 @@ const skView = () => { try { return S.srvView() ? engine.st?.sk || null : skSlim
 import { s4Card, s4Sum, s4In } from './strong4.js'; // 💪 v228.x 압도적 합의 매수 한 줄 (🛎 깔때기 카드 아래)
 import { mfCard, mfLine, mfSum, mfIn } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기
 import { abCard, abSum, abIn, abFunnel } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 · B안 상태
-import { csSum, csIn, csCard as cssCard } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드)
+import { csSum, csIn, csCard as cssCard } from './candscene.js'; import { swSum, swIn, swCard } from './siwanup.js'; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (🎲 카드) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (🎲 카드)
 import { wfSum, wfIn, wfCard, wfDiagLine } from './wfloor.js'; // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (관문 현황 카드 줄 · 점수 진단 한 줄)
 import { sbLine, sbSum, sbIn } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 카드 아래 한 줄)
 import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
@@ -1379,9 +1379,10 @@ function meetGateHtml(c = engine.cfg) {
 }
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 const csHtml = () => { try { return cssCard(S.srvView?.() ? engine.st?.cs || null : csIn(csSum(engine.cfg, Date.now()))); } catch (e) { return `<p class="empty">🔎 후보 고치기 줄을 못 그렸어요: ${esc(e.message)}</p>`; } }; // 🔎🛡 v228.x (☁️ 서버 보기면 서버 값)
+const swHtml = () => { try { return swCard(S.srvView?.() ? engine.st?.sw || null : swIn(swSum(engine.cfg, Date.now()))); } catch (e) { return `<p class="empty">🚧 흔들림 거르기 줄을 못 그렸어요: ${esc(e.message)}</p>`; } }; // 🚧📈 v228.x (☁️ 서버 보기면 서버 값)
 const simUpHtml = () => { try { return simUpCard(engine.cfg, J.preds(), Date.now()); } catch (e) { return `<p class="empty">🎲 시완 개선 카드를 못 그렸어요: ${esc(e.message)}</p>`; } }; // 🎲 v172 (채점 기록이 없어도 켜짐·꺼짐은 보임)
 function scalpSimCard(c, pct) {
-  if (!c.n) return `<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>${csHtml()}${simUpHtml()}`;
+  if (!c.n) return `<p class="empty">아직 채점된 기록이 없습니다. 스캘핑 분석이 돌고 35분쯤 지나면 쌓입니다.</p>${csHtml()}${swHtml()}${simUpHtml()}`;
   const cell = (h, g) => `<div><span>${h}</span><b class="${signCls(g.avg)}">${pct(g.avg)}</b><span>${g.n}건 · 오른 비율 ${g.upRate ?? '—'}%</span></div>`;
   const ok = c.bands.filter(b => b.n >= 20);
   const off = ok.filter(b => Math.abs(b.real - b.pred) > 15);
@@ -1391,7 +1392,7 @@ function scalpSimCard(c, pct) {
   const few = g => (g.n < 30 ? `<span class="muted">표본 부족 (${g.n}/30건 · 판단 안 함)</span>` : ''); // 🎲 v172: 30건 전엔 결론 내지 않음
   return `<div class="grid3">${cell('회의 후보 → 30분 뒤', c.picked)}${cell('안 고른 코인 → 30분 뒤', c.other)}${cell('박스 돌파 → 30분 뒤', c.bo)}</div>${c.bo.n < 30 ? `<p class="note">📦 박스 돌파: ${few(c.bo)}</p>` : ''}
 <table class="sb"><tr><th>흔들림 예측</th><th>건수</th><th>예측</th><th>실제 (20분 안 손절)</th></tr>${c.bands.map(b => `<tr><td>${b.band}</td><td>${b.n}</td><td>${b.pred ?? '—'}%</td><td>${b.real ?? '—'}%</td></tr>`).join('')}</table>
-${anCardHtml(c.an)}${csHtml()}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>${simUpHtml()}`;
+${anCardHtml(c.an)}${csHtml()}${swHtml()}${meetGateHtml()}<p class="note">${verdict}<br>추천 손절이 30분 안에 걸린 비율 ${c.stopHit30 ?? '—'}%<br>${(() => { const f = J.noiseFactor(); return f.x !== 1 ? `🎯 보정 ×${f.x} 적용 중: 시완 예측이 실제보다 ${f.x < 1 ? '겁이 많아' : '낙관적이라'} 추천 손절을 고를 때 흔들림 확률에 ×${f.x}를 곱합니다 (최근 ${f.n}건 기준, 표의 예측은 보정 전).` : `🎯 흔들림 보정: 채점 ${f.n}/${J.NOISE_CAL.minN}건 (모이면 자동 보정)`; })()}</p>${simUpHtml()}`;
 }
 // 💾 저장 공간 한 줄 (📏 카드): 키별 바이트 vs 약 5MB · 꽉 차서 줄인 횟수 (폰에 남음) · 메모리에만 있는 기록
 function storeLine() {
@@ -1946,6 +1947,8 @@ function fillForm(over = null) {
   if (f.elements.scoutExit) f.elements.scoutExit.value = c.scoutExit === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) f.elements.candFix.value = ['shadow', 'off'].includes(c.candFix) ? c.candFix : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) f.elements.sceneGuard.value = c.sceneGuard === 'off' ? 'off' : 'live'; // 🛡 v228.x
+  if (f.elements.shakeGate) f.elements.shakeGate.value = c.shakeGate === 'off' ? 'off' : 'live'; // 🚧 v228.x
+  if (f.elements.sceneEv) f.elements.sceneEv.value = ['shadow', 'off'].includes(c.sceneEv) ? c.sceneEv : 'auto'; // 📈 v228.x
   for (const k of ['wFloor', 'devil']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'live'; // ⚖🗣 v228.x
   if (f.elements.wFloorX) f.elements.wFloorX.value = Number.isFinite(+c.wFloorX) && +c.wFloorX >= 0.3 && +c.wFloorX <= 1 ? +c.wFloorX : 0.7;
   if (f.elements.scoreBonus) f.elements.scoreBonus.value = c.scoreBonus === 'off' ? 'off' : 'live'; // 🏅 v228.x
@@ -2161,6 +2164,8 @@ function formToCfg(f, base = null) {
   if (f.elements.scoutExit) c.scoutExit = f.elements.scoutExit.value === 'off' ? 'off' : 'live'; // 🔓 v228.x B4
   if (f.elements.candFix) c.candFix = ['shadow', 'off'].includes(f.elements.candFix.value) ? f.elements.candFix.value : 'auto'; // 🔎 v228.x
   if (f.elements.sceneGuard) c.sceneGuard = f.elements.sceneGuard.value === 'off' ? 'off' : 'live'; // 🛡 v228.x
+  if (f.elements.shakeGate) c.shakeGate = f.elements.shakeGate.value === 'off' ? 'off' : 'live'; // 🚧 v228.x
+  if (f.elements.sceneEv) c.sceneEv = ['shadow', 'off'].includes(f.elements.sceneEv.value) ? f.elements.sceneEv.value : 'auto'; // 📈 v228.x
   for (const k of ['wFloor', 'devil']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'live'; // ⚖🗣 v228.x
   if (f.elements.wFloorX) { const x = +f.elements.wFloorX.value; c.wFloorX = Number.isFinite(x) && x >= 0.3 && x <= 1 ? x : 0.7; }
   if (f.elements.scoreBonus) c.scoreBonus = f.elements.scoreBonus.value === 'off' ? 'off' : 'live'; // 🏅 v228.x

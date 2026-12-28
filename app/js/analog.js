@@ -7,7 +7,7 @@
 import { SCALP } from './sim.js';
 import { SELL } from './sellmeet.js'; // 🏃 더 들고 가기 잠금·추적 % (매도 회의 LET_RUN 과 같은 값 하나)
 
-export const ANALOG = { k: 60, warm: 60, spread: 6, minN: 20, baseEvery: 7, volBars: 48 };
+export const ANALOG = { k: 60, warm: 60, spread: 6, minN: 20, baseEvery: 7, volBars: 48, hlDays: 5 };
 const clip = (x, a, b) => Math.max(a, Math.min(b, x));
 const W = [1, 1, 0.8, 0.8, 0.8, 0.8, 0.6, 0.8, 0.4, 0.4]; // 특징별 무게 (시간대는 약하게)
 
@@ -118,7 +118,7 @@ export function buildScenes(series, btcBars) {
       if (i < ANALOG.warm) continue;
       const f = featAt(b, i, ema, btc);
       if (i + max < b.length) rows.push({ market, i, f, b, atr: atrAt(b, i) });
-      if (i === b.length - 1) now[market] = { f, atr: atrAt(b, i) };
+      if (i === b.length - 1) now[market] = { f, atr: atrAt(b, i), t: b[i].t }; // 📈 v228.x 지금 봉 시각 (최근일수록 무겁게)
     }
   }
   return { rows, now };
@@ -174,8 +174,16 @@ export function analogOf(scenes, market, { stopPct, targetPct, rtPct }) {
   const bR = baseR(scenes, sR, tR, rR), base = bR == null ? [] : [bR * stopPct - rtPct];
   const avg = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
   const ev = avg(got.map(g => g.v)), baseEv = avg(base);
+  // 📈 v228.x 장면 기대 수익 예측 (siwanup): 최근 순간일수록 무겁게 (반감기 5일) 평균 ew · 무게로 본 건수 ne
+  let ew = null, ne = null;
+  try {
+    const tm = t => (typeof t === 'number' ? t : Date.parse(t)), ref = tm(q.t) || Math.max(...got.map(g => tm(g.r.b[g.r.i]?.t) || 0));
+    const ws = got.map(g => { const a = (ref - tm(g.r.b[g.r.i]?.t)) / 864e5; return Number.isFinite(a) ? 0.5 ** (Math.max(0, a) / ANALOG.hlDays) : 1; });
+    const sw = ws.reduce((s, x) => s + x, 0), s2 = ws.reduce((s, x) => s + x * x, 0);
+    if (sw > 0) { ew = +(got.reduce((s, g, i) => s + g.v * ws[i], 0) / sw).toFixed(3); ne = +(sw * sw / s2).toFixed(1); }
+  } catch { /* 없으면 평균 그대로 */ }
   return {
     n: got.length, pWin: Math.round(got.filter(g => g.v > 0).length / got.length * 100), ev: +ev.toFixed(3),
-    baseEv: +baseEv.toFixed(3), edge: +(ev - baseEv).toFixed(3), coins: new Set(got.map(g => g.r.market)).size, pool: scenes.rows.length,
+    baseEv: +baseEv.toFixed(3), edge: +(ev - baseEv).toFixed(3), coins: new Set(got.map(g => g.r.market)).size, pool: scenes.rows.length, ...(Number.isFinite(ew) ? { ew, ne } : {}),
   };
 }

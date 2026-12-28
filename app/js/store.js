@@ -985,6 +985,9 @@ export const DEFAULT_SETTINGS = {
   oppCost: 'auto',              // 🔓 v228.x B2 ⏱ 기회비용: 'auto' 회의 길 매수 없이 60분마다 정찰 문턱 −0.025 (바닥 0.38) · 증명되면 실전 (승우 한 줄) · 'shadow' · 'off'
   scalpCrit: 'auto',            // 🔓 v228.x B3 ⚡ 스캘핑 기준: 'auto' 확신도 📊 칸을 1·5분 짧은 칸으로 · 승우 자료 하루 VaR 뺌 (증명되면 실전) · 'shadow' · 'off'
   candFix: 'auto',              // 🔎 v228.x 후보 고르기 고침: 'auto' 돌파 가점은 3일 돌파 성적 + 일 때만 · 이미 오른 코인 감점 → 그림자로 같은 스캔 '고친 쪽만 − 예전 쪽만' 30분 (비용 뺌) 40스캔↑ + · t>1 (또는 48시간 25스캔↑ +) 면 실전 · 최근 40스캔 − 면 되돌림 · 'shadow' 기록만 · 'off' 끔
+  shakeGate: 'live',            // 🚧 v228.x 흔들림 거르기 (대표님 결정 1): 'live' 시완 20분 안 흔들림 손절 확률 ≥ 35% 회의 후보는 토론·승우 안 부르고 다음 후보 (💪 압도적 합의 · 🪑 증명된 출처 자리 · 사요 5↑ 빼고) · 35%↑ 칸 최근 100건(40↑) 실제 < 30% 면 3일 쉼 · 'off' 예전대로
+  sceneEv: 'auto',              // 📈 v228.x 장면 기대 수익 예측 (대표님 결정 2): 'auto' 그림자 → 예측 4칸 순서 맞고 맨 위 칸 + · 40건↑ · t>1 (또는 48시간 25건↑) 면 실전 (승률 대신 장면 신호) · 맨 위 칸 최근 40건 − 면 그림자 · 'shadow' 기록만 · 'off' 끔
+  swV1: 1,                       // 🎲 v228.x 새로 설치한 폰은 옮기기(swMigrate) 필요 없음
   sceneGuard: 'live',           // 🛡 v228.x 시완 장면 예측 거꾸로 구간 막기: 'live' 채점 칸(10건↑)의 실제 평균 < 0 또는 실제 승률 < 예측 − 15%p 면 그 칸 예측은 점수·순위·크기를 안 올림 · AI 자료엔 '장면 예측 이 구간 안 맞음' · 'off' 예전대로
   scoutExit: 'live',            // 🔓 v228.x B4 🚩 정찰 청산: 'live' ×0.3·×0.5 구제 매수 → 최대 25분 · 손절 0.5~0.8% · +0.4% 본전 · 'off' 보통 청산
   abV1: 1,                       // 🔓 v228.x 새로 설치한 폰은 옮기기(abMigrate) 필요 없음
@@ -1519,6 +1522,13 @@ export function wfMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.wfV1 >= 1) return false; wfFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 wfMigrate();
+// 🎲 v228.x 시완 업그레이드 (대표님 결정 1·2 · 한 번만 · swV1): 칸이 없거나 모르는 값이면 기본 (shakeGate 'live' · sceneEv 'auto') · 직접 고른 값은 그대로 · 예전 백업(backup.js)도 같은 규칙
+export function swFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.shakeGate)) v.shakeGate = 'live'; if (!['auto', 'shadow', 'off'].includes(v.sceneEv)) v.sceneEv = 'auto'; v.swV1 = 1; return v; }
+export function swMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.swV1 >= 1) return false; swFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+swMigrate();
 // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 · 한 번만 · sbV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function sbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.scoreBonus)) v.scoreBonus = 'live'; v.sbV1 = 1; return v; }
 export function sbMigrate(ls = LS) {

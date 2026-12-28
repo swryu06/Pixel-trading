@@ -24,7 +24,7 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
-import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
+import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode } from './abmeet.js';
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
@@ -187,6 +187,13 @@ plRegister({ id: 'candFix', name: '🔎 후보 고르기 고침', set: 'candFix'
   progress: () => { try { const st = cfState(), S = cfStat(cfDiffs().filter(x => x.at >= (st.from || 0)).map(x => x.d)); return { n: S.n, need: CF.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: CF.proofT, noEta: 1 }; } catch { return null; } } });
 plRegister({ id: 'sceneGuard', name: '🛡 장면 예측 거꾸로 구간 막기', set: 'sceneGuard', ez: '안 맞는 예측 구간은 점수·순위·크기를 안 올림', own: 'candscene',
   state: cx => (csgMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
+// 🚧 v228.x 흔들림 거르기 (바로 실전 · 35%↑ 칸 실제 < 30% 면 3일 쉼) · 📈 장면 기대 수익 예측 (그림자 → 맨 위 칸 40건↑ + · t>1 → 실전 · 최근 40건 − 면 그림자로)
+plRegister({ id: 'shakeGate', name: '🚧 흔들림 거르기', set: 'shakeGate', ez: '20분 안 손절 확률 35%↑ 후보는 회의 안 올림 · 안 맞으면 3일 쉼', own: 'siwanup',
+  state: cx => { const p = shPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: () => { try { const c = shCal(undefined, +shState().ck || 0); return { n: c.n, need: SH.minN, m: c.real, mNeed: SH.floor, noEta: 1 }; } catch { return null; } } });
+plRegister({ id: 'sceneEv', name: '📈 장면 기대 수익 예측', set: 'sceneEv', ez: '최근일수록 무겁게 · 칸 순서 맞고 맨 위 칸 + 면 승률 대신 장면 신호', own: 'siwanup',
+  state: cx => evPhase(cx.cfg),
+  progress: () => { try { const b = evTop(); return { n: b?.n || 0, need: EV.proofN, m: b?.real ?? null, mNeed: 0, t: b?.t ?? null, tNeed: EV.proofT, noEta: 1 }; } catch { return null; } } });
 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)
 for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바닥', '점수판 무게 ×0.7 아래면 ×0.7 (학습 값 그대로)', wfPhase, wfState, 'wf', WF], ['devil', '🗣 사는 쪽 의견', '승우 관망 · 기준 − 1 위 → Haiku 근거 → 다시 · 사면 ×0.5', dvPhase, dvState, 'dv', DV]]) {
   plRegister({ id, name, set: id, ez, own: 'wfloor',

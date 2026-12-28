@@ -795,7 +795,7 @@ export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
     const r = s.stopMap?.rows?.find(x => x.stop === s.stopMap.recommend) || s.stopMap?.rows?.find(x => x.stop >= s.stopPct) || null;
     return { at, market: s.market, price: s.price, stop: s.stopPct, pNoise: r ? (r.pNoiseRaw ?? r.pNoise20) : null, // 💾 한글 이름은 안 남김 (저장소 절반)
       bo: !!(s.breakout && !s.breakout.late), weather: s.weather?.tier || null, hot: !!(s.hot && !s.top), picked: picked.has(s.market), ret30: null, hit20: null, hit30: null,
-      ...(kOld(s) ? { anP: kOld(s).pWin, anEv: kOld(s).ev, anBase: kOld(s).baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
+      ...(kOld(s) ? { anP: kOld(s).pWin, anEv: kOld(s).ev, anBase: kOld(s).baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null, ...(Number.isFinite(kOld(s).ep) ? { ep: kOld(s).ep } : {}) } : {}), // 📈 v228.x ep: 장면 기대 수익 예측 (siwanup 그림자 채점)
       ...(s.targetPct > 0 ? { tgt: s.targetPct, rt: s.rtPct, xn: null, ln: null, pg: 1, ...gpOf(s) } : {}), // 🎲 v172: 모든 코인 '규칙대로 팔았으면'(xn · anNet 과 같은 계산) · 🔧 v199 ln: 실제 계획으로 (회의 문턱)
       ...(Number.isFinite(s.rr) ? { rr: s.rr } : {}), ...(s.rc ? { rc: 1 } : {}), ...(s.ri ? { ri: 1 } : {}), ...(Array.isArray(s.kb) ? { kb: s.kb } : {}), ...(s.k2?.n ? { k2: s.k2.ev } : {}),
       ...(s.ca ? { ca: 1 } : {}), ...(s.cb ? { cb: 1 } : {}), ...(pk.has(s.market) ? { w: pickWhy(pk.get(s.market)) } : {}), // 🔎 v228.x 후보 고치기 꼬리표 (고친·예전 순위 상위) · 고른 이유
@@ -825,6 +825,7 @@ export async function scoreSimScalp(api, now = Date.now()) {
         r.ret30 = +((w30.at(-1).close / r.price - 1) * 100).toFixed(2);
         r.hit20 = w20.some(k => k.low <= lo);
         r.hit30 = w30.some(k => k.low <= lo);
+        if (r.picked && w20.length) r.r20 = +((w20.at(-1).close / r.price - 1) * 100).toFixed(2); // 🚧 v228.x 회의 후보만 20분 뒤 (흔들림 거른 후보 '샀다면')
         n++;
       }
       // 🔎 비슷한 장면 예측 채점: 그때 추천 손절·목표·비용으로 우리 매도 규칙(20분 점검·60분 정리)을 실제 봉에 따라감
