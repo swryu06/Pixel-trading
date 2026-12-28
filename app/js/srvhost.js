@@ -15,6 +15,7 @@ import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackA
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
+import { mxStorm } from './memfix.js'; // 🚑 v228.147 오류 폭풍 브레이커 정지
 import { wbOut, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 (결정 카드·차트 · 보기만)
 import { liveWaits, waitEndAt } from './waitlive.js'; // 📈 v228.14 끝난 대기·보유 코인 대기는 안 보냄
 import { spSum, spIn } from './simpass.js'; // 🎯 v228.51
@@ -918,7 +919,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const kw = engine.st?.killWhy;
       if (x.kill && engine.st.kill && kw?.by === 'drain') { engine.st.killWhy = { by: 'owner', why: '', at: now() }; try { engine.save?.(); } catch { /* 다음 저장에 */ } }
       if (!x.kill && engine.st.kill && kw?.by === 'owner' && +kw.at >= openAt) x = { ...x, kill: true, auto: false }; // 페이지를 연 뒤 대표님이 누른 멈춤은 그대로
-      if (!x.kill && engine.st.kill && (kw?.by === 'breaker' || kw?.by === 'keychk' || kw?.by === 'labmj')) { x = { ...x, kill: true, auto: false }; log(`☁️ ${kw.by === 'keychk' ? '🔐 키 점검' : kw.by === 'labmj' ? '🩻 무진 자가 진단' : '서킷 브레이커'} 멈춤은 그대로 (${kw.why || ''}) · ▶ 새 매수 다시로 풀어요`); } // 안전 멈춤 (사본이 브레이크 전 값이어도)
+      if (!x.kill && engine.st.kill && (kw?.by === 'breaker' || kw?.by === 'keychk' || kw?.by === 'labmj')) { const storm = mxStorm(kw); x = storm ? { ...x, kill: true } : { ...x, kill: true, auto: false }; log(`☁️ ${kw.by === 'keychk' ? '🔐 키 점검' : kw.by === 'labmj' ? '🩻 무진 자가 진단' : '서킷 브레이커'} 멈춤은 그대로 (${kw.why || ''}) · ${storm ? '오류가 20분 멎으면 저절로 풀려요 (오토도 대표님 설정대로)' : '▶ 새 매수 다시로 풀어요'}`); } // 안전 멈춤 (사본이 브레이크 전 값이어도) · 🚑 v228.147 오류 폭풍 정지는 오토를 끄지 않음 (memfix 가 풀 때 되살림)
       try { if (!!engine.st.kill !== !!x.kill) engine.toggleKill(); } catch { /* 그대로 */ }
       if (x.auto && !x.kill && !engine.st.auto?.on) { try { autoResume(engine, kw?.by === 'drain' && kw.ac ? kw.ac : engine.st.auto); } catch (e) { log(`☁️ 오토를 못 켬: ${e.message}`); } }
       if ((x.run || engine.st.positions?.length || engine.st.orderIntents?.length) && !engine.timer) start(); // 보유가 있으면 감시는 늘

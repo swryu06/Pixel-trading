@@ -343,6 +343,7 @@ export function installSp(Engine) {
   try { import('./meetfloor.js').then(m => m.mfInstall(Engine)).catch(() => {}); } catch { /* 🛎 v228.x 회의 매수 바닥 (90분 못 사면 조심 관문만 넘겨 ×0.3 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./waitgo.js').then(m => m.wgInstall(Engine)).catch(() => {}); } catch { /* 🟢 v228.x 👔 조건 닿으면 그냥 삼 (산 뒤 같은 코인 다른 작전 정리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./dupwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); } catch { /* ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./memfix.js').then(m => m.mxInstall(Engine)).catch(() => {}); } catch { /* 🚑 v228.147 잠깐 조회 실패는 브레이커에 안 셈 · 겹친 점검 건너뜀 · 오류 폭풍 정지는 20분 건강하면 풀림 (engine.js 안 바꿈) */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   const w0 = P.v175Wide;
   P.spInst = 1;
