@@ -10,6 +10,7 @@ export const STK_STATE = '모의 준비 중 · 토스 키 아직 없음 · 거�
 export const STK_STATE_ON = '모의 준비 중 · 토스 키 서버에 있음 · 거래 안 함'; // 🔑 v228 서버 상태의 토스 키 참·거짓 (값은 폰에 없음)
 export const stkTossLine = toss => `🔑 토스 키: ${toss === true ? '서버에 있음' : '아직 없음'}`;
 export const STK_NEXT = '토스 키(서버 sudo pt-keys) → 시세 연결 → 모의 매매';
+export const STK_NEXT_MOCK = '토스 키(서버 sudo pt-keys) → 토스 시세가 맞으면 자동으로 토스 · 아니면 야후 그대로'; // 📈 v228.172
 
 // 직원 2명 (사무실 직원·B1 연구소와 다른 새 이름)
 //  look: 사무실 캐릭터 틀(12x16)의 색·모양 (office.js drawChar 가 그림)
@@ -61,9 +62,27 @@ export function usHoursKst(ms = Date.now()) {
 
 // ── 카드 (사무실 직원 카드와 같은 #sheet-card 모양 · 글만)
 const esc0 = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export function stkSheetHtml(id, now = Date.now(), esc = esc0, toss = null) {
+// 📈 v228.172 mock: stockmock.js mockCard() 글 묶음 (있으면 모의 매매 줄 · 🚨 전부 현금 단추) · 없으면 예전 모의 준비 카드
+const ul = (a, esc) => `<ul>${a.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+export function stkSheetHtml(id, now = Date.now(), esc = esc0, toss = null, mock = null) {
   const s = stkStaff(id); if (!s) return '';
   const u = usHoursKst(now), other = u.dst ? `평시 ${US_KST.std}` : `서머타임 ${US_KST.dst}`;
+  if (mock && typeof mock === 'object' && mock.status) {
+    const A = k => (Array.isArray(mock[k]) ? mock[k].filter(Boolean).map(String) : []);
+    return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+      + `<p class="sum">📈 주식팀 · ${esc(s.tag)}</p>`
+      + `<h4>📌 상태</h4>${ul([...A('head'), stkTossLine(toss)], esc)}`
+      + (A('now').length ? `<h4>📍 지금</h4>${ul(A('now'), esc)}` : '')
+      + (A('money').length ? `<h4>💵 모의 자산</h4>${ul(A('money'), esc)}` : '')
+      + (A('trades').length ? `<h4>🧾 거래 (최근 5)</h4>${ul(A('trades'), esc)}` : '')
+      + (A('proof').length ? `<h4>📏 증명 진행</h4>${ul(A('proof'), esc)}` : '')
+      + (mock.btn !== false ? `<p class="note">${mock.halted ? '<button type="button" id="stk-resume">▶ 다시 시작</button>' : '<button type="button" id="stk-flat">🚨 전부 현금</button>'} <small>모의만 · 실제 주문 없음</small></p>` : '')
+      + `<h4>🕘 미국 정규장 (한국 시각)</h4><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li></ul>`
+      + `<h4>🕒 지금 미국 장</h4>${ul(usClockLines(now), esc)}`
+      + `<h4>🛡 모의 보호</h4>${ul(stkGuardLines(now), esc)}`
+      + `<h4>📋 하는 일</h4>${ul(s.lines, esc)}`
+      + `<h4>➡ 다음 단계</h4><ul><li>${esc(STK_NEXT_MOCK)}</li></ul>`;
+  }
   return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
     + `<p class="sum">${esc(STK_HEAD)} · ${esc(s.tag)}</p>`
     + `<h4>📋 하는 일</h4><ul>${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`

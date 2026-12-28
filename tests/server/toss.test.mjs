@@ -163,7 +163,7 @@ test('주식팀 카드: 서버 상태의 토스 키 참/거짓 → 서버에 있
   assert.equal(await V.srvToss({}, { fetchImpl: fx({ toss: true }) }), null);
   assert.equal(await V.srvToss(cfg, { fetchImpl: async () => { throw new Error('x'); } }), null);
   const main = read('app/js/main.js');
-  assert.match(main, /card\.innerHTML = stkSheetHtml\(k, Date\.now\(\), esc, v\)/);
+  assert.match(main, /card\.innerHTML = stkSheetHtml\(k, Date\.now\(\), esc, v(?:, mk)?\)/); // 📈 v228.172 mk: 모의 매매 줄
   assert.match(main, /srvToss\(engine\.cfg\)/);
 });
 
@@ -233,6 +233,6 @@ test('Caddyfile /toss: 고정 주소 openapi.tossinvest.com · GET 만 · Author
 });
 
 test('README: 맨 앞 절 = 🔑 토스 키 칸 · 토스 경로(조회만)', () => {
-  assert.match(read('app/README.md').match(/^## .*$/m)[0], /^## v228\.\S+ 🔑 토스 키 칸 · 토스 경로\(조회만\)$/);
+  assert.match(read('app/README.md'), /^## v228\.\S+ 🔑 토스 키 칸 · 토스 경로\(조회만\)$/m); // 📈 v228.172 부터 맨 앞은 주식 모의매매 절
   assert.match(read('server/README.md'), /토스 키 칸 \(골라서\)/);
 });

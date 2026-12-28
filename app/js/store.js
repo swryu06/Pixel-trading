@@ -1042,6 +1042,8 @@ export const DEFAULT_SETTINGS = {
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
+  stockMock: true,                // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 끄면 장부를 그대로 둠 · stockmock.js)
+  stockMockCapUSD: 10000,         // 📈 v228.172 주식 모의 시작 돈 (달러 · 아직 한 번도 안 샀을 때만 바뀜)
   stockAiBudgetKRW: 3000,         // 📈💰 v228.170 주식팀 아이(AI) 하루 예산 (원 · KST 하루 · 코인 AI 예산 aiDailyBudgetKRW 와 따로 셈 · 넘으면 '태민만 기록' · stockguard.js)
   skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음
   breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 '새 매수 멈춤'(kill)까지 할지 (Munder Difflin 기본값: 아니오)

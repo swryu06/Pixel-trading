@@ -13,6 +13,7 @@ import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum
 import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
+import { makeStockMock } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀)
 import { STK_STAFF, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음) · v228.169 B1 픽셀 랩스 안 구석
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
@@ -53,7 +54,7 @@ import { bithumbCheck } from './bcheck.js';
 import { gatherNews, CN_MODES } from './news.js';
 import { INSTALL_SH } from './relay-script.js';
 import { openGuide, closeGuide } from './srvguide.js';
-import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute } from './notify.js'; // ✈️ v216 텔레그램 알림
+import { tgFormFill, tgFormSave, tgSetup, tgDeps, tgMute, tgSend, tgMuted } from './notify.js'; // ✈️ v216 텔레그램 알림 · 📈 v228.172 주식 모의 하루 한 줄 (tgSend · 쓰는 기계 = 텔레그램 보내는 기계)
 import { reviewState, rules as allRules, newTrades, REVIEW } from './review.js';
 import { tutorTips, tutorState, tutorRows, tutorCard, TUTOR } from './tutor.js';
 import { scoreDiagCard } from './scorediag.js'; // 📉 v214 점수 진단 카드
@@ -1060,11 +1061,46 @@ let stkToss = null, stkTossAt = 0;
 function openStk(k) {
   const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return;
   const tv = typeof srvView?.last?.toss === 'boolean' ? srvView.last.toss : stkToss;
-  const show = v => { card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc, v); $('#sheet-x').onclick = closeSheet; };
+  const show = v => {
+    let mk = null; try { mk = stkMock ? stkMock.card(Date.now(), { viewer: stkViewer() }) : null; } catch { mk = null; } // 📈 v228.172 모의 매매 줄 (☁️ 서버 모드 폰은 서버 장부)
+    card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc, v, mk); $('#sheet-x').onclick = closeSheet;
+    const fb = $('#stk-flat'), rb = $('#stk-resume'); if (fb) fb.onclick = () => stkHalt(true, () => show(v)); if (rb) rb.onclick = () => stkHalt(false, () => show(v));
+  };
   show(tv); $('#sheet').classList.remove('hide'); beep(SFX.open, 0.03);
   if (!SRV_HOST && Date.now() - stkTossAt > 60e3 && srvUrl(engine.cfg, 'status')) { stkTossAt = Date.now(); srvToss(engine.cfg).then(v => { if (v === null) return; stkToss = v; if (v !== tv && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(v); }, () => {}); }
 }
-try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의 · 아직 쓰는 곳 없음) */ }
+try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의) */ }
+// 📈 v228.172 주식 모의매매: 쓰는 기계는 하나 (코인 텔레그램과 같은 규칙 · 서버 모드면 서버 앱 · 아니면 폰 · 서버 보기 폰은 보기만)
+let stkMock = null, stkTossC = { at: 0, v: null };
+function stkViewer() { try { if (viewer?.on) return true; } catch { return false; } return !SRV_HOST && viewOn(engine.cfg); }
+const stkWriter = () => { if (tgMuted() || stkViewer()) return false; return true; };
+async function stkTossKey() { // 🔑 서버 상태의 토스 키 참·거짓만 (값은 이 앱에 없음) · 10분 기억
+  try { if (!SRV_HOST && typeof srvView?.last?.toss === 'boolean') return srvView.last.toss; } catch { /* 아래 */ }
+  if (Date.now() - stkTossC.at < 10 * 60e3) return stkTossC.v;
+  stkTossC = { at: Date.now(), v: null };
+  try { stkTossC.v = await srvToss(engine.cfg); } catch { stkTossC.v = null; }
+  return stkTossC.v;
+}
+try {
+  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key) });
+  setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
+} catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
+// 🚨 전부 현금 · ▶ 다시 시작 (모의만): 설정 stockMockHalt 로 · ☁️ 서버 모드 폰은 그 한 칸만 서버로
+async function stkHalt(on, redraw = () => {}) {
+  const ask = on ? '🚨 모의 SPXL 을 전부 현금으로 바꾸고 전략을 멈출까요?\n(모의만 · 실제 주문 없음 · 장 중이면 지금 값, 아니면 다음 개장 값)' : '▶ 모의 전략을 다시 시작할까요?';
+  if (!confirm(ask)) return;
+  try {
+    if (viewer?.on && viewer.link) {
+      const r = await viewer.link.cmd('settings', { patch: { stockMockHalt: on } });
+      srvToast(r?.ok ? (on ? '🚨 서버 모의: 전부 현금으로 바꿔요' : '▶ 서버 모의: 다시 시작해요') : `✗ ${r?.msg || '서버가 못 받았어요'}`);
+      if (r?.ok && srvCfg) srvCfg = { ...srvCfg, stockMockHalt: on };
+      return;
+    }
+    if (!SRV_HOST && viewOn(engine.cfg)) { srvToast('☁️ 서버 보기 중이라 서버 모드에서만 보낼 수 있어요'); return; }
+    const c = S.settings(); c.stockMockHalt = on; S.saveSettings(c); engine.cfg = { ...engine.cfg, stockMockHalt: on };
+    await stkMock?.kick(); redraw();
+  } catch (e) { console.warn('📈 전부 현금', e); }
+}
 try { stkGuardBind({ load: S.load, save: S.save }, () => S.settings()); } catch { /* 📈 v228.170 보호 연결만 (모의 · 타이머는 아직 안 켬) */ }
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
@@ -1957,7 +1993,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
-const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'stockMockCapUSD', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }), pending: () => { try { return srvPending(); } catch { return null; } }, crew: () => crewNowHtml(), use: () => crewIdle() }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177 · 👥 v228.89 지금 실제 방식 표 · 회색 칸 · ☁️ 저장 줄 = 저장 diff
 function fillForm(over = null) {
   const c = over || S.settings(), f = $('#settings'); // ☁️ v228 over: 서버 설정 + 이 폰 키 (서버 모드)
@@ -2014,6 +2050,7 @@ function fillForm(over = null) {
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) f.elements[k].value = UP_MODES.includes(c[k]) ? c[k] : 'auto'; // 🎲 v172 시완 개선
   v175FormLoad(f, c); // 🌏📅💸🔭✖ v175
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
+  if (f.elements.stockMock) f.elements.stockMock.value = String(c.stockMock !== false); // 📈 v228.172 주식 모의
   if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
@@ -2240,6 +2277,7 @@ function formToCfg(f, base = null) {
   for (const k of ['simLow', 'scene2', 'simPick']) if (f.elements[k]) { const v = f.elements[k].value; c[k] = UP_MODES.includes(v) ? v : 'auto'; } // 🎲 v172 시완 개선
   v175FormSave(f, c); // 🌏📅💸🔭✖ v175
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
+  if (f.elements.stockMock) c.stockMock = f.elements.stockMock.value !== 'false'; // 📈 v228.172 주식 모의
   if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기

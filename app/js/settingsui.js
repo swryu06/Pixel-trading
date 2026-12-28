@@ -35,6 +35,8 @@ export const FIELDS = {
   maxPositionPct: ['base', '한 코인 최대 비중 %', '한 번에 사는 금액의 상한'],
   maxOpen: ['base', '동시 보유 최대', '한 번에 들고 있을 코인 수'],
   aiDailyBudgetKRW: ['base', 'AI 하루 한도 (원)', '넘으면 그날 AI 회의를 쉬어요'],
+  stockMock: ['base', '📈 주식 모의매매', 'SPXL 200일선 · 모의만 (실제 주문 없음)'], // 📈 v228.172
+  stockMockCapUSD: ['base', '📈 주식 모의 시작 돈 ($)', '처음 살 때까지만 바뀜'], // 📈 v228.172
   stockAiBudgetKRW: ['base', '📈 아이(주식 AI) 하루 한도 (원)', '코인 AI 한도와 따로 · 넘으면 태민만 기록'], // 📈💰 v228.170
   always: ['base', '시간 제한 없음', '켜면 24시간 일해요 (아래 시간표 무시)'],
   wdS: ['base', '평일 시작', '한국 시간'],
@@ -666,7 +668,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
 // 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
 //  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
 export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
-export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockAiBudgetKRW: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockAiBudgetKRW: 0, stockMockCapUSD: 100, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
 export function numsSave(c, get, keys) {
   let kept = 0;
   for (const k of keys) {
