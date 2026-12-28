@@ -214,8 +214,9 @@ test('⑬ 📋 한 줄 · ☁️ 서버 stSlice dsc → 폰 dscView · ⚙ 네 �
   assert.ok(B.LEVER_KEYS.includes('deskScoreSt'));
   assert.ok(read('app/sw.js').includes("'js/deskscore.js'"));
   assert.ok(read('app/README.md').includes('\n## v228.73 🧠 유진 점수 하나로 (바로 실전 · 처음 30번 절반 크기)'));
+  // 🔑 v228.x 토스 키 칸·토스 경로 안내(server/README.md)는 대표님 결정 ('토스칸 추가에 서버업뎃') → 안내 글만 뺌
   // 🚑 v228.147 서버 메모리 고침(lib.mjs·runner.mjs)은 대표님 지시로 바꿈 → 이 둘만 뺌 · 🧾 v228.x 서버 기록 안 잃게(mode.mjs)도 대표님 승인
-  const diff = execSync("git diff --name-only b6bd24a -- app/js/engine.js app/js/broker.js server ':!server/lib.mjs' ':!server/runner.mjs' ':!server/mode.mjs'", { cwd: new URL('../../', import.meta.url) }).toString().trim();
+  const diff = execSync("git diff --name-only b6bd24a -- app/js/engine.js app/js/broker.js server ':!server/lib.mjs' ':!server/runner.mjs' ':!server/mode.mjs' ':!server/README.md'", { cwd: new URL('../../', import.meta.url) }).toString().trim();
   assert.equal(diff, '', 'engine.js·broker.js·server 안 건드림');
 });
 
