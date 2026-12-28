@@ -10,7 +10,7 @@ import { fnv2, DENY_KEYS, validKey } from './synccore.mjs';
 // app/js/backup.js SECRET_KEYS 와 같아야 함 (테스트가 확인)
 export const SECRET_KEYS = ['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayKey', 'tgToken', 'tgChat', 'fenceTok'];
 // 폰에서 보낸 설정으로 서버 쪽 값이 바뀌면 안 되는 것 (키 + 서버 주소)
-export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP']);
+export const STRIP_KEYS = new Set([...SECRET_KEYS, 'relayIP', 'toss']); // 🔑 v228 toss: 토스 키 칸 (서버 키 파일에만 · 폰 설정으로 못 넣음)
 // 상태 응답에서 이름만 봐도 비밀인 칸은 통째로 뺌
 const SECRET_NAME = /secret|token|apikey|api_key|password|passwd|relaykey|privatekey|fencetok/i;
 
@@ -559,6 +559,7 @@ export async function handle(req, ctx) {
       if (M) extra.mode = M.summary();
       if (typeof ctx.tg === 'function') extra.tg = !!ctx.tg(); // 텔레그램이 있나 (참/거짓만)
       if (typeof ctx.hasKeys === 'function') extra.keys = !!ctx.hasKeys();
+      if (typeof ctx.toss === 'function') extra.toss = !!ctx.toss(); // 🔑 v228 토스 키가 서버에 있나 (참/거짓만 · 값·길이 없음)
       if (ctx.hub) extra.streams = ctx.hub.size;
       Object.assign(extra, ctx.extra?.() || {});
       let tm = null;

@@ -218,7 +218,7 @@ import { secretVals as rcVals } from './migrate.js';
 import { makeViewer, VMSG } from './viewer.js'; // ☁️ v228 서버 모드: 보기만 폰 (실시간 · 버튼은 서버로)
 import { makeDataUse, dataLine } from './datause.js'; // 📶 v228 데이터 사용량
 import { loadOn, SM_MSG, fenceNow, offCost, offCostText, SRV_INSTALL_CMD } from './srvmode.js'; // ☁️ v228 서버 모드 켜기·끄기
-import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
+import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK, srvToss } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; // 🧾 v226.11 매매·회의 번호
 import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
 import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
@@ -1054,7 +1054,15 @@ let bmVC = { t: 0, v: null }; // 🏛 폰 혼자면 2초 기억 (3D 0.5초마다
 function bmView() { const sv = !!S.srvView?.(), t = Date.now(); try { if (sv) return engine.st?.lbmView ?? null; if (t - bmVC.t < 2e3) return bmVC.v; bmVC = { t, v: bmIn(bmSum(engine.cfg, t)) }; return bmVC.v; } catch { return null; } } // 🏛 v228.103 회의실 (☁️ 폰은 서버 값)
 function labDetail(id) { if (id === 'meet') { try { return bmHtml(bmView(), esc, Date.now()); } catch { return ''; } } const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
 // 📈 v228.167 주식팀 자리: 카드만 (거래·네트워크·AI·저장 없음 · 서버 페이지면 숨김)
-function openStk(k) { const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return; card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc); $('#sheet').classList.remove('hide'); $('#sheet-x').onclick = closeSheet; beep(SFX.open, 0.03); }
+// 🔑 v228 토스 키: 서버 상태의 참·거짓만 (서버 보기면 받은 상태 · 아니면 카드를 열 때 1분에 한 번 /srv/status) · 키 값은 폰에 없음
+let stkToss = null, stkTossAt = 0;
+function openStk(k) {
+  const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return;
+  const tv = typeof srvView?.last?.toss === 'boolean' ? srvView.last.toss : stkToss;
+  const show = v => { card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc, v); $('#sheet-x').onclick = closeSheet; };
+  show(tv); $('#sheet').classList.remove('hide'); beep(SFX.open, 0.03);
+  if (!SRV_HOST && Date.now() - stkTossAt > 60e3 && srvUrl(engine.cfg, 'status')) { stkTossAt = Date.now(); srvToss(engine.cfg).then(v => { if (v === null) return; stkToss = v; if (v !== tv && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(v); }, () => {}); }
+}
 try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의 · 아직 쓰는 곳 없음) */ }
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)

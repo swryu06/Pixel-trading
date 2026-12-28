@@ -128,6 +128,8 @@ let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
     const w = String(o.tgFail.why || "").replace(/[^0-9가-힣 ]/g, "").slice(0, 12) || "모름", ag = Math.max(0, Math.round((+o.tgFail.ago || 0) / 60));
     console.log(`⚠ 텔레그램: 있음 · 그런데 마지막 서버 알림이 안 갔어요 (${ag}분 전 · ${w}) → sudo pt-keys (Enter 만 5번) 로 시험 메시지 · 안 오면 토큰·채팅 ID 를 다시 넣기 (온 뒤에도 이 줄은 다음 알림이 갈 때까지 남아요)`);
   } else if (o.tg === true) console.log("텔레그램: 있음");
+  // 🔑 v228 토스 키 (pt-keys 토스 칸) · 서버에 있나만 (값·길이 안 보임)
+  if (typeof o.toss === "boolean") console.log("토스 키: " + (o.toss ? "있음" : "없음"));
   if (o.newVer) console.log("🆕 새 앱 있음: " + o.newVer + " (폰 서버 카드에서 받기)");
 });'
 fi

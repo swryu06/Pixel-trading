@@ -359,6 +359,65 @@
 		import news /api/v1/announcements?os=web&page=1&per_page=20&category=trade {$UP_MGR:https://api-manager.upbit.com}
 	}
 
+	# 🔑 v228 토스증권 Open API 길 (조회만 · 대표님 허락) · /toss/<경로> → openapi.tossinvest.com/<경로>
+	#  GET 만 (주문·이체·출금은 이 길로 절대 안 감 · 405) · 비밀번호(X-Relay-Key) · 앱 주소에서만 · 경로는 영문·숫자·_·- 조각만 (.. 없음)
+	#  앱이 보낸 Authorization 은 버림 (토스 키는 나중에 서버가 넣음 · 폰에는 토스 키가 없음) · 쿠키·개인 정보 안 보냄 · 다른 곳으로 보내기(3xx) 막음
+	handle /toss/* {
+		@tsbad not method GET
+		handle @tsbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@tsorigin {
+			header Origin *
+			not header Origin "{$APP_ORIGIN}"
+		}
+		handle @tsorigin {
+			respond "bad origin" 403
+		}
+		@tp path_regexp tp ^/toss/([A-Za-z0-9_-]{1,64}(?:/[A-Za-z0-9_-]{1,64}){0,7})$
+		handle @tp {
+			rewrite * /{re.tp.1}?{query}
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$TOSS_API:https://openapi.tossinvest.com} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -X-Pt-Srv
+				header_up -X-Pt-Fence
+				header_up -X-Pt-Ord
+				header_up -Origin
+				header_up -Referer
+				header_up -Cookie
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -Forwarded
+				header_up -X-Real-Ip
+				header_up -Sec-*
+				header_down -Access-Control-Allow-Origin
+				header_down -Set-Cookie
+				header_down -Location
+				transport http {
+					dial_timeout 5s
+					response_header_timeout 10s
+					read_timeout 15s
+				}
+				@tsredir status 3xx
+				handle_response @tsredir {
+					header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+					respond "upstream redirect blocked" 502
+				}
+			}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad path" 400
+		}
+	}
+
 	handle {
 		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
 		respond "not found" 404

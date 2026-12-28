@@ -6,6 +6,8 @@ import { usClockLines } from './stockcore.js'; // 📈 v228.168 장 시간·휴�
 
 export const STK_HEAD = '📈 주식팀 (모의 준비)';
 export const STK_STATE = '모의 준비 중 · 토스 키 아직 없음 · 거래 안 함';
+export const STK_STATE_ON = '모의 준비 중 · 토스 키 서버에 있음 · 거래 안 함'; // 🔑 v228 서버 상태의 토스 키 참·거짓 (값은 폰에 없음)
+export const stkTossLine = toss => `🔑 토스 키: ${toss === true ? '서버에 있음' : '아직 없음'}`;
 export const STK_NEXT = '토스 키(서버 sudo pt-keys) → 시세 연결 → 모의 매매';
 
 // 직원 2명 (사무실 직원·B1 연구소와 다른 새 이름)
@@ -58,13 +60,13 @@ export function usHoursKst(ms = Date.now()) {
 
 // ── 카드 (사무실 직원 카드와 같은 #sheet-card 모양 · 글만)
 const esc0 = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export function stkSheetHtml(id, now = Date.now(), esc = esc0) {
+export function stkSheetHtml(id, now = Date.now(), esc = esc0, toss = null) {
   const s = stkStaff(id); if (!s) return '';
   const u = usHoursKst(now), other = u.dst ? `평시 ${US_KST.std}` : `서머타임 ${US_KST.dst}`;
   return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
     + `<p class="sum">${esc(STK_HEAD)} · ${esc(s.tag)}</p>`
     + `<h4>📋 하는 일</h4><ul>${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
-    + `<h4>📌 상태</h4><ul><li>${esc(STK_STATE)}</li></ul>`
+    + `<h4>📌 상태</h4><ul><li>${esc(toss === true ? STK_STATE_ON : STK_STATE)}</li><li>${esc(stkTossLine(toss))}</li></ul>`
     + `<h4>🕘 미국 정규장 (한국 시각)</h4><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li></ul>`
     + `<h4>🕒 지금 미국 장</h4><ul>${usClockLines(now).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
     + `<h4>➡ 다음 단계</h4><ul><li>${esc(STK_NEXT)}</li></ul>`;

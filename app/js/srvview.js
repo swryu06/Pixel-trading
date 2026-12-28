@@ -29,6 +29,11 @@ export async function srvGet(cfg, { fetchImpl = globalThis.fetch, timeoutMs = SR
   if (!j || j.ok !== true) throw new Error(String(j?.err || '서버 상태를 못 읽음'));
   return j;
 }
+// 🔑 v228 주식팀 카드용: 서버 상태의 토스 키 참·거짓만 (true · false · 모르면 null) · 앱이 준비 중(ok:false)이어도 칸은 있음 · 값은 서버 밖으로 안 나옴
+export async function srvToss(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 8e3 } = {}) {
+  const u = srvUrl(cfg, 'status'); if (!u) return null;
+  try { const r = await fetchImpl(u, { headers: hdr(cfg), cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }); if (!r.ok) return null; const j = await r.json(); return typeof j?.toss === 'boolean' ? j.toss : null; } catch { return null; }
+}
 export async function srvCmd(cfg, cmd, extra = {}, { fetchImpl = globalThis.fetch, timeoutMs = SRV.cmdMs } = {}) {
   const u = srvUrl(cfg, 'cmd'); if (!u) return { ok: false, msg: '⚙ 서버 고정 IP 가 없어요' };
   const body = { cmd, ...extra };

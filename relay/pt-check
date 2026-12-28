@@ -226,6 +226,8 @@ async function scan() {
   // 무엇이 샜는지(빗썸·Claude·텔레그램)만 기억 → 고치는 법을 그것에 맞춤 (값은 안 냄)
   const KIND = { bithumbKey: "bithumb", bithumbSecret: "bithumb", claudeKey: "claude", tgToken: "tg" };
   const strong = Object.keys(KIND).map(f => [str(o[f]), KIND[f]]).filter(([v]) => v.length >= 8);
+  // 🔑 v228 토스 키 (pt-keys 토스 칸 · 있을 때만) 도 같이 찾음
+  if (o.toss && typeof o.toss === "object") for (const f of ["k1", "k2"]) { const v = str(o.toss[f]); if (v.length >= 8) strong.push([v, "toss"]); }
   let ft = ""; try { ft = fs.readFileSync(E.PT_FT, "utf8").trim(); } catch {} // 서버 주문 표 (root 가 읽음)
   const weak = [str(o.relayKey), ft].filter((v, i, a) => v.length >= 8 && a.indexOf(v) === i && !strong.some(([x]) => x === v));
   if (!strong.length && !weak.length) return out("WARN", "키 값이 없어 로그 검사를 건너뜀");
@@ -309,8 +311,8 @@ async function scan() {
   const list = all.slice(0, 6).join(", ") + (all.length > 6 ? ` 외 ${all.length - 6}곳` : "");
   const full = jOk && !late && !bad.length; // 끝까지 다 봤을 때만 "없음" 이라고 말함
   if (sev.includes(1)) {
-    const nm = { bithumb: "빗썸 키", claude: "Claude 키", tg: "텔레그램 토큰" }, fx = { bithumb: `빗썸에서 키 새로 만들기 (허용 IP ${E.PT_WANT || "13.124.119.8"})`, claude: "Claude 콘솔에서 키 새로 만들기", tg: "텔레그램 BotFather 에서 토큰 새로 받기" };
-    const ks = ["bithumb", "claude", "tg"].filter(k => kinds.has(k));
+    const nm = { bithumb: "빗썸 키", claude: "Claude 키", tg: "텔레그램 토큰", toss: "토스 키" }, fx = { bithumb: `빗썸에서 키 새로 만들기 (허용 IP ${E.PT_WANT || "13.124.119.8"})`, claude: "Claude 콘솔에서 키 새로 만들기", tg: "텔레그램 BotFather 에서 토큰 새로 받기", toss: "토스증권에서 키 새로 받기" };
+    const ks = ["bithumb", "claude", "tg", "toss"].filter(k => kinds.has(k));
     out("BAD", `키 값이 ${all.length}곳에서 보여요: ${list} (${ks.map(k => nm[k]).join("·")} · 값은 안 보여 줌) → 그 파일·기록을 지우고 ${ks.map(k => fx[k]).join(" · ")} → sudo pt-keys`);
   } else if (all.length) out("WARN", `전달 서버 비밀번호·서버 주문 표가 ${all.length}곳에서 보여요: ${list} (빗썸 키는 없음) → 남에게 보이지 않게 지우기`);
   else if (full) out("OK", `키 값이 로그·백업에 없음 (저널 + 파일 ${files}개 봄 · 값은 안 보여 줌)`);

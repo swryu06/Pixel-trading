@@ -46,6 +46,9 @@ let tg = null; // 텔레그램 (서버 알림용, 키 파일에서)
 // 🔧 리허설 5회차 fresh24: 알림이 안 가도 pt-srv-status 는 '텔레그램: 있음' 뿐이었음 (실패는 최근 기록 8줄에만 · 금방 밀려남) → 마지막 실패를 상태에 (텔레그램 값을 바꾸면 지움)
 let tgFail = null;
 let hasKeys = false;
+// 🔑 v228 토스 키 (pt-keys 토스 칸 · 골라서): 이 프로그램 메모리에만 · 크롬 속 앱·폰·백업·상태에는 절대 안 줌 (상태는 있음/없음 참·거짓만)
+//  아직 토스에 보내는 요청 없음 (토스 Open API 주소·인증 방식을 확인한 뒤에)
+let tossKeys = null;
 let reboot = false;
 // 🔧 설치 리허설: 앱 열기 연달은 실패 수 · 종류 (pt-srv-status 요약 줄 · 값 대신 종류만)
 let appFail = 0, appFailWhy = '';
@@ -67,7 +70,7 @@ function readFenceTok() { try { const t = readFileSync(FENCE_TOKEN_FILE, 'utf8')
 //  · 지우는 것은 파일이 정말 없거나 비었을 때만 · 못 읽은 동안은 secretsErr 에 이유 (상태·pt-keys 가 봄)
 let lastSecrets = null, secretsErr = '';
 function readSecrets() {
-  const noKeys = () => { lastSecrets = null; secretsErr = ''; const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
+  const noKeys = () => { lastSecrets = null; secretsErr = ''; const ft = readFenceTok(); values = ft ? [ft] : []; masks = ft ? [ft] : []; hasKeys = false; tg = null; tossKeys = null; const ip = readIP(); return { ...(ip ? { relayIP: ip } : {}), ...(ft ? { fenceTok: ft } : {}) }; };
   const keepOld = why => {
     secretsErr = why; log('키 파일을 못 읽음 (' + why + ') → 예전 키로 계속 · sudo pt-keys (Enter 만 5번) 로 고치기');
     return lastSecrets ? { ...lastSecrets } : noKeysErr(why);
@@ -84,8 +87,11 @@ function readSecrets() {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return keepOld('모양이 깨짐');
   const ip = readIP(); if (ip) o.relayIP = ip;
   const ft = readFenceTok(); if (ft) o.fenceTok = ft;
-  values = secretValues(o);
-  masks = maskValues(o);
+  // 토스 키는 떼어 메모리에만 (아래 o 는 bridge.secrets 로 앱에 감 → toss 칸은 절대 안 남김) · 로그 가리기 값에는 넣음
+  const tk = tossOf(o.toss); delete o.toss; tossKeys = tk;
+  const tv = tk ? [tk.k1, tk.k2] : [];
+  values = [...secretValues(o), ...tv];
+  masks = [...maskValues(o), ...tv];
   hasKeys = !!(o.bithumbKey && o.bithumbSecret);
   // 🔧 설치 리허설: pt-keys 에서 '-' 로 지운 Claude·텔레그램 칸은 앱에도 빈 값으로 (안 보내면 앱이 예전 값을 계속 씀) · 빗썸 키가 있는 파일일 때만
   if (hasKeys) for (const k of ['claudeKey', 'tgToken', 'tgChat']) if (typeof o[k] !== 'string') o[k] = '';
@@ -93,6 +99,7 @@ function readSecrets() {
   lastSecrets = o; secretsErr = '';
   return o;
 }
+function tossOf(t) { const ok = v => typeof v === 'string' && /^[\x21-\x7e]{8,512}$/.test(v); return t && typeof t === 'object' && !Array.isArray(t) && ok(t.k1) && ok(t.k2) ? { k1: t.k1, k2: t.k2 } : null; }
 const redactAll = s => redactValues(s, masks.flatMap(v => [v, JSON.stringify(v).slice(1, -1)]));
 
 // ── 텔레그램 알림 (종류마다 gap 에 한 번까지) · 토큰은 로그에 안 씀
@@ -569,7 +576,7 @@ function serve(token) {
     }
     const r = await handle({ method: req.method, path: req.url, body, headers: req.headers }, {
       bridge, mode: ctl, hub, cids, mirror, up: () => Math.round((Date.now() - T0) / 1e3), reload, update, keys, hold,
-      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys,
+      newVer: () => (newV && loadedV && newV !== loadedV ? newV : ''), values: masks, token, tg: () => !!tg, hasKeys: () => hasKeys, toss: () => !!tossKeys,
       proto: () => proto, pageUp: pageAlive,
       extra: () => ({ audit: audits.last, reboot, mem: memInfo(), stream: hub.stats(), ...(appFail ? { appFail, appFailWhy } : {}), ...(secretsErr ? { keysErr: secretsErr } : {}), ...(tg && tgFail ? { tgFail: { ago: Math.round((Date.now() - tgFail.at) / 1e3), why: tgFail.why } } : {}),
         // 🔧 리허설 4회차: pt-srv-stop·설치가 막아 둔 새 매수 멈춤이 남은 시간 (끊긴 설치 뒤 pt-srv-status 가 까닭·풀리는 때를 보여 줌)

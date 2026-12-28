@@ -243,8 +243,8 @@ const bk = async m => { for (let w = 0; w < 10; w++) { const j = await call('/cm
     }
     put('live.json', T0, 'live', data);
   }
-  // 3) 사본 거울의 거래 일지 (마지막 값)
-  try { const meta = JSON.parse(rd(path.join(LIB, 'mirror', 'meta.json')) || 'null'); const f = meta && meta.keys && meta.keys.journal && meta.keys.journal.file; if (f && /^[A-Za-z0-9._-]+$/.test(f)) { const raw = rd(path.join(LIB, 'mirror', 'v', f)); if (raw) put('mirror.json', T0, 'mirror', { journal: raw }); } } catch {}
+  // 3) 사본 거울의 기록 (마지막 값) · 🔑 v228 업데이트 검사: 거래 일지만이 아니라 교훈·회의 결과·AI 비용도 (서버 앱이 답이 없어 1)·2) 를 못 받아도 거울은 디스크에 있음)
+  try { const meta = JSON.parse(rd(path.join(LIB, 'mirror', 'meta.json')) || 'null'); const d = {}; for (const k of KEYS) { const f = meta && meta.keys && meta.keys[k] && meta.keys[k].file; if (f && /^[A-Za-z0-9._-]+$/.test(f)) { const raw = rd(path.join(LIB, 'mirror', 'v', f)); if (raw) d[k] = raw; } } put('mirror.json', T0, 'mirror', d); } catch {}
   // 4) 켜기 전 사본 (그대로 · 키 값 검사)
   try { for (const f of fs.readdirSync(LIB).filter(x => /^preimport-\d{10,16}\.json$/.test(x))) { const raw = rd(path.join(LIB, f)); if (raw && !leak(raw)) { fs.writeFileSync(path.join(OUT, f), raw, { mode: 0o600 }); n++; } } } catch {}
   console.log('예전 서버 거래 기록 보관: ' + n + '개');
