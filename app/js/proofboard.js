@@ -29,7 +29,7 @@ import { CF, cfPhase, cfState, cfDiffs, cfFrom, stat as cfStat, sgMode as csgMod
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLive } from './abmeet.js';
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
 import { MT, mtPhase, mtState, mtLast } from './meettwo.js'; // 👯 v228.x
-import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode, agRestLeft, agRecent, agState } from './aceaggr.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
+import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode, agRestLeft, agRecent, agState } from './aceaggr.js'; import { AL, alMissMode, alTuneMode, alTuneOn, alMissBlock, alState } from './acelearn.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -215,6 +215,13 @@ plRegister({ id: 'meetTwo', name: '👯 한 회의에서 2개 사기', set: 'mee
 plRegister({ id: 'aceAggr', name: '🔥 승우 공격 성향', set: 'aceAggr', ez: '관망도 비용 · 확신 기준 50 · 이유 없는 관망은 작게 사기 ×0.3', own: 'aceaggr',
   state: cx => (agMode(cx.cfg) === 'off' ? 'off' : agRestLeft(cx.now) ? 'rest' : 'live'), // ↩ 쉬는 중 → 'rest'
   progress: cx => { let T = []; try { T = agRecent(cx.cfg || {}, cx.trades() || [], cx.now || Date.now(), agState().from); } catch { T = []; } const s = T.reduce((a, b) => a + b, 0); return { n: T.length, need: AG.n, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
+// 🧪📈 v228.x 승우 지난 실수 · 확신도 자동 (바로 실전 · 기록만 보여 줌)
+plRegister({ id: 'aceMiss', name: '🧪 승우 지난 실수', set: 'aceMiss', ez: '최근 3일 관망 30분 ±1%↑ 최대 3줄을 승우 자료 끝에', own: 'acelearn',
+  state: cx => (alMissMode(cx.cfg) === 'off' ? 'off' : 'live'),
+  progress: cx => { let n = 0; try { const t = alMissBlock(cx.cfg, cx.now); n = t ? t.split('\n').length : 0; } catch { n = 0; } return { n, need: 3, m: null, noEta: 1 }; } });
+plRegister({ id: 'aceTune', name: '📈 승우 확신도 자동', set: 'aceTune', ez: `하루 한 번 · 관망이 더 나으면 −${AL.step} (${AL.lo}) · 산 것 손해면 +${AL.step} (${AL.hi})`, own: 'acelearn',
+  state: cx => (alTuneMode(cx.cfg) === 'off' ? 'off' : alTuneOn(cx.cfg) ? 'live' : 'rest'),
+  progress: cx => { let c = null; try { c = alState().chk; } catch { c = null; } const ok = Array.isArray(c); return { n: ok ? +c[1] || 0 : 0, need: AL.hN, m: ok && Number.isFinite(+c[2]) && c[2] != null ? +c[2] : null, mNeed: AL.hMin, noEta: 1 }; } });
 // ⚖ v228.x 직원 점수 영점 (바로 실전 · 영점 덕분에만 산 거래 최근 10건(5건↑) 합 < 0 → 3일 쉼)
 plRegister({ id: 'scoreCenter', name: '⚖ 직원 점수 영점', set: 'scoreCenter', ez: '직원마다 3일 점수 평균을 0 으로 (±2) · 기록·EV 는 원래 점수', own: 'scorezc',
   state: cx => { const p = zcPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },

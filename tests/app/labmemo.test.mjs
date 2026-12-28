@@ -252,7 +252,7 @@ test('고리·화면 자리 (소스): agents 두 줄 · 서버 lm · 폰 lmView 
   const ag = read('app/js/agents.js');
   assert.match(ag, /import \{ lmLine \} from '\.\/labmemo\.js';/);
   assert.match(ag, /const lmA = skip \? '' : \(\(\) => \{ try \{ return lmLine\(pick, ctx, 'ACE'\); \} catch \{ return ''; \} \}\)\(\);/);
-  assert.match(ag, /\$\{lmA \? `\\n\\n\$\{lmA\}` : ''\}`, \/\/ 🔍/);
+  assert.match(ag, /\$\{lmA \? `\\n\\n\$\{lmA\}` : ''\}(?:\$\{mxA \? `\\n\\n\$\{mxA\}` : ''\})?`, \/\/ 🔍/); // 🧪 v228.x 지난 실수 줄(mxA)이 연구소 메모 뒤에 붙음
   assert.match(ag, /lmLine\(pick, ctx, 'INSP'\)/);
   assert.equal((ag.match(/lmLine\(/g) || []).length, 2);
   assert.doesNotMatch(read('app/js/dainmix.js'), /lmLine/);

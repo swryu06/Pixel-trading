@@ -1012,6 +1012,9 @@ export const DEFAULT_SETTINGS = {
   wfV1: 1,                      // ⚖🗣 v228.x 새로 설치한 폰은 옮기기(wfMigrate) 필요 없음
   aceAggr: 'live',              // 🔥🪙 v228.x 승우 공격 성향 (대표님 결정 '1,2'): 'live' 승우 지시문에 '관망도 비용 · 비용 뺀 기대 수익 + 면 산다 · 애매하면 작게' + 확신 기준 50 · 관망인데 위험 신호 코드가 없고 HARD 막음 없고 기대 수익 + 면 작게 사기 ×0.3 · 'off' 예전 지시문 · 기준 60
   agV1: 1,                      // 🔥 v228.x 새로 설치한 폰은 옮기기(agMigrate) 필요 없음
+  aceMiss: 'live',              // 🧪 v228.x 승우 지난 실수 (대표님 결정 17): 'live' 승우 결재 자료 끝에 최근 3일 관망 중 30분 비용 뺀 +1%↑ 2줄 · −1%↓ 1줄 (채점 끝난 줄만 · 10분 기억) · 'off' 없음
+  aceTune: 'live',              // 📈 v228.x 승우 확신도 자동 (대표님 결정 20): 'live' 하루 한 번 09시 뒤 첫 회의 · 산 것 20줄 평균 < −0.10% → 확신 기준 +5 (최대 60) · 관망 40줄 평균 > +0.10% 이고 산 것보다 높으면 −5 (최소 45) · 🔥 끄면 안 함·되돌림 · 'off' 안 함
+  alV1: 1,                      // 🧪📈 v228.x 새로 설치한 폰은 옮기기(alMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
   dwV1: 1,                       // ⏳⏳ v228.137 새로 설치한 폰은 옮기기(dwMigrate) 필요 없음
@@ -1559,6 +1562,13 @@ export function agMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.agV1 >= 1) return false; agFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 agMigrate();
+// 🧪📈 v228.x 승우 지난 실수 · 확신도 자동 (대표님 결정 '17, 20' · 한 번만 · alV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function alFixS(v) { if (!v || typeof v !== 'object') return v; for (const k of ['aceMiss', 'aceTune']) if (!['live', 'off'].includes(v[k])) v[k] = 'live'; v.alV1 = 1; return v; }
+export function alMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.alV1 >= 1) return false; alFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+alMigrate();
 // ⚙ 저장할 때 🔥 켬/끔이 바뀌면 확신 기준도 같이 (끔: 50 → 60 · 켬: 60 → 50 · 다른 값은 직접 고른 값이라 그대로)
 export function agSync(c, was, conf0 = undefined) {
   if (!c || typeof c !== 'object') return c;
