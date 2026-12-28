@@ -141,6 +141,23 @@ test('📈 실전이면 장면 신호가 이 예측: kEdge · knnTie · sceneFor
   assert.equal(C.sgHide({ ...k, ep: -0.3, eL: 1, gd: { b: 'x', inv: 0 } }), false, '− 예측은 숨기지 않음');
 });
 
+test('📈 실전이어도 승률 칸 막기(gw)는 예전 승률·평균 쓰는 곳에 그대로 (+ 예전 값으로 코인을 못 올림) · 그림자면 예전과 같음', () => {
+  const N = { bands: [{ a: 0, b: 101, n: 0, avg: null }] };
+  const k = { n: 60, coins: 5, pWin: 30, ev: 0.4, baseEv: -0.1, gd: { b: '0~40%', inv: 0 } };
+  const L = W.evMark(k, {}, { C: { G: N, cal: null, cb: [] }, live: true });
+  assert.equal(L.gd, undefined); assert.ok(L.gw, '승률 칸 막기는 gw 로 남김');
+  assert.equal(C.sgOld(L), true); assert.equal(C.sgHideW(L), true);
+  const r = A.simRefOf({ sim: { knn: L } }).similarScenes;
+  assert.equal(r.winRate, undefined, '실전이어도 막힌 승률 칸의 + 승률·평균은 AI 자료에 안 줌'); assert.equal(r.avgNet, undefined); assert.equal(r.evPred, L.ep);
+  // 그림자 (gw 없음): sgHideW 는 sgHide 와 같음 → AI 자료 그대로
+  for (const x of [k, { ...k, ev: -0.4 }, { ...k, gd: undefined }]) assert.equal(C.sgHideW(x), C.sgHide(x));
+  const src = f => read(`app/js/${f}`);
+  assert.match(src('instant.js'), /k\?\.gd \|\| k\?\.gw\) continue/);
+  assert.match(src('codecrew.js'), /\(k\.gd \|\| k\.gw\) && s > 0/);
+  assert.match(src('simup.js'), /k\.gd \|\| k\.gw \? Math\.min\(0, e\)/);
+  assert.match(src('agents.js'), /over\.find\(b => !cands\.includes\(b\)\)/, '🚧 거른 자리는 다음 후보로 채움');
+});
+
 test('📈 🎲 카드 표 · 폰 조각 1.5KB · 끔', () => {
   mem.clear(); W._swReset();
   const v = W.swIn(W.swSum({}, t0 + 864e5, { rows: evRows(200), log: [] }));
@@ -168,7 +185,7 @@ test('⚙ 네 곳 · 옮기기 · 백업 · LEVER_KEYS · 📋 증명판 · 연�
   assert.ok(read('app/sw.js').includes("'js/siwanup.js'"));
   const ag = read('app/js/agents.js');
   assert.equal((ag.match(/shSkip\(c, /g) || []).length, 4, '회의 심사 · 🧾 여러 코인 · ⭐ 추가 · ➕ 2등');
-  assert.match(ag, /if \(shSkip\(c, i === cands\.length - 1\)\) \{ prev = \{ name: c\.name, reason: 'shake' \}; continue; \}/);
+  assert.match(ag, /if \(shSkip\(c, i === cands\.length - 1 && !nx\)\) \{ prev = \{ name: c\.name, reason: 'shake' \}; if \(nx\) cands\.push\(nx\); continue; \}/);
   assert.equal(ML.stopWhy({ reason: 'shake' }), ML.STOP_TXT.shake);
   assert.match(read('app/js/market.js'), /s\.sim\.knn = evMark\(s\.sim\.knn, cfg\)/);
   assert.match(read('app/js/journal.js'), /ep: kOld\(s\)\.ep/);

@@ -170,7 +170,7 @@ export function evMark(knn, cfg, o = {}) {
     if (!(o.live ?? evLive(cfg))) return { ...knn, ep };
     const { gd, ...k } = knn;
     const b = sgMode(cfg) === 'off' ? null : (C.cb || []).find(x => ep >= x.a && ep < x.b);
-    return { ...k, ep, eL: 1, ...(b?.blk ? { gd: { b: `📈 ${sg(b.a === -Infinity ? null : b.a)}~${sg(b.b === Infinity ? null : b.b)}%`, inv: 0 } } : {}) };
+    return { ...k, ep, eL: 1, ...(gd ? { gw: gd } : {}) /* 🛡 승률 칸 막기는 gw 로 남김 (예전 승률·평균을 쓰는 곳은 그대로 막힘) */, ...(b?.blk ? { gd: { b: `📈 ${sg(b.a === -Infinity ? null : b.a)}~${sg(b.b === Infinity ? null : b.b)}%`, inv: 0 } } : {}) };
   } catch { return knn; }
 }
 let evStepAt = 0;

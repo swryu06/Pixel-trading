@@ -65,6 +65,9 @@ export const sgTie = (knn, base) => (knn?.gd ? Math.min(fin(base) ? base : 0, kn
 export const kEdge = k => (k?.eL && fin(k.ep) ? k.ep : k ? (k.calN ? k.evCal : k.ev) - k.baseEv : NaN);
 // 막힌 칸 예측을 숨길까: 예측이 + 쪽(기준선보다 나음)일 때만 · − 예측은 그대로 보여 줌 (AI 자료·직원 숫자 · 안 바뀌면 해시도 그대로)
 export const sgHide = k => { if (!k?.gd) return false; const e = kEdge(k); return !(fin(e) && e <= 0); };
+// 📈 v228.x 예전 승률·평균(ev − 기준선)을 쓰는 곳: 승률 칸 막기(gd · 📈 실전이면 gw 로 옮겨 둠) 그대로 · 실전 아니면 sgHide 와 같음
+export const sgOld = k => !!(k?.gd || k?.gw);
+export const sgHideW = k => { if (!sgOld(k)) return false; const e = (k.calN ? k.evCal : k.ev) - k.baseEv; return !(fin(e) && e <= 0); };
 // 막힌 칸 이어 붙이기: '40~60%'
 export function sgLine(G = sgBands()) {
   const out = []; let cur = null;

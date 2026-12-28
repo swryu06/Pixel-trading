@@ -388,7 +388,7 @@ export function rrOf(pick, plan, rt = 0.2) {
 // 서진이 보는 기대 수익 근거 (둘 다 비용 뺀 평균 %): scene = 시완이 찾은 비슷한 장면(보정값), base = 3일 5분봉 거리표에서 손절이 가장 가까운 줄
 //  판단(ev)은 비슷한 장면 값만. 거리표 줄은 '아무 때나 샀다면' 평균이라 늘 비용만큼 마이너스 → 보여 주기만 (없으면 null = 근거 없음)
 export function rrEv(pick, stopPct) {
-  const k = pick?.sim?.knn, s = k?.n ? (k.calN ? k.evCal : k.ev) : null, scene = fin(s) && !(k.gd && s > 0) ? s : null; // 🛡 v228.x 거꾸로 구간의 + 평균은 근거 아님
+  const k = pick?.sim?.knn, s = k?.n ? (k.calN ? k.evCal : k.ev) : null, scene = fin(s) && !((k.gd || k.gw) && s > 0) ? s : null; /* 📈 v228.x 실전이면 승률 칸 막기는 gw */ // 🛡 v228.x 거꾸로 구간의 + 평균은 근거 아님
   const rows = (pick?.sim?.stopMap?.rows || []).filter(r => fin(r.stop) && fin(r.ev));
   const row = fin(stopPct) && rows.length ? rows.reduce((a, r) => (Math.abs(r.stop - stopPct) < Math.abs(a.stop - stopPct) ? r : a)) : null;
   const base = row ? row.ev : null;

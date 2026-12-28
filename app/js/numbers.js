@@ -12,7 +12,7 @@
 import { load, save, isEvidenceTeam, srvView } from './store.js';
 import { preds, STRONG } from './journal.js';
 import { nameOf } from './names.js';
-import { sgHide } from './candscene.js'; // 🛡 v228.x
+import { sgHide, sgHideW } from './candscene.js'; // 🛡 v228.x
 
 const fin = Number.isFinite;
 const num = v => (v == null || v === '' || typeof v === 'boolean' ? null : fin(+v) ? +v : null);
@@ -29,7 +29,7 @@ const r2 = v => (v == null || !fin(v) ? null : rnd(v, 2)), r3 = v => (v == null 
 const sfOf = p => p?.sf || {};
 const pxOf = p => num(p?.sf?.price) ?? num(p?.ticker?.price);
 const atrOf = p => { const a = num(p?.sf?.m5?.atrPct) ?? num(p?.sim?.atr5); return a > 0 ? a : null; };
-const knnOf = p => (p?.sim?.knn?.n && !sgHide(p.sim.knn) ? p.sim.knn : null); // 🛡 v228.x 거꾸로 구간의 + 예측은 숫자 안 줌 (− 예측은 그대로)
+const knnOf = p => (p?.sim?.knn?.n && !sgHide(p.sim.knn) && !sgHideW(p.sim.knn) ? p.sim.knn : null); // 🛡 v228.x 거꾸로 구간의 + 예측은 숫자 안 줌 (− 예측은 그대로)
 // 앞선 거래소보다 빗썸이 덜 오른 폭 %p = 평소 가격 차이 − 지금 가격 차이 (upgate.js gapLeft 와 같은 식)
 const nv = v => (typeof v === 'number' && fin(v) ? v : null); // 📊 새 숫자: 숫자만 (배열·글자 등은 null)
 const lag = (x, k) => { const u = num(x?.usualPct), g = num(x?.[k]); return u != null && g != null ? u - g : null; };

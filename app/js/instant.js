@@ -182,7 +182,7 @@ export function scanRows(series, { minN = IM.sceneMinN, rt = 0.18, floor = SU.ma
       }
       if (scenes) {
         const k = cal(sceneOf(scenes, m, bars, px));
-        if (k?.gd) continue; // 🛡 v228.x 거꾸로 구간 장면은 즉시 회의 안 엶
+        if (k?.gd || k?.gw) continue; // 📈 v228.x 실전이면 승률 칸 막기는 gw // 🛡 v228.x 거꾸로 구간 장면은 즉시 회의 안 엶
         const ev = k?.n >= minN ? (k.calN && fin(k.evCal) ? Math.min(k.evCal, k.ev) : k.ev) : null; // 🔧 검사: 훑기 자료(6코인·16시간)는 회의 쪽 보정과 맞지 않을 수 있어 낮은 값 · 30번↑만
         if (fin(ev) && ev >= floor - 1e-9 && ev - k.baseEv > 0) out.push({ src: 'setup', kind: 'scene', m, px, ev: r2(ev), n: k.n, pWin: k.pWin, score: ev });
       }

@@ -5,7 +5,7 @@
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
-import { SG_TXT, sgHide, kEdge } from './candscene.js'; import { shGate, shRec, shStep, SH } from './siwanup.js'; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 예측 // 🛡 v228.x 장면 예측 거꾸로 구간 (AI 자료엔 이 글만)
+import { SG_TXT, sgHide, sgHideW, kEdge } from './candscene.js'; import { shGate, shRec, shStep, SH } from './siwanup.js'; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 예측 // 🛡 v228.x 장면 예측 거꾸로 구간 (AI 자료엔 이 글만)
 import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
 import { tailJSON, dyn, dynS, late, SHARED_STAGGER_MS, isCreditErr } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -197,7 +197,7 @@ export function simRefOf(p) {
     breakout: s.breakout ? { boxTop: s.breakout.boxHi, abovePct: s.breakout.upPct, valueX: s.breakout.volX, late: s.breakout.late } : null,
     weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
     hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
-    similarScenes: sgHide(s.knn) ? { n: s.knn.n, coins: s.knn.coins, guard: SG_TXT } : s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge, evPred: s.knn.eL ? s.knn.ep : undefined /* 📈 v228.x 실전일 때만 (아니면 자료 그대로) */ } : null,
+    similarScenes: sgHide(s.knn) ? { n: s.knn.n, coins: s.knn.coins, guard: SG_TXT } : sgHideW(s.knn) /* 📈 실전 + 승률 칸 막힘: 예전 + 승률·평균은 숨기고 예측만 */ ? { n: s.knn.n, coins: s.knn.coins, guard: SG_TXT, evPred: s.knn.eL ? s.knn.ep : undefined } : s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge, evPred: s.knn.eL ? s.knn.ep : undefined /* 📈 v228.x 실전일 때만 (아니면 자료 그대로) */ } : null,
     squeeze: s.squeeze?.fired ? { releasedBarsAgo: s.squeeze.agoBars, squeezedBars: s.squeeze.onBars, momentumRising: s.squeeze.up } : s.squeeze?.on ? { stillSqueezed: true } : null,
     squeezeRecord: sq?.n ? { n: sq.n, avg30m: sq.avg, winRate: sq.winRate, enough: sq.enough } : null,
     breakoutRecord: st?.n ? { note: '최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자', n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
@@ -1911,7 +1911,7 @@ async function runResearch0(llm, ctx, io) {
       if (!isLowCut(c, lcC)) io.say('ZEN', `${i}순위 ${f.name}은(는) ${stopWhy(f)}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 토너먼트 우승 방식(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : (!rn && c.total < need ? `은(는) 앞 후보를 ${f.reason === 'lowcut' ? '🤖 ' : '🚦 '}건너뛰어 1순위처럼 심사합니다.` : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`)}`);
     }
     { const nb = noBuy(c); if (nb) { skipIt(c, nb, i === cands.length - 1); prev = { name: c.name, reason: 'pskip' }; continue; } } // 🚦 v183
-    if (shSkip(c, i === cands.length - 1)) { prev = { name: c.name, reason: 'shake' }; continue; } // 🚧 v228.x
+    { const nx = !od ? over.find(b => !cands.includes(b)) : null; /* 🚧 거른 자리는 다음 후보로 채움 (🗣 토론 항상 열기는 앞 5개 안에서 이미 다음 후보가 자리를 씀) */ if (shSkip(c, i === cands.length - 1 && !nx)) { prev = { name: c.name, reason: 'shake' }; if (nx) cands.push(nx); continue; } } // 🚧 v228.x
     if (lcSkip(c)) { prev = { name: c.name, reason: 'lowcut' }; continue; } // 🤖 v226.32 (고침 3: 🚦 어차피 못 사는 후보가 먼저 · 원래 AI 0원이던 후보를 '아낌'으로 안 셈)
     io.say('ZEN', candHead(i + 1, cands.length, c)); // 🗂 v228.18 후보 줄 (이 후보 심사 시작)
     if (od && !c.og) io.say('ZEN', `📊 ${c.name} ${c.total}점 (기준 ${need}점 · ${c.total < need ? '참고만' : `${c.pkA ? '🏆' : '🎯'} 보류는 참고만`}) · 🗣 토론 항상 열기라 토론합니다.`); // 🗣 v188 옛 관문이면 토론 안 갔을 후보
