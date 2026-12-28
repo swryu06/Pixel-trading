@@ -1116,6 +1116,12 @@ async function stkDep(redraw = () => {}) { // 💵 입금 기록 (모의 · 달�
   const usd = Math.round(Number(String(raw).replace(/[$,\s]/g, '')) * 100) / 100;
   if (!(usd > 0 && usd <= 1e7)) { alert('금액이 이상해요 (0 보다 크고 천만 달러 이하)'); return; }
   try {
+    // 🐞 v228.173 검토: 서버 모드 폰은 서버의 지금 입금 목록을 먼저 다시 읽음 (오래된·빈 목록으로 덮으면 서버가 아직 장부에 안 넣은 입금이 사라짐)
+    if (viewer?.on && viewer.link) {
+      let fresh = null; try { const r = await viewer.link.get('settings'); if (r.j?.ok && r.j.s && typeof r.j.s === 'object') fresh = r.j.s; } catch { fresh = null; }
+      if (!fresh) { srvToast('✗ 서버 설정을 못 읽어 입금을 안 보냈어요 (다시 눌러 주세요)'); return; }
+      srvCfg = fresh;
+    }
     const mine = viewer?.on ? (srvCfg?.stockDeps || []) : (S.settings().stockDeps || []);
     const list = [...(Array.isArray(mine) ? mine : []).slice(-23), { id: `m${Date.now().toString(36)}`, usd, at: Date.now() }];
     if (await stkPatch({ stockDeps: list }, `💵 서버 모의: $${usd} 입금 기록`)) { await stkMock?.kick(); redraw(); }

@@ -493,13 +493,16 @@ export function v1Value(st) {
   const dep = (st?.deps || []).reduce((a, x) => a + (+x.usd || 0), 0);
   return { tot: r2(tot), lev: r2(lev), levPct: tot > 0 ? r4(lev / tot * 100) : 0, wal, bh: r2(bh), dep: r2(dep), retPct: dep > 0 ? r4((tot / dep - 1) * 100) : null, bhPct: dep > 0 ? r4((bh / dep - 1) * 100) : null };
 }
-// 🔒 수익 확정 계획: 레버리지 보유 값 ≥ 전체 × 80% (딱 80% 도) → (레버리지 − 전체 × 70%) 를 남길 레버리지 칸에서 값 비율대로 (같은 날 매도 신호 칸은 뺌)
+// 🔒 수익 확정 계획: 레버리지 보유 값 ≥ 전체 × 80% (딱 80% 도) → (레버리지 − 전체 × 70%) 를 남길 레버리지 칸에서 값 비율대로
+//  🐞 v228.173 검토: 같은 날 200일선·🚨 매도가 잡힌 칸은 다음 시가에 어차피 전부 현금 → 레버리지 합계에서도 뺌 (② 먼저 → 남은 비중으로 ① 다시 계산 · 겹쳐 팔기 없음)
 export function lockPlan(st, d, atD) {
-  const v = v1Value(st), tot = v.tot, lev = v.lev;
-  if (!(tot > 0) || lev < V1.lockAt * tot - 1e-6) return null;
+  const v = v1Value(st), tot = v.tot;
+  if (!(tot > 0)) return null;
   const P = s => +st.px?.[s]?.c || 0;
   const keep = V1.keys.filter(([w, s]) => V1.lev.includes(s) && st.w[w][s].qty > 0 && st.pend[kOf(w, s)]?.act !== 'sell');
-  const kv = keep.reduce((a, [w, s]) => a + st.w[w][s].qty * P(s), 0), ex = Math.min(lev - V1.lockTo * tot, kv);
+  const kv = keep.reduce((a, [w, s]) => a + st.w[w][s].qty * P(s), 0), lev = r2(kv);
+  if (lev < V1.lockAt * tot - 1e-6) return null;
+  const ex = Math.min(lev - V1.lockTo * tot, kv);
   if (!(ex > 0) || !(kv > 0)) return null;
   const frac = r8(ex / kv), parts = {};
   for (const [w, s] of keep) parts[kOf(w, s)] = r2(st.w[w][s].qty * P(s) * frac);
@@ -549,6 +552,7 @@ export function v1Migrate(o, now = Date.now(), cfg = v1Cfg({})) {
   if (o.lastPx?.d) st.px.SPXL = { d: o.lastPx.d, c: +o.lastPx.c };
   if (o.dec?.d) st.dec.SPXL = { d: o.dec.d, close: o.dec.close, sma: o.dec.sma, distPct: o.dec.distPct, hold: +o.dec.close >= +o.dec.sma };
   if (o.pending?.side && o.pending.atD) st.pend['core.SPXL'] = { act: o.pending.side === 'sell' ? 'sell' : 'buy', atD: o.pending.atD, sigD: o.pending.sigD || '', why: o.pending.why === 'flat' ? 'flat' : 'core200' };
+  st.dca = { since: cfg.dcaUSD > 0 ? etDate(now) : '', done: [] }; // 🐞 v228.173 검토: 자동 적립은 옮긴 날부터 (예전 시작일로 소급 안 함)
   st.halt = { all: !!o.halt, core: false, swing: false, ...(o.halt?.at ? { at: o.halt.at } : {}) };
   if (o.bh) st.bh.SPXL = { cash: r6(+o.bh.cash || 0), qty: +o.bh.qty || 0, atD: o.bh.done ? '' : String(o.bh.atD || '') };
   st.deps = [{ id: 'v1-start', usd: r2(cap), at: +o.startAt || now, src: 'v1', d: o.startD || '', parts: { vault: 0, core: r2(cap), swing: 0 }, to: 'core.SPXL' }];
