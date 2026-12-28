@@ -26,6 +26,7 @@ import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
 import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; import { SH, shPhase, shCal, shState, EV, evPhase, evTop } from './siwanup.js'; // 🚧📈 v228.x // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode } from './abmeet.js';
+import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
@@ -200,6 +201,10 @@ for (const [id, name, ez, ph, st, tag, N] of [['wFloor', '⚖ 직원 무게 바�
     state: cx => { const p = ph(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
     progress: cx => { let T = []; try { const from = +st().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.[tag] && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-N.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: N.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 }
+// 🎯 v228.x 유진 단골 10 (바로 실전 · 단골 거래 최근 15건(8건↑) 합 < 0 · 평균이 그 외 유진보다 0.1%p↓ 면 3일 쉼)
+plRegister({ id: 'dangol', name: '🎯 유진 단골 10', set: 'dangol', ez: '30일 n 15↑·평균+ 코인 10개 → 회의 앞으로 · 코인 맞춤 손절·눌림', own: 'dangol',
+  state: cx => { const p = dgPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { const from = +dgState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.dg && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-DG.last); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DG.lastMin, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: 0, noEta: 1 }; } });
 plRegister({ id: 'scoutExit', name: '🚩 정찰 청산', set: 'scoutExit', ez: '정찰 매수 25분 · 손절 0.5~0.8% · +0.4% 본전', own: 'abmeet',
   state: cx => (sxMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)

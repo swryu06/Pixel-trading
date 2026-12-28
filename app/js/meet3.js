@@ -22,6 +22,7 @@
 //  가벼운 모듈 (store 만) · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js 안 바꿈
 import { load, save } from './store.js';
 import { sqUncap } from './seatq.js'; // 🪑 v228.x 보통 자리 바꾸기 실전이면 유진 신호 자리 1~2개 한도 없앰 (보통 자리 1개는 남김)
+import { dgFirst } from './dangol.js'; // 🎯 v228.x 유진 단골 10 (신호 난 단골 코인을 회의 자리 후보 앞으로)
 
 export const M3 = Object.freeze({
   st: 'meet3St', log: 'meet3Log', keep: 300, tickMs: 5 * 60e3, offDays: 3,
@@ -266,7 +267,7 @@ export function yjSeats(o = {}) {
   const un = sqUncap(o.cfg), O = un && o.M?.o && typeof o.M.o === 'object' ? o.M.o : null; // 🪑 한도 없음 (🎯 가 증명된 출처일 때만)
   const skip = p => { if (!un || typeof o.skip !== 'function') return false; try { return !!o.skip(p.market); } catch { return true; } }; // 🔧 검토: 한도 없을 땐 보유·쉬는 코인 거름
   const cand = all.filter(p => !sub.includes(p) && okSeat(p) && reach(p) && !skip(p)).map(p => ({ p, k: hotK(p) })).filter(x => x.k)
-    .sort((a, b) => (a.k === 'sig' ? 0 : 1) - (b.k === 'sig' ? 0 : 1) || ((rowOf(b.p)?.code ?? 0) - (rowOf(a.p)?.code ?? 0)));
+    .sort((a, b) => (a.k === 'sig' ? 0 : 1) - (b.k === 'sig' ? 0 : 1) || (dgFirst(o.cfg, b.p.market) - dgFirst(o.cfg, a.p.market)) /* 🎯 v228.x 유진 단골 먼저 (자리 수·한도 그대로) */ || ((rowOf(b.p)?.code ?? 0) - (rowOf(a.p)?.code ?? 0)));
   if (!cand.length) return null;
   const sc = p => { const r = rowOf(p); return r && fin(r.code) ? r.code : -sub.indexOf(p) / 100; }; // 점검 줄이 없으면 뒤 자리가 약함
   const weak = sub.filter(p => !p.focus && !hotK(p)).sort((a, b) => sc(a) - sc(b));
