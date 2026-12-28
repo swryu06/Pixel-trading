@@ -65,6 +65,9 @@ import { ldIn } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (서버 
 import { pbTake } from './proofboard.js'; // 🧪 v228.92
 import { rpIn } from './replay.js'; import { spIn as shpIn } from './shprune.js'; // ⏩🧹 v228.69
 
+export const CHK_GIVEUP_MS = 60e3;
+export const CHK_LONG = '서버 확인이 오래 걸려요 · 서버 보유가 0 이면 그만 기다려도 돼요 (SSH: sudo pt-srv-status)';
+export const CHK_STALE = '☁️ 서버 확인을 그만 기다렸어요 · ⚙ 에서 ☁️ 서버 모드 켜기 (또는 이 폰으로 이어서)';
 export const VMSG = Object.freeze({
   bar: '☁️ 서버가 매매 중 · 이 폰은 보기·조종만', viewOnly: '☁️ 서버가 매매 중 · 버튼은 서버로 보내요', enter: '☁️ 서버 모드가 켜져 있어 이 폰은 보기만 해요',
   stopAsk: '서버 근무를 끌까요? 보유 감시도 멈춰요', autoOff: '서버 오토를 멈출까요?', sellAsk: n => `서버가 ${n}을(를) 지금 팔까요?`,
@@ -483,7 +486,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const b = V.on ? bannerText() : null, stale = V.stale;
       let h = '';
       if (V.on && V.offProg) h += `<div class="srvb srv-yellow"><b>${esc(V.offProg)}</b></div>`;
-      else if (V.on && V.checkOff) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.offCheck)}</b></div>`;
+      else if (V.on && V.checkOff) h += `<div class="srvb srv-yellow"><b>${esc(SM_MSG.offCheck)}</b>${now() - (+V.checkAt || 0) > CHK_GIVEUP_MS ? `<div>${esc(CHK_LONG)}</div><div class="btnrow"><button type="button" data-vw="giveup">그만 기다리기 · 설정 열기</button></div>` : ''}</div>`;
       if (V.on && V.offMsg) h += `<div class="srvb srv-red"><b>${esc(V.offMsg)}</b></div>`;
       if (stale) h += `<div class="srvb srv-yellow"><b>${esc(stale.why || SM_MSG.stale)}</b><div class="btnrow"><button type="button" data-vw="resume">이 폰으로 이어서 매매 (보유 0)</button><button type="button" data-vw="watch">보기만</button></div></div>`;
       if (stale?.held) h += `<div class="srvb sos">${sosCardHtml({ state: 'arm', pos: lotsByCoin(stale.held), prices: engine.prices || {}, esc, msg: V.busy, unknown: !stale.held.length })}</div>`;
@@ -505,6 +508,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     const b = e.target?.closest?.('[data-vw],[data-sos-sell],[data-sos-all],[data-sos-app]'); if (!b) return;
     if (b.dataset.sosApp) { e.preventDefault?.(); openBithumb(); return; }
     if (b.dataset.vw === 'ack') { const m = V.alert?.m; V.alert = null; paint(); link.cmd('ackAudit', m ? { m } : {}).catch(() => {}); return; }
+    if (b.dataset.vw === 'giveup') { giveUpCheck(); return; }
     if (b.dataset.vw === 'resume') { if (!(await resumeStale())) return; paint(); onLeave({ resume: true }); return; }
     if (b.dataset.vw === 'watch') {
       if (V.stale?.held) { toast('보기만 해요 · 서버가 남긴 코인은 아래 🆘 로 팔거나 빗썸 앱에서 정리해 주세요 (이 폰은 맡지 않아요)'); return; } // 🔧 v228 2회차: 손절을 아무도 안 보는 코인 카드는 안 지움
@@ -546,6 +550,15 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     saveOn({ ...(o.sid ? { sid: o.sid } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
     if (held) saveHeld();
     pushLog('GUARD', V.stale.why); paint();
+  }
+  // 🔧 v228.152 서버가 '빗썸으로 다시 확인 중'(held -1) 에서 오래 멈춤 → 노란 띠가 영영 남고 ⚙ 서버 모드 켜기가 숨음
+  //  → 1분 뒤 '그만 기다리기': 보기만을 끝내고 멈춤 화면(보유 0 으로 이어서 · 보기만)으로
+  function giveUpCheck() {
+    if (!V.on || !V.checkOff) return;
+    leave(); reloadLocal();
+    V.stale = { at: now(), why: CHK_STALE };
+    saveOn({ on: false, stale: true }, ls);
+    pushLog('GUARD', CHK_STALE); paint();
   }
   // 멈춤 화면 → 이 폰으로 이어서: 두 번 묻고 · 보유 0 으로 (🔧 'ON = 0개일 때만': 서버가 남긴 코인도 맡지 않음 · 🆘 카드는 남김)
   async function resumeStale() {
@@ -808,7 +821,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       if (offDone(m)) { await finishOff(m, { boot: true }); return 'owner'; }
       // 🔧 v228 1회차: /srv/mode 를 한 번 못 받음 (LTE·서버 프로그램 다시 켜짐) 또는 서버가 빗썸으로 다시 확인하는 중 (held -1)
       //  → 바로 '멈춤' 이 아님: 보기만(주문 안 함)으로 두고 5초마다 다시 확인 (recheck · 세 번 못 받으면 그때 멈춤) · 서버가 '쉼 · 보유 0' 이라고 할 때만 이 폰이 주인
-      if (resolveRule('off', m, o.offing || '') === 'unknown') { enter(o.sid || '?'); V.checkOff = true; V.fenceAt = now() - 60e3; paint(); return 'checking'; }
+      if (resolveRule('off', m, o.offing || '') === 'unknown') { enter(o.sid || '?'); V.checkOff = true; V.checkAt = now(); V.fenceAt = now() - 60e3; paint(); return 'checking'; }
       const held = srvMaybeHeld(m); // 🔧 v228 3회차
       if (held) holdStale(staleWhy(m), loadSrvPos(ls, o.sid)?.pos || []); else V.stale = { at: now(), why: staleWhy(m) };
       saveOn({ ...o, offing: undefined, on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); return 'stale';
