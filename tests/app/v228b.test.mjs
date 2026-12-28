@@ -268,7 +268,7 @@ test('서버 앱: adopt 로 받은 기록의 지문 = 폰이 보낸 지문 (설�
   const h = H.makeSrvHost({ engine: e, S: S2, ls, emit: () => {}, ui: {}, setI: () => 0 });
   const P = phone(); const snap = MG.snapshot({ ls: P.ls, S: P.S, run: { run: true, auto: false, kill: true }, cfg: SEC });
   const items = [...snap.items].map(([k, x]) => ({ k, raw: x.raw }));
-  const r = h.api.adopt({ items });
+  const r = await h.api.adopt({ items });
   assert.equal(r.ok, true); assert.deepEqual(r.h, MG.manifestOf(snap), '다시 읽은 지문 = 폰 목록');
   const set = S2.settings(); assert.equal(set.bithumbKey, 'SRVKEY-111111111'); assert.equal(set.fenceTok, 'F'.repeat(43)); assert.equal(set.capitalKRW, 2e6);
   assert.equal(h.api.start().ok, false, '펜스 전엔 안 켬'); h.api.mode(true);

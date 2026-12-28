@@ -41,6 +41,10 @@ export const offWhyText = (why, markets = []) => `${OFF_WHY[why] || why}${market
 export const OFF_APPEND = Object.freeze(['journal', 'lessons', 'outcomes']);
 // 줄 시각 (없으면 0 = 늘 보냄 · 폰이 id 로 중복을 거름)
 export const rowAt = x => (plain(x) ? Date.parse(x.at) || +x.at || +x.t || +x.ts || 0 : 0);
+// 🧾 v228.x 켜기 전 서버 기록 사본 (/var/lib/pt-srv/preimport-<ts>.json · 600 · 3개) · 키 값이 섞이면 안 씀 · 설치 때 pt-srv-old 로 옮겨 감
+export const PRE_KEYS = Object.freeze(['journal', 'lessons', 'outcomes', 'aicost']);
+export const PRE_KEEP = 3;
+export const PRE_RE = /^preimport-(\d{10,16})\.json$/;
 const MSG = {
   held: '폰에 보유·주문이 남아 있어요 · 0개일 때만 서버로 넘어가요',
   srvheld: '서버에 예전에 산 코인(보유·주문)이 남아 있어요 · 🆘 로 팔거나 빗썸 앱에서 정리한 뒤 켜 주세요 · 이미 정리했다면 빗썸 앱에서 확인한 뒤 서버에서 PT_SRV_EMPTY=1 로 다시 깔고 켜 주세요',
@@ -297,7 +301,7 @@ export class ModeCtl {
         this.dropStaging(sid);
         this.touch(sid);
         // 🔧 z2회차: fresh = 서버가 0 개로 확인된 뒤 켜기를 아직 확정 안 함 (commitOn 이 지움) → 켜기가 중간에 멈춰도 다시 깔기가 막히지 않게
-        this.save({ mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '', fresh: 1 });
+        this.save({ oldSids: this.sidsWith(sid), mode: 'off', sid, dev, phase: 'arming', step: 'prep', err: '', fresh: 1 }); // 🧾 v228.x 지난 끄기 번호는 남김
         this.emit();
         return { ok: true, sid, have: this.haveOf(sid) };
       }
@@ -373,6 +377,7 @@ export class ModeCtl {
       if (sf) return sf;
       this.inCommit = 'on';
       try {
+        await this.preimport(); // 🧾 v228.x 폰 기록으로 바꾸기 전 서버 거래 기록을 디스크에 (실패해도 켜기는 그대로 · 페이지도 합침)
         this.step('adopt');
         const items = [];
         for (const k of Object.keys(man)) items.push({ k, raw: readFileSync(path.join(this.sdir(sid), `c.${k}`), 'utf8') });
@@ -398,7 +403,7 @@ export class ModeCtl {
           this.emit();
           return no('busy', { msg: '서버 디스크에 못 써요 · 잠시 뒤 다시' });
         }
-        this.save({ mode: 'on', sid, inst: this.inst() || null, restored: null, fresh: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, day: null, offFail: null, offMk: null, run0: null, runFix: null });
+        this.save({ oldSids: this.sidsWith(sid), mode: 'on', sid, inst: this.inst() || null, restored: null, fresh: null, phase: 'idle', step: '', err: '', forced: false, unknown: false, parked: false, held: 0, intents: 0, dust: null, sold: null, day: null, offFail: null, offMk: null, run0: null, runFix: null });
         this.needVerify = false;
         this.dropStaging(null);
         let warn = '';
@@ -418,6 +423,30 @@ export class ModeCtl {
         return { ok: true, mode: 'on', sid, ...(warn ? { warn } : {}) };
       } finally { this.inCommit = ''; }
     });
+  }
+
+  // 🧾 v228.x 지난 끄기 번호 (못 받은 서버 기록을 다음 끄기 뒤에도 받게 · 5개)
+  sidsWith(sid) { return [...new Set([...(Array.isArray(this.m.oldSids) ? this.m.oldSids : []), this.m.sid].filter(x => SID_RE.test(String(x || '')) && x !== sid))].slice(-5); }
+  // 🧾 v228.x 켜기 직전 서버 기록(거래 일지·교훈·결과·AI 비용) → preimport-<ts>.json (600 · 마지막 3개) · 키 값이 섞이면 안 씀
+  async preimport() {
+    try {
+      const dir = this.d.dir; if (!dir) return false;
+      const data = {}; let n = 0;
+      for (const k of PRE_KEYS) {
+        let raw = null; try { raw = await this.app.read(k); } catch { raw = null; }
+        if (typeof raw !== 'string') { try { raw = k === 'journal' ? this.d.mirror?.get?.(k) ?? null : null; } catch { raw = null; } }
+        if (typeof raw !== 'string' || raw.length > this.cfg.keyMax) continue;
+        data[k] = this.d.mirror?.clean ? this.d.mirror.clean(k, raw) : raw; n++;
+      }
+      if (!n) return false;
+      const body = JSON.stringify({ v: 1, kind: 'pre', at: this.now(), sid: this.m.sid || '', data });
+      const sv = (this.d.secrets?.() || []).filter(v => typeof v === 'string' && v.length >= 8);
+      if (sv.some(v => body.includes(v))) { this.log('켜기 전 사본: 키 값이 섞여 안 씀'); return false; }
+      atomicWrite(path.join(dir, `preimport-${this.now()}.json`), body, 0o600);
+      const old = readdirSync(dir).filter(f => PRE_RE.test(f)).sort((a, b) => +b.match(PRE_RE)[1] - +a.match(PRE_RE)[1]);
+      for (const f of old.slice(PRE_KEEP)) { try { unlinkSync(path.join(dir, f)); } catch { /* 그대로 */ } }
+      return true;
+    } catch (e) { this.log('켜기 전 사본을 못 씀: ' + String(e?.code || e?.message || e).slice(0, 60)); return false; }
   }
 
   // 🔧 v228 z1회차: 켜기 전에 서버 자신도 0 개인가 (켜기는 서버 장부(state)를 폰의 0 개 state 로 바꿈 → 남은 서버 코인을 아무도 안 보게 됨)
@@ -645,7 +674,9 @@ export class ModeCtl {
   async records(q) {
     const sid = String(q?.sid || ''), k = String(q?.k || ''), i = +(q?.i ?? 0), since = Math.max(0, +q?.since || 0);
     if (!SID_RE.test(sid)) return no('badsid');
-    if (this.flagOn() || this.m.mode !== 'off' || this.m.sid !== sid || !this.m.parked) return no('mode', { mode: this.flagOn() ? 'on' : 'off' });
+    // 🧾 v228.x 읽기만이라 꺼짐 · 쉼(idle)이면 줌 (빗썸으로 다시 확인 중 held -1 이어도 · 지난 끄기 번호도)
+    const sidOk = this.m.sid === sid || (Array.isArray(this.m.oldSids) && this.m.oldSids.includes(sid));
+    if (this.flagOn() || this.m.mode !== 'off' || !sidOk || (this.m.phase && this.m.phase !== 'idle')) return no('mode', { mode: this.flagOn() ? 'on' : 'off' });
     if (!OFF_APPEND.includes(k) || !Number.isInteger(i) || i < 0) return no('need', { need: [k] });
     const ck = `${sid}|${k}|${since}`;
     let c = this.cache.get(ck);
@@ -654,7 +685,7 @@ export class ModeCtl {
       if (typeof raw !== 'string') raw = this.d.mirror?.get?.(k) ?? null;
       let a = []; try { a = JSON.parse(raw || '[]'); } catch { a = []; }
       if (!Array.isArray(a)) a = [];
-      const rows = a.filter(x => plain(x) && (!since || rowAt(x) === 0 || rowAt(x) > since)).slice(-2000);
+      const rows = a.filter(x => plain(x) && (!since || rowAt(x) === 0 || rowAt(x) > since || x.rec)).slice(-2000); // 🧾 복구 줄은 시각과 상관없이
       const clean = this.d.mirror?.clean ? this.d.mirror.clean(k, JSON.stringify(rows)) : JSON.stringify(rows);
       const sv = (this.d.secrets?.() || []).filter(v => typeof v === 'string' && v.length >= 8);
       if (sv.some(v => clean.includes(v))) return no('mismatch', { msg: '키가 섞여 있어 멈췄어요' });

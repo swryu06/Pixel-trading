@@ -16,12 +16,13 @@ import { tag6 } from './viewdata.js';
 
 export const AB_DB = 'ptbak';
 export const AB = Object.freeze({
-  keepDay: 7, keepPre: 3, keepRst: 3, keepSrv: 7, failGapMs: 3 * 3600e3, // 🔧 v228.18 되돌리기 전(rst)은 새 버전 전(upd·ver)과 따로 3개 · 못 만들면 3시간 쉼
+  keepDay: 7, keepPre: 3, keepRst: 3, keepSrv: 7, keepImp: 3, // 🧾 v228.x imp: 서버 켜기(폰 기록 넣기) 직전 서버 기록 3개
+  failGapMs: 3 * 3600e3, // 🔧 v228.18 되돌리기 전(rst)은 새 버전 전(upd·ver)과 따로 3개 · 못 만들면 3시간 쉼
   dayMs: 24 * 3600e3, preGapMs: 10 * 60e3, tickMs: 60e3,
   rawCap: 48 * 1024 * 1024, zCap: 16 * 1024 * 1024, storeCap: 160 * 1024 * 1024,
   part: 30000, maxParts: 600, pullGapMs: 30 * 60e3, oldGapMs: 6 * 3600e3, tries: 3, verMs: 180e3,
 });
-export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', ver: '새 버전 뒤 첫', rst: '되돌리기 전', srv: '서버에서 받음', sy: '🗂 정리 전' }); // 🗂 v228.82 sy: 소율이 오래된 기록을 줄이기 직전 // 🔧 v228.18 ver: 다시 켜져 새 버전이 된 뒤 처음 (이미 새 버전으로 옮긴 기록)
+export const KIND_KO = Object.freeze({ day: '매일', upd: '새 버전 전', ver: '새 버전 뒤 첫', rst: '되돌리기 전', srv: '서버에서 받음', sy: '🗂 정리 전', imp: '🧾 켜기 전' }); // 🗂 v228.82 sy: 소율이 오래된 기록을 줄이기 직전 // 🔧 v228.18 ver: 다시 켜져 새 버전이 된 뒤 처음 (이미 새 버전으로 옮긴 기록)
 // 너무 클 때 먼저 빼는 기록 (다시 쌓이거나 화면용 · 큰 순서로) — 거래 일지·보유·설정·교훈·수칙은 절대 안 뺌
 //  🔧 v228.18 증명 장치 기록(backup.js LEVER_KEYS · 🐘 bigLog 등)은 절대 안 뺌: 빠진 사본으로 되돌리면 지금 폰의 증명 기록이 지워짐
 export const AB_DROP = Object.freeze(['scene2', 'iftrail', 'newsLog', 'newsLogCn', 'themeLog', 'meetings', 'sellmeets', 'asks', 'chiefLog', 'makerLog', 'simcal', 'eqsnap', 'deskLog'].filter(k => !LEVER_KEYS.includes(k)));
@@ -52,11 +53,11 @@ export function buildCopy({ ls, cfg, now = Date.now(), rawCap = AB.rawCap } = {}
 }
 
 // ── 보관 개수 (순수): 매일 7 · 새 버전 전/되돌리기 전 합쳐 3 · 서버에서 받은 것 7 → { keep, drop } (최신이 앞)
-export function prune(list, { keepDay = AB.keepDay, keepPre = AB.keepPre, keepRst = AB.keepRst, keepSrv = AB.keepSrv } = {}) {
-  const by = [...(list || [])].sort((a, b) => b.at - a.at), keep = [], drop = [], n = { day: 0, pre: 0, rst: 0, srv: 0 }, days = new Set();
+export function prune(list, { keepDay = AB.keepDay, keepPre = AB.keepPre, keepRst = AB.keepRst, keepSrv = AB.keepSrv, keepImp = AB.keepImp } = {}) {
+  const by = [...(list || [])].sort((a, b) => b.at - a.at), keep = [], drop = [], n = { day: 0, pre: 0, rst: 0, srv: 0, imp: 0 }, days = new Set();
   for (const m of by) {
-    const g = m.kind === 'day' || m.kind === 'srv' || m.kind === 'rst' ? m.kind : 'pre'; // 🔧 v228.18 되돌리기 전은 따로 셈 (새 버전이 하루 여러 번 나와도 안 밀려남)
-    const lim = g === 'day' ? keepDay : g === 'srv' ? keepSrv : g === 'rst' ? keepRst : keepPre;
+    const g = m.kind === 'day' || m.kind === 'srv' || m.kind === 'rst' || m.kind === 'imp' ? m.kind : 'pre'; // 🧾 v228.x 켜기 전(imp)도 따로 3개 // 🔧 v228.18 되돌리기 전은 따로 셈 (새 버전이 하루 여러 번 나와도 안 밀려남)
+    const lim = g === 'day' ? keepDay : g === 'srv' ? keepSrv : g === 'rst' ? keepRst : g === 'imp' ? keepImp : keepPre;
     if (g === 'day' && m.day && days.has(m.day)) { drop.push(m); continue; } // 🔧 v228.18 같은 날 매일 사본은 가장 새 것 하나 (근무 뒤 다시 만든 것)
     if (n[g] < lim) { n[g]++; keep.push(m); if (g === 'day' && m.day) days.add(m.day); } else drop.push(m);
   }

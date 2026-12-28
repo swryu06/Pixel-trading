@@ -9,10 +9,11 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT } from './lib.mjs';
+import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT, readOldRecs, oldRecSig } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
+import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -201,6 +202,17 @@ function durableState(raw) {
   if (typeof raw !== 'string' || !raw || raw.length > 8 * 1024 * 1024 || !ctl.shouldTrade()) return false;
   try { JSON.parse(raw); } catch { return false; }
   try { mirror.store([{ k: 'state', raw }]); return true; } catch (e) { log('사본 저장 실패 (주문 기록): ' + (e.code || short(e))); alert('서버 디스크에 주문 기록을 못 써요 (꽉 참?) · 새 매수 안 함 · sudo pt-srv-status', 'disk'); return false; }
+}
+// 🧾 v228.x 잃은 기록 찾기: 설치 전 보관(/var/lib/pt-srv-old) · 켜기 전 사본(preimport-*.json) → 앱 (앱이 이미 같은 것을 가졌으면 안 보냄)
+const OLD_DIR = process.env.PT_OLD_DIR || '/var/lib/pt-srv-old';
+async function recPrep() {
+  if (!pageAlive()) return false;
+  const sig = fnv2(oldRecSig({ oldDir: OLD_DIR, lib: LIB }) + '#' + masks.length); // 내용은 안 읽고 이름·크기·시각만
+  const r = await bridge.call('recOld', { sig }, 10e3).catch(() => null);
+  if (!r || r.have) return true; // 예전 앱(recOld 없음) · 이미 가짐
+  const list = readOldRecs({ oldDir: OLD_DIR, lib: LIB, vals: masks });
+  await bridge.call('recOld', { sig, list }, 60e3).catch(() => null);
+  return true;
 }
 // ── 페이지를 열고 닫는 일은 한 번에 하나만 (겹치면 앱이 두 개 떠서 두 번 살 수 있음)
 let chain = Promise.resolve();
@@ -563,6 +575,7 @@ function serve(token) {
         // 🔧 리허설 4회차: pt-srv-stop·설치가 막아 둔 새 매수 멈춤이 남은 시간 (끊긴 설치 뒤 pt-srv-status 가 까닭·풀리는 때를 보여 줌)
         ...(holdT && holdEnd > Date.now() ? { holdLeft: Math.ceil((holdEnd - Date.now()) / 1e3) } : {}) }),
       ackAudit: m => audits.ack(m),
+      recPrep, // 🧾 v228.x 잃은 기록 찾기 전에 서버 디스크 보관본을 앱에
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });

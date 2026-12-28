@@ -129,6 +129,7 @@ export function rowId(k, r) {
   if (r.id != null && r.id !== '') return `${k}:${r.id}`;
   if (k === 'journal' && r.pid != null && r.at) return `j:${r.pid}@${r.at}`;
   if (k === 'journal' && r.market && r.at) return `j:${r.market}@${r.opened || ''}@${r.at}`;
+  if ('rec' in r || 'recSrc' in r) { const { rec, recSrc, ...o } = r; return `${k}#${fnv2(JSON.stringify(o))}`; } // 🧾 v228.x 복구 표시는 같은 줄 (몇 번 합쳐도 한 번만)
   return `${k}#${fnv2(JSON.stringify(r))}`;
 }
 export function appendRecords(S, k, rows, { vals = [] } = {}) {

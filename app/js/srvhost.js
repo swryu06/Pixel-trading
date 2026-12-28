@@ -12,6 +12,7 @@ import { aiTrueOf } from './aitrue.js'; // 💸 v228.41 초기화 전 진짜 사
 import { setOrderGate, setPreSend, fenced, FENCE_TOK_RE, Bithumb, row0 } from './bithumb.js';
 import { makeVdHost, isVdM } from './viewdata.js';
 import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackAudit 'KRW-ZZBK…')
+import { isRcM, makeRecHost, adoptMerge, REC_KEYS } from './recrecover.js'; // 🧾 v228.x 잃은 기록 찾기 터널 (ackAudit 'KRW-ZZRC…') · 켜기 때 서버 기록 안 지움
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
@@ -869,6 +870,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
   // ☁️ v228.6 폰 화면용 서버 기록 (읽기만 · 저장·주문·그림 없음) · ackAudit 'KRW-ZZVD…' 터널 · runner GET /srv/data (vdMan · vdRaw)
   let vdh = null;
   const vd = () => (vdh ||= makeVdHost({ S, ls: lsOf(ls), engine, now, log }));
+  // 🧾 v228.x 잃은 기록 찾기·합치기 (서버 자동 백업 · 켜기 전 사본 · 서버 디스크 보관본) · 보유·주문·설정·키는 안 건드림
+  let rch = null, rcSig = '';
+  const rc = () => (rch ||= makeRecHost({ S, bak, idle: () => srvIdle(engine) && !(engine.st?.orderIntents?.length), vals: secretVals, now, log }));
   const api = {
     proto: PROTO,
     status: () => ({ ...srvStatus(engine, { ver: ver(), logs: logs(), trades: trades(), desk: (() => { try { return desk(); } catch { return null; } })() }), proto: PROTO, modeOn, exitOnly: !!drained, frozen, mism: Object.keys(mism) }),
@@ -894,8 +898,10 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
     },
     read(k) { if (k === 'run' && !started) return null; return k === 'run' ? JSON.stringify(runNow()) : rawOfKey(String(k), { S, run: runNow() }); }, // ⏸ v228.34 null → runner 가 사본 'run' 을 안 덮음
     // 폰에서 온 기록을 넣음 (엔진은 켜지 않음) · 서버 키·주소·fenceTok 는 그대로 · 돌려줌 {ok, h:{k:h}} (다시 읽은 지문)
-    adopt({ items } = {}) {
+    // 🧾 v228.x 켜기: 서버가 가진 거래 일지·교훈·결과·AI 비용은 지우지 않고 받은 것과 합침 (끄기 때 못 받은 서버 거래가 사라지던 사고) · 먼저 '켜기 전' 사본
+    async adopt({ items } = {}) {
       if (!Array.isArray(items)) return { ok: false, why: 'badsid', msg: '받은 기록이 없어요' };
+      try { const b = bak(); if (b?.take) await Promise.race([b.take('imp', { force: true }), new Promise(r => setTimeout(r, 30e3))]); } catch { /* 사본 없이도 합치기는 함 */ }
       try { stop(); } catch { /* 그대로 */ }
       drained = null; frozen = false; started = false; try { if (S.storeIssue) S.storeIssue.switchHold = 0; } catch { /* 그대로 */ } // ⏸ v228.34 start 전까지 받은 run 을 안 덮음
       const h = {};
@@ -908,6 +914,13 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           const mine = S.settings(), keep = Object.fromEntries([...SECRET_KEYS, 'relayIP'].filter(x => mine[x] != null && mine[x] !== '').map(x => [x, mine[x]]));
           S.importRaw('settings', JSON.stringify({ ...inc, ...keep }));
           try { h.settings = fnv2(JSON.stringify(stripSettings(JSON.parse(S.rawOf('settings'))))); } catch { h.settings = ''; }
+          continue;
+        }
+        if (REC_KEYS.includes(k) || k === 'aicost') {
+          let mg = { raw, keep: 0 }; try { mg = adoptMerge(k, S.rawOf(k), raw, { vals: secretVals() }); } catch { mg = { raw, keep: 0 }; }
+          S.importRaw(k, mg.raw);
+          if (mg.keep) log(`🧾 켜기: 서버에만 있던 ${k === 'journal' ? '거래' : k} ${mg.keep}${k === 'aicost' ? '일' : '건'}은 지우지 않고 합쳤어요`);
+          h[k] = mg.raw === raw ? fnv2(S.rawOf(k) ?? '') : fnv2(raw); // 받은 줄은 다 들어감 → 받은 글 지문으로 (runner 확인 그대로)
           continue;
         }
         S.importRaw(k, raw);
@@ -956,12 +969,14 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       try { const acc = await engine.api.accounts(); return auditCompare(engine.st.positions, acc, { prices: engine.prices || {}, intents: engine.st.orderIntents || [] }); }
       catch (e) { return { ok: false, err: String(e?.message || e).slice(0, 120), diffs: [] }; }
     },
+    recOld(a) { try { if (Array.isArray(a)) return rc().setOld(a); if (a && Array.isArray(a.list)) { rc().setOld(a.list); rcSig = String(a.sig || ''); } return { ok: true, have: !!a?.sig && a.sig === rcSig }; } catch (e) { return { ok: false, msg: String(e?.message || e).slice(0, 60) }; } }, // 🧾 v228.x runner 가 서버 디스크 보관본(설치 전 · 켜기 전)을 넣음
     vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
     vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {
       if (name === 'ackAudit' && arg?.m === SR_M) { try { const J = await import('./journal.js'); J.resetCostLog(); try { if (engine.st?.day) { engine.st.day.aiTrue = aiTrueOf(engine.st.day); engine.st.day.aiKRW = 0; engine.save?.(); } } catch { /* 기록만 */ } /* 💸 v228.41 지우기 전에 진짜 사용액 박아 둠 */ log('🧹 폰에서 직원 AI 비용 기록 · 오늘 AI 비용 0원으로 초기화'); return { ok: true, msg: '초기화', run: { sr: 1, ai0: Math.round(+engine.st?.day?.aiKRW || 0) } }; /* 🧹 v228.38 ai0 = 오늘 AI 비용도 지운 새 서버 (옛 서버는 없음) */ } catch (e) { return { ok: true, msg: '', run: { sr: 1, err: String(e?.message || e).slice(0, 60) } }; } } // 🧹 v228.33 폰의 '비용·적중률 기록 초기화'를 서버에도 (빗썸에 없는 코인 이름 터널 · 서버 프로그램 안 바꿈)
       if (name === 'ackAudit' && isEbM(arg?.m)) return ebTunnel(arg.m); // 🧯 v228.19 오류함 한 쪽 (잔고 대조 상태는 안 건드림 · 빗썸에 없는 코인 이름)
       if (name === 'ackAudit' && isBkM(arg?.m)) { try { const b = bak(); return b ? await b.tunnel(arg.m) : { ok: true, msg: '', run: { bk: 1, err: 'off' } }; } catch { return { ok: true, msg: '', run: { bk: 1, err: 'fail' } }; } } // 💾 v228.17 폰이 서버 자동 백업을 조각으로 받음 (읽기만 · 잔고 대조 상태는 안 건드림)
+      if (name === 'ackAudit' && isRcM(arg?.m)) return rc().tunnel(arg.m); // 🧾 v228.x 잃은 기록 찾기·합치기 (잔고 대조 상태는 안 건드림)
       if (name === 'ackAudit' && isSpM(arg?.m)) return spTunnel(engine, arg.m); // 🧹 v228.69 폰의 유지·되돌리기 (빗썸에 없는 코인 이름 · 잔고 대조 상태는 안 건드림)
       if (name === 'ackAudit' && isVdM(arg?.m)) return vd().tunnel(arg.m); // ☁️ v228.6 빗썸에 없는 코인 이름 = 화면용 기록 요청 (잔고 대조 상태는 안 건드림)
       try {
