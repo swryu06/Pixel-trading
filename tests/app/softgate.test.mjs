@@ -233,9 +233,9 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 회의 기준 낮
   assert.match(read('app/sw.js'), /'js\/softgate\.js'/);
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.49 🟠 쉼 시간엔 절반 크기로 사기 · 🏜 가뭄 모드') < rd.indexOf('\n## v228.48'));
   const ag = read('app/js/agents.js');
-  assert.match(ag, /const dry = !bAdd && ctx\.dry\?\.steps > 0 \? ctx\.dry : null, need = dry \? dryNeed\(needN, dry\.steps\) : needN/);
+  assert.match(ag, /const dry = !bAdd && ctx\.dry\?\.steps > 0 && !tdOn \? ctx\.dry : null, need = tdOn \? tdNeed\(needN\) : dry \? dryNeed\(needN, dry\.steps\) : needN/); // 🌊 v228.x 상승장 완화가 켜지면 가뭄 낮춤 대신 (더 낮음 · 안 겹침)
   assert.match(ag, /gLo = \+\(needN - GRAY_W\)/); assert.match(ag, /ctx\.simLow\?\.\(b, needN\)/); assert.equal((ag.match(/sT\(top\) >= needN \+ STRONG\.margin/g) || []).length, 2);
-  assert.match(ag, /return dryOn \? \[\]/); assert.match(ag, /b\.dryNo = 1/);
+  assert.match(ag, /return dryOn \|\| tdM \? \[\]/); /* 🌊 v228.x 완화 중에도 🤝 가점 안 씀 */ assert.match(ag, /b\.dryNo = 1/);
 });
 
 // ── 🔧 v228.43 검사 고침 (돈 걸린 5개) ─────────────────────────────────────
