@@ -1042,6 +1042,8 @@ export const DEFAULT_SETTINGS = {
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
+  stockAiBudgetKRW: 3000,         // 📈💰 v228.170 주식팀 아이(AI) 하루 예산 (원 · KST 하루 · 코인 AI 예산 aiDailyBudgetKRW 와 따로 셈 · 넘으면 '태민만 기록' · stockguard.js)
+  skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음
   breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 '새 매수 멈춤'(kill)까지 할지 (Munder Difflin 기본값: 아니오)
   usdKrw: 1450,                   // AI 비용 환산용
   approvalTimeoutMin: 10,
@@ -1638,6 +1640,13 @@ export function mtMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mtV1 >= 1) return false; mtFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 mtMigrate();
+// 📈💰 v228.170 주식팀 아이 예산 (한 번만 · skV1): stockAiBudgetKRW 칸이 없거나 0 미만·숫자 아님이면 3000 (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function skFixS(v) { if (!v || typeof v !== 'object') return v; const n = Number(v.stockAiBudgetKRW); if (v.stockAiBudgetKRW == null || !Number.isFinite(n) || n < 0) v.stockAiBudgetKRW = 3000; v.skV1 = 1; return v; }
+export function skMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.skV1 >= 1) return false; skFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+skMigrate();
 // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 · 한 번만 · sbV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function sbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.scoreBonus)) v.scoreBonus = 'live'; v.sbV1 = 1; return v; }
 export function sbMigrate(ls = LS) {

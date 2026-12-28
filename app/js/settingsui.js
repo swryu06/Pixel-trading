@@ -35,6 +35,7 @@ export const FIELDS = {
   maxPositionPct: ['base', '한 코인 최대 비중 %', '한 번에 사는 금액의 상한'],
   maxOpen: ['base', '동시 보유 최대', '한 번에 들고 있을 코인 수'],
   aiDailyBudgetKRW: ['base', 'AI 하루 한도 (원)', '넘으면 그날 AI 회의를 쉬어요'],
+  stockAiBudgetKRW: ['base', '📈 아이(주식 AI) 하루 한도 (원)', '코인 AI 한도와 따로 · 넘으면 태민만 기록'], // 📈💰 v228.170
   always: ['base', '시간 제한 없음', '켜면 24시간 일해요 (아래 시간표 무시)'],
   wdS: ['base', '평일 시작', '한국 시간'],
   wdE: ['base', '평일 끝', '한국 시간'],
@@ -351,7 +352,7 @@ const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', '
 // 거래 방식 · 맡길 돈은 사람마다 원래 다른 값 → '바뀜' 수에 안 셈 · '기본값으로' 버튼 없음 (한 번 잘못 눌러 실전 금액·방식이 바뀌지 않게)
 export const NORESET = new Set(['mode', 'capitalKRW']);
 // 돈·크기 칸은 '기본값으로' 누를 때 한 번 더 물어봄
-const ASK = new Set(['maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'aiDailyBudgetKRW', 'maxOpen']);
+const ASK = new Set(['maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'maxOpen']);
 const SCHED = ['noEntryMin', 'flattenMin'];
 
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
@@ -665,7 +666,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
 // 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
 //  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
 export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
-export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockAiBudgetKRW: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
 export function numsSave(c, get, keys) {
   let kept = 0;
   for (const k of keys) {

@@ -3,6 +3,7 @@
 //  그림은 픽셀 사무실(office.js)의 오리지널 그림 함수를 그대로 씀 (새 외부 그림 없음)
 import { pxChar, pxDesk, pxCarpet, pxPlant, pxShelf } from './office.js';
 import { usClockLines } from './stockcore.js'; // 📈 v228.168 장 시간·휴장일 (Intl 뉴욕 시간대 · 요청 없음)
+import { stkGuardLines } from './stockguard.js'; // 📈 v228.170 모의 보호 줄 (증명 기준·아이 예산·분리 · 읽기만)
 
 export const STK_HEAD = '📈 주식팀 (모의 준비)';
 export const STK_STATE = '모의 준비 중 · 토스 키 아직 없음 · 거래 안 함';
@@ -67,6 +68,7 @@ export function stkSheetHtml(id, now = Date.now(), esc = esc0) {
     + `<h4>📌 상태</h4><ul><li>${esc(STK_STATE)}</li></ul>`
     + `<h4>🕘 미국 정규장 (한국 시각)</h4><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li></ul>`
     + `<h4>🕒 지금 미국 장</h4><ul>${usClockLines(now).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
+    + `<h4>🛡 모의 보호</h4><ul>${stkGuardLines(now).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
     + `<h4>➡ 다음 단계</h4><ul><li>${esc(STK_NEXT)}</li></ul>`;
 }
 

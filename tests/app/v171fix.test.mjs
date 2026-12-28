@@ -154,5 +154,5 @@ test('🗣 말·카드: 조사 없이 "제 점수: +1" · 카드 머리에 방�
   const row = K.kitRows({ ...S.DEFAULT_SETTINGS }, {}).find(r => r.at(-1) === 'talk'); assert.ok(row && !/undefined|NaN/.test(row.join(' ')));
   assert.equal(O.FOLD_KIT.talkcard, 'talk'); assert.ok(JOBS.CHIEF.devices.includes('talk'));
   const M = read('js/main.js'); assert.match(M, /const costName = w =>/); assert.doesNotMatch(M, /row\(esc\(nameOf\(w\)\)/); assert.match(M, /map\(\(\[w\]\) => costName\(w\)\)/);
-  assert.match(read('index.html'), /name="reviewTalkCap" type="number" step="50" min="0"><\/label><span><\/span><\/div>/);
+  assert.match(read('index.html'), /name="reviewTalkCap" type="number" step="50" min="0"><\/label>(?:<span><\/span>|<label>📈 아이\(주식 AI\) 하루 한도[^<]*<input name="stockAiBudgetKRW"[^>]*><\/label>)<\/div>/);
 });
