@@ -5,6 +5,7 @@
 // 더한 것: 근거마다 ID(T1, N2 …)를 붙여 인용하게 함 · 수치는 코드가 계산 · 신호가 약하면 토론 전에 멈춰 비용 절약 ·
 //          지난 거래 교훈(반성 메모리) 회상 · 판정 확신도 채점 · 코드 안전장치가 AI보다 우선
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
+import { SG_TXT, sgHide } from './candscene.js'; // 🛡 v228.x 장면 예측 거꾸로 구간 (AI 자료엔 이 글만)
 import { confOf, confInput, confSlim } from './confgate.js'; // 🎚 v196 대기 작전 확신도
 import { tailJSON, dyn, dynS, late, SHARED_STAGGER_MS, isCreditErr } from './llm.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -196,7 +197,7 @@ export function simRefOf(p) {
     breakout: s.breakout ? { boxTop: s.breakout.boxHi, abovePct: s.breakout.upPct, valueX: s.breakout.volX, late: s.breakout.late } : null,
     weather: s.weather ? { word: s.weather.word, pctile: s.weather.pctile, sizeX: s.weather.mult } : null,
     hotNotTop20: !!p.hot, sizeX: p.sizeMult ?? 1,
-    similarScenes: s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge } : null,
+    similarScenes: sgHide(s.knn) ? { n: s.knn.n, coins: s.knn.coins, guard: SG_TXT } : s.knn ? { n: s.knn.n, coins: s.knn.coins, winRate: s.knn.pWin, avgNet: s.knn.ev, winRateCal: s.knn.calN ? s.knn.pWinCal : undefined, avgNetCal: s.knn.calN ? s.knn.evCal : undefined, scored: s.knn.calN || undefined, baselineAvg: s.knn.baseEv, edge: s.knn.edge } : null,
     squeeze: s.squeeze?.fired ? { releasedBarsAgo: s.squeeze.agoBars, squeezedBars: s.squeeze.onBars, momentumRising: s.squeeze.up } : s.squeeze?.on ? { stillSqueezed: true } : null,
     squeezeRecord: sq?.n ? { n: sq.n, avg30m: sq.avg, winRate: sq.winRate, enough: sq.enough } : null,
     breakoutRecord: st?.n ? { note: '최근 3일 박스 돌파 때마다 기계적으로 샀을 때 30분 성적 (비용 뺀 값). 체결·거래대금으로 가짜 돌파를 걸러 내기 전의 숫자', n: st.n, avg30m: st.avg, winRate: st.winRate, enough: st.enough } : null,
@@ -798,7 +799,7 @@ async function runResearch0(llm, ctx, io) {
     const QW0 = ctx.weights?.Q?.w ?? 0.5, KW0 = ctx.weights?.KNN?.w ?? 0, ok0 = p => sceneFor(ctx, p)?.ok === true, kT0 = (x, p) => (ok0(p) ? x : Math.min(0, x)); // 🧭 v171 장면 순위 증명 전엔 장면 가점만 0 · 감점은 그대로 (회의 점수판과 같음)
     const tc0 = tu ? (() => { try { return taroCode(ctx, sc); } catch { return null; } })() : null, tcP = p => (tc0 ? tXo(p) * W0('TARO_CODE') * tb(it(tc0, p.market)) : 0); // 📈 승격 중: 차트는 코드 점수(AI 크기로 맞춤) 그대로 (AI 최고점에서 민재 뺌)
     const ceilOf = x => (tu ? ['NOVA', 'VIBE'] : ['TARO', 'NOVA', 'VIBE']).reduce((t, a) => t + (a === 'TARO' ? x : 1) * W0(a) * calTop(a, aiCeil(a)), 0), ceil = ceilOf(1), ceilP = p => (ov(p) ? ceilOf(SU.taroX) : ceil); // 📐 살 자리 후보만 민재 ×1.5
-    const kn = p => { const k = p.sim?.knn; return k?.n ? (k.calN ? k.evCal : k.ev) - k.baseEv : 0; };
+    const kn = p => { const k = p.sim?.knn; if (!k?.n) return 0; const e = (k.calN ? k.evCal : k.ev) - k.baseEv; return k.gd ? Math.min(0, e) : e; }; // 🛡 v228.x 막힌 구간은 가점만 0
     const rkP = p => riskInp(p, true, { btc15: ctx.btc15 ?? null }), ctr0 = fxCenter(ctx.snap.picks.map(rkP));
     const bR0 = { DIANA: d0, LEVI: l0, TAPE: kPre, ...(tc0 ? { TARO_CODE: tc0 } : {}) }, bc0 = p => burstWith(bR0, W0, p); // 🔁 점수판 burstOf 와 같은 몰림 빼기
     const rows = ctx.snap.picks.map(p => { const c0 = W0('DIANA') * cal('DIANA', it(d0, p.market)) + W0('LEVI') * cal('LEVI', it(l0, p.market)) + W0('TAPE') * cal('TAPE', it(kPre, p.market)) + p.q * QW0 * qXo(p) + kT0(KW0 * kn(p), p) + chaseAdj(rkP(p), ctx.weights, ctr0) + tcP(p) + SUW * suPart(p), code = c0 + sqB(p) * qXo(p) + cfA(p) + s2B(p) - (bc0(p)?.dup || 0); let bN = null; try { bN = +(code - qMood(p, QW0 * qXo(p)) + ceilP(p)).toFixed(2); } catch { bN = null; } return { p, code: +code.toFixed(2), best: +(code + ceilP(p)).toFixed(2), code0: +c0.toFixed(2), best0: +(c0 + ceilP(p)).toFixed(2), ...(Number.isFinite(bN) ? { bestN: bN } : {}) }; }); // 💪 v228.91 bestN: 가점 넣은 코드 점수(best 와 같음)에서 시장 몫(1시간 추세) 뺀 점수 (AI 자리 순서에만 · 자격·점수판·기준은 그대로) // 🔟 v226.22 자리 순서(code·best)는 점수판 합계와 같은 코드 가점
@@ -988,7 +989,7 @@ async function runResearch0(llm, ctx, io) {
   const score = (m, o = false, only = null, skip = null) => Object.entries(reps).reduce((s, [a, r]) => (only && !only.has(a)) || (skip && skip.has(a)) ? s : s + newsClamp(a, (o && (a === 'TARO' || a === 'TARO_CODE') ? SU.taroX : 1) * W(a) * cal(a, fin(ngScore((r?.items || []).find(i => i.market === m)), 0, `${nameOf(a)} 점수`)), o), 0); // 📏 v206 숫자 근거 없는 + 점수는 합계에만 절반 (ngS) // 📏 환산 (parts 는 원래 점수) · 📐 o(살 자리 후보): 민재 ×1.5 · 기찬·영민은 0 아래 없음
   // 📐 원래 점수(parts)·시완 장면 차이(knn)·매도 계획도 같이 남겨서 1시간 뒤 "규칙대로 팔았으면"으로 채점 → 점수 공식 학습
   const parts = m => Object.fromEntries(Object.entries(reps).map(([a, r]) => [a, (r.items || []).find(i => i.market === m)?.score || 0]));
-  const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return e; };
+  const knnEdge = p => { const k = p.sim?.knn; if (!k?.n) return null; const e = +((k.calN ? k.evCal : k.ev) - k.baseEv).toFixed(3); if (!Number.isFinite(e)) { bad.add('시완 장면 점수'); return 0; } return k.gd ? Math.min(0, e) : e; }; /* 🛡 v228.x 거꾸로 구간: 점수판·배운 모델에 가점만 0 (감점 그대로) */
   // 🧭 v171: 시완 장면 가점은 장면 순위 증명(sceneRank)이 있을 때만 (서진 장면 근거와 같은 규칙)
   //  증명 전엔 가점(+)만 0 · 감점(−)은 v170 그대로 (증명 안 된 변경이 합계를 올려 매수를 늘리지 않게)
   const QW = fin(ctx.weights?.Q?.w ?? 0.5, 0.5, '후보 품질 가중치'), KW = fin(ctx.weights?.KNN?.w ?? 0, 0, '시완 장면 가중치');
@@ -2140,6 +2141,7 @@ export const sceneOf = ctx => { if (ctx && ctx.scene !== undefined) return ctx.s
 //  ctx.scene2 로 넘기면 그것 (엔진) · 없으면 여기서 읽음 · 실패하면 증명 안 됨 (= v171 sceneRank 만)
 export const proofsOf = ctx => { if (ctx && ctx.scene2 !== undefined) return ctx.scene2 || {}; try { return sceneProofs(ctx?.cfg); } catch { return {}; } };
 export const sceneFor = (ctx, p) => {
+  if (p?.sim?.knn?.gd) return { ok: false, why: `🛡 ${SG_TXT} (${p.sim.knn.gd.b})` }; // 🛡 v228.x 거꾸로 구간: 장면 가점·서진 찬성 근거 안 씀
   const pf = proofsOf(ctx);
   if (p?.sim?.knn?.v2) return pf.new === true ? { ok: true, why: '새 장면 찾기 순위 증명 (🎲 v172)' } : { ok: false, why: '새 장면 예측 · 새 장면 증명 전 (예전 증명은 안 씀)' };
   if (pf.old === true) return { ok: true, why: '예전 장면 순위 증명 (🎲 v172 날짜 칸)' };

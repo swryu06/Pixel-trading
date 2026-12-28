@@ -134,7 +134,7 @@ export function xrCal(list = null, now = Date.now()) {
   return c;
 }
 export function spNet(b, pick, cal = xrCal(), g = null) {
-  for (const v of [b?.ev, b?.su?.ev, pick?.su?.ev, pick?.sim?.knn?.ev]) if (v != null && fin(+v)) return +v;
+  for (const v of [b?.ev, b?.su?.ev, pick?.su?.ev, pick?.sim?.knn?.gd && +pick.sim.knn.ev > 0 ? null : pick?.sim?.knn?.ev /* 🛡 v228.x 거꾸로 구간의 + 값은 안 씀 */]) if (v != null && fin(+v)) return +v;
   if (!cal) return null;
   return r3(cal.a + cal.b * (fin(g) ? g : cal.mx));
 }
