@@ -11,6 +11,7 @@ import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum
 import { iaInstall, iaWrapBroker, iaSum, iaHtml, iaMode } from './labia.js'; import { hrInstall, hrSum, hrHtml, hrCardHtml } from './labhr.js'; import { tyInstall, tySum, tyHtml } from './labty.js'; import { syInstall, sySum, syHtml } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율)
 import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum, qaHtml, qaBad } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근 (규리 증명 심판 · 보미 매매 품질)
 import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
+import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { STK_STAFF, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음) · v228.169 B1 픽셀 랩스 안 구석
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
@@ -1064,6 +1065,7 @@ function openStk(k) {
   if (!SRV_HOST && Date.now() - stkTossAt > 60e3 && srvUrl(engine.cfg, 'status')) { stkTossAt = Date.now(); srvToss(engine.cfg).then(v => { if (v === null) return; stkToss = v; if (v !== tv && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(v); }, () => {}); }
 }
 try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의 · 아직 쓰는 곳 없음) */ }
+try { stkGuardBind({ load: S.load, save: S.save }, () => S.settings()); } catch { /* 📈 v228.170 보호 연결만 (모의 · 타이머는 아직 안 켬) */ }
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
@@ -1955,7 +1957,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
-const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }), pending: () => { try { return srvPending(); } catch { return null; } }, crew: () => crewNowHtml(), use: () => crewIdle() }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177 · 👥 v228.89 지금 실제 방식 표 · 회색 칸 · ☁️ 저장 줄 = 저장 diff
 function fillForm(over = null) {
   const c = over || S.settings(), f = $('#settings'); // ☁️ v228 over: 서버 설정 + 이 폰 키 (서버 모드)

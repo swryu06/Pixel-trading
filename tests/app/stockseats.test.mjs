@@ -80,7 +80,7 @@ test('sw · 화면 · README', () => {
   const css = readFileSync(new URL('../../app/style.css', import.meta.url), 'utf8');
   assert.ok(!/\.stkcard\b/.test(css));
   const rd = readFileSync(new URL('../../app/README.md', import.meta.url), 'utf8');
-  assert.match(rd, /\n## v228\.\S+ 📈 태민·아이 → B1 픽셀 랩스 안으로\n/); // 🔑 v228.x 토스 키 칸 절이 위에 올라옴 (맨 앞 절이 아닐 수 있음)
+  assert.match(rd, /^## v228\.\S+ 📈 태민·아이 → B1 픽셀 랩스 안으로$/m); // 📈 v228.170 합침: 맨 앞 절은 새 판
 });
 
 // ── 📈 v228.169 태민 · 아이 → B1 픽셀 랩스 안 (3D 구석 + 칩 목록 · 회색 점 · 연구소 근무 수에 안 셈 · 누르면 주식팀 카드)
