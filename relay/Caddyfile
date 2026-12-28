@@ -339,6 +339,22 @@
 			respond "bad markets" 400
 		}
 	}
+	# 🏯 업비트 그림자: 빗썸 실제 체결 때 업비트 호가 한 번 (주문 아님 · 키 없음 · 코인 10개까지)
+	handle /upbit/orderbook/* {
+		@obbad not method GET
+		handle @obbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@ob path_regexp ob ^/upbit/orderbook/((?:KRW-[A-Z0-9]{1,12},){0,9}KRW-[A-Z0-9]{1,12})$
+		handle @ob {
+			import news /v1/orderbook?markets={re.ob.1} {$UP_API:https://api.upbit.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad markets" 400
+		}
+	}
 	handle /upbit/notices {
 		import news /api/v1/announcements?os=web&page=1&per_page=20&category=trade {$UP_MGR:https://api-manager.upbit.com}
 	}

@@ -22,6 +22,7 @@ export const SRC = {
   ticker: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` },
   tickerW: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` }, // 📡 넓힌 감시 코인 (같은 주소 · 실패해도 원래 감시는 안 쉬게 따로 셈, 서버 경로는 60개까지)
   tickerD: { direct: ms => `https://api.upbit.com/v1/ticker?markets=${ms.join(',')}`, relay: ms => `/upbit/ticker/${ms.join(',')}` }, // 👀 v228.45 유진 데스크 코인 3초 (같은 주소·경로 · 실패해도 다른 감시는 안 쉬게 따로 셈)
+  orderbook: { direct: ms => `https://api.upbit.com/v1/orderbook?markets=${ms.join(',')}`, relay: ms => `/upbit/orderbook/${ms.join(',')}` }, // 🏯 v228.x 업비트 그림자: 빗썸 실제 체결 때 한 번 (서버 경로는 업데이트 뒤 · 10개까지)
   notices: { direct: () => 'https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade', relay: () => '/upbit/notices' },
   ticks: { direct: m => `https://api.upbit.com/v1/trades/ticks?market=${encodeURIComponent(m)}&count=200`, relay: null }, // 🧾 업비트 체결 쏠림: 폰에서 바로만 (서버 경로 없음 · 못 받으면 30초부터 두 배씩 쉬고 '못 받음')
 };
