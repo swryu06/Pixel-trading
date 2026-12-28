@@ -486,7 +486,8 @@ export function oldRecSig({ oldDir = '/var/lib/pt-srv-old', lib = '', keepDirs =
   if (lib) { let fs = []; try { fs = readdirSync(lib).filter(f => /^preimport-\d{10,16}\.json$/.test(f)).sort(); } catch { fs = []; } for (const f of fs) out.push(`${f}@${st(path.join(lib, f))}`); }
   return out.join('|');
 }
-export function readOldRecs({ oldDir = '/var/lib/pt-srv-old', lib = '', vals = [], maxBytes = 96 << 20, keepDirs = 2 } = {}) {
+const oldRank = f => (f === 'live.json' ? 0 : f === 'mirror.json' ? 1 : /^preimport-/.test(f) ? 2 : 3);
+export function readOldRecs({ oldDir = '/var/lib/pt-srv-old', lib = '', vals = [], maxBytes = 32 << 20, keepDirs = 2 } = {}) {
   const out = []; let tot = 0;
   const sv = (vals || []).filter(v => typeof v === 'string' && v.length >= 8);
   const take = (file, name, kind, at0) => {
@@ -504,7 +505,7 @@ export function readOldRecs({ oldDir = '/var/lib/pt-srv-old', lib = '', vals = [
   };
   let dirs = []; try { dirs = readdirSync(oldDir).filter(d => /^\d{8,16}$/.test(d)).sort((a, b) => +b - +a).slice(0, keepDirs); } catch { dirs = []; }
   for (const d of dirs) {
-    let fs = []; try { fs = readdirSync(path.join(oldDir, d)).filter(f => /^[A-Za-z0-9._-]{1,80}\.json$/.test(f)).sort().slice(0, 20); } catch { fs = []; }
+    let fs = []; try { fs = readdirSync(path.join(oldDir, d)).filter(f => /^[A-Za-z0-9._-]{1,80}\.json$/.test(f)).sort((a, b) => oldRank(a) - oldRank(b) || (a < b ? 1 : a > b ? -1 : 0)).slice(0, 30); } catch { fs = []; } // 지금 기록(live)·거울·켜기 전 먼저 (자동 백업 사본이 많아도 안 밀려남)
     for (const f of fs) take(path.join(oldDir, d, f), `${d}/${f}`, /^preimport-/.test(f) ? 'pre' : 'old', (+d < 1e11 ? +d * 1000 : +d));
   }
   if (lib) { let fs = []; try { fs = readdirSync(lib).filter(f => /^preimport-\d{10,16}\.json$/.test(f)).sort().slice(-3); } catch { fs = []; } for (const f of fs) take(path.join(lib, f), f, 'pre', 0); }

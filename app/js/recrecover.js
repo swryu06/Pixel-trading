@@ -126,19 +126,23 @@ export function oldIn(list) {
     if (!(at > 0)) continue;
     out.push({ id: tag6(`${kind}:${name}:${at}`), kind, at, name, data: { journal: o.data.journal ?? null, lessons: o.data.lessons ?? null, outcomes: o.data.outcomes ?? null, aicost: o.data.aicost ?? null } });
   }
-  return out.slice(0, 12);
+  return out.slice(0, 40);
 }
 
 // ── 서버 페이지: 찾기·합치기 (bak: autobak 실행기 · idle(): 주문·회의 없음 · vals(): 서버 키 값)
 export function makeRecHost({ S, bak = () => null, idle = () => true, vals = () => [], now = () => Date.now(), log = () => {}, gz } = {}) {
   const old = new Map();
-  let scan = null, last = null, lastAt = 0;
+  let scan = null, last = null, lastAt = 0, oldAt = 0, oldT = null;
+  // 서버 디스크 보관본은 크다 (수십 MB) → 20분 안 쓰면 비움 (runner 가 찾기 때 다시 넣음 · oldFresh)
+  const OLD_TTL = 20 * 60e3;
+  const oldFresh = () => { if (old.size && now() - oldAt > OLD_TTL) { old.clear(); last = null; } return now() - oldAt <= OLD_TTL; };
   const rowsCache = new Map();
   const R = run => ({ ok: true, msg: '', run: { rc: 1, ...run } });
   async function sources() {
     const out = [];
     const b = bak();
     if (b) { try { await b.load(); for (const m of b.status().list) out.push({ id: m.id, kind: m.kind, at: m.at, get: async () => dataOfBak(await b.getObj(m.id)) }); } catch { /* 자동 백업 없음 */ } }
+    oldFresh(); if (old.size) oldAt = now();
     for (const o of old.values()) out.push({ id: o.id, kind: o.kind, at: o.at, get: async () => o.data });
     return out;
   }
@@ -190,8 +194,8 @@ export function makeRecHost({ S, bak = () => null, idle = () => true, vals = () 
       return R({ err: 'bad' });
     } catch (e) { return R({ err: 'fail', m: String(e?.message || e).slice(0, 60) }); }
   }
-  function setOld(list) { old.clear(); for (const o of oldIn(list)) old.set(o.id, o); last = null; return { ok: true, n: old.size }; }
-  return { tunnel, find, merge, setOld, sources, get old() { return old; } };
+  function setOld(list) { old.clear(); for (const o of oldIn(list)) old.set(o.id, o); last = null; oldAt = now(); try { clearTimeout(oldT); if (old.size) { oldT = setTimeout(() => { old.clear(); last = null; }, OLD_TTL + 5e3); oldT?.unref?.(); } } catch { /* 다음 찾기에서 비움 */ } return { ok: true, n: old.size }; }
+  return { tunnel, find, merge, setOld, sources, oldFresh, get old() { return old; } };
 }
 
 // ── 폰: 서버 터널 부르기 (link.vdPost) · wait 이면 기다렸다 다시

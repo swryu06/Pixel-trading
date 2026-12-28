@@ -178,5 +178,27 @@ test('소스: 멈춤·다시 연 앱도 표시 · 켜기 전 못 받은 기록 �
   for (const id of ['rc-find', 'rc-merge', 'rc-dl']) assert.ok(ix.includes(`id="${id}"`));
   assert.match(read('app/sw.js'), /'js\/recrecover\.js'/);
   const sh = read('relay/srv-install.sh');
-  assert.ok(sh.indexOf('srv_rescue  #') > 0 && sh.indexOf('srv_rescue  #') < sh.indexOf('srv_clean  #'), '지우기 전에 보관');
+  assert.ok(sh.indexOf('srv_rescue || true  #') > 0 && sh.indexOf('srv_rescue || true  #') < sh.indexOf('srv_clean  #'), '지우기 전에 보관');
+});
+
+test('검토: 끄는 중(offing)에 그만 기다리기 → 서버가 쓰는 끄기 번호로 받음 · 멈춤 화면에 rsid 로 남김 · 다시 연 앱이 덮지 않음', async () => {
+  mem.clear();
+  const t = T('2026-12-28T12:46'); const SID = '0123456789abcdef', OFF = 'fedcba9876543210', at0 = T('2026-12-26T09:00');
+  const calls = [];
+  const fetchImpl = async u => { calls.push(String(u)); return { ok: false, status: 502, text: async () => '{}' }; };
+  const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'live' }, st: { positions: [], day: {} }, prices: {}, timer: null, stop() {}, start() {}, reload() {} };
+  const mk = () => VW.makeViewer({ engine, ui: { result() {} }, doc: null, ls: globalThis.localStorage, dev: 'rr-1', now: () => t, fetchImpl, setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {}, pushLog: () => {}, confirm: () => true });
+  const v = mk();
+  localStorage.setItem('pt.srvOn', JSON.stringify({ on: true, sid: SID, at: at0, offing: OFF, offAt: t - 120e3 }));
+  v.V.on = true; v.V.checkOff = true;
+  v.giveUpCheck();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(JSON.parse(localStorage.getItem(VW.RECS_KEY)).sid, OFF, '끄기 번호');
+  const on = JSON.parse(localStorage.getItem('pt.srvOn'));
+  assert.deepEqual([on.sid, on.rsid, on.offing, on.stale], [SID, OFF, undefined, true]);
+  assert.ok(calls.some(u => u.includes(`mode/records?sid=${OFF}`)));
+  // 다시 연 앱 (멈춤): 켠 번호로 덮지 않음
+  const v2 = mk();
+  assert.equal(v2.markRecs(on, 'boot'), true);
+  assert.equal(JSON.parse(localStorage.getItem(VW.RECS_KEY)).sid, OFF);
 });

@@ -171,13 +171,17 @@ srv_clean() {
 #  · 크롬 기록(profile)·설정은 절대 안 가져감 (키가 있음) · 키 값(/etc/pt-srv/secrets.json 등)이 섞인 기록은 버림 · 실패해도 설치는 계속
 #  앱 ⚙ 🧾 잃은 기록 찾기가 이 보관본도 찾아 합쳐요
 OLDREC=/var/lib/pt-srv-old
-srv_rescue() {
-  [ -n "$SRV_OLD" ] || return 0
-  [ -d /var/lib/pt-srv ] || return 0
-  command -v node >/dev/null 2>&1 || { echo "⚠ node 가 없어 예전 서버 거래 기록을 보관하지 못했어요"; return 0; }
-  RTS=$(date +%s); ROUT="$OLDREC/$RTS"; RDIR=$(mktemp -d 2>/dev/null || echo "/tmp/pt-rescue-$$")
+#  🔧 검토: 하위 셸 '( … )' 로 돎 → umask·변수가 설치 나머지로 새지 않음 · 부르는 곳은 '|| true' (보관이 실패해도 set -e 로 설치가 멈추지 않음)
+#   폴더·파일은 root 것 · pt-srv 무리는 읽기만 (750 · 640) → 서버 앱(pt-srv)이 이 안에 링크를 심어 root 의 chmod·chown 을 다른 파일로 돌리지 못함
+srv_rescue() (
+  [ -n "$SRV_OLD" ] || exit 0
+  [ -d /var/lib/pt-srv ] || exit 0
+  command -v node >/dev/null 2>&1 || { echo "⚠ node 가 없어 예전 서버 거래 기록을 보관하지 못했어요"; exit 0; }
   umask 077
-  mkdir -p "$ROUT" "$RDIR" 2>/dev/null || { umask 022; echo "⚠ 예전 서버 거래 기록 보관 폴더를 못 만들었어요"; return 0; }
+  RTS=$(date +%s); ROUT="$OLDREC/$RTS"
+  RDIR=$(mktemp -d) || { echo "⚠ 예전 서버 거래 기록 보관 임시 폴더를 못 만들었어요"; exit 0; }
+  if [ -L "$OLDREC" ]; then echo "⚠ $OLDREC 가 링크예요 · 보관하지 않았어요"; rm -rf "$RDIR"; exit 0; fi
+  mkdir -p "$ROUT" 2>/dev/null || { rm -rf "$RDIR"; echo "⚠ 예전 서버 거래 기록 보관 폴더를 못 만들었어요"; exit 0; }
   cat > "$RDIR/rescue.js" <<'PTRESCUE'
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const E = process.env, URL0 = E.PT_URL || 'http://127.0.0.1:8790', OUT = E.PT_OUT, LIB = E.PT_LIB || '/var/lib/pt-srv';
@@ -185,7 +189,7 @@ const T0 = Date.now(), MAXMS = +E.PT_MAXMS || 240e3, KEYS = ['journal', 'lessons
 const rd = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const tok = (rd(E.PT_TOKF || '/etc/pt-srv/srv-token') || '').trim();
 const vals = [];
-const addV = v => { if (typeof v === 'string' && v.trim().length >= 8) vals.push(v.trim()); else if (v && typeof v === 'object') for (const x of Object.values(v)) addV(x); };
+const addV = v => { if (typeof v === 'string' && v.trim().length >= 8 && !/^[\d.]+$/.test(v.trim())) vals.push(v.trim()); else if (v && typeof v === 'object') for (const x of Object.values(v)) addV(x); };
 try { addV(JSON.parse(rd(E.PT_SEC || '/etc/pt-srv/secrets.json') || '{}')); } catch {}
 for (const f of [E.PT_TOKF || '/etc/pt-srv/srv-token', E.PT_FTOKF || '/etc/pt-srv/fence-token']) addV(rd(f));
 const leak = s => vals.some(v => s.includes(v));
@@ -249,13 +253,16 @@ PTRESCUE
   PT_OUT="$ROUT" PT_LIB=/var/lib/pt-srv node "$RDIR/rescue.js" 2>/dev/null || echo "⚠ 예전 서버 거래 기록을 다 보관하지 못했어요 (설치는 계속)"
   rm -rf "$RDIR" 2>/dev/null || true
   if [ -z "$(ls -A "$ROUT" 2>/dev/null)" ]; then rmdir "$ROUT" 2>/dev/null || true; fi
-  chown -R pt-srv:pt-srv "$OLDREC" 2>/dev/null || true
-  chmod 700 "$OLDREC" 2>/dev/null || true
-  for d in "$OLDREC"/*; do [ -d "$d" ] || continue; chmod 700 "$d" 2>/dev/null || true; chmod 600 "$d"/* 2>/dev/null || true; done
   # 마지막 2개만
   ls -1 "$OLDREC" 2>/dev/null | grep -E '^[0-9]+$' | sort -rn | tail -n +3 | while read -r d; do rm -rf "${OLDREC:?}/$d"; done || true
-  umask 022
-}
+  # root 것 · pt-srv 무리 읽기만 (링크는 따라가지 않음: -h · find ! -type l)
+  chown -hR root:pt-srv "$OLDREC" 2>/dev/null || true
+  find "$OLDREC" -mindepth 1 -type l -exec rm -f {} + 2>/dev/null || true
+  chmod 750 "$OLDREC" 2>/dev/null || true
+  find "$OLDREC" -mindepth 1 -maxdepth 1 -type d -exec chmod 750 {} + 2>/dev/null || true
+  find "$OLDREC" -mindepth 2 -maxdepth 2 -type f -exec chmod 640 {} + 2>/dev/null || true
+  exit 0
+)
 srv_guard
 
 echo "ℹ 설치 중 전달 서버가 몇 초 다시 켜질 수 있어요 (폰 주문은 다시 시도됨)."
@@ -674,7 +681,7 @@ fi
 # 7) 서버 프로그램 켜기 + 제어 API 가 답하는지 확인 (키가 없어도 켜짐 · 키 없으면 가상으로만 돎)
 say "서버 프로그램 켜기 (1~2분)"
 srv_guard  # 다시 켜기 바로 앞에서 다시 봄 (npm·크롬 받는 사이 서버 모드가 켜졌을 수 있음)
-srv_rescue  # 🧾 v228.x 지우기 전에 예전 서버 거래 기록을 /var/lib/pt-srv-old 에 (서버 프로그램이 아직 도는 동안)
+srv_rescue || true  # 🧾 v228.x 지우기 전에 예전 서버 거래 기록을 /var/lib/pt-srv-old 에 (서버 프로그램이 아직 도는 동안)
 srv_clean  # 깔려 있던 서버: 끄고 (끈 뒤 펜스를 한 번 더 봄) 예전 서버 기록을 지움 · 서버 모드 꺼짐 · 보유 0 확인 뒤 (꺼짐이면 서버는 못 삼 · 폰이 주인)
 srv_swap
 systemctl restart pt-srv

@@ -257,7 +257,7 @@ export class ModeCtl {
     } else if (m.mode === 'on') {
       if (m.phase === 'flatten' && SID_RE.test(String(m.sid2 || ''))) {
         // 비트는 지웠는데 mode.json 을 못 씀 (지우기와 쓰기 사이) → 빗썸으로 다시 확인한 뒤에만 '쉼 · 보유 0'
-        this.m = { ...this.m, mode: 'off', sid: m.sid2, phase: 'idle', step: '', parked: false, held: -1, intents: -1 };
+        this.m = { ...this.m, oldSids: this.sidsWith(m.sid2), mode: 'off', sid: m.sid2, phase: 'idle', step: '', parked: false, held: -1, intents: -1 }; // 🧾 v228.x 켠 번호도 기록 받기에 (폰이 멈춤으로 나가면 켠 번호만 앎)
         this.needVerify = true;
         this.log('끄기 확정 직후 꺼졌음 → 빗썸으로 다시 확인할 때까지 폰은 기다림');
       } else { this.m = { ...this.m, mode: 'off', phase: 'idle', step: '', forced: true, parked: false, held: -1, intents: -1 }; this.alertOnce('펜스 파일이 없어져 서버 모드가 꺼졌어요 · 서버는 매매하지 않아요', 'forced'); }
@@ -609,7 +609,7 @@ export class ModeCtl {
       try { await this.d.durable?.(); } catch { /* 사본은 다음에 */ }
       try { this.dropFlag(); } catch { return this.flatAbort(sid, 'disk'); }
       const dl = dust.slice(0, 20);
-      this.save({ mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, day: dayClean(v?.day), offFail: null, forced: false, unknown: false, restored: null, run0: null, runFix: null });
+      this.save({ oldSids: this.sidsWith(sid), mode: 'off', sid, phase: 'idle', step: '', err: '', parked: true, held: 0, intents: 0, dust: dl, sold, day: dayClean(v?.day), offFail: null, forced: false, unknown: false, restored: null, run0: null, runFix: null });
       delete this.m.sid2; delete this.m.dev2; delete this.m.prog; delete this.m.offMk; this.save();
       this.needVerify = false; this.cache.clear();
       await this.app.mode(false).catch(() => null);

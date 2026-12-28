@@ -920,7 +920,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           let mg = { raw, keep: 0 }; try { mg = adoptMerge(k, S.rawOf(k), raw, { vals: secretVals() }); } catch { mg = { raw, keep: 0 }; }
           S.importRaw(k, mg.raw);
           if (mg.keep) log(`🧾 켜기: 서버에만 있던 ${k === 'journal' ? '거래' : k} ${mg.keep}${k === 'aicost' ? '일' : '건'}은 지우지 않고 합쳤어요`);
-          h[k] = mg.raw === raw ? fnv2(S.rawOf(k) ?? '') : fnv2(raw); // 받은 줄은 다 들어감 → 받은 글 지문으로 (runner 확인 그대로)
+          { const back = S.rawOf(k) ?? ''; h[k] = mg.raw !== raw && back === mg.raw ? fnv2(raw) : fnv2(back); } // 합친 글이 그대로 써졌을 때만 받은 글 지문 (받은 줄은 다 들어감 · runner 확인 그대로) · 못 썼으면 다시 읽은 지문 → runner 가 멈춤
           continue;
         }
         S.importRaw(k, raw);
@@ -969,7 +969,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       try { const acc = await engine.api.accounts(); return auditCompare(engine.st.positions, acc, { prices: engine.prices || {}, intents: engine.st.orderIntents || [] }); }
       catch (e) { return { ok: false, err: String(e?.message || e).slice(0, 120), diffs: [] }; }
     },
-    recOld(a) { try { if (Array.isArray(a)) return rc().setOld(a); if (a && Array.isArray(a.list)) { rc().setOld(a.list); rcSig = String(a.sig || ''); } return { ok: true, have: !!a?.sig && a.sig === rcSig }; } catch (e) { return { ok: false, msg: String(e?.message || e).slice(0, 60) }; } }, // 🧾 v228.x runner 가 서버 디스크 보관본(설치 전 · 켜기 전)을 넣음
+    recOld(a) { try { if (Array.isArray(a)) return rc().setOld(a); if (a && Array.isArray(a.list)) { rc().setOld(a.list); rcSig = String(a.sig || ''); } return { ok: true, have: !!a?.sig && a.sig === rcSig && rc().oldFresh() }; } catch (e) { return { ok: false, msg: String(e?.message || e).slice(0, 60) }; } }, // 🧾 v228.x runner 가 서버 디스크 보관본(설치 전 · 켜기 전)을 넣음
     vdMan(a) { try { return vd().man(a || {}); } catch (e) { return { vd: 1, err: 'fail', m: String(e?.message || e).slice(0, 60) }; } },
     vdRaw(a) { try { return vd().raw(a || {}); } catch (e) { return { err: 'fail' }; } },
     async cmd(name, arg) {

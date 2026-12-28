@@ -86,10 +86,10 @@ test('설치 srv_rescue: bash -n · 지우기(srv_clean) 전 · 자동 백업·�
   const sh = read('relay/srv-install.sh');
   assert.equal(spawnSync('bash', ['-n', path.join(ROOT, 'relay/srv-install.sh')]).status, 0);
   assert.equal(spawnSync('sh', ['-n', path.join(ROOT, 'relay/srv-install.sh')]).status, 0);
-  assert.ok(sh.indexOf('\nsrv_rescue  #') > 0 && sh.indexOf('\nsrv_rescue  #') < sh.indexOf('\nsrv_clean  #'));
+  assert.ok(sh.indexOf('\nsrv_rescue || true  #') > 0 && sh.indexOf('\nsrv_rescue || true  #') < sh.indexOf('\nsrv_clean  #'));
   assert.match(sh, /OLDREC=\/var\/lib\/pt-srv-old/);
   assert.match(sh, /sort -rn \| tail -n \+3/, '마지막 2개');
-  assert.doesNotMatch(sh.slice(sh.indexOf('srv_rescue() {'), sh.indexOf('\n}\n', sh.indexOf('srv_rescue() {'))), /profile|Local Storage|secrets\.json"? "\$ROUT/, '크롬 기록·키 파일은 안 가져감');
+  assert.doesNotMatch(sh.slice(sh.indexOf('srv_rescue() ('), sh.indexOf('\n)\n', sh.indexOf('srv_rescue() ('))), /profile|Local Storage|secrets\.json"? "\$ROUT/, '크롬 기록·키 파일은 안 가져감');
   const js = sh.slice(sh.indexOf("<<'PTRESCUE'\n") + 13, sh.indexOf('\nPTRESCUE\n'));
   // 가짜 runner
   const D = mkdtempSync(path.join(tmpdir(), 'rsc-')), lib = path.join(D, 'lib'), out = path.join(D, 'out');
@@ -138,4 +138,38 @@ test('설치 srv_rescue: bash -n · 지우기(srv_clean) 전 · 자동 백업·�
   const list = L.readOldRecs({ oldDir: path.join(D, 'old'), vals: ['SECRETKEY-12345678'] });
   assert.equal(list.length, 4);
   assert.ok(existsSync(path.join(lib, 'profile', 'x')), '지우기는 srv_clean 몫 (보관은 안 지움)');
+});
+
+test('검토: 끄기가 끝나면 서버 번호가 끄기 번호(sid2)로 바뀜 → 켠 번호도 oldSids 에 (멈춤으로 나간 폰은 켠 번호만 알 수 있음)', async () => {
+  const w = makeWorld();
+  await w.phoneOn(SID, { state: JSON.stringify({ positions: [], orderIntents: [] }), run: JSON.stringify({ run: true }), settings: JSON.stringify({ mode: 'live' }), journal: '[]' });
+  w.app.store.set('journal', JSON.stringify([row('s1', '2026-12-27T10:00')]));
+  const r = await w.ctl.off({ sid: SID2, dev: 'ph1' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  await w.ctl.flatP;
+  assert.equal(w.ctl.m.sid, SID2);
+  assert.ok(w.ctl.m.oldSids.includes(SID), JSON.stringify(w.ctl.m.oldSids));
+  for (const sid of [SID, SID2]) assert.equal((await w.call('GET', `/mode/records?sid=${sid}&k=journal&i=0`)).ok, true, sid);
+});
+
+test('검토: 보관본 읽기는 지금 기록(live)·거울·켜기 전을 먼저 (자동 백업 사본이 많아도 안 밀려남)', () => {
+  const D = mkdtempSync(path.join(tmpdir(), 'rso-')), d = path.join(D, '1767000000'); mkdirSync(d, { recursive: true });
+  const body = id => JSON.stringify({ v: 1, kind: 'old', at: 1767000000000, data: { journal: JSON.stringify([row(id, '2026-12-27T10:00')]) } });
+  for (let i = 0; i < 40; i++) writeFileSync(path.join(d, `bak-A${String(i).padStart(5, '0')}.json`), body('b' + i));
+  writeFileSync(path.join(d, 'live.json'), body('live')); writeFileSync(path.join(d, 'mirror.json'), body('mir'));
+  const list = L.readOldRecs({ oldDir: D });
+  assert.equal(list.length, 30);
+  assert.deepEqual(list.slice(0, 2).map(x => x.name), ['1767000000/live.json', '1767000000/mirror.json']);
+});
+
+test('검토: srv_rescue 는 하위 셸 · 실패해도 설치 계속 · /tmp 고정 이름 안 씀 · root 것 (pt-srv 읽기만) · 링크 안 따라감', () => {
+  const sh = read('relay/srv-install.sh');
+  const fn = sh.slice(sh.indexOf('srv_rescue() ('), sh.indexOf('\n)\n', sh.indexOf('srv_rescue() (')));
+  assert.ok(fn.length > 100);
+  assert.match(sh, /\nsrv_rescue \|\| true  #/);
+  assert.doesNotMatch(fn, /\/tmp\/pt-rescue/);
+  assert.doesNotMatch(fn, /chown -R pt-srv/);
+  assert.match(fn, /chown -hR root:pt-srv/);
+  assert.match(fn, /-type l -exec rm -f/);
+  assert.match(fn, /addV = v => \{ if \(typeof v === 'string' && v\.trim\(\)\.length >= 8 && !\/\^\[\\d\.\]\+\$\/\.test/);
 });

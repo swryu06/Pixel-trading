@@ -554,7 +554,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     markRecs(o, 'stale'); // 🧾 v228.x 멈춤으로 나가도 서버 거래 기록은 받아야 함 (서버가 답하면 저절로)
     leave(); reloadLocal();
     if (held) holdStale(staleWhy(m), held); else V.stale = { at: now(), why: staleWhy(m) };
-    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
+    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls);
     if (held) saveHeld();
     pushLog('GUARD', V.stale.why); paint();
     pullRecs().catch(() => false);
@@ -568,7 +568,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     markRecs(o, 'giveup');
     leave(); reloadLocal();
     V.stale = { at: now(), why: CHK_STALE };
-    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true }, ls);
+    saveOn({ ...(o.sid ? { sid: o.sid } : {}), ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), ...(o.at ? { at: o.at } : {}), on: false, stale: true }, ls);
     pushLog('GUARD', CHK_STALE); paint();
     pullRecs().catch(() => false);
   }
@@ -629,11 +629,13 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     } finally { V.finishing = false; }
   }
   // 🧾 v228.x 멈춤(그만 기다리기 · 펜스 꺼짐 · 다시 연 앱)으로 나갈 때도 받을 기록 표시 (같은 sid 가 이미 기다리면 그대로)
+  //  서버는 끄기가 끝나면 끄기 번호(offing · sid2)를 자기 번호로 씀 → 끄는 중이었으면 그 번호 먼저 (rsid: 멈춤 화면에 남긴 것) · 아니면 켠 번호
+  function recSids(o) { return [o?.offing, o?.rsid, o?.sid].map(x => String(x || '')).filter(x => /^[0-9a-f]{16}$/.test(x)); }
   function markRecs(o, why = '') {
-    const sid = String(o?.sid || '');
-    if (!/^[0-9a-f]{16}$/.test(sid)) return false;
+    const ids = recSids(o), sid = ids[0] || '';
+    if (!sid) return false;
     let r = null; try { r = JSON.parse(ls?.getItem(RECS_KEY) || 'null'); } catch { r = null; }
-    if (r && r.sid === sid && !r.done) return true;
+    if (r && !r.done && ids.includes(String(r.sid || ''))) return true;
     try { ls?.setItem(RECS_KEY, JSON.stringify({ sid, since: Math.max(0, (+o.at || 0) - 60e3), done: false, ...(why ? { why } : {}) })); } catch { /* 그대로 */ }
     return true;
   }
@@ -643,7 +645,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   function recsRetry() {
     const r = recsPending(); if (!r || V.on || V.finishing || V.recBusy) return;
     if (!recSaid) { recSaid = true; pushLog('GUARD', RC_MSG.pend); }
-    if (now() - recTryAt < 60e3) return;
+    if (now() - recTryAt < (+r.tries > 30 ? 600e3 : 60e3)) return; // 30번 넘게 못 받으면 10분마다 (서버를 계속 두드리지 않게)
     recTryAt = now(); V.recBusy = true;
     pullRecs().then(ok => { if (ok) { pushLog('GUARD', '🧾 서버 거래 기록을 받았어요'); paint(); } }).catch(() => false).finally(() => { V.recBusy = false; });
   }
@@ -858,7 +860,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const held = srvMaybeHeld(m); // 🔧 v228 3회차
       markRecs(o, 'boot'); // 🧾 v228.x
       if (held) holdStale(staleWhy(m), loadSrvPos(ls, o.sid)?.pos || []); else V.stale = { at: now(), why: staleWhy(m) };
-      saveOn({ ...o, offing: undefined, on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); pullRecs().catch(() => false); return 'stale';
+      saveOn({ ...o, offing: undefined, ...(recSids(o)[0] ? { rsid: recSids(o)[0] } : {}), on: false, stale: true, ...(held ? { held: 1 } : {}) }, ls); paint(); pullRecs().catch(() => false); return 'stale';
     }
     pullRecs().catch(() => {}); // 지난 끄기 뒤 못 받은 기록
     if (o.wz && !o.on && !o.arming) { waitZero({ full: o.wz.full !== false }); V.wz.at = +o.wz.at || now(); V.wz.msg = SM_MSG.waitZero(zeroOf(engine).n); pushLog('GUARD', `☁️ ${V.wz.msg}`); return 'normal'; } // 0개 기다림 이어서 (새 매수 멈춤)
