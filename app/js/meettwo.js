@@ -86,7 +86,7 @@ export function mtDiff(a, b, o = {}) {
   return c.r < MT.corrMax ? { ok: true, how: 'corr', r: c.r, why: `테마 모름 · 30분 상관 ${c.r} < ${MT.corrMax}` } : { ok: false, how: 'corr', r: c.r, why: `테마 모름 · 30분 상관 ${c.r} ≥ ${MT.corrMax}` };
 }
 // 회의 결과 → 엔진 추가 매수 줄 (×0.5 · 꼬리표)
-export const mtRow = r => ({ ...r, extra: true, sizeX: MT.k, two: 1, wait: null, ai: { ...(r.ai || {}), two: 1 } });
+export const mtRow = (r, w = null) => ({ ...r, extra: true, sizeX: MT.k, two: 1, ...(w?.market ? { w1: w.market } : {}), wait: null, ai: { ...(r.ai || {}), two: 1 } }); // w1: 1번째 코인 (🚩 선발대가 다른 코인을 샀으면 3번째가 되니 안 삼)
 export const mtSay = (r, w) => `👯 같은 회의 2번째 매수 ${r.name} ×${MT.k} (1번째 ${w.name} · 다른 테마)`;
 
 // ── 회의 (agents.js 한 자리) ──────────────────────────────────────────
@@ -103,7 +103,7 @@ export async function mtRun(o = {}) {
   for (const r of o.results || []) {
     if (!okR(r)) continue;
     const d = dOf(r.market);
-    if (d.ok) { say(mtSay(r, win)); return mtRow(r); }
+    if (d.ok) { say(mtSay(r, win)); return mtRow(r, win); }
     if (d.how === 'theme' || d.r != null) { no.add(r.market); note(r.market, `👯 2번째 매수 안 함: ${d.why}`); }
   }
   // ② 다음 순위 하나만 새로 심사
@@ -117,7 +117,7 @@ export async function mtRun(o = {}) {
     if (why) { note(c.market, `심사 안 함: 👯 2번째 후보지만 ${why}`); return null; }
     say(`👯 ${win.name}은(는) 통과했습니다. 다음 순위 ${c.name}(점수 ${c.total})도 같은 심사를 해요 (${d.why} · 통과하면 ×${MT.k}).`);
     const r = await o.review(c);
-    if (okR(r)) { say(mtSay(r, win)); return mtRow(r); }
+    if (okR(r)) { say(mtSay(r, win)); return mtRow(r, win); }
     return null;
   }
   return null;
@@ -153,11 +153,14 @@ export function mtInstall(Engine) {
     ENG = this;
     const res = a[0];
     if (res?.two) {
-      const why = !res.extra ? '1번째가 안 사져서 (2번째는 1번째를 산 뒤에만)' : mtWhy(this.cfg);
+      // 🚩 선발대가 1번째 아닌 다른 코인을 이미 샀으면 (그 코인 회의는 관망) 2번째가 사실상 3번째 → 안 삼
+      let sc = ''; try { sc = (this.st?.positions || []).some(p => p?.scout && p.market !== res.w1 && p.market !== res.market) ? '🚩 선발대가 이미 다른 코인을 사서 (회의당 최대 2개)' : ''; } catch { sc = ''; }
+      const why = !res.extra ? '1번째가 안 사져서 (2번째는 1번째를 산 뒤에만)' : sc || mtWhy(this.cfg);
       if (why) { try { this.ui?.say?.('GUARD', `👯 ${res.name || res.market}: 2번째 매수는 ${why} 안 삽니다`); } catch { /* 말만 */ } return 'conf'; }
     }
     const out = await o.apply(this, a);
-    try { if (res?.two && (out === 'buy' || out === 'probe')) mtTake(res.market); } catch { /* 셈만 */ }
+    // 🔍 구조 매수 (회의 바로 뒤 · 같은 바퀴 · 이번 회의 줄 rsNow 를 씀): 이 회의가 이미 2개 샀으면 3번째로 안 삼 → 그 줄을 비움 (rescueStep 은 안 감쌈)
+    try { if (res?.two && (out === 'buy' || out === 'probe')) { mtTake(res.market); if (this.rsNow?.rows?.length) { this.rsNow = null; this.log?.('🔍 구조 매수 안 함 (👯 이 회의가 이미 2개 삼)'); } } } catch { /* 셈만 */ }
     return out;
   });
   // 회의 중 올라 ⏱ 대기 작전으로 바뀌면 ×0.5·꼬리표·하루 한도가 안 따라감 → 대기로 안 바꿈 (👔 am · 🗣 dv 와 같은 방식)

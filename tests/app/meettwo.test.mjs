@@ -208,6 +208,25 @@ test('엔진: 2번째는 1번째 산 뒤에만 (추가 줄) · 산 것만 하루
   MTm._mtEng(null);
 });
 
+test('3번째 매수 없음: 🚩 선발대가 다른 코인을 샀으면 2번째 안 삼 · 2개 산 회의 뒤 🔍 구조 매수 안 함 · w1 꼬리표', async () => {
+  mem.clear();
+  const says = [];
+  class E { constructor() { this.cfg = { ...S.DEFAULT_SETTINGS, mode: 'dry' }; this.ui = { say: (a, t) => says.push([a, t]) }; this.st = { positions: [] }; this.log = () => {}; } async propose() { return 'buy'; } lateCheck() { return null; } v175Tick() {} async rescueStep() { return null; } }
+  MTm.mtInstall(E);
+  const e = new E();
+  const row = MTm.mtRow({ market: 'KRW-BBB', name: '비', ai: { x: 1 } }, { market: 'KRW-AAA', name: '에이' });
+  assert.equal(row.w1, 'KRW-AAA'); assert.equal(row.sizeX, MT.k); assert.equal(row.ai.two, 1); assert.equal(row.ai.x, 1);
+  e.st.positions = [{ market: 'KRW-CCC', scout: true }];
+  assert.equal(await e.propose(row), 'conf', '선발대 + 1번째 + 2번째 = 3개 → 안 삼'); assert.ok(says.some(([, t]) => /선발대/.test(t))); assert.equal(MTm.mtToday(), 0);
+  e.st.positions = [{ market: 'KRW-AAA', scout: true }];
+  assert.equal(await e.propose(row), 'buy', '선발대가 1번째 코인이면 2개'); assert.equal(MTm.mtToday(), 1);
+  e.rsNow = { rows: [1] };
+  assert.equal(await e.propose({ market: 'KRW-DDD', name: '디' }), 'buy'); assert.deepEqual(e.rsNow, { rows: [1] }, '보통 매수는 구조 매수 줄 그대로');
+  assert.equal(await e.propose({ ...row, market: 'KRW-DDD' }), 'buy'); assert.equal(e.rsNow, null, '2개 산 회의 뒤 구조 매수 줄을 비움 (3번째 없음)');
+  assert.equal(E.prototype.rescueStep.name, 'rescueStep', '구조 매수는 안 감쌈');
+  MTm._mtEng(null);
+});
+
 test('카드 줄 · 서버 → 폰 (숫자 4개 · 작게) · 📋 증명판 줄', () => {
   mem.clear();
   const c = { ...S.DEFAULT_SETTINGS, mode: 'dry' };
