@@ -267,3 +267,30 @@ test('카드 · sw · 백업 모양 · README', () => {
     assert.equal(rd.match(/^## .*$/m)[0], '## v228.170 📈 주식팀 모의 보호 (증명 기준·기준선·분리·아이 예산·현실 체결·액면분할)');
   });
 });
+
+test('🔍 검토 고침: 예산 딱 다 쓴 날·예산 0 · 무작위 표본 부족 · 분할 날짜로 되돌림 · 나온 날도 장 날', () => {
+  G.stkGuardReset();
+  const io = memIO(), cfg = { stockAiBudgetKRW: 3000 }; G.stkGuardBind(io, () => cfg);
+  const t = Date.UTC(2027, 0, 5, 3);
+  G.stkAiSpend(3000, t);
+  assert.equal(G.stkAiMode(t), '태민만 기록'); assert.equal(G.aiAllowed(0, t), false, '딱 다 쓴 날은 어림 0 도 안 됨');
+  cfg.stockAiBudgetKRW = 0; assert.equal(G.aiAllowed(0, t + 2 * DAY), false, '예산 0 = 끔');
+  // 무작위 표본 30개 안 되면 통과 판정 안 함
+  const P = { ...G.STK_PROOF }, t0 = Date.UTC(2027, 0, 4), st = { hash: G.stkProofHash(P), startAt: t0 };
+  const tr = Array.from({ length: 60 }, (_, i) => ({ t: t0 + (i + 1) * 36e6, netPct: 0.5 + (i % 3) * 0.1 }));
+  const j = G.stkProofJudge(tr, { qqqMeanPct: 0, randMeanPct: 0, enough: false, randN: 12 }, t0 + 5 * WEEK, st);
+  assert.equal(j.state, '모으는 중'); assert.match(j.reasons[0], /기준선 자료 부족 \(무작위 12\/30\)/);
+  assert.equal(G.stkProofJudge(tr, { qqqMeanPct: 0, randMeanPct: 0, enough: true }, t0 + 5 * WEEK, st).state, '통과');
+  // 알려진 분할 · 시각 없이 날짜만: 분할 날 봉은 두 번 안 나눔
+  const at = Date.UTC(2027, 0, 6, 14, 30);
+  const bars = [{ t: at - DAY, o: 400, h: 410, l: 390, c: 404, v: 1000 }, { t: at, o: 101, h: 103, l: 100, c: 102, v: 4000 }];
+  const k = G.stkCorpAdjust(404, 101, [{ type: 'split', ratio: 4, date: '2027-01-06' }], { bars, date: '2027-01-06' });
+  assert.equal(k.bars[0].o, 100); assert.deepEqual(k.bars[1], bars[1]);
+  // 밤 넘겨 판 거래: 나온 날도 장 날 → 무작위 후보 생김
+  const d0 = Date.UTC(2027, 0, 5, 15), d1 = Date.UTC(2027, 0, 6, 15);
+  const sb = [];
+  for (const d of [d0, d1]) for (let i = 0; i < 20; i++) sb.push({ t: d + i * 300e3, o: 100, h: 100, l: 100, c: 100, v: 1e6 });
+  const r = G.stkBaselines([{ sym: 'AAPL', entryT: d0 + 19 * 300e3, exitT: d1, netPct: 0 }], { AAPL: sb, QQQ: sb });
+  assert.ok(r.summary.randN >= 30, String(r.summary.randN));
+  G.stkGuardBind(null);
+});

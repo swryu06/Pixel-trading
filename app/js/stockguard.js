@@ -60,7 +60,7 @@ export function stkProofJudge(trades, baselines, now = Date.now(), st = null, P 
   (oos > P.meanNetPct ? good : bad).push(`뒤 ${P.oosLastPct}% ${oosN}건 평균 ${pctS(oos)}`);
   if (P.mustBeatBaselines) {
     const q = baselines?.qqqMeanPct, r = baselines?.randMeanPct;
-    if (!fin(q) || !fin(r)) return { state: '모으는 중', reasons: ['기준선 자료 부족'], st, changed: false };
+    if (!fin(q) || !fin(r) || baselines?.enough === false) return { state: '모으는 중', reasons: [`기준선 자료 부족${baselines?.enough === false ? ` (무작위 ${baselines?.randN ?? 0}/30)` : ''}`], st, changed: false }; // 무작위 표본 30개 안 되면 판정 안 함
     (m > q ? good : bad).push(`QQQ 보유 ${pctS(q)} ${m > q ? '이김' : '못 이김'}`);
     (m > r ? good : bad).push(`무작위 ${pctS(r)} ${m > r ? '이김' : '못 이김'}`);
   }
@@ -87,7 +87,7 @@ const lastAt = (bars, t) => { for (let i = bars.length - 1; i >= 0; i--) if (+ba
 export function stkBaselines(trades, priceSeries, { seed = 228, minSamples = 30, bench = 'QQQ' } = {}) {
   const T = (Array.isArray(trades) ? trades : []).filter(x => x && fin(+x.entryT) && fin(+x.exitT) && x.exitT >= x.entryT);
   const ps = priceSeries && typeof priceSeries === 'object' ? priceSeries : {};
-  const sessions = new Set(T.map(x => etDate(+x.entryT)));
+  const sessions = new Set(T.flatMap(x => [etDate(+x.entryT), etDate(+x.exitT)])); // 모의가 장에 있던 날 (들어간 날 + 나온 날)
   const per = Math.max(1, Math.ceil(minSamples / Math.max(1, T.length)));
   const rnd = stkRng(seed), q = ps[bench] || [], perTrade = [], randAll = [];
   T.forEach((x, i) => {
@@ -149,7 +149,7 @@ export function stkSandbox(fn, { name = 'stock', now = () => Date.now() } = {}) 
     if (stkPaused(t)) return undefined;
     try {
       const v = fn(...args);
-      if (v && typeof v.then === 'function') return v.then(x => x, e => { stkErr(name, e, Date.now()); return undefined; });
+      if (v && typeof v.then === 'function') return v.then(x => x, e => { let t2; try { t2 = now(); } catch { t2 = Date.now(); } stkErr(name, e, t2); return undefined; });
       return v;
     } catch (e) { stkErr(name, e, t); return undefined; }
   };
@@ -201,7 +201,8 @@ export function stkAiToday(st, now = Date.now()) {
   return st && typeof st === 'object' && st.day === day ? { day, spentKRW: +st.spentKRW || 0, calls: +st.calls || 0 } : { day, spentKRW: 0, calls: 0 };
 }
 // 순수: 이번 부름(어림 estKRW)을 해도 예산 안인지
-export const stkAiOk = (st, estKRW, budget, now = Date.now()) => stkAiToday(st, now).spentKRW + Math.max(0, Number(estKRW) || 0) <= budget;
+//  예산 0 이거나 이미 다 쓴 날(spent ≥ budget)은 어림 0 이어도 안 됨 (stkAiMode '태민만 기록' 과 같은 판정)
+export const stkAiOk = (st, estKRW, budget, now = Date.now()) => { const sp = stkAiToday(st, now).spentKRW; return budget > 0 && sp < budget && sp + Math.max(0, Number(estKRW) || 0) <= budget; };
 export function aiAllowed(estKRW = 0, now = Date.now()) {
   try { return stkAiOk(ld(AI_KEY, null), estKRW, stkAiBudget(), now); } catch { return false; }
 }
@@ -260,9 +261,11 @@ export function stkSplitPos(pos, ratio) {
   return o;
 }
 // 과거 값 되돌려 맞춤 (분할 날 전 봉: 값 ÷ratio · 거래량 ×ratio)
+//  atT: 숫자면 그 시각 전 봉 · 'YYYY-MM-DD' 면 뉴욕 날짜로 그날 전 봉 (분할 날 뒤 봉을 두 번 나누지 않게)
 export function stkBackAdjust(bars, ratio, atT) {
   if (!Array.isArray(bars) || !(ratio > 0)) return bars;
-  return bars.map(b => (+b.t < atT ? { ...b, o: r6(b.o / ratio), h: r6(b.h / ratio), l: r6(b.l / ratio), c: r6(b.c / ratio), ...(fin(+b.v) ? { v: r6(b.v * ratio) } : {}) } : b));
+  const before = typeof atT === 'string' && atT ? b => etDate(+b.t) < atT : b => +b.t < atT;
+  return bars.map(b => (before(b) ? { ...b, o: r6(b.o / ratio), h: r6(b.h / ratio), l: r6(b.l / ratio), c: r6(b.c / ratio), ...(fin(+b.v) ? { v: r6(b.v * ratio) } : {}) } : b));
 }
 const actOn = (acts, date) => (Array.isArray(acts) ? acts : acts ? [acts] : []).filter(a => a && (!date || !a.date || a.date === date));
 // prevClose · open → 판정 (순수)
@@ -272,7 +275,7 @@ export function stkCorpAdjust(prevClose, open, knownActions = null, { pos = null
   const acts = actOn(knownActions, date);
   const sp = acts.find(a => a.type === 'split' && +a.ratio > 0);
   if (sp) {
-    const ratio = +sp.ratio, t0 = fin(+atT) ? +atT : fin(+sp.t) ? +sp.t : Infinity;
+    const ratio = +sp.ratio, t0 = fin(+atT) ? +atT : fin(+sp.t) ? +sp.t : (sp.date || date || Infinity); // 시각 없으면 분할 날짜 기준 (그날 봉은 그대로)
     return { kind: 'split', ratio, label: splitLabel(ratio), blockStop: false, flag: '', pos: stkSplitPos(pos, ratio), bars: bars ? stkBackAdjust(bars, ratio, t0) : null, prevCloseAdj: r6(+prevClose / ratio), creditUSD: 0 };
   }
   const dv = acts.find(a => a.type === 'dividend' && +a.amount > 0);
