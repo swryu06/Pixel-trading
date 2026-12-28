@@ -285,7 +285,7 @@ test('↪ 1등이 매수 결론인데 코드 점검(부검)에만 걸리면, 심
   assert.equal(await e2.buyStep(r('KRW-A', 40), meet), 'autopsy'); assert.deepEqual({ ...e2.meetOut, at: 0 }, { at: 0, m: 'KRW-A', r: 'autopsy' });
   assert.equal(e2.st.positions.length, 0); assert.deepEqual(S.load('outcomes', []).map(o => o.reason), ['autopsy']);
   // AI가 관망이면 대신 사지 않음 (코드 점검이 아닌 결론)
-  const { e: e3 } = await vetoEngine();
+  const { e: e3 } = await vetoEngine(); e3.cfg.wMeet = 'shadow'; // 🚩 v228.x ⚖ 정찰 실전(기본)의 구제 매수는 따로 (buyboost.test) · 여기선 ⭐ 대신 사기만 봄
   assert.equal(await e3.buyStep(r('KRW-A', 80, { decision: 'HOLD', reason: 'ace', extras: [r('KRW-B', 80, { extra: true, sizeX: 0.7 })] }), meet), 'ace');
   assert.equal(e3.st.positions.length, 0);
   S.save('autRules', { active: [] }); S.save('outcomes', []);

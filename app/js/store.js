@@ -981,13 +981,16 @@ export const DEFAULT_SETTINGS = {
   s4V1: 1,                       // 💪 v228.x 새로 설치한 폰은 옮기기(s4Migrate) 필요 없음
   baseBySrc: 'live',            // 🔓 v228.x 합의 바탕 출처별 (대표님 결정 1): 'live' 바탕을 후보가 들어온 자리 출처(보통·🎯 유진·💪 강한·⏳ 시완·🚪·📉·🪑 바꾼 자리)별 30일 결과로 (출처 줄 20개↑ · 모자라면 크기별 → 절반) · 'off' 크기별 그대로
   hideBase: 'live',             // 🔓 v228.x 승우·도현·다인 AI 에게는 바탕을 숨김 (대표님 결정 2): 'live' '🤝 합의 몫 +0.20 (사요 4/7)' 처럼 직원 몫 합(+ 🏅 가산)만 · 코드 관문은 그대로 전체 기대 · 'off' 예전 줄 (바탕 포함 기대)
-  wMeet: 'auto',                // 🔓 v228.x B1 ⚖ 가중 회의 점수: 'auto' 그림자 → 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+)되면 실전 구제 매수 (×1·×0.5·×0.3) · 'shadow' 기록만 · 'off' 끔
-  oppCost: 'auto',              // 🔓 v228.x B2 ⏱ 기회비용: 'auto' 회의 길 매수 없이 60분마다 정찰 문턱 −0.025 (바닥 0.38) · 증명되면 실전 (승우 한 줄) · 'shadow' · 'off'
-  scalpCrit: 'auto',            // 🔓 v228.x B3 ⚡ 스캘핑 기준: 'auto' 확신도 📊 칸을 1·5분 짧은 칸으로 · 승우 자료 하루 VaR 뺌 (증명되면 실전) · 'shadow' · 'off'
+  wMeet: 'scout',               // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B1 ⚖ 가중 회의 점수: 'auto' 그림자 → 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+)되면 실전 구제 매수 (×1·×0.5·×0.3) · 'shadow' 기록만 · 'off' 끔
+  oppCost: 'scout',             // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B2 ⏱ 기회비용: 'auto' 회의 길 매수 없이 60분마다 정찰 문턱 −0.025 (바닥 0.38) · 증명되면 실전 (승우 한 줄) · 'shadow' · 'off'
+  scalpCrit: 'scout',           // 🚩 v228.x 'scout' 정찰 실전 (기본 · 증명 전 ×0.3 · 실전 거래로 증명되면 ×0.5·×1) · 🔓 v228.x B3 ⚡ 스캘핑 기준: 'auto' 확신도 📊 칸을 1·5분 짧은 칸으로 · 승우 자료 하루 VaR 뺌 (증명되면 실전) · 'shadow' · 'off'
   candFix: 'auto',              // 🔎 v228.x 후보 고르기 고침: 'auto' 돌파 가점은 3일 돌파 성적 + 일 때만 · 이미 오른 코인 감점 → 그림자로 같은 스캔 '고친 쪽만 − 예전 쪽만' 30분 (비용 뺌) 40스캔↑ + · t>1 (또는 48시간 25스캔↑ +) 면 실전 · 최근 40스캔 − 면 되돌림 · 'shadow' 기록만 · 'off' 끔
   shakeGate: 'live',            // 🚧 v228.x 흔들림 거르기 (대표님 결정 1): 'live' 시완 20분 안 흔들림 손절 확률 ≥ 35% 회의 후보는 토론·승우 안 부르고 다음 후보 (💪 압도적 합의 · 🪑 증명된 출처 자리 · 사요 5↑ 빼고) · 35%↑ 칸 최근 100건(40↑) 실제 < 30% 면 3일 쉼 · 'off' 예전대로
   sceneEv: 'auto',              // 📈 v228.x 장면 기대 수익 예측 (대표님 결정 2): 'auto' 그림자 → 예측 4칸 순서 맞고 맨 위 칸 + · 40건↑ · t>1 (또는 48시간 25건↑) 면 실전 (승률 대신 장면 신호) · 맨 위 칸 최근 40건 − 면 그림자 · 'shadow' 기록만 · 'off' 끔
   swV1: 1,                       // 🎲 v228.x 새로 설치한 폰은 옮기기(swMigrate) 필요 없음
+  famFast: 'live',              // 🎯 v228.x 유진 신호 종류 빨리 실전 (대표님 결정 2): 'live' 15묶음↑ · 코인 4개↑ · 평균>0 · t>1 이면 실전 (예전 60묶음·8개·t>2 로 이미 실전인 종류는 그대로) · 이렇게 연 종류는 최근 15번(8번↑) 합 < 0 이면 3일 그림자 · 'off' 예전 기준만
+  tkTgSl: 'live',               // 🎯 v228.x 유진 기술 길 목표 ≥ 손절 (대표님 결정 3): 'live' 목표 < 손절이면 손절을 max(목표, 왕복×2, 0.5%) 로 좁힘 (원래보다 좁을 때만) · 안 되면 '🎯 목표<손절 건너뜀' · 'off' 예전대로
+  bbV1: 1,                       // 🚩 v228.x 새로 설치한 폰은 옮기기(bbMigrate) 필요 없음
   sceneGuard: 'live',           // 🛡 v228.x 시완 장면 예측 거꾸로 구간 막기: 'live' 채점 칸(10건↑)의 실제 평균 < 0 또는 실제 승률 < 예측 − 15%p 면 그 칸 예측은 점수·순위·크기를 안 올림 · AI 자료엔 '장면 예측 이 구간 안 맞음' · 'off' 예전대로
   scoutExit: 'live',            // 🔓 v228.x B4 🚩 정찰 청산: 'live' ×0.3·×0.5 구제 매수 → 최대 25분 · 손절 0.5~0.8% · +0.4% 본전 · 'off' 보통 청산
   abV1: 1,                       // 🔓 v228.x 새로 설치한 폰은 옮기기(abMigrate) 필요 없음
@@ -1497,7 +1500,7 @@ export function abFixS(v) {
   if (v.aceCap === 80 || v.aceCap === '80') v.aceCap = 160;
   if (v.minConfidence === 65 || v.minConfidence === '65') v.minConfidence = 60;
   for (const k of ['baseBySrc', 'hideBase', 'scoutExit']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
-  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (!['auto', 'shadow', 'off'].includes(v[k])) v[k] = 'auto'; // 🔓 v228.x B안 (그림자 → 증명되면 실전)
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (!['scout', 'auto', 'shadow', 'off'].includes(v[k])) v[k] = 'auto'; // 🔓 v228.x B안 (그림자 → 증명되면 실전) · 🚩 'auto' 는 bbFixS 가 'scout' 로
   v.abV1 = 1; return v;
 }
 export function abMigrate(ls = LS) {
@@ -1531,6 +1534,19 @@ export function swMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.swV1 >= 1) return false; swFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 swMigrate();
+// 🚩🎯 v228.x 매수 늘리기 · 유진 승률 (대표님 결정 1·2·3 · 한 번만 · bbV1): B안 ⚖·⏱·⚡ 'auto'(또는 모르는 값) → 'scout' 정찰 실전 (직접 고른 'shadow'·'off' 는 그대로)
+//  + famFast · tkTgSl 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function bbFixS(v) {
+  if (!v || typeof v !== 'object') return v;
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (!['scout', 'shadow', 'off'].includes(v[k])) v[k] = 'scout';
+  for (const k of ['famFast', 'tkTgSl']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
+  v.bbV1 = 1; return v;
+}
+export function bbMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.bbV1 >= 1) return false; bbFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+bbMigrate();
 // 🎯 v228.x 유진 단골 10 (대표님 결정 · 한 번만 · dgV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function dgFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.dangol)) v.dangol = 'live'; v.dgV1 = 1; return v; }
 export function dgMigrate(ls = LS) {

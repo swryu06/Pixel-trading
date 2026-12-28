@@ -54,7 +54,7 @@ import { methods as yjLadMethods } from './deskladder.js'; // 🪜 v228.45 나�
 import { methods as daMethods } from './deskadd.js'; // ➕ v228.62 보유 코인 추가 매수 (수익 중일 때만 · 1번)
 import { I4, methods as i4Methods, i4Install } from './ind4.js'; // 📊 v228.70 새 지표 4개 (VWAP 회복 · 누적 체결 차이 · 시간대 범위 돌파 · 풋프린트)
 import { methods as scMethods, scSf, scTag } from './deskscore.js'; // 🧠 v228.70 유진 점수 하나로 (예전 관문이 안 산 신호 · 점수 > 기준이면 실전)
-import { FM, SL, deskFamOf, famKeyOf, famRows, famProof, famOwnNo, famTick, famElig, famSizeK, famKo, slotTick, slotCap, yjmLines } from './deskfam.js'; // 🟢📦 v228.68 신호 종류 증명 (안 증명된 코인도 ×0.5) · 유진 자리 5 → 10
+import { FM, SL, deskFamOf, famFastOf, famKeyOf, famRows, famProof, famOwnNo, famTick, famElig, famSizeK, famKo, slotTick, slotCap, yjmLines } from './deskfam.js'; // 🟢📦 v228.68 신호 종류 증명 (안 증명된 코인도 ×0.5) · 유진 자리 5 → 10
 
 export const DK = Object.freeze({
   n: 15, /* 🎯 v226.24 감시 코인 10 → 15 (매수 기준 그대로 · 신호 볼 코인만 늘림) */ pool: 30, spMax: 0.1, k: 20, selH: 6, nineMin: 9 * 60, profH: 6, btEff: 60, sd0: 1,
@@ -1163,11 +1163,11 @@ export const methods = {
   },
   // 🟢 v228.68 종류 증명 (30초 메모 · fresh 면 다시 셈 · 자동 되돌리기 같이 · 끌 때 유진 한 줄)
   deskFamState(now = Date.now(), fresh = false) {
-    const md = deskFamOf(this.cfg);
+    const md = deskFamOf(this.cfg) + famFastOf(this.cfg); // 🎯 v228.x 빨리 실전 ⚙ 이 바뀌면 다시 셈
     if (!fresh && this.dkFm && now - this.dkFm.at < FM.memoMs && now >= this.dkFm.at && this.dkFm.md === md) return this.dkFm.v;
     let tr = []; try { tr = J.trades(); } catch { tr = []; }
-    const v = this.deskL(), ds = this.deskS(), proof = famProof(famRows({ rows: v.rows || [], yj: v.yjRows || [], trades: tr, mode: this.cfg?.mode || null, now }));
-    const r = famTick(ds, this.cfg || {}, tr, Object.keys(proof), now);
+    const v = this.deskL(), ds = this.deskS(), proof = famProof(famRows({ rows: v.rows || [], yj: v.yjRows || [], trades: tr, mode: this.cfg?.mode || null, now }), { fast: famFastOf(this.cfg) === 'live' });
+    const r = famTick(ds, this.cfg || {}, tr, Object.keys(proof), now, proof);
     if (r.ch) this.deskSaveS(ds);
     for (const t of r.say) this.ui?.say?.('DESK', t);
     const out = { proof, off: { ...(ds.fam?.off || {}) } };
@@ -1181,7 +1181,7 @@ export const methods = {
       const z = this.deskFamState(now, fresh), ds = this.deskS(), rows = this.deskL().rows || [];
       const r = { ...famElig({ cfg: this.cfg || {}, proof: z.proof, k, off: z.off, ownNo: famOwnNo(rows, m, ds.since?.[m] || 0), banned: deskBanOf(ds, rows, m) }), k };
       const P = z.proof?.[k]; // 🧮 v228.92 증명 심판: 데스크 전체 종류 증명이 실전으로 쓰이기 전에 (종류마다 · 근거 묶음 수·t·코인 수)
-      if (r.ok && !refLive(`desk:fam:${k}`, !!P?.ok, () => ({ t: P?.t, n: P?.n, df: (P?.n || 0) - 1, coins: P?.coins }), { ko: `🎯 데스크 종류 ${k}`, now })) return { ok: false, why: refWhy(`desk:fam:${k}`) || RF_SAY, k };
+      if (r.ok && !P?.fast && !refLive(`desk:fam:${k}`, !!P?.ok, () => ({ t: P?.t, n: P?.n, df: (P?.n || 0) - 1, coins: P?.coins }), { ko: `🎯 데스크 종류 ${k}`, now })) return { ok: false, why: refWhy(`desk:fam:${k}`) || RF_SAY, k }; // 🎯 v228.x 빨리 실전(대표님 결정 2)으로 연 종류는 심판 대신 더 엄한 되돌리기 (famTick: 최근 15번 손해면 3일 그림자)
       if (!P?.ok) refLive(`desk:fam:${k}`, false);
       return r;
     } catch (e) { return { ok: false, why: `확인 실패: ${e?.message || e}`, k }; }

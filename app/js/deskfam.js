@@ -9,6 +9,9 @@
 //   · 자동 되돌리기: 그 종류로 산 실전 최근 20번(10번↑) 비용 뺀 합 < 0 → 그 종류만 3일 끔 (유진 한 줄)
 //  📦 유진 자리: 데스크 동시 보유 기본 5 → 10 (⚙ deskMaxOpen 1~20 · 전체 보유 수·하루 횟수·한도는 그대로)
 //   · 6번째 이상 자리(산 때 데스크 보유가 이미 5개↑)로 산 거래 = dk.xs · 최근 20번(10번↑) 합 < 0 → 3일 5개로 (유진 한 줄)
+//  🎯 v228.x 빨리 실전 (대표님 결정 2 · ⚙ famFast 'live' 기본): 15묶음↑ · 코인 4개↑ · 평균 > 0 · t > 1 이어도 그 종류 실전 (예전 기준으로 이미 실전인 종류는 그대로)
+//   · 빨리 연 종류만 더 엄한 되돌리기: 그 종류 실전 최근 15번(8번↑) 합 < 0 또는 평균 < 0 → 3일 그림자 · 열릴 때 유진 한 줄 (ds.fam.on)
+//   · 코인 자기 기록 손해 · ⛔ 막기는 그대로
 //  저장: deskSt 안 (ds.fam · ds.slot · ds.days[오늘].fbuy) → 새 저장 칸 없음 (백업·서버 옮기기 그대로)
 import { statA, aggSum } from './robust.js';
 import { sigKind } from './deskstop.js';
@@ -17,10 +20,12 @@ const fin = Number.isFinite;
 const r2 = x => +(+x).toFixed(2), r3 = x => +(+x).toFixed(3);
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 
-export const FM = Object.freeze({ winMs: 14 * 86400e3, minN: 60, minCoins: 8, tMin: 2, half: 0.5, gapMs: 30 * 60e3, ownN: 15, ownT: -1, revN: 20, revMin: 10, restMs: 3 * 86400e3, memoMs: 30e3 });
+export const FM = Object.freeze({ winMs: 14 * 86400e3, minN: 60, minCoins: 8, tMin: 2, half: 0.5, gapMs: 30 * 60e3, ownN: 15, ownT: -1, revN: 20, revMin: 10, restMs: 3 * 86400e3, memoMs: 30e3,
+  fN: 15, fCoins: 4, fT: 1, fRevN: 15, fRevMin: 8 }); // 🎯 v228.x 빨리 실전 (15묶음 · 코인 4 · t>1 · 최근 15번(8↑) 손해면 3일 그림자)
 export const SL = Object.freeze({ base: 5, def: 10, max: 20, revN: 20, revMin: 10, restMs: 3 * 86400e3, memoMs: 30e3 });
 export const FAM_MODES = Object.freeze(['on', 'off']);
 export const deskFamOf = cfg => (cfg?.deskFam === 'off' ? 'off' : 'on');
+export const famFastOf = cfg => (cfg?.famFast === 'off' ? 'off' : 'live'); // 🎯 v228.x
 export const FK_KO = Object.freeze({ A: '📐 자리', E: '눌림 반등', AE: '📐 자리+눌림', uplead: '👀 업비트 먼저', flow: '⚡ 체결 몰림', tl: '📐 추세선 돌파' }); // 📐 v228.73 추세선 돌파도 종류
 export const famKo = k => FK_KO[k] || String(k || '');
 
@@ -51,8 +56,8 @@ export function famClusters(R = [], gap = FM.gapMs) {
   for (const r of [...R].sort((a, b) => a.t - b.t)) { if (!c || r.t - c.t >= gap) { c = { t: r.t, sum: 0, k: 0, m: r.m }; out.push(c); } c.sum += r.net; c.k++; }
   return out.map(x => ({ t: x.t, m: x.m, net: x.sum / x.k }));
 }
-// 종류마다 증명 → { [k]: { n, coins, m, t, ok, why } }
-export function famProof(R = []) {
+// 종류마다 증명 → { [k]: { n, coins, m, t, ok, why, fast?(1 = 빨리 기준으로만 열림) } } · o.fast: 🎯 빨리 실전 기준도 봄
+export function famProof(R = [], o = {}) {
   const by = new Map();
   for (const r of R) { const key = `${r.k}|${r.m}`; (by.get(key) || by.set(key, []).get(key)).push(r); }
   const C = new Map();
@@ -60,8 +65,9 @@ export function famProof(R = []) {
   const out = {};
   for (const [k, L] of C) {
     const st = statA(aggSum(L.map(c => [1, c.net, c.net * c.net]))), coins = new Set(L.map(c => c.m)).size;
-    const ok = st.n >= FM.minN && coins >= FM.minCoins && fin(st.m) && st.m > 0 && fin(st.t) && st.t > FM.tMin;
-    out[k] = { n: st.n, coins, m: st.m, t: st.t, ok, why: `${famKo(k)} ${st.n}묶음 · 코인 ${coins}개 · 평균 ${st.m ?? '—'}% · t ${st.t ?? '—'}` };
+    const ok0 = st.n >= FM.minN && coins >= FM.minCoins && fin(st.m) && st.m > 0 && fin(st.t) && st.t > FM.tMin;
+    const okF = !!o.fast && !ok0 && st.n >= FM.fN && coins >= FM.fCoins && fin(st.m) && st.m > 0 && fin(st.t) && st.t > FM.fT;
+    out[k] = { n: st.n, coins, m: st.m, t: st.t, ok: ok0 || okF, ...(okF ? { fast: 1 } : {}), why: `${famKo(k)} ${st.n}묶음 · 코인 ${coins}개 · 평균 ${st.m ?? '—'}% · t ${st.t ?? '—'}${okF ? ' (빨리 실전)' : ''}` };
   }
   return out;
 }
@@ -77,15 +83,24 @@ export function famRecent(trades = [], k, { mode = null, from = 0, n = FM.revN }
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-n);
   return { n: T.length, sum: r2(T.reduce((a, t) => a + t.pct, 0)) };
 }
+export const famFastOffSay = (k, r) => `🎯 유진 ${famKo(k)} 빨리 실전 최근 ${r.n}번 합 ${r.sum}% → 3일 그림자 (빨리 연 종류는 더 엄하게)`;
+export const famFastOnSay = (k, p) => `🎯 유진 ${famKo(k)} 실전 (${p.n}묶음 · 평균 ${p.m > 0 ? '+' : ''}${p.m}% · t ${p.t})`;
 export const famOffSay = (k, sum) => `🎯 유진 🟢 ${famKo(k)} 종류 증명 매수 최근 ${FM.revN}번 합 ${sum}% → 이 종류는 3일 쉽니다 (🟢 실전 코인은 그대로)`;
 // 저장 상태 ds.fam = { off: { k: { at, until, sum, n } }, from: { k: ms } } 갱신 · 꺼짐 판정 → { ch, say: [] }
-export function famTick(ds = {}, cfg = {}, trades = [], keys = [], now = Date.now()) {
+//  🎯 v228.x proof 를 주면: 빨리 연 종류(fast)는 최근 15번(8번↑) 합 < 0 또는 평균 < 0 → 3일 그림자 · 새로 빨리 열리면 한 줄 (F.on)
+export function famTick(ds = {}, cfg = {}, trades = [], keys = [], now = Date.now(), proof = null) {
   const F = (ds.fam ||= {}), off = (F.off ||= {}), from = (F.from ||= {}); let ch = false; const say = [];
   for (const k of Object.keys(off)) if (now >= (+off[k]?.until || 0)) { delete off[k]; from[k] = now; ch = true; }
   if (deskFamOf(cfg) === 'on') for (const k of keys) {
     if (off[k]) continue;
     const r = famRecent(trades, k, { mode: cfg?.mode || null, from: from[k] || 0 });
-    if (r.n >= FM.revMin && r.sum < 0) { off[k] = { at: now, until: now + FM.restMs, sum: r.sum, n: r.n }; ch = true; say.push(famOffSay(k, r.sum)); }
+    if (r.n >= FM.revMin && r.sum < 0) { off[k] = { at: now, until: now + FM.restMs, sum: r.sum, n: r.n }; ch = true; say.push(famOffSay(k, r.sum)); if (F.on?.[k]) delete F.on[k]; continue; }
+    const P = proof?.[k];
+    if (P?.ok && P.fast) {
+      const f = famRecent(trades, k, { mode: cfg?.mode || null, from: Math.max(from[k] || 0, +F.on?.[k] || 0), n: FM.fRevN });
+      if (f.n >= FM.fRevMin && (f.sum < 0 || f.sum / f.n < 0)) { off[k] = { at: now, until: now + FM.restMs, sum: f.sum, n: f.n, fast: 1 }; if (F.on?.[k]) delete F.on[k]; ch = true; say.push(famFastOffSay(k, f)); continue; }
+      if (!F.on?.[k]) { (F.on ||= {})[k] = now; ch = true; say.push(famFastOnSay(k, P)); }
+    } else if (proof && F.on?.[k] && !P?.ok) { delete F.on[k]; ch = true; }
   }
   return { ch, say };
 }
@@ -97,8 +112,8 @@ export function famElig({ cfg = {}, proof = {}, k = '', off = {}, ownNo = '', ba
   if (ownNo) return { ok: false, why: ownNo };
   const o = off?.[k]; if (o) return { ok: false, why: `${famKo(k)} 최근 합 ${o.sum}% → ${kstDay(+o.until).slice(5)} 까지 쉼` };
   const p = proof?.[k]; if (!p) return { ok: false, why: `${famKo(k)} 기록 없음` };
-  if (!p.ok) return { ok: false, why: `${famKo(k)} 증명 전 (${p.n}/${FM.minN}묶음 · 코인 ${p.coins}/${FM.minCoins} · t ${p.t ?? '—'})` };
-  return { ok: true, why: `🟢 종류 증명 · ${p.why}` };
+  if (!p.ok) return { ok: false, why: famFastOf(cfg) === 'live' ? `${famKo(k)} 증명 전 (${p.n}/${FM.fN}묶음 · 코인 ${p.coins}/${FM.fCoins} · t ${p.t ?? '—'}/${FM.fT})` : `${famKo(k)} 증명 전 (${p.n}/${FM.minN}묶음 · 코인 ${p.coins}/${FM.minCoins} · t ${p.t ?? '—'})` };
+  return { ok: true, why: `${p.fast ? '🎯 빨리 실전' : '🟢 종류 증명'} · ${p.why}`, ...(p.fast ? { fast: 1 } : {}) };
 }
 export const famSizeK = k0 => r3(Math.min(1, k0 > 0 ? k0 : 1) * FM.half);
 export const famDayN = (ds = {}, now = Date.now()) => +(ds?.days?.[kstDay(now)]?.fbuy || 0);

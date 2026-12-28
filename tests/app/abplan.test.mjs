@@ -377,12 +377,12 @@ test('🔎 관문 현황: 승우 앞/뒤 · 찬성률 오늘/7일 · Top 3 · 8�
   assert.equal(AB.abIn({ pre: { '<x>': 1 }, rej: [['<b>', 1]] }).rej.length, 0, '이상한 이름은 버림');
   const html = AB.abCard(y);
   assert.match(html, /승우 앞: 점수 미달 0 · 🔮 0 · 🧑‍⚖️ 한도 1/); assert.match(html, /🧱 코드 바닥\(R:R\) 1/); assert.match(html, /승우 뒤: 기각 1 \(꼬리 추격|승우 뒤: 기각 1 \(꼭대기 추격 1\)/);
-  assert.match(html, /거절 이유 Top 3 .*바로 위 저항 2건 \+0\.20\/0\.00%/); assert.match(html, /⚖ 가중 회의 점수 그림자/);
+  assert.match(html, /거절 이유 Top 3 .*바로 위 저항 2건 \+0\.20\/0\.00%/); assert.match(html, /⚖ 가중 회의 점수 정찰 실전 \(×0\.3 · 증명 0\/15\)/, '🚩 v228.x 기본은 정찰 실전 (예전: 그림자)');
   assert.match(AB.abFunnel(y), /승우 앞에서 멈춤 3 · 승우 뒤 3/);
   assert.equal(AB.abCard(null), '<p class="empty">아직 기록이 없어요.</p>');
 });
 test('⚙ B안 네 곳 · 옮기기 · 💾 LEVER_KEYS · SW · 📋 · ☁️ 폰 · 고정 파일 안 건드림', async () => {
-  for (const [k, d] of [['wMeet', 'auto'], ['oppCost', 'auto'], ['scalpCrit', 'auto'], ['scoutExit', 'live']]) {
+  for (const [k, d] of [['wMeet', 'scout'], ['oppCost', 'scout'], ['scalpCrit', 'scout'], ['scoutExit', 'live']]) { // 🚩 v228.x 기본 'auto' → 'scout' (정찰 실전 · 대표님 결정 1)
     assert.equal(S.DEFAULT_SETTINGS[k], d, k);
     assert.match(read('app/index.html'), new RegExp(`<select name="${k}"><option value="${d}">`), k);
     assert.match(read('app/js/settingsui.js'), new RegExp(`^\\s*${k}: \\['proof', `, 'm'), k);
