@@ -41,7 +41,8 @@ export const sbBand = t => (!fin(t) ? null : t >= SB.hi - 1e-9 ? 'hi' : t >= SB.
 
 // 🔧 검사: 기록 total 은 📐 차트 단타(suD)·📊 차트 특징(cfA) 뺀 합계 (cfBase) · 회의 때 카드 점수(가산을 정하는 값)는 뺀 것 전 합계
 //  → 같은 자로 재려고 기록에서 그 합계를 되살림: cfT(차트 특징 · 단타 포함 · 가점 전) → tSu(단타) → total
-export const sbTot = p => (fin(+p?.cfT) ? +p.cfT : fin(+p?.tSu) ? +p.tSu : +p?.total);
+//  ⚖ v228.x 점수 영점 실전 몫(zcT)은 뺌 (가산은 영점 없는 합계 기준 · 영점으로 오른 합계에 가산을 또 얹지 않음)
+export const sbTot = p => (fin(+p?.cfT) ? +p.cfT : fin(+p?.tSu) ? +p.tSu : +p?.total) - (fin(+p?.zcT) ? +p.zcT : 0);
 // ── ② 점수대 실측 (순수) · 바탕(합의 모델 m0)과 같은 30일 점수판 TEAM 줄 · 결과(xr)가 now 전에 나온 줄만 ─────
 export function sbBands(list = [], now = Date.now()) {
   const lo = now - SB.days * 86400e3, acc = { all: [0, 0], hi: [0, 0], lo: [0, 0] };
@@ -111,7 +112,7 @@ export function sbApply(board, cns, cfg = {}, { now = Date.now(), trades = null,
     if (!b || b.ai0 || b.pre || !fin(b.cn) || !fin(b.total)) continue;
     const c = cns?.get?.(b.market);
     const ev0 = fin(c?.ev0) ? +c.ev0 : fin(b.cn0) ? +b.cn0 : +b.cn; // 같은 줄에 두 번 더하지 않음 (원래 값에서 다시 셈)
-    const x = sbBonus(+b.total, B); if (!(x.b > 0)) continue;
+    const x = sbBonus(+b.total - (fin(+b.zcT) ? +b.zcT : 0), B); /* ⚖ v228.x 영점 없는 합계로 */ if (!(x.b > 0)) continue;
     const bb = Math.min(SB.cap, x.b), ev = r3(ev0 + bb), f = ev0 <= 0 && ev > 0 ? 1 : 0;
     b.cn0 = ev0; b.cn = ev; b.sbB = bb; b.sbS = x.s; if (f) b.sbF = 1; else delete b.sbF;
     if (c && typeof c === 'object') { if (!fin(c.ev0)) c.ev0 = ev0; c.ev = ev; c.sb = bb; c.sbS = x.s; }

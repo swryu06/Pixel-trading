@@ -51,7 +51,7 @@ export function featOf(p) {
   const x = new Float64Array(F), pa = p?.parts || {}, rk = p?.rk || {};
   const c = (v, a, b) => { const n = num(v); return n == null ? 0 : clamp(n, a, b); };
   STAFF.forEach((a, i) => { x[i] = c(a === 'TARO' ? (pa.TB ?? pa.TARO) : pa[a], -3, 3); }); // 📈 승격 중이면 점수판에 실제로 쓴 차트 값(TB)
-  const need = num(p?.need) ?? num(p?.needBase) ?? 1.5, nb = num(p?.needBase) ?? need, tot = (num(p?.total) ?? 0) - (num(p?.wkD) ?? 0); // ⚖️ v228.92 무게 합계 유지 줄은 예전 합계로 (wkD = 새 − 예전 · 회의 입력도 예전 합계 · 두 번 세지 않음)
+  const need = num(p?.need) ?? num(p?.needBase) ?? 1.5, nb = num(p?.needBase) ?? need, tot = (num(p?.total) ?? 0) - (num(p?.wkD) ?? 0) - (num(p?.zcT) ?? 0); /* ⚖ v228.x 점수 영점 실전 몫(zcT)도 빼서 예전 합계로 (관문은 영점 없는 합계로 배움) */ // ⚖️ v228.92 무게 합계 유지 줄은 예전 합계로 (wkD = 새 − 예전 · 회의 입력도 예전 합계 · 두 번 세지 않음)
   let i = STAFF.length;
   x[i++] = clamp(tot - need, -6, 6);
   x[i++] = c(pa.Q ?? p?.q, -3, 3);
@@ -344,7 +344,7 @@ export function liveRow(b, pick, { need, needBase, btc15 = null, now = Date.now(
   // 엔진 기록과 같게: 점수판 후보에 rk 가 있을 때만 (스캘핑) · 그 값 + 빈 칸만 숫자표로 (엔진 rkPlus 와 같은 순서) → 스윙 회의는 배운 줄처럼 0
   try { rk = b?.rk ? { ...b.rk, ...numRk(pick || {}, { btc15: b.rk.btc ?? btc15 }, b.rk) } : {}; } catch { rk = {}; }
   const pn = (() => { try { return shakeOf(pick?.sim); } catch { return null; } })(), v = pick?.ticker?.value24hKRW;
-  return { at: new Date(now).toISOString(), parts: b.parts, total: b.total, t0: b.t0, ...(fin(b?.wkD) ? { wkD: b.wkD } : {}), knn: b.knn, need, needBase, rk, ...(fin(pn) ? { pn } : {}), ...(fin(+v) && v > 0 ? { v24: v / 1e8 } : {}) };
+  return { at: new Date(now).toISOString(), parts: b.parts, total: b.total, t0: b.t0, ...(fin(b?.wkD) ? { wkD: b.wkD } : {}), ...(fin(b?.zcT) ? { zcT: b.zcT } : {}), knn: b.knn, need, needBase, rk, ...(fin(pn) ? { pn } : {}), ...(fin(+v) && v > 0 ? { v24: v / 1e8 } : {}) };
 }
 // 회의 점수판 → Map(코인 → { ev, w(관문이라면 삼), act }) · 모델이 없거나 ⚙ 끔이면 null
 export function evBoard(cfg, board, picks, { regime, need, needBase, btc15 = null, now = Date.now(), m = evModel(), st = evState() } = {}) {

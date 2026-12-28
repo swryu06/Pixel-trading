@@ -40,14 +40,14 @@ export function scPick(picks, scored, cfg = {}, o = {}) {
   if (scMode(cfg) === 'off' || !Array.isArray(scored) || !scored.length) return none;
   const max = Math.max(0, Math.min(SC.max, o.max ?? SC.max)), cap = Math.max(+cfg.candidates || 0, o.cap ?? 0, 1);
   const have = new Set(P.map(p => p.market)), kindOf = m => { try { return String(o.kind?.(m) || ''); } catch { return ''; } };
-  const okOf = m => { try { return typeof o.ok === 'function' ? !!o.ok(m) : true; } catch { return false; } };
+  const okOf = (m, s) => { try { return typeof o.ok === 'function' ? !!o.ok(m, s) : true; } catch { return false; } };
   const spOk = m => { try { return typeof o.spOk === 'function' ? !!o.spOk(m) : true; } catch { return false; } };
   const seen = new Set(), cand = [];
   for (const s of scored) {
     if (!s?.market || seen.has(s.market) || have.has(s.market)) continue; seen.add(s.market);
     if (s.thin || s.listing || !/^KRW-/.test(s.market)) continue;
     const k = kindOf(s.market) || (sqFresh(s) ? 'sq' : '');
-    if (!k || !spOk(s.market) || !okOf(s.market)) continue;
+    if (!k || !spOk(s.market) || !okOf(s.market, s)) continue;
     cand.push({ p: s, k });
   }
   const ord = { sig: 0, pb: 1, sq: 2, hot: 3 };
@@ -76,9 +76,18 @@ export function scKind(eng, m, now = Date.now()) {
   let k = ''; try { k = yjHotOf(eng, m, now); } catch { k = ''; }
   return k || (dipZone(eng, m, now) ? 'pb' : '');
 }
+// 🔧 검토: 🔁 30분 안 안 사기로 했고 가격 그대로인 코인도 뺌 (engine-rules recentlyNo 와 같은 셈 · 엔진이 스캔 뒤 빼는 코인이 보통 후보 자리를 뺏고 사라지지 않게)
+const NO_MS = 30 * 60e3;
+export function scNoAgain(rec, s, now = Date.now()) {
+  const r = rec?.[s?.market], px = +s?.f?.price;
+  if (!r || r.pass || now - r.at > NO_MS || !(r.px > 0) || !(px > 0)) return false;
+  const k = s.su?.id ? `${s.su.id}@${s.su.bar ?? ''}` : null; if (k && k !== (r.su ?? null)) return false;
+  return Math.abs(px / r.px - 1) * 100 < Math.max(0.5, (s.f?.atrPct || r.atr || 1) / 2);
+}
 export function scOk(eng, prot = null, now = Date.now()) {
   const held = new Set((eng?.st?.positions || []).map(p => p?.market)), ub = eng?.st?.upBlock || {};
-  return m => !held.has(m) && !(ub[m] > now) && !(prot && prot(m));
+  const rec = eng?.cfg?.noAgain !== false ? eng?.st?.recentNo || null : null;
+  return (m, s = null) => !held.has(m) && !(ub[m] > now) && !(rec && s && (() => { try { return scNoAgain(rec, s, now); } catch { return false; } })()) && !(prot && prot(m));
 }
 
 // ── ↩ 자동 쉼 (순수: rows 를 받음) ─────────────────────────────────────
@@ -123,8 +132,9 @@ export function scInstall(Engine, { prot = scProt } = {}) {
     try {
       const now = Date.now();
       if (w && typeof w === 'object' && scLive(this.cfg || {}, now)) {
-        const eng = this; let pf = null; try { pf = prot ? prot(eng) : null; } catch { pf = null; }
-        w.sgc = { kind: m => scKind(eng, m, Date.now()), ok: scOk(eng, pf, now) };
+        const eng = this;
+        let pf; const pOk = m => { if (pf === undefined) { try { pf = prot ? prot(eng) : null; } catch { pf = null; } } return !!(pf && pf(m)); }; // 🛡 보호 장치 셈은 신호 코인이 처음 나올 때 한 번만 (그림자 스캔·신호 없는 스캔은 일지 안 읽음)
+        w.sgc = { kind: m => scKind(eng, m, Date.now()), ok: scOk(eng, pOk, now) };
       }
     } catch { /* 예전 그대로 */ }
     return w;

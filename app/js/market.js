@@ -9,7 +9,7 @@ import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { spWideList, spWide, spBars } from './simpass.js'; // 🎯🔭 v228.51 넓게 훑기 (그림자 → 증명 → 실전 · 받은 봉만)
-import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; import { scPick, scSay } from './sigcand.js'; // 🎯 v228.x 신호 후보 import { evMark, evStep } from './siwanup.js'; // 📈 v228.x 장면 기대 수익 예측 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
+import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; import { scPick, scSay } from './sigcand.js'; /* 🎯 v228.x 신호 후보 */ import { evMark, evStep } from './siwanup.js'; // 📈 v228.x 장면 기대 수익 예측 // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)

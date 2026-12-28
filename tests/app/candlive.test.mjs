@@ -237,3 +237,43 @@ test('⚙ 네 곳 · 옮기기 · 💾 LEVER_KEYS · 📋 · SW · README · 고
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   for (const f of ['app/js/scorezc.js', 'app/js/sigcand.js']) assert.doesNotMatch(read(f), /claude-|haiku-\d|sonnet-\d|opus-\d/i, f);
 });
+
+// ── 🔧 검토 고침 ─────────────────────────────────────────────────────
+test('🔧 검토: market.js 장면 기대 수익(evMark·evStep) import 가 주석에 먹히지 않음', async () => {
+  const src = read('app/js/market.js'), line = src.split('\n').find(l => l.includes("from './sigcand.js'"));
+  assert.ok(line, 'sigcand import 줄');
+  assert.doesNotMatch(line, /\/\/[^\n]*import \{ evMark/, 'evMark import 가 // 주석 뒤에 있으면 안 됨');
+  const M = await import('../../app/js/market.js'); assert.equal(typeof M.snapshot, 'function');
+});
+test('🔧 검토: 영점 실전 몫 zcT → 🎯 관문(featOf)·🏅 점수 가산은 영점 없는 합계 · 점수판 줄 zcT', async () => {
+  const E = await import('../../app/js/evgate.js'), B = await import('../../app/js/scorebonus.js');
+  const base = { parts: {}, total: 2, need: 1.5, needBase: 1.5, rk: {} };
+  const f0 = E.featOf({ ...base, total: 1 }), f1 = E.featOf({ ...base, total: 2, zcT: 1 });
+  assert.deepEqual([...f1], [...f0], 'zcT 뺀 합계로 같은 입력');
+  assert.equal(E.liveRow({ parts: {}, total: 2, zcT: 1 }, null, { need: 1.5, needBase: 1.5 }).zcT, 1);
+  assert.equal(B.sbTot({ total: 3.6, zcT: 1 }), 2.6);
+  const board = [{ market: 'KRW-A', zcD: 0.8 }, { market: 'KRW-B', zcD: 0.005 }, { market: 'KRW-C' }];
+  Z.zcTeamMark(board, true, NOW);
+  assert.equal(board[0].zcT, 0.8); assert.equal(board[1].zcT, undefined); assert.deepEqual(Z.zcTeam('KRW-A', NOW + 60e3), { zcT: 0.8 }); assert.deepEqual(Z.zcTeam('KRW-C', NOW), {});
+  Z.zcTeamMark(board, false, NOW); assert.equal(board[0].zcT, undefined, '끔·쉼이면 합계가 이미 예전 합계'); assert.deepEqual(Z.zcTeam('KRW-A', NOW), {});
+  // 🏅 가산: 영점으로 3.5 를 넘은 합계엔 가산 없음
+  mem.clear(); B._sbReset();
+  const bd = [{ market: 'KRW-A', total: 3.6, zcT: 1, cn: 0.1 }];
+  B.sbApply(bd, new Map(), {}, { now: NOW, trades: [], bands: { base: 0, N: 0, hi: { n: 0 }, lo: { n: 0 } } });
+  assert.equal(bd[0].sbB, undefined);
+  assert.match(read('app/js/v175.js'), /zcTeam\(market\)/); assert.match(read('app/js/agents.js'), /zcTeamMark\(board, zcX\.on\)/);
+});
+test('🔧 검토: 🎯 신호 후보도 🔁 30분 안 안 사기로 한 코인(가격 그대로)은 뺌 · 보호 장치 셈은 처음 쓸 때만', () => {
+  const now = NOW;
+  const eng = { cfg: {}, st: { positions: [], upBlock: {}, recentNo: { 'KRW-N': { at: now - 10 * 60e3, px: 100, atr: 1 } } } };
+  const ok = G.scOk(eng, null, now);
+  assert.equal(ok('KRW-N', { market: 'KRW-N', f: { price: 100.2, atrPct: 1 } }), false);
+  assert.equal(ok('KRW-N', { market: 'KRW-N', f: { price: 103, atrPct: 1 } }), true, '가격이 움직였으면 다시 봄');
+  assert.equal(G.scOk({ ...eng, cfg: { noAgain: false } }, null, now)('KRW-N', { market: 'KRW-N', f: { price: 100.2 } }), true);
+  let calls = 0;
+  class E { v175Wide() { return {}; } v175Tick() { return 1; } }
+  G.scInstall(E, { prot: () => { calls++; return () => false; } });
+  const e = Object.assign(new E(), { cfg: {}, st: { positions: [] } });
+  const w = e.v175Wide(); assert.equal(calls, 0, '신호 코인이 없으면 일지 안 읽음');
+  w.sgc.ok('KRW-A'); w.sgc.ok('KRW-B'); assert.equal(calls, 1);
+});

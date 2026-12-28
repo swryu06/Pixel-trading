@@ -95,6 +95,19 @@ export function zcRes(R, o = {}) {
   return { ...R, ai: { ...(R.ai || {}), zc: 1 } };
 }
 
+// 실전 영점 몫 zcT (= zcD · 실전일 때만): 🎯 기대 수익 관문(featOf)·🏅 점수 가산(sbTot)은 영점 없는 예전 합계로 배운 자 → 입력에서 zcT 를 뺌 (wkD 와 같은 방식 · 두 번 세지 않음)
+//  점수판 기록 줄에도 zcT (v175Team · 회의마다 비움 · 후보 수만큼만) · 기준(need)·🛑 브레이크는 실제(영점) 합계 그대로
+const team = new Map();
+export function zcTeamMark(board, on, now = Date.now()) {
+  team.clear();
+  for (const b of Array.isArray(board) ? board : []) {
+    if (!b?.market) continue;
+    if (on && fin(+b.zcD) && Math.abs(+b.zcD) >= 0.01) { b.zcT = +b.zcD; team.set(b.market, { at: now, v: { zcT: b.zcT } }); } else delete b.zcT;
+  }
+}
+export function zcTeam(market, now = Date.now()) { const x = team.get(market); return x && now - x.at <= 30 * 60e3 && now >= x.at - 60e3 ? x.v : {}; }
+export const zcOld = b => (fin(+b?.zcT) ? +b.zcT : 0); // 합계에서 뺄 영점 몫
+
 // ── ↩ 자동 쉼 ──────────────────────────────────────────────────────────
 export const ZC_KO = '⚖ 점수 영점';
 export function zcStep(cfg, { now = Date.now(), trades = jTrades() } = {}) {

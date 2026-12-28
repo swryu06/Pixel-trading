@@ -31,7 +31,7 @@ const GRAY_W = GRAY.w, GRAY_SIZE = GRAY.size;
 import { taroScale, taroPromoNow } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
-import { csLine, csLineH, hbMode, csShare } from './consensus.js'; import { abLive, ocLine } from './abmeet.js'; import { wfLive, wfX, wfClamp, wfMark, wfNote, wfRes, dvRun, DV_BILL } from './wfloor.js'; import { zcFor, zcMark, zcNote, zcRes, zcRecord } from './scorezc.js'; /* ⚖ v228.x 점수 영점 */ /* ⚖ v228.x 무게 바닥 · 🗣 사는 쪽 의견 */ import { soOf } from './cnbase.js'; // 🔓 v228.x B안 ⚡ 스캘핑 기준 (승우 자료 하루 VaR 빼기) · ⏱ 기회비용 한 줄 · 바탕 출처별 자리 꼬리표 (🔧 검사: 주석 안에 있던 import 를 밖으로) · 🤝 v180 합의실 한 줄 (도현·승우만)
+import { csLine, csLineH, hbMode, csShare } from './consensus.js'; import { abLive, ocLine } from './abmeet.js'; import { wfLive, wfX, wfClamp, wfMark, wfNote, wfRes, dvRun, DV_BILL } from './wfloor.js'; import { zcFor, zcMark, zcNote, zcRes, zcRecord, zcTeamMark } from './scorezc.js'; /* ⚖ v228.x 점수 영점 */ /* ⚖ v228.x 무게 바닥 · 🗣 사는 쪽 의견 */ import { soOf } from './cnbase.js'; // 🔓 v228.x B안 ⚡ 스캘핑 기준 (승우 자료 하루 VaR 빼기) · ⏱ 기회비용 한 줄 · 바탕 출처별 자리 꼬리표 (🔧 검사: 주석 안에 있던 import 를 밖으로) · 🤝 v180 합의실 한 줄 (도현·승우만)
 import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
@@ -1031,6 +1031,7 @@ async function runResearch0(llm, ctx, io) {
   if (wkW) { try { const pk2 = new Map(ctx.snap.picks.map(p => [p.market, p])); wkMark(board, (m, old) => { wkOld = old; try { return score(m, !!ov(pk2.get(m)), null, aiOut.has(m) ? aiSet : null); } finally { wkOld = false; } }); } catch { /* ⚖️ v228.92 wkD 기록만 */ } }
   // ⚖ v228.x 점수 영점 몫 zcD = 영점 있는 합계 − 없는 합계 (같은 계산 · 몰림 한 번만 포함 · 기록·비교만 · 합계는 위 그대로)
   try { const pkz = new Map(ctx.snap.picks.map(p => [p.market, p])); for (const b of board) { if (aiOut.has(b.market)) continue; const p = pkz.get(b.market); const sz = () => score(b.market, !!ov(p), null, null) - (burstOf(p)?.dup || 0); const s0 = sz(); zcAlt = true; let s1; try { s1 = sz(); } finally { zcAlt = false; } const d = +((zcX.on ? s0 - s1 : s1 - s0)).toFixed(2); if (Number.isFinite(d) && Math.abs(d) >= 0.01) b.zcD = d; } } catch { zcAlt = false; /* 기록만 */ }
+  try { zcTeamMark(board, zcX.on); } catch { /* ⚖ v228.x zcT (실전 영점 몫) → 🎯 기대 수익 관문·🏅 점수 가산·점수판 줄은 예전(영점 없는) 합계로 배운 자로 잼 */ }
   // ⚖ v228.x 점수 분포 기록 (직원마다 이 회의에 넣은 점수 수·합 · 원래 점수 · 재회의 빼고)
   if (!pr) { try { const sums = {}; for (const b of board) for (const [a, r] of Object.entries(reps)) { if (r?.none || (aiOut.has(b.market) && aiSet.has(a))) continue; const i = (r?.items || []).find(x => x.market === b.market); if (!i) continue; const v = +ngScore(i); if (!Number.isFinite(v)) continue; const x = sums[a] ||= [0, 0]; x[0]++; x[1] += v; } zcRecord(sums); } catch { /* 기록만 */ } }
   // ⚖ v228.x 무게 바닥 몫 wfD = 바닥 있는 직원 칸 합 − 없는 합 (같은 계산 · 기록·비교만 · 합계는 위 그대로)
