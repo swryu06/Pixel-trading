@@ -220,7 +220,7 @@ const MFm = await import('../../app/js/meetfloor.js');
 const now0 = Date.parse('2026-12-28T03:00:00Z');
 const bk = (o = {}) => ({ market: 'KRW-AAA', cnK: 5, cnV: 7, cnS: 0.3, cn: 0.1, so: 'n', total: 3, ...o });
 const pk = (o = {}) => ({ market: 'KRW-AAA', name: 'AAA', ticker: { price: 1000 }, book: { spreadPct: 0.1, imbalance: 0.3 }, sf: { value5mVsAvg: 2, ret5m: 0.3, m5: { aboveEma20: true } }, tape: { buyPct: 60 }, ...o });
-const resOf = (o = {}) => ({ market: 'KRW-AAA', name: 'AAA', reason: 'ace', decision: 'HOLD', pick: pk(), plan: { stop_price: 994, target_price: 1012 }, zen: { verdict: 'BUY' },
+const resOf = (o = {}) => ({ market: 'KRW-AAA', name: 'AAA', reason: 'ace', decision: 'HOLD', pick: pk(), plan: { stop_price: 994, target_price: 1012 }, zen: { verdict: 'BUY' }, debate: [], analysts: {}, // 🔧 검사: 구제 매수는 회의 자료가 다 있는 후보만 (wmOk)
   guard: { team: { hk: { verdict: 'approve' }, AGGR: { approve: true }, NEUT: { approve: true }, CONS: { approve: true } } }, ace: { verdict: 'approve', decision: 'BUY', confidence: 70, risk_codes: [] }, ...o });
 
 test('B1 ⚖ 가중 회의 점수: 무게 · 크기 단계 · 토론 전 끝난 후보는 점수 없음', () => {
@@ -331,7 +331,7 @@ test('B4 🚩 정찰 청산 칸 · ×k 줄이기 · 구제 매수 꼬리표', ()
   const p = { market: 'KRW-AAA', entry: 1000, stop: 985, initStop: 985, scalp: true, ai: { wm: 1, wmk: 0.3 } };
   assert.equal(AB.sxFix(p), true); assert.equal(p.maxMin, 25); assert.equal(Math.round(p.stop), 992); assert.ok(Math.abs(p.beR - 0.5) < 1e-9, '+0.4% 본전 (손절 0.8%의 0.5R)');
   assert.equal(AB.sxFix(p), false, '한 번만');
-  const q = { market: 'KRW-B', entry: 1000, stop: 997, initStop: 997, ai: { mf: 1 } }; AB.sxFix(q); assert.equal(q.stop, 995, '좁으면 0.5% 로');
+  const q = { market: 'KRW-B', entry: 1000, stop: 997, initStop: 997, ai: { mf: 1 } }; AB.sxFix(q); assert.equal(q.stop, 997, '🔧 검사: 이미 0.5% 보다 좁으면 그대로 (손절을 넓히지 않음 · 예전 테스트는 995 로 넓힘)');
   assert.equal(AB.sxFix({ entry: 1000, stop: 990, initStop: 990, ai: { wm: 1, wmk: 1 } }), false, '×1 은 보통 청산');
   const eng = { cfg: { scoutExit: 'off' }, st: { positions: [{ entry: 1000, stop: 990, initStop: 990, ai: { mf: 1 } }] } };
   assert.equal(AB.sxApply(eng), 0, '⚙ 끔');
@@ -406,4 +406,27 @@ test('⚙ B안 네 곳 · 옮기기 · 💾 LEVER_KEYS · SW · 📋 · ☁️ �
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/abmeet|wMeet|oppCost|scalpCrit|scoutExit/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   void MFm;
+});
+test('🔧 검사 고침: soOf import · 구제 후보 거름 · 같은 코인 작전 정리 · 민호 안전 반대 · ×1 도 키운 배수 뺌 · ⏱ 근무 시작부터', async () => {
+  const ag = read('app/js/agents.js');
+  const l33 = ag.split('\n').find(l => l.includes("from './cnbase.js'"));
+  assert.ok(l33 && /import \{ soOf \} from '\.\/cnbase\.js';/.test(l33.split('//')[0]), '바탕 출처별: soOf import 가 주석 밖에 있어야 함 (없으면 b.so 가 늘 빔)');
+  assert.equal(AB.wmOk(resOf()), true);
+  for (const x of [{ s4: { x: 1 } }, { bigIn: 1 }, { extra: 1 }, { amW: { live: 1 } }, { debate: undefined }, { analysts: undefined }]) assert.equal(AB.wmOk(resOf(x)), false, JSON.stringify(x));
+  assert.equal(AB.wmOk(resOf(), { st: { reMeet: { market: 'KRW-AAA' } } }), false, '🔁 재회의 코인');
+  const eng = { st: { waits: [{ market: 'KRW-AAA' }, { market: 'KRW-B' }] }, amOn: [{ m: 'KRW-AAA' }], acOn: [{ m: 'KRW-AAA' }], nmW: [{ m: 'KRW-AAA' }], ended: [], save() {}, amEnd(o) { this.ended.push('am'); o.done = 1; }, acEnd(o) { this.ended.push('ac'); o.done = 1; } };
+  const res = { ...resOf(), acd: 1, amW: { live: 1 } };
+  AB.wmClean(eng, res, 'KRW-AAA');
+  assert.deepEqual([eng.st.waits.map(w => w.market), eng.ended, eng.nmW.length, res.acd, res.amW], [['KRW-B'], ['am', 'ac'], 0, undefined, undefined]);
+  const team = { hk: { verdict: 'modify', hard: 'liquidity' }, AGGR: { approve: true }, NEUT: { approve: true }, CONS: { approve: false } };
+  assert.equal(AB.hardNo(resOf({ guard: { team } })), 'safe_liquidity', '민호 안전 반대는 늘 막음');
+  assert.equal(AB.hardNo(resOf(), {}, { b: { hv: '상장폐지' } }), 'hv');
+  const pd = { krw: 150000, cbx: 1.5, stopPct: 0.8, ai: { wm: 1, wmk: 1 } };
+  assert.equal(AB.abShrink(pd, {}).krw, 100000, '×1 구제도 🤝 ×1.5 는 뺌');
+  assert.equal(AB.abShrink({ krw: 50000, ai: { wm: 1, wmk: 1 } }), null, '키운 배수 없으면 그대로');
+  assert.equal(AB.sxSp(1.5), 0.8); assert.equal(AB.sxSp(0.3), 0.3);
+  const now = now0;
+  const st = { p: { o: { on: true } }, since: now - 10 * 3600e3, ws: now - 30 * 60e3, mb: { d: AB.kd(now), n: 0, last: 0 } };
+  assert.equal(AB.ocLine({ oppCost: 'auto' }, now, st), '', '근무 시작 30분 → 60분 안이라 줄 없음');
+  assert.match(AB.ocLine({ oppCost: 'auto' }, now, { ...st, ws: now - 90 * 60e3 }), /90분/);
 });

@@ -30,7 +30,7 @@ const GRAY_W = GRAY.w, GRAY_SIZE = GRAY.size;
 import { taroScale, taroPromoNow } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
-import { csLine, csLineH, hbMode, csShare } from './consensus.js'; import { abLive, ocLine } from './abmeet.js'; // 🔓 v228.x B안 ⚡ 스캘핑 기준 (승우 자료 하루 VaR 빼기) · ⏱ 기회비용 한 줄 import { soOf } from './cnbase.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
+import { csLine, csLineH, hbMode, csShare } from './consensus.js'; import { abLive, ocLine } from './abmeet.js'; import { soOf } from './cnbase.js'; // 🔓 v228.x B안 ⚡ 스캘핑 기준 (승우 자료 하루 VaR 빼기) · ⏱ 기회비용 한 줄 · 바탕 출처별 자리 꼬리표 (🔧 검사: 주석 안에 있던 import 를 밖으로) · 🤝 v180 합의실 한 줄 (도현·승우만)
 import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)

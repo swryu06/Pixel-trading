@@ -130,7 +130,7 @@ export function evOf(r, o = {}) {
   const px = +r?.pick?.ticker?.price, pp = planPct(r, px), rt = fin(o.rt) ? o.rt : 0.2;
   if (!pp) return { ev: null };
   const c = +r?.ace?.confidence, p = fin(c) && c > 0 ? clamp(0.5 + (c / 100 - 0.5) * 0.5, 0.3, 0.7) : clamp(0.35 + 0.3 * (fin(o.W) ? o.W : 0.5), 0.3, 0.65);
-  const sp = o.scout ? clamp(pp.sp, AB.sxLo, AB.sxHi) : pp.sp;
+  const sp = o.scout ? sxSp(pp.sp) : pp.sp;
   return { ev: r3(p * pp.tp - (1 - p) * sp - rt), p: r2(p), sp: r2(sp), tp: r2(pp.tp) };
 }
 // 정찰 자격 (대표님 주의)
@@ -147,6 +147,10 @@ const provenSet = now => { try { return new Set(sqSources(sqStats(now)).map(x =>
 export function hardNo(r, cfg = {}, o = {}) {
   const codes = [...codesOf(r?.ace?.risk_codes), ...codesOf(r?.zen?.risk_codes), ...['AGGR', 'NEUT', 'CONS'].flatMap(q => codesOf(r?.guard?.team?.[q]?.risk_codes))];
   const h = codes.find(c => HARD_CODES.includes(c)); if (h) return h;
+  // 🔧 검사: 민호 안전 반대(hard: 유동성·뉴스·손절 폭) · 점수판 큰 악재(hv) 도 늘 막음
+  const tm = r?.guard?.team || {}, hd = [tm.hk?.hard, tm.CONS?.hard, tm.CONS?.haiku?.hard].find(x => typeof x === 'string' && x);
+  if (hd) return 'safe_' + String(hd).replace(/[^a-z_]/g, '').slice(0, 10);
+  if (o.b?.hv) return 'hv';
   const sp0 = +r?.pick?.book?.spreadPct;
   if (!fin(sp0)) return 'spread';
   if (sp0 / 2 > AB.spHalf + 1e-9) return 'spread';
@@ -156,6 +160,8 @@ export function hardNo(r, cfg = {}, o = {}) {
   if ((o.held || []).includes(r.market)) return 'held';
   return '';
 }
+// 🚩 정찰 손절 %: 0.8% 위면 0.8% 로 좁힘 · 이미 0.5% 보다 좁으면 그대로 (🔧 검사: 넓히지는 않음 · 계획 손절보다 위험을 키우지 않게)
+export const sxSp = sp => (fin(+sp) && +sp > 0 ? Math.min(+sp, AB.sxHi) : AB.sxHi);
 export const rtOf = (cfg = {}, sp = 0) => ((+cfg.feePct || 0) + (+cfg.slippagePct || 0)) * 2 + (fin(+sp) ? +sp : 0);
 
 // ── 이유 꼬리표 (순수 · 관문 현황 Top 3 · 그림자 줄) ─────────────────────
@@ -235,8 +241,8 @@ export function abMeetRows(res, out, cfg = {}, o = {}) {
     if (w && pp) {
       const q = tierOf(w.W), qo = tierOf(w.W, thrO);
       if (q || qo) {
-        const hv = hardNo(r, cfg, { held: o.held || [] }), e = eligible(b, proven), ev = evOf(r, { rt, W: w.W, scout: (q || qo) <= 0.5 }).ev;
-        Object.assign(row, { k: q ? 'w' : 'o', W: w.W, q: q || qo, ...(e ? { e: 1 } : {}), ...(hv ? { hv } : !(ev > 0) ? { hv: 'ev' } : {}), ...(b?.so ? { so: String(b.so).slice(0, 2) } : {}) });
+        const hv = hardNo(r, cfg, { held: o.held || [], b }), e = eligible(b, proven), ev = evOf(r, { rt, W: w.W, scout: (q || qo) <= 0.5 }).ev;
+        Object.assign(row, { k: q ? 'w' : 'o', W: w.W, q: q || qo, ...(e ? { e: 1 } : {}), ...(hv ? { hv } : !(ev > 0) ? { hv: 'ev' } : !wmOk(r) ? { hv: 'nok' } : {}), ...(b?.so ? { so: String(b.so).slice(0, 2) } : {}) });
       }
     }
     rows.push(row);
@@ -266,7 +272,7 @@ export function abOutcome(row, w) {
   const plan = fin(row.sp) && fin(row.tp);
   const ex = (bars, scout) => {
     if (!plan) return (bars.at(-1).close / px - 1) * 100;
-    const sp = scout ? clamp(row.sp, AB.sxLo, AB.sxHi) : row.sp;
+    const sp = scout ? sxSp(row.sp) : row.sp;
     return exitWhy(px, bars, sp, row.tp, { rt, maxBars: bars.length, ...(scout ? { beAt: AB.sxBe } : {}) }).r;
   };
   return [r3(ex(w20, sc) - rt), r3(ex(w, false) - rt)]; // 20분: 정찰 줄은 정찰 청산 규칙(좁힌 손절 · +0.4% 본전) · 60분: 회의 계획 그대로
@@ -346,7 +352,7 @@ export function mbOf(trades = [], positions = [], mode = 'dry', now = Date.now()
 export function ocLine(cfg, now = Date.now(), st = abState()) {
   try {
     if (!abLive(cfg, 'o', st)) return '';
-    const mb = st.mb, since = Math.max(+mb?.last || 0, +st.since || 0);
+    const mb = st.mb, since = Math.max(+mb?.last || 0, +st.since || 0, +st.ws || 0); // 🔧 검사: 근무 시작(ws)부터 셈 (밤사이 쉰 시간은 '못 산 시간' 아님)
     if (!(since > 0)) return '';
     const mins = Math.floor((now - since) / 60e3); if (mins < AB.ocMin) return '';
     const n = mb?.d === kd(now) ? +mb.n || 0 : 0;
@@ -417,10 +423,10 @@ export function sxFix(pos) {
   if (!pos || pos.sx || !(pos.entry > 0)) return false;
   const tag = (pos.ai?.wm && +pos.ai.wmk <= 0.5) || pos.ai?.mf;
   if (!tag) return false;
-  const sp0 = pos.initStop > 0 && pos.initStop < pos.entry ? (pos.entry - pos.initStop) / pos.entry * 100 : AB.sxHi, sp = clamp(sp0, AB.sxLo, AB.sxHi);
+  const sp0 = pos.initStop > 0 && pos.initStop < pos.entry ? (pos.entry - pos.initStop) / pos.entry * 100 : AB.sxHi, sp = sxSp(sp0);
   const st = pos.entry * (1 - sp / 100);
   pos.maxMin = Math.min(+pos.maxMin || 60, AB.sxMin);
-  if (!(pos.checked || pos.beDone || pos.partialDone)) { pos.stop = st; pos.initStop = st; }
+  if (!(pos.checked || pos.beDone || pos.partialDone) && !(+pos.stop > st)) { pos.stop = st; pos.initStop = st; } // 🔧 검사: 손절선은 올리기(좁히기)만
   pos.beR = r3(AB.sxBe / sp);
   pos.sx = 1;
   return true;
@@ -436,9 +442,9 @@ export function abShrink(pd, cfg = {}) {
   if (!pd || !pd.ai?.wm || pd.wmDone) return null;
   pd.wmDone = 1;
   const k = clamp(+pd.ai.wmk || 1, 0.1, 1);
-  if (k >= 1) return null;
   const tot = Math.max((+pd.krw || 0) + (+pd.split?.rest || 0), +pd.dca?.S || 0);
   const u0 = (+pd.cbx > 1 ? +pd.cbx : 1) * (+pd.vs?.r > 1 ? +pd.vs.r : 1) * (+pd.sizeK > 1 ? +pd.sizeK : 1);
+  if (k >= 1 && u0 <= 1) return null; // 🔧 검사: ×1 도 키운 배수(🤝 조합 ×1.5 · 🗳 표 · 크기 배수)는 뺌 → 구제 매수는 평소 크기 위로 안 감
   let krw = Math.floor(tot * k / u0);
   if (krw < AB.minKRW) krw = Math.min(tot, AB.minKRW);
   if (!(krw > 0)) return null;
@@ -469,6 +475,21 @@ export function wmWhyNot(eng, now = Date.now(), st = abState()) {
   if (bs.filter(b => kd(+b.at) === kd(now)).length >= AB.dayMax) return `오늘 ${AB.dayMax}번 다 씀`;
   return '';
 }
+// 구제 매수 후보로 써도 되나 (🛎 mfCand 와 같은 거름: 💪 압도적 합의 후보(샀든 막혔든) · 🐘 4시간 · ⭐ 추가 · 👔 조건 주문이 지켜봄 · 🔁 재회의 코인 · 회의 자료가 모자람 → 안 씀)
+export function wmOk(r, eng = null) {
+  if (!r || typeof r !== 'object' || r.s4 || r.bigIn || r.extra || r.mf || r.wm || r.amW?.live) return false;
+  if (!r.pick?.ticker || !r.plan || !r.guard || !r.zen || !Array.isArray(r.debate) || !r.analysts) return false;
+  if (eng && (r.market === eng.st?.reMeet?.market || r.market === eng.st?.pending?.market)) return false;
+  return true;
+}
+// 구제 매수 뒤 같은 코인 작전·조건 주문 정리 (🛎 tryFloor · 💪 strong4 와 같은 방법 → ➕ 더 사기로 겹쳐 ×k 가 아니게 되지 않게)
+export function wmClean(eng, res, m, now = Date.now()) {
+  try { for (const r of [res, ...(Array.isArray(res?.others) ? res.others : [])]) if (r?.market === m) { delete r.acd; delete r.amW; } } catch { /* 표시만 */ }
+  try { if (Array.isArray(eng.st?.waits)) { eng.st.waits = eng.st.waits.filter(w => w?.market !== m); eng.save?.(); } } catch { /* 작전은 그대로 */ }
+  try { for (const o of [...(eng.amOn || [])]) if (o?.m === m && !o.done) eng.amEnd?.(o, 'floor', now); } catch { /* 기록만 */ }
+  try { for (const o of [...(eng.acOn || [])]) if (o?.m === m && !o.done) eng.acEnd?.(o, 'floor', now); } catch { /* 기록만 */ }
+  try { if (Array.isArray(eng.nmW)) eng.nmW = eng.nmW.filter(w => w?.m !== m); } catch { /* 기록만 */ }
+}
 const heldOf = eng => [...(eng?.st?.positions || []).map(p => p?.market), eng?.st?.pending?.market].filter(Boolean);
 export async function abAfterMeet(eng, res, out, now = Date.now()) {
   const cfg = eng?.cfg || {};
@@ -476,7 +497,7 @@ export async function abAfterMeet(eng, res, out, now = Date.now()) {
   try { const D = abDays(); abCount(D, res, out, now); save(AB.day, D); } catch { /* 보기만 */ }
   const mode = cfg.mode || 'dry';
   let st = abState();
-  let mb = null; try { mb = mbOf(jTrades(), eng.st?.positions || [], mode, now); st = putSt({ ...st, mb, since: +st.since > 0 ? st.since : now }); } catch { mb = null; }
+  let mb = null; try { mb = mbOf(jTrades(), eng.st?.positions || [], mode, now); st = putSt({ ...st, mb, since: +st.since > 0 ? st.since : now, ws: +eng.mfSince > 0 ? +eng.mfSince : 0 }); } catch { mb = null; }
   const bought = out === 'buy' || out === 'probe';
   const wOff = abMode(cfg, 'w') === 'off';
   const since = Math.max(+mb?.last || 0, +st.since || 0, +eng.mfSince || 0), idle = since > 0 ? (now - since) / 60e3 : 0;
@@ -486,15 +507,16 @@ export async function abAfterMeet(eng, res, out, now = Date.now()) {
   if (wOff) rows = rows.map(({ k, W, q, e, hv, so, ...r }) => r); // ⚙ 끔: 이유 줄만 (🔎 Top 3 는 그대로)
   // ⚖ 실전 구제: 자격 · HARD 아님 · 기대 > 0 · 가장 W 높은 하나 (기회비용으로만 닿은 줄은 ⏱ 실전일 때만)
   let took = null;
-  const cand = rows.filter(r => r.k && r.e && !r.hv && (r.k === 'w' || abLive(cfg, 'o', st))).sort((a, b) => b.W - a.W)[0] || null;
+  const rOf = m => [res, ...(res.others || [])].find(x => x?.market === m);
+  const cand = rows.filter(r => r.k && r.e && !r.hv && (r.k === 'w' || abLive(cfg, 'o', st)) && wmOk(rOf(r.m), eng)).sort((a, b) => b.W - a.W)[0] || null;
   if (cand && !bought && !wmWhyNot(eng, now, st)) {
     const r = [res, ...(res.others || [])].find(x => x?.market === cand.m);
-    if (r && !(st.buys || []).some(b => b?.m === cand.m && now - +b.at < AB.coinMs)) {
+    if (r && wmOk(r, eng) && !(st.buys || []).some(b => b?.m === cand.m && now - +b.at < AB.coinMs)) {
       const res2 = wmRes(r, cand.q, { oc: cand.k === 'o', W: cand.W, now }), nm = res2.name || res2.market;
       try { eng.ui?.say?.('ACE', `⚖ ${nm}: 가중 회의 점수 ${cand.W} → ×${cand.q} ${cand.q < 1 ? '정찰 ' : ''}매수 (분석·다인·위원회·승우 무게 합 · 조심 관문만 넘김${cand.k === 'o' ? ` · ⏱ ${Math.floor(idle)}분 못 사서 문턱 ${ocThr(idle)}` : ''})`); } catch { /* 말만 */ }
       eng.busyFloor = true;
       try { eng.mfNc = 1; const pr = eng.propose(res2); eng.mfNc = 0; took = (await pr) || 'buy'; } catch (e) { eng.mfNc = 0; took = 'err'; try { eng.log?.(`⚖ ${nm}: 구제 매수 오류 ${e.message}`, 'GUARD'); } catch { /* 말만 */ } } finally { eng.busyFloor = false; }
-      if (took === 'buy' || took === 'probe') { cand.b = 1; st = abState(); st.buys = [...(Array.isArray(st.buys) ? st.buys : []), { at: now, m: cand.m, md: mode, q: cand.q }].slice(-30); putSt(st); }
+      if (took === 'buy' || took === 'probe') { cand.b = 1; st = abState(); st.buys = [...(Array.isArray(st.buys) ? st.buys : []), { at: now, m: cand.m, md: mode, q: cand.q }].slice(-30); putSt(st); wmClean(eng, res, cand.m, now); }
       else try { eng.ui?.say?.('GUARD', `⚖ ${nm}: 구제 매수도 막는 관문에 걸려 안 삽니다 (${took})`); } catch { /* 말만 */ }
     }
   }
