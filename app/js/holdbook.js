@@ -77,7 +77,7 @@ export function hbMeetRows(res, snap, cfg = {}, rows = [], now = Date.now()) {
     const px = refPx(pick, b); if (!px) continue;
     const W = hbWhy(r, b, need), sp = +(b.plan?.sp ?? pick?.sim?.stopPct), tp = +(b.plan?.tp ?? pick?.sim?.targetPct), hs = halfSp(pick);
     let J = null; try { J = pick ? rsJudge(pick, cfg) : null; } catch { J = null; }
-    const row = { m: b.market, at: now, px, rt, k: W.k, c: W.c, ...(hs > 0 ? { hs: r3(hs) } : {}), ...(fin(sp) && sp > 0 ? { sp: r3(sp) } : {}), ...(fin(tp) && tp > 0 ? { tp: r3(tp) } : {}) };
+    const row = { m: b.market, at: now, px, rt, k: W.k, c: W.c, ...(cfg.mode === 'live' || cfg.mode === 'hand' ? { md: cfg.mode } : {}) /* 📈 v228.x 승우 성적표: 모드 (가상은 칸 없음) */, ...(hs > 0 ? { hs: r3(hs) } : {}), ...(fin(sp) && sp > 0 ? { sp: r3(sp) } : {}), ...(fin(tp) && tp > 0 ? { tp: r3(tp) } : {}) };
     if (J?.known) row.rj = [J.rp, J.rn, J.lim, J.weak ? 1 : 0];
     if (W.k !== 'buy' && W.c.length === 1 && W.c[0] === 'resistance' && J?.weak) row.s = 1; // 🧱 저항 완화 그림자 매수
     if (W.k === 'buy' && live && J?.weak && (r?.ace?.rsc || r?.zen?.rsc || codeWall(pick))) row.lv = 1; // 🧱 실전 완화가 이 매수에 닿음

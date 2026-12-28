@@ -200,7 +200,7 @@ test('⚙ 네 곳 · 확신 기준 50 · 옮기기(60 → 50 한 번) · 켬/끔
   assert.match(read('app/js/srvhost.js'), /ag: \(\(\) => \{ try \{ return agSum\(cfg, now, \{ trades \}\)/);
   assert.match(read('app/js/viewer.js'), /st\.ag = agIn\(M\.ag\)/);
   assert.match(read('app/js/simpass.js'), /import\('\.\/aceaggr\.js'\)\.then\(m => m\.agInstall\(Engine\)\)/);
-  const md = read('app/README.md'); assert.ok(md.indexOf('## v228.162 🔥 승우 공격 성향 · 🪙 애매하면 작게 사기') === md.indexOf('\n## ') + 1, 'README 맨 앞 절');
+  const md = read('app/README.md'); assert.ok(md.includes('\n## v228.162 🔥 승우 공격 성향 · 🪙 애매하면 작게 사기\n'), 'README 절 (🧪📈 v228.x 가 그 앞에 붙음)');
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/aceaggr|aceAggr/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.doesNotMatch(read('app/js/aceaggr.js'), /claude-|haiku-\d|sonnet-\d|opus-\d/i, '모델 이름 없음');
