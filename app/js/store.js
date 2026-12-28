@@ -981,6 +981,10 @@ export const DEFAULT_SETTINGS = {
   s4V1: 1,                       // 💪 v228.x 새로 설치한 폰은 옮기기(s4Migrate) 필요 없음
   baseBySrc: 'live',            // 🔓 v228.x 합의 바탕 출처별 (대표님 결정 1): 'live' 바탕을 후보가 들어온 자리 출처(보통·🎯 유진·💪 강한·⏳ 시완·🚪·📉·🪑 바꾼 자리)별 30일 결과로 (출처 줄 20개↑ · 모자라면 크기별 → 절반) · 'off' 크기별 그대로
   hideBase: 'live',             // 🔓 v228.x 승우·도현·다인 AI 에게는 바탕을 숨김 (대표님 결정 2): 'live' '🤝 합의 몫 +0.20 (사요 4/7)' 처럼 직원 몫 합(+ 🏅 가산)만 · 코드 관문은 그대로 전체 기대 · 'off' 예전 줄 (바탕 포함 기대)
+  wMeet: 'auto',                // 🔓 v228.x B1 ⚖ 가중 회의 점수: 'auto' 그림자 → 증명(15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+)되면 실전 구제 매수 (×1·×0.5·×0.3) · 'shadow' 기록만 · 'off' 끔
+  oppCost: 'auto',              // 🔓 v228.x B2 ⏱ 기회비용: 'auto' 회의 길 매수 없이 60분마다 정찰 문턱 −0.025 (바닥 0.38) · 증명되면 실전 (승우 한 줄) · 'shadow' · 'off'
+  scalpCrit: 'auto',            // 🔓 v228.x B3 ⚡ 스캘핑 기준: 'auto' 확신도 📊 칸을 1·5분 짧은 칸으로 · 승우 자료 하루 VaR 뺌 (증명되면 실전) · 'shadow' · 'off'
+  scoutExit: 'live',            // 🔓 v228.x B4 🚩 정찰 청산: 'live' ×0.3·×0.5 구제 매수 → 최대 25분 · 손절 0.5~0.8% · +0.4% 본전 · 'off' 보통 청산
   abV1: 1,                       // 🔓 v228.x 새로 설치한 폰은 옮기기(abMigrate) 필요 없음
   scoreBonus: 'live',           // 🏅 v228.x 압도적 점수 가산점 (대표님 결정 1·2): 'live' 점수 3.5↑ 합의 기대 +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 clamp(점수대 평균 − 전체, 0, 0.40)) · 가산 덕 매수 15건(8건↑) 합 < −1.5% → 3일 쉼 · 'off' 예전 그대로
   sbV1: 1,                       // 🏅 v228.x 새로 설치한 폰은 옮기기(sbMigrate) 필요 없음
@@ -1481,7 +1485,8 @@ export function abFixS(v) {
   if (!v || typeof v !== 'object') return v;
   if (v.aceCap === 80 || v.aceCap === '80') v.aceCap = 160;
   if (v.minConfidence === 65 || v.minConfidence === '65') v.minConfidence = 60;
-  for (const k of ['baseBySrc', 'hideBase']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
+  for (const k of ['baseBySrc', 'hideBase', 'scoutExit']) if (!['live', 'off'].includes(v[k])) v[k] = 'live';
+  for (const k of ['wMeet', 'oppCost', 'scalpCrit']) if (!['auto', 'shadow', 'off'].includes(v[k])) v[k] = 'auto'; // 🔓 v228.x B안 (그림자 → 증명되면 실전)
   v.abV1 = 1; return v;
 }
 export function abMigrate(ls = LS) {

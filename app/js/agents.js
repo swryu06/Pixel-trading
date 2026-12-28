@@ -30,7 +30,7 @@ const GRAY_W = GRAY.w, GRAY_SIZE = GRAY.size;
 import { taroScale, taroPromoNow } from './taropromo.js'; // 📈 코드 점수 → AI 민재 점수 크기
 import { taroTi } from './tarolearn.js'; // 🔧 민재 코드 입력을 점수판 기록(ti)에
 import { numTable, numText, verifyClaim, CAT, ruleKo, DEBATE_KEYS, debateTable } from './numbers.js'; // 🗣 숫자 토론: 숫자표 · 코드 검산
-import { csLine, csLineH, hbMode } from './consensus.js'; import { soOf } from './cnbase.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
+import { csLine, csLineH, hbMode, csShare } from './consensus.js'; import { abLive, ocLine } from './abmeet.js'; // 🔓 v228.x B안 ⚡ 스캘핑 기준 (승우 자료 하루 VaR 빼기) · ⏱ 기회비용 한 줄 import { soOf } from './cnbase.js'; // 🤝 v180 합의실 한 줄 (도현·승우만)
 import { voteOf, vsMult, vsText, vsMode, escMode, escOf, escUp, logEsc, ESC_KO } from './votesize.js'; // 🗳⚖ v226.12
 import { whyRes } from './whynot.js'; import { claimKo as inspClaim } from './inspect.js'; // 🔍 v223 왜 안 샀나 한 줄 (그림만)
 import { cnRows } from './cncard.js'; // 🤝 v197 합의 카드: 마지막 회의의 합의 있는 후보 전부 (그림만)
@@ -1061,7 +1061,7 @@ async function runResearch0(llm, ctx, io) {
   //  한 줄은 도현·승우에게만 (강혁·동헌 눈 가린 토론 · 분석 직원에겐 안 보여 줌) · 없음·실패 → null (예전 그대로)
   try { for (const b of board) { const o = soOf(ctx.snap?.sgM, b.market); if (o) b.so = o; } } catch { /* 🔓 v228.x 바탕 출처별: 자리 출처 꼬리표만 (없으면 크기별 바탕) */ }
   const cns = (() => { try { return ctx.consensus ? ctx.consensus(board) : null; } catch { return null; } })();
-  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; if (Array.isArray(c.dirs)) b.cnV = c.dirs.filter(x => x !== 0).length; if (c.raw) b.cnRaw = 1; } } // 🗳 v226.12 cnV: 표 낸 직원 수 (0 = 표 안 냄) · 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
+  for (const b of board) { const c = cns?.get?.(b.market); if (c && Number.isFinite(c.ev)) { b.cn = c.ev; b.cnK = c.k; b.cnD = c.d; { const sh = csShare(c); if (sh && Number.isFinite(sh.t)) b.cnS = sh.t; } /* 🔓 v228.x 직원 몫 합 (⚖ 가중 회의 점수) */ if (Array.isArray(c.dirs)) b.cnV = c.dirs.filter(x => x !== 0).length; if (c.raw) b.cnRaw = 1; } } // 🗳 v226.12 cnV: 표 낸 직원 수 (0 = 표 안 냄) · 🤝 v182 cnRaw: 배운 무게 없는 임시 합의 (가점 안 씀)
   try { const sbx = sbApply(board, cns, ctx.cfg); for (const x of sbx.says) io.say('ZEN', x); } catch { /* 🏅 v228.x 점수 가산 실패 → 예전 그대로 */ } // 🏅 점수 3.5↑ +0.30 · 3↑ +0.20 (점수대 실측 15줄↑면 그 값) → 합의 기대에 더함 (🤝 가점·🏆 합의 투표·🔄 토론 전 판단·승우 한 줄 숫자)
   const cnAll = (res, o = {}) => { if (!cns || !io.consensusAll) return; try { io.consensusAll(cnRows(board, cns, { picks: ctx.snap?.picks || [], res: res ? res() : null, ...o })); } catch { /* 그림만 */ } }; // 🔍 v223 o: notes · main (왜 안 샀나) // 🤝 v197 합의 카드 (후보 전부 · 사무실 1등 표지판은 그대로)
   cnAll();
@@ -1610,6 +1610,9 @@ async function runResearch0(llm, ctx, io) {
     const dainV = zx ? dainView(z, plan, pick, dp) : null; // 📝 v229 다인 계획 (리스크 팀·승우가 봄)
     const riskMore = `일봉 위험 지표(TradingAgents riskOf): ${cj(pick.risk)}\n비트코인 대비(relativeOf): ${cj(pick.vsBTC)}\n\n${zx ? `다인 계획: ${cj(dainV)}` : `ZEN 판정: ${cj(z)}\nBLITZ 계획: ${cj(plan)}`}\n회사 상황: 오늘 거래 ${ctx.day.trades}회, 오늘 손익 ${Math.round(ctx.day.realized)}원, 보유 ${ctx.openCount}개${a0?.warn ? `\n\n${a0.warn}` : ''}`; // ⛔ v228.16 다인 경고 (막지 않음)도 리스크 팀에게
     const riskData = `${dataText}\n${riskMore}`;
+    const scDrop = sc && (() => { try { return abLive(ctx.cfg, 's'); } catch { return false; } })(); // 🔓 v228.x ⚡ 스캘핑 기준 실전: 승우 자료에서 하루 VaR(일봉 위험) 뺌 (1·5분 칸 위주)
+    const aceData = scDrop ? `${dataText.replace(cj(fmtPick(pick)), cj({ ...fmtPick(pick), dailyRisk: undefined }))}\n${riskMore.replace(/^일봉 위험 지표[^\n]*\n/, '')}` : riskData;
+    const ocP = (() => { try { return ocLine(ctx.cfg); } catch { return ''; } })(); // 🔓 v228.x ⏱ 기회비용 (실전일 때만 · 60분↑ 회의 매수 없을 때만 · user 쪽이라 캐시 그대로)
     const scRisk = sc ? SC_RISK : '';
     const rpSh0 = ctx.cfg.riskTeam !== false ? rpSheetSay(pick, plan, ctx, sc, null, io) : null; // 📝 v226.9 성안 계획서 (코드 · 그림자)
     const hkOn = zx && (ctx.cfg.riskHaiku !== false || stfLive(ctx.cfg, 'risk')); // 🛡 v229 리스크 팀 Haiku + 코드 바닥 · 🧠 v228.76 1층 모델이면 늘 Haiku 위원회 (⚡ v228.87 보통 · 쉬는 중 깊게)
@@ -1683,7 +1686,7 @@ async function runResearch0(llm, ctx, io) {
     const lmA = skip ? '' : (() => { try { return lmLine(pick, ctx, 'ACE'); } catch { return ''; } })(); // 📌 v228.125 연구소 메모 (실전 메모에 맞는 후보만 · user 쪽이라 캐시 그대로)
     const aReq = skip ? null : {
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + OPP_RULE + ACE_TIMING(amP) + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + (zx ? ' 당신은 매수 여부·확신·크기만 정합니다. 진입·손절·목표는 다인이 정했고 리스크 팀이 검토했습니다.' : ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.') + (numOn ? late(NUM_JUDGE) : '') + strongRuleA.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + (hk ? (avP ? ACE_VERDICT_AV + ACE_VETO : ACE_VERDICT) : '') + (acOn ? AC_RULE : '') + (amP ? AM_SMALL_RULE : '') + (anT ? dynS(anT, 3) : '') + sceneDyn(aScn), // ⏳📝 v228.67 // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
-      user: `${afB ? `${afB}\n\n` : ''}${riskData}\n\n${barText(bar, avP && zx && !veto && !cf, amP)}\n\n토론:\n${debate}${dg?.any ? `\n${dbtGapNote(dg)}` : ''}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}${lmA ? `\n\n${lmA}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
+      user: `${afB ? `${afB}\n\n` : ''}${aceData}\n\n${barText(bar, avP && zx && !veto && !cf, amP)}\n\n토론:\n${debate}${dg?.any ? `\n${dbtGapNote(dg)}` : ''}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}${ocP ? `\n\n${ocP}` : ''}${lmA ? `\n\n${lmA}` : ''}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: hk ? ACE_HK_SCHEMA(acOn, amP) : obj({ decision: { type: 'string', enum: amP ? ['BUY', 'SMALL_BUY', 'HOLD'] : ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE', aceCache: true,
     };

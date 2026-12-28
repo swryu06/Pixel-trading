@@ -275,7 +275,7 @@ test('👔 승우 회의 결재: 조건부 칸·문장(켬일 때 늘 같게) ·
   const a = read('app/js/agents.js');
   assert.match(a, /schema: hk \? ACE_HK_SCHEMA\(acOn(, amP)?\) :/); // 👔 v228.111 amP: 🤏 small_buy 칸
   assert.match(a, /\(acOn \? AC_RULE : ''\) \+ (\(amP \? AM_SMALL_RULE : ''\) \+ )?\(anT \? dynS\(anT, 3\) : ''\) \+ sceneDyn\(aScn\)/); // 👔 v228.111 고정 문장
-  assert.match(a, /user: `\$\{afB \? `\$\{afB\}\\n\\n` : ''\}\$\{riskData\}/);
+  assert.match(a, /user: `\$\{afB \? `\$\{afB\}\\n\\n` : ''\}\$\{(riskData|aceData)\}/); // 🔓 v228.x B3 (대표님 승인): ⚡ 스캘핑 기준 실전이면 승우 자료는 하루 VaR 뺀 aceData (아니면 riskData 그대로)
   assert.match(a, /const wait = !acLv && !odOut/);
   assert.match(a, /\.\.\.\(acd \? \{ acd \} : \{\}\)/);
   assert.match(a, /afTick\(ctx\.cfg[\s\S]{0,200}anTick\(ctx\.cfg/);

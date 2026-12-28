@@ -246,7 +246,7 @@ export function mfInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.mfInst) return;
   P.mfInst = 1;
   const wrap = (k, fn) => { const o = P[k]; if (typeof o !== 'function') return; P[k] = function (...a) { return fn.call(this, o, a); }; };
-  const isMf = r => !!r?.mf;
+  const isMf = r => !!r?.mf || !!r?.wm; // 🔓 v228.x ⚖ 가중 회의 점수 구제 매수(abmeet wm)도 같은 조심 관문만 넘김
   // 넘기는 관문 (바닥 매수 후보에만)
   wrap('needConf', function (o, a) { return this.mfNc ? 0 : o.apply(this, a); });
   wrap('v196Pre', function (o, a) {
@@ -258,13 +258,16 @@ export function mfInstall(Engine) {
   wrap('inspVeto', function (o, a) { return isMf(a[0]) ? null : o.apply(this, a); });
   wrap('lateCheck', function (o, a) { return isMf(a[0]) ? Promise.resolve(null) : o.apply(this, a); });
   wrap('gateGone', function (o, a) { return isMf(a[0]) ? '' : o.apply(this, a); });
-  wrap('feeMinFor', function (o, a) { return a[0]?.mf ? 0 : o.apply(this, a); }); // 💸 배운 문턱만 넘김 (기본 0.1% 는 feeGate 가 그대로)
+  wrap('feeMinFor', function (o, a) { return a[0]?.mf || a[0]?.wm ? 0 : o.apply(this, a); }); // 💸 배운 문턱만 넘김 (기본 0.1% 는 feeGate 가 그대로)
   // 회의 끝: 깔때기 셈 + 바닥 매수
   wrap('buyStep', async function (o, a) {
     const out = await o.apply(this, a);
     const now = Date.now();
     try { mfSinceTick(this, now); mfCount(a[0], out, now); } catch { /* 보기만 */ }
-    try { if (!(out === 'buy' || out === 'probe')) await mfAfterMeet(this, a[0], out, now); } catch { /* 예전 그대로 */ }
+    // 🔓 v228.x ⚖ 가중 회의 점수 (abmeet · 🔎 관문 셈 · 그림자 줄 · 실전 구제): 🛎 바닥보다 먼저 · 한 회의에 구제 매수는 하나만 (⚖ 가 사면 🛎 안 함 → 겹치지 않음)
+    let took = null;
+    try { if (typeof this.abAfterMeet === 'function') took = await this.abAfterMeet(a[0], out, now); } catch { took = null; }
+    try { if (!(out === 'buy' || out === 'probe') && !(took === 'buy' || took === 'probe')) await mfAfterMeet(this, a[0], out, now); } catch { /* 예전 그대로 */ }
     return out;
   });
   // 작전 끝 (못 닿음)

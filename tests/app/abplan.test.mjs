@@ -1,5 +1,5 @@
 // 🔓 v228.x 회의 매수 풀기 — A안 (A1~A6) · 바탕 출처별 · 승우엔 바탕 숨김
-//  (B안 그림자 · 관문 현황 카드는 다음 단계 · 이 파일에 이어서 붙임)
+//  + B안 (⚖ 가중 회의 점수 · ⏱ 기회비용 · ⚡ 스캘핑 기준 · 🚩 정찰 청산 · 그림자 → 빠른 증명) · 🔎 회의 관문 현황 카드
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -212,4 +212,198 @@ test('⚙ baseBySrc · hideBase 네 곳 · 📋 증명판 · README · 고정 �
   assert.match(read('app/index.html'), /🙈 승우에겐 바탕 숨김/); assert.doesNotMatch(read('app/index.html'), /도현/);
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/baseBySrc|hideBase|abV1|zoCapW|zoSureOff|soOf/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
+});
+
+// ══ B안 (그림자 → 빠른 증명) · 🔎 회의 관문 현황 ═══════════════════════════
+const AB = await import('../../app/js/abmeet.js');
+const MFm = await import('../../app/js/meetfloor.js');
+const now0 = Date.parse('2026-12-28T03:00:00Z');
+const bk = (o = {}) => ({ market: 'KRW-AAA', cnK: 5, cnV: 7, cnS: 0.3, cn: 0.1, so: 'n', total: 3, ...o });
+const pk = (o = {}) => ({ market: 'KRW-AAA', name: 'AAA', ticker: { price: 1000 }, book: { spreadPct: 0.1, imbalance: 0.3 }, sf: { value5mVsAvg: 2, ret5m: 0.3, m5: { aboveEma20: true } }, tape: { buyPct: 60 }, ...o });
+const resOf = (o = {}) => ({ market: 'KRW-AAA', name: 'AAA', reason: 'ace', decision: 'HOLD', pick: pk(), plan: { stop_price: 994, target_price: 1012 }, zen: { verdict: 'BUY' },
+  guard: { team: { hk: { verdict: 'approve' }, AGGR: { approve: true }, NEUT: { approve: true }, CONS: { approve: true } } }, ace: { verdict: 'approve', decision: 'BUY', confidence: 70, risk_codes: [] }, ...o });
+
+test('B1 ⚖ 가중 회의 점수: 무게 · 크기 단계 · 토론 전 끝난 후보는 점수 없음', () => {
+  const hi = AB.wParts(resOf(), bk());
+  assert.ok(hi.W >= 0.7, `승인·위원회 승인·다인 BUY → ×1 (${hi.W})`); assert.equal(AB.tierOf(hi.W), 1);
+  const rj = AB.wParts(resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 40, risk_codes: ['resistance'] }, guard: { team: { hk: { verdict: 'modify' } } } }), bk({ cnK: 3, cnS: 0 }));
+  assert.equal(rj.x.s, 0, '위험 코드 기각 0'); assert.equal(rj.x.r, 0.5, '위원회 조건부 0.5');
+  const nc = AB.wParts(resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 50, risk_codes: [] } }), bk());
+  assert.equal(nc.x.s, 0.3, '근거 없는 기각 0.3');
+  assert.equal(AB.wParts(resOf({ ace: { verdict: 'approve', decision: 'BUY', amS: 1 } }), bk()).x.s, 0.5, '작게 사기 0.5');
+  assert.equal(AB.wParts(resOf({ ace: { verdict: 'modify', decision: 'BUY' } }), bk()).x.s, 0.75);
+  const rk = AB.wParts(resOf({ reason: 'risk', riskWhy: '🧱 코드 바닥: 손익', ace: undefined }), bk());
+  assert.equal(rk.x.s, 0, '위원회가 막아 승우 없음 → 0'); assert.equal(rk.x.r, 0);
+  assert.equal(AB.wParts(resOf({ reason: 'zocap' }), bk()), null); assert.equal(AB.wParts(resOf({ reason: 'weak' }), bk()), null);
+  assert.deepEqual([AB.tierOf(0.71), AB.tierOf(0.6), AB.tierOf(0.5), AB.tierOf(0.44), AB.tierOf(0.42, 0.4)], [1, 0.5, 0.3, 0, 0.3]);
+});
+test('B2 ⏱ 기회비용 문턱 · 🛎 와 겹치지 않음 (한 회의 구제 하나)', () => {
+  assert.deepEqual([AB.ocThr(0), AB.ocThr(59), AB.ocThr(60), AB.ocThr(130), AB.ocThr(6000)], [0.45, 0.45, 0.425, 0.4, 0.38]);
+  const mf = read('app/js/meetfloor.js');
+  assert.match(mf, /took = await this\.abAfterMeet\(a\[0\], out, now\)/);
+  assert.match(mf, /!\(took === 'buy' \|\| took === 'probe'\)\) await mfAfterMeet/);
+  assert.match(mf, /const isMf = r => !!r\?\.mf \|\| !!r\?\.wm/);
+  // 승우 한 줄: 실전 + 60분↑ 일 때만
+  mem.delete('pt.abMeetSt');
+  assert.equal(AB.ocLine({ oppCost: 'auto' }, now0), '');
+  S.save('abMeetSt', { p: { o: { on: true } }, mb: { d: AB.kd(now0), n: 0, last: now0 - 95 * 60e3 } });
+  assert.match(AB.ocLine({ oppCost: 'auto' }, now0), /오늘 회의 매수 0건 · 마지막 회의 매수 뒤 95분/);
+  assert.equal(AB.ocLine({ oppCost: 'shadow' }, now0), '', '그림자면 지시문 안 바뀜');
+  S.save('abMeetSt', { p: { o: { on: true } }, mb: { d: AB.kd(now0), n: 1, last: now0 - 30 * 60e3 } });
+  assert.equal(AB.ocLine({ oppCost: 'auto' }, now0), '', '60분 안이면 없음');
+  mem.delete('pt.abMeetSt');
+});
+test('정찰 자격 · HARD 막음 · 기대 수익(R:R 대신)', () => {
+  assert.equal(AB.eligible(bk({ so: 'q', cnK: 2, cn: -0.3 })), true, '🪑 바꾼 자리');
+  assert.equal(AB.eligible(bk({ so: 'n', cnK: 4, cn: -0.3 })), false, '보통 자리 · 사요 4 · 기대 − → 안 됨');
+  assert.equal(AB.eligible(bk({ so: 'n', cnK: 5, cn: -0.3 })), true, '사요 ≥ 5');
+  assert.equal(AB.eligible(bk({ so: 'n', cnK: 3, cn: 0.05 })), true, '기대 > 0');
+  assert.equal(AB.eligible(bk({ so: 'y', cnK: 3, cn: -0.1 }), new Set(['y'])), true, '증명된 출처');
+  assert.equal(AB.hardNo(resOf({ ace: { risk_codes: ['notice'] } })), 'notice');
+  assert.equal(AB.hardNo(resOf({ guard: { team: { NEUT: { approve: false, risk_codes: ['btc_drop'] } } } })), 'btc_drop');
+  assert.equal(AB.hardNo(resOf({ pick: pk({ book: { spreadPct: 0.4 } }) })), 'spread');
+  assert.equal(AB.hardNo(resOf({ plan: { stop_price: 980, target_price: 1030 } })), 'stopfar');
+  assert.equal(AB.hardNo(resOf(), {}, { held: ['KRW-AAA'] }), 'held', '들고 있는 코인(손실 중 포함) · 물타기 없음');
+  assert.equal(AB.hardNo(resOf()), '');
+  const e = AB.evOf(resOf(), { rt: 0.25 }); assert.ok(e.ev > 0 && e.p === 0.6, JSON.stringify(e));
+  assert.ok(AB.evOf(resOf({ plan: { stop_price: 992, target_price: 1003 } }), { rt: 0.25 }).ev < 0, '목표가 얕으면 기대 −');
+});
+test('B1 그림자 줄 · 같은 코인 30분 한 줄 · 실제로 산 줄은 증명에서 빠짐', () => {
+  const res = { ...resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 55, risk_codes: [] } }), board: [bk()], others: [resOf({ market: 'KRW-BBB', reason: 'zocap', pick: pk({ market: 'KRW-BBB' }) })] };
+  const rows = AB.abMeetRows(res, '', { feePct: 0.04, slippagePct: 0.05 }, { now: now0, idleMin: 0 });
+  const a = rows.find(r => r.m === 'KRW-AAA'), b = rows.find(r => r.m === 'KRW-BBB');
+  assert.equal(a.k, 'w'); assert.equal(a.e, 1); assert.ok(a.W >= 0.45 && a.q > 0); assert.equal(a.t, 'nocode');
+  assert.equal(b.k, undefined, '승우 한도 후보: 이유 줄만'); assert.equal(b.t, 'zocap');
+  const lo = { ...resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 40, risk_codes: ['resistance'] }, guard: { team: { hk: { verdict: 'reject' } } } }), board: [bk({ cnK: 6, cnS: 0.4 })] };
+  const r0 = AB.abMeetRows(lo, '', {}, { now: now0, idleMin: 0 })[0], r1 = AB.abMeetRows(lo, '', {}, { now: now0, idleMin: 240 })[0];
+  assert.equal(r0.k, undefined, `기회비용 없으면 정찰 아래 (${AB.wParts(lo, lo.board[0]).W})`); assert.equal(r1.k, 'o', '4시간 못 사서 문턱이 내려가 닿음');
+  const M = AB.abMerge([{ ...b, at: now0 - 10 * 60e3 }], [b, a]); assert.equal(M.n, 1, '30분 안 같은 코인 이유 줄은 안 늘림');
+  assert.equal(AB.abMeetRows(res, 'buy', {}, { now: now0 }).some(r => r.m === 'KRW-AAA'), false, '보통 길로 산 후보는 줄 없음');
+});
+test('채점 20분(정찰 규칙)·60분 · 증명 (15건 t>1 · 48시간 10건) · ↩ 되돌리기', () => {
+  const bars = Array.from({ length: 12 }, (_, i) => ({ t: now0 + i * 5 * 60e3, open: 1000 + i, high: 1003 + i, low: 999 + i, close: 1001 + i }));
+  const g = AB.abOutcome({ at: now0, m: 'KRW-AAA', px: 1000, rt: 0.2, sp: 0.6, tp: 1.2, k: 'w' }, bars);
+  assert.equal(g.length, 2); assert.ok(Number.isFinite(g[0]) && Number.isFinite(g[1]));
+  assert.ok(g[1] >= g[0], '오르는 봉이면 60분이 더 큼');
+  assert.equal(AB.abOutcome({ at: now0, px: 1000 }, bars.slice(0, 2)), null, '봉 모자람');
+  const S15 = AB.stat(Array.from({ length: 15 }, (_, i) => 0.3 + (i % 3) * 0.1));
+  assert.equal(AB.proofOk(S15, now0, now0), true);
+  assert.equal(AB.proofOk(AB.stat([0.2, -0.1, 0.1, 0.05, 0.1, -0.05, 0.1, 0.02, 0.03, 0.04]), now0, now0 + 47 * 3600e3), false, '48시간 전');
+  assert.equal(AB.proofOk(AB.stat([0.2, -0.1, 0.1, 0.05, 0.1, -0.05, 0.1, 0.02, 0.03, 0.04]), now0, now0 + 49 * 3600e3), true, '48시간 · 10건 평균 +');
+  assert.equal(AB.proofOk(AB.stat(Array(20).fill(-0.1)), now0, now0 + 99 * 3600e3), false);
+  assert.match(AB.revertWhy(Array(15).fill(-0.2)), /합 −?-?3/); assert.equal(AB.revertWhy(Array(14).fill(-0.2)), '');
+  assert.match(AB.revertWhy([...Array(5).fill(-0.5), ...Array(15).fill(0.1)]), /최근 20건 평균/);
+  // abStep: 그림자 줄 15개 → 실전 · 실전 거래 나쁘면 그림자로
+  mem.delete('pt.abMeetSt');
+  const rows = Array.from({ length: 16 }, (_, i) => ({ at: now0 + i * 60e3, m: `KRW-C${i}`, k: 'w', e: 1, g: [0.2 + (i % 2) * 0.1, 0.1] }));
+  rows.push({ at: now0, m: 'KRW-HV', k: 'w', e: 1, hv: 'ev', g: [-5, -5] }, { at: now0, m: 'KRW-NE', k: 'w', g: [-5, -5] }, { at: now0, m: 'KRW-B', k: 'w', e: 1, b: 1, g: [-5, -5] });
+  S.save('abMeetSt', { p: { w: { from: now0 - 1 } } });
+  const says = AB.abStep({ wMeet: 'auto', mode: 'dry' }, { now: now0 + 3 * 3600e3, rows, trades: [] });
+  assert.match(says.join(), /⚖ 가중 회의 점수: 그림자 16건/); assert.equal(AB.abLive({ wMeet: 'auto' }, 'w'), true);
+  assert.equal(AB.abLive({ wMeet: 'shadow' }, 'w'), false, '⚙ 그림자면 증명돼도 실전 아님');
+  const T = Array.from({ length: 15 }, (_, i) => ({ market: 'KRW-X', pct: -0.2, mode: 'dry', opened: new Date(now0 + 4 * 3600e3 + i * 60e3).toISOString(), ai: { wm: 1, wmk: 0.3 } }));
+  const s2 = AB.abStep({ wMeet: 'auto', mode: 'dry' }, { now: now0 + 9 * 3600e3, rows, trades: T });
+  assert.match(s2.join(), /↩ ⚖ 가중 회의 점수: 최근 15건 합/); assert.equal(AB.abLive({ wMeet: 'auto' }, 'w'), false);
+  assert.equal(AB.abState().p.w.from, now0 + 9 * 3600e3, '그 뒤 줄만 다시 셈');
+  mem.delete('pt.abMeetSt');
+});
+test('B3 ⚡ 짧은 칸 · 확신도 관문 그림자 기록 · 실전이면 📊 칸 바꿔 끼움', async () => {
+  assert.equal(AB.stScore(pk()), 3, '거래대금 2배 · 매수 60% · 호가 +0.3 · EMA 위 회복');
+  assert.equal(AB.stScore(pk({ sf: { value5mVsAvg: 0.5, ret5m: -0.2, m5: { aboveEma20: false } }, tape: { buyPct: 40 }, book: { spreadPct: 0.1, imbalance: -0.3 } })), -3);
+  assert.equal(AB.stScore({}), null);
+  const CG = await import('../../app/js/confgate.js');
+  class E { v196Pre(res) { const v = CG.confOf(CG.confInput(res)).v; res.cfd = { v, thr: 50 }; return v < 50 ? 'lowconf' : ''; } }
+  AB.abInstall(E); const e = new E(); e.cfg = { style: 'scalp', scalpCrit: 'auto', feePct: 0.04, slippagePct: 0.05 };
+  const mk = () => ({ ...resOf(), board: [{ market: 'KRW-AAA', cnK: 1, mtf: -3 }], ace: { confidence: 75 } });
+  mem.delete('pt.abMeetLog'); mem.delete('pt.abMeetSt');
+  assert.equal(e.v196Pre(mk()), 'lowconf', '그림자: 판단은 예전 그대로');
+  assert.equal(AB.abRows().filter(r => r.k === 's').length, 1, '짧은 칸이면 통과였을 것 → 그림자 줄');
+  S.save('abMeetSt', { p: { s: { on: true } } });
+  const r = mk(); assert.equal(e.v196Pre(r), '', '실전: 짧은 칸으로 통과'); assert.equal(r.ai.scx, 1, '꼬리표 (되돌리기용)'); assert.equal(r.board[0].mtf, -3, '점수판 값은 되돌려 둠');
+  assert.equal(e.v196Pre({ ...mk(), wm: 1 }), 'lowconf', '구제 매수 줄은 손 안 댐 (🛎 고리가 넘김)');
+  e.cfg = { style: 'swing', scalpCrit: 'auto' }; assert.equal(e.v196Pre(mk()), 'lowconf', '스윙이면 예전 그대로');
+  mem.delete('pt.abMeetSt'); mem.delete('pt.abMeetLog');
+  const ag = read('app/js/agents.js');
+  assert.match(ag, /const aceData = scDrop \? `\$\{dataText\.replace\(cj\(fmtPick\(pick\)\), cj\(\{ \.\.\.fmtPick\(pick\), dailyRisk: undefined \}\)\)\}/);
+  assert.match(ag, /\$\{aceData\}\\n\\n\$\{barText\(bar/); assert.match(ag, /\$\{ocP \? `\\n\\n\$\{ocP\}` : ''\}\$\{lmA/);
+});
+test('B4 🚩 정찰 청산 칸 · ×k 줄이기 · 구제 매수 꼬리표', () => {
+  const p = { market: 'KRW-AAA', entry: 1000, stop: 985, initStop: 985, scalp: true, ai: { wm: 1, wmk: 0.3 } };
+  assert.equal(AB.sxFix(p), true); assert.equal(p.maxMin, 25); assert.equal(Math.round(p.stop), 992); assert.ok(Math.abs(p.beR - 0.5) < 1e-9, '+0.4% 본전 (손절 0.8%의 0.5R)');
+  assert.equal(AB.sxFix(p), false, '한 번만');
+  const q = { market: 'KRW-B', entry: 1000, stop: 997, initStop: 997, ai: { mf: 1 } }; AB.sxFix(q); assert.equal(q.stop, 995, '좁으면 0.5% 로');
+  assert.equal(AB.sxFix({ entry: 1000, stop: 990, initStop: 990, ai: { wm: 1, wmk: 1 } }), false, '×1 은 보통 청산');
+  const eng = { cfg: { scoutExit: 'off' }, st: { positions: [{ entry: 1000, stop: 990, initStop: 990, ai: { mf: 1 } }] } };
+  assert.equal(AB.sxApply(eng), 0, '⚙ 끔');
+  const pd = { krw: 100000, stopPct: 0.8, ai: { wm: 1, wmk: 0.3 } }; const sh = AB.abShrink(pd, { feePct: 0.04, slippagePct: 0.05 });
+  assert.deepEqual([sh.krw, pd.krw], [30000, 30000]); assert.equal(AB.abShrink(pd), null, '한 번만');
+  const r2 = AB.wmRes({ ...resOf(), am: '5', mf: 1, ai: { am: '1', x: 1 }, ace: { amS: 1, av: 1, confidence: 60 }, guard: { size_multiplier: 0.5 } }, 0.5, { oc: true, W: 0.6 });
+  assert.deepEqual([r2.wm, r2.decision, r2.ai.wm, r2.ai.wmk, r2.ai.wmo, r2.ai.am, r2.am, r2.mf, r2.ace.amS, r2.guard.size_multiplier], [1, 'BUY', 1, 0.5, 1, undefined, undefined, undefined, undefined, 1]);
+});
+test('⚖ 실전 구제 매수 (가짜 엔진): 자격 · 크기 · 20분 1번 · 그림자면 안 삼', async () => {
+  mem.delete('pt.abMeetSt'); mem.delete('pt.abMeetLog'); mem.delete('pt.abGateDay');
+  const calls = [];
+  const eng = { cfg: { mode: 'dry', wMeet: 'auto', oppCost: 'auto', feePct: 0.04, slippagePct: 0.05 }, autoOn: true, st: { positions: [] }, ph: () => ({ phase: 'trade' }), ui: { say: () => {} }, propose: async r => { calls.push(r); return 'buy'; } };
+  const res = { ...resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 55, risk_codes: [] } }), board: [bk()] };
+  assert.equal(await AB.abAfterMeet(eng, res, '', now0), null, '그림자: 안 삼');
+  assert.equal(calls.length, 0); assert.equal(AB.abRows().filter(r => r.k === 'w').length, 1, '그림자 줄');
+  S.save('abMeetSt', { ...AB.abState(), p: { w: { on: true } } });
+  const out = await AB.abAfterMeet(eng, res, '', now0 + 31 * 60e3);
+  assert.equal(out, 'buy'); assert.equal(calls.length, 1); assert.equal(calls[0].wm, 1); assert.ok([0.3, 0.5, 1].includes(calls[0].ai.wmk));
+  assert.equal(eng.mfNc, 0, '확신 기준 넘김 표시는 바로 끔');
+  assert.equal(await AB.abAfterMeet(eng, { ...res, market: 'KRW-AAA' }, '', now0 + 35 * 60e3), null, '20분에 1번');
+  const bad = { ...resOf({ ace: { verdict: 'reject', decision: 'HOLD', confidence: 55, risk_codes: ['notice'] } }), market: 'KRW-NNN', pick: pk({ market: 'KRW-NNN' }), board: [bk({ market: 'KRW-NNN' })] };
+  assert.equal(await AB.abAfterMeet(eng, bad, '', now0 + 90 * 60e3), null, '공지 → 늘 막음'); assert.equal(calls.length, 1);
+  const D = AB.abDays()[AB.kd(now0)]; assert.ok(D.m >= 3 && D.post.rej >= 1, '🔎 하루 칸 셈');
+  mem.delete('pt.abMeetSt'); mem.delete('pt.abMeetLog'); mem.delete('pt.abGateDay');
+});
+test('🔎 관문 현황: 승우 앞/뒤 · 찬성률 오늘/7일 · Top 3 · 8일 칸 · 폰 1.5KB', () => {
+  const days = {};
+  for (let i = 9; i >= 1; i--) AB.abCount(days, { ...resOf({ ace: { verdict: 'reject', decision: 'HOLD', risk_codes: ['resistance'] } }), board: [bk()] }, '', now0 - i * 86400e3);
+  assert.equal(Object.keys(days).length, 8, '8일만');
+  const res = { reason: 'ace', ...resOf({ decision: 'BUY', strong: true }), board: [bk()], others: [
+    resOf({ market: 'KRW-B', reason: 'zocap' }), resOf({ market: 'KRW-C', reason: 'risk', riskWhy: '🧱 코드 바닥: 손익 비율' }), resOf({ market: 'KRW-D', reason: 'zen', zen: { verdict: 'HOLD' } }),
+    resOf({ market: 'KRW-E', decision: 'HOLD', bh: 1 }), resOf({ market: 'KRW-F', decision: 'HOLD', ace: { verdict: 'reject', risk_codes: ['chasing_top'] } })] };
+  const B = AB.abCount(days, res, 'lowconf', now0);
+  assert.deepEqual([B.pre.zocap, B.pre.floor, B.pre.zen, B.post.lowconf, B.post.bar, B.post.rej, B.rej.chasing_top, B.sg], [1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(B.st.sw, [2, 1]); assert.deepEqual(B.st.dn, [4, 1], '승우 한도 후보는 토론 전이라 안 셈');
+  const rows = [{ at: now0 - 3600e3, m: 'KRW-A', t: 'resistance', g: [0.1, -0.2] }, { at: now0 - 3600e3, m: 'KRW-B', t: 'resistance', g: [0.3, 0.2] }, { at: now0 - 3600e3, m: 'KRW-C', t: 'zocap' }];
+  const x = AB.abSum({ mode: 'dry', aceCap: 160 }, now0, { days, rows, trades: [], st: {}, fresh: true });
+  assert.equal(x.top[0][0], 'resistance'); assert.deepEqual(x.top[0].slice(1), [2, 2, 0.2, 0]);
+  assert.equal(x.st.sw[0], 67); assert.ok(x.st.sw[1] === 0, '7일: 승우 기각만');
+  assert.equal(x.cap[1], 160);
+  const y = AB.abIn(JSON.parse(JSON.stringify(x)));
+  assert.ok(JSON.stringify(y).length <= AB.AB.slimMax, `폰 조각 ${JSON.stringify(y).length}B`);
+  assert.equal(AB.abIn({ pre: { '<x>': 1 }, rej: [['<b>', 1]] }).rej.length, 0, '이상한 이름은 버림');
+  const html = AB.abCard(y);
+  assert.match(html, /승우 앞: 점수 미달 0 · 🔮 0 · 🧑‍⚖️ 한도 1/); assert.match(html, /🧱 코드 바닥\(R:R\) 1/); assert.match(html, /승우 뒤: 기각 1 \(꼬리 추격|승우 뒤: 기각 1 \(꼭대기 추격 1\)/);
+  assert.match(html, /거절 이유 Top 3 .*바로 위 저항 2건 \+0\.20\/0\.00%/); assert.match(html, /⚖ 가중 회의 점수 그림자/);
+  assert.match(AB.abFunnel(y), /승우 앞에서 멈춤 3 · 승우 뒤 3/);
+  assert.equal(AB.abCard(null), '<p class="empty">아직 기록이 없어요.</p>');
+});
+test('⚙ B안 네 곳 · 옮기기 · 💾 LEVER_KEYS · SW · 📋 · ☁️ 폰 · 고정 파일 안 건드림', async () => {
+  for (const [k, d] of [['wMeet', 'auto'], ['oppCost', 'auto'], ['scalpCrit', 'auto'], ['scoutExit', 'live']]) {
+    assert.equal(S.DEFAULT_SETTINGS[k], d, k);
+    assert.match(read('app/index.html'), new RegExp(`<select name="${k}"><option value="${d}">`), k);
+    assert.match(read('app/js/settingsui.js'), new RegExp(`^\\s*${k}: \\['proof', `, 'm'), k);
+  }
+  const m = read('app/js/main.js');
+  assert.match(m, /for \(const k of \['wMeet', 'oppCost', 'scalpCrit'\]\) if \(f\.elements\[k\]\) f\.elements\[k\]\.value = /);
+  assert.match(m, /for \(const k of \['wMeet', 'oppCost', 'scalpCrit'\]\) if \(f\.elements\[k\]\) c\[k\] = /);
+  assert.match(m, /if \(f\.elements\.scoutExit\) c\.scoutExit = /);
+  const v = S.abFixS({ wMeet: 'x', oppCost: 'off', scoutExit: 'off' });
+  assert.deepEqual([v.wMeet, v.oppCost, v.scalpCrit, v.scoutExit], ['auto', 'off', 'auto', 'off']);
+  const B = await import('../../app/js/backup.js');
+  for (const k of ['abMeetSt', 'abMeetLog', 'abGateDay']) assert.ok(B.LEVER_KEYS.includes(k), k);
+  assert.match(read('app/sw.js'), /'js\/abmeet\.js'/);
+  const PB = await import('../../app/js/proofboard.js');
+  for (const id of ['wMeet', 'oppCost', 'scalpCrit', 'scoutExit']) assert.ok(PB.pbLanes().some(l => l.id === id), id);
+  assert.match(read('app/js/srvhost.js'), /ab: \(\(\) => \{ try \{ return abSum\(cfg, now, \{ trades \}\)/);
+  assert.match(read('app/js/viewer.js'), /st\.ab = abIn\(M\.ab\)/);
+  assert.match(read('app/index.html'), /🔎 회의 관문 현황/); assert.doesNotMatch(read('app/index.html'), /도현/);
+  assert.match(read('app/js/simpass.js'), /import\('\.\/abmeet\.js'\)\.then\(m => m\.abInstall\(Engine\)\)/);
+  assert.match(read('app/README.md'), /B1 ⚖ 가중 회의 점수/);
+  for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/abmeet|wMeet|oppCost|scalpCrit|scoutExit/.test(read(f)), f);
+  assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
+  void MFm;
 });

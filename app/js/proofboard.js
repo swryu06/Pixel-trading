@@ -24,6 +24,7 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
+import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode } from './abmeet.js'; // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -172,6 +173,14 @@ plRegister({ id: 'baseBySrc', name: '🤝 합의 바탕 출처별', set: 'baseBy
   state: cx => (cbSrcMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 plRegister({ id: 'hideBase', name: '🙈 승우에겐 바탕 숨김', set: 'hideBase', ez: 'AI 에게는 직원 몫 합만 · 관문은 전체 기대 그대로', own: 'consensus',
   state: cx => (cx.cfg?.hideBase === 'off' ? 'off' : 'live'), progress: null });
+// 🔓 v228.x B안 ⚖ · ⏱ · ⚡ (그림자 → 15건↑ 평균+ t>1 · 또는 48시간 10건↑ 평균+ → 실전 · 15건 합 < −1.5% 면 그림자로) · 🚩 정찰 청산 (켬/끔)
+for (const [k, id, name, ez] of [['w', 'wMeet', '⚖ 가중 회의 점수', '직원 무게 합 W → ×1·×0.5·×0.3 구제 매수'], ['o', 'oppCost', '⏱ 기회비용', '60분 못 사면 정찰 문턱 −0.025 (바닥 0.38)'], ['s', 'scalpCrit', '⚡ 스캘핑 기준', '확신도 📊 칸을 1·5분 짧은 칸으로']]) {
+  plRegister({ id, name, set: id, ez, own: 'abmeet',
+    state: cx => { const p = abPhase(cx.cfg, k); return p === 'off' ? 'off' : p === 'live' ? 'live' : 'shadow'; },
+    progress: () => { try { const S = abStat(shadowVals(abRows(), k, +abState().p?.[k]?.from || 0)); return { n: S.n, need: AB.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: AB.proofT, noEta: 1 }; } catch { return null; } } });
+}
+plRegister({ id: 'scoutExit', name: '🚩 정찰 청산', set: 'scoutExit', ez: '정찰 매수 25분 · 손절 0.5~0.8% · +0.4% 본전', own: 'abmeet',
+  state: cx => (sxMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)
 plRegister({ id: 'dupWait', name: '⏳⏳ 작전 겹치면 ×1.5', set: 'dupWait', ez: '같은 코인 작전이 두 회의에서 겹치면 ×1.5 · 손해면 3일 쉼', own: 'dupwait',
   state: cx => { const p = dwPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
