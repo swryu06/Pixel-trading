@@ -265,7 +265,7 @@ export function big4Exit(pos, price, cfg, now = Date.now()) {
 // ── 보호 장치 (freqtrade Protections 방식을 우리 일지에 맞게 옮김) ─────────────
 // trades: 끝난 거래 일지 [{at(ISO, 판 시각), market, name, pnl, why}]. 매수 문턱은 건드리지 않고, 나쁜 흐름일 때만 쉬게 함
 export const PROTECT = {
-  streakN: 2, streakWinMin: 90, streakPauseMin: 60,   // 90분 안에 손실 2번 → 마지막 손실 뒤 60분 신규 매수 쉼
+  streakN: 3, streakWinMin: 90, streakPauseMin: 60,   // 90분 안에 손실 3번 (v228: 2→3 대표님 요청) → 마지막 손실 뒤 60분 신규 매수 쉼
   coinCoolMin: 120,                                  // 손실 난 코인은 120분 동안 다시 안 삼
   coinDays: 7, coinMinTrades: 2, coinMaxRestH: 22,   // 최근 7일 같은 코인 2번 이상 거래해서 합계 손실이면 그 코인 쉼 · 그 코인 마지막 거래 뒤 최대 22시간 (🔧 점검: 손실 크기만큼 4~22시간)
   ddHours: 72, ddMult: 2,                            // 최근 72시간 실현 손실이 하루 한도의 2배를 넘으면 신규 매수 쉼

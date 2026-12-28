@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sizePlan, entryBlock, checkExit } from '../../app/js/risk.js';
+import { sizePlan, entryBlock, checkExit, PROTECT } from '../../app/js/risk.js';
+PROTECT.streakN = 2; // 옛 장치 확인 테스트는 2번 기준으로 (실제 기본은 3번)
 import { DEFAULT_SETTINGS, DEFAULT_STATE } from '../../app/js/store.js';
 
 const cfg = structuredClone(DEFAULT_SETTINGS);
