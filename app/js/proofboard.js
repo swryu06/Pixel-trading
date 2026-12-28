@@ -24,6 +24,7 @@ import { M3, dsPhase, wrPhase, yjPhase, m3State } from './meet3.js'; // 👔 v22
 import { S4, s4Phase, s4State } from './strong4.js'; // 💪 v228.x
 import { cbMode, cbSrcMode } from './cnbase.js'; // 🤝 v228.x
 import { MF, mfPhase, mfState } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥
+import { CF, cfPhase, cfState, cfDiffs, stat as cfStat, sgMode as csgMode } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 예측 막기
 import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode } from './abmeet.js'; // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
@@ -179,6 +180,12 @@ for (const [k, id, name, ez] of [['w', 'wMeet', '⚖ 가중 회의 점수', '직
     state: cx => { const p = abPhase(cx.cfg, k); return p === 'off' ? 'off' : p === 'live' ? 'live' : 'shadow'; },
     progress: () => { try { const S = abStat(shadowVals(abRows(), k, +abState().p?.[k]?.from || 0)); return { n: S.n, need: AB.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: AB.proofT, noEta: 1 }; } catch { return null; } } });
 }
+// 🔎 v228.x 후보 고르기 고침 (그림자 → 같은 스캔 고친 쪽 − 예전 쪽 30분 40스캔↑ + · t>1 또는 48시간 25스캔↑ + → 실전 · 최근 40스캔 − 면 그림자로) · 🛡 장면 예측 거꾸로 구간 막기 (켬/끔)
+plRegister({ id: 'candFix', name: '🔎 후보 고르기 고침', set: 'candFix', ez: '돌파 가점은 성적 + 일 때만 · 이미 오른 코인 감점', own: 'candscene',
+  state: cx => cfPhase(cx.cfg),
+  progress: () => { try { const st = cfState(), S = cfStat(cfDiffs().filter(x => x.at >= (st.from || 0)).map(x => x.d)); return { n: S.n, need: CF.proofN, m: S.m, mNeed: 0, t: S.t, tNeed: CF.proofT, noEta: 1 }; } catch { return null; } } });
+plRegister({ id: 'sceneGuard', name: '🛡 장면 예측 거꾸로 구간 막기', set: 'sceneGuard', ez: '안 맞는 예측 구간은 점수·순위·크기를 안 올림', own: 'candscene',
+  state: cx => (csgMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 plRegister({ id: 'scoutExit', name: '🚩 정찰 청산', set: 'scoutExit', ez: '정찰 매수 25분 · 손절 0.5~0.8% · +0.4% 본전', own: 'abmeet',
   state: cx => (sxMode(cx.cfg) === 'off' ? 'off' : 'live'), progress: null });
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (바로 실전 · 최근 10건(5건↑) 합 < 0 이면 3일 쉼)

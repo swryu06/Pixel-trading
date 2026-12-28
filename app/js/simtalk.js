@@ -64,7 +64,7 @@ export function scalpReport(snap) {
   const boLine = !st?.n ? '최근 박스 돌파 성적: 기록 없음'
     : !st.enough ? `최근 박스 돌파 성적: ${st.n}번뿐이라 판단 보류`
     : `최근 약 3일 박스 돌파 ${st.n}번, 30분 뒤 평균 ${sgn(st.avg)}% (비용 뺌) · 오른 비율 ${st.winRate}%${st.avg < 0 ? ' → 돌파 매수는 절반 크기' : ''}`;
-  const knnTxt = k => k ? `비슷한 장면 ${k.n}번 승률 ${k.calN ? k.pWinCal : k.pWin}% · 평균 ${sgn(k.calN ? k.evCal : k.ev)}% (기준선 ${sgn(k.baseEv)}%)` : '';
+  const knnTxt = k => k?.gd ? `비슷한 장면 ${k.n}번 · 🛡 장면 예측 이 구간 안 맞음` : k ? `비슷한 장면 ${k.n}번 승률 ${k.calN ? k.pWinCal : k.pWin}% · 평균 ${sgn(k.calN ? k.evCal : k.ev)}% (기준선 ${sgn(k.baseEv)}%)` : '';
   const brief = s => `${coin(s)}${s.knn ? ` ${knnTxt(s.knn)} ·` : ''} 손절 -${s.stopPct}%${s.stopMap ? (() => { const r = s.stopMap.rows.find(x => x.stop === s.stopMap.recommend); return r ? ` (20분 안 흔들림 ${r.pNoise20}%)` : ''; })() : ''}${s.weather ? ` · ${s.weather.word}` : ''}`;
   const picks = snap.picks || [];
   const text = `코인 ${list.length}개를 봤어요 (거래대금 상위 ${top}개${hot ? ` + 최근 1시간 급등 ${hot}개` : ''}). `

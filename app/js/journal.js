@@ -786,6 +786,8 @@ const kOld = s => (s.knnOld !== undefined ? s.knnOld : s.knn?.v2 ? null : s.knn)
 let xnNew = [];
 export function drainXn() { const a = xnNew; xnNew = []; return a; }
 //  🔧 v199 gp(su, 가격, 비용): 📐 자리 코인이면 실제 계획 { sp, tp, xo } → ps·pt·xo 로 남겨 ln(실제 계획으로 팔았으면) 채점 · 모든 새 줄 pg:1 (회의 문턱은 ln)
+// 🔎 v228.x 회의 후보를 고른 이유 (candscene.js 이유별 성적): 넓게 바꿈 · 강한 코인 · 부름 · 시완 추천 · 박스 돌파 · 스퀴즈 · 고른 코인 · 급등 · 차트 점수
+export const pickWhy = p => (p?.spx ? 'wd' : p?.sgInj ? 'sg' : p?.focus ? 'fo' : p?.sim?.ri ? 'ri' : p?.sim?.breakout && !p.sim.breakout.late ? 'bo' : p?.sim?.squeeze?.fired ? 'sq' : p?.fav ? 'fav' : p?.sim?.hot ? 'hot' : 'q');
 export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
   const picked = new Set((snap.picks || []).map(p => p.market)), pk = new Map((snap.picks || []).map(p => [p.market, p]));
   const gpOf = s => { try { const su = s.su || pk.get(s.market)?.su, g = gp && su?.id ? gp(su, s.price, s.rtPct) : null; return g && Number.isFinite(g.sp) && Number.isFinite(g.tp) ? { ps: g.sp, pt: g.tp, ...(g.xo ? { xo: g.xo } : {}) } : {}; } catch { return {}; } };
@@ -796,6 +798,7 @@ export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
       ...(kOld(s) ? { anP: kOld(s).pWin, anEv: kOld(s).ev, anBase: kOld(s).baseEv, tgt: s.targetPct, rt: s.rtPct, anNet: null } : {}),
       ...(s.targetPct > 0 ? { tgt: s.targetPct, rt: s.rtPct, xn: null, ln: null, pg: 1, ...gpOf(s) } : {}), // 🎲 v172: 모든 코인 '규칙대로 팔았으면'(xn · anNet 과 같은 계산) · 🔧 v199 ln: 실제 계획으로 (회의 문턱)
       ...(Number.isFinite(s.rr) ? { rr: s.rr } : {}), ...(s.rc ? { rc: 1 } : {}), ...(s.ri ? { ri: 1 } : {}), ...(Array.isArray(s.kb) ? { kb: s.kb } : {}), ...(s.k2?.n ? { k2: s.k2.ev } : {}),
+      ...(s.ca ? { ca: 1 } : {}), ...(s.cb ? { cb: 1 } : {}), ...(pk.has(s.market) ? { w: pickWhy(pk.get(s.market)) } : {}), // 🔎 v228.x 후보 고치기 꼬리표 (고친·예전 순위 상위) · 고른 이유
       ...(pk.has(s.market) ? { ch: chaseWhy(pk.get(s.market)) ? 1 : 0 } : {}) }; // 🚪 ch: 회의 후보가 '쫓아 사는' 자리였나 (문턱 전에 기록 → 쫓는 후보 vs 나머지 비교)
   });
   if (add.length) save('simcal', noName([...simcal(), ...add].slice(-SIMCAL.keep)));

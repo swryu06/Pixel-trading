@@ -10,6 +10,7 @@
 //   · 새 매수 멈춤 · 서킷 브레이커 · 쉬는 시간(🕒·📅) · 장 마감 · AI 예산 다 씀 · 즉시 회의 매수 유형이 성적 나빠 쉼 → 절대 안 엶
 //  회의: 예전 '앞당긴 회의' 길(earlyMeet) 그대로 · 매수 유형 'instant' (🧭 성적 나쁘면 자동으로 쉼) · 신호 코인을 후보 맨 앞 (AI 직원이 보는 앞 5개 안)
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
+import { sgMark } from './candscene.js'; // 🛡 v228.x
 import { isScalp, simScalpRef } from './sim.js';
 import { normCandles } from './ta.js';
 import { roundTripPct } from './risk.js';
@@ -181,6 +182,7 @@ export function scanRows(series, { minN = IM.sceneMinN, rt = 0.18, floor = SU.ma
       }
       if (scenes) {
         const k = cal(sceneOf(scenes, m, bars, px));
+        if (k?.gd) continue; // 🛡 v228.x 거꾸로 구간 장면은 즉시 회의 안 엶
         const ev = k?.n >= minN ? (k.calN && fin(k.evCal) ? Math.min(k.evCal, k.ev) : k.ev) : null; // 🔧 검사: 훑기 자료(6코인·16시간)는 회의 쪽 보정과 맞지 않을 수 있어 낮은 값 · 30번↑만
         if (fin(ev) && ev >= floor - 1e-9 && ev - k.baseEv > 0) out.push({ src: 'setup', kind: 'scene', m, px, ev: r2(ev), n: k.n, pWin: k.pWin, score: ev });
       }
@@ -300,7 +302,7 @@ export const methods = {
       try { this.clFeed?.(series, now); } catch { /* 📐 v202 코드 매수: 같은 5분봉을 그대로 (요청 0) */ }
       const btc = an ? normCandles(await this.api.candles('KRW-BTC', 5, 200).catch(() => [])) : null;
       let floor = SU.margin; try { floor = bsKnobs(this.cfg).ev; } catch { /* 기본 */ }
-      const rows = scanRows(series, { rt: costOf('', this.cfg) /* 🔬 v200 배운 슬리피지 */, floor, su: sOn, st: sOn ? suState() : null, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg), analog: an, btc, noise: (() => { try { return J.noiseFactor().x; } catch { return 1; } })(), cal: k => { try { return J.anCalibrate(k); } catch { return k; } } });
+      const rows = scanRows(series, { rt: costOf('', this.cfg) /* 🔬 v200 배운 슬리피지 */, floor, su: sOn, st: sOn ? suState() : null, cap: stopCapOf(this.cfg), buyCap: capOf(this.cfg), analog: an, btc, noise: (() => { try { return J.noiseFactor().x; } catch { return 1; } })(), cal: k => { try { return sgMark(J.anCalibrate(k), this.cfg); } catch { return k; } } });
       this.imFloor = floor;
       // 🔧 검사: 자리·장면은 이어지는 상태 → 지난번 훑기에선 아니었다가 이번에 새로 된 코인만 (처음 보는 코인은 기록만)
       const hot = (this.imHot ||= {}), fresh = rows.filter(r => hot[r.m] === false);

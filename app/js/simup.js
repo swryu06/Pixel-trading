@@ -66,7 +66,7 @@ export function rerank({ pn, mv, edge = null }) {
 //  ※ ② 날짜 칸 증명(sceneProven)만 봄 · v171 sceneRank 는 일부러 안 봄 (agents.js sceneFor 의 장면 문보다 엄격 → 증명 안 된 + 차이가 안 들어감)
 export function provenEdge(sim, cfg, st = null) {
   const v = sceneProven(cfg, st), k = v === 'new' ? sim?.k2 : v === 'old' ? (sim?.knnOld || sim?.knn) : null;
-  if (!k?.n) return null;
+  if (!k?.n || k.gd) return null; // 🛡 v228.x 거꾸로 구간은 안 씀
   const e = (k.calN ? k.evCal : k.ev) - k.baseEv;
   return fin(e) ? e : null;
 }

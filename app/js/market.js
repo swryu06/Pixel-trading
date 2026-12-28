@@ -9,6 +9,7 @@ import { buildScenes, analogOf } from './analog.js';
 import { simCoin, isScalp, simScalpRef, mergeBars, breakoutStats, squeezeStats, squeezeGood, SQZ, HOT_MULT } from './sim.js';
 import { sceneStep } from './scene2.js'; // 🎲 v172 새 장면 찾기 (그림자 → 증명되면 점수판 장면 점수)
 import { spWideList, spWide, spBars } from './simpass.js'; // 🎯🔭 v228.51 넓게 훑기 (그림자 → 증명 → 실전 · 받은 봉만)
+import { sgMark, sgTie, cfRank, cfStep } from './candscene.js'; // 🔎🛡 v228.x 후보 고치기 · 장면 예측 거꾸로 구간 막기
 import { simPick } from './simup.js'; // 🎲 v172 시완 추천 후보 (그림자 → 증명되면 회의 후보에 더함)
 import { bigSeen, bigWarnSeen } from './biglane.js'; // 🐘 v186 큰 코인 봉 (받은 봉만 · 요청 0)
 import { cfOf } from './chartfeat.js'; // 📊 v190 차트 특징 (받은 봉만 · 요청 0 · 닫힌 봉만)
@@ -264,6 +265,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
       if (!btcBars) btcBars = await history5(api, 'KRW-BTC', normCandles(await api.candles('KRW-BTC', 5, 200))).catch(() => null);
       const scenes = buildScenes(series, btcBars);
       for (const s of scored) if (s.sim?.scalp) { s.sim.knn = anCalibrate(analogOf(scenes, s.market, s.sim)); await new Promise(r => setTimeout(r, 0)); } // 🔧 v226.15 코인 사이에 쉼 (화면·1초 시계가 안 멈추게)
+      try { for (const s of scored) if (s.sim?.knn) s.sim.knn = sgMark(s.sim.knn, cfg); } catch { /* 🛡 v228.x 거꾸로 구간이면 gd 꼬리표 (못 붙이면 예전대로) */ }
       if (!ghost) try { sceneStep(series, btcBars, scored, cfg); } catch (e) { log(`시완 새 장면 찾기 실패 (예전 것 그대로): ${e.message}`); } // 🎲 v172 (받은 봉만 · 요청 0)
     } catch (e) { log(`시완 비슷한 장면 계산 실패: ${e.message}`); }
   }
@@ -271,9 +273,11 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
   // 🗜 스퀴즈 해제: 최근 약 3일 성적이 비용 빼고 플러스일 때만 순서를 조금 앞으로 (설정에서 끌 수 있음)
   const sqStats = scalp && cfg.squeeze !== false ? squeezeStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
   const sqUp = s => (squeezeGood(sqStats) && s.sim.squeeze?.fired ? SQZ.rank : 0);
-  const rank = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + sqUp(s) + s.q + (s.fav ? 0.3 : 0) + knnTie(s.sim.knn);
+  const rank0 = s => (s.focus ? 100 : 0) + (s.sim.breakout && !s.sim.breakout.late ? 10 + s.sim.breakout.volX : 0) + sqUp(s) + s.q + (s.fav ? 0.3 : 0) + sgTie(s.sim.knn, knnTie(s.sim.knn)); // 🛡 v228.x 막힌 구간 장면 점수는 0 (뚜렷이 거꾸로면 −0.2)
+  const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null; // 🔎 v228.x 정렬 전에 (후보 고치기가 돌파 성적을 봄)
+  let rank = rank0;
+  if (scalp) { try { if (!ghost) cfStep(cfg); rank = cfRank(scored, rank0, boStats, cfg, cfg.candidates).rank; } catch { rank = rank0; } } // 🔎 v228.x 후보 고치기: 그림자면 꼬리표만 (ca·cb) · 증명되면 고친 순위
   scored.sort((a, b) => scalp ? rank(b) - rank(a) : (b.q + (b.fav ? 0.3 : 0)) - (a.q + (a.fav ? 0.3 : 0)));
-  const boStats = scalp ? breakoutStats(allBars, roundTrip(cfg, undefined, 0.1)) : null;
   // SIM 관문: 시뮬에서 승산 있는 코인만 회의에 올림 (순서는 차트 점수 순 그대로. 기대 수익 0.0x% 차이는 시뮬 오차라 순위에 안 씀)
   const gate = !scalp && cfg.simGate !== false; // ⚡ 스캘핑은 시완이 회의를 막지 않음
   // 팀 눈높이 검사: SIM 통과 코인 중 팀이 늘 거절하는 모양은 미리 탈락
