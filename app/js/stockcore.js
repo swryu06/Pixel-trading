@@ -183,7 +183,7 @@ export function taxEstimate(yearGainKRW) {
 export const LOG_KEY = 'stockLog';
 export const LOG_KINDS = Object.freeze(['quote', 'signal', 'decide', 'order', 'fill', 'error']);
 export const LOG_CAP = Object.freeze({ rows: 2000, days: 14, msg: 160, data: 600 });
-const SECRETISH = /key|secret|token|pass|auth|sign|cookie|account|acct/i;
+const SECRETISH = /key|secret|token|passw|passphrase|pwd|auth(?!ors?$)|signature|^sign$|cookie|account|acct/i; // 'signal'·'passed'·'author' 같은 매매 기록 이름은 남김
 const cleanData = v => {
   if (v == null || typeof v !== 'object') return v == null ? null : v;
   let o; try { o = JSON.parse(JSON.stringify(v, (k, x) => (k && SECRETISH.test(k) ? undefined : x))); } catch { return null; }

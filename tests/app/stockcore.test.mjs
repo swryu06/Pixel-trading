@@ -138,6 +138,7 @@ test('모의 장부: 덧붙이기만 · 2000줄 · 14일 · 비밀 이름 값 �
   assert.equal(r2.length, 1); assert.equal(r2[0].t, now);
   assert.deepEqual(r2[0].data, { px: 1, nested: { ok: 2 } });
   assert.equal(old.length, 1); // 원본 안 바뀜
+  assert.deepEqual(K.stockLogPush([], { kind: 'signal', data: { signal: 1, signalScore: 2, passed: true, author: 'a', password: 'p', authorization: 'b', signature: 's', accountNo: '1' } }, now)[0].data, { signal: 1, signalScore: 2, passed: true, author: 'a' }); // 매매 이름은 남기고 비밀만 뺌
   assert.equal(K.stockLogPush([], { kind: 'bogus' }, now)[0].kind, 'error');
   assert.ok(K.stockLogPush([], { kind: 'order', msg: 'x'.repeat(999), data: { big: 'z'.repeat(5000) } }, now)[0].msg.length <= K.LOG_CAP.msg);
   assert.deepEqual(K.LOG_KINDS, ['quote', 'signal', 'decide', 'order', 'fill', 'error']);
