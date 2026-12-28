@@ -836,7 +836,7 @@ async function runResearch0(llm, ctx, io) {
     // 🛠 v228.106 🚪 자리 몫이 기록만(3일)일 때: 하락분 빼기·강한 코인 자리를 했다면 받았을 코인 → 그림자 줄 (채점만 · 자리는 그대로)
     if (ctx.soShU && kPreRows && ctx.snap.sgM) { try { const rc = kPreRows.map(r => ({ ...r })), ur = ubRelief(rc, kPreMin, true); if (ur?.on) { const w = ubSeats(all, aiPicksOf(all, rc, kPreMin, AI_PICKS), rc, kPreMin, AI_PICKS).filter(p => !sub.includes(p)).map(p => p.market); if (w.length) ctx.snap.sgM.sh = { u: w.slice(0, 3) }; } } catch { /* 기록만 */ } }
     // 👔 v228.x ③ 유진 신호 코인 회의 자리 (meet3.js · ⚙ yjSeat): 10분 안 🎯 유진 신호·🔥 집중 코인이 기준에 닿을 수 있는데 자리 밖이면 가장 약한 자리 1~2개와 바꿈 (자리 수·AI 비용 그대로)
-    try { const y = yjSeats({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx.yjHot }); if (y) { sub = y.sub; yjTag(ctx.snap.sgM, y.ins); sqMarkY(ctx.snap.sgM, y.ins); for (const x of y.ins) io.say('ZEN', x.say); } } catch { /* 예전 자리 그대로 */ }
+    try { const y = yjSeats({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx.yjHot, M: ctx.snap.sgM, skip: ctx.sqSkip }); if (y) { sub = y.sub; yjTag(ctx.snap.sgM, y.ins); sqMarkY(ctx.snap.sgM, y.ins); for (const x of y.ins) io.say('ZEN', x.say); } } catch { /* 예전 자리 그대로 */ }
     // 🪑 v228.x 보통 AI 자리 → 증명된 출처로 (seatq.js · ⚙ seatSwap): 60분 뒤 성적이 보통보다 0.15%p↑ 나은 출처(n 30↑)의 후보로 보통 자리를 바꿈 (자리 수·AI 비용 그대로 · 보통 자리 1개는 남김) · 말은 회의마다 한 줄
     try { const q = sqSwap({ cfg: ctx.cfg, all, sub, rows: kPreRows, min: kPreMin, M: ctx.snap.sgM, hot: ctx.yjHot, skip: ctx.sqSkip }); if (q?.note) io.say('ZEN', q.note); if (q?.ins?.length) { sub = q.sub; sqTag(ctx.snap.sgM, q.ins); io.say('ZEN', q.say); } } catch { /* 예전 자리 그대로 */ }
     if (sub.length < all.length) {

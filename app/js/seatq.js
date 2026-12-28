@@ -52,7 +52,7 @@ export function sqCalc(sg = [], ss = [], now = Date.now(), from = 0) {
     n: st(rows.filter(r => r.o === 'n' && !r.q).map(v)),
     y: st(rows.filter(r => r.o === 'y').map(v)),
     j: st(rows.filter(r => r.o === 'j').map(v)),
-    s: st(rows.filter(r => r.o === 's' || nr(r)).map(v)),
+    s: st(rows.filter(r => r.o === 's' || (r.o === 'n' && !r.q && nr(r))).map(v)), // 🔧 검토: 🎯·💪·🚪 줄이 시완 아깝게여도 그 출처에만 셈 (두 번 안 셈)
   };
   const R = rows.filter(r => r.at >= (+from || 0)), Q = R.filter(r => r.q).slice(-SQ.last), t0 = Q.length ? Q[0].at : Infinity;
   const B = R.filter(r => r.o === 'n' && !r.q && r.at >= t0);
@@ -93,7 +93,8 @@ export function sqGo(cfg, now = Date.now(), o = {}) {
   return { ph: r.ph, stats: r.ch && r.ph === 'live' && !o.stats ? sqStats(now, s, o) : stats, say: r.say };
 }
 // 🎯 유진 신호 자리 한도 없앰 (meet3 yjSeats 가 부름 · 실전일 때만 · 쉬는 중·끔이면 예전 1~2개)
-export const sqUncap = (cfg, now = Date.now()) => { try { return sqPhase(cfg, now) === 'live'; } catch { return false; } };
+//  🔧 검토: 🎯 유진 신호가 실제로 증명된 출처일 때만 (n 30↑ · 보통보다 0.15%p↑) · 아니면 예전 1~2개
+export const sqUncap = (cfg, now = Date.now()) => { try { if (sqPhase(cfg, now) !== 'live') return false; return sqSources(sqStats(now)).some(x => x.k === 'y'); } catch { return false; } };
 
 // ── 출처 고르기 (순수) ─────────────────────────────────────────────
 //  stats.o: { n, y, j, s: { n, m } } → 자격 있는 출처 [{ k, n, m }] (평균 높은 순)

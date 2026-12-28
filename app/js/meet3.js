@@ -263,12 +263,14 @@ export function yjSeats(o = {}) {
   const reach = p => { if (!rows) return true; const r = rowOf(p), b = r ? (r.b0o ?? r.best0 ?? r.best) : null; return fin(b) && fin(+o.min) && b >= +o.min - 1e-9; };
   const okSeat = p => p && /^KRW-/.test(String(p.market || '')) && !isStable(p.market) && !p.thin && !p.listing && !(fin(+p.book?.spreadPct) && +p.book.spreadPct > M3.spMax);
   const hotK = p => { try { return String(o.hot(p.market) || ''); } catch { return ''; } };
-  const cand = all.filter(p => !sub.includes(p) && okSeat(p) && reach(p)).map(p => ({ p, k: hotK(p) })).filter(x => x.k)
+  const un = sqUncap(o.cfg), O = un && o.M?.o && typeof o.M.o === 'object' ? o.M.o : null; // 🪑 한도 없음 (🎯 가 증명된 출처일 때만)
+  const skip = p => { if (!un || typeof o.skip !== 'function') return false; try { return !!o.skip(p.market); } catch { return true; } }; // 🔧 검토: 한도 없을 땐 보유·쉬는 코인 거름
+  const cand = all.filter(p => !sub.includes(p) && okSeat(p) && reach(p) && !skip(p)).map(p => ({ p, k: hotK(p) })).filter(x => x.k)
     .sort((a, b) => (a.k === 'sig' ? 0 : 1) - (b.k === 'sig' ? 0 : 1) || ((rowOf(b.p)?.code ?? 0) - (rowOf(a.p)?.code ?? 0)));
   if (!cand.length) return null;
   const sc = p => { const r = rowOf(p); return r && fin(r.code) ? r.code : -sub.indexOf(p) / 100; }; // 점검 줄이 없으면 뒤 자리가 약함
   const weak = sub.filter(p => !p.focus && !hotK(p)).sort((a, b) => sc(a) - sc(b));
-  const un = sqUncap(o.cfg), max = un ? Infinity : M3.yjMax, ord = p => !p.focus && !p.sgInj && !hotK(p); // 🪑 한도 없음 · 보통 자리 1개는 대조군으로 남김
+  const max = un ? Infinity : M3.yjMax, ord = p => !p.focus && !p.sgInj && !hotK(p) && (!O || (O[p.market] || 'n') === 'n'); // 🪑 보통('n') 자리 1개는 대조군으로 남김
   const ins = [];
   for (const c of cand) {
     if (ins.length >= max || !weak.length) break;

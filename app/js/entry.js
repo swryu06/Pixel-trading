@@ -259,7 +259,7 @@ export function beTune(m = beSims(), o = {}) {
 }
 // 🧮 v228.92 증명 심판: 1R 이 아닌 시점으로 옮길 때만 봄 (근거: 그 시점 − 1R 짝 · 코인은 beSim 열쇠) · 보류면 1R (예전) · 1R 로 돌아가는 것은 안 막음
 const beRowsOf = (r, m = beSims()) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)).filter(([, v]) => v?.m === BE.m).slice(-BE.recent).filter(([, v]) => Number.isFinite(v[r]) && Number.isFinite(v[1])).map(([k, v]) => ({ m: coinOfKey(k), at: Date.parse(k.replace(/KRW-[A-Z0-9]+$/, '')) || 0, v: v[r] - v[1] })); // 열쇠 = 코인|시각 (🛟 BE+ 와 같은 거래면 같은 열쇠 → 겹침 셈)
-export const beTuneFor = cfg => { const b = beTune(undefined, { hold: cfg?.bePlus !== false }), live = refLive('beTune', b.r !== 1, () => ({ rows: beRowsOf(b.r) }), { ko: '🛟 본전 보호 시점' }); return b.r === 1 || live ? b : { ...b, r: 1, why: `${RF_SAY} · ${b.why}` }; }; // 🔧 1R 그대로면 심판 말 안 붙임
+export const beTuneFor = cfg => { const b = beTune(undefined, { hold: true }), live = refLive('beTune', b.r !== 1, () => ({ rows: beRowsOf(b.r) }), { ko: '🛟 본전 보호 시점' }); return b.r === 1 || live ? b : { ...b, r: 1, why: `${RF_SAY} · ${b.why}` }; }; // 🔧 1R 그대로면 심판 말 안 붙임 · ✋ v228.x 검토: BE+ 를 꺼도 앞 2/3·최근 1/3 확인은 그대로 (BE+ 끔이 본전 시점 고르기를 느슨하게 하지 않게)
 
 // ── 🛟 BE+ 정직한 본전선 관문 (⚙ bePlus). 끄거나 관문이 닫히면 새 포지션은 예전 선(왕복 비용)
 //  그림자: 끝난 거래마다 cur(지금 선) · plus(BE+ 선) 짝을 1분봉으로 (beSimFor). 15건부터, 앞 2/3 · 최근 1/3 둘 다

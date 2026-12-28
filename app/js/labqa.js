@@ -99,7 +99,7 @@ export async function qaGather(cfg = {}, now = Date.now()) {
   await T(async () => {
     const E = await import('./entry.js');
     const b = E.beTune(undefined, { hold: false }), base = b.rows?.find(x => x.r === 1), best = (b.rows || []).reduce((a, x) => (x.avg > (a?.avg ?? -1e9) ? x : a), null);
-    src.be = { r: E.beTune(undefined, { hold: cfg.bePlus !== false }).r, n: b.n, base: base?.avg, best: best?.avg, bestR: best?.r };
+    src.be = { r: E.beTune(undefined, { hold: true }).r, n: b.n, base: base?.avg, best: best?.avg, bestR: best?.r };
     const ps = E.bePlusPairs(), S = labStats(ps.map(v => v.plus - v.cur));
     src.bp = { on: !!load('bePlusSt', {})?.on, n: S.n, d: S.mean, t: S.t };
     const tp = E.chaseTradePrem(trades, cfg.mode); src.ch = tp;

@@ -70,7 +70,10 @@ test('🪑 셈은 앞을 안 봄: 회의 뒤 60분 안 줄 · 채점 안 된 줄
   const ss = rowsOf('n', 30, 0).slice(0, 3).map(r => ({ m: r.m, at: r.at + 20e3, w: 'nr' }));
   const c = Q.sqCalc(sg, ss, NOW);
   assert.deepEqual(c.o.n, { n: 30, m: -0.4 }); assert.deepEqual(c.o.j, { n: 30, m: 0.2 }, '60분 안 줄(−5%)은 아직 모름'); assert.equal(c.o.y.n, 0, '7일 넘음');
-  assert.deepEqual(c.o.s, { n: 3, m: -0.4 }, '시완 아깝게 자리 (출신 상관없이)');
+  assert.deepEqual(c.o.s, { n: 3, m: -0.4 }, '시완 아깝게 보통 자리');
+  // 🎯·💪 줄이 시완 아깝게여도 그 출처에만 셈 (두 번 안 셈)
+  const ssJ = rowsOf('j', 30, 0.2).slice(0, 4).map(r => ({ m: r.m, at: r.at, w: 'nr' }));
+  assert.equal(Q.sqCalc(sg, ssJ, NOW).o.s.n, 0, '💪 줄은 시완에 안 셈');
   // 같은 코인 60분 안 두 줄 → 앞 줄만 (🔬 쪼개 보기와 같게)
   assert.equal(Q.sqCalc([{ m: 'KRW-X', at: NOW - DAY, k: 'c', o: 'n', g: [0, 1] }, { m: 'KRW-X', at: NOW - DAY + 10 * MIN, k: 'c', o: 'n', g: [0, 1] }], [], NOW).o.n.n, 1);
 });
@@ -100,10 +103,21 @@ test('🪑 🎯 유진 신호 자리 한도: 실전이면 1~2개 한도 없음 (
   reset();
   const ps = ['A', 'B', 'C', 'D', 'E'].map(n => P(n)), ys = ['Y1', 'Y2', 'Y3', 'Y4'].map(n => P(n));
   const all = [...ps, ...ys], sub = [...ps], rows = all.map((p, i) => ({ p, code: i, best0: 2 })), hot = m => (/Y/.test(m) ? 'sig' : '');
+  // 🎯 가 아직 증명 안 된 출처면 예전 1~2개 (한도는 🎯 가 보통보다 0.15%p↑ · n 30↑ 일 때만 없앰)
+  assert.equal(M.yjSeats({ cfg: cfg0(), all, sub, rows, min: 1, hot }).ins.length, 2, '🎯 증명 전 → 2개');
+  const T = Date.now() - DAY;
+  S.save('sgBook', { rows: [...rowsOf('n', 30, -0.4, T), ...rowsOf('y', 30, 0.1, T + 30e3)] }); Q.sqReset();
   const on = M.yjSeats({ cfg: cfg0(), all, sub, rows, min: 1, hot });
   assert.equal(on.ins.length, 4); assert.equal(on.sub.filter(p => !/Y/.test(p.name)).length, 1, '보통 자리 1개 남김');
   const off = M.yjSeats({ cfg: cfg0({ seatSwap: 'off' }), all, sub, rows, min: 1, hot });
   assert.equal(off.ins.length, 2, '끔 → 예전 1~2개');
+  // 출신 꼬리표가 있으면 진짜 보통('n') 자리 1개를 남김 (🚪·📉 자리는 보통 아님) · 한도 없을 땐 보유·쉬는 코인 거름
+  const MO = { o: { 'KRW-A': 'u', 'KRW-B': 'b', 'KRW-C': 'n', 'KRW-D': 'n', 'KRW-E': 'n' } };
+  const MO2 = { o: { ...MO.o, 'KRW-E': 'u' } }; // 보통은 C·D 둘뿐
+  const on2 = M.yjSeats({ cfg: cfg0(), all, sub, rows, min: 1, hot, M: MO2 });
+  assert.equal(on2.ins.length, 4); assert.equal(on2.sub.filter(p => MO2.o[p.market] === 'n').length, 1, '보통(n) 자리 1개 남김 (🚪·📉 자리가 대신 빠짐)');
+  const on3 = M.yjSeats({ cfg: cfg0(), all, sub, rows, min: 1, hot, M: MO, skip: m => m === 'KRW-Y4' });
+  assert.equal(on3.ins.length, 3); assert.ok(!on3.ins.some(x => x.p.name === 'Y4'), '쉬는 코인 안 씀');
   const MM = { old: sub.map(p => p.market), alt: [], live: 0 };
   assert.equal(Q.sqMarkY(MM, on.ins, NOW), 2); assert.deepEqual(Object.keys(MM.q).sort(), [on.ins[2].p.market, on.ins[3].p.market].sort());
   assert.equal(Q.sqMarkY(MM, off.ins, NOW), 0);
@@ -169,4 +183,6 @@ test('✋ bePlus 끔: 기본 끔 · 한 번 옮기기로 저장된 켬도 끔 ·
   assert.match(html, /✋ 꺼짐 \(증명 실패\)/);
   assert.match(PB.pbHtml({ at: NOW, p: [], s: { o: ['bePlus'] } }, NOW), /🛟 본전 보호 BE\+ ✋ 꺼짐 \(증명 실패\)/);
   assert.match(read('app/index.html'), /<select name="bePlus">/, '설정 칸은 그대로');
+  // BE+ 를 꺼도 본전 시점 고르기(beTune)는 엄격한 확인 그대로 (끔이 다른 길을 느슨하게 하지 않음)
+  assert.match(read('app/js/entry.js'), /beTuneFor = cfg => \{ const b = beTune\(undefined, \{ hold: true \}\)/);
 });

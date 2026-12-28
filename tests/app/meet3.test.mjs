@@ -216,7 +216,7 @@ test('⚙ dainSoft · waitReal · yjSeat 네 곳 · 한 번 옮기기 · 💾 ·
   assert.match(read('app/js/simpass.js'), /import\('\.\/meet3\.js'\)\.then\(m => m\.m3Install\(Engine\)\)/);
   const ag = read('app/js/agents.js');
   assert.match(ag, /const ds = dsTry\(\{ z, dp, pick, cfg: ctx\.cfg, io, hv: top\.hv, held:/); assert.match(ag, /if \(ds\) \{ z\.verdict = 'BUY'; z\.dw5 = 1;/);
-  assert.match(ag, /\.\.\.adPart, \.\.\.dsPart,/); assert.match(ag, /const y = yjSeats\(\{ cfg: ctx\.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx\.yjHot \}\)/);
+  assert.match(ag, /\.\.\.adPart, \.\.\.dsPart,/); assert.match(ag, /const y = yjSeats\(\{ cfg: ctx\.cfg, all, sub, rows: kPreRows, min: kPreMin, hot: ctx\.yjHot(, M: ctx\.snap\.sgM, skip: ctx\.sqSkip)? \}\)/);
   assert.match(read('app/js/market.js'), /p\.mv30 = mv/);
 });
 
