@@ -134,7 +134,7 @@ test('⚙ 네 곳 · bbV1 옮기기 · 백업 · 💾 LEVER_KEYS · 📋 · SW �
   const PB = await import('../../app/js/proofboard.js');
   for (const id of ['wMeet', 'famFast', 'tkTgSl']) assert.ok(PB.pbLanes().some(l => l.id === id), id);
   assert.equal(PB.pbLanes().find(l => l.id === 'wMeet').state({ cfg: {}, now: Date.now(), trades: () => [] }), 'live', '정찰 = 실전');
-  assert.match(read('app/README.md'), /## v228\.N 🚩 정찰 실전 · 🎯 유진 신호 빨리 실전 · 목표≥손절/);
+  assert.match(read('app/README.md'), /## v228\.\d+ 🚩 정찰 실전 · 🎯 유진 신호 빨리 실전 · 목표≥손절/);
   for (const f of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js', 'app/js/exitx.js', 'app/js/labhr.js']) assert.ok(!/tktgsl|famFast|tkTgSl|bbFixS/.test(read(f)), f);
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
 });
