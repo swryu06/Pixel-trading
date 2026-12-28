@@ -38,7 +38,7 @@ test('⚙ v177: index.html 설정 칸 전부가 묶음 하나에 정확히 (빠�
   // auto/shadow/off 칸은 (다인 감사 빼고) 모두 🧪
   const tri = [...formHtml.matchAll(/<select name="([^"]+)"><option value="auto">/g)].map(m => m[1]);
   assert.ok(tri.length >= 13, 'auto 칸 ' + tri.length);
-  for (const n of tri) if (n !== 'inspectPanel') assert.equal(U.FIELDS[n][0], 'proof', n);
+  for (const n of tri) if (n !== 'inspectPanel' && n !== 'stockLockMode') assert.equal(U.FIELDS[n][0], 'proof', n); // 📈 v228.173 stockLockMode (auto/manual · 증명 장치 아님 · 📈 주식 묶음)
 });
 
 test('⚙ v177: 기본값은 모두 store.js DEFAULT_SETTINGS 에서 (화면 값 모양 · main.js fillForm 과 같은 변환)', () => {
@@ -87,7 +87,7 @@ test('⚙ v177: main.js 연결 · 서비스 워커 · README', () => {
   // 자동 매수 상태 줄은 ⚡ 스캘핑 자동 매수도 셈
   assert.match(main, /scalp: !!engine\.scalpAuto/);
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.172';$/m); assert.match(sw, /'js\/settingsui\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.173';$/m); assert.match(sw, /'js\/settingsui\.js'/);
   const rd = read('app/README.md');
   assert.match(rd, /## ⚙ v177 설정 화면 정리/); assert.match(rd, /서비스 워커 `pt-v177`/);
   // 칸 이름은 그대로 (index.html 설정 칸 수 그대로)

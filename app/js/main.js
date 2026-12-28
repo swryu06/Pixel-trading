@@ -13,7 +13,7 @@ import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum
 import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
-import { makeStockMock } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀)
+import { makeStockMock, v1Cfg } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀)
 import { STK_STAFF, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음) · v228.169 B1 픽셀 랩스 안 구석
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
@@ -1062,9 +1062,11 @@ function openStk(k) {
   const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return;
   const tv = typeof srvView?.last?.toss === 'boolean' ? srvView.last.toss : stkToss;
   const show = v => {
-    let mk = null; try { mk = stkMock ? stkMock.card(Date.now(), { viewer: stkViewer() }) : null; } catch { mk = null; } // 📈 v228.172 모의 매매 줄 (☁️ 서버 모드 폰은 서버 장부)
+    let mk = null; try { mk = stkMock ? stkMock.card(Date.now(), { viewer: stkViewer(), ...(viewer?.on && srvCfg ? { cfg: v1Cfg(srvCfg) } : {}) }) : null; } catch { mk = null; } // 📈 v228.172 모의 매매 줄 (☁️ 서버 모드 폰은 서버 장부 · 📈 v228.173 설정도 서버 것)
     card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc, v, mk); $('#sheet-x').onclick = closeSheet;
-    const fb = $('#stk-flat'), rb = $('#stk-resume'); if (fb) fb.onclick = () => stkHalt(true, () => show(v)); if (rb) rb.onclick = () => stkHalt(false, () => show(v));
+    const again = () => show(v); // 📈 v228.173 v1.0 단추: 🚨 범위(스윙만·본진만·전부) · ▶ 다시 · 💵 입금 기록 · 🔒 수익 확정 실행
+    for (const [id, sc, on] of [['stk-flat', 'all', true], ['stk-resume', 'all', false], ['stk-flat-core', 'core', true], ['stk-resume-core', 'core', false], ['stk-flat-swing', 'swing', true], ['stk-resume-swing', 'swing', false]]) { const b = $('#' + id); if (b) b.onclick = () => stkHalt(on, again, sc); }
+    const db = $('#stk-dep'), lb = $('#stk-lock'); if (db) db.onclick = () => stkDep(again); if (lb) lb.onclick = () => stkLock(again);
   };
   show(tv); $('#sheet').classList.remove('hide'); beep(SFX.open, 0.03);
   if (!SRV_HOST && Date.now() - stkTossAt > 60e3 && srvUrl(engine.cfg, 'status')) { stkTossAt = Date.now(); srvToss(engine.cfg).then(v => { if (v === null) return; stkToss = v; if (v !== tv && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(v); }, () => {}); }
@@ -1085,21 +1087,43 @@ try {
   stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key) });
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
-// 🚨 전부 현금 · ▶ 다시 시작 (모의만): 설정 stockMockHalt 로 · ☁️ 서버 모드 폰은 그 한 칸만 서버로
-async function stkHalt(on, redraw = () => {}) {
-  const ask = on ? '🚨 모의 SPXL 을 전부 현금으로 바꾸고 전략을 멈출까요?\n(모의만 · 실제 주문 없음 · 장 중이면 지금 값, 아니면 다음 개장 값)' : '▶ 모의 전략을 다시 시작할까요?';
+// 🚨 현금 · ▶ 다시 시작 (모의만): 설정 칸으로 (전부(금고 포함) stockMockHalt · 본진만 stockHaltCore · 스윙만 stockHaltSwing) · ☁️ 서버 모드 폰은 그 칸만 서버로
+const STK_HALT_KEY = { all: 'stockMockHalt', core: 'stockHaltCore', swing: 'stockHaltSwing' };
+async function stkPatch(patch, okMsg) { // 📈 v228.173 주식 설정 몇 칸만 (서버 모드 폰은 서버로 · 아니면 이 폰) → true 면 저장됨
+  if (viewer?.on && viewer.link) {
+    const r = await viewer.link.cmd('settings', { patch });
+    srvToast(r?.ok ? okMsg : `✗ ${r?.msg || '서버가 못 받았어요'}`);
+    if (r?.ok && srvCfg) srvCfg = { ...srvCfg, ...patch };
+    return false;
+  }
+  if (!SRV_HOST && viewOn(engine.cfg)) { srvToast('☁️ 서버 보기 중이라 서버 모드에서만 보낼 수 있어요'); return false; }
+  const c = S.settings(); Object.assign(c, patch); S.saveSettings(c); engine.cfg = { ...engine.cfg, ...patch };
+  return true;
+}
+async function stkHalt(on, redraw = () => {}, scope = 'all') {
+  const what = { all: '모의 전부 (🏦 금고 VOO 포함)', core: '⚔ 본진 SPXL·TQQQ 만', swing: '🎯 스윙 NVDL·TSLL 만' }[scope] || '모의';
+  const ask = on ? `🚨 ${what} 현금으로 바꾸고 멈출까요?\n(모의만 · 실제 주문 없음 · 장 중이면 지금 값, 아니면 다음 개장 값)` : `▶ ${what} 다시 시작할까요?`;
   if (!confirm(ask)) return;
+  if (on && scope === 'all' && !confirm('한 번 더 확인: 🏦 금고 VOO 까지 전부 팔아요 (금고는 규칙으로는 절대 안 파는 돈). 정말 할까요?')) return; // 두 번 확인
   try {
-    if (viewer?.on && viewer.link) {
-      const r = await viewer.link.cmd('settings', { patch: { stockMockHalt: on } });
-      srvToast(r?.ok ? (on ? '🚨 서버 모의: 전부 현금으로 바꿔요' : '▶ 서버 모의: 다시 시작해요') : `✗ ${r?.msg || '서버가 못 받았어요'}`);
-      if (r?.ok && srvCfg) srvCfg = { ...srvCfg, stockMockHalt: on };
-      return;
-    }
-    if (!SRV_HOST && viewOn(engine.cfg)) { srvToast('☁️ 서버 보기 중이라 서버 모드에서만 보낼 수 있어요'); return; }
-    const c = S.settings(); c.stockMockHalt = on; S.saveSettings(c); engine.cfg = { ...engine.cfg, stockMockHalt: on };
-    await stkMock?.kick(); redraw();
-  } catch (e) { console.warn('📈 전부 현금', e); }
+    const key = STK_HALT_KEY[scope] || 'stockMockHalt';
+    if (await stkPatch({ [key]: on }, on ? `🚨 서버 모의: ${what} 현금으로 바꿔요` : `▶ 서버 모의: ${what} 다시 시작해요`)) { await stkMock?.kick(); redraw(); }
+  } catch (e) { console.warn('📈 현금', e); }
+}
+async function stkDep(redraw = () => {}) { // 💵 입금 기록 (모의 · 달러 · 같은 id 는 한 번만 · 30/50/20 으로 나눔)
+  const raw = prompt('💵 입금한 금액 (달러, 모의)\n금고 30% VOO · 본진 50% SPXL/TQQQ · 스윙 20% NVDL 로 나눠요', '1000');
+  if (raw == null) return;
+  const usd = Math.round(Number(String(raw).replace(/[$,\s]/g, '')) * 100) / 100;
+  if (!(usd > 0 && usd <= 1e7)) { alert('금액이 이상해요 (0 보다 크고 천만 달러 이하)'); return; }
+  try {
+    const mine = viewer?.on ? (srvCfg?.stockDeps || []) : (S.settings().stockDeps || []);
+    const list = [...(Array.isArray(mine) ? mine : []).slice(-23), { id: `m${Date.now().toString(36)}`, usd, at: Date.now() }];
+    if (await stkPatch({ stockDeps: list }, `💵 서버 모의: $${usd} 입금 기록`)) { await stkMock?.kick(); redraw(); }
+  } catch (e) { console.warn('📈 입금', e); }
+}
+async function stkLock(redraw = () => {}) { // 🔒 수익 확정 실행 (알림 + 버튼 방식 · 마지막 마감 계획 · 다음 개장 시가)
+  if (!confirm('🔒 수익 확정을 할까요?\n레버리지를 70% 까지 팔아 그 돈으로 VOO 를 사요 (다음 개장 시가 · 모의)')) return;
+  try { if (await stkPatch({ stockLockReq: `r${Date.now().toString(36)}` }, '🔒 서버 모의: 수익 확정 보냄')) { await stkMock?.kick(); redraw(); } } catch (e) { console.warn('📈 수익 확정', e); }
 }
 try { stkGuardBind({ load: S.load, save: S.save }, () => S.settings()); } catch { /* 📈 v228.170 보호 연결만 (모의 · 타이머는 아직 안 켬) */ }
 let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
@@ -1993,7 +2017,7 @@ document.querySelectorAll('.filters button').forEach(b => b.onclick = () => { fi
 
 // ── 설정
 const AM = ['ACE', 'ZEN', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'BLITZ', 'AGGR', 'NEUT', 'CONS'];
-const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'stockMockCapUSD', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
+const NUMS = ['maxLossPct', 'reuseMin', 'timeStopMin', 'partialTakePct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'maxTradesPerDay', 'maxOpen', 'minConfidence', 'probeBand', 'minSizePct', 'analysisEveryMin', 'aiDailyBudgetKRW', 'stockMockCapUSD', 'stockDcaDay', 'stockDcaUSD', 'reviewTalkCap', 'debateRounds', 'candidates', 'simMinWin', 'approvalTimeoutMin', 'feePct', 'noEntryMin', 'flattenMin'];
 const sui = (() => { try { return setupSettingsUI({ form: $('#settings'), status: () => ({ mode: engine.cfg.mode, auto: !!engine.st.auto?.on, scalp: !!engine.scalpAuto, ai: engine.st.day?.aiKRW, budget: engine.cfg.aiDailyBudgetKRW }), pending: () => { try { return srvPending(); } catch { return null; } }, crew: () => crewNowHtml(), use: () => crewIdle() }); } catch (e) { console.error(e); return null; } })(); // ⚙ v177 · 👥 v228.89 지금 실제 방식 표 · 회색 칸 · ☁️ 저장 줄 = 저장 diff
 function fillForm(over = null) {
   const c = over || S.settings(), f = $('#settings'); // ☁️ v228 over: 서버 설정 + 이 폰 키 (서버 모드)
@@ -2051,6 +2075,8 @@ function fillForm(over = null) {
   v175FormLoad(f, c); // 🌏📅💸🔭✖ v175
   f.elements.debateNumeric.value = String(c.debateNumeric !== false); // 🗣 숫자 토론
   if (f.elements.stockMock) f.elements.stockMock.value = String(c.stockMock !== false); // 📈 v228.172 주식 모의
+  if (f.elements.stockSwingMode) f.elements.stockSwingMode.value = c.stockSwingMode === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
+  if (f.elements.stockLockMode) f.elements.stockLockMode.value = c.stockLockMode === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
@@ -2278,6 +2304,8 @@ function formToCfg(f, base = null) {
   v175FormSave(f, c); // 🌏📅💸🔭✖ v175
   c.debateNumeric = f.elements.debateNumeric.value !== 'false'; // 🗣 숫자 토론
   if (f.elements.stockMock) c.stockMock = f.elements.stockMock.value !== 'false'; // 📈 v228.172 주식 모의
+  if (f.elements.stockSwingMode) c.stockSwingMode = f.elements.stockSwingMode.value === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
+  if (f.elements.stockLockMode) c.stockLockMode = f.elements.stockLockMode.value === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기

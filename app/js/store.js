@@ -1042,9 +1042,15 @@ export const DEFAULT_SETTINGS = {
   debateNumeric: true,            // 🗣 숫자 토론: 강혁·동헌이 서로 안 보고 한 번씩 · 숫자표·분석 직원 결과만 보고 숫자 근거 → 코드 검산(✅·❌·⚪) · 도현은 ✅만 (끄면 예전 토론)
   analysisEveryMin: 45,
   aiDailyBudgetKRW: 10000,
-  stockMock: true,                // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 끄면 장부를 그대로 둠 · stockmock.js)
-  stockMockCapUSD: 10000,         // 📈 v228.172 주식 모의 시작 돈 (달러 · 아직 한 번도 안 샀을 때만 바뀜)
-  stockAiBudgetKRW: 3000,         // 📈💰 v228.170 주식팀 아이(AI) 하루 예산 (원 · KST 하루 · 코인 AI 예산 aiDailyBudgetKRW 와 따로 셈 · 넘으면 '태민만 기록' · stockguard.js)
+  stockMock: true,                // 📈 v228.172 주식 모의매매 (야후 일봉 · 모의만 · 끄면 장부를 그대로 둠 · stockmock.js) · 📈 v228.173 v1.0 30:50:20
+  stockMockCapUSD: 10000,         // 📈 v228.172 주식 모의 시작 돈 (달러 · 첫 입금 · 아직 한 번도 안 샀고 다른 입금이 없을 때만 바뀜)
+  stockSwingMode: 'nvdl',         // 📈 v228.173 🎯 스윙 종목: 'nvdl' NVDL 100% (기본) · 'half' NVDL/TSLL 반반 (둘 다 SPXL 200일선만 봄)
+  stockLockMode: 'auto',          // 📈 v228.173 🔒 수익 확정 (레버리지 ≥ 80% → 70% 까지 VOO 로): 'auto' 다음 개장에 자동 (모의 기본) · 'manual' 알림 + 카드 '수익 확정 실행'
+  stockDcaDay: 1,                 // 📈 v228.173 🔁 자동 적립 날 (1~28 · 그날 뒤 첫 마감 확인에 한 번)
+  stockDcaUSD: 0,                 // 📈 v228.173 🔁 자동 적립 금액 (달러 · 0 = 끔 · 기본 끔) · 수동 입금은 카드 '💵 입금 기록' (stockDeps)
+  stockHaltCore: false,           // 📈 v228.173 🚨 본진만 현금 (카드 단추 · 모의) · stockHaltSwing 스윙만 · stockMockHalt 전부(금고 포함)
+  stockHaltSwing: false,
+  stockAiBudgetKRW: 0,            // 📈 v228.173 주식 AI 영구 끔 (v1.0 은 코드만 · 이 값은 안 씀) · 예전: v228.170 아이 하루 예산 3000
   skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음
   breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 '새 매수 멈춤'(kill)까지 할지 (Munder Difflin 기본값: 아니오)
   usdKrw: 1450,                   // AI 비용 환산용
@@ -1643,7 +1649,8 @@ export function mtMigrate(ls = LS) {
 }
 mtMigrate();
 // 📈💰 v228.170 주식팀 아이 예산 (한 번만 · skV1): stockAiBudgetKRW 칸이 없거나 0 미만·숫자 아님이면 3000 (직접 고른 값은 그대로) · 예전 백업(backup.js)도 같은 규칙
-export function skFixS(v) { if (!v || typeof v !== 'object') return v; const n = Number(v.stockAiBudgetKRW); if (v.stockAiBudgetKRW == null || !Number.isFinite(n) || n < 0) v.stockAiBudgetKRW = 3000; v.skV1 = 1; return v; }
+//  📈 v228.173 v1.0: 주식 AI 영구 끔 → 옮기기도 0 으로 (stockguard 는 이 값을 안 봄)
+export function skFixS(v) { if (!v || typeof v !== 'object') return v; v.stockAiBudgetKRW = 0; v.skV1 = 1; return v; }
 export function skMigrate(ls = LS) {
   if (!ls) return false;
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.skV1 >= 1) return false; skFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }

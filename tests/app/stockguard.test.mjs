@@ -142,46 +142,36 @@ test('🧱 메모리: 주식 자료 150MB 어림 · 전체 85% → 쉼 + 캐시 
   G.stkGuardReset();
 });
 
-test('💰 아이 예산 따로: 3,000원 · KST 하루 · 넘으면 태민만 기록 · 코인 AI 예산 안 건드림', () => {
-  assert.equal(S.DEFAULT_SETTINGS.stockAiBudgetKRW, 3000);
+test('📈 v228.173 주식 AI 영구 끔: 예산 늘 0 · 설정 값 3000 이어도 안 됨 · 태민만 기록 · 코인 AI 예산 안 건드림', () => {
+  assert.equal(S.DEFAULT_SETTINGS.stockAiBudgetKRW, 0);
   assert.equal(S.DEFAULT_SETTINGS.aiDailyBudgetKRW, 10000, '코인 AI 예산 그대로');
-  const io = memIO(); const cfg = { ...S.DEFAULT_SETTINGS }; const before = JSON.stringify(cfg);
+  assert.equal(G.STOCK_AI_OFF, true); assert.equal(G.AI_BUDGET_DEF, 0);
+  const io = memIO(); const cfg = { ...S.DEFAULT_SETTINGS, stockAiBudgetKRW: 3000 }; const before = JSON.stringify(cfg);
   G.stkGuardBind(io, () => cfg);
-  const t = Date.UTC(2027, 0, 5, 14, 59); // KST 23:59
-  assert.equal(G.aiAllowed(500, t), true);
-  assert.equal(G.stkAiMode(t), '태민+아이');
-  G.stkAiSpend(2800, t);
-  assert.deepEqual(io.load('stockAiSt'), { day: '2027-01-05', spentKRW: 2800, calls: 1 });
-  assert.equal(G.aiAllowed(200, t), true); assert.equal(G.aiAllowed(201, t), false);
-  G.stkAiSpend(300, t);
-  assert.equal(G.stkAiMode(t), '태민만 기록'); assert.equal(G.aiAllowed(0, t), false);
-  assert.ok(G.stkGuardLines(t)[1].includes('3,100/3,000원 · 태민만 기록'));
-  // KST 다음 날 → 0부터
-  assert.equal(G.aiAllowed(500, t + 60e3), true);
-  assert.equal(G.stkAiToday(io.load('stockAiSt'), t + 60e3).spentKRW, 0);
-  // 코인 쪽: 설정·키 안 건드림 · 코인 예산 값은 아이 판단에 안 씀
-  assert.equal(JSON.stringify(cfg), before);
-  assert.deepEqual([...io.m.keys()].sort(), ['stockAiSt']);
-  cfg.aiDailyBudgetKRW = 0; assert.equal(G.aiAllowed(100, t + 60e3), true, '코인 예산 0 이어도 아이는 자기 예산');
-  cfg.aiDailyBudgetKRW = 1e9; cfg.stockAiBudgetKRW = 0; assert.equal(G.aiAllowed(1, t + 60e3), false, '아이 예산 0 이면 코인 예산 커도 안 됨');
-  assert.equal(G.stkAiBudget({}), 3000); assert.equal(G.stkAiBudget({ stockAiBudgetKRW: -5 }), 3000);
+  const t = Date.UTC(2027, 0, 5, 14, 59);
+  assert.equal(G.stkAiBudget(), 0); assert.equal(G.stkAiBudget({ stockAiBudgetKRW: 5000 }), 0);
+  for (const x of [0, 1, 500]) assert.equal(G.aiAllowed(x, t), false, String(x));
+  assert.equal(G.stkAiMode(t), '태민만 기록');
+  assert.ok(G.stkGuardLines(t).includes('🤖 주식 AI 꺼짐 (v1.0 · 코드만 · AI 0원)'));
+  assert.ok(!G.stkGuardLines(t).some(l => /아이 예산/.test(l)));
+  cfg.aiDailyBudgetKRW = 1e9; assert.equal(G.aiAllowed(1, t), false, '코인 예산이 커도 주식 AI 없음');
+  assert.equal(JSON.stringify({ ...cfg, aiDailyBudgetKRW: 10000 }), before);
   assert.doesNotMatch(src, /aiDailyBudgetKRW|aiKRW/, '코인 AI 계량 안 씀');
   G.stkGuardBind(null);
 });
 
-test('💰 설정 자리: index · settingsui · main fillForm/formToCfg · 기본값 · 옮기기 · 백업', () => {
+test('💰 설정 자리: 📈 v228.173 아이 한도 칸 없앰 (index · settingsui · main) · 옮기기는 0 · 백업', () => {
   const html = read('app/index.html'), ui = read('app/js/settingsui.js'), main = read('app/js/main.js'), bk = read('app/js/backup.js');
-  assert.match(html, /<input name="stockAiBudgetKRW" type="number"/);
-  assert.match(ui, /stockAiBudgetKRW: \['base', /); assert.match(ui, /stockAiBudgetKRW: 0/);
-  assert.match(main, /const NUMS = \[[^\]]*'stockAiBudgetKRW'/);
+  assert.doesNotMatch(html, /name="stockAiBudgetKRW"/);
+  assert.doesNotMatch(ui, /stockAiBudgetKRW/);
+  assert.doesNotMatch(main, /const NUMS = \[[^\]]*'stockAiBudgetKRW'/);
   assert.match(main, /stkGuardBind\(\{ load: S\.load, save: S\.save \}, \(\) => S\.settings\(\)\)/);
   assert.equal(S.DEFAULT_SETTINGS.skV1, 1);
-  assert.deepEqual(S.skFixS({ a: 1 }), { a: 1, stockAiBudgetKRW: 3000, skV1: 1 });
-  assert.deepEqual(S.skFixS({ stockAiBudgetKRW: 5000 }), { stockAiBudgetKRW: 5000, skV1: 1 });
-  assert.deepEqual(S.skFixS({ stockAiBudgetKRW: 0 }), { stockAiBudgetKRW: 0, skV1: 1 });
+  assert.deepEqual(S.skFixS({ a: 1 }), { a: 1, stockAiBudgetKRW: 0, skV1: 1 });
+  assert.deepEqual(S.skFixS({ stockAiBudgetKRW: 5000 }), { stockAiBudgetKRW: 0, skV1: 1 });
   const mem = new Map([['pt.settings', JSON.stringify({ mode: 'dry' })]]);
   const ls = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
-  assert.equal(S.skMigrate(ls), true); assert.equal(JSON.parse(mem.get('pt.settings')).stockAiBudgetKRW, 3000);
+  assert.equal(S.skMigrate(ls), true); assert.equal(JSON.parse(mem.get('pt.settings')).stockAiBudgetKRW, 0);
   assert.equal(S.skMigrate(ls), false, '한 번만');
   assert.match(bk, /if \(!\(o\.skV1 >= 1\)\) skFixS\(o\);/);
   // 백업: 아이 계량은 안 넣음 (이 폰 오늘 값) · 증명 상태는 장치 상태(없으면 처음부터)
@@ -256,7 +246,7 @@ test('✂ 액면분할·배당: 4:1 · 1:10 거꾸로 · −8% 는 아님 · 배
 test('카드 · sw · 백업 모양 · README', () => {
   G.stkGuardReset(); G.stkGuardBind(null);
   const K = { lines: G.stkGuardLines(Date.UTC(2027, 0, 5, 15)) };
-  assert.deepEqual(K.lines, ['📏 증명 기준: 4주 · 50건 · 비용 뺀 평균 +, 기준선 이기기 (고정)', '💰 아이 예산 오늘 0/3,000원', '🧱 코인과 분리 · 오류 쉼 0']);
+  assert.deepEqual(K.lines, ['📏 증명 기준: 4주 · 50건 · 비용 뺀 평균 +, 기준선 이기기 (고정)', '🤖 주식 AI 꺼짐 (v1.0 · 코드만 · AI 0원)', '🧱 코인과 분리 · 오류 쉼 0']); // 📈 v228.173
   return import('../../app/js/stockseats.js').then(St => {
     const h = St.stkSheetHtml('STK_CODE', Date.UTC(2027, 0, 5, 15));
     assert.ok(h.includes('🛡 모의 보호'));

@@ -35,9 +35,12 @@ export const FIELDS = {
   maxPositionPct: ['base', '한 코인 최대 비중 %', '한 번에 사는 금액의 상한'],
   maxOpen: ['base', '동시 보유 최대', '한 번에 들고 있을 코인 수'],
   aiDailyBudgetKRW: ['base', 'AI 하루 한도 (원)', '넘으면 그날 AI 회의를 쉬어요'],
-  stockMock: ['base', '📈 주식 모의매매', 'SPXL 200일선 · 모의만 (실제 주문 없음)'], // 📈 v228.172
-  stockMockCapUSD: ['base', '📈 주식 모의 시작 돈 ($)', '처음 살 때까지만 바뀜'], // 📈 v228.172
-  stockAiBudgetKRW: ['base', '📈 아이(주식 AI) 하루 한도 (원)', '코인 AI 한도와 따로 · 넘으면 태민만 기록'], // 📈💰 v228.170
+  stockMock: ['base', '📈 주식 모의매매', 'v1.0 30:50:20 · 마감 뒤 코드로만 · 모의만'], // 📈 v228.172 · v228.173
+  stockMockCapUSD: ['base', '📈 주식 모의 시작 돈 ($)', '첫 입금 · 처음 살 때까지만 바뀜'], // 📈 v228.172
+  stockSwingMode: ['base', '🎯 주식 스윙 종목', 'NVDL 100% 또는 NVDL/TSLL 반반'], // 📈 v228.173
+  stockLockMode: ['base', '🔒 주식 수익 확정', '레버리지 80%↑ → 70% 까지 VOO 로'], // 📈 v228.173
+  stockDcaDay: ['base', '🔁 주식 자동 적립 날', '매달 그날 뒤 첫 마감 확인에 한 번 (1~28)'], // 📈 v228.173
+  stockDcaUSD: ['base', '🔁 주식 자동 적립 금액 ($)', '0 = 끔 · 수동 입금은 카드 💵'], // 📈 v228.173
   always: ['base', '시간 제한 없음', '켜면 24시간 일해요 (아래 시간표 무시)'],
   wdS: ['base', '평일 시작', '한국 시간'],
   wdE: ['base', '평일 끝', '한국 시간'],
@@ -354,7 +357,7 @@ const NODIFF = new Set(['bithumbKey', 'bithumbSecret', 'claudeKey', 'relayIP', '
 // 거래 방식 · 맡길 돈은 사람마다 원래 다른 값 → '바뀜' 수에 안 셈 · '기본값으로' 버튼 없음 (한 번 잘못 눌러 실전 금액·방식이 바뀌지 않게)
 export const NORESET = new Set(['mode', 'capitalKRW']);
 // 돈·크기 칸은 '기본값으로' 누를 때 한 번 더 물어봄
-const ASK = new Set(['maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'aiDailyBudgetKRW', 'stockAiBudgetKRW', 'maxOpen']);
+const ASK = new Set(['maxPositionPct', 'riskPerTradePct', 'dailyLossPct', 'aiDailyBudgetKRW', 'maxOpen']);
 const SCHED = ['noEntryMin', 'flattenMin'];
 
 // 칸의 기본값을 화면(form) 값 모양으로 — 모두 store.js DEFAULT_SETTINGS 에서 (main.js fillForm 과 같은 변환)
@@ -668,7 +671,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
 // 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
 //  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
 export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
-export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockAiBudgetKRW: 0, stockMockCapUSD: 100, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockMockCapUSD: 100, stockDcaDay: 1, stockDcaUSD: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
 export function numsSave(c, get, keys) {
   let kept = 0;
   for (const k of keys) {
@@ -680,6 +683,7 @@ export function numsSave(c, get, keys) {
     if (NUM_POS.has(k) && !(v > 0)) { kept++; continue; }
     if (k in NUM_MIN && v < NUM_MIN[k]) v = NUM_MIN[k];
     if (k === 'maxOpen') v = Math.round(v);
+    if (k === 'stockDcaDay') v = Math.min(28, Math.round(v)); // 📈 v228.173 자동 적립 날 1~28
     if (c.schedule && k in c.schedule) c.schedule[k] = v; else c[k] = v;
   }
   return kept;

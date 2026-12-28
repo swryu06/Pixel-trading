@@ -179,14 +179,14 @@ function fakeNet({ yBars, toss = 'fail', seen = [] }) {
   const tj = { result: { candles: yBars.slice().reverse().map(b => ({ timestamp: `${b.d}T00:00:00-05:00`, openPrice: String(b.o), highPrice: String(b.h), lowPrice: String(b.l), closePrice: String(b.ac), volume: String(b.v) })), nextBefore: null } };
   return async (url, o) => {
     seen.push({ url, h: o?.headers });
-    if (url.includes('/yahoo/chart/SPXL')) return { ok: true, status: 200, json: async () => yj };
+    if (/\/yahoo\/chart\/(VOO|SPXL|TQQQ|NVDL|TSLL)$/.test(url)) return { ok: true, status: 200, json: async () => yj }; // 📈 v228.173 종목마다 같은 일봉
     if (url.includes('/yahoo/intra/')) return { ok: false, status: 502, json: async () => ({}) };
     if (url.includes('/toss/')) return toss === 'ok' ? { ok: true, status: 200, json: async () => tj } : { ok: false, status: 401, json: async () => ({ error: { code: 'unauthorized' } }) };
     return { ok: false, status: 404, json: async () => ({}) };
   };
 }
 
-test('돌리기: 쓰는 기계만 · 토스 키 있고 토스 실패면 야후 (확인 필요) · 토스가 맞으면 토스 · 기록에 비밀 없음 · 하루 한 줄 한 번', async () => {
+test('돌리기 (📈 v228.173 v1.0 장부): 쓰는 기계만 · 토스 키 있고 토스 실패면 야후 (확인 필요) · 토스가 맞으면 토스 · 기록에 비밀 없음 · 하루 한 줄 한 번', async () => {
   G.stkGuardReset();
   const b = upBars(260), last = b.at(-1).d, t = M.decideAt(last) + MIN;
   const io = memIO(), seen = [], tgs = [];
@@ -197,9 +197,13 @@ test('돌리기: 쓰는 기계만 · 토스 키 있고 토스 실패면 야후 (
   w = true;
   assert.equal(await R.step(), 'start');
   assert.equal(R.info().src, 'yahoo'); assert.equal(R.info().note, M.TOSS_NOTE.check);
-  assert.ok(seen.some(x => x.url.includes('/toss/api/v1/candles?symbol=SPXL&interval=1d')), '토스 조회 길로 시도');
+  assert.ok(seen.some(x => x.url.includes('/toss/api/v1/candles?symbol=VOO&interval=1d')), '토스 조회 길로 시도');
+  for (const s of ['VOO', 'SPXL', 'TQQQ', 'NVDL']) assert.ok(seen.some(x => x.url.endsWith('/yahoo/chart/' + s)), s);
+  assert.ok(!seen.some(x => /TSLL|SPXS|SQQQ|SPXU|UPRO/.test(x.url)), 'NVDL 100% 면 TSLL 안 받음 · 인버스 없음');
   for (const x of seen) { assert.equal(x.h['x-relay-key'], 'RELAYSECRET123'); assert.equal(x.h.authorization, undefined, '앱은 Authorization(토스 키) 안 보냄'); assert.equal(x.h.Authorization, undefined); }
-  const st = io.load('stockMock'); assert.equal(st.src, 'yahoo'); assert.equal(st.srcNote, '토스 시세: 확인 필요 → 야후 사용'); assert.equal(st.pending.side, 'buy');
+  const st = io.load('stockMock'); assert.equal(st.v, 2); assert.equal(st.src, 'yahoo'); assert.equal(st.srcNote, '토스 시세: 확인 필요 → 야후 사용');
+  assert.deepEqual(Object.keys(st.pend).sort(), ['core.SPXL', 'core.TQQQ', 'swing.NVDL', 'vault.VOO']);
+  assert.deepEqual(st.deps.map(x => [x.id, x.usd, x.src]), [['start', 10000, 'start']]);
   const logs = JSON.stringify(io.load('stockLog'));
   for (const s of ['RELAYSECRET123', 'TGSECRET', 'x-relay-key']) assert.ok(!logs.includes(s), s);
   assert.match(logs, /토스 시세 확인 필요 → 야후/);
@@ -207,9 +211,11 @@ test('돌리기: 쓰는 기계만 · 토스 키 있고 토스 실패면 야후 (
   const n0 = seen.length; assert.equal(await R.step(), 'idle'); assert.equal(seen.length, n0);
   // 카드 글
   const cd = R.card(t);
-  assert.equal(cd.status, '모의 매매 중 · 전략 S2(200일선)'); assert.ok(cd.head.some(l => l === '시세 출처: 야후 (토스 시세: 확인 필요 → 야후 사용)'));
-  assert.ok(cd.now.some(l => l.startsWith('지금: 현금 · 200일선 +'))); assert.ok(cd.now.some(l => /^다음 체결: KST \d+\/\d+ \d\d:\d\d 매수/.test(l)));
-  assert.match(cd.money[0], /^모의 자산 \$10,000 \(\+0\.00%\) vs 보유만 했으면 \$10,000/); assert.match(cd.proof[0], /^📏 증명: 모으는 중/);
+  assert.equal(cd.status, 'v1.0 모의 매매 중 · 30:50:20'); assert.ok(cd.head.some(l => l === '시세 출처: 야후 (토스 시세: 확인 필요 → 야후 사용)'));
+  const sec = h => cd.secs.find(x => x.h === h)?.lines || [];
+  assert.deepEqual(sec('💼 지갑 (30:50:20)').slice(0, 3), ['🏦 금고 VOO $3,000 (30%) · 대기 $3,000', '⚔ 본진 SPXL/TQQQ $5,000 (50%) · 대기 $5,000', '🎯 스윙 NVDL $2,000 (20%) · 대기 $2,000']);
+  assert.ok(sec('🕒 다음').some(l => /^다음 체결: KST \d+\/\d+ \d\d:\d\d · VOO 매수 · SPXL 매수 · TQQQ 매수 · NVDL 매수$/.test(l)), sec('🕒 다음').join('|'));
+  assert.match(sec('📊 비교')[0], /^모의 \$10,000 \(\+0\.00%\) vs DCA로 그냥 샀으면 \$10,000/); assert.match(sec('📏 증명')[0], /^📏 증명: 모으는 중/);
   // 토스가 야후와 맞으면 토스 (새 기계)
   const io2 = memIO(), R2 = M.makeStockMock({ io: io2, cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => true, fetchImpl: fakeNet({ yBars: b, toss: 'ok' }), now: () => t });
   await R2.step(); assert.equal(R2.info().src, 'toss'); assert.equal(io2.load('stockMock').src, 'toss');
@@ -223,10 +229,10 @@ test('돌리기: 쓰는 기계만 · 토스 키 있고 토스 실패면 야후 (
   const nd = C.nextUsOpenDay(last), b2 = b.concat(mkBars(nd, 1, () => 170));
   const R4 = M.makeStockMock({ io, cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => false, tg: (x, k) => tgs.push([x, k]), fetchImpl: fakeNet({ yBars: b2 }), now: () => M.decideAt(nd) + MIN });
   assert.equal(await R4.step(), 'decide');
-  const s4 = io.load('stockMock'); assert.equal(s4.qty > 0, true, '시가에 산 것 (5분봉 실패 → 확정 일봉 시가)');
+  const s4 = io.load('stockMock'); assert.ok(s4.w.core.SPXL.qty > 0 && s4.w.vault.VOO.qty > 0, '시가에 산 것 (5분봉 실패 → 확정 일봉 시가)');
   assert.equal(tgs.length, 1); assert.equal(tgs[0][1], `stkmock:${nd}`);
-  assert.match(tgs[0][0], /^📈 주식 모의: SPXL 보유 · 200일선 \+\d+\.\d% · 모의 \$[\d,]+ \(보유만 했으면 \$[\d,]+\)$/);
-  await R4.kick(); assert.equal(tgs.length, 1);
+  assert.match(tgs[0][0], /^📈 주식 모의 v1\.0: 금고 \$[\d,]+ · 본진 SPXL 보유\(\+\d+\.\d%\) TQQQ 보유\(\+\d+\.\d%\) · 스윙 NVDL 보유 · 레버리지 \d+% · 모의 \$[\d,]+ \(DCA로 그냥 \$[\d,]+\)$/);
+  await R4.kick(); assert.equal(tgs.filter(x => x[1].startsWith('stkmock:')).length, 1);
 });
 
 test('돌리기: 시세 실패는 쉬었다 다시 (코인으로 안 던짐) · 서버 길 없음 안내', async () => {
@@ -271,23 +277,25 @@ test('연결: 모의만 · 설정 · 백업 · main · sw · 실전 주문 없�
   assert.equal(S.DEFAULT_SETTINGS.stockMock, true); assert.equal(S.DEFAULT_SETTINGS.stockMockCapUSD, 10000);
   assert.equal(U.FIELDS.stockMock[0], 'base'); assert.equal(U.FIELDS.stockMockCapUSD[0], 'base'); assert.equal(U.NUM_MIN.stockMockCapUSD, 100);
   assert.ok(B.LEVER_KEYS.includes('stockMock'));
-  assert.match(read('app/js/backup.js'), /stockMock: v => !!v && typeof v === 'object' && !Array\.isArray\(v\) && v\.v === 1 && Array\.isArray\(v\.trades\)/);
-  const html = read('app/index.html'); assert.match(html, /<select name="stockMock"><option value="true">/); assert.match(html, /<input name="stockMockCapUSD" type="number"/);
+  assert.match(read('app/js/backup.js'), /stockMock: v => !!v && typeof v === 'object' && !Array\.isArray\(v\) && \(v\.v === 1 \|\| \(v\.v === 2 && !!v\.w && typeof v\.w === 'object'\)\) && Array\.isArray\(v\.trades\)/); // 📈 v228.173 v2 도
+  const html = read('app/index.html'); assert.match(html, /<select name="stockMock"><option value="true">/); assert.match(html, /<select name="stockSwingMode"><option value="nvdl">NVDL 100% \(기본\)<\/option><option value="half">/); assert.match(html, /<input name="stockMockCapUSD" type="number"/);
   const main = read('app/js/main.js');
-  assert.match(main, /import \{ makeStockMock \} from '\.\/stockmock\.js'/);
+  assert.match(main, /import \{ makeStockMock, v1Cfg \} from '\.\/stockmock\.js'/);
   assert.match(main, /const stkWriter = \(\) => \{ if \(tgMuted\(\) \|\| stkViewer\(\)\) return false; try \{ if \(S\.roWatch\(\) \|\| engine\.roOn\) return false; \} catch \{ return false; \} return true; \};/, '🐞 v228.172 검토 보기만 창은 안 씀');
   assert.match(main, /const NUMS = \[[^\]]*'stockMockCapUSD'/);
-  assert.match(main, /viewer\.link\.cmd\('settings', \{ patch: \{ stockMockHalt: on \} \}\)/);
+  assert.match(main, /viewer\.link\.cmd\('settings', \{ patch \}\)/); assert.match(main, /const STK_HALT_KEY = \{ all: 'stockMockHalt', core: 'stockHaltCore', swing: 'stockHaltSwing' \};/); // 📈 v228.173 범위별 칸
   assert.match(main, /card\.innerHTML = stkSheetHtml\(k, Date\.now\(\), esc, v, mk\)/);
   assert.match(read('app/sw.js'), /'js\/stockmock\.js'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js']) assert.doesNotMatch(read('app/js/' + f), /stockmock/, f);
 });
 
-test('README: 맨 앞 절 = 📈 주식 모의매매 시작 · 서버 업데이트 한 줄', () => {
+test('README: 맨 앞 절 = 📈 미국 주식 v1.0 모의 (v228.173) · 백테스트 표 · 서버 업데이트 한 줄', () => {
   const rd = read('app/README.md');
-  assert.equal(rd.match(/^## .*$/m)[0], '## v228.172 📈 주식 모의매매 시작 (야후 일봉 · S2 200일선 · 토스 자동 전환)');
+  assert.equal(rd.match(/^## .*$/m)[0], '## v228.173 📈 미국 주식 v1.0 모의: 30:50:20 (VOO 금고 · SPXL/TQQQ 200일선 · NVDL) + 매달 적립 + 수익 확정'); // 📈 v228.173 맨 앞 절
+  assert.match(rd, /^## v228\.172 📈 주식 모의매매 시작 \(야후 일봉 · S2 200일선 · 토스 자동 전환\)$/m);
+  assert.match(rd, /\| A v1\.0 \(리밸런싱 ON, NVDL 100%\) \| \$182,592 \| 24\.4% \|/); assert.match(rd, /과거 성적은 앞으로를 보장하지 않음/);
   assert.ok(rd.includes('curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash'));
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.172';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.172'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.173';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.173'/);
 });
 
 test('🐞 v228.172 검토 액면분할은 한 번만 맞춤 (새 봉 없는 걸음 뒤에도) · 멈춘 동안 전부 현금은 전략 매도로 안 바뀜 · 5분봉 없으면 일봉 지금 값', () => {

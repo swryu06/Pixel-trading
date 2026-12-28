@@ -31,7 +31,8 @@ test('카드: 거래 안 함 · 상태 · 다음 단계 · 하는 일', () => {
     assert.ok(h.includes('id="sheet-x"'));
     for (const l of s.lines) assert.ok(h.includes(l), l);
   }
-  assert.ok(K.stkSheetHtml('STK_AI', now).includes('반대 이유 2 → 찬성 이유 2'));
+  assert.ok(K.stkSheetHtml('STK_AI', now).includes('😴 v1.0 은 AI 를 안 불러요 (코드만 · 하루 한 번)')); // 📈 v228.173 주식 AI 끔 · 결재 말 없음
+  for (const st of K.STK_STAFF) assert.ok(!st.lines.some(l => /결재|확률|찬성|반대 이유/.test(l)) && !/결재/.test(st.role), st.name);
   assert.ok(K.stkSheetHtml('STK_CODE', now).includes('AI 비용 0원'));
   assert.equal(K.stkSheetHtml('x', now), '');
 });

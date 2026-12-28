@@ -1,6 +1,6 @@
 // 📈 v228.172 전달 서버 /yahoo/* (주식 모의 시세 · 조회만)
 //  /yahoo/chart/종목 → query1.finance.yahoo.com/v8/finance/chart/종목?interval=1d&range=2y · /yahoo/intra/종목 → interval=5m&range=1d
-//  종목 8개만 · GET 만 · 비밀번호 · 앱 주소만 · 앱이 보낸 쿼리·Authorization·쿠키 안 넘김 · 브라우저 User-Agent · 3xx 막음
+//  종목 7개만 (📈 v228.173 VOO SPXL TQQQ NVDL TSLL SPY QQQ · 인버스·UPRO 뺌) · GET 만 · 비밀번호 · 앱 주소만 · 앱이 보낸 쿼리·Authorization·쿠키 안 넘김 · 브라우저 User-Agent · 3xx 막음
 //  설치(srv-install.sh)는 Caddyfile 을 통째로 받아 검사·교체 → 이 길도 같이 깔림 (키·기록은 그대로)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ const KEY = 'cafe0123456789abcdef0123', APP = 'https://app.example';
 const listen = srv => new Promise(r => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
 const freePort = async () => { const s = http.createServer(); const p = await listen(s); await new Promise(r => s.close(r)); return p; };
 
-test('🔒 /yahoo/* (진짜 Caddy): 정해진 주소·쿼리 · 종목 8개만 · GET 만 · 비밀번호 · 앱 주소만 · 헤더 거름 · 3xx 막음', { skip: !CADDY && 'PT_CADDY 없음', timeout: 60e3 }, async () => {
+test('🔒 /yahoo/* (진짜 Caddy): 정해진 주소·쿼리 · 종목 7개만 · GET 만 · 비밀번호 · 앱 주소만 · 헤더 거름 · 3xx 막음', { skip: !CADDY && 'PT_CADDY 없음', timeout: 60e3 }, async () => {
   const seen = []; let redir = false;
   const up = http.createServer((q, r) => {
     seen.push({ url: q.url, method: q.method, h: q.headers });
@@ -48,10 +48,11 @@ test('🔒 /yahoo/* (진짜 Caddy): 정해진 주소·쿼리 · 종목 8개만 �
     // 5분봉
     r = await fetch(base + '/yahoo/intra/QQQ', { headers: H }); assert.equal(r.status, 200);
     assert.equal(seen.at(-1).url, '/v8/finance/chart/QQQ?interval=5m&range=1d');
-    for (const s of ['UPRO', 'TQQQ', 'SPXS', 'SPXU', 'SQQQ', 'SPY']) { r = await fetch(base + '/yahoo/chart/' + s, { headers: H }); assert.equal(r.status, 200, s); }
+    for (const s of ['VOO', 'TQQQ', 'NVDL', 'TSLL', 'SPY']) { r = await fetch(base + '/yahoo/chart/' + s, { headers: H }); assert.equal(r.status, 200, s); }
+    for (const s of ['VOO', 'NVDL', 'TSLL']) { r = await fetch(base + '/yahoo/intra/' + s, { headers: H }); assert.equal(r.status, 200, s); }
     const n0 = seen.length;
     // 목록에 없는 종목 · 소문자 · 이상한 경로 → 400
-    for (const p of ['/yahoo/chart/AAPL', '/yahoo/chart/spxl', '/yahoo/chart/SPXLX', '/yahoo/chart/', '/yahoo/chart/SPXL/x', '/yahoo/x/SPXL', '/yahoo/v8/finance/chart/SPXL']) { r = await fetch(base + p, { headers: H }); assert.equal(r.status, 400, p); }
+    for (const p of ['/yahoo/chart/SPXS', '/yahoo/chart/SPXU', '/yahoo/chart/SQQQ', '/yahoo/chart/UPRO', '/yahoo/intra/SQQQ', '/yahoo/chart/AAPL', '/yahoo/chart/spxl', '/yahoo/chart/SPXLX', '/yahoo/chart/', '/yahoo/chart/SPXL/x', '/yahoo/x/SPXL', '/yahoo/v8/finance/chart/SPXL']) { r = await fetch(base + p, { headers: H }); assert.equal(r.status, 400, p); }
     // GET 아닌 것 → 405
     for (const m of ['POST', 'PUT', 'DELETE', 'PATCH']) { r = await fetch(base + '/yahoo/chart/SPXL', { method: m, headers: H, body: m === 'DELETE' ? undefined : '{}' }); assert.equal(r.status, 405, m); }
     // 다른 Origin → 403
@@ -75,7 +76,9 @@ test('Caddyfile /yahoo: 고정 주소 query1.finance.yahoo.com · 비밀번호 �
   assert.match(sn, /header_down -Location/); assert.match(sn, /header_down -Set-Cookie/);
   const blk = between(c, 'handle /yahoo/* {', '\n\t}\n');
   assert.match(blk, /@yhbad not method GET/);
-  assert.match(blk, /\^\/yahoo\/chart\/\(SPXL\|UPRO\|TQQQ\|SPXS\|SPXU\|SQQQ\|SPY\|QQQ\)\$/);
+  assert.match(blk, /\^\/yahoo\/chart\/\(VOO\|SPXL\|TQQQ\|NVDL\|TSLL\|SPY\|QQQ\)\$/);
+  assert.match(blk, /\^\/yahoo\/intra\/\(VOO\|SPXL\|TQQQ\|NVDL\|TSLL\|SPY\|QQQ\)\$/);
+  assert.doesNotMatch(blk, /SPXS|SPXU|SQQQ|UPRO/, '📈 v228.173 인버스·UPRO 없음');
   assert.match(blk, /import yahoo \/v8\/finance\/chart\/\{re\.yhc\.1\}\?interval=1d&range=2y/);
   assert.match(blk, /import yahoo \/v8\/finance\/chart\/\{re\.yhi\.1\}\?interval=5m&range=1d/);
   assert.ok(c.indexOf('@nokey not header X-Relay-Key') < c.indexOf('handle /yahoo/*'), '비밀번호 검사 뒤');

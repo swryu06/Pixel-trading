@@ -11,33 +11,30 @@ export const STK_STATE_ON = '모의 준비 중 · 토스 키 서버에 있음 ·
 export const stkTossLine = toss => `🔑 토스 키: ${toss === true ? '서버에 있음' : '아직 없음'}`;
 export const STK_NEXT = '토스 키(서버 sudo pt-keys) → 시세 연결 → 모의 매매';
 export const STK_NEXT_MOCK = '토스 키(서버 sudo pt-keys) → 토스 시세가 맞으면 자동으로 토스 · 아니면 야후 그대로'; // 📈 v228.172
+export const STK_V1_NOTE = '모의만 · 실제 주문 없음'; // 📈 v228.173
 
 // 직원 2명 (사무실 직원·B1 연구소와 다른 새 이름)
 //  look: 사무실 캐릭터 틀(12x16)의 색·모양 (office.js drawChar 가 그림)
 export const STK_STAFF = Object.freeze([
   Object.freeze({
-    id: 'STK_CODE', emoji: '🤖', name: '태민', role: '주식 코드 · 신호·계산·리스크 (AI 0원)', tag: 'STOCK CODE',
+    id: 'STK_CODE', emoji: '🤖', name: '태민', role: '주식 코드 · v1.0 30:50:20 (AI 0원)', tag: 'STOCK CODE',
     look: Object.freeze({ kind: 'glasses', hair: '#2b3a2a', skin: '#f0c9a2', shirt: '#2f8a5a', acc: '#c8f5a0', pants: '#1f2a24', glass: '#1d2540' }),
-    lines: Object.freeze([
-      '📚 주식 전용 기술 공부 (차트·거래량·장 시간·실적 일정)',
-      '🔎 신호 찾기 → 후보 1~3개만 아이에게 올림',
-      '🧮 기대 수익 계산 (수수료·세금 뺀 값)',
-      '🛡 리스크·크기·손절·익절 정함',
-      '📊 성적 관리 (모의 매매 기록)',
+    lines: Object.freeze([ // 📈 v228.173 v1.0 최종안 (코드만 · 하루 한 번 미국 마감 뒤)
+      '🏦 금고 30% VOO: 입금마다 조건 없이 사서 안 팖',
+      '⚔ 본진 50% SPXL·TQQQ: 각자 200일선 위면 보유 · 아래면 현금 (입금은 대기 현금)',
+      '🎯 스윙 20% NVDL: SPXL 200일선 위일 때만 보유',
+      '🔒 레버리지 80% 넘으면 70% 까지 팔아 VOO 로 (수익 확정)',
+      '🕒 마감 20분 뒤 판단 · 다음 개장 시가 체결 (모의)',
       '💸 AI 비용 0원 (코드만)',
     ]),
     idle: Object.freeze(['📚 공부 중', '☕', '🔑 키 기다리는 중', '…']),
   }),
   Object.freeze({
-    id: 'STK_AI', emoji: '🧠', name: '아이', role: '주식 AI · 최종 결재', tag: 'STOCK AI',
+    id: 'STK_AI', emoji: '🧠', name: '아이', role: '주식 AI · v1.0 에선 꺼짐 (자리만)', tag: 'STOCK AI',
     look: Object.freeze({ kind: 'long', hair: '#3a2a5a', skin: '#f4cfae', shirt: '#5a4fc8', acc: '#ffd84a', pants: '#232040' }),
-    lines: Object.freeze([
-      '🗳 최종 결재: 태민이 올린 후보 1~3개만 봄',
-      '🙈 숫자·사실·RSS 뉴스 제목만 받음 (태민 추천은 숨김)',
-      '⚖ 반대 이유 2 → 찬성 이유 2 → 목표 먼저 닿을 확률 %',
-      '🔁 3번 묻고 평균 · 크게 다르면 작게 사거나 안 삼',
-      '📈 확률 성적표로 부풀림 자동 보정',
-      '✋ 크기·손절·익절은 안 정함 (태민 몫)',
+    lines: Object.freeze([ // 📈 v228.173 주식 AI 영구 끔 (자리·그림만 남김)
+      '😴 v1.0 은 AI 를 안 불러요 (코드만 · 하루 한 번)',
+      '🪑 자리·그림만 남음 (매매에 안 닿음)',
     ]),
     idle: Object.freeze(['☕', '📖 읽는 중', '…', '🔑 키 기다리는 중']),
   }),
@@ -67,6 +64,16 @@ const ul = (a, esc) => `<ul>${a.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
 export function stkSheetHtml(id, now = Date.now(), esc = esc0, toss = null, mock = null) {
   const s = stkStaff(id); if (!s) return '';
   const u = usHoursKst(now), other = u.dst ? `평시 ${US_KST.std}` : `서머타임 ${US_KST.dst}`;
+  if (mock && typeof mock === 'object' && mock.status && Array.isArray(mock.secs)) { // 📈 v228.173 v1.0 카드: 접는 묶음 · 단추 (390px · 짧게)
+    const S = mock.secs.filter(x => x && x.h && Array.isArray(x.lines) && x.lines.length);
+    const B = (Array.isArray(mock.btns) ? mock.btns : []).filter(b => b && /^stk-[a-z-]+$/.test(String(b.id || '')));
+    return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
+      + `<p class="sum">📈 주식팀 · ${esc(s.tag)}${mock.badge ? ` · <b class="stk-badge">${esc(mock.badge)}</b>` : ''}</p>`
+      + `<h4>📌 상태</h4>${ul([...(Array.isArray(mock.head) ? mock.head.filter(Boolean).map(String) : []), stkTossLine(toss)], esc)}`
+      + S.map(x => `<details class="stk-sec"${x.open ? ' open' : ''}><summary>${esc(x.h)}</summary>${ul(x.lines.filter(Boolean).map(String), esc)}</details>`).join('')
+      + (B.length ? `<p class="note stk-btns">${B.map(b => `<button type="button" id="${esc(b.id)}">${esc(b.t)}</button>`).join(' ')} <small>${esc(STK_V1_NOTE)}</small></p>` : '')
+      + `<details class="stk-sec"><summary>🕘 미국 장 · 🛡 보호 · 📋 하는 일</summary><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li>${usClockLines(now).map(l => `<li>${esc(l)}</li>`).join('')}${stkGuardLines(now).map(l => `<li>${esc(l)}</li>`).join('')}${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`;
+  }
   if (mock && typeof mock === 'object' && mock.status) {
     const A = k => (Array.isArray(mock[k]) ? mock[k].filter(Boolean).map(String) : []);
     return `<header><b id="sheet-name">${esc(s.emoji + ' ' + s.name)}</b><span>${esc(s.role)}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`

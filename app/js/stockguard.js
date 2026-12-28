@@ -1,4 +1,4 @@
-// 📈 v228.170 주식팀 모의 보호 (태민 · 아이)
+// 📈 v228.170 주식팀 모의 보호 (태민 · 아이) · 📈 v228.173 주식 AI 영구 끔 (아이 예산 0)
 //  📏 증명 기준 미리 고정 · 📊 기준선 비교 · 🧱 코인 사무실 보호(분리·오류 쉼·메모리) · 💰 아이 비용 따로 · 🎯 현실적 모의 체결 · ✂ 액면분할·배당
 //  모의 단계: 네트워크 요청 없음 · 거래 없음 · AI 부름 없음 · 엔진·브로커와 안 이어짐 · 실전 주문은 stockcore 가 계속 막음
 //  저장은 main.js 가 넘긴 load · save 로만 (stockProofSt · stockAiSt · 오류는 stockLog)
@@ -194,8 +194,9 @@ export function stkGuardStart({ everyMs = SANDBOX.everyMs } = {}) {
 export function stkGuardStop() { if (G.timer) { clearInterval(G.timer); G.timer = null; } }
 
 // ── 💰 아이 비용 따로 (코인 AI 하루 예산·계량과 안 섞임 · KST 하루)
-export const AI_KEY = 'stockAiSt', AI_BUDGET_DEF = 3000;
-export const stkAiBudget = (cfg = cfgOf()) => { const v = Number(cfg?.stockAiBudgetKRW); return Number.isFinite(v) && v >= 0 ? v : AI_BUDGET_DEF; };
+//  📈 v228.173 v1.0: 주식 AI 영구 끔 (하루 한 번 마감 뒤 코드로만) → 예산은 늘 0 (설정 값 stockAiBudgetKRW 는 안 봄 · ⚙ 칸 없앰) · aiAllowed 는 늘 거짓
+export const AI_KEY = 'stockAiSt', AI_BUDGET_DEF = 0, STOCK_AI_OFF = true;
+export const stkAiBudget = () => 0;
 export function stkAiToday(st, now = Date.now()) {
   const day = kstDate(now);
   return st && typeof st === 'object' && st.day === day ? { day, spentKRW: +st.spentKRW || 0, calls: +st.calls || 0 } : { day, spentKRW: 0, calls: 0 };
@@ -296,7 +297,6 @@ export function stkPnlWithDiv({ entryUSD, exitUSD, qty = 1, divUSD = 0, ...o } =
 
 // ── 카드 줄 (짧은 한국말)
 export function stkGuardLines(now = Date.now()) {
-  const b = stkAiBudget(), s = stkAiToday(ld(AI_KEY, null), now), won = x => Math.round(x).toLocaleString('ko-KR');
   const p = stkPaused(now) ? ` · 지금 쉼 ${Math.ceil((G.pausedUntil - now) / 60e3)}분` : '';
-  return [PROOF_LINE, `💰 아이 예산 오늘 ${won(s.spentKRW)}/${won(b)}원${s.spentKRW < b ? '' : ' · 태민만 기록'}`, `🧱 코인과 분리 · 오류 쉼 ${G.pauses}${p}`];
+  return [PROOF_LINE, '🤖 주식 AI 꺼짐 (v1.0 · 코드만 · AI 0원)', `🧱 코인과 분리 · 오류 쉼 ${G.pauses}${p}`];
 }

@@ -402,7 +402,8 @@
 		import news /api/v1/announcements?os=web&page=1&per_page=20&category=trade {$UP_MGR:https://api-manager.upbit.com}
 	}
 
-	# 📈 v228.172 야후 일봉 (/yahoo/chart/종목 → 2년 일봉) · 오늘 5분봉 (/yahoo/intra/종목 → 오늘 5분봉) · 종목은 이 8개만 (영문 대문자)
+	# 📈 v228.172 야후 일봉 (/yahoo/chart/종목 → 2년 일봉) · 오늘 5분봉 (/yahoo/intra/종목 → 오늘 5분봉) · 종목은 이 목록만 (영문 대문자)
+	#  📈 v228.173 v1.0: VOO SPXL TQQQ NVDL TSLL + 기준선 SPY QQQ 7개 (인버스 SPXS·SPXU·SQQQ · 안 쓰는 UPRO 뺌)
 	#  앱이 보낸 쿼리·다른 경로는 안 넘김 · GET 만 (그 밖은 405) · 비밀번호 검사 뒤 · 다른 앱 주소 403
 	handle /yahoo/* {
 		@yhbad not method GET
@@ -417,11 +418,11 @@
 		handle @yhorigin {
 			respond "bad origin" 403
 		}
-		@yhc path_regexp yhc ^/yahoo/chart/(SPXL|UPRO|TQQQ|SPXS|SPXU|SQQQ|SPY|QQQ)$
+		@yhc path_regexp yhc ^/yahoo/chart/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ)$
 		handle @yhc {
 			import yahoo /v8/finance/chart/{re.yhc.1}?interval=1d&range=2y
 		}
-		@yhi path_regexp yhi ^/yahoo/intra/(SPXL|UPRO|TQQQ|SPXS|SPXU|SQQQ|SPY|QQQ)$
+		@yhi path_regexp yhi ^/yahoo/intra/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ)$
 		handle @yhi {
 			import yahoo /v8/finance/chart/{re.yhi.1}?interval=5m&range=1d
 		}
