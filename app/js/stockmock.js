@@ -107,24 +107,33 @@ export function yhIntra(j) {
   return open > 0 ? { d, open: r6(open), px: px > 0 ? r6(px) : r6(open), t } : null;
 }
 // 토스 캔들 (최신 먼저 · 여러 쪽) → 같은 모양 · 날짜는 그 시각 글의 앞 10글자 (뉴욕 장 날이 아니면 버림 → 맞는지 probe 가 야후와 비교)
-export function tossBars(pages) {
+export function tossBars(pages, mode = 'et') {
   const m = new Map();
   for (const pg of Array.isArray(pages) ? pages : [pages]) {
     const cs = pg?.result?.candles; if (!Array.isArray(cs)) continue;
     for (const x of cs) {
-      const d = String(x?.timestamp || '').slice(0, 10), o = +x?.openPrice, c = +x?.closePrice;
+      const d = tossDay(x?.timestamp, mode), o = +x?.openPrice, c = +x?.closePrice;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(o > 0 && c > 0) || !usDay(d).open) continue;
       m.set(d, { d, t: Date.parse(x.timestamp) || 0, o: r6(o), h: r6(+x.highPrice || Math.max(o, c)), l: r6(+x.lowPrice || Math.min(o, c)), c: r6(c), ac: r6(c), v: +x.volume || 0 });
     }
   }
   return [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
 }
-// 토스가 야후와 맞나: 겹치는 마지막 5날 종가가 1% 안 · 200개 넘게 있어야
-export function tossAgrees(tb, yb, { n = 5, tolPct = 1 } = {}) {
+// 🐞 v228.172 검토 토스 캔들 시각 → 뉴욕 장 날 (명세에 날짜 뜻이 없어 두 가지 읽기 · probe 가 야후와 맞는 쪽만 씀)
+//  'et': 시각·시간대가 붙어 있으면 그 순간의 뉴욕 날짜 (한국 시각 글이면 앞 10글자가 하루 밀림) · 'slice': 앞 10글자 그대로
+export const TOSS_DAY_MODES = Object.freeze(['et', 'slice']);
+export function tossDay(ts, mode = 'et') {
+  const s = String(ts || '');
+  if (mode === 'et' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(s)) { const ms = Date.parse(s); if (fin(ms)) return etDate(ms); }
+  return s.slice(0, 10);
+}
+// 토스가 야후와 맞나: 겹치는 마지막 10날의 시가·종가가 모두 0.5% 안 (하루 밀린 날짜면 여기서 걸림 → 야후) · 200개 넘게 있어야
+export function tossAgrees(tb, yb, { n = 10, tolPct = 0.5 } = {}) {
   if (!Array.isArray(tb) || tb.length < 201 || !Array.isArray(yb) || !yb.length) return false;
   const y = new Map(yb.map(b => [b.d, b])), both = tb.filter(b => y.has(b.d)).slice(-n);
   if (both.length < n) return false;
-  return both.every(b => Math.abs(b.c / y.get(b.d).ac - 1) * 100 <= tolPct);
+  const near = (a, b) => b > 0 && Math.abs(a / b - 1) * 100 <= tolPct;
+  return both.every(b => { const q = y.get(b.d), k = q.ac > 0 && q.c > 0 ? q.ac / q.c : 1; return (near(b.c, q.c) || near(b.c, q.ac)) && (near(b.o, q.o) || near(b.o, q.o * k)); });
 }
 
 // ── 🧮 한 걸음 (순수 · 저장 안 함): st(저장된 장부) + 일봉 + 지금 → { st(새 장부), ev[] }
@@ -192,6 +201,7 @@ export function mockStep(st0, bars, now, { live = null, halt = false, cap = MOCK
     if (r && r !== 1) {
       if (st.qty > 0) { st.qty = r6(st.qty * r); }
       if (st.bh?.qty > 0) st.bh.qty = r6(st.bh.qty * r);
+      st.lastPx = { d: seen.d, c: seen.c }; // 🐞 v228.172 검토 맞춘 값을 기억 (안 그러면 새 봉이 없는 걸음(체결·멈춤·다시 시작) 뒤 다음 걸음에서 한 번 더 곱함)
       ev.push({ kind: 'decide', msg: `✂ 액면분할 ${splitLabel(r)} 맞춤`, d: seen.d });
     }
   }
@@ -206,7 +216,8 @@ export function mockStep(st0, bars, now, { live = null, halt = false, cap = MOCK
     const dec = sg.decide(bars, i);
     if (dec) {
       const want = dec.hold && !halted, held = st.qty > 0;
-      st.pending = want === held ? null : { side: want ? 'buy' : 'sell', sigD: b.d, atD: nextUsOpenDay(b.d), why: strat };
+      const keepFlat = halted && held && st.pending?.why === 'flat'; // 🐞 v228.172 검토 멈춘 동안 아직 안 판 '전부 현금' 은 그대로 (전략 매도로 바꾸면 증명에 섞임)
+      st.pending = keepFlat ? { ...st.pending, atD: st.pending.atD > b.d ? st.pending.atD : nextUsOpenDay(b.d) } : want === held ? null : { side: want ? 'buy' : 'sell', sigD: b.d, atD: nextUsOpenDay(b.d), why: strat };
       st.dec = { d: b.d, ...dec };
       ev.push({ kind: 'decide', d: b.d, hold: dec.hold, distPct: dec.distPct, act: st.pending?.side || 'none' });
     }
@@ -227,7 +238,7 @@ export function mockStep(st0, bars, now, { live = null, halt = false, cap = MOCK
     st.halt = { at: now }; ev.push({ kind: 'decide', msg: '🚨 전부 현금 (전략 멈춤)', d: todayD });
     if (st.pending?.side === 'buy') st.pending = null;
     if (st.qty > 0) {
-      const px = live?.d === todayD && live.px > 0 ? live.px : null;
+      const px = live?.d === todayD && live.px > 0 ? live.px : tb?.c > 0 ? tb.c : null; // 🐞 v228.172 검토 5분봉을 못 받으면 야후 일봉의 오늘 지금 값
       if (inReg && px && now >= fa) { doFill(st, 'sell', px, todayD, now, 'flat', ev); st.pending = null; }
       else st.pending = { side: 'sell', sigD: 'flat', atD: firstFillDay(now), why: 'flat' };
     }
@@ -314,23 +325,23 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
     const p1 = await get(`${TOSS_CANDLES}?symbol=${sym}&interval=1d&count=200&adjusted=true`);
     const nb = p1?.result?.nextBefore;
     const p2 = nb ? await get(`${TOSS_CANDLES}?symbol=${sym}&interval=1d&count=200&adjusted=true&before=${encodeURIComponent(nb)}`) : null;
-    return tossBars([p1, p2].filter(Boolean));
+    return [p1, p2].filter(Boolean);
   };
   // 시세 고르기: 토스 키가 서버에 있으면 6시간에 한 번 토스를 야후와 비교 → 맞으면 토스 · 아니면 야후
   async function bars(sym, t) {
     let key = null; try { key = await tossKey(); } catch { key = null; }
     if (key !== true) { M.src = 'yahoo'; M.note = key === false ? TOSS_NOTE.nokey : ''; return yahoo(sym); }
     if (M.toss.key !== true || t - M.toss.at > MOCK_T.tossProbeMs) {
-      M.toss = { at: t, ok: false, key: true };
+      M.toss = { at: t, ok: false, key: true, mode: '' };
       const yb = await yahoo(sym);
-      let tb = null; try { tb = await toss(sym); } catch { tb = null; }
-      M.toss.ok = !!tb && tossAgrees(tb, yb);
+      let tb = null; try { const pg = await toss(sym); for (const md of TOSS_DAY_MODES) { const x = tossBars(pg, md); if (!tb) tb = x; if (tossAgrees(x, yb)) { tb = x; M.toss.mode = md; break; } } } catch { tb = null; }
+      M.toss.ok = !!tb && !!M.toss.mode;
       log({ kind: 'quote', sym, msg: M.toss.ok ? '토스 시세 확인됨 → 토스' : '토스 시세 확인 필요 → 야후', data: { src: M.toss.ok ? 'toss' : 'yahoo', n: tb ? tb.length : 0 } }, t);
       if (!M.toss.ok) { M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yb; }
       M.src = 'toss'; M.note = TOSS_NOTE.ok; return tb;
     }
     if (!M.toss.ok) { M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yahoo(sym); }
-    try { const tb = await toss(sym); if (tb.length >= 201) { M.src = 'toss'; M.note = TOSS_NOTE.ok; return tb; } } catch { /* 아래 */ }
+    try { const tb = tossBars(await toss(sym), M.toss.mode); if (tb.length >= 201) { M.src = 'toss'; M.note = TOSS_NOTE.ok; return tb; } } catch { /* 아래 */ }
     M.toss.ok = false; M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yahoo(sym);
   }
   async function step0() {

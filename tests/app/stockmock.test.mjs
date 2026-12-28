@@ -161,9 +161,16 @@ test('시세 모양: 야후 일봉 · 5분봉 · 토스 캔들 · 토스가 야�
   assert.deepEqual(M.yhIntra(it), { d: '2026-12-23', open: 10, px: 10.6, t: (s.open + 300e3) }, '프리장 봉은 빼고 첫 정규장 봉 시가');
   const tp = { result: { candles: [{ timestamp: '2026-12-24T00:00:00-05:00', openPrice: '11', highPrice: '11.5', lowPrice: '10.5', closePrice: '11.0', volume: '2' }, { timestamp: '2026-12-25T00:00:00-05:00', openPrice: '1', closePrice: '1' }], nextBefore: null } };
   assert.deepEqual(M.tossBars([tp]).map(x => [x.d, x.o, x.c]), [['2026-12-24', 11, 11]], '휴장일 날짜는 버림');
-  // 맞나: 200개 넘고 마지막 5날 종가 1% 안
-  const y = upBars(210), tg = y.map(x => ({ ...x, c: x.ac * 1.005 })), bad = y.map(x => ({ ...x, c: x.ac * 1.05 }));
+  // 맞나: 200개 넘고 마지막 10날 시가·종가 0.5% 안
+  const y = upBars(210), tg = y.map(x => ({ ...x, c: x.ac * 1.003 })), bad = y.map(x => ({ ...x, c: x.ac * 1.05 }));
   assert.equal(M.tossAgrees(tg, y), true); assert.equal(M.tossAgrees(bad, y), false); assert.equal(M.tossAgrees(tg.slice(-100), y), false);
+  // 🐞 v228.172 검토 하루 밀린 날짜(값은 전날 것)는 안 맞음 → 야후 (미래 값을 과거 날짜로 쓰는 일 없음)
+  const wv = mkBars('2025-12-01', 215, i => 100 * (1 + 0.02 * Math.sin(i * 1.3)) + i * 0.1);
+  const shifted = wv.slice(1).map((x, i) => ({ ...x, o: wv[i].o, c: wv[i].c, ac: wv[i].ac }));
+  assert.equal(M.tossAgrees(wv.map(x => ({ ...x })), wv), true); assert.equal(M.tossAgrees(shifted, wv), false);
+  // 시각 읽기: 'et' 는 그 순간의 뉴욕 날짜 · 'slice' 는 앞 10글자 (한국 시각 글이면 둘이 다름)
+  assert.equal(M.tossDay('2026-12-24T06:00:00+09:00', 'et'), '2026-12-23'); assert.equal(M.tossDay('2026-12-24T06:00:00+09:00', 'slice'), '2026-12-24');
+  assert.equal(M.tossDay('2026-12-24', 'et'), '2026-12-24'); assert.equal(M.tossDay('2026-12-24T00:00:00-05:00'), '2026-12-24');
 });
 
 // 가짜 전달 서버 (야후 · 토스)
@@ -268,7 +275,7 @@ test('연결: 모의만 · 설정 · 백업 · main · sw · 실전 주문 없�
   const html = read('app/index.html'); assert.match(html, /<select name="stockMock"><option value="true">/); assert.match(html, /<input name="stockMockCapUSD" type="number"/);
   const main = read('app/js/main.js');
   assert.match(main, /import \{ makeStockMock \} from '\.\/stockmock\.js'/);
-  assert.match(main, /const stkWriter = \(\) => \{ if \(tgMuted\(\) \|\| stkViewer\(\)\) return false; return true; \};/);
+  assert.match(main, /const stkWriter = \(\) => \{ if \(tgMuted\(\) \|\| stkViewer\(\)\) return false; try \{ if \(S\.roWatch\(\) \|\| engine\.roOn\) return false; \} catch \{ return false; \} return true; \};/, '🐞 v228.172 검토 보기만 창은 안 씀');
   assert.match(main, /const NUMS = \[[^\]]*'stockMockCapUSD'/);
   assert.match(main, /viewer\.link\.cmd\('settings', \{ patch: \{ stockMockHalt: on \} \}\)/);
   assert.match(main, /card\.innerHTML = stkSheetHtml\(k, Date\.now\(\), esc, v, mk\)/);
@@ -281,4 +288,33 @@ test('README: 맨 앞 절 = 📈 주식 모의매매 시작 · 서버 업데이�
   assert.equal(rd.match(/^## .*$/m)[0], '## v228.172 📈 주식 모의매매 시작 (야후 일봉 · S2 200일선 · 토스 자동 전환)');
   assert.ok(rd.includes('curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash'));
   assert.match(read('app/sw.js'), /^const V = 'pt-v228\.172';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.172'/);
+});
+
+test('🐞 v228.172 검토 액면분할은 한 번만 맞춤 (새 봉 없는 걸음 뒤에도) · 멈춘 동안 전부 현금은 전략 매도로 안 바뀜 · 5분봉 없으면 일봉 지금 값', () => {
+  let b = mkBars('2025-01-02', 260, i => 50 + i);
+  const last = b.at(-1).d, nd = C.nextUsOpenDay(last), nd2 = C.nextUsOpenDay(nd);
+  let { st } = M.mockStep(null, b, M.decideAt(last) + MIN);
+  b.push({ d: nd, t: C.usDaySessions(nd).open, o: 310, h: 311, l: 310, c: 311, ac: 311, v: 1 });
+  ({ st } = M.mockStep(st, b, M.decideAt(nd) + MIN)); const q0 = st.qty; assert.ok(q0 > 0);
+  // 1:2 분할 (야후가 과거 값을 반으로) → 개장 전 '다시 시작' 걸음 (새 확정 봉 없음) → 마감 판단 걸음
+  const b2 = b.map(x => ({ ...x, o: x.o / 2, h: x.h / 2, l: x.l / 2, c: x.c / 2, ac: x.ac / 2 }));
+  st = { ...st, halt: { at: 1 } };
+  ({ st } = M.mockStep(st, b2, C.usDaySessions(nd2).open - H, { halt: false }));
+  assert.equal(st.qty, q0 * 2);
+  b2.push({ d: nd2, t: C.usDaySessions(nd2).open, o: 156, h: 157, l: 156, c: 157, ac: 157, v: 1 });
+  ({ st } = M.mockStep(st, b2, M.decideAt(nd2) + MIN));
+  assert.equal(st.qty, q0 * 2, '두 번 곱하지 않음'); assert.equal(st.bh.qty, q0 * 2);
+  // 장 밖에서 🚨 → 다음 개장 '전부 현금' · 그 사이 마감 판단이 와도 그대로 (why flat)
+  const nd3 = C.nextUsOpenDay(nd2), nd4 = C.nextUsOpenDay(nd3);
+  let r = M.mockStep(st, b2, M.decideAt(nd2) + 2 * MIN, { halt: true });
+  assert.equal(r.st.pending.why, 'flat');
+  const b3 = [...b2, { d: nd3, t: C.usDaySessions(nd3).open, o: 158, h: 158, l: 150, c: 150, ac: 150, v: 1 }];
+  // nd3 에 체결 못 하고(멈춘 앱) nd3 마감 뒤 다시 켬 → nd3 시가에 flat 매도 (판단으로 덮지 않음)
+  const r2 = M.mockStep(r.st, b3, M.decideAt(nd3) + MIN, { halt: true });
+  assert.equal(r2.st.qty, 0); assert.equal(r2.st.trades.at(-1).why, 'flat'); assert.equal(r2.st.trades.at(-1).d, nd3);
+  // 장 중 🚨 · 5분봉 없음 → 야후 일봉의 오늘 값(c)으로 바로
+  const b4 = [...b2, { d: nd3, t: C.usDaySessions(nd3).open, o: 158, h: 160, l: 150, c: 155, ac: 155, v: 1 }];
+  const r3 = M.mockStep(st, b4, C.usDaySessions(nd3).open + 2 * H, { halt: true, live: null });
+  assert.equal(r3.st.qty, 0); assert.equal(r3.st.trades.at(-1).px, 155); assert.equal(r3.st.pending, null);
+  void nd4;
 });

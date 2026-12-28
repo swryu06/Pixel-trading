@@ -1073,7 +1073,7 @@ try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 
 // 📈 v228.172 주식 모의매매: 쓰는 기계는 하나 (코인 텔레그램과 같은 규칙 · 서버 모드면 서버 앱 · 아니면 폰 · 서버 보기 폰은 보기만)
 let stkMock = null, stkTossC = { at: 0, v: null };
 function stkViewer() { try { if (viewer?.on) return true; } catch { return false; } return !SRV_HOST && viewOn(engine.cfg); }
-const stkWriter = () => { if (tgMuted() || stkViewer()) return false; return true; };
+const stkWriter = () => { if (tgMuted() || stkViewer()) return false; try { if (S.roWatch() || engine.roOn) return false; } catch { return false; } return true; }; // 🐞 v228.172 검토 🪟 다른 창이 주인(보기만 창)이면 안 씀 (두 창이 같은 장부를 겹쳐 쓰지 않게)
 async function stkTossKey() { // 🔑 서버 상태의 토스 키 참·거짓만 (값은 이 앱에 없음) · 10분 기억
   try { if (!SRV_HOST && typeof srvView?.last?.toss === 'boolean') return srvView.last.toss; } catch { /* 아래 */ }
   if (Date.now() - stkTossC.at < 10 * 60e3) return stkTossC.v;
