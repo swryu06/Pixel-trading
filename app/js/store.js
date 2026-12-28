@@ -976,6 +976,8 @@ export const DEFAULT_SETTINGS = {
   dupWait: 'live',              // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정): 'live' 살아 있는 ⏳ 작전이 있는데 3분 넘게 뒤 다른 회의가 또 작전 → 그 작전이 사면 ×1.5 (한 코인 한도·한 번 손실 한도·하루 손실·현금·다른 키우기와 합쳐 ×1.5 안) · 최근 10건(5건↑) 합 < 0 이면 3일 쉼 · 'off' 예전 그대로 (새 작전이 덮음 · ×1)
   meetFloor: 'live',            // 🛎 v228.x 회의 매수 바닥 (대표님: 관망만 하고 안 삼): 'live' 근무 중 회의 길이 90분 못 사면 조심 관문에만 걸린 승우 사자 후보 1개를 ×0.3 (막는 관문 그대로 · 45분 1번 · 하루 8번 · 최근 8건 합 < −1.5% 면 하루 쉼 · 오늘 손실 ≥ 자산 0.3% 면 그만) · 'off' 예전 그대로
   mfV1: 1,                       // 🛎 v228.x 새로 설치한 폰은 옮기기(mfMigrate) 필요 없음
+  tideBar: 'live',              // 🌊 v228.x 상승장 회의 기준 완화 (대표님 결정): 'live' BTC 15분 > +0.3% · 오른 코인 ≥ 60% · 가운데값 > +0.2% (BTC 60분 > +2.5%·15분 > +1.5% 급등·급락·브레이커면 안 켬) → 회의 기준 −0.5 · 이걸로만 넘어 산 것 ×0.5 · 최근 15건(8건↑) 합 < −1.5% 면 3일 끔 · 'off' 예전 그대로
+  tdV1: 1,                       // 🌊 v228.x 새로 설치한 폰은 옮기기(tdMigrate) 필요 없음
   strongBuy: 'live',            // 💪 v228.x 압도적 합의 매수 (대표님 결정): 'live' 토론 전 표 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 이면 다인 관망·승우 관망이어도 조심 관문만 넘겨 ×1 (손절 멂·공지·BTC 급락·호가 넓음은 관망 · 막는 관문 그대로 · 최근 10건 합 < 0 이면 3일 쉼) · 'off' 예전 그대로
   baseBySize: 'live',           // 🤝 v228.x 합의 바탕 크기별 (대표님 결정): 'live' 바탕(최근 30일 평균 결과)을 대형 · 그 외 따로 (20줄 모자라면 전체 바탕 절반) · 'off' 예전 그대로 (바탕 하나)
   s4V1: 1,                       // 💪 v228.x 새로 설치한 폰은 옮기기(s4Migrate) 필요 없음
@@ -1492,6 +1494,13 @@ export function mfMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.mfV1 >= 1) return false; mfFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 mfMigrate();
+// 🌊 v228.x 상승장 회의 기준 완화 (대표님 결정 · 한 번만 · tdV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
+export function tdFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.tideBar)) v.tideBar = 'live'; v.tdV1 = 1; return v; }
+export function tdMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.tdV1 >= 1) return false; tdFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+tdMigrate();
 // 💪🤝 v228.x 압도적 합의 매수 · 바탕 크기별 (대표님 결정 1·2 · 한 번만 · s4V1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function s4FixS(v) { if (!v || typeof v !== 'object') return v; for (const k of ['strongBuy', 'baseBySize']) if (!['live', 'off'].includes(v[k])) v[k] = 'live'; v.s4V1 = 1; return v; }
 export function s4Migrate(ls = LS) {
