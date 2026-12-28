@@ -4,6 +4,8 @@
 //  🔋 카드가 화면에 보일 때만 · 초당 20번까지 · 절전·숨은 탭이면 멈춤 · 그림자 없음 (발밑 동그란 그늘만) · 서버 페이지에선 안 불림
 import { kit3, glInfo, pillLayout, ELEV } from './office3d.js';
 import { LAB_STAFF, LAB_NAME, LAB_DOT, LAB_FPS, labMode, labDue } from './lab.js';
+import { AGENTS } from './office.js'; // 📡 v228.174 지훈 모습 (사무실 WATCH 색 그대로)
+import { stkVisitNow } from './stkvisit.js';
 
 export const LFX = 9, LFZ = 6.5, LWH = 2.8; // 바닥 반 크기 (18 × 13) · 벽 높이
 const YAW = { '+z': 0, '+x': Math.PI / 2, '-z': Math.PI, '-x': -Math.PI / 2, cam: Math.PI / 4, nw: -Math.PI * 3 / 4 }; // 사람이 보는 쪽 (사람 모델 앞 = +z)
@@ -73,7 +75,7 @@ const MEET_EXIT = {
   acct: [[2.3, 2.5]], fill: [[5.3, 2.5]], stop: [], cfg: [[-7.6, MEET_LANE]],
 };
 
-export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {}, meet = () => ({ on: false, who: new Set() }), stock = [] } = {}) {
+export async function createLab3d(box, { force = false, isPaused = () => false, onPick = () => {}, onFail = () => {}, meet = () => ({ on: false, who: new Set() }), stock = [], visit = stkVisitNow } = {}) {
   const info = glInfo();
   if (!info.ok || (info.soft && !force)) return null;
   const three = await import('./../vendor/three.module.min.js');
@@ -85,11 +87,11 @@ export async function createLab3d(box, { force = false, isPaused = () => false, 
     renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
     renderer.shadowMap.enabled = false; renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1.02; // 사무실과 같음
     wrap.appendChild(renderer.domElement);
-    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock: Array.isArray(stock) ? stock.filter(s => s && STK_SEAT[s.id]) : [] });
+    return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock: Array.isArray(stock) ? stock.filter(s => s && STK_SEAT[s.id]) : [], visit });
   } catch (e) { try { renderer.dispose(); renderer.forceContextLoss?.(); } catch { /* 이미 */ } wrap.remove(); throw e; }
 }
 
-function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock = [] }) {
+function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock = [], visit = () => null }) {
   const { T, C, M, mesh, at, rbox, cyl, sphere, person, pose, chair3, desk3, plant, canvasTex, glowTex, bake, glassBox, roundTable, floorTex, rugTex } = K;
   const own = []; // 이 파일이 만든 그림·재료 (정리용 · 공유 재료 캐시 M 은 안 지움)
   const mat = (o) => { const m = new T.MeshStandardMaterial(o); own.push(m); return m; };
@@ -359,6 +361,27 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock
     c.root.position.set(sp.x, 0, sp.z); c.root.rotation.y = c.yaw;
     stkPeople.push(c);
   }
+  // 📡 v228.174 주식 매도 때 잠깐 들르는 지훈 (연구소 직원 아님 · 그림만 · 평소엔 숨김 · 오류 나도 연구소는 그대로)
+  let vis = null;
+  if (stkPeople.length) {
+    try {
+      const w = AGENTS.WATCH || {}, c = person({ hair: w.hair || '#3a2a1e', shirt: w.shirt || '#1f8a6a', ...(w.pants ? { pants: w.pants } : {}) });
+      c.root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      c.root.visible = false; scene.add(c.root);
+      vis = { c, e: null, on: false, text: '' }; // 말풍선은 이름표 층이 생긴 뒤 처음 들를 때 만듦
+    } catch { vis = null; }
+  }
+  function visStep() {
+    if (!vis) return;
+    let v = null; try { v = visit(); } catch { v = null; }
+    if (!v) { if (vis.on) { vis.on = false; vis.c.root.visible = false; if (vis.e) vis.e.hidden = true; } return; }
+    if (!vis.e) { vis.e = document.createElement('span'); vis.e.className = 'labtag labstkvis'; vis.e.setAttribute('aria-hidden', 'true'); layer.appendChild(vis.e); }
+    if (!vis.on) { vis.on = true; vis.c.root.visible = true; vis.e.hidden = false; }
+    if (vis.text !== v.text) { vis.text = v.text; vis.e.textContent = `📡 지훈 · ${v.text}`; }
+    vis.c.root.position.set(v.x, 0, v.z);
+    vis.c.root.rotation.y = v.phase === 'stand' ? YAW['-z'] : Math.atan2(v.phase === 'in' ? 1 : -1, 0.3) * (v.phase === 'in' ? 1 : -1);
+    const q = proj(v.x, 2.25, v.z); vis.e.style.transform = `translate(${(q.x - 40).toFixed(1)}px,${(q.y - 18).toFixed(1)}px)`;
+  }
   const SPEED = 0.0011; // m/ms
   // 🏛 v228.103 회의: 참석자는 길(MEET_LANE)로 들어와 회의 자리에 앉아 말함 · 끝나면 원래 길(없으면 제자리)로
   const P = ([x, z]) => ({ x, z });
@@ -498,6 +521,7 @@ function makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock
     meetSync(t);
     for (const c of people) step(c, dt, t);
     for (const c of stkPeople) step(c, dt, t);
+    try { visStep(); } catch { /* 그림만 */ }
     renderer.render(scene, cam); dirty = false;
     overlay();
   }

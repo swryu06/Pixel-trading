@@ -573,6 +573,12 @@ export async function handle(req, ctx) {
       if (Number.isFinite(+ctx.proto?.())) out.proto = +ctx.proto();
       return { code: 200, json: { ...out, ok: out.ok !== false, ...extra } };
     }
+    // 🔑 v228.174 카드 '토스 확인': 토스에 조회만 (토큰·계좌·잔고) · 키·토큰 값은 절대 안 나감 · 주문 길은 HTTP 에 없음 (서버 앱 크롬 안 __ptToss 만)
+    if (G && path === '/toss') {
+      if (typeof ctx.tossCheck !== 'function') return bad(404, 'old', 'not found');
+      const r = await ctx.tossCheck();
+      return { code: 200, json: { ok: true, toss: JSON.parse(redactValues(JSON.stringify(r ?? null), vals)) } };
+    }
     if (G && path === '/mode') {
       if (!M) return bad(404, 'old', 'not found');
       const s = M.summary();

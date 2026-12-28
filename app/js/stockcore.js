@@ -193,7 +193,7 @@ const cleanData = v => {
 export function stockLogPush(rows, row, now = Date.now(), cap = LOG_CAP) {
   const a = Array.isArray(rows) ? rows : [];
   const kind = LOG_KINDS.includes(row?.kind) ? row.kind : 'error';
-  const r = { t: Number.isFinite(+row?.t) ? +row.t : now, kind, sym: String(row?.sym ?? '').slice(0, 12), msg: String(row?.msg ?? '').slice(0, cap.msg), data: cleanData(row?.data) };
+  const r = { t: Number.isFinite(+row?.t) ? +row.t : now, kind, sym: String(row?.sym ?? '').slice(0, 12), msg: String(row?.msg ?? '').slice(0, cap.msg), data: cleanData(row?.data), ...(row?.by ? { by: String(row.by).slice(0, 12) } : {}) }; // 👥 v228.174 누가 (🤖 태민 · 📡 지훈 · 🧠 아이)
   const cut = now - cap.days * 864e5, out = a.filter(x => x && +x.t >= cut);
   out.push(r);
   return out.length > cap.rows ? out.slice(out.length - cap.rows) : out;

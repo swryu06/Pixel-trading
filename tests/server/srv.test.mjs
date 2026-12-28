@@ -70,7 +70,7 @@ test('설치 스크립트 문법 (sh · dash · bash) · bash 전용 문법 없�
     assert.ok(statSync(p).mode & 0o111, `${f} 실행 권한`);
   }
   const ins = read('relay/srv-install.sh');
-  for (const m of [/MemoryMax=\$\{MEMMAX\}M/, /MemoryHigh=\$\{MEMHIGH\}M/, /MEMHIGH=\$\(\(\$\{RAM:-0\} \* 50 \/ 100\)\); \[ "\$MEMHIGH" -ge 700 \] \|\| MEMHIGH=700/, /MEMMAX=\$\(\(\$\{RAM:-0\} \* 70 \/ 100\)\); \[ "\$MEMMAX" -ge 850 \] \|\| MEMMAX=850/, /MemorySwapMax=1G/, /OOMScoreAdjust=300/, /OOMScoreAdjust=-900/, /cmp -s \/etc\/pt-srv\/srv-token \/etc\/pt-relay\/srv-token/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv \/var\/lib\/pt-fence\n/, /RestartSec=5\n/, /for f in runner\.mjs lib\.mjs mode\.mjs stream\.mjs mirror\.mjs synccore\.mjs package\.json;/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /cp \/opt\/pt-relay\/Caddyfile\.old \/opt\/pt-relay\/Caddyfile\n\s+systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
+  for (const m of [/MemoryMax=\$\{MEMMAX\}M/, /MemoryHigh=\$\{MEMHIGH\}M/, /MEMHIGH=\$\(\(\$\{RAM:-0\} \* 50 \/ 100\)\); \[ "\$MEMHIGH" -ge 700 \] \|\| MEMHIGH=700/, /MEMMAX=\$\(\(\$\{RAM:-0\} \* 70 \/ 100\)\); \[ "\$MEMMAX" -ge 850 \] \|\| MEMMAX=850/, /MemorySwapMax=1G/, /OOMScoreAdjust=300/, /OOMScoreAdjust=-900/, /cmp -s \/etc\/pt-srv\/srv-token \/etc\/pt-relay\/srv-token/, /OOMPolicy=continue/, /KillMode=mixed/, /ProtectSystem=strict/, /ReadWritePaths=\/var\/lib\/pt-srv \/var\/lib\/pt-fence\n/, /RestartSec=5\n/, /for f in runner\.mjs lib\.mjs mode\.mjs stream\.mjs mirror\.mjs synccore\.mjs toss\.mjs package\.json;/, /RestrictAddressFamilies=/, /caddy validate --config \/opt\/pt-relay\/Caddyfile\.new/, /cmp -s \/opt\/pt-relay\/Caddyfile\.new/, /cp \/opt\/pt-relay\/Caddyfile\.old \/opt\/pt-relay\/Caddyfile\n\s+systemctl restart pt-relay/, /npm ci --omit=dev/, /크롬 켜지는지 시험/, /runuser -u pt-srv/, /Amazon Linux 2 에서는/, /-lt 700/, /grep -q "\$VER"/, /srv-token/, /Restart=always/, /After=network-online\.target pt-relay\.service/, /playwright install --with-deps chromium/, /\/var\/lib\/pt-srv/, /\/etc\/pt-srv/, /useradd --system[^\n]*pt-srv/, /swapon/, /systemctl restart pt-relay/, /\$SRC\/relay\/Caddyfile/, /\$SRC\/server\/\$f/, /sudo pt-keys/])
     assert.match(ins, m);
   assert.match(ins, /SRC="\$\{PT_SRC:-https:\/\/swryu06\.github\.io\/Pixel-trading\}"/);
 });
@@ -316,7 +316,7 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   assert.match(r, /localStorage\.setItem\('pt\.o3d', 'off'\)/);
   assert.doesNotMatch(r, /console\.(log|error)\([^)]*(secret|readSecrets|JSON\.stringify\(s\))/i);
   assert.match(r, /const log = s => console\.log\(redactValues\(s, values\)/);
-  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/mode.mjs', 'server/stream.mjs', 'server/mirror.mjs', 'server/synccore.mjs', 'relay/srv-install.sh', 'relay/pt-keys', 'relay/Caddyfile', 'server/README.md'])
+  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/mode.mjs', 'server/stream.mjs', 'server/mirror.mjs', 'server/synccore.mjs', 'server/toss.mjs', 'relay/srv-install.sh', 'relay/pt-keys', 'relay/Caddyfile', 'server/README.md'])
     assert.doesNotMatch(read(f), /claude-(opus|sonnet|haiku)|gpt-\d/i, f);
   const pkg = JSON.parse(read('server/package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies), ['playwright']);
@@ -325,7 +325,7 @@ test('runner: 127.0.0.1 만 · 키 파일 600 경로 · 가벼운 크롬 옵션 
   assert.equal(lock.packages['node_modules/playwright'].version, pkg.dependencies.playwright);
   // 세 파일 버전 표시가 같아야 설치됨
   assert.equal(pkg.ptSrvVer, L.SRV_VER);
-  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/mode.mjs', 'server/stream.mjs', 'server/mirror.mjs', 'server/synccore.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
+  for (const f of ['server/runner.mjs', 'server/lib.mjs', 'server/mode.mjs', 'server/stream.mjs', 'server/mirror.mjs', 'server/synccore.mjs', 'server/toss.mjs']) assert.ok(read(f).includes('pt-srv-ver: ' + L.SRV_VER), f);
   assert.equal(L.SRV_VER, 'srv-5.1');
   assert.ok(!existsSync(path.join(ROOT, 'server/lease.mjs')), 'v227 임대 코드 없음');
   assert.match(read('relay/srv-install.sh'), new RegExp('VER=' + L.SRV_VER));

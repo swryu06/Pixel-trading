@@ -187,7 +187,7 @@ async function main() {
   if (!(await waitFor(async () => (await relay('GET', '/health')).status === 200, 15e3))) throw new Error('Caddy 안 켜짐\n' + caddyLog.slice(-2000));
   // runner (서버 코드 사본 + playwright)
   const code = path.join(root, 'code');
-  for (const f of ['runner.mjs', 'lib.mjs', 'mode.mjs', 'stream.mjs', 'mirror.mjs', 'synccore.mjs', 'package.json']) copyFileSync(path.join(REPO, 'server', f), path.join(code, f));
+  for (const f of ['runner.mjs', 'lib.mjs', 'mode.mjs', 'stream.mjs', 'mirror.mjs', 'synccore.mjs', 'toss.mjs', 'package.json']) copyFileSync(path.join(REPO, 'server', f), path.join(code, f));
   symlinkSync(NM, path.join(code, 'node_modules'));
   writeFileSync(path.join(root, 'secrets.json'), JSON.stringify({ ...SRVK, relayKey: KEY, relayIP: '127.0.0.1' }), { mode: 0o600 });
   writeFileSync(path.join(root, 'fence-token-srv'), FENCE_TOK);

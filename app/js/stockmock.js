@@ -9,6 +9,10 @@
 //  토스 키 값은 앱에 없음 (서버 상태의 참·거짓만) · 기록(stockLog)엔 비밀 없음 · 오류는 코인 매매로 안 던짐 (stkSandbox)
 import { usDay, usDaySessions, nextUsOpenDay, etDate, kstMdHm, stockCost, stockLogPush, LOG_KEY, STOCK_MODE, LIVE_ALLOWED } from './stockcore.js';
 import { stkSandbox, stkProofJudge, STK_PROOF, stkSplitGuess, splitLabel, stkCacheRegister } from './stockguard.js';
+import { kstDate, kstHm } from './stockcore.js';
+import { aiCfg, aiSumDue, aiSummaryText, aiLimitLine, AI_HARD_LINE, AI_BY } from './stockinspect.js';
+import { LIVE_KEY, liveCfg, liveGate, liveAdopt, liveRun, liveOff, liveLines } from './stocklive.js';
+import { stkVisitText } from './stkvisit.js';
 
 export const MOCK_KEY = 'stockMock';
 export const MOCK_CAP_DEF = 10000;
@@ -376,7 +380,38 @@ export function v1Need(st, cfg) {
   const t = st?.w?.swing?.TSLL, bh = st?.bh?.TSLL;
   return ['VOO', 'SPXL', 'TQQQ', 'NVDL', ...(cfg?.swingMode === 'half' || t?.qty > 0 || t?.cash > 0 || st?.pend?.['swing.TSLL'] || bh?.qty > 0 || bh?.cash > 0 ? ['TSLL'] : [])];
 }
-const halted = (st, w) => !!(st.halt?.all || (w !== 'vault' && st.halt?.[w]));
+// 🚨 v228.174 '전부 현금' 은 레버리지만 (대표님 '나') · 🏦 금고 VOO 는 어떤 길로도 안 팖 · 멈춰도 금고 적립 매수는 그대로
+export const V1_SC = Object.freeze({ swing: Object.freeze(['swing']), core: Object.freeze(['core']), all: Object.freeze(['core', 'swing']) });
+// 🔑 v228.174 실전 주문 접수 시간 (토스 명세: 금액 주문·소수점 수량은 정규장 시작 ~ 마감 1시간 전만) · 개장 5분 뒤부터 · 마감 65분 전까지
+export const LIVE_T = Object.freeze({ afterOpenMin: 5, cutoffMin: 65 });
+export function firstLiveDay(now) { const d = etDate(now), s = usDaySessions(d); return s && now < s.close - LIVE_T.cutoffMin * 60e3 ? d : nextUsOpenDay(d); }
+// 👥 v228.174 주식 직원 역할 (코드만 · AI 없음): 🤖 태민 = 사기 (입금 나눔 · 재진입 · VOO) · 📡 지훈 = 팔기 (200일선 이탈 · 🔒 수익 확정 · 🚨) · 🧠 아이 = 주문 검사 · 요약
+export const STK_BY = Object.freeze({ buy: '🤖 태민', sell: '📡 지훈', ai: '🧠 아이' });
+export function stkBy(e) {
+  if (!e) return STK_BY.buy;
+  if (e.kind === 'error' || e.kind === 'ai') return STK_BY.ai;
+  if (e.side === 'sell' || e.act === 'sell' || e.act === 'trim' || ['lock', 'lockrun', 'locked'].includes(e.kind) || (e.kind === 'halt' && !e.resume)) return STK_BY.sell;
+  return STK_BY.buy;
+}
+const usdS = x => `$${(Math.round((+x || 0) * 100) / 100).toLocaleString('en-US')}`;
+export function planText(e) {
+  const s = e.sym || kSp(e.k || '')[1] || '', u = usdS(e.usd);
+  if (e.act === 'sell') return e.why === 'flat' ? `${STK_BY.sell}: 🚨 ${s} → 전량 매도 (레버리지만 현금 · VOO 금고는 그대로)` : e.why === 'swingSPXL' ? `${STK_BY.sell}: ${s} (SPXL 200일선 이탈) → 내일 시작가 전량 매도` : `${STK_BY.sell}: ${s} 200일선 이탈 → 내일 시작가 전량 매도`;
+  if (e.act === 'trim') return `${STK_BY.sell}: 🔒 수익 확정 ${s} ${u} 줄여 팖 → VOO 로`;
+  if (s === 'VOO') return `${STK_BY.buy}: VOO ${u} 매수${e.lock ? ' (🔒 확정 돈 · 줄이기 매도 체결 뒤)' : ''}`;
+  return `${STK_BY.buy}: ${s} ${e.why === 'swingSPXL' ? 'SPXL ' : ''}200일선 위 → 내일 시작가 대기 현금 ${u} 매수`;
+}
+// 계획이 바뀐 칸만 '계획' 사건으로 (카드 · 텔레그램 · 기록에 누가 하는지 붙임)
+function planEv(st, before, d, ev) {
+  const P = s => +st.px?.[s]?.c || 0;
+  for (const [k, p] of Object.entries(st.pend || {})) {
+    if (JSON.stringify(before?.[k]) === JSON.stringify(p)) continue;
+    const [w, s] = kSp(k), b = st.w[w]?.[s]; if (!b) continue;
+    const usd = p.act === 'buy' ? b.cash : p.act === 'trim' ? b.qty * P(s) * Math.min(1, +p.frac || 0) : b.qty * P(s);
+    ev.push({ kind: 'plan', k, wal: w, sym: s, act: p.act, why: p.why, usd: r2(usd), d, atD: p.atD, ...(p.lock ? { lock: true } : {}) });
+  }
+}
+const halted = (st, w) => w !== 'vault' && !!(st.halt?.all || st.halt?.[w]);
 function wants(st, w, s, R) {
   if (halted(st, w)) return false;
   if (w === 'vault') return true;
@@ -456,6 +491,9 @@ function fillDay(st, d, O, t, ev) {
     if (st.w[w][s].cash >= V1.minUSD) buyAll(st, w, s, px, d, t, p.why, ev);
     delete st.pend[k];
   }
+  bhDay(st, d, O);
+}
+function bhDay(st, d, O) {
   for (const [s, h] of Object.entries(st.bh || {})) { // 📊 'DCA로 그냥 샀으면': 규칙 없이 같은 시가에 사서 들고만
     const px = O(s);
     if (h.cash >= V1.minUSD && h.atD <= d && px > 0) { h.qty = r8(h.qty + h.cash * (1 - C1) / px); h.cash = 0; }
@@ -493,29 +531,60 @@ export function v1Value(st) {
   const dep = (st?.deps || []).reduce((a, x) => a + (+x.usd || 0), 0);
   return { tot: r2(tot), lev: r2(lev), levPct: tot > 0 ? r4(lev / tot * 100) : 0, wal, bh: r2(bh), dep: r2(dep), retPct: dep > 0 ? r4((tot / dep - 1) * 100) : null, bhPct: dep > 0 ? r4((bh / dep - 1) * 100) : null };
 }
-// 🔒 수익 확정 계획: 레버리지 보유 값 ≥ 전체 × 80% (딱 80% 도) → (레버리지 − 전체 × 70%) 를 남길 레버리지 칸에서 값 비율대로
-//  🐞 v228.173 검토: 같은 날 200일선·🚨 매도가 잡힌 칸은 다음 시가에 어차피 전부 현금 → 레버리지 합계에서도 뺌 (② 먼저 → 남은 비중으로 ① 다시 계산 · 겹쳐 팔기 없음)
+// 📐 v228.174 하루 체크 ③ 을 위한 '다음 시가 뒤 모습' (오늘 잡힌 ① 이탈 매도 · ② 재진입/입금 매수 · 이미 잡힌 🔒 줄이기 반영 · 비용은 무시)
+//  전체 = VOO + 레버리지 + 모든 대기 현금 (대표님 요청 그대로 · 카드 도움말에도) · 레버리지 = SPXL + TQQQ + NVDL + TSLL
+export function v1Proj(st) {
+  const P = s => +st?.px?.[s]?.c || 0, pos = {};
+  let tot = 0, lev = 0;
+  for (const [w, s] of V1.keys) {
+    const b = st?.w?.[w]?.[s] || bk0(), p = st?.pend?.[kOf(w, s)], v = b.qty * P(s);
+    tot += b.cash + v;
+    if (!V1.lev.includes(s)) continue;
+    let pv = p?.act === 'sell' ? 0 : p?.act === 'trim' ? v * (1 - Math.min(1, +p.frac || 0)) : v;
+    if ((p?.act === 'buy' || (p?.act === 'trim' && p.buy)) && b.cash >= V1.minUSD) pv += b.cash;
+    pos[kOf(w, s)] = r2(pv); lev += pv;
+  }
+  return { tot: r2(tot), lev: r2(lev), levPct: tot > 0 ? r4(lev / tot * 100) : 0, pos };
+}
+// 🔒 수익 확정 계획 (하루 체크 ③ · 가장 나중): ①·② 뒤 모습에서 레버리지 ≥ 전체 × 80% (딱 80% 도) → 넘친 돈 = 레버리지 − 전체 × 70%
+//  먼저 오늘 잡힌 ② 레버리지 매수를 줄여 그 돈을 VOO 로 (같은 날 사고팔기 없음) → 남은 만큼만 ① 로 안 파는 레버리지 칸에서 값 비율대로 줄임 · VOO 는 절대 안 팖
+//  🐞 v228.174 고침: 예전엔 ① 로 다 팔 칸도 레버리지에 넣어 (82% + SPXL 이탈 날) 다른 칸까지 팔았음 · 재진입 매수는 안 넣어 다음 날 다시 팔았음
 export function lockPlan(st, d, atD) {
-  const v = v1Value(st), tot = v.tot;
-  if (!(tot > 0)) return null;
+  const pr = v1Proj(st), tot = pr.tot;
+  if (!(tot > 0) || pr.lev < V1.lockAt * tot - 1e-6) return null;
+  const ex = pr.lev - V1.lockTo * tot;
+  if (!(ex > 0)) return null;
   const P = s => +st.px?.[s]?.c || 0;
-  const keep = V1.keys.filter(([w, s]) => V1.lev.includes(s) && st.w[w][s].qty > 0 && st.pend[kOf(w, s)]?.act !== 'sell');
-  const kv = keep.reduce((a, [w, s]) => a + st.w[w][s].qty * P(s), 0), lev = r2(kv);
-  if (lev < V1.lockAt * tot - 1e-6) return null;
-  const ex = Math.min(lev - V1.lockTo * tot, kv);
-  if (!(ex > 0) || !(kv > 0)) return null;
-  const frac = r8(ex / kv), parts = {};
-  for (const [w, s] of keep) parts[kOf(w, s)] = r2(st.w[w][s].qty * P(s) * frac);
-  return { d, atD, levPct: r2(lev / tot * 100), tot: r2(tot), lev: r2(lev), ex: r2(ex), frac, ks: keep.map(([w, s]) => kOf(w, s)), parts };
+  const buys = V1.keys.filter(([w, s]) => V1.lev.includes(s) && st.pend?.[kOf(w, s)]?.act === 'buy' && st.w[w][s].cash >= V1.minUSD);
+  const bsum = buys.reduce((a, [w, s]) => a + st.w[w][s].cash, 0), net = Math.min(ex, bsum), cut = {};
+  if (net > 0) for (const [w, s] of buys) cut[kOf(w, s)] = r6(st.w[w][s].cash * net / bsum);
+  const rest = r6(ex - net);
+  const keep = V1.keys.filter(([w, s]) => V1.lev.includes(s) && st.w[w][s].qty > 0 && !['sell', 'trim'].includes(st.pend?.[kOf(w, s)]?.act));
+  const kv = keep.reduce((a, [w, s]) => a + st.w[w][s].qty * P(s), 0);
+  const frac = rest > 0.005 && kv > 0 ? r8(Math.min(1, rest / kv)) : 0, parts = {};
+  if (frac > 0) for (const [w, s] of keep) parts[kOf(w, s)] = r2(st.w[w][s].qty * P(s) * frac);
+  if (!(frac > 0) && !(net > 0)) return null;
+  return { d, atD, levPct: r2(pr.levPct), tot: r2(tot), lev: r2(pr.lev), ex: r2(ex), net: r2(net), cut, frac, ks: frac > 0 ? keep.map(([w, s]) => kOf(w, s)) : [], parts };
 }
 function applyLock(st, plan, atD) {
-  for (const k of plan.ks) {
+  let moved = 0;
+  for (const [k, c] of Object.entries(plan.cut || {})) { // ② 매수 줄임 → 그 돈은 금고로 (VOO 매수)
     const [w, s] = kSp(k), b = st.w[w][s], p = st.pend[k];
-    if (!(b.qty > 0) || p?.act === 'sell' || halted(st, w)) continue;
-    st.pend[k] = { act: 'trim', frac: plan.frac, atD, sigD: plan.d, why: 'lock', buy: p?.act === 'buy' };
+    if (p?.act !== 'buy' || halted(st, w)) continue;
+    const a = r6(Math.min(c, b.cash)); b.cash = r6(b.cash - a); st.w.vault.VOO.cash = r6(st.w.vault.VOO.cash + a); moved += a;
+    if (b.cash < V1.minUSD) delete st.pend[k];
   }
-  if (!halted(st, 'vault')) { const p = st.pend['vault.VOO']; st.pend['vault.VOO'] = { act: 'buy', atD: p?.act === 'buy' && p.atD < atD ? p.atD : atD, sigD: plan.d, why: 'vault', lock: true }; }
-  st.lock.last = { d: plan.d, atD, ex: plan.ex, levPct: plan.levPct };
+  let trims = 0;
+  for (const k of plan.ks || []) {
+    const [w, s] = kSp(k), b = st.w[w][s], p = st.pend[k];
+    if (!(b.qty > 0) || p?.act === 'sell' || p?.act === 'trim' || halted(st, w)) continue;
+    st.pend[k] = { act: 'trim', frac: plan.frac, atD, sigD: plan.d, why: 'lock', buy: false }; trims++;
+    if (p?.act === 'buy' && b.cash >= V1.minUSD) { st.w.vault.VOO.cash = r6(st.w.vault.VOO.cash + b.cash); moved += b.cash; b.cash = 0; } // 남은 매수 돈도 금고로 (줄이는 칸은 안 삼)
+  }
+  // 🏦 금고 VOO 매수: 줄인 매수 돈은 바로 · 🔒 줄이기 돈은 그 매도가 체결된 뒤 (실전: 체결 확인 뒤 같은 장 시장가 · 모의: 같은 시가 · README 참고)
+  const p = st.pend['vault.VOO'];
+  st.pend['vault.VOO'] = { act: 'buy', atD: p?.act === 'buy' && p.atD < atD ? p.atD : atD, sigD: plan.d, why: 'vault', ...(trims > 0 ? { lock: true } : {}) };
+  st.lock.last = { d: plan.d, atD, ex: plan.ex, net: r2(moved), levPct: plan.levPct };
 }
 function autoDca(st, d, cfg, now, ev) {
   st.dca = st.dca && typeof st.dca === 'object' ? st.dca : { since: '', done: [] };
@@ -532,6 +601,16 @@ function autoDca(st, d, cfg, now, ev) {
 const lastFinal = (bars, now) => { for (let i = (bars?.length || 0) - 1; i >= 0; i--) if (barFinal(bars[i].d, now)) return i; return -1; };
 function blankV2(now, cfg) {
   return { v: 2, mode: STOCK_MODE, ver: v1Version(), cap: cfg.cap, startAt: now, startD: firstFillDay(now), lastD: '', w: v1Wallets(), px: {}, dec: {}, pend: {}, deps: [], dca: { since: cfg.dcaUSD > 0 ? etDate(now) : '', done: [] }, lock: { n: 0, usd: 0, plan: null, last: null, reqDone: cfg.lockReq || '', alertD: '' }, halt: { all: cfg.halt.all, core: cfg.halt.core, swing: cfg.halt.swing }, bh: {}, trades: [], eq: [], proof: null, hbD: '', swingMode: cfg.swingMode };
+}
+export const v1Blank = (now, cfg = v1Cfg({})) => blankV2(now, cfg);
+// 🔑 v228.174 실전 장부를 토스 잔고로 맞춘 뒤 그날 판단으로 다시 계획 (하루 체크 ①→②→③ 그대로 · 마감 판단과 같은 코드)
+export function v1Replan(st, cfg = v1Cfg({}), atD, sigD) {
+  const R = v1Ratios(cfg); st.pend = st.pend || {};
+  swingCash(st, R);
+  for (const [w, s] of V1.keys) planBucket(st, w, s, R, atD, sigD);
+  const plan = st.halt?.all ? null : lockPlan(st, sigD, atD);
+  if (plan && cfg.lockMode === 'auto') applyLock(st, plan, atD); else if (plan) st.lock.plan = plan;
+  return st;
 }
 // 처음: 확정된 마지막 일봉으로 판단만 (지난 날을 소급하지 않음) · 시작 돈 = 첫 입금 (다음 개장 시가)
 export function v1Init({ barsBy, now, cfg = v1Cfg({}) }) {
@@ -564,8 +643,9 @@ function eqRow(st, d) { const v = v1Value(st); return { d, v: v.tot, bh: v.bh, l
 const freshV2 = (st, cfg) => st?.v === 2 && !(st.trades || []).length && (st.deps || []).every(x => x.src === 'start') && +st.cap !== +cfg.cap;
 // ── 🧮 한 걸음 (순수): 장부 + 종목별 일봉 + 지금 → { st, ev }
 //  ① 밀린 마감 날마다: 입금(그 시가 전) → 그날 시가 체결 → 그날 종가로 판단 · 자동 적립 · 🔒 확인 ② 오늘 시가 체결 ③ 남은 입금 ④ 🔒 실행 버튼 ⑤ 🚨 현금·다시 시작
-export function v1Step(st0, barsBy, now, { live = {}, cfg = v1Cfg({}) } = {}) {
-  const ev = [];
+//  exec 'live' (v228.174 실전): 판단·계획만 같은 코드로 · 체결은 토스 주문 결과로만 (stocklive.js) → 여기선 시가 체결을 안 함 ('DCA로 그냥 샀으면' 비교만)
+export function v1Step(st0, barsBy, now, { live = {}, cfg = v1Cfg({}), exec = 'mock' } = {}) {
+  const ev = [], LV = exec === 'live';
   if (!barsBy || !Array.isArray(barsBy.SPXL) || !barsBy.SPXL.length) return { st: st0, ev };
   if (!st0 || typeof st0 !== 'object' || (st0.v !== 1 && st0.v !== 2) || freshV2(st0, cfg)) {
     const st = v1Init({ barsBy, now, cfg });
@@ -601,7 +681,8 @@ export function v1Step(st0, barsBy, now, { live = {}, cfg = v1Cfg({}) } = {}) {
     const bar = s => { const i = idx[s]?.get(d); return i == null ? null : barsBy[s][i]; };
     if (need.some(s => !bar(s)) && now - decideAt(d) < MOCK_T.staleH * 3600e3) { broke = true; break; } // 그날 봉이 아직 안 온 종목 → 조금 뒤 다시 (12시간 넘으면 있는 것만)
     credit(d);
-    fillDay(st, d, s => bar(s)?.o, fillAt(d) ?? now, ev);
+    if (LV) bhDay(st, d, s => bar(s)?.o); else fillDay(st, d, s => bar(s)?.o, fillAt(d) ?? now, ev);
+    const pend0 = JSON.stringify(st.pend);
     const hold = {};
     for (const s of V1.syms) { const b = bar(s); if (!b) continue; st.px[s] = { d, c: b.c }; const dc = smaAt(barsBy[s], idx[s].get(d)); if (dc) { st.dec[s] = { d, ...dc }; hold[s] = dc.hold; } }
     autoDca(st, d, cfg, now, ev);
@@ -611,6 +692,7 @@ export function v1Step(st0, barsBy, now, { live = {}, cfg = v1Cfg({}) } = {}) {
     const plan = st.halt.all ? null : lockPlan(st, d, atD);
     st.lock.levPct = r2(v1Value(st).levPct); st.lock.plan = null;
     if (plan) { ev.push({ kind: 'lock', mode: cfg.lockMode, ...plan }); if (cfg.lockMode === 'auto') applyLock(st, plan, atD); else st.lock.plan = plan; }
+    planEv(st, JSON.parse(pend0), d, ev);
     ev.push({ kind: 'decide', d, hold, act: Object.fromEntries(Object.entries(st.pend).map(([k, p]) => [k, p.act])) });
     st.lastD = d; st.eq.push(eqRow(st, d));
   }
@@ -620,34 +702,36 @@ export function v1Step(st0, barsBy, now, { live = {}, cfg = v1Cfg({}) } = {}) {
   const tb = s => (barsBy[s] || []).find(b => b.d === today);
   const openOf = s => (live?.[s]?.d === today && live[s].open > 0 ? live[s].open : tb(s)?.o > 0 ? tb(s).o : null);
   const pxNow = s => (live?.[s]?.d === today && live[s].px > 0 ? live[s].px : tb(s)?.c > 0 ? tb(s).c : null);
-  if (!broke && fa != null && now >= fa && today > st.lastD) { credit(today); fillDay(st, today, openOf, fa, ev); }
+  if (!broke && fa != null && now >= fa && today > st.lastD) { credit(today); if (LV) bhDay(st, today, openOf); else fillDay(st, today, openOf, fa, ev); }
   // ③ 남은 입금 (다음 시가에)
   credit(null);
   // ④ 🔒 '수익 확정 실행' (알림 + 버튼 방식 · 마지막 마감 계획 그대로 · 다음 개장 시가)
   if (cfg.lockReq && cfg.lockReq !== st.lock.reqDone) {
     st.lock.reqDone = cfg.lockReq;
-    if (st.lock.plan && !st.halt.all) { applyLock(st, st.lock.plan, firstFillDay(now)); ev.push({ kind: 'lockrun', d: st.lock.plan.d, ex: st.lock.plan.ex }); st.lock.plan = null; }
+    const fresh = st.lock.plan && !st.halt.all ? lockPlan(st, st.lock.plan.d, firstFillDay(now)) : null; // 🐞 v228.174 누른 때 모습으로 다시 계산 (그새 체결된 매수·이탈 반영)
+    if (fresh) { const p0 = structuredClone(st.pend); applyLock(st, fresh, firstFillDay(now)); planEv(st, p0, st.lastD, ev); ev.push({ kind: 'lockrun', d: fresh.d, ex: fresh.ex }); st.lock.plan = null; }
+    else if (st.lock.plan) { st.lock.plan = null; ev.push({ kind: 'decide', msg: '🔒 수익 확정: 할 일 없음 (지금은 80% 안 넘음)', d: st.lastD }); }
     else ev.push({ kind: 'decide', msg: '🔒 수익 확정: 할 일 없음 (80% 안 넘음)', d: st.lastD });
   }
-  // ⑤ 🚨 현금 (범위: 스윙만 · 본진만 · 전부(금고 포함)) · ▶ 다시 시작
-  const sess = usDaySessions(today), inReg = !!sess && now >= sess.open && now < sess.close && fa != null && now >= fa;
-  const SC = { swing: ['swing'], core: ['core'], all: ['vault', 'core', 'swing'] };
+  // ⑤ 🚨 현금 (범위: 스윙만 · 본진만 · 전부 = 레버리지 전부 · 🏦 금고 VOO 는 절대 안 팖) · ▶ 다시 시작
+  const sess = usDaySessions(today), inReg = !LV && !!sess && now >= sess.open && now < sess.close && fa != null && now >= fa;
+  const SC = V1_SC;
   for (const sc of ['all', 'core', 'swing']) {
     if (!cfg.halt[sc] || st.halt[sc]) continue;
-    st.halt[sc] = true; st.halt.at = now; ev.push({ kind: 'halt', scope: sc, d: today, msg: `🚨 ${sc === 'all' ? '전부 (금고 포함)' : sc === 'core' ? '본진만' : '스윙만'} 현금` });
+    st.halt[sc] = true; st.halt.at = now; ev.push({ kind: 'halt', scope: sc, d: today, msg: `📡 지훈: 🚨 ${sc === 'all' ? '레버리지 전부 (VOO 금고는 그대로)' : sc === 'core' ? '본진만' : '스윙만'} 현금` });
     for (const [w, s] of V1.keys) {
       if (!SC[sc].includes(w)) continue;
       const k = kOf(w, s), b = st.w[w][s], p = st.pend[k];
       if (p && p.act !== 'sell') delete st.pend[k];
       if (!(b.qty > 0)) continue;
       const px = pxNow(s);
-      if (inReg && px && today > st.lastD) { sellQty(st, w, s, b.qty, px, today, now, 'flat', ev); delete st.pend[k]; } else st.pend[k] = { act: 'sell', atD: firstFillDay(now), sigD: 'flat', why: 'flat' };
+      if (inReg && px && today > st.lastD) { sellQty(st, w, s, b.qty, px, today, now, 'flat', ev); delete st.pend[k]; } else { st.pend[k] = { act: 'sell', atD: LV ? firstLiveDay(now) : firstFillDay(now), sigD: 'flat', why: 'flat' }; ev.push({ kind: 'plan', k, sym: s, act: 'sell', why: 'flat', d: today, atD: st.pend[k].atD }); }
     }
   }
   for (const sc of ['all', 'core', 'swing']) {
     if (cfg.halt[sc] || !st.halt[sc]) continue;
     st.halt[sc] = false; ev.push({ kind: 'halt', scope: sc, resume: true, d: today, msg: `▶ 다시 시작 (${sc === 'all' ? '전부' : sc === 'core' ? '본진' : '스윙'})` });
-    const at = firstFillDay(now);
+    const at = LV ? firstLiveDay(now) : firstFillDay(now);
     for (const [w, s] of V1.keys) {
       if (!SC[sc].includes(w) || halted(st, w)) continue;
       const k = kOf(w, s), b = st.w[w][s];
@@ -690,9 +774,9 @@ export function v1LockText(e) {
 }
 const WHY_KO = { vault: '금고', core200: '200일선', swingSPXL: 'SPXL 거름', flat: '🚨', lock: '🔒 확정', s2: 'S2' };
 // ── 🃏 v1.0 카드 (짧은 한국말 · 접는 묶음 · 화면은 stockseats.js 가 그림)
-export function v1Card(st, now, { src = 'yahoo', note = '', on = true, viewer = false, err = '', cfg = v1Cfg({}) } = {}) {
+export function v1Card(st, now, { src = 'yahoo', note = '', on = true, viewer = false, err = '', cfg = v1Cfg({}), live = false } = {}) {
   const H = st?.v === 2 ? st.halt || {} : {};
-  const status = !on ? '주식 모의 꺼짐 (⚙ 📈 주식 모의)' : H.all ? '🚨 전부 현금 · 멈춤 (▶ 다시 시작 누르면 이어서)' : 'v1.0 모의 매매 중 · 30:50:20';
+  const status = !on ? '주식 모의 꺼짐 (⚙ 📈 주식 모의)' : H.all ? '🚨 레버리지 전부 현금 · 멈춤 (VOO 금고는 그대로 · ▶ 다시 시작 누르면 이어서)' : live ? 'v1.0 🔴 실전 매매 중 · 30:50:20 (토스)' : 'v1.0 모의 매매 중 · 30:50:20';
   const head = [status, `시세 출처: ${SRC_KO[src] || '야후'}${note ? ` (${note})` : ''}`];
   if (!H.all && H.core) head.push('🚨 본진만 현금 · 본진 멈춤');
   if (!H.all && H.swing) head.push('🚨 스윙만 현금 · 스윙 멈춤');
@@ -701,7 +785,7 @@ export function v1Card(st, now, { src = 'yahoo', note = '', on = true, viewer = 
   const btnsH = [
     H.swing ? { id: 'stk-resume-swing', t: '▶ 스윙 다시' } : { id: 'stk-flat-swing', t: '🚨 스윙만 현금' },
     H.core ? { id: 'stk-resume-core', t: '▶ 본진 다시' } : { id: 'stk-flat-core', t: '🚨 본진만 현금' },
-    H.all ? { id: 'stk-resume', t: '▶ 다시 시작' } : { id: 'stk-flat', t: '🚨 전부 현금 (금고 포함)' },
+    H.all ? { id: 'stk-resume', t: '▶ 다시 시작' } : { id: 'stk-flat', t: '🚨 전부 현금 (레버리지만 · VOO 금고는 그대로)' },
   ];
   if (!st || st.v !== 2) return { status, head: [...head, on ? '⏳ 첫 일봉 받는 중' : ''].filter(Boolean), secs: [], btns: on ? [{ id: 'stk-dep', t: '💵 입금 기록' }] : [], halted: !!H.all, badge: '' };
   const v = v1Value(st), tot = v.tot || 0, sh = x => (tot > 0 ? `${Math.round(x / tot * 100)}%` : '—');
@@ -715,18 +799,20 @@ export function v1Card(st, now, { src = 'yahoo', note = '', on = true, viewer = 
     const dist = w === 'vault' ? (st.dec?.VOO ? ` · 200일선 ${pct(st.dec.VOO.distPct)} (참고만)` : '') : ` · ${w === 'swing' ? 'SPXL ' : ''}200일선 ${pct(dc?.distPct)}${dc?.d ? ` (${dc.d.slice(5)})` : ''}`;
     hold.push(b.qty > 0 ? `${s} ${qtyS(b.qty)}주 ${usd(b.qty * P)} · 평단 ${usd2(b.avgCost)}${dist}` : `${s} 현금 ${usd(b.cash)}${dist}`);
   }
-  const lp = r2(v.levPct), badge = lp >= V1.lockAt * 100 ? '🔒 수익 확정' : '';
-  const lockL = [`레버리지 ${Math.round(lp)}% (목표 70% · 80% 넘으면 확정)${badge ? ` · ${badge}` : ''}`, cfg.lockMode === 'manual' ? '방식: 알림 + 버튼 (⚙)' : '방식: 자동 (다음 개장 시가에 팔아 VOO 로)'];
+  // 🐞 v228.174 배지·비중은 lockPlan 과 같은 '이탈 매도·재진입 뒤' 숫자 (이탈 날 거짓 배지 없음)
+  const pj = v1Proj(st), lp = r2(pj.levPct), trimP = Object.values(st.pend || {}).some(p => p.act === 'trim');
+  const badge = lp >= V1.lockAt * 100 || trimP || st.lock?.plan ? '🔒 수익 확정' : '';
+  const lockL = [`레버리지 ${Math.round(lp)}% (다음 시가 뒤 · 목표 70% · 80% 되면 확정)${badge ? ` · ${badge}${trimP ? ' 예정' : ''}` : ''}`, '비중 = 레버리지(SPXL+TQQQ+NVDL+TSLL) ÷ 전체(VOO + 레버리지 + 모든 대기 현금) · 하루 체크 순서: ① 200일선 이탈 매도 → ② 재진입·입금 매수 → ③ 🔒 (② 매수부터 줄여 VOO 로 · VOO 는 절대 안 팖)', cfg.lockMode === 'manual' ? '방식: 알림 + 버튼 (⚙)' : '방식: 자동 (다음 개장에 팔아 VOO 로 · VOO 매수는 매도 체결 뒤)'];
   if (st.lock?.plan) lockL.push(`계획: ${usd(st.lock.plan.ex)} 팔아 VOO 로 (${st.lock.plan.d} 종가 · ${Math.round(st.lock.plan.levPct)}%)`);
   lockL.push(`지금까지 ${st.lock?.n || 0}번 · ${usd(st.lock?.usd)} VOO 로 확정`);
   const deps = st.deps.slice(-3).reverse().map(x => `${x.d || '—'} ${usd(x.usd)} ${{ auto: '자동', start: '시작', v1: '예전 시작', manual: '수동' }[x.src] || ''}`.trim());
   const dcaL = [cfg.dcaUSD > 0 ? `🔁 자동 적립: 매달 ${cfg.dcaDay}일 ${usd(cfg.dcaUSD)} (그날 뒤 첫 마감 확인 · 다음 시가)` : '🔁 자동 적립 꺼짐 (⚙ 📈 자동 적립 금액)', ...deps.map(x => `💵 ${x}`)];
   const nd = nextDecideAt(now), pe = Object.entries(st.pend || {}), at = pe.map(([, p]) => p.atD).sort()[0];
   const TR = { buy: '매수', sell: '매도', trim: '확정 매도' };
-  const nextL = [`다음 판단: KST ${nd ? kstMdHm(nd) : '—'} (마감 20분 뒤)`, at ? `다음 체결: KST ${kstMdHm(fillAt(at))} · ${pe.filter(([, p]) => p.atD === at).map(([k, p]) => `${kSp(k)[1]} ${TR[p.act]}${p.why === 'flat' ? ' 🚨' : ''}`).join(' · ')}` : '다음 체결: 없음'];
+  const nextL = [`다음 판단: KST ${nd ? kstMdHm(nd) : '—'} (마감 20분 뒤)`, at ? `다음 체결: KST ${kstMdHm(fillAt(at))} · ${pe.filter(([, p]) => p.atD === at).map(([k, p]) => `${p.act === 'buy' ? '🤖' : '📡'} ${kSp(k)[1]} ${TR[p.act]}${p.why === 'flat' ? ' 🚨' : ''}`).join(' · ')}` : '다음 체결: 없음'];
   const cmp = [`모의 ${usd(tot)} (${pct(v.retPct, 2)}) vs DCA로 그냥 샀으면 ${usd(v.bh)} (${pct(v.bhPct, 2)})`, `시작 ${st.startD} · 비용 편도 0.13% · 소수점 주 (모의)`];
   if (st.mig) cmp.push('🔁 예전 SPXL 모의 장부를 본진 SPXL 칸으로 옮김');
-  const trades = (st.trades || []).slice(-5).reverse().map(x => `${x.d} ${x.sym || 'SPXL'} ${x.side === 'buy' ? '매수' : '매도'} ${qtyS(x.qty)}주 @ $${(+x.px || +x.fillPx || 0).toFixed(2)} · ${WHY_KO[x.why] || ''}${fin(x.netPct) ? ` · ${pct(x.netPct, 2)}` : ''}`);
+  const trades = (st.trades || []).slice(-5).reverse().map(x => `${x.side === 'buy' ? STK_BY.buy : STK_BY.sell} ${x.d} ${x.sym || 'SPXL'} ${x.side === 'buy' ? '매수' : '매도'} ${qtyS(x.qty)}주 @ $${(+x.px || +x.fillPx || 0).toFixed(2)} · ${WHY_KO[x.why] || ''}${fin(x.netPct) ? ` · ${pct(x.netPct, 2)}` : ''}`);
   const btns = [{ id: 'stk-dep', t: '💵 입금 기록' }];
   if (cfg.lockMode === 'manual' && st.lock?.plan && !H.all) btns.push({ id: 'stk-lock', t: '🔒 수익 확정 실행' });
   return {
@@ -744,29 +830,53 @@ export function v1Card(st, now, { src = 'yahoo', note = '', on = true, viewer = 
     btns: [...btns, ...btnsH],
   };
 }
+// 🧠 v228.174 아이 하루 요약 글 (모의·실전 같은 모양)
+export function stkSummary(st, t, { mode = '모의', late = false } = {}) {
+  const P = s => +st?.px?.[s]?.c || 0, rows = [];
+  for (const [w, s] of V1.keys) { const b = st.w[w][s]; if (b.qty > 0) rows.push({ sym: s, qty: b.qty, avg: b.avgCost, px: P(s), dist: st.dec?.[s]?.distPct }); }
+  const v = v1Value(st), pj = v1Proj(st), cash = V1.keys.reduce((a, [w, s]) => a + st.w[w][s].cash, 0);
+  const since = t - 2 * 864e5, orders = (st.trades || []).filter(x => +x.t >= since).map(x => `${x.side === 'buy' ? STK_BY.buy : STK_BY.sell} ${x.sym} ${x.side === 'buy' ? '매수' : '매도'}`);
+  const plans = Object.entries(st.pend || {}).map(([k, p]) => planText({ k, sym: kSp(k)[1], act: p.act, why: p.why, usd: p.act === 'buy' ? st.w[kSp(k)[0]][kSp(k)[1]].cash : 0, lock: p.lock }));
+  return aiSummaryText({ mode, when: kstMdHm(t), late, rows, cash, tot: v.tot, dep: v.dep, levPct: pj.levPct, orders, plans, block: st.live?.block?.why || '' });
+}
+// 🔑 v228.174 카드에 실전 묶음 (모드 배지 · 토스 확인 · 한도 · 아이 막기 · 요약 시각 · 최근 주문 · 실전 켜기/끄기)
+export function stkLiveCard(cd, { c = {}, lc = liveCfg(c), stL = null, isLive = false, check = null, need = '', t = Date.now() } = {}) {
+  const A = aiCfg(c), tot = stL?.v === 2 ? v1Value(stL).tot : 0;
+  const lines = liveLines(stL || {}, { check, cfg: c });
+  if (lc.on && !isLive) lines.splice(1, 0, `⏳ 실전 켜는 중: ${need || liveGate({ on: true, check, st: stL }).why || '확인 중'}`);
+  lines.push(aiLimitLine(tot, A), AI_HARD_LINE, `${AI_BY} 요약 시각: ${A.sumAt === 'off' ? '끔' : `매일 KST ${A.sumAt}`} (⚙ 아침 요약 시각)`, '승인 단계 없음: 규칙 주문은 늘 자동 · 실전 켜기 = 토스 확인 ✅ + 두 번 확인 + 장부 맞춤');
+  const btns = [{ id: 'stk-toss-chk', t: '🔑 토스 확인' }, lc.on ? { id: 'stk-live-off', t: '🟢 실전 끄기 (바로 모의)' } : { id: 'stk-live-on', t: '🔴 실전 켜기' }];
+  if (lc.on && (!stL?.live || stL.live.block?.code === 'reconcile' || !isLive)) btns.push({ id: 'stk-live-adopt', t: '🧾 토스 잔고로 장부 맞추기' });
+  if (stL?.live?.block) btns.push({ id: 'stk-ai-resume', t: '▶ 다시 시작 (아이)' });
+  return { ...cd, mode: isLive ? '실전' : '모의', head: [`${isLive ? '🔴 실전' : '🟢 모의'}${isLive && stL?.live?.block ? ' · 🚨 주문 멈춤' : ''}`, ...(cd.head || [])], secs: [{ h: '🔑 토스 실전 · 🧠 아이', open: lc.on || !!stL?.live?.block, lines }, ...(cd.secs || [])], btns: [...(cd.btns || []), ...btns], live: isLive };
+}
 const RULE_SELL = x => x.side === 'sell' && fin(x.netPct) && (x.why === 'core200' || x.why === 'swingSPXL' || x.why === 's2');
 export function v1ProofLines(st, now) {
   try { const r = stkProofJudge((st?.trades || []).filter(RULE_SELL), null, now, st?.proof || null, proofParams(st?.ver)); return [`📏 증명: ${r.state} · ${r.reasons.join(' · ')}`]; } catch { return ['📏 증명: —']; }
 }
 
 // 기록 한 줄 (stockLog 종류 · 비밀 없음)
-const EV_KIND = { start: 'decide', migrate: 'decide', decide: 'decide', fill: 'fill', deposit: 'order', lock: 'signal', lockrun: 'order', locked: 'fill', halt: 'decide', error: 'error' };
-function evMsg(e) {
+const EV_KIND = { plan: 'signal', start: 'decide', migrate: 'decide', decide: 'decide', fill: 'fill', deposit: 'order', lock: 'signal', lockrun: 'order', locked: 'fill', halt: 'decide', error: 'error' };
+export function evMsg(e) {
+  if (e.kind === 'plan') return planText(e);
+  if (e.kind === 'fill') return `${stkBy(e)}: ${e.wal ? WAL_KO[e.wal] + ' ' : ''}${e.sym || ''} ${e.side === 'buy' ? '매수' : '매도'} ${qtyS(e.qty)}주 @ ${e.px} (${WHY_KO[e.why] || e.why || ''})${e.live ? ' · 실전' : ''}`;
   if (e.msg) return e.msg;
   if (e.kind === 'start') return `모의 시작 v1.0 30:50:20 · 첫 입금 $${e.cap}`;
   if (e.kind === 'fill') return `${e.wal ? WAL_KO[e.wal] + ' ' : ''}${e.sym || ''} ${e.side === 'buy' ? '매수' : '매도'} ${qtyS(e.qty)}주 @ ${e.px} (${WHY_KO[e.why] || e.why || ''})`;
   if (e.kind === 'deposit') return `💵 입금 $${e.usd} (${e.src}) → 금고 $${e.parts?.vault} · 본진 $${e.parts?.core} · 스윙 $${e.parts?.swing} · ${e.d} 시가`;
   if (e.kind === 'lock') return v1LockText(e);
-  if (e.kind === 'lockrun') return `🔒 수익 확정 실행 → $${e.ex} 다음 개장 시가에 VOO 로`;
-  if (e.kind === 'locked') return `🔒 수익 확정 $${e.usd} → 금고 VOO`;
+  if (e.kind === 'lockrun') return `${STK_BY.sell}: 🔒 수익 확정 실행 → $${e.ex} 다음 개장 시가에 VOO 로`;
+  if (e.kind === 'locked') return `${STK_BY.sell}: 🔒 수익 확정 $${e.usd} → 금고 VOO`;
   if (e.kind === 'decide') return `판단 ${Object.entries(e.hold || {}).map(([s, h]) => `${s} ${h ? '위' : '아래'}`).join(' · ')}`;
   return String(e.kind || '');
 }
 // ── 🏃 돌리기 (main.js 가 부름 · 모든 일은 stkSandbox 안 · 코인 매매로 안 던짐)
 //  io: { load, save } (store.js) · cfg(): 설정 · writer(): 이 기계가 모의 장부를 쓰나 · base(): 전달 서버 주소 · relayKey()
 //  tossKey(): 서버에 토스 키가 있나 (true · false · null) · tg(text, key): 텔레그램 (notify.js tgSend · 꺼짐·조용함은 거기서)
-export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base = () => '', relayKey = () => '', tossKey = async () => null, tg = () => {}, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setI = setInterval, clrI = clearInterval, onChange = () => {} } = {}) {
-  if (STOCK_MODE !== 'mock' || LIVE_ALLOWED !== false) throw new Error('📈 주식 모의만');
+//  🔑 v228.174 tossRun(op, arg): 서버 runner 가 서버 앱 크롬에만 넣어 준 토스 길 (폰에는 없음 → 폰은 절대 주문 못 함) · 시세(캔들)도 이 길 (예전 GET 전달 길은 토큰이 없어 실패했음)
+//  lateOk(): 이 폰이 늦은 요약을 보내도 되나 (서버가 꺼져 있을 때만 · '(늦음)')
+export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base = () => '', relayKey = () => '', tossKey = async () => null, tg = () => {}, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setI = setInterval, clrI = clearInterval, onChange = () => {}, tossRun = null, lateOk = () => false, onVisit = () => {} } = {}) {
+  if (STOCK_MODE !== 'mock' || LIVE_ALLOWED !== false) throw new Error('📈 주식 기본은 모의 (실전은 카드의 실전 켜기 관문으로만)');
   const M = { timer: null, busy: false, nextAt: 0, errN: 0, err: '', src: 'yahoo', note: '', toss: { at: 0, ok: false, key: null }, checkedD: '', checkedFill: '', bars: null, barsAt: 0, last: 0 };
   stkCacheRegister('stockMockBars', { rows: () => (M.bars ? Object.values(M.bars).reduce((a, b) => a + (b?.length || 0), 0) : 0), drop: () => { M.bars = null; M.barsAt = 0; } });
   const ld = () => { try { const v = io.load(MOCK_KEY, null); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
@@ -781,6 +891,11 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   };
   const yahoo = async sym => yhBars(await get(YH_PATH.chart(sym)));
   const toss = async sym => {
+    if (typeof tossRun === 'function') { // 🔑 v228.174 서버 runner 길 (토큰은 runner 가 넣음)
+      const a = await tossRun('candles', { sym }); if (!a?.ok) throw new Error('토스 시세 못 받음');
+      const nb = a.j?.result?.nextBefore, b = nb ? await tossRun('candles', { sym, before: nb }) : null;
+      return [a.j, b?.ok ? b.j : null].filter(Boolean);
+    }
     const p1 = await get(`${TOSS_CANDLES}?symbol=${sym}&interval=1d&count=200&adjusted=true`);
     const nb = p1?.result?.nextBefore;
     const p2 = nb ? await get(`${TOSS_CANDLES}?symbol=${sym}&interval=1d&count=200&adjusted=true&before=${encodeURIComponent(nb)}`) : null;
@@ -788,7 +903,7 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   };
   // 시세 고르기: 토스 키가 서버에 있으면 6시간에 한 번 토스를 야후와 비교 → 맞으면 토스 · 아니면 야후
   async function bars(sym, t) {
-    let key = null; try { key = await tossKey(); } catch { key = null; }
+    let key = null; try { key = typeof tossRun === 'function' ? true : await tossKey(); } catch { key = null; }
     if (key !== true) { M.src = 'yahoo'; M.note = key === false ? TOSS_NOTE.nokey : ''; return yahoo(sym); }
     if (M.toss.key !== true || t - M.toss.at > MOCK_T.tossProbeMs) {
       M.toss = { at: t, ok: false, key: true, mode: '' };
@@ -828,7 +943,8 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
       const ldD = lastDecided(t);
       if (ldD && st.lastD < ldD && t - decideAt(ldD) > MOCK_T.staleH * 3600e3) M.checkedD = ldD;
       if (due === 'fill') { const at0 = Object.values(st.pend || {}).map(p => p.atD).sort()[0]; if (at0 && at0 <= today && Object.values(st0?.pend || {}).some(p => p.atD === at0)) M.checkedFill = at0; } // 오늘 시가를 못 받음 → 확정 일봉 때 (소급 체결)
-      for (const e of ev) log({ kind: EV_KIND[e.kind] || 'decide', sym: e.sym || '', msg: evMsg(e), data: { d: e.d, side: e.side, px: e.px, qty: e.qty, usd: e.usd, why: e.why, src: M.src } }, t);
+      for (const e of ev) log({ kind: EV_KIND[e.kind] || 'decide', sym: e.sym || '', by: stkBy(e), msg: evMsg(e), data: { d: e.d, side: e.side, px: e.px, qty: e.qty, usd: e.usd, why: e.why, src: M.src } }, t);
+      { const vt = stkVisitText(ev.filter(e => e.d === st.lastD || e.d === etDate(t))); if (vt) try { onVisit(vt); } catch { /* 그림만 */ } } // 📡 지훈 B1 들름
       st.src = M.src; st.srcNote = M.note; // 보기만 폰도 서버가 쓴 시세 출처를 봄
       io.save(MOCK_KEY, st);
       // 🔒 수익 확정 알림 (그 마감 날 한 번 · 텔레그램 + 카드 배지)
@@ -852,14 +968,82 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
       return 'err';
     } finally { M.busy = false; }
   }
-  const step = stkSandbox(step0, { name: 'stockMock', now });
+  // ═══ 🔑 v228.174 실전 (서버 앱 페이지만 · 기본 꺼짐) + 🧠 아이 하루 요약 ═══
+  const ldL = () => { try { const v = io.load(LIVE_KEY, null); return v && typeof v === 'object' && v.v === 2 ? v : null; } catch { return null; } };
+  const svL = st => { try { io.save(LIVE_KEY, st); } catch { /* 저장 */ } };
+  const LV = { check: null, checkAt: 0, nextAt: 0, busy: false, need: '', err: '' };
+  const tgs = (t, k) => { try { tg(t, k); } catch { /* 알림만 */ } };
+  async function liveBars(t, need) {
+    if (M.bars && t - M.barsAt < 30 * 60e3 && need.every(s => M.bars[s])) return M.bars;
+    const by = {}; for (const s of need) by[s] = await bars(s, t); M.bars = by; M.barsAt = t; return by;
+  }
+  async function live0() {
+    const t = now();
+    if (typeof tossRun !== 'function' || !writer()) return 'nolive';
+    if (LV.busy || t < LV.nextAt) return 'wait';
+    const c = C(), LC = liveCfg(c);
+    let stL = ldL();
+    LV.busy = true;
+    try {
+      if (!LC.on) { // '실전 끄기' → 이 앱 열린 주문만 취소 · 바로 모의
+        if (stL?.live?.on) { const r = await liveOff(stL, tossRun); svL(r.st); tgs(`🟢 실전 끔 → 모의로 · 이 앱이 낸 열린 주문 ${r.n}건 취소 (다른 주문은 안 건드림)`, `stkoff:${t}`); log({ kind: 'order', msg: `실전 끔 · 취소 ${r.n}건`, by: AI_BY }, t); }
+        LV.nextAt = t + 10 * 60e3; return 'off';
+      }
+      if (!LV.check || t - LV.checkAt > (LV.check.ok ? 6 * 3600e3 : 10 * 60e3)) { LV.check = await tossRun('check'); LV.checkAt = t; }
+      const g0 = liveGate({ on: true, check: LV.check, st: stL?.live ? stL : null });
+      if (g0.step === 1) { LV.need = g0.why; LV.nextAt = t + 10 * 60e3; return 'nocheck'; }
+      if (!stL?.live || (LC.adopt && LC.adopt !== stL.live.adoptDone)) {
+        if (!LC.adopt || (stL?.live && LC.adopt === stL.live.adoptDone)) { LV.need = g0.why; LV.nextAt = t + 2 * 60e3; return 'adopt'; }
+        const base = ld(); if (!base || base.v !== 2 || !base.lastD) { LV.need = '모의 장부가 먼저 일봉을 받아야 해요'; LV.nextAt = t + 5 * 60e3; return 'wait'; }
+        const snap = await tossRun('snap'); if (!snap?.ok) { LV.err = String(snap?.why || '토스 조회 실패').slice(0, 80); LV.nextAt = t + 5 * 60e3; return 'err'; }
+        stL = liveAdopt(snap, base, t, LC); svL(stL);
+        tgs(`🔴 실전 시작: 토스 잔고로 장부 맞춤 (${(snap.hold || []).map(h => `${h.sym} ${+h.qty.toFixed(4)}주`).join(' · ') || '보유 없음'} · 달러 $${Math.round(snap.usd || 0)}) · ${aiLimitLine(v1Value(stL).tot, LC.ai)}`, `stkadopt:${LC.adopt}`);
+      }
+      if (!stL.live.on) { stL.live.on = true; stL.live.since = t; }
+      LV.need = '';
+      const r = await liveRun({ st: stL, barsBy: await liveBars(t, v1Need(stL, LC)), now: t, cfg: c, toss: tossRun });
+      r.st.live.check = LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct?.mask || '', at: LV.checkAt } : null;
+      svL(r.st);
+      for (const u of r.urgent) { tgs(u, `stkblock:${r.st.live.block?.code}:${etDate(t)}`); log({ kind: 'error', msg: u.slice(0, 150), by: AI_BY }, t); }
+      const lines = [...r.notes, ...r.rep];
+      { const vt = stkVisitText(lines); if (vt) try { onVisit(vt); } catch { /* 그림만 */ } }
+      if (lines.length) { tgs(`📈 실전 보고 (KST ${kstMdHm(t)})\n${lines.join('\n')}`, `stklive:${t}`); for (const l of lines) log({ kind: /✅ 체결/.test(l) ? 'fill' : /📤|❌/.test(l) ? 'order' : 'signal', msg: l, by: l.slice(0, 6).includes('📡') ? '📡 지훈' : l.includes(AI_BY) ? AI_BY : '🤖 태민' }, t); }
+      const open = Object.values(r.st.live.orders || {}).some(o => !o.final), pendNow = Object.values(r.st.pend || {}).some(p => p.atD <= etDate(t));
+      LV.err = ''; LV.nextAt = t + (open || (pendNow && r.st.live.last?.inWin) ? 2 * 60e3 : lastDecided(t) > r.st.lastD ? 5 * 60e3 : 30 * 60e3);
+      try { onChange(r.st); } catch { /* 화면만 */ }
+      return 'live';
+    } catch (e) { LV.err = String(e?.message || e).slice(0, 80); LV.nextAt = t + 10 * 60e3; return 'err'; } finally { LV.busy = false; }
+  }
+  // 🧠 아이 하루 요약 (⚙ 시각 · 한국 시각 · 같은 날 한 번 · 모의에서도 · 서버가 꺼져 있으면 폰이 다음에 켤 때 '(늦음)')
+  const SUM_KEY = 'stockSumD';
+  function sum0() {
+    const t = now(), c = C(), A = aiCfg(c), late = !writer();
+    if (late && !lateOk()) return 'skip';
+    const kd = kstDate(t), sent = (() => { try { return String(io.load(SUM_KEY, '') || ''); } catch { return ''; } })();
+    if (!aiSumDue({ kstDate: kd, kstHm: kstHm(t), sentD: sent, at: A.sumAt })) return 'idle';
+    const lv = liveCfg(c).on ? ldL() : null, st = lv?.live?.on ? lv : ld();
+    if (!st || st.v !== 2) return 'idle';
+    try { io.save(SUM_KEY, kd); } catch { return 'err'; }
+    tgs(stkSummary(st, t, { mode: lv?.live?.on ? '실전' : '모의', late }), `stksum:${kd}`);
+    return 'sum';
+  }
+  const live = stkSandbox(live0, { name: 'stockLive', now });
+  const sum = stkSandbox(sum0, { name: 'stockSum', now });
+  const step1 = stkSandbox(step0, { name: 'stockMock', now });
+  const step = async () => { const r = await step1(); try { await live(); } catch { /* 실전은 따로 */ } try { await sum(); } catch { /* 요약만 */ } return r; };
   return {
-    step,
+    step, liveInfo: () => ({ check: LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct, usd: LV.check.usd, krw: LV.check.krw } : null, need: LV.need, err: LV.err, nextAt: LV.nextAt }), liveState: () => ldL(),
+    checkNow: async () => { if (typeof tossRun !== 'function') return null; LV.check = await tossRun('check'); LV.checkAt = now(); return LV.check; },
     kick: () => { M.nextAt = 0; return step(); },
     start() { if (!M.timer) { M.timer = setI(() => { step(); }, MOCK_T.tickMs); try { M.timer?.unref?.(); } catch { /* node */ } } return this; },
     stop() { if (M.timer) { clrI(M.timer); M.timer = null; } },
     state: () => ld(),
-    card: (t = now(), o = {}) => { const st = ld(), w = !o.viewer && writer(); return v1Card(st?.v === 2 ? st : null, t, { src: (w ? M.src : st?.src) || 'yahoo', note: w ? M.note : st?.srcNote || '', on: on(), err: w ? M.err : '', cfg: v1Cfg(C()), ...o }); },
+    card: (t = now(), o = {}) => {
+      const c = o.raw || C(), lc = liveCfg(c), stL = ldL(), isLive = lc.on && !!stL?.live?.on;
+      const st = isLive ? stL : ld(), w = !o.viewer && writer();
+      const cd = v1Card(st?.v === 2 ? st : null, t, { src: (w ? M.src : st?.src) || 'yahoo', note: w ? M.note : st?.srcNote || '', on: on(), err: w ? M.err : '', cfg: isLive ? lc : v1Cfg(c), ...o, live: isLive });
+      return stkLiveCard(cd, { c, lc, stL, isLive, check: LV.check || stL?.live?.check || null, need: o.need || (typeof tossRun !== 'function' ? '실전은 ☁️ 서버 모드에서만 (서버 앱이 토스 주문 · 이 기계엔 주문 길 없음)' : LV.need), t });
+    },
     info: () => ({ src: M.src, note: M.note, err: M.err, errN: M.errN, nextAt: M.nextAt, busy: M.busy, toss: { ...M.toss } }),
   };
 }

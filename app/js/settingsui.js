@@ -41,6 +41,12 @@ export const FIELDS = {
   stockLockMode: ['base', '🔒 주식 수익 확정', '레버리지 80%↑ → 70% 까지 VOO 로'], // 📈 v228.173
   stockDcaDay: ['base', '🔁 주식 자동 적립 날', '매달 그날 뒤 첫 마감 확인에 한 번 (1~28)'], // 📈 v228.173
   stockDcaUSD: ['base', '🔁 주식 자동 적립 금액 ($)', '0 = 끔 · 수동 입금은 카드 💵'], // 📈 v228.173
+  stockSumAt: ['base', '🧠 아침 요약 시각', 'KST HH:MM (기본 18:00) · off = 끔'], // 🔑 v228.174
+  stockLiveDcaUSD: ['base', '🔁 실전 자동 적립 ($)', '0 = 끔 · 실전 입금은 카드 이번 달 적립'], // 🔑 v228.174
+  stockLimOrdPct: ['base', '🧠 한 건 한도 %', 'max($바닥, 전체 %) · 넘어도 자동 · 보고만'], // 🔑 v228.174
+  stockLimDayPct: ['base', '🧠 하루 한도 %', 'max($바닥, 전체 %) · 넘어도 자동 · 보고만'], // 🔑 v228.174
+  stockLimOrdUSD: ['base', '🧠 한 건 한도 바닥 ($)', '기본 $300'], // 🔑 v228.174
+  stockLimDayUSD: ['base', '🧠 하루 한도 바닥 ($)', '기본 $1,000'], // 🔑 v228.174
   always: ['base', '시간 제한 없음', '켜면 24시간 일해요 (아래 시간표 무시)'],
   wdS: ['base', '평일 시작', '한국 시간'],
   wdE: ['base', '평일 끝', '한국 시간'],
@@ -671,7 +677,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
 // 🐞 v226.14 ⚙ 숫자 칸 저장: 빈 칸은 예전 값 그대로 (예전엔 Number('') = 0 으로 저장 → 하루 손실 0% 면 매수 전부 막힘 등)
 //  0 이하가 말이 안 되는 칸도 예전 값 · 범위 밖은 끝값으로 · get(k) → 칸 글 (없으면 null) · 돌려줌: 예전 값으로 둔 칸 수
 export const NUM_POS = new Set(['dailyLossPct', 'capitalKRW', 'maxPositionPct', 'riskPerTradePct', 'maxTradesPerDay', 'analysisEveryMin', 'approvalTimeoutMin', 'debateRounds', 'candidates']);
-export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockMockCapUSD: 100, stockDcaDay: 1, stockDcaUSD: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
+export const NUM_MIN = { maxOpen: 1, feePct: 0.01, aiDailyBudgetKRW: 0, stockMockCapUSD: 100, stockDcaDay: 1, stockDcaUSD: 0, stockLiveDcaUSD: 0, stockLimOrdPct: 1, stockLimDayPct: 1, stockLimOrdUSD: 0, stockLimDayUSD: 0, timeStopMin: 0, partialTakePct: 0, reuseMin: 0, minConfidence: 0, minSizePct: 0, probeBand: 0, reviewTalkCap: 0, noEntryMin: 0, flattenMin: 0 };
 export function numsSave(c, get, keys) {
   let kept = 0;
   for (const k of keys) {
@@ -684,6 +690,7 @@ export function numsSave(c, get, keys) {
     if (k in NUM_MIN && v < NUM_MIN[k]) v = NUM_MIN[k];
     if (k === 'maxOpen') v = Math.round(v);
     if (k === 'stockDcaDay') v = Math.min(28, Math.round(v)); // 📈 v228.173 자동 적립 날 1~28
+    if (k === 'stockLimOrdPct' || k === 'stockLimDayPct') v = Math.min(100, v); // 🧠 v228.174 한도 % 1~100
     if (c.schedule && k in c.schedule) c.schedule[k] = v; else c[k] = v;
   }
   return kept;

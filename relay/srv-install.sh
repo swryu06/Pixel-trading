@@ -88,7 +88,7 @@ apt_fix() {
   done
   rm -f "$INSTLOG.dpkg"
 }
-VER=srv-5.1  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · package.json 의 pt-srv-ver 와 같아야 함
+VER=srv-5.1  # runner.mjs · lib.mjs · mode.mjs · stream.mjs · mirror.mjs · synccore.mjs · toss.mjs · package.json 의 pt-srv-ver 와 같아야 함
 FDIR=/var/lib/pt-fence
 
 # 🔧 v228 'ON = 0개일 때만': 새로 깔기만 해요 (예전 v226·v227 서버 모드에서 이어 올리는 길은 없음)
@@ -407,17 +407,17 @@ find /var/lib/pt-relay/fence-log -type f -exec chmod 640 {} + 2>/dev/null || tru
 # 4) 프로그램 받기 (한 묶음으로: 세 파일의 버전이 다르면 Pages 가 아직 바뀌는 중 → 멈춤)
 say "프로그램 받기"
 TMPD=$(mktemp -d)
-for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json package-lock.json; do
+for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs toss.mjs package.json package-lock.json; do
   # 🔧 리허설 3: 못 받으면 영어 'curl: (22)' 만 남기고 끝났음 (set -e) → 한국어 안내 · 임시 폴더 지움
   curl -fsSL --retry 5 "$SRC/server/$f?v=$(date +%s)" -o "$TMPD/$f" || { rm -rf "$TMPD"; echo "❌ 서버 프로그램($f)을 못 받았어요 → 바꾸지 않았어요 ($([ -f "$DIR/runner.mjs" ] && echo '지금 서버 프로그램은 그대로' || echo '아직 서버 프로그램 없음')) · 10분 뒤 다시 돌려 주세요 (계속 안 되면 이 화면을 캡처)"; exit 1; }
 done
-for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json; do
+for f in runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs toss.mjs package.json; do
   grep -q "$VER" "$TMPD/$f" || { echo "❌ $f 버전이 $VER 가 아니에요 (방금 올라온 앱이면 10분 뒤 다시 돌려 주세요)"; rm -rf "$TMPD"; exit 1; }
 done
 # 🔁 v227 반복 검사 4: 새 프로그램은 옆 폴더($DIR.next)에서 먼저 준비 (npm ci · 크롬 시험) → 다 되면 서버 프로그램을 다시 켜기 바로 앞에서 바꿈
 #  중간에 실패하면 지금 프로그램(과 node_modules)은 그대로 · 다음 다시 켜기(재부팅·멈춤)에도 예전 것으로 켜짐
 NEXT="$DIR.next"
-PT_FILES="runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json package-lock.json"
+PT_FILES="runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs toss.mjs package.json package-lock.json"
 rm -rf "$NEXT"; mkdir -p "$NEXT"
 for f in $PT_FILES; do mv "$TMPD/$f" "$NEXT/$f"; done
 # 처음 설치면 '지금 서버 프로그램은 그대로' 대신 '아직 서버 프로그램 없음'

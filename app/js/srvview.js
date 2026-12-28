@@ -34,6 +34,11 @@ export async function srvToss(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 8
   const u = srvUrl(cfg, 'status'); if (!u) return null;
   try { const r = await fetchImpl(u, { headers: hdr(cfg), cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }); if (!r.ok) return null; const j = await r.json(); return typeof j?.toss === 'boolean' ? j.toss : null; } catch { return null; }
 }
+// 🔑 v228.174 카드 '토스 확인': 서버가 토스에 조회만 해 본 결과 (토큰 됨 · 계좌(가린 번호) · 달러·원화 · 보유) · 키·토큰 값은 서버 밖으로 안 나옴
+export async function srvTossCheck(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 30e3 } = {}) {
+  const u = srvUrl(cfg, 'toss'); if (!u) return { ok: false, why: '⚙ 서버 고정 IP 가 없어요' };
+  try { const r = await fetchImpl(u, { headers: hdr(cfg), cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }); if (r.status === 404) return { ok: false, why: '서버 업데이트 필요 (토스 확인 길 없음)' }; const j = await r.json(); return j?.toss && typeof j.toss === 'object' ? j.toss : { ok: false, why: `서버 응답 ${r.status}` }; } catch (e) { return { ok: false, why: `연결 안 됨 (${String(e?.message || e).slice(0, 60)})` }; }
+}
 export async function srvCmd(cfg, cmd, extra = {}, { fetchImpl = globalThis.fetch, timeoutMs = SRV.cmdMs } = {}) {
   const u = srvUrl(cfg, 'cmd'); if (!u) return { ok: false, msg: '⚙ 서버 고정 IP 가 없어요' };
   const body = { cmd, ...extra };

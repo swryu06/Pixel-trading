@@ -14,6 +14,7 @@ import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
 import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
+import { makeToss } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -121,6 +122,22 @@ async function swVersion() {
 }
 
 const bridge = makeBridge(() => page);
+// 🔑 v228.174 토스 Open API (조회 + 주문 만들기 + 이 앱 주문 취소만) · 장부 파일엔 하루 건수·이 앱 주문 번호만 (키 없음)
+const TOSS_FILE = path.join(LIB, 'toss.json');
+const toss = makeToss({ keys: () => tossKeys, log: s => log('토스: ' + s), store: { load: () => { try { return JSON.parse(readFileSync(TOSS_FILE, 'utf8')); } catch { return null; } }, save: o => { try { writeFileSync(TOSS_FILE + '.tmp', JSON.stringify(o)); renameSync(TOSS_FILE + '.tmp', TOSS_FILE); } catch { /* 디스크 */ } } } });
+const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn']);
+let tossChk = { at: 0, r: null };
+async function tossOp(op, raw) {
+  let arg = null; try { arg = raw == null ? null : JSON.parse(String(raw).slice(0, 8192)); } catch { arg = null; }
+  op = String(op || '');
+  if (!TOSS_READ.has(op) && !TOSS_WRITE.has(op)) return JSON.stringify({ ok: false, why: '없는 일' });
+  if (!tossKeys) return JSON.stringify({ ok: false, why: '토스 키 없음 (sudo pt-keys)' });
+  if (TOSS_WRITE.has(op) && !ctl.shouldTrade()) return JSON.stringify({ ok: false, code: 'market', why: '서버 모드가 꺼져 있어 서버 앱은 주문 안 함' }); // 주문은 서버 모드 주인(서버 앱)만
+  const r = await toss.op(op, arg);
+  if (op === 'order' || op === 'cancelOwn') log(`토스 ${op}: ${r?.ok ? '됨' : '안 됨 ' + String(r?.code || '')} ${String(arg?.sym || '').slice(0, 6)} ${String(arg?.side || '')}`);
+  return redactAll(JSON.stringify(r ?? null));
+}
+async function tossCheck() { if (!tossKeys) return { ok: false, why: '토스 키 없음 (sudo pt-keys)' }; if (Date.now() - tossChk.at < 60e3 && tossChk.r) return tossChk.r; tossChk = { at: Date.now(), r: await toss.check() }; return tossChk.r; }
 const pageAlive = () => !!(page && !page.isClosed() && !crashed && !opening);
 
 // ── 서버 사본 (크롬이 기록을 잃어도 되살림) · 키는 절대 디스크에 안 씀
@@ -583,6 +600,7 @@ function serve(token) {
         ...(holdT && holdEnd > Date.now() ? { holdLeft: Math.ceil((holdEnd - Date.now()) / 1e3) } : {}) }),
       ackAudit: m => audits.ack(m),
       recPrep, // 🧾 v228.x 잃은 기록 찾기 전에 서버 디스크 보관본을 앱에
+      tossCheck, // 🔑 v228.174 카드 '토스 확인' (조회만)
     });
     if (r.stream) { await hub.attach(req, res, r.stream); return; }
     res.writeHead(r.code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -619,6 +637,8 @@ async function launch() {
   await c.exposeFunction('__ptEmit', s => { try { hub.ingest(String(s).slice(0, 64 * 1024)); } catch { /* 그대로 */ } }).catch(e => log('__ptEmit 실패: ' + short(e)));
   // 🔧 v228 z5회차: 앱이 보유·주문 기록을 바꿀 때마다 바로 사본에 (fsync) · 앱은 매수 주문을 이게 끝난 뒤에 보냄 (크롬은 localStorage 를 늦게 써서 갑자기 죽으면 잃음)
   await c.exposeFunction('__ptDurable', raw => durableState(raw)).catch(e => log('__ptDurable 실패: ' + short(e)));
+  // 🔑 v228.174 서버 앱만 쓰는 토스 길 (폰·다른 곳엔 없음) · 키·토큰은 안 넘어감 · 답은 가린 글
+  await c.exposeFunction('__ptToss', (op, raw) => tossOp(op, raw).catch(e => JSON.stringify({ ok: false, why: redactAll(short(e)).slice(0, 80) }))).catch(e => log('__ptToss 실패: ' + short(e)));
   c.on('close', onClose);
   await exclusive(() => openPage('시작'));
 }

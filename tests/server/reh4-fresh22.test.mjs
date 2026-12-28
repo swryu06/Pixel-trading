@@ -18,7 +18,7 @@ const read = f => readFileSync(path.join(ROOT, f), 'utf8');
 const between = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); const j = s.indexOf(b, i + a.length); assert.ok(j > i, b); return s.slice(i, j + b.length); };
 const sh = async (script, env) => { try { const r = await promisify(execFile)('sh', ['-c', script], { env: { PATH: process.env.PATH, ...env } }); return { code: 0, out: r.stdout + r.stderr }; } catch (e) { return { code: e.code, out: String(e.stdout) + String(e.stderr) }; } };
 
-const FILES = 'runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs package.json package-lock.json'.split(' ');
+const FILES = 'runner.mjs lib.mjs mode.mjs stream.mjs mirror.mjs synccore.mjs toss.mjs package.json package-lock.json'.split(' ');
 const fill = (d, tag, only = null) => { mkdirSync(d, { recursive: true }); for (const f of only || FILES) writeFileSync(path.join(d, f), tag); mkdirSync(path.join(d, 'node_modules', 'playwright'), { recursive: true }); writeFileSync(path.join(d, 'node_modules', 'tag'), tag); };
 const tagOf = (d, f = 'runner.mjs') => existsSync(path.join(d, f)) ? readFileSync(path.join(d, f), 'utf8') : null;
 const swapFn = () => between(read('relay/srv-install.sh'), 'srv_swap() {', '\n  rm -rf "$NEXT"\n}');

@@ -203,8 +203,8 @@ test('🔁 예전 v172 S2 장부 → v2 (본진 SPXL 칸 · 거래·자산 곡�
   // 옮긴 장부는 SPXL 100% (레버리지 100%) → 첫 마감 확인에서 🔒 수익 확정이 걸려 70% 까지 VOO 로 (README 에 적음)
   const L = r.ev.find(e => e.kind === 'lock'); assert.ok(L && L.levPct >= 99, '레버리지 100% → 확정');
   const vb = r.st.trades.filter(x => x.sym === 'VOO'); assert.ok(vb.length === 1 && vb[0].d === L.atD);
-  assert.ok(Math.abs(vb[0].usd - r.st.lock.usd) < 0.01, 'VOO 는 확정 돈으로만');
-  assert.ok(Math.abs(r.st.w.core.SPXL.qty / v1.qty - 0.7) < 0.03, 'SPXL 약 30% 를 팖 (남은 현금은 같은 칸에서 삼)');
+  assert.ok(Math.abs(vb[0].usd - r.st.lock.usd - L.net) < 0.01, 'VOO 는 확정 돈 + 줄인 SPXL 매수 돈 (v228.174 ② 매수부터 줄임)'); assert.ok(L.net > 0 && L.cut['core.SPXL'] > 0);
+  assert.ok(Math.abs(r.st.w.core.SPXL.qty / v1.qty - 0.7) < 0.03, 'SPXL 약 30% 를 팖 (남은 현금은 금고로 · 같은 날 SPXL 사고팔기 없음)'); assert.ok(!r.st.trades.some(x => x.sym === 'SPXL' && x.side === 'buy' && x.d === L.atD));
   // 백업 모양: v2 장부도 받음
   assert.match(read('app/js/backup.js'), /v\.v === 2 && !!v\.w/);
   // 🐞 v228.173 검토: 자동 적립을 켠 채로 옮겨도 예전 시작일(startAt)로 소급하지 않음 (옮긴 날부터)
@@ -234,7 +234,7 @@ test('🐞 ② 먼저 → ① 다시 계산: 레버리지 82% 인 날 SPXL 이 2
   assert.equal(r2.st.w.core.TQQQ.qty, 20, 'TQQQ 는 안 건드림');
 });
 
-test('🚨 현금 범위: 스윙만 · 본진만 · 전부(금고 포함) · 장 밖이면 다음 개장 · ▶ 다시 시작은 그 범위만 · 멈춘 동안 입금은 대기', () => {
+test('🚨 현금 범위: 스윙만 · 본진만 · 전부(레버리지만 · v228.174 VOO 금고는 그대로) · 장 밖이면 다음 개장 · ▶ 다시 시작은 그 범위만 · 멈춘 동안 입금은 대기', () => {
   const by = mkBy('2025-01-02', 230, { SPXL: i => 100 + i, TQQQ: i => 100 + i });
   let st = run(by, 205, 210, cfgOf()).st;
   for (const s of ['VOO', 'SPXL', 'TQQQ', 'NVDL']) assert.ok(trd(st, s, 'buy').length, s);
@@ -245,11 +245,11 @@ test('🚨 현금 범위: 스윙만 · 본진만 · 전부(금고 포함) · 장
   r = step({ stockHaltCore: true });
   assert.deepEqual(Object.keys(r.st.pend).sort(), ['core.SPXL', 'core.TQQQ']);
   r = step({ stockMockHalt: true });
-  assert.deepEqual(Object.keys(r.st.pend).sort(), ['core.SPXL', 'core.TQQQ', 'swing.NVDL', 'vault.VOO'], '전부는 금고 포함'); assert.ok(Object.values(r.st.pend).every(p => p.why === 'flat'));
+  assert.deepEqual(Object.keys(r.st.pend).sort(), ['core.SPXL', 'core.TQQQ', 'swing.NVDL'], '전부 = 레버리지만 (VOO 는 절대 안 팖)'); assert.ok(Object.values(r.st.pend).every(p => p.why === 'flat'));
   assert.equal(M.v1Due(st, night, cfgOf({ stockMockHalt: true })), 'halt');
-  // 멈춘 동안 입금: 금고 몫도 대기 (사지 않음)
+  // 멈춘 동안 입금: 레버리지 몫은 대기 · 금고 몫은 그대로 적립 매수 (금고는 멈추지 않음)
   const r2 = M.v1Step(r.st, sl, night + MIN, { cfg: cfgOf({ stockMockHalt: true, stockDeps: [{ id: 'h1', usd: 1000, at: night }] }) });
-  assert.equal(r2.st.pend['vault.VOO'].act, 'sell'); assert.equal(r2.st.w.vault.VOO.cash, 300);
+  assert.equal(r2.st.pend['vault.VOO'].act, 'buy'); assert.equal(r2.st.w.vault.VOO.cash, 300); assert.equal(r2.st.pend['core.SPXL'].why, 'flat');
   // ▶ 다시 시작 (팔기 전): '현금' 매도 취소 · 보유 그대로 · 금고 대기 현금은 다음 시가에 삼
   const r3 = M.v1Step(r2.st, sl, night + 2 * MIN, { cfg: cfgOf({ stockDeps: [{ id: 'h1', usd: 1000, at: night }] }) });
   assert.ok(!Object.values(r3.st.pend).some(p => p.why === 'flat')); assert.equal(r3.st.pend['vault.VOO'].act, 'buy'); assert.equal(r3.st.w.core.SPXL.qty, st.w.core.SPXL.qty);
@@ -273,11 +273,11 @@ test('🃏 카드: 지갑 3줄 · 200일선 거리 (스윙은 SPXL 것) · 레�
   const L = h => cd.secs.find(x => x.h === h).lines;
   assert.match(L('💼 지갑 (30:50:20)')[0], /^🏦 금고 VOO \$[\d,]+ \(\d+%\) · 대기 \$[\d,]+$/);
   assert.ok(L('📍 보유 · 200일선').some(l => /^NVDL [\d.]+주 \$[\d,]+ · 평단 \$[\d,.]+ · SPXL 200일선 \+/.test(l)), L('📍 보유 · 200일선').join('|'));
-  assert.match(L('🔒 수익 확정')[0], /^레버리지 \d+% \(목표 70% · 80% 넘으면 확정\) · 🔒 수익 확정$/);
+  assert.match(L('🔒 수익 확정')[0], /^레버리지 \d+% \(다음 시가 뒤 · 목표 70% · 80% 되면 확정\) · 🔒 수익 확정$/); assert.ok(L('🔒 수익 확정')[1].includes('전체(VOO + 레버리지 + 모든 대기 현금)'));
   assert.ok(L('💵 적립')[0].startsWith('🔁 자동 적립: 매달 5일 $1,000'));
   const ids = cd.btns.map(b => b.id);
   assert.deepEqual(ids, ['stk-dep', 'stk-lock', 'stk-flat-swing', 'stk-flat-core', 'stk-flat']);
-  assert.equal(cd.btns.find(b => b.id === 'stk-flat').t, '🚨 전부 현금 (금고 포함)');
+  assert.equal(cd.btns.find(b => b.id === 'stk-flat').t, '🚨 전부 현금 (레버리지만 · VOO 금고는 그대로)');
   assert.ok(!M.v1Card(st, now, { cfg: cfgOf() }).btns.some(b => b.id === 'stk-lock'), '자동이면 실행 단추 없음');
   const h = K.stkSheetHtml('STK_CODE', now, undefined, false, cd);
   for (const s of ['<details class="stk-sec" open><summary>💼 지갑 (30:50:20)</summary>', 'id="stk-dep"', 'id="stk-lock"', 'id="stk-flat-swing"', 'id="stk-flat-core"', 'id="stk-flat"', 'class="stk-badge"', '모의만 · 실제 주문 없음', '🤖 주식 AI 꺼짐']) assert.ok(h.includes(s), s);
@@ -299,8 +299,8 @@ test('🔗 연결: 설정 (store · settingsui · index · main NUMS · 고르�
   const main = read('app/js/main.js');
   assert.match(main, /const NUMS = \[[^\]]*'stockMockCapUSD', 'stockDcaDay', 'stockDcaUSD'/);
   assert.match(main, /f\.elements\.stockSwingMode\.value = c\.stockSwingMode === 'half' \? 'half' : 'nvdl'/); assert.match(main, /c\.stockLockMode = f\.elements\.stockLockMode\.value === 'manual' \? 'manual' : 'auto'/);
-  assert.match(main, /if \(on && scope === 'all' && !confirm\('한 번 더 확인: 🏦 금고 VOO 까지 전부 팔아요/, '전부 현금은 두 번 확인');
-  assert.match(main, /stkPatch\(\{ stockDeps: list \}/); assert.match(main, /if \(viewer\?\.on && viewer\.link\) \{\n\s+let fresh = null; try \{ const r = await viewer\.link\.get\('settings'\)/, '🐞 서버 모드 폰은 입금 전에 서버 목록 다시 읽음'); assert.match(main, /stkPatch\(\{ stockLockReq: `r\$\{Date\.now\(\)\.toString\(36\)\}` \}/);
+  assert.match(main, /if \(on && scope === 'all' && !confirm\('한 번 더 확인: 레버리지만 현금으로 · VOO 금고는 그대로/, '전부 현금은 두 번 확인 (v228.174 레버리지만)');
+  assert.match(main, /stkPatch\(LIVE \? \{ stockLiveDeps: list \} : \{ stockDeps: list \}/); assert.match(main, /if \(viewer\?\.on && viewer\.link\) \{\n\s+let fresh = null; try \{ const r = await viewer\.link\.get\('settings'\)/, '🐞 서버 모드 폰은 입금 전에 서버 목록 다시 읽음'); assert.match(main, /stkPatch\(\{ stockLockReq: `r\$\{Date\.now\(\)\.toString\(36\)\}` \}/);
   assert.match(main, /\['stk-flat-swing', 'swing', true\]/);
   // 야후 길 = 앱 목록 (Caddyfile 과 같음)
   assert.deepEqual([...M.YH_SYMS], ['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']);

@@ -138,7 +138,7 @@ test('🧰 🔧 ON=0개 설치 셸: 처음 = 그냥 진행 · 다시 깔기는 �
 test('🧰 설치: srv-5.1 파일 묶음 · 펜스 토큰(없을 때만 · 줄바꿈 없이 · 두 벌 같게) · 비트 폴더 · Caddy 검사 env · 8791 /j 200 · 감시 타이머 · 보안 업데이트만 · pt-fence on 없음', () => {
   const s = read('relay/srv-install.sh');
   assert.match(s, /^VER=srv-5.1 /m);
-  assert.equal((s.match(/runner\.mjs lib\.mjs mode\.mjs stream\.mjs mirror\.mjs synccore\.mjs package\.json/g) || []).length, 3);
+  assert.equal((s.match(/runner\.mjs lib\.mjs mode\.mjs stream\.mjs mirror\.mjs synccore\.mjs toss\.mjs package\.json/g) || []).length, 3);
   assert.doesNotMatch(s, /lease\.mjs|pt-fence on|fence-on --wait|seenProto|이어 매매/);
   assert.match(s, /if ! grep -Eq '\^\[A-Za-z0-9_-\]\{32,128\}\$' \/etc\/pt-srv\/fence-token/);
   assert.match(s, /head -c 32 \/dev\/urandom \| base64 \| tr '\+\/' '-_' \| tr -d '=\\n' > \/etc\/pt-srv\/fence-token/);

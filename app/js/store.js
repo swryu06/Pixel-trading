@@ -1048,8 +1048,16 @@ export const DEFAULT_SETTINGS = {
   stockLockMode: 'auto',          // 📈 v228.173 🔒 수익 확정 (레버리지 ≥ 80% → 70% 까지 VOO 로): 'auto' 다음 개장에 자동 (모의 기본) · 'manual' 알림 + 카드 '수익 확정 실행'
   stockDcaDay: 1,                 // 📈 v228.173 🔁 자동 적립 날 (1~28 · 그날 뒤 첫 마감 확인에 한 번)
   stockDcaUSD: 0,                 // 📈 v228.173 🔁 자동 적립 금액 (달러 · 0 = 끔 · 기본 끔) · 수동 입금은 카드 '💵 입금 기록' (stockDeps)
-  stockHaltCore: false,           // 📈 v228.173 🚨 본진만 현금 (카드 단추 · 모의) · stockHaltSwing 스윙만 · stockMockHalt 전부(금고 포함)
+  stockHaltCore: false,           // 📈 v228.173 🚨 본진만 현금 (카드 단추 · 모의) · stockHaltSwing 스윙만 · stockMockHalt 전부 (v228.174 레버리지만 · VOO 금고는 그대로)
   stockHaltSwing: false,
+  stockLive: false,               // 🔑 v228.174 토스 실전 (기본 꺼짐 · 카드 '실전 켜기' 두 번 + 토스 확인 ✅ + 장부 맞춤 · 서버 앱만 주문 · 끄면 바로 모의 + 이 앱 열린 주문 취소)
+  stockLiveDeps: [],              // 🔑 v228.174 실전 입금 기록 (카드 '이번 달 적립 $' · 현금 변화로 짐작 안 함 · 배당·판 돈은 입금 아님)
+  stockLiveDcaUSD: 0,             // 🔑 v228.174 실전 자동 적립 금액 (달러 · 0 = 끔) · 날은 stockDcaDay
+  stockLimOrdPct: 25,             // 🧠 v228.174 아이 부드러운 한도: 한 건 max($300, 전체 25%) · 하루 max($1,000, 전체 60%) · 넘어도 규칙 주문은 자동 · 보고에 ⚠
+  stockLimDayPct: 60,
+  stockLimOrdUSD: 300,
+  stockLimDayUSD: 1000,
+  stockSumAt: '18:00',            // 🧠 v228.174 아이 하루 요약 시각 (한국 시각 HH:MM · 'off' 끔)
   stockAiBudgetKRW: 0,            // 📈 v228.173 주식 AI 영구 끔 (v1.0 은 코드만 · 이 값은 안 씀) · 예전: v228.170 아이 하루 예산 3000
   skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음
   breakerHardStop: false,         // 서킷 브레이커가 끝까지 가면 '새 매수 멈춤'(kill)까지 할지 (Munder Difflin 기본값: 아니오)
