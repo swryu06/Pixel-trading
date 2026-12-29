@@ -97,11 +97,14 @@ export function tossGuardKR(o, ctx) {
   if (notional >= TOSS_KR.krwMax) return { ok: false, code: 'krw', why: '1억원 이상 주문 (자동 확인 안 함)' };
   return { ok: true, notional };
 }
-// 🇰🇷 v228.183 서버 사본의 국내 4칸 장부 (stockKr) 되살리기 고르기 (순수): 크롬에 없고 사본엔 있으면 사본 글 · 아니면 null
+// 🇰🇷 v228.183 서버 사본의 국내 4칸 장부 (stockKr) 되살리기 고르기 (순수): 크롬에 없거나, 크롬 것에 실전 장부가 없는데 사본엔 있으면 사본 글 · 아니면 null
+//  (크롬이 장부를 잃은 뒤 앱이 쓴 빈 새 장부가 실전 보유가 담긴 사본을 막지 않게)
 export function krCopyPick(appRaw, mirRaw) {
-  const ok = r => { try { const o = JSON.parse(r); return !!o && typeof o === 'object' && o.v === 'kr1' && !!o.bk; } catch { return false; } };
-  if (typeof appRaw === 'string' && ok(appRaw)) return null;
-  return typeof mirRaw === 'string' && ok(mirRaw) ? mirRaw : null;
+  const pj = r => { try { const o = JSON.parse(r); return o && typeof o === 'object' && !Array.isArray(o) && o.v === 'kr1' && o.bk && typeof o.bk === 'object' ? o : null; } catch { return null; } };
+  const a = typeof appRaw === 'string' ? pj(appRaw) : null, m = typeof mirRaw === 'string' ? pj(mirRaw) : null;
+  if (!m) return null;
+  if (!a) return mirRaw;
+  return !a.bk.live && m.bk.live ? mirRaw : null;
 }
 // 🔴 v228.177 서버 사본의 주식 실전 장부 (stockLive) 되살리기 고르기 (순수): 크롬 쪽에 실전 장부가 없고 사본엔 있으면 사본 글 · 아니면 null
 //  (장부가 없다고 앱이 혼자 '장부 맞추기' 를 하지 않게 · 사본이 조금 늦어 토스와 다르면 앱이 🚨 로 멈춤 → 대표님이 확인)

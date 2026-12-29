@@ -271,7 +271,7 @@ async function restoreIfOlder() {
   const kv = krCopyPick(await bridge.read('stockKr').catch(() => null), mirror.get('stockKr')); if (kv) items.push({ k: 'stockKr', raw: kv }); // 🇰🇷 v228.183
   const r = await bridge.adopt({ items }).catch(e => ({ ok: false, msg: short(e) }));
   if (!r?.ok) { log('사본으로 되살리기 실패: ' + (r?.msg || '')); alert('크롬 기록이 사본보다 오래됐는데 되살리지 못했어요 · sudo pt-srv-status', 'restore-fail'); return false; }
-  log('크롬이 기록을 잃어 서버 사본으로 되살림' + (lv ? ' (주식 실전 장부 포함)' : ''));
+  log('크롬이 기록을 잃어 서버 사본으로 되살림' + (lv ? ' (주식 실전 장부 포함)' : '') + (kv ? ' (국내 4칸 장부 포함)' : ''));
   alert('크롬이 기록을 잃어 서버 사본으로 되살렸어요', 'restore', 0);
   hub.push('alert', { k: 'restore', x: '크롬이 기록을 잃어 서버 사본으로 되살렸어요' });
   return true;
@@ -280,12 +280,24 @@ async function restoreIfOlder() {
 // 🔴 v228.177 크롬에 주식 실전 장부가 없는데 사본엔 있음 (크롬 손상·프로필 지움) → 사본으로 되살림 + 🚨 알림 (앱은 혼자 장부 맞추기 안 함)
 async function restoreLive() {
   if (!pageAlive()) return false;
+  const kr = await restoreKr(); // 🇰🇷 v228.183 국내 4칸 실전 장부도 (따로 · 미국 것과 상관없이)
   const lv = liveCopyPick(await bridge.read('stockLive').catch(() => null), mirror.get('stockLive'));
-  if (!lv) return false;
+  if (!lv) return kr;
   const r = await bridge.adopt({ items: [{ k: 'stockLive', raw: lv }] }).catch(e => ({ ok: false, msg: short(e) }));
   const x = r?.ok ? '🚨 크롬에서 주식 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스와 다르면 실전이 멈춰요 → 카드에서 확인' : '🚨 크롬에서 주식 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 실전 주문은 멈춰요 → 카드에서 확인';
   log(r?.ok ? '주식 실전 장부를 서버 사본으로 되살림' : '주식 실전 장부 되살리기 실패: ' + (r?.msg || ''));
   alert(x, 'live-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'live-restore', x });
+  return !!r?.ok;
+}
+
+// 🇰🇷 v228.183 크롬에 국내 4칸 실전 장부가 없는데 (빈 새 장부 포함) 사본엔 있음 → 사본으로 되살림 + 🚨
+async function restoreKr() {
+  const kv = krCopyPick(await bridge.read('stockKr').catch(() => null), mirror.get('stockKr'));
+  if (!kv) return false;
+  const r = await bridge.adopt({ items: [{ k: 'stockKr', raw: kv }] }).catch(e => ({ ok: false, msg: short(e) }));
+  const x = r?.ok ? '🚨 크롬에서 국내 4칸 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스 보유와 다르면 카드에서 확인' : '🚨 크롬에서 국내 4칸 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 토스에 보유가 있으면 국내 4칸은 그림자로만 돌아요';
+  log(r?.ok ? '국내 4칸 장부를 서버 사본으로 되살림' : '국내 4칸 장부 되살리기 실패: ' + (r?.msg || ''));
+  alert(x, 'kr-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'kr-restore', x });
   return !!r?.ok;
 }
 

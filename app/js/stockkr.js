@@ -11,6 +11,8 @@
 //   실전 보유가 있는데 실전이 막히면 매도는 계속 시도 (서버 모드 꺼짐 등 주문 자체가 안 되면 🚨 하루 한 번)
 //  🧠 아이 검사 (주문 전 · 서버 tossGuardKR 도 한 번 더): 4종목 · 'ptk-' 번호 · 정수 주 · 하루 20건 · 매수 한 건 50만원 이하 · 칸 현금 안 · 매도 ≤ 장부 수량
 //  출금·이체·환전 주문 없음 · 원화만 · 키·토큰·계좌 번호는 이 파일에 없음
+//  버그 검사 고침: 늦게 여는 날 (토스 장 달력 시작 시각) · 조회 실패면 그림자로 대신 · 조회 한 번 실패해도 아까 조회로 매도 · 체결 기다리는 매수는 원화 관문에서 뺌 ·
+//   실전 막힌 아침의 B 시가 매수는 대기 · 다시 낼 땐 새 주문 번호 · ⚙ 꺼짐이어도 실전 보유는 정리 · 장부 없이 토스 보유가 있으면 실전 시작 안 함 (🚨)
 import { kstDate, kstHm, kstMdHm, stockLogPush, LOG_KEY } from './stockcore.js';
 import { stkVisitText } from './stkvisit.js';
 
@@ -31,7 +33,7 @@ export const KR = Object.freeze({
 });
 export const KR_SYMS = Object.freeze(KR.sleeves.map(s => s.t));
 const SL = Object.fromEntries(KR.sleeves.map(s => [s.t, s]));
-export const KR_TAG_KO = Object.freeze({ breakout_entry: '돌파', close_1520: '15:20 청산', carry_exit: '어제 못 판 돌파 정리', ma20_cross_up: '20MA 상향', ma20_break: '20MA 이탈', stop_loss: '손절', take_profit: '익절', [KR_SKIP]: '현금 < 1주', skipped_order_cap: '1회 한도 넘음', skipped_day_cap: '하루 20건 넘음' });
+export const KR_TAG_KO = Object.freeze({ skipped_exit_only: '실전 막힘 · 시가 매수 대기', breakout_entry: '돌파', close_1520: '15:20 청산', carry_exit: '어제 못 판 돌파 정리', ma20_cross_up: '20MA 상향', ma20_break: '20MA 이탈', stop_loss: '손절', take_profit: '익절', [KR_SKIP]: '현금 < 1주', skipped_order_cap: '1회 한도 넘음', skipped_day_cap: '하루 20건 넘음' });
 const fin = x => typeof x === 'number' && Number.isFinite(x);
 const won = x => `${Math.round(+x || 0).toLocaleString('en-US')}원`;
 const pctS = (x, d = 1) => (fin(x) ? `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%` : '—');
@@ -43,16 +45,20 @@ export const krQty = (cash, px) => (px > 0 && cash > 0 ? Math.max(0, Math.floor(
 
 // ── 장부
 const sl0 = cash => ({ cash, qty: 0, entry: null, cost: null, entryD: '', pend: null, busy: null, retryAt: 0, again: '' }); // again: 안 된 매도 까닭 (다음 확인에 다시)
-export function krBook(seed = KR.seed, d = '') { return { sl: Object.fromEntries(KR.sleeves.map(s => [s.t, sl0(seed * s.w)])), n: { d: '', n: 0 }, reb: '', dd: { d: '', sl: {} }, startD: d, seed }; }
+//  seq: 주문 번호 순번 (n 과 달리 거절돼도 안 줄어듦 → 다시 낼 때 다른 clientOrderId · 토스 10분 멱등에 안 걸림)
+export function krBook(seed = KR.seed, d = '') { return { sl: Object.fromEntries(KR.sleeves.map(s => [s.t, sl0(seed * s.w)])), n: { d: '', n: 0 }, seq: { d: '', n: 0 }, reb: '', dd: { d: '', sl: {} }, startD: d, seed }; }
 export function krInit(now = Date.now()) { return { v: 'kr1', bk: { live: null, shadow: krBook(KR.seed, kstDate(now)) }, day: { d: '', prep: {}, holiday: false, closed: false, live: false, why: '', gateAt: 0, snapAt: 0, preErr: '' }, journal: [], eq: [], px: {}, note: {} }; }
 export function krLoad(raw, now = Date.now()) {
   const o = obj(raw); if (!o || o.v !== 'kr1' || !obj(o.bk) || !obj(o.bk.shadow)) return krInit(now);
   o.journal = Array.isArray(o.journal) ? o.journal : []; o.eq = Array.isArray(o.eq) ? o.eq : []; o.px = obj(o.px) || {}; o.note = obj(o.note) || {};
   o.day = { d: '', prep: {}, holiday: false, closed: false, live: false, why: '', gateAt: 0, snapAt: 0, preErr: '', ...(obj(o.day) || {}) };
-  for (const b of [o.bk.live, o.bk.shadow]) if (b) { for (const s of KR.sleeves) if (!obj(b.sl?.[s.t])) { b.sl = b.sl || {}; b.sl[s.t] = sl0(0); } b.n = obj(b.n) || { d: '', n: 0 }; b.dd = obj(b.dd) || { d: '', sl: {} }; }
+  for (const b of [o.bk.live, o.bk.shadow]) if (b) { for (const s of KR.sleeves) if (!obj(b.sl?.[s.t])) { b.sl = b.sl || {}; b.sl[s.t] = sl0(0); } b.n = obj(b.n) || { d: '', n: 0 }; b.seq = obj(b.seq) || { d: '', n: 0 }; b.dd = obj(b.dd) || { d: '', sl: {} }; }
   return o;
 }
 export const krCashSum = b => (b ? KR.sleeves.reduce((a, s) => a + (+b.sl[s.t].cash || 0), 0) : 0);
+// 관문에 쓸 실전 현금: 체결 기다리는 매수만큼 뺌 (토스 원화는 주문 때 이미 줄었는데 장부는 체결 확인 뒤에 줄어듦 → 거짓 '원화 부족' 막기)
+export const krNeedLive = b => (b ? KR.sleeves.reduce((a, s) => { const x = b.sl[s.t], bz = x.busy; return a + Math.max(0, (+x.cash || 0) - (bz?.side === 'BUY' ? bz.qty * krNeed1(+bz.px || 0) : 0)); }, 0) : 0);
+export const hmAdd = (hm, m) => { const [h, mi] = String(hm).split(':').map(Number), x = h * 60 + mi + m; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 export function krValue(b, px = {}) {
   if (!b) return 0;
   return KR.sleeves.reduce((a, s) => { const x = b.sl[s.t]; return a + (+x.cash || 0) + (x.qty > 0 ? x.qty * (+px[s.t] || +x.entry || 0) : 0); }, 0);
@@ -88,28 +94,29 @@ export function krMorning(b, prep, d) {
   }
 }
 // 장중 한 번 (순수 · 값 pxBy 로 할 일만 냄 · 수량·체결은 실행 쪽) → [{ t, side, why }]
-//  opts.opens: { t: 오늘 시가 } (토스 오늘 일봉 · 없으면 첫 값)
-export function krTick(b, prep, pxBy, hm, d, { opens = {}, exitOnly = false } = {}) {
+//  opts.opens: { t: 오늘 시가 } (토스 오늘 일봉 · 없으면 첫 값) · opts.openHm: 오늘 정규장 시작 (토스 장 달력 · 새해 첫날·수능날 10:00)
+//  exitOnly (실전이 막힌 때): 새 매수 없음 · B 시가 매수 신호는 버리지 않고 대기 (그날 15:20 전에 실전이 다시 되면 삼)
+export function krTick(b, prep, pxBy, hm, d, { opens = {}, exitOnly = false, openHm = KR.open } = {}) {
   const out = [];
-  if (hm < KR.open || hm >= KR.end) return out;
+  if (hm < KR.open || hm < openHm || hm >= KR.end) return out;
   for (const s of KR.sleeves) {
     const x = b.sl[s.t], di = b.dd?.sl?.[s.t], p = prep[s.t], px = +pxBy[s.t];
     if (!di || !p || !(px > 0) || x.busy) continue;
+    if (!di.opened) {
+      di.opened = true; di.open = +opens[s.t] > 0 ? +opens[s.t] : px; di.pxOpen = !(+opens[s.t] > 0);
+      if (s.type === 'A') { di.target = r2(di.open + p.range * s.k); if (s.maFilter && !p.above) di.done = true; }
+    }
     if (x.again && x.qty > 0) { if (x.pend === 'sell_open') x.pend = null; out.push({ t: s.t, side: 'SELL', why: x.again }); continue; } // 지난 매도가 안 됨 → 다시
     if (s.type === 'A') {
       if (x.qty > 0 && x.entryD && x.entryD < d) { out.push({ t: s.t, side: 'SELL', why: 'carry_exit' }); continue; }
-      if (!di.opened) {
-        di.opened = true; di.open = +opens[s.t] > 0 ? +opens[s.t] : px; di.target = r2(di.open + p.range * s.k);
-        if (s.maFilter && !p.above) di.done = true;
-      }
       if (x.qty > 0 && hm >= KR.exit) out.push({ t: s.t, side: 'SELL', why: 'close_1520' });
       else if (!exitOnly && !di.done && x.qty === 0 && hm < KR.exit && p.range > 0 && px >= di.target) { di.done = true; out.push({ t: s.t, side: 'BUY', why: 'breakout_entry' }); }
     } else {
-      if (!di.opened) {
-        di.opened = true; di.open = +opens[s.t] > 0 ? +opens[s.t] : px;
-        const pd = x.pend; x.pend = null;
-        if (pd === 'sell_open' && x.qty > 0) { out.push({ t: s.t, side: 'SELL', why: 'ma20_break' }); continue; }
-        if (pd === 'buy_open' && x.qty === 0) { if (!exitOnly) out.push({ t: s.t, side: 'BUY', why: 'ma20_cross_up' }); continue; }
+      if (x.pend === 'sell_open') { x.pend = null; if (x.qty > 0) { out.push({ t: s.t, side: 'SELL', why: 'ma20_break' }); continue; } }
+      else if (x.pend === 'buy_open') {
+        if (x.qty > 0 || hm >= KR.exit) x.pend = null;
+        else if (!exitOnly) { x.pend = null; out.push({ t: s.t, side: 'BUY', why: 'ma20_cross_up' }); continue; }
+        else continue; // 실전 막힘 → 대기 (기록은 실행 쪽)
       }
       if (x.qty > 0 && x.entry > 0) {
         if (px <= x.entry * (1 - s.sl / 100) + 1e-9) out.push({ t: s.t, side: 'SELL', why: 'stop_loss' }); // 부동소수 오차 (100 × 1.07 = 107.00000000000001)
@@ -137,7 +144,7 @@ export function krPaper(t, side, qty, px) {
   const fill = px * (side === 'BUY' ? 1 + KR.slipPct / 100 : 1 - KR.slipPct / 100), gross = fill * qty;
   return { qty, px: fill, comm: gross * KR.feePct / 100, tax: side === 'SELL' ? gross * (SL[t]?.tax || 0) / 100 : 0 };
 }
-export const krCid = (d, t, side, n) => `ptk-${String(d).replace(/-/g, '').slice(2)}-${t}-${side[0]}${String(n).padStart(2, '0')}`;
+export const krCid = (d, t, side, n) => `ptk-${String(d).replace(/-/g, '').slice(2)}-${t}-${side[0]}${String(n).padStart(2, '0')}`; // 26자 안 (토스 36자 · [A-Za-z0-9_-])
 // 🧠 아이 주문 검사 (국내 · 순수) · o: { cid, t, side, qty, px } · ctx: { n, cash, held }
 export function krAiCheck(o, ctx = {}) {
   const bad = (code, why) => ({ ok: false, code, why });
@@ -154,15 +161,17 @@ export function krAiCheck(o, ctx = {}) {
   return { ok: true, notional };
 }
 // 실전 관문 (순수) → { live, why, exitOk }
+//  ⚙ 꺼짐이어도 실전 보유가 남았으면 정리 매도는 함 (exitOk) · 원화는 0.5% (최소 1,000원) 여유 (수수료 반올림 차이로 거짓 '원화 부족' 안 나게 · 주문마다 서버가 다시 봄)
 export function krGate({ mode = 'live', path = false, snap = null, need = 0 } = {}) {
-  if (mode === 'off') return { live: false, why: '⚙ 국내 4칸 꺼짐', exitOk: false };
+  if (mode === 'off' && !(path && snap?.ok)) return { live: false, why: '⚙ 국내 4칸 꺼짐', exitOk: false };
   if (!path) return { live: false, why: '실전 주문 길 없음 (서버 앱만)', exitOk: false };
   if (!snap?.ok) return { live: false, why: /없는 일/.test(String(snap?.why || '')) ? '서버 프로그램이 예전 것 (국내 길 없음 · 서버 업데이트 필요)' : `토스 조회 실패 (${String(snap?.why || '답 없음').slice(0, 60)})`, exitOk: false };
   const exitOk = snap.srv === true && !!snap.mkt?.open;
+  if (mode === 'off') return { live: false, why: '⚙ 국내 4칸 꺼짐', exitOk };
   if (mode === 'shadow') return { live: false, why: '⚙ 그림자 (실제 주문 안 함)', exitOk };
   if (snap.srv !== true) return { live: false, why: '서버 모드 꺼짐 (서버 앱만 주문)', exitOk };
   if (!snap.mkt?.open) return { live: false, why: snap.mkt?.why || '오늘 국내 휴장', exitOk };
-  if (!(fin(snap.krw) && snap.krw >= Math.floor(need))) return { live: false, why: `원화 부족 (살 수 있는 ${won(snap.krw)} < 실전 4칸 현금 ${won(need)})`, exitOk };
+  if (!(fin(snap.krw) && snap.krw >= Math.floor(need - Math.max(1000, need * 0.005)))) return { live: false, why: `원화 부족 (살 수 있는 ${won(snap.krw)} < 실전 4칸 현금 ${won(need)})`, exitOk };
   return { live: true, why: '', exitOk: true };
 }
 
@@ -223,7 +232,7 @@ export function krSumLines(st, t = Date.now()) {
 // ═══ 실행 (서버 앱 · stkMock 이 1분마다 부름) ═══
 //  io { load, save } · cfg() · writer() · tossRun(op, arg) (서버 runner 길 · 없으면 null) · tg(text, key) · onVisit(text) · now()
 export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRun = null, tg = () => false, onVisit = () => {}, now = () => Date.now() } = {}) {
-  const R = { busy: false, snap: null, err: '', nextAt: 0 };
+  const R = { busy: false, snap: null, good: null, goodD: '', snapNew: false, err: '', nextAt: 0 };
   const C = () => { try { return cfg() || {}; } catch { return {}; } };
   const ld = () => { let v = null; try { v = io.load(KR_KEY, null); } catch { v = null; } return krLoad(v, now()); };
   const sv = st => { try { io.save(KR_KEY, st); } catch { /* 저장 */ } };
@@ -256,9 +265,14 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
     return res;
   }
   const dayN = (b, d) => (b.n.d === d ? b.n.n : 0);
+  const liveHeld = b => !!b && KR.sleeves.some(s => b.sl[s.t].qty > 0 || b.sl[s.t].busy);
+  // 실전 매수가 장 전·계좌 모름·조회 실패로 안 됨 → 신호를 버리지 않고 5분 뒤 다시 (B 시가 매수 대기 · A 오늘 돌파 다시 볼 수 있음)
+  const SOFT = new Set(['market', 'acct', 'snap']);
+  const undoBuy = (b, a) => { const x = b.sl[a.t], di = b.dd?.sl?.[a.t]; if (x.qty > 0) return; if (a.why === 'ma20_cross_up') x.pend = 'buy_open'; else if (a.why === 'breakout_entry' && di) di.done = false; };
   // 할 일 하나 실행 (그림자: 바로 모의 체결 · 실전: 🧠 아이 검사 → 토스 주문 → 체결은 다음 확인에)
   async function act(st, b, mode, a, px, t, d) {
     const x = b.sl[a.t];
+    if (mode === 'live' && x.retryAt > t) { if (a.side === 'BUY') undoBuy(b, a); return; } // 5분 기다림
     if (a.side === 'BUY') {
       const q = krQty(x.cash, px);
       if (q <= 0) {
@@ -270,12 +284,12 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
     } else a.qty = x.qty;
     if (dayN(b, d) >= KR.maxN) { if (a.side === 'SELL') x.again = a.why; if (b.dd.sl[a.t]?.skip !== 'cap') { b.dd.sl[a.t].skip = 'cap'; rec(st, b, mode, t, d, 'skip', 'skipped_day_cap', { t: a.t, side: a.side, qty: a.qty, px }); } return; }
     if (mode === 'shadow') { b.n = { d, n: dayN(b, d) + 1 }; filled(st, b, mode, a.t, a.side, krPaper(a.t, a.side, a.qty, px), a.why, t, d); return; }
-    // 🔴 실전
-    if (a.side === 'SELL' && x.retryAt > t) return;
-    const cid = krCid(d, a.t, a.side, dayN(b, d) + 1);
+    // 🔴 실전 (주문 번호 순번은 거절돼도 안 줄어듦 → 다시 낼 때 새 번호)
+    const sq = Math.max(b.seq?.d === d ? +b.seq.n || 0 : 0, dayN(b, d)) + 1;
+    const cid = krCid(d, a.t, a.side, sq);
     const g = krAiCheck({ cid, t: a.t, side: a.side, qty: a.qty, px }, { n: dayN(b, d), cash: x.cash, held: x.qty });
     if (!g.ok) { rec(st, b, mode, t, d, 'block', g.code, { t: a.t, side: a.side, qty: a.qty, px, why: g.why }); tgs(`🚨 🧠 아이: 🇰🇷 ${name(a.t)} ${a.side === 'BUY' ? '매수' : '매도'} 막음 — ${g.why}`, `krblock:${d}:${a.t}:${g.code}`); if (a.side === 'SELL') { x.retryAt = t + KR.retryMs; x.again = a.why; } return; }
-    b.n = { d, n: dayN(b, d) + 1 };
+    b.n = { d, n: dayN(b, d) + 1 }; b.seq = { d, n: sq };
     x.busy = { cid, side: a.side, qty: a.qty, px, why: a.why, at: t };
     rec(st, b, mode, t, d, 'order', a.why, { t: a.t, side: a.side, qty: a.qty, px, cid });
     sv(st);
@@ -283,19 +297,19 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
     if (r.ok) { x.busy.oid = String(r.orderId || '').slice(0, 80); return; }
     if (r.checking) return; // 토스가 받았는지 확인 중 → 다음 확인에 krGet 으로
     x.busy = null; b.n.n = Math.max(0, b.n.n - 1);
-    if (a.side === 'SELL') { x.retryAt = t + KR.retryMs; x.again = a.why; }
+    const soft = a.side === 'BUY' && SOFT.has(String(r.code || ''));
+    if (a.side === 'SELL') { x.retryAt = t + KR.retryMs; x.again = a.why; } else if (soft) { x.retryAt = t + KR.retryMs; undoBuy(b, a); }
     rec(st, b, mode, t, d, 'reject', String(r.code || 'rejected').slice(0, 30), { t: a.t, side: a.side, qty: a.qty, px, why: String(r.why || '').slice(0, 80) });
-    tgs(`🚨 🧠 아이: 🇰🇷 ${name(a.t)} ${a.side === 'BUY' ? '매수' : '매도'} 주문 안 됨 — ${String(r.why || r.code || '토스 거절').slice(0, 80)}${a.side === 'SELL' ? ' · 5분 뒤 다시' : ''}`, `krrej:${d}:${a.t}:${a.side}:${Math.floor(t / 36e5)}`);
+    tgs(`🚨 🧠 아이: 🇰🇷 ${name(a.t)} ${a.side === 'BUY' ? '매수' : '매도'} 주문 안 됨 — ${String(r.why || r.code || '토스 거절').slice(0, 80)}${a.side === 'SELL' || soft ? ' · 5분 뒤 다시' : ''}`, `krrej:${d}:${a.t}:${a.side}:${Math.floor(t / 36e5)}`);
   }
-  // 실전 체결 기다림 확인 (krGet)
+  // 실전 체결 기다림 확인 (krGet) · 20분 넘게 안 끝나면 🚨 (칸마다 하루 한 번 · 그 칸은 주문이 끝날 때까지 다른 주문 안 냄)
   async function poll(st, b, t, d) {
     for (const s of KR.sleeves) {
       const x = b.sl[s.t], bz = x.busy; if (!bz) continue;
       const r = await run('krGet', { cid: bz.cid });
-      if (r.none) { x.busy = null; if (bz.side === 'SELL') x.again = bz.why; rec(st, b, 'live', t, d, 'reject', 'not_placed', { t: s.t, side: bz.side, qty: bz.qty, why: String(r.why || '').slice(0, 60) }); continue; }
-      if (!r.ok) continue;
-      const fq = Math.floor(+r.filledQty || 0), fin0 = ['FILLED', 'CANCELED', 'REJECTED', 'REPLACED', 'CANCEL_REJECTED'].includes(String(r.status || '')) || (fq >= bz.qty && fq > 0);
-      if (!fin0) continue;
+      if (r.none) { x.busy = null; if (b.n.d === d) b.n.n = Math.max(0, b.n.n - 1); if (bz.side === 'SELL') x.again = bz.why; rec(st, b, 'live', t, d, 'reject', 'not_placed', { t: s.t, side: bz.side, qty: bz.qty, why: String(r.why || '').slice(0, 60) }); continue; }
+      const fq = r.ok ? Math.floor(+r.filledQty || 0) : 0, fin0 = r.ok && (['FILLED', 'CANCELED', 'REJECTED', 'REPLACED', 'CANCEL_REJECTED'].includes(String(r.status || '')) || (fq >= bz.qty && fq > 0));
+      if (!fin0) { if (t - (+bz.at || t) > 20 * 60e3) once(st, `busy:${s.t}`, () => tgs(`🚨 🧠 아이: 🇰🇷 ${name(s.t)} ${bz.side === 'BUY' ? '매수' : '매도'} 주문이 20분 넘게 안 끝남 (${r.ok ? String(r.status || '') : String(r.why || '조회 안 됨').slice(0, 40)}) · 토스 앱에서 확인`, `krbusy:${d}:${s.t}`)); continue; }
       x.busy = null;
       if (fq > 0) {
         const avg = +r.avgPx > 0 ? +r.avgPx : bz.px, gross = avg * fq;
@@ -314,7 +328,7 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
       if (!p) throw new Error(`${s.t} 일봉 부족`);
       prep[s.t] = p;
     }
-    st.day = { ...st.day, d, prep, holiday: false, closed: false, preErr: '', opens: {}, opensDone: false };
+    st.day = { ...st.day, d, prep, holiday: false, closed: false, preErr: '', opens: {}, opensDone: false, opensFix: false, openHm: '' };
     st.note = {};
     const mon = d.slice(0, 7);
     for (const [mode, b] of Object.entries(st.bk)) {
@@ -325,10 +339,15 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
     }
     log({ kind: 'decide', by: '🧠 아이', msg: `🇰🇷 장 전 준비 ${d} · ${KR.sleeves.map(s => `${s.t} ${s.type === 'A' ? `범위 ${Math.round(prep[s.t].range)}` : `${prep[s.t].above ? '20MA 위' : '20MA 아래'}`}`).join(' · ')}`.slice(0, 150) }, t);
   }
+  // 오늘 시가 (토스 오늘 일봉 · A 칸만 목표가에 씀)
+  async function fetchOpens(st, d) {
+    for (const s of KR.sleeves) { if (s.type !== 'A') continue; const r = await run('krCandles', { sym: s.t, count: 25 }); const tb = r.ok ? (r.bars || []).find(x => x.d === d) : null; if (tb?.o > 0) st.day.opens = { ...(st.day.opens || {}), [s.t]: tb.o }; }
+  }
   async function step0() {
     const t = now();
     if (typeof tossRun !== 'function' || !writer()) return 'nolive';
-    const mode = krMode(C()); if (mode === 'off') return 'off';
+    const mode = krMode(C());
+    if (mode === 'off') { let held = false; try { held = liveHeld(ld().bk.live); } catch { held = false; } if (!held) return 'off'; } // ⚙ 꺼짐 · 실전 보유가 남았으면 정리 매도만 함
     if (R.busy || t < R.nextAt) return 'wait';
     const hm = kstHm(t), d = kstDate(t);
     if (hm < KR.start) return 'idle';
@@ -338,52 +357,97 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
       const fresh = st.day.d !== d;
       if (!fresh && st.day.closed) { if (KR.sleeves.some(s => st.bk.live?.sl[s.t].busy)) await poll(st, st.bk.live, t, d); sv(st); return 'closed'; }
       if (fresh && hm >= KR.end) { return 'idle'; } // 장 끝난 뒤 처음 켜짐 → 내일
-      // 🚪 관문 (토스 조회 · 10분마다 · 장 전 처음엔 꼭)
+      // 🚪 관문 (토스 조회 · 10분마다 · 장 전 처음엔 꼭) · 한 번 실패하면 오늘 아까 받은 조회로 계속 (매도가 막히지 않게) + 1분 뒤 다시
+      R.snapNew = false;
       if (fresh || !R.snap || t - st.day.gateAt > KR.gateMs) {
-        R.snap = await run('krSnap');
-        st.day.gateAt = t;
-        if (R.snap.ok && R.snap.mkt?.closed) { st.day = { ...st.day, d, holiday: true, closed: true, live: false, why: '오늘 국내 휴장' }; log({ kind: 'decide', by: '🧠 아이', msg: `🇰🇷 ${d} 국내 휴장 (토스 장 달력) · 쉼` }, t); sv(st); return 'holiday'; }
+        const s0 = await run('krSnap'), good = R.good && R.goodD === d ? R.good : null, unk = s0.ok && !s0.mkt?.open && !s0.mkt?.closed;
+        if (unk && good?.mkt?.open) s0.mkt = good.mkt; // 장 달력만 한 번 못 읽음 → 오늘 아까 값
+        if (s0.ok) { R.snap = s0; R.good = s0; R.goodD = d; R.snapNew = true; st.day.gateAt = unk ? t - KR.gateMs + 50e3 : t; }
+        else { R.snap = good || s0; st.day.gateAt = t - KR.gateMs + 50e3; R.err = `토스 조회 실패 (${String(s0.why || '').slice(0, 40)})${good ? ' · 아까 조회로 계속' : ''}`; }
+        if (s0.ok && s0.mkt?.closed) { st.day = { ...st.day, d, holiday: true, closed: true, live: false, why: '오늘 국내 휴장' }; log({ kind: 'decide', by: '🧠 아이', msg: `🇰🇷 ${d} 국내 휴장 (토스 장 달력) · 쉼` }, t); sv(st); return 'holiday'; }
       }
-      if (!R.snap?.ok && fresh) { R.err = String(R.snap?.why || '토스 조회 실패').slice(0, 80); st.day.why = krGate({ mode, path: true, snap: R.snap }).why; sv(st); R.nextAt = t + KR.gateMs; return 'nosnap'; }
-      if (fresh) { try { await preopen(st, t, d); } catch (e) { R.err = String(e?.message || e).slice(0, 80); st.day.preErr = R.err; sv(st); R.nextAt = t + 5 * 60e3; return 'err'; } }
+      // 토스 조회가 안 됨 (키 없음·예전 서버·일시 오류): 주말이면 쉼 · 아니면 일봉·값이 되는 만큼 그림자로 (까닭 기록)
+      if (fresh && !R.snap?.ok) {
+        const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+        if (wd === 0 || wd === 6) { st.day = { ...st.day, d, holiday: true, closed: true, live: false, why: '주말' }; sv(st); return 'holiday'; }
+      }
+      if (fresh) {
+        try { await preopen(st, t, d); } catch (e) {
+          R.err = String(e?.message || e).slice(0, 80); st.day.preErr = R.err;
+          if (!R.snap?.ok) {
+            const why = krGate({ mode, path: true, snap: R.snap }).why; st.day.why = why;
+            if (mode === 'live') once(st, `fb0:${d}`, () => rec(st, st.bk.shadow, 'shadow', t, d, 'fallback', 'shadow_fallback', { why: `${why} · 일봉도 못 받아 그림자도 쉼 (10분 뒤 다시)` })); // 기록·카드만 (토스 키 없는 폰·예전 서버에서 텔레그램이 시끄럽지 않게)
+            sv(st); R.nextAt = t + KR.gateMs; return 'nosnap';
+          }
+          sv(st); R.nextAt = t + 5 * 60e3; return 'err';
+        }
+      }
+      // 🔴 실전 장부 체결 확인을 관문 앞에 (방금 낸 매수로 토스 원화만 줄고 장부 현금은 아직이라 '원화 부족' 이 되는 일 막기)
+      const lv0 = st.bk.live, busy0 = new Set(lv0 ? KR.sleeves.filter(s => lv0.sl[s.t].busy).map(s => s.t) : []);
+      if (lv0) { if (lv0.dd?.d !== d) krMorning(lv0, st.day.prep, d); await poll(st, lv0, t, d); }
+      const need = st.bk.live ? krNeedLive(st.bk.live) : KR.seed;
+      let g = krGate({ mode, path: true, snap: R.snap, need });
+      // 🚨 실전 장부가 없는데 토스에 4종목 보유 (장부를 잃었거나 대표님이 직접 산 것) → 시드로 새로 시작하지 않음 (두 번 사기·남의 보유 팔기 막기)
+      const hold = R.snap?.ok && Array.isArray(R.snap.hold) ? R.snap.hold.filter(h => KR_SYMS.includes(h?.sym) && +h.qty > 0) : [];
+      if (g.live && !st.bk.live && hold.length) {
+        const hs = hold.map(h => `${h.sym} ${Math.round(+h.qty)}주`).join(' · ');
+        g = { live: false, why: `토스에 국내 4종목 보유가 있는데 실전 장부가 없음 (${hs}) · 실전 시작 안 함`.slice(0, 120), exitOk: false };
+        once(st, 'orphan', () => tgs(`🚨 🧠 아이: 🇰🇷 실전 장부가 없는데 토스에 ${hs} 보유가 있어요 · 장부를 잃었으면 서버 사본으로 되살아나요 (sudo pt-srv-status) · 직접 산 것이면 토스 앱에서 정리하거나 그대로 두세요 · 그동안 국내 4칸은 🟢 그림자로만`, `krorphan:${d}`));
+      }
+      // 실전 장부 ↔ 토스 보유 (새 조회 · 체결 기다림 없던 칸만): 토스가 적으면 🚨 하루 한 번 (매도는 팔 수 있는 수량까지만 됨)
+      if (st.bk.live && R.snapNew && Array.isArray(R.snap?.hold)) {
+        const lvb = st.bk.live, short = KR.sleeves.filter(s => !busy0.has(s.t) && !lvb.sl[s.t].busy && lvb.sl[s.t].qty > 0 && (+R.snap.hold.find(h => h?.sym === s.t)?.qty || 0) < lvb.sl[s.t].qty);
+        if (short.length) once(st, 'holdshort', () => tgs(`🚨 🧠 아이: 🇰🇷 토스 보유가 실전 장부보다 적어요 (${short.map(s => `${s.t} 장부 ${lvb.sl[s.t].qty}주 · 토스 ${Math.round(+R.snap.hold.find(h => h?.sym === s.t)?.qty || 0)}주`).join(' · ')}) · 직접 판 것이면 토스 앱에서 확인`, `krshort:${d}`));
+      }
       // 실전 장부: 처음 실전이 될 때 시드로 만듦 (그 전엔 없음)
-      const need = st.bk.live ? krCashSum(st.bk.live) : KR.seed;
-      const g = krGate({ mode, path: true, snap: R.snap, need });
       if (g.live && !st.bk.live) { st.bk.live = krBook(KR.seed, d); krMorning(st.bk.live, st.day.prep, d); st.bk.live.reb = d.slice(0, 7); rec(st, st.bk.live, 'live', t, d, 'start', 'live_start', { why: `시드 ${won(KR.seed)}` }); tgs(`🔴 🇰🇷 국내 4칸 실전 시작 · 시드 ${won(KR.seed)} (35:25:15:25) · 살 수 있는 원화 ${won(R.snap.krw)}`, `krstart:${d}`); }
       if (st.day.live !== g.live || st.day.why !== g.why) {
         if (!g.live && mode === 'live') { once(st, `fb:${g.why.slice(0, 20)}`, () => { rec(st, st.bk.shadow, 'shadow', t, d, 'fallback', 'shadow_fallback', { why: g.why }); tgs(`🧠 아이: 🇰🇷 국내 4칸 오늘은 🟢 그림자 — ${g.why} (실제 주문 없음 · 미국·코인은 그대로)`, `krfb:${d}:${g.why.slice(0, 20)}`); }); }
         st.day.live = g.live; st.day.why = g.why;
       }
+      if (mode === 'off') once(st, 'offx', () => tgs(`🧠 아이: 🇰🇷 ⚙ 국내 4칸 꺼짐 · 남은 실전 보유만 규칙대로 정리 매도 (새 매수 없음)`, `kroff:${d}`));
       // 값 (4종목 한 번에)
       const pr = await run('krPrices', { syms: KR_SYMS });
       if (!pr.ok) { R.err = `값 못 받음 (${String(pr.why || '').slice(0, 40)})`; sv(st); R.nextAt = t + 2 * 60e3; return 'nopx'; }
       for (const s of KR.sleeves) if (+pr.px?.[s.t] > 0) st.px[s.t] = +pr.px[s.t];
-      // 오늘 시가: 9:05 넘어 처음 열면 토스 오늘 일봉의 시가 (없으면 첫 값)
-      if (hm >= KR.open && hm > '09:05' && !st.day.opensDone) {
-        st.day.opensDone = true;
-        for (const s of KR.sleeves) { const r = await run('krCandles', { sym: s.t, count: 25 }); const tb = r.ok ? (r.bars || []).find(x => x.d === d) : null; if (tb?.o > 0) st.day.opens = { ...(st.day.opens || {}), [s.t]: tb.o }; }
-      } else if (hm >= KR.open) st.day.opensDone = true;
-      // 🔴 실전 장부: 체결 확인 → 할 일 (실전이 막힌 날은 매도만 · 주문 길도 없으면 🚨)
+      // 오늘 정규장 시작 (토스 장 달력 · 새해 첫 거래일·수능날은 10:00) · 오늘 시가는 토스 오늘 일봉 (없으면 첫 값 → 3분 뒤 한 번 더 보고 고침)
+      const openHm = R.snap?.ok && +R.snap.mkt?.start > 0 ? kstHm(+R.snap.mkt.start) : st.day.openHm || KR.open;
+      st.day.openHm = openHm;
+      if (hm >= openHm && !st.day.opensDone) { st.day.opensDone = true; await fetchOpens(st, d); }
+      else if (st.day.opensDone && !st.day.opensFix && hm >= hmAdd(openHm, 3)) {
+        st.day.opensFix = true;
+        const fix = (b, s) => { const di = b?.dd?.d === d ? b.dd.sl?.[s.t] : null; return di && di.opened && di.pxOpen && !di.done && b.sl[s.t].qty === 0 && !b.sl[s.t].busy ? di : null; };
+        if (KR.sleeves.some(s => s.type === 'A' && (fix(st.bk.live, s) || fix(st.bk.shadow, s)))) {
+          await fetchOpens(st, d);
+          for (const b of [st.bk.live, st.bk.shadow]) for (const s of KR.sleeves) { const di = s.type === 'A' ? fix(b, s) : null, o = +st.day.opens?.[s.t]; if (di && o > 0) { di.open = o; di.target = r2(o + st.day.prep[s.t].range * s.k); di.pxOpen = false; } }
+        }
+      }
+      const tk = { opens: st.day.opens, openHm };
+      // 🔴 실전 장부: 할 일 (실전이 막힌 날·⚙ 꺼짐은 매도만 · 주문 길도 없으면 🚨)
       const lv = st.bk.live;
       if (lv) {
-        if (lv.dd?.d !== d) krMorning(lv, st.day.prep, d);
-        await poll(st, lv, t, d);
-        if (g.live || g.exitOk) { for (const a of krTick(lv, st.day.prep, st.px, hm, d, { opens: st.day.opens, exitOnly: !g.live })) await act(st, lv, 'live', a, st.px[a.t], t, d); }
-        else if (KR.sleeves.some(s => lv.sl[s.t].qty > 0) && hm >= KR.open) once(st, 'livestuck', () => tgs(`🚨 🧠 아이: 🇰🇷 실전 보유가 있는데 주문 길이 막힘 — ${g.why} · 토스 앱에서 확인 (${KR.sleeves.filter(s => lv.sl[s.t].qty > 0).map(s => `${s.t} ${lv.sl[s.t].qty}주`).join(' · ')})`, `krstuck:${d}`));
+        if (g.live || g.exitOk) {
+          for (const a of krTick(lv, st.day.prep, st.px, hm, d, { ...tk, exitOnly: !g.live })) await act(st, lv, 'live', a, st.px[a.t], t, d);
+          if (!g.live) for (const s of KR.sleeves) { const x = lv.sl[s.t], di = lv.dd?.sl?.[s.t]; if (s.type === 'B' && x.pend === 'buy_open' && x.qty === 0 && di?.opened && !di.xo) { di.xo = true; rec(st, lv, 'live', t, d, 'skip', 'skipped_exit_only', { t: s.t, side: 'BUY', qty: 0, px: st.px[s.t], cash: Math.round(x.cash), why: g.why.slice(0, 80) }); } }
+        } else if (KR.sleeves.some(s => lv.sl[s.t].qty > 0) && hm >= KR.open) once(st, 'livestuck', () => tgs(`🚨 🧠 아이: 🇰🇷 실전 보유가 있는데 주문 길이 막힘 — ${g.why} · 토스 앱에서 확인 (${KR.sleeves.filter(s => lv.sl[s.t].qty > 0).map(s => `${s.t} ${lv.sl[s.t].qty}주`).join(' · ')})`, `krstuck:${d}`));
       }
-      // 🟢 그림자 장부 (늘)
-      const sh = st.bk.shadow; if (sh.dd?.d !== d) krMorning(sh, st.day.prep, d);
-      for (const a of krTick(sh, st.day.prep, st.px, hm, d, { opens: st.day.opens })) await act(st, sh, 'shadow', a, st.px[a.t], t, d);
+      // 🟢 그림자 장부 (⚙ 꺼짐이 아니면 늘)
+      const sh = st.bk.shadow;
+      if (mode !== 'off') {
+        if (sh.dd?.d !== d) krMorning(sh, st.day.prep, d);
+        for (const a of krTick(sh, st.day.prep, st.px, hm, d, tk)) await act(st, sh, 'shadow', a, st.px[a.t], t, d);
+      }
       // 장 마감 (15:30 넘음): 그림자 돌파 칸 남은 것 정리 · 실전은 다음 날 시가 정리 (🚨) · 하루 자산 기록
       if (hm >= KR.end) {
-        for (const s of KR.sleeves) if (s.type === 'A' && sh.sl[s.t].qty > 0 && !sh.sl[s.t].busy) await act(st, sh, 'shadow', { t: s.t, side: 'SELL', why: 'close_1520' }, st.px[s.t], t, d);
+        if (mode !== 'off') for (const s of KR.sleeves) if (s.type === 'A' && sh.sl[s.t].qty > 0 && !sh.sl[s.t].busy) await act(st, sh, 'shadow', { t: s.t, side: 'SELL', why: 'close_1520' }, st.px[s.t], t, d);
         if (lv) { const left = KR.sleeves.filter(s => s.type === 'A' && lv.sl[s.t].qty > 0); if (left.length) tgs(`🚨 🧠 아이: 🇰🇷 돌파 칸 15:20 매도가 안 됨 (${left.map(s => `${s.t} ${lv.sl[s.t].qty}주`).join(' · ')}) · 내일 시가에 정리 · 토스 앱에서 확인`, `krleft:${d}`); }
         st.eq.push({ d, sh: Math.round(krValue(sh, st.px)), ...(lv ? { lv: Math.round(krValue(lv, st.px)) } : {}) }); if (st.eq.length > KR.eqMax) st.eq.splice(0, st.eq.length - KR.eqMax);
         st.day.closed = true;
       }
-      R.err = ''; sv(st);
+      if (!(R.snapNew === false && String(R.err).startsWith('토스 조회 실패'))) R.err = ''; // 조회 실패 까닭은 남김 (아까 조회로 계속)
+      sv(st);
       R.nextAt = 0;
-      return st.day.live ? 'live' : 'shadow';
+      return mode === 'off' ? 'off' : st.day.live ? 'live' : 'shadow';
     } catch (e) { R.err = String(e?.message || e).slice(0, 80); try { sv(st); } catch { /* 저장 */ } R.nextAt = t + 2 * 60e3; return 'err'; } finally { R.busy = false; }
   }
   return {
