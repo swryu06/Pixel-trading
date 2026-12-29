@@ -85,3 +85,44 @@ CREATE TABLE IF NOT EXISTS rebalances (
   detail      TEXT NOT NULL,              -- JSON: {ticker: [before, after]}
   UNIQUE (mode, month)
 );
+
+-- ── 3개 시장 통합 로그 (kr / us / crypto) · 분석기(analyzer)가 읽음 · 기존 표는 그대로 ──
+-- 한 줄 = 진입·청산·건너뜀 하나. 키·토큰·계좌번호는 넣지 않음.
+CREATE TABLE IF NOT EXISTS trade_log (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts             TEXT NOT NULL,             -- ISO 8601 KST
+  trade_date     TEXT NOT NULL,             -- YYYY-MM-DD (KST)
+  market         TEXT NOT NULL CHECK (market IN ('kr', 'us', 'crypto')),
+  bot            TEXT NOT NULL,             -- kr_bot / us_bot / yujin_us / crypto …
+  mode           TEXT NOT NULL CHECK (mode IN ('dry', 'live')),
+  symbol         TEXT NOT NULL,
+  currency       TEXT NOT NULL CHECK (currency IN ('KRW', 'USD')),
+  side           TEXT CHECK (side IN ('BUY', 'SELL')),
+  event          TEXT NOT NULL CHECK (event IN ('entry', 'exit', 'skip')),
+  strategy       TEXT,
+  reason_tag     TEXT NOT NULL,             -- breakout_entry / close_1520 / ma200_break / lock_80_70 / skipped_insufficient_cash …
+  qty            REAL DEFAULT 0,            -- 미국은 소수 주
+  signal_px      REAL,                      -- 신호가 (주문을 정한 가격)
+  fill_px        REAL,                      -- 실제 체결가
+  slippage_pct   REAL,                      -- (체결가/신호가 − 1) × 100 · 매수 +면 손해, 매도 −면 손해
+  fee            REAL DEFAULT 0,            -- 수수료 + 세금 (currency 단위)
+  mfe_pct        REAL,                      -- 보유 중 최고 수익 % (exit 에 적음)
+  mae_pct        REAL,                      -- 보유 중 최저 수익 % (exit 에 적음)
+  pnl            REAL,
+  pnl_pct        REAL,
+  is_above_20ma  INTEGER CHECK (is_above_20ma IN (0, 1)),  -- 진입 때 종가가 20일선 위였는지 (모르면 NULL)
+  client_order_id TEXT,
+  note           TEXT
+);
+CREATE INDEX IF NOT EXISTS trade_log_day ON trade_log (market, trade_date);
+CREATE INDEX IF NOT EXISTS trade_log_reason ON trade_log (reason_tag);
+
+-- 봇별 안전 모드 (API 오류 3번 연속 → 그 봇만 매수 정지 · 매도는 계속)
+CREATE TABLE IF NOT EXISTS safe_mode (
+  bot         TEXT PRIMARY KEY,
+  errors      INTEGER NOT NULL DEFAULT 0,  -- 연속 오류 수
+  halted      INTEGER NOT NULL DEFAULT 0,  -- 1 = 매수 정지
+  last_code   TEXT,
+  since       TEXT,
+  updated_at  TEXT NOT NULL
+);

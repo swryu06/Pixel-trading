@@ -82,3 +82,24 @@ class DB:
 
     def rebalanced(self, mode, month):
         return self.c.execute('SELECT 1 FROM rebalances WHERE mode=? AND month=?', (mode, month)).fetchone() is not None
+
+    # ── 3개 시장 통합 로그 (trade_log) ──
+    def log_trade(self, **t):
+        """signal_px·fill_px 가 있으면 slippage_pct 를 채움. 돌려줌: 줄 번호."""
+        if t.get('slippage_pct') is None and t.get('signal_px') and t.get('fill_px'):
+            t['slippage_pct'] = round((t['fill_px'] / t['signal_px'] - 1) * 100, 4)
+        if isinstance(t.get('is_above_20ma'), bool):
+            t['is_above_20ma'] = int(t['is_above_20ma'])
+        k = list(t)
+        cur = self.c.execute(f"INSERT INTO trade_log ({','.join(k)}) VALUES ({','.join('?' * len(k))})", [t[x] for x in k])
+        self.c.commit()
+        return cur.lastrowid
+
+    # ── 안전 모드 ──
+    def safe_get(self, bot):
+        r = self.c.execute('SELECT errors, halted, last_code, since FROM safe_mode WHERE bot=?', (bot,)).fetchone()
+        return {'errors': r[0], 'halted': bool(r[1]), 'last_code': r[2], 'since': r[3]} if r else {'errors': 0, 'halted': False, 'last_code': None, 'since': None}
+
+    def safe_set(self, bot, errors, halted, last_code, since, ts):
+        self.c.execute('INSERT OR REPLACE INTO safe_mode (bot, errors, halted, last_code, since, updated_at) VALUES (?,?,?,?,?,?)', (bot, errors, int(halted), last_code, since, ts))
+        self.c.commit()

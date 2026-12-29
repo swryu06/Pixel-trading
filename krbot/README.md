@@ -76,3 +76,21 @@ python3 -m bots.us_bot --buy AAPL --usd 5 --px 200    # 모의 매수
 python3 -m bots.us_bot --flush                        # 대기열 처리
 python3 -m unittest tests.test_us_bot                 # 시험 13개
 ```
+
+## 3개 시장 통합 기초 (kr / us / crypto)
+
+- `db/schema.sql` 의 `trade_log`: `market` · 신호가 `signal_px` · 실제 체결가 `fill_px` · 슬리피지 `slippage_pct` · 수수료 `fee` · `mfe_pct` · `mae_pct` · 사유 `reason_tag` · `is_above_20ma`. `DB.log_trade(...)` 로 적음.
+- `core/safety.py` `SafeMode`: 허용 IP·API 오류가 3번 연속이면 **그 봇만** 매수 정지 + 알림 1번 (매도는 계속 · 사람이 `reset()` 할 때까지 유지).
+- `core/notify.py`: 텔레그램 (환경변수 `KRBOT_TG_TOKEN` · `KRBOT_TG_CHAT` · 없으면 화면에만). 토큰은 채팅·git 에 넣지 않음.
+- 통화 분리: `krw_cash()` 는 원화만, `usd_cash()` 는 달러만. 환전·출금·이체 호출은 코드에 없음 (시험이 지킴).
+- 웹소켓은 아직 없음 (표준 라이브러리만 써서 REST 만 · 공식 AsyncAPI 로 확인된 뒤 따로).
+
+모의 실행 (전부 dry · 주문 API 안 부름):
+```
+cd krbot
+python3 -m unittest tests.test_kr_bot tests.test_us_bot tests.test_core_safety   # 시험 33개
+python3 -m bots.kr_bot --replay 2026-12-24            # 국내 하루 재생 (야후 일봉)
+python3 -m bots.us_bot --window                       # 미국 소수점 주문 접수 창
+python3 -m bots.us_bot --buy AAPL --usd 5 --px 200    # 미국 모의 금액 주문
+sqlite3 db/trades.db "select market,symbol,event,reason_tag,slippage_pct from trade_log order by id desc limit 10"
+```

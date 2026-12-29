@@ -100,7 +100,8 @@ def kst_s(ts):
 class UsExecutor:
     """주문 실행기. client=None 이면 dry (모의). notify(text) 로 알림."""
 
-    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None):
+    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None, safe=None):
+        self.safe = safe  # core.safety.SafeMode (없으면 안 씀) · API 오류 3번 연속 → 이 봇만 매수 정지
         self.cfg = cfg
         self.lim = cfg.get('limits') or {}
         self.live = bool(live and client is not None and getattr(client, 'allow_orders', False))
@@ -170,6 +171,8 @@ class UsExecutor:
             return '금액이 이상함'
         if not (isinstance(px, (int, float)) and math.isfinite(px) and px > 0):
             return '기준 가격 없음'
+        if side == 'BUY' and self.safe is not None and not self.safe.can_buy():
+            return '안전 모드: 매수 정지 (API 오류 3번 연속 · 사람이 풀어야 함)'
         if side == 'BUY' and usd > float(self.lim.get('max_order_usd', 100)) + 1e-9:
             return f"한 건 한도 ${self.lim.get('max_order_usd', 100)} 넘음"
         if usd < float(self.lim.get('min_order_usd', 1)) - 1e-9:
@@ -265,6 +268,8 @@ class UsExecutor:
 
     def _on_error(self, e, cid, symbol, side, usd, px, kind):
         code = str(getattr(e, 'code', '') or '')
+        if self.safe is not None:
+            self.safe.error(e)
         if code in OUT_HOURS:  # 우리 시계와 토스가 다름 (반일장 등) → 대기
             self._rec(cid, symbol, side, kind, usd, 0, px, 'rejected', note=f'토스: 접수 시간 밖 ({code})')
             s, en, _ = frac_window(self.now(), self._calendar())
@@ -292,6 +297,8 @@ class UsExecutor:
             if st.get('status') in ('FILLED', 'CANCELED', 'REJECTED') or self.now() >= end:
                 break
             time.sleep(1)
+        if self.safe is not None and st:
+            self.safe.ok()
         q, apx = float(st.get('filled_qty') or 0), st.get('avg_px') or px
         if q > 0:
             self._apply(symbol, side, q, float(st.get('filled_usd') or q * apx))
