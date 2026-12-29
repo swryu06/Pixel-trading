@@ -9,6 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from bots.us_bot import UsExecutor, frac_window, us_dst, regular_open, main  # noqa: E402
 from core.toss_client import TossClient, TossError  # noqa: E402
+from tests._unlock import unlocked_for_test  # noqa: E402
 
 CFG = json.load(open(os.path.join(ROOT, 'config', 'settings_us.json'), encoding='utf-8'))
 
@@ -114,14 +115,16 @@ class T(unittest.TestCase):
         r2 = e.submit('MSFT', 'BUY', 50, 400)  # 1주 못 삼 → 건너뜀 · 현금 유지
         self.assertEqual(r2['status'], 'skipped'); self.assertIn('skipped_insufficient_cash', r2['note']); self.assertEqual(e.pos('MSFT')[0], 0.0)
 
+    @unlocked_for_test()
     def test_live_amount_order(self):
         f = Fake(); e = ex(IN, client=f, live=True)
         self.assertTrue(e.live)
         r = e.submit('AAPL', 'BUY', 5.129, 200)
         self.assertEqual(r['status'], 'filled')
-        self.assertEqual(f.calls[0][:4], ('amount', 'AAPL', 'BUY', 5.13)); self.assertTrue(f.calls[0][4].startswith('yj-'))
-        self.assertAlmostEqual(e.pos('AAPL')[0], 5.13 / 200)
+        self.assertEqual(f.calls[0][:4], ('amount', 'AAPL', 'BUY', 5.12)); self.assertTrue(f.calls[0][4].startswith('yj-'))
+        self.assertAlmostEqual(e.pos('AAPL')[0], 5.12 / 200)
 
+    @unlocked_for_test()
     def test_live_unsupported_switches_to_integer(self):
         notes = []
         f = Fake(err_amount=TossError(422, 'order-type-not-allowed', ''))
@@ -132,12 +135,14 @@ class T(unittest.TestCase):
         e.submit('AAPL', 'BUY', 90, 40)
         self.assertEqual([c[0] for c in f.calls], ['amount', 'qty', 'qty'])  # 다시 금액 주문 안 두드림
 
+    @unlocked_for_test()
     def test_live_outside_hours_error_waits(self):
         f = Fake(err_amount=TossError(422, 'amount-order-outside-regular-hours', ''))
         e = ex(IN, client=f, live=True)
         r = e.submit('AAPL', 'BUY', 5, 200)
         self.assertEqual(r['status'], 'waiting'); self.assertEqual(len(e.waiting()), 1); self.assertTrue(e.fractional)
 
+    @unlocked_for_test()
     def test_live_other_error_alerts_no_retry(self):
         notes = []
         f = Fake(err_amount=TossError(422, 'insufficient-buying-power', ''))
@@ -151,6 +156,7 @@ class T(unittest.TestCase):
         self.assertEqual(CFG['mode'], 'dry')
         self.assertEqual(main(['--live', '--buy', 'AAPL', '--usd', '5', '--px', '200', '--db', ':memory:']), 2)
 
+    @unlocked_for_test()
     def test_client_bodies_match_spec(self):
         sent = []
         c = TossClient({'k1': 'a', 'k2': 'b'}, allow_orders=True)

@@ -13,7 +13,7 @@ LIMIT = 3
 NOT_FAULT = ('insufficient-buying-power', 'order-hours-closed', 'amount-order-outside-regular-hours', 'fractional-quantity-outside-regular-hours',
              'invalid-request', 'price-out-of-range', 'stock-restricted', 'max-order-amount-exceeded', 'order-type-not-allowed',
              'market-not-supported-for-stock', 'opposite-pending-order-exists', 'request-in-progress', 'idempotency-key-conflict',
-             'orders-off', 'currency-mismatch')
+             'orders-off', 'orders-locked', 'currency-mismatch')
 
 
 def is_fault(err):

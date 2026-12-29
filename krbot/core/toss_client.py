@@ -3,10 +3,11 @@
 안전 규칙
 - 출금·이체·환전 API 는 만들지 않음 (토스 Open API 에도 없음). 환전 주문 없음.
 - 키는 파일/환경변수에서 읽어 메모리에만 둠. repr·로그·예외 메시지에 키·토큰·계좌번호를 넣지 않음.
-- 주문(place_order/cancel)은 allow_orders=True 로 만든 클라이언트만 가능. dry-run 은 이 값을 False 로 둠.
+- 주문(place_order/place_order_amount/place_order_us_qty/cancel)은 core/lock.py 잠금 때문에 언제나 TossError('orders-locked').
+  실전 주문은 서버 앱만 낸다 (토큰 충돌 방지). allow_orders=True 를 줘도 잠금이 먼저다. 조회는 그대로 된다.
 - 원화/달러 분리: 국내 종목(6자리 코드)은 KRW 만, 미국 티커는 USD 만. 섞이면 주문 거부.
 - 토스는 클라이언트(앱 키)당 토큰 1개: 같은 키로 토큰을 새로 받으면 다른 프로그램(pt-srv 러너)의 토큰이 끊김.
-  → kr_bot 은 전용 키(krbotToss)를 쓰는 걸 기본으로 함. 러너와 같은 키를 쓰려면 share_runner_key=True (비추천).
+  → 조회도 전용 키(krbotToss)가 기본. 러너와 같은 키를 쓰려면 share_runner_key=True (비추천 · 기본 시세는 야후).
 """
 import json
 import os
@@ -16,6 +17,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from core import lock
 
 BASE = 'https://openapi.tossinvest.com'
 SECRETS_FILE = '/etc/pt-srv/secrets.json'
@@ -73,7 +76,7 @@ def _num(v):
 class TossClient:
     def __init__(self, keys, allow_orders=False, timeout=10, opener=None):
         self._k = dict(keys) if keys else None
-        self.allow_orders = bool(allow_orders)
+        self.allow_orders = bool(allow_orders) and not lock.locked()  # 잠금 중엔 언제나 off
         self.timeout = timeout
         self._tok, self._tok_exp = None, 0.0
         self._lock = threading.Lock()
@@ -189,8 +192,10 @@ class TossClient:
         j = self._call('GET', '/api/v1/market-calendar/KR', query={'date': date} if date else None)
         return (j.get('result') or {}).get('today') or {}
 
-    # ── 주문 (allow_orders 일 때만) ──
+    # ── 주문 (잠금 중: 언제나 orders-locked) ──
     def _guard(self, symbol, currency):
+        if lock.locked():
+            raise TossError(0, 'orders-locked', lock.LOCK_MSG)
         if not self.allow_orders:
             raise TossError(0, 'orders-off', 'dry-run 클라이언트는 주문 불가')
         if currency_of(symbol) != currency:
@@ -214,6 +219,8 @@ class TossClient:
                 'commission': _num(x.get('commission')) or 0.0, 'tax': _num(x.get('tax')) or 0.0}
 
     def cancel(self, order_id):
+        if lock.locked():
+            raise TossError(0, 'orders-locked', lock.LOCK_MSG)
         if not self.allow_orders:
             raise TossError(0, 'orders-off', 'dry-run 클라이언트는 취소 불가')
         self._call('POST', f'/api/v1/orders/{urllib.parse.quote(order_id)}/cancel', body={}, acct=True)

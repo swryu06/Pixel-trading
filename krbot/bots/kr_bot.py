@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""국내 4칸 봇 (KST 08:45~15:30) · 기본은 dry-run(모의 체결, 주문 API 안 부름).
+"""국내 4칸 봇 (KST 08:45~15:30) · dry-run(모의 체결) 전용 · 주문 API 를 부르지 않음.
+
+실전 주문은 서버 앱만 냅니다 (core/lock.py 잠금 · 토큰 충돌 방지). --live 는 코드 2 로 끝납니다.
 
 칸 (config/settings_kr.json)
 - breakout (A 돌파): 목표가 = 오늘 시가 + 전일 범위 × K · 현재가 ≥ 목표가면 매수 (하루 1번) · 15:20 전량 매도
 - ma20_swing (B 스윙): 어제 종가가 20MA 위로 올라섬 → 오늘 시가 매수 · 장중 익절/손절 · 어제 종가 < 20MA → 오늘 시가 매도
 - 1주도 못 살 돈이면 에러 아님 → trades 에 event='skip', reason_tag='skipped_insufficient_cash' 로 정상 기록
-- 매달 첫 거래일 장 전: 포지션 없는 칸들의 현금을 목표 비중대로 다시 나눔
+- 매달 첫 거래일 장 전: 주식이 없는(현금인) 칸끼리만 현금을 비중대로 다시 나눔 · 주식을 든 칸은 건드리지 않음
+- 안전 모드: 시세·API 오류 3번 연속 → 새 매수만 멈춤 (reason_tag='safe_mode_buy_halt' 로 기록) · 매도는 계속 · 알림 1번
+- 통합 로그 trade_log (market='kr'): 신호가·체결가·슬리피지·수수료·20일선 위 여부·MFE/MAE
 
 실행
   python3 -m bots.kr_bot                       # dry-run, 오늘 장 (야후 시세)
   python3 -m bots.kr_bot --replay 2026-12-28   # dry-run, 그날 일봉으로 장중을 흉내 (네트워크: 야후만)
   python3 -m bots.kr_bot --data toss           # dry-run, 토스 시세 (전용 키 필요)
-  KRBOT_LIVE_CONFIRM=yes python3 -m bots.kr_bot --live --data toss   # 실전 (settings mode 도 live 여야 함)
+  python3 -m bots.kr_bot --safe-reset          # 안전 모드 풀기 (사람이)
 """
 import argparse
 import datetime as dt
@@ -26,11 +30,15 @@ from zoneinfo import ZoneInfo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from core import lock, notify as tg  # noqa: E402
 from core.db import DB  # noqa: E402
+from core.safety import SafeMode  # noqa: E402
 from core.toss_client import TossClient, TossError, currency_of, load_keys  # noqa: E402
 
 KST = ZoneInfo('Asia/Seoul')
 SKIP_CASH = 'skipped_insufficient_cash'
+SKIP_SAFE = 'safe_mode_buy_halt'
+BOT = 'kr_bot'
 
 
 def hm(s):
@@ -132,6 +140,8 @@ class LiveBroker:
     live = True
 
     def __init__(self, client, timeout):
+        if lock.locked():  # 실전 주문은 서버 앱만
+            raise RuntimeError(lock.LOCK_MSG)
         self.c, self.timeout = client, timeout
 
     def execute(self, ticker, side, qty, px, tax_pct, client_order_id):
@@ -149,8 +159,11 @@ class LiveBroker:
 
 # ── 봇 ────────────────────────────────────────────────
 class KrBot:
-    def __init__(self, cfg, db, feed, broker, mode, clock):
+    def __init__(self, cfg, db, feed, broker, mode, clock, safe=None, notify=None):
+        if lock.locked() and (mode != 'dry' or getattr(broker, 'live', False)):
+            raise RuntimeError(lock.LOCK_MSG)
         self.cfg, self.db, self.feed, self.broker, self.mode, self.clock = cfg, db, feed, broker, mode, clock
+        self.safe = safe or SafeMode(db, BOT, notify or (lambda t: log('🔔 ' + str(t))), now=clock)
         self.sch = {k: hm(v) for k, v in cfg['schedule_kst'].items() if k != 'poll_sec'}
         self.fee = cfg['costs']['fee_side_pct'] / 100
         self.slip = cfg['costs']['slippage_side_pct'] / 100
@@ -160,6 +173,7 @@ class KrBot:
             t = s['ticker']
             st = saved.get(t) or {'ticker': t, 'cash_krw': cfg['seed_krw'] * s['weight'], 'qty': 0, 'entry_px': None, 'cost_krw': None, 'pending': None, 'last_close': None}
             st['cfg'] = s
+            st['_trk'] = db.track_get(BOT, mode, t) if st['qty'] > 0 else None
             self.sleeves[t] = st
         self.run_id = None
         self.day = None
@@ -181,6 +195,38 @@ class KrBot:
     def need_for_one(self, px):
         return px * (1 + self.slip) * (1 + self.fee)
 
+    # 안전 모드 · 통합 로그 (매매 규칙은 안 바꿈)
+    def _fault(self, e):
+        try:
+            self.safe.error(e)
+        except Exception:
+            pass
+
+    def _ok(self):
+        try:
+            self.safe.ok()
+        except Exception:
+            pass
+
+    def _tl(self, t, event, reason, **kw):
+        try:
+            s = self.sleeves[t]
+            self.db.log_trade(ts=self.ts(), trade_date=self.day, market='kr', bot=BOT, mode=self.mode, symbol=t, currency='KRW', event=event,
+                              strategy=s['cfg']['strategy']['type'], reason_tag=reason, **kw)
+        except Exception as e:  # 로그 실패가 매매를 막으면 안 됨
+            log(f'{t} trade_log 못 적음: {type(e).__name__}')
+
+    def _track(self, t, px):
+        """보유 중 최고/최저 수익 % (체결 진입가 기준)."""
+        s = self.sleeves[t]
+        k = s.get('_trk')
+        if s['qty'] <= 0 or not k or not k.get('entry_px') or not px:
+            return
+        r = (px / k['entry_px'] - 1) * 100
+        if r > k['mfe_pct'] or r < k['mae_pct']:
+            k['mfe_pct'], k['mae_pct'] = max(k['mfe_pct'], r), min(k['mae_pct'], r)
+            self.db.track_set(BOT, self.mode, t, k['entry_px'], k['mfe_pct'], k['mae_pct'], k.get('is_above_20ma'), k.get('entry_date'), self.ts())
+
     def _order(self, t, side, qty, px, reason):
         s = self.sleeves[t]
         lim = self.cfg['limits']
@@ -195,7 +241,7 @@ class KrBot:
         try:
             f = self.broker.execute(t, side, qty, px, self.tax_pct(s), cid)
         except TossError as e:
-            self.db.update_order(oid, status='UNKNOWN'); log(f'{t} 주문 오류 {e.status} {e.code}'); return None
+            self.db.update_order(oid, status='UNKNOWN'); log(f'{t} 주문 오류 {e.status} {e.code}'); self._fault(e); return None
         self.db.update_order(oid, status=f['status'], toss_order_id=f.get('toss_order_id'), filled_qty=f.get('filled_qty', 0), avg_px=f.get('avg_px'),
                              commission_krw=f.get('commission', 0), tax_krw=f.get('tax', 0))
         if not f.get('filled_qty'):
@@ -205,11 +251,19 @@ class KrBot:
 
     def buy(self, t, px, reason):
         s = self.sleeves[t]
+        if not self.safe.can_buy():  # 안전 모드: 새 매수만 멈춤 (매도는 계속)
+            if not self.db.has_trade(self.day, self.mode, t, 'skip', SKIP_SAFE):
+                self.db.add_trade(run_id=self.run_id, ts=self.ts(), trade_date=self.day, mode=self.mode, ticker=t, strategy=s['cfg']['strategy']['type'],
+                                  event='skip', reason_tag=SKIP_SAFE, qty=0, price=px, cash_krw=s['cash_krw'])
+                self._tl(t, 'skip', SKIP_SAFE, side='BUY', signal_px=px, is_above_20ma=self.today.get(t, {}).get('above_ma'), note=reason)
+                log(f'{t} 안전 모드 → 매수 안 함 ({SKIP_SAFE})')
+            return False
         qty = int(s['cash_krw'] // self.need_for_one(px))
         if qty <= 0:
             if not self.db.has_trade(self.day, self.mode, t, 'skip', SKIP_CASH):
                 self.db.add_trade(run_id=self.run_id, ts=self.ts(), trade_date=self.day, mode=self.mode, ticker=t, strategy=s['cfg']['strategy']['type'],
                                   event='skip', reason_tag=SKIP_CASH, qty=0, price=px, cash_krw=s['cash_krw'], need_krw=self.need_for_one(px))
+                self._tl(t, 'skip', SKIP_CASH, side='BUY', signal_px=px, is_above_20ma=self.today.get(t, {}).get('above_ma'), note=reason)
                 log(f'{t} 현금 {s["cash_krw"]:,.0f}원 < 1주 {self.need_for_one(px):,.0f}원 → {SKIP_CASH}')
             return False
         f = self._order(t, 'BUY', qty, px, reason)
@@ -221,6 +275,11 @@ class KrBot:
         self.db.add_trade(run_id=self.run_id, ts=self.ts(), trade_date=self.day, mode=self.mode, ticker=t, strategy=s['cfg']['strategy']['type'],
                           event='entry', reason_tag=reason, qty=q, price=f['avg_px'], cash_krw=s['cash_krw'], order_id=f['order_id'])
         self.save(t)
+        above = self.today.get(t, {}).get('above_ma')
+        r0 = (px / f['avg_px'] - 1) * 100 if f['avg_px'] else 0.0
+        s['_trk'] = {'entry_px': f['avg_px'], 'mfe_pct': r0, 'mae_pct': r0, 'is_above_20ma': above, 'entry_date': self.day}
+        self.db.track_set(BOT, self.mode, t, f['avg_px'], r0, r0, above, self.day, self.ts())
+        self._tl(t, 'entry', reason, side='BUY', qty=q, signal_px=px, fill_px=f['avg_px'], fee=f['commission'], is_above_20ma=above)
         log(f'{t} 매수 {q}주 @ {f["avg_px"]:,.0f} ({reason})')
         return True
 
@@ -228,6 +287,7 @@ class KrBot:
         s = self.sleeves[t]
         if s['qty'] <= 0:
             return False
+        self._track(t, px)
         f = self._order(t, 'SELL', s['qty'], px, reason)
         if not f:
             return False
@@ -245,6 +305,12 @@ class KrBot:
                           event='exit', reason_tag=reason, qty=q, price=f['avg_px'], cash_krw=s['cash_krw'], pnl_krw=pnl,
                           pnl_pct=(pnl / cost * 100) if cost else None, order_id=f['order_id'])
         self.save(t)
+        k = s.get('_trk') or {}
+        self._tl(t, 'exit', reason, side='SELL', qty=q, signal_px=px, fill_px=f['avg_px'], fee=f['commission'] + f['tax'], pnl=pnl,
+                 pnl_pct=(pnl / cost * 100) if cost else None, mfe_pct=k.get('mfe_pct'), mae_pct=k.get('mae_pct'), is_above_20ma=k.get('is_above_20ma'))
+        if s['qty'] == 0:
+            s['_trk'] = None
+            self.db.track_del(BOT, self.mode, t)
         log(f'{t} 매도 {q}주 @ {f["avg_px"]:,.0f} ({reason}) 손익 {pnl:+,.0f}원')
         return True
 
@@ -253,7 +319,12 @@ class KrBot:
         self.day = self.now().date().isoformat()
         self.run_id = self.db.start_run(self.ts(), self.mode, self.day)
         for t, s in self.sleeves.items():
-            bars = self.feed.daily(t, self.day)
+            try:
+                bars = self.feed.daily(t, self.day)
+            except Exception as e:  # 시세·API 오류는 안전 모드가 셈 (그날 준비는 예전처럼 멈춤)
+                self._fault(e)
+                raise
+            self._ok()
             if len(bars) < 21:
                 raise RuntimeError(f'{t} 일봉 부족 ({len(bars)})')
             closes = [b[4] for b in bars]
@@ -295,9 +366,16 @@ class KrBot:
         for t, s in self.sleeves.items():
             st = s['cfg']['strategy']
             d = self.today[t]
-            px = self.feed.price(t, self.now())
+            try:
+                px = self.feed.price(t, self.now())
+            except Exception as e:  # 한 칸 시세 오류가 다른 칸을 막지 않음 · 3번 연속이면 매수 정지
+                self._fault(e)
+                log(f'{t} 시세 오류: {type(e).__name__}')
+                continue
+            self._ok()
             if px is None or px <= 0:
                 continue
+            self._track(t, px)
             if not d['opened']:
                 d['opened'] = True
                 if st['type'] == 'breakout':
@@ -387,23 +465,27 @@ def main(argv=None):
     ap.add_argument('--db', default=os.path.join(ROOT, 'db', 'trades.db'))
     ap.add_argument('--data', choices=['yahoo', 'toss'], default='yahoo')
     ap.add_argument('--replay', metavar='YYYY-MM-DD')
-    ap.add_argument('--live', action='store_true')
+    ap.add_argument('--live', action='store_true', help='쓸 수 없음 (실전 주문은 서버 앱만)')
+    ap.add_argument('--safe-reset', action='store_true', help='안전 모드 풀기')
     ap.add_argument('--share-runner-key', action='store_true', help='pt-srv 러너와 같은 토스 키 사용 (토큰 충돌 위험)')
     a = ap.parse_args(argv)
+    if a.live:
+        log('--live 는 쓸 수 없음: ' + lock.LOCK_MSG); return 2
     cfg = load_cfg(a.config)
+    if cfg.get('mode') != 'dry':
+        log(f"settings mode '{cfg.get('mode')}' 는 무시 → dry (모의) 로만 돕니다. " + lock.LOCK_MSG)
     db = DB(a.db)
+    if a.safe_reset:
+        SafeMode(db, BOT, tg.send).reset(); return 0
     if a.replay:
         replay(cfg, db, a.replay)
         return 0
-    live = a.live and cfg.get('mode') == 'live' and os.environ.get('KRBOT_LIVE_CONFIRM') == 'yes'
-    if a.live and not live:
-        log('실전 조건 안 맞음 (--live + settings mode=live + KRBOT_LIVE_CONFIRM=yes) → 종료'); return 2
-    client = None
-    if a.data == 'toss' or live:
+    client = None  # 실전 주문 길 없음 (잠금 · 환경변수로도 못 켬) · 토스는 조회만
+    if a.data == 'toss':
         keys = load_keys(a.share_runner_key)
         if not keys:
             log('토스 키 없음 → 종료'); return 2
-        client = TossClient(keys, allow_orders=live)
+        client = TossClient(keys, allow_orders=False)  # 조회만
         cal = client.kr_calendar()
         today = dt.datetime.now(KST).date().isoformat()
         if cal.get('date') != today or not cal.get('integrated'):
@@ -411,13 +493,8 @@ def main(argv=None):
     elif dt.datetime.now(KST).weekday() >= 5:
         log('주말 → 종료'); return 0
     feed = TossFeed(client) if a.data == 'toss' else YahooFeed()
-    broker = LiveBroker(client, cfg['limits']['order_fill_timeout_sec']) if live else PaperBroker(cfg['costs'])
-    if live:
-        need = sum(s['cash_krw'] for s in db.load_sleeves('live').values()) or cfg['seed_krw']
-        have = client.krw_cash()
-        if have < need * 0.99:
-            log(f'원화 매수 가능 금액 부족 ({have:,.0f} < {need:,.0f}) → 종료'); return 2
-    bot = KrBot(cfg, db, feed, broker, 'live' if live else 'dry', lambda: dt.datetime.now(KST))
+    broker = PaperBroker(cfg['costs'])
+    bot = KrBot(cfg, db, feed, broker, 'dry', lambda: dt.datetime.now(KST), notify=tg.send)
     sch = bot.sch
     while dt.datetime.now(KST).time() < sch['start']:
         time.sleep(20)

@@ -16,6 +16,7 @@ from core import notify, toss_client  # noqa: E402
 from core.toss_client import TossClient, TossError  # noqa: E402
 from bots.us_bot import UsExecutor  # noqa: E402
 from tests.test_us_bot import Fake, IN, CFG  # noqa: E402
+from tests._unlock import unlocked_for_test  # noqa: E402
 
 
 def db():
@@ -63,6 +64,7 @@ class T(unittest.TestCase):
         self.assertTrue(s.can_buy())
         self.assertTrue(is_fault(TossError(0, 'network', ''))); self.assertTrue(is_fault(TossError(401, '', ''))); self.assertTrue(is_fault(TossError(429, '', '')))
 
+    @unlocked_for_test()
     def test_us_bot_buy_halts_sell_continues(self):
         d, notes = db(), []
         safe = SafeMode(d, 'us_bot', notes.append)
@@ -103,6 +105,7 @@ class T(unittest.TestCase):
             self.assertEqual(notify.send('x', opener=boom, env={'KRBOT_TG_TOKEN': 'SECRET', 'KRBOT_TG_CHAT': '1'}), 'fail')
         self.assertNotIn('SECRET', buf.getvalue())
 
+    @unlocked_for_test()
     def test_client_has_no_fx_or_withdraw_and_splits_currency(self):
         src = inspect.getsource(toss_client).lower()
         for bad in ('exchange-rate', 'withdraw', 'transfer', '/fx', 'deposit'):

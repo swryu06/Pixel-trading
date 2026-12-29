@@ -103,3 +103,26 @@ class DB:
     def safe_set(self, bot, errors, halted, last_code, since, ts):
         self.c.execute('INSERT OR REPLACE INTO safe_mode (bot, errors, halted, last_code, since, updated_at) VALUES (?,?,?,?,?,?)', (bot, errors, int(halted), last_code, since, ts))
         self.c.commit()
+
+    # ── 보유 중 MFE/MAE ──
+    def track_get(self, bot, mode, symbol):
+        r = self.c.execute('SELECT entry_px, mfe_pct, mae_pct, is_above_20ma, entry_date FROM pos_track WHERE bot=? AND mode=? AND symbol=?', (bot, mode, symbol)).fetchone()
+        return dict(r) if r else None
+
+    def track_set(self, bot, mode, symbol, entry_px, mfe, mae, above, entry_date, ts):
+        self.c.execute('INSERT OR REPLACE INTO pos_track VALUES (?,?,?,?,?,?,?,?,?)',
+                       (bot, mode, symbol, entry_px, mfe, mae, None if above is None else int(bool(above)), entry_date, ts))
+        self.c.commit()
+
+    def track_del(self, bot, mode, symbol):
+        self.c.execute('DELETE FROM pos_track WHERE bot=? AND mode=? AND symbol=?', (bot, mode, symbol))
+        self.c.commit()
+
+    # ── 작은 값 ──
+    def kv_get(self, k, default=None):
+        r = self.c.execute('SELECT v FROM kv WHERE k=?', (k,)).fetchone()
+        return json.loads(r[0]) if r else default
+
+    def kv_set(self, k, v):
+        self.c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)', (k, json.dumps(v, ensure_ascii=False)))
+        self.c.commit()
