@@ -226,6 +226,9 @@ test('v228.180 반대 강도 띠: <40 ×1 · 40~59 ×0.75 · 60~79 ×0.5 · 80�
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10, risk_codes: ['notice'] }) })), null, '공지 칸');
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), table: { spread: 1.2, valX: 0.1, r15: 1, rsi: 50, rr: 2 } })), null, '형편없음');
   assert.equal(D.dpTry(base({ z: z0({ conviction: 72, risk_codes: ['downtrend'] }) })), null, '단단한 위험 칸');
+  // 🙅 v228.181 회피(AVOID)면 확신이 낮아도 최소 ×0.5
+  for (const [c, k] of [[20, 0.5], [45, 0.5], [65, 0.5]]) { const r = D.dpTry(base({ top: row(0.5), z: z0({ conviction: c, verdict: 'AVOID' }) })); assert.equal(r.q.k, k, `회피 확신 ${c}`); }
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 85, verdict: 'AVOID' }) })), null, '회피 + 80↑ 안 삼');
   // 끔 = 예전
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), cfg: cfg0({ dainPass: 'off' }) })), null);
 });
