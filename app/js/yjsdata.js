@@ -9,6 +9,7 @@
 //  키·토큰·계좌 번호는 이 파일에 없음 · 쓰는 것: 시세·종목 정보·장 달력·순위만
 import { openKV } from './idb.js';
 import { yjcViewIn, yjcCardHtml } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너 (그리기·폰 거르개만 여기서 · 스캐너 자체는 main.js 가 붙여 줌)
+import { yjpViewIn, yjpCardHtml } from './yjspaper.js'; // 📒 v228.187 모의 매매 (그리기·폰 거르개만)
 
 export const YJS_DB = 'pt-yjs';
 export const YJS_MODES = Object.freeze(['off', 'data', 'scan']); // 📈 v228.186: 'scan' = 데이터 + 스캐너·지표 (기본 · 주문 없음) · 'data' = 2단계만 · 'off' = 조회 0번
@@ -191,14 +192,14 @@ export const yjsWatchN = c => { const n = Math.round(Number(c?.yjStockWatch)); r
 
 // ── 상태 (시장 하나)
 function mk0(mc) {
-  return { mc, cal: null, calAt: 0, date: '', phase: 'unknown', master: { d: '', set: new Set(), venue: {}, n: 0, at: 0, todo: [] }, rankAt: 0, rankedAt: 0, cands: [], info: {}, warn: {}, elig: {}, watch: [], series: {}, proxy: {}, hist: {}, px: {}, ob: {}, lags: [], barLags: [], rot: 0, obN: 0, trN: 0, pxAt: 0, obAt: 0, err: '', errAt: 0, okAt: 0, rej: {}, rate: { until: {}, n: 0 }, calls: 0, skew: 0 };
+  return { mc, cal: null, calAt: 0, date: '', phase: 'unknown', master: { d: '', set: new Set(), venue: {}, n: 0, at: 0, todo: [] }, rankAt: 0, rankedAt: 0, cands: [], info: {}, warn: {}, elig: {}, watch: [], series: {}, proxy: {}, hist: {}, px: {}, ob: {}, lags: [], barLags: [], rot: 0, obN: 0, trN: 0, pin: '', pxAt: 0, obAt: 0, err: '', errAt: 0, okAt: 0, rej: {}, rate: { until: {}, n: 0 }, calls: 0, skew: 0 };
 }
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 // 조회 → 토스 한도 그룹 (server/toss.mjs tossGroup 과 같음) · 한도 양보는 그 그룹만 쉼 (다른 그룹 조회는 계속)
 export const YJS_GROUP = Object.freeze({ yjCalendar: 'MARKET_INFO', yjMaster: 'STOCK_ALL', yjStocks: 'STOCK', yjWarnings: 'STOCK', yjRankings: 'RANKING', yjPrices: 'MARKET_DATA', yjOrderbook: 'MARKET_DATA', yjTrades: 'MARKET_DATA', yjLimits: 'MARKET_DATA', yjCandles1m: 'MARKET_DATA_CHART' });
 
 // tossRun(op, arg) → 답 (server/toss.mjs yj* · 서버 앱 크롬에만) · cfg() · now · kvOpen() → { getMany, putMany } (없으면 메모리만)
-export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date.now(), writer = () => true, kvOpen = null, scan = null, setI = setInterval, clrI = clearInterval, callMs = YJS.callMs } = {}) {
+export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date.now(), writer = () => true, kvOpen = null, scan = null, paper = null, setI = setInterval, clrI = clearInterval, callMs = YJS.callMs } = {}) {
   const R = { busy: false, timer: null, ticks: 0, last: '', err: '', errAt: 0, calls: 0, kv: null, kvTry: 0, kvNote: '', dirty: new Set(), idx: null, mode: 'data', snapQ: new Map(), scanErr: '', scanErrAt: 0 };
   const MK = { KR: mk0('KR'), US: mk0('US') };
   const C = () => { try { return cfg() || {}; } catch { return {}; } };
@@ -307,10 +308,11 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       });
     }
     const N = yjsWatchN(C()), watch = [], wd = yjsWarnDay(t);
+    if (m.pin && YJS_MKT[m.mc].symRe.test(m.pin) && !YJS_EXCL.includes(m.pin)) watch.push(m.pin); // 📒 v228.187 모의 보유·주문 종목은 순위에서 빠져도 계속 봄
     let halt = null; // 한도 양보 · 박자 한도 → 이번 박자엔 유의사항 더 안 물음 (이미 아는 것으로 목록)
     try {
       for (const s of m.cands) {
-        if (watch.length >= N) break;
+        if (watch.length >= N && s !== m.pin) { if (!m.pin) break; continue; }
         if (!m.info[s]) continue; // 종목 정보 아직 (다음 박자)
         const pre = yjsEligible(m.info[s], [], m.mc, wd); // 유의사항 빼고 먼저
         if (!pre.ok) { m.elig[s] = pre; continue; }
@@ -327,7 +329,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
         if (!m.warn[s]) continue; // 아직 못 물어봄
         const e = yjsEligible(m.info[s], m.warn[s].list, m.mc, wd);
         m.elig[s] = e;
-        if (e.ok) watch.push(s);
+        if (e.ok && s !== m.pin) watch.push(s);
       }
     } finally { m.watch = watch; }
     if (halt && (halt.message === 'budget' || halt.message === 'off')) throw halt;
@@ -464,6 +466,13 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       return true;
     },
   });
+  // 📒 v228.187 모의 매매에 주는 것 (읽기 + 'paper:' 칸 저장 + 볼 종목 하나 정하기 · 토스 부르기·주문 없음) · 저장소가 없으면 던짐 → 새 매수 없음
+  const XP = Object.freeze({
+    mk: mc => MK[mc] || null, excl: YJS_EXCL, ct: t => Math.floor((t - YJS.closeGraceMs) / 60e3) * 60e3,
+    pin: (mc, s) => { if (MK[mc]) MK[mc].pin = s && YJS_MKT[mc].symRe.test(s) && !YJS_EXCL.includes(s) ? s : ''; },
+    async pGet(k) { if (!String(k).startsWith('paper:')) throw new Error('모의 칸 아님'); const s = await kv(); if (!s) throw new Error('저장소 없음'); return s.get(k); },
+    async pPut(o, del = []) { if ([...Object.keys(o), ...del].some(k => !k.startsWith('paper:'))) throw new Error('모의 칸 아님'); const s = await kv(); if (!s) throw new Error('저장소 없음'); try { return await s.putMany(o, del); } catch (e) { R.kv = null; throw e; } },
+  });
   async function stepPx(m, t) {
     if (!m.watch.length || t - m.pxAt < YJS.pxMs) return;
     const r = await run(m, 'yjPrices', { syms: m.watch });
@@ -478,6 +487,18 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       m.px[x.sym] = { px: +x.px, ts: x.ts, rx, lag: L.lag };
       lagPush(m, 'lags', L.lag);
     }
+  }
+  // 📒 v228.187 모의 보유·주문 종목: 박자마다 새 호가 (맨 앞 · 박자 한도 안)
+  async function stepHot(m, t) {
+    if (!m.pin || YJS_EXCL.includes(m.pin)) return;
+    takeOb(m, t, m.pin, await run(m, 'yjOrderbook', { sym: m.pin }));
+  }
+  function takeOb(m, t, s, r) {
+    const a = +r.asks?.[0]?.[0], b = +r.bids?.[0]?.[0], qa = +r.asks?.[0]?.[1], qb = +r.bids?.[0]?.[1], ok = a > 0 && b > 0 && a >= b && (!r.cur || r.cur === YJS_MKT[m.mc].cur);
+    m.ob[s] = { spr: ok ? Math.round((a - b) / ((a + b) / 2) * 1e5) / 10 : null, ts: r.ts ?? null, rx: +r.rx || t, bid: ok ? b : null, ask: ok ? a : null, bidQty: qb > 0 ? qb : 0, askQty: qa > 0 ? qa : 0 };
+    if (a > 0 && b > 0 && a < b) bump(m.rej, 'ob_cross');
+    const L = yjsLag(+r.rx || t, r.ts);
+    if (L.ok) lagPush(m, 'lags', L.lag);
   }
   // 호가 · 체결 (한 박자에 한 종목씩 돌아가며 · 호가 차이와 지연 표본)
   async function stepOb(m, t) {
@@ -494,12 +515,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       if (L.ok) lagPush(m, 'lags', L.lag); else if (L.why === 'skew') { m.skew++; bump(m.rej, 'skew'); }
       return;
     }
-    const r = await run(m, 'yjOrderbook', { sym: s });
-    const a = +r.asks?.[0]?.[0], b = +r.bids?.[0]?.[0];
-    m.ob[s] = { spr: a > 0 && b > 0 && a >= b ? Math.round((a - b) / ((a + b) / 2) * 1e5) / 10 : null, ts: r.ts ?? null, rx: +r.rx || t };
-    if (a > 0 && b > 0 && a < b) bump(m.rej, 'ob_cross');
-    const L = yjsLag(+r.rx || t, r.ts);
-    if (L.ok) lagPush(m, 'lags', L.lag);
+    takeOb(m, t, s, await run(m, 'yjOrderbook', { sym: s }));
   }
   async function stepMarket(m, t) {
     // 한 부분이 한도 양보·실패여도 다음 부분은 함 (그룹이 다름) · 박자 한도·⚙ 꺼짐이면 이 시장 멈춤
@@ -517,6 +533,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
         return;
       }
       if (m.phase !== 'regular') return;
+      if (paper) await part(stepHot);
       await part(stepWatch);
       await part(stepPx);
       await part(stepBars);
@@ -539,6 +556,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       for (const mc of YJS_MCS) { if (yjsMode(C()) === 'off') break; await stepMarket(MK[mc], t); }
       // 📈 v228.186 스캐너·지표 (자기 try 안 · 여기서 터져도 데이터 받기·저장·다른 칸은 그대로) · ⚙ 'data' 면 안 돎
       if (scan && yjsMode(C()) === 'scan') { try { await scan.tick(X, t); R.scanErr = ''; } catch (e) { R.scanErr = short(e); R.scanErrAt = now(); } }
+      if (paper && scan && yjsMode(C()) === 'scan') { try { await paper.tick(XP, t, mc => scan.last(mc)); } catch { /* 모의 칸 안에서 끝남 */ } } // 📒 v228.187
       try { await flush(); } catch (e) { R.kvNote = `저장 실패: ${short(e, 40)}`; }
       R.err = ''; R.last = 'ok';
       return 'ok';
@@ -581,6 +599,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
         const mode = yjsMode(C());
         const v = { v: 1, mode, at: t, path: typeof tossRun === 'function', last: R.last, err: R.err, store: R.kv ? 'idb' : R.kvNote || '메모리', calls: R.calls, mk: Object.fromEntries(YJS_MCS.map(mc => [mc, health(MK[mc], t)])) };
         if (scan && mode === 'scan') { try { v.scan = scan.view(t); if (R.scanErr) v.scanErr = R.scanErr; } catch (e) { v.scanErr = short(e); } } // 📈 v228.186
+        if (paper && mode === 'scan') { try { v.paper = paper.view(t); } catch { /* 모의 칸만 */ } }
         return v;
       } catch (e) { return { v: 1, mode: 'data', at: t, err: short(e), mk: {} }; }
     },
@@ -616,7 +635,8 @@ export function yjsViewIn(o) {
     };
   };
   const scanV = o.mode === 'scan' ? (() => { try { return yjcViewIn(o.scan); } catch { return null; } })() : null; // 📈 v228.186 스캔 (숫자·짧은 글만)
-  return { ...(scanV ? { scan: scanV } : {}), ...(o.mode === 'scan' && o.scanErr ? { scanErr: S_(o.scanErr, 80) } : {}), v: 1, mode: YJS_MODES.includes(o.mode) ? o.mode : 'data', at: TS_(o.at) || 0, path: o.path !== false, last: S_(o.last, 12), err: S_(o.err, 100), store: S_(o.store, 60), calls: Math.max(0, N_(o.calls) || 0), mk: Object.fromEntries(YJS_MCS.map(mc => [mc, mkIn(obj(o.mk)?.[mc])]).filter(([, v]) => v)) };
+  const papV = o.mode === 'scan' && o.paper ? (() => { try { return yjpViewIn(o.paper); } catch { return null; } })() : null; // 📒 v228.187
+  return { ...(scanV ? { scan: scanV } : {}), ...(papV ? { paper: papV } : {}), ...(o.mode === 'scan' && o.scanErr ? { scanErr: S_(o.scanErr, 80) } : {}), v: 1, mode: YJS_MODES.includes(o.mode) ? o.mode : 'data', at: TS_(o.at) || 0, path: o.path !== false, last: S_(o.last, 12), err: S_(o.err, 100), store: S_(o.store, 60), calls: Math.max(0, N_(o.calls) || 0), mk: Object.fromEntries(YJS_MCS.map(mc => [mc, mkIn(obj(o.mk)?.[mc])]).filter(([, v]) => v)) };
 }
 
 // ── 유진 카드 한 칸 (그리기만 · 요청 0)
@@ -624,9 +644,9 @@ const sec = ms => (fin(ms) ? (ms < 60e3 ? `${(ms / 1e3).toFixed(ms < 10e3 ? 1 : 
 const hmSafe = (ms, tz) => { try { return tzHm(ms, tz); } catch { return '—'; } };
 const REJ_KO = { revised: '고쳐진 봉 (새 값)', no_ts: '시각 없음', off_grid: '분 칸 아님', ohlc: 'OHLC 이상', no_vol: '거래량 없음', neg_vol: '거래량 음수', skew: '시계 어긋남', dup: '같은 봉', dup_conflict: '같은 시각 다른 값', cur: '통화 다름', px: '값 이상', px_no_ts: '값 시각 없음', ob_cross: '호가 뒤집힘', no_rx: '받은 시각 없음' };
 export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where = 'srv' } = {}) {
-  const sc = v?.mode === 'scan';
-  const h = sc ? '<h4>📈 주식 두뇌 (스캔 중 · 주문 없음)</h4>' : '<h4>📈 주식 두뇌 (데이터 점검 중 · 주문 없음)</h4>';
-  const foot = sc ? '<p class="note">조회만 · 스캔은 거르기와 지표 보기까지 (사고팔 판단·점수·주문·그림자 주문 없음) · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>'
+  const sc = v?.mode === 'scan', pp = sc && v.paper ? v.paper : null;
+  const h = sc ? `<h4>📈 주식 두뇌 (${pp ? '스캔 + 모의 매매 · 진짜 주문 없음' : '스캔 중 · 주문 없음'})</h4>` : '<h4>📈 주식 두뇌 (데이터 점검 중 · 주문 없음)</h4>';
+  const foot = pp ? '<p class="note">진짜 주문은 안 나가요 (주문 코드 없음) · 실전은 모의 성적을 보고 대표님이 따로 승인할 때만 · 점수는 수익 확률이 아님 · 코인 유진·미국 v1.0·국내 4칸과 장부가 따로</p>' : sc ? '<p class="note">조회만 · 스캔은 거르기와 지표 보기까지 (사고팔 판단·점수·주문·그림자 주문 없음) · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>'
     : '<p class="note">조회만 (토스 시세·종목 정보·장 달력·순위) · 주문·그림자 주문 없음 · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>';
   if (!v) return h + `<p class="note">${where === 'phone' ? '☁️ 서버 앱이 돌리는 칸 · 서버 상태를 받는 중 (서버 앱이 새 버전이 되면 여기 보여요)' : '서버 앱(☁️ 서버 모드 크롬)에서만 돎 · 이 기계엔 토스 길이 없음'}</p>` + foot;
   if (v.mode === 'off') return h + '<p class="note">⚙ 꺼짐 (주식 두뇌 · 토스 조회 0번) · 켜려면 ⚙ 📈 유진 주식 두뇌 = 스캔</p>' + foot;
@@ -644,5 +664,6 @@ export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where =
       + (sc ? (() => { try { return yjcCardHtml(v.scan?.mk?.[mc] || { live: false, at: 0, n: 0, okN: 0, top: [], fail: {}, dir: [], err: '' }, mc, { esc, flag: M.flag, hm: ms => `${hmSafe(ms, 'Asia/Seoul')} KST` }); } catch { return '<p class="note">　스캔 칸을 못 그림</p>'; } })() : ''));
   }
   const top = `<p class="note">⚙ ${sc ? '스캔 (데이터 + 거르기·지표 · 1분마다)' : '데이터 점검 · 스캔은 꺼짐 (켜려면 ⚙ = 스캔)'} (REST 조회 · 5초 박자 · 미국 v1.0·국내 4칸이 먼저 · 한도 절반까지) · 토스 조회 ${v.calls || 0}번 · 저장 ${esc(v.store || '—')}${v.err ? ` · 오류: ${esc(v.err)}` : ''}${v.scanErr ? ` · 스캔 오류: ${esc(v.scanErr)}` : ''}</p>`;
-  return h + top + (lines.join('') || '<p class="note">아직 첫 점검 전</p>') + foot;
+  const pap = pp ? (() => { try { return yjpCardHtml(pp, { esc, hm: ms => `${hmSafe(ms, 'Asia/Seoul')} KST` }); } catch { return '<p class="note">모의 칸을 못 그림</p>'; } })() : '';
+  return h + pap + top + (lines.join('') || '<p class="note">아직 첫 점검 전</p>') + foot;
 }

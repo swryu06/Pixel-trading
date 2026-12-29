@@ -255,7 +255,7 @@ test('📈 오류 칸: 토스 길·설정·저장소·글쓰기가 터져도 ste
   assert.match(m, /stkMock\.liveView = t => \{ const v = lv0\(t\); try \{ if \(v && yjsEng\) v\.yjs = yjsEng\.view\(t\); \} catch/);
   // yjsdata.js 는 코인·주문 모듈을 안 부름
   const src = read('app/js/yjsdata.js');
-  assert.deepEqual([...src.matchAll(/^import .* from '(.+)';/gm)].map(x => x[1]), ['./idb.js', './yjsscan.js']); // v228.186: 스캔 그리기·폰 거르개
+  assert.deepEqual([...src.matchAll(/^import .* from '(.+)';/gm)].map(x => x[1]), ['./idb.js', './yjsscan.js', './yjspaper.js']); // v228.186: 스캔 · v228.187: 모의 그리기·폰 거르개
   assert.ok(!/'(order|plan|cancelOwn|krOrder|snap|check|tx|sellable)'/.test(src), '주문·계좌 일 이름 없음');
   assert.equal(Y.YJS_DB, 'pt-yjs'); assert.notEqual(Y.YJS_DB, 'pt', '코인 저장소와 다른 DB');
 });
@@ -275,7 +275,7 @@ test('📈 폰으로: 상태는 숫자·짧은 글·종목 이름만 (slIn yjs) 
 
 test('📈 판 올림: v228.184 · sw.js 오프라인 목록에 yjsdata.js · ⚙ 화면 칸 · 고정 파일은 안 건드림', () => {
   const sw = read('app/sw.js'), up = read('app/js/update.js');
-  assert.match(sw, /const V = 'pt-v228\.186';/); assert.match(up, /APP_V = 'v228\.186'/); assert.ok(sw.includes("'js/yjsdata.js'"));
+  assert.match(sw, /const V = 'pt-v228\.187';/); assert.match(up, /APP_V = 'v228\.187'/); assert.ok(sw.includes("'js/yjsdata.js'"));
   const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="scan">[^<]*<\/option><option value="data">[^<]*<\/option><option value="off">/); assert.match(html, /name="yjStockWatch"/);
   assert.match(read('app/js/settingsui.js'), /yjStock: \['base', '📈 유진 주식 두뇌'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js', 'labeh.js']) assert.ok(!read('app/js/' + f).includes('yjs'), f);

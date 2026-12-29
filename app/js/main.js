@@ -233,6 +233,7 @@ import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; //
 import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
 import { makeYjsData, yjsKvOpen, yjsCardHtml } from './yjsdata.js'; // 📈 v228.184 유진 주식 두뇌 2단계 (데이터 점검만 · 주문 없음 · 서버 앱만)
 import { yjsMode } from './yjsdata.js';
+import { makeYjsPaper, yjpMode } from './yjspaper.js'; // 📒 v228.187 유진 주식 모의 매매 (진짜 주문 없음)
 import { makeYjsScan } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너·지표 (거르기·보기만 · 주문 없음)
 import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
@@ -1119,7 +1120,7 @@ let yjsEng = null;
 if (SRV_HOST) {
   try {
     const run = stkTossRun();
-    if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen, scan: makeYjsScan({ cfg: () => engine.cfg || S.settings() }) }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
+    if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen, scan: makeYjsScan({ cfg: () => engine.cfg || S.settings() }), paper: makeYjsPaper({ cfg: () => engine.cfg || S.settings(), fx: () => { const L = stkMock?.liveState?.()?.live; return L?.fx > 0 ? { rate: +L.fx, at: +L.okAt || 0 } : null; }, note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }) }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
   } catch (e) { console.warn('📈 유진 주식 두뇌', e); yjsEng = null; }
 }
 function yjsHtml() { // 유진 카드 한 칸 (서버 앱: 이 엔진 · ☁️ 폰: 서버 상태 'sl' 의 yjs)
@@ -2219,6 +2220,7 @@ function fillForm(over = null) {
   if (f.elements.stockSumAt) f.elements.stockSumAt.value = typeof c.stockSumAt === 'string' ? c.stockSumAt : '18:00'; // 🧠 v228.174
   if (f.elements.krTeam) f.elements.krTeam.value = ['shadow', 'off'].includes(c.krTeam) ? c.krTeam : 'live'; // 🇰🇷 v228.183 국내 4칸
   if (f.elements.yjStock) f.elements.yjStock.value = yjsMode(c); // 📈 v228.184 유진 주식 두뇌 · v228.186 스캔 (기본)
+  if (f.elements.yjPaper) f.elements.yjPaper.value = yjpMode(c); // 📒 v228.187 유진 주식 모의 매매
   if (f.elements.yjStockWatch) f.elements.yjStockWatch.value = String(Math.min(20, Math.max(1, Math.round(+c.yjStockWatch || 20))));
   if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
@@ -2455,6 +2457,7 @@ function formToCfg(f, base = null) {
   if (f.elements.stockLockMode) c.stockLockMode = f.elements.stockLockMode.value === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.krTeam) c.krTeam = ['shadow', 'off'].includes(f.elements.krTeam.value) ? f.elements.krTeam.value : 'live'; // 🇰🇷 v228.183 국내 4칸
   if (f.elements.yjStock) c.yjStock = yjsMode({ yjStock: f.elements.yjStock.value }); // 📈 v228.184 유진 주식 두뇌 · v228.186 스캔 (기본)
+  if (f.elements.yjPaper) c.yjPaper = f.elements.yjPaper.value === 'stop' ? 'stop' : 'on'; // 📒 v228.187
   if (f.elements.yjStockWatch) { const n = Math.round(+f.elements.yjStockWatch.value); c.yjStockWatch = n >= 1 ? Math.min(20, n) : 20; }
   if (f.elements.stockSumAt) { const v = String(f.elements.stockSumAt.value || '').trim().toLowerCase(); if (v === 'off' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) c.stockSumAt = v; } // 🧠 v228.174 아이 요약 시각 (틀린 값은 예전 그대로)
   if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
