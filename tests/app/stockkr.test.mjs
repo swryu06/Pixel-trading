@@ -108,7 +108,7 @@ test('🇰🇷 B 스윙 하루: 시가 매수 체결 → 장부 · 다음 날 20
   await H.step('08:50'); await H.step('09:00');
   const x = H.st().bk.shadow.sl['229200']; assert.equal(x.qty, K.krQty(125000, 110)); assert.equal(H.st().journal.find(j => j.t === '229200' && j.ev === 'entry').tag, 'ma20_cross_up');
   H.T.d = '2026-12-30'; H.F.bars['229200'] = mkBars([...Array(28).fill(110), 111, 90], '2026-12-30', 4); H.F.px['229200'] = 91;
-  await H.step('08:50'); assert.equal(H.st().bk.shadow.sl['229200'].pend, 'sell_open');
+  assert.equal(await H.step('08:49'), 'wait', '날짜 바뀜은 두 번 봐야 믿음'); await H.step('08:50'); assert.equal(H.st().bk.shadow.sl['229200'].pend, 'sell_open');
   await H.step('09:00'); assert.equal(H.st().bk.shadow.sl['229200'].qty, 0);
   assert.equal(H.st().journal.filter(j => j.t === '229200' && j.ev === 'exit')[0].tag, 'ma20_break');
 });
@@ -139,7 +139,7 @@ test('🇰🇷 월 리밸런싱: 매달 첫 거래일 장 전 한 번 · 보유 
   // 하루 흐름: 첫 날만 rebalance 기록
   const H = mk(); H.T.d = '2027-01-04'; H.F.bars = Object.fromEntries(Object.entries(BARS()).map(([k, v]) => [k, v.map(x => ({ ...x, d: back('2027-01-04', 31 - v.indexOf(x)) }))]));
   await H.step('08:50'); assert.equal(H.st().journal.filter(j => j.ev === 'rebalance').length, 1);
-  H.T.d = '2027-01-05'; await H.step('08:50'); assert.equal(H.st().journal.filter(j => j.ev === 'rebalance').length, 1, '다음 날 안 함');
+  H.T.d = '2027-01-05'; await H.step('08:49'); await H.step('08:50'); assert.equal(H.st().day.d, '2027-01-05'); assert.equal(H.st().journal.filter(j => j.ev === 'rebalance').length, 1, '다음 날 안 함');
 });
 
 test('🇰🇷 🔴 실전: 🧠 아이 검사 → 토스 주문 (ptk- 번호 · 정수 주 · 원화) → 체결 확인 → 장부 · 15:20 매도', async () => {
@@ -286,13 +286,13 @@ test('🇰🇷 버그 막기: 안 된 실전 매도는 5분 뒤 다시 (보유�
   await st2('15:20');
   assert.equal(H.st().bk.live.sl['091160'].qty, q); assert.equal(H.st().bk.live.sl['091160'].again, 'close_1520');
   assert.ok(H.st().journal.some(j => j.ev === 'reject' && j.t === '091160' && j.side === 'SELL'));
-  await st2('15:22'); assert.equal(H.F.calls.filter(([op, a]) => op === 'krOrder' && a.side === 'SELL').length, 0, '5분 안엔 다시 안 냄');
-  await st2('15:26'); await st2('15:27');
+  await st2('15:21'); assert.equal(H.F.calls.filter(([op, a]) => op === 'krOrder' && a.side === 'SELL').length, 0, '바로는 다시 안 냄 (15:20 뒤엔 2분 · 그 전엔 5분)');
+  await st2('15:22'); await st2('15:23');
   assert.equal(H.st().bk.live.sl['091160'].qty, 0, '다시 내서 팖'); assert.equal(H.st().bk.live.sl['091160'].again, '');
   // 다음 날 09:30 처음 → 토스 오늘 일봉 시가 사용 (어제 opensDone 이 남지 않음)
   const day2 = '2026-12-30';
   for (const k of Object.keys(H.F.bars)) H.F.bars[k] = [...H.F.bars[k].map(x => ({ ...x, d: back(day2, 31 - H.F.bars[k].indexOf(x)) })), { d: day2, o: k === '091160' ? 9900 : H.F.bars[k].at(-1).c, h: 1e9, l: 1, c: 1 }];
-  H.T.t = at('08:50', day2); await R2.step();
+  H.T.t = at('08:49', day2); await R2.step(); H.T.t = at('08:50', day2); await R2.step();
   H.T.t = at('09:30', day2); await R2.step();
   assert.equal(H.st().bk.live.dd.sl['091160'].target, 9900 + 200 * 0.6, '시가 9900 (첫 값 아님)');
 });
@@ -389,11 +389,11 @@ test('🇰🇷 버그6 토스가 거절한 매도를 5분 뒤 다시 낼 때 다
   const H = mk({ cfg: { krTeam: 'live' }, F });
   await H.step('08:50'); await H.step('09:00');
   H.F.px['091160'] = 10150; await H.step('09:05'); await H.step('09:06');
-  await H.step('15:20'); await H.step('15:21'); await H.step('15:25');
+  await H.step('15:20'); await H.step('15:21'); await H.step('15:22');
   const cids = F.calls.filter(([op, a]) => op === 'krOrder' && a.side === 'SELL' && a.sym === '091160').map(([, a]) => a.cid);
   assert.equal(cids.length, 2); assert.notEqual(cids[0], cids[1]);
   for (const c of cids) assert.ok(TOSS_KR.cidRe.test(c) && c.length <= 36);
-  await H.step('15:31'); assert.equal(H.st().bk.live.sl['091160'].again, 'close_1520'); assert.ok(H.tgs.some(([k]) => k === `krleft:${D}`), '못 판 것 🚨 · 다음 날 시가 정리');
+  await H.step('15:31'); assert.equal(H.st().bk.live.sl['091160'].again, 'close_1520'); assert.ok(H.tgs.some(([k]) => k === `krleft:${D}:091160`), '못 판 것 🚨 · 다음 날 시가 정리');
   // 토스에 안 들어간 주문 (not_placed) 은 앱 하루 건수에서도 뺌
   const b = K.krBook(); b.n = { d: D, n: 3 }; b.dd = { d: D, sl: {} }; b.sl['069500'].busy = { cid: 'ptk-261229-069500-B03', side: 'BUY', qty: 1, px: 100, at: at('09:00') };
   const io = memIO(); const st0 = K.krInit(at('08:50')); st0.bk.live = b; st0.day.d = D; st0.day.closed = true; io.save(K.KR_KEY, st0);
@@ -442,4 +442,153 @@ test('🇰🇷 버그8 실전 장부를 잃음: 토스에 4종목 보유가 있�
   H2.F.hold['091160'] = 1; await H2.step('09:20');
   assert.ok(H2.tgs.some(([k, m]) => k === `krshort:${D}` && /091160 장부 \d+주 · 토스 1주/.test(m)));
   const run = read('server/runner.mjs'); assert.match(run, /async function restoreLive\(\)[\s\S]*krCopyPick\(await bridge\.read\('stockKr'\)/, '페이지 열 때 국내 장부도 사본에서');
+});
+
+// ═══ v228.183 모의 운영(시뮬) 에서 찾은 10건 (고친 뒤 모습) ═══
+const liveBuy = async (o = {}) => { // 🔴 실전 · 091160 돌파 매수 체결까지 (09:05 주문 → 09:06 장부)
+  const H = mk({ cfg: { krTeam: 'live' }, ...o });
+  await H.step('08:50'); await H.step('09:00'); H.F.px['091160'] = 10150; await H.step('09:05'); await H.step('09:06');
+  return H;
+};
+const orders = (H, side, sym = '091160') => H.F.calls.filter(([op, a]) => op === 'krOrder' && a.side === side && a.sym === sym).map(([, a]) => a);
+
+test('🇰🇷 시뮬1 매도 체결 뒤 옛 원화 조회: 매도 대금만큼은 관문에서 빼고 다음 확인에 원화를 새로 읽음 → 거짓 「원화 부족 → 그림자」 없음', async () => {
+  const F = fakeKr({ krw: 500000 }); const inner = F.fn;
+  F.fn = async (op, a) => { const r = await inner(op, a); if (op === 'krOrder' && a.side === 'BUY' && r.ok) F.krw -= a.qty * F.px[a.sym] + 5; return r; }; // 매도 대금은 가짜 토스 원화에 안 넣음 = 옛 조회
+  const H = await liveBuy({ F });
+  await H.step('15:15'); assert.equal(H.st().day.live, true);
+  await H.step('15:20'); const snaps = () => H.F.calls.filter(([op]) => op === 'krSnap').length, n0 = snaps();
+  await H.step('15:21');
+  let st = H.st(); assert.equal(st.bk.live.sl['091160'].qty, 0, '매도 체결이 장부에');
+  assert.equal(st.day.live, true, '실전 그대로'); assert.ok(!st.journal.some(j => j.ev === 'fallback')); assert.ok(!H.tgs.some(([, m]) => /원화 부족/.test(m)));
+  assert.equal(snaps(), n0, '15:21 엔 아까 조회 그대로 (10분 안)');
+  F.krw = 500000 - 600; await H.step('15:22'); assert.equal(snaps(), n0 + 1, '매도 체결 다음 확인에 원화를 새로 읽음'); assert.equal(H.st().day.live, true);
+  F.krw = 100000; await H.step('15:23'); await H.step('15:29'); await H.step('15:34');
+  const H2 = await liveBuy({ F: fakeKr({ krw: 500000 }) }); H2.F.krw = 100000; await H2.step('09:20'); assert.equal(H2.st().day.live, false, '진짜 원화 부족은 그대로 그림자'); assert.match(H2.st().day.why, /원화 부족/);
+});
+
+test('🇰🇷 시뮬2 15:20 매도 주문 답을 못 받음 (확인 중): 다음 확인에 같은 번호로 다시 보냄 → 그날 팖 · 15:20 뒤 거절된 매도는 2분 뒤 다시 · 매수는 15:20 뒤 다시 안 보냄', async () => {
+  const F = fakeKr(); const inner = F.fn; let lost = 1, lostBuy = 0;
+  F.fn = async (op, a) => {
+    if (op === 'krOrder' && a.side === 'SELL' && lost > 0) { lost--; F.calls.push([op, a]); F.unk = a.cid; return { ok: false, code: 'checking', checking: true, why: '토스 답이 없어 주문 결과 모름' }; }
+    if (op === 'krOrder' && a.side === 'BUY' && lostBuy > 0) { lostBuy--; F.calls.push([op, a]); F.unk = a.cid; return { ok: false, code: 'checking', checking: true, why: '모름' }; }
+    if (op === 'krGet' && a.cid === F.unk && !F.orders.has(a.cid)) { F.calls.push([op, a]); return { ok: false, code: 'checking', checking: true, why: '토스가 받았는지 확인 중' }; }
+    return inner(op, a);
+  };
+  const H = await liveBuy({ F }); const q = H.st().bk.live.sl['091160'].qty;
+  await H.step('15:20'); assert.equal(H.st().bk.live.sl['091160'].busy.side, 'SELL');
+  await H.step('15:21');
+  const ss = orders(H, 'SELL'); assert.equal(ss.length, 2); assert.equal(ss[0].cid, ss[1].cid, '같은 주문 번호 (토스 멱등 키 → 두 번 안 생김)'); assert.equal(ss[1].qty, q);
+  const st = H.st(); assert.equal(st.bk.live.sl['091160'].qty, 0, '15:21 에 팖'); assert.equal(st.journal.filter(j => j.ev === 'exit' && j.t === '091160')[0].tag, 'close_1520');
+  await H.step('15:31'); assert.ok(!H.tgs.some(([k]) => String(k).startsWith('krleft')));
+  // 매수: 15:19 에 답 못 받음 → 15:20 뒤엔 다시 안 보냄 (청산 시각 뒤에 사지 않음)
+  const F2 = fakeKr(); const in2 = F2.fn; let lb = 1;
+  F2.fn = async (op, a) => { if (op === 'krOrder' && a.side === 'BUY' && a.sym === '091160') { F2.calls.push([op, a]); return { ok: false, code: 'checking', checking: true, why: '모름' }; } if (op === 'krGet' && a.cid.includes('091160')) return { ok: false, code: 'checking', checking: true, why: '확인 중' }; return in2(op, a); };
+  const H2 = mk({ cfg: { krTeam: 'live' }, F: F2 });
+  await H2.step('08:50'); await H2.step('09:00'); await H2.step('15:18'); H2.F.px['091160'] = 10150; await H2.step('15:19'); await H2.step('15:20'); await H2.step('15:21');
+  assert.equal(orders(H2, 'BUY').length, 1, '15:20 뒤 매수 다시 안 보냄');
+  const H3 = mk({ cfg: { krTeam: 'live' }, F: (() => { const F3 = fakeKr(); const in3 = F3.fn; let k = 0; F3.fn = async (op, a) => { if (op === 'krOrder' && a.side === 'BUY' && a.sym === '091160' && k++ < 1) { F3.calls.push([op, a]); return { ok: false, code: 'checking', checking: true, why: '모름' }; } if (op === 'krGet' && !F3.orders.has(a.cid)) return { ok: false, code: 'checking', checking: true, why: '확인 중' }; return in3(op, a); }; return F3; })() });
+  await H3.step('08:50'); await H3.step('09:00'); H3.F.px['091160'] = 10150; await H3.step('10:00'); await H3.step('10:01');
+  const bs = orders(H3, 'BUY'); assert.equal(bs.length, 2); assert.equal(bs[0].cid, bs[1].cid); assert.ok(H3.st().bk.live.sl['091160'].qty > 0, '장중 매수는 같은 번호로 다시 보내 체결');
+  void lb; void lostBuy;
+});
+
+test('🇰🇷 시뮬3·9 마감 🚨: 15:20 매도가 종가 단일가로 15:30 뒤 체결되면 거짓 「매도가 안 됨」 없음 · 마감 뒤 늦게 체결된 매수는 그때 🚨 (내일 시가 정리)', async () => {
+  const F = fakeKr(); const inner = F.fn; let pend = true;
+  F.fn = async (op, a) => { if (op === 'krGet' && pend && F.orders.get(a.cid)?.side === 'SELL') { F.calls.push([op, a]); return { ok: true, status: 'PENDING', filledQty: 0, avgPx: 0 }; } return inner(op, a); };
+  const H = await liveBuy({ F });
+  await H.step('15:20'); await H.step('15:25'); assert.equal(await H.step('15:30'), 'live');
+  assert.equal(H.st().day.closed, true); assert.ok(H.st().bk.live.sl['091160'].busy, '매도 주문 체결 기다림');
+  assert.ok(!H.tgs.some(([k]) => String(k).startsWith('krleft')), '주문이 아직 안 끝남 → 🚨 안 냄');
+  pend = false; assert.equal(await H.step('15:31'), 'closed');
+  assert.equal(H.st().bk.live.sl['091160'].qty, 0); assert.ok(!H.tgs.some(([k]) => String(k).startsWith('krleft')));
+  // 매수가 마감 뒤에야 체결 → 그때 🚨
+  const F2 = fakeKr(); const in2 = F2.fn; let p2 = true;
+  F2.fn = async (op, a) => { if (op === 'krGet' && p2 && F2.orders.get(a.cid)?.sym === '091160') return { ok: true, status: 'PENDING', filledQty: 0, avgPx: 0 }; return in2(op, a); };
+  const H2 = await liveBuy({ F: F2 });
+  await H2.step('15:20'); await H2.step('15:30'); assert.ok(!H2.tgs.some(([k]) => String(k).startsWith('krleft')));
+  p2 = false; await H2.step('15:35');
+  assert.ok(H2.st().bk.live.sl['091160'].qty > 0); assert.ok(H2.tgs.some(([k, m]) => k === `krleft:${D}:091160` && /내일 시가에 정리/.test(m)), '늦은 체결 → 🚨');
+  await H2.step('15:36'); assert.equal(H2.tgs.filter(([k]) => String(k).startsWith('krleft')).length, 1, '칸마다 하루 한 번');
+});
+
+test('🇰🇷 시뮬4 장부가 서버 사본으로 조금 되돌아감: 서버 주문 기록에 있는데 장부에 없는 오늘 주문을 되찾음 (두 번 안 삼 · 15:20 에 팖) · 토스 보유 > 장부 🚨', async () => {
+  const F = fakeKr(); const inner = F.fn;
+  F.fn = async (op, a) => { const r = await inner(op, a); if (op === 'krSnap' && r.ok) r.own = [...F.orders.values()].map(o => ({ cid: o.cid, sym: o.sym, side: o.side, at: at('09:05') })); if (op === 'krGet' && r.ok) r.qty = F.orders.get(a.cid).qty; return r; };
+  const H = mk({ cfg: { krTeam: 'live' }, F });
+  await H.step('08:50'); await H.step('09:00');
+  const stale = structuredClone(H.st()); // 주문 앞의 사본
+  H.F.px['091160'] = 10150; await H.step('09:05'); await H.step('09:06');
+  const q = H.st().bk.live.sl['091160'].qty; assert.ok(q > 0);
+  H.io.save(K.KR_KEY, stale); // 크롬 기록 잃음 → 주문 앞 사본으로 되살아남
+  const R2 = K.makeStockKr({ io: H.io, cfg: () => ({ krTeam: 'live' }), writer: () => true, tossRun: (...a) => H.F.fn(...a), tg: (x, k) => { H.tgs.push([k, x]); return true; }, now: () => H.T.t });
+  const s2 = async hm => { H.T.t = at(hm); return R2.step(); };
+  H.F.px['091160'] = 10000; // 지금은 목표가 아래 (다시 살 신호 없음)
+  await s2('09:08');
+  let st = H.st(); assert.equal(st.bk.live.sl['091160'].qty, q, '되찾은 매수 체결이 장부에'); assert.equal(st.bk.live.dd.sl['091160'].done, true);
+  assert.ok(st.journal.some(j => j.ev === 'order' && j.tag === 'recovered' && j.t === '091160')); assert.ok(H.tgs.some(([k]) => String(k).startsWith('kradopt:ptk-')));
+  assert.equal(st.day.live, true); assert.equal(st.bk.live.n.n, 2, '하루 건수에도 (229200 시가 매수 + 되찾은 것)');
+  H.F.px['091160'] = 10200; await s2('09:09'); await s2('09:20');
+  assert.equal(orders(H, 'BUY').length, 1, '두 번 안 삼'); assert.equal(H.st().journal.filter(j => j.tag === 'recovered' && j.ev === 'order').length, 1, '한 번만 되찾음');
+  await s2('15:20'); await s2('15:21'); assert.equal(H.st().bk.live.sl['091160'].qty, 0, '15:20 에 팖');
+  const sc = orders(H, 'SELL')[0].cid; assert.notEqual(sc.slice(-2), orders(H, 'BUY')[0].cid.slice(-2), '되찾은 번호 뒤 순번');
+  // 토스 보유가 장부보다 많음 → 🚨 하루 한 번 (팔지는 않음)
+  const H2 = await liveBuy(); H2.F.hold['069500'] = 5; await H2.step('09:20'); await H2.step('09:40');
+  assert.equal(H2.tgs.filter(([k, m]) => k === `krmore:${D}` && /069500 장부 0주 · 토스 5주/.test(m)).length, 1);
+  assert.equal(orders(H2, 'SELL', '069500').length, 0);
+});
+
+test('🇰🇷 시뮬5 체결가가 수량을 셈한 값보다 높음: 모자란 칸 현금은 다른 칸에서 (음수로 안 남음 · 합계 그대로) · 관문은 음수를 0 으로 자르지 않음', () => {
+  const b = K.krBook(); const sum0 = K.krCashSum(b);
+  const res = K.krApplyFill(b, '229200', 'BUY', { qty: 10, px: 12736, comm: 19 }, D); // 칸 현금 125,000 < 127,379
+  assert.ok(res.over > 2000); assert.equal(b.sl['229200'].cash, 0); assert.equal(b.sl['229200'].qty, 10);
+  assert.ok(Math.abs(K.krCashSum(b) - (sum0 - res.cost)) < 1e-6, '합계 = 시드 − 쓴 돈'); for (const t of K.KR_SYMS) assert.ok(b.sl[t].cash >= 0, t);
+  assert.ok(Math.abs(K.krNeedLive(b) - (sum0 - res.cost)) < 1e-6);
+  const neg = { sl: Object.fromEntries(K.KR_SYMS.map(t => [t, { cash: t === '229200' ? -2383 : 100000 }])) };
+  assert.equal(K.krNeedLive(neg), 300000 - 2383, '음수 칸은 그대로 더함 (필요액이 부풀지 않음)');
+  assert.equal(K.krGate({ mode: 'live', path: true, snap: { ok: true, srv: true, krw: 297617, mkt: { open: true } }, need: K.krNeedLive(neg) }).live, true);
+});
+
+test('🇰🇷 시뮬7 하루 한도: 한 칸의 매도가 자꾸 취소돼도 다른 칸 주문 자리(칸마다 3건)는 남음 → 15:20 돌파 매도 나감 · 한도에 걸린 매도는 🚨', async () => {
+  const H = await liveBuy();
+  const st = H.st(), lv = st.bk.live; // 229200 스윙 보유의 매도가 11번 취소됐다고 침
+  assert.ok(lv.sl['229200'].qty > 0);
+  lv.n = { d: D, n: 12 }; lv.seq = { d: D, n: 12 }; lv.dd.sl['229200'].n = 11; lv.sl['229200'].again = 'stop_loss'; H.io.save(K.KR_KEY, st);
+  await H.step('13:00');
+  assert.equal(orders(H, 'SELL', '229200').length, 0, '남은 8건은 다른 세 칸 몫 (3 + 2 + 3)'); assert.ok(H.st().journal.some(j => j.tag === 'skipped_day_cap' && j.t === '229200' && j.mode === 'live'));
+  assert.ok(H.tgs.some(([k, m]) => k === `krcap:${D}:229200` && /🚨/.test(m)));
+  await H.step('15:20'); await H.step('15:21');
+  assert.equal(orders(H, 'SELL', '091160').length, 1); assert.equal(H.st().bk.live.sl['091160'].qty, 0, '돌파 칸 15:20 매도는 나감');
+  assert.equal(H.st().bk.live.dd.sl['091160'].n, 2); assert.equal(H.st().bk.live.n.n, 13);
+  // 그림자 장부는 krbot 과 같이 하루 20건만 봄
+  const S = mk(); await S.step('08:50'); const s0 = S.st(); s0.bk.shadow.n = { d: D, n: 19 }; S.io.save(K.KR_KEY, s0); await S.step('09:00');
+  assert.ok(S.st().bk.shadow.sl['229200'].qty > 0, '그림자: 20번째 주문 됨');
+});
+
+test('🇰🇷 시뮬8 대표님이 직접 일부를 팖: 서버가 「팔 수 있는 수량보다 큼」 + 새 조회에서도 보유가 적음 → 장부 수량을 토스 보유에 맞추고 남은 것을 팖', async () => {
+  const F = fakeKr(); const inner = F.fn;
+  F.fn = async (op, a) => { if (op === 'krOrder' && a.side === 'SELL' && a.qty > (F.hold[a.sym] || 0)) { F.calls.push([op, a]); return { ok: false, code: 'sellable', why: '팔 수 있는 수량보다 큼', hard: true, sellable: F.hold[a.sym] || 0 }; } return inner(op, a); };
+  const H = await liveBuy({ F }); const q = H.st().bk.live.sl['091160'].qty, cost = H.st().bk.live.sl['091160'].cost;
+  H.F.hold['091160'] = q - 1; // 13:00 직접 1주 팖
+  await H.step('13:00'); assert.equal(H.st().bk.live.sl['091160'].qty, q, '조회만으로는 장부를 안 고침 (🚨 만)'); assert.ok(H.tgs.some(([k]) => k === `krshort:${D}`));
+  await H.step('15:20'); assert.equal(H.st().bk.live.sl['091160'].sc, q - 1);
+  await H.step('15:21');
+  let x = H.st().bk.live.sl['091160']; const adj = H.st().journal.find(j => j.ev === 'adjust' && j.tag === 'manual_sold');
+  assert.equal(adj.qty, 1); assert.equal(adj.t, '091160'); assert.ok(H.tgs.some(([k]) => k === `kradj:${D}:091160`));
+  assert.deepEqual(orders(H, 'SELL').map(a => a.qty), [q, q - 1], '남은 수량으로 다시'); assert.ok(Math.abs((x.cost ?? 0) - cost * (q - 1) / q) < 1e-6 || x.qty === 0);
+  await H.step('15:22'); x = H.st().bk.live.sl['091160']; assert.equal(x.qty, 0); assert.equal(x.sc, undefined);
+  await H.step('15:31'); assert.ok(!H.tgs.some(([k]) => String(k).startsWith('krleft')));
+});
+
+test('🇰🇷 시뮬10 서버 시계가 한 번 튐 (다음 날·전날로 한 번): 하루 표시를 지우지 않음 → 돌파 두 번 안 삼 · 진짜 다음 날은 두 번째 확인부터', async () => {
+  const H = await liveBuy(); const d0 = H.st().day.d, j0 = H.st().journal.length;
+  for (const dd of ['2026-12-30', '2026-12-28']) {
+    H.T.d = dd; assert.equal(await H.step('12:00'), 'wait'); assert.equal(H.st().day.d, d0);
+    H.T.d = D; assert.notEqual(await H.step('12:01'), 'wait');
+  }
+  H.T.d = '2026-12-30'; assert.equal(await H.step('12:02'), 'wait', '같은 틀린 날짜가 또 와도 다시 처음부터 셈'); H.T.d = D;
+  H.F.px['091160'] = 10300; await H.step('12:03');
+  const st = H.st(); assert.equal(st.day.d, D); assert.equal(st.bk.live.dd.sl['091160'].done, true);
+  assert.equal(st.journal.filter(j => j.ev === 'entry' && j.t === '091160' && j.mode === 'live').length, 1, '돌파 하루 한 번'); assert.equal(orders(H, 'BUY').length, 1);
+  assert.ok(st.journal.length >= j0);
 });

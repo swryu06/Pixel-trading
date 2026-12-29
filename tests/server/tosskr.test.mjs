@@ -20,6 +20,7 @@ function fake(o = {}) {
     if (req.headers.authorization !== S.valid) return J(401, { error: { code: 'token-revoked' } });
     if (p === '/api/v1/accounts') return J(200, { result: [{ accountNo: '1234567890', accountSeq: 7, accountType: 'BROKERAGE' }] });
     if (p === '/api/v1/market-calendar/KR') {
+      if (S.calFail) return J(503, { error: { code: 'internal-error' } });
       const d = u.searchParams.get('date'); const day = Date.parse(d + 'T00:00:00Z');
       return J(200, { result: { today: { date: d, integrated: S.holiday.has(d) ? null : { regularMarket: { startTime: `${d}T09:00:00+09:00`, endTime: `${d}T15:30:00+09:00` } } }, _day: day } });
     }
@@ -139,4 +140,42 @@ test('🇰🇷 서버: 장부 파일에 미국·국내 따로 저장 · 다시 �
   assert.match(run, /op === 'krSnap' && r\?\.ok\) r\.srv = !!ctl\.shouldTrade\(\)/);
   assert.match(run, /TOSS_WRITE\.has\(op\) && op !== 'cancelOwn' && !ctl\.shouldTrade\(\)/, '국내 주문도 서버 모드 꺼짐이면 거절');
   assert.deepEqual([...TOSS_KR.syms], ['091160', '229200', '069500', '042700']); assert.ok(TOSS.syms.every(s => !TOSS_KR.syms.includes(s)));
+});
+
+// ═══ v228.183 모의 운영(시뮬) 에서 찾은 것 (서버 쪽) ═══
+test('🇰🇷 시뮬6 서버 장 달력: 10분 뒤 다시 읽다가 실패해도 오늘 이미 읽은 달력으로 계속 (15:20 매도 안 막힘) · 오늘 한 번도 못 읽었으면 그대로 막음 · 다음 날엔 어제 달력 안 씀', async () => {
+  let NOW = Date.parse('2026-12-29T05:00:00Z'); // KST 14:00
+  const F = await fake({ now: () => NOW });
+  try {
+    const t = mk(F, { now: () => NOW });
+    assert.equal((await t.op('krSnap')).mkt.ok, true);
+    F.S.calFail = true; NOW = Date.parse('2026-12-29T06:20:00Z'); // KST 15:20 · 달력 다시 읽을 때
+    const s = await t.op('krSnap'); assert.equal(s.mkt.ok, true, '오늘 아까 읽은 달력'); assert.equal(s.mkt.open, true);
+    const r = await t.op('krOrder', { cid: 'ptk-261229-091160-S01', sym: '091160', side: 'SELL', qty: 17 }); assert.equal(r.ok, true, '15:20 매도 나감');
+    NOW = Date.parse('2026-12-29T06:31:00Z'); assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-S02', sym: '091160', side: 'SELL', qty: 1 })).code, 'market', '마감 시각은 그대로 지킴');
+    NOW = Date.parse('2026-12-30T01:00:00Z'); // 다음 날 10:00 · 달력 계속 실패
+    const s2 = await t.op('krSnap'); assert.equal(s2.mkt.ok, false); assert.equal(s2.mkt.open, false, '어제 달력은 안 씀');
+    assert.equal((await t.op('krOrder', { cid: 'ptk-261230-091160-S01', sym: '091160', side: 'SELL', qty: 1 })).code, 'market');
+    F.S.calFail = false; NOW += 60e3; assert.equal((await t.op('krSnap')).mkt.ok, true, '달력이 돌아오면 바로');
+    const F2 = await fake({ now: () => NOW }); F2.S.calFail = true;
+    try { const t2 = mk(F2, { now: () => NOW }); assert.equal((await t2.op('krOrder', { cid: 'ptk-261230-069500-B01', sym: '069500', side: 'BUY', qty: 1 })).code, 'market', '한 번도 못 읽음 → 막음'); assert.equal(F2.S.hits.filter(h => h.m === 'POST' && h.p === '/api/v1/orders').length, 0); } finally { F2.close(); }
+  } finally { F.close(); }
+});
+
+test('🇰🇷 시뮬4·8 서버: krSnap 에 오늘 이 앱 국내 주문 번호 (번호·종목·방향만 · 어제 것·미국 것 없음) · 팔 수 있는 수량보다 큰 매도 거절엔 그 수량을 알려 줌', async () => {
+  let NOW = OPEN + 3600e3;
+  const F = await fake({ now: () => NOW });
+  try {
+    const t = mk(F, { now: () => NOW });
+    assert.deepEqual((await t.op('krSnap')).own, []);
+    assert.equal((await t.op('krOrder', BUY)).ok, true);
+    const s = await t.op('krSnap');
+    assert.deepEqual(s.own.map(o => [o.cid, o.sym, o.side]), [[BUY.cid, '091160', 'BUY']]); assert.equal(s.own[0].at, NOW);
+    assert.deepEqual(Object.keys(s.own[0]).sort(), ['at', 'cid', 'side', 'sym'], '주문 내용·계좌는 안 줌');
+    const r = await t.op('krOrder', { cid: 'ptk-261229-091160-S02', sym: '091160', side: 'SELL', qty: 18 });
+    assert.equal(r.ok, false); assert.equal(r.code, 'sellable'); assert.equal(r.sellable, 17);
+    assert.equal((await t.op('krOrder', { cid: 'ptk-261229-069500-B03', sym: '069500', side: 'BUY', qty: 9999 })).sellable, undefined);
+    assert.equal(F.S.hits.filter(h => h.m === 'POST' && h.p === '/api/v1/orders').length, 1, '거절된 매도는 토스에 안 감');
+    NOW += 864e5; assert.deepEqual((await t.op('krSnap')).own, [], '다음 날엔 어제 주문 없음');
+  } finally { F.close(); }
 });
