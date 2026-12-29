@@ -10,17 +10,14 @@
 import { load, save } from './store.js';
 import { ghosts } from './autopsy.js';
 import * as J from './journal.js';
+import { tStat } from './sellfix.js';
 
 export const PG = Object.freeze({ key: 'probeGuardSt', w: 30, minN: 15, badT: -0.5, shMin: 10, tickMs: 60e3 });
 const fin = Number.isFinite;
 export const pgMode = cfg => (cfg?.probeGuard === 'off' ? 'off' : 'auto');
 const mdOf = cfg => (cfg?.mode === 'live' ? 'live' : cfg?.mode === 'hand' ? 'hand' : 'dry');
-// t: 평균 ÷ (표준편차/√n) · 다 같으면 부호대로 ±9 (sellfix tStat 와 같음)
-export function pgT(xs) {
-  const a = xs.filter(fin), n = a.length; if (!n) return 0;
-  const m = a.reduce((x, y) => x + y, 0) / n, sd = n > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1)) : 0;
-  return sd > 0 ? +(m / (sd / Math.sqrt(n))).toFixed(2) : m > 0 ? 9 : m < 0 ? -9 : 0;
-}
+// t: 평균 ÷ (표준편차/√n) · 다 같으면 부호대로 ±9 — 🪜 v228.179 사다리(sellfix.js tStat)와 같은 셈을 그대로 씀
+export const pgT = xs => tStat(xs).t;
 export function pgLoad() {
   try { const v = load(PG.key, null); if (v && typeof v === 'object') return { sh: +v.sh || 0, pr: +v.pr || 0, md: typeof v.md === 'string' ? v.md : '', at: +v.at || 0 }; } catch { /* 새로 */ }
   return { sh: 0, pr: 0, md: '', at: 0 };

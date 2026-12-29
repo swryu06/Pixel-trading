@@ -74,6 +74,7 @@ import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.
 import { wnOut } from './binance.js'; // 🌍 v228.89 감시 상태 · 바이낸스 시세 받은 기록 → 폰 (stSlice wn)
 import { hwOut } from './hwatch.js'; // 🩺 v228.133 고장 알림 (시세 연결 · AI 키 → 폰 · stSlice hw · 이상한 것만 · 정상이면 [])
 import { pgLine } from './probeguard.js'; // 🧪 v228.181 맛보기 성적표
+import { sfSum, ldSum as ladSum } from './sellfix.js'; // 🔒🪜 v228.179 (📋 두 줄)
 import { ldOut, ldSplit, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄 · 시각은 ldt)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -334,6 +335,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     sp: spOut(engine, now), // 🎯 v228.51 시완 통과 순서 → 폰 📋 장치 현황판
     da: (() => { try { return daIn(daSum(now, undefined, cfg.mode, trades, (+cfg.feePct + +cfg.slippagePct) * 2 || 0.18)); } catch { return null; } })(), // ➕ v228.62 유진 추가 매수 → 폰 📋
     pk: (() => { try { return plIn(plSum(now, undefined, day)); } catch { return null; } })(), // 🔒 v228.66 보유 이익 잠금 → 폰 📋
+    sfx: (() => { try { return [sfSum(cfg, now), ladSum(now)].map(x => String(x).slice(0, 600)); } catch { return null; } })(), // 🔒🪜 v228.179 번 돈 지키기 · 길 크기 사다리 → 폰 📋
     tl: (() => { try { return tlIn(tlSumOf(engine, now)); } catch { return null; } })(), // 📐✅📈 v228.70 추세선 묶음 → 폰 📋 · 차트 선
     kc: (() => { try { return kcIn(kcSum(cfg)); } catch { return null; } })(), sh: (() => { try { return shSum(); } catch { return null; } })(), bl: (() => { try { return blIn(blSumC(engine, now)); } catch { return null; } })(), tk: (() => { try { return tkSumC(engine, now); } catch { return null; } })(), /* 📐 v228.108 */ yl: (() => { try { return ylSumC(engine, now, { trades, tkV: tkIn(tkView(engine, now)) }); } catch { return null; } })(), /* 🎯 v228.111 유진 손절 공부·성적표 (≤3KB) */ rc: (() => { try { return rcSumC(engine, now, { trades }); } catch { return null; } })(), /* 👥 v228.119 루트별 매수 성적표 (≤1.5KB) */ ss: (() => { try { return ssSumC(engine, now); } catch { return null; } })(), /* 🔬 v228.120 AI 자리 쪼개 보기 (≤1.5KB) */ lmo: (() => { try { return lmViewC(cfg, now); } catch { return null; } })(), /* 📌 v228.125 연구소 메모 (≤1.5KB) */ xw: (() => { try { return ewIn(ewSumC(cfg, now)); } catch { return null; } })(), /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 키 점검 · 서버 건강 → 폰 📋
     ed: (() => { try { return edIn(edSumC(cfg, now)); } catch { return null; } })(), // 🩺 v228.89 매수 직후 진단 → 폰 (숫자·정해진 이름만 · 작게)

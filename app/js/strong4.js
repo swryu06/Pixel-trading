@@ -129,7 +129,7 @@ const planOk = (res, px) => { const s = +res?.plan?.stop_price, g = +res?.plan?.
 // 💪 매수용 회의 결과 (승우 매수 · ×1 · 다른 줄이기·키우기 꼬리표 뗌)
 export function s4Res(res, q) {
   const { wait, others, sizeX, extra, am, amK, amW, amP, acd, ad, adK, adF, adX, forceProbe, dw5, mf, dpz, ...x } = res;
-  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, dw5: _a5, dw5k: _a6, mf: _a7, dp: _a8, ...ai0 } = res.ai || {}; // 🏅 v228.175 검토: 💪 ×1 은 고득점 다인 통과 ×0.5 꼬리표(dp)도 뗌
+  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, dw5: _a5, dw5k: _a6, mf: _a7, dp: _a8, dpk: _a9, ...ai0 } = res.ai || {}; // 🏅 v228.175 검토: 💪 ×1 은 고득점 다인 통과 ×0.5 꼬리표(dp)도 뗌
   const { av, avX, avk, am: _c1, amS, ...ace0 } = res.ace || { confidence: 0, noCal: true };
   const { dw5: _z1, ...zen0 } = res.zen || {};
   return { ...x, ...(res.decision === 'BUY' ? {} : { extras: [] }), pick: { ...res.pick, s4: 1 }, decision: 'BUY', s4: { buy: q.buy, no: q.no, sc: q.sc }, zen: zen0,
