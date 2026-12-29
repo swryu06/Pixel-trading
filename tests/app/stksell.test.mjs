@@ -59,3 +59,15 @@ test('보유 없음 · 이상한 입력에도 안 터짐 · 규칙 글은 늘 �
   const b1 = KR.sleeves.find(s => s.t === '229200'), b2 = KR.sleeves.find(s => s.t === '069500');
   assert.ok(SELL_RULES_KR[2].includes(`+${b1.tp}/−${b1.sl}%`) && SELL_RULES_KR[2].includes(`+${b2.tp}/−${b2.sl}%`));
 });
+
+// 🧱 지훈 코인 매도(빗썸 · engine/broker)와 주식 매도(토스 · stockmock/stockkr)가 코드로 안 섞임
+test('지훈: 코인 매도 길과 주식 매도 길은 서로 안 불러옴', async () => {
+  const fs = await import('node:fs'); const dir = new URL('../../app/js/', import.meta.url);
+  const rd = f => fs.readFileSync(new URL(f, dir), 'utf8'), all = fs.readdirSync(dir).filter(f => f.endsWith('.js'));
+  const COIN = /from '\.\/(engine[a-z-]*|broker|exitx|sellmeet|execpick|bithumb[a-z-]*)\.js'/;
+  const STOCK = /from '\.\/(stockmock|stockkr|stocklive[a-z]*|stkvisit)\.js'/;
+  for (const f of all.filter(f => /^(stk|stock)/.test(f))) assert.ok(!COIN.test(rd(f)), `${f} 가 코인 매매 코드를 불러옴`);
+  for (const f of all.filter(f => /^(engine|broker|exitx|sellmeet|execpick)/.test(f))) assert.ok(!STOCK.test(rd(f)), `${f} 가 주식 매매 코드를 불러옴`);
+  const v = rd('stkvisit.js'); // 지훈 주식 파일: 그림·글만 (주문·저장·네트워크 없음)
+  assert.ok(!/\bfetch\(|tossRun|localStorage|\.save\(|krOrder|import /.test(v));
+});
