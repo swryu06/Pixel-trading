@@ -133,6 +133,7 @@ export function dpShrink(pd, cfg = {}) {
   if (!pd || !pd.ai?.dp || pd.dpDone) return null;
   pd.dpDone = 1;
   if (pd.probe || cfg.mode === 'hand') return null;
+  if (pd.ai.mf || pd.ai.wm || pd.ai.s4) return null; // 🔧 검토: 🛎 바닥 ×0.3 · ⚖ 구제 · 💪 ×1 이 크기를 정함 (겹쳐 곱하지 않음 · 그 장치들은 꼬리표 dp 도 뗌)
   const k = DPS.k;
   const loss = krw => { const v = Math.round(krw * ((+pd.stopPct || 0) + rtOf(cfg)) / 100), o = +pd.maxLossKRW; return fin(o) && o > 0 ? Math.min(o, v) : v; };
   if (pd.dca && +pd.dca.S > 0) {

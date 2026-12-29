@@ -107,8 +107,8 @@ export function mfRes(c, { price = null, now = Date.now() } = {}) {
   const r = c.res, pk = { ...r.pick, mf: 1, ...(price > 0 ? { ticker: { ...r.pick.ticker, price }, seenAt: now } : {}) };
   const sm = +r.guard.size_multiplier;
   // 🔧 검사: 다른 '더 사기' 장치 꼬리표(👔 am·📝 ad·⏳ acd·👔 av 거절권)는 뗌 → 그 장치의 하루 한도·증명 성적에 안 섞이고, 그 장치가 연습 중이라 'conf' 로 되돌리지 않음 (크기는 아래 ×0.3 이 정함)
-  const { wait, extras, others, sizeX, extra, am, amK, amW, amP, acd, ad, adF, adX, forceProbe, ...x } = r;
-  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, ...ai0 } = r.ai || {};
+  const { wait, extras, others, sizeX, extra, am, amK, amW, amP, acd, ad, adF, adX, forceProbe, dpz, ...x } = r;
+  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, dp: _a5, ...ai0 } = r.ai || {}; // 🏅 v228.175 검토: 고득점 다인 통과 꼬리표(dp)도 뗌 (×0.3 하나만 · dp 성적에 안 섞임)
   const { av, am: _c1, amS, ...ace0 } = r.ace || {};
   return { ...x, pick: pk, decision: 'BUY', mf: 1, strong: false, ace: { ...ace0, decision: 'BUY' }, guard: { ...r.guard, approve: true, size_multiplier: Math.max(0.25, Math.min(1, sm > 0 ? sm : 1)) }, ai: { ...ai0, mf: 1 }, via: r.via || undefined, ...(r.cfd && typeof r.cfd === 'object' ? { cfd: { ...r.cfd, ...(Array.isArray(r.cfd.cc) ? { cc: [...r.cfd.cc] } : {}) } } : {}) }; // 🎚 cfd 는 복사 (회의 결과를 안 건드림)
 }

@@ -179,3 +179,30 @@ test('⚙ dainPass 네 곳 · 💾 · 📋 · ☁️ · SW · README · 고정 �
   assert.match(read('app/js/agents.js'), /dpTry\(\{ z, dp, top, pick, cfg: ctx\.cfg/); assert.match(read('app/js/inspect.js'), /terrOn\(this\.cfg\) \|\| dpInsp\(this\.cfg, b, now\)/);
   for (const g of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js']) assert.doesNotMatch(read('app/js/' + g), /dainpass|dainPass/, g);
 });
+
+// 🔧 검토: 진짜 엔진 (propose → approveNow → 주문) 에서 ×0.5 가 한 번만 · 💪·🛎·⚖ 구제 결과는 꼬리표 dp 를 뗌
+test('엔진: 꼬리표 ai.dp 매수는 주문 금액이 평소의 ×0.5 (한 번만) · 💪·🛎·⚖ 는 dp 를 뗌', async () => {
+  reset();
+  const { Engine } = await import('../../app/js/engine.js');
+  D.dpInstall(Engine); D.dpInstall(Engine); // installSp 의 동적 설치와 같은 것 (두 번 붙지 않음)
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 0, splitBuy: false, autopsy: false, meetFloor: 'off', dupWait: 'off' });
+  e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
+  e.api = { markets: async () => [{ market: 'KRW-AAA' }], ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: 1000, acc_trade_price: 0, signed_change_rate: 0, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })), candles: async () => [], orderbook: async () => [], warnings: async () => [] };
+  e.planReMeet = () => {};
+  const fresh = () => { e.st.kill = false; e.st.positions = []; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0; e.st.lastCycle = 0; e.st.lastEarly = 0; };
+  const pk = { market: 'KRW-AAA', name: '에이', seenAt: Date.now(), ticker: { price: 1000 }, book: { spreadPct: 0.05 }, sim: { atr5: 0.4, stopPct: 0.7, weather: { tier: 'clear', mult: 1, word: '맑음', pctile: 20, hours: 70 } }, sf: { m5: { atrPct: 0.4 } }, f: { atrPct: 1 } };
+  const res = (o = {}) => ({ market: 'KRW-AAA', name: '에이', regime: 'risk_on', decision: 'BUY', reason: 'ace', pick: { ...pk }, plan: { stop_price: 993, target_price: 1015 }, guard: { size_multiplier: 1, premortem: '' }, ace: { decision: 'BUY', confidence: 95 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...o });
+  fresh(); assert.equal(await e.propose(res()), 'buy'); const c1 = e.st.positions[0]?.cost; assert.ok(c1 > 20000, `평소 ${c1}`);
+  S.save('journal', []);
+  fresh(); assert.equal(await e.propose(res({ ai: { dp: 1 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [], dp: { t: 4.44 } } })), 'buy');
+  const p = e.st.positions[0]; assert.ok(p, '샀음'); assert.equal(p.ai.dp, 1, '보유 꼬리표');
+  assert.ok(Math.abs(p.cost / c1 - 0.5) < 0.03, `×0.5 한 번 (${c1} → ${p.cost})`);
+  // 💪 ×1 · 🛎 ×0.3 · ⚖ 구제 결과는 dp 를 뗌 (겹쳐 곱하지 않음 · dp 성적에 안 섞임)
+  const S4 = await import('../../app/js/strong4.js'), MF = await import('../../app/js/meetfloor.js'), AB = await import('../../app/js/abmeet.js');
+  const r0 = res({ ai: { dp: 1, am: '1' }, dpz: 1 });
+  const a = S4.s4Res(r0, { buy: 4, no: 0, sc: 4.4 }); assert.equal(a.ai.dp, undefined); assert.equal(a.dpz, undefined); assert.equal(a.ai.s4, 1);
+  const c = MF.mfCand(r0, 'conf', cfg0()); if (c?.res) { const b = MF.mfRes(c); assert.equal(b.ai.dp, undefined); assert.equal(b.ai.mf, 1); }
+  const w = AB.wmRes(r0, 0.5); assert.equal(w.ai.dp, undefined); assert.equal(w.ai.wm, 1);
+  for (const t of [{ mf: 1 }, { wm: 1 }, { s4: 1 }]) { const pd = { krw: 100000, stopPct: 1, ai: { dp: 1, ...t } }; assert.equal(D.dpShrink(pd, cfg0()), null); assert.equal(pd.krw, 100000, JSON.stringify(t)); }
+});
