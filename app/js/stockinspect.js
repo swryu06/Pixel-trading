@@ -61,13 +61,17 @@ export const SOFT_TXT = '⚠ 한도 초과(규칙 주문이라 자동 실행)';
 //  led: { qty: {SYM: q}, cash } · real: { qty: {SYM: q}, cash (USD 살 수 있는 돈), krwUsd (원화를 달러로 친 값) } · skip: 체결 기다리는 종목 (Set) · busy: 체결 기다리는 주문이 있으면 현금은 안 봄
 //  설명되는 차이는 장부에 넣고 알림 (✂ 분할 · 💵 작은 배당/이자 · 소수점·수수료 반올림) · 큰 현금 남음은 '입금으로 기록' 기다림 · 설명 안 되는 차이만 막기
 //  🔒 검토: 수량이 분할 비율만큼 달라도 값도 그만큼 바뀌었을 때만 분할로 봄 (px: { SYM: { prev: 장부가 아는 지난 종가, last: 토스 지금 값 } }) · 값 증거가 없으면 막기 (토스 앱에서 같은 수만큼 더 산 것을 분할로 착각 안 함)
-export function aiReconcile(led, real, { skip = new Set(), busy = false, total = 0, depRecent = 0, px = {}, splitR = [2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20] } = {}) {
+//  🔴 v228.177 ① 아주 작은 수량 차이(0.0001주 이하 · 다 판 뒤 자투리 포함)는 토스 값으로 맞춤 (예전: 그대로 두어 다음 날 0주 매도 → 🚨 이상한 금액)
+//   ② 일봉이 먼저 분할을 보였으면(splitHint {SYM: r}) 토스 수량이 그 비율로 바뀔 때 분할로 받음 (토스 반영 늦음 → 그전엔 장부 그대로 · 안 막음)
+//   ③ 달러가 장부보다 적어도 토스 원화로 설명되면 '💱 환전 필요' (14일 넘어도 안 막음)
+export function aiReconcile(led, real, { skip = new Set(), busy = false, total = 0, depRecent = 0, px = {}, splitHint = {}, splitR = [2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20] } = {}) {
   const adopt = [], diffs = []; let extra = 0, fxNeed = 0;
   for (const s of AI_ALLOW) {
     if (skip.has(s)) continue;
     const a = +led?.qty?.[s] || 0, b = +real?.qty?.[s] || 0, d = b - a;
-    if (Math.abs(d) <= AI_DEF.tolQty) continue;
+    if (Math.abs(d) <= AI_DEF.tolQty) { if (Math.abs(d) > 1e-9) adopt.push({ kind: 'round', sym: s, d, to: b }); continue; }
     const r = a > 0 && b > 0 ? b / a : 0, sp = r ? splitR.find(x => Math.abs(r / x - 1) <= 0.002) : null;
+    if (sp && +splitHint?.[s] > 0 && Math.abs(+splitHint[s] / sp - 1) <= 0.002) { adopt.push({ kind: 'split', sym: s, r: sp, from: a, to: b, hint: true }); continue; }
     const pp = px?.[s], pxR = +pp?.prev > 0 && +pp?.last > 0 ? +pp.prev / +pp.last : 0;
     if (sp && pxR > 0 && Math.abs(pxR / sp - 1) <= 0.25) { adopt.push({ kind: 'split', sym: s, r: sp, from: a, to: b }); continue; }
     if (Math.abs(d) <= 0.001 && a > 0) { adopt.push({ kind: 'round', sym: s, d, to: b }); continue; }
@@ -77,7 +81,7 @@ export function aiReconcile(led, real, { skip = new Set(), busy = false, total =
     const dc = r2(+real.cash - (+led?.cash || 0));
     if (Math.abs(dc) <= AI_DEF.tolCash) { if (Math.abs(dc) >= 0.01) adopt.push({ kind: 'cashround', usd: dc }); }
     else if (dc > 0) { if (dc <= Math.max(AI_DEF.divUSD, (+total || 0) * AI_DEF.divPct / 100)) adopt.push({ kind: 'div', usd: dc }); else extra = dc; }
-    else if (-dc <= (+depRecent || 0) + AI_DEF.tolCash) fxNeed = -dc; // 적어 둔 입금(14일 안)이 아직 달러로 안 들어옴 (원화 · 이체 중) → 기다림 (막지 않음 · 매수는 살 수 있는 달러 안에서만)
+    else if (-dc <= (+depRecent || 0) + AI_DEF.tolCash || (+real?.krwUsd > 0 && -dc <= +real.krwUsd * 1.03 + AI_DEF.tolCash)) fxNeed = -dc; // 적어 둔 입금(14일 안)이 아직 달러로 안 들어옴 · 또는 토스 원화로 설명됨 (환전 안 함) → 기다림 (막지 않음 · 매수는 살 수 있는 달러 안에서만)
     else diffs.push({ sym: 'USD', led: r2(+led?.cash || 0), real: r2(+real.cash) });
   }
   return { ok: !diffs.length, adopt, diffs, extra, fxNeed };
@@ -103,6 +107,7 @@ export function aiSummaryText(v) {
   L.push(`레버리지 ${fin(v.levPct) ? v.levPct.toFixed(1) : '—'}% (🔒 80% 까지 ${fin(v.levPct) ? Math.max(0, 80 - v.levPct).toFixed(1) : '—'}%p)`);
   if (v.orders?.length) L.push(`어제·오늘 주문: ${v.orders.slice(-6).join(' · ')}`);
   if (v.plans?.length) L.push(`계획: ${v.plans.slice(0, 6).join(' · ')}`);
-  L.push(v.block ? `🚨 주문 멈춤 — ${v.block}` : '정상 작동 ✅');
+  for (const x of v.live || []) if (x) L.push(String(x)); // 🔴 v228.177 실전: 💱 환전 필요 · 기록 안 된 달러 · 토스 조회 실패 · 실전 건강 · 📒 실현손익
+  L.push(v.block ? `🚨 주문 멈춤 — ${v.block}` : v.sick ? `⚠ ${v.sick}` : '정상 작동 ✅');
   return L.join('\n');
 }
