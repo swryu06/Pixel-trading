@@ -69,8 +69,12 @@ export function stats(T) {
   const m = n ? T.reduce((a, x) => a + x.pct, 0) / n : 0, sd = n > 1 ? Math.sqrt(T.reduce((a, x) => a + (x.pct - m) ** 2, 0) / (n - 1)) : 0;
   return { n, win: n ? +(W.length / n * 100).toFixed(1) : 0, pf: g > 0 ? +(s(W) / g).toFixed(2) : null, pct: +m.toFixed(3), t: sd ? +(m / sd * Math.sqrt(n)).toFixed(2) : 0, net: Math.round(s(T)), r: n ? +(T.reduce((a, x) => a + x.r, 0) / n).toFixed(2) : 0, hold: n ? +(T.reduce((a, x) => a + x.t1 - x.t0, 0) / n / MIN).toFixed(0) : 0 };
 }
-// 규칙대로 한 번에 하나 + 2연패면 그날 멈춤 (실제 모의와 가장 가까움)
-export function oneAtATime(T) { let end = 0, d = '', st = 0; const o = []; for (const x of T.slice().sort((a, b) => a.t0 - b.t0 || b.score - a.score)) { const k = x.mc + x.d; if (k !== d) { d = k; st = 0; } if (x.t0 < end || st >= YJR.lossStreak) continue; o.push(x); end = x.t1; st = x.net < 0 ? st + 1 : 0; } return o; }
+// 규칙대로 한 번에 하나 + 연패면 쉼 (실제 모의와 가장 가까움 · streak/restMs 로 규칙 비교)
+export function oneAtATime(T, { streak = YJR.lossStreak, restMs = YJR.streakRestMs } = {}) {
+  let end = 0, d = '', st = 0; const o = [];
+  for (const x of T.slice().sort((a, b) => a.t0 - b.t0 || b.score - a.score)) { const k = x.mc + x.d; if (k !== d) { d = k; st = 0; end = 0; } if (x.t0 < end) continue; o.push(x); st = x.net < 0 ? st + 1 : 0; end = x.t1; if (st >= streak) { end += restMs; st = 0; } }
+  return o;
+}
 if (!isMainThread) parentPort.on('message', j => (j ? parentPort.postMessage(runDay(j)) : process.exit(0)));
 else if (process.argv[1]?.endsWith('yj-backtest.mjs')) {
   const dir = process.argv[2]; if (!dir) { console.log('쓰는 법: node scripts/yj-backtest.mjs <1분봉 폴더>'); process.exit(1); }
@@ -89,7 +93,7 @@ else if (process.argv[1]?.endsWith('yj-backtest.mjs')) {
   for (const mc of ['KR', 'US']) {
     const A = T.filter(x => x.mc === mc), ds = [...new Set(J.filter(j => j.mc === mc).map(j => j.d))], cut = ds[Math.floor(ds.length * 0.6)];
     console.log(`\n== ${mc} ${ds.length}일 (${ds[0]} ~ ${ds.at(-1)}) · 앞 60% / 뒤 40% (${cut}~)`);
-    show('전체 신호', A); show(' 앞 (연구)', A.filter(x => x.d < cut)); show(' 뒤 (안 본 자료)', A.filter(x => x.d >= cut)); show('한 번에 하나 (실제 규칙)', oneAtATime(A));
+    show('전체 신호', A); show(' 앞 (연구)', A.filter(x => x.d < cut)); show(' 뒤 (안 본 자료)', A.filter(x => x.d >= cut)); show('한 번에 하나 (실제 규칙)', oneAtATime(A)); show(' 예전: 2연패면 그날 끝', oneAtATime(A, { streak: 2, restMs: 864e5 }));
     for (const k of 'ABCD') show(` 모양 ${k}`, A.filter(x => x.setup === k));
     for (const k of [...new Set(A.map(x => x.why))]) show(`  청산 ${k}`, A.filter(x => x.why === k));
   }

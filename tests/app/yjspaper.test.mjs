@@ -57,7 +57,7 @@ test('🛡 리스크: 수량은 내림 · 위험 ≤ 0.25% · 칸 현금·호가
 test('🛡 리스크: 막아야 할 것 전부 막음', () => {
   const no = (f, why) => { const b = base(); f(b); const r = R.yjrCheck(b); assert.equal(r.ok, false, why); assert.equal(r.why, why); assert.equal(r.qty, 0); };
   no(b => { b.kill = true; }, 'kill'); no(b => { b.storeOk = false; }, 'store'); no(b => { b.pos = {}; }, 'pos'); no(b => { b.ord = { st: 'SUBMITTED' }; }, 'order'); no(b => { b.ord = { st: 'UNKNOWN' }; }, 'unknown_order');
-  no(b => { b.bk.streak = 2; }, 'streak'); no(b => { b.eq = 989999; }, 'day_loss'); no(b => { b.eq = null; }, 'fx'); no(b => { b.eq = NaN; }, 'fx'); no(b => { b.bk.day = '2026-12-28'; }, 'fx'); no(b => { b.bk.krw = NaN; }, 'state'); no(b => { b.bk.krw = -5; }, 'state');
+  no(b => { b.bk.streak = 3; }, 'streak'); no(b => { b.eq = 989999; }, 'day_loss'); no(b => { b.eq = null; }, 'fx'); no(b => { b.eq = NaN; }, 'fx'); no(b => { b.bk.day = '2026-12-28'; }, 'fx'); no(b => { b.bk.krw = NaN; }, 'state'); no(b => { b.bk.krw = -5; }, 'state');
   no(b => { b.p.sym = '042700'; }, 'excluded'); no(b => { b.elig = undefined; }, 'elig'); no(b => { b.phase = 'post'; }, 'session'); no(b => { b.p.at = T - 91e3; }, 'old_signal'); no(b => { b.p.at = T + 1; }, 'old_signal');
   no(b => { b.q = null; }, 'stale'); no(b => { b.q.rx = T - 16e3; }, 'stale'); no(b => { b.q.rx = T + 5e3; }, 'stale'); no(b => { b.lag = 61e3; }, 'lag'); no(b => { b.lag = NaN; }, 'lag'); no(b => { b.q.bid = 50100; }, 'crossed'); no(b => { b.q.bid = 49700; }, 'spread');
   no(b => { b.q = { ...b.q, bid: 50100, ask: 50100 }; }, 'slip'); no(b => { b.p.stop = 50000; }, 'stop'); no(b => { b.p.stop = 0; }, 'stop'); no(b => { b.p.stop = NaN; }, 'stop'); no(b => { b.p.target = 50300; }, 'reward'); no(b => { b.p.target = NaN; }, 'reward');
@@ -72,8 +72,9 @@ test('🛡 리스크: 무작위 2만 번 — 승인되면 늘 위험·현금·�
     assert.ok(r.risk <= b.eq * 0.0025 + 1e-6 && b.eq - r.risk >= 1e6 * 0.99 - 1e-6 && r.qty * e * 1.00015 <= b.bk.krw + 1e-6 && r.qty * e <= 5e5 && r.qty <= b.q.askQty * 0.2 && Number.isInteger(r.qty));
   } assert.ok(n > 500, String(n));
 });
-test('🛡 2연패 정지는 날이 바뀌어도 안 풀림 (대표님 검토만) · 하루 손실 정지는 다음 날 풀림 · 하루 = KST 07시부터', () => {
-  let b = { ...R.yjrBook(0), day: D, sod: 1e6 }; b = R.yjrClose(b, -100, 999900); assert.equal(b.halt, ''); b = R.yjrClose(b, -100, 999800); assert.equal(b.halt, 'streak');
+test('🛡 3연패 → 30분 쉬고 풀림 (날이 바뀐다고 먼저 안 풀림) · 하루 손실 정지는 다음 날 풀림 · 하루 = KST 07시부터', () => {
+  let b = { ...R.yjrBook(0), day: D, sod: 1e6 }; for (const e of [999900, 999800]) { b = R.yjrClose(b, -100, e); assert.equal(b.halt, ''); } b = { ...R.yjrClose(b, -100, 999700), haltAt: T }; assert.equal(b.halt, 'streak');
+  assert.equal(R.yjrRest(b, T + 30 * 60e3 - 1), b); { const z = R.yjrRest(b, T + 30 * 60e3); assert.equal(z.halt, ''); assert.equal(z.streak, 0); assert.equal(z.haltAt, 0); } const dl = { ...b, halt: 'day_loss' }; assert.equal(R.yjrRest(dl, T + 9e9), dl, '하루 손실 정지는 안 풂');
   b = R.yjrRoll(b, '2026-12-30', 999800); assert.equal(b.halt, 'streak'); b = R.yjrReview(b); assert.equal(b.halt, ''); assert.equal(b.streak, 0);
   let c = R.yjrClose({ ...R.yjrBook(0), day: D, sod: 1e6 }, -11000, 989000); assert.equal(c.halt, 'day_loss'); c = R.yjrRoll(c, '2026-12-30', 989000); assert.equal(c.halt, ''); assert.equal(c.sod, 989000);
   assert.equal(R.yjrClose({ ...R.yjrBook(0), streak: 1 }, 5, 1e6).streak, 0);
@@ -104,11 +105,14 @@ test('📒 한 바퀴: 신호 → 주문 → 승인 → 다음 호가에 체결 
   const J = W.kv.get(`paper:j:${D}`).map(x => x.k); assert.deepEqual(J, ['fx_start', 'day', 'order', 'submit', 'entry', 'exit_sig', 'exit']);
   await W.buy(); assert.equal(W.P._st().pos, null, '방금 판 종목은 30분 쉼');
 });
-test('📒 손절: 다음 호가가 더 나쁘면 그 값에 팔림 · 2연패 → 멈춤 → ⚙ 정지→켬 이면 다시', async () => {
-  const W = rig(); for (let i = 0; i < 2; i++) { await W.buy(); const p = W.P._st().pos; assert.ok(p, `${i} ${W.P.view(W.t).gate}`); await W.step(p.stop - 100); await W.step(p.stop - 600); const z = W.P._st().trades.at(-1); assert.equal(z.why, 'stop'); assert.ok(z.exit < p.stop - 600); W.P._st().cool = {}; }
-  assert.equal(W.P._st().bk.halt, 'streak'); assert.match(W.notes.at(-1), /2번 연속/); await W.buy(); assert.equal(W.P._st().pos, null); assert.equal(W.P.view(W.t).gate, 'streak');
-  W.P = W.mk(); await W.step(W.px); assert.equal(W.P.view(W.t).gate, 'streak', '다시 켜도 멈춤'); W.cfg.yjPaper = 'stop'; await W.step(W.px); assert.equal(W.P.view(W.t).gate, 'kill'); W.cfg.yjPaper = 'on'; await W.step(W.px); assert.equal(W.P.view(W.t).gate, '');
-  await W.buy(); assert.ok(W.P._st().pos);
+test('📒 손절: 다음 호가가 더 나쁘면 그 값에 팔림 · 3연패 → 30분 쉼 → 저절로 다시 · ⚙ 정지→켬 이면 바로', async () => {
+  const lose = async (W, n) => { for (let i = 0; i < n; i++) { await W.buy(); const p = W.P._st().pos; assert.ok(p, `${i} ${W.P.view(W.t).gate}`); await W.step(p.stop - 100); const gap = i ? 100 : 400; await W.step(p.stop - gap); const z = W.P._st().trades.at(-1); assert.equal(z.why, 'stop'); assert.ok(z.exit < p.stop - gap); W.P._st().cool = {}; W.P._st().bk.sod = 98e4; } }; // 하루 1% 한도는 여기서 안 봄 (위 시험)
+  const W = rig(); await lose(W, 2); assert.equal(W.P._st().bk.halt, '', '2번은 안 멈춤'); await lose(W, 1);
+  assert.equal(W.P._st().bk.halt, 'streak'); assert.match(W.notes.at(-1), /3번 연속.*30분 쉼.*\d\d:\d\d 에 저절로/); await W.buy(); assert.equal(W.P._st().pos, null); let v = W.P.view(W.t); assert.equal(v.gate, 'streak'); assert.equal(v.rest, W.P._st().bk.haltAt + 30 * 60e3); assert.match(P.yjpCardHtml(P.yjpViewIn(v)), /30분 쉼 · \d\d:\d\d 에 저절로 다시/);
+  W.P = W.mk(); await W.step(W.px); assert.equal(W.P.view(W.t).gate, 'streak', '다시 켜도 쉼은 그대로');
+  W.fail = true; const t0 = W.t; W.t = v.rest; await W.step(W.px); assert.equal(W.P._st().bk.halt, 'streak', '저장 안 되면 안 풂'); W.fail = false; W.t = t0;
+  W.t = v.rest - 5e3; W.t = v.rest; await W.step(W.px); v = W.P.view(W.t); assert.equal(v.gate, ''); assert.equal(v.rest, 0); assert.equal(v.streak, 0); assert.match(W.notes.at(-1), /30분 쉼 끝/); assert.ok(W.kv.get(`paper:j:${D}`).some(x => x.k === 'streak_end'));
+  const V = rig(); await lose(V, 3); assert.equal(V.P.view(V.t).gate, 'streak'); V.cfg.yjPaper = 'stop'; await V.step(V.px); assert.equal(V.P.view(V.t).gate, 'kill'); V.cfg.yjPaper = 'on'; await V.step(V.px); assert.equal(V.P.view(V.t).gate, ''); await V.buy(); assert.ok(V.P._st().pos);
 });
 test('📒 저장 실패: 새 매수·체결 없음 · 읽기 실패·이상한 장부면 아무것도 안 하고 안 지움', async () => {
   const W = rig(); await W.step(W.px); W.fail = true; await W.buy(); assert.equal(W.P._st().pos, null); assert.equal(W.P._st().ord, null); assert.equal(W.P.view(W.t).gate, 'store');

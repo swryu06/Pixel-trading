@@ -2,11 +2,12 @@
 //  한도 = 코드에 얼려 둠 (대표님 명세 9장) · 바꾸려면 코드 새 판 + 대표님 승인 · ⚙ 로는 '새 매수 정지' 만 됨 (더 조이기만 가능)
 //  모르면 막음: 환율·자산·저장·앞 주문 상태를 모르거나 이상하면 새 매수 없음 · 수량은 늘 내림
 export const YJR = Object.freeze({
-  ver: 'yjr-1', capKRW: 1_000_000, splitKR: 0.5, riskPct: 0.0025, dayPct: 0.01, maxPos: 1, maxOrd: 1, lossStreak: 2,
+  ver: 'yjr-1', capKRW: 1_000_000, splitKR: 0.5, riskPct: 0.0025, dayPct: 0.01, maxPos: 1, maxOrd: 1, lossStreak: 3, streakRestMs: 30 * 60e3, // 📒 v228.188 대표님 결정: 3연패 → 30분 쉬고 저절로 다시 (예전 2연패 → ⚙ 로만 풀림)
+ 
   maxSprBp: Object.freeze({ KR: 30, US: 15 }), slipBp: 10, quoteMaxMs: 15e3, lagMaxMs: 60e3, fxMaxMs: 2 * 3600e3, minKRW: 5000, minUSD: 5, sigMaxMs: 90e3, bookPart: 0.2,
 });
 const fin = x => typeof x === 'number' && Number.isFinite(x);
-export const YJR_KO = Object.freeze({ kill: '⚙ 새 매수 정지', store: '저장이 안 됨', state: '장부 이상', unknown_order: '앞 주문 상태 모름', pos: '이미 보유 중', order: '주문 진행 중', day_loss: '하루 손실 한도 (1%)', streak: '2번 연속 손실 → 검토 대기', session: '정규장 아님', elig: '거래 안 되는 종목', stale: '값 오래됨', lag: '시세 지연', crossed: '호가 이상', spread: '호가차 넓음', slip: '값이 달아남', fx: '환율 모름', stop: '손절선 이상', size: '한도 안에서 1주도 못 삼', cash: '현금 부족', book: '호가 물량 부족', excluded: '주식팀 종목', old_signal: '신호가 오래됨', reward: '비용 빼면 손익비 부족', lev: '레버리지·물타기 금지' });
+export const YJR_KO = Object.freeze({ kill: '⚙ 새 매수 정지', store: '저장이 안 됨', state: '장부 이상', unknown_order: '앞 주문 상태 모름', pos: '이미 보유 중', order: '주문 진행 중', day_loss: '하루 손실 한도 (1%)', streak: '3번 연속 손실 → 30분 쉼', session: '정규장 아님', elig: '거래 안 되는 종목', stale: '값 오래됨', lag: '시세 지연', crossed: '호가 이상', spread: '호가차 넓음', slip: '값이 달아남', fx: '환율 모름', stop: '손절선 이상', size: '한도 안에서 1주도 못 삼', cash: '현금 부족', book: '호가 물량 부족', excluded: '주식팀 종목', old_signal: '신호가 오래됨', reward: '비용 빼면 손익비 부족', lev: '레버리지·물타기 금지' });
 // 하루 = KST 07:00 부터 (국장 → 그날 밤 미장이 같은 하루)
 export const yjrDay = t => new Date(t + 9 * 3600e3 - 7 * 3600e3).toISOString().slice(0, 10);
 // 장부 (원화 칸·달러 칸 따로 · 시작 100만 원 상당을 반씩) · 달러 칸은 환율을 처음 알 때 만듦
@@ -71,9 +72,12 @@ export function yjrClose(bk, net, eq) {
   if (fin(eq) && fin(b.sod) && eq <= b.sod * (1 - YJR.dayPct) && !b.halt) b.halt = 'day_loss';
   return b;
 }
-// 하루 넘어감: 시작 평가액 새로 · 하루 손실 정지만 풀림 (2연패 정지는 대표님이 검토해야 풀림)
+// 하루 넘어감: 시작 평가액 새로 · 하루 손실 정지만 풀림 (3연패 쉼은 yjrRest 가 30분 뒤에 풂)
 export function yjrRoll(bk, day, eq) {
   if (bk.day === day || !fin(eq)) return bk;
   return { ...bk, day, sod: eq, ...(bk.halt === 'day_loss' ? { halt: '', haltAt: 0 } : {}) };
 }
-export const yjrReview = bk => ({ ...bk, streak: 0, ...(bk.halt === 'streak' ? { halt: '', haltAt: 0 } : {}) }); // 대표님이 ⚙ 정지 → 켬 (검토 끝)
+export const yjrReview = bk => ({ ...bk, streak: 0, ...(bk.halt === 'streak' ? { halt: '', haltAt: 0 } : {}) }); // 대표님이 ⚙ 정지 → 켬 (30분을 안 기다리고 바로)
+// 3연패 쉼이 끝나는 시각 (쉬는 중 아니면 0) · 끝났으면 다시 0번부터 셈 · 하루 손실 1% 한도는 그대로 (쉼이 끝나도 넘었으면 못 삼)
+export const yjrRestEnd = bk => (bk?.halt === 'streak' ? (+bk.haltAt || 0) + YJR.streakRestMs : 0);
+export const yjrRest = (bk, t) => { const e = yjrRestEnd(bk); return e && t >= e ? yjrReview(bk) : bk; };

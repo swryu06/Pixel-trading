@@ -3,14 +3,15 @@
 //  청산이 먼저: 손절·본전·목표·VWAP 이탈·추세 꺾임·시간·시장 약세·마감 전 · 체결은 그 다음 새 호가의 매수호가 (미끄러짐 뺌)
 //  저장이 안 되면 새 매수 없음 (Fail closed) · 상태와 일지를 한 번에 저장 · 다시 켜도 이어짐 · 지난 장 보유는 다음 장 첫 호가에 정리
 import { YJT, YJT_KO, YJT_EXIT_KO, yjtPropose, yjtExit, yjtRound } from './yjsstrat.js';
-import { YJR, YJR_KO, yjrDay, yjrBook, yjrEquity, yjrGate, yjrCheck, yjrClose, yjrRoll, yjrReview } from './yjsrisk.js';
+import { YJR, YJR_KO, yjrDay, yjrBook, yjrEquity, yjrGate, yjrCheck, yjrClose, yjrRoll, yjrReview, yjrRest, yjrRestEnd } from './yjsrisk.js';
 
 const MIN = 60e3;
 const fin = x => typeof x === 'number' && Number.isFinite(x);
 const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
 const short = (x, n = 80) => String(x?.message ?? x ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
 export const YJP = Object.freeze({ ordMs: 30e3, coolMs: 30 * MIN, keepTrades: 300, keepDays: 60, dayMax: 400, saveMs: 60e3, warnPxMs: 3 * MIN, thinSlip: 0.001 });
-export const yjpMode = c => (c?.yjPaper === 'stop' ? 'stop' : 'on'); // 'stop' = 새 매수 정지 (보유는 규칙대로 청산) · 다시 'on' = 2연패 검토 끝
+const kHm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 16); // 한국 시각
+export const yjpMode = c => (c?.yjPaper === 'stop' ? 'stop' : 'on'); // 'stop' = 새 매수 정지 (보유는 규칙대로 청산) · 다시 'on' = 3연패 쉼을 바로 풂
 const st0 = t => ({ v: 1, bk: yjrBook(t), pos: null, ord: null, trades: [], seq: 0, cool: {}, kill: false, at: t });
 // 저장된 상태가 말이 되는지 (이상하면 새 매수 막음 · 지우지 않음)
 export function yjpStateOk(s) {
@@ -80,7 +81,7 @@ export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null } 
     if (!(await commit(X, t, { ...st, bk: b2, pos: null, cool, trades: [...st.trades, tr].slice(-YJP.keepTrades) }, [{ k: 'exit', ...tr }]))) return;
     X.pin(p.mc, null); eqNow = eq;
     say(`📒 유진 주식 모의 매도 ${p.nm || p.sym} ${px$(p.mc, fill)} · ${YJT_EXIT_KO[why] || why} · ${won(tr.net)} (${tr.pct >= 0 ? '+' : ''}${tr.pct.toFixed(2)}%)`, `yjp:x:${p.id}`);
-    if (b2.halt && !was) say(b2.halt === 'streak' ? `🛡 유진 주식 모의: ${YJR.lossStreak}번 연속 손실 → 새 매수 멈춤 · 검토했으면 ⚙ '유진 주식 모의 매매'를 정지로 저장했다가 다시 켬으로 저장` : '🛡 유진 주식 모의: 하루 손실 1% → 오늘 새 매수 멈춤 (다음 날 07:00 KST 에 풀림)', `yjp:h:${p.id}`);
+    if (b2.halt && !was) say(b2.halt === 'streak' ? `🛡 유진 주식 모의: ${YJR.lossStreak}번 연속 손실 → 새 매수 30분 쉼 · ${kHm(yjrRestEnd(b2))} 에 저절로 다시` : '🛡 유진 주식 모의: 하루 손실 1% → 오늘 새 매수 멈춤 (다음 날 07:00 KST 에 풀림)', `yjp:h:${p.id}`);
   }
   async function manage(X, t, fxr) {
     const p = st.pos, m = X.mk(p.mc); X.pin(p.mc, p.sym);
@@ -142,6 +143,7 @@ export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null } 
     const ps = st.pos; eqNow = yjrEquity(st.bk, ps, ps ? ps.px : null, fxr);
     if (st.bk.day !== day && fin(eqNow)) await commit(X, t, { ...st, bk: yjrRoll(st.bk, day, eqNow) }, [{ k: 'day', eq: Math.round(eqNow) }]);
     if (st.bk.day === day && !st.bk.halt && fin(eqNow) && eqNow <= st.bk.sod * (1 - YJR.dayPct)) await commit(X, t, { ...st, bk: { ...st.bk, halt: 'day_loss', haltAt: t } }, [{ k: 'halt', why: 'day_loss', eq: Math.round(eqNow) }]); // 평가 손실 포함
+    { const b = yjrRest(st.bk, t); if (b !== st.bk && await commit(X, t, { ...st, bk: b }, [{ k: 'streak_end' }])) say('▶ 유진 주식 모의: 30분 쉼 끝 → 새 매수 다시', `yjp:r:${t}`); }
     for (const mc of ['KR', 'US']) { const r = last(mc); if (r && r.dir) dirC[mc] = r.dir.find(x => x.vw != null) || null; }
     if (st.pos) await manage(X, t, fxr); // 청산이 먼저
     if (st.ord) await order(X, t, fxr, day);
@@ -156,7 +158,7 @@ export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null } 
     view(t = Date.now()) {
       if (!st) return { v: 1, mode: 'paper', on: yjpMode(C()), ready: false, err };
       const s = yjpStats(st.trades), p = st.pos, b = st.bk, dT = st.trades.filter(x => yjrDay(x.t1) === yjrDay(t));
-      return { v: 1, mode: 'paper', on: yjpMode(C()), ready: true, err, eq: eqNow, sod: b.sod, krw: b.krw, usd: b.usd, streak: b.streak, gate, day: { n: dT.length, net: dT.reduce((a, x) => a + x.net, 0) },
+      return { v: 1, mode: 'paper', on: yjpMode(C()), ready: true, err, eq: eqNow, sod: b.sod, krw: b.krw, usd: b.usd, streak: b.streak, gate, rest: yjrRestEnd(b), day: { n: dT.length, net: dT.reduce((a, x) => a + x.net, 0) },
         pos: p ? { mc: p.mc, sym: p.sym, nm: p.nm, setup: p.setup, score: p.score, qty: p.qty, entry: p.entry, px: p.px, stop: p.stop, target: p.target, at: p.at, old: t - p.pxAt > YJP.warnPxMs } : null,
         ord: st.ord ? { mc: st.ord.p.mc, sym: st.ord.p.sym, st: st.ord.st } : null, sig: sigs.slice(0, 5),
         last: st.trades.slice(-3).reverse().map(x => ({ mc: x.mc, sym: x.sym, nm: x.nm, setup: x.setup, why: x.why, net: x.net, pct: x.pct, t1: x.t1 })),
@@ -177,7 +179,7 @@ export function yjpViewIn(o) {
   if (!obj(o)) return null;
   const sym = r => obj(r) && SYM_RE.test(String(r.sym || '')), id = r => ({ mc: mc_(r.mc), sym: String(r.sym), nm: S_(r.nm, 20) }), s = obj(o.st) || {}, d = obj(o.day) || {};
   return {
-    v: 1, mode: 'paper', on: o.on === 'stop' ? 'stop' : 'on', ready: o.ready === true, err: S_(o.err, 80), eq: N_(o.eq), sod: N_(o.sod), krw: N_(o.krw), usd: N_(o.usd), streak: Math.max(0, Math.min(99, Math.round(N_(o.streak) || 0))), gate: why_(o.gate),
+    v: 1, mode: 'paper', on: o.on === 'stop' ? 'stop' : 'on', ready: o.ready === true, err: S_(o.err, 80), eq: N_(o.eq), sod: N_(o.sod), krw: N_(o.krw), usd: N_(o.usd), streak: Math.max(0, Math.min(99, Math.round(N_(o.streak) || 0))), gate: why_(o.gate), rest: T_(o.rest),
     day: { n: Math.max(0, Math.round(N_(d.n) || 0)), net: N_(d.net) || 0 },
     pos: sym(o.pos) ? { ...id(o.pos), setup: set_(o.pos.setup), score: N_(o.pos.score) || 0, qty: N_(o.pos.qty) || 0, entry: N_(o.pos.entry), px: N_(o.pos.px), stop: N_(o.pos.stop), target: N_(o.pos.target), at: T_(o.pos.at), old: o.pos.old === true } : null,
     ord: sym(o.ord) ? { mc: mc_(o.ord.mc), sym: String(o.ord.sym), st: o.ord.st === 'SUBMITTED' ? 'SUBMITTED' : 'CREATED' } : null,
@@ -195,13 +197,13 @@ export function yjpCardHtml(x, { esc = s => String(s), hm = () => '' } = {}) {
   if (x.pos) L.push(`${x.pos.mc === 'KR' ? '🇰🇷' : '🇺🇸'} 보유 ${nm(x.pos)} ${x.pos.qty}주 @ ${pr(x.pos.mc, x.pos.entry)} → ${pr(x.pos.mc, x.pos.px)} (${p1((x.pos.px / x.pos.entry - 1) * 100)}) · ${YJT_KO[x.pos.setup]} ${x.pos.score}점 · 손절 ${pr(x.pos.mc, x.pos.stop)} · 목표 ${pr(x.pos.mc, x.pos.target)}${x.pos.old ? ' · ⚠ 값 오래됨' : ''}`);
   else if (x.ord) L.push(`⏳ ${esc(x.ord.sym)} 모의 주문 ${x.ord.st === 'SUBMITTED' ? '체결 기다림' : '검사 중'}`);
   else L.push('보유 없음');
-  if (x.on === 'stop') L.push("🛑 새 매수 정지 (⚙ 에서 켬)"); else if (x.gate && x.gate !== 'pos' && x.gate !== 'order') L.push(`🛡 새 매수 막힘: ${YJR_KO[x.gate]}${x.gate === 'streak' ? " · 검토했으면 ⚙ 모의 매매를 정지로 저장 → 켬으로 저장" : ''}`);
+  if (x.on === 'stop') L.push("🛑 새 매수 정지 (⚙ 에서 켬)"); else if (x.gate && x.gate !== 'pos' && x.gate !== 'order') L.push(`🛡 새 매수 막힘: ${YJR_KO[x.gate]}${x.gate === 'streak' && x.rest ? ` · ${esc(kHm(x.rest))} 에 저절로 다시` : ''}`);
   for (const r of x.last) L.push(`${r.net > 0 ? '🟢' : '🔴'} ${nm(r)} ${YJT_KO[r.setup]} → ${YJT_EXIT_KO[r.why]} ${w(r.net)} (${p1(r.pct)}) ${esc(hm(r.t1))}`);
   for (const r of x.sig.filter(r => r.why).slice(0, 2)) L.push(`신호만 ${esc(hm(r.t))} ${nm(r)} ${YJT_KO[r.setup]} ${r.score}점 · 안 삼: ${YJR_KO[r.why]}`);
   const s = x.st;
   L.push(s.n ? `성적 ${s.n}건 · 승률 ${s.win.toFixed(0)}% · 손익비(PF) ${fin(s.pf) ? s.pf.toFixed(2) : '—'} · 한 건 평균 ${w(s.exp)} · 합계 ${w(s.net)} · 최대 낙폭 ${Math.round(s.mdd).toLocaleString('en-US')}원${s.n < 50 ? ' · 아직 표본이 적어 판단 못 함' : ''}` : '성적: 아직 거래 없음');
   const by = Object.entries(s.set).map(([k, g]) => `${YJT_KO[k]} ${g.w}/${g.n} ${w(g.net)}`).join(' · '); if (by) L.push(by);
-  L.push('🛡 한도: 한 번에 1종목 · 거래당 위험 0.25% · 하루 손실 1% · 2연패면 멈춤 (유진이는 못 바꿈)');
+  L.push('🛡 한도: 한 번에 1종목 · 거래당 위험 0.25% · 하루 손실 1% · 3연패면 30분 쉼 (유진이는 못 바꿈)');
   if (x.err) L.push(`⚠ ${esc(x.err)}`);
   return `<h4>📒 모의 매매 (진짜 돈 아님)</h4>${L.map(l => `<p class="note">${l}</p>`).join('')}`;
 }
