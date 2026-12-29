@@ -32,6 +32,7 @@ import math
 import os
 import sqlite3
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -133,7 +134,8 @@ def kst_s(ts):
 class UsExecutor:
     """주문 실행기. client=None 이면 dry (모의). notify(text) 로 알림."""
 
-    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None, safe=None, logdb=None, quote=None):
+    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None, safe=None, logdb=None, quote=None, above=None):
+        self.above = above  # above(종목) → 지금 20일선 위인지 (모르면 None) · 기록용
         self.safe = safe  # core.safety.SafeMode (없으면 안 씀) · API 오류 3번 연속 → 이 봇만 매수 정지
         self.logdb = logdb  # core.db.DB (없으면 trade_log 에 안 적음)
         self.quote = quote  # quote(종목) → 지금 가격 (대기 주문을 보낼 때 낡은 가격 대신 · REST)
@@ -206,10 +208,56 @@ class UsExecutor:
         self._apply(symbol, side, qty, usd)
         self._pay(-usd if side == 'BUY' else usd)
         kw = {}
+        try:
+            kw = self._mark(symbol, side, px, q0, usd / qty if qty > 0 else 0)
+        except Exception as e:  # 기록 실패가 주문을 막지 않음
+            log(f'{symbol} MFE/MAE 못 적음: {type(e).__name__}')
         if side == 'SELL':
             basis = c0 * min(1.0, qty / q0) if q0 > 0 else 0.0
-            kw = {'pnl': usd - basis, 'pnl_pct': (usd - basis) / basis * 100 if basis > 0 else None}
+            kw.update(pnl=usd - basis, pnl_pct=(usd - basis) / basis * 100 if basis > 0 else None)
         self._log(symbol, side, 'entry' if side == 'BUY' else 'exit', 'yujin_' + side.lower(), qty=qty, signal_px=sig_px, fill_px=px, fee=fee, client_order_id=cid, note=kind, **kw)
+
+    # ── 보유 중 MFE/MAE · 20일선 위 여부 (기록용 · 주문 판단에는 안 씀)
+    def _mark(self, symbol, side, px, q0, unit):
+        if self.logdb is None or not px:
+            return {}
+        mode, ts = 'live' if self.live else 'dry', dt.datetime.fromtimestamp(self.now(), KST).isoformat(timespec='seconds')
+        k = self.logdb.track_get(BOT, mode, symbol)
+        if side == 'BUY':
+            up = None
+            if self.above:
+                try:
+                    up = self.above(symbol)
+                except Exception:
+                    up = None
+            if not k or q0 <= 0:
+                self.logdb.track_set(BOT, mode, symbol, px, 0.0, 0.0, up, ny_date(self.now()), ts)
+            else:  # 더 삼 → 평균 진입가로
+                q, c = self.pos(symbol)
+                self.logdb.track_set(BOT, mode, symbol, c / q if q > 0 else px, k['mfe_pct'], k['mae_pct'], k['is_above_20ma'], k['entry_date'], ts)
+            return {'is_above_20ma': up}
+        if not k:
+            return {}
+        r = (px / k['entry_px'] - 1) * 100
+        out = {'mfe_pct': max(k['mfe_pct'], r), 'mae_pct': min(k['mae_pct'], r), 'is_above_20ma': k['is_above_20ma']}
+        if self.pos(symbol)[0] <= 0:
+            self.logdb.track_del(BOT, mode, symbol)
+        return out
+
+    def track(self):
+        """들고 있는 종목의 지금 가격으로 MFE/MAE 갱신 (시세 함수가 있을 때만)."""
+        if self.logdb is None or not self.quote:
+            return
+        mode = 'live' if self.live else 'dry'
+        for (sym,) in self.db.execute('SELECT symbol FROM us_pos').fetchall():
+            k = self.logdb.track_get(BOT, mode, sym)
+            try:
+                px = float(self.quote(sym)) if k else 0
+            except Exception:
+                continue
+            if px > 0:
+                r = (px / k['entry_px'] - 1) * 100
+                self.logdb.track_set(BOT, mode, sym, k['entry_px'], max(k['mfe_pct'], r), min(k['mae_pct'], r), k['is_above_20ma'], k['entry_date'], dt.datetime.fromtimestamp(self.now(), KST).isoformat(timespec='seconds'))
 
     def _cid(self, symbol, side):
         n = self.db.execute('SELECT COUNT(*) FROM us_orders').fetchone()[0] + 1
@@ -587,8 +635,16 @@ def yahoo_quote(sym, opener=None):
         return float(json.loads(r.read().decode())['chart']['result'][0]['meta']['regularMarketPrice'])
 
 
+def yahoo_above(sym):
+    """마지막 확정 종가가 20일선 위인지 (기록용)."""
+    d = ny_date(time.time())
+    b = [x for x in YahooUS().bars(sym, d, d) if ny_ts(x['d'], 16, 0) <= time.time()]
+    return above_ma20(b, len(b) - 1)
+
+
 class UsV1:
-    def __init__(self, cfg, db=None, exec_db=':memory:', notify=None, bot=V1_BOT, safe=None, state=None):
+    def __init__(self, cfg, db=None, exec_db=':memory:', notify=None, bot=V1_BOT, safe=None, state=None, file=None):
+        # file = 장부 파일. 메모리에서 돌리고 다 끝난 뒤 save() 에서 통째로 바꿔 끼움 → 중간에 꺼져도 장부는 예전 그대로 (반쯤 쓴 장부 없음)
         v = cfg['v1']
         self.v, self.db, self.bot = v, db, bot
         self.notify = notify or (lambda t: log('🔔', t))
@@ -605,9 +661,20 @@ class UsV1:
                               'limits': {'max_order_usd': 1e9, 'min_order_usd': self.min, 'max_orders_per_day': 10000},
                               'costs': {'fee_side_pct': float(v['cost_side_pct']), 'slippage_side_pct': 0}},
                              exec_db, client=None, live=False, notify=self.notify, now=lambda: self.clock[0], safe=safe)
+        self.file = file
+        if file and os.path.exists(file):
+            src = sqlite3.connect(file)
+            try:
+                src.backup(self.ex.db)
+            finally:
+                src.close()
         self.ex.db.execute('CREATE TABLE IF NOT EXISTS us_v1_state (k TEXT PRIMARY KEY, v TEXT)')
         self.st = state or self._load() or self._blank()
         self.events = []
+        if file and db is not None:  # 장부가 진실: 장부에 없는 날의 기록(지난번에 저장 전에 꺼짐)은 지우고 다시 만듦 → 두 번 안 적힘
+            db.c.execute('DELETE FROM trade_log WHERE bot=? AND trade_date>?', (bot, self.st['last_d']))
+            db.c.execute('DELETE FROM us_equity WHERE bot=? AND day>?', (bot, self.st['last_d']))
+            db.c.commit()
 
     # ── 상태 ──
     def _blank(self):
@@ -622,6 +689,65 @@ class UsV1:
     def save(self):
         self.ex.db.execute('INSERT OR REPLACE INTO us_v1_state VALUES (?,?)', (self.bot, json.dumps(self.st)))
         self.ex.db.commit()
+        if self.file:
+            fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(self.file)), prefix='.v1-')
+            os.close(fd)
+            try:
+                dst = sqlite3.connect(tmp)
+                try:
+                    self.ex.db.backup(dst)
+                finally:
+                    dst.close()
+                with open(tmp, 'rb') as f:
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.file)
+            except BaseException:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+                raise
+
+    # ── 주식 분할: 야후 옛 값이 통째로 바뀜 → 장부에 적힌 마지막 날 종가와 비교해 수량·평단을 맞춤 ──
+    def splits(self, bars_by, idx):
+        d, out = self.st['last_d'], []
+        for s in self.syms:
+            i, old = (idx.get(s) or {}).get(d), self.P(s)
+            if i is None or not old > 0:
+                continue
+            r = old / bars_by[s][i]['c']
+            f = next((x for n in range(1, 51) for m in (1, 2, 3) if n != m for x in (n / m, m / n) if abs(r / x - 1) < 0.01), None)
+            if abs(r - 1) < 0.15 or f is None:  # 분할 비율(2:1 · 3:2 · 1:10 …)과 딱 맞을 때만
+                if abs(r - 1) >= 0.15:
+                    self.notify(f'⚠ 미국 v1.0 모의: {s} {d} 종가가 장부와 {(1 / r - 1) * 100:+.0f}% 다름 (분할 비율 아님) → 확인 필요')
+                continue
+            for w, x in self.keys:
+                if x == s:
+                    b = self.b(w, s)
+                    b['qty'] *= f
+                    b['avg'] /= f
+            self.st['bh'][s]['qty'] *= f
+            for m in (self.st['px'], self.st.get('sig_px') or {}):
+                if m.get(s):
+                    m[s] /= f
+            if self.st['trk'].get(s, {}).get('entry'):
+                self.st['trk'][s]['entry'] /= f
+            self.ex.db.execute('UPDATE us_pos SET qty=qty*? WHERE symbol=?', (f, s))
+            self.ex.db.commit()
+            out.append((s, f))
+            self.notify(f'✂️ 미국 v1.0 모의: {s} 주식 분할 {f:g}배 → 수량·평단을 맞춤 (자산은 그대로)')
+        return out
+
+    def fix_log(self, sp):
+        """분할 전 기록을 분할 뒤 단위로 (장부 저장이 끝난 뒤 한 번)."""
+        if self.db is None:
+            return
+        for s, f in sp:
+            self.db.c.execute('UPDATE trade_log SET qty=qty*?, signal_px=signal_px/?, fill_px=fill_px/? WHERE bot=? AND symbol=? AND trade_date<=?', (f, f, f, self.bot, s, self.sp_d))
+            for r in self.db.c.execute('SELECT day, px FROM us_equity WHERE bot=? AND day<=?', (self.bot, self.sp_d)).fetchall():
+                j = json.loads(r[1] or '{}')
+                if j.get(s):
+                    j[s] /= f
+                    self.db.c.execute('UPDATE us_equity SET px=? WHERE bot=? AND day=?', (json.dumps(j), self.bot, r[0]))
+        self.db.c.commit()
 
     def b(self, w, s):
         return self.st['w'][w][s]
@@ -918,6 +1044,7 @@ class UsV1:
         final = lambda d: now is None or ny_ts(d, 16, 0) + float(self.v.get('decide_after_close_min', 20)) * 60 <= now  # noqa: E731
         alld = sorted({b['d'] for s in self.syms for b in bars_by.get(s) or [] if final(b['d'])})
         st, out = self.st, []
+        self.sp_d, self.sp = st['last_d'], (self.splits(bars_by, idx) if st['last_d'] else [])
         if not st['last_d']:  # 처음: 시작 전 마지막 확정 일봉으로 판단만 하고 시작 돈을 넣음 (지난 날 소급 없음)
             prev = [d for d in alld if d < start]
             if not prev:
@@ -946,6 +1073,7 @@ class UsV1:
 
 
 def v1_main(a, cfg):
+    from core import notify as tg
     from core.db import DB
     from core.safety import SafeMode
     cfg = dict(cfg, v1=dict(cfg['v1']))
@@ -959,7 +1087,9 @@ def v1_main(a, cfg):
     feed = YahooUS()
     replay = bool(a.v1_replay)
     bot = 'us_v1_replay' if replay else V1_BOT
-    safe = SafeMode(db, bot)
+    safe = SafeMode(db, bot, None if replay else tg.send)
+    if a.safe_reset:
+        safe.reset(); return 0
     if replay:
         start, end = a.v1_replay
         db.c.execute("DELETE FROM trade_log WHERE bot=?", (bot,))  # 백테스트 줄은 매번 새로 (모의 운영 줄 us_v1 은 안 건드림)
@@ -972,7 +1102,7 @@ def v1_main(a, cfg):
         end = ny_date(now)
         start = ny_date(now - 10 * 86400)
         os.makedirs(os.path.dirname(os.path.abspath(a.v1_db)), exist_ok=True)
-        v1 = UsV1(cfg, db, a.v1_db, bot=bot, safe=safe)
+        v1 = UsV1(cfg, db, notify=tg.send, bot=bot, safe=safe, file=a.v1_db)
         if v1.st['last_d']:
             start = v1.st['last_d']
     try:
@@ -988,6 +1118,7 @@ def v1_main(a, cfg):
     v = v1.value()
     if not replay:
         v1.save()
+        v1.fix_log(v1.sp)
         log(f"미국 v1.0 모의 · 마지막 판단 {v1.st['last_d']} · 새로 본 날 {len(rows)}일")
         for w, s in v1.keys:
             dc = v1.st['dec'].get('SPXL' if w == 'swing' else s) or {}
@@ -1020,7 +1151,6 @@ def main(argv=None):
     ap.add_argument('--monthly', type=float, help='v1 매달 입금 (달러)')
     ap.add_argument('--log-db', default=os.path.join(ROOT, 'db', 'trades.db'), help='통합 로그 trade_log 가 있는 DB')
     ap.add_argument('--v1-db', default=os.path.join(ROOT, 'db', 'us_v1.db'), help='v1 모의 장부')
-    ap.add_argument('--share-runner-key', action='store_true', help='pt-srv 러너와 같은 토스 키 (토큰 충돌 위험)')
     a = ap.parse_args(argv)
     if a.live:
         log('--live 는 쓸 수 없음: ' + lock.LOCK_MSG); return 2
@@ -1044,11 +1174,12 @@ def main(argv=None):
     safe = SafeMode(logdb, BOT, tg.send)
     if a.safe_reset:
         safe.reset(); return 0
-    ex = UsExecutor(cfg, a.db, client=None, live=False, notify=tg.send, safe=safe, logdb=logdb, quote=yahoo_quote)  # 잠금: 실전 주문 길 없음
+    ex = UsExecutor(cfg, a.db, client=None, live=False, notify=tg.send, safe=safe, logdb=logdb, quote=yahoo_quote, above=yahoo_above)  # 잠금: 실전 주문 길 없음
     log(f"모드: {'🔴 실전' if ex.live else '🟢 dry (모의 · 주문 API 안 부름)'}")
     if a.flush:
         for r in ex.tick():
             log(r)
+        ex.track()
     sym, side = (a.buy, 'BUY') if a.buy else (a.sell, 'SELL') if a.sell else (None, None)
     if sym:
         if a.usd is None or a.px is None:

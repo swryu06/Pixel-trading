@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import os
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -30,11 +31,17 @@ KST = dt.timezone(dt.timedelta(hours=9))
 PROPOSAL = os.path.join(ROOT, 'config', 'proposal.json')
 KR = {'win_days': 60, 'min_days': 30, 'min_trades': 20, 'k_candidates': (0.3, 0.4, 0.5, 0.6, 0.7, 0.8), 'k_min_gain_pct': 1.0, 'group_min': 5}
 US = {'win_days': 365, 'min_days': 180, 'whipsaw_days': 14, 'whipsaw_min': 4, 'min_locks': 3, 'lock_gap_pct': 10.0}
-CR = {'win_days': 14, 'min_days': 7, 'min_trades': 50, 'no_buy_hours': 48, 'conf_candidates': tuple(range(50, 95, 5))}
+CR = {'win_days': 14, 'min_days': 7, 'min_trades': 50, 'no_buy_hours': 48, 'zero_min': 10, 'fresh_hours': 30, 'conf_candidates': tuple(range(50, 95, 5))}
 PENDING, NODATA, KEEP = 'pending_approval', 'insufficient_data', 'no_change'
 
 
 # ── 작은 도구 ──
+def kst_time(x):
+    """ISO 글 → 한국 시각. 시간대가 없으면 한국 시각으로 봄 · 'Z'(UTC)는 한국 시각으로 바꿈."""
+    d = dt.datetime.fromisoformat(str(x).strip().replace('Z', '+00:00'))
+    return d.replace(tzinfo=KST) if d.tzinfo is None else d.astimezone(KST)
+
+
 def pct(vals, p):
     v = sorted(vals)
     if not v:
@@ -69,7 +76,7 @@ def item(market, target, param, current, proposed, evidence, n, need, why='', bl
 def rows_of(db, market):
     """trade_log 줄 (같은 재생을 두 번 돌려 겹친 줄은 한 번만)."""
     q = '''SELECT * FROM trade_log WHERE market=? AND id IN
-           (SELECT MIN(id) FROM trade_log WHERE market=? GROUP BY bot, ts, symbol, event, reason_tag, side) ORDER BY ts, id'''
+           (SELECT MIN(id) FROM trade_log WHERE market=? GROUP BY bot, ts, symbol, event, reason_tag, side, CASE WHEN market='crypto' THEN client_order_id END) ORDER BY ts, id'''
     return [dict(r) for r in db.c.execute(q, (market, market))]
 
 
@@ -136,7 +143,9 @@ def kr_section(db, cfg, bars=None):
             psl = min(10.0, max(2.0, half(pct(winners, 90) * 1.1))) if winners else None
             items.append(item('kr', t, 'take_profit_pct', tp, ptp if ptp is not None and abs(ptp - tp) >= 0.5 else None, ev, n, need, block=why_days))
             items.append(item('kr', t, 'stop_loss_pct', sl, psl if psl is not None and abs(psl - sl) >= 0.5 else None, ev, n, need, block=why_days))
-    return {'window': f"최근 {len(days)}거래일 (최소 {KR['min_days']} · 최대 {KR['win_days']})", 'from': days[0] if days else None, 'to': days[-1] if days else None,
+    real = [r for r in rows_of(db, 'kr') if r['bot'] == 'app_kr' and r['mode'] == 'live' and r['event'] == 'exit']  # 서버 앱의 실전 (참고만 · 같은 전략이라 표본에 겹쳐 세지 않음)
+    return {'real': {'trades': len(real), 'pnl_krw': r2(sum(r['pnl'] or 0 for r in real))},
+            'window': f"최근 {len(days)}거래일 (최소 {KR['min_days']} · 최대 {KR['win_days']})", 'from': days[0] if days else None, 'to': days[-1] if days else None,
             'trades': len(exits), 'min_trades': KR['min_trades'], 'items': items}
 
 
@@ -148,11 +157,15 @@ def us_section(db, cfg, today):
     span = lambda rs: (dt.date.fromisoformat(rs[-1]['trade_date']) - dt.date.fromisoformat(rs[0]['trade_date'])).days if rs else 0  # noqa: E731
     live = [r for r in allr if r['bot'] == 'us_v1']
     rep = [r for r in allr if r['bot'] == 'us_v1_replay']
-    rows, bot = (live, 'us_v1') if span(live) >= US['min_days'] or not rep else (rep, 'us_v1_replay')
+
+    def run_days(b, rs):  # 지켜본 기간 = 자산을 적은 첫날~끝날 (거래 사이 간격이 아님)
+        a, z = db.c.execute('SELECT MIN(day), MAX(day) FROM us_equity WHERE bot=?', (b,)).fetchone()
+        return (dt.date.fromisoformat(z) - dt.date.fromisoformat(a)).days if a else span(rs)
+    rows, bot = (live, 'us_v1') if run_days('us_v1', live) >= US['min_days'] or not rep else (rep, 'us_v1_replay')
+    days = min(run_days(bot, rows), US['win_days'])
     if rows:
         cut = (dt.date.fromisoformat(rows[-1]['trade_date']) - dt.timedelta(days=US['win_days'])).isoformat()
         rows = [r for r in rows if r['trade_date'] >= cut]
-    days = span(rows)
     out.update(source=bot if rows else None, span_days=days, trades=len(rows))
     enough = days >= US['min_days']
     why = '' if enough else f"기록 {days}일 < 최소 {US['min_days']}일 (6개월)"
@@ -209,8 +222,7 @@ def import_crypto(db, obj):
             if db.c.execute("SELECT 1 FROM trade_log WHERE market='crypto' AND client_order_id=?", (cid,)).fetchone():
                 bad += 1
                 continue
-            ts = str(t['ts'])
-            dt.datetime.fromisoformat(ts)
+            ts = kst_time(t['ts']).isoformat(timespec='seconds')
             note = json.dumps({k: t[k] for k in ('conf', 'hold_min', 'ai_cost') if isinstance(t.get(k), (int, float))})
             db.log_trade(ts=ts, trade_date=ts[:10], market='crypto', bot='crypto', mode=t.get('mode', 'live'), symbol=str(t['symbol'])[:20], currency='KRW',
                          side=t.get('side'), event=t['event'], strategy=t.get('strategy'), reason_tag=str(t.get('reason_tag') or 'unknown')[:40],
@@ -220,7 +232,7 @@ def import_crypto(db, obj):
         except Exception:
             db.c.rollback()
             bad += 1
-    db.kv_set('crypto_import_at', dt.datetime.now(KST).isoformat(timespec='seconds'))
+    db.kv_set('crypto_import_at', dt.datetime.now(KST).isoformat(timespec='seconds') if not obj.get('asof') else kst_time(obj['asof']).isoformat(timespec='seconds'))
     return ok, bad
 
 
@@ -229,8 +241,8 @@ def crypto_section(db, now):
     if not allr:
         return {'status': 'no_data', 'why': '코인 기록 없음 (--import-crypto 로 넣어야 함)', 'items': []}
     cut = (now - dt.timedelta(days=CR['win_days'])).isoformat()
-    ts = lambda r: dt.datetime.fromisoformat(r['ts'])  # noqa: E731
-    rows = [r for r in allr if ts(r) >= dt.datetime.fromisoformat(cut)]
+    ts = lambda r: kst_time(r['ts'])  # noqa: E731
+    rows = [r for r in allr if ts(r) >= kst_time(cut)]
     for r in rows:
         try:
             r['x'] = json.loads(r['note'] or '{}')
@@ -238,7 +250,12 @@ def crypto_section(db, now):
             r['x'] = {}
     exits = [r for r in rows if r['event'] == 'exit' and r['pnl_pct'] is not None]
     buys48 = sum(1 for r in allr if r['event'] == 'entry' and r['side'] == 'BUY' and ts(r) >= now - dt.timedelta(hours=CR['no_buy_hours']))
-    zero = buys48 == 0
+    asof = db.kv_get('crypto_import_at')
+    fresh = bool(asof) and dt.timedelta(minutes=-10) <= now - kst_time(asof) <= dt.timedelta(hours=CR['fresh_hours'])
+    seen = (now - ts(allr[0])).days if allr else 0  # 첫 기록부터 지난 날
+    block = '' if fresh else f"코인 기록이 {CR['fresh_hours']}시간 넘게 안 들어옴 → 낡은 자료로는 제안 안 함"
+    block = block or ('' if seen >= CR['min_days'] else f"코인 기록 {seen}일 < 최소 {CR['min_days']}일")
+    zero = buys48 == 0 and fresh
     n, need = len(exits), CR['min_trades']
     cur = db.kv_get('crypto_settings', {}) or {}
     out = {'window': f"최근 {CR['min_days']}~{CR['win_days']}일", 'trades': n, 'min_trades': need, 'buys_48h': buys48,
@@ -253,29 +270,30 @@ def crypto_section(db, now):
     ok = [x for x in cands if x['trades'] >= max(10, len(cf) // 5)]
     best = max(ok, key=lambda x: x['sum_pnl_pct'])['conf_min'] if ok else None
     if zero and isinstance(cc, (int, float)):
-        out['items'].append(item('crypto', 'entry', 'confidence_threshold', cc, max(50, cc - 5), {'buys_48h': 0, 'with_conf': len(cf), 'candidates': cands}, len(cf), 0, '48시간 매수 0건 → 문턱을 조금 낮춰 보기'))
+        out['items'].append(item('crypto', 'entry', 'confidence_threshold', cc, max(50, cc - 5), {'buys_48h': 0, 'with_conf': len(cf), 'candidates': cands}, len(cf), CR['zero_min'], '48시간 매수 0건 → 문턱을 조금 낮춰 보기', block=block))
     else:
         out['items'].append(item('crypto', 'entry', 'confidence_threshold', cc, best, {'buys_48h': buys48, 'with_conf': len(cf), 'candidates': cands}, len(cf), need,
-                                 block='48시간 매수 0건이지만 지금 문턱 값을 모름 (settings 없이 넣음)' if zero else ''))
+                                 block=block or ('48시간 매수 0건이지만 지금 문턱 값을 모름 (settings 없이 넣음)' if zero else '')))
     # 손절 폭 · 타임스탑 (이긴 거래가 견딘 깊이·시간)
     win = [r for r in exits if r['pnl_pct'] > 0]
     wm = [abs(r['mae_pct']) for r in win if r['mae_pct'] is not None]
     ps = round(pct(wm, 90) * 1.1, 1) if wm else None
     cs = cur.get('stop_pct')
     out['items'].append(item('crypto', 'exit', 'stop_pct', cs, ps if ps is not None and (cs is None or abs(ps - cs) >= 0.2) else None,
-                             {'winners': len(win), 'winners_mae_p90': r2(pct(wm, 90)), 'stop_hits': sum(1 for r in exits if 'stop' in r['reason_tag'])}, n, need))
+                             {'winners': len(win), 'winners_mae_p90': r2(pct(wm, 90)), 'stop_hits': sum(1 for r in exits if 'stop' in r['reason_tag'])}, n, need, block=block or ('' if len(wm) >= 10 else f'이긴 거래의 최저점 기록 {len(wm)}건 < 10건')))
     wh = [r['x']['hold_min'] for r in win if isinstance(r['x'].get('hold_min'), (int, float))]
     pt = int(round(pct(wh, 90) / 5) * 5) if wh else None
     ct = cur.get('time_stop_min')
     out['items'].append(item('crypto', 'exit', 'time_stop_min', ct, pt if pt and (ct is None or abs(pt - ct) >= 5) else None,
-                             {'winners_with_hold': len(wh), 'winners_hold_p90_min': r2(pct(wh, 90)), 'time_stop_hits': sum(1 for r in exits if 'time' in r['reason_tag'])}, n, need))
+                             {'winners_with_hold': len(wh), 'winners_hold_p90_min': r2(pct(wh, 90)), 'time_stop_hits': sum(1 for r in exits if 'time' in r['reason_tag'])}, n, need, block=block or ('' if len(wh) >= 10 else f'이긴 거래의 보유 시간 기록 {len(wh)}건 < 10건')))
     # AI 비용 대비 수익
     cost = sum(r['x'].get('ai_cost') or 0 for r in rows)
     pnl = sum(r['pnl'] or 0 for r in exits)
     ratio = r2(cost / pnl) if pnl > 0 else None
     bad = cost > 0 and (pnl <= 0 or cost >= 0.5 * pnl)
     out['items'].append(item('crypto', 'cost', 'ai_cost_vs_profit', ratio, 'reduce_ai_calls' if bad else None,
-                             {'ai_cost_krw': r2(cost), 'pnl_krw': r2(pnl), 'net_krw': r2(pnl - cost)}, n, need, 'AI 비용이 번 돈의 절반을 넘음' if bad else ''))
+                             {'ai_cost_krw': r2(cost), 'pnl_krw': r2(pnl), 'net_krw': r2(pnl - cost)}, n, need, 'AI 비용이 번 돈의 절반을 넘음' if bad else '',
+                             block=block or ('' if any('ai_cost' in r['x'] for r in rows) else 'AI 비용 기록 없음')))
     return out
 
 
@@ -285,10 +303,17 @@ def write_proposal(obj, path=PROPOSAL):
     if os.path.basename(ap) != 'proposal.json':
         raise ValueError('분석기는 proposal.json 에만 씁니다 (settings_*.json 은 절대 안 고침)')
     os.makedirs(os.path.dirname(ap), exist_ok=True)
-    tmp = ap + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ap)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(ap), prefix='.proposal-')  # 이름을 못 맞추는 새 파일 (링크를 따라가 설정을 덮는 일 없음)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, ap)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     return ap
 
 

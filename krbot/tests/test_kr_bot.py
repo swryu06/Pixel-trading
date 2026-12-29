@@ -147,8 +147,7 @@ class TestClientSafety(unittest.TestCase):
         os.chmod(p, 0o600)
         self.assertEqual(T.load_keys(path=p)['k1'], 'x' * 10)
         json.dump({'toss': {'k1': 'r' * 10, 'k2': 'r' * 10}}, open(p, 'w'))
-        self.assertIsNone(T.load_keys(path=p))  # 러너 키는 명시할 때만
-        self.assertEqual(T.load_keys(True, path=p)['k1'], 'r' * 10)
+        self.assertIsNone(T.load_keys(path=p))  # 러너 키는 절대 안 씀
 
     @staticmethod
     def fail_open(*a, **k):

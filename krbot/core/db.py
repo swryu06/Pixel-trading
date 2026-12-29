@@ -10,7 +10,7 @@ class DB:
     def __init__(self, path):
         d = os.path.dirname(os.path.abspath(path))
         os.makedirs(d, exist_ok=True)
-        self.c = sqlite3.connect(path)
+        self.c = sqlite3.connect(path, timeout=30)
         self.c.row_factory = sqlite3.Row
         self.c.executescript(open(SCHEMA, encoding='utf-8').read())
         self.c.commit()

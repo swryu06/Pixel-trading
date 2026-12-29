@@ -17,6 +17,16 @@ krbot/
   tests/test_kr_bot.py      네트워크 없는 테스트
 ```
 
+## 서버에서 자동으로 (모의 · 기록 · 제안 · 보고)
+```
+curl -fsSL https://swryu06.github.io/Pixel-trading/relay/krbot-install.sh | sudo bash   # 설치·업데이트 (실전 서버 pt-srv 는 안 건드림 · 서버 모드 끌 필요 없음)
+sudo krbot-status            # 상태 (--test 텔레그램 시험 · --reset 안전 모드 풀기)
+```
+- `krbot-day` 평일 08:40: 국내 4칸 모의. `krbot-tick` 5분마다 `analyzer/jobs.py`: 실전 기록 옮기기 → 미국 모의(마감 20분 뒤) → 분석 16:30 · 텔레그램 15:35 · 20:00 · 06:10 (미국 겨울 06:25).
+- 실전 기록: root 가 서버 거울에서 **정한 칸만** 골라 넘김 (`analyzer/app_import.py`). 빗썸·토스·Claude 키는 옮기지 않음. 봇은 `/etc/pt-srv` 를 못 읽음.
+- 자료는 `/var/lib/krbot` (trades.db · us_v1.db · proposal.json). 설정 파일은 읽기 전용.
+- krbot/ 을 고치면 `python3 scripts/krbot-files.py` 로 받을 파일 목록을 다시 만들 것.
+
 ## 하루 흐름 (KST)
 - 08:45 장 전: 일봉으로 전일 범위·20MA·B 신호 계산 · 매달 첫 거래일이면 포지션 없는 칸들 현금 리밸런싱
 - 09:00 첫 시세: A 목표가 = 시가 + 전일 범위 × K · B 대기 주문(매수/매도) 시가에 실행
@@ -46,7 +56,7 @@ sqlite3 db/trades.db "select trade_date,ticker,cash_krw,need_krw from trades whe
 ## 토스 키 (중요)
 - 토스는 **앱 키 1개당 토큰 1개**입니다. pt-srv 러너(미국 v1.0)와 같은 키로 토큰을 받으면 서로 끊깁니다.
 - 그래서 kr_bot 은 **전용 키**를 씁니다: 서버 `/etc/pt-srv/secrets.json` 의 `krbotToss: {k1, k2}` (chmod 600) 또는 환경변수 `KRBOT_TOSS_K1/K2`.
-- 러너 키를 같이 쓰려면 `--share-runner-key` (비추천).
+- 러너 키와 같으면 **거부**합니다 (`--share-runner-key` 는 없앰 · 실전 서버의 토큰이 끊기면 매도가 멈춤).
 - 키는 채팅·git·로그에 절대 넣지 않습니다. 출금·이체·환전 기능은 코드에 없습니다.
 
 ## 실전은 여기서 못 함 (잠금)

@@ -29,7 +29,7 @@ server/         24시간 서버 (라이트세일 · 헤드리스 크롬이 같�
   toss.mjs      토스 Open API (토큰 1개 · 주문 가드 · 한도)
 relay/          서버 설치 스크립트 (srv-install.sh · pt-keys · pt-srv-status)
 tests/app/      앱 시험 (약 4,700개)   tests/server/  서버 시험 (약 290개)
-krbot/          파이썬 모의·백테스트·분석 전용 (국내 4칸 · 미국 v1.0 · 유진 주문 실행기 · 분석기 · 텔레그램). 실전 주문은 core/lock.py 로 잠김 — 실전은 서버 앱만
+krbot/          파이썬 모의·백테스트·분석 전용 (국내 4칸 · 미국 v1.0 · 유진 주문 실행기 · 분석기 · 텔레그램). 실전 주문은 core/lock.py 로 잠김 — 실전은 서버 앱만 · 서버 설치는 relay/krbot-install.sh (따로 된 사용자 · 5분마다 analyzer/jobs.py)
 backtest/       국내 전략 백테스트와 보고서
 scripts/        bump.py (버전) · yj-probe.mjs (토스 조회 점검)
 ```

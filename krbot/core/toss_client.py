@@ -7,7 +7,8 @@
   실전 주문은 서버 앱만 낸다 (토큰 충돌 방지). allow_orders=True 를 줘도 잠금이 먼저다. 조회는 그대로 된다.
 - 원화/달러 분리: 국내 종목(6자리 코드)은 KRW 만, 미국 티커는 USD 만. 섞이면 주문 거부.
 - 토스는 클라이언트(앱 키)당 토큰 1개: 같은 키로 토큰을 새로 받으면 다른 프로그램(pt-srv 러너)의 토큰이 끊김.
-  → 조회도 전용 키(krbotToss)가 기본. 러너와 같은 키를 쓰려면 share_runner_key=True (비추천 · 기본 시세는 야후).
+  → 전용 키(krbotToss)만 씀. 러너와 같은 키는 거부 (실전 서버의 토큰이 끊기면 매도가 멈춤) · 기본 시세는 야후.
+- 잠금 중에는 저수준(_http)에서도 GET 과 토큰 받기 말고는 아무것도 안 보냄 (주문 함수를 돌아가는 길 차단).
 """
 import json
 import os
@@ -46,11 +47,10 @@ def currency_of(symbol):
     return 'KRW' if market_of(symbol) == 'KR' else 'USD'
 
 
-def load_keys(share_runner_key=False, path=None):
-    """키 읽기: 환경변수 KRBOT_TOSS_K1/K2 → secrets.json 의 krbotToss → (share_runner_key 일 때만) toss."""
+def load_keys(path=None):
+    """전용 키 읽기: 환경변수 KRBOT_TOSS_K1/K2 → secrets.json 의 krbotToss. 러너(toss)와 같은 키면 거부."""
     k1, k2 = os.environ.get('KRBOT_TOSS_K1'), os.environ.get('KRBOT_TOSS_K2')
-    if k1 and k2:
-        return {'k1': k1, 'k2': k2}
+    env = {'k1': k1, 'k2': k2} if k1 and k2 else None
     p = path or os.environ.get('KRBOT_SECRETS', SECRETS_FILE)
     try:
         st = os.stat(p)
@@ -58,12 +58,17 @@ def load_keys(share_runner_key=False, path=None):
             raise PermissionError('키 파일 권한이 너무 열림 (chmod 600 필요)')
         j = json.load(open(p, encoding='utf-8'))
     except FileNotFoundError:
-        return None
-    for name in (['krbotToss'] + (['toss'] if share_runner_key else [])):
-        t = j.get(name)
-        if isinstance(t, dict) and isinstance(t.get('k1'), str) and isinstance(t.get('k2'), str):
-            return {'k1': t['k1'], 'k2': t['k2']}
-    return None
+        return env
+    except PermissionError:
+        if env:
+            return env
+        raise
+    t, run = j.get('krbotToss'), j.get('toss')
+    if env is None and isinstance(t, dict) and isinstance(t.get('k1'), str) and isinstance(t.get('k2'), str):
+        env = {'k1': t['k1'], 'k2': t['k2']}
+    if env and isinstance(run, dict) and run.get('k1') == env['k1']:
+        raise PermissionError('서버 앱과 같은 토스 키는 쓸 수 없음 (실전 토큰이 끊김) → 전용 키를 따로')
+    return env
 
 
 def _num(v):
@@ -88,6 +93,8 @@ class TossClient:
 
     # ── 저수준 ──
     def _http(self, method, path, query=None, body=None, form=None, auth=True, acct=False):
+        if lock.locked() and method != 'GET' and not (method == 'POST' and path == '/oauth2/token'):
+            raise TossError(0, 'orders-locked', lock.LOCK_MSG)
         url = BASE + path + ('?' + urllib.parse.urlencode(query) if query else '')
         h = {'Accept': 'application/json'}
         data = None
@@ -124,6 +131,8 @@ class TossClient:
                 return self._http(method, path, **kw)
             except TossError as e:
                 last = e
+                if e.code == 'orders-locked':
+                    raise
                 if e.status == 401 and kw.get('auth', True) and i == 0:
                     self._tok = None; continue
                 if e.status in (429,) or e.status >= 500 or e.status == 0:

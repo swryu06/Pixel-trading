@@ -1,0 +1,41 @@
+#!/bin/sh
+# 🐍 파이썬봇 상태: sudo krbot-status · 안전 모드 풀기: sudo krbot-status --reset · 텔레그램 시험: sudo krbot-status --test (키는 안 보여 줌)
+[ "$(id -u)" = 0 ] || { echo "sudo krbot-status 로 돌려 주세요"; exit 1; }
+D=/var/lib/krbot
+case "${1:-}" in
+  --reset)
+    cd /opt/krbot && runuser -u krbot -- python3 -B -c "
+from core.db import DB
+from core.safety import SafeMode
+d = DB('$D/trades.db')
+for b in ('kr_bot', 'us_v1', 'yujin_us'): SafeMode(d, b).reset()
+print('✅ 안전 모드를 풀었어요')"
+    exit $? ;;
+  --test)
+    T=$(mktemp -d /run/krbot-test.XXXXXX); chmod 700 "$T"; trap 'rm -rf "$T"' EXIT
+    python3 -I /opt/krbot/analyzer/app_import.py feed "$T" root && cd /opt/krbot && KRBOT_TG_FILE="$T/tg.json" python3 -B -c "
+from core import notify
+print({'sent': '✅ 텔레그램에 보냈어요', 'log': '❌ 서버에 텔레그램 키가 없어요', 'fail': '❌ 텔레그램 보내기 실패'}[notify.send('🐍 파이썬봇 텔레그램 시험')])"
+    exit $? ;;
+esac
+ko() { case "$(systemctl is-active "$1" 2>/dev/null)" in active) echo 켜짐 ;; *) echo 꺼짐 ;; esac; }
+echo "자동 실행: 국내 모의 $(ko krbot-day.timer) · 기록·보고 $(ko krbot-tick.timer) · 지금 국내 모의 봇 $(ko krbot-day.service)"
+[ "$(systemctl show krbot-tick.service -p Result --value 2>/dev/null)" = success ] || echo "⚠ 지난 실행 실패 → sudo journalctl -u krbot-tick -n 20"
+[ -f $D/trades.db ] || { echo "기록 없음 (아직 한 번도 안 돎)"; exit 0; }
+runuser -u krbot -- python3 -I - <<'P'
+import json, sqlite3
+c = sqlite3.connect('/var/lib/krbot/trades.db', timeout=10)
+nm = {'kr_bot': '국내 모의', 'us_v1': '미국 모의', 'yujin_us': '유진 미국 모의', 'crypto': '코인', 'app_kr': '국내 실전', 'app_us': '미국 실전'}
+r = c.execute('SELECT bot, COUNT(*), MAX(ts) FROM trade_log GROUP BY bot').fetchall()
+print('모은 기록:', ' · '.join(f'{nm.get(b, b)} {n}줄 (마지막 {t[5:16].replace("T", " ")})' for b, n, t in r) or '아직 없음')
+k = {'kr_close': '국장 마감', 'us_close': '미장 마감', 'daily': '통합', 'advisor': '분석'}
+r = c.execute('SELECT kind, MAX(ts) FROM notify_sent GROUP BY kind').fetchall()
+print('마지막 보고:', ' · '.join(f'{k.get(a, a)} {t[5:16].replace("T", " ")}' for a, t in r) or '아직 없음')
+for b, in c.execute('SELECT bot FROM safe_mode WHERE halted=1'):
+    print(f'🚨 {nm.get(b, b)} 안전 모드 (모의 매수 정지) → sudo krbot-status --reset')
+try:
+    j = json.load(open('/var/lib/krbot/proposal.json', encoding='utf-8'))
+    print(f"제안: {j['pending_count']}건 (자동 적용 안 함 · {j['generated_at'][5:16].replace('T', ' ')})")
+except (OSError, ValueError, KeyError):
+    print('제안: 아직 없음 (매일 16:30)')
+P

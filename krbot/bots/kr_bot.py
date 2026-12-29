@@ -13,7 +13,7 @@
 
 실행
   python3 -m bots.kr_bot                       # dry-run, 오늘 장 (야후 시세)
-  python3 -m bots.kr_bot --replay 2026-12-28   # dry-run, 그날 일봉으로 장중을 흉내 (네트워크: 야후만)
+  python3 -m bots.kr_bot --replay 2026-12-28   # dry-run, 그날 일봉으로 장중을 흉내 (네트워크: 야후만 · 장부는 db/replay.db 로 따로)
   python3 -m bots.kr_bot --data toss           # dry-run, 토스 시세 (전용 키 필요)
   python3 -m bots.kr_bot --safe-reset          # 안전 모드 풀기 (사람이)
 """
@@ -74,7 +74,17 @@ class YahooFeed:
         return out
 
     def price(self, sym, now):
-        return float(self._get(sym, '1m', '1d')['meta']['regularMarketPrice'])
+        m = self._get(sym, '1m', '1d')['meta']
+        if now is not None and dt.datetime.fromtimestamp(m['regularMarketTime'], KST).date() != now.date():
+            return None  # 오늘 값이 아직 없음 (장 전 · 휴장) → 어제 값을 오늘 시가로 착각하지 않게
+        return float(m['regularMarketPrice'])
+
+    def open_px(self, sym, day):
+        j = self._get(sym, '1d', '5d')
+        for t, o in zip(j.get('timestamp') or [], j['indicators']['quote'][0].get('open') or []):
+            if o and dt.datetime.fromtimestamp(t, KST).date().isoformat() == day:
+                return float(o)
+        return None
 
 
 class TossFeed:
@@ -86,6 +96,9 @@ class TossFeed:
 
     def price(self, sym, now):
         return self.c.prices([sym])[sym]
+
+    def open_px(self, sym, day):
+        return next((r[1] for r in self.c.daily_candles(sym, 5) if r[0] == day and r[1]), None)
 
 
 class ReplayFeed:
@@ -178,6 +191,10 @@ class KrBot:
         self.run_id = None
         self.day = None
         self.today = {}
+        self.late = False      # 장 시작 뒤에 켜짐
+        self.seen = False      # 오늘 값을 한 번이라도 받음 (끝까지 못 받으면 휴장)
+        self._bad = {}         # 종목별 연속 시세 오류
+        self._fault_at = None  # 안전 모드에 센 마지막 시각 (1분에 한 번만)
 
     # 공통
     def now(self):
@@ -196,8 +213,12 @@ class KrBot:
         return px * (1 + self.slip) * (1 + self.fee)
 
     # 안전 모드 · 통합 로그 (매매 규칙은 안 바꿈)
-    def _fault(self, e):
+    def _fault(self, e, quote=False):
         try:
+            if quote:  # 시세가 통째로 끊긴 것은 1분에 한 번만 셈 → 3분 이어지면 정지 (잠깐 끊김에 안 멈춤)
+                if self._fault_at and (self.now() - self._fault_at).total_seconds() < 60:
+                    return
+                self._fault_at = self.now()
             self.safe.error(e)
         except Exception:
             pass
@@ -231,8 +252,8 @@ class KrBot:
         s = self.sleeves[t]
         lim = self.cfg['limits']
         n = self.db.orders_today(self.day, self.mode)
-        if n >= lim['max_orders_per_day']:
-            log(f'{t} 하루 주문 한도 → 안 냄'); return None
+        if side == 'BUY' and n >= lim['max_orders_per_day']:  # 매도는 한도로 막지 않음
+            log(f'{t} 하루 주문 한도 → 안 삼'); return None
         if side == 'BUY' and qty * px > lim['max_order_krw']:
             log(f'{t} 1회 주문 한도 초과 → 안 냄'); return None
         cid = f"kr{self.mode[0]}-{self.day.replace('-', '')}-{t}-{side[0]}{n + 1:02d}-{self.run_id}"[:36]
@@ -251,6 +272,8 @@ class KrBot:
 
     def buy(self, t, px, reason):
         s = self.sleeves[t]
+        if s['qty'] > 0:  # 이미 들고 있으면 안 삼 (장부 수량을 덮어쓰지 않게)
+            return False
         if not self.safe.can_buy():  # 안전 모드: 새 매수만 멈춤 (매도는 계속)
             if not self.db.has_trade(self.day, self.mode, t, 'skip', SKIP_SAFE):
                 self.db.add_trade(run_id=self.run_id, ts=self.ts(), trade_date=self.day, mode=self.mode, ticker=t, strategy=s['cfg']['strategy']['type'],
@@ -318,27 +341,40 @@ class KrBot:
     def preopen(self):
         self.day = self.now().date().isoformat()
         self.run_id = self.db.start_run(self.ts(), self.mode, self.day)
-        for t, s in self.sleeves.items():
-            try:
-                bars = self.feed.daily(t, self.day)
-            except Exception as e:  # 시세·API 오류는 안전 모드가 셈 (그날 준비는 예전처럼 멈춤)
-                self._fault(e)
-                raise
-            self._ok()
-            if len(bars) < 21:
-                raise RuntimeError(f'{t} 일봉 부족 ({len(bars)})')
-            closes = [b[4] for b in bars]
-            ma = sum(closes[-20:]) / 20
-            prev = bars[-1]
-            self.today[t] = {'range': prev[2] - prev[3], 'above_ma': prev[4] > ma, 'done': False, 'target': None, 'opened': False}
-            s['last_close'] = prev[4]
-            if s['cfg']['strategy']['type'] == 'ma20_swing':  # B 신호는 일봉에서 매번 다시 계산 (재시작·첫 실행에도 안 놓침)
-                ma_prev = sum(closes[-21:-1]) / 20
-                above, above_prev = prev[4] > ma, closes[-2] > ma_prev
-                s['pending'] = 'sell_open' if s['qty'] > 0 and not above else 'buy_open' if s['qty'] == 0 and above and not above_prev else None
-            self.save(t)
+        self.late = self.now().time() > (dt.datetime.combine(self.now().date(), self.sch['open']) + dt.timedelta(minutes=2)).time()
+        old = self.db.kv_get(f'kr_today:{self.mode}', {}) or {}
+        self._old = old.get('t') or {} if old.get('day') == self.day else {}
+        for t in self.sleeves:
+            self._prep(t)
         self.rebalance()
-        log(f'장 전 준비 끝 ({self.day}, {self.mode})')
+        log(f'장 전 준비 끝 ({self.day}, {self.mode}{" · 장중에 켜짐" if self.late else ""})')
+
+    def _save_today(self):
+        self.db.kv_set(f'kr_today:{self.mode}', {'day': self.day, 't': {t: {k: d[k] for k in ('done', 'target', 'opened')} for t, d in self.today.items() if not d.get('noday')}})
+
+    def _prep(self, t):
+        """한 칸의 장 전 준비. 일봉을 못 받으면 그 칸만 매수 없이 두고 1분마다 다시 (매도는 그대로 됨)."""
+        s = self.sleeves[t]
+        try:
+            bars = self.feed.daily(t, self.day)
+            if len(bars) < 21:
+                raise RuntimeError(f'일봉 부족 ({len(bars)})')
+        except Exception as e:
+            if t not in self.today:
+                log(f'{t} 일봉 못 받음: {type(e).__name__} → 이 칸은 매수 없이 두고 다시 시도')
+            self.today[t] = {'range': 0, 'above_ma': None, 'done': True, 'target': None, 'opened': False, 'noday': self.now()}
+            return False
+        closes = [b[4] for b in bars]
+        ma = sum(closes[-20:]) / 20
+        prev = bars[-1]
+        self.today[t] = {'range': prev[2] - prev[3], 'above_ma': prev[4] > ma, 'done': False, 'target': None, 'opened': False, **self._old.get(t, {})}  # 장중에 다시 켜면 오늘 것 이어서
+        s['last_close'] = prev[4]
+        if s['cfg']['strategy']['type'] == 'ma20_swing':  # B 신호는 일봉에서 매번 다시 계산 (재시작·첫 실행에도 안 놓침)
+            ma_prev = sum(closes[-21:-1]) / 20
+            above, above_prev = prev[4] > ma, closes[-2] > ma_prev
+            s['pending'] = 'sell_open' if s['qty'] > 0 and not above else 'buy_open' if s['qty'] == 0 and above and not above_prev else None
+        self.save(t)
+        return True
 
     def rebalance(self):
         mon = self.day[:7]
@@ -363,29 +399,60 @@ class KrBot:
         now = self.now().time()
         if now < self.sch['open']:
             return
+        errs, good = [], 0
+        P = {}
+        for t in self.sleeves:  # 시세를 먼저 모두 받음 → 안전 모드는 틱마다 한 번만 셈
+            try:
+                P[t] = self.feed.price(t, self.now())
+                good += 1
+                if self._bad.pop(t, 0) >= 3:
+                    log(f'{t} 시세 돌아옴')
+            except Exception as e:
+                errs.append(e)
+                self._bad[t] = self._bad.get(t, 0) + 1
+                log(f'{t} 시세 오류: {type(e).__name__}')
+        if good:
+            self._ok()
+            for t, n in self._bad.items():  # 한 종목만 계속 안 됨 → 그 칸만 못 사고 못 팖 (알림 한 번 · 다른 칸은 그대로)
+                if n == 3:
+                    self.safe.notify(f'⚠ {BOT} {t} 시세가 3번 연속 안 옴 → 이 칸은 값이 돌아올 때까지 쉼' + (' · 들고 있음' if self.sleeves[t]['qty'] > 0 else ''))
+        elif errs:
+            self._fault(errs[-1], quote=True)
         for t, s in self.sleeves.items():
             st = s['cfg']['strategy']
-            d = self.today[t]
-            try:
-                px = self.feed.price(t, self.now())
-            except Exception as e:  # 한 칸 시세 오류가 다른 칸을 막지 않음 · 3번 연속이면 매수 정지
-                self._fault(e)
-                log(f'{t} 시세 오류: {type(e).__name__}')
-                continue
-            self._ok()
+            px = P.get(t)
             if px is None or px <= 0:
                 continue
+            self.seen = True
+            if self.today[t].get('noday') and (self.now() - self.today[t]['noday']).total_seconds() >= 60:
+                self.late = self.late or now > self.sch['open']
+                self._prep(t)
+            d = self.today[t]
+            s['last_px'] = px
             self._track(t, px)
-            if not d['opened']:
+            if not d['opened'] and not d.get('noday'):
                 d['opened'] = True
                 if st['type'] == 'breakout':
-                    d['target'] = px + d['range'] * st['k']
+                    o = None
+                    try:
+                        f = getattr(self.feed, 'open_px', None)
+                        o = f(t, self.day) if f else None
+                    except Exception as e:
+                        log(f'{t} 시가 못 받음: {type(e).__name__}')
+                    if o is None and self.late:
+                        d['done'] = True  # 장중에 켰는데 오늘 시가를 모름 → 지금 값을 시가로 치지 않고 오늘은 안 삼
+                    d['target'] = (o or px) + d['range'] * st['k']
+                    if self.late and px >= d['target']:
+                        d['done'] = True  # 켜기 전에 이미 넘음 → 늦게 따라 사지 않음
                     if st.get('ma20_filter') and not d['above_ma']:
                         d['done'] = True
                 elif s.get('pending') == 'sell_open' and s['qty'] > 0:
                     s['pending'] = None; self.sell(t, px, 'ma20_break')
+                elif s.get('pending') == 'buy_open' and s['qty'] == 0 and self.late:
+                    s['pending'] = None  # 시가를 놓침 → 안 삼
                 elif s.get('pending') == 'buy_open' and s['qty'] == 0:
                     s['pending'] = None
+                    self._save_today()  # 산 뒤 적기 전에 꺼져도 다시 안 사게 먼저 적음
                     if not self.buy(t, px, 'ma20_cross_up'):
                         self.save(t)
             if st['type'] == 'breakout':
@@ -393,6 +460,7 @@ class KrBot:
                     self.sell(t, px, 'close_1520')
                 elif not d['done'] and now < self.sch['breakout_exit'] and d['range'] > 0 and px >= d['target']:
                     d['done'] = True
+                    self._save_today()
                     self.buy(t, px, 'breakout_entry')
             elif s['qty'] > 0 and s.get('entry_px'):
                 stop = s['entry_px'] * (1 - st['stop_loss_pct'] / 100)
@@ -401,19 +469,30 @@ class KrBot:
                     self.sell(t, px, 'stop_loss')
                 elif px >= take:
                     self.sell(t, px, 'take_profit')
+        self._save_today()
 
     # 장 마감 뒤
     def close(self, closes=None):
         """closes: {ticker: 오늘 종가} (없으면 현재가). 다음 날 B 신호를 만들고 하루 자산을 기록."""
         tot = 0.0
         for t, s in self.sleeves.items():
-            c = (closes or {}).get(t) or self.feed.price(t, self.now())
+            c = (closes or {}).get(t)
+            if not c:
+                try:
+                    c = self.feed.price(t, self.now())
+                except Exception as e:  # 한 칸 시세가 안 돼도 하루 자산 줄은 남김
+                    log(f'{t} 종가 못 받음: {type(e).__name__} → 마지막 값으로')
+            c = c or s.get('last_px') or s.get('last_close') or s.get('entry_px') or 0.0
             st = s['cfg']['strategy']
             if st['type'] == 'breakout' and s['qty'] > 0:  # 15:20 못 판 경우 안전하게 정리
                 self.sell(t, c, 'close_1520')
+            prev_closes = []
             if st['type'] == 'ma20_swing':
-                bars = self.feed.daily(t, self.day)
-                prev_closes = [b[4] for b in bars][-20:]
+                try:
+                    prev_closes = [b[4] for b in self.feed.daily(t, self.day)][-20:]
+                except Exception as e:  # 다음 날 장 전에 일봉으로 다시 셈
+                    log(f'{t} 일봉 못 받음: {type(e).__name__}')
+            if len(prev_closes) == 20:
                 closes_all = prev_closes[1:] + [c]
                 ma_today = sum(closes_all) / 20
                 ma_prev = sum(prev_closes) / 20
@@ -462,19 +541,21 @@ def replay(cfg, db, day, base_feed=None):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--config', default=os.path.join(ROOT, 'config', 'settings_kr.json'))
-    ap.add_argument('--db', default=os.path.join(ROOT, 'db', 'trades.db'))
+    ap.add_argument('--db', help='기본 db/trades.db (--replay 는 db/replay.db)')
     ap.add_argument('--data', choices=['yahoo', 'toss'], default='yahoo')
     ap.add_argument('--replay', metavar='YYYY-MM-DD')
     ap.add_argument('--live', action='store_true', help='쓸 수 없음 (실전 주문은 서버 앱만)')
     ap.add_argument('--safe-reset', action='store_true', help='안전 모드 풀기')
-    ap.add_argument('--share-runner-key', action='store_true', help='pt-srv 러너와 같은 토스 키 사용 (토큰 충돌 위험)')
     a = ap.parse_args(argv)
     if a.live:
         log('--live 는 쓸 수 없음: ' + lock.LOCK_MSG); return 2
     cfg = load_cfg(a.config)
     if cfg.get('mode') != 'dry':
         log(f"settings mode '{cfg.get('mode')}' 는 무시 → dry (모의) 로만 돕니다. " + lock.LOCK_MSG)
-    db = DB(a.db)
+    main_db = os.path.join(ROOT, 'db', 'trades.db')
+    if a.replay and a.db and os.path.realpath(a.db) == os.path.realpath(main_db):
+        log('재생은 매일 쓰는 장부(trades.db)에 적을 수 없음 → 다른 --db 를 쓰세요'); return 2
+    db = DB(a.db or (os.path.join(ROOT, 'db', 'replay.db') if a.replay else main_db))
     if a.safe_reset:
         SafeMode(db, BOT, tg.send).reset(); return 0
     if a.replay:
@@ -482,7 +563,7 @@ def main(argv=None):
         return 0
     client = None  # 실전 주문 길 없음 (잠금 · 환경변수로도 못 켬) · 토스는 조회만
     if a.data == 'toss':
-        keys = load_keys(a.share_runner_key)
+        keys = load_keys()
         if not keys:
             log('토스 키 없음 → 종료'); return 2
         client = TossClient(keys, allow_orders=False)  # 조회만
@@ -492,6 +573,9 @@ def main(argv=None):
             log('오늘 휴장 → 종료'); return 0
     elif dt.datetime.now(KST).weekday() >= 5:
         log('주말 → 종료'); return 0
+    today = dt.datetime.now(KST).date().isoformat()
+    if db.kv_get('kr_holiday') == today or db.kv_get('kr_closed') == today:
+        log('오늘은 끝남 (휴장 또는 마감) → 종료'); return 0
     feed = TossFeed(client) if a.data == 'toss' else YahooFeed()
     broker = PaperBroker(cfg['costs'])
     bot = KrBot(cfg, db, feed, broker, 'dry', lambda: dt.datetime.now(KST), notify=tg.send)
@@ -506,8 +590,14 @@ def main(argv=None):
             bot.tick()
         except Exception as e:  # 시세 일시 오류는 다음 틱에 다시
             log(f'틱 오류: {type(e).__name__}')
+        if not bot.seen and not bot.late and dt.datetime.now(KST).time() >= dt.time(10, 0) and not bot._bad:
+            db.kv_set('kr_holiday', today)  # 시세 서버는 답하는데 오늘 값이 10시까지 없음 = 휴장
+            db.end_run(bot.run_id, bot.ts()); log('오늘 휴장으로 봄 → 종료'); return 0
         time.sleep(cfg['schedule_kst']['poll_sec'])
+    if not bot.seen:
+        db.end_run(bot.run_id, bot.ts()); log('오늘 값을 한 번도 못 받음 → 기록 없이 종료'); return 0
     bot.close()
+    db.kv_set('kr_closed', today)
     return 0
 
 
