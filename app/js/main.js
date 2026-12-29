@@ -2182,6 +2182,7 @@ function fillForm(over = null) {
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
   if (f.elements.dainPass) f.elements.dainPass.value = c.dainPass === 'off' ? 'off' : 'live'; // 🏅 v228.175
+  if (f.elements.yjContra) f.elements.yjContra.value = ['shadow', 'off'].includes(c.yjContra) ? c.yjContra : 'auto'; // 🎯 v228.178
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) f.elements.dainMix.value = ['shadow', 'off'].includes(c.dainMix) ? c.dainMix : 'auto'; // 🤝 v228.102
@@ -2413,6 +2414,7 @@ function formToCfg(f, base = null) {
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
   if (f.elements.dainPass) c.dainPass = f.elements.dainPass.value === 'off' ? 'off' : 'live'; // 🏅 v228.175
+  if (f.elements.yjContra) c.yjContra = ['shadow', 'off'].includes(f.elements.yjContra.value) ? f.elements.yjContra.value : 'auto'; // 🎯 v228.178
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) c.dainMix = ['shadow', 'off'].includes(f.elements.dainMix.value) ? f.elements.dainMix.value : 'auto'; // 🤝 v228.102

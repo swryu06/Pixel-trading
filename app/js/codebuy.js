@@ -19,6 +19,7 @@ import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리�
 import { NM } from './nearmiss.js'; // ⏳ v206 한 봉 더 보기: 하루 횟수 따로 (🔁·🆕 몫을 안 뺏음)
 import * as AL from './allin.js'; // 🚀④ 쉼 맛보기
 import { DW, wideK } from './deskwide.js'; // 📏 유진 넓은 손절 (크기 ×1.2÷손절%)
+import { ycEval, ycSize, ycTag, ycWhy } from './yjcontra.js'; // 🎯 v228.178 유진 반박 점수
 import { daHead, daProfitNo, daBeNo, daRoom, DA_ROOM_MIN, daMark } from './deskadd.js'; // ➕ v228.62 유진 보유 코인 추가 매수
 
 const fin = Number.isFinite;
@@ -136,6 +137,8 @@ export const methods = {
     const aiTag = o.ai || lp ? { ...(o.ai || {}), ...(lp ? { rp: 1, lane: o.via } : {}) } : null; // 🚀 일지 꼬리표
     let s2 = null; try { s2 = isS2(o.su) ? s2Gate(o.su, J.trades(), this.cfg.mode, now) : null; } catch { s2 = { half: true, m: 0.5 }; }
     if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
+    let yc = null; try { yc = ycEval(o, this.cfg || {}, J.trades(), now); for (const l of yc?.say || []) this.ui?.say?.('DESK', l); } catch { yc = null; } // 🎯 v228.178 유진 반박 점수 (yjcontra.js · 연습이면 꼬리표만 · 실전이면 ×0.75·×0.5·안 삼)
+    if (yc?.skip) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🎯 유진 반박 ${yc.r.length}개: ${ycWhy(yc.r)})`); return { no: `🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)})` }; }
     this.codeIn = o.m;
     const lock = fn => (typeof this.buyLock === 'function' ? this.buyLock(fn) : fn()); // ⚡ 매수 잠금: 도는 동안 빠른 돌파는 안 삼
     let counted = false, undo = null, addRoom = 0;
@@ -147,6 +150,7 @@ export const methods = {
       const uz = szUp(o), k0 = +(o.sizeK ?? o.size ?? 0.5), kU = uz.k < 1 ? Math.round(k0 * uz.k * 1e6) / 1e6 : k0; // 🔧 점검 ② 키움 곱 ≤ ×1.5
       const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: eq, cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), kU * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
+      if (yc?.L && yc.k > 0 && yc.k < 1) { const k1 = sz.krw; sz.krw = ycSize(sz.krw, yc.k); sz.maxLossKRW = Math.round(sz.krw * (+sz.stopPct + roundTripPct(this.cfg)) / 100); this.log?.(`${tg} ${name}: 🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)}) → 크기 ×${yc.k} (${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원)`); } // 🎯 v228.178 다른 배수에 곱함 · 5,000원 아래로 안 줄임 · 아래 한도 그대로
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (wide) { // 📏 크기는 1.2% 손절로 정한 금액 × (1.2 ÷ 실제 손절%) → 손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절 (riskPerTradePct·하루 손실 그대로)
         const s = Math.min(+(+o.stopPct).toFixed(2), cap), k = wideK(s);
@@ -235,6 +239,7 @@ export const methods = {
       if (szx) pos.szx = szx; // 🔧 점검: 크기 배수 내역 (길 기본 b · 겹침 cb · 유진 ⬆ gu · 메모 lm · 곱 up · 줄인 uc · 한도 cut)
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
       if (aiTag) pos.ai = { ...(pos.ai || {}), ...aiTag }; // 🚀 rp 쉼 맛보기 (lane)
+      if (yc) pos.ai = { ...(pos.ai || {}), yc: ycTag(yc) }; // 🎯 v228.178 유진 반박 점수 꼬리표 (이유·배수·실전 여부 → 채점)
       if (lad) this.ladAttach?.(pos, lad, f, sz.targetPct); // 🪜 v228.45 나머지 반은 데스크가 60초 동안 (손절선 그대로)
       if (lp) { try { AL.probeUse(o.via, '', now); } catch { /* 셈만 */ } }
       this.st.positions.push(pos);
