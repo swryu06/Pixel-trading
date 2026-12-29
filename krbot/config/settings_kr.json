@@ -1,0 +1,102 @@
+{
+  "version": 2,
+  "name": "4종목 통합 대안 35:25:15:25",
+  "mode": "dry",
+  "_mode_note": "dry = 주문 API를 절대 부르지 않음 (모의 체결). live 는 --live 플래그 + KRBOT_LIVE_CONFIRM=yes 환경변수가 모두 있어야 켜짐.",
+  "currency": "KRW",
+  "seed_krw": 500000,
+  "schedule_kst": {
+    "start": "08:45",
+    "preopen_orders": "08:50",
+    "open": "09:00",
+    "breakout_exit": "15:20",
+    "end": "15:30",
+    "poll_sec": 10
+  },
+  "rebalance": {
+    "freq": "monthly",
+    "when": "first_trading_day_preopen",
+    "mode": "flat_sleeves_cash_only"
+  },
+  "costs": {
+    "fee_side_pct": 0.015,
+    "slippage_side_pct": 0.05,
+    "sell_tax_pct_stock": 0.2,
+    "sell_tax_pct_etf": 0.0
+  },
+  "limits": {
+    "max_order_krw": 500000,
+    "max_orders_per_day": 20,
+    "order_fill_timeout_sec": 30
+  },
+  "sleeves": [
+    {
+      "ticker": "091160",
+      "name": "KODEX 반도체",
+      "type": "ETF",
+      "weight": 0.35,
+      "sell_tax_pct": 0.0,
+      "strategy": {
+        "type": "breakout",
+        "k": 0.6,
+        "ma20_filter": false,
+        "exit": "close_same_day",
+        "exit_time": "15:20"
+      }
+    },
+    {
+      "ticker": "229200",
+      "name": "KODEX 코스닥150",
+      "type": "ETF",
+      "weight": 0.25,
+      "sell_tax_pct": 0.0,
+      "strategy": {
+        "type": "ma20_swing",
+        "entry": "ma20_cross_up_next_open",
+        "take_profit_pct": 10.0,
+        "stop_loss_pct": 5.0,
+        "exit_on_ma20_break": "next_open"
+      }
+    },
+    {
+      "ticker": "069500",
+      "name": "KODEX 200",
+      "type": "ETF",
+      "weight": 0.15,
+      "sell_tax_pct": 0.0,
+      "strategy": {
+        "type": "ma20_swing",
+        "entry": "ma20_cross_up_next_open",
+        "take_profit_pct": 7.0,
+        "stop_loss_pct": 3.5,
+        "exit_on_ma20_break": "next_open"
+      }
+    },
+    {
+      "ticker": "042700",
+      "name": "한미반도체",
+      "type": "STOCK",
+      "weight": 0.25,
+      "sell_tax_pct": 0.2,
+      "strategy": {
+        "type": "breakout",
+        "k": 0.5,
+        "ma20_filter": false,
+        "exit": "close_same_day",
+        "exit_time": "15:20"
+      }
+    }
+  ],
+  "backtest": {
+    "first_year_pct": 8.97,
+    "recent_year_pct": 8.06,
+    "total_pct": 25.69,
+    "mdd_pct": -5.61,
+    "missed_buy_days": {
+      "091160": 0,
+      "229200": 0,
+      "069500": 9,
+      "042700": 89
+    }
+  }
+}
