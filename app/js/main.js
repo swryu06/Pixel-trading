@@ -14,6 +14,7 @@ import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { makeStockMock, v1Cfg } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀) · 🔑 v228.174 실전은 서버 앱만 (토스 runner 길)
+import { v1Need } from './stockmock.js'; import { makeStkSource, marksOf } from './stkchart.js'; // 📈 v228.182 작은 차트 창에 미국 주식 (엔진 일봉 → 없으면 전달 서버 /yahoo/chart · 30분 기억)
 import { aiCfg, aiLimitLine, AI_HARD_LINE } from './stockinspect.js'; // 🧠 v228.174 아이 (주문 검사 · 요약 · 코드만)
 import { setLiveView, LIVE_SRV_KEYS, SL_OFF_ASK, OFF_KEYS, offWatchStep, slPend } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰 카드는 서버 상태 · 서버 모드 끄기 확인 · 뜻밖의 꺼짐 알림
 import { stkVisitPing } from './stkvisit.js'; // 📡 v228.174 지훈 주식 매도 때 B1 들름 (그림만)
@@ -977,7 +978,7 @@ function openBell() {
   $('#bell-jobs')?.addEventListener('click', () => { closeSheet(); showTab('record'); const card = owner?.openOnly?.('jobscard'); try { (card || $('#jobscard'))?.scrollIntoView?.({ block: 'start' }); } catch { /* 화면만 */ } });
 }
 try { cncard = setupCnCard({ $, S }); } catch { cncard = null; } // 🤝 v197
-try { floor = setupFloor({ engine, office, $, logs, getLast: () => lastResult, openConsole, onBell: openBell }); } catch (e) { floor = null; console.warn('사무실 위쪽 카드를 못 켬', e); }
+try { floor = setupFloor({ engine, office, $, logs, getLast: () => lastResult, openConsole, onBell: openBell, stk: stkChartIn() }); } catch (e) { floor = null; console.warn('사무실 위쪽 카드를 못 켬', e); }
 // ☰ 메뉴 창: 탭 이동 · 실전/모의 · 매매 시간 · AI 비용 · 🔌 · 🔔 · 🌙 절전 (예전 머리 칩)
 const menu = $('#menusheet');
 function closeMenu() { menu.classList.add('hide'); }
@@ -1095,6 +1096,16 @@ try {
   stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t), tgLate: (t, key) => { const m = tgMuted(); try { tgMute(false); return tgSend(t, key); } finally { tgMute(m); } } }); // 🔴 v228.177 폰 대체 요약은 이 폰 음소거와 따로 (서버가 꺼져 있을 때만 · 보낸 뒤 기록)
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
+// 📈 v228.182 작은 차트 창 주식: 일봉은 이 기계 주식 엔진 것 먼저 · 표시는 ☁️ 서버 상태 'sl' 의 mk (보기만 폰) · 아니면 이 기계 장부 (실전이면 실전 장부)
+function stkChartIn() {
+  const src = makeStkSource({ local: s => stkMock?.barsOf?.(s) || null, base: () => relayBase(engine.cfg?.relayIP), key: () => engine.cfg?.relayKey || '' });
+  const local = () => { const L = stkMock?.liveState?.(), live = engine.cfg?.stockLive === true && L?.live?.on; return (live ? L : stkMock?.state?.())?.trades || []; };
+  return {
+    bars: sym => src.get(sym),
+    marks: () => { try { const mk = engine.st?.slView?.mk; if (viewer?.on && Array.isArray(mk)) return mk; } catch { /* 아래 */ } try { return marksOf(local()); } catch { return []; } },
+    need: () => { try { const st = stkMock?.state?.(); return v1Need(st?.v === 2 ? st : null, v1Cfg(engine.cfg || {})); } catch { return []; } },
+  };
+}
 // 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
 if (SRV_HOST && stkMock) {
   try { setLiveView(t => stkMock.liveView(t)); } catch { /* 보여 주기만 */ }

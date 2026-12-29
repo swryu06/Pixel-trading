@@ -54,7 +54,19 @@ export function slIn(o) {
     lastOrders: ords, nextAt: T_(o.nextAt), lastAt: T_(o.lastAt), mkt: S_(o.mkt, 30),
     extra: N_(o.extra) || 0, fxNeed: N_(o.fxNeed) || 0, base: S_(o.base, 120),
     okAt: T_(o.okAt), since: T_(o.since), mis: Math.min(9, Math.max(0, Math.round(+o.mis || 0))), led: ledIn(o.led), tax: taxIn(o.tax),
+ mk: mkIn(o.mk), // 📈 v228.182 차트 표시 (날짜·종목·사고팖만)
   };
+}
+// 📈 v228.182 작은 차트 🤖 태민 ▲ · 📡 지훈 ▼ 표시: 장부 거래 → [[날짜, 종목, 'b'|'s'], …] (최근 40 · 날짜·종목·사고팖만 · 값·수량·주문 번호 없음)
+const D_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const MK_MAX = 40;
+export function mkOut(st) {
+  const tr = Array.isArray(st?.trades) ? st.trades : [];
+  return tr.filter(x => x && D_RE.test(String(x.d || '')) && (x.side === 'buy' || x.side === 'sell')).map(x => [String(x.d), String(x.sym || 'SPXL'), x.side === 'buy' ? 'b' : 's']).filter(x => SYM_RE.test(x[1])).slice(-MK_MAX);
+}
+export function mkIn(a) {
+  if (!Array.isArray(a)) return [];
+  return a.slice(-MK_MAX).filter(x => Array.isArray(x) && D_RE.test(String(x[0])) && SYM_RE.test(String(x[1])) && (x[2] === 'b' || x[2] === 's')).map(x => [String(x[0]), String(x[1]), x[2]]);
 }
 // 🔴 v228.177 실전 장부 숫자 (지갑 3개 · 종목 수량·평단·값 · 넣은 돈) · 숫자·종목 이름만
 const Q_ = v => (Number.isFinite(+v) && v !== null && v !== '' && +v >= 0 ? Math.round(+v * 1e6) / 1e6 : 0);

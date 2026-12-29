@@ -3,6 +3,7 @@
 import { AGENTS, nameOf, AWAY } from './office.js';
 import { ENTRY_LABEL } from './journal.js';
 import { row0 } from './bithumb.js'; // 🧯 v228.133
+import { STK_RANGE, COIN_UNITS, FOLLOW, stkSyms, stkBadge, stkMarks, drawStk, stkTitle } from './stkchart.js'; // 📈 v228.182 같은 창에 미국 주식
 
 export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '계획'], ['리스크', '점검'], ['승우', '결재'], ['주문', '실행']]; // 🐞 v228.16 v229 다인 계획 · 성안은 다인에 합침
 export const BIG6 = ['분석 중', '토론 중', '다인 계획', '리스크 점검', '승우 결재', '주문 실행'];
@@ -86,10 +87,44 @@ export function drawMini(cv, bars, dpr = 1) {
 const asBar = b => ({ o: +b.opening_price, h: +b.high_price, l: +b.low_price, c: +b.trade_price });
 
 // ── 화면 연결
-export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBell }) {
+export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBell, stk = null }) {
   const m = { step: -1, at: 0, stepAt: 0, seen: 0 }; // 지금 회의 (step -1 = 대기)
   let sel = 'KRW-BTC', unit = 60, tk = null, bars = [], barsKey = '', tkAt = 0, barsAt = 0, busyFetch = false;
   const on = () => $('#tab-office')?.classList.contains('on') && !document.hidden && !office.paused;
+  // 📈 v228.182 같은 창에 주식 (ss = 고른 종목 · '' 이면 코인 그대로) · sr = 기간 단추 (3달 · 1년 · 전체)
+  let ss = '', sr = '60', sv = null, sAt = 0, sTok = 0;
+  const dprN = () => Math.min(2, devicePixelRatio || 1);
+  function unitsLabel() {
+    for (const x of $('#cc-units')?.children || []) { const k = x.dataset.u; x.textContent = ss ? STK_RANGE[k][0] : COIN_UNITS[k]; x.classList.toggle('on', ss ? k === sr : k === String(unit)); }
+  }
+  function symOpts() {
+    const el = $('#cc-sym'); if (!el || !stk) return;
+    let mk = []; try { mk = stk.marks() || []; } catch { mk = []; }
+    let need = []; try { need = stk.need() || []; } catch { need = []; }
+    const html = ['<option value="">🪙 코인 (위에서 고른 것)</option>', ...stkSyms({ need, marks: mk }).map(x => `<option value="${x}">📈 ${x}${FOLLOW[x] ? ` (${FOLLOW[x]} 200일선)` : ''}</option>`)].join('');
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+    el.value = ss;
+  }
+  function paintStk() { if (!ss) return; $('#cc-title').textContent = stkTitle(ss); drawStk($('#cc-cv'), { ...(sv || {}), n: STK_RANGE[sr][1] }, dprN()); }
+  async function loadStk(force = false) {
+    if (!ss || !stk) return;
+    const t = Date.now(); if (!force && sv && t - sAt < 60e3) return paintStk();
+    const sym = ss, tok = ++sTok; sAt = t;
+    try {
+      const a = await stk.bars(sym), r = FOLLOW[sym] ? await stk.bars(FOLLOW[sym]) : null;
+      if (tok !== sTok || sym !== ss) return;
+      let mk = []; try { mk = stk.marks() || []; } catch { mk = []; }
+      sv = a?.bars ? { bars: a.bars, badge: stkBadge(sym, a.bars, r?.bars || null), marks: stkMarks(mk, sym, a.bars), src: a.src } : { bars: null, err: a?.err || '시세 없음' };
+    } catch (e) { if (tok === sTok) sv = { bars: null, err: String(e?.message || e).slice(0, 30) }; }
+    paintStk();
+  }
+  function pickStk(sym) {
+    ss = stk && /^[A-Z]{1,6}$/.test(sym || '') ? sym : ''; sv = null; sAt = 0; sTok++;
+    $('#ccard')?.classList.toggle('stk', !!ss); unitsLabel(); symOpts();
+    if (ss) { drawStk($('#cc-cv'), { bars: [] }, dprN()); loadStk(true); } else { paintPrice(); drawMini($('#cc-cv'), bars, dprN()); }
+  }
+  $('#cc-sym')?.addEventListener('change', ev => pickStk(ev.target.value));
+  $('#cc-sym')?.addEventListener('focus', () => symOpts());
   // 코인 알약
   function renderCoins() {
     const coins = floorCoins(engine.st, getLast());
@@ -97,12 +132,12 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const html = coins.map(c => `<button type="button" role="tab" data-m="${esc(c.market)}" class="${c.market === sel ? 'on' : ''}" aria-selected="${c.market === sel}">${esc(c.name)}</button>`).join('');
     const box = $('#coins'); if (box && box.innerHTML !== html) box.innerHTML = html;
   }
-  $('#coins')?.addEventListener('click', ev => { const b = ev.target.closest('[data-m]'); if (!b || b.dataset.m === sel) return; sel = b.dataset.m; tk = null; bars = []; barsKey = ''; renderCoins(); paintPrice(); drawMini($('#cc-cv'), [], devicePixelRatio || 1); fetchNow(true); });
-  $('#cc-units')?.addEventListener('click', ev => { const b = ev.target.closest('[data-u]'); if (!b) return; unit = b.dataset.u === 'day' ? 'day' : +b.dataset.u; for (const x of $('#cc-units').children) x.classList.toggle('on', x === b); bars = []; barsKey = ''; fetchNow(true); });
+  $('#coins')?.addEventListener('click', ev => { const b = ev.target.closest('[data-m]'); if (!b) return; if (ss) pickStk(''); if (b.dataset.m === sel) return; sel = b.dataset.m; tk = null; bars = []; barsKey = ''; renderCoins(); paintPrice(); if (!ss) drawMini($('#cc-cv'), [], devicePixelRatio || 1); fetchNow(true); });
+  $('#cc-units')?.addEventListener('click', ev => { const b = ev.target.closest('[data-u]'); if (!b) return; if (ss) { sr = b.dataset.u in STK_RANGE ? b.dataset.u : '60'; unitsLabel(); paintStk(); return; } unit = b.dataset.u === 'day' ? 'day' : +b.dataset.u; for (const x of $('#cc-units').children) x.classList.toggle('on', x === b); bars = []; barsKey = ''; fetchNow(true); });
   function paintPrice() {
     const c = floorCoins(engine.st, getLast()).find(x => x.market === sel) || { name: sel.replace('KRW-', '') };
     const sym = sel.replace('KRW-', '');
-    $('#pc-name').textContent = c.name; $('#pc-sym').textContent = `${sym}/KRW`; $('#cc-title').textContent = `빗썸 ${sym}/KRW`;
+    $('#pc-name').textContent = c.name; $('#pc-sym').textContent = `${sym}/KRW`; if (!ss) $('#cc-title').textContent = `빗썸 ${sym}/KRW`;
     const px = tk ? +tk.trade_price : bars.length ? bars[bars.length - 1].c : 0;
     $('#pc-px').textContent = fullPx(px);
     const r = tk && Number.isFinite(+tk.signed_change_rate) ? +tk.signed_change_rate * 100 : null, ch = $('#pc-chg');
@@ -126,7 +161,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
         if (want === sel && `${sel}|${unit}` === key && Array.isArray(raw)) { bars = raw.map(asBar).filter(b => b.c > 0); barsKey = key; barsAt = Date.now(); }
       }
     } finally { busyFetch = false; }
-    paintPrice(); drawMini($('#cc-cv'), bars, Math.min(2, devicePixelRatio || 1));
+    paintPrice(); if (!ss) drawMini($('#cc-cv'), bars, Math.min(2, devicePixelRatio || 1));
   }
   // 진행 상태 · 6단계 · 발언
   function stage(who, step) {
@@ -193,8 +228,9 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const md = $('#mode'), live = !!md?.classList.contains('live'), lv = $('#ver-live');
     if (lv) { lv.classList.toggle('hide', !live); const t = (md?.textContent || '').replace(/^\S+\s*/, ''); if (live && lv.textContent !== t) lv.textContent = t; }
     if (on() && n % 5 === 1) fetchNow(false);
+    if (on() && ss && n % 60 === 7) loadStk(false); // 📈 1분마다 (엔진 일봉 · 전달 서버는 30분 기억)
   }, 1000);
-  renderCoins(); paintPrice(); paint(); fetchNow(true);
+  renderCoins(); paintPrice(); paint(); fetchNow(true); symOpts();
   const coin = name => { if (m.step >= 0 && name) { m.coin = String(name); paint(); } }; // 🤝 합의 카드가 알려 준 이번 회의 코인
-  return { stage, bought, coin, paint, render: () => { renderCoins(); paint(); }, sel: () => sel, state: () => ({ ...m }), stop: () => clearInterval(timer) };
+  return { stage, bought, coin, paint, render: () => { renderCoins(); paint(); }, sel: () => sel, stk: () => ss, pickStk, state: () => ({ ...m }), stop: () => clearInterval(timer) };
 }

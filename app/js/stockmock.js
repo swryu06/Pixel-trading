@@ -12,7 +12,7 @@ import { stkSandbox, stkProofJudge, STK_PROOF, stkSplitGuess, splitLabel, stkCac
 import { kstDate, kstHm } from './stockcore.js';
 import { aiCfg, aiSumDue, aiSummaryText, aiLimitLine, AI_HARD_LINE, AI_BY } from './stockinspect.js';
 import { LIVE_KEY, liveCfg, liveGate, liveAdopt, liveRun, liveOff, liveLines, adoptFresh, liveSick, msgGate, taxAdd, taxLine } from './stocklive.js';
-import { gateMsg, slLedger, slCheck, slNeed } from './stocklivectl.js'; // 🔴 v228.176 켜는 길 단계 알림 · 폰 카드는 서버 상태
+import { gateMsg, slLedger, slCheck, slNeed, mkOut } from './stocklivectl.js'; // 🔴 v228.176 켜는 길 단계 알림 · 폰 카드는 서버 상태
 import { stkVisitText } from './stkvisit.js';
 
 export const MOCK_KEY = 'stockMock';
@@ -1129,12 +1129,14 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
         lastOrders: os, nextAt: LV.nextAt, lastAt: L?.last?.at || 0, mkt: L?.last?.mkt || '', extra: L?.extra || 0, fxNeed: L?.fxNeed || 0,
         okAt: L?.okAt || 0, since: L?.since || 0, mis: L?.mis || 0, led: L?.on ? liveLed(stL, t) : null, tax: (() => { const y = new Date(t + 9 * 3600e3).getUTCFullYear(), Y = ldTax(stL)?.years?.[y]; return Y ? { y, usd: Y.usd, krw: Y.krw, n: Y.n } : null; })(), // 🔴 v228.177 실전 장부 숫자 (수량·값·달러만) · 마지막 토스 성공 · 📒 올해 실현손익
         base: b?.v === 2 && b.lastD ? `모의 일봉 ${b.lastD}` : `모의 일봉 아직 (${M.err || '받는 중'})`,
+        mk: (() => { try { return mkOut(lc.on && L?.on ? stL : b); } catch { return []; } })(), // 📈 v228.182 작은 차트 ▲▼ (날짜·종목·사고팖만)
       };
     },
     kick: () => { M.nextAt = 0; return step(); },
     start() { if (!M.timer) { M.timer = setI(() => { step(); }, MOCK_T.tickMs); try { M.timer?.unref?.(); } catch { /* node */ } } return this; },
     stop() { if (M.timer) { clrI(M.timer); M.timer = null; } },
     state: () => ld(),
+    barsOf: sym => (M.bars && Array.isArray(M.bars[sym]) && M.bars[sym].length ? M.bars[sym] : null), // 📈 v228.182 작은 차트 (이미 받은 일봉 · 요청 없음)
     card: (t = now(), o = {}) => {
       if (o.srv) { // 🔴 v228.176 ☁️ 서버 모드 폰: 실전 켜짐·켜는 단계·토스 확인·막힘은 서버 상태 그대로 (이 폰 장부·확인 값 아님)
         const sv = o.srv, c = { ...(o.raw || C()), stockLive: sv.on }, lc = liveCfg(c), stV = slLedger(sv), isLive = sv.isLive;
