@@ -121,7 +121,7 @@ export function dpTry(o = {}) {
   const st = dpState();
   const g = dpGuard(st, jTrades(), { now, mode: cfg.mode || 'dry' }); if (g.length) { stSave(); for (const s of g) say(s); }
   if (dpPhase(cfg, now, st) === 'rest') return null;
-  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp), k = dpK(c);
+  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp), k0 = dpK(c), k = k0 != null && z.verdict === 'AVOID' ? Math.min(k0, 0.5) : k0; // 🙅 회피면 최소 ×0.5 (대표님 v228.181)
   if (k == null) { say(`🏅 ${nm}: 다인 반대 강도 ${c} (80↑)라 관망 그대로`); return null; }
   const dk = kd(now); if (!st.day || st.day.k !== dk) st.day = { k: dk, n: 0, m: [] };
   st.day.n = (+st.day.n || 0) + 1; if (Array.isArray(st.day.m) && !st.day.m.includes(mk)) st.day.m.push(mk);
