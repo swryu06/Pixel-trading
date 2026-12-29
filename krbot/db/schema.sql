@@ -126,3 +126,40 @@ CREATE TABLE IF NOT EXISTS safe_mode (
   since       TEXT,
   updated_at  TEXT NOT NULL
 );
+
+-- 보유 중 MFE/MAE 추적 (다시 켜도 이어짐 · 청산 때 trade_log 에 적고 지움)
+CREATE TABLE IF NOT EXISTS pos_track (
+  bot            TEXT NOT NULL,
+  mode           TEXT NOT NULL,
+  symbol         TEXT NOT NULL,
+  entry_px       REAL NOT NULL,
+  mfe_pct        REAL NOT NULL,
+  mae_pct        REAL NOT NULL,
+  is_above_20ma  INTEGER,
+  entry_date     TEXT,
+  updated_at     TEXT NOT NULL,
+  PRIMARY KEY (bot, mode, symbol)
+);
+
+-- 미국 v1.0 모의 하루 자산 (분석기·리포트가 읽음)
+CREATE TABLE IF NOT EXISTS us_equity (
+  bot        TEXT NOT NULL,              -- us_v1 (매일 모의) / us_v1_replay (백테스트)
+  day        TEXT NOT NULL,              -- 뉴욕 날짜
+  equity     REAL NOT NULL,
+  bh         REAL,                       -- 같은 돈을 규칙 없이 사서 들고 있었으면
+  deposits   REAL,
+  lev_pct    REAL,
+  px         TEXT,                       -- JSON {종목: 종가}
+  PRIMARY KEY (bot, day)
+);
+
+-- 리포트 보낸 기록 (하루 한 번만)
+CREATE TABLE IF NOT EXISTS notify_sent (
+  kind  TEXT NOT NULL,                   -- kr_close / daily / us_close
+  day   TEXT NOT NULL,                   -- KST 날짜
+  ts    TEXT NOT NULL,
+  PRIMARY KEY (kind, day)
+);
+
+-- 작은 값 저장 (코인 현재 설정 등 · 키·토큰은 넣지 않음)
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);

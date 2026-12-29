@@ -10,15 +10,20 @@
 이 모듈이 하는 일:
 - 주문 요청(intent)을 받아 접수 창 안이면 달러 금액 주문, 밖이면 대기열에 넣고 알림 (tick 이 창이 열리면 보냄).
 - 금액 주문을 못 쓰면 (설정 fractional=false · 토스가 지원 안 함으로 거부) 정수 주로 자동 전환, 잔돈은 현금.
-- 기본 dry (모의 체결 · 주문 API 안 부름). live 는 --live + mode=live + USBOT_LIVE_CONFIRM=yes 셋 다.
+- dry 전용 (모의 체결 · 주문 API 안 부름). 실전 주문은 서버 앱만 (core/lock.py 잠금 · --live 는 코드 2).
 - 주식팀 종목·국내 종목은 받지 않음. 주문 번호는 'yj-' 로 시작.
-- 기존 kr_bot.py (정수 주만) · 태민/지훈 전략은 건드리지 않음.
+- 기존 kr_bot.py (정수 주만) 은 건드리지 않음.
+
+아래쪽 UsV1 = 미국 v1.0 전략 (태민 매수 · 지훈 매도) 모의판. 앱 app/js/stockmock.js 와 같은 규칙.
+- 유진 실행기와 장부·설정·주문 번호(sim-us-)를 따로 씀. 유진의 금지 종목 목록은 그대로.
 
 쓰는 법 (krbot/ 에서):
   python3 -m bots.us_bot --window                      # 지금 소수점 주문 접수 창 (KST)
   python3 -m bots.us_bot --buy AAPL --usd 5 --px 200   # 모의 매수 (dry)
   python3 -m bots.us_bot --sell AAPL --usd 5 --px 200  # 모의 매도
   python3 -m bots.us_bot --flush                       # 대기열 처리
+  python3 -m bots.us_bot --v1-replay 2026-01-02 2026-12-24   # 미국 v1.0 백테스트 (야후 일봉)
+  python3 -m bots.us_bot --v1                          # 미국 v1.0 오늘 모의 한 번 (마감 20분 뒤 판단 · 다음 시가 체결)
 """
 import argparse
 import datetime as dt
@@ -28,9 +33,11 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from core import lock  # noqa: E402
 from core.toss_client import TossClient, TossError, load_keys, market_of  # noqa: E402
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -104,7 +111,7 @@ class UsExecutor:
         self.safe = safe  # core.safety.SafeMode (없으면 안 씀) · API 오류 3번 연속 → 이 봇만 매수 정지
         self.cfg = cfg
         self.lim = cfg.get('limits') or {}
-        self.live = bool(live and client is not None and getattr(client, 'allow_orders', False))
+        self.live = bool(live and client is not None and getattr(client, 'allow_orders', False) and not lock.locked())  # 잠금 중엔 언제나 dry
         self.client = client
         self.notify = notify or (lambda t: log('🔔', t))
         self.now = now
@@ -329,6 +336,498 @@ class UsExecutor:
         return self.db.execute("SELECT symbol, side, usd FROM us_queue WHERE state='waiting' ORDER BY id").fetchall()
 
 
+# ══════════════════════════════════════════════════════════════════════
+# 미국 v1.0 전략 모의판 (태민 = 매수 · 지훈 = 매도) · 앱 app/js/stockmock.js 와 같은 규칙
+#   금고 30% VOO: 사서 안 팖 · 본진 50% SPXL 3 : TQQQ 2 · 스윙 20% NVDL · 버퍼 0%
+#   하루 체크 (미국 마감 20분 뒤 · 체결은 다음 정규장 시가):
+#     ① 지훈: 수정 종가 < 200일선 → 전량 매도 (NVDL 은 SPXL 의 200일선을 봄)
+#     ② 태민: 수정 종가 ≥ 200일선 (같아도 보유) → 그 칸 대기 현금으로 매수
+#     ③ 지훈: ①·② 뒤 모습에서 레버리지(SPXL+TQQQ+NVDL) ≥ 전체 80% → 70% 까지 줄여 차액을 VOO 로
+#   모의 전용. 주문은 따로 만든 실행기(sim-us-)의 달러 금액 규칙(접수 창)을 그대로 지남.
+# ══════════════════════════════════════════════════════════════════════
+V1_BOT = 'us_v1'
+V1_STRAT = {'vault': 'v1_vault', 'core': 'v1_core200', 'swing': 'v1_swing_spxl'}
+TAG_IN, TAG_OUT, TAG_LOCK, TAG_DCA, TAG_SAFE = 'ma200_above_entry', 'ma200_break', 'lock_80_70', 'vault_dca', 'safe_mode_buy_halt'
+
+
+def ny_ts(d, h, m):
+    """뉴욕 날짜 d 의 h:m (뉴욕 시각) → epoch."""
+    y, mo, dd = (int(x) for x in d.split('-'))
+    noon = dt.datetime(y, mo, dd, 17, tzinfo=dt.timezone.utc).timestamp()
+    off = 4 if us_dst(noon) else 5
+    return dt.datetime(y, mo, dd, h, m, tzinfo=dt.timezone.utc).timestamp() + off * 3600
+
+
+def ny_date(ts):
+    off = 4 if us_dst(ts) else 5
+    return (dt.datetime.fromtimestamp(ts, dt.timezone.utc) - dt.timedelta(hours=off)).strftime('%Y-%m-%d')
+
+
+def sma_at(bars, i, n=200, buffer_pct=0.0):
+    """앱 smaAt 과 같음: 수정 종가 n일 평균 · 종가 ≥ 평균 (같아도) 이면 보유."""
+    if not isinstance(bars, list) or i < n - 1 or i >= len(bars):
+        return None
+    s = 0.0
+    for k in range(i - n + 1, i + 1):
+        v = bars[k].get('ac')
+        if not (isinstance(v, (int, float)) and v > 0):
+            return None
+        s += v
+    sma, close = s / n, bars[i]['ac']
+    line = sma * (1 + buffer_pct / 100) if buffer_pct else sma
+    return {'hold': close >= line, 'close': close, 'sma': sma, 'dist_pct': (close / sma - 1) * 100}
+
+
+def above_ma20(bars, i):
+    if i < 19:
+        return None
+    v = [b.get('ac') for b in bars[i - 19:i + 1]]
+    return None if any(not x for x in v) else bars[i]['ac'] > sum(v) / 20
+
+
+class YahooUS:
+    """야후 미국 일봉 (수정 종가 포함). 모의·백테스트 전용."""
+    URL = 'https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1d&period1={a}&period2={b}'
+
+    def __init__(self, opener=None):
+        self._open = opener or urllib.request.urlopen
+
+    def bars(self, sym, start, end):
+        a = int(ny_ts(start, 0, 0)) - 320 * 86400  # 200일선용으로 앞쪽을 넉넉히
+        b = int(ny_ts(end, 23, 59)) + 86400
+        req = urllib.request.Request(self.URL.format(s=sym, a=a, b=b), headers={'User-Agent': 'Mozilla/5.0'})
+        with self._open(req, timeout=15) as r:
+            j = json.loads(r.read().decode())['chart']['result'][0]
+        q = j['indicators']['quote'][0]
+        ac = ((j['indicators'].get('adjclose') or [{}])[0] or {}).get('adjclose') or []
+        out = {}
+        for i, t in enumerate(j.get('timestamp') or []):
+            o, c = q['open'][i], q['close'][i]
+            if not (o and c and o > 0 and c > 0):
+                continue
+            d = ny_date(t)
+            adj = ac[i] if i < len(ac) and ac[i] and ac[i] > 0 else c
+            out[d] = {'d': d, 'o': o, 'h': q['high'][i] or max(o, c), 'l': q['low'][i] or min(o, c), 'c': c, 'ac': adj}
+        return [out[d] for d in sorted(out)]
+
+
+class UsV1:
+    def __init__(self, cfg, db=None, exec_db=':memory:', notify=None, bot=V1_BOT, safe=None, state=None):
+        v = cfg['v1']
+        self.v, self.db, self.bot = v, db, bot
+        self.notify = notify or (lambda t: log('🔔', t))
+        self.split = v['wallets']
+        self.ratio = {'vault': v.get('vault') or {'VOO': 1.0}, 'core': v['core'], 'swing': v['swing']}
+        self.keys = [(w, s) for w in ('vault', 'core', 'swing') for s in self.ratio[w]]
+        self.syms = [s for _, s in self.keys]
+        self.lev = [s for w, s in self.keys if w != 'vault']
+        self.C = float(v['cost_side_pct']) / 100
+        self.min = float(v.get('min_usd', 1))
+        self.clock = [0.0]
+        # 주식팀 전략용 실행기: 유진 것과 설정·장부·주문 번호가 다름 (유진의 금지 목록은 유진 설정에 그대로)
+        self.ex = UsExecutor({'mode': 'dry', 'fractional': True, 'banned_symbols': [], 'client_order_prefix': v.get('client_order_prefix', 'sim-us-'),
+                              'limits': {'max_order_usd': 1e9, 'min_order_usd': self.min, 'max_orders_per_day': 10000},
+                              'costs': {'fee_side_pct': float(v['cost_side_pct']), 'slippage_side_pct': 0}},
+                             exec_db, client=None, live=False, notify=self.notify, now=lambda: self.clock[0], safe=safe)
+        self.ex.db.execute('CREATE TABLE IF NOT EXISTS us_v1_state (k TEXT PRIMARY KEY, v TEXT)')
+        self.st = state or self._load() or self._blank()
+        self.events = []
+
+    # ── 상태 ──
+    def _blank(self):
+        return {'w': {w: {s: {'cash': 0.0, 'qty': 0.0, 'avg': 0.0} for s in self.ratio[w]} for w in self.ratio}, 'pend': {}, 'px': {}, 'dec': {}, 'a20': {},
+                'bh': {s: {'cash': 0.0, 'qty': 0.0} for s in self.syms}, 'deps': 0.0, 'dca_since': '', 'dca_done': [], 'lock': {'n': 0, 'usd': 0.0, 'last': None},
+                'trk': {}, 'last_d': '', 'skip_d': {}}
+
+    def _load(self):
+        r = self.ex.db.execute("SELECT v FROM us_v1_state WHERE k=?", (self.bot,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def save(self):
+        self.ex.db.execute('INSERT OR REPLACE INTO us_v1_state VALUES (?,?)', (self.bot, json.dumps(self.st)))
+        self.ex.db.commit()
+
+    def b(self, w, s):
+        return self.st['w'][w][s]
+
+    def P(self, s):
+        return float(self.st['px'].get(s) or 0)
+
+    def wants(self, w, s):
+        if w == 'vault':
+            return True
+        ref = s if w == 'core' else 'SPXL'  # 스윙은 SPXL 의 200일선만 봄
+        return (self.st['dec'].get(ref) or {}).get('hold') is True
+
+    def value(self):
+        tot = lev = 0.0
+        for w, s in self.keys:
+            b = self.b(w, s)
+            v = b['qty'] * self.P(s)
+            tot += b['cash'] + v
+            if s in self.lev:
+                lev += v
+        bh = sum(h['cash'] + h['qty'] * self.P(s) for s, h in self.st['bh'].items())
+        return {'tot': tot, 'lev': lev, 'lev_pct': lev / tot * 100 if tot > 0 else 0.0, 'bh': bh, 'deps': self.st['deps']}
+
+    # ── 입금 (30/50/20 → 본진 3:2) ──
+    def deposit(self, usd, sig_d):
+        if not usd > 0:
+            return
+        for w in ('vault', 'core', 'swing'):
+            for s, x in self.ratio[w].items():
+                a = usd * self.split[w] * x
+                self.b(w, s)['cash'] += a
+                self.st['bh'][s]['cash'] += a
+        self.st['deps'] += usd
+        for w, s in self.keys:
+            if self.wants(w, s) and self.b(w, s)['cash'] >= self.min:
+                self._pend_buy(w, s, sig_d)
+
+    def _pend_buy(self, w, s, sig_d):
+        k, p = f'{w}.{s}', self.st['pend'].get(f'{w}.{s}')
+        if p and p['act'] == 'sell':
+            return
+        if p and p['act'] == 'trim':
+            p['buy'] = True
+            return
+        if p and p['act'] == 'buy':
+            return
+        self.st['pend'][k] = {'act': 'buy', 'sig': sig_d}
+
+    # ── 통합 로그 ──
+    def _log(self, d, w, s, side, event, reason, **kw):
+        self.events.append({'d': d, 'sym': s, 'side': side, 'event': event, 'reason': reason, **kw})
+        if self.db is None:
+            return
+        try:
+            ts = dt.datetime.fromtimestamp(self.clock[0], KST).isoformat(timespec='seconds')
+            self.db.log_trade(ts=ts, trade_date=d, market='us', bot=self.bot, mode='dry', symbol=s, currency='USD', side=side, event=event,
+                              strategy=V1_STRAT[w], reason_tag=reason, **kw)
+        except Exception as e:
+            log(f'{s} trade_log 못 적음: {type(e).__name__}')
+
+    # ── 체결 (다음 정규장 시가 · 팔기·줄이기 먼저 → 확정 돈은 금고로 → 사기) ──
+    def _sell(self, w, s, qty, px, d, reason, trim=False):
+        b = self.b(w, s)
+        qty = min(qty, b['qty'])
+        if not qty > 0:
+            return 0.0
+        r = self.ex.submit(s, 'SELL', qty * px, px)
+        if r.get('status') != 'filled' or not r.get('qty'):
+            return None if r.get('status') == 'waiting' else 0.0
+        q = min(float(r['qty']), b['qty'])
+        got, basis = q * px * (1 - self.C), b['avg'] * q
+        full = r.get('kind') == 'fraction_sell' or b['qty'] - q <= 1e-8
+        k = self.st['trk'].get(s) or {}
+        self._log(d, w, s, 'SELL', 'exit', reason, qty=q, signal_px=(self.st['sig_px'].get(s) if self.st.get('sig_px') else None) or px, fill_px=px, fee=q * px * self.C,
+                  pnl=got - basis, pnl_pct=(got - basis) / basis * 100 if basis > 0 else None, mfe_pct=k.get('mfe'), mae_pct=k.get('mae'),
+                  is_above_20ma=k.get('a20'), client_order_id=r.get('cid'))
+        b['qty'] = 0.0 if full else b['qty'] - q
+        if full:
+            b['avg'] = 0.0
+            self.st['trk'].pop(s, None)
+        b['cash'] += got
+        return got
+
+    def _buy(self, w, s, px, d, reason):
+        b = self.b(w, s)
+        spend = b['cash']
+        r = self.ex.submit(s, 'BUY', spend, px)
+        if r.get('status') == 'waiting':
+            return None
+        if r.get('status') != 'filled' or not r.get('qty'):
+            if '안전 모드' in str(r.get('note', '')) and self.st['skip_d'].get(s) != d:
+                self.st['skip_d'][s] = d
+                self._log(d, w, s, 'BUY', 'skip', TAG_SAFE, signal_px=px)
+            return False
+        q = float(r['qty'])
+        if b['qty'] <= 0:
+            self.st['trk'][s] = {'entry': px, 'mfe': 0.0, 'mae': 0.0, 'a20': self.st['a20'].get(s), 'd': d}
+        b['avg'] = (b['avg'] * b['qty'] + spend) / (b['qty'] + q)
+        b['qty'] += q
+        b['cash'] = 0.0
+        self._log(d, w, s, 'BUY', 'entry', reason, qty=q, signal_px=(self.st.get('sig_px') or {}).get(s) or px, fill_px=px, fee=spend * self.C,
+                  is_above_20ma=self.st['a20'].get(s), client_order_id=r.get('cid'))
+        return True
+
+    def fill_day(self, d, O):
+        """d 날 시가에 체결. O(sym) = 그날 시가 (없으면 None → 그 종목은 다음 장 날로)."""
+        self.clock[0] = ny_ts(d, 9, 30) + float(self.v.get('fill_after_open_min', 5)) * 60
+        pend, locked, waited = self.st['pend'], 0.0, False
+        for k, p in list(pend.items()):
+            if p['sig'] >= d or p['act'] not in ('sell', 'trim'):
+                continue
+            w, s = k.split('.')
+            px, b = O(s), self.b(w, s)
+            if not (px and px > 0):
+                continue
+            if p['act'] == 'sell':
+                got = self._sell(w, s, b['qty'], px, d, TAG_OUT) if b['qty'] > 0 else 0.0
+                if got is None:
+                    waited = True
+                    continue
+                del pend[k]
+                continue
+            if b['qty'] > 0 and p.get('frac', 0) > 0:
+                got = self._sell(w, s, b['qty'] * min(1.0, p['frac']), px, d, TAG_LOCK, trim=True)
+                if got is None:
+                    waited = True
+                    continue
+                if got > 0:  # 🔒 확정 돈은 금고로만
+                    b['cash'] -= got
+                    self.st['w']['vault']['VOO']['cash'] += got
+                    locked += got
+            if p.get('buy'):
+                pend[k] = {'act': 'buy', 'sig': p['sig']}
+            else:
+                del pend[k]
+        if locked > 0:
+            L = self.st['lock']
+            L['n'] += 1
+            L['usd'] += locked
+            L['last_fill'] = {'d': d, 'usd': locked}
+        for k, p in list(pend.items()):
+            if p['act'] != 'buy' or p['sig'] >= d:
+                continue
+            w, s = k.split('.')
+            px = O(s)
+            if not (px and px > 0):
+                continue
+            if self.b(w, s)['cash'] >= self.min:
+                r = self._buy(w, s, px, d, (TAG_LOCK if p.get('lock') else TAG_DCA) if w == 'vault' else TAG_IN)
+                if r is None:
+                    waited = True
+                    continue
+            del pend[k]
+        for s, h in self.st['bh'].items():  # 비교용: 규칙 없이 같은 시가에 사서 들고만
+            px = O(s)
+            if h['cash'] >= self.min and px and px > 0:
+                h['qty'] += h['cash'] * (1 - self.C) / px
+                h['cash'] = 0.0
+        if waited and self.st.get('wait_d') != d:
+            self.st['wait_d'] = d
+            self.notify(f'⏳ 미국 v1.0 모의: {d} 주문 접수 시간 밖 → 다음 접수 창까지 대기')
+
+    # ── 마감 판단 ──
+    def _plan_bucket(self, w, s, d):
+        k, b, pend = f'{w}.{s}', self.b(w, s), self.st['pend']
+        p = pend.get(k)
+        if not self.wants(w, s):  # ① 200일선 아래 → 전량 매도
+            if b['qty'] > 0:
+                pend[k] = {'act': 'sell', 'sig': d}
+            else:
+                pend.pop(k, None)
+            return
+        if p and p['act'] == 'trim':
+            p['buy'] = b['cash'] >= self.min
+            return
+        if b['cash'] >= self.min:  # ② 위 → 대기 현금으로 매수
+            pend[k] = {'act': 'buy', 'sig': p['sig'] if p and p['act'] == 'buy' else d, **({'lock': True} if p and p.get('lock') else {})}
+        elif p and p.get('lock'):
+            pass
+        else:
+            pend.pop(k, None)
+
+    def proj(self):
+        """다음 시가 뒤 모습 (① 매도 · ② 매수 · 이미 잡힌 줄이기 반영)."""
+        tot = lev = 0.0
+        for w, s in self.keys:
+            b, p = self.b(w, s), self.st['pend'].get(f'{w}.{s}') or {}
+            v = b['qty'] * self.P(s)
+            tot += b['cash'] + v
+            if s not in self.lev:
+                continue
+            a = p.get('act')
+            pv = 0.0 if a == 'sell' else v * (1 - min(1.0, p.get('frac', 0))) if a == 'trim' else v
+            if (a == 'buy' or (a == 'trim' and p.get('buy'))) and b['cash'] >= self.min:
+                pv += b['cash']
+            lev += pv
+        return tot, lev
+
+    def lock_plan(self, d):
+        """③ 레버리지 ≥ 전체 × 80% (딱 80% 도) → 넘친 돈 = 레버리지 − 전체 × 70%. VOO 는 절대 안 팖."""
+        tot, lev = self.proj()
+        at, to = float(self.v['lock_at']), float(self.v['lock_to'])
+        if not tot > 0 or lev < at * tot - 1e-6:
+            return None
+        ex = lev - to * tot
+        if not ex > 0:
+            return None
+        pend = self.st['pend']
+        lk = [(w, s) for w, s in self.keys if s in self.lev]
+        buys = [(w, s) for w, s in lk if (pend.get(f'{w}.{s}') or {}).get('act') == 'buy' and self.b(w, s)['cash'] >= self.min]
+        bsum = sum(self.b(w, s)['cash'] for w, s in buys)
+        net = min(ex, bsum)
+        cut = {f'{w}.{s}': self.b(w, s)['cash'] * net / bsum for w, s in buys} if net > 0 else {}
+        rest = ex - net
+        keep = [(w, s) for w, s in lk if self.b(w, s)['qty'] > 0 and (pend.get(f'{w}.{s}') or {}).get('act') not in ('sell', 'trim')]
+        kv = sum(self.b(w, s)['qty'] * self.P(s) for w, s in keep)
+        frac = min(1.0, rest / kv) if rest > 0.005 and kv > 0 else 0.0
+        if not frac > 0 and not net > 0:
+            return None
+        return {'d': d, 'tot': tot, 'lev': lev, 'lev_pct': lev / tot * 100, 'ex': ex, 'net': net, 'cut': cut, 'frac': frac,
+                'ks': [f'{w}.{s}' for w, s in keep] if frac > 0 else [], 'parts': {f'{w}.{s}': self.b(w, s)['qty'] * self.P(s) * frac for w, s in keep} if frac > 0 else {}}
+
+    def apply_lock(self, plan, d):
+        pend, vault, moved, trims = self.st['pend'], self.st['w']['vault']['VOO'], 0.0, 0
+        for k, c in plan['cut'].items():  # ② 매수 줄임 → 그 돈은 금고로
+            w, s = k.split('.')
+            b, p = self.b(w, s), pend.get(k)
+            if not p or p['act'] != 'buy':
+                continue
+            a = min(c, b['cash'])
+            b['cash'] -= a
+            vault['cash'] += a
+            moved += a
+            if b['cash'] < self.min:
+                del pend[k]
+        for k in plan['ks']:
+            w, s = k.split('.')
+            b, p = self.b(w, s), pend.get(k)
+            if not b['qty'] > 0 or (p and p['act'] in ('sell', 'trim')):
+                continue
+            pend[k] = {'act': 'trim', 'frac': plan['frac'], 'sig': d, 'buy': False}
+            trims += 1
+            if p and p['act'] == 'buy' and b['cash'] >= self.min:  # 줄이는 칸은 안 삼 → 남은 매수 돈도 금고로
+                vault['cash'] += b['cash']
+                moved += b['cash']
+                b['cash'] = 0.0
+        p = pend.get('vault.VOO')
+        pend['vault.VOO'] = {'act': 'buy', 'sig': p['sig'] if p and p['act'] == 'buy' else d, **({'lock': True} if trims > 0 else {})}
+        self.st['lock']['last'] = {'d': d, 'ex': plan['ex'], 'lev_pct': plan['lev_pct']}
+
+    def decide(self, d, bars_by, idx):
+        st = self.st
+        st['sig_px'] = st.get('sig_px') or {}
+        for s in self.syms:
+            i = (idx.get(s) or {}).get(d)
+            if i is None:
+                continue
+            bar = bars_by[s][i]
+            st['px'][s] = bar['c']
+            st['sig_px'][s] = bar['c']
+            dc = sma_at(bars_by[s], i, int(self.v.get('sma', 200)), float(self.v.get('buffer_pct', 0)))
+            if dc:
+                st['dec'][s] = {'d': d, **dc}
+            st['a20'][s] = above_ma20(bars_by[s], i)
+            k = st['trk'].get(s)
+            if k and k.get('entry'):
+                r = (bar['c'] / k['entry'] - 1) * 100
+                k['mfe'], k['mae'] = max(k['mfe'], r), min(k['mae'], r)
+        m = float(self.v.get('monthly_deposit_usd') or 0)  # 매달 입금 (켠 뒤부터 · 그달 한 번)
+        if m > 0:
+            st['dca_since'] = st['dca_since'] or d
+            ym = d[:7]
+            td = f"{ym}-{int(self.v.get('deposit_day', 1)):02d}"
+            if st['dca_since'] < td <= d and ym not in st['dca_done']:
+                st['dca_done'] = (st['dca_done'] + [ym])[-36:]
+                self.deposit(m, d)
+        for w, s in self.keys:  # ① 이탈 매도 · ② 재진입/입금 매수
+            self._plan_bucket(w, s, d)
+        plan = self.lock_plan(d)  # ③ 가장 나중
+        if plan:
+            self.apply_lock(plan, d)
+        st['last_d'] = d
+        v = self.value()
+        if self.db is not None:
+            self.db.c.execute('INSERT OR REPLACE INTO us_equity VALUES (?,?,?,?,?,?,?)', (self.bot, d, v['tot'], v['bh'], v['deps'], v['lev_pct'], json.dumps(st['px'])))
+            self.db.c.commit()
+        return {'d': d, 'hold': {s: (st['dec'].get(s) or {}).get('hold') for s in self.syms}, 'pend': {k: p['act'] for k, p in st['pend'].items()}, 'lock': plan, **v}
+
+    # ── 돌리기 ──
+    def run(self, bars_by, start, end, now=None, seed=None):
+        """start~end (뉴욕 날짜) 의 확정된 일봉을 차례로: 그날 시가 체결 → 마감 판단. 처음이면 시작 돈을 넣음."""
+        idx = {s: {b['d']: i for i, b in enumerate(bars_by.get(s) or [])} for s in self.syms}
+        final = lambda d: now is None or ny_ts(d, 16, 0) + float(self.v.get('decide_after_close_min', 20)) * 60 <= now  # noqa: E731
+        alld = sorted({b['d'] for s in self.syms for b in bars_by.get(s) or [] if final(b['d'])})
+        st, out = self.st, []
+        if not st['last_d']:  # 처음: 시작 전 마지막 확정 일봉으로 판단만 하고 시작 돈을 넣음 (지난 날 소급 없음)
+            prev = [d for d in alld if d < start]
+            if not prev:
+                raise RuntimeError('시작 날 앞의 일봉이 없음')
+            d0 = prev[-1]
+            for s in self.syms:
+                i = idx[s].get(d0)
+                if i is None:
+                    continue
+                st['px'][s] = bars_by[s][i]['c']
+                st.setdefault('sig_px', {})[s] = bars_by[s][i]['c']
+                dc = sma_at(bars_by[s], i, int(self.v.get('sma', 200)), float(self.v.get('buffer_pct', 0)))
+                if dc:
+                    st['dec'][s] = {'d': d0, **dc}
+                st['a20'][s] = above_ma20(bars_by[s], i)
+            st['last_d'] = d0
+            if float(self.v.get('monthly_deposit_usd') or 0) > 0:
+                st['dca_since'] = d0
+            self.deposit(float(self.v['seed_usd'] if seed is None else seed), d0)
+        for d in alld:
+            if d <= st['last_d'] or d < start or d > end:
+                continue
+            self.fill_day(d, lambda s, d=d: (bars_by[s][idx[s][d]]['o'] if d in idx.get(s, {}) else None))
+            out.append(self.decide(d, bars_by, idx))
+        return out
+
+
+def v1_main(a, cfg):
+    from core.db import DB
+    from core.safety import SafeMode
+    cfg = dict(cfg, v1=dict(cfg['v1']))
+    if cfg['v1'].get('mode') != 'dry':
+        log('v1 mode 는 dry 만 됩니다 → dry 로 돕니다.')
+    if a.seed is not None:
+        cfg['v1']['seed_usd'] = a.seed
+    if a.monthly is not None:
+        cfg['v1']['monthly_deposit_usd'] = a.monthly
+    db = DB(a.log_db)
+    feed = YahooUS()
+    replay = bool(a.v1_replay)
+    bot = 'us_v1_replay' if replay else V1_BOT
+    safe = SafeMode(db, bot)
+    if replay:
+        start, end = a.v1_replay
+        db.c.execute("DELETE FROM trade_log WHERE bot=?", (bot,))  # 백테스트 줄은 매번 새로 (모의 운영 줄 us_v1 은 안 건드림)
+        db.c.execute("DELETE FROM us_equity WHERE bot=?", (bot,))
+        db.c.execute("DELETE FROM safe_mode WHERE bot=?", (bot,))
+        db.c.commit()
+        v1 = UsV1(cfg, db, ':memory:', notify=lambda t: None, bot=bot, safe=safe)
+    else:
+        now = time.time()
+        end = ny_date(now)
+        start = ny_date(now - 10 * 86400)
+        os.makedirs(os.path.dirname(os.path.abspath(a.v1_db)), exist_ok=True)
+        v1 = UsV1(cfg, db, a.v1_db, bot=bot, safe=safe)
+        if v1.st['last_d']:
+            start = v1.st['last_d']
+    try:
+        bars = {s: feed.bars(s, start, end) for s in v1.syms}
+        safe.ok()
+    except Exception as e:
+        safe.error(e)
+        log(f'시세 못 받음: {type(e).__name__} → 종료'); return 1
+    if not replay and not v1.st['last_d']:
+        fin = [b['d'] for b in bars['SPXL'] if ny_ts(b['d'], 16, 20) <= time.time()]
+        start = (dt.date.fromisoformat(fin[-1]) + dt.timedelta(days=1)).isoformat() if fin else start
+    rows = v1.run(bars, start, end, now=time.time())
+    v = v1.value()
+    if not replay:
+        v1.save()
+        log(f"미국 v1.0 모의 · 마지막 판단 {v1.st['last_d']} · 새로 본 날 {len(rows)}일")
+        for w, s in v1.keys:
+            dc = v1.st['dec'].get('SPXL' if w == 'swing' else s) or {}
+            b = v1.b(w, s)
+            log(f"  {s:5s} {'보유' if b['qty'] > 0 else '현금'} ${b['cash'] + b['qty'] * v1.P(s):,.2f}" + (f" · 200일선 {'위' if dc.get('hold') else '아래'} ({dc.get('dist_pct', 0):+.1f}%)" if w != 'vault' and dc else ''))
+        for k, p in v1.st['pend'].items():
+            log(f"  다음 시가 계획: {k.split('.')[1]} {p['act']}")
+    else:
+        log(f'미국 v1.0 백테스트 {start} ~ {end} · {len(rows)}거래일 · 시작 ${cfg["v1"]["seed_usd"]:,.0f}' + (f' · 매달 ${cfg["v1"]["monthly_deposit_usd"]:,.0f}' if cfg['v1'].get('monthly_deposit_usd') else ''))
+    dep = v['deps'] or 1
+    n = lambda tag: sum(1 for e in v1.events if e['reason'] == tag)  # noqa: E731
+    log(f"  자산 ${v['tot']:,.2f} ({(v['tot'] / dep - 1) * 100:+.2f}%) · 그냥 들고 있었으면 ${v['bh']:,.2f} ({(v['bh'] / dep - 1) * 100:+.2f}%) · 넣은 돈 ${v['deps']:,.2f}")
+    log(f"  레버리지 비중 {v['lev_pct']:.1f}% · 200일선 매수 {n(TAG_IN)} · 이탈 매도 {n(TAG_OUT)} · 🔒 80→70 {v1.st['lock']['n']}번 (${v1.st['lock']['usd']:,.2f} → VOO)")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='유진 미국 주문 실행 (소수점·달러 금액) · 기본 dry')
     ap.add_argument('--config', default=os.path.join(ROOT, 'config', 'settings_us.json'))
@@ -337,20 +836,29 @@ def main(argv=None):
     ap.add_argument('--buy'); ap.add_argument('--sell')
     ap.add_argument('--usd', type=float); ap.add_argument('--px', type=float)
     ap.add_argument('--flush', action='store_true')
-    ap.add_argument('--live', action='store_true')
+    ap.add_argument('--live', action='store_true', help='쓸 수 없음 (실전 주문은 서버 앱만)')
+    ap.add_argument('--v1', action='store_true', help='미국 v1.0 모의 한 번')
+    ap.add_argument('--v1-replay', nargs=2, metavar=('START', 'END'), help='미국 v1.0 백테스트 (YYYY-MM-DD 두 개)')
+    ap.add_argument('--seed', type=float, help='v1 시작 돈 (달러)')
+    ap.add_argument('--monthly', type=float, help='v1 매달 입금 (달러)')
+    ap.add_argument('--log-db', default=os.path.join(ROOT, 'db', 'trades.db'), help='통합 로그 trade_log 가 있는 DB')
+    ap.add_argument('--v1-db', default=os.path.join(ROOT, 'db', 'us_v1.db'), help='v1 모의 장부')
     ap.add_argument('--share-runner-key', action='store_true', help='pt-srv 러너와 같은 토스 키 (토큰 충돌 위험)')
     a = ap.parse_args(argv)
+    if a.live:
+        log('--live 는 쓸 수 없음: ' + lock.LOCK_MSG); return 2
     cfg = json.load(open(a.config, encoding='utf-8'))
+    if cfg.get('mode') != 'dry':
+        log(f"settings mode '{cfg.get('mode')}' 는 무시 → dry (모의) 로만 돕니다.")
+    if a.v1 or a.v1_replay:
+        return v1_main(a, cfg)
     if a.window:
         s, e, op = frac_window(time.time())
         log(f"소수점·금액 주문 접수 창 KST {kst_s(s)} ~ {kst_s(e)} · 지금 {'접수 가능' if op else '접수 불가'} · 미국 {'서머타임' if us_dst(time.time()) else '표준시'}")
         return 0
-    live = a.live and cfg.get('mode') == 'live' and os.environ.get('USBOT_LIVE_CONFIRM') == 'yes'
-    if a.live and not live:
-        log('실전 조건 안 맞음 (--live + settings mode=live + USBOT_LIVE_CONFIRM=yes) → 종료'); return 2
-    client = TossClient(load_keys(share_runner_key=a.share_runner_key), allow_orders=True) if live else None
-    os.makedirs(os.path.dirname(a.db), exist_ok=True)
-    ex = UsExecutor(cfg, a.db, client=client, live=live)
+    if a.db != ':memory:':
+        os.makedirs(os.path.dirname(os.path.abspath(a.db)), exist_ok=True)
+    ex = UsExecutor(cfg, a.db, client=None, live=False)  # 잠금: 실전 주문 길 없음
     log(f"모드: {'🔴 실전' if ex.live else '🟢 dry (모의 · 주문 API 안 부름)'}")
     if a.flush:
         for r in ex.tick():

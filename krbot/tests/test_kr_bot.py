@@ -13,6 +13,7 @@ sys.path.insert(0, ROOT)
 from bots import kr_bot as K  # noqa: E402
 from core import toss_client as T  # noqa: E402
 from core.db import DB  # noqa: E402
+from tests._unlock import unlocked_for_test  # noqa: E402
 
 CFG = K.load_cfg(os.path.join(ROOT, 'config', 'settings_kr.json'))
 
@@ -113,8 +114,13 @@ class TestClientSafety(unittest.TestCase):
         c = T.TossClient({'k1': 'a' * 10, 'k2': 'b' * 10}, allow_orders=False, opener=self.fail_open)
         with self.assertRaises(T.TossError) as e:
             c.place_order('091160', 'BUY', 1, 'KRW', 'x')
-        self.assertEqual(e.exception.code, 'orders-off')
+        self.assertEqual(e.exception.code, 'orders-locked')  # 잠금이 먼저
+        with unlocked_for_test():
+            with self.assertRaises(T.TossError) as e:
+                c.place_order('091160', 'BUY', 1, 'KRW', 'x')
+            self.assertEqual(e.exception.code, 'orders-off')
 
+    @unlocked_for_test()
     def test_currency_split(self):
         self.assertEqual(T.currency_of('091160'), 'KRW')
         self.assertEqual(T.currency_of('SPXL'), 'USD')
@@ -150,8 +156,7 @@ class TestClientSafety(unittest.TestCase):
 
 
 class TestLiveGuard(unittest.TestCase):
-    def test_live_needs_all_three(self):
-        os.environ.pop('KRBOT_LIVE_CONFIRM', None)
+    def test_live_flag_always_refused(self):
         d = tempfile.mkdtemp()
         self.assertEqual(K.main(['--live', '--db', os.path.join(d, 't.db')]), 2)
 
