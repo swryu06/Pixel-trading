@@ -121,8 +121,8 @@ class T(unittest.TestCase):
         self.assertTrue(e.live)
         r = e.submit('AAPL', 'BUY', 5.129, 200)
         self.assertEqual(r['status'], 'filled')
-        self.assertEqual(f.calls[0][:4], ('amount', 'AAPL', 'BUY', 5.13)); self.assertTrue(f.calls[0][4].startswith('yj-'))
-        self.assertAlmostEqual(e.pos('AAPL')[0], 5.13 / 200)
+        self.assertEqual(f.calls[0][:4], ('amount', 'AAPL', 'BUY', 5.12)); self.assertTrue(f.calls[0][4].startswith('yj-'))
+        self.assertAlmostEqual(e.pos('AAPL')[0], 5.12 / 200)
 
     @unlocked_for_test()
     def test_live_unsupported_switches_to_integer(self):

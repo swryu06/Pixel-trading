@@ -17,6 +17,9 @@
   "banned_symbols": ["VOO", "SPXL", "TQQQ", "NVDL", "TSLL"],
   "_banned_note": "주식팀(태민·지훈) 종목은 유진이 주문하지 않음. 국내 종목(6자리)은 이 봇이 아예 받지 않음.",
   "client_order_prefix": "yj-",
+  "paper_cash_usd": 700,
+  "_paper_cash_note": "유진 모의 현금 (약 100만 원). 모자라면 줄여 사지 않고 건너뜀. 실전은 토스 매수 가능 금액을 봄.",
+  "round_cents": true,
   "v1": {
     "name": "미국 v1.0 (태민 매수 · 지훈 매도) 모의",
     "mode": "dry",

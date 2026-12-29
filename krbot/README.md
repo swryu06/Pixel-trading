@@ -49,9 +49,8 @@ sqlite3 db/trades.db "select trade_date,ticker,cash_krw,need_krw from trades whe
 - 러너 키를 같이 쓰려면 `--share-runner-key` (비추천).
 - 키는 채팅·git·로그에 절대 넣지 않습니다. 출금·이체·환전 기능은 코드에 없습니다.
 
-## 실전 (나중에, 모의 확인 뒤)
-세 가지가 모두 있어야 켜집니다: `settings_kr.json` 의 `"mode": "live"` + `--live` + `KRBOT_LIVE_CONFIRM=yes`.
-시작 전 원화 매수 가능 금액이 칸 현금 합계보다 적으면 종료합니다. 하루 주문 20건 · 1회 50만 원 한도.
+## 실전은 여기서 못 함 (잠금)
+krbot 은 모의·백테스트·분석 전용입니다. 실전 주문은 서버 앱만 냅니다 (`core/lock.py`). `--live`·환경변수·설정으로 풀 수 없습니다.
 
 ## 유진 미국 주문 실행 (`bots/us_bot.py`) · 소수점(달러 금액)
 
@@ -65,16 +64,19 @@ sqlite3 db/trades.db "select trade_date,ticker,cash_krw,need_krw from trades whe
 - 최소 주문 금액은 문서에 없음 (추측 안 함).
 
 동작:
-- 접수 시간 밖이면 대기열에 넣고 알림 → 창이 열리면 `--flush` (또는 `tick()`) 때 보냄. 30시간 넘으면 버리고 알림.
+- 접수 시간 밖이면 대기열에 넣고 알림 → 창이 열리면 `--flush` (또는 `tick()`) 때 보냄. 30시간(주말 뺌) 넘으면 버리고 알림. 보낼 때 가격을 새로 받음.
 - 금액 주문을 못 쓰면 (설정 `fractional: false` 또는 토스가 거부) 정수 주로 자동 전환, 잔돈은 현금. 1주도 못 사면 `skipped_insufficient_cash`.
+- 현금이 모자라면 줄여 사지 않고 건너뜀 · 답을 못 받은 주문은 'unknown' 으로 적고 그날 같은 종목 매수를 멈춤 · 매도는 하루 한도로 막지 않음.
+- 체결·건너뜀은 `trade_log` 에 `bot='yujin_us'` 로 적음.
 - 주식팀 종목(VOO·SPXL·TQQQ·NVDL·TSLL)과 국내 종목은 거절. 주문 번호는 `yj-` 로 시작. 매도는 유진 장부 수량만.
-- 실전은 `--live` + `settings_us.json` 의 `mode: live` + `USBOT_LIVE_CONFIRM=yes` 셋 다 있어야 함 (사용자 승인 전에는 켜지 않음).
+- 실전 주문은 잠겨 있음 (위 '잠금').
 
 ```
 python3 -m bots.us_bot --window                       # 지금 접수 창 (KST)
 python3 -m bots.us_bot --buy AAPL --usd 5 --px 200    # 모의 매수
 python3 -m bots.us_bot --flush                        # 대기열 처리
-python3 -m unittest tests.test_us_bot                 # 시험 13개
+python3 -m bots.us_bot --safe-reset                   # 유진 안전 모드 풀기
+python3 -m unittest tests.test_us_bot tests.test_yujin_edge
 ```
 
 ## 3개 시장 통합 기초 (kr / us / crypto)

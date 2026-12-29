@@ -42,7 +42,10 @@ from core.toss_client import TossClient, TossError, load_keys, market_of  # noqa
 
 KST = dt.timezone(dt.timedelta(hours=9))
 OUT_HOURS = ('amount-order-outside-regular-hours', 'fractional-quantity-outside-regular-hours', 'order-hours-closed')
-NOT_SUPPORTED = ('order-type-not-allowed', 'market-not-supported-for-stock', 'invalid-request')  # 금액 주문 자체가 안 됨 → 정수 주로
+NOT_SUPPORTED = ('order-type-not-allowed', 'market-not-supported-for-stock', 'invalid-request')  # 금액 주문이 안 됨 → 정수 주로
+ALL_INTEGER = ('order-type-not-allowed',)  # 이것만 이번 실행 전체를 정수 주로 · 종목 문제는 그 종목만 · 요청 모양 문제는 그 주문만
+BOT = 'yujin_us'  # trade_log · safe_mode 이름 (주식팀 us_v1 과 안 섞임)
+SKIP_CASH = 'skipped_insufficient_cash'
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS us_orders (
   cid TEXT PRIMARY KEY, ts REAL, day TEXT, symbol TEXT, side TEXT, mode TEXT,
@@ -97,7 +100,30 @@ def regular_open(ts, cal=None):
         return False
     off = 4 if us_dst(ts) else 5
     wd = (dt.datetime.fromtimestamp(ts, dt.timezone.utc) - dt.timedelta(hours=off)).weekday()
-    return (cal is not None or wd < 5) and s <= ts < e1 + 3600
+    return (bool(cal) or wd < 5) and s <= ts < e1 + 3600
+
+
+def next_window(ts):
+    """아직 안 끝난 가장 가까운 평일 접수 창 (start_ts, end_ts). 휴장일은 달력이 있어야 알 수 있음."""
+    for i in range(5):
+        t = ts + i * 86400
+        s, e, _ = frac_window(t)
+        off = 4 if us_dst(t) else 5
+        if ts < e and (dt.datetime.fromtimestamp(s, dt.timezone.utc) - dt.timedelta(hours=off)).weekday() < 5:
+            return s, e
+    return 0.0, 0.0
+
+
+def open_hours_waited(a, b):
+    """a~b 사이 시간(시) 중 뉴욕 토·일은 뺌 (주말에 넣은 주문이 월요일 창 전에 버려지지 않게)."""
+    n, t = 0.0, a
+    while t < b:
+        step = min(900.0, b - t)
+        off = 4 if us_dst(t) else 5
+        if (dt.datetime.fromtimestamp(t, dt.timezone.utc) - dt.timedelta(hours=off)).weekday() < 5:
+            n += step
+        t += step
+    return n / 3600
 
 
 def kst_s(ts):
@@ -107,8 +133,11 @@ def kst_s(ts):
 class UsExecutor:
     """주문 실행기. client=None 이면 dry (모의). notify(text) 로 알림."""
 
-    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None, safe=None):
+    def __init__(self, cfg, db_path=':memory:', client=None, live=False, notify=None, now=time.time, calendar=None, safe=None, logdb=None, quote=None):
         self.safe = safe  # core.safety.SafeMode (없으면 안 씀) · API 오류 3번 연속 → 이 봇만 매수 정지
+        self.logdb = logdb  # core.db.DB (없으면 trade_log 에 안 적음)
+        self.quote = quote  # quote(종목) → 지금 가격 (대기 주문을 보낼 때 낡은 가격 대신 · REST)
+        self.int_syms, self._q = set(), False
         self.cfg = cfg
         self.lim = cfg.get('limits') or {}
         self.live = bool(live and client is not None and getattr(client, 'allow_orders', False) and not lock.locked())  # 잠금 중엔 언제나 dry
@@ -119,6 +148,8 @@ class UsExecutor:
         self.fractional = bool(cfg.get('fractional', True))
         self.db = sqlite3.connect(db_path)
         self.db.executescript(SCHEMA)
+        if cfg.get('paper_cash_usd') is not None:  # 모의 현금 (처음 한 번만 넣음)
+            self.db.execute("INSERT OR IGNORE INTO us_cash VALUES ('usd', ?)", (float(cfg['paper_cash_usd']),))
         self.db.commit()
 
     # ── 작은 도구 ──
@@ -135,8 +166,50 @@ class UsExecutor:
     def _day(self):
         return dt.datetime.fromtimestamp(self.now(), KST).strftime('%Y-%m-%d')
 
+    def _ny0(self):
+        return ny_ts(ny_date(self.now()), 0, 0)
+
     def _count_today(self):
-        return self.db.execute("SELECT COUNT(*) FROM us_orders WHERE day=? AND status NOT IN ('rejected','skipped')", (self._day(),)).fetchone()[0]
+        """뉴욕 날짜로 셈 (한국 자정이 장 중간이라 한국 날짜로 세면 한도가 두 배가 됨)."""
+        return self.db.execute("SELECT COUNT(*) FROM us_orders WHERE ts>=? AND status NOT IN ('rejected','skipped')", (self._ny0(),)).fetchone()[0]
+
+    def _unsure(self, symbol):
+        """오늘 (뉴욕) 결과를 아직 모르는 주문이 있나 → 같은 종목을 또 사지 않음."""
+        return self.db.execute("SELECT 1 FROM us_orders WHERE symbol=? AND ts>=? AND status IN ('pending','unknown') LIMIT 1", (symbol, self._ny0())).fetchone() is not None
+
+    def cash(self):
+        """쓸 수 있는 달러. None = 잔고를 따지지 않음 (설정 없음). 실전은 토스 매수 가능 금액 (못 읽으면 TossError)."""
+        if self.live:
+            f = getattr(self.client, 'usd_cash', None)
+            return f() if f else None
+        r = self.db.execute("SELECT v FROM us_cash WHERE k='usd'").fetchone()
+        return r[0] if r else None
+
+    def _pay(self, d):
+        if not self.live:
+            self.db.execute("UPDATE us_cash SET v=v+? WHERE k='usd'", (d,))
+
+    def _log(self, symbol, side, event, reason, **kw):
+        """통합 로그 (kr_bot · us_v1 과 같은 칸). 로그 실패가 주문을 막지 않음."""
+        if self.logdb is None:
+            return
+        try:
+            t = dt.datetime.fromtimestamp(self.now(), KST)
+            self.logdb.log_trade(ts=t.isoformat(timespec='seconds'), trade_date=ny_date(self.now()), market='us', bot=BOT, mode='live' if self.live else 'dry',
+                                 symbol=symbol, currency='USD', side=side, event=event, strategy='yujin_exec', reason_tag=reason, **kw)
+        except Exception as e:
+            log(f'{symbol} trade_log 못 적음: {type(e).__name__}')
+
+    def _fill(self, symbol, side, qty, usd, fee, sig_px, px, cid, kind):
+        """체결 반영: 장부 · 현금 · 통합 로그. usd = 수수료 뺀 값(매도는 받은 돈, 매수는 든 돈)."""
+        q0, c0 = self.pos(symbol)
+        self._apply(symbol, side, qty, usd)
+        self._pay(-usd if side == 'BUY' else usd)
+        kw = {}
+        if side == 'SELL':
+            basis = c0 * min(1.0, qty / q0) if q0 > 0 else 0.0
+            kw = {'pnl': usd - basis, 'pnl_pct': (usd - basis) / basis * 100 if basis > 0 else None}
+        self._log(symbol, side, 'entry' if side == 'BUY' else 'exit', 'yujin_' + side.lower(), qty=qty, signal_px=sig_px, fill_px=px, fee=fee, client_order_id=cid, note=kind, **kw)
 
     def _cid(self, symbol, side):
         n = self.db.execute('SELECT COUNT(*) FROM us_orders').fetchone()[0] + 1
@@ -174,7 +247,7 @@ class UsExecutor:
             return '종목 형식 아님'
         if symbol in (self.cfg.get('banned_symbols') or []):
             return '주식팀 종목은 유진이 주문하지 않음'
-        if not (isinstance(usd, (int, float)) and math.isfinite(usd) and usd > 0):
+        if isinstance(usd, bool) or not (isinstance(usd, (int, float)) and math.isfinite(usd) and usd > 0):
             return '금액이 이상함'
         if not (isinstance(px, (int, float)) and math.isfinite(px) and px > 0):
             return '기준 가격 없음'
@@ -182,38 +255,69 @@ class UsExecutor:
             return '안전 모드: 매수 정지 (API 오류 3번 연속 · 사람이 풀어야 함)'
         if side == 'BUY' and usd > float(self.lim.get('max_order_usd', 100)) + 1e-9:
             return f"한 건 한도 ${self.lim.get('max_order_usd', 100)} 넘음"
-        if usd < float(self.lim.get('min_order_usd', 1)) - 1e-9:
+        if usd < float(self.lim.get('min_order_usd', 1)) - 1e-9 and not (side == 'SELL' and self._is_all(symbol, usd, px)):  # 남은 것 전부 팔기는 최소 금액 아래도 됨
             return f"최소 ${self.lim.get('min_order_usd', 1)} 미만"
-        if self._count_today() >= int(self.lim.get('max_orders_per_day', 10)):
+        if side == 'BUY' and self._count_today() >= int(self.lim.get('max_orders_per_day', 10)):  # 매도는 한도로 막지 않음
             return '하루 주문 수 한도'
+        if side == 'BUY' and self._unsure(symbol):
+            return '앞 주문 결과 확인 중 → 같은 종목 매수 안 함 (두 번 사기 방지)'
         return ''
+
+    def _is_all(self, symbol, usd, px):
+        have, _ = self.pos(symbol)
+        return have > 0 and usd >= have * px * 0.995
 
     # ── 주문 ──
     def submit(self, symbol, side, usd, px, _queued=False):
         """주문 요청. usd = 달러 금액 · px = 기준 가격 (모의 체결·정수 주 계산용). 돌려줌: dict(status=filled|waiting|skipped|rejected|pending)."""
-        symbol = str(symbol or '').upper()
+        symbol, self._q = str(symbol or '').upper(), bool(_queued)
+        if self.cfg.get('round_cents') and isinstance(usd, float) and math.isfinite(usd):
+            usd = math.floor(usd * 100 + 1e-6) / 100  # 토스에 보내는 값과 같게 센트 아래 버림
         why = self._check(symbol, side, usd, px)
         if why:
+            if _queued:
+                self.notify(f'🚫 유진 미국 대기 주문 안 보냄: {symbol} {side} · {why}')
             return self._rec(self._cid(symbol or 'X', side if side in ('BUY', 'SELL') else 'X'), symbol, str(side), 'none', usd if isinstance(usd, (int, float)) else 0, 0, px if isinstance(px, (int, float)) else 0, 'rejected', note=why)
         ts, cal = self.now(), self._calendar()
         if side == 'SELL':
             have, _ = self.pos(symbol)
             if have <= 0:
                 return self._rec(self._cid(symbol, side), symbol, side, 'none', usd, 0, px, 'rejected', note='장부에 보유 없음 (유진이 산 것만 팖)')
-        if self.fractional:
+        whole = side == 'SELL' and self._is_all(symbol, usd, px) and abs(have - round(have)) > 1e-6  # 소수 주를 든 채 전량 매도 → 정수로는 다 못 팖
+        if (self.fractional and symbol not in self.int_syms) or whole:
             s, e, op = frac_window(ts, cal)
             if not op:
                 return self._wait(symbol, side, usd, px, s, e, _queued)
-            return self._amount(symbol, side, usd, px)
+            short = self._short(symbol, side, usd, px)
+            return short or self._amount(symbol, side, usd, px)
         if not regular_open(ts, cal):
             s, e, _ = frac_window(ts, cal)
             return self._wait(symbol, side, usd, px, s, e + 3600 if e else 0, _queued)
-        return self._integer(symbol, side, usd, px, '설정 fractional=false')
+        return self._short(symbol, side, usd, px) or self._integer(symbol, side, usd, px, '토스가 이 종목 금액 주문을 거부' if symbol in self.int_syms else '정수 주 모드')
+
+    def _short(self, symbol, side, usd, px):
+        """매수인데 현금이 모자라면 건너뜀 (줄여서 사지 않음). 괜찮으면 None."""
+        if side != 'BUY':
+            return None
+        try:
+            have = self.cash()
+        except TossError as e:
+            if self.safe is not None:
+                self.safe.error(e)
+            self.notify(f'⚠ 유진 미국 {symbol}: 달러 잔고를 못 읽음 → 이번 매수 안 함')
+            return self._rec(self._cid(symbol, side), symbol, side, 'none', usd, 0, px, 'rejected', note='잔고 조회 실패')
+        if have is None or have + 1e-9 >= usd:
+            return None
+        self.notify(f'⏭ 유진 미국 {symbol} 매수 ${usd:.2f}: 현금 ${have:.2f} 뿐 → 건너뜀')
+        self._log(symbol, side, 'skip', SKIP_CASH, signal_px=px, note=f'cash {have:.2f} < {usd:.2f}')
+        return self._rec(self._cid(symbol, side), symbol, side, 'none', usd, 0, px, 'skipped', note=f'{SKIP_CASH} · 현금 ${have:.2f}')
 
     def _wait(self, symbol, side, usd, px, s, e, queued):
         if not queued:
             self.db.execute('INSERT INTO us_queue (ts, symbol, side, usd, px, state, note) VALUES (?,?,?,?,?,?,?)', (self.now(), symbol, side, usd, px, 'waiting', ''))
             self.db.commit()
+            if not (self._cal or self.live):  # 달력이 없으면 평일 기준 (주말 창을 알려 주지 않게)
+                s, e = next_window(self.now())
             nxt = f'다음 접수 창 KST {kst_s(s)} ~ {kst_s(e)}' if s and s > self.now() else '다음 정규장 접수 창에서 보냄'
             self.notify(f'⏳ 유진 미국 주문 대기: {symbol} {side} ${usd:.2f} · 소수점 주문 접수 시간 밖 · {nxt}')
         return {'symbol': symbol, 'side': side, 'usd': usd, 'status': 'waiting', 'note': '접수 시간 밖 → 대기열'}
@@ -228,8 +332,13 @@ class UsExecutor:
                 return self._sell_all(symbol, have, px, cid)
         if not self.live:
             fpx = px * (1 + slip if side == 'BUY' else 1 - slip)
-            qty = math.floor(usd * (1 - fee) / fpx * 1e6) / 1e6
-            self._apply(symbol, side, qty, usd)
+            qty = math.floor(usd * ((1 - fee) if side == 'BUY' else 1) / fpx * 1e6) / 1e6  # 매도 수수료는 받은 돈에서 뺌 (수량에서 또 빼지 않음)
+            if side == 'SELL':
+                qty = min(qty, have)
+            if not qty > 0:
+                return self._rec(cid, symbol, side, 'amount', usd, 0, fpx, 'skipped', note='소수 6자리로도 0주')
+            f = usd * fee if side == 'BUY' else qty * fpx * fee
+            self._fill(symbol, side, qty, usd if side == 'BUY' else qty * fpx - f, f, px, fpx, cid, 'amount')
             return self._rec(cid, symbol, side, 'amount', usd, qty, fpx, 'filled', note='모의 체결 (달러 금액)')
         try:
             oid = self.client.place_order_amount(symbol, side, usd, cid)
@@ -241,8 +350,10 @@ class UsExecutor:
         qty = math.floor(have * 1e6 + 1e-6) / 1e6
         if not self.live:
             slip = float((self.cfg.get('costs') or {}).get('slippage_side_pct', 0)) / 100
-            self._apply(symbol, 'SELL', have, 0)
-            return self._rec(cid, symbol, 'SELL', 'fraction_sell', qty * px * (1 - slip), qty, px * (1 - slip), 'filled', note='모의 체결 (소수 수량 전량 매도)')
+            fpx = px * (1 - slip)
+            f = qty * fpx * float((self.cfg.get('costs') or {}).get('fee_side_pct', 0)) / 100
+            self._fill(symbol, 'SELL', have, qty * fpx - f, f, px, fpx, cid, 'fraction_sell')
+            return self._rec(cid, symbol, 'SELL', 'fraction_sell', qty * fpx, qty, fpx, 'filled', note='모의 체결 (소수 수량 전량 매도)')
         try:
             oid = self.client.place_order_us_qty(symbol, 'SELL', qty, cid)
         except TossError as e:
@@ -253,19 +364,23 @@ class UsExecutor:
         """안전장치: 정수 주(1주 단위)로 전환 · 남는 잔돈은 현금으로 둠."""
         cid = self._cid(symbol, side)
         slip = float((self.cfg.get('costs') or {}).get('slippage_side_pct', 0)) / 100
+        fee = float((self.cfg.get('costs') or {}).get('fee_side_pct', 0)) / 100
         if side == 'BUY':
-            qty = int(usd // (px * (1 + slip)))
+            qty = int(usd / (px * (1 + slip) * (1 + fee)) + 1e-9)  # 수수료까지 넣어도 금액을 안 넘게
         else:
             have, _ = self.pos(symbol)
-            qty = min(int(have), int(round(usd / px)))
+            qty = int(have + 1e-6) if self._is_all(symbol, usd, px) else min(int(have + 1e-6), int(usd / px + 1e-9))  # 요청 금액보다 많이 팔지 않음
         if qty < 1:
             self.notify(f'⏭ 유진 미국 {symbol} {side}: ${usd:.2f} 로는 1주(${px:.2f})를 못 채움 → 건너뜀 · 현금 유지 ({why})')
-            return self._rec(cid, symbol, side, 'integer', usd, 0, px, 'skipped', note=f'skipped_insufficient_cash · {why}')
+            tag = SKIP_CASH if side == 'BUY' else 'skipped_less_than_one_share'
+            self._log(symbol, side, 'skip', tag, signal_px=px, note=why)
+            return self._rec(cid, symbol, side, 'integer', usd, 0, px, 'skipped', note=f'{tag} · {why}')
         left = usd - qty * px if side == 'BUY' else 0.0
         note = f'정수 주 전환 ({why}) · 잔돈 ${max(0.0, left):.2f} 현금'
         if not self.live:
             fpx = px * (1 + slip if side == 'BUY' else 1 - slip)
-            self._apply(symbol, side, qty, qty * fpx)
+            f = qty * fpx * fee
+            self._fill(symbol, side, qty, qty * fpx + (f if side == 'BUY' else -f), f, px, fpx, cid, 'integer')
             return self._rec(cid, symbol, side, 'integer', qty * fpx, qty, fpx, 'filled', note='모의 체결 · ' + note)
         try:
             oid = self.client.place_order_us_qty(symbol, side, qty, cid)
@@ -280,57 +395,111 @@ class UsExecutor:
         if code in OUT_HOURS:  # 우리 시계와 토스가 다름 (반일장 등) → 대기
             self._rec(cid, symbol, side, kind, usd, 0, px, 'rejected', note=f'토스: 접수 시간 밖 ({code})')
             s, en, _ = frac_window(self.now(), self._calendar())
-            return self._wait(symbol, side, usd, px, s, en, False)
+            return self._wait(symbol, side, usd, px, s, en, self._q)  # 대기열에서 온 주문이면 새 줄을 또 만들지 않음
         if kind == 'amount' and code in NOT_SUPPORTED:  # 금액 주문 미지원 → 억지로 우회 안 하고 정수 주로
             self._rec(cid, symbol, side, kind, usd, 0, px, 'rejected', note=f'토스: 금액 주문 거부 ({code}) → 정수 주 전환')
-            self.fractional = False
-            self.notify(f'⚠ 유진 미국: 토스가 달러 금액 주문을 거부 ({code}) → 이번 실행부터 정수 주로 전환 · 잔돈은 현금')
+            if code in ALL_INTEGER:
+                self.fractional = False
+            elif code == 'market-not-supported-for-stock':
+                self.int_syms.add(symbol)
+            who = '이번 실행부터' if code in ALL_INTEGER else f'{symbol} 만' if symbol in self.int_syms else '이 주문만'
+            self.notify(f'⚠ 유진 미국: 토스가 달러 금액 주문을 거부 ({code}) → {who} 정수 주로 전환 · 잔돈은 현금')
             if not regular_open(self.now(), self._calendar()):
                 s, en, _ = frac_window(self.now(), self._calendar())
-                return self._wait(symbol, side, usd, px, s, en + 3600 if en else 0, False)
+                return self._wait(symbol, side, usd, px, s, en + 3600 if en else 0, self._q)
             return self._integer(symbol, side, usd, px, f'토스 거부 {code}')
-        why = f"토스 거절 {getattr(e, 'status', 0)} {code}"
+        st = int(getattr(e, 'status', 0) or 0)
+        if (st == 0 and code == 'network') or st >= 500 or code in ('request-in-progress', 'idempotency-key-conflict'):  # 주문이 들어갔는지 모름 → 거절로 적으면 두 번 사게 됨
+            self.notify(f'🚨 유진 미국 {symbol} {side} ${usd:.2f}: 답을 못 받음 → 들어갔을 수 있음 · 토스 앱에서 확인 필요 · 오늘 이 종목 새 매수는 멈춤')
+            return self._rec(cid, symbol, side, kind, usd, 0, px, 'unknown', note=f'답 못 받음 {st} {code}')
+        why = f"토스 거절 {st} {code}"
         self.notify(f'🚨 유진 미국 {symbol} {side} ${usd:.2f}: {why}')
         return self._rec(cid, symbol, side, kind, usd, 0, px, 'rejected', note=why)
 
     def _settle(self, cid, symbol, side, kind, usd, px, oid, note=''):
         end = self.now() + float(self.lim.get('order_fill_timeout_sec', 30))
-        st = {}
+        st, err = {}, None
         while True:
             try:
-                st = self.client.order_f(oid)
-            except TossError:
-                st = {}
+                st = self.client.order_f(oid) or {}
+            except TossError as e:
+                st, err = {}, e
             if st.get('status') in ('FILLED', 'CANCELED', 'REJECTED') or self.now() >= end:
                 break
             time.sleep(1)
-        if self.safe is not None and st:
-            self.safe.ok()
+        if self.safe is not None:
+            if st:
+                self.safe.ok()
+            elif err is not None:
+                self.safe.error(err)
+        return self._book(cid, symbol, side, kind, usd, px, oid, st, note)
+
+    def _book(self, cid, symbol, side, kind, usd, px, oid, st, note='', done=(0.0, 0.0), quiet=False):
+        """토스가 알려 준 누적 체결에서 아직 안 적은 만큼만 장부에 넣음. done = (이미 적은 수량, 금액)."""
         q, apx = float(st.get('filled_qty') or 0), st.get('avg_px') or px
-        if q > 0:
-            self._apply(symbol, side, q, float(st.get('filled_usd') or q * apx))
-        status = 'filled' if st.get('status') == 'FILLED' else 'pending' if st.get('status') not in ('CANCELED', 'REJECTED') else 'rejected'
-        if status != 'filled':
-            self.notify(f"⚠ 유진 미국 {symbol} {side}: 체결 확인 안 됨 ({st.get('status') or '답 없음'}) · 주문 번호 끝 {cid[-6:]}")
-        return self._rec(cid, symbol, side, kind, float(st.get('filled_usd') or usd), q, apx, status, order_id=oid, note=note)
+        amt = float(st.get('filled_usd') or q * apx)
+        if q - done[0] > 1e-9:
+            fee = 0.0 if done[0] else float(st.get('commission') or 0) + float(st.get('tax') or 0)
+            net = amt - done[1] + (fee if side == 'BUY' else -fee)
+            self._fill(symbol, side, q - done[0], net, fee, px, apx, cid, kind)
+        state = st.get('status')
+        status = 'filled' if state == 'FILLED' else 'pending' if state not in ('CANCELED', 'REJECTED') else 'partial' if q > 0 else 'rejected'
+        if status != 'filled' and not (quiet and status == 'pending'):
+            self.notify(f"⚠ 유진 미국 {symbol} {side}: {'일부만 체결' if status == 'partial' else '체결 확인 안 됨'} ({state or '답 없음'}) · 주문 번호 끝 {cid[-6:]}")
+        if done != (0.0, 0.0) or quiet:  # 다시 확인: 처음 적은 시각은 그대로
+            self.db.execute('UPDATE us_orders SET qty=?, usd=?, px=?, status=? WHERE cid=?', (max(q, done[0]), amt or usd, apx, status, cid))
+            self.db.commit()
+            return {'cid': cid, 'symbol': symbol, 'side': side, 'kind': kind, 'usd': amt or usd, 'qty': max(q, done[0]), 'px': apx, 'status': status, 'note': note}
+        return self._rec(cid, symbol, side, kind, amt or usd, q, apx, status, order_id=oid, note=note)
+
+    def recheck(self):
+        """'pending' 주문을 다시 물어 늦은 체결을 장부에 넣음 (실전만 · 조회만)."""
+        out = []
+        if not self.live:
+            return out
+        for cid, symbol, side, kind, usd, qty, px, oid in self.db.execute("SELECT cid, symbol, side, kind, usd, qty, px, order_id FROM us_orders WHERE status='pending' AND order_id<>''").fetchall():
+            try:
+                st = self.client.order_f(oid) or {}
+            except TossError as e:
+                if self.safe is not None:
+                    self.safe.error(e)
+                continue
+            r = self._book(cid, symbol, side, kind, usd, px, oid, st, done=(qty, usd if qty > 0 else 0.0), quiet=True)
+            if r['status'] != 'pending':
+                out.append(r)
+        return out
 
     # ── 대기열 ──
     def tick(self):
         """대기 주문을 접수 창이 열렸으면 보냄. 너무 오래된 것은 버리고 알림."""
-        out = []
-        maxw = float(self.lim.get('queue_max_wait_hours', 30)) * 3600
+        out = self.recheck()
+        maxw = float(self.lim.get('queue_max_wait_hours', 30))
         for qid, ts, symbol, side, usd, px in self.db.execute("SELECT id, ts, symbol, side, usd, px FROM us_queue WHERE state='waiting' ORDER BY id").fetchall():
-            if self.now() - ts > maxw:
+            if open_hours_waited(ts, self.now()) > maxw:
                 self.db.execute("UPDATE us_queue SET state='expired' WHERE id=?", (qid,))
                 self.db.commit()
                 self.notify(f'🗑 유진 미국 대기 주문 버림: {symbol} {side} ${usd:.2f} (너무 오래 기다림)')
                 continue
-            r = self.submit(symbol, side, usd, px, _queued=True)
+            px2 = self._fresh(symbol, px)
+            self.db.execute("UPDATE us_queue SET state='sending' WHERE id=?", (qid,))  # 먼저 적음 (보내다 꺼져도 두 번 안 보냄)
+            self.db.commit()
+            r = self.submit(symbol, side, usd, px2, _queued=True)
+            self.db.execute('UPDATE us_queue SET state=?, note=? WHERE id=?', ('waiting' if r['status'] == 'waiting' else 'sent', r['status'], qid))
+            self.db.commit()
             if r['status'] != 'waiting':
-                self.db.execute('UPDATE us_queue SET state=?, note=? WHERE id=?', ('sent', r['status'], qid))
-                self.db.commit()
                 out.append(r)
         return out
+
+    def _fresh(self, symbol, px):
+        """보낼 때의 가격 (못 받으면 넣을 때 가격). 접수 창이 닫혀 있으면 묻지 않음."""
+        if self.quote is None or not regular_open(self.now(), self._calendar()):
+            return px
+        try:
+            p = self.quote(symbol)
+            return float(p) if p and math.isfinite(float(p)) and float(p) > 0 else px
+        except Exception as e:
+            log(f'{symbol} 지금 가격 못 받음 ({type(e).__name__}) → 넣을 때 가격으로 계산')
+            return px
 
     def waiting(self):
         return self.db.execute("SELECT symbol, side, usd FROM us_queue WHERE state='waiting' ORDER BY id").fetchall()
@@ -409,6 +578,13 @@ class YahooUS:
             adj = ac[i] if i < len(ac) and ac[i] and ac[i] > 0 else c
             out[d] = {'d': d, 'o': o, 'h': q['high'][i] or max(o, c), 'l': q['low'][i] or min(o, c), 'c': c, 'ac': adj}
         return [out[d] for d in sorted(out)]
+
+
+def yahoo_quote(sym, opener=None):
+    """지금 가격 하나 (야후 REST · 모의용)."""
+    req = urllib.request.Request(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1d', headers={'User-Agent': 'Mozilla/5.0'})
+    with (opener or urllib.request.urlopen)(req, timeout=10) as r:
+        return float(json.loads(r.read().decode())['chart']['result'][0]['meta']['regularMarketPrice'])
 
 
 class UsV1:
@@ -836,6 +1012,7 @@ def main(argv=None):
     ap.add_argument('--buy'); ap.add_argument('--sell')
     ap.add_argument('--usd', type=float); ap.add_argument('--px', type=float)
     ap.add_argument('--flush', action='store_true')
+    ap.add_argument('--safe-reset', action='store_true', help='유진 안전 모드 풀기 (사람이)')
     ap.add_argument('--live', action='store_true', help='쓸 수 없음 (실전 주문은 서버 앱만)')
     ap.add_argument('--v1', action='store_true', help='미국 v1.0 모의 한 번')
     ap.add_argument('--v1-replay', nargs=2, metavar=('START', 'END'), help='미국 v1.0 백테스트 (YYYY-MM-DD 두 개)')
@@ -854,11 +1031,20 @@ def main(argv=None):
         return v1_main(a, cfg)
     if a.window:
         s, e, op = frac_window(time.time())
+        if not op:
+            s, e = next_window(time.time())
         log(f"소수점·금액 주문 접수 창 KST {kst_s(s)} ~ {kst_s(e)} · 지금 {'접수 가능' if op else '접수 불가'} · 미국 {'서머타임' if us_dst(time.time()) else '표준시'}")
         return 0
     if a.db != ':memory:':
         os.makedirs(os.path.dirname(os.path.abspath(a.db)), exist_ok=True)
-    ex = UsExecutor(cfg, a.db, client=None, live=False)  # 잠금: 실전 주문 길 없음
+    from core.db import DB
+    from core.safety import SafeMode
+    from core import notify as tg
+    logdb = DB(':memory:' if a.db == ':memory:' else a.log_db)
+    safe = SafeMode(logdb, BOT, tg.send)
+    if a.safe_reset:
+        safe.reset(); return 0
+    ex = UsExecutor(cfg, a.db, client=None, live=False, notify=tg.send, safe=safe, logdb=logdb, quote=yahoo_quote)  # 잠금: 실전 주문 길 없음
     log(f"모드: {'🔴 실전' if ex.live else '🟢 dry (모의 · 주문 API 안 부름)'}")
     if a.flush:
         for r in ex.tick():
