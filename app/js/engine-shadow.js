@@ -113,6 +113,7 @@ export const methods = {
     const rt = roundTripPct(this.cfg);
     await this.upGateScore(now).catch(() => {});
     try { ubDaily(undefined, rt, now); } catch { /* 🧾 체결 쏠림 U 증명 확인 (하루 한 번 · 카드에만) */ }
+    await this.surgeScore(now).catch(() => {}); // 🔧 v228.181 앞으로: 아래 1분봉 채점 하나가 실패해도(던짐) 🎯 놓친 급등 나누기는 돔 (예전엔 뒤라서 같이 멈춤 → 🔬 은호 놓친 이유 '확인 중')
     for (const e of confirmDue(now).slice(0, PAIR_GRADE.perRun)) { // 🧪 v228.92 3 → 5
       const bars = normCandles(await this.api.candles(e.m, 1, 200, kstTo(Math.min(now, e.at + 130 * 60e3))));
       saveConfirmScore(e.at, e.m, scoreConfirm(e, bars, rt));
@@ -128,7 +129,6 @@ export const methods = {
       saveChaseScore(e.at, e.m, scoreChase(e, bars, rt, dB));
     }
     await this.waitScore(now, rt, dB, dd.length || cd.length); // ⏳ 대기 작전 짝 채점
-    await this.surgeScore(now).catch(() => {});
     await this.zoScore?.(now).catch(() => {}); // 🧑‍⚖️ v191 ⏱ 성안 타이밍 그림자 채점 (1분봉 최대 2번)
     try { this.zoNotice?.(now); } catch { /* 📣 하루 한 번 (자동으로 안 바꿈) */ } // 🎯 놓친 급등 나누기 · 그때 샀다면 (측정만 · 1분봉 최대 3번)
     for (const d of duelDue(now).slice(0, 3)) {
