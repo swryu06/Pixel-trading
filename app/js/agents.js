@@ -1104,6 +1104,7 @@ async function runResearch0(llm, ctx, io) {
   // 🏆 v180 토너먼트 우승 방식 (tourney.js · 엔진 ctx.pickGate · evGate 와 같은 모양): 관문은 한 번에 하나 → 🎯 관문이 열려 있으면 안 부름
   //  들인 후보(pkA 'in')·보류(pkA 'hold')는 🎯 관문 후보와 같은 길 (토론·다인·승우·리스크 팀 그대로 · 대기 작전·✖ ×1.5 없음) · 그림자·끔·실패 → null (예전 그대로)
   const pg = evg?.open || ctx.evLive ? null : (() => { try { return ctx.pickGate ? ctx.pickGate(board, v.regime, needN, needBase, evg) : null; } catch { return null; } })();
+  const pgN = pg?.w === 'rs' ? '점수 다시 맞추기' : '토너먼트 우승 방식'; // 🧭 v228.202 같은 길 · 말만 구분
   for (const b of board) { const e = pg?.map?.get?.(b.market); if (e?.act === 'in' || e?.act === 'hold') b.pkA = e.act; }
   // 📏 계산 보기: 직원마다 원래 점수 → 📏 환산 → × 성적 가중치 = 점수 (자료 없는 직원은 뺌) + 품질·장면·스퀴즈·오른 정도
   const calcOf = p => { try {
@@ -1169,7 +1170,7 @@ async function runResearch0(llm, ctx, io) {
   let accL = null; // 🗣 토론자 숫자 적중 한 줄 (도현만 · 회의마다 한 번 · 엔진 10분 기억)
   const accOnce = () => { if (accL == null) { try { accL = od ? String(ctx.debAcc?.() || '') : ''; } catch { accL = ''; } } return accL; };
   if (!od && board.some(b => evHold(b) && !b.pkA)) io.say('ZEN', `🎯 ${board.filter(b => evHold(b) && !b.pkA).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 비용 뺀 기대 수익이 마이너스(${board.filter(b => evHold(b) && !b.pkA).map(b => `${b.ev}%`).join(', ')})라 보류합니다 (기대 수익 관문 증명됨).`);
-  if (!od && board.some(b => evHold(b) && b.pkA)) io.say('ZEN', `🏆 ${board.filter(b => evHold(b) && b.pkA).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 토너먼트 우승 방식(${pg?.ko})이 안 골라 보류합니다 (토너먼트 증명됨).`);
+  if (!od && board.some(b => evHold(b) && b.pkA)) io.say('ZEN', `🏆 ${board.filter(b => evHold(b) && b.pkA).map(b => `${b.name} ${b.total}점`).join(', ')}: 점수는 기준(${need}점)을 넘었지만 ${pgN}(${pg?.ko})이 안 골라 보류합니다 (증명됨).`);
   // 🤝 v184 합의 장면은 매 회의 (그림만): 점수판 1등(🔟 ai0 빼고 · 합의 있는 후보) 표지판 + 카드 · 관망으로 끝나면 '· 관망' · 심사(judge)하면 그 후보로 바뀜 · 합의 없음 → 안 띄움
   const cnTop = board.find(b => !b.ai0 && Number.isFinite(cns?.get?.(b.market)?.ev)) || null;
   const cnShow = tag => { if (!cnTop) return; try { io.consensus?.({ market: cnTop.market, name: cnTop.name || ctx.snap.picks.find(p => p.market === cnTop.market)?.name || '', ...cns.get(cnTop.market), ...(tag ? { tag } : {}) }); } catch { /* 그림만 */ } };
@@ -1181,7 +1182,7 @@ async function runResearch0(llm, ctx, io) {
     base.notes = Object.fromEntries(board.map(b => [b.market, odNo(b) ? fNote(b) : suNo(b) ? fNote(b) : below(b)]));
     if (top && board.some(suNo)) io.say('ZEN', `📐 토론 안 함: ${board.filter(suNo).map(b => `${b.name} ${b.hv ? '큰 악재' : b.su?.id ? `${SU_KO[b.su.id]} 기대 ${Number.isFinite(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'}` : '차트 자리 없음'}`).join(', ')} → 기대 수익 < 비용 문턱 +${bsk.ev}% (AI 0원 · 💪 매수 강도).`);
     else if (od && top) io.say('ZEN', `🗣 토론 바닥: 모든 후보가 점수 0점 이하이고 분석 직원 ${OPEN.floorK}명 이상이 산다고 한 후보도 없어 토론 없이 관망합니다.`);
-    else if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= needB(b) && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? '토너먼트 우승 방식' : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
+    else if (board.some(evHold) && !board.some(b => !b.ai0 && b.total >= needB(b) && !evHold(b))) io.say('ZEN', `기준을 넘은 후보가 모두 ${pg ? pgN : '기대 수익 관문'}에서 보류돼 토론 없이 관망합니다.`);
     else io.say('ZEN', `점수가 가장 높은 ${top ? top.name : '후보'}도 ${top ? top.total : 0}점이라 기준(${need}점${bTxt})에 못 미칩니다. 토론 없이 관망합니다.`);
     cnShow('관망'); // 🤝 v184
     cnAll(null, { notes: base.notes }); // 🔍 v223 토론 안 한 이유 (그림만)
@@ -1965,7 +1966,7 @@ async function runResearch0(llm, ctx, io) {
       const stop = rn ? reviewStop(rn, ctx, Date.now() - t0, c, need) : ''; // 🤖 v226.32 고침 3: 점수 관문도 🤖 거른 후보를 '심사했는데 안 된 후보'로 셈 (⚙ 끔일 때처럼 2순위부터는 분명히 넘는 후보만 · 경계선·🎲 기준 아래 후보가 1순위처럼 심사받지 않게)
       if (stop) { cands.slice(i).forEach(x => { notes[x.market] = `심사 안 함: ${x === c ? stop : `${rn + 1}순위에서 멈춤 (${stop})`}`; }); io.say('ZEN', `${rn + 1}순위 ${c.name}도 ${evIn(c) ? (c.pkA ? '🏆 토너먼트 후보지만' : '🎯 기대 수익 관문 후보지만') : '기준을 넘었지만'} ${stop}이라 여기서 마칩니다.`); break; }
       const f = prev;
-      if (!isLowCut(c, lcC)) io.say('ZEN', `${i}순위 ${f.name}은(는) ${stopWhy(f)}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 토너먼트 우승 방식(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : (!rn && c.total < need ? `은(는) 앞 후보를 ${f.reason === 'lowcut' ? '🤖 ' : '🚦 '}건너뛰어 1순위처럼 심사합니다.` : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`)}`);
+      if (!isLowCut(c, lcC)) io.say('ZEN', `${i}순위 ${f.name}은(는) ${stopWhy(f)}습니다. ${i + 1}순위 ${c.name}${evIn(c) ? (c.pkA ? `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🏆 ${pgN}(${pg?.ko})이 골라 같은 심사를 합니다.` : `은(는) 점수 ${c.total}로 기준(${need}점) 아래지만 🎯 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}%라 같은 심사를 합니다.`) : (!rn && c.total < need ? `은(는) 앞 후보를 ${f.reason === 'lowcut' ? '🤖 ' : '🚦 '}건너뛰어 1순위처럼 심사합니다.` : `도 점수 ${c.total}로 기준(${need}점)을 넘었으니 같은 기준으로 심사합니다.`)}`);
     }
     { const nb = noBuy(c); if (nb) { skipIt(c, nb, i === cands.length - 1); prev = { name: c.name, reason: 'pskip' }; continue; } } // 🚦 v183
     { const nx = !od ? over.find(b => !cands.includes(b)) : null; /* 🚧 거른 자리는 다음 후보로 채움 (🗣 토론 항상 열기는 앞 5개 안에서 이미 다음 후보가 자리를 씀) */ if (shSkip(c, i === cands.length - 1 && !nx)) { prev = { name: c.name, reason: 'shake' }; if (nx) cands.push(nx); continue; } } // 🚧 v228.x
@@ -1974,7 +1975,7 @@ async function runResearch0(llm, ctx, io) {
     if (od && !c.og) io.say('ZEN', `📊 ${c.name} ${c.total}점 (기준 ${need}점 · ${c.total < need ? '참고만' : `${c.pkA ? '🏆' : '🎯'} 보류는 참고만`}) · 🗣 토론 항상 열기라 토론합니다.`); // 🗣 v188 옛 관문이면 토론 안 갔을 후보
     io.gather?.(['NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', ...(k ? ['TAPE'] : [])], zo ? ['BULL', 'BEAR'] : ['BULL', 'BEAR', 'ZEN'], calc?.[c.market] || null); // 📄 v226.18 계산표 한 줄 → 영향 큰 직원이 보고서 들고 감 (그림만) // 🧑‍⚖️ v191 도현 빼기면 도현은 자리에서 쉼 // 📄 자료 정리 끝 → 토론 팀에게 서류
     const lr = c.total < needB(c) && lrOk(c), ei = evIn(c) && !(gOpen && inGrayB(c)); // 🌫 열린 회색 구간이면 회색 길 (×0.5 한 번)
-    if (ei && c.pkA) io.say('ZEN', `🏆 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 토너먼트 우승 방식(${pg?.ko} · 증명됨)이 골라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${pg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${pg.size}` : ''}).`);
+    if (ei && c.pkA) io.say('ZEN', `🏆 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 ${pgN}(${pg?.ko} · 증명됨)이 골라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${pg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${pg.size}` : ''}).`);
     else if (ei) io.say('ZEN', `🎯 ${c.name} ${c.total}점은 기준(${need}점) 아래지만 비용 뺀 기대 수익 ${c.ev}% ≥ 문턱 ${evg?.th}% (관문 증명됨)라 회의에 올려요 (토론·다인·승우·리스크 팀은 그대로${evg?.size < 1 ? ` · 시험 기간이라 사면 크기 ×${evg.size}` : ''}).`);
     if (lr) io.say('SIM', `🎲 ${c.name} ${c.total}점은 기준(${need}점) 바로 아래지만 손절 위험이 낮은 후보라 회의에 올려요 (기록으로 증명됨 · 승우 결재 그대로 · 사면 크기 ×0.5).`);
     const r = await judgeSafe(c);

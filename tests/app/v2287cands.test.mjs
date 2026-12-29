@@ -150,6 +150,6 @@ test('기록 거르기: 토론 탭에 승우 결재 · 승우는 에이전트 �
 });
 
 test('버전 v228.7', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.201';$/m);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.201'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.202';$/m);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.202'/);
 });
