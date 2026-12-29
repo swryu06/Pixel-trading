@@ -152,7 +152,7 @@ export const methods = {
     const ph = this.ph();
     const gain = +((px / pos.entry - 1) * 100).toFixed(2);
     this.ui.say('WATCH', `📡 ${pos.name} ${sigText} (지금 ${gain >= 0 ? '+' : ''}${gain}%). 리스크팀 원탁으로 갑니다. 태오·서진·민호, 빠르게 정합시다!`);
-    let dec = null, data = null;
+    let dec = null, data = null, failWhy = '';
     try {
       // 1분봉·호가를 동시에 (이미 받은 게 있으면 그대로)
       const [c1, book] = await Promise.all([
@@ -179,7 +179,8 @@ export const methods = {
       dec = await Promise.race([runSellMeeting(this.llm, ctx, data, choices, io), new Promise((_, no) => setTimeout(() => no(new Error('회의가 너무 길어짐')), SELL.timeoutMs))]);
     } catch (e) {
       if (isCreditErr(e)) this.creditOut();
-      this.ui.say('WATCH', `회의가 안 됐어요 (${isCreditErr(e) ? '💳 API 충전금 부족' : e.message}). 규칙대로 ${hard ? (sig === 'target' ? '익절합니다' : '정리합니다') : '그대로 지켜봅니다'}.`);
+      failWhy = isCreditErr(e) ? '💳 API 충전금 부족' : String(e?.message || e || '오류');
+      if (hard || typeof this.sfFallback !== 'function') this.ui.say('WATCH', `회의가 안 됐어요 (${failWhy}). 규칙대로 ${hard ? (sig === 'target' ? '익절합니다' : '정리합니다') : '그대로 지켜봅니다'}.`); // 🔒📡 v228.179 약한 신호 회의 실패 → 아래 코드 판단 (sellfix.js)
     } finally {
       this.sellBusy.delete(pos.id);
       if (!this.sellBusy.size) this.ui.sellMeet?.(false);
@@ -187,6 +188,7 @@ export const methods = {
     const cur = this.st.positions.find(p => p.id === pos.id);
     const nowPx = this.prices[pos.market] || px;
     let a = cur ? normalize(dec, sig, cur, nowPx, { holdWeak: this.cfg.holdWeak !== false && sellTooEarly(J.sellMeetStats()), sellKept: this.cfg.sellFix !== false && keptTooLong(J.sellMeetStats()) }) : { act: 'gone' };
+    if (cur && !dec && !hard && failWhy && typeof this.sfFallback === 'function') try { a = this.sfFallback(cur, nowPx, pre.type || null, failWhy) || a; } catch { /* 🔒📡 v228.179 코드 판단 실패 → 예전처럼 그대로 */ }
     // 🔬 부검 규칙: 손실 중엔 약한 신호 매도 회의로 안 팖 (백테스트상 규칙대로 들고 간 쪽이 나았을 때만)
     if (cur && !hard && (a.act === 'sell' || a.act === 'half') && this.cfg.autopsy !== false && nowPx < cur.entry * (1 + roundTripPct(this.cfg) / 100) && autCheck({}).noMeetLoss) {
       if (!cur.nml || cur.nml.code) cur.nml = { at: Date.now(), px: nowPx, ...(a.act === 'half' ? { half: 1 } : {}) }; // 부검 비교용: 회의대로 팔았다면 (처음 막은 값 · 코드가 그대로 둔 값보다 우선)
@@ -195,15 +197,15 @@ export const methods = {
     if (cur) try { a = this.jhCalHook?.(a, { dec, sig, kind, cur, px: nowPx, data }) || a; } catch { /* 📊 v228.45 보정 실패 → 원래 결정 그대로 */ }
     // 📏 pid: 실제 경로 채점용 (들고 간 결정은 그 포지션이 실제로 판 값 · 판 결정은 alt: 안 팔았다면 걸었을 규칙으로 1분봉 재시뮬)
     const alt = cur && ACT_SELLS.has(a.act) ? holdAlt(sig, cur, nowPx, roundTripPct(this.cfg), Date.now(), { ride: this.rideOn(cur) }) : null; // 🏃 ride 방식이면 안 팔았다면 목표가에서도 더 들고 감
-    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ...(a.jx ? { jx: a.jx } : {}), ...(a.jc ? { jc: a.jc } : {}), ret20: null, good: null }); // 📊 v228.45 jx 칸 맥락 · jc 보정
+    S.append('sellmeets', { at: new Date().toISOString(), market: pos.market, name: pos.name, pid: pos.id, sig: kind, text: sigText, decision: dec?.decision || null, act: a.act, ...(a.want ? { want: a.want } : {}), px: nowPx, pnlPct: +((nowPx / pos.entry - 1) * 100).toFixed(2), ...(alt ? { alt } : {}), ...(a.jx ? { jx: a.jx } : {}), ...(a.fb ? { fb: 1 } : {}), ...(a.jc ? { jc: a.jc } : {}), ret20: null, good: null }); // 📊 v228.45 jx 칸 맥락 · jc 보정
     if (!cur) { this.ui.say('WATCH', `${pos.name}은 회의 중에 이미 정리됐습니다.`); return a; }
     if (dec) this.ui.say('WATCH', `${dec.summary} (결정: ${DECISION_LABEL[dec.decision] || dec.decision}${a.note ? ` → ${a.note}` : ''})`);
     {
       const last = (data?.last10x1m || []).slice(0, 3).map(k => `${k.t} ${k.chgPct > 0 ? '+' : ''}${k.chgPct}% (${Math.round(k.valueKRW / 1e4).toLocaleString()}만원)`).join(' · ');
       const ACT_KO = { sell: '전부 팖', half: '절반 팖', stop: '손절선만 올림', run: '더 들고 감 (번 돈 잠금)', more: `${SELL.moreMin}분 더 봄`, hold: '그대로 둠' };
       this.watchNote(cur, nowPx, ACT_KO[a.act] || (dec ? DECISION_LABEL[dec.decision] : '그대로 둠'), [
-        `신호: ${sigText}`, dec ? `결정: ${DECISION_LABEL[dec.decision] || dec.decision}` : `회의가 안 돼서 규칙대로: ${hard ? '정리' : '그대로 지켜봄'}`,
-        a.note && `코드 보정: ${a.note}`, dec?.summary && { t: '지훈 한마디', body: dec.summary },
+        `신호: ${sigText}`, dec ? `결정: ${DECISION_LABEL[dec.decision] || dec.decision}` : a.fb ? `회의가 안 돼서 ${a.note}` : `회의가 안 돼서 규칙대로: ${hard ? '정리' : '그대로 지켜봄'}`,
+        !a.fb && a.note && `코드 보정: ${a.note}`, dec?.summary && { t: '지훈 한마디', body: dec.summary },
         a.stop && { t: '새 손절선', body: `${Math.round(a.stop).toLocaleString()}원` }],
         [...(dec ? [{ h: '🗣 리스크팀 원탁 회의 의견', items: [{ t: '태오 (더 들고 갈 이유)', body: dec.aggr || '-' }, { t: '서진 (남은 기대 vs 위험)', body: dec.neut || '-' }, { t: '민호 (잃을 수 있는 것)', body: dec.guard || '-' }] }] : []),
           ...(data ? [{ h: '📈 회의 때 본 숫자', items: [{ t: `회의 때 가격 ${(+data.price).toLocaleString()}원 · 수익 ${data.pnlPct}% · 최고 ${data.maxPct}%` }, { t: `BTC 5분 ${data.btc5mPct ?? '?'}%` }, ...(data.book ? [{ t: `호가 쏠림 ${data.book.imbalance ?? '?'} · 호가 차이 ${data.book.spreadPct ?? '?'}%` }] : []), ...(last ? [{ t: `최근 1분봉: ${last}` }] : [])] }] : [])]);

@@ -128,6 +128,7 @@ import { leverCard, dnChip } from './levers.js';
 import { ftRule } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 (💸 카드 한 줄)
 import { lcHtml } from './lowcut.js'; // 🤖 v226.32 1점 이하 코드 판정 한 줄 (장치 현황판)
 import { jhInstall as jhTmInstall, jhTick, jhHtml } from './jhtm.js'; // ⏳ v228.48 지훈 팔기 전 타임머신 (매도 회의 고리 · 현황판)
+import { sfInstall, sfSum, ldSum } from './sellfix.js'; // 🔒📡 v228.179 번 돈 지키기 (이익 잠금 · 급락 바로 팖 · 회의 실패 코드 판단)
 import { plInstall, plSum, plHtml } from './poslock.js'; // 🔒 v228.66 보유 이익 잠금 (고리 · 📋 한 줄)
 import { tlArm, tlSumOf, tlHtml, tlChart } from './tline.js'; // 📐✅📈 v228.70 추세선 묶음 (고리 · 📋 세 줄 · 차트 선)
 import { kcInstall, kcSum, kcHtml } from './keychk.js'; // 🔐 v228.69 키 권한 자동 점검 (읽기만)
@@ -931,6 +932,7 @@ try { jhTmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn)
 try { tmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) tmTick(engine).catch(() => { /* 다음 분 */ }); }, 60e3); } catch { /* ⏳🎲 v228.45 타임머신·무작위 비교: 고리를 못 달면 예전 그대로 매수 */ }
 try { drInstall(engine); } catch { /* 🎯 v228.50 유진 결과 한 줄: 고리를 못 달면 예전 그대로 (매매는 안 바뀜) */ }
 try { plInstall(engine); } catch { /* 🔒 v228.66 고리를 못 달면 잠금은 그대로 (risk.js) · 말·채점만 빠짐 */ }
+try { sfInstall(engine); } catch { /* 🔒📡 v228.179 고리를 못 달면 예전 그대로 (잠금·급락 팔기 없음 · 회의 실패는 그대로 지켜봄) */ }
 try { tlArm(engine); } catch { /* 📐✅📈 v228.70 고리 (🔒 잠금 고리 위에 감쌈 · 못 달면 틱에서 다시) */ }
 try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (없으면 표가 어림) */ }
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
@@ -1090,7 +1092,7 @@ async function stkTossKey() { // 🔑 서버 상태의 토스 키 참·거짓만
   return stkTossC.v;
 }
 try {
-  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t) });
+  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t), tgLate: (t, key) => { const m = tgMuted(); try { tgMute(false); return tgSend(t, key); } finally { tgMute(m); } } }); // 🔴 v228.177 폰 대체 요약은 이 폰 음소거와 따로 (서버가 꺼져 있을 때만 · 보낸 뒤 기록)
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
 // 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
@@ -1726,7 +1728,7 @@ function kcBoard() { try { return kcHtml(S.srvView?.() ? engine.st?.kcView : kcS
 function shBoard() { try { const os = S.srvView?.() ? (() => { try { return srvView?.last?.mem || null; } catch { return null; } })() : null; return shHtml(S.srvView?.() ? engine.st?.shView : shSum(), engine.cfg, os, esc); } catch { return ''; } } // 🩺 v228.69 서버 건강 (폰은 서버 기계 메모리도)
 function replayBoard() { try { const x = S.srvView?.() ? engine.st?.rckView : rckOut(rckLoad(), !!engine._rpJ); return x ? rckHtml(x, engine.cfg) : ''; } catch { return ''; } } // ⏩ v228.69 과거 기록 검사 (☁️ 서버 모드면 서버 값)
 function shpBoard() { try { const x = S.srvView?.() ? engine.st?.shpView : shpIn(shpLoad().view); return x ? shpHtml(x, Date.now()) : ''; } catch { return ''; } } // 🧹 v228.69 그림자 정리 (☁️ 서버 모드면 서버 값)
-function plBoard() { try { const x = S.srvView?.() ? engine.st?.plView : plSum(Date.now(), undefined, engine.st?.day); return x ? plHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // 🔒 v228.66 보유 이익 잠금
+function plBoard() { try { const x = S.srvView?.() ? engine.st?.plView : plSum(Date.now(), undefined, engine.st?.day); return (x ? plHtml(x, engine.cfg, esc) : '') + (() => { try { return (S.srvView?.() ? engine.st?.sfxView || [] : [sfSum(engine.cfg), ldSum()]).map(x => `<div class="muted">${esc(x)}</div>`).join(''); } catch { return ''; } })(); } catch { return ''; } } // 🔒 v228.66 보유 이익 잠금 · 🔒📡 v228.179 번 돈 지키기 한 줄
 const DMX_OPTS = Array.from({ length: 20 }, (_, i) => i + 1); // 📦 v228.68 ⚙ 데스크 동시 보유 고르는 값 (1~20)
 function yjmBoard() { try { return yjmHtml(S.srvView?.() ? engine.st?.yjmView : engine.deskYjmLine?.(Date.now()), esc); } catch { return ''; } } // 🟢📦 v228.68 (☁️ 서버 모드면 서버 값)
 function daBoard() { try { const x = S.srvView?.() ? engine.st?.daView : daSum(Date.now(), undefined, engine.cfg?.mode, J.trades(), engine.cfg ? (engine.cfg.feePct + engine.cfg.slippagePct) * 2 : 0.18); return x ? daHtml(x, engine.cfg, esc) : ''; } catch { return ''; } } // ➕ v228.62 유진 추가 매수
@@ -2182,6 +2184,7 @@ function fillForm(over = null) {
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
   if (f.elements.dainPass) f.elements.dainPass.value = c.dainPass === 'off' ? 'off' : 'live'; // 🏅 v228.175
+  if (f.elements.yjContra) f.elements.yjContra.value = ['shadow', 'off'].includes(c.yjContra) ? c.yjContra : 'auto'; // 🎯 v228.178
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) f.elements.dainMix.value = ['shadow', 'off'].includes(c.dainMix) ? c.dainMix : 'auto'; // 🤝 v228.102
@@ -2225,6 +2228,7 @@ function fillForm(over = null) {
   if (f.elements.tgMiss) f.elements.tgMiss.value = c.tgMiss === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.deskAdd) f.elements.deskAdd.value = c.deskAdd === 'off' ? 'off' : 'on'; // ➕ v228.62 보유 코인 추가 매수
   if (f.elements.posLock) f.elements.posLock.value = ['on', 'shadow', 'off'].includes(c.posLock) ? c.posLock : 'on'; // 🔒 v228.66 보유 이익 잠금
+  if (f.elements.profitLock) f.elements.profitLock.value = ['live', 'shadow', 'off'].includes(c.profitLock) ? c.profitLock : 'shadow'; // 🔒📡 v228.179 번 돈 지키기
   if (f.elements.deskTl) f.elements.deskTl.value = c.deskTl === 'off' ? 'off' : 'on'; // 📐 v228.70 추세선 돌파
   if (f.elements.brkClose) f.elements.brkClose.value = ['on', 'shadow', 'off'].includes(c.brkClose) ? c.brkClose : 'on'; // ✅ v228.70 돌파 마감 확인
   if (f.elements.runTl) f.elements.runTl.value = ['on', 'shadow', 'off'].includes(c.runTl) ? c.runTl : 'on'; // 📈 v228.70 남은 몫 추세선 매도
@@ -2413,6 +2417,7 @@ function formToCfg(f, base = null) {
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
   if (f.elements.dainPass) c.dainPass = f.elements.dainPass.value === 'off' ? 'off' : 'live'; // 🏅 v228.175
+  if (f.elements.yjContra) c.yjContra = ['shadow', 'off'].includes(f.elements.yjContra.value) ? f.elements.yjContra.value : 'auto'; // 🎯 v228.178
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) c.dainMix = ['shadow', 'off'].includes(f.elements.dainMix.value) ? f.elements.dainMix.value : 'auto'; // 🤝 v228.102
@@ -2456,6 +2461,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tgMiss) c.tgMiss = f.elements.tgMiss.value === 'off' ? 'off' : 'on'; // 🎯 v228.50 못 삼 알림
   if (f.elements.deskAdd) c.deskAdd = f.elements.deskAdd.value === 'off' ? 'off' : 'on'; // ➕ v228.62 보유 코인 추가 매수
   if (f.elements.posLock) c.posLock = ['on', 'shadow', 'off'].includes(f.elements.posLock.value) ? f.elements.posLock.value : 'on'; // 🔒 v228.66 보유 이익 잠금
+  if (f.elements.profitLock) c.profitLock = ['live', 'shadow', 'off'].includes(f.elements.profitLock.value) ? f.elements.profitLock.value : 'shadow'; // 🔒📡 v228.179 번 돈 지키기
   if (f.elements.deskTl) c.deskTl = f.elements.deskTl.value === 'off' ? 'off' : 'on'; // 📐 v228.70 추세선 돌파
   if (f.elements.brkClose) c.brkClose = ['on', 'shadow', 'off'].includes(f.elements.brkClose.value) ? f.elements.brkClose.value : 'on'; // ✅ v228.70 돌파 마감 확인
   if (f.elements.runTl) c.runTl = ['on', 'shadow', 'off'].includes(f.elements.runTl.value) ? f.elements.runTl.value : 'on'; // 📈 v228.70 남은 몫 추세선 매도

@@ -164,7 +164,7 @@ test('④ 유형 쉼: 1일 · 완화 매수 안 셈 · 코드 매수 맛보기 �
   e.codeNo = () => ''; e.block = () => '';
   const o = { m: 'KRW-Z', name: '제트', px: 1000, last: 1000, stopPct: 0.8, targetPct: 1.6, via: 'sqzh', sizeK: 1, tag: '🗜' };
   const r = await e.codeBuy(o, now);
-  assert.ok(r.pos, r.no); assert.deepEqual(r.pos.ai, { rp: 1, lane: 'sqzh' });
+  assert.ok(r.pos, r.no); assert.deepEqual((({ yc, ...x }) => x)(r.pos.ai), { rp: 1, lane: 'sqzh' }); /* 🎯 v228.178 유진 반박 점수 꼬리표 yc 는 따로 */
   const full = engine(); full.e.codeNo = () => ''; full.e.block = () => ''; S.save('entryOff', {}); S.save('journal', []);
   const r2 = await full.e.codeBuy({ ...o, m: 'KRW-Y' }, now);
   assert.ok(r2.pos); assert.ok(buys[0].krw <= full.buys[0].krw * 0.5 + 1, `맛보기 ${buys[0].krw} ≤ 보통 ${full.buys[0].krw} × 0.5`);

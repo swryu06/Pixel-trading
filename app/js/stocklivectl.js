@@ -53,7 +53,22 @@ export function slIn(o) {
     adoptDone: o.adoptDone === true, adoptWait: o.adoptWait === true,
     lastOrders: ords, nextAt: T_(o.nextAt), lastAt: T_(o.lastAt), mkt: S_(o.mkt, 30),
     extra: N_(o.extra) || 0, fxNeed: N_(o.fxNeed) || 0, base: S_(o.base, 120),
+    okAt: T_(o.okAt), since: T_(o.since), mis: Math.min(9, Math.max(0, Math.round(+o.mis || 0))), led: ledIn(o.led), tax: taxIn(o.tax),
   };
+}
+// 🔴 v228.177 실전 장부 숫자 (지갑 3개 · 종목 수량·평단·값 · 넣은 돈) · 숫자·종목 이름만
+const Q_ = v => (Number.isFinite(+v) && v !== null && v !== '' && +v >= 0 ? Math.round(+v * 1e6) / 1e6 : 0);
+const W_ = ['vault', 'core', 'swing'];
+function ledIn(l) {
+  if (!l || typeof l !== 'object' || Array.isArray(l)) return null;
+  const wal = Object.fromEntries(W_.map(w => [w, { v: N_(l.wal?.[w]?.v) || 0, cash: N_(l.wal?.[w]?.cash) || 0 }]));
+  const hold = (Array.isArray(l.hold) ? l.hold.slice(0, 6) : []).filter(h => h && typeof h === 'object' && SYM_RE.test(String(h.sym || '')) && W_.includes(h.w)).map(h => ({ w: h.w, sym: String(h.sym), qty: Q_(h.qty), avg: Q_(h.avg), px: Q_(h.px) }));
+  return { at: T_(l.at), tot: N_(l.tot) || 0, dep: N_(l.dep) || 0, lev: N_(l.lev) || 0, wal, hold };
+}
+function taxIn(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const y = Math.round(+x.y); if (!(y >= 2020 && y <= 2100)) return null;
+  return { y, usd: N_(x.usd) || 0, krw: Number.isFinite(+x.krw) ? Math.round(+x.krw) : 0, n: Math.max(0, Math.round(+x.n || 0)) };
 }
 // 서버 앱: stkMock 에서 만든 것 등록 (srvhost stSlice 'sl' 가 부름 · 2초 기억 · 오류면 null)
 let viewFn = null, viewC = { at: 0, v: null };
@@ -68,7 +83,7 @@ export function liveViewOut(now = Date.now()) {
 export function slLedger(sl) {
   if (!sl) return null;
   const orders = {}; sl.lastOrders.forEach((o, i) => { orders[`o${i}`] = { ...o }; });
-  return { v: 2, srvView: true, live: { on: sl.isLive, block: sl.block ? { code: sl.blockCode || 'srv', why: sl.block } : null, extra: sl.extra, fxNeed: sl.fxNeed, orders, ...(sl.lastAt ? { last: { at: sl.lastAt, mkt: sl.mkt } } : {}) } };
+  return { v: 2, srvView: true, live: { on: sl.isLive, block: sl.block ? { code: sl.blockCode || 'srv', why: sl.block } : null, extra: sl.extra, fxNeed: sl.fxNeed, orders, okAt: sl.okAt || 0, since: sl.since || 0, mis: sl.mis || 0, ...(sl.lastAt ? { last: { at: sl.lastAt, mkt: sl.mkt } } : {}) } };
 }
 export function slCheck(sl, mine = null) {
   const a = sl?.check ? { ok: sl.check.ok, why: sl.check.why, acct: { mask: sl.check.acctMask }, at: sl.check.at } : null;

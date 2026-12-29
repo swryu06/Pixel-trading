@@ -71,7 +71,7 @@ export function stkSheetHtml(id, now = Date.now(), esc = esc0, toss = null, mock
       + `<p class="sum">📈 주식팀 · ${esc(s.tag)}${mock.badge ? ` · <b class="stk-badge">${esc(mock.badge)}</b>` : ''}</p>`
       + `<h4>📌 상태</h4>${ul([...(Array.isArray(mock.head) ? mock.head.filter(Boolean).map(String) : []), stkTossLine(toss)], esc)}`
       + S.map(x => `<details class="stk-sec"${x.open ? ' open' : ''}><summary>${esc(x.h)}</summary>${ul(x.lines.filter(Boolean).map(String), esc)}</details>`).join('')
-      + (B.length ? `<p class="note stk-btns">${B.map(b => `<button type="button" id="${esc(b.id)}">${esc(b.t)}</button>`).join(' ')} <small>${esc(STK_V1_NOTE)}</small></p>` : '')
+      + (B.length ? `<p class="note stk-btns">${B.map(b => `<button type="button" id="${esc(b.id)}">${esc(b.t)}</button>`).join(' ')} <small>${esc(typeof mock.note === 'string' && mock.note ? mock.note : STK_V1_NOTE)}</small></p>` : '')
       + `<details class="stk-sec"><summary>🕘 미국 장 · 🛡 보호 · 📋 하는 일</summary><ul><li>${esc(u.hours)} (지금 ${esc(u.label)})<small>${esc(other)}</small></li>${usClockLines(now).map(l => `<li>${esc(l)}</li>`).join('')}${stkGuardLines(now).map(l => `<li>${esc(l)}</li>`).join('')}${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`;
   }
   if (mock && typeof mock === 'object' && mock.status) {

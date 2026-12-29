@@ -181,6 +181,8 @@ test('🔑 실전: 하루 12건 · 장부≠잔고 → 🚨 주문 멈춤 (긴�
   assert.equal(T.orders.size, 0); assert.match(r.urgent[0], /^🚨 🧠 아이: 주문 멈춤 — 하루 12건 넘음/);
   st = mk(); T = fakeToss(st, { hold: [{ sym: 'SPXL', qty: 60, avg: 80, last: 100 }] });
   r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: T.fn });
+  assert.equal(T.orders.size, 0); assert.deepEqual(r.urgent, [], 'v228.177: 한 번 안 맞음은 주문만 쉼 (두 번 연속이면 🚨)');
+  r = await LV.liveRun({ st: r.st, now: NOW + 30e3, cfg: { stockLive: true }, toss: T.fn });
   assert.equal(T.orders.size, 0); assert.match(r.urgent[0], /주문 멈춤 — 장부 ≠ 토스 실제 잔고 — SPXL 장부 70주 · 토스 60주/);
   const r2 = await LV.liveRun({ st: r.st, now: NOW + 60e3, cfg: { stockLive: true, stockAiResume: 'r1' }, toss: T.fn });
   assert.ok(r2.st.live.block, '까닭이 남으면 안 풂'); assert.ok(r2.notes.some(x => x.includes('다시 시작 못 함')));
@@ -292,7 +294,7 @@ test('🔒 고정 파일·코인 코드 안 건드림 · 앱엔 토스 키·주�
   assert.doesNotMatch(main, /confirmHighValueOrder/); assert.doesNotMatch(read('server/toss.mjs'), /confirmHighValueOrder:/);
   const store = read('app/js/store.js'); for (const k of ['stockLive: false', 'stockLimOrdPct: 25', 'stockLimDayPct: 60', 'stockLimOrdUSD: 300', 'stockLimDayUSD: 1000', "stockSumAt: '18:00'"]) assert.ok(store.includes(k), k);
   const html = read('app/index.html'); for (const k of ['stockSumAt', 'stockLimOrdPct', 'stockLimDayPct', 'stockLimOrdUSD', 'stockLimDayUSD', 'stockLiveDcaUSD']) assert.match(html, new RegExp(`name="${k}"`));
-  assert.match(read('app/js/backup.js'), /'stockLive'\]/);
+  assert.match(read('app/js/backup.js'), /'stockLive'[,\]]/);
   const sw = read('app/sw.js'); for (const f of ['stockinspect.js', 'stocklive.js', 'stkvisit.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/js/stockmock.js'), /if \(STOCK_MODE !== 'mock' \|\| LIVE_ALLOWED !== false\) throw/);
 });

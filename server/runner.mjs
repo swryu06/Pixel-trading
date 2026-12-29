@@ -14,7 +14,7 @@ import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
 import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
-import { makeToss, tossCallerOk } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
+import { makeToss, tossCallerOk, liveCopyPick } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -125,8 +125,8 @@ const bridge = makeBridge(() => page);
 // 🔑 v228.174 토스 Open API (조회 + 주문 만들기 + 이 앱 주문 취소만) · 장부 파일엔 하루 건수·이 앱 주문 번호만 (키 없음)
 const TOSS_FILE = path.join(LIB, 'toss.json');
 const toss = makeToss({ keys: () => tossKeys, log: s => log('토스: ' + s), store: { load: () => { try { return JSON.parse(readFileSync(TOSS_FILE, 'utf8')); } catch { return null; } }, save: o => { try { writeFileSync(TOSS_FILE + '.tmp', JSON.stringify(o)); renameSync(TOSS_FILE + '.tmp', TOSS_FILE); } catch { /* 디스크 */ } } } });
-const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn']);
-let tossChk = { at: 0, r: null };
+const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable', 'resolve', 'tx']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn']);
+let tossChk = { at: 0, r: null, p: null };
 async function tossOp(op, raw) {
   let arg = null; try { arg = raw == null ? null : JSON.parse(String(raw).slice(0, 8192)); } catch { arg = null; }
   op = String(op || '');
@@ -138,7 +138,13 @@ async function tossOp(op, raw) {
   return redactAll(JSON.stringify(r ?? null));
 }
 const tossCaller = src => { const ok = tossCallerOk(src, APP_URL); if (!ok) log('토스 길: 앱 화면 아닌 곳에서 부름 → 거절'); return ok; };
-async function tossCheck() { if (!tossKeys) return { ok: false, why: '토스 키 없음 (sudo pt-keys)' }; if (Date.now() - tossChk.at < 60e3 && tossChk.r) return tossChk.r; tossChk = { at: Date.now(), r: await toss.check() }; return tossChk.r; }
+// 🔴 v228.177 카드 '토스 확인' 이 겹쳐 와도 한 번만 (토큰 받기도 toss.mjs 가 한 번에 하나)
+async function tossCheck() {
+  if (!tossKeys) return { ok: false, why: '토스 키 없음 (sudo pt-keys)' };
+  if (Date.now() - tossChk.at < 60e3 && tossChk.r) return tossChk.r;
+  if (!tossChk.p) tossChk.p = toss.check().then(r => { tossChk = { at: Date.now(), r, p: null }; return r; }, e => { tossChk.p = null; throw e; });
+  return tossChk.p;
+}
 const pageAlive = () => !!(page && !page.isClosed() && !crashed && !opening);
 
 // ── 서버 사본 (크롬이 기록을 잃어도 되살림) · 키는 절대 디스크에 안 씀
@@ -214,7 +220,8 @@ async function buildSnap() {
 // ── 서버 사본 쓰기 (st 다음 1초 · 1분마다 · 페이지를 닫기 전)
 let durT = null, durKeys = new Set();
 function durableSoon(keys) { for (const k of keys) durKeys.add(k); if (durT) return; durT = setTimeout(() => { durT = null; const ks = [...durKeys]; durKeys = new Set(); durable(ks).catch(() => {}); }, 1e3); }
-async function durable(keys = ['state', 'run', 'settings', 'journal']) {
+// 🔴 v228.177 주식 실전 장부(stockLive)도 서버 사본에 (크롬 기록을 잃어도 앱이 혼자 장부 맞추기를 하지 않게 · 아래 restoreLive)
+async function durable(keys = ['state', 'run', 'settings', 'journal', 'stockLive']) {
   if (!ctl.shouldTrade() || !pageAlive()) return false; // 꺼짐이면 사본 안 씀 (꺼짐에서는 되살리지도 않음)
   const items = [];
   for (const k of keys) { try { const raw = await bridge.read(k); if (typeof raw === 'string') items.push({ k, raw }); } catch { /* 다음에 */ } }
@@ -259,12 +266,25 @@ async function restoreIfOlder() {
   if (!older) return false;
   const items = [];
   for (const k of ['state', 'run', 'journal', 'settings']) { const raw = mirror.get(k); if (typeof raw === 'string') items.push({ k, raw }); }
+  const lv = liveCopyPick(await bridge.read('stockLive').catch(() => null), mirror.get('stockLive')); if (lv) items.push({ k: 'stockLive', raw: lv });
   const r = await bridge.adopt({ items }).catch(e => ({ ok: false, msg: short(e) }));
   if (!r?.ok) { log('사본으로 되살리기 실패: ' + (r?.msg || '')); alert('크롬 기록이 사본보다 오래됐는데 되살리지 못했어요 · sudo pt-srv-status', 'restore-fail'); return false; }
-  log('크롬이 기록을 잃어 서버 사본으로 되살림');
+  log('크롬이 기록을 잃어 서버 사본으로 되살림' + (lv ? ' (주식 실전 장부 포함)' : ''));
   alert('크롬이 기록을 잃어 서버 사본으로 되살렸어요', 'restore', 0);
   hub.push('alert', { k: 'restore', x: '크롬이 기록을 잃어 서버 사본으로 되살렸어요' });
   return true;
+}
+
+// 🔴 v228.177 크롬에 주식 실전 장부가 없는데 사본엔 있음 (크롬 손상·프로필 지움) → 사본으로 되살림 + 🚨 알림 (앱은 혼자 장부 맞추기 안 함)
+async function restoreLive() {
+  if (!pageAlive()) return false;
+  const lv = liveCopyPick(await bridge.read('stockLive').catch(() => null), mirror.get('stockLive'));
+  if (!lv) return false;
+  const r = await bridge.adopt({ items: [{ k: 'stockLive', raw: lv }] }).catch(e => ({ ok: false, msg: short(e) }));
+  const x = r?.ok ? '🚨 크롬에서 주식 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스와 다르면 실전이 멈춰요 → 카드에서 확인' : '🚨 크롬에서 주식 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 실전 주문은 멈춰요 → 카드에서 확인';
+  log(r?.ok ? '주식 실전 장부를 서버 사본으로 되살림' : '주식 실전 장부 되살리기 실패: ' + (r?.msg || ''));
+  alert(x, 'live-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'live-restore', x });
+  return !!r?.ok;
 }
 
 // 🔧 v228 z5회차: 못 맞춘 🆘 코인 목록 → 서버 앱 (그 코인은 매도·새 매수 안 함 · 장부가 틀렸을 수 있어 대표님 코인을 팔 수 있음) · 바뀔 때마다 (새 페이지는 force)
@@ -305,7 +325,7 @@ async function afterOpen() {
     // ☁️ 전부 팔고 끄기 중간에 꺼졌음 → 새 매수 없이(새 매수 멈춤 · 오토 끔) 엔진만 켜서 손절 감시 → 서버가 혼자 끝까지
     try {
       await bridge.mode(true);
-      await restoreIfOlder();
+      if (!(await restoreIfOlder())) await restoreLive();
       await sosBeforeStart();
       const r = await bridge.start({ run: true, auto: false, kill: true }).catch(e => ({ ok: false, msg: short(e) }));
       if (r && r.ok === false) log('끄기 이어서: 근무를 못 켬 (' + (r.msg || '') + ') · 그래도 이어서 팖');
@@ -318,7 +338,7 @@ async function afterOpen() {
     // 🔧 v228 1회차: 끄기 중 페이지가 죽어 다시 엶 → 그 끄기가 멈출 때까지 (닫힌 페이지로 곧 멈춤) 기다린 뒤 끄기 전 근무로
     if (ctl.m.phase === 'flatten' && ctl.flatP) await Promise.race([ctl.flatP, wait(15e3)]);
     await bridge.mode(true);
-    await restoreIfOlder();
+    if (!(await restoreIfOlder())) await restoreLive();
     await sosBeforeStart();
     const fix = ctl.m.runFix && typeof ctl.m.runFix === 'object' ? ctl.m.runFix : null; // 멈춘 끄기가 못 되돌린 끄기 전 근무
     const run = fix || runAfterOpen(mirror.getJSON('run')); // 새 페이지의 run(엔진이 아직 안 돎 · 잠깐 멈춤 값)은 안 씀

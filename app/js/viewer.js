@@ -267,6 +267,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.tf = tfIn(M.tf) || undefined; // 🎯 v228.91 목표가 맞추기 (서버 값 · 화면용)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
+    st.sfxView = Array.isArray(M.sfx) ? M.sfx.filter(x => typeof x === 'string').slice(0, 2).map(x => x.slice(0, 600)) : undefined; // 🔒🪜 v228.179 서버의 번 돈 지키기 · 길 크기 사다리 (📋)
     st.tlView = M.tl ? tlIn(M.tl) || undefined : undefined; // 📐✅📈 v228.70 서버의 추세선 묶음 (📋 · 차트 선)
     st.kcView = M.kc ? kcIn(M.kc) : undefined; st.shView = M.sh ? shIn(M.sh) : undefined; st.blView = M.bl ? blIn(M.bl) : undefined; st.tkView = M.tk ? tkIn(M.tk) : undefined; /* 📐 v228.108 */ st.ylView = M.yl ? ylIn(M.yl) : undefined; /* 🎯 v228.111 */ st.rcView = M.rc ? rcIn(M.rc) : undefined; /* 👥 v228.119 */ st.ssView = M.ss ? ssIn(M.ss) : undefined; /* 🔬 v228.120 */ st.lmoView = M.lmo ? lmoIn(M.lmo) : undefined; /* 📌 v228.125 */ st.xwView = M.xw ? ewIn(M.xw) : undefined; st.edView = M.ed ? edIn(M.ed) : undefined; /* 🩺 v228.89 */ /* 🔗🧑‍⚖ v228.69 */ // 🔐🩺 v228.69 서버의 키 점검 · 서버 건강 (📋)
     st.daView = M.da ? daIn(M.da) : undefined; // ➕ v228.62 서버의 유진 추가 매수 (📋)

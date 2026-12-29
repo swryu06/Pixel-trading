@@ -9,6 +9,8 @@
 //   1억원 이상은 confirmHighValueOrder 가 필요 → 이 앱은 절대 안 넣음 (1억원 이상이면 여기서 거절)
 //   429 는 Retry-After · 500 maintenance 는 retryAfterSeconds
 //  부르는 길은 아래 PATHS 뿐 (출금·이체·환전 API 는 토스에 없고 여기서도 안 부름) · 쓰기는 주문 만들기 하나 + 이 앱이 만든 주문 취소 하나
+//  v228.177 실전 점검 고침: 토큰 받기 한 번에 하나 · 장 달력에 미국 날짜 · 계획을 파일에 · 답 못 받은 주문은 '확인 중' → 토스 주문 목록에서 찾음 ·
+//   취소 실패·남은 열린 주문을 셈 · 거래내역(입금·배당·환전) 읽기만 · 마지막 성공 시각
 //  🧠 아이 단단한 막기 (폰·앱이 못 우회): 종목 5개만 · 하루 12건 · 수가 아니거나 0 이하 · 계획에 없는 주문 · 계획과 2% 넘게 다름 ·
 //   매수 > 살 수 있는 달러 · 매도 > 팔 수 있는 수량 · 한 건 > 전체 100% · 1억원 이상 · 계좌 모름 · 장 상태 모름/접수 시간 밖
 export const TOSS = Object.freeze({
@@ -16,15 +18,17 @@ export const TOSS = Object.freeze({
   syms: Object.freeze(['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']),
   maxN: 12, krwMax: 1e8, krwFallback: 1600, planTolPct: 2, timeoutMs: 12e3, idemMs: 9 * 60e3, calMs: 10 * 60e3, fxMs: 10 * 60e3,
   cutoffMin: 60, tries: 4, cidRe: /^pt-[A-Za-z0-9_-]{4,33}$/,
+  findMs: 5 * 60e3, planMs: 20 * 3600e3, // 🔴 v228.177 답 못 받은 주문: 10분(멱등) + 5분 지나도 토스 주문 목록에 없으면 '안 들어감' · 장 계획은 파일에 20시간
 });
 export const PATHS = Object.freeze({
   token: '/oauth2/token', accounts: '/api/v1/accounts', holdings: '/api/v1/holdings', bp: '/api/v1/buying-power', sellable: '/api/v1/sellable-quantity',
-  orders: '/api/v1/orders', order: id => `/api/v1/orders/${encodeURIComponent(id)}`, cancel: id => `/api/v1/orders/${encodeURIComponent(id)}/cancel`,
+  orders: '/api/v1/orders', tx: '/api/v1/transactions', order: id => `/api/v1/orders/${encodeURIComponent(id)}`, cancel: id => `/api/v1/orders/${encodeURIComponent(id)}/cancel`,
   prices: '/api/v1/prices', candles: '/api/v1/candles', fx: '/api/v1/exchange-rate', cal: '/api/v1/market-calendar/US', commissions: '/api/v1/commissions',
 });
 const fin = x => typeof x === 'number' && Number.isFinite(x);
 const num = x => { const n = Number(x); return Number.isFinite(n) ? n : NaN; };
 const f6 = x => Math.floor(x * 1e6 + 1e-6) / 1e6;
+const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 export const maskAcct = s => { const t = String(s || '').replace(/\D/g, ''); return t ? `****${t.slice(-4)}` : '****'; };
 const errOf = (code, why, extra = {}) => Object.assign(new Error(why), { code, why, ...extra });
@@ -65,12 +69,30 @@ export function tossGuard(o, ctx) {
   return { ok: true, notional };
 }
 
+// 🔴 v228.177 서버 사본의 주식 실전 장부 (stockLive) 되살리기 고르기 (순수): 크롬 쪽에 실전 장부가 없고 사본엔 있으면 사본 글 · 아니면 null
+//  (장부가 없다고 앱이 혼자 '장부 맞추기' 를 하지 않게 · 사본이 조금 늦어 토스와 다르면 앱이 🚨 로 멈춤 → 대표님이 확인)
+export function liveCopyPick(appRaw, mirRaw) {
+  const pj = r => { try { const o = JSON.parse(r); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
+  const a = typeof appRaw === 'string' ? pj(appRaw) : null;
+  if (a && a.v === 2 && a.live) return null;
+  const m = typeof mirRaw === 'string' ? pj(mirRaw) : null;
+  return m && m.v === 2 && m.live ? mirRaw : null;
+}
 // keys(): { k1: client_id, k2: client_secret } | null · fetch · now · store { load(), save(o) } (키 없는 장부: 하루 건수 · 이 앱 주문 번호)
 export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, store = null, base = process.env.PT_TOSS_API || TOSS.base } = {}) {
-  const T = { kid: '', tok: null, exp: 0, acct: null, acctN: 0, acctMask: '', cal: null, calAt: 0, fx: null, fxAt: 0, plans: new Map(), lastErr: '' };
-  let J = { day: { d: '', n: 0 }, own: {} };
-  try { const o = store?.load?.(); if (o && typeof o === 'object') J = { day: o.day && typeof o.day === 'object' ? { d: String(o.day.d || ''), n: +o.day.n || 0 } : J.day, own: o.own && typeof o.own === 'object' ? o.own : {} }; } catch { /* 새로 */ }
-  const save = () => { try { const cut = now() - 14 * 864e5; for (const [k, v] of Object.entries(J.own)) if (!(+v.at > cut)) delete J.own[k]; store?.save?.(J); } catch { /* 디스크 */ } };
+  const T = { kid: '', tok: null, exp: 0, acct: null, acctN: 0, acctMask: '', cal: null, calD: '', calAt: 0, fx: null, fxAt: 0, lastErr: '', okAt: 0, errAt: 0 };
+  let tokP = null; // 🔴 v228.177 토큰 받기는 한 번에 하나 (토스: 다시 받으면 예전 토큰 무효 → 동시에 받으면 서로 끊음)
+  // 🔴 v228.177 장 계획(plans)도 파일에 (주문 사이에 서버가 다시 켜져도 '계획에 없는 주문' 이 안 됨)
+  let J = { day: { d: '', n: 0 }, own: {}, plans: {} };
+  const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
+  try { const o = store?.load?.(); if (obj(o)) J = { day: obj(o.day) ? { d: String(o.day.d || ''), n: +o.day.n || 0 } : J.day, own: obj(o.own) || {}, plans: obj(o.plans) || {} }; } catch { /* 새로 */ }
+  const save = () => {
+    try {
+      const cut = now() - 14 * 864e5; for (const [k, v] of Object.entries(J.own)) if (!(+v.at > cut)) delete J.own[k];
+      for (const [k, v] of Object.entries(J.plans)) if (!(now() - +v.at <= TOSS.planMs)) delete J.plans[k];
+      store?.save?.(J);
+    } catch { /* 디스크 */ }
+  };
   const today = () => etDay(now());
   const dayN = () => (J.day.d === today() ? J.day.n : 0);
   const has = () => { const k = keys(); return !!(k && k.k1 && k.k2); };
@@ -79,27 +101,31 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     const u = new URL(base + path);
     if (query) for (const [k, v] of Object.entries(query)) if (v != null && v !== '') u.searchParams.set(k, String(v));
     const h = { accept: 'application/json' };
-    if (auth) h.authorization = `Bearer ${await token()}`;
+    const used = auth ? await token() : null;
+    if (auth) h.authorization = `Bearer ${used}`;
     if (acct) { if (!T.acct) await account(); h['x-tossinvest-account'] = String(T.acct); }
     let b;
     if (form) { h['content-type'] = 'application/x-www-form-urlencoded'; b = new URLSearchParams(form).toString(); }
     else if (body) { h['content-type'] = 'application/json'; b = JSON.stringify(body); }
     let r;
     try { r = await fetchImpl(u.href, { method, headers: h, body: b, redirect: 'error', signal: AbortSignal.timeout(TOSS.timeoutMs) }); }
-    catch (e) { throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
+    catch (e) { T.errAt = now(); throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
     let j = null; try { j = await r.json(); } catch { j = null; }
-    if (r.ok) return j;
+    if (r.ok) { T.okAt = now(); return j; }
+    T.errAt = now();
     const code = String(j?.error?.code || j?.error || r.status).slice(0, 60);
     const ra = num(r.headers?.get?.('retry-after')), rs = num(j?.error?.data?.retryAfterSeconds);
-    throw errOf(code, `토스 ${r.status} ${code}`, { status: r.status, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3 });
+    throw errOf(code, `토스 ${r.status} ${code}`, { status: r.status, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3, tok: used });
   }
+  // 🔴 v228.177 401 은 그 요청에 쓴 토큰이 지금 토큰일 때만 버림 (다른 쪽이 방금 새로 받은 토큰을 또 버려 서로 끊지 않게)
+  const dropTok = used => { if (!used || T.tok === used) { T.tok = null; T.exp = 0; } };
   // 읽기는 429·5xx·시간 초과에 점점 늦게 다시 · 401(토큰 만료·무효)은 토큰을 한 번 새로 받아 다시
   async function get(path, o = {}) {
     let last;
     for (let i = 0; i < TOSS.tries; i++) {
       try { return await raw('GET', path, o); } catch (e) {
         last = e;
-        if (e.status === 401 && i === 0 && o.auth !== false) { T.tok = null; continue; }
+        if (e.status === 401 && i === 0 && o.auth !== false) { dropTok(e.tok); continue; }
         if (!(e.status === 429 || e.status >= 500 || e.code === 'timeout')) throw e;
         await sleep(Math.min(30e3, Math.max(e.retryMs || 0, 500 * 2 ** i)));
       }
@@ -108,14 +134,19 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
   }
   async function token() {
     const k = keys(); if (!k?.k1 || !k?.k2) { T.tok = null; throw errOf('nokey', '토스 키 없음 (sudo pt-keys)'); }
-    if (T.kid !== k.k1) { T.kid = k.k1; T.tok = null; T.exp = 0; T.acct = null; T.acctMask = ''; } // 🔒 검토: pt-keys 로 키를 바꾸면 예전 토큰·계좌 기억을 버림 (다른 계좌로 주문 안 감)
+    if (T.kid !== k.k1) { T.kid = k.k1; T.tok = null; T.exp = 0; T.acct = null; T.acctMask = ''; tokP = null; } // 🔒 검토: pt-keys 로 키를 바꾸면 예전 토큰·계좌 기억을 버림 (다른 계좌로 주문 안 감)
     if (T.tok && now() < T.exp) return T.tok;
+    if (!tokP) { const p = newTok(k).finally(() => { if (tokP === p) tokP = null; }); tokP = p; }
+    return tokP;
+  }
+  async function newTok(k) {
     let j = null, last = null;
     for (let i = 0; i < 3 && !j; i++) {
       try { j = await raw('POST', PATHS.token, { form: { grant_type: 'client_credentials', client_id: k.k1, client_secret: k.k2 }, auth: false }); }
       catch (e) { last = e; if (!(e.status === 429 || e.status >= 500 || e.code === 'timeout')) break; await sleep(Math.min(30e3, Math.max(e.retryMs || 0, 1e3 * 2 ** i))); }
     }
     if (!j?.access_token) { const c = last?.code === 'invalid_client' ? '토스 키가 틀림 (sudo pt-keys)' : last?.code === 'access_denied' ? '토스 허용 IP 에 서버 IP 가 없음' : last?.why || '토큰 못 받음'; throw errOf(last?.code || 'token', c); }
+    if (T.kid !== k.k1) throw errOf('nokey', '토스 키가 바뀜 (다시)');
     T.tok = String(j.access_token); T.exp = now() + Math.max(60, Math.min(86400, num(j.expires_in) || 3600) - 120) * 1e3;
     return T.tok;
   }
@@ -130,10 +161,13 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     return { n: a.length, mask: T.acctMask, list: a.map(y => maskAcct(y.accountNo)) };
   }
   // 장 상태 (토스 장 운영 정보 · KST 시각): 오늘 정규장 시작 ~ 마감 1시간 전이면 주문 가능
+  //  🔴 v228.177 미국 날짜(date=뉴욕 오늘)를 꼭 붙여 물어봄 (안 붙이면 한국 자정 뒤 '내일' 로 볼 수 있음) · 답의 날짜가 다르면 모름
   async function market() {
-    if (!T.cal || now() - T.calAt > TOSS.calMs) { T.cal = (await get(PATHS.cal))?.result || null; T.calAt = now(); }
+    const d = etDay(now());
+    if (!T.cal || T.calD !== d || now() - T.calAt > TOSS.calMs) { T.cal = (await get(PATHS.cal, { query: { date: d } }))?.result || null; T.calD = d; T.calAt = now(); }
     const rm = T.cal?.today?.regularMarket, s = Date.parse(rm?.startTime || ''), e = Date.parse(rm?.endTime || ''), t = now();
     if (!T.cal?.today) return { ok: false, why: '장 상태 모름' };
+    if (T.cal.today.date && String(T.cal.today.date) !== d) return { ok: false, why: '장 달력 날짜가 다름 (미국 날짜 확인)' };
     if (!fin(s) || !fin(e)) return { ok: false, why: '오늘 휴장', closed: true };
     if (t < s) return { ok: false, why: '정규장 전', start: s, end: e };
     if (t > e - TOSS.cutoffMin * 60e3) return { ok: false, why: '접수 시간 지남 (마감 1시간 전까지)', start: s, end: e };
@@ -150,7 +184,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     const ownIds = new Set(Object.values(J.own).map(x => x.orderId).filter(Boolean));
     const opn = (Array.isArray(open?.result?.orders) ? open.result.orders : []).map(o => ({ own: ownIds.has(o.orderId), sym: o.symbol, side: o.side, status: o.status })).filter(o => TOSS.syms.includes(o.sym));
     let mkt; try { mkt = await market(); } catch { mkt = { ok: false, why: '장 상태 모름' }; }
-    return { ok: true, at: now(), hold, usd: fin(usd) ? usd : null, krw: fin(krw) ? krw : null, fx: await fx(), open: opn, mkt: { ok: mkt.ok, why: mkt.why || '', start: mkt.start || 0, end: mkt.end || 0, closed: !!mkt.closed }, n: dayN(), acct: T.acctMask };
+    return { ok: true, at: now(), hold, usd: fin(usd) ? usd : null, krw: fin(krw) ? krw : null, fx: await fx(), open: opn, openOk: Array.isArray(open?.result?.orders), mkt: { ok: mkt.ok, why: mkt.why || '', start: mkt.start || 0, end: mkt.end || 0, closed: !!mkt.closed }, n: dayN(), acct: T.acctMask };
   }
   async function check() {
     if (!has()) return { ok: false, token: false, why: '토스 키 없음 (sudo pt-keys)' };
@@ -167,10 +201,10 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     let n = 0;
     for (const it of items) {
       if (!TOSS.cidRe.test(String(it?.cid || '')) || !TOSS.syms.includes(it.sym) || (it.side !== 'BUY' && it.side !== 'SELL')) continue;
-      T.plans.set(it.cid, { sym: it.sym, side: it.side, usd: it.usd != null ? num(it.usd) : null, qty: it.qty != null ? num(it.qty) : null, px: num(it.px), at: now() });
+      J.plans[it.cid] = { sym: it.sym, side: it.side, usd: it.usd != null ? num(it.usd) : null, qty: it.qty != null ? num(it.qty) : null, px: num(it.px), at: now() };
       n++;
     }
-    for (const [k, v] of T.plans) if (now() - v.at > 20 * 3600e3) T.plans.delete(k);
+    save();
     return { ok: true, n };
   }
   // 주문 하나 (단단한 막기 → 멱등 키로 보냄 · 시간 초과면 같은 키로 다시 물어봄 (10분 안) · 절대 두 번 안 냄)
@@ -178,11 +212,17 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     const cid = String(o?.cid || '');
     const mine = J.own[cid];
     if (mine?.orderId) return { ok: true, orderId: mine.orderId, again: true };
-    if (mine) return mine.body ? send(cid, mine.body) : { ok: false, code: 'unknown', why: '주문이 들어갔는지 모름 (토스 앱에서 확인)', hard: true }; // 지난번에 답을 못 받은 같은 번호 → 검사는 이미 통과 · 같은 멱등 키로 다시 물어봄 (두 번 안 생김)
+    if (mine) { // 지난번에 답을 못 받은 같은 번호 → 검사는 이미 통과 · 10분 안이면 같은 멱등 키로 다시 물어봄 (두 번 안 생김) · 넘었으면 토스 주문 목록에서 찾음
+      if (mine.body && now() - mine.first <= TOSS.idemMs) return send(cid, mine.body);
+      const f = await resolve(cid);
+      if (f.state === 'placed') return { ok: true, orderId: f.orderId, again: true, found: true };
+      if (f.state === 'none') return { ok: false, code: 'none', why: '토스에 그 주문이 없음 (안 들어감 · 다음에 다시)', rejected: true, hard: false };
+      return { ok: false, code: 'checking', why: f.why || '토스가 받았는지 확인 중', checking: true, hard: false, retry: true };
+    }
     let mkt; try { mkt = await market(); } catch { mkt = { ok: false, why: '장 상태 모름' }; }
     if (!T.acct) { try { await account(); } catch { /* 아래 막기 */ } }
     let bpUSD = NaN, sellable = NaN, total = NaN, px = NaN;
-    const p = T.plans.get(cid);
+    const p = (now() - +J.plans[cid]?.at <= TOSS.planMs) ? J.plans[cid] : null;
     try {
       const s = await snap();
       bpUSD = s.usd; total = (s.usd || 0) + s.hold.reduce((a, x) => a + x.qty * (x.last || 0), 0);
@@ -193,61 +233,131 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     } catch (e) { return { ok: false, code: 'snap', why: e.why || '토스 조회 실패', hard: false }; }
     const g = tossGuard(o, { plan: p, n: dayN(), bpUSD, sellable, total, px, krwPerUsd: await fx(), acct: T.acct, mkt });
     if (!g.ok) return { ok: false, code: g.code, why: g.why, hard: !['market', 'acct'].includes(g.code) };
-    const body = { clientOrderId: cid, symbol: o.sym, side: o.side, orderType: 'MARKET', timeInForce: 'DAY', ...(o.side === 'BUY' ? { orderAmount: (Math.floor(num(o.usd) * 100) / 100).toFixed(2) } : { quantity: String(f6(num(o.qty))) }) };
+    // 🔴 v228.177 금액 주문(명세 OrderCreateAmountBased)엔 timeInForce 칸이 없음 → 수량 주문만 DAY · 센트는 부동소수 오차로 1센트 덜 나가지 않게
+    const body = { clientOrderId: cid, symbol: o.sym, side: o.side, orderType: 'MARKET', ...(o.side === 'BUY' ? { orderAmount: (Math.floor(num(o.usd) * 100 + 1e-6) / 100).toFixed(2) } : { timeInForce: 'DAY', quantity: String(f6(num(o.qty))) }) };
     J.own[cid] = { sym: o.sym, side: o.side, at: now(), first: now(), orderId: '', body }; if (J.day.d !== today()) J.day = { d: today(), n: 0 }; J.day.n++; save();
     return send(cid, body);
   }
+  // 🔴 v228.177 애매한 시도(시간 초과·5xx·429·처리 중)가 한 번이라도 있었으면 뒤의 오류(401 등)를 '거절' 로 안 봄 → '확인 중' (기록 그대로 · 토스 주문 목록으로 맞춤)
+  const checking = why => ({ ok: false, code: 'checking', why, checking: true, hard: false, retry: true });
   async function send(cid, body) {
+    let re401 = 0;
     for (let i = 0; i < TOSS.tries; i++) {
-      if (now() - J.own[cid].first > TOSS.idemMs) return { ok: false, code: 'unknown', why: '주문이 들어갔는지 모름 (10분 넘음 · 토스 앱에서 확인)', hard: true };
+      if (now() - J.own[cid].first > TOSS.idemMs) return checking('주문이 들어갔는지 확인 중 (10분 넘음 · 토스 주문 목록으로 맞춤)');
       try {
         const j = await raw('POST', PATHS.orders, { body, acct: true });
         const id = String(j?.result?.orderId || '');
-        if (!id) return { ok: false, code: 'unknown', why: '주문 번호를 못 받음', hard: true };
-        J.own[cid].orderId = id; delete J.own[cid].body; save();
+        if (!id) { J.own[cid].amb = true; save(); return checking('주문 번호를 못 받음 (토스 주문 목록으로 맞춤)'); }
+        J.own[cid].orderId = id; delete J.own[cid].body; delete J.own[cid].amb; save();
         return { ok: true, orderId: id };
       } catch (e) {
-        if (e.status === 401 && i === 0) { T.tok = null; continue; }
+        if (e.status === 401 && re401 < 2) { re401++; dropTok(e.tok); i--; continue; } // 토큰만 새로 (시도 수 안 셈)
         // 시간 초과·5xx·429·처리 중(409 request-in-progress): 같은 clientOrderId 로 다시 물어봄 (토스가 10분 동안 같은 주문을 돌려줌 → 두 번 안 생김)
-        if (e.code === 'timeout' || e.status >= 500 || e.status === 429 || e.code === 'request-in-progress') { await sleep(Math.min(30e3, Math.max(e.retryMs || 0, 1e3 * 2 ** i))); continue; }
-        if (!J.own[cid].orderId) { delete J.own[cid]; J.day.n = Math.max(0, J.day.n - 1); save(); } // 토스가 거절 (안 들어감)
+        if (e.code === 'timeout' || e.status >= 500 || e.status === 429 || e.code === 'request-in-progress') { if (!J.own[cid].amb) { J.own[cid].amb = true; save(); } await sleep(Math.min(30e3, Math.max(e.retryMs || 0, 1e3 * 2 ** i))); continue; }
+        if (J.own[cid].amb) return checking(`토스가 받았는지 확인 중 (${e.why || '오류'})`);
+        if (!J.own[cid].orderId) { delete J.own[cid]; J.day.n = Math.max(0, J.day.n - 1); save(); } // 토스가 거절 (안 들어감 · 애매한 시도 없음)
         return { ok: false, code: e.code || 'rejected', why: e.why || '토스가 거절', rejected: true, hard: false };
       }
     }
-    return { ok: false, code: 'unknown', why: '토스 답이 없어 주문 결과 모름 (다음 확인 때 같은 번호로 다시 물어봄)', hard: false, retry: true };
+    return checking('토스 답이 없어 주문 결과 모름 (다음 확인 때 같은 번호로 다시 물어봄)');
+  }
+  // 🔴 v228.177 답을 못 받은 이 앱 주문을 토스 주문 목록(열린 것 + 오늘·어제 닫힌 것)에서 찾음 (주문 목록엔 clientOrderId 가 없어 종목·방향·금액/수량·시각으로)
+  //  찾으면 'placed' (번호 기억) · 멱등 10분 + 5분이 지나도 없으면 'none' (안 들어감 · 기록 지움) · 그 밖은 'checking'
+  async function listOrders(q) {
+    const out = [];
+    let cursor = null;
+    for (let pg = 0; pg < 5; pg++) {
+      const j = await get(PATHS.orders, { acct: true, query: { ...q, ...(cursor ? { cursor } : {}) } });
+      const a = j?.result?.orders; if (!Array.isArray(a)) throw errOf('list', '토스 주문 목록을 못 읽음');
+      out.push(...a);
+      if (q.status === 'OPEN' || !j.result.hasNext || !j.result.nextCursor) break;
+      cursor = String(j.result.nextCursor);
+    }
+    return out;
+  }
+  async function resolve(cid) {
+    const m = J.own[cid];
+    if (!m) return { state: 'none', why: '이 앱이 토스에 안 낸 주문' };
+    if (m.orderId) return { state: 'placed', orderId: m.orderId };
+    if (!m.body) return { state: 'checking', why: '주문 내용 기록이 없음 (토스 앱에서 확인)' };
+    const b = m.body, t0 = +m.first || +m.at || 0;
+    let list;
+    try {
+      const q = { symbol: b.symbol, from: kstDay(t0 - 864e5), to: kstDay(now() + 864e5) };
+      list = [...await listOrders({ status: 'OPEN', symbol: b.symbol }), ...await listOrders({ status: 'CLOSED', ...q, limit: 100 })];
+    } catch (e) { return { state: 'checking', why: `토스 주문 목록을 못 읽음 (${e.why || '오류'})` }; }
+    const known = new Set(Object.values(J.own).map(x => x.orderId).filter(Boolean));
+    const lo = t0 - 2 * 60e3, hi = t0 + TOSS.idemMs + 2 * 60e3;
+    const same = o => o && !known.has(o.orderId) && o.symbol === b.symbol && o.side === b.side && String(o.orderType || 'MARKET') === 'MARKET' &&
+      (b.orderAmount != null ? Math.abs(num(o.orderAmount) - num(b.orderAmount)) < 0.005 : Math.abs(num(o.quantity) - num(b.quantity)) < 1e-6);
+    const c = list.filter(same).map(o => ({ o, at: Date.parse(o.orderedAt || '') })).filter(x => fin(x.at) && x.at >= lo && x.at <= hi).sort((x, y) => Math.abs(x.at - t0) - Math.abs(y.at - t0));
+    if (c[0]) { m.orderId = String(c[0].o.orderId); delete m.body; delete m.amb; save(); return { state: 'placed', orderId: m.orderId }; }
+    if (now() - t0 > TOSS.idemMs + TOSS.findMs) { delete J.own[cid]; if (J.day.d === etDay(t0) && J.day.n > 0) J.day.n--; save(); return { state: 'none', why: '토스 주문 목록에 없음 (안 들어감)' }; } // 검토: 안 들어간 주문은 하루 건수에서도 뺌
+    return { state: 'checking', why: '토스가 받았는지 확인 중 (조금 뒤 다시)' };
   }
   async function detail(cid) {
-    const m = J.own[String(cid || '')]; if (!m?.orderId) return { ok: false, why: '이 앱 주문 아님' };
+    cid = String(cid || '');
+    if (!J.own[cid]) return { ok: false, code: 'none', none: true, why: '이 앱 주문 아님 (토스에 안 냄)' };
+    if (!J.own[cid].orderId) { // 🔴 v228.177 답을 못 받은 주문 → 토스에서 찾아 맞춤
+      const f = await resolve(cid);
+      if (f.state === 'none') return { ok: false, code: 'none', none: true, why: f.why };
+      if (f.state !== 'placed') return { ok: false, code: 'checking', checking: true, why: f.why };
+    }
+    const m = J.own[cid];
     const o = (await get(PATHS.order(m.orderId), { acct: true }))?.result;
     if (!o) return { ok: false, why: '주문 못 찾음' };
     const x = o.execution || {};
     return { ok: true, cid, sym: o.symbol, side: o.side, status: String(o.status || ''), qty: num(o.quantity), usd: num(o.orderAmount), filledQty: num(x.filledQuantity) || 0, avgPx: num(x.averageFilledPrice), filledUSD: num(x.filledAmount), comm: num(x.commission) || 0, tax: num(x.tax) || 0, filledAt: x.filledAt || '' };
   }
   // 취소는 이 앱이 만든 주문만 (clientOrderId 'pt-' 로 만든 것 · 번호는 이 장부에서)
+  //  🔴 v228.177 실패 수를 셈 · 취소 뒤 열린 주문을 다시 읽어 이 앱 주문이 남았으면 성공 아님 · 답 못 받은 주문은 먼저 토스에서 찾음
   async function cancelOwn(cid = null) {
-    const ids = Object.entries(J.own).filter(([k, v]) => v.orderId && (!cid || k === cid));
-    const open = await get(PATHS.orders, { acct: true, query: { status: 'OPEN' } });
-    const openIds = new Set((open?.result?.orders || []).map(o => o.orderId));
-    let n = 0;
-    for (const [, v] of ids) { if (!openIds.has(v.orderId)) continue; try { await raw('POST', PATHS.cancel(v.orderId), { acct: true, body: {} }); n++; } catch (e) { log('토스 취소 실패 ' + (e.code || '')); } }
-    return { ok: true, n };
+    for (const [k, v] of Object.entries(J.own)) if (!v.orderId && (!cid || k === cid)) await resolve(k);
+    const ids = Object.entries(J.own).filter(([k, v]) => v.orderId && (!cid || k === cid)).map(([, v]) => v.orderId);
+    const unk = Object.entries(J.own).filter(([k, v]) => !v.orderId && (!cid || k === cid)).length;
+    const st1 = new Map((await listOrders({ status: 'OPEN' })).map(o => [o.orderId, String(o.status || '')]));
+    let n = 0, fail = 0, fwhy = '';
+    for (const id of ids) {
+      if (!st1.has(id) || st1.get(id) === 'PENDING_CANCEL') continue;
+      try { await raw('POST', PATHS.cancel(id), { acct: true, body: {} }); n++; } catch (e) { fail++; fwhy = e.why || e.code || '오류'; log('토스 취소 실패 ' + (e.code || '')); }
+    }
+    const st2 = new Map((await listOrders({ status: 'OPEN' })).map(o => [o.orderId, String(o.status || '')]));
+    const left = ids.filter(id => st2.has(id) && st2.get(id) !== 'PENDING_CANCEL').length, wait = ids.filter(id => st2.get(id) === 'PENDING_CANCEL').length;
+    const ok = fail === 0 && left === 0 && unk === 0;
+    const why = ok ? '' : fail ? `취소 실패 ${fail}건 (${String(fwhy).slice(0, 40)})` : left ? `토스에 이 앱 열린 주문 ${left}건이 남음` : `들어갔는지 확인 중인 주문 ${unk}건`;
+    return { ok, n, fail, left, wait, unk, why };
+  }
+  // 🔴 v228.177 입금·배당·환전 거래내역 (읽기만 · 결제일 KST · 달러·원화 금액만 · 계좌 번호 등은 안 줌)
+  async function tx(q = {}) {
+    const dre = /^\d{4}-\d{2}-\d{2}$/, from = dre.test(String(q?.from || '')) ? q.from : kstDay(now() - 30 * 864e5), to = dre.test(String(q?.to || '')) ? q.to : kstDay(now() + 864e5);
+    const out = []; let cursor = null;
+    for (let pg = 0; pg < 5; pg++) {
+      const j = await get(PATHS.tx, { acct: true, query: { transactionTypes: 'DEPOSIT,DIVIDEND,EXCHANGE_IN,EXCHANGE_OUT', from, to, limit: 100, ...(cursor ? { cursor } : {}) } });
+      const a = j?.result?.transactions; if (!Array.isArray(a)) throw errOf('tx', '토스 거래내역을 못 읽음');
+      for (const x of a) if (x && ['USD', 'KRW'].includes(x.currency)) out.push({ type: String(x.transactionType || ''), cur: x.currency, amt: num(x.amount), net: num(x.netAmount), d: String(x.settlementDate || ''), at: Date.parse(x.transactionTime || '') || 0, settled: !!x.settled, cancel: !!x.isCancellation, sym: TOSS.syms.includes(x.symbol) ? x.symbol : '' });
+      if (!j.result.hasNext || !j.result.nextCursor) break;
+      cursor = String(j.result.nextCursor);
+    }
+    return { ok: true, from, to, list: out.slice(0, 500) };
   }
   const candles = q => get(PATHS.candles, { query: { symbol: TOSS.syms.includes(q?.sym) || ['SPY', 'QQQ'].includes(q?.sym) ? q.sym : 'SPXL', interval: '1d', count: 200, adjusted: 'true', ...(q?.before ? { before: String(q.before).slice(0, 40) } : {}) } });
   async function op(name, arg) {
     try {
       switch (name) {
-        case 'status': return { ok: true, key: has(), token: !!T.tok, acct: T.acctMask, n: dayN(), err: T.lastErr };
+        case 'status': return { ok: true, key: has(), token: !!T.tok, acct: T.acctMask, n: dayN(), err: T.lastErr, okAt: T.okAt, errAt: T.errAt };
         case 'check': return await check();
         case 'snap': return await snap();
         case 'candles': return { ok: true, j: await candles(arg) };
         case 'plan': return plan(arg);
         case 'order': return await order(arg);
         case 'get': return await detail(arg?.cid);
+        case 'resolve': { const f = await resolve(String(arg?.cid || '')); return { ok: true, state: f.state, why: f.why || '' }; }
+        case 'tx': return await tx(arg);
         case 'sellable': return { ok: true, qty: num((await get(PATHS.sellable, { acct: true, query: { symbol: TOSS.syms.includes(arg?.sym) ? arg.sym : 'VOO' } }))?.result?.sellableQuantity) };
         case 'cancelOwn': return await cancelOwn(arg?.cid || null);
         default: return { ok: false, why: '없는 일' };
       }
     } catch (e) { T.lastErr = e.why || '오류'; return { ok: false, code: e.code || 'err', why: e.why || '토스 오류' }; }
   }
-  return { op, check, snap, plan, order, detail, cancelOwn, market, token, account, info: () => ({ acct: T.acctMask, n: dayN(), own: Object.keys(J.own).length }) };
+  return { op, check, snap, plan, order, detail, resolve, cancelOwn, tx, market, token, account, info: () => ({ acct: T.acctMask, n: dayN(), own: Object.keys(J.own).length, okAt: T.okAt, errAt: T.errAt }) };
 }
