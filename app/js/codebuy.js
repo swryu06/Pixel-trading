@@ -150,7 +150,6 @@ export const methods = {
       const uz = szUp(o), k0 = +(o.sizeK ?? o.size ?? 0.5), kU = uz.k < 1 ? Math.round(k0 * uz.k * 1e6) / 1e6 : k0; // 🔧 점검 ② 키움 곱 ≤ ×1.5
       const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: eq, cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), kU * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
-      if (yc?.L && yc.k > 0 && yc.k < 1) { const k1 = sz.krw; sz.krw = ycSize(sz.krw, yc.k); sz.maxLossKRW = Math.round(sz.krw * (+sz.stopPct + roundTripPct(this.cfg)) / 100); this.log?.(`${tg} ${name}: 🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)}) → 크기 ×${yc.k} (${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원)`); } // 🎯 v228.178 다른 배수에 곱함 · 5,000원 아래로 안 줄임 · 아래 한도 그대로
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (wide) { // 📏 크기는 1.2% 손절로 정한 금액 × (1.2 ÷ 실제 손절%) → 손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절 (riskPerTradePct·하루 손실 그대로)
         const s = Math.min(+(+o.stopPct).toFixed(2), cap), k = wideK(s);
@@ -167,6 +166,7 @@ export const methods = {
         }
         const tn = tickNo(px, NaN, sz.targetPct, seen, { maxPct: Infinity }); if (tn) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${tn})`); return { no: 'tick', why: tn }; }
       }
+      if (yc?.L && yc.k > 0 && yc.k < 1) { const k1 = sz.krw; sz.krw = ycSize(sz.krw, yc.k); sz.maxLossKRW = Math.round(sz.krw * (+sz.stopPct + roundTripPct(this.cfg)) / 100); this.log?.(`${tg} ${name}: 🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)}) → 크기 ×${yc.k} (${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원)`); } // 🎯 v228.178 검토: 📏 넓은 손절·한 번 한도(maxKRW)·호가 칸 뒤 마지막 크기에 한 번 곱함 (앞에서 곱하면 maxKRW 가 되돌리거나 넓은 손절이 5,000원 밑으로 밀어 안 삼이 됨) · 다른 배수에 곱함 · 5,000원 아래로 안 줄임 · 아래 한도 그대로
       if (add) { // ➕ v228.62 크기 = min(평소 × 0.5, 처음 금액 × 0.5, 한 코인 한도 − 지금 금액) · 사기 직전 다시 수익 중인지 · 본전 보호선
         const az = this.daSizeFor(add, sz.krw, cash); if (az.no) { this.log?.(`${tg} ${name}: ${az.no}`); return { no: az.no }; }
         const pn = daProfitNo(add, px /* 사는 값 (데스크: 매수호가) */, roundTripPct(this.cfg)) || daBeNo(add, px, az.krw, this.cfg);

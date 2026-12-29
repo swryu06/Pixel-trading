@@ -138,3 +138,14 @@ test('⚙ yjContra · 💾 백업 키 · 📋 현황판 · SW · README · 고�
   const R = read('app/README.md'); assert.match(R, /^## v228\.178 🎯 유진 반박 점수/m); assert.ok(R.indexOf('## v228.178') < R.indexOf('## v228.176'));
   for (const g of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js']) assert.doesNotMatch(read('app/js/' + g), /yjcontra|yjContra/, g);
 });
+
+test('검토: 배수는 한 번 한도(maxKRW) 뒤 마지막 크기에 곱함 · 3일 연습 끝나면 되돌린 실전 기록은 다시 증명에 안 씀 · 채원 장치는 실전만', async () => {
+  fresh(); let x = engine(); await x.e.codeBuy(O({ stopPct: 1, maxKRW: 20000 })); const k0 = x.buys[0].krw; assert.equal(k0, 20000);
+  fresh({ live: 1, liveAt: 0 }); S.save('journal', [tr()]); x = engine();
+  const r = await x.e.codeBuy(O({ stopPct: 1, maxKRW: 20000 })); assert.ok(r.pos, JSON.stringify(r)); assert.equal(x.buys[0].krw, 10000, '한도 20,000 × 0.5');
+  const now = Date.now(), st = { off: { until: now - 1, at: now - 3 * DAY } };
+  Y.ycCheck(st, [], { mode: 'dry' }, now); assert.equal(st.from, now - 3 * DAY); assert.equal(st.off, undefined);
+  const CWm = await import('../../app/js/labcw.js');
+  assert.ok(!CWm.cwDevices({ via: 'grid', ai: { yc: { k: 0.5 } } }).includes('ai:yc'), '연습 꼬리표는 장치 아님');
+  assert.ok(CWm.cwDevices({ via: 'grid', ai: { yc: { k: 0.5, L: 1 } } }).includes('ai:yc'));
+});

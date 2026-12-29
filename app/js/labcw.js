@@ -27,7 +27,7 @@ export const CW_RT = +((CW.fee + CW.slip) * 2).toFixed(2); // 왕복 0.18%
 
 // ── 장치 이름
 const DK_KO = { loose: '🎯 유진 완화 매수', trial: '🟡 유진 시험 매수', re: '↩ 유진 눌림 재진입', bt: '📚 유진 봉 증명', wide: '📏 유진 넓은 손절', evx: '🔓 유진 새 문턱', ent: '🎯 유진 산 방식' };
-const AI_KO = { rp: '🚀 쉼 맛보기', dw: '🚀 눌림 실전', brd: '🚀 시장 폭 20~30%' };
+const AI_KO = { rp: '🚀 쉼 맛보기', dw: '🚀 눌림 실전', brd: '🚀 시장 폭 20~30%', yc: '🎯 유진 반박 점수' };
 const ONE_KO = { hot: '🔥 급등 자리', ride: '🏃 더 들고 감', probe: '🧪 맛보기', cb: '🧩 조합 보너스', od: '📤 주문 방식 고르기' };
 export function cwName(k) {
   const [a, b] = String(k).split(':');
@@ -45,7 +45,7 @@ export function cwDevices(t) {
   if (!t || typeof t !== 'object') return [];
   const out = new Set([`via:${String(t.via || 'meet').slice(0, 16)}`]);
   for (const k of Object.keys(t.dk && typeof t.dk === 'object' ? t.dk : {})) if (k !== 'lw' && t.dk[k]) out.add(`dk:${k}`);
-  for (const k of Object.keys(t.ai && typeof t.ai === 'object' ? t.ai : {})) if (t.ai[k]) out.add(`ai:${k}`);
+  for (const k of Object.keys(t.ai && typeof t.ai === 'object' ? t.ai : {})) if (t.ai[k] && (k !== 'yc' || t.ai.yc?.L)) out.add(`ai:${k}`); // 🎯 v228.178 검토: 반박 점수는 실전으로 크기를 바꾼 것만 장치로 셈 (연습 꼬리표는 매매를 안 바꿈)
   if (t.hot) out.add('hot');
   if (t.hu?.tg) out.add(`hu:${String(t.hu.tg).slice(0, 4)}`);
   if (t.ride) out.add('ride');

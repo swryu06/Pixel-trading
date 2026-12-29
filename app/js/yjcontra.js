@@ -85,7 +85,7 @@ export function ycCheck(st, trades = [], cfg = {}, now = Date.now()) {
   const says = [];
   if (ycMode(cfg) !== 'auto') return says;
   const mode = cfg.mode || 'dry';
-  if (st.off && !(now < +st.off.until)) { delete st.off; says.push('🎯 유진 반박 점수: 3일 연습 끝 → 다시 증명 보는 중'); }
+  if (st.off && !(now < +st.off.until)) { st.from = +st.off.at || +st.off.until; delete st.off; /* 검토: 되돌린 실전 기록은 다시 증명에 안 씀 (3일 연습 기록부터) */ says.push('🎯 유진 반박 점수: 3일 연습 끝 → 다시 증명 보는 중'); }
   if (st.off) return says;
   if (!st.live) {
     const S = ycStat(ycTrades(trades, mode, +st.from || 0).slice(-YC.win));
