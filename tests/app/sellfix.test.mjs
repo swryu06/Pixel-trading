@@ -322,3 +322,27 @@ test('엔진 고리: brdKrw 뒤 사다리 · 판 때 일지 칸 · 30분 금지'
   assert.ok(L.ldLoad().ban['KRW-BLESS'] > Date.now());
   reset(); S.save(L.LD.key, null);
 });
+
+test('검토: 회의로 산 거래(mno · 즉시·급등 회의 via)는 수익으로 팔아도 30분 금지 안 검', () => {
+  const { e } = ladEng([], 'dry');
+  S.save(L.LD.key, null);
+  assert.equal(L.ldClose(e, { market: 'KRW-Q', via: 'upbit', mno: 12, pct: 0.6 }, T0), false, '회의 번호가 있으면 회의 길');
+  assert.equal(L.ldClose(e, { market: 'KRW-Q', via: 'instant', pct: 0.6 }, T0), false);
+  assert.equal(L.ldClose(e, { market: 'KRW-Q', via: 'surge', pct: 0.6 }, T0), false);
+  assert.equal(L.ldClose(e, { market: 'KRW-Q', via: 'grid', pct: 0.6 }, T0), true, '코드 길은 금지');
+});
+
+test('검토: 주문 직전 관문이 금액을 키워도(🧱 벽 크기 ↑) 사다리 한도 위로 안 감', async () => {
+  S.save('journal', []); S.save(L.LD.key, null); reset();
+  const e = new Engine(new Proxy({}, { get: () => () => {} }));
+  Object.assign(e.cfg, CFG, { mode: 'live' });
+  e.preBuyGate = async () => ({ krw: 90000, px: 0 });
+  F.sfInstall(e);
+  const plan = { via: 'desk' };
+  const k = e.brdKrw('KRW-Z', 40000, plan);
+  assert.equal(k, 15000);
+  const g = await e.preBuyGate('KRW-Z', k, 100, plan);
+  assert.equal(g.krw, 15000);
+  const g2 = await e.preBuyGate('KRW-Z', 40000, 100, {});
+  assert.equal(g2.krw, 90000, '사다리 없는 매수는 그대로');
+});

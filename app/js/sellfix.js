@@ -264,6 +264,13 @@ export function sfInstall(eng) {
     const k = typeof bk0 === 'function' ? bk0.call(this, m, krw, plan) : krw;
     return ldKrw(this, m, k, plan || {});
   };
+  // 🧱 주문 직전 관문이 금액을 키워도(증명된 벽 손절 크기 ↑) 사다리 한도 위로는 안 감
+  const pg0 = eng.preBuyGate;
+  if (typeof pg0 === 'function') eng.preBuyGate = async function (m, krw, px, plan, ...a) {
+    const g = await pg0.call(this, m, krw, px, plan, ...a);
+    try { const cap = +plan?.ldCap; if (cap > 0 && g && typeof g === 'object' && +g.krw > cap) return { ...g, krw: Math.max(cap, Math.min(+g.krw, krw)) }; } catch { /* 그대로 */ }
+    return g;
+  };
   const t0 = eng.tick;
   if (typeof t0 === 'function') eng.tick = async function (...a) {
     try { return await t0.apply(this, a); } finally { try { sfTick(this).catch(() => {}); } catch { /* 채점만 */ } }
@@ -292,6 +299,9 @@ export const LD = Object.freeze({
 });
 export const laneOf = via => String(via || 'meet');
 export const isCodeLane = via => laneOf(via) !== 'meet'; // 🚫 30분 금지는 회의 길 빼고
+// 회의(결재)로 산 거래: 회의 번호(mno)가 있거나 회의 유형 via (정기·직접·즉시·타이밍·급등 회의) → 30분 금지 안 검
+const MEET_VIA = new Set(['meet', 'manual', 'instant', 'timing', 'surge']);
+export const isMeetTrade = t => !!t?.mno || MEET_VIA.has(laneOf(t?.via));
 export function ldLoad() {
   try { const v = load(LD.key, null); if (v && typeof v === 'object') return { lanes: v.lanes && typeof v.lanes === 'object' ? v.lanes : {}, paper: Array.isArray(v.paper) ? v.paper : [], ban: v.ban && typeof v.ban === 'object' ? v.ban : {} }; } catch { /* 새로 */ }
   return { lanes: {}, paper: [], ban: {} };
@@ -348,12 +358,13 @@ export function ldKrw(eng, m, krw, plan = {}, now = Date.now()) {
       throw noFill(Object.assign(new Error(`🎯 ${via} 길 그림자 (최근 손해) → 실전 주문 대신 연습 기록`), { bookSkip: true, ldSkip: true, ldShadow: true }));
     }
     if (r.say) ldSave(v, now);
+    try { plan.ldCap = Math.max(5000, r.krw); } catch { /* 위 한도 표시만 */ } // 주문 직전 관문(preBuyGate · 🧱 벽 크기 ↑)도 이 한도를 못 넘게
     return krw > r.krw ? Math.max(5000, r.krw) : krw; // 위 한도만 (더 키우지 않음 · 빗썸 최소 5천 원)
   } catch (e) { if (e?.ldSkip) throw e; return krw; }
 }
 // 판 때: 유진 코드 길 + 수익 → 30분 금지
 export function ldClose(eng, trade, now = Date.now()) {
-  if (!trade?.market || !isCodeLane(trade.via) || !(+trade.pct > 0)) return false;
+  if (!trade?.market || isMeetTrade(trade) || !(+trade.pct > 0)) return false;
   const v = ldLoad(); v.ban[trade.market] = now + LD.banMs; ldSave(v, now); return true;
 }
 // 연습 매수 채점 (1분봉: 손절 먼저 · 목표 · 시간 끝 종가) → 비용 뺀 %
