@@ -1,4 +1,4 @@
-// 🎯 v228.111 유진 손절 공부 + 🧭 유진·지훈 복기 (산 탓 / 판 탓 · 하이쿠 회의)
+// 🎯 v228.111 유진 손절 공부 + 🧭 유진 혼자 복기 (산 탓 / 판 탓) · v228.198 유진·지훈 복기 회의 없앰 (대표님: "혼자 복기하고 성장하는 그림")
 //  대표님: "유진의 매수법도 손절 날 때마다 자가 학습 및 발전하게 해줘" + 2번 (유진·지훈 같이 복기)
 //  · 유진 거래(🎯 데스크 'desk' + 📐 기술 길 'tk:<id>')마다 산 순간 숫자(15분 고점 거리 · 20봉 위치 · RSI · 거래량 배수 · VWAP 거리 · BTC 5분 · 시장 폭 · 호가 단위 …)를 적고
 //    보유 중·판 뒤 30분 값 길을 15초마다 적음 → 판 뒤 '손절 노트' (원인 · 🧭 산 탓/판 탓) · 이긴 거래도 같은 숫자로 (비교용)
@@ -6,7 +6,7 @@
 //    그림자(기록·채점만) → 증명 → 🧮 심판(refOk 'yl:<길>:<규칙>') → 실전 → 나빠지면 3일 쉼 (새 줄로 다시 증명)
 //  · 손절 폭 한 칸 넓히기(돈 위험 그대로 · 크기 줄임) · 눌림 지정가(−0.2% · 3분) 도 같은 길 (손절 원인이 그쪽으로 몰렸을 때만)
 //  · 판 쪽 공부 (지훈 매도 공부 · 유진 보유만): 목표 −20% · 반 먼저 · 따라 팔기 넓게/좁게 · 시간 ±50% 를 같은 값 길로 채점 → 증명되면 refOk('jh:<길>:<방식>')
-//  · 손절 뒤 1층 대표실 바로 옆 📚 복기·매도실에서 유진·지훈이 만나 복기 (그림만 · 10분에 한 번) · 하루 두 번 (13시·21시) 하이쿠 회의 → 아이디어는 연습 실험으로만 (매매 직접 안 바꿈)
+//  · 손절 뒤 유진이 자기 자리에서 혼자 복기 (말풍선 · 10분에 한 번) → 🌱 성장 줄 · 하루 두 번 하던 유진·지훈 하이쿠 회의는 v228.198 에서 없앰 (손절마다 하이쿠 규칙 하나는 yjgrow.js 그대로)
 //  · ⚙ yjLearn: 'auto' 그림자 → 증명된 것만 실전 (기본) | 'shadow' 기록·채점만 | 'off' 예전 그대로 (고리가 아무것도 안 함)
 //  engine.js · broker.js · notify.js · codebuy.js · techrun.js · techlanes.js 는 안 고침 (엔진 인스턴스 고리만)
 import { load, save } from './store.js';
@@ -16,7 +16,6 @@ import { sigKind } from './deskstop.js';
 import { TECH, TECH_BY, FAM } from './techlanes.js';
 import { refOk, refCrit } from './labrf.js';
 import { capOf, suCapOf } from './setups.js';
-import { qaQueue } from './labqa.js';
 import { tgSend } from './notify.js';
 import { ygLoad, ygK, ygOnClose, ygLine, ygView, YG } from './yjgrow.js'; // 🧠 v228.124 조금씩 반영 · 손절마다 하이쿠 규칙
 import { ybTick, ybSum, ybNotes } from './yjback.js'; // 📚 v228.124 과거 공부
@@ -27,9 +26,9 @@ export const YL = Object.freeze({
   minW: 12, minO: 20, tRule: -1.5, tSkip: -2.5, blkMax: 0.5, laneMax: 3, totMax: 12, shKeep: 40,
   revN: 15, revB: 30, revT: -1, restMs: 3 * 864e5, blkKeep: 40,
   domN: 20, domPct: 0.4, jhN: 20, jhT: 1.5, widK: 1.25, widMax: 2.5, pbPct: 0.2, pbMs: 180e3,
-  revGapMs: 10 * 60e3, learnMs: 10 * 60e3, meetH: Object.freeze([13, 21]), meetMin: 3, capKRW: 25, estKRW: 4, maxTokens: 3000,
+  revGapMs: 10 * 60e3, learnMs: 10 * 60e3,
   altKey: 2, altMax: 6, fwA: 0.1,
-  who: 'YJM', model: 'claude-haiku-5-5', effort: 'medium', timeoutMs: 90e3, deskMm: 20, emitMax: 3000,
+  model: 'claude-haiku-5-5', effort: 'medium', deskMm: 20, emitMax: 3000,
 });
 export const YL_MODES = Object.freeze(['auto', 'shadow', 'off']);
 export const ylMode = cfg => (YL_MODES.includes(cfg?.yjLearn) ? cfg.yjLearn : 'auto');
@@ -363,7 +362,13 @@ export function ylSayLine(n, st, notes) {
   if (ylWin(n)) return `🎯 유진 ${ylWinKo(n)}: ${n.nm || n.m} ${sg(n.d)}% (복기 안 함 · 공부 노트만)`; // 🧭 v228.121
   return `🎯 유진 손절 복기: ${n.nm || n.m} ${sg(n.d)}% · ${ylNoteKo(n)}${c0 && same > 1 ? ` · 같은 이유 ${same}번째` : ''}${att}${tail}`;
 }
-// 🧭 유진·지훈 복기 대본 (복기·매도실 · 그림만)
+// 🌱 v228.198 성장 줄 (배운 것 수 · 숫자만)
+export function ylGrowLine(st, notes, gs = gsSafe()) {
+  let r = []; try { r = gs ? ygView(gs).r || [] : []; } catch { r = []; }
+  const on = r.filter(x => x[6] !== 'R' && x[6] !== 'C'), dn = on.filter(x => x[1] < 1).length, up = on.filter(x => x[1] > 1).length, live = Object.values(st?.rules || {}).filter(x => x.ph === 'live').length;
+  return `🌱 공부한 거래 ${(notes || []).length}건 · 증명된 규칙 ${live} · 줄여 사기 ${dn} · 키워 사기 ${up}`;
+}
+// 🧭 유진 혼자 복기 대본 (자기 자리 · 말풍선만)
 //  🧭 v228.128 결과만 다시 말하지 않게: 산 쪽 줄 = 이긴 매매와 가장 다른 산 순간 숫자 · 🔍 비슷한 매수 성적 · → 다음엔 이렇게 (📚 배운 것 줄 대신 · 길이 그대로)
 const bfSafe = () => { try { return ybNotes(); } catch { return []; } };
 const gsSafe = () => { try { return ygLoad(); } catch { return null; } };
@@ -372,22 +377,20 @@ export function ylScript(n, st, notes, now = Date.now(), o = {}) {
   const win = ylWin(n), loss = isLossStop(n), wk = loss ? '손절' : win ? ylWinKo(n) : '판 거래'; // 🧭 v228.121 이긴 추적 손절·본전 보호는 '손절' 아님
   const bf = o.bf ?? bfSafe(), gs = o.gs ?? gsSafe();
   let fx = { odd: '', sim: '' }; try { fx = yrFacts(n, notes, bf, win); } catch { /* 숫자 없음 */ }
-  lines.push({ k: 'DESK', t: `🧭 유진·지훈 복기 · ${n.nm || n.m} ${sg(n.d)}% (${wk})` });
+  lines.push({ k: 'DESK', t: `🧭 혼자 복기 · ${n.nm || n.m} ${sg(n.d)}% (${wk})` });
   const fk = fx.odd || ylFeatKo(f);
   lines.push({ k: 'DESK', t: `산 쪽: 산 뒤 최고 ${sg(n.x)}%${fk ? ` · ${fk}` : ''}` });
   const sl = [`${loss ? '손절' : win ? wk : '판 값'} ${sg(n.d)}%`];
   if (num(n.oS) && n.oS > 0) sl.push(`선보다 −${r2(n.oS)}% 미끄러짐`); if (num(n.lag) && n.lag > 0) sl.push(`${Math.round(n.lag)}초`);
   if (num(n.h)) sl.push(`${Math.round(n.h)}분 보유`);
   sl.push(num(n.ph) ? `판 뒤 30분 최고 ${sg(n.ph)}%` : '판 뒤 30분 지켜볼게요');
-  lines.push({ k: 'WATCH', t: `판 쪽: ${sl.join(' · ')}` });
-  if (!win) lines.push({ k: n.att === 'S' ? 'WATCH' : 'DESK', t: `🧭 ${n.att ? ATT_KO[n.att] : '아직 모름'}: ${ylNoteKo(n)}` }); // 🧭 v228.121 이긴 거래는 원인 줄 없음
+  lines.push({ k: 'DESK', t: `판 쪽: ${sl.join(' · ')}` });
+  if (!win) lines.push({ k: 'DESK', t: `🧭 ${n.att ? ATT_KO[n.att] : '아직 모름'}: ${ylNoteKo(n)}` }); // 🧭 v228.121 이긴 거래는 원인 줄 없음
   if (fx.sim) lines.push({ k: 'DESK', t: `🔍 ${fx.sim}` });
   let nx = null; try { nx = win ? { t: `→ ${yrWinLine(n, notes, bf, gs)}` } : yrNext(n, st, gs); } catch { nx = null; }
   lines.push({ k: 'DESK', t: nx?.t || '→ 이번 건은 패턴 없음 (운 쪽) · 그대로 살게요' });
   if (!fx.sim) { const gl = ygLine(n.id); if (gl) lines.push({ k: 'DESK', t: `📚 배운 것: ${gl}` }); } // 🧠 v228.124 (비슷한 매수 줄이 없을 때만 · 줄 수 그대로)
-  const ja = Object.values(st.alt).filter(a => (a.key === n.G || a.key === n.L) && JH_ALTS.includes(a.alt) && a.ph !== 'rest').sort((a, b) => (b.t ?? -9) - (a.t ?? -9))[0];
-  lines.push({ k: 'WATCH', t: ja ? `매도 공부: ${ALT_KO[ja.alt]} ${ja.ph === 'live' ? '실전' : `연습 ${Math.min(ja.n || 0, YL.jhN)}/${YL.jhN}`} (평균 ${sg(ja.m)}%p)` : '판 쪽은 같은 값 길로 다른 방식도 채점 중이에요' }); // 🧭 v228.121 이름은 화면이 붙임 ('👀 지훈: 👀 지훈:' 겹침 고침)
-  lines.push({ k: 'DESK', t: '🧭 복기 끝 · 자리로 갈게요' });
+  lines.push({ k: 'DESK', t: ylGrowLine(st, notes, gs) });
   return { at: now, kind: 'stop', lines: lines.map(x => ({ k: x.k, t: ylNoName(x.t).slice(0, 110) })) };
 }
 // 🧯 하람 사고 보고 한 줄 (그 거래의 손절 노트가 있으면)
@@ -398,7 +401,7 @@ export function ylHrLine(t, st = ylLoad(), notes = ylLog()) {
 }
 
 // ── 엔진에 붙이기 (인스턴스 고리 · ⚙ off 면 그냥 지나감)
-const rtOf = (eng) => (eng.__yl ||= { tr: new Map(), post: [], blk: [], x: {}, at: 0, revAt: 0, learnAt: 0, meetBusy: false, saveAt: 0 });
+const rtOf = (eng) => (eng.__yl ||= { tr: new Map(), post: [], blk: [], x: {}, at: 0, revAt: 0, learnAt: 0, saveAt: 0 });
 const costOf = (cfg = {}) => ((num(+cfg.feePct) ? +cfg.feePct : 0.04) + (num(+cfg.slippagePct) ? +cfg.slippagePct : 0.05)) * 2;
 const barsOf = (eng, m) => eng?.dkBars?.[m]?.[1]?.S || eng?.__tk?.B?.[m]?.P?.S || null;
 const brOf = eng => { try { return breadthOf(eng?.brHist)?.pct ?? null; } catch { return null; } };
@@ -575,70 +578,11 @@ export function ylTick(eng, now = Date.now(), { send = tgSend } = {}) {
       if (e.kind === 'live' || e.kind === 'rest') { try { send(msg, `yl:${e.kind}:${e.id}`, eng.cfg); } catch { /* 알림만 */ } }
     }
   }
-  if (!R.meetBusy) { R.meetBusy = true; ylMeetTick(eng, now, { send }).catch(() => {}).finally(() => { R.meetBusy = false; }); }
 }
 const LANE_KO = { desk: '🎯 데스크', tk: '📐 기술', 'desk:A': '🎯 자리(A)', 'desk:E': '🎯 눌림(E)', 'desk:AE': '🎯 자리+눌림', 'desk:X': '🎯 기타 신호' };
 export function ylKeyKo(id) {
   const p = String(id).split(':'), key = p.length > 2 ? `${p[0]}:${p[1]}` : p[0];
   return LANE_KO[key] || (key.startsWith('tk:') ? `📐 ${FAM[key.slice(3)]?.ko || key.slice(3)}` : key);
-}
-
-// ── 🧭 하이쿠 회의 (하루 두 번 13시·21시 · 그 뒤 유진 손절 3번↑일 때만 · 하루 25원 · 장부 YJM)
-export const YJM_SCHEMA = Object.freeze({ type: 'object', properties: { summary: { type: 'string' }, ideas: { type: 'array', items: { type: 'object', properties: { who: { type: 'string', enum: ['YUJIN', 'WATCH'] }, what: { type: 'string' }, test: { type: 'string' } }, required: ['who', 'what', 'test'], additionalProperties: false } } }, required: ['summary', 'ideas'], additionalProperties: false });
-export function ylCost(now = Date.now()) { try { return +load('aicost', {})?.[kstDay(now)]?.[YL.who] || 0; } catch { return 0; } }
-export function ylMeetDue(st, notes, now = Date.now()) {
-  const h = kstHour(now), slot = `${kstDay(now)}:${h}`;
-  if (!YL.meetH.includes(h) || st.meet?.slot === slot) return null;
-  const since = +st.meet?.at || 0, stops = notes.filter(n => n.c > since && isLossStop(n));
-  return stops.length >= YL.meetMin ? { slot, stops } : null;
-}
-export function ylMeetPrompt(stops, st) {
-  const L = stops.slice(-12).map(n => `${hhmm(n.c)} ${n.m} ${ylKeyKo(n.G)} ${sg(n.d)}% · ${ylNoteKo(n)} · ${n.att ? ATT_KO[n.att] : '?'} · ${ylFeatKo(n.f || {})}`);
-  const R = Object.values(st.rules).filter(r => r.ph !== 'shadow' || r.ok).slice(0, 8).map(r => `${ylKeyKo(r.id)} '${ylRuleKo(r.id)}' ${r.ph} n${r.n} t${r.t}`);
-  return {
-    system: '당신은 빗썸 원화 코인 단타 앱의 두 직원입니다: 🎯 유진(YUJIN · 사는 쪽 · 전담 코인 데스크와 차트 기술 매수 길)과 👀 지훈(WATCH · 보유 감시·매도). 코드가 쓴 최근 손절 노트만 근거로, 숫자를 지어내지 말고, 짧은 한국어로 답하세요. summary: 두 사람 대화 요약 2문장 이내(120자). ideas: 최대 3개 · who 는 YUJIN 또는 WATCH · what 은 무엇을 바꿔 볼지 (50자 안) · test 는 그림자로 어떻게 시험할지 (50자 안). 매매를 직접 바꾸라는 말은 하지 말고 그림자 실험으로만 제안하세요. JSON 으로만 답하세요.',
-    user: `최근 유진 손절 ${stops.length}건:\n${L.join('\n')}\n\n지금 배운 규칙:\n${R.join('\n') || '아직 없음'}`,
-  };
-}
-const parseJson = t => { if (t && typeof t === 'object') return t; const s = String(t ?? ''); const i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0 || j <= i) return null; try { return JSON.parse(s.slice(i, j + 1)); } catch { return null; } };
-export function ylMeetValid(j) {
-  if (!j || typeof j !== 'object') return null;
-  const sum = typeof j.summary === 'string' ? j.summary.replace(/[<>\n\r]/g, ' ').trim().slice(0, 160) : '';
-  const ideas = (Array.isArray(j.ideas) ? j.ideas : []).filter(x => x && typeof x === 'object' && typeof x.what === 'string' && x.what.trim()).slice(0, 3).map(x => ({ who: x.who === 'WATCH' ? 'WATCH' : 'YUJIN', what: x.what.replace(/[<>\n\r]/g, ' ').trim().slice(0, 60), test: String(x.test || '').replace(/[<>\n\r]/g, ' ').trim().slice(0, 60) }));
-  if (!sum && !ideas.length) return null;
-  return { sum: sum || `아이디어 ${ideas.length}개`, ideas };
-}
-export async function ylAsk(eng, p, noThink = false) {
-  let r;
-  try { r = await eng.llm.ask({ system: p.system, user: p.user, schema: YJM_SCHEMA, model: YL.model, effort: YL.effort, ...(noThink ? { noThink: true } : { think: 'adaptive' }), maxTokens: YL.maxTokens, who: YL.who, bill: YL.who, side: true, timeoutMs: YL.timeoutMs }); }
-  catch (e) { const j = e?.text ? parseJson(e.text) : null; if (j) return j; throw e; }
-  const j = r?.json && typeof r.json === 'object' ? r.json : parseJson(r?.text);
-  if (!j) throw new Error('AI 응답을 읽지 못했습니다');
-  return j;
-}
-export async function ylMeetTick(eng, now = Date.now(), { send = tgSend, ask = ylAsk, cost = ylCost, q = qaQueue } = {}) {
-  const st = ylLoad(), due = ylMeetDue(st, ylLog(), now); if (!due) return null;
-  st.meet = { ...(st.meet || {}), slot: due.slot };
-  let skip = '';
-  if (!eng?.llm?.ready) skip = 'AI 키 없음';
-  else if (cost(now) + YL.estKRW > YL.capKRW) skip = `오늘 ${YL.capKRW}원 다 씀`;
-  if (skip) { st.meet = { ...st.meet, at: now, skip }; ylSave(st); return st.meet; }
-  ylSave(st);
-  const p = ylMeetPrompt(due.stops, st);
-  let v = null, err = '';
-  try { v = ylMeetValid(await ask(eng, p, false)); } catch (e) { err = String(e?.message || e).slice(0, 40); }
-  if (!v && cost(now) + YL.estKRW <= YL.capKRW) { try { v = ylMeetValid(await ask(eng, p, true)); err = v ? '' : err || '답 못 읽음'; } catch (e) { err = String(e?.message || e).slice(0, 40); } } // 생각 끄고 한 번 더
-  const w = ylLoad();
-  if (!v) { w.meet = { ...w.meet, slot: due.slot, at: now, skip: `AI 실패: ${err || '답 못 읽음'}` }; ylSave(w); return w.meet; }
-  w.meet = { slot: due.slot, at: now, n: due.stops.length, sum: v.sum, ideas: v.ideas };
-  let fresh = 0;
-  for (const x of v.ideas) { try { const r = q({ key: `yjm:${x.what}`.slice(0, 60), txt: `${x.who === 'WATCH' ? '👀 지훈' : '🎯 유진'} ${x.what}${x.test ? ` (시험: ${x.test})` : ''}`, src: '🧭' }, now); if (r?.ok) fresh++; } catch { /* 연구 쪽 */ } }
-  const lines = [{ k: 'DESK', t: `🧭 유진·지훈 회의 (Haiku): ${v.sum}` }, { k: 'WATCH', t: v.ideas.length ? `💡 연습 실험 ${v.ideas.length}개: ${v.ideas.map(x => x.what).join(' · ')} (매매는 안 바꿈 · 🏛 연구실 줄로)` : '💡 이번엔 새 아이디어 없음' }];
-  w.rv = { at: now, meet: 1, lines }; ylSave(w);
-  for (const l of lines) { try { eng.ui?.say?.(l.k, l.t); } catch { /* 말만 */ } }
-  try { rtOf(eng).onReview?.({ at: now, kind: 'meet', lines }); } catch { /* 그림만 */ }
-  if (fresh) { try { send(`🧭 유진·지훈 회의: 새 연습 실험 ${fresh}개 (${v.ideas.map(x => x.what).join(' · ')})`.slice(0, 200), `yjm:${due.slot}`, eng.cfg); } catch { /* 알림만 */ } }
-  return w.meet;
 }
 
 // ── 🎯 유진 매수법 성적표 + 손절 공부 카드 (서버 → 폰 · 작게)
@@ -669,11 +613,10 @@ export function ylView(cfg = {}, now = Date.now(), { trades = [], tkV = null, no
     .map(a => [a.id, a.ph === 'live' ? 'L' : a.ph === 'rest' ? 'R' : a.ok && a.dom && !a.po && +a.cr > 0 && (a.t ?? 0) >= +a.cr ? 'W' : 'S', a.n || 0, a.m ?? null, a.t ?? null]);
   const cz = {}, att = {}; for (const n of notes) if (n.c >= wk && isLossStop(n)) { for (const c of n.cs || []) cz[c] = (cz[c] || 0) + 1; if (n.att) att[n.att] = (att[n.att] || 0) + 1; }
   const no = notes.filter(isLossStop).slice(-10).reverse().map(n => [n.c, n.nm || n.m, n.G, n.d, (n.cs || []).join(','), n.att || '', n.ok ? 1 : 0]);
-  const mt = st.meet?.at ? { at: st.meet.at, s: String(st.meet.sum || st.meet.skip || '').slice(0, 120), i: (st.meet.ideas || []).map(x => `${x.who === 'WATCH' ? '👀' : '🎯'} ${x.what}`.slice(0, 50)) } : null;
   const rv = st.rv ? { at: st.rv.at, l: (st.rv.lines || []).slice(0, 8).map(x => [x.k, ylNoName(x.t).slice(0, 90)]) } : null;
   const rw = (st.rw || []).slice(-3).reverse().map(x => [+x.at || 0, `${x.nm} ${sg(x.d)}% · ${String(x.t || '').replace(/^이긴 이유: /, '')}`.slice(0, 90)]); // 🧭 v228.128 ✅ 이긴 복기
   let gr = null; try { gr = { ...ygView(), bf: ybSum(now) }; } catch { gr = null; } // 🧠📚 v228.124 배우는 중 · 과거 공부
-  return { md: ylMode(cfg), top: [sumD.length, Math.round(sumD.reduce((a, t) => a + (+t.pnl || 0), 0)), sumW.length, Math.round(sumW.reduce((a, t) => a + (+t.pnl || 0), 0))], r: R, ru, al, cz, att, no, mt, rv, rw, cost: Math.round(ylCost(now)), gr };
+  return { md: ylMode(cfg), top: [sumD.length, Math.round(sumD.reduce((a, t) => a + (+t.pnl || 0), 0)), sumW.length, Math.round(sumW.reduce((a, t) => a + (+t.pnl || 0), 0))], r: R, ru, al, cz, att, no, rv, rw, gl: ylGrowLine(st, notes), gr };
 }
 const B = o => new TextEncoder().encode(JSON.stringify(o)).length;
 export function ylSlim(v, max = YL.emitMax) {
@@ -685,7 +628,7 @@ export function ylSlim(v, max = YL.emitMax) {
   while (B(o) > max && o.gr?.r?.length > 3) o.gr.r.pop(); // 🧠 v228.124
   while (B(o) > max && o.ru.length) o.ru.pop();
   while (B(o) > max && o.r.length > 1) o.r.pop();
-  if (B(o) > max) { o.rv = null; o.mt = null; o.rw = []; }
+  if (B(o) > max) { o.rv = null; o.rw = []; }
   if (B(o) > max && o.gr) o.gr = { ...o.gr, r: [], hk: null };
   return o;
 }
@@ -701,10 +644,9 @@ export function ylIn(x) {
     cz: Object.fromEntries(Object.entries(x.cz && typeof x.cz === 'object' ? x.cz : {}).filter(([k]) => CZ_KO[k]).map(([k, v]) => [k, nm(v) || 0])),
     att: Object.fromEntries(Object.entries(x.att && typeof x.att === 'object' ? x.att : {}).filter(([k]) => ATT_KO[k]).map(([k, v]) => [k, nm(v) || 0])),
     no: arr(x.no).filter(Array.isArray).slice(0, 10).map(r => [nm(r[0]) || 0, s(r[1], 14), s(r[2], 12), nm(r[3]), s(r[4], 60), s(r[5], 1), r[6] ? 1 : 0]),
-    mt: x.mt && typeof x.mt === 'object' ? { at: nm(x.mt.at) || 0, s: s(x.mt.s, 160), i: arr(x.mt.i).slice(0, 3).map(v => s(v, 60)) } : null,
     rv: x.rv && typeof x.rv === 'object' ? { at: nm(x.rv.at) || 0, l: arr(x.rv.l).filter(Array.isArray).slice(0, 8).map(l => [['DESK', 'WATCH'].includes(l[0]) ? l[0] : 'DESK', s(l[1], 110)]) } : null,
     rw: arr(x.rw).filter(Array.isArray).slice(0, 3).map(r => [nm(r[0]) || 0, s(r[1], 110)]), // 🧭 v228.128 ✅ 이긴 복기
-    cost: nm(x.cost) || 0,
+    gl: s(x.gl, 110),
     gr: x.gr && typeof x.gr === 'object' ? { r: arr(x.gr.r).filter(Array.isArray).slice(0, 10).map(r => [s(r[0], 40), nm(r[1]) ?? 1, nm(r[2]) || 0, nm(r[3]) || 0, nm(r[4]), s(r[5], 24), s(r[6], 1)]), hk: Array.isArray(x.gr.hk) ? [nm(x.gr.hk[0]) || 0, s(x.gr.hk[1], 120)] : null, c: nm(x.gr.c) || 0, bf: arr(x.gr.bf).slice(0, 6).map((v, j) => (j === 4 ? s(v, 4) : nm(v) || 0)) } : null, // 🧠📚 v228.124
   };
 }
@@ -762,14 +704,13 @@ export function ylCardHtml(v0, esc = s => String(s)) {
   const ru = v.ru.map(r => `<li>${esc(PH_KO[r[1]] || r[1])} ${esc(ylKeyKo(r[0]))}: '${esc(ylRuleKo(r[0]))} ${r[2] === 's' ? '안 사기' : '반만'}' · 있을 때 ${esc(sg(r[4]))}% (${r[3]}건) / 없을 때 ${esc(sg(r[5]))}% · t ${r[6] ?? '—'}${r[1] === 'S' || r[1] === 'W' ? ` · 증명까지 ${Math.min(r[3], YL.minW)}/${YL.minW}` : ''}${r[7] ? ` · 막은 신호 ${r[7]}개 ${esc(sg(r[8]))}%` : ''}</li>`).join('');
   const al = v.al.map(a => `<li>${esc(PH_KO[a[1]] || a[1])} ${esc(ylKeyKo(a[0]))}: ${esc(ylRuleKo(a[0]))} · 같은 값 길 ${a[2]}건 차이 ${esc(sg(a[3], 3))}%p · t ${a[4] ?? '—'}</li>`).join('');
   const no = v.no.map(n => `<li>${esc(hhmm(n[0]))} ${esc(n[1])} ${esc(sg(n[3]))}% · ${esc(n[4] ? n[4].split(',').map(c => CZ_KO[c] || c).join(' · ') : '원인 없음')}${n[5] ? ` · 🧭 ${esc(ATT_KO[n[5]])}` : ''}${n[6] ? '' : ' (판 뒤 30분 보는 중)'}</li>`).join('');
-  const mt = v.mt ? `<p class="note">🧭 하이쿠 회의 ${esc(hhmm(v.mt.at))}: ${esc(v.mt.s)}${v.mt.i.length ? `<br>💡 ${v.mt.i.map(esc).join(' · ')}` : ''} · 오늘 ${v.cost}원/${YL.capKRW}원</p>` : `<p class="note">🧭 하이쿠 회의: 13시·21시 (그 사이 유진 손절 ${YL.meetMin}번↑일 때만 · 하루 ${YL.capKRW}원)</p>`;
   return ylTopHtml(v, esc) + ylSumHtml(v, esc) + `<p><button type="button" data-yl="sheet">📊 유진 매수법 성적표</button> <button type="button" data-yl="rv">🧭 마지막 복기</button></p>`
     + `<p class="note">7일 손절 원인: ${esc(cz)}${at ? `<br>🧭 ${esc(at)}` : ''}</p>`
     + `<h4>🧪 배운 규칙 (산 쪽 · 유진)</h4>${ru ? `<ul class="yllist">${ru}</ul>` : `<p class="empty">아직 후보 없음 (규칙마다 있을 때 ${YL.minW}건 · 없을 때 ${YL.minO}건↑ 필요)</p>`}`
     + `<h4>👀 지훈 매도 공부 · 손절 폭·눌림 (같은 값 길 채점)</h4>${al ? `<ul class="yllist">${al}</ul>` : '<p class="empty">아직 채점 줄 없음</p>'}`
     + ylGrowHtml(v, esc)
     + `<h4>📝 최근 손절 노트</h4>${no ? `<ul class="yllist">${no}</ul>` : '<p class="empty">아직 없음 (유진 손절마다 써요)</p>'}`
-    + (v.rw.length ? `<p class="note">✅ 이긴 복기 ${esc(hhmm(v.rw[0][0]))}: ${esc(v.rw[0][1])}</p>` : '') + mt;
+    + (v.rw.length ? `<p class="note">✅ 이긴 복기 ${esc(hhmm(v.rw[0][0]))}: ${esc(v.rw[0][1])}</p>` : '') + (v.gl ? `<p class="note"><b>${esc(v.gl)}</b></p>` : '');
 }
 // 🧠📚 v228.124 배우는 중 (조금씩 반영 · 과거 공부 · 하이쿠 규칙)
 export function ylGrowHtml(v, esc = s => String(s)) {
@@ -781,9 +722,10 @@ export function ylGrowHtml(v, esc = s => String(s)) {
 }
 export function ylRvHtml(v0, esc = s => String(s)) {
   const v = ylIn(v0);
-  const rw = v?.rw?.length ? `<p class="note">✅ 이긴 복기 (장면 없이 유진 한 줄)</p><ul class="yllist">${v.rw.map(([at, t]) => `<li>${esc(hhmm(at))} <b>🎯 유진</b>: ${esc(t)}</li>`).join('')}</ul>` : ''; // 🧭 v228.128
-  if (!v?.rv?.l?.length) return '<p class="empty">아직 🧭 유진·지훈 복기가 없어요. 유진 손절이 나면 1층 대표실 옆 📚 복기·매도실에서 해요.</p>' + rw;
-  return `<p class="note">🧭 ${esc(hhmm(v.rv.at))} 유진·지훈 복기 (📚 복기·매도실)</p><ul class="yllist">${v.rv.l.map(([k, t]) => `<li><b>${k === 'WATCH' ? '👀 지훈' : '🎯 유진'}</b>: ${esc(ylNoName(t))}</li>`).join('')}</ul>` + rw;
+  const rw = v?.rw?.length ? `<p class="note">✅ 이긴 복기 (유진 한 줄)</p><ul class="yllist">${v.rw.map(([at, t]) => `<li>${esc(hhmm(at))} <b>🎯 유진</b>: ${esc(t)}</li>`).join('')}</ul>` : ''; // 🧭 v228.128
+  const gl = v?.gl ? `<p class="note"><b>${esc(v.gl)}</b></p>` : ''; // 🌱 v228.198
+  if (!v?.rv?.l?.length) return '<p class="empty">아직 🧭 유진 복기가 없어요. 손절이 나면 유진이 자기 자리에서 혼자 해요.</p>' + rw + gl;
+  return `<p class="note">🧭 ${esc(hhmm(v.rv.at))} 🎯 유진 혼자 복기</p><ul class="yllist">${v.rv.l.map(([k, t]) => `<li><b>${k === 'WATCH' ? '👀 지훈' : '🎯 유진'}</b>: ${esc(ylNoName(t))}</li>`).join('')}</ul>` + rw + gl;
 }
 export function ylStaffHtml(v0, esc = s => String(s)) {
   const v = ylIn(v0); if (!v) return '';

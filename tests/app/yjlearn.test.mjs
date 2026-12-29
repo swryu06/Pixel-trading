@@ -137,11 +137,11 @@ test('🔧 검사: 🧭 꼬리표(판 뒤 미래)로 공부 줄을 거르지 않
   assert.ok(Y.ylCrit(20, 30) > Y.ylCrit(20, 1), '후보가 많으면 기준이 올라감');
 });
 
-test('🧭 복기 대본: 유진(산 쪽)·지훈(판 쪽)만 · 말 한 줄 · 하람 줄', () => {
+test('🧭 복기 대본: 유진 혼자 · 말 한 줄 · 하람 줄', () => {
   const n = { id: 7, m: 'XRP', nm: '리플', L: 'tk', G: 'tk:brk', d: -0.62, w: 'stop', x: 0.05, f: { hi15: 0.1, p20: 0.92, rsi: 74 }, cs: ['top'], att: 'B', oS: 0.12, lag: 9, h: 18 };
   const st = { rules: { 'tk:brk:hi02': { id: 'tk:brk:hi02', key: 'tk:brk', rid: 'hi02', ph: 'shadow', n: 6, act: 'half' } }, alt: {}, meet: {}, ev: [] };
   const s = Y.ylScript(n, st, [n], T0);
-  assert.ok(s.lines.every(x => x.k === 'DESK' || x.k === 'WATCH')); assert.ok(s.lines.some(x => x.k === 'WATCH') && s.lines.some(x => x.k === 'DESK'));
+  assert.ok(s.lines.every(x => x.k === 'DESK')); assert.match(s.lines.at(-1).t, /^🌱 /);
   assert.ok(s.lines.length >= 5 && s.lines.length <= 8);
   const say = Y.ylSayLine(n, st, [n]);
   assert.match(say, /🎯 유진 손절 복기: 리플 −0\.62% · 꼭대기 매수 · 🧭 산 탓 → 연습 규칙 '15분 고점 0\.2% 안이면 반만' 시험 중 \(6\/12\)/);
@@ -156,11 +156,11 @@ test('🎬 복기 장면: 진짜 회의가 방을 쓰면 시작 안 함 (그림�
   const P = GR.makePlayer(office, { wait: async () => {}, hold: () => office.reviewBusy() });
   const s = Y.ylScript({ m: 'A', d: -0.5, w: 'stop', f: {}, cs: [], att: '' }, { rules: {}, alt: {} }, [], T0);
   assert.equal(await P.play(s), false); assert.equal(said.length, 0);
-  busy = false; assert.equal(await P.play(s), true); assert.deepEqual([...new Set(said.map(x => x[0]))].sort(), ['DESK', 'WATCH']);
+  busy = false; assert.equal(await P.play(s), true); assert.deepEqual([...new Set(said.map(x => x[0]))].sort(), ['DESK']);
   const o3 = read('app/js/office3d.js');
   assert.match(o3, /export const RVR = \[-12\.7, 1\.5, -6\.1, 4\.35/); assert.match(o3, /CEOR = \[-FX3, 5\.4, -6\.4/, '대표실 바로 위(북쪽) 옆 방');
   assert.match(o3, /office\.onRoom\('RVR'\)/);
-  const main = read('app/js/main.js'); assert.match(main, /office\.onRoom = k => \{ if \(k === 'RVR'\) ylOpen\('rv'\); \}/); assert.match(main, /makePlayer\(office, \{ hold: \(\) => office\.reviewBusy\(\) \}\)/);
+  const main = read('app/js/main.js'); assert.match(main, /office\.onRoom = k => \{ if \(k === 'RVR'\) ylOpen\('rv'\); \}/); assert.match(main, /office\.say\('DESK', x\.t\)/); assert.doesNotMatch(main, /ylPlayer/);
 });
 
 // 가짜 엔진 (🎯 v228.118 빗썸 실제 호가 표: 100원대는 1원 칸(1%)이라 값 3000원으로)
@@ -241,22 +241,12 @@ test('📊 유진 매수법 성적표: 데스크·기술 21개 줄 · 7일 합�
   assert.match(read('app/js/srvhost.js'), /yl: \(\(\) => \{ try \{ return ylSumC\(/); assert.match(read('app/js/viewer.js'), /st\.ylView = M\.yl \? ylIn\(M\.yl\)/);
 });
 
-test('🧭 하이쿠 회의: 13시·21시 · 손절 3번↑ · 25원 · 생각 끄고 한 번 더 · 아이디어는 연습 실험으로만', async () => {
-  mem.clear(); Y.ylReset();
-  const h13 = Date.parse('2026-12-20T04:10:00Z'); // 13:10 KST
+test('🚫 v228.198 유진·지훈 복기 회의 없앰: 13시·21시에도 AI 안 부름 · 🌱 성장 줄', () => {
+  assert.equal(Y.ylMeetTick, undefined); assert.equal(Y.YL.meetH, undefined);
+  const src = read('app/js/yjlearn.js'); assert.doesNotMatch(src, /llm\.ask|qaQueue/);
+  const h13 = Date.parse('2026-12-20T04:10:00Z'); mem.clear(); Y.ylReset();
   Y.ylLogSave([1, 2, 3].map(i => ({ id: i, m: 'A', c: h13 - i * 60e3, a: h13 - i * 120e3, G: 'tk:brk', L: 'tk', d: -0.6, w: 'stop', cs: ['top'], att: 'B', ok: 1, f: {} })));
-  assert.ok(Y.ylMeetDue(Y.ylLoad(), Y.ylLog(), h13)); assert.equal(Y.ylMeetDue(Y.ylLoad(), Y.ylLog(), h13 + 3600e3), null, '14시는 아님');
-  const said = [], q = [], sent = [], asks = [];
-  const eng = { llm: { ready: true }, cfg: {}, ui: { say: (k, t) => said.push([k, t]) } };
-  const ask = async (e, p, noThink) => { asks.push(noThink); if (!noThink) throw new Error('잘림'); return { summary: '꼭대기 매수가 많았어요', ideas: [{ who: 'YUJIN', what: '고점 0.3% 안 반만', test: '그림자 30건' }] }; };
-  const m = await Y.ylMeetTick(eng, h13, { ask, send: (t) => sent.push(t), cost: () => 0, q: x => (q.push(x), { ok: true }) });
-  assert.deepEqual(asks, [false, true]); assert.equal(m.sum, '꼭대기 매수가 많았어요'); assert.equal(q.length, 1); assert.equal(sent.length, 1);
-  assert.deepEqual(said.map(x => x[0]), ['DESK', 'WATCH']);
-  assert.equal(await Y.ylMeetTick(eng, h13 + 60e3, { ask, cost: () => 0 }), null, '같은 시간대 한 번');
-  const p = Y.ylMeetPrompt(Y.ylLog(), Y.ylLoad()); assert.match(p.system, /그림자 실험으로만/);
-  assert.equal(Y.YL.maxTokens >= 3000, true); assert.equal(Y.YL.capKRW, 25); assert.equal(Y.YL.who, 'YJM');
-  assert.match(read('app/js/names.js'), /YJM: \['🧭 유진·지훈 회의'/);
-  // 예산 다 씀이면 안 부름
-  mem.clear(); Y.ylReset(); Y.ylLogSave([1, 2, 3].map(i => ({ id: i, m: 'A', c: h13 - i * 60e3, a: h13 - i * 120e3, G: 'tk:brk', L: 'tk', d: -0.6, w: 'stop', ok: 1 })));
-  let n = 0; const r = await Y.ylMeetTick(eng, h13, { ask: async () => { n++; return {}; }, cost: () => 24 }); assert.equal(n, 0); assert.match(r.skip, /25원/);
+  let n = 0; Y.ylTick({ llm: { ready: true, ask: async () => { n++; } }, cfg: {}, prices: {}, st: { positions: [] }, ui: {} }, h13); assert.equal(n, 0);
+  const g = Y.ylGrowLine({ rules: { a: { ph: 'live' }, b: { ph: 'shadow' } } }, [1, 2, 3], null); assert.equal(g, '🌱 공부한 거래 3건 · 증명된 규칙 1 · 줄여 사기 0 · 키워 사기 0');
+  const v = Y.ylIn(JSON.parse(JSON.stringify(Y.ylSlim(Y.ylView({}, h13))))); assert.match(v.gl, /^🌱 공부한 거래 3건/); assert.match(Y.ylRvHtml(v), /🌱/);
 });

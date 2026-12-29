@@ -51,7 +51,7 @@ const DEV = {
   desk: { label: '🎯 전담 코인 데스크', f: c => { const md = deskModeOf(c), ds = dsLoad(), v = dkLoad(), live = ds.coins.filter(m => coinProof(v.rows, m, null, ds.since?.[m] || 0).live).length; /* 🔧 v226.16 데스크 화면·수빈 보고와 같은 셈 (들어온 뒤 줄) */ return [md === 'off' ? '⚙ 끔' : md === 'shadow' ? '그림자만' : '✓ 켬', `코인 ${ds.coins.length} · 🟢 실전 ${live} · 그림자 ${v.rows.filter(r => Number.isFinite(r.net)).length}줄`]; } }, // 🎯 v212
   numcheck: { label: '🧮 숫자 재검사', kit: 'numcheck' }, // 점수판 기록으로 어느 숫자·직원 점수가 결과를 갈랐나 (읽기만)
   insp: { label: '🔍 감사관 다인', kit: 'insp' },
-  yjLearn: { label: '🎯 유진 손절 공부 · 🧭 지훈 복기', f: c => ylJobRow(c) }, // 🎯 v228.111
+  yjLearn: { label: '🎯 유진 손절 공부 · 🧭 혼자 복기', f: c => ylJobRow(c) }, // 🎯 v228.111
   deskSwap: { label: '🎯 유진 1시간 교체', f: c => [mdKo(swapModeOf(c)), swapText(c, swLoad()).replace(/^🎯 유진 1시간 교체: /, '')] }, // 🎯 v226.19
   sqzHist: { label: '🗜 유진 히스토그램 매매', f: c => [{ auto: '자동', off: '⚙ 끔', on: '바로 실전' }[sqhModeOf(c)], sqhText(c, sqhLoad()).replace(/^🎯 유진 · 🗜 히스토그램: /, '')] }, // 🗜 v226.29
   inspRule: { label: '📏 다인 규칙 하나씩', f: c => { const L = ruleLines(c); return [mdKo(ydMode(c, 'inspRule')), L.map(x => `${x.ko} ${x.n}건 ${x.mean == null ? '—' : `${x.mean > 0 ? '+' : ''}${x.mean}%`}${x.off ? ' 꺼짐' : x.would ? ' 끌 후보' : ''}`).join(' · ')]; } }, // 📏 v226.19 규칙마다 막은 후보 '샀다면'
@@ -141,7 +141,7 @@ export const JOBS = {
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },
-  WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검 · 🧭 유진 손절 같이 복기 (판 탓 매도 공부)', devices: ['sellmeet', 'check20', 'yjLearn'] },
+  WATCH: { job: '모든 보유 코인 감시 · 매도 · 매도 회의 · 20분 점검 · 👀 매도 공부 (판 탓)', devices: ['sellmeet', 'check20', 'yjLearn'] },
   INSP: { job: '감사 · 📝 계획 (코드 · 토론 손절·목표 반영): 코드 계산표 + 강혁·동헌 가격 제안 → 손절은 좁히기만 · 목표는 낮추기만 (바닥 아래로는 안 감 · AI 0원 · ⚙ 다인 AI 계획 켜면 예전 AI 계획) → 🛡 리스크 팀 Haiku 검토 → 승우 · 감사관 · 🔍 검사원 4명 (🚀💰🏔🎭) · 증명되면 토론 전에 거름 (🎲 4개 중 1개는 회의 끝까지 기록만) · 🧑‍⚖️ 판정 단계 빼기면 토론 뒤 증명 없이 거름 (사기가 아니면 멈춤)', devices: ['insp', 'inspRule', 'inspGray', 'wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] }, // 🔍 코드 직원 (AI 0원) · 검사원 다음 승우
   ACE: { job: '최종 결정 (📝 다인 계획 + 🛡 리스크 팀 세 의견을 보고 · 하루 한도(기본 80 · ⚙) · 넘으면 다인 확실만) · 수칙 결재 · ✖ 잘 맞는 조합 ×1.5', devices: ['review', 'acemodel', 'acetier', 'combo'] }, // 🧠 v226.34 acetier
   CHIEF: { job: '하루 한 번 숫자로 일일 보고 · 🗣 복기 대화 진행', devices: ['chief', 'talk'] },

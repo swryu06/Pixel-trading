@@ -169,8 +169,6 @@ test('⑤ 이익에서 판 추적 손절·본전 보호는 복기 안 함 (노�
   assert.ok(!s.lines.some(l => /아직 모름|이김/.test(l.t)), '이긴 거래는 원인 줄 없음');
   assert.match(Y.ylScript({ ...n, w: 'bestop' }, { rules: {}, alt: {} }, [], T0).lines[0].t, /\(본전 보호\)/);
   assert.match(Y.ylSayLine(n, { rules: {}, alt: {} }, [n]), /^🎯 유진 추적 익절: 새턴 \+0\.22%/);
-  // 회의 손절 수 · 카드 손절 노트에도 안 셈
-  assert.equal(Y.ylMeetDue({ meet: {} }, [n, n, n], Date.parse('2026-12-20T04:05:00Z')), null);
   // 손해 손절은 그대로 복기 (빅타임 −0.92%)
   const b = ylEng();
   const m = Y.ylOnClose(b.eng, tr({ market: 'KRW-BIGTIME', name: '빅타임', pct: -0.92, pnl: -105, why: 'stop', exit: 99.08, maxPct: 0.21, holdMin: 1, overStop: 0.34 }), null, T0 + 600e3);
@@ -184,7 +182,7 @@ test('⑤ 대본 한 줄 앞 이름 겹침 없음 (👀 지훈: 👀 지훈: · 
   const n = { id: 1, m: 'A', nm: '빅타임', L: 'tk', G: 'tk:book', d: -0.92, w: 'stop', x: 0.21, f: {}, cs: ['flat'], att: 'B', oS: 0.34 };
   const s = Y.ylScript(n, { rules: {}, alt: {} }, [n], T0);
   for (const l of s.lines) assert.doesNotMatch(l.t, /^(👀 지훈|🎯 유진)/, l.t);
-  const w = s.lines.filter(l => l.k === 'WATCH').map(l => l.t); assert.ok(w.includes('판 쪽은 같은 값 길로 다른 방식도 채점 중이에요'), JSON.stringify(w));
+  assert.ok(s.lines.every(l => l.k === 'DESK'), '🧭 v228.198 유진 혼자');
   // 화면 (예전에 저장된 겹친 줄도 이름 한 번만)
   const h = Y.ylRvHtml({ md: 'auto', r: [], rv: { at: T0, l: [['WATCH', '👀 지훈: 판 쪽은 x'], ['DESK', '🎯 유진: 산 쪽']] } });
   assert.match(h, /<b>👀 지훈<\/b>: 판 쪽은 x/); assert.doesNotMatch(h, /👀 지훈<\/b>: 👀 지훈/); assert.doesNotMatch(h, /🎯 유진<\/b>: 🎯 유진/);

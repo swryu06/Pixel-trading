@@ -138,7 +138,7 @@ import { shInstall, shSum, shHtml } from './srvhealth.js'; // 🩺 v228.69 서�
 import { rcViewC, rcIn, rcSlim, rcCardHtml, rcWire } from './routecard.js'; // 👥 v228.119 루트별 매수 성적표
 import { ssViewC, ssCardHtml } from './seatsplit.js'; // 🔬 v228.120 AI 자리 쪼개 보기
 import { lmInstall, lmInstallOuter, lmTickInstall, lmViewC, lmIn as lmoIn, lmCardHtml, lmRvHtml } from './labmemo.js'; // 📌 v228.125 연구소 메모 게시판
-import { yjlInstall, ylView, ylIn, ylSlim, ylCardHtml, ylSheetHtml, ylRvHtml, ylStaffHtml, ylLever } from './yjlearn.js'; // 🎯🧭 v228.111 유진 손절 공부 + 유진·지훈 복기 (1층 대표실 옆 📚 복기·매도실)
+import { yjlInstall, ylView, ylIn, ylSlim, ylCardHtml, ylSheetHtml, ylRvHtml, ylStaffHtml, ylLever } from './yjlearn.js'; // 🎯🧭 v228.111 유진 손절 공부 + 유진 혼자 복기
 import { TT_LABEL } from './tktime.js'; import { tkInstall, tkView, tkStaffHtml } from './techrun.js'; import { tkHtml, tkLever, tkIn } from './techlanes.js'; // 📐 v228.108 유진 차트 기술별 매수 길 (기술 하나 = 매수 길 하나 · 지정가 · ×0.25 바로 실전)
 import { blInstall, blSum, blLoad, blHtml } from './btclead.js'; // 🔗 v228.69 비트코인 따라잡기 (그림자 → 증명 → 작게 실전)
 import { ewInstall, ewSumC, ewCardHtml } from './exitwho.js'; // 🧑‍⚖ v228.69 누가 팔았나 (기록만)
@@ -1769,7 +1769,7 @@ function ylOpen(kind) {
   const card = $('#sheet-card'); if (!card) return;
   const v = ylNowView();
   card.style.setProperty('--c', '#b5653a');
-  card.innerHTML = `<header><b id="sheet-name">${kind === 'rv' ? '🧭 유진·지훈 복기' : '📊 🎯 유진 매수법 성적표'}</b><span>${kind === 'rv' ? '1층 대표실 옆 📚 복기·매도실' : '유진 매수 길 전부 · 7일'}</span><button id="sheet-x" aria-label="닫기">✕</button></header>` + (kind === 'rv' ? ylRvHtml(v, esc) + lmRvHtml(lmNow(), esc) : ylSheetHtml(v, esc)); // 📌 v228.125 연구소 메모 게시판도
+  card.innerHTML = `<header><b id="sheet-name">${kind === 'rv' ? '🧭 유진 혼자 복기' : '📊 🎯 유진 매수법 성적표'}</b><span>${kind === 'rv' ? '손절마다 자기 자리에서' : '유진 매수 길 전부 · 7일'}</span><button id="sheet-x" aria-label="닫기">✕</button></header>` + (kind === 'rv' ? ylRvHtml(v, esc) + lmRvHtml(lmNow(), esc) : ylSheetHtml(v, esc)); // 📌 v228.125 연구소 메모 게시판도
   $('#sheet').classList.remove('hide'); $('#sheet-x').onclick = closeSheet;
 }
 function ylWire(el) { if (!el || el.dataset.ylOn) return; el.dataset.ylOn = '1'; el.addEventListener('click', ev => { const b = ev.target?.closest?.('[data-yl]'); if (!b) return; ev.preventDefault(); ylOpen(b.dataset.yl); }); }
@@ -3272,28 +3272,29 @@ function grTick() {
   } catch (e) { console.error(e); }
 }
 window.__ptGr = { player: grPlayer, tick: grTick, now: grNow }; // 시험·화면 사진용
-// 🧭 v228.111 유진·지훈 복기: 유진 손절 뒤 (10분에 한 번) · 하루 두 번 하이쿠 회의 → 1층 대표실 바로 옆 📚 복기·매도실로 둘이 걸어가 앉아 말풍선 → 자리로 (그림만 · 매매 안 건드림)
-//  · 진짜 회의·매도 회의가 그 방을 쓰면 시작 안 함 (기록 카드는 남음) · 단체 복기·다시 보기 중이면 10분 동안 기다렸다 다시
-const ylPlayer = makePlayer(office, { hold: () => office.reviewBusy() });
-let ylPend = null;
+// 🧭 v228.111 유진 복기 · v228.198 혼자: 손절 뒤 (10분에 한 번) 자기 자리에서 말풍선 (회의실 안 감 · 그림만 · 매매 안 건드림)
+//  · 회의·단체 복기·다시 보기 중이면 시작 안 하고 10분 동안 기다림 (기록 카드는 남음) · 말하는 중에 회의가 시작되면 그만
+let ylPend = null, ylTalk = 0;
+const ylBusy = () => document.hidden || grPlayer.playing || !!replayT || !!office.reviewBusy?.();
+function ylSolo(s) { clearTimeout(ylTalk); let i = 0; const step = () => { ylTalk = 0; const x = s.lines[i++]; if (!x || ylBusy()) return; office.say('DESK', x.t); if (i < s.lines.length) ylTalk = setTimeout(step, 4500); }; step(); }
 function ylTry() {
   const p = ylPend; if (!p) return;
   if (Date.now() > p.until) { ylPend = null; return; }
-  if (S.roWatch() || engine.roOn || document.hidden || grPlayer.playing || replayT || office.reviewBusy?.()) return;
-  ylPend = null; ylPlayer.play(p.s).catch(() => {});
+  if (S.roWatch() || engine.roOn || ylBusy()) return;
+  ylPend = null; ylSolo(p.s);
 }
 function ylReview(s) {
   try {
     if (!s?.lines?.length) return;
     flushLog();
-    const kept = S.append('console', { who: 'DESK', text: redact(s.lines.map(x => `${nameOf(x.k)}: ${x.t}`).join('\n')), t: Date.now(), gr: s.kind === 'meet' ? '🧭 유진·지훈 하이쿠 회의 (📚 복기·매도실)' : `🧭 유진·지훈 복기 · ${String(s.lines[0]?.t || '').replace(/^🧭 유진·지훈 복기 · /, '').slice(0, 40)}` });
+    const kept = S.append('console', { who: 'DESK', text: redact(s.lines.map(x => `${nameOf(x.k)}: ${x.t}`).join('\n')), t: Date.now(), gr: `🧭 유진 혼자 복기 · ${String(s.lines[0]?.t || '').replace(/^🧭 혼자 복기 · /, '').slice(0, 40)}` });
     logs.splice(0, logs.length, ...kept); renderLog();
     ylPend = { s, until: Date.now() + 10 * 60e3 }; ylTry();
   } catch (e) { console.error(e); }
 }
 setInterval(ylTry, 30e3);
-office.onRoom = k => { if (k === 'RVR') ylOpen('rv'); }; // 🧭 복기·매도실을 누르면 마지막 유진·지훈 복기
-window.__ptYl = { player: ylPlayer, review: ylReview }; // 시험용
+office.onRoom = k => { if (k === 'RVR') ylOpen('rv'); }; // 🧭 복기·매도실을 누르면 유진의 마지막 복기
+window.__ptYl = { solo: ylSolo, review: ylReview }; // 시험용
 setTimeout(grTick, 15e3); setInterval(grTick, 60e3);
 window.__ptUp = true; document.getElementById('pt-boot')?.remove(); // 🛟 index.html 시작 감시에 "다 켜졌음" 알림 (늦게 켜졌으면 빨간 안내 닫기)
 // 🧾 v226.11 번호 찾기 (기록 탭): T-12 → 거래(보유 중이면 보유) · M-5 → 회의 (누르면 다시 보기)
