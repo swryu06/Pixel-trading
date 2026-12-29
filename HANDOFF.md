@@ -3,7 +3,7 @@
 이 문서는 이 저장소를 처음 보는 AI(제미나이·ChatGPT 등)나 개발자가 **안전하게** 이어서 작업하도록 쓴 것입니다.
 코드를 고치기 전에 끝까지 읽으세요. 이 앱은 **실제 돈**으로 주문을 냅니다.
 
-기준: 앱 v228.190 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
+기준: 앱 v228.191 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
 
 ## 1. 무엇을 하는 앱인가
 
@@ -79,6 +79,8 @@ scripts/        bump.py (버전) · yj-probe.mjs (토스 조회 점검)
 
 - 조건: 서버 모드 OFF + 코인 보유 0개일 때.
 - 설치·업데이트: `curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash`
+- (v228.191) 다시 깔아도 주식팀 장부는 남는다: 서버 사본의 `stockLive`·`stockKr` → `stock-keep.json` → 새 사본 → 서버 앱 (`srv_keep` · `mirror.mjs keepLoad` · `restoreLive`), `toss.json` 은 그대로. 못 챙기면 설치가 아무것도 안 지우고 멈춘다. **유진 모의 장부(크롬 `pt-yjs`)는 아직 안 남는다.**
+- 유진 주식 실전 전환 설계: `YUJIN_LIVE_PLAN.md` (문서만 · 주문 코드 없음)
 - 키 넣기: `sudo pt-keys` · 상태: `sudo pt-srv-status`
 - 키는 서버 파일(소유자만 읽기)에만 있고, 거래소 쪽에 서버 고정 IP 만 허용돼 있다. 출금 권한은 꺼져 있다.
 

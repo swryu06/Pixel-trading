@@ -156,14 +156,48 @@ srv_guard() {  # 멈출 까닭이 있으면 한국어로 알리고 끝냄 (아�
   echo "   다시: curl -fsSL $SRC/relay/srv-install.sh | sudo bash  · 결과는: sudo tail -n 40 /var/log/pt-srv-install.log"
   exit 1
 }
+# 📒 v228.191 서버 사본(mirror)에 있는 주식팀 장부 두 개(stockLive · stockKr)를 stock-keep.json 으로 (서버 프로그램을 끈 뒤 · 지우기 전)
+#  새 서버 프로그램이 켜질 때 사본에 넣고 → 서버 앱 크롬에 되살림 (mirror.mjs keepLoad · runner.mjs) · toss.json(주문 번호·하루 건수)은 그 자리에 그대로
+#  지난번에 챙긴 것이 아직 있으면 (켜지기 전에 또 깖) 사본에 없는 장부만 그것으로 · 장부가 없으면 할 일 없음 · 키는 안 들어 있음 (사본은 키를 가리고 씀)
+srv_keep() {
+  [ -d /var/lib/pt-srv ] || return 0
+  if [ ! -e /var/lib/pt-srv/mirror/meta.json ] && [ ! -e /var/lib/pt-srv/stock-keep.json ]; then return 0; fi
+  command -v node >/dev/null 2>&1 || return 1
+  KTMP=$(mktemp) || return 1
+  if ! KMSG=$(PT_LIB=/var/lib/pt-srv PT_OUT="$KTMP" node -e '
+    const fs = require("fs"), path = require("path"), L = process.env.PT_LIB, KEYS = ["stockLive", "stockKr"];
+    const rd = f => { let s; try { s = fs.lstatSync(f); } catch (e) { if (e.code === "ENOENT") return null; throw e; } if (!s.isFile()) throw new Error("file"); return fs.readFileSync(f, "utf8"); };
+    const obj = x => x && typeof x === "object" && !Array.isArray(x);
+    const mr = rd(path.join(L, "mirror", "meta.json")), or = rd(path.join(L, "stock-keep.json")), d = {};
+    const meta = mr == null ? null : JSON.parse(mr), old = or == null ? null : JSON.parse(or);
+    for (const k of KEYS) {
+      const m = meta && obj(meta.keys) ? meta.keys[k] : null; let raw = null;
+      if (m && !m.del) { if (!/^[A-Za-z0-9._-]+$/.test(String(m.file))) throw new Error("name"); raw = rd(path.join(L, "mirror", "v", m.file)); if (raw == null) throw new Error("gone"); }
+      else if (old && obj(old.data) && typeof old.data[k] === "string") raw = old.data[k];
+      if (raw == null) continue;
+      if (!obj(JSON.parse(raw))) throw new Error("shape");
+      d[k] = raw;
+    }
+    const n = Object.keys(d).length; if (n) fs.writeFileSync(process.env.PT_OUT, JSON.stringify({ v: 1, at: Date.now(), data: d }));
+    process.stdout.write(String(n));' 2>/dev/null); then rm -f "$KTMP"; return 1; fi
+  if [ "$KMSG" = 0 ]; then rm -f "$KTMP"; return 0; fi
+  # mv 는 이름을 바꿔 넣음 (그 자리에 링크가 있어도 따라가지 않음)
+  chmod 600 "$KTMP" && { chown pt-srv:pt-srv "$KTMP" 2>/dev/null || [ "$(id -u)" != 0 ] || ! id pt-srv >/dev/null 2>&1; } && mv -fT "$KTMP" /var/lib/pt-srv/stock-keep.json || { rm -f "$KTMP"; return 1; }
+  echo "📒 주식팀 장부 ${KMSG}개를 남겼어요 (새 서버 프로그램이 이어받아요)"
+}
 # 깨끗이 다시 깔기: 서버 프로그램을 끈 뒤 예전 서버 기록(모드·사본·크롬 기록·예전 v227 표시)을 지움 · 키·토큰(/etc/pt-srv)은 그대로
 srv_clean() {
   [ -n "$SRV_OLD" ] || return 0
   systemctl stop pt-srv >/dev/null 2>&1 || true
   [ -f "$FDIR/mode-on" ] && { echo "❌ 그사이 ☁️ 서버 모드가 켜졌어요 → 지우지 않았어요 · 폰에서 끈 뒤 다시"; systemctl start pt-srv >/dev/null 2>&1 || true; exit 1; }
-  if [ -d /var/lib/pt-srv ]; then find /var/lib/pt-srv -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true; fi
+  # 📒 v228.191 주식팀 장부 (국내 4칸·미국 실전 · 토스 주문 기록) 는 남김 · 못 챙기면 아무것도 안 지우고 멈춤
+  if ! srv_keep; then
+    echo "❌ 주식팀 장부를 챙기지 못했어요 → 아무것도 지우지 않았어요 (지금 서버 그대로). 이 화면을 캡처해서 보여 주세요."
+    systemctl start pt-srv >/dev/null 2>&1 || true; exit 1
+  fi
+  if [ -d /var/lib/pt-srv ]; then find /var/lib/pt-srv -mindepth 1 -maxdepth 1 ! \( -type f \( -name toss.json -o -name stock-keep.json \) \) -exec rm -rf {} + 2>/dev/null || true; fi
   rm -f /etc/pt-relay/fence-on "$FDIR"/phone-* "$FDIR"/server-* 2>/dev/null || true
-  echo "예전 서버 기록을 지웠어요 (깨끗이 새로 · 키는 그대로 · 거래 기록은 $OLDREC 에 보관)"
+  echo "예전 서버 기록을 지웠어요 (깨끗이 새로 · 키·주식팀 장부는 그대로 · 거래 기록은 $OLDREC 에 보관)"
 }
 # 🧾 v228.x 다시 깔기 전에 예전 서버 거래 기록을 보관 (srv_clean 이 /var/lib/pt-srv 를 지우기 전 · 서버 프로그램이 아직 도는 동안)
 #  /var/lib/pt-srv-old/<시각>/ (폴더 700 · 파일 600 · pt-srv 만 읽음 · 마지막 2개) · 거래 일지·교훈·회의 결과·AI 비용만

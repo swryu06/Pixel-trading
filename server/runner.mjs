@@ -12,7 +12,7 @@ import path from 'node:path';
 import { botRead, makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT, readOldRecs, oldRecSig } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
-import { Mirror } from './mirror.mjs';
+import { Mirror, keepLoad } from './mirror.mjs';
 import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
 import { makeToss, tossCallerOk, liveCopyPick, krCopyPick, YJ_OPS } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
 
@@ -225,10 +225,13 @@ async function buildSnap() {
 let durT = null, durKeys = new Set();
 function durableSoon(keys) { for (const k of keys) durKeys.add(k); if (durT) return; durT = setTimeout(() => { durT = null; const ks = [...durKeys]; durKeys = new Set(); durable(ks).catch(() => {}); }, 1e3); }
 // 🔴 v228.177 주식 실전 장부(stockLive)도 서버 사본에 (크롬 기록을 잃어도 앱이 혼자 장부 맞추기를 하지 않게 · 아래 restoreLive)
+//  📒 v228.191 크롬이 실전 장부를 잃고 쓴 빈 새 장부로 사본의 실전 장부를 덮지 않음 (되살리기 전까지 사본 그대로)
+let stockKept = false; // 이번에 다시 깔고 이어받음 (되살릴 때 알림 글만 다르게)
+const stockLost = (k, raw) => (k === 'stockLive' ? !!liveCopyPick(raw, mirror.get(k)) : k === 'stockKr' ? !!krCopyPick(raw, mirror.get(k)) : false);
 async function durable(keys = ['state', 'run', 'settings', 'journal', 'stockLive', 'stockKr']) { // 🇰🇷 v228.183 국내 4칸 장부도 사본
   if (!ctl.shouldTrade() || !pageAlive()) return false; // 꺼짐이면 사본 안 씀 (꺼짐에서는 되살리지도 않음)
   const items = [];
-  for (const k of keys) { try { const raw = await bridge.read(k); if (typeof raw === 'string') items.push({ k, raw }); } catch { /* 다음에 */ } }
+  for (const k of keys) { try { const raw = await bridge.read(k); if (typeof raw === 'string' && !stockLost(k, raw)) items.push({ k, raw }); } catch { /* 다음에 */ } }
   if (!items.length) return false;
   try { mirror.store(items); return true; } catch (e) { log('사본 저장 실패: ' + (e.code || short(e))); alert('서버 디스크에 사본을 못 써요 (꽉 참?) · sudo pt-srv-status', 'disk'); return false; }
 }
@@ -287,7 +290,7 @@ async function restoreLive() {
   const lv = liveCopyPick(await bridge.read('stockLive').catch(() => null), mirror.get('stockLive'));
   if (!lv) return kr;
   const r = await bridge.adopt({ items: [{ k: 'stockLive', raw: lv }] }).catch(e => ({ ok: false, msg: short(e) }));
-  const x = r?.ok ? '🚨 크롬에서 주식 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스와 다르면 실전이 멈춰요 → 카드에서 확인' : '🚨 크롬에서 주식 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 실전 주문은 멈춰요 → 카드에서 확인';
+  const x = r?.ok && stockKept ? '📒 다시 깔기 전 주식 실전 장부를 이어받았어요' : r?.ok ? '🚨 크롬에서 주식 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스와 다르면 실전이 멈춰요 → 카드에서 확인' : '🚨 크롬에서 주식 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 실전 주문은 멈춰요 → 카드에서 확인';
   log(r?.ok ? '주식 실전 장부를 서버 사본으로 되살림' : '주식 실전 장부 되살리기 실패: ' + (r?.msg || ''));
   alert(x, 'live-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'live-restore', x });
   return !!r?.ok;
@@ -298,7 +301,7 @@ async function restoreKr() {
   const kv = krCopyPick(await bridge.read('stockKr').catch(() => null), mirror.get('stockKr'));
   if (!kv) return false;
   const r = await bridge.adopt({ items: [{ k: 'stockKr', raw: kv }] }).catch(e => ({ ok: false, msg: short(e) }));
-  const x = r?.ok ? '🚨 크롬에서 국내 4칸 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스 보유와 다르면 카드에서 확인' : '🚨 크롬에서 국내 4칸 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 토스에 보유가 있으면 국내 4칸은 그림자로만 돌아요';
+  const x = r?.ok && stockKept ? '📒 다시 깔기 전 국내 4칸 장부를 이어받았어요' : r?.ok ? '🚨 크롬에서 국내 4칸 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스 보유와 다르면 카드에서 확인' : '🚨 크롬에서 국내 4칸 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 토스에 보유가 있으면 국내 4칸은 그림자로만 돌아요';
   log(r?.ok ? '국내 4칸 장부를 서버 사본으로 되살림' : '국내 4칸 장부 되살리기 실패: ' + (r?.msg || ''));
   alert(x, 'kr-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'kr-restore', x });
   return !!r?.ok;
@@ -366,6 +369,7 @@ async function afterOpen() {
   } else {
     clearPend(); // 꺼짐: 서버가 지킬 보유 없음 (켜기 확정이 근무를 못 켜면 onStartFail 이 다시 세움)
     await bridge.mode(false);
+    await restoreLive().catch(e => log('주식 장부 되살리기 오류: ' + short(e))); // 📒 v228.191 켜기 전에 (다시 깔면 크롬이 비어 있음 → 켤 때 빈 장부로 시작하지 않게)
     await bridge.park().catch(() => null);
     if (ctl.needVerify) await ctl.reverify().catch(e => log('끄기 다시 확인 실패: ' + short(e)));
     log(ctl.m.unknown ? '모르는 펜스 파일 → 서버 앱은 쉼' : '서버 모드 꺼짐 → 서버 앱은 쉼 (폰이 매매)');
@@ -697,6 +701,7 @@ async function main() {
   if (!token) { log('토큰 파일 없음: 설치 스크립트를 다시 돌려 주세요 (그동안 모든 요청을 거절)'); alert('서버 토큰 파일이 없어요 · 설치 스크립트를 다시 돌려 주세요', 'token'); }
   if (!readFenceTok()) log('펜스 표 파일 없음 (서버 모드에서 서버 주문이 막혀요) · 설치 스크립트를 다시 돌려 주세요');
   mirror.load();
+  { const k = keepLoad(LIB, mirror); if (k.n) { stockKept = true; log(`📒 다시 깔기 전 주식팀 장부 ${k.n}개를 이어받음`); } else if (k.err) { log('📒 주식팀 장부를 못 이어받음: ' + k.err); alert('다시 깔기 전 주식팀 장부를 못 이어받았어요 (파일은 남아 있음) · 주식 실전을 켜지 말고 알려 주세요', 'stock-keep', 0); } } // v228.191
   cids.load();
   ctl.boot();
   log(`서버 모드 ${ctl.flagOn() ? '켜짐' : '꺼짐'} · ${ctl.m.sid || '-'} · 스트림 ${hub.boot}`);

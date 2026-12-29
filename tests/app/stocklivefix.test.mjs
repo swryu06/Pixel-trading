@@ -174,3 +174,10 @@ test('검토: 상태 글에 토큰 모양이 섞여도 지움 · 단계 알림�
   assert.ok(!/eyJhbGci|ab12cd34ef56ab12cd34|dXNlcjpwYXNz/.test(j), j);
   assert.match(read('app/js/stockmock.js'), /stkgate:\$\{g\.key\}:\$\{Math\.floor\(t \/ \(3 \* 3600e3\)\)\}/);
 });
+
+test('📒 v228.191 켜기 넘기기(adopt): 서버의 국내 4칸 실전 장부를 실전 장부가 없는 폰 사본으로 안 덮음 · 서버에 없으면 받음', async () => {
+  const kr = live => JSON.stringify({ v: 'kr1', bk: { live, shadow: {} } }), real = kr({ sl: { '091160': { qty: 7 } } }), blank = kr(null);
+  const { h, ls } = host({ mode: 'paper' }); ls.setItem('pt.stockKr', real);
+  let r = await h.api.adopt({ items: [{ k: 'stockKr', raw: blank }] }); assert.equal(r.h.stockKr, SC.fnv2(blank), 'runner 확인 그대로'); assert.equal(ls.getItem('pt.stockKr'), real);
+  ls.setItem('pt.stockKr', blank); r = await h.api.adopt({ items: [{ k: 'stockKr', raw: real }] }); assert.equal(r.h.stockKr, SC.fnv2(real)); assert.equal(ls.getItem('pt.stockKr'), real);
+});

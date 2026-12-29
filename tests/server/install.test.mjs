@@ -8,7 +8,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ModeCtl } from '../../server/mode.mjs';
-import { Mirror } from '../../server/mirror.mjs';
+import { Mirror, keepLoad } from '../../server/mirror.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const read = f => readFileSync(path.join(ROOT, f), 'utf8');
@@ -436,4 +436,38 @@ test('🧰 r1회차 설치: 우분투 자동 업데이트가 apt 잠금을 쥐�
   out = await sh(5);
   assert.match(out, /아직 안 끝났어요/); assert.match(out, /rc=1/); assert.doesNotMatch(out, /Could not get lock/);
   p.kill();
+});
+
+// 📒 v228.191 다시 깔아도 주식팀 장부 그대로 (국내 4칸 · 미국 실전 · 토스 주문 기록)
+test('📒 다시 깔기: 주식팀 장부·toss.json 은 남고 나머지는 지움 · 새 서버가 이어받음 · 두 번 이어 깔아도 남음 · 깨졌으면 아무것도 안 지우고 멈춤', async () => {
+  const s = read('relay/srv-install.sh'), fn = '\nsrv_keep() {' + between(s, '\nsrv_keep() {', '\n# 🧾 v228.x 다시 깔기 전에');
+  const LIVE = JSON.stringify({ v: 2, live: { on: true }, w: { vault: { VOO: { qty: 1.25, cash: 3 } } }, trades: [] }), KR = JSON.stringify({ v: 'kr1', bk: { live: { sl: { '091160': { qty: 7 } } } } }), TOSS = JSON.stringify({ day: { d: '2026-12-29', n: 2 }, own: { 'pt-1': {} }, plans: {}, kr: { own: { 'ptk-1': { orderId: 'o' } } } });
+  const go = d => { writeFileSync(path.join(d, 'g.sh'), `set -eu\nSRV_OLD=1; OLDREC=x; FDIR=${d}/fence\nsystemctl() { echo "$*" >> ${d}/sc.log; }\n${fn.replaceAll('/var/lib/pt-srv', path.join(d, 'lib')).replaceAll('/etc/pt-relay/fence-on', path.join(d, 'fo'))}\nsrv_clean\necho CLEAN-OK\n`); const r = spawnSync('bash', [path.join(d, 'g.sh')]); return { code: r.status, out: String(r.stdout) + String(r.stderr) }; };
+  const world = (keys = { stockLive: LIVE, stockKr: KR }) => {
+    const d = mkdtempSync(path.join(tmpdir(), 'pt-keep-')), lib = path.join(d, 'lib'); mkdirSync(path.join(d, 'fence')); mkdirSync(path.join(lib, 'profile'), { recursive: true });
+    writeFileSync(path.join(lib, 'mode.json'), '{}'); writeFileSync(path.join(lib, 'profile', 'x'), 'x'); writeFileSync(path.join(lib, 'toss.json'), TOSS);
+    new Mirror(path.join(lib, 'mirror')).load().store([{ k: 'state', raw: '{"positions":[]}' }, { k: 'journal', raw: '[]' }, ...Object.entries(keys).map(([k, raw]) => ({ k, raw }))]); return { d, lib };
+  };
+  const ls = lib => spawnSync('ls', ['-A', lib]).stdout.toString().trim().split('\n').sort();
+  let W = world(), r = go(W.d); assert.equal(r.code, 0, r.out); assert.match(r.out, /주식팀 장부 2개를 남겼어요[\s\S]*CLEAN-OK/);
+  assert.deepEqual(ls(W.lib), ['stock-keep.json', 'toss.json'], '코인 기록·크롬 기록은 예전처럼 지움'); assert.equal(readFileSync(path.join(W.lib, 'toss.json'), 'utf8'), TOSS); assert.equal(statSync(path.join(W.lib, 'stock-keep.json')).mode & 0o777, 0o600);
+  // 새 서버가 켜지기 전에 또 깖 → 그대로
+  r = go(W.d); assert.equal(r.code, 0, r.out); assert.deepEqual(ls(W.lib), ['stock-keep.json', 'toss.json']);
+  // 새 서버 프로그램: 새 사본에 넣고 파일을 지움 · 글자 하나 안 바뀜 · 코인 기록은 안 들어감
+  let M = new Mirror(path.join(W.lib, 'mirror')).load(); assert.deepEqual(keepLoad(W.lib, M), { n: 2, err: '' }); assert.ok(!existsSync(path.join(W.lib, 'stock-keep.json')));
+  M = new Mirror(path.join(W.lib, 'mirror')).load(); assert.equal(M.get('stockLive'), LIVE); assert.equal(M.get('stockKr'), KR); assert.equal(M.get('state'), null); assert.deepEqual(keepLoad(W.lib, M), { n: 0, err: '' });
+  // 서버 모드를 안 켠 채 다시 깔아도 이어짐
+  r = go(W.d); assert.equal(r.code, 0, r.out); M = new Mirror(path.join(W.lib, 'mirror')).load(); assert.equal(keepLoad(W.lib, M).n, 2); assert.equal(M.get('stockKr'), KR);
+  // 장부 없음 (주식 안 씀) → 그냥 진행 · 하나만 있으면 하나만
+  W = world({}); r = go(W.d); assert.equal(r.code, 0, r.out); assert.deepEqual(ls(W.lib), ['toss.json']); assert.doesNotMatch(r.out, /남겼어요/);
+  W = world({ stockKr: KR }); r = go(W.d); assert.match(r.out, /장부 1개를/);
+  // 장부 파일이 없어졌거나 깨짐 · meta 가 깨짐 · 링크 → 멈춤 · 아무것도 안 지움 · 서버 다시 켬
+  for (const brk of [w => spawnSync('sh', ['-c', `rm ${w.lib}/mirror/v/stockKr.*`]), w => spawnSync('sh', ['-c', `for f in ${w.lib}/mirror/v/stockLive.*; do echo '{"v":2,' > $f; done`]), w => writeFileSync(path.join(w.lib, 'mirror', 'meta.json'), '{'), w => spawnSync('sh', ['-c', `for f in ${w.lib}/mirror/v/stockKr.*; do rm $f; ln -s /etc/hostname $f; done`])]) {
+    W = world(); brk(W); const before = ls(W.lib); r = go(W.d); assert.equal(r.code, 1, r.out); assert.match(r.out, /아무것도 지우지 않았어요/); assert.doesNotMatch(r.out, /CLEAN-OK/); assert.deepEqual(ls(W.lib), before); assert.match(readFileSync(path.join(W.d, 'sc.log'), 'utf8'), /start pt-srv/);
+  }
+  // 깨진 stock-keep.json 은 새 서버도 지우지 않음 · 사본에 이미 있으면 사본 것
+  W = world({ stockKr: KR }); writeFileSync(path.join(W.lib, 'stock-keep.json'), '{'); M = new Mirror(path.join(W.lib, 'mirror')).load(); assert.ok(keepLoad(W.lib, M).err); assert.ok(existsSync(path.join(W.lib, 'stock-keep.json')));
+  writeFileSync(path.join(W.lib, 'stock-keep.json'), JSON.stringify({ v: 1, data: { stockKr: '{"old":1}' } })); assert.equal(keepLoad(W.lib, M).n, 0); assert.equal(M.get('stockKr'), KR);
+  // runner: 켜자마자 이어받음 · 꺼짐일 때 크롬에 되살림 · 빈 새 장부로 사본을 안 덮음
+  const R = read('server/runner.mjs'); assert.match(R, /mirror\.load\(\);\n  \{ const k = keepLoad\(LIB, mirror\);/); assert.match(R, /await bridge\.mode\(false\);\n    await restoreLive\(\)/); assert.match(R, /!stockLost\(k, raw\)/);
 });

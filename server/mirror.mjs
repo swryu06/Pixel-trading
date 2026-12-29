@@ -404,3 +404,20 @@ export class Mirror {
     return ops.map(o => ({ k, e: o.e, s: o.s, kind: 'rows', base: o.base, ops: o.ops, h: o.h, rev: o.rev }));
   }
 }
+
+// 📒 v228.191 다시 깔 때 설치 파일이 남긴 주식팀 장부 (stock-keep.json: 국내 4칸·미국 실전) → 새 사본에 넣음 · 사본에 이미 있으면 사본 것 그대로
+//  넣기가 디스크에 확정된 뒤에만 파일을 지움 · 못 읽으면 지우지 않음 → { n: 넣은 수, err }
+export const KEEP_FILE = 'stock-keep.json', KEEP_KEYS = Object.freeze(['stockLive', 'stockKr']);
+export function keepLoad(lib, mirror) {
+  const f = path.join(lib, KEEP_FILE);
+  try {
+    if (!existsSync(f)) return { n: 0, err: '' };
+    const d = JSON.parse(readFileSync(f, 'utf8'))?.data;
+    const items = KEEP_KEYS.filter(k => typeof d?.[k] === 'string' && mirror.get(k) == null).map(k => ({ k, raw: d[k] }));
+    for (const x of items) { const o = JSON.parse(x.raw); if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('모양 이상'); }
+    if (items.length) mirror.store(items);
+    if (items.some(x => mirror.get(x.k) == null)) throw new Error('사본에 안 들어감');
+    unlinkSync(f);
+    return { n: items.length, err: '' };
+  } catch (e) { return { n: 0, err: String(e?.code || e?.message || e).slice(0, 60) }; }
+}
