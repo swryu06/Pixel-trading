@@ -976,11 +976,12 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   const tgs = (t, k) => { try { tg(t, k); } catch { /* 알림만 */ } };
   // 🔴 v228.176 켜는 길 단계 (토스 확인 ✗ · 장부 맞추기 · 모의 일봉 · 🔴 시작) → 바뀔 때만 텔레그램 한 번 (다시 열려도 안 겹침)
   const GATE_KEY = 'stockLiveGate';
+  //  검토: 토스 확인이 잠깐씩 흔들려 단계가 왔다 갔다 해도 같은 알림은 3시간에 한 번 (텔레그램 보낸 키 기억)
   const gate = (kind, why, t, quiet = false) => {
     const g = gateMsg(kind, why); if (LV.gate === null) { try { LV.gate = String(io.load(GATE_KEY, '') || ''); } catch { LV.gate = ''; } }
     if (g.key === LV.gate) return;
     LV.gate = g.key; try { io.save(GATE_KEY, g.key); } catch { /* 기억만 */ }
-    if (g.msg && !quiet) { tgs(g.msg, `stkgate:${g.key}:${t}`); log({ kind: 'signal', msg: g.msg.slice(0, 150), by: AI_BY }, t); }
+    if (g.msg && !quiet) { tgs(g.msg, `stkgate:${g.key}:${Math.floor(t / (3 * 3600e3))}`); log({ kind: 'signal', msg: g.msg.slice(0, 150), by: AI_BY }, t); }
   };
   async function liveBars(t, need) {
     if (M.bars && t - M.barsAt < 30 * 60e3 && need.every(s => M.bars[s])) return M.bars;

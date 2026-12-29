@@ -35,7 +35,7 @@ export function ctlKeep(inc, curRaw) {
 }
 
 // ── ③ 서버 → 폰 실전 상태 (작게 · 키·토큰 없음)
-const S_ = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');
+const S_ = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 …').replace(/(?=[A-Za-z0-9_+/=-]*\d)(?=[A-Za-z0-9_+/=-]*[A-Za-z])[A-Za-z0-9_+/=-]{32,}/g, '…').slice(0, n) : ''); // 🔒 검토: 오류 글에 토큰 모양(긴 글자열·Bearer)이 섞여도 지움
 const N_ = v => (Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v * 100) / 100 : null);
 const T_ = v => (Number.isFinite(+v) && +v > 0 ? Math.round(+v) : 0);
 const MASK_RE = /^[0-9*xX\- ]{1,24}$/;
@@ -79,6 +79,16 @@ export function slNeed(sl) {
   if (!sl || !sl.on || sl.isLive) return '';
   if (sl.path === false) return '서버 토스 길 없음 (서버 sudo srv-install 필요)';
   return sl.need || (sl.err ? `토스 오류: ${sl.err}` : '') || '서버가 확인 중';
+}
+
+// 🔴 검토: 폰 카드 단추 직후 (서버 상태 'sl' 이 아직 옛 값) → 방금 보낸 값을 잠깐 덮어 보임 · 서버가 따라오면(또는 90초 지나면) null → 서버 값 그대로 · 보여 주기만
+export function slPend(sv, pend, t = Date.now()) {
+  if (!sv || !pend || !pend.p || typeof pend.p !== 'object') return null;
+  const p = pend.p, age = t - (+pend.at || 0);
+  if (!(age >= 0 && age < 90e3)) return null;
+  if (typeof p.stockLive === 'boolean' && sv.on !== p.stockLive) return { ...sv, on: p.stockLive, isLive: false, need: p.stockLive ? '실전 켜기 보냄 · 서버가 받는 중' : '', adoptWait: false, ...(p.stockLive ? {} : { block: '', blockCode: '' }) };
+  if ((p.stockLiveAdopt || p.stockAiResume) && sv.on && !sv.isLive && age < 30e3) return { ...sv, need: p.stockLiveAdopt ? '🧾 장부 맞추기 보냄 · 서버가 처리 중' : '▶ 다시 시작 보냄 · 서버가 확인 중' };
+  return null;
 }
 
 // ── ② 서버 모드 끄기 확인

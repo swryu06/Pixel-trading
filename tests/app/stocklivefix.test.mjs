@@ -62,12 +62,12 @@ test('서버 모드 켜기 넘기기(adopt)·사본 되살리기: 서버 실전 
 test('폰 ⚙ 저장 diff 에 실전 칸 없음 · 카드 단추 값은 폰 설정에도 · 서버 모드 끄기 확인 · 서버 설정은 ⚙ 탭 없이도', () => {
   const main = read('app/js/main.js');
   assert.match(main, /const SRV_SKIP = new Set\(\[\.\.\.SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode', \.\.\.LIVE_SRV_KEYS\]\)/);
-  assert.match(main, /S\.saveSettings\(\{ \.\.\.S\.settings\(\), \.\.\.patch \}\)/, '단추 값은 폰 설정에도');
+  assert.match(main, /S\.saveSettings\(\{ \.\.\.S\.settings\(\), \.\.\.mp \}\)/, '단추 값은 폰 설정에도');
   assert.match(main, /if \(lv && !confirm\(SL_OFF_ASK\)\) return;/);
   assert.equal(L.SL_OFF_ASK, '📈 주식 실전이 켜져 있어요 · 서버 모드를 끄면 주식 실전 주문이 멈춰요 (보유 주식은 그대로) · 계속할까요?');
   const off = main.slice(main.indexOf("$('#srv-off').onclick"), main.indexOf('viewer.turnOff()'));
   assert.ok(off.indexOf('SL_OFF_ASK') > 0 && off.indexOf('SL_OFF_ASK') < off.indexOf('SM_MSG.offAsk'), '보유 확인보다 먼저');
-  assert.match(main, /function stkCardSrv\(\) \{\n  if \(!viewer\?\.on\) return \{\};\n  const sc = srvCfg \|\| stkSrv, sv = engine\.st\?\.slView \|\| null;\n  if \(sv\) return \{ srv: sv/, '서버 상태가 있으면 srvCfg 없이도');
+  assert.match(main, /function stkCardSrv\(\) \{\n  if \(!viewer\?\.on\) return \{\};\n  const sc = srvCfg \|\| stkSrv, sv = stkSvNow\(\);\n  if \(sv\) return \{ srv: sv/, '서버 상태가 있으면 srvCfg 없이도');
   assert.match(main, /if \(viewer\?\.on\) stkSrvPull\(\)/);
   assert.match(read('app/js/viewer.js'), /st\.slView = slIn\(M\.sl\) \|\| undefined;/);
   assert.match(read('app/js/srvhost.js'), /sl: \(\(\) => \{ try \{ return liveViewOut\(now\); \} catch \{ return null; \} \}\)\(\),/);
@@ -147,4 +147,30 @@ test('고정 파일은 그대로 (주문·한도·막기 안 바꿈)', () => {
   const main = read('app/js/main.js');
   assert.doesNotMatch(read('app/js/stocklivectl.js'), /tossRun|fetch\(|__ptToss/);
   assert.match(main, /if \(!SRV_HOST\) return null;\n  return async \(op, arg\) =>/, '폰은 토스 길 없음 그대로');
+});
+
+test('검토: 단추 직후 카드는 방금 보낸 값 (서버 상태가 옛 값이어도 🟢 모의·실전 켜기로 안 돌아감) · 서버가 따라오면 서버 값', () => {
+  const t = 1e6, off = L.slIn({ on: false, isLive: false });
+  const p = L.slPend(off, { p: { stockLive: true }, at: t }, t + 1000);
+  assert.equal(p.on, true); assert.equal(p.isLive, false); assert.match(p.need, /실전 켜기 보냄/);
+  assert.equal(L.slPend(off, { p: { stockLive: true }, at: t }, t + 91e3), null, '90초 뒤엔 서버 값');
+  assert.equal(L.slPend(L.slIn({ on: true }), { p: { stockLive: true }, at: t }, t + 1000), null, '서버가 따라옴');
+  const lv = L.slIn({ on: true, isLive: true, block: 'x', blockCode: 'reconcile' });
+  const o = L.slPend(lv, { p: { stockLive: false }, at: t }, t + 1000); assert.equal(o.on, false); assert.equal(o.isLive, false); assert.equal(o.block, '');
+  assert.match(L.slPend(L.slIn({ on: true, need: '장부 맞추기' }), { p: { stockLiveAdopt: 'a1' }, at: t }, t + 1000).need, /장부 맞추기 보냄/);
+  // 폰 카드에서 실제로 🔴 쪽 (끄기 단추)
+  const io = memIO(), R = M.makeStockMock({ io, cfg: () => ({ stockLive: false }), writer: () => false, now: () => t });
+  const c = R.card(t, { viewer: true, srv: p });
+  assert.ok(c.btns.some(b => b.id === 'stk-live-off') && !c.btns.some(b => b.id === 'stk-live-on'));
+  const main = read('app/js/main.js');
+  assert.match(main, /stkPend = \{ p: \{ \.\.\.patch \}, at: Date\.now\(\) \}/);
+  assert.match(main, /const sc = srvCfg \|\| stkSrv, sv = stkSvNow\(\);/);
+  assert.match(main, /filter\(\(\[k\]\) => !\/Req\$\/\.test\(k\)\)/, '요청 칸(stockLockReq)은 폰 설정에 안 적음 (폰 모의가 나중에 수익 확정을 하지 않게)');
+});
+
+test('검토: 상태 글에 토큰 모양이 섞여도 지움 · 단계 알림은 흔들려도 3시간에 한 번', () => {
+  const s = L.slIn({ on: true, err: 'HTTP 401 Bearer eyJhbGciOiJIUzI1NiJ9.x', need: 'key=ab12cd34ef56ab12cd34ef56ab12cd34ef56 거절', check: { ok: false, why: 'Authorization: Basic dXNlcjpwYXNz' } });
+  const j = JSON.stringify(s);
+  assert.ok(!/eyJhbGci|ab12cd34ef56ab12cd34|dXNlcjpwYXNz/.test(j), j);
+  assert.match(read('app/js/stockmock.js'), /stkgate:\$\{g\.key\}:\$\{Math\.floor\(t \/ \(3 \* 3600e3\)\)\}/);
 });
