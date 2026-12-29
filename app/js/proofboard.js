@@ -470,6 +470,7 @@ export const PB_STATUS = Object.freeze([
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
   'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
+  'probeGuard', // 🧪 v228.181 맛보기 성적표 (상태만 · 그림자 여부는 📋 장치 현황판 줄)
 ]);
 const stOfSet = (cfg, k) => { const v = setv(cfg, k); return v === false || v === 'off' ? 'off' : v === 'shadow' ? 'shadow' : 'on'; };
 for (const k of PB_STATUS) plRegister({ id: k, name: FIELDS[k]?.[1] || k, set: k, ez: String(FIELDS[k]?.[2] || '').slice(0, 60), state: cx => stOfSet(cx.cfg, k) });

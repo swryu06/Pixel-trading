@@ -73,6 +73,7 @@ import { rfSum } from './labrf.js'; import { qaSum } from './labqa.js'; // 🧮�
 import { iaSum } from './labia.js'; import { hrSum, HR_EMIT_MAX } from './labhr.js'; import { tySum } from './labty.js'; import { sySum } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📋 줄 · 🧯 보고 → 폰 · stSlice lb2)
 import { wnOut } from './binance.js'; // 🌍 v228.89 감시 상태 · 바이낸스 시세 받은 기록 → 폰 (stSlice wn)
 import { hwOut } from './hwatch.js'; // 🩺 v228.133 고장 알림 (시세 연결 · AI 키 → 폰 · stSlice hw · 이상한 것만 · 정상이면 [])
+import { pgLine } from './probeguard.js'; // 🧪 v228.181 맛보기 성적표
 import { ldOut, ldSplit, LD_MAX } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 (지금 하는 일 · 발견한 것 → 폰 · stSlice ld · 따로 보냄 · 시각은 ldt)
 // ☁️ v228 proto 2: 서버 모드(고정 주인) · 서버 프로그램(runner srv-5.1)은 ptSrv.proto === 2 를 확인
 //  · 사건은 globalThis.__ptEmit(문자열) 로 (runner 가 페이지 열기 전에 넣음 · 번호는 runner 가 붙임)
@@ -384,6 +385,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     mr: (() => { try { return mrSlim(cfg, now); } catch { return undefined; } })(), // 🤝 v228.100 합의·재정리 (직원별 상태·짝 수·평균·t·엇갈림·오늘 ₩ · 숫자만)
     dh: (() => { try { return dhSlim(now); } catch { return null; } })(), // 📝 v228.89 다인 계획 실전·쉼 (그림자면 없음 · ⚙ 👥 지금 실제 방식 표)
     tp: (() => { try { return tpSlim(); } catch { return 0; } })(), // 📈 v228.89 민재 코드 승격 (⚙ 👥 표)
+    pg: (() => { try { return pgLine(cfg, now, { trades }); } catch { return undefined; } })(), // 🧪 v228.181 맛보기 성적표 한 줄
     ah: (() => { try { return ahSlim(trades, now); } catch { return undefined; } })(), // 👔 v228.46 승우 결재 깊이 (깊이 · 결재 수 · 합계 % · 쉬는 중)
     rg: (() => { try { return cfg.regimeW === 'off' ? '' : rgChip(now); } catch { return ''; } })(), // 🧭 v228.46 시장 상황 칩 (폰 사무실)
     yjm: (() => { try { return engine?.deskYjmLine?.(now) || ''; } catch { return ''; } })(), // 🟢📦 v228.68 유진 신호 종류 증명 · 자리 (폰 📋 장치 현황판)

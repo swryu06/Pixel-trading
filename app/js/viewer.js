@@ -265,6 +265,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.lcb = lcIn(M.lcb) || undefined; // 🎚 v228.x 확신도로 막힌 매수 성적표 (서버 값 · 화면용)
     st.hb = hbIn(M.hb) || undefined; // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (서버 값 · 화면용)
     st.tf = tfIn(M.tf) || undefined; // 🎯 v228.91 목표가 맞추기 (서버 값 · 화면용)
+    st.pg = typeof M.pg === 'string' ? M.pg.slice(0, 200) : undefined; // 🧪 v228.181 맛보기 성적표 (서버 값 · 화면용)
     st.ah = ahIn(M.ah) || undefined; // 👔 v228.46 승우 Haiku (서버 값 · 화면용)
     st.plView = M.pk ? plIn(M.pk) : undefined; // 🔒 v228.66 서버의 보유 이익 잠금 (📋)
     st.tlView = M.tl ? tlIn(M.tl) || undefined : undefined; // 📐✅📈 v228.70 서버의 추세선 묶음 (📋 · 차트 선)

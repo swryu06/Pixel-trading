@@ -306,7 +306,7 @@ test('README: 맨 앞 절 = 🔑 토스 실전 준비 (v228.174) → 📈 미국
   assert.match(rd, /^## v228\.172 📈 주식 모의매매 시작 \(야후 일봉 · S2 200일선 · 토스 자동 전환\)$/m);
   assert.match(rd, /\| A v1\.0 \(리밸런싱 ON, NVDL 100%\) \| \$182,592 \| 24\.4% \|/); assert.match(rd, /과거 성적은 앞으로를 보장하지 않음/);
   assert.ok(rd.includes('curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash'));
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.177';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.177'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.181';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.181'/);
 });
 
 test('🐞 v228.172 검토 액면분할은 한 번만 맞춤 (새 봉 없는 걸음 뒤에도) · 멈춘 동안 전부 현금은 전략 매도로 안 바뀜 · 5분봉 없으면 일봉 지금 값', () => {

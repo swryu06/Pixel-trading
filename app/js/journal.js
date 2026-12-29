@@ -975,7 +975,14 @@ export function entryRecheck(k, now = Date.now()) {
 }
 // 지금 이 유형으로 사도 되나? 꺼져 있으면 { until, why } (없으면 null). 판단할 때 상태를 저장함
 //  ghost: 꺼져 있을 때 '샀다면'을 채점할 매수 정보 { market, price, stopPct, targetPct, mode } (또는 그걸 돌려주는 함수)
+// 🧪 v228.181 맛보기 그림자 고리 (probeguard.js 가 붙임 · 없으면 예전 그대로): (cfg, now) → { why } | null
+let probeHook = null;
+export const setProbeHook = f => { probeHook = typeof f === 'function' ? f : null; };
 export function entryOff(cfg, k, now = Date.now(), ghost = null) {
+  if (k === 'probe' && probeHook) {
+    let r = null; try { r = probeHook(cfg, now); } catch { r = null; }
+    if (r) { try { const g = typeof ghost === 'function' ? ghost() : ghost; if (g && cfg.mode !== 'hand') addGhost({ ...g, kind: 'entry', type: 'probe' }, now); } catch { /* 기록용 */ } return r; } // 그림자: 실전 주문 대신 👻 유령 기록 (같은 채점으로 계속 공부)
+  }
   if (!k || cfg.entryAuto === false || KEEP_ON.has(k)) return null;
   const st = load('entryOff', {});
   const off = () => { try { const g = typeof ghost === 'function' ? ghost() : ghost; if (g && cfg.mode !== 'hand') addGhost({ ...g, kind: 'entry', type: k }, now); } catch { /* 기록용 */ } return st[k]; };
