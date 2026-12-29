@@ -39,7 +39,7 @@ export const YJ = Object.freeze({
   excl: Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']), // 주식팀 종목 (유진 후보 아님)
   krRe: /^[0-9A-Z]{6}$/, usRe: /^[A-Z]{1,5}(?:[.-][A-Z]{1,2})?$/,
   venues: Object.freeze({ KR: Object.freeze(['KOSPI', 'KOSDAQ']), US: Object.freeze(['NYSE', 'NASDAQ', 'AMEX']) }),
-  share: 0.5, laneGapMs: 300, defLim: 2, masterMax: 8000,
+  share: 0.5, laneGapMs: 300, defLim: 2, masterMax: 8000, dropGapMs: 10 * 60e3, denyMs: 30 * 60e3, // 유진 401: 토큰 버리기는 10분에 한 번 · 새 토큰으로도 401 이면 그 길 30분 쉼
   lim: Object.freeze({ AUTH: 5, ACCOUNT: 1, MARKET_INFO: 3, MARKET_DATA: 15, MARKET_DATA_CHART: 20 }), // 대표님 서버 실측 (초당)
   paths: Object.freeze(['/api/v1/candles', '/api/v1/prices', '/api/v1/orderbook', '/api/v1/trades', '/api/v1/price-limits', '/api/v1/stocks', '/api/v1/stocks/all', '/api/v1/rankings', '/api/v1/market-calendar/KR', '/api/v1/market-calendar/US']),
   warnRe: /^\/api\/v1\/stocks\/[0-9A-Z.-]{1,12}\/warnings$/,
@@ -76,11 +76,13 @@ export function makeTossBudget({ now = () => Date.now() } = {}) {
   const G = new Map();
   const st = g => { let s = G.get(g); if (!s) { s = { limit: 0, rem: null, remAt: 0, reset: 0, until: 0, loUntil: 0, lo429: 0, hiIn: 0, hiAt: 0, lo: [], hiN: 0, loN: 0, n429: 0 }; G.set(g, s); } return s; };
   const limOf = (g, s) => (s.limit > 0 ? s.limit : YJ.lim[g] || YJ.defLim);
-  function admit(g) {
+  //  retry: 401 뒤 토큰 새로 한 번 다시 (그 한 번은 절반 칸·남은 한도 절반 검사를 넘김 · 429 쉼·미국·국내 진행 중이면 여전히 양보)
+  function admit(g, { retry = false } = {}) {
     const t = now(), s = st(g), L = limOf(g, s), cap = Math.max(1, Math.floor(L * YJ.share));
     const until = Math.max(s.until, s.loUntil);
     if (until > t) return { ok: false, waitMs: until - t, why: '429 쉼' };
     if (s.hiIn > 0) return { ok: false, waitMs: 250, why: '미국·국내 먼저' };
+    if (retry) return s.rem != null && t - s.remAt < 1000 && s.rem < 1 ? { ok: false, waitMs: 1000, why: '남은 한도 없음' } : { ok: true, cap, limit: L };
     if (s.hiAt && t - s.hiAt < YJ.laneGapMs) return { ok: false, waitMs: YJ.laneGapMs - (t - s.hiAt), why: '미국·국내 먼저' };
     s.lo = s.lo.filter(x => t - x < 1000);
     if (s.lo.length >= cap) return { ok: false, waitMs: Math.max(50, 1000 - (t - s.lo[0])), why: `초당 ${cap}번 (절반) 다 씀` };
@@ -214,10 +216,10 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
   const krDayN = () => (J.kr.day.d === kstDay(now()) ? J.kr.day.n : 0);
   const has = () => { const k = keys(); return !!(k && k.k1 && k.k2); };
 
-  async function raw(method, path, { query = null, body = null, form = null, acct = false, auth = true, lo = false } = {}) {
+  async function raw(method, path, { query = null, body = null, form = null, acct = false, auth = true, lo = false, retry = false } = {}) {
     const g = tossGroup(method, path);
     if (lo) { // 📈 유진: 한도 장부에 먼저 물어봄 (안 되면 부르지 않고 바로 돌려줌)
-      const a = B.admit(g);
+      const a = B.admit(g, { retry });
       if (!a.ok) throw errOf('rate', `유진 한도 양보 (${a.why})`, { status: 0, retryMs: a.waitMs, yield: true });
     }
     const u = new URL(base + path);
@@ -232,13 +234,13 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     let r;
     if (lo) B.loStart(g); else B.hiStart(g);
     try { r = await fetchImpl(u.href, { method, headers: h, body: b, redirect: 'error', signal: AbortSignal.timeout(TOSS.timeoutMs) }); }
-    catch (e) { if (!lo) B.hiEnd(g); T.errAt = now(); throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
+    catch (e) { if (!lo) { B.hiEnd(g); T.errAt = now(); } throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
     if (!lo) B.hiEnd(g);
     let j = null; try { j = await r.json(); } catch { j = null; }
     const ra = num(r.headers?.get?.('retry-after')), rs = num(j?.error?.data?.retryAfterSeconds);
     try { B.record(g, { lo, status: r.status, headers: r.headers, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3 }); } catch { /* 기록만 */ }
-    if (r.ok) { T.okAt = now(); return j; }
-    T.errAt = now();
+    if (r.ok) { if (!lo) T.okAt = now(); return j; } // 📈 유진 조회는 미국·국내 길 status (okAt·errAt) 를 안 바꿈
+    if (!lo) T.errAt = now();
     const code = String(j?.error?.code || j?.error || r.status).slice(0, 60);
     throw errOf(code, `토스 ${r.status} ${code}`, { status: r.status, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3, tok: used });
   }
@@ -532,11 +534,21 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     return send(cid, body, L);
   }
   // ═══ 📈 v228.184 유진 주식 두뇌 (데이터만 · GET 만 · 계좌 머리글 없음 · 다시 시도 없음 (401 만 토큰 새로 한 번)) ═══
+  //  401: 같은 토큰 하나를 버리고 한 번만 다시 (10분에 한 번까지 · 미국·국내 길 토큰을 자꾸 바꾸지 않게) · 새 토큰으로도 401 → 그 길은 권한 없음으로 보고 30분 쉼 (토큰 안 버림)
+  const yjDeny = new Map(); let yjDropAt = -Infinity;
+  const yjKey = p => (YJ.warnRe.test(p) ? '/api/v1/stocks/*/warnings' : p);
   async function yjGet(path, query) {
     if (!yjPathOk(path)) throw errOf('path', '유진 길 아님');
+    const k = yjKey(path), dn = yjDeny.get(k) || 0;
+    if (dn > now()) throw errOf('auth', '토스 401 이 길 권한 없음 (유진 30분 쉼)', { status: 0 });
     try { return await raw('GET', path, { query, lo: true }); } catch (e) {
-      if (e.status === 401) { dropTok(e.tok); return raw('GET', path, { query, lo: true }); }
-      throw e;
+      if (e.status !== 401) throw e;
+      if (now() - yjDropAt < YJ.dropGapMs) { yjDeny.set(k, now() + YJ.denyMs); throw errOf('auth', '토스 401 (유진: 토큰 다시 받기는 10분에 한 번 · 이 길 30분 쉼)', { status: 401 }); }
+      yjDropAt = now(); dropTok(e.tok);
+      try { return await raw('GET', path, { query, lo: true, retry: true }); } catch (e2) {
+        if (e2.status === 401) yjDeny.set(k, now() + YJ.denyMs);
+        throw e2;
+      }
     }
   }
   const ms = x => { const t = Date.parse(String(x ?? '')); return fin(t) ? t : null; };

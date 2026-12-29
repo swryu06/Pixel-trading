@@ -172,3 +172,60 @@ test('📈 runner: yj 조회는 읽기 목록에만 · 쓰기 목록엔 없음 �
   // 출금·이체·환전 길은 어디에도 없음
   assert.ok(!/withdraw|transfer|\/fx\/|exchange-order/i.test(tm));
 });
+
+// ── v228.184 버그 검사 뒤 고침 (회귀 검사): 401 다시 한 번이 한도 칸에 막히지 않음 · 유진은 길 status 안 바꿈 · 401 이 계속이면 토큰을 자꾸 안 버림
+function ff(route) {
+  const S = { hits: [], tokN: 0 };
+  const res = (status, j, h = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: k => h[k.toLowerCase()] ?? null }, json: async () => j });
+  const f = async (url, o) => {
+    const u = new URL(url), p = u.pathname; S.hits.push({ p, m: o.method });
+    if (p === '/oauth2/token') { S.tokN++; return res(200, { access_token: 'tok' + S.tokN, expires_in: 86400 }); }
+    return route(p, u, o, S, res);
+  };
+  return { f, S };
+}
+const KEYS = () => ({ k1: K1, k2: K2 });
+
+test('📈 고침: 유진 401 → 토큰 새로 받아 한 번 다시 (STOCK·STOCK_ALL·RANKING·MARKET_INFO 처럼 절반 칸이 1 인 그룹도 · 한도 양보로 안 막힘)', async () => {
+  for (const [opn, arg, path] of [['yjStocks', { syms: ['005930'] }, '/api/v1/stocks'], ['yjRankings', { mc: 'KR' }, '/api/v1/rankings'], ['yjCalendar', { mc: 'KR', date: '2026-12-29' }, '/api/v1/market-calendar/KR'], ['yjMaster', { market: 'KOSPI' }, '/api/v1/stocks/all']]) {
+    let revoke = true;
+    const { f, S } = ff((p, u, o, S, res) => {
+      if (revoke && p === path) { revoke = false; return res(401, { error: { code: 'token-revoked' } }, { 'x-ratelimit-limit': '2', 'x-ratelimit-remaining': '1', 'x-ratelimit-reset': '1' }); }
+      if (p === '/api/v1/stocks') return res(200, { result: [{ symbol: '005930', name: 'N', market: 'KOSPI', securityType: 'STOCK', isCommonShare: true, status: 'ACTIVE', currency: 'KRW', leverageFactor: null }] });
+      if (p === '/api/v1/rankings') return res(200, { result: { rankedAt: null, rankings: [] } });
+      if (p === '/api/v1/stocks/all') return res(200, { result: [] });
+      return res(200, { result: { today: { date: '2026-12-29', integrated: null } } });
+    });
+    const tz = makeToss({ keys: KEYS, fetchImpl: f, now: () => 1767000000000, sleep: async () => {}, base: 'http://x' });
+    const r = await tz.op(opn, arg);
+    assert.equal(r.ok, true, `${opn}: ${r.why}`);
+    assert.equal(S.hits.filter(h => h.p === path).length, 2, `${opn} 401 뒤 한 번 다시`); assert.equal(S.tokN, 2);
+  }
+});
+
+test('📈 고침: 유진 조회 성공·실패·시간 초과가 미국·국내 길 status (err·okAt·errAt) 를 안 바꿈', async () => {
+  let t = 1767000000000, mode = 500;
+  const { f } = ff((p, u, o, S, res) => { if (p === '/api/v1/prices' && mode === 'throw') throw new Error('net'); return p === '/api/v1/prices' ? res(mode, { error: { code: 'internal' }, result: [] }) : res(200, { result: [] }); });
+  const tz = makeToss({ keys: KEYS, fetchImpl: f, now: () => t, sleep: async () => {}, base: 'http://x' });
+  await tz.token(); // 같은 토큰 하나 (받는 것은 길 공통 일)
+  const s0 = await tz.op('status');
+  for (const m of [500, 'throw', 200]) { mode = m; t += 5000; await tz.op('yjPrices', { syms: ['005930'] }); }
+  const s1 = await tz.op('status');
+  assert.equal(s1.err, ''); assert.equal(s1.errAt, s0.errAt); assert.equal(s1.okAt, s0.okAt);
+});
+
+test('📈 고침: 유진 전용 길이 401 을 계속 주면 (권한 없음) 토큰은 10분에 한 번만 버림 · 그 길은 30분 쉼 (미국·국내 토큰이 자꾸 안 바뀜)', async () => {
+  const { f, S } = ff((p, u, o, S, res) => (p === '/api/v1/orderbook' ? res(401, { error: { code: 'unauthorized' } }) : res(200, { result: [] })));
+  let t = 1767000000000;
+  const tz = makeToss({ keys: KEYS, fetchImpl: f, now: () => t, sleep: async () => {}, base: 'http://x' });
+  const out = [];
+  for (let i = 0; i < 5; i++) { t += 6000; out.push(await tz.op('yjOrderbook', { sym: '005930' })); }
+  assert.equal(S.tokN, 2, `토큰 받기 ${S.tokN}번 (처음 + 401 뒤 한 번)`);
+  assert.equal(S.hits.filter(h => h.p === '/api/v1/orderbook').length, 2, '새 토큰으로도 401 → 그 뒤로는 안 부름');
+  assert.ok(out.every(r => r.ok === false)); assert.match(out[4].why, /30분 쉼/);
+  // 다른 유진 길은 그대로 됨
+  assert.equal((await tz.op('yjPrices', { syms: ['005930'] })).ok, true); assert.equal(S.tokN, 2);
+  // 30분 뒤 다시 물어봄
+  t += 31 * 60e3; await tz.op('yjOrderbook', { sym: '005930' });
+  assert.equal(S.hits.filter(h => h.p === '/api/v1/orderbook').length, 4);
+});

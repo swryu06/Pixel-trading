@@ -43,13 +43,15 @@ test('📈 검사: 시각 없음 · 분 칸 아님 · OHLC 말 안 됨 · 거래
   assert.equal(why(bar('09:01', 100, 105, 99, 100)), undefined, '첫 정규장 봉은 됨');
 });
 
-test('📈 같은 봉: 값 같으면 dup (무시) · 다르면 conflict (먼저 것 지킴) · 만드는 봉은 저장 안 함 · 빈 분 셈', () => {
+test('📈 같은 봉: 값 같으면 dup (무시) · 다르면 conflict → 나중에 받은 값으로 고침 · 만드는 봉은 저장 안 함 · 빈 분 셈', () => {
   const se = Y.yjsSeries('005930', 'KR', D, SESS);
   const r = x => Y.yjsNorm(x, ctx()).rec;
   let g = Y.yjsMerge(se, [r(bar('09:03', 1, 2, 1, 2)), r(bar('09:01', 1, 1, 1, 1)), r(bar('10:01', 1, 1, 1, 1))]);
-  assert.deepEqual(g, { added: 2, dup: 0, conflict: 0 }); assert.deepEqual(se.bars.map(b => b[0]), [kst('09:01'), kst('09:03')], '시각 순 · 만드는 봉 빠짐');
+  assert.deepEqual(g, { added: 2, dup: 0, conflict: 0, revised: 0 }); assert.deepEqual(se.bars.map(b => b[0]), [kst('09:01'), kst('09:03')], '시각 순 · 만드는 봉 빠짐');
   g = Y.yjsMerge(se, [r(bar('09:03', 1, 2, 1, 2)), r(bar('09:01', 1, 9, 1, 1))]);
-  assert.deepEqual(g, { added: 0, dup: 1, conflict: 1 }); assert.equal(se.bars[0][2], 1, '먼저 것 그대로'); assert.equal(se.rej.dup_conflict, 1);
+  assert.deepEqual(g, { added: 0, dup: 1, conflict: 1, revised: 1 }); assert.equal(se.bars[0][2], 9, '나중 값으로 고침'); assert.equal(se.rev, 1);
+  const old = { ...r(bar('09:01', 1, 5, 1, 1)), rx: kst('09:00:00') }; // 더 먼저 받은 값 (rx 가 앞) 은 안 고침
+  g = Y.yjsMerge(se, [old]); assert.equal(g.revised, 0); assert.equal(se.bars[0][2], 9);
   const gp = Y.yjsGaps(se, kst('09:05'));
   assert.deepEqual(gp, { missing: 3, expect: 5, have: 2, pct: 40 }, '09:01~09:05 중 09:02·09:04·09:05 빔');
 });
@@ -125,7 +127,7 @@ test('📈 종목 거르기: 주식팀 종목 · ETF/ETN/레버리지/인버스 
   assert.equal(Y.yjsEligible({ ...base, sym: 'AAPL', mkt: 'NASDAQ', cur: 'USD', kr: null, name: 'Apple Inc' }, [], 'KR', D).why, 'symbol', '시장 섞지 않음');
   // 순위 → 후보 (마스터에 있고 · 주식팀 아님 · 통화 맞음 · 중복 없음)
   const master = new Set(['005930', '000660', '0101N0']);
-  assert.deepEqual(Y.yjsCands([{ sym: '091160' }, { sym: '005930' }, { sym: '252670' }, { sym: '005930' }, { sym: '000660', cur: 'USD' }, { sym: '0101N0', cur: 'KRW' }], master, 'KR'), ['005930', '0101N0']);
+  assert.deepEqual(Y.yjsCands([{ sym: '091160' }, { sym: '005930' }, { sym: '252670' }, { sym: '005930' }, { sym: '000660', cur: 'USD' }, { sym: '0101N0', cur: 'KRW' }], master, 'KR'), ['005930', '000660', '0101N0'], '순위 통화는 안 봄 (명세가 미국 순위 통화를 안 정함 · 통화는 종목 정보에서)');
   assert.deepEqual(Y.YJS_EXCL.slice().sort(), ['042700', '069500', '091160', '229200', 'NVDL', 'SPXL', 'TQQQ', 'TSLL', 'VOO']);
   assert.equal(Y.yjsWatchN({}), 20); assert.equal(Y.yjsWatchN({ yjStockWatch: 50 }), 20); assert.equal(Y.yjsWatchN({ yjStockWatch: 3 }), 3); assert.equal(Y.yjsWatchN({ yjStockWatch: 0 }), 20);
 });
@@ -277,4 +279,138 @@ test('📈 판 올림: v228.184 · sw.js 오프라인 목록에 yjsdata.js · �
   const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="data">/); assert.match(html, /name="yjStockWatch"/);
   assert.match(read('app/js/settingsui.js'), /yjStock: \['base', '📈 유진 주식 두뇌'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js', 'labeh.js']) assert.ok(!read('app/js/' + f).includes('yjs'), f);
+});
+
+// ── v228.184 버그 검사 뒤 고침 (회귀 검사): 장 끝 마지막 봉 · 앞부분 채우기 · 유의사항 실패 한 종목 · 끊긴 뒤 빈 분 · 박자 도중 끔 · 폰 상태 시각 범위 · 미국 유의사항 날짜(KST)
+function sim({ syms = ['005930', '000660', '035420'], hook = null, cfg = {}, mc = 'KR', usSess = null } = {}) {
+  const S = { T: kst('08:55'), calls: [], syms };
+  const sess = mc === 'KR' ? SESS : usSess;
+  const barsUpTo = upTo => { const out = []; for (let t = sess.s + 60e3; t <= Math.min(upTo, sess.e); t += 60e3) out.push([t, 100, 101, 99, 100, 10]); return out; };
+  const cur = mc === 'KR' ? 'KRW' : 'USD', venue = mc === 'KR' ? 'KOSPI' : 'NASDAQ';
+  async function tossRun(op, arg) {
+    S.calls.push({ op, arg, T: S.T });
+    if (hook) { const h = hook(op, arg, S); if (h) return h; }
+    const rx = S.T;
+    switch (op) {
+      case 'yjCalendar': return arg.mc === mc ? { ok: true, mc, today: { date: Y.yjsDate(mc, rx), reg: { ...sess } }, rx } : { ok: true, mc: arg.mc, today: { date: Y.yjsDate(arg.mc, rx), reg: null }, rx };
+      case 'yjMaster': return { ok: true, market: arg.market, list: arg.market === venue ? syms.map(s => ({ s, n: 'N' })) : [], rx };
+      case 'yjRankings': return { ok: true, mc: arg.mc, rankedAt: rx, list: arg.mc === mc ? syms.map((s, i) => ({ rank: i + 1, sym: s, cur })) : [], rx };
+      case 'yjStocks': return { ok: true, list: arg.syms.map(s => ({ sym: s, name: 'N' + s, mkt: venue, type: 'STOCK', common: true, status: 'ACTIVE', cur, lev: null, kr: mc === 'KR' ? { liq: false, nxt: true, krxSusp: false, nxtSusp: false } : null })), rx };
+      case 'yjWarnings': return { ok: true, sym: arg.sym, list: [], rx };
+      case 'yjPrices': return { ok: true, list: arg.syms.map(s => ({ sym: s, ts: rx - 1000, px: 100, cur })), rx };
+      case 'yjCandles1m': {
+        const forming = Math.floor(rx / 60e3) * 60e3 + 60e3;
+        let all = barsUpTo(forming).reverse();
+        if (arg.before) { const b = Date.parse(arg.before); all = all.filter(x => x[0] <= b); }
+        const page = all.slice(0, arg.count || 100);
+        const next = page.length && all.length > page.length ? new Date(page[page.length - 1][0] - 60e3).toISOString() : null;
+        return { ok: true, sym: arg.sym, cur, bars: page, next, rx };
+      }
+      case 'yjOrderbook': return { ok: true, sym: arg.sym, ts: rx - 500, cur, asks: [[101, 1]], bids: [[100, 1]], rx };
+      case 'yjTrades': return { ok: true, sym: arg.sym, list: [{ ts: rx - 500, px: 100, v: 1 }], rx };
+    }
+    return { ok: false, why: 'unknown op' };
+  }
+  const eng = Y.makeYjsData({ tossRun, cfg: () => cfg, now: () => S.T, setI: () => 0, clrI: () => {} });
+  async function runTo(end, step = 5000) { while (S.T < end) { S.T += step; await eng.step(); } }
+  return { S, eng, runTo };
+}
+
+test('📈 고침: 장 끝 마지막 1분봉 (15:30 · 종가 단일가) 도 받음 · 마지막 15분 칸 complete · 장 끝 뒤 빈 분 0 · 20분 뒤엔 조회 0', async () => {
+  const { S, eng, runTo } = sim();
+  await runTo(kst('15:45'));
+  const se = eng.series('KR', '005930');
+  assert.equal(se.bars[se.bars.length - 1][0], SESS.e, '마지막 봉 = 15:30');
+  assert.equal(se.bars.length, 390, '09:01~15:30 전부');
+  const a15 = eng.agg('KR', '005930', 15, kst('15:45'));
+  assert.equal(a15.length, 26); assert.ok(a15.every(k => k.complete), '15분 칸 전부 complete');
+  const v = eng.view(kst('15:45')).mk.KR;
+  assert.equal(v.phase, 'post'); assert.equal(v.gaps, 0); assert.equal(v.have, 3 * 390);
+  const n = S.calls.length; await runTo(kst('16:10')); assert.equal(S.calls.filter(c => c.T > kst('15:52') && c.op !== 'yjCalendar').length, 0, '다 받은 뒤엔 장 달력 말고 안 부름'); assert.ok(S.calls.length >= n);
+});
+
+test('📈 고침: 13:10 처음 켜짐 (250분 > 한 쪽 200) · 박자 한도에 걸려도 장 앞부분을 끝내 채움', async () => {
+  const { S, eng, runTo } = sim();
+  S.T = kst('13:10');
+  await runTo(kst('14:00'));
+  for (const s of ['005930', '000660', '035420']) { const se = eng.series('KR', s); assert.equal(se.bars[0][0], SESS.s + 60e3, `${s} 09:01 부터`); assert.equal(se.back, true); }
+  assert.equal(eng.view(kst('14:00')).mk.KR.gaps, 0);
+});
+
+test('📈 고침: 후보 하나의 유의사항 조회가 계속 실패해도 나머지는 관찰 · 시세·분봉 조회 계속 · 그 종목만 warn_unknown 막힘 (5분 뒤 다시)', async () => {
+  const { S, eng, runTo } = sim({ hook: (op, arg) => (op === 'yjWarnings' && arg.sym === '000660' ? { ok: false, code: 'x', why: '토스 404' } : null) });
+  await runTo(kst('10:30'));
+  const v = eng.view(kst('10:30')).mk.KR;
+  assert.deepEqual(v.watch, ['005930', '035420']); assert.equal(v.blockWhy.warn_unknown, 1);
+  assert.ok(S.calls.filter(c => c.op === 'yjCandles1m').length > 0 && S.calls.filter(c => c.op === 'yjPrices').length > 0);
+  const w = S.calls.filter(c => c.op === 'yjWarnings' && c.arg.sym === '000660').length;
+  assert.ok(w >= 5 && w <= 20, `5분마다 다시 (${w}번)`);
+});
+
+test('📈 고침: 분봉 조회가 15분 끊겼다 돌아오면 빈 분을 다시 채움 (끝은 빈 만큼 · 가운데는 before)', async () => {
+  let down = false;
+  const { eng, runTo } = sim({ hook: op => (down && op === 'yjCandles1m' ? { ok: false, why: '토스 연결 안 됨' } : null) });
+  await runTo(kst('10:00'));
+  down = true; await runTo(kst('10:15')); down = false;
+  await runTo(kst('10:20'));
+  const v = eng.view(kst('10:20')).mk.KR;
+  assert.equal(v.gaps, 0, '빈 분 0'); assert.ok(v.have >= 3 * 78);
+  // 아주 긴 끊김 (200분 넘음) → 끝 한 쪽 + 가운데 구멍 before 로
+  let d2 = false;
+  const B = sim({ syms: ['005930'], hook: op => (d2 && op === 'yjCandles1m' ? { ok: false, why: 'x' } : null) });
+  await B.runTo(kst('09:30')); d2 = true; await B.runTo(kst('13:30')); d2 = false; await B.runTo(kst('13:40'));
+  assert.equal(B.eng.view(kst('13:40')).mk.KR.gaps, 0);
+});
+
+test('📈 고침: 같은 시각 봉이 나중에 고쳐져 오면 새 값으로 (덜 찬 봉을 영영 지키지 않음)', () => {
+  const se = Y.yjsSeries('005930', 'KR', D, SESS);
+  const t = kst('10:00'), rec = (c, v, rx) => ({ t, o: 100, h: 102, l: 99, c, v, rx, st: 'closed' });
+  Y.yjsMerge(se, [rec(100, 10, t + 3000)]);
+  const g = Y.yjsMerge(se, [rec(101, 12, t + 63000)]);
+  assert.equal(g.revised, 1); assert.equal(se.bars[0][4], 101); assert.equal(se.bars[0][5], 12);
+});
+
+test('📈 고침: ⚙ yjStock=off 로 바꾸면 이미 시작한 박자도 그 자리에서 멈춤 (부르기 0)', async () => {
+  const cfg = { yjStock: 'data' };
+  let flipAt = -1;
+  const { S, eng, runTo } = sim({ cfg, hook: (op, arg, S) => { if (flipAt < 0 && op === 'yjCalendar' && arg.mc === 'KR') { cfg.yjStock = 'off'; flipAt = S.calls.length; } return null; } });
+  S.T = kst('10:00:00');
+  await eng.step();
+  assert.equal(S.calls.length, flipAt, '꺼진 뒤 같은 박자에 0번');
+  await runTo(kst('10:05')); assert.equal(S.calls.length, flipAt);
+});
+
+test('📈 고침: 폰 상태 거르개는 그릴 수 없는 시각(Date 범위 밖)을 버림 · 카드 그리기는 안 던짐', () => {
+  const v = Y.yjsViewIn({ mode: 'data', at: 1e18, mk: { KR: { phase: 'regular', reg: { s: 1e17, e: 1e17 + 1 }, errAt: 9e15, okAt: -5, err: 'x' } } });
+  assert.equal(v.mk.KR.reg, null); assert.equal(v.mk.KR.errAt, 0); assert.equal(v.mk.KR.okAt, 0); assert.equal(v.at, 0);
+  assert.doesNotThrow(() => Y.yjsCardHtml(v, { where: 'phone' }));
+  assert.doesNotThrow(() => Y.yjsCardHtml({ mode: 'data', mk: { KR: { phase: 'regular', reg: { s: 1e17, e: 1e17 + 1 }, errAt: 1e17, err: 'x', rej: {} } } }, {}));
+});
+
+test('📈 고침: 🇺🇸 유의사항 날짜는 KST 날짜로 비교 (미국 정규장 = KST 다음날 새벽) · 순위 통화로는 안 거름', async () => {
+  // 뉴욕 2026-12-29 정규장 09:30~16:00 ET = UTC 14:30~21:00 = KST 12-29 23:30 ~ 12-30 06:00
+  const usSess = { s: Date.UTC(2026, 11, 29, 14, 30), e: Date.UTC(2026, 11, 29, 21, 0) };
+  assert.equal(Y.yjsWarnDay(Date.UTC(2026, 11, 29, 16, 0)), '2026-12-30');
+  const { S, eng, runTo } = sim({ mc: 'US', syms: ['AAPL', 'MSFT'], usSess, hook: (op, arg) => (op === 'yjWarnings' && arg.sym === 'AAPL' ? { ok: true, sym: 'AAPL', list: [{ type: 'INVESTMENT_WARNING', s: '2026-12-30', e: null }], rx: S.T } : op === 'yjRankings' && arg.mc === 'US' ? { ok: true, mc: 'US', list: [{ sym: 'AAPL', cur: 'KRW' }, { sym: 'MSFT', cur: 'KRW' }], rx: S.T } : null) });
+  S.T = Date.UTC(2026, 11, 29, 15, 55);
+  await runTo(Date.UTC(2026, 11, 29, 16, 5));
+  const v = eng.view(S.T).mk.US;
+  assert.equal(v.phase, 'regular'); assert.equal(v.date, '2026-12-29');
+  assert.deepEqual(v.watch, ['MSFT'], 'KST 12-30 시작 경고 → AAPL 막힘'); assert.equal(v.blockWhy.warn_investment_warning, 1);
+});
+
+test('📈 고침: 한도 양보는 그 그룹만 쉼 (유의사항 STOCK 양보여도 시세·분봉은 계속) · 답이 안 오는 조회는 시간 초과로 박자가 안 막힘', async () => {
+  let n = 0;
+  const { S, eng, runTo } = sim({ hook: op => (op === 'yjWarnings' && n++ % 2 === 1 ? { ok: false, rate: true, retryMs: 1000, why: '유진 한도 양보' } : null) });
+  await runTo(kst('09:30'));
+  const v = eng.view(kst('09:30')).mk.KR;
+  assert.equal(v.watchN, 3); assert.ok(v.rateN >= 1); assert.equal(v.gaps, 0);
+  // 영영 안 오는 답 → callMs 뒤 실패 → busy 풀림 (박자가 영영 안 멈추지 않음)
+  assert.equal(Y.YJS.callMs, 30e3);
+  const E2 = Y.makeYjsData({ tossRun: () => new Promise(() => {}), cfg: () => ({}), now: () => kst('10:00'), setI: () => 0, clrI: () => {}, callMs: 40 });
+  const p = E2.step();
+  assert.equal(await E2.step(), 'busy');
+  assert.equal(await p, 'ok');
+  assert.match(E2.view(kst('10:00')).mk.KR.err, /시간 초과/);
+  assert.notEqual(await E2.step(), 'busy');
 });
