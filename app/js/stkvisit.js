@@ -26,3 +26,59 @@ export function stkVisitText(evs) {
   }
   return '';
 }
+
+// ── 📡 지훈 매도 교육 (미국 v1.0 + 🇰🇷 국내 4칸 · 글·숫자만 · 주문은 안 냄 · 규칙은 stockmock V1 · stockkr KR 그대로 받아 씀)
+//  us: { hold: [{ w, sym, qty, avg, px }], dec: { SPXL: { sma, close, distPct, d } … }, lev (레버리지 %), lockAt, lockTo }
+//  kr: krView() 꼴 { act, sl: [{ t, qty, entry, px, pend, busy }] } · sleeves: KR.sleeves · exit: '15:20'
+const n0 = v => (Number.isFinite(+v) ? +v : 0);
+const usd2 = x => `$${n0(x).toFixed(2)}`;
+const wonS = x => `${Math.round(n0(x)).toLocaleString('en-US')}원`;
+const pS = (x, d = 1) => (Number.isFinite(+x) ? `${+x >= 0 ? '+' : '−'}${Math.abs(+x).toFixed(d)}%` : '—');
+export const SELL_RULES_US = Object.freeze([
+  '① SPXL·TQQQ: 종가가 자기 200일선 아래 → 다음 개장 시가에 전량 매도 (같거나 위면 보유)',
+  '② NVDL: SPXL 종가가 200일선 아래 → 다음 시가 전량 매도 (NVDL 자기 선은 안 봄)',
+  '③ 🔒 레버리지 80% 이상 → 70% 까지만 줄여 VOO 금고로 (①② 매도·재진입 뒤 숫자로 계산)',
+  '④ VOO 금고는 안 팖 · 손절·익절 % 없음 (하루 한 번 · 미국 마감 20분 뒤 판단)',
+]);
+export const SELL_RULES_KR = Object.freeze([
+  '① A 돌파 (KODEX 반도체·한미반도체): 산 날 15:20 전량 매도 · 다음 날로 안 넘김',
+  '② 15:20 매도 거절 → 15:25 다시 → 그래도 안 되면 다음 날 시가 정리 + 🚨',
+  '③ B 스윙 (코스닥150 +10/−5% · KODEX 200 +7/−3.5%): 익절가·손절가 닿으면 바로 전량 매도',
+  '④ B 스윙: 어제 종가가 20일선 아래 → 오늘 시가 전량 매도 (③ 보다 먼저)',
+  '⑤ 전부 시장가 · 정수 주 · 장부 수량만 (대표님이 직접 산 주식은 안 건드림) · 실전 막혀도 보유 매도는 계속',
+]);
+export function sellPlanLines({ us = null, kr = null, sleeves = [], exit = '15:20' } = {}) {
+  const L = [], H = Array.isArray(us?.hold) ? us.hold.filter(h => h && n0(h.qty) > 0) : [];
+  const levH = H.filter(h => h.w !== 'vault');
+  L.push(`🇺🇸 미국 보유 ${levH.length ? `${levH.length}종목` : '없음 (레버리지)'}${Number.isFinite(+us?.lev) ? ` · 레버리지 ${Math.round(+us.lev)}%` : ''}`);
+  for (const h of levH) {
+    const ref = h.w === 'swing' ? 'SPXL' : h.sym, dc = us?.dec?.[ref];
+    if (!dc || !(n0(dc.sma) > 0)) { L.push(`${h.sym}: 200일선 숫자 아직 (${ref} 일봉 기다림) → 받으면 판단`); continue; }
+    const below = n0(dc.close) < n0(dc.sma);
+    L.push(below
+      ? `🔻 ${h.sym}: ${ref} 종가 ${usd2(dc.close)} < 200일선 ${usd2(dc.sma)} → 다음 개장 시가 전량 매도`
+      : `${h.sym}: ${ref} 종가가 ${usd2(dc.sma)} 아래로 마감하면 다음 시가 전량 매도 (지금 여유 ${pS(dc.distPct)})`);
+  }
+  if (Number.isFinite(+us?.lev) && levH.length) {
+    const at = n0(us.lockAt) || 80, to = n0(us.lockTo) || 70;
+    L.push(+us.lev >= at ? `🔒 레버리지 ${Math.round(+us.lev)}% ≥ ${at}% → ${to}% 까지 줄여 VOO 로` : `🔒 수익 확정까지 ${Math.max(0, at - +us.lev).toFixed(0)}%p (레버리지 ${at}% 되면 ${to}% 로)`);
+  }
+  const SL = Object.fromEntries((sleeves || []).map(s => [s.t, s]));
+  const KH = Array.isArray(kr?.sl) ? kr.sl.filter(x => x && n0(x.qty) > 0 && SL[x.t]) : [];
+  L.push(`🇰🇷 국내 보유 ${KH.length ? `${KH.length}칸` : '없음'}${kr ? ` (${kr.act === 'live' ? '🔴 실전' : '🟢 그림자'})` : ''}`);
+  for (const x of KH) {
+    const s = SL[x.t], nm = `${s.name} ${x.qty}주`;
+    if (x.busy) { L.push(`⏳ ${nm}: 주문 체결 기다림`); continue; }
+    if (s.type === 'A') { L.push(`${nm}: 오늘 ${exit} 전량 매도 (평단 ${wonS(x.entry)}${n0(x.px) > 0 && n0(x.entry) > 0 ? ` · 지금 ${pS((x.px / x.entry - 1) * 100)}` : ''})`); continue; }
+    if (x.pend === 'sell_open') { L.push(`🔻 ${nm}: 20일선 이탈 → 시가 전량 매도 대기`); continue; }
+    const tp = x.entry * (1 + s.tp / 100), sl = x.entry * (1 - s.sl / 100);
+    L.push(`${nm}: 익절 ${wonS(tp)} 이상 · 손절 ${wonS(sl)} 이하 · 20일선 이탈 시 다음 시가${n0(x.px) > 0 && n0(x.entry) > 0 ? ` (지금 ${wonS(x.px)} ${pS((x.px / x.entry - 1) * 100)})` : ''}`);
+  }
+  return L;
+}
+export function sellPlanSec(o = {}) {
+  let live = [];
+  try { live = sellPlanLines(o); } catch { live = ['숫자 준비 중']; }
+  const hot = live.some(l => l.startsWith('🔻') || l.startsWith('🔒 레버리지'));
+  return { h: `📡 지훈 매도 계획${hot ? ' · 🔻 매도 예정' : ''}`, open: hot, lines: [...live, '📘 미국 규칙', ...SELL_RULES_US, '📘 국내 규칙', ...SELL_RULES_KR] };
+}

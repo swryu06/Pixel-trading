@@ -263,6 +263,7 @@ test('🇰🇷 카드·폰 상태·아이 요약: 국내 4칸 묶음 · sl 슬�
   const sl = CTL.slIn({ on: false, kr: { ...v.kr, token: 'SECRET', sl: [...v.kr.sl, { t: 'VOO', cash: 1 }] } });
   assert.ok(sl.kr && sl.kr.sl.length === 4 && !JSON.stringify(sl).includes('SECRET'));
   const srv = R.card(T, { srv: { ...sl, isLive: false, base: '', nextAt: 0 } }); assert.ok(srv.secs.some(x => /^🇰🇷 국내 4칸/.test(x.h)), '폰 카드도 서버 국내 상태');
+  for (const c of [cd, srv]) { const i = c.secs.findIndex(x => /^📡 지훈 매도 계획/.test(x.h)); assert.ok(i > 0 && /^🇰🇷 국내 4칸/.test(c.secs[i - 1].h), '📡 지훈 매도 계획은 국내 4칸 바로 아래'); assert.ok(c.secs[i].lines.some(l => l.includes('15:20 전량 매도'))); }
   T = at('18:01'); await R.kick();
   const sum = tgs.find(([k]) => /^stksum:/.test(k)); assert.ok(sum, '아이 요약'); assert.match(sum[1], /🇰🇷 국내 4칸 \(🟢 그림자\): 합계 .* 건너뜀 1/);
 });
