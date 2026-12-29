@@ -109,7 +109,7 @@ test('🔴 4 서버: 주식 실전 장부(stockLive)도 서버 사본에 · 크�
   assert.equal(liveCopyPick(live, JSON.stringify({ v: 2, live: { on: false } })), null, '크롬에 있으면 그대로');
   assert.equal(liveCopyPick(null, null), null); assert.equal(liveCopyPick(null, '{"v":1}'), null); assert.equal(liveCopyPick(null, 'xx'), null);
   const run = readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8');
-  assert.match(run, /async function durable\(keys = \['state', 'run', 'settings', 'journal', 'stockLive'\]\)/);
+  assert.match(run, /async function durable\(keys = \['state', 'run', 'settings', 'journal', 'stockLive', 'stockKr'\]\)/);
   assert.equal((run.match(/if \(!\(await restoreIfOlder\(\)\)\) await restoreLive\(\);/g) || []).length, 2, '페이지를 열 때 두 길 모두');
   assert.match(run, /liveCopyPick\(await bridge\.read\('stockLive'\)/);
   assert.match(run, /alert\(x, 'live-restore'/);

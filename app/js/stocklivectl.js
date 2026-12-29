@@ -5,6 +5,7 @@
 //  ③ 폰 카드는 서버 상태 (st 'sl' · 키·토큰 없음 · 숫자·짧은 글만)
 //  ④ 켜는 길 단계마다 텔레그램 한 번 (바뀔 때만)
 //  이 파일은 주문·한도·막기를 안 바꿈 (보여 주기·설정 칸 지키기만)
+import { krViewIn } from './stockkr.js'; // 🇰🇷 v228.183 국내 4칸 상태 (숫자·종목·짧은 글만)
 export const LIVE_SRV_KEYS = Object.freeze(['stockLive', 'stockLiveAdopt', 'stockAiResume', 'stockLiveDeps']);
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -55,6 +56,7 @@ export function slIn(o) {
     extra: N_(o.extra) || 0, fxNeed: N_(o.fxNeed) || 0, base: S_(o.base, 120),
     okAt: T_(o.okAt), since: T_(o.since), mis: Math.min(9, Math.max(0, Math.round(+o.mis || 0))), led: ledIn(o.led), tax: taxIn(o.tax),
  mk: mkIn(o.mk), // 📈 v228.182 차트 표시 (날짜·종목·사고팖만)
+    kr: krViewIn(o.kr), // 🇰🇷 v228.183 국내 4칸
   };
 }
 // 📈 v228.182 작은 차트 🤖 태민 ▲ · 📡 지훈 ▼ 표시: 장부 거래 → [[날짜, 종목, 'b'|'s'], …] (최근 40 · 날짜·종목·사고팖만 · 값·수량·주문 번호 없음)
