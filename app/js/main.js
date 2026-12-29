@@ -1090,7 +1090,7 @@ async function stkTossKey() { // 🔑 서버 상태의 토스 키 참·거짓만
   return stkTossC.v;
 }
 try {
-  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t) });
+  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t), tgLate: (t, key) => { const m = tgMuted(); try { tgMute(false); return tgSend(t, key); } finally { tgMute(m); } } }); // 🔴 v228.177 폰 대체 요약은 이 폰 음소거와 따로 (서버가 꺼져 있을 때만 · 보낸 뒤 기록)
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
 // 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
