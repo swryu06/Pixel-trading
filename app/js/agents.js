@@ -77,6 +77,7 @@ import { anArm, anText, anMark, anTick, anAB } from './acenote.js'; // 📝 v228
 import { lmLine } from './labmemo.js'; // 📌 v228.125 연구소 메모 한 줄
 import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 붙인 M-n)
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
+import { reApply } from './riskease.js'; // 🛡 v228.199
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
@@ -1664,6 +1665,8 @@ async function runResearch0(llm, ctx, io) {
     const hkOn = zx && (ctx.cfg.riskHaiku !== false || stfLive(ctx.cfg, 'risk')); // 🛡 v229 리스크 팀 Haiku + 코드 바닥 · 🧠 v228.76 1층 모델이면 늘 Haiku 위원회 (⚡ v228.87 보통 · 쉬는 중 깊게)
     const views = ctx.cfg.riskTeam !== false ? await riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong: strongA, plan, dataText, riskMore, scRisk, rpSh: rpSh0, hk: hkOn }) : null;
     const hk = views?.hk || null;
+    const reE = hk ? reApply(ctx.cfg, views) : null; // 🛡 v228.199 타이밍 위험뿐인 기각 → 크기 ×0.5 까지로 승우에게 (riskease.js)
+    if (reE) { out.riskEased = 1; io.say('GUARD', `${pick.name}: 🛡 서진 기각이지만 타이밍 위험뿐 → 크기 ×${reE.size} 까지로 승우에게 넘깁니다`); }
     if (hk) plan = hk.plan; // 🛡 v229 리스크 팀이 고친 계획 (서진 코드 다시 계획 포함 · 좁히기만)
     else if (views?.NEUT?.replan) plan = views.NEUT.replan; // 🔧 v226.16 서진: 회의 비용으로 성안이 다시 세운 계획
     const rpSh = rpReSheet(rpSh0, views, pick, ctx, null); // 📝 v226.17 묶음: 성안이 다시 계획했으면 계획서도 새 계획으로 (원래 = 실제 주문 계획)

@@ -18,7 +18,7 @@ test('환율·국내 봉: 빈 봉 버림 · 전날 대비 · 원 표시', () => 
   const b = C.xBars(yj([1300, null, 1310, 1323.1])); assert.equal(b.length, 3);
   const c = C.stripCell('KRW=X', b); assert.equal(c.px, '1,323.1원'); assert.equal(c.chg, '+1.00%'); assert.equal(c.cls, 'up');
   assert.equal(C.stripCell('091160.KS', C.xBars(yj([90000, 88000], 32400))).px, '88,000원');
-  assert.equal(C.stripCell('KRW=X', null, '시세 응답 400').chg, '서버 재설치 필요'); assert.equal(C.stripCell('VOO', null, 'x').chg, '못 받음');
+  assert.equal(C.stripCell('KRW=X', null, '시세 응답 400').chg, '서버가 받는 중'); assert.equal(C.stripCell('VOO', null, 'x').chg, '못 받음');
   assert.deepEqual(C.xBars(null), []); assert.equal(C.lastChg([]), null);
 });
 test('시세 길: 전달 서버만 · 10분 기억 · 엔진 일봉에 안 물음 · 목록 밖은 거절', async () => {

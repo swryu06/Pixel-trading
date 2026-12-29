@@ -114,7 +114,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
       const a = await stk.bars(sym), r = FOLLOW[sym] ? await stk.bars(FOLLOW[sym]) : null;
       if (tok !== sTok || sym !== ss) return;
       let mk = []; try { mk = stk.marks() || []; } catch { mk = []; }
-      sv = a?.bars && XTRA[sym] ? { bars: a.bars, sym, sma: XT.sma, badge: xBadge(a.bars), marks: [], src: a.src } : a?.bars ? { bars: a.bars, badge: stkBadge(sym, a.bars, r?.bars || null), marks: stkMarks(mk, sym, a.bars), src: a.src } : { bars: null, err: a?.err || '시세 없음' };
+      sv = a?.bars?.length === 1 ? { bars: null, err: `지금 ${stripCell(sym, a.bars).px} · 그래프는 오늘부터 모아서 내일 보여요` } : a?.bars && XTRA[sym] ? { bars: a.bars, sym, sma: XT.sma, badge: xBadge(a.bars), marks: [], src: a.src } : a?.bars ? { bars: a.bars, badge: stkBadge(sym, a.bars, r?.bars || null), marks: stkMarks(mk, sym, a.bars), src: a.src } : { bars: null, err: a?.err || '시세 없음' };
     } catch (e) { if (tok === sTok) sv = { bars: null, err: String(e?.message || e).slice(0, 30) }; }
     paintStk();
   }

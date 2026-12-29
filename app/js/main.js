@@ -14,7 +14,7 @@ import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { makeStockMock, v1Cfg } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀) · 🔑 v228.174 실전은 서버 앱만 (토스 runner 길)
-import { v1Need } from './stockmock.js'; import { makeStkSource, marksOf } from './stkchart.js'; // 📈 v228.182 작은 차트 창에 미국 주식 (엔진 일봉 → 없으면 전달 서버 /yahoo/chart · 30분 기억)
+import { v1Need } from './stockmock.js'; import { MQ, mqPull, makeStkSource, marksOf } from './stkchart.js'; // 📈 v228.182 작은 차트 창에 미국 주식 (엔진 일봉 → 없으면 전달 서버 /yahoo/chart · 30분 기억)
 import { aiCfg, aiLimitLine, AI_HARD_LINE } from './stockinspect.js'; // 🧠 v228.174 아이 (주문 검사 · 요약 · 코드만)
 import { setLiveView, LIVE_SRV_KEYS, SL_OFF_ASK, OFF_KEYS, offWatchStep, slPend } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰 카드는 서버 상태 · 서버 모드 끄기 확인 · 뜻밖의 꺼짐 알림
 import { stkVisitPing } from './stkvisit.js'; // 📡 v228.174 지훈 주식 매도 때 B1 들름 (그림만)
@@ -150,6 +150,8 @@ import { spInstall, spLoad as shpLoad, spIn as shpIn, spHtml as shpHtml, setupSp
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
+import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
+import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 (📋 줄 · 카드)
@@ -970,6 +972,7 @@ try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
 try { dzInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📉 v228.195 매수 금액 조절 (sfInstall 사다리 바깥 고리 · 못 달면 예전 크기) */ }
 try { xeInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* ⚖ v228.195 파는 방법 고르기 (못 달면 예전 그대로) */ }
+try { reInstall(engine, { trades: () => J.trades(), on: () => !S.srvView() }); } catch { /* 🛡 v228.199 */ }
 try { mrpInstall(engine, { on: () => !S.srvView(), secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string') }); } catch { /* 📑 v228.196 회의 리포트 · 코드 자습 (못 달면 예전 회의 그대로) */ }
 { let su = null, suAt = 0; try { shInstall(engine, { send: () => SRV_HOST, get: () => { const t = Date.now(); if (t - suAt > 300e3) { suAt = t; try { su = S.storeUsage(); } catch { su = null; } } let errs = null; try { errs = ebList(); } catch { errs = null; } return { usage: su, errs, bxOk: (() => { try { return linkOf('bithumb').ok; } catch { return 0; } })() }; } }); } catch { /* 🩺 v228.69 재기만 */ } }
 setInterval(() => { try { if ((SRV_HOST || !S.srvView()) && !engine.roOn) mrTick({ cfg: engine.cfg, trades: J.trades() }).catch(() => {}); } catch { /* 📅 v228.69 다음 분 */ } }, 60e3);
@@ -1120,7 +1123,7 @@ try {
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
 // 📈 v228.182 작은 차트 창 주식: 일봉은 이 기계 주식 엔진 것 먼저 · 표시는 ☁️ 서버 상태 'sl' 의 mk (보기만 폰) · 아니면 이 기계 장부 (실전이면 실전 장부)
 function stkChartIn() {
-  const src = makeStkSource({ local: s => stkMock?.barsOf?.(s) || null, base: () => relayBase(engine.cfg?.relayIP), key: () => engine.cfg?.relayKey || '' });
+  const src = makeStkSource({ srv: () => S.load(MQ.key, null), local: s => stkMock?.barsOf?.(s) || null, base: () => relayBase(engine.cfg?.relayIP), key: () => engine.cfg?.relayKey || '' });
   const local = () => { const L = stkMock?.liveState?.(), live = engine.cfg?.stockLive === true && L?.live?.on; return (live ? L : stkMock?.state?.())?.trades || []; };
   return {
     bars: sym => src.get(sym),
@@ -1163,6 +1166,7 @@ if (SRV_HOST && stkMock) {
     } catch { /* 알림만 */ }
   };
   setTimeout(offTick, 20e3); setInterval(offTick, 30e3);
+  const mqTick = () => { mqPull(stkTossRun(), { load: S.load, save: S.save }).catch(() => {}); }; setTimeout(mqTick, 45e3); setInterval(mqTick, MQ.everyMs); // 📈 v228.199 환율·국내 3종 시세 (조회만 · 폰 시세 줄)
 }
 // 🔴 v228.176 ☁️ 서버 모드 폰: 앱을 열면·1분마다 서버 설정의 실전 칸 (⚙ 탭을 안 열어도 카드가 서버 값)
 if (!SRV_HOST) setInterval(() => { try { if (viewer?.on && !stkSrv) stkSrvPull().catch(() => {}); } catch { /* 보기만 */ } }, 15e3); // 한 번 받으면 그 뒤로는 카드 열 때·단추 뒤만 (실전 상태는 스트림 'sl')
@@ -2323,6 +2327,7 @@ function fillForm(over = null) {
   if (f.elements.yjCombo) f.elements.yjCombo.value = ['auto', 'shadow', 'off'].includes(c.yjCombo) ? c.yjCombo : 'auto'; // 🧪 v228.193
   if (f.elements.dynSize) f.elements.dynSize.value = c.dynSize === 'off' ? 'off' : 'on'; if (f.elements.exitEv) f.elements.exitEv.value = ['auto', 'shadow', 'off'].includes(c.exitEv) ? c.exitEv : 'auto'; // 📉⚖ v228.195
   if (f.elements.meetRep) f.elements.meetRep.value = mrpMode(c); // 📑 v228.196
+  if (f.elements.riskEase) f.elements.riskEase.value = reMode(c); // 🛡 v228.199
   if (f.elements.tkRR) f.elements.tkRR.value = ['auto', 'shadow', 'off'].includes(c.tkRR) ? c.tkRR : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) f.elements.tkExh.value = ['auto', 'shadow', 'off'].includes(c.tkExh) ? c.tkExh : 'auto'; // 🌋
   if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
@@ -2563,6 +2568,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
   if (f.elements.yjCombo) c.yjCombo = ['auto', 'shadow', 'off'].includes(f.elements.yjCombo.value) ? f.elements.yjCombo.value : 'auto'; // 🧪 v228.193
   if (f.elements.dynSize) c.dynSize = f.elements.dynSize.value === 'off' ? 'off' : 'on'; if (f.elements.exitEv) c.exitEv = ['auto', 'shadow', 'off'].includes(f.elements.exitEv.value) ? f.elements.exitEv.value : 'auto'; // 📉⚖ v228.195
+  if (f.elements.riskEase) c.riskEase = f.elements.riskEase.value === 'off' ? 'off' : 'auto'; // 🛡 v228.199
   if (f.elements.meetRep) c.meetRep = ['on', 'save', 'off'].includes(f.elements.meetRep.value) ? f.elements.meetRep.value : 'on'; // 📑 v228.196
   if (f.elements.tkRR) c.tkRR = ['auto', 'shadow', 'off'].includes(f.elements.tkRR.value) ? f.elements.tkRR.value : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) c.tkExh = ['auto', 'shadow', 'off'].includes(f.elements.tkExh.value) ? f.elements.tkExh.value : 'auto'; // 🌋
@@ -3030,6 +3036,7 @@ if (SRV_HOST && srvHost) {
   else tgMute(true); // proto 2: 서버 모드가 켜져야 텔레그램
   setInterval(() => srvHost.save(), 5000);
 }
+try { yjSayInstall(engine, ui); } catch { /* 🎯 v228.199 유진이 판 말은 유진 (못 달면 예전 이름) */ }
 let srvView = null;
 if (!SRV_HOST) { try { srvView = mountSrvView({ cfg: () => engine.cfg, esc, appV: APP_V, busy: () => { try { return !!(viewer?.offing || viewer?.waiting); } catch { return true; } }, log: t => pushLog('SYS', t) }); } catch (e) { console.error(e); } } // 🆕 v228.10 서버 앱 저절로 새로 받기 (폰이 끄는 중이면 안 함)
 // ☁️ v226 이 폰이 실전으로 사는 동안 15초마다: 서버가 실전으로 사면 이 폰 새 매수 멈춤 · 아니면 서버에 '폰 실전 중' 알림 (서버는 새로 안 삼)

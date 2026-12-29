@@ -152,6 +152,18 @@ test('🛡 서진(위원회 결론) 기각 → 승우 안 부르고 관망 (reas
   assert.match(A.verdictLine(r, ctx(P)), /리스크/);
 });
 
+test('🛡 v228.199 태오 찬성 + 타이밍 위험뿐인 서진 기각 → 승우에게 (×0.5 까지) · 끄면 예전처럼 기각', async () => {
+  for (const riskEase of ['auto', 'off']) {
+    mem.clear();
+    const P = [pick('KRW-AAA', '에이', 1000)];
+    const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [{ ...HV('reject'), risk_codes: ['downtrend'] }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
+    const r = await A.runResearch(llm, ctx(P, { riskEase }), o);
+    if (riskEase === 'off') { assert.ok(!llm.calls.includes('ACE')); assert.equal(r.reason, 'risk'); assert.ok(!r.riskEased); } else {
+      assert.ok(llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.decision, 'BUY'); assert.equal(r.riskEased, 1); assert.ok(r.ace.size_multiplier <= 0.5, String(r.ace.size_multiplier));
+      assert.ok(o.said.some(([a, t]) => a === 'GUARD' && /타이밍 위험뿐/.test(t))); }
+  }
+});
+
 test('🧱 코드 바닥: Haiku 셋이 다 찬성해도 코드 리스크 팀이 둘 이상 반대면 막음 (승우 안 부름)', async () => {
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000, { ticker: { price: 1000, chg24h: 25, value24hKRW: 1e10 }, book: { imbalance: -0.6, spreadPct: 0.05 },

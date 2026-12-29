@@ -28,6 +28,27 @@ export function xBars(j) {
   ts.forEach((t, i) => { const o = +q.open?.[i], c = +q.close?.[i]; if (!(o > 0 && c > 0 && +t > 0)) return; const d = new Date((+t + off) * 1000).toISOString().slice(0, 10); m.set(d, { d, t: t * 1000, o, h: Math.max(+q.high?.[i] || 0, o, c), l: Math.min(+q.low?.[i] || Infinity, o, c), c, ac: c }); });
   return [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
 }
+// 📈 v228.199 서버 재설치 없이: 서버 앱이 토스 조회 길(이미 있음)로 환율·국내 3종을 받아 저장소 'mktq' 에 → 폰은 '서버 기록 보기' 로 자동으로 받음 (조회만 · 주문 없음)
+export const MQ = Object.freeze({ key: 'mktq', everyMs: 10 * 60e3, keep: 60, fxKeep: 120, staleMs: 4 * 864e5 });
+const kD = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10), D_RE = /^\d{4}-\d{2}-\d{2}$/;
+const mqRow = r => Array.isArray(r) && D_RE.test(String(r[0])) && [1, 2, 3, 4].every(i => +r[i] > 0);
+export function mqBars(st, sym) { // 저장값 → 봉
+  const a = !st || typeof st !== 'object' ? null : sym === 'KRW=X' ? st.fx : isX(sym) ? st.kr?.[String(sym).slice(0, 6)] : null;
+  return (Array.isArray(a) ? a : []).filter(mqRow).map(([d, o, h, l, c]) => ({ d, t: Date.parse(d), o: +o, h: +h, l: +l, c: +c, ac: +c }));
+}
+export function mqPut(st, { fx = 0, kr = {} } = {}, now = Date.now()) { // 새 값 합치기 (환율은 하루 봉으로 모음)
+  const o = st && typeof st === 'object' ? st : {}, F = (Array.isArray(o.fx) ? o.fx : []).filter(mqRow), K = { ...(o.kr || {}) }; let ch = false;
+  if (+fx > 500 && +fx < 5000) { const d = kD(now), v = +(+fx).toFixed(2), i = F.findIndex(r => r[0] === d); if (i < 0) F.push([d, v, v, v, v]); else { const r = F[i]; F[i] = [d, r[1], Math.max(r[2], v), Math.min(r[3], v), v]; } ch = true; }
+  for (const [k, b] of Object.entries(kr)) { const a = (Array.isArray(b) ? b : []).map(x => [x.d, +x.o, +x.h, +x.l, +x.c]).filter(mqRow).slice(-MQ.keep); if (a.length >= 2) { K[k] = a; ch = true; } }
+  return ch ? { at: now, fx: F.slice(-MQ.fxKeep), kr: K } : null;
+}
+export async function mqPull(run, { load, save, now = () => Date.now() } = {}) { // 서버 앱만 (run = 토스 길 · 'snap' · 'krCandles' 조회만)
+  if (typeof run !== 'function') return false;
+  const got = { fx: 0, kr: {} };
+  try { const s = await run('snap'); if (s?.ok) got.fx = +s.fx || 0; else if (/키 없음|길 없음/.test(String(s?.why || ''))) return false; } catch { /* 환율만 */ }
+  for (const k of Object.keys(XTRA)) { if (k === 'KRW=X') continue; const c = k.slice(0, 6); try { const r = await run('krCandles', { sym: c, count: MQ.keep }); if (r?.ok) got.kr[c] = r.bars; } catch { /* 그 종목만 */ } }
+  const n = mqPut(load(MQ.key, null), got, now()); if (n) save(MQ.key, n); return !!n;
+}
 // 마지막 값 · 전날 대비 %
 export function lastChg(bars) { const n = Array.isArray(bars) ? bars.length : 0; if (n < 2) return null; const a = +bars[n - 1].c, b = +bars[n - 2].c; return a > 0 && b > 0 ? { px: a, pct: (a / b - 1) * 100, d: bars[n - 1].d } : null; }
 const pctT = p => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2)}%`;
@@ -35,7 +56,8 @@ export function xBadge(bars) { const x = lastChg(bars); return x ? { up: x.pct >
 // 시세 줄 한 칸 (글자만 · 못 받으면 까닭)
 export function stripCell(sym, bars, err = '') {
   const x = lastChg(bars), n = isX(sym) ? XTRA[sym].s : sym;
-  return { sym, n, px: x ? fmtPx(sym, x.px) : '—', chg: x ? pctT(x.pct) : err ? (/400/.test(err) ? '서버 재설치 필요' : '못 받음') : '…', cls: x ? (x.pct > 0 ? 'up' : x.pct < 0 ? 'dn' : '') : '' };
+  if (!x && bars?.length === 1 && +bars[0].c > 0) return { sym, n, px: fmtPx(sym, bars[0].c), chg: '오늘부터 모음', cls: '' }; // 📈 v228.199
+  return { sym, n, px: x ? fmtPx(sym, x.px) : '—', chg: x ? pctT(x.pct) : err ? (isX(sym) ? '서버가 받는 중' : '못 받음') : '…', cls: x ? (x.pct > 0 ? 'up' : x.pct < 0 ? 'dn' : '') : '' };
 }
 
 // 고를 수 있는 종목: 기본 4 + TSLL 은 장부가 쓸 때만 (받을 종목에 있거나 거래가 있으면)
@@ -81,7 +103,7 @@ export function marksOf(trades) {
 }
 
 // ── 📥 시세: 엔진 일봉 → 전달 서버 (30분 기억 · 실패면 옛 것 · 그것도 없으면 오류 글)
-export function makeStkSource({ local = () => null, base = () => '', key = () => '', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now() } = {}) {
+export function makeStkSource({ srv = () => null, local = () => null, base = () => '', key = () => '', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now() } = {}) {
   const C = new Map(), busy = new Map();
   async function relay(sym) {
     const b = base(); if (!b) throw new Error('⚙ 서버 고정 IP 없음');
@@ -94,11 +116,13 @@ export function makeStkSource({ local = () => null, base = () => '', key = () =>
     if (!STK_CH.base.includes(sym) && sym !== STK_CH.opt && !isX(sym)) return { bars: null, src: 'none', err: '모르는 종목' };
     let lb = null; try { lb = isX(sym) ? null : local(sym); } catch { lb = null; }
     if (Array.isArray(lb) && lb.length >= 2) return { bars: lb, src: 'engine' };
+    let sb = null; if (isX(sym)) { try { sb = mqBars(srv(), sym); } catch { sb = null; } if (sym !== 'KRW=X' && sb?.length >= 2 && now() - sb.at(-1).t < MQ.staleMs * 2) return { bars: sb, src: 'srv' }; } // 📈 v228.199 서버 앱이 받은 것 먼저 (환율은 옛 날짜가 많은 길 먼저 → 안 되면 서버 것)
     const t = now(), c = C.get(sym);
     if (c && t - c.at < (isX(sym) ? XT.cacheMs : STK_CH.cacheMs)) return { bars: c.bars, src: 'relay' };
     if (!busy.has(sym)) busy.set(sym, relay(sym).finally(() => busy.delete(sym)));
     try { const bars = await busy.get(sym); C.set(sym, { at: now(), bars }); return { bars, src: 'relay' }; } catch (e) {
       if (c) return { bars: c.bars, src: 'relay', stale: true };
+      if (sb?.length) return { bars: sb, src: 'srv' };
       return { bars: null, src: 'none', err: String(e?.message || e).slice(0, 40) };
     }
   }
