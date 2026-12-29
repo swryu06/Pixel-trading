@@ -1055,7 +1055,7 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 .labstksign{background:#24402f;color:#f3eee2;border-color:#9fd08a;pointer-events:none;cursor:default}
 .labstkvis{position:absolute;left:0;top:0;background:#1f8a6a;color:#fff;border-color:#ff6a3a;pointer-events:none;white-space:nowrap;font-size:11px;z-index:2} /* 📡 v228.174 주식 매도 때 들른 지훈 말풍선 */
 /* 📈 v228.169 태민·아이 이름표는 위아래로 붙어 있음 → 넓힌 누름 칸(::before -13px)이 옆 사람 이름표를 덮어 '태민 눌렀는데 아이' 가 됨 · 위아래 넓힘 줄이고 위로 */
-.labtag.labstk{z-index:1}.labtag.labstk::before{inset:-2px -4px}
+.labtag.labstk{z-index:1}.labtag.labbot{z-index:2;font-size:11px}.labtag.labstk::before{inset:-2px -4px}
 /* 📈 v228.173 주식 v1.0 카드: 접는 묶음 · 단추 줄바꿈 (390px) */
 #sheet-card .stk-sec{margin:6px 0}
 #sheet-card .stk-sec>summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0}

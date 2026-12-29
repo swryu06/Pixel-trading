@@ -298,6 +298,19 @@ class Import(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(run(now, 1), 1); self.assertEqual(calls, ['v1', 'step']); run(now + 300); self.assertEqual(calls.count('v1'), 1); run(now + 1300); run(now + 9000); self.assertEqual(calls.count('v1'), 2); self.assertEqual(calls[-2:], ['step', 'step'])
 
+    def test_status_note(self):
+        now = dt.datetime(2026, 12, 29, 15, 40, tzinfo=KST).timestamp(); pub = os.path.join(self.d, 'pub'); os.mkdir(pub); db = DB(os.path.join(self.d, 'trades.db')); db.kv_set('us_v1_job', {'day': '2026-12-28'})
+        db.c.execute("INSERT INTO notify_sent VALUES ('kr_close','2026-12-29','2026-12-29T15:35:10+09:00')"); db.c.commit(); db.close(); json.dump({'pending_count': 2, 'generated_at': '2026-12-28T16:30:00+09:00'}, open(os.path.join(self.d, 'proposal.json'), 'w'))
+        run = lambda: J.main(['--data', self.d, '--in', self.out, '--pub', pub], step=lambda *a, **k: None, now=now, running=lambda: True)  # noqa: E731
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(run(), 0)
+        p = os.path.join(pub, 'status.json'); j = json.load(open(p)); self.assertEqual(os.stat(p).st_mode & 0o777, 0o644); self.assertEqual(os.listdir(pub), ['status.json'])
+        self.assertEqual((j['at'], j['bad'], j['kr'], j['rows'], j['prop']['n'], j['safe']), (int(now * 1000), 0, True, 0, 2, 0)); self.assertEqual(j['rep']['kr_close'], int((now - 290) * 1000)); self.assertEqual(set(j), {'v', 'at', 'bad', 'kr', 'rows', 'newAt', 'rep', 'prop', 'safe'})
+        json.dump({'journal': 5}, open(os.path.join(self.out, 'app.json'), 'w'))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(run(), 1)
+        self.assertEqual(json.load(open(p))['bad'], 1, '한 가지가 실패해도 쪽지는 씀')
+
 
 class Install(unittest.TestCase):
     R = os.path.dirname(ROOT)

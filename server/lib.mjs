@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, openSync, fstatSync, closeSync, constants as FC } from 'node:fs';
 import path from 'node:path';
 import { atomicWrite } from './mode.mjs';
 import { gzipSync } from 'node:zlib';
@@ -665,4 +665,17 @@ export function readBody(req, limit = BODY_MAX) {
     req.on('end', () => n > limit ? no(Object.assign(new Error('too large'), { code: 413 })) : ok(Buffer.concat(parts).toString('utf8')));
     req.on('error', no);
   });
+}
+
+// 🐍 v228.189 파이썬봇 상태 쪽지 읽기 (다른 사용자가 쓴 파일이라 조심: 보통 파일만 · 링크 안 따라감 · 4KB 까지 · 숫자·참거짓 칸만 골라 넘김)
+//  → '{"none":1}' 파일 없음(봇 안 깔림) · '{"err":1}' 이상한 파일
+export function botRead(file) {
+  let fd = -1;
+  try {
+    fd = openSync(file, FC.O_RDONLY | FC.O_NOFOLLOW | FC.O_NONBLOCK);
+    const st = fstatSync(fd); if (!st.isFile() || st.size > 4096) return '{"err":1}';
+    const j = JSON.parse(readFileSync(fd, 'utf8')), n = v => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+    if (!j || typeof j !== 'object' || !n(j.at)) return '{"err":1}';
+    return JSON.stringify({ at: n(j.at), bad: n(j.bad), kr: j.kr === true, rows: n(j.rows), newAt: n(j.newAt), safe: n(j.safe), rep: { kr_close: n(j.rep?.kr_close), us_close: n(j.rep?.us_close), daily: n(j.rep?.daily) }, prop: { n: n(j.prop?.n), at: n(j.prop?.at) } });
+  } catch (e) { return e?.code === 'ENOENT' ? '{"none":1}' : '{"err":1}'; } finally { if (fd >= 0) { try { closeSync(fd); } catch { /* 이미 */ } } }
 }

@@ -3,7 +3,7 @@
 이 문서는 이 저장소를 처음 보는 AI(제미나이·ChatGPT 등)나 개발자가 **안전하게** 이어서 작업하도록 쓴 것입니다.
 코드를 고치기 전에 끝까지 읽으세요. 이 앱은 **실제 돈**으로 주문을 냅니다.
 
-기준: 앱 v228.187 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
+기준: 앱 v228.189 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
 
 ## 1. 무엇을 하는 앱인가
 
@@ -37,6 +37,7 @@ scripts/        bump.py (버전) · yj-probe.mjs (토스 조회 점검)
 주식 관련 주요 파일:
 - `app/js/stockmock.js` 미국 v1.0 규칙·장부·카드 · `app/js/stocklive*.js` 실전 제어
 - `app/js/stockkr.js` 국내 4칸 (규칙·실전/그림자 장부·관문)
+- `app/js/krbotview.js` 🐍 파이썬봇 로봇청소기 (B1 그림·카드 · 보기만). 길: krbot `jobs.py` → `/var/lib/krbot-pub/status.json` (개수·시각만) → `runner.mjs` `__ptBot` → 상태 'sl' 의 `bot`
 - `app/js/stkvisit.js` 지훈 주식 매도 표시·매도 계획 글 (그림·글만)
 - `app/js/yjsdata.js` 유진 주식 두뇌 데이터 엔진 (조회 전용) · `yjsscan.js` 스캐너 (거르기) · `yjsind.js` 지표 셈
 - `app/js/stockseats.js` 주식팀 직원 카드

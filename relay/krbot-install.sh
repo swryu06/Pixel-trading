@@ -6,13 +6,13 @@
 {
 set -eu
 SRC=${KRBOT_SRC:-https://swryu06.github.io/Pixel-trading}
-DIR=/opt/krbot; DATA=/var/lib/krbot; UD=/etc/systemd/system
+DIR=/opt/krbot; DATA=/var/lib/krbot; PUB=/var/lib/krbot-pub; UD=/etc/systemd/system
 [ "$(id -u)" = 0 ] || { echo "sudo 로 돌려 주세요: curl -fsSL $SRC/relay/krbot-install.sh | sudo bash"; exit 1; }
 if [ "${1:-}" = remove ]; then
   systemctl disable --now krbot-day.timer krbot-tick.timer >/dev/null 2>&1 || true
   systemctl stop krbot-day.service krbot-tick.service >/dev/null 2>&1 || true
   rm -f $UD/krbot-day.service $UD/krbot-day.timer $UD/krbot-tick.service $UD/krbot-tick.timer /usr/local/bin/krbot-status
-  systemctl daemon-reload; rm -rf "$DIR" "$DIR.old"
+  systemctl daemon-reload; rm -rf "$DIR" "$DIR.old" "$PUB"
   echo "✅ 파이썬봇을 지웠어요 (기록은 $DATA 에 남김 · 실전 서버는 그대로)"; exit 0
 fi
 python3 -c 'import sys, sqlite3, zoneinfo; assert sys.version_info >= (3, 9); zoneinfo.ZoneInfo("Asia/Seoul"); zoneinfo.ZoneInfo("America/New_York")' 2>/dev/null || { echo "❌ 파이썬 3.9 이상과 시간대 자료가 필요해요 → 바꾸지 않았어요 (이 글을 보내 주세요: $(python3 -V 2>&1 | head -n 1))"; exit 1; }
@@ -34,6 +34,7 @@ done < "$T/files.txt"
 python3 -m compileall -q "$T/app" >/dev/null || { echo "❌ 받은 파일이 이 서버 파이썬에서 안 열려요 → 바꾸지 않았어요"; exit 1; }
 id krbot >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin krbot
 mkdir -p "$DATA"; chown krbot:krbot "$DATA"; chmod 700 "$DATA"
+mkdir -p "$PUB"; chown krbot:krbot "$PUB"; chmod 755 "$PUB" # 앱이 읽는 상태 쪽지 (개수·시각만)
 chown -R root:root "$T/app"; chmod -R u=rwX,go=rX "$T/app"
 systemctl stop krbot-day.service krbot-tick.service >/dev/null 2>&1 || true
 rm -rf "$DIR.old"; if [ -d "$DIR" ]; then mv "$DIR" "$DIR.old"; fi; mv "$T/app" "$DIR"; rm -rf "$DIR.old"
@@ -67,13 +68,13 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-ReadWritePaths=$DATA
+ReadWritePaths=$DATA $PUB
 InaccessiblePaths=-/etc/pt-srv -/var/lib/pt-srv -/var/lib/pt-fence
 UNIT
 }
 unit krbot-day "Pixel Trading krbot (KR paper bot, no orders)" simple "/usr/bin/python3 -m bots.kr_bot --db $DATA/trades.db" "Restart=on-failure
 RestartSec=60"
-unit krbot-tick "Pixel Trading krbot jobs (records, proposals, telegram)" oneshot "/usr/bin/python3 -m analyzer.jobs --data $DATA --in /run/krbot-tick" "TimeoutStartSec=240"
+unit krbot-tick "Pixel Trading krbot jobs (records, proposals, telegram)" oneshot "/usr/bin/python3 -m analyzer.jobs --data $DATA --in /run/krbot-tick --pub $PUB" "TimeoutStartSec=240"
 # 평일 08:40 에 켬 · 중간에 서버가 다시 켜지면 10분 안에 이어서 (이미 돌면 아무 일 없음 · 마감·휴장이면 바로 끝남)
 cat > $UD/krbot-day.timer <<UNIT
 [Unit]

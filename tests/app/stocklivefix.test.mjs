@@ -104,7 +104,7 @@ test('서버 → 폰 상태(sl): 키·토큰 없음 · 모양만 · 길이 제�
   const j = JSON.stringify(s);
   assert.ok(!/SECRET|token|appKey|cid/.test(j), j);
   assert.equal(s.need.length, 160); assert.equal(s.check.acctMask, ''); assert.equal(s.lastOrders.length, 1);
-  assert.deepEqual(Object.keys(s).sort(), ['adoptDone', 'adoptWait', 'base', 'block', 'blockCode', 'check', 'err', 'extra', 'fxNeed', 'isLive', 'lastAt', 'lastOrders', 'mkt', 'need', 'nextAt', 'on', 'path', 'okAt', 'since', 'mis', 'led', 'tax', 'mk', 'kr', 'yjs'].sort()); // 📈 v228.184 yjs (유진 주식 두뇌 · 숫자·짧은 글만) // 🇰🇷 v228.183 kr (국내 4칸 숫자만) // 📈 v228.182 mk (차트 ▲▼ 날짜·종목·사고팖만) // 🔴 v228.177 실전 장부 숫자·마지막 성공·실현손익
+  assert.deepEqual(Object.keys(s).sort(), ['adoptDone', 'adoptWait', 'base', 'block', 'blockCode', 'check', 'err', 'extra', 'fxNeed', 'isLive', 'lastAt', 'lastOrders', 'mkt', 'need', 'nextAt', 'on', 'path', 'okAt', 'since', 'mis', 'led', 'tax', 'mk', 'kr', 'yjs', 'bot'].sort()); // 🐍 v228.189 bot (파이썬봇 상태 · 숫자만) // 📈 v228.184 yjs (유진 주식 두뇌 · 숫자·짧은 글만) // 🇰🇷 v228.183 kr (국내 4칸 숫자만) // 📈 v228.182 mk (차트 ▲▼ 날짜·종목·사고팖만) // 🔴 v228.177 실전 장부 숫자·마지막 성공·실현손익
   assert.equal(L.slIn(null), null); assert.equal(L.slIn([]), null);
   // 서버 앱 liveView → liveViewOut (2초 기억)
   let n = 0; L.setLiveView(() => { n++; return { on: true, check: { ok: true, acctMask: '1-2', at: 1 } }; });

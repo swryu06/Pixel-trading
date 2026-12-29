@@ -19,6 +19,7 @@ import { aiCfg, aiLimitLine, AI_HARD_LINE } from './stockinspect.js'; // 🧠 v2
 import { setLiveView, LIVE_SRV_KEYS, SL_OFF_ASK, OFF_KEYS, offWatchStep, slPend } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰 카드는 서버 상태 · 서버 모드 끄기 확인 · 뜻밖의 꺼짐 알림
 import { stkVisitPing } from './stkvisit.js'; // 📡 v228.174 지훈 주식 매도 때 B1 들름 (그림만)
 import { STK_STAFF, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음) · v228.169 B1 픽셀 랩스 안 구석
+import { makeBotPoll, botCardHtml } from './krbotview.js'; // 🐍 v228.189 파이썬봇 로봇청소기 (보기만)
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
 import { ldOut, ldHtml } from './labdet.js'; // 🧪 v228.83 B1 직원 자세히 보기 (지금 하는 일 · 발견한 것 · ☁️ 서버면 서버 값)
 import { loadFaces, saveFaces, wantFaces, missingFaces, paintFace } from './faces.js';
@@ -1134,6 +1135,11 @@ if (SRV_HOST && stkMock && yjsEng) { // 📈 폰 상태 'sl' 에 주식 두뇌 �
   const lv0 = stkMock.liveView;
   stkMock.liveView = t => { const v = lv0(t); try { if (v && yjsEng) v.yjs = yjsEng.view(t); } catch { /* 주식 두뇌만 */ } return v; };
 }
+// 🐍 v228.189 파이썬봇 로봇청소기 (보여 주기만): 서버 앱이 상태 쪽지를 읽어 'sl' 의 bot 으로 · 폰은 받은 값
+const krbot = SRV_HOST ? makeBotPoll() : null;
+if (krbot && stkMock) { krbot.start(); const lv1 = stkMock.liveView; stkMock.liveView = t => { const v = lv1(t); if (v) v.bot = krbot.view(); return v; }; }
+function botNow() { try { if (krbot) return krbot.view(); if (!viewer?.on) return null; const sv = engine.st?.slView; return sv ? sv.bot || { st: 'old' } : null; } catch { return null; } }
+function openBot() { const card = $('#sheet-card'); if (!card) return; card.style.setProperty('--c', '#3aa58a'); card.innerHTML = botCardHtml(botNow(), { esc }); $('#sheet-x').onclick = closeSheet; $('#sheet').classList.remove('hide'); beep(SFX.open, 0.03); }
 if (SRV_HOST && stkMock) {
   try { setLiveView(t => stkMock.liveView(t)); } catch { /* 보여 주기만 */ }
   const offTick = () => {
@@ -1263,7 +1269,7 @@ async function stkAiResume(redraw = () => {}) {
   redraw();
 }
 try { stkGuardBind({ load: S.load, save: S.save }, () => S.settings()); } catch { /* 📈 v228.170 보호 연결만 (모의 · 타이머는 아직 안 켬) */ }
-let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
+let lab = null; try { lab = mountLab($('#labcard'), { srv: SRV_HOST, on: labOn, gl: () => glInfo(), force: o3dForce, isPaused: () => office.paused, detail: labDetail, meet: () => bmMeetNow(bmView(), Date.now()), meetHead: () => bmHeadText(bmView()), stock: { staff: STK_STAFF, open: openStk }, bot: { now: botNow, open: openBot } }); } catch (e) { console.warn('B1 픽셀 랩스 카드', e); } // 📈 v228.169 태민 · 아이는 연구소 안 구석 (카드만)
 function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때는 안 함)
   if (!o3dOn() || faceDead) return false;
   if (!faceGl) faceGl = glInfo();

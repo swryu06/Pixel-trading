@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT, readOldRecs, oldRecSig } from './lib.mjs';
+import { botRead, makeBridge, handle, readBody, decideWatch, ebExtra, startRetry, stNeedsDurable, SnapKeep, beatOf, decideUpdate, decideRecycle, cgLimitMB, cgUsedMB, runAfterOpen, mirrorNewer, parseSwVersion, secretValues, maskValues, redactValues, stripSecrets, auditCompare, AuditCtl, auditText, CidCache, AUDIT, WATCH, PORT, readOldRecs, oldRecSig } from './lib.mjs';
 import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
@@ -18,6 +18,7 @@ import { makeToss, tossCallerOk, liveCopyPick, krCopyPick, YJ_OPS } from './toss
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
+const BOT_FILE = process.env.PT_BOT || '/var/lib/krbot-pub/status.json'; // 🐍 파이썬봇이 쓰는 상태 쪽지
 const SECRETS = process.env.PT_SECRETS || '/etc/pt-srv/secrets.json';
 const TOKEN_FILE = process.env.PT_TOKEN || '/etc/pt-srv/srv-token';
 const FENCE_TOKEN_FILE = process.env.PT_FENCE_TOKEN || '/etc/pt-srv/fence-token'; // 서버 앱 주문만 통과시키는 표 (Caddy 와 같은 값)
@@ -677,6 +678,8 @@ async function launch() {
   // 🔑 v228.174 서버 앱만 쓰는 토스 길 (폰·다른 곳엔 없음) · 키·토큰은 안 넘어감 · 답은 가린 글
   //  🔒 검토: exposeBinding 으로 부른 곳을 확인 → 앱 주소(APP_URL 과 같은 출처)의 맨 위 화면만 · 다른 사이트·끼워 넣은 창(iframe)은 거절
   await c.exposeBinding('__ptToss', (src, op, raw) => (tossCaller(src) ? tossOp(op, raw).catch(e => JSON.stringify({ ok: false, why: redactAll(short(e)).slice(0, 80) })) : Promise.resolve(JSON.stringify({ ok: false, why: '앱 화면이 아님' })))).catch(e => log('__ptToss 실패: ' + short(e)));
+  // 🐍 v228.189 파이썬봇 상태 쪽지 (읽기만 · 개수·시각 · 앱 화면만)
+  await c.exposeBinding('__ptBot', src => (tossCaller(src) ? botRead(BOT_FILE) : '')).catch(e => log('__ptBot 실패: ' + short(e)));
   c.on('close', onClose);
   await exclusive(() => openPage('시작'));
 }
