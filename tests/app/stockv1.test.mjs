@@ -304,7 +304,7 @@ test('🔗 연결: 설정 (store · settingsui · index · main NUMS · 고르�
   assert.match(main, /\['stk-flat-swing', 'swing', true\]/);
   // 야후 길 = 앱 목록 (Caddyfile 과 같음)
   assert.deepEqual([...M.YH_SYMS], ['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']);
-  const cf = read('relay/Caddyfile'), m = cf.match(/\^\/yahoo\/chart\/\(([A-Z|]+)\)\$/);
+  const cf = read('relay/Caddyfile'), m = cf.match(/\^\/yahoo\/chart\/\(([A-Z|]+)\|KRW=X\|091160\\\.KS\|229200\\\.KS\|069500\\\.KS\)\$/); // 💵 v228.197 뒤 4개는 화면에 보여 주기만
   assert.deepEqual(m[1].split('|').sort(), [...M.YH_SYMS].sort());
   assert.doesNotMatch(read('app/js/stockmock.js').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n').replace(/\/\/ .*$/gm, ''), /SPXS|SPXU|SQQQ|UPRO|'\.\/(llm|ai|agents)\.js'/);
   // 주식 AI 영구 끔

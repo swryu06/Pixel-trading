@@ -1062,3 +1062,15 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 #sheet-card .stk-btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #sheet-card .stk-btns button{flex:0 1 auto;max-width:100%;white-space:normal}
 #sheet-card .stk-badge{color:#b5651d}
+/* 🖥 v228.197 사무실 크게 (화면 폭 거의 끝까지) · 💵 환율·주식 시세 줄 */
+#tab-office>.officebox,#tab-office>.labcard{margin-left:-12px;margin-right:-12px;width:auto;max-width:none;align-self:stretch}
+.o3host canvas,.labhost canvas{image-rendering:auto}
+.mkstrip{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 9px;padding:0 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.mkstrip::-webkit-scrollbar{display:none}
+.mkstrip:empty{display:none}
+.mkstrip button{flex:0 0 auto;min-width:84px;min-height:44px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:#fffdf9;color:var(--txt,#2b2420);cursor:pointer}
+.mkstrip button.on{border-color:#2b2420;box-shadow:0 0 0 1px #2b2420}
+.mkstrip small{font-size:11px;font-weight:700;color:var(--sub)}
+.mkstrip b{font-size:13px;font-weight:800;white-space:nowrap}
+.mkstrip i{font-size:11px;font-style:normal;font-weight:700;color:var(--sub);white-space:nowrap}
+.mkstrip i.up{color:#d9363e}.mkstrip i.dn{color:#2f6fdf}

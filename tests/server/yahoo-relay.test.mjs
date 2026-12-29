@@ -48,7 +48,7 @@ test('🔒 /yahoo/* (진짜 Caddy): 정해진 주소·쿼리 · 종목 7개만 �
     // 5분봉
     r = await fetch(base + '/yahoo/intra/QQQ', { headers: H }); assert.equal(r.status, 200);
     assert.equal(seen.at(-1).url, '/v8/finance/chart/QQQ?interval=5m&range=1d');
-    for (const s of ['VOO', 'TQQQ', 'NVDL', 'TSLL', 'SPY']) { r = await fetch(base + '/yahoo/chart/' + s, { headers: H }); assert.equal(r.status, 200, s); }
+    for (const s of ['VOO', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'KRW=X', '091160.KS', '229200.KS', '069500.KS']) { r = await fetch(base + '/yahoo/chart/' + s, { headers: H }); assert.equal(r.status, 200, s); }
     for (const s of ['VOO', 'NVDL', 'TSLL']) { r = await fetch(base + '/yahoo/intra/' + s, { headers: H }); assert.equal(r.status, 200, s); }
     const n0 = seen.length;
     // 목록에 없는 종목 · 소문자 · 이상한 경로 → 400
@@ -76,7 +76,7 @@ test('Caddyfile /yahoo: 고정 주소 query1.finance.yahoo.com · 비밀번호 �
   assert.match(sn, /header_down -Location/); assert.match(sn, /header_down -Set-Cookie/);
   const blk = between(c, 'handle /yahoo/* {', '\n\t}\n');
   assert.match(blk, /@yhbad not method GET/);
-  assert.match(blk, /\^\/yahoo\/chart\/\(VOO\|SPXL\|TQQQ\|NVDL\|TSLL\|SPY\|QQQ\)\$/);
+  assert.match(blk, /\^\/yahoo\/chart\/\(VOO\|SPXL\|TQQQ\|NVDL\|TSLL\|SPY\|QQQ\|KRW=X\|091160\\\.KS\|229200\\\.KS\|069500\\\.KS\)\$/);
   assert.match(blk, /\^\/yahoo\/intra\/\(VOO\|SPXL\|TQQQ\|NVDL\|TSLL\|SPY\|QQQ\)\$/);
   assert.doesNotMatch(blk, /SPXS|SPXU|SQQQ|UPRO/, '📈 v228.173 인버스·UPRO 없음');
   assert.match(blk, /import yahoo \/v8\/finance\/chart\/\{re\.yhc\.1\}\?interval=1d&range=2y/);

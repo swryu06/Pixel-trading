@@ -142,7 +142,7 @@ test('🏢 연결: main.js 3D 켜기·실패하면 픽셀 · ⚙ 저장 때 다�
   assert.match(m, /office\.paused = true;/); assert.match(m, /office\.paused = false;/);
   assert.match(o3, /T = await import\('\.\/\.\.\/vendor\/three\.module\.min\.js'\);/, 'three 는 동적 import (픽셀이면 안 받음)');
   assert.doesNotMatch(o3, /^import .*three/m);
-  assert.match(o3, /setPixelRatio\(Math\.min\(2,/, '화면 배율 최대 2');
+  assert.match(o3, /setPixelRatio\(prMax\(\)\)/, '화면 배율 최대 3 (v228.197 · 느리면 저절로 내림)');
   assert.ok(!/claude-|haiku|sonnet|opus/i.test(o3), '모델 이름 없음');
   const of = read('app/js/office.js');
   assert.match(of, /if \(dt >= \(show \? 30 : 66\)\)/, '3D 초당 30번 (60Hz 2칸 · 흔들려도 20번으로 안 떨어짐)');
@@ -151,7 +151,7 @@ test('🏢 연결: main.js 3D 켜기·실패하면 픽셀 · ⚙ 저장 때 다�
 
 test('📦 v193: SW pt-v198 + office3d.js + three 파일 · 모든 js 목록에 · ⚙ office3d·autoSleepMin (💰 기본 · 기본 켬/끔) · README', async () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.196';$/m);
+  assert.match(sw, /^const V = 'pt-v228.197';$/m);
   for (const f of ['js/office3d.js', 'vendor/three.module.min.js', 'vendor/three-LICENSE']) assert.ok(sw.includes(`'${f}'`), f);
   for (const f of readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/vendor/three-LICENSE'), /MIT License/);

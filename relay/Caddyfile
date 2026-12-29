@@ -418,7 +418,8 @@
 		handle @yhorigin {
 			respond "bad origin" 403
 		}
-		@yhc path_regexp yhc ^/yahoo/chart/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ)$
+		# 💵 v228.197 화면에 보여 주기만: 달러 환율 · 국내 3종 (일봉만)
+		@yhc path_regexp yhc ^/yahoo/chart/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ|KRW=X|091160\.KS|229200\.KS|069500\.KS)$
 		handle @yhc {
 			import yahoo /v8/finance/chart/{re.yhc.1}?interval=1d&range=2y
 		}

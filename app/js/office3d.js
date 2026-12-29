@@ -1386,7 +1386,7 @@ export async function create3d(office, host, { force = false } = {}) {
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: false });
   } catch { wrap.remove(); return null; }
   try {
-    renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
+    renderer.setPixelRatio(prMax()); // 🖥 v228.197 화면 그대로 선명하게 (최대 3배 · 느리면 저절로 내림)
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
     wrap.appendChild(renderer.domElement);
@@ -1394,6 +1394,15 @@ export async function create3d(office, host, { force = false } = {}) {
   } catch (e) { try { renderer.dispose(); } catch { /* 이미 */ } wrap.remove(); throw e; }
 }
 
+// 🖥 v228.197 선명도: 폰 화면 배율 그대로 (최대 3) · 그림이 밀리면 (평균 간격 > 44ms · 40장) 0.5씩 내림 (최소 1.5) · 다시 올리지 않음 (왔다 갔다 안 함)
+export const PR = Object.freeze({ max: 3, min: 1.5, step: 0.5, slowMs: 44, n: 40 });
+export const prMax = (d = globalThis.devicePixelRatio) => Math.min(PR.max, Math.max(1, +d || 1));
+export function prGov(cur, dpr = globalThis.devicePixelRatio) {
+  let pr = cur, sum = 0, n = 0; const floor = Math.min(PR.min, prMax(dpr));
+  return { get pr() { return pr; }, push(dt) { if (!(dt > 0) || dt >= 190) { sum = n = 0; return 0; } sum += dt; if (++n < PR.n) return 0; const slow = sum / n > PR.slowMs; sum = n = 0; if (!slow || pr <= floor) return 0; pr = Math.max(floor, pr - PR.step); return pr; } };
+}
+// 카메라 높이 (사무실만 조금 위에서 → 자리가 위아래로 벌어져 크게 보임 · B1 은 ELEV 그대로)
+export const ELEV_OFF = 1.2;
 // 카드 비율 (시안 358×300) · 카메라 확대·이동 (시안 값)
 export const CARD_RATIO = 300 / 358, CAM = { zoom: 1.0, panX: -0.35, panY: 1.0 };
 function makeRenderer(office, host, wrap, renderer) {
@@ -1457,7 +1466,7 @@ function makeRenderer(office, host, wrap, renderer) {
   const paperGeo = new T.BoxGeometry(0.2, 0.012, 0.26), paperMat = M('#fffbe8', { r: 0.9 }), papers = [];
   const ptsGeo = new T.BufferGeometry(), PMAX = 160;
   ptsGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PMAX * 3), 3)); ptsGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(PMAX * 3), 3));
-  const pts = new T.Points(ptsGeo, new T.PointsMaterial({ size: 4 * Math.min(2, globalThis.devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true, toneMapped: false, transparent: true }));
+  const pts = new T.Points(ptsGeo, new T.PointsMaterial({ size: 4 * prMax(), sizeAttenuation: false, vertexColors: true, toneMapped: false, transparent: true }));
   pts.frustumCulled = false; scene.add(pts);
   const carry3 = carryMeshes(scene); // 📄 v226.18
   const memo3 = memoMeshes(scene); // 📝 v228.41 수칙 메모 (든 것만)
@@ -1465,7 +1474,7 @@ function makeRenderer(office, host, wrap, renderer) {
   let rvAcc = 1e9; // 📚 화이트보드: 0.5초에 한 번 내용 확인 · 바뀔 때만 다시 그림
   // 카메라: 정사영 아이소메트릭 · 판 전체를 카드 폭에 맞춤 (시안과 같은 계산) · 🔍 확대
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 200);
-  cam.position.copy(new T.Vector3(1, ELEV, 1).normalize().multiplyScalar(60)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+  cam.position.copy(new T.Vector3(1, ELEV_OFF, 1).normalize().multiplyScalar(60)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
   const ext = (() => {
     const inv = cam.matrixWorldInverse; let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
     for (const x of [-FX3 - 0.6, FX3 + 0.4]) for (const z of [-FZ3 - 0.6, FZ3 + 0.4]) for (const y of [-0.9, WH3 + 0.1]) { const q = new T.Vector3(x, y, z).applyMatrix4(inv); a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }
@@ -1473,16 +1482,21 @@ function makeRenderer(office, host, wrap, renderer) {
   })();
   // 🏆 v226.13 3D 결과 연출 (회의 탁자 위 🪧 나무 간판 + 알약 · 💡 조명) — fx3d.js · 🔍 확대·작은 폰이면 화면 안으로 줄이고 옮김
   const rfx = makeFx(T, { scene, cam, lights: [hemi, key], table: DEB_T, ov: office.ov, box: host, view: () => ({ w: BW, h: BH }) });
-  let zoom = 1, BW = 0, BH = 0, lastPillAt = 0;
+  let zoom = 1, BW = 0, BH = 0, lastPillAt = 0, panX = 0, panY = 0; // ✋ v228.197 확대하면 손가락으로 밀어 보기
+  const gov = prGov(renderer.getPixelRatio());
+  scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.map) m.map.anisotropy = 4; }); // 비스듬한 벽·바닥 그림 또렷하게
   const fit = () => {
     BW = Math.max(100, host.clientWidth || wrap.clientWidth || 358);
     BH = Math.round(BW * CARD_RATIO);
     wrap.style.height = BH + 'px';
-    renderer.setSize(BW, BH, true);
+    renderer.setSize(BW, BH, true); aim();
+  };
+  const aim = () => {
     let w = ext.w, h = ext.h; const asp = BW / BH;
     if (w / h > asp) h = w / asp; else w = h * asp;
-    const zm = CAM.zoom * zoom; w /= zm; h /= zm;
-    const cx = ext.cx + CAM.panX, cy = ext.cy + CAM.panY + (zoom > 1 ? 1.2 : 0);
+    const zm = CAM.zoom * zoom * 0.985; w /= zm; h /= zm;
+    if (zoom > 1) { const mx = Math.max(0, (ext.w - w) / 2 + 0.5), my = Math.max(0, (ext.h - h) / 2 + 1.5); panX = Math.max(-mx, Math.min(mx, panX)); panY = Math.max(-my, Math.min(my, panY)); } else panX = panY = 0;
+    const cx = ext.cx + CAM.panX + panX, cy = ext.cy + CAM.panY + (zoom > 1 ? 1.2 : 0) + panY;
     Object.assign(cam, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 });
     cam.updateProjectionMatrix(); dirty = true; lastPillAt = 0;
     rfx.relayout(); // 🪧 🔍 확대·크기 바뀌면 간판·알약 자리 다시 (화면 안)
@@ -1498,8 +1512,14 @@ function makeRenderer(office, host, wrap, renderer) {
   const ov = office.ov, layer = document.createElement('div'); layer.className = 'o3layer'; ov.insertBefore(layer, ov.firstChild);
   const zones = []; // 🎨 v194 시안처럼 방 이름표 없음 (이름표만)
   const zb = document.createElement('button'); zb.type = 'button'; zb.className = 'o3zoom'; zb.textContent = '🔍 확대'; zb.setAttribute('aria-label', '사무실 확대');
-  zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom > 1 ? 1 : 1.6; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); });
+  zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom > 1 ? 1 : 1.6; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; cvEl.style.touchAction = zoom > 1 ? 'none' : ''; fit(); });
   ov.appendChild(zb);
+  // ✋ 확대했을 때만 밀기 (전체 보기에선 화면 스크롤 그대로) · 민 뒤의 손 떼기는 누르기로 안 침
+  const cvEl = renderer.domElement; let drag = null, dragAt = 0;
+  const dDown = ev => { drag = zoom > 1 && ev.isPrimary !== false ? { x: ev.clientX, y: ev.clientY, m: 0 } : null; };
+  const dMove = ev => { if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; drag.m += Math.abs(dx) + Math.abs(dy); drag.x = ev.clientX; drag.y = ev.clientY; if (drag.m < 6) return; dragAt = performance.now(); const u = (cam.right - cam.left) / BW; panX -= dx * u; panY += dy * u; aim(); };
+  const dUp = () => { drag = null; };
+  cvEl.addEventListener('pointerdown', dDown); cvEl.addEventListener('pointermove', dMove); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) cvEl.addEventListener(n, dUp);
   const pills = {}, tags = {};
   try { lmv = lmVisitor3(kit3(T), scene, layer, (x, y, z) => proj(x, y, z), { board: room.lmb, calm }); } catch { lmv = null; }
   const mkPill = k => {
@@ -1513,6 +1533,7 @@ function makeRenderer(office, host, wrap, renderer) {
   // 🧭 v228.111 방 바닥(네 모서리를 화면에 비춘 네모) 안을 눌렀나
   const inRoom2D = ([x0, z0, x1, z1], px, py) => { const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([a, b]) => proj(a, 0, b)); let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const a = P[i], b = P[j]; if ((a.y > py) !== (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
   const onTap = ev => {
+    if (performance.now() - dragAt < 350) return; // ✋ 방금 민 것
     const r = renderer.domElement.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = null, bd = 30;
     for (const [k, c] of Object.entries(chars)) {
@@ -1557,6 +1578,7 @@ function makeRenderer(office, host, wrap, renderer) {
   const bangs = {}, cu0 = c => !!c.cup?.visible; // 이미 든 컵은 색 그대로
   function frame(dt) {
     t += dt; frameN++;
+    const npr = gov.push(dt); if (npr) { renderer.setPixelRatio(npr); pts.material.size = 4 * npr; dirty = true; }
     const o = office, ot = o.t;
     syncDesks();
     for (const k of Object.keys(chars)) if (!o.people[k]) { const c = chars[k]; scene.remove(c.root, c.ring); disposeTree(c.root, isShared); disposeTree(c.ring, () => false); delete chars[k]; delete anchors[k]; pills[k]?.e.remove(); delete pills[k]; tags[k]?.e.remove(); delete tags[k]; bangs[k]?.remove(); delete bangs[k]; dirty = true; }
@@ -1786,7 +1808,8 @@ function makeRenderer(office, host, wrap, renderer) {
     where: k => (chars[k] ? { x: chars[k].pos.x, z: chars[k].pos.z, walking: chars[k].path.length > 0, sit: chars[k].sit } : null),
     head: k => { const c = chars[k]; return c ? proj(c.pos.x, 2.35, c.pos.z) : null; },
     get zoom() { return zoom; },
-    setZoom(z) { zoom = z > 1 ? 1.6 : 1; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; fit(); },
+    setZoom(z) { zoom = z > 1 ? 1.6 : 1; zb.textContent = zoom > 1 ? '🔍 전체' : '🔍 확대'; cvEl.style.touchAction = zoom > 1 ? 'none' : ''; fit(); },
+    pr: () => gov.pr, pan: () => ({ x: panX, y: panY }),
     size: () => ({ w: BW, h: BH }),
     fx: (o, opts) => { rfx.start(o, opts); dirty = true; return true; }, // 🏆 v226.13 (pxPop 과 같은 내용)
     fxInfo: () => rfx.stats(),

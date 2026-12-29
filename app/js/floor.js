@@ -3,7 +3,7 @@
 import { AGENTS, nameOf, AWAY } from './office.js';
 import { ENTRY_LABEL } from './journal.js';
 import { row0 } from './bithumb.js'; // 🧯 v228.133
-import { STK_RANGE, COIN_UNITS, FOLLOW, stkSyms, stkBadge, stkMarks, drawStk, stkTitle } from './stkchart.js'; // 📈 v228.182 같은 창에 미국 주식
+import { XTRA, XT, STRIP, stripCell, xBadge, pickable, STK_RANGE, COIN_UNITS, FOLLOW, stkSyms, stkBadge, stkMarks, drawStk, stkTitle } from './stkchart.js'; // 📈 v228.182 같은 창에 미국 주식
 
 export const STEPS6 = [['애널리스트', '분석'], ['토론', '강혁·동헌'], ['다인', '계획'], ['리스크', '점검'], ['승우', '결재'], ['주문', '실행']]; // 🐞 v228.16 v229 다인 계획 · 성안은 다인에 합침
 export const BIG6 = ['분석 중', '토론 중', '다인 계획', '리스크 점검', '승우 결재', '주문 실행'];
@@ -101,7 +101,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const el = $('#cc-sym'); if (!el || !stk) return;
     let mk = []; try { mk = stk.marks() || []; } catch { mk = []; }
     let need = []; try { need = stk.need() || []; } catch { need = []; }
-    const html = ['<option value="">🪙 코인 (위에서 고른 것)</option>', ...stkSyms({ need, marks: mk }).map(x => `<option value="${x}">📈 ${x}${FOLLOW[x] ? ` (${FOLLOW[x]} 200일선)` : ''}</option>`)].join('');
+    const html = ['<option value="">🪙 코인 (위에서 고른 것)</option>', ...Object.entries(XTRA).map(([k, x]) => `<option value="${k}">${k === 'KRW=X' ? '💵' : '🇰🇷'} ${x.n}</option>`), ...stkSyms({ need, marks: mk }).map(x => `<option value="${x}">📈 ${x}${FOLLOW[x] ? ` (${FOLLOW[x]} 200일선)` : ''}</option>`)].join('');
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
     el.value = ss;
   }
@@ -114,17 +114,31 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
       const a = await stk.bars(sym), r = FOLLOW[sym] ? await stk.bars(FOLLOW[sym]) : null;
       if (tok !== sTok || sym !== ss) return;
       let mk = []; try { mk = stk.marks() || []; } catch { mk = []; }
-      sv = a?.bars ? { bars: a.bars, badge: stkBadge(sym, a.bars, r?.bars || null), marks: stkMarks(mk, sym, a.bars), src: a.src } : { bars: null, err: a?.err || '시세 없음' };
+      sv = a?.bars && XTRA[sym] ? { bars: a.bars, sym, sma: XT.sma, badge: xBadge(a.bars), marks: [], src: a.src } : a?.bars ? { bars: a.bars, badge: stkBadge(sym, a.bars, r?.bars || null), marks: stkMarks(mk, sym, a.bars), src: a.src } : { bars: null, err: a?.err || '시세 없음' };
     } catch (e) { if (tok === sTok) sv = { bars: null, err: String(e?.message || e).slice(0, 30) }; }
     paintStk();
   }
   function pickStk(sym) {
-    ss = stk && /^[A-Z]{1,6}$/.test(sym || '') ? sym : ''; sv = null; sAt = 0; sTok++;
-    $('#ccard')?.classList.toggle('stk', !!ss); unitsLabel(); symOpts();
+    ss = stk && pickable(sym) ? sym : ''; sv = null; sAt = 0; sTok++;
+    $('#ccard')?.classList.toggle('stk', !!ss); unitsLabel(); symOpts(); paintStrip();
     if (ss) { drawStk($('#cc-cv'), { bars: [] }, dprN()); loadStk(true); } else { paintPrice(); drawMini($('#cc-cv'), bars, dprN()); }
   }
   $('#cc-sym')?.addEventListener('change', ev => pickStk(ev.target.value));
   $('#cc-sym')?.addEventListener('focus', () => symOpts());
+  // 💵 v228.197 시세 줄: 환율 · 국내 3종 · 미국 4종 (누르면 아래 차트 · 한 번 더 누르면 코인으로) · 사무실 탭을 볼 때만 · 10분마다
+  const cells = {}; let stripAt = 0, stripBusy = false;
+  function paintStrip() {
+    const el = $('#mkstrip'); if (!el || !stk) return;
+    const html = STRIP.map(k => { const c = stripCell(k, cells[k]?.bars, cells[k]?.err); return `<button type="button" data-s="${esc(k)}" class="${ss === k ? 'on' : ''}" aria-pressed="${ss === k}"><small>${esc(c.n)}</small><b>${esc(c.px)}</b><i class="${c.cls}">${esc(c.chg)}</i></button>`; }).join('');
+    if (el.dataset.h !== html) { const x = el.scrollLeft; el.innerHTML = html; el.dataset.h = html; el.scrollLeft = x; }
+  }
+  async function loadStrip() {
+    const now = Date.now(); if (!stk || stripBusy || now - stripAt < XT.cacheMs + 5e3) return;
+    stripBusy = true; stripAt = now;
+    try { for (const k of STRIP) { try { cells[k] = await stk.bars(k); } catch (e) { cells[k] = { err: String(e?.message || e) }; } paintStrip(); } if (STRIP.some(k => !cells[k]?.bars)) stripAt = Date.now() - XT.cacheMs + 60e3; /* 못 받은 칸 있으면 1분 뒤 다시 (받은 것은 기억) */ } finally { stripBusy = false; }
+  }
+  $('#mkstrip')?.addEventListener('click', ev => { const b = ev.target.closest('[data-s]'); if (b) pickStk(b.dataset.s === ss ? '' : b.dataset.s); });
+  paintStrip();
   // 코인 알약
   function renderCoins() {
     const coins = floorCoins(engine.st, getLast());
@@ -228,6 +242,7 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     const md = $('#mode'), live = !!md?.classList.contains('live'), lv = $('#ver-live');
     if (lv) { lv.classList.toggle('hide', !live); const t = (md?.textContent || '').replace(/^\S+\s*/, ''); if (live && lv.textContent !== t) lv.textContent = t; }
     if (on() && n % 5 === 1) fetchNow(false);
+    if (on() && n % 5 === 3) loadStrip(); // 💵 10분 기억
     if (on() && ss && n % 60 === 7) loadStk(false); // 📈 1분마다 (엔진 일봉 · 전달 서버는 30분 기억)
   }, 1000);
   renderCoins(); paintPrice(); paint(); fetchNow(true); symOpts();

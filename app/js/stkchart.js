@@ -11,6 +11,32 @@ export const STK_RANGE = Object.freeze({ 15: Object.freeze(['3달', 63]), 60: Ob
 export const COIN_UNITS = Object.freeze({ 15: '15분', 60: '1시간', day: '1일' });
 export const FOLLOW = Object.freeze({ NVDL: 'SPXL', TSLL: 'SPXL' }); // 🎯 스윙은 SPXL 200일선만
 const SYM_RE = /^[A-Z]{1,6}$/;
+// 💵 v228.197 환율 · 국내 3종 (보여 주기만 · 매매 판단에 안 씀 · 전달 서버 /yahoo/chart 만 · 20일선)
+export const XTRA = Object.freeze({
+  'KRW=X': Object.freeze({ n: '달러 환율', s: '환율', dg: 1 }), '091160.KS': Object.freeze({ n: 'KODEX 반도체', s: '반도체', dg: 0 }),
+  '229200.KS': Object.freeze({ n: 'KODEX 코스닥150', s: '코스닥150', dg: 0 }), '069500.KS': Object.freeze({ n: 'KODEX 200', s: '코스피200', dg: 0 }),
+});
+export const XT = Object.freeze({ sma: 20, cacheMs: 10 * 60e3 });
+export const STRIP = Object.freeze([...Object.keys(XTRA), 'VOO', 'SPXL', 'TQQQ', 'NVDL']);
+const isX = s => Object.hasOwn(XTRA, String(s));
+export const pickable = s => isX(s) || SYM_RE.test(String(s || ''));
+export const fmtPx = (sym, v) => (!(+v > 0) ? '—' : isX(sym) ? `${(+v).toLocaleString('ko-KR', { minimumFractionDigits: XTRA[sym].dg, maximumFractionDigits: XTRA[sym].dg })}원` : usd(v));
+// 야후 일봉 → 봉 (그 시장 날짜 · 빈 봉 버림 · 같은 날은 마지막 것)
+export function xBars(j) {
+  const r = j?.chart?.result?.[0], ts = r?.timestamp, q = r?.indicators?.quote?.[0]; if (!Array.isArray(ts) || !q) return [];
+  const off = +r.meta?.gmtoffset || 0, m = new Map();
+  ts.forEach((t, i) => { const o = +q.open?.[i], c = +q.close?.[i]; if (!(o > 0 && c > 0 && +t > 0)) return; const d = new Date((+t + off) * 1000).toISOString().slice(0, 10); m.set(d, { d, t: t * 1000, o, h: Math.max(+q.high?.[i] || 0, o, c), l: Math.min(+q.low?.[i] || Infinity, o, c), c, ac: c }); });
+  return [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+// 마지막 값 · 전날 대비 %
+export function lastChg(bars) { const n = Array.isArray(bars) ? bars.length : 0; if (n < 2) return null; const a = +bars[n - 1].c, b = +bars[n - 2].c; return a > 0 && b > 0 ? { px: a, pct: (a / b - 1) * 100, d: bars[n - 1].d } : null; }
+const pctT = p => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2)}%`;
+export function xBadge(bars) { const x = lastChg(bars); return x ? { up: x.pct >= 0, pct: x.pct, text: `전날보다 ${pctT(x.pct)}` } : null; }
+// 시세 줄 한 칸 (글자만 · 못 받으면 까닭)
+export function stripCell(sym, bars, err = '') {
+  const x = lastChg(bars), n = isX(sym) ? XTRA[sym].s : sym;
+  return { sym, n, px: x ? fmtPx(sym, x.px) : '—', chg: x ? pctT(x.pct) : err ? (/400/.test(err) ? '서버 재설치 필요' : '못 받음') : '…', cls: x ? (x.pct > 0 ? 'up' : x.pct < 0 ? 'dn' : '') : '' };
+}
 
 // 고를 수 있는 종목: 기본 4 + TSLL 은 장부가 쓸 때만 (받을 종목에 있거나 거래가 있으면)
 export function stkSyms({ need = [], marks = [] } = {}) {
@@ -61,15 +87,15 @@ export function makeStkSource({ local = () => null, base = () => '', key = () =>
     const b = base(); if (!b) throw new Error('⚙ 서버 고정 IP 없음');
     const r = await fetchImpl(b + YH_PATH.chart(sym), { method: 'GET', headers: { 'x-relay-key': String(key() || '') }, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(STK_CH.timeoutMs) });
     if (!r.ok) throw new Error(r.status === 403 ? '서버 비밀번호가 달라요' : `시세 응답 ${r.status}`);
-    const bars = yhBars(await r.json()); if (bars.length < 2) throw new Error('일봉 없음');
+    const j = await r.json(), bars = isX(sym) ? xBars(j) : yhBars(j); if (bars.length < 2) throw new Error('일봉 없음');
     return bars;
   }
   async function get(sym) {
-    if (!STK_CH.base.includes(sym) && sym !== STK_CH.opt) return { bars: null, src: 'none', err: '모르는 종목' };
-    let lb = null; try { lb = local(sym); } catch { lb = null; }
+    if (!STK_CH.base.includes(sym) && sym !== STK_CH.opt && !isX(sym)) return { bars: null, src: 'none', err: '모르는 종목' };
+    let lb = null; try { lb = isX(sym) ? null : local(sym); } catch { lb = null; }
     if (Array.isArray(lb) && lb.length >= 2) return { bars: lb, src: 'engine' };
     const t = now(), c = C.get(sym);
-    if (c && t - c.at < STK_CH.cacheMs) return { bars: c.bars, src: 'relay' };
+    if (c && t - c.at < (isX(sym) ? XT.cacheMs : STK_CH.cacheMs)) return { bars: c.bars, src: 'relay' };
     if (!busy.has(sym)) busy.set(sym, relay(sym).finally(() => busy.delete(sym)));
     try { const bars = await busy.get(sym); C.set(sym, { at: now(), bars }); return { bars, src: 'relay' }; } catch (e) {
       if (c) return { bars: c.bars, src: 'relay', stale: true };
@@ -87,7 +113,7 @@ export function drawStk(cv, v, dpr = 1) {
   const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const all = v?.bars || [];
   if (all.length < 2) { g.fillStyle = '#a0968b'; g.font = '11px sans-serif'; g.fillText(v?.err ? `주식 차트 못 받음 (${v.err})` : '일봉 받는 중…', 8, h / 2); return; }
-  const n = v.n > 0 ? Math.min(v.n, all.length) : all.length, s0 = all.length - n, cs = all.slice(s0), ln = smaLine(all).slice(s0);
+  const n = v.n > 0 ? Math.min(v.n, all.length) : all.length, s0 = all.length - n, cs = all.slice(s0), ln = smaLine(all, v.sma || STK_CH.sma).slice(s0);
   const x0 = 2, y0 = 18, cw = w - 56, ch = h - y0 - 4;
   let lo = Infinity, hi = -Infinity;
   cs.forEach((c, i) => { lo = Math.min(lo, c.l, ln[i]?.px ?? Infinity); hi = Math.max(hi, c.h, ln[i]?.px ?? -Infinity); });
@@ -121,14 +147,14 @@ export function drawStk(cv, v, dpr = 1) {
     g.fillStyle = v.badge.up ? '#fde5e4' : '#e3edfd'; g.beginPath(); if (g.roundRect) g.roundRect(bx, 2, tw, 13, 4); else g.rect(bx, 2, tw, 13); g.fill();
     g.fillStyle = v.badge.up ? '#d9363e' : '#2f6fdf'; g.fillText(t, bx + 5, 9); bx += tw + 4;
   }
-  g.font = '9px -apple-system, sans-serif'; g.fillStyle = SMA_C; g.fillText('━200일', bx, 9); bx += g.measureText('━200일').width + 4;
+  g.font = '9px -apple-system, sans-serif'; g.fillStyle = SMA_C; const lg = `━${v.sma || STK_CH.sma}일`; g.fillText(lg, bx, 9); bx += g.measureText(lg).width + 4;
   if ((v.marks || []).some(m => m.i >= s0)) { g.fillStyle = BUY_C; g.fillText('▲태민', bx, 9); bx += g.measureText('▲태민').width + 3; g.fillStyle = SELL_C; g.fillText('▼지훈', bx, 9); }
   // 마지막 값 표
   const last = cs[cs.length - 1], ly = Y(last.c), col = last.c >= cs[0].o ? UP : DN;
   g.setLineDash([2, 3]); g.strokeStyle = col + '99'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, ly); g.lineTo(w - 54, ly); g.stroke(); g.setLineDash([]);
-  const txt = usd(last.c); g.font = 'bold 10px -apple-system, sans-serif'; const tw = Math.max(40, g.measureText(txt).width + 10);
+  const txt = v.sym ? fmtPx(v.sym, last.c).replace('원', '') : usd(last.c); g.font = 'bold 10px -apple-system, sans-serif'; const tw = Math.max(40, g.measureText(txt).width + 10);
   g.fillStyle = col; g.beginPath(); if (g.roundRect) g.roundRect(w - tw - 2, ly - 8, tw, 16, 4); else g.rect(w - tw - 2, ly - 8, tw, 16); g.fill();
   g.fillStyle = '#fff'; g.fillText(txt, w - tw + 3, ly + 0.5);
 }
 // 창 제목
-export const stkTitle = sym => `📈 ${sym} 일봉${FOLLOW[sym] ? ` (${FOLLOW[sym]}선)` : ''}`;
+export const stkTitle = sym => isX(sym) ? `${sym === 'KRW=X' ? '💵' : '🇰🇷'} ${XTRA[sym].n}` : `📈 ${sym} 일봉${FOLLOW[sym] ? ` (${FOLLOW[sym]}선)` : ''}`;

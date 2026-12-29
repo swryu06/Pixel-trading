@@ -85,7 +85,7 @@ export async function createLab3d(box, { force = false, isPaused = () => false, 
   let renderer;
   try { renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }); } catch { wrap.remove(); return null; }
   try {
-    renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(2.5, globalThis.devicePixelRatio || 1));
     renderer.shadowMap.enabled = false; renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1.02; // 사무실과 같음
     wrap.appendChild(renderer.domElement);
     return makeLab(K, box, wrap, renderer, { isPaused, onPick, onFail, meet, stock: Array.isArray(stock) ? stock.filter(s => s && STK_SEAT[s.id]) : [], visit, bot });
