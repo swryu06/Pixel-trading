@@ -181,6 +181,8 @@ test('🔑 실전: 하루 12건 · 장부≠잔고 → 🚨 주문 멈춤 (긴�
   assert.equal(T.orders.size, 0); assert.match(r.urgent[0], /^🚨 🧠 아이: 주문 멈춤 — 하루 12건 넘음/);
   st = mk(); T = fakeToss(st, { hold: [{ sym: 'SPXL', qty: 60, avg: 80, last: 100 }] });
   r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: T.fn });
+  assert.equal(T.orders.size, 0); assert.deepEqual(r.urgent, [], 'v228.177: 한 번 안 맞음은 주문만 쉼 (두 번 연속이면 🚨)');
+  r = await LV.liveRun({ st: r.st, now: NOW + 30e3, cfg: { stockLive: true }, toss: T.fn });
   assert.equal(T.orders.size, 0); assert.match(r.urgent[0], /주문 멈춤 — 장부 ≠ 토스 실제 잔고 — SPXL 장부 70주 · 토스 60주/);
   const r2 = await LV.liveRun({ st: r.st, now: NOW + 60e3, cfg: { stockLive: true, stockAiResume: 'r1' }, toss: T.fn });
   assert.ok(r2.st.live.block, '까닭이 남으면 안 풂'); assert.ok(r2.notes.some(x => x.includes('다시 시작 못 함')));
