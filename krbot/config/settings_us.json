@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "유진 미국 주문 실행 (소수점·달러 금액)",
+  "mode": "dry",
+  "_mode_note": "dry = 주문 API 를 절대 부르지 않음 (모의 체결). live 는 --live + mode=live + USBOT_LIVE_CONFIRM=yes 셋 다 있어야 켜짐. 사용자 승인 없이 live 로 바꾸지 말 것.",
+  "currency": "USD",
+  "fractional": true,
+  "_fractional_note": "true = 달러 금액(orderAmount) 시장가 주문. false 이거나 토스가 금액 주문을 거부하면 정수 주(1주 단위)로 자동 전환, 잔돈은 현금.",
+  "limits": {
+    "max_order_usd": 100,
+    "min_order_usd": 1,
+    "max_orders_per_day": 10,
+    "order_fill_timeout_sec": 30,
+    "queue_max_wait_hours": 30
+  },
+  "costs": { "fee_side_pct": 0.1, "slippage_side_pct": 0.05 },
+  "banned_symbols": ["VOO", "SPXL", "TQQQ", "NVDL", "TSLL"],
+  "_banned_note": "주식팀(태민·지훈) 종목은 유진이 주문하지 않음. 국내 종목(6자리)은 이 봇이 아예 받지 않음.",
+  "client_order_prefix": "yj-"
+}

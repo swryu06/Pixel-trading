@@ -52,3 +52,27 @@ sqlite3 db/trades.db "select trade_date,ticker,cash_krw,need_krw from trades whe
 ## 실전 (나중에, 모의 확인 뒤)
 세 가지가 모두 있어야 켜집니다: `settings_kr.json` 의 `"mode": "live"` + `--live` + `KRBOT_LIVE_CONFIRM=yes`.
 시작 전 원화 매수 가능 금액이 칸 현금 합계보다 적으면 종료합니다. 하루 주문 20건 · 1회 50만 원 한도.
+
+## 유진 미국 주문 실행 (`bots/us_bot.py`) · 소수점(달러 금액)
+
+전략은 없고 **주문 실행만** 합니다. 기본은 dry (주문 API 를 부르지 않음).
+
+토스 공식 문서(`POST /api/v1/orders`)로 확인한 것:
+- 소수점 매수 = `orderAmount` (달러) · 시장가만 · 미국만. 소수 수량 매수는 안 됨.
+- 소수점 매도 = `orderAmount` 또는 소수 `quantity` (6자리) · 시장가만.
+- 접수 시간 = 정규장 시작 ~ 종료 1시간 전 (KST 표준시 23:30~05:00 · 서머타임 22:30~04:00).
+- 국내 주식은 소수점 주문 없음 → `kr_bot.py` 는 정수 주만 (그대로).
+- 최소 주문 금액은 문서에 없음 (추측 안 함).
+
+동작:
+- 접수 시간 밖이면 대기열에 넣고 알림 → 창이 열리면 `--flush` (또는 `tick()`) 때 보냄. 30시간 넘으면 버리고 알림.
+- 금액 주문을 못 쓰면 (설정 `fractional: false` 또는 토스가 거부) 정수 주로 자동 전환, 잔돈은 현금. 1주도 못 사면 `skipped_insufficient_cash`.
+- 주식팀 종목(VOO·SPXL·TQQQ·NVDL·TSLL)과 국내 종목은 거절. 주문 번호는 `yj-` 로 시작. 매도는 유진 장부 수량만.
+- 실전은 `--live` + `settings_us.json` 의 `mode: live` + `USBOT_LIVE_CONFIRM=yes` 셋 다 있어야 함 (사용자 승인 전에는 켜지 않음).
+
+```
+python3 -m bots.us_bot --window                       # 지금 접수 창 (KST)
+python3 -m bots.us_bot --buy AAPL --usd 5 --px 200    # 모의 매수
+python3 -m bots.us_bot --flush                        # 대기열 처리
+python3 -m unittest tests.test_us_bot                 # 시험 13개
+```

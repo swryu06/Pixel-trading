@@ -217,3 +217,39 @@ class TossClient:
         if not self.allow_orders:
             raise TossError(0, 'orders-off', 'dry-run 클라이언트는 취소 불가')
         self._call('POST', f'/api/v1/orders/{urllib.parse.quote(order_id)}/cancel', body={}, acct=True)
+
+    # ── 미국 전용 (us_bot.py 주문 실행 · 공식 문서 POST /api/v1/orders · 기존 place_order 는 그대로) ──
+    def us_calendar(self, date=None):
+        j = self._call('GET', '/api/v1/market-calendar/US', query={'date': date} if date else None)
+        return (j.get('result') or {}).get('today') or {}
+
+    def place_order_amount(self, symbol, side, usd, client_order_id):
+        """미국 소수점(달러 금액) 시장가 주문. orderAmount 는 US MARKET 전용 · 정규장 시작 ~ 종료 1시간 전만 접수."""
+        self._guard(symbol, 'USD')
+        amt = int(float(usd) * 100 + 1e-6) / 100.0  # 센트 아래 버림 (자릿수는 문서에 없어 2자리로 보수적으로)
+        if side not in ('BUY', 'SELL') or not amt > 0:
+            raise ValueError('주문 값이 이상함')
+        body = {'clientOrderId': client_order_id, 'symbol': symbol, 'side': side, 'orderType': 'MARKET', 'orderAmount': f'{amt:.2f}'}
+        j = self._call('POST', '/api/v1/orders', body=body, acct=True)  # clientOrderId 10분 멱등 → 재시도 안전
+        return (j.get('result') or {}).get('orderId')
+
+    def place_order_us_qty(self, symbol, side, qty, client_order_id):
+        """미국 수량 시장가 주문. 소수 수량은 매도만 (6자리) · 매수는 정수만."""
+        self._guard(symbol, 'USD')
+        q = float(qty)
+        if side not in ('BUY', 'SELL') or not q > 0:
+            raise ValueError('주문 값이 이상함')
+        if side == 'BUY' and q != int(q):
+            raise ValueError('소수 수량 매수는 불가 (금액 주문을 쓸 것)')
+        qs = str(int(q)) if q == int(q) else f'{int(q * 1e6 + 1e-6) / 1e6:.6f}'.rstrip('0')
+        body = {'clientOrderId': client_order_id, 'symbol': symbol, 'side': side, 'orderType': 'MARKET', 'timeInForce': 'DAY', 'quantity': qs}
+        j = self._call('POST', '/api/v1/orders', body=body, acct=True)
+        return (j.get('result') or {}).get('orderId')
+
+    def order_f(self, order_id):
+        """주문 상태 (소수 체결 수량 그대로)."""
+        j = self._call('GET', f'/api/v1/orders/{urllib.parse.quote(order_id)}', acct=True)
+        o = j.get('result') or {}
+        x = o.get('execution') or {}
+        return {'status': o.get('status'), 'filled_qty': _num(x.get('filledQuantity')) or 0.0, 'avg_px': _num(x.get('averageFilledPrice')),
+                'filled_usd': _num(x.get('filledAmount')) or 0.0, 'commission': _num(x.get('commission')) or 0.0, 'tax': _num(x.get('tax')) or 0.0}
