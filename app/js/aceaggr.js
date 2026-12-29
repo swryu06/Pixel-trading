@@ -14,7 +14,7 @@ import { isScalp } from './sim.js';
 
 export const AG = Object.freeze({ st: 'aceAggrSt', k: 0.3, conf: 50, conf0: 60, n: 15, days: 8, min: 8, cut: -1.5, restD: 3, cap: 15 });
 // 관망에 댈 수 있는 위험 신호 (agents RISKS 키와 같음 · 승우 양식 enum)
-export const AG_CODES = Object.freeze(['sell_pressure', 'chasing_top', 'no_volume', 'notice', 'thin_book', 'btc_drop', 'data_conflict', 'resistance', 'downtrend']);
+export const AG_CODES = Object.freeze(['sell_pressure', 'chasing_top', 'no_volume', 'notice', 'thin_book', 'btc_drop', 'data_conflict', 'resistance', 'downtrend', 'market_weak']);
 const fin = Number.isFinite;
 const r2 = v => (fin(v) ? Math.round(v * 100) / 100 : null);
 const sg = v => (v == null || !fin(+v) ? '—' : `${v > 0 ? '+' : ''}${(+v).toFixed(2)}`);

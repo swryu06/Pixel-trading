@@ -123,7 +123,7 @@ export function mxPrompt(who, data) {
   const legend = Object.entries(KEYS[who] || {}).map(([k, t]) => `${k}=${t}`).join(', ');
   const system = `당신은 ${MX_KO[who]}(${MX_ROLE[who]} 애널리스트)의 해석 담당입니다. 코드가 이미 계산한 ${WHY[who]} 숫자와 코드 점수(code), 걸린 규칙(hits)을 받습니다.\n`
     + '지표를 새로 계산하거나 숫자를 지어내지 마세요. 주어진 숫자들 사이의 관계(예: 거래대금이 늘며 오르는지, 과열인데 추격인지, 숫자끼리 서로 맞는지 어긋나는지)를 해석하세요.\n'
-    + '같은 회의 후보 중 앞으로 1시간 안에 비용(왕복 약 0.2%)을 빼고 더 오를 코인일수록 높게 줍니다. 코인마다 score(−2~+2, 코드 점수와 같은 척도, 0.25 단위)와 view(한국어 한 문장, 30자 안팎, 숫자 하나 이상)를 냅니다.\n'
+    + '같은 회의 후보 중 앞으로 20~40분 안에 비용(왕복 약 0.2%)을 빼고 더 오를 코인일수록 높게 줍니다. 코인마다 score(−2~+2, 코드 점수와 같은 척도, 0.25 단위)와 view(한국어 한 문장, 30자 안팎, 숫자 하나 이상)를 냅니다.\n'
     + '코드 점수가 맞다고 보면 같은 점수를 주세요. 모든 후보에 답하고 market 은 받은 m 그대로 씁니다.';
   const user = `숫자 뜻: ${legend}${data?.btc && Object.keys(data.btc).length ? ', btc.r15=BTC 15분 %, btc.kimp=BTC 김프 %' : ''}\n자료(JSON): ${JSON.stringify(data)}`;
   return { system, user };

@@ -69,7 +69,7 @@ const logAdd = row => { try { save(M3.log, [...m3Log(), row].slice(-M3.keep)); }
 // ══ ① 📝 다인 약한 관망 ═════════════════════════════════════════════════
 // 위험 칸 (agents RISKS) → 약함/강함 · 모르는 칸은 강함 (안전 쪽)
 export const DS_WEAK_CODE = Object.freeze({ sell_pressure: '1분 매도 우세', no_volume: '거래량 조금 부족' });
-export const DS_STRONG_CODE = Object.freeze({ notice: '공지·유의', btc_drop: 'BTC 급락', thin_book: '호가 얇음', downtrend: '하락 추세', chasing_top: '꼭대기 추격', resistance: '바로 위 저항·매도벽', data_conflict: '데이터 충돌' });
+export const DS_STRONG_CODE = Object.freeze({ notice: '공지·유의', btc_drop: 'BTC 급락', thin_book: '호가 얇음', downtrend: '하락 추세', chasing_top: '꼭대기 추격', resistance: '바로 위 저항·매도벽', data_conflict: '데이터 충돌', market_weak: '시장 전체 약세' });
 // 글 (다인 요약·논지·위험 근거·경고) 에서 찾는 말
 export const DS_STRONG_TXT = Object.freeze([
   [/손절.{0,10}(멀|넓|깊)|손실 ?한도/, '손절이 멂·손실 한도'],

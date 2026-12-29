@@ -22,7 +22,7 @@ import { warnBlock } from './market.js';
 
 export const DPS = Object.freeze({ bands: Object.freeze([[40, 1], [60, 0.75], [80, 0.5]]) /* v228.180 반대 강도 < 문턱 → 배수 · 80↑ 안 삼 */, lo: 3.0 /* = 🏅 점수 가산 3점↑ 칸 (scorebonus SB.lo · 테스트가 같은지 봄) */, k: 0.5, conf: 70, n: 15, minN: 8, sumMin: 0, offMs: 3 * 86400e3, st: 'dainPassSt', keep: 60, minKRW: 6000 });
 // 확신 70↑ 이면 멈추는 단단한 위험 칸 (agents RISKS) · resistance(바로 위 저항·매도벽) · no_volume(거래대금 없이 오름)은 보통 이유
-export const DP_HARD = Object.freeze({ notice: '유의·종료 공지', btc_drop: 'BTC 급락', thin_book: '호가 얇음·밀림 큼', downtrend: '하락 추세', chasing_top: '꼭대기 추격', sell_pressure: '체결 매도 쏠림', data_conflict: '데이터 충돌' });
+export const DP_HARD = Object.freeze({ notice: '유의·종료 공지', btc_drop: 'BTC 급락', thin_book: '호가 얇음·밀림 큼', downtrend: '하락 추세', chasing_top: '꼭대기 추격', sell_pressure: '체결 매도 쏠림', data_conflict: '데이터 충돌', market_weak: '시장 전체 약세' });
 const DP_SOFT = Object.freeze({ resistance: '바로 위 저항·매도벽', no_volume: '거래대금 없이 오름' });
 const fin = Number.isFinite;
 const r2 = v => Math.round(v * 100) / 100;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const mem = new Map();
 globalThis.localStorage ||= { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const { LLM, dyn, late, splitSystem, chooseTtl, ACE_TTL } = await import('../../app/js/llm.js');
-const { preamble, withGuide, NUM_JUDGE, runResearch } = await import('../../app/js/agents.js');
+const { preamble, withGuide, NUM_JUDGE, NUM_ACE, runResearch } = await import('../../app/js/agents.js');
 const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
 
 // 승우 결재 회의 자료 (수칙·교훈·채점·과외·공유 기억 · 남은 시간 · ⭐ · 장면 · 숫자 토론)
@@ -28,7 +28,7 @@ function prefix(b) {
 }
 const fullText = b => [...b.system.map(x => x.text), ...(Array.isArray(b.messages[0].content) ? b.messages[0].content.map(x => x.text) : [b.messages[0].content])].join('\n');
 // 내용 조각: 줄 단위 (숫자 토론 설명은 자리만 옮겼으니 따로 세고 빼서 비교)
-const sections = t => { const n = t.split(NUM_JUDGE.trim()).length - 1; return [`숫자 토론 설명 ×${n}`, ...t.split(NUM_JUDGE).join('').split(NUM_JUDGE.trim()).join('').split('\n').map(s => s.trim()).filter(Boolean)].sort(); };
+const sections = t => { const n = t.split(NUM_JUDGE.trim()).length - 1; return [`숫자 토론 설명 ×${n}`, ...t.split(NUM_ACE).join('').split(NUM_ACE.trim()).join('').split(NUM_JUDGE).join('').split(NUM_JUDGE.trim()).join('').split('\n').map(s => s.trim()).filter(Boolean)].sort(); };
 
 test('💾 승우 요청 두 번 (시장 자료·남은 시간 다름): 캐시 표시까지 앞부분이 글자 그대로 같음 · 고정 지시문 맨 앞 · 회의 자료는 뒤', () => {
   const llm = new LLM({ model: 'claude-opus-5-5' });

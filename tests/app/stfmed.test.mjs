@@ -46,7 +46,7 @@ test('🤝 범위 밖은 aa42524 와 같은 요청: 민재·재윤·헌재 코�
   // 민재·재윤·헌재 (mixa.js): 파일 그대로 + 실제 요청 칸 = Haiku 깊게 · 8000 · 30초
   const base = at0(BASE, 'app/js/mixa.js');
   const noRef = t => t.split('\n').filter(l => !l.includes('🧮 v228.92') && !l.includes('🤝 v228.100')).join('\n'); // 🤝 v228.100 합의·재정리 줄 (더한 줄만 · 하루 한도 합 · 카드 두 번째 줄 · 요청 값은 그대로) // 🧮 v228.92 증명 심판 줄 (실전으로 가기 전 관문 · 요청 값은 그대로)만 빼고 비교
-  if (base != null) assert.equal(noRef(read('app/js/mixa.js')), base, 'mixa.js 그대로 (심판 줄 빼고)');
+  if (base != null) assert.equal(noRef(read('app/js/mixa.js')).replace('앞으로 20~40분 안에', '앞으로 1시간 안에') /* ⏱ v228.194 대표님 */, base, 'mixa.js 그대로 (심판 줄 빼고)');
   assert.deepEqual([X.MXA.model, X.MXA.effort, X.MXA.think, X.MXA.maxTokens, X.MXA.timeoutMs], ['claude-haiku-5-5', 'high', 'adaptive', 8000, 30e3]);
   const reqs = []; const llm = { ask: async q => { reqs.push(q); return { json: { items: [{ market: 'KRW-A', score: 1, view: 'x' }] } }; } };
   for (const who of X.MX_WHO) await X.mxAsk(llm, who, { items: [{ market: 'KRW-A', score: 1 }] }, { snap: { picks: [{ market: 'KRW-A', name: '에이' }] } }, { live: true });
@@ -139,7 +139,7 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(html, /Haiku 매우 깊게/, '승우 글 (v228.87 매우 깊게)');
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
-  assert.match(read('app/sw.js'), /pt-v228\.193/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.193'/);
+  assert.match(read('app/sw.js'), /pt-v228\.194/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.194'/);
 });
 
 test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {

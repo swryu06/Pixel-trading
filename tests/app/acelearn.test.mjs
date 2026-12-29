@@ -45,7 +45,7 @@ test('🧪 지시문 줄: 10분 기억 · 끄면 없음 · 승우 결재 user �
   assert.equal(L.alMissBlock({ aceMiss: 'off' }, NOW), '');
   const ag = read('app/js/agents.js');
   assert.match(ag, /const mxA = skip \? '' : \(\(\) => \{ try \{ return alMissBlock\(ctx\.cfg\); \}/);
-  assert.match(ag, /\$\{lmA \? `\\n\\n\$\{lmA\}` : ''\}\$\{mxA \? `\\n\\n\$\{mxA\}` : ''\}`/);
+  assert.match(ag, /\$\{lmA \? `\\n\\n\$\{lmA\}` : ''\}\$\{mxA \? `\\n\\n\$\{mxA\}` : ''\}\$\{mwUser\(ctx\)\}`/);
   assert.equal((ag.match(/alMissBlock\(/g) || []).length, 1, '회의 결재 한 곳만');
   localStorage.removeItem('pt.holdBook'); L.alMissReset();
 });

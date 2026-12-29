@@ -12,7 +12,7 @@ const fin = Number.isFinite;
 export const SD = Object.freeze({ key: 'scoreDiag', recent: 3, prior: 7, keep: 14, minTeam: 5, minAce: 3, minStaff: 3 });
 const STAFF = ['TARO', 'TARO_CODE', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE'];
 const AG = ['TARO', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE', 'TARO_CODE'];
-export const RISK_KO = { sell_pressure: '체결 매도 쏠림', chasing_top: '고점 추격', no_volume: '거래대금 없음', notice: '유의 공지', thin_book: '호가 얇음', btc_drop: 'BTC 급락', data_conflict: '데이터 충돌', resistance: '바로 위 저항', downtrend: '하락 추세' };
+export const RISK_KO = { sell_pressure: '체결 매도 쏠림', chasing_top: '고점 추격', no_volume: '거래대금 없음', notice: '유의 공지', thin_book: '호가 얇음', btc_drop: 'BTC 급락', data_conflict: '데이터 충돌', resistance: '바로 위 저항', downtrend: '하락 추세', market_weak: '시장 약세' };
 const kday = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const avg = xs => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);

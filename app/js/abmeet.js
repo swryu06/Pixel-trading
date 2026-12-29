@@ -184,7 +184,7 @@ export function tagOf(r, out = '') {
   return ['weak', 'orc', 'zocap', 'insp'].includes(rs) ? rs : 'etc';
 }
 export const TAG_KO = Object.freeze({ floor: '🧱 코드 바닥(R:R)', risk: '🛡 위원회 기각', zen: '📝 다인 관망', conf: '확신 기준', lowconf: '🎚 확신도', fee: '💸 수수료', gate: '매수 직전 관문', bar: '기준 미달', nocode: '근거 없는 기각', weak: '점수 미달', orc: '🔮 거절 예측', zocap: '🧑‍⚖️ 승우 한도', insp: '🔍 다인 감사', etc: '기타',
-  resistance: '바로 위 저항', chasing_top: '꼭대기 추격', sell_pressure: '매도 쏠림', no_volume: '거래 없음', notice: '공지', thin_book: '호가 얇음', btc_drop: 'BTC 급락', data_conflict: '숫자 안 맞음', downtrend: '하락 추세' });
+  resistance: '바로 위 저항', chasing_top: '꼭대기 추격', sell_pressure: '매도 쏠림', no_volume: '거래 없음', notice: '공지', thin_book: '호가 얇음', btc_drop: 'BTC 급락', data_conflict: '숫자 안 맞음', downtrend: '하락 추세', market_weak: '시장 약세' });
 
 // ── 🔎 하루 칸 (승우 앞/뒤 · 직원 찬반 · ⭐) ─────────────────────────────
 const STAFF = Object.freeze(['an', 'dn', 'tg', 'sj', 'mh', 'sw']);
