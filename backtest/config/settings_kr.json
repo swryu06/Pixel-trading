@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "generated_from": "kr_combo_search.py",
+  "period": {
+    "start": "2024-12-29",
+    "split": "2025-12-29",
+    "end": "2026-12-29"
+  },
+  "costs": {
+    "stock_roundtrip_pct": 0.33,
+    "etf_roundtrip_pct": 0.13,
+    "tax_sell_pct_stock": 0.2,
+    "fee_side_pct": 0.015,
+    "slippage_side_pct": 0.05
+  },
+  "rules": {
+    "integer_shares": true,
+    "no_lookahead": true,
+    "stop_before_take_same_day": true
+  },
+  "recommended": {
+    "rank": 1,
+    "seed_krw": 500000,
+    "expected_monthly_trades": 8.8,
+    "backtest": {
+      "first_year_pct": 10.37,
+      "recent_year_pct": 20.39,
+      "total_pct": 30.05,
+      "cagr_pct": 14.07,
+      "mdd_pct": -7.38
+    },
+    "sleeves": [
+      {
+        "ticker": "229200",
+        "name": "KODEX 코스닥150",
+        "type": "ETF",
+        "weight": 0.4,
+        "strategy": {
+          "type": "ma20_swing",
+          "entry": "ma20_cross_up_next_open",
+          "take_profit_pct": 10.0,
+          "stop_loss_pct": 5.0,
+          "exit_on_ma20_break": "next_open"
+        }
+      },
+      {
+        "ticker": "091160",
+        "name": "KODEX 반도체",
+        "type": "ETF",
+        "weight": 0.6,
+        "strategy": {
+          "type": "breakout",
+          "k": 0.6,
+          "ma20_filter": false,
+          "exit": "close_same_day"
+        }
+      }
+    ]
+  },
+  "alternatives": [
+    {
+      "rank": 2,
+      "seed_krw": 500000,
+      "expected_monthly_trades": 9.7,
+      "backtest": {
+        "first_year_pct": 10.71,
+        "recent_year_pct": 16.63,
+        "total_pct": 25.29,
+        "cagr_pct": 11.96,
+        "mdd_pct": -6.31
+      },
+      "sleeves": [
+        {
+          "ticker": "229200",
+          "name": "KODEX 코스닥150",
+          "type": "ETF",
+          "weight": 0.3,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 10.0,
+            "stop_loss_pct": 5.0,
+            "exit_on_ma20_break": "next_open"
+          }
+        },
+        {
+          "ticker": "091160",
+          "name": "KODEX 반도체",
+          "type": "ETF",
+          "weight": 0.4,
+          "strategy": {
+            "type": "breakout",
+            "k": 0.6,
+            "ma20_filter": false,
+            "exit": "close_same_day"
+          }
+        },
+        {
+          "ticker": "305720",
+          "name": "KODEX 2차전지산업",
+          "type": "ETF",
+          "weight": 0.3,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 5.0,
+            "stop_loss_pct": 2.5,
+            "exit_on_ma20_break": "next_open"
+          }
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "seed_krw": 500000,
+      "expected_monthly_trades": 2.0,
+      "backtest": {
+        "first_year_pct": 9.97,
+        "recent_year_pct": 18.42,
+        "total_pct": 22.63,
+        "cagr_pct": 10.76,
+        "mdd_pct": -7.17
+      },
+      "sleeves": [
+        {
+          "ticker": "091160",
+          "name": "KODEX 반도체",
+          "type": "ETF",
+          "weight": 0.5,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 7.0,
+            "stop_loss_pct": 3.5,
+            "exit_on_ma20_break": "next_open"
+          }
+        },
+        {
+          "ticker": "305720",
+          "name": "KODEX 2차전지산업",
+          "type": "ETF",
+          "weight": 0.5,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 5.0,
+            "stop_loss_pct": 2.5,
+            "exit_on_ma20_break": "next_open"
+          }
+        }
+      ]
+    }
+  ]
+}
