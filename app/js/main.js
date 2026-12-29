@@ -149,6 +149,7 @@ import { pbInstall, pbNow, pbHtml, pbLine } from './proofboard.js'; // 🧪 v228
 import { spInstall, spLoad as shpLoad, spIn as shpIn, spHtml as shpHtml, setupSp } from './shprune.js'; // 🧹 v228.69 오래된 그림자 정리 (고리 · 📋 · 버튼)
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
+import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 (📋 줄 · 카드)
 import { mrRows } from './mixre.js'; // 🤝 v228.100 합의·재정리 (🤝 카드 두 번째 줄)
@@ -959,6 +960,8 @@ try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' })
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
 try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 B1 연구실 회의실 (서버 페이지 · 서버 없는 폰) · 못 달면 게시판 없이 예전 그대로 */ }
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
+try { dzInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📉 v228.195 매수 금액 조절 (sfInstall 사다리 바깥 고리 · 못 달면 예전 크기) */ }
+try { xeInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* ⚖ v228.195 파는 방법 고르기 (못 달면 예전 그대로) */ }
 { let su = null, suAt = 0; try { shInstall(engine, { send: () => SRV_HOST, get: () => { const t = Date.now(); if (t - suAt > 300e3) { suAt = t; try { su = S.storeUsage(); } catch { su = null; } } let errs = null; try { errs = ebList(); } catch { errs = null; } return { usage: su, errs, bxOk: (() => { try { return linkOf('bithumb').ok; } catch { return 0; } })() }; } }); } catch { /* 🩺 v228.69 재기만 */ } }
 setInterval(() => { try { if ((SRV_HOST || !S.srvView()) && !engine.roOn) mrTick({ cfg: engine.cfg, trades: J.trades() }).catch(() => {}); } catch { /* 📅 v228.69 다음 분 */ } }, 60e3);
 try { rpInstall(engine, { idle: () => srvIdle(engine) }); spInstall(engine); pbInstall(engine); /* 🧪 v228.92 */ } catch { /* ⏩🧹 v228.69 고리를 못 달면 검사·정리만 빠짐 (증명 관문·설정 그대로) */ }
@@ -2308,6 +2311,7 @@ function fillForm(over = null) {
   if (f.elements.tkMaker) f.elements.tkMaker.value = ['auto', 'shadow', 'off'].includes(c.tkMaker) ? c.tkMaker : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
   if (f.elements.yjCombo) f.elements.yjCombo.value = ['auto', 'shadow', 'off'].includes(c.yjCombo) ? c.yjCombo : 'auto'; // 🧪 v228.193
+  if (f.elements.dynSize) f.elements.dynSize.value = c.dynSize === 'off' ? 'off' : 'on'; if (f.elements.exitEv) f.elements.exitEv.value = ['auto', 'shadow', 'off'].includes(c.exitEv) ? c.exitEv : 'auto'; // 📉⚖ v228.195
   if (f.elements.tkRR) f.elements.tkRR.value = ['auto', 'shadow', 'off'].includes(c.tkRR) ? c.tkRR : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) f.elements.tkExh.value = ['auto', 'shadow', 'off'].includes(c.tkExh) ? c.tkExh : 'auto'; // 🌋
   if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
@@ -2547,6 +2551,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tkMaker) c.tkMaker = ['auto', 'shadow', 'off'].includes(f.elements.tkMaker.value) ? f.elements.tkMaker.value : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
   if (f.elements.yjCombo) c.yjCombo = ['auto', 'shadow', 'off'].includes(f.elements.yjCombo.value) ? f.elements.yjCombo.value : 'auto'; // 🧪 v228.193
+  if (f.elements.dynSize) c.dynSize = f.elements.dynSize.value === 'off' ? 'off' : 'on'; if (f.elements.exitEv) c.exitEv = ['auto', 'shadow', 'off'].includes(f.elements.exitEv.value) ? f.elements.exitEv.value : 'auto'; // 📉⚖ v228.195
   if (f.elements.tkRR) c.tkRR = ['auto', 'shadow', 'off'].includes(f.elements.tkRR.value) ? f.elements.tkRR.value : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) c.tkExh = ['auto', 'shadow', 'off'].includes(f.elements.tkExh.value) ? f.elements.tkExh.value : 'auto'; // 🌋
   if (f.elements.huntDip) c.huntDip = ['auto', 'shadow', 'off'].includes(f.elements.huntDip.value) ? f.elements.huntDip.value : 'auto'; // 🔥↘ v228.128
