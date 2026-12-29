@@ -208,7 +208,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 export const MORE_KEYS = Object.freeze(['aceCondLog', 'aceDainBook', 'aceDainLog', 'aceFlowLog', 'aceHkLog', 'aceMoreBook', 'aceMoreLog', 'aceNoteLog', 'acevoLog',
   'chaseLog', 'confirmLog', 'dainHkLog', 'depthLog', 'deskLockLog', 'dprLog', 'driftLog', 'dupWaitLog', 'exitxLog', 'fastLog', 'holdBook', 'inspLog',
   'jhCalLog', 'jhFlowLog', 'jhTmLog', 'jhUpLog', 'labIaLog', 'leadLog', 'mfeTgtLog', 'replayLog', 'rplanLog', 'simPassLog', 'sqzHistLog', 'sspLog', 'staleLog',
-  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog']);
+  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog', 'meetRep']);
 for (const k of MORE_KEYS) GUARD_LABEL[k] ??= '🗃 그림자 기록 ' + k;
 // 🧺 켤 때·소율 점검 때: 폰 저장소가 SPILL.hi% 넘으면 남은 큰 기록(SPILL.minBytes 이상 · 목록·묶음)을 큰 것부터 SPILL.lo% 밑까지 옮김
 //  어디로 옮겼는지는 큰 저장소 안 '__more' 에 (폰 저장소에 안 남김 · 백업·서버 동기화에 안 섞임)
@@ -819,6 +819,7 @@ export const DEFAULT_SETTINGS = {
   yjCombo: 'auto',               // 🧪 v228.193 유진 1,500가지 시험: 'auto' 일주일에 한 번 앞기간에서 고르고 뒷기간에서 확인 → 모의 비교 → 증명되면 실전 (절반부터 · 나쁘면 되돌림) | 'shadow' 실전 없이 | 'off' (yjcombo.js)
   dynSize: 'on',                 // 📉 v228.195 승우 매수 금액 조절: 연속 손실·오늘 손익·비트코인 흔들림으로 ×0.25~×1.0 (줄이기만 · 6,000원 바닥 · 실전만) | 'off' (dynsize.js)
   exitEv: 'auto',                // ⚖ v228.195 지훈 파는 방법 고르기: 전부 / 절반+본전 손절 / 5분 더 → 20번 비교 뒤 지금보다 확실히 나으면 실전 | 'shadow' 비교만 | 'off' (exitev.js)
+  meetRep: 'on',                 // 📑 v228.196 회의 리포트 · 코드 자습: 저장 + 여러 번 맞은 교훈을 바로 실전 회의에 (AI 0원) | 'save' 저장만 | 'off' (meetrep.js)
   tkRR: 'auto',                  // 🔧 점검 ⑤ 📐 유진 기술 길 목표 1.5배: 'auto' 그림자 먼저 (지금 목표 vs 비용 뺀 목표 ≥ 손절 × 1.5) → 증명(30짝·평균 차이>0·t>1.5·🧮 심판)되면 실전 (실전 20번 손해면 되돌림) | 'shadow' 기록만 | 'off'
   rrV1: 1,                       // 🔧 점검 ⑤ 새로 설치한 폰은 옮기기 필요 없음
   tkExh: 'auto',                 // 🌋 유진 극단 몰림 거르기: 'auto' 그림자 먼저 (체결 매수 95%↑ · 금액 ×10↑ 신호 → 첫 되돌림 vs 두 번째 눌림) → 증명(20짝·평균 차이>0·t>1.5·🧮 심판)되면 실전 (실전 15번 손해면 되돌림) | 'shadow' 기록만 | 'off'

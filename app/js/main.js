@@ -150,6 +150,7 @@ import { spInstall, spLoad as shpLoad, spIn as shpIn, spHtml as shpHtml, setupSp
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
+import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
 import { mxHtml, mxCard } from './mixa.js'; // 🤝 v228.84 코드+Haiku 해석 (📋 줄 · 카드)
 import { mrRows } from './mixre.js'; // 🤝 v228.100 합의·재정리 (🤝 카드 두 번째 줄)
@@ -737,15 +738,22 @@ const reloadSafe = async () => {
 const bkMsg = t => { const el = $('#bk-msg'); if (el) el.textContent = t; const el2 = $('#bk-day'); if (el2) el2.textContent = t; };
 const bkDone = () => S.save('bkDay', engine.ph().kst.date);
 // 백업 글 → 파일 (공유 창 · 안 되면 내려받기) → 'share' · 'dl' · '' (취소)
-async function bkFile(b, name) {
-  const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
-  const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+async function bkFile(b, name) { return blobFile(new Blob([JSON.stringify(b)], { type: 'application/json' }), name); }
+async function blobFile(blob, name) { // 📑 v228.196 (백업 · 회의 리포트가 같이 씀)
+  const file = typeof File === 'function' ? new File([blob], name, { type: blob.type }) : null;
   try {
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return 'share'; }
   } catch (e) { if (e?.name === 'AbortError') return ''; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   return 'dl';
+}
+// 📑 v228.196 회의 리포트 받기 (서버 모드 폰은 서버가 보낸 기록 · 키 값은 *** 로 지움)
+async function mrpFile(kind) {
+  const rows = mrpRows(); if (!rows.length) return;
+  const fs = repFiles(kind === 'last' ? rows.slice(-1) : rows, J.trades(), SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string'));
+  if (kind === 'last') { const [n, t] = fs.at(-1); await blobFile(new Blob([t], { type: 'text/markdown;charset=utf-8' }), n.split('/').slice(1).join('_')); }
+  else await blobFile(new Blob([zipOf(fs)], { type: 'application/zip' }), `pixel-reports-${engine.ph().kst.date}.zip`);
 }
 async function saveBackup() {
   const b = makeBackup(S.backupLS()), name = `pixel-trading-backup-${kstDay(b.at)}.json`;
@@ -962,6 +970,7 @@ try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
 try { dzInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📉 v228.195 매수 금액 조절 (sfInstall 사다리 바깥 고리 · 못 달면 예전 크기) */ }
 try { xeInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* ⚖ v228.195 파는 방법 고르기 (못 달면 예전 그대로) */ }
+try { mrpInstall(engine, { on: () => !S.srvView(), secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string') }); } catch { /* 📑 v228.196 회의 리포트 · 코드 자습 (못 달면 예전 회의 그대로) */ }
 { let su = null, suAt = 0; try { shInstall(engine, { send: () => SRV_HOST, get: () => { const t = Date.now(); if (t - suAt > 300e3) { suAt = t; try { su = S.storeUsage(); } catch { su = null; } } let errs = null; try { errs = ebList(); } catch { errs = null; } return { usage: su, errs, bxOk: (() => { try { return linkOf('bithumb').ok; } catch { return 0; } })() }; } }); } catch { /* 🩺 v228.69 재기만 */ } }
 setInterval(() => { try { if ((SRV_HOST || !S.srvView()) && !engine.roOn) mrTick({ cfg: engine.cfg, trades: J.trades() }).catch(() => {}); } catch { /* 📅 v228.69 다음 분 */ } }, 60e3);
 try { rpInstall(engine, { idle: () => srvIdle(engine) }); spInstall(engine); pbInstall(engine); /* 🧪 v228.92 */ } catch { /* ⏩🧹 v228.69 고리를 못 달면 검사·정리만 빠짐 (증명 관문·설정 그대로) */ }
@@ -1846,6 +1855,7 @@ function renderRecord0() {
   const ms = S.load('meetings', []).slice(-10).reverse();
   $('#meetings').innerHTML = ms.map((m, i) => `<button type="button" class="mt" data-m="${i}"><b>▶ ${esc(m.name || '회의')}${sidHtml(mTag(m.no), esc)} · ${esc({ BUY: '매수', HOLD: '관망', AVOID: '회피' }[m.decision] || m.decision || '')}</b><span>${new Date(m.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · ${m.lines.length}마디</span></button>`).join('') || '<p class="empty">아직 회의 기록이 없습니다.</p>';
   $('#meetings').querySelectorAll('[data-m]').forEach(b => b.onclick = () => replay(ms[+b.dataset.m]));
+  { const el = $('#mrpcard'); if (el) { try { el.innerHTML = mrpCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">리포트를 못 그렸어요: ${esc(e.message)}</p>`; } if (!el.dataset.on) { el.dataset.on = '1'; el.addEventListener('click', ev => { const b = ev.target?.closest?.('[data-mrp]'); if (b) mrpFile(b.dataset.mrp).catch(e => alert(`파일을 못 만들었어요: ${e.message}`)); }); } } } // 📑 v228.196 회의 리포트
   const mode = engine.cfg.mode, s = J.stats(mode);
   const pf = s.pf === Infinity ? '∞' : s.pf ?? '—';
   $('#stats').innerHTML = `<div class="grid3">
@@ -2312,6 +2322,7 @@ function fillForm(over = null) {
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
   if (f.elements.yjCombo) f.elements.yjCombo.value = ['auto', 'shadow', 'off'].includes(c.yjCombo) ? c.yjCombo : 'auto'; // 🧪 v228.193
   if (f.elements.dynSize) f.elements.dynSize.value = c.dynSize === 'off' ? 'off' : 'on'; if (f.elements.exitEv) f.elements.exitEv.value = ['auto', 'shadow', 'off'].includes(c.exitEv) ? c.exitEv : 'auto'; // 📉⚖ v228.195
+  if (f.elements.meetRep) f.elements.meetRep.value = mrpMode(c); // 📑 v228.196
   if (f.elements.tkRR) f.elements.tkRR.value = ['auto', 'shadow', 'off'].includes(c.tkRR) ? c.tkRR : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) f.elements.tkExh.value = ['auto', 'shadow', 'off'].includes(c.tkExh) ? c.tkExh : 'auto'; // 🌋
   if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
@@ -2552,6 +2563,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
   if (f.elements.yjCombo) c.yjCombo = ['auto', 'shadow', 'off'].includes(f.elements.yjCombo.value) ? f.elements.yjCombo.value : 'auto'; // 🧪 v228.193
   if (f.elements.dynSize) c.dynSize = f.elements.dynSize.value === 'off' ? 'off' : 'on'; if (f.elements.exitEv) c.exitEv = ['auto', 'shadow', 'off'].includes(f.elements.exitEv.value) ? f.elements.exitEv.value : 'auto'; // 📉⚖ v228.195
+  if (f.elements.meetRep) c.meetRep = ['on', 'save', 'off'].includes(f.elements.meetRep.value) ? f.elements.meetRep.value : 'on'; // 📑 v228.196
   if (f.elements.tkRR) c.tkRR = ['auto', 'shadow', 'off'].includes(f.elements.tkRR.value) ? f.elements.tkRR.value : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) c.tkExh = ['auto', 'shadow', 'off'].includes(f.elements.tkExh.value) ? f.elements.tkExh.value : 'auto'; // 🌋
   if (f.elements.huntDip) c.huntDip = ['auto', 'shadow', 'off'].includes(f.elements.huntDip.value) ? f.elements.huntDip.value : 'auto'; // 🔥↘ v228.128
