@@ -122,7 +122,7 @@ test('③ 이긴 복기: 복기실 장면 없음 · 유진 한 줄 · 🧭 목�
   const a = ylEng(), n = Y.ylOnClose(a.eng, tr(), pos, T0 + 1000 * H + 600e3);
   assert.equal(n.d, 0.42); assert.equal(a.rv.length, 0, '장면 없음');
   const said = a.said.filter(x => /✅ 이긴 복기/.test(x[1])); assert.equal(said.length, 1); assert.equal(said[0][0], 'DESK', '유진 한 줄');
-  assert.match(said[0][1], /^✅ 이긴 복기: 새턴 \+0\.42% · 이긴 이유: [^(]+\(진 매매는 보통 [^)]+\).* · 비슷한 매수 \d+건 승률 \d+%/); assert.match(said[0][1], /15분 고점 0\.8% 아래에서 삼/);
+  assert.match(said[0][1], /^✅ 이긴 복기: 새턴 \+0\.42% · 산 이유: 기술 신호 박스 상단 돌파 · 이긴 이유: [^(]+\(진 매매는 보통 [^)]+\).* · 비슷한 매수 \d+건 승률 \d+%/); assert.match(said[0][1], /15분 고점 0\.8% 아래에서 삼/);
   const st = Y.ylLoad(); assert.equal(st.rw.length, 1); assert.equal(st.rw[0].id, n.id); assert.equal(st.rv, null, '손절 복기 칸은 안 건드림');
   // 손절은 장면 그대로 (마지막 복기에 이 손절 id)
   const b = ylEng(); const m = Y.ylOnClose(b.eng, tr({ pct: -0.5, why: 'stop', exit: 99.5 }), { yl: { ...pos.yl, f: { hi15: 0.1, rsi: 70, p20: 0.9 } } }, T0 + 1001 * H);

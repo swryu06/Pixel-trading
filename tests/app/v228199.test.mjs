@@ -37,6 +37,7 @@ test('📈 재설치 없는 시세: 조회 명령만 · 폰으로 가는 기록 
   const src = C.makeStkSource({ srv: () => st, base: () => 'https://x', fetchImpl: async () => ({ ok: false, status: 400 }), now: () => T0 });
   const k = await src.get('091160.KS'); assert.equal(C.stripCell('091160.KS', k.bars).chg, '+10.00%');
   const f = await src.get('KRW=X'); assert.equal(C.stripCell('KRW=X', f.bars).px, '1,440.5원'); assert.equal(C.stripCell('KRW=X', f.bars).chg, '오늘부터 모음');
+  const w = await C.makeStkSource({ note: () => '서버 새 버전 기다리는 중 (지금 v228.197)', base: () => 'https://x', fetchImpl: async () => ({ ok: false, status: 400 }) }).get('069500.KS'); assert.equal(C.stripCell('069500.KS', w.bars, w.err).chg, '서버 새 버전 뒤');
   st = C.mqPut(st, { fx: 1454.905 }, T0 + 864e5); assert.equal(C.stripCell('KRW=X', C.mqBars(st, 'KRW=X')).chg, '+1.00%');
   assert.equal(C.mqPut(st, { fx: 0 }), null); assert.equal(await C.mqPull(async () => ({ ok: false, why: '토스 키 없음' }), {}), false);
 });
@@ -50,4 +51,13 @@ test('🎯 유진이 판 것은 유진이 말함 · 회의 코인·산 말은 �
   ui.say('BLITZ', '익절: 밈코인 ☁️T-183 +0.40% (12원, 수수료 포함)'); ui.say('BLITZ', '니어프로토콜 ☁️T-182 1.000000개를 평균 10원에 샀습니다. 손절 9 · 목표 11');
   ui.say('WATCH', '니어프로토콜 ☁️T-182 손절선에 닿아 팝니다'); ui.say('ACE', 'T-182 팔');
   assert.deepEqual(said, ['DESK', 'DESK', 'BLITZ', 'BLITZ', 'WATCH', 'ACE'].map((x, i) => (i === 4 ? 'DESK' : x)));
+});
+test('🎯 v228.200 복기에 산 이유: 켜졌던 신호 이름 · 특별한 점 없음은 안 나옴 · 예전 노트도', async () => {
+  const Y = await import('../../app/js/yjrv.js'), L = await import('../../app/js/yjlearn.js');
+  assert.equal(Y.yrWhyOf({ dk: { f: 'BDE' } }), '눌림 반등 + 오름 추세 + 사는 체결이 많음'); assert.equal(Y.yrWhyOf({ dk: { f: 'C', sk: 'flow', re: 1 } }), '눌림 재진입 + 체결 몰림 + 사려는 호가가 많음');
+  assert.equal(Y.yrWhyOf(null, 'RSI 과매도 반등'), '기술 신호 RSI 과매도 반등'); assert.equal(Y.yrWhyOf(null), '');
+  const n = { id: 'a', nm: '니어프로토콜', L: 'desk', G: 'desk:E', d: 0.15, wy: '눌림 반등 + 오름 추세', f: {}, w: 'trail' };
+  assert.equal(Y.yrWinLine(n, [], []), '산 이유: 눌림 반등 + 오름 추세 · 이긴 이유는 아직 못 가림 (숫자는 평소와 비슷)');
+  assert.match(Y.yrWinLine({ ...n, wy: undefined }, [], []), /^산 이유: 눌림 반등 · /);
+  const s = L.ylScript(n, L.ylLoad(), [], T0); assert.equal(s.lines.filter(x => /산 이유/.test(x.t)).length, 1); assert.ok(s.lines.length <= 8); assert.doesNotMatch(JSON.stringify(s), /특별한 점/);
 });

@@ -57,7 +57,7 @@ export function xBadge(bars) { const x = lastChg(bars); return x ? { up: x.pct >
 export function stripCell(sym, bars, err = '') {
   const x = lastChg(bars), n = isX(sym) ? XTRA[sym].s : sym;
   if (!x && bars?.length === 1 && +bars[0].c > 0) return { sym, n, px: fmtPx(sym, bars[0].c), chg: '오늘부터 모음', cls: '' }; // 📈 v228.199
-  return { sym, n, px: x ? fmtPx(sym, x.px) : '—', chg: x ? pctT(x.pct) : err ? (isX(sym) ? '서버가 받는 중' : '못 받음') : '…', cls: x ? (x.pct > 0 ? 'up' : x.pct < 0 ? 'dn' : '') : '' };
+  return { sym, n, px: x ? fmtPx(sym, x.px) : '—', chg: x ? pctT(x.pct) : err ? (isX(sym) ? (/서버 새 버전/.test(err) ? '서버 새 버전 뒤' : '서버가 받는 중') : '못 받음') : '…', cls: x ? (x.pct > 0 ? 'up' : x.pct < 0 ? 'dn' : '') : '' };
 }
 
 // 고를 수 있는 종목: 기본 4 + TSLL 은 장부가 쓸 때만 (받을 종목에 있거나 거래가 있으면)
@@ -103,7 +103,7 @@ export function marksOf(trades) {
 }
 
 // ── 📥 시세: 엔진 일봉 → 전달 서버 (30분 기억 · 실패면 옛 것 · 그것도 없으면 오류 글)
-export function makeStkSource({ srv = () => null, local = () => null, base = () => '', key = () => '', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now() } = {}) {
+export function makeStkSource({ srv = () => null, note = () => '', local = () => null, base = () => '', key = () => '', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now() } = {}) {
   const C = new Map(), busy = new Map();
   async function relay(sym) {
     const b = base(); if (!b) throw new Error('⚙ 서버 고정 IP 없음');
@@ -123,6 +123,7 @@ export function makeStkSource({ srv = () => null, local = () => null, base = () 
     try { const bars = await busy.get(sym); C.set(sym, { at: now(), bars }); return { bars, src: 'relay' }; } catch (e) {
       if (c) return { bars: c.bars, src: 'relay', stale: true };
       if (sb?.length) return { bars: sb, src: 'srv' };
+      if (isX(sym)) { let w = ''; try { w = String(note() || ''); } catch { w = ''; } return { bars: null, src: 'none', err: w || '서버가 받는 중' }; } // 🔄 v228.200
       return { bars: null, src: 'none', err: String(e?.message || e).slice(0, 40) };
     }
   }

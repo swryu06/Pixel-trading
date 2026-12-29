@@ -1123,10 +1123,10 @@ try {
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
 // 📈 v228.182 작은 차트 창 주식: 일봉은 이 기계 주식 엔진 것 먼저 · 표시는 ☁️ 서버 상태 'sl' 의 mk (보기만 폰) · 아니면 이 기계 장부 (실전이면 실전 장부)
 function stkChartIn() {
-  const src = makeStkSource({ srv: () => S.load(MQ.key, null), local: s => stkMock?.barsOf?.(s) || null, base: () => relayBase(engine.cfg?.relayIP), key: () => engine.cfg?.relayKey || '' });
+  const src = makeStkSource({ srv: () => S.load(MQ.key, null), note: () => { const v = String(viewer?.V?.M?.v || '').replace(/^pt-/, ''); return viewer?.on && v && v !== APP_V ? `서버 새 버전 기다리는 중 (지금 ${v})` : ''; }, local: s => stkMock?.barsOf?.(s) || null, base: () => relayBase(engine.cfg?.relayIP), key: () => engine.cfg?.relayKey || '' });
   const local = () => { const L = stkMock?.liveState?.(), live = engine.cfg?.stockLive === true && L?.live?.on; return (live ? L : stkMock?.state?.())?.trades || []; };
   return {
-    bars: sym => src.get(sym),
+    bars: sym => src.get(sym), keep: () => { if (viewer?.on) S.load(MQ.key, null); }, // 🔄 v228.200 서버 값이 바뀌면 받게 (읽은 기록만 따라옴)
     marks: () => { try { const mk = engine.st?.slView?.mk; if (viewer?.on && Array.isArray(mk)) return mk; } catch { /* 아래 */ } try { return marksOf(local()); } catch { return []; } },
     need: () => { try { const st = stkMock?.state?.(); return v1Need(st?.v === 2 ? st : null, v1Cfg(engine.cfg || {})); } catch { return []; } },
   };

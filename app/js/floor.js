@@ -133,9 +133,10 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     if (el.dataset.h !== html) { const x = el.scrollLeft; el.innerHTML = html; el.dataset.h = html; el.scrollLeft = x; }
   }
   async function loadStrip() {
+    try { stk?.keep?.(); } catch { /* 보기만 */ }
     const now = Date.now(); if (!stk || stripBusy || now - stripAt < XT.cacheMs + 5e3) return;
     stripBusy = true; stripAt = now;
-    try { for (const k of STRIP) { try { cells[k] = await stk.bars(k); } catch (e) { cells[k] = { err: String(e?.message || e) }; } paintStrip(); } if (STRIP.some(k => !cells[k]?.bars)) stripAt = Date.now() - XT.cacheMs + 60e3; /* 못 받은 칸 있으면 1분 뒤 다시 (받은 것은 기억) */ } finally { stripBusy = false; }
+    try { for (const k of STRIP) { try { const a = await stk.bars(k); cells[k] = a?.bars ? a : { ...a, bars: null }; } catch (e) { cells[k] = { err: String(e?.message || e) }; } paintStrip(); } if (STRIP.some(k => !cells[k]?.bars)) stripAt = Date.now() - XT.cacheMs + 60e3; /* 못 받은 칸 있으면 1분 뒤 다시 (받은 것은 기억) */ } finally { stripBusy = false; }
   }
   $('#mkstrip')?.addEventListener('click', ev => { const b = ev.target.closest('[data-s]'); if (b) pickStk(b.dataset.s === ss ? '' : b.dataset.s); });
   paintStrip();

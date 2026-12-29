@@ -19,7 +19,7 @@ import { capOf, suCapOf } from './setups.js';
 import { tgSend } from './notify.js';
 import { ygLoad, ygK, ygOnClose, ygLine, ygView, YG } from './yjgrow.js'; // 🧠 v228.124 조금씩 반영 · 손절마다 하이쿠 규칙
 import { ybTick, ybSum, ybNotes } from './yjback.js'; // 📚 v228.124 과거 공부
-import { yrFacts, yrNext, yrWinLine, yrWinSave } from './yjrv.js'; // 🧭 v228.128 복기 업그레이드 (뭐가 달랐나 · 다음엔 이렇게 · 이긴 복기)
+import { yrWhyOf, yrWhyKo, yrFacts, yrNext, yrWinLine, yrWinSave } from './yjrv.js'; // 🧭 v228.128 복기 업그레이드 (뭐가 달랐나 · 다음엔 이렇게 · 이긴 복기)
 
 export const YL = Object.freeze({
   key: 'yjlSt', logKey: 'yjlLog', keep: 300, sampleMs: 15e3, postMs: 30 * 60e3, holdMaxMs: 3 * 3600e3, pts: 300,
@@ -378,6 +378,7 @@ export function ylScript(n, st, notes, now = Date.now(), o = {}) {
   const bf = o.bf ?? bfSafe(), gs = o.gs ?? gsSafe();
   let fx = { odd: '', sim: '' }; try { fx = yrFacts(n, notes, bf, win); } catch { /* 숫자 없음 */ }
   lines.push({ k: 'DESK', t: `🧭 혼자 복기 · ${n.nm || n.m} ${sg(n.d)}% (${wk})` });
+  if (yrWhyKo(n)) lines.push({ k: 'DESK', t: `🎯 산 이유: ${yrWhyKo(n)}` }); // v228.200
   const fk = fx.odd || ylFeatKo(f);
   lines.push({ k: 'DESK', t: `산 쪽: 산 뒤 최고 ${sg(n.x)}%${fk ? ` · ${fk}` : ''}` });
   const sl = [`${loss ? '손절' : win ? wk : '판 값'} ${sg(n.d)}%`];
@@ -387,7 +388,7 @@ export function ylScript(n, st, notes, now = Date.now(), o = {}) {
   lines.push({ k: 'DESK', t: `판 쪽: ${sl.join(' · ')}` });
   if (!win) lines.push({ k: 'DESK', t: `🧭 ${n.att ? ATT_KO[n.att] : '아직 모름'}: ${ylNoteKo(n)}` }); // 🧭 v228.121 이긴 거래는 원인 줄 없음
   if (fx.sim) lines.push({ k: 'DESK', t: `🔍 ${fx.sim}` });
-  let nx = null; try { nx = win ? { t: `→ ${yrWinLine(n, notes, bf, gs)}` } : yrNext(n, st, gs); } catch { nx = null; }
+  let nx = null; try { nx = win ? { t: `→ ${yrWinLine(n, notes, bf, gs).replace(/^산 이유: .*? · (?=이긴)/, '')}` } : yrNext(n, st, gs); } catch { nx = null; }
   lines.push({ k: 'DESK', t: nx?.t || '→ 이번 건은 패턴 없음 (운 쪽) · 그대로 살게요' });
   if (!fx.sim) { const gl = ygLine(n.id); if (gl) lines.push({ k: 'DESK', t: `📚 배운 것: ${gl}` }); } // 🧠 v228.124 (비슷한 매수 줄이 없을 때만 · 줄 수 그대로)
   lines.push({ k: 'DESK', t: ylGrowLine(st, notes, gs) });
@@ -507,7 +508,7 @@ export function ylOnClose(eng, t, pos, now = Date.now(), { send = tgSend } = {})
   const n = {
     id: t.pid, m: String(t.market || '').replace(/^KRW-/, ''), nm: String(t.name || '').slice(0, 14), a: op, c: now, L: ln.L, G: ln.G, i: ln.i,
     d: num(+t.pct) ? +t.pct : null, kr: Math.round(+t.pnl || 0), w: String(t.restWhy || t.why || ''), sl: num(+t.stopPct0) ? +t.stopPct0 : y.f?.sl ?? null, tg: num(+t.targetPct0) ? +t.targetPct0 : y.f?.tg ?? null,
-    mm: +y.mm || ln.mm || YL.deskMm, x: num(+t.maxPct) ? +t.maxPct : null, h: num(+t.holdMin) ? +t.holdMin : null, f: y.f || null,
+    ...(() => { try { const wy = yrWhyOf(pos, TECH_BY[tkIdOfVia(t.via)]?.ko || ''); return wy ? { wy } : {}; } catch { return {}; } })(), /* 🎯 v228.200 산 이유 */ mm: +y.mm || ln.mm || YL.deskMm, x: num(+t.maxPct) ? +t.maxPct : null, h: num(+t.holdMin) ? +t.holdMin : null, f: y.f || null,
     ...(num(+t.overStop) ? { oS: +t.overStop } : +pos?.stop > 0 && +t.exit > 0 && STOP_W.has(String(t.restWhy || t.why || '')) ? { oS: r3(Math.max(0, (+pos.stop - +t.exit) / +pos.stop * 100)) } : {}), ...(num(+t.lagS) ? { lag: +t.lagS } : {}), // 🔧 검사: 손절선보다 얼마나 아래서 팔렸나 (보유의 마지막 손절선 기준)
     ...(y.bp && num(+y.bp.sl) && num(+y.bp.tg) ? { bp: { sl: +y.bp.sl, tg: +y.bp.tg, mm: +y.bp.mm || null } } : {}),
     ...(y.btc > 0 && btcNow > 0 ? { bH: pctOf(btcNow, y.btc) } : {}), ...(num(y.br) && num(brOf(eng)) ? { brH: brOf(eng) - y.br } : {}),

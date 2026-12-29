@@ -152,11 +152,21 @@ export function yrHkPatch(id, txt) {
   ylSave(st); return true;
 }
 
+// 🎯 v228.200 산 이유 (대표님: "산 이유가 있을 텐데"): 살 때 켜져 있던 신호 이름 · 예전 노트는 길 이름으로
+const WHY_F = Object.freeze({ A: '차트 자리', E: '눌림 반등', D: '오름 추세', B: '사는 체결이 많음', C: '사려는 호가가 많음', G: '선행 신호' }), WHY_SK = Object.freeze({ uplead: '업비트가 먼저 오름', flow: '체결 몰림', tl: '추세선 돌파' });
+const WHY_G = Object.freeze({ 'desk:A': '차트 자리', 'desk:E': '눌림 반등', 'desk:AE': '차트 자리 + 눌림 반등' });
+export function yrWhyOf(pos, tech = '') {
+  const d = pos?.dk; if (!d) return tech ? `기술 신호 ${tech}`.slice(0, 40) : '';
+  const x = [d.re ? '눌림 재진입' : '', WHY_SK[d.sk] || '', ...Object.keys(WHY_F).filter(k => String(d.f || '').includes(k)).map(k => WHY_F[k])].filter(Boolean);
+  return [...new Set(x)].slice(0, 4).join(' + ');
+}
+export const yrWhyKo = n => (typeof n?.wy === 'string' && n.wy ? n.wy : WHY_G[n?.G] || '');
 // ── ③ 이긴 복기 한 줄
 export function yrWinLine(n, notes, bf, gs = null) {
   const x = yrFacts(n, notes, bf, true);
   let up = ''; try { const k = gs ? ygK(gs, n.L, n.G, n.f || {}) : null; if (k?.up > 1) up = ` · ⬆ 다음엔 ×${k.k}`; } catch { up = ''; }
-  return `이긴 이유: ${x.odd || '산 순간 특별한 점 없음 (운 쪽일 수 있음)'}${x.sim ? ` · ${x.sim}` : ''}${up}`;
+  const wy = yrWhyKo(n);
+  return `${wy ? `산 이유: ${wy} · ` : ''}${x.odd ? `이긴 이유: ${x.odd}` : wy ? '이긴 이유는 아직 못 가림 (숫자는 평소와 비슷)' : '이긴 이유는 아직 못 가림'}${x.sim ? ` · ${x.sim}` : ''}${up}`;
 }
 export function yrWinSave(st, n, line, now = Date.now()) {
   st.rw = [...(Array.isArray(st.rw) ? st.rw : []), { at: now, id: n.id, nm: String(n.nm || n.m || '').slice(0, 14), d: n.d, t: String(line).slice(0, 140) }].slice(-YR.keepRw);
