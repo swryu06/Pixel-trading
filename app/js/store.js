@@ -1061,6 +1061,7 @@ export const DEFAULT_SETTINGS = {
   stockLimDayPct: 60,
   stockLimOrdUSD: 300,
   stockLimDayUSD: 1000,
+  krTeam: 'live',                // 🇰🇷 v228.183 국내 4칸 (35:25:15:25 · 시드 50만 원 · stockkr.js): 'live' 실전 (서버 앱 + 서버 모드 + 토스 + 국내 영업일 + 원화 충분할 때만 · 아니면 그날 그림자) · 'shadow' 그림자만 · 'off' 끔
   stockSumAt: '18:00',            // 🧠 v228.174 아이 하루 요약 시각 (한국 시각 HH:MM · 'off' 끔)
   stockAiBudgetKRW: 0,            // 📈 v228.173 주식 AI 영구 끔 (v1.0 은 코드만 · 이 값은 안 씀) · 예전: v228.170 아이 하루 예산 3000
   skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음

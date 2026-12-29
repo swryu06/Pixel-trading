@@ -2195,6 +2195,7 @@ function fillForm(over = null) {
   if (f.elements.stockSwingMode) f.elements.stockSwingMode.value = c.stockSwingMode === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
   if (f.elements.stockLockMode) f.elements.stockLockMode.value = c.stockLockMode === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.stockSumAt) f.elements.stockSumAt.value = typeof c.stockSumAt === 'string' ? c.stockSumAt : '18:00'; // 🧠 v228.174
+  if (f.elements.krTeam) f.elements.krTeam.value = ['shadow', 'off'].includes(c.krTeam) ? c.krTeam : 'live'; // 🇰🇷 v228.183 국내 4칸
   if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
@@ -2428,6 +2429,7 @@ function formToCfg(f, base = null) {
   if (f.elements.stockMock) c.stockMock = f.elements.stockMock.value !== 'false'; // 📈 v228.172 주식 모의
   if (f.elements.stockSwingMode) c.stockSwingMode = f.elements.stockSwingMode.value === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
   if (f.elements.stockLockMode) c.stockLockMode = f.elements.stockLockMode.value === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
+  if (f.elements.krTeam) c.krTeam = ['shadow', 'off'].includes(f.elements.krTeam.value) ? f.elements.krTeam.value : 'live'; // 🇰🇷 v228.183 국내 4칸
   if (f.elements.stockSumAt) { const v = String(f.elements.stockSumAt.value || '').trim().toLowerCase(); if (v === 'off' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) c.stockSumAt = v; } // 🧠 v228.174 아이 요약 시각 (틀린 값은 예전 그대로)
   if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기

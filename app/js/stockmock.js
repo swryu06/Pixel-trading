@@ -14,6 +14,7 @@ import { aiCfg, aiSumDue, aiSummaryText, aiLimitLine, AI_HARD_LINE, AI_BY } from
 import { LIVE_KEY, liveCfg, liveGate, liveAdopt, liveRun, liveOff, liveLines, adoptFresh, liveSick, msgGate, taxAdd, taxLine } from './stocklive.js';
 import { gateMsg, slLedger, slCheck, slNeed, mkOut } from './stocklivectl.js'; // 🔴 v228.176 켜는 길 단계 알림 · 폰 카드는 서버 상태
 import { stkVisitText } from './stkvisit.js';
+import { makeStockKr, krCardSec, krMode } from './stockkr.js'; // 🇰🇷 v228.183 국내 4칸 (35:25:15:25 · 실전/그림자 · 미국 장부와 따로)
 
 export const MOCK_KEY = 'stockMock';
 export const MOCK_CAP_DEF = 10000;
@@ -911,6 +912,7 @@ export function evMsg(e) {
 export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base = () => '', relayKey = () => '', tossKey = async () => null, tg = () => {}, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setI = setInterval, clrI = clearInterval, onChange = () => {}, tossRun = null, lateOk = () => false, onVisit = () => {}, tgLate = null } = {}) {
   if (STOCK_MODE !== 'mock' || LIVE_ALLOWED !== false) throw new Error('📈 주식 기본은 모의 (실전은 카드의 실전 켜기 관문으로만)');
   const M = { timer: null, busy: false, nextAt: 0, errN: 0, err: '', src: 'yahoo', note: '', toss: { at: 0, ok: false, key: null }, checkedD: '', checkedFill: '', bars: null, barsAt: 0, last: 0 };
+  const KRL = makeStockKr({ io, cfg: () => { try { return cfg() || {}; } catch { return {}; } }, writer, tossRun, tg: (x, k) => tg(x, k), onVisit: x => onVisit(x), now }); // 🇰🇷 v228.183
   stkCacheRegister('stockMockBars', { rows: () => (M.bars ? Object.values(M.bars).reduce((a, b) => a + (b?.length || 0), 0) : 0), drop: () => { M.bars = null; M.barsAt = 0; } });
   const ld = () => { try { const v = io.load(MOCK_KEY, null); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
   const log = (row, t) => { try { io.save(LOG_KEY, stockLogPush(io.load(LOG_KEY, []), row, t)); } catch { /* 기록만 */ } };
@@ -1102,9 +1104,10 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
     const kd = kstDate(t), sent = (() => { try { return String(io.load(SUM_KEY, '') || ''); } catch { return ''; } })();
     if (!aiSumDue({ kstDate: kd, kstHm: kstHm(t), sentD: sent, at: A.sumAt })) return 'idle';
     const lv = liveCfg(c).on ? ldL() : null, st = lv?.live?.on ? lv : ld();
-    if (!st || st.v !== 2) return 'idle';
+    const krL = KRL.sumLines(t); // 🇰🇷 v228.183 국내 4칸 줄 (서버 앱 장부 · 폰 늦은 요약엔 없음)
+    if ((!st || st.v !== 2) && !krL.length) return 'idle';
     const isL = !!lv?.live?.on, mg = ldMsg();
-    const txt = stkSummary(st, t, { mode: isL ? '실전' : '모의', late, tax: isL ? ldTax(lv) : null, skip: mg?.d === kd ? +mg.skip || 0 : 0 });
+    const txt = (st?.v === 2 ? stkSummary(st, t, { mode: isL ? '실전' : '모의', late, tax: isL ? ldTax(lv) : null, skip: mg?.d === kd ? +mg.skip || 0 : 0 }) : `${AI_BY} 요약 (${kstMdHm(t)})${late ? ' (늦음)' : ''}`) + (krL.length ? `\n${krL.join('\n')}` : '');
     // 🔴 v228.177 폰 대체 요약('늦음')은 음소거와 따로 보냄 · 보낸 뒤에 기록 (못 보내면 다음에 다시)
     let ok; try { ok = late && typeof tgLate === 'function' ? tgLate(txt, `stksum:${kd}`) : tg(txt, `stksum:${kd}`); } catch { ok = false; }
     if (ok === false) return 'nosend';
@@ -1114,7 +1117,9 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   const live = stkSandbox(live0, { name: 'stockLive', now });
   const sum = stkSandbox(sum0, { name: 'stockSum', now });
   const step1 = stkSandbox(step0, { name: 'stockMock', now });
-  const step = async () => { const r = await step1(); try { await live(); } catch { /* 실전은 따로 */ } try { await sum(); } catch { /* 요약만 */ } return r; };
+  const krRun = stkSandbox(() => KRL.step(), { name: 'stockKr', now }); // 🇰🇷 v228.183 국내 4칸 (오류는 이 칸만 · 미국·코인 안 막음)
+  const step = async () => { const r = await step1(); try { await live(); } catch { /* 실전은 따로 */ } try { await krRun(); } catch { /* 국내는 따로 */ } try { await sum(); } catch { /* 요약만 */ } return r; };
+  const krSec = (v, c) => (!v && krMode(c) === 'off' ? { h: '🇰🇷 국내 4칸 (⚪ 꺼짐)', open: false, lines: ['⚙ 국내 4칸 꺼짐 (켜려면 ⚙ 🇰🇷 국내 4칸)'] } : krCardSec(v));
   return {
     step, liveInfo: () => ({ check: LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct, usd: LV.check.usd, krw: LV.check.krw } : null, need: LV.need, err: LV.err, nextAt: LV.nextAt }), liveState: () => ldL(),
     checkNow: async () => { if (typeof tossRun !== 'function') return null; LV.check = await checkOnce(); LV.checkAt = now(); return LV.check; },
@@ -1130,6 +1135,7 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
         okAt: L?.okAt || 0, since: L?.since || 0, mis: L?.mis || 0, led: L?.on ? liveLed(stL, t) : null, tax: (() => { const y = new Date(t + 9 * 3600e3).getUTCFullYear(), Y = ldTax(stL)?.years?.[y]; return Y ? { y, usd: Y.usd, krw: Y.krw, n: Y.n } : null; })(), // 🔴 v228.177 실전 장부 숫자 (수량·값·달러만) · 마지막 토스 성공 · 📒 올해 실현손익
         base: b?.v === 2 && b.lastD ? `모의 일봉 ${b.lastD}` : `모의 일봉 아직 (${M.err || '받는 중'})`,
         mk: (() => { try { return mkOut(lc.on && L?.on ? stL : b); } catch { return []; } })(), // 📈 v228.182 작은 차트 ▲▼ (날짜·종목·사고팖만)
+        kr: KRL.view(t), // 🇰🇷 v228.183 국내 4칸 (칸 현금·수량·목표·건너뜀 · 숫자만)
       };
     },
     kick: () => { M.nextAt = 0; return step(); },
@@ -1149,13 +1155,17 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
           const keep = (r.secs || []).filter(x => !/^💼 지갑|^📍 보유/.test(x.h)).map(x => (/^🧾 거래|^📊 비교/.test(x.h) ? { ...x, h: `${x.h} · 모의` } : x));
           r.secs = [keep[0], { h: '🔴 실전 장부 (토스)', open: true, lines: liveLedLines(sv.led, st?.dec || {}) }, ...keep.slice(1)];
         }
+        r.secs = [...(r.secs || []).slice(0, 1), krSec(sv.kr || null, c), ...(r.secs || []).slice(1)]; // 🇰🇷 v228.183 서버 국내 4칸 상태
         return r;
       }
       const c = o.raw || C(), lc = liveCfg(c), stL = ldL(), isLive = lc.on && !!stL?.live?.on;
       const st = isLive ? stL : ld(), w = !o.viewer && writer();
       const cd = v1Card(st?.v === 2 ? st : null, t, { src: (w ? M.src : st?.src) || 'yahoo', note: w ? M.note : st?.srcNote || '', on: on(), err: w ? M.err : '', cfg: isLive ? lc : v1Cfg(c), ...o, live: isLive });
-      return stkLiveCard(cd, { c, lc, stL, isLive, tax: isLive ? ldTax(stL) : null, check: LV.check || stL?.live?.check || null, need: o.need || (typeof tossRun !== 'function' ? '실전은 ☁️ 서버 모드에서만 (서버 앱이 토스 주문 · 이 기계엔 주문 길 없음)' : LV.need), t });
+      const r = stkLiveCard(cd, { c, lc, stL, isLive, tax: isLive ? ldTax(stL) : null, check: LV.check || stL?.live?.check || null, need: o.need || (typeof tossRun !== 'function' ? '실전은 ☁️ 서버 모드에서만 (서버 앱이 토스 주문 · 이 기계엔 주문 길 없음)' : LV.need), t });
+      r.secs = [...(r.secs || []).slice(0, 1), krSec(typeof tossRun === 'function' ? KRL.view(t) : null, c), ...(r.secs || []).slice(1)]; // 🇰🇷 v228.183 국내 4칸 (서버 앱 장부 · 폰 혼자면 '시작 전')
+      return r;
     },
+    kr: KRL, // 🇰🇷 v228.183 국내 4칸 (시험·서버 앱)
     info: () => ({ src: M.src, note: M.note, err: M.err, errN: M.errN, nextAt: M.nextAt, busy: M.busy, toss: { ...M.toss } }),
   };
 }

@@ -136,7 +136,7 @@ test('🔑 부르는 길은 명세의 조회 + 주문 만들기 + 주문 취소�
   const src = readFileSync(new URL('../../server/toss.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /withdraw|transfer|\/modify|conditional-orders|confirmHighValueOrder:|'DELETE'/i);
   const ps = Object.values(PATHS).map(v => (typeof v === 'function' ? v('X') : v));
-  assert.deepEqual(ps, ['/oauth2/token', '/api/v1/accounts', '/api/v1/holdings', '/api/v1/buying-power', '/api/v1/sellable-quantity', '/api/v1/orders', '/api/v1/transactions', '/api/v1/orders/X', '/api/v1/orders/X/cancel', '/api/v1/prices', '/api/v1/candles', '/api/v1/exchange-rate', '/api/v1/market-calendar/US', '/api/v1/commissions']);
+  assert.deepEqual(ps, ['/oauth2/token', '/api/v1/accounts', '/api/v1/holdings', '/api/v1/buying-power', '/api/v1/sellable-quantity', '/api/v1/orders', '/api/v1/transactions', '/api/v1/orders/X', '/api/v1/orders/X/cancel', '/api/v1/prices', '/api/v1/candles', '/api/v1/exchange-rate', '/api/v1/market-calendar/US', '/api/v1/market-calendar/KR', '/api/v1/commissions']); // 🇰🇷 v228.183 국내 장 달력 (조회만)
   assert.match(src, /^\/\/ pt-srv-ver: srv-5\.1$/m);
   assert.deepEqual([...TOSS.syms], ['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']); assert.equal(maskAcct('12-3456-789'), '****6789');
   const run = readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8');
