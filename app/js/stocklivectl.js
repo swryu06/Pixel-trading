@@ -1,0 +1,105 @@
+// 🔴 v228.176 주식 실전 켜기 고침 (대표님 현장: 실전 켜기 두 번 → 앱 다시 열면 🟢 모의 · 장부 맞추기 단추 사라짐)
+//  ① 실전 단추 칸(LIVE_SRV_KEYS)은 ☁️ 서버 모드에서 서버 것: 폰 📤 설정 보내기 · 서버 모드 켜기 넘기기 · ⚙ 저장 diff 로는 안 바뀜
+//     카드 단추 패치(그 칸만 담은 패치)만 바꿈 · 단추 패치는 폰 설정에도 적어 둠 (폰은 그래도 주문 길 없음)
+//  ② 서버가 실전 켜짐이면 '서버 모드 끄기' 에 확인 한 번 더
+//  ③ 폰 카드는 서버 상태 (st 'sl' · 키·토큰 없음 · 숫자·짧은 글만)
+//  ④ 켜는 길 단계마다 텔레그램 한 번 (바뀔 때만)
+//  이 파일은 주문·한도·막기를 안 바꿈 (보여 주기·설정 칸 지키기만)
+export const LIVE_SRV_KEYS = Object.freeze(['stockLive', 'stockLiveAdopt', 'stockAiResume', 'stockLiveDeps']);
+const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+// 📤 폰 → 서버 통째 설정에서 실전 칸 뺌 (사본)
+export function ctlStrip(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  const c = { ...o };
+  for (const k of LIVE_SRV_KEYS) delete c[k];
+  return c;
+}
+// 서버가 받은 설정 패치: 실전 칸만 담은 패치(카드 단추)면 그대로 · 다른 칸과 섞이면(통째 보내기·저장 diff) 실전 칸은 뺌
+//  → { inc, ctl: 받은 실전 칸 {k:v} | null, dropped: [뺀 칸] }
+export function ctlGuard(inc) {
+  if (!inc || typeof inc !== 'object' || Array.isArray(inc)) return { inc: {}, ctl: null, dropped: [] };
+  const ks = Object.keys(inc), hit = ks.filter(k => LIVE_SRV_KEYS.includes(k));
+  if (!hit.length) return { inc, ctl: null, dropped: [] };
+  if (hit.length === ks.length) return { inc, ctl: Object.fromEntries(hit.map(k => [k, inc[k]])), dropped: [] };
+  const out = { ...inc }; for (const k of hit) delete out[k];
+  return { inc: out, ctl: null, dropped: hit };
+}
+// 서버 모드 켜기 넘기기 · 사본 되살리기 (adopt): 서버 설정에 실전 칸이 이미 있으면 서버 값 그대로 (없으면 받은 값)
+export function ctlKeep(inc, curRaw) {
+  let cur = null; try { cur = typeof curRaw === 'string' ? JSON.parse(curRaw) : curRaw; } catch { cur = null; }
+  const out = { ...(inc || {}) };
+  if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return out;
+  for (const k of LIVE_SRV_KEYS) if (own(cur, k)) out[k] = cur[k]; // 서버에 칸이 없으면 받은 값
+  return out;
+}
+
+// ── ③ 서버 → 폰 실전 상태 (작게 · 키·토큰 없음)
+const S_ = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');
+const N_ = v => (Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v * 100) / 100 : null);
+const T_ = v => (Number.isFinite(+v) && +v > 0 ? Math.round(+v) : 0);
+const MASK_RE = /^[0-9*xX\- ]{1,24}$/;
+const SYM_RE = /^[A-Z]{1,6}$/;
+export function slIn(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const c = o.check && typeof o.check === 'object' ? o.check : null;
+  const mask = c && typeof c.acctMask === 'string' && MASK_RE.test(c.acctMask) ? c.acctMask : '';
+  const ords = Array.isArray(o.lastOrders) ? o.lastOrders.slice(0, 5).filter(x => x && typeof x === 'object' && SYM_RE.test(String(x.sym || ''))).map(x => ({ side: x.side === 'BUY' ? 'BUY' : 'SELL', sym: String(x.sym), at: T_(x.at), usd: N_(x.usd), qty: N_(x.qty), status: S_(x.status, 16) })) : [];
+  return {
+    on: o.on === true, isLive: o.isLive === true && o.on === true,
+    need: S_(o.need, 160), err: S_(o.err, 120), path: o.path === false ? false : true,
+    check: c ? { ok: c.ok === true, why: S_(c.why, 120), acctMask: mask, usd: N_(c.usd), krw: N_(c.krw), at: T_(c.at) } : null,
+    block: S_(o.block, 160), blockCode: S_(o.blockCode, 16).replace(/[^a-z]/g, ''),
+    adoptDone: o.adoptDone === true, adoptWait: o.adoptWait === true,
+    lastOrders: ords, nextAt: T_(o.nextAt), lastAt: T_(o.lastAt), mkt: S_(o.mkt, 30),
+    extra: N_(o.extra) || 0, fxNeed: N_(o.fxNeed) || 0, base: S_(o.base, 120),
+  };
+}
+// 서버 앱: stkMock 에서 만든 것 등록 (srvhost stSlice 'sl' 가 부름 · 2초 기억 · 오류면 null)
+let viewFn = null, viewC = { at: 0, v: null };
+export function setLiveView(f) { viewFn = typeof f === 'function' ? f : null; viewC = { at: 0, v: null }; }
+export function liveViewOut(now = Date.now()) {
+  if (!viewFn) return null;
+  if (viewC.at && now - viewC.at < 2000 && now >= viewC.at) return viewC.v;
+  let v = null; try { v = slIn(viewFn(now)); } catch { v = null; }
+  viewC = { at: now, v }; return v;
+}
+// 폰 카드용: 서버 상태 → 카드 장부 모양 (liveLines 가 읽는 칸만)
+export function slLedger(sl) {
+  if (!sl) return null;
+  const orders = {}; sl.lastOrders.forEach((o, i) => { orders[`o${i}`] = { ...o }; });
+  return { v: 2, srvView: true, live: { on: sl.isLive, block: sl.block ? { code: sl.blockCode || 'srv', why: sl.block } : null, extra: sl.extra, fxNeed: sl.fxNeed, orders, ...(sl.lastAt ? { last: { at: sl.lastAt, mkt: sl.mkt } } : {}) } };
+}
+export function slCheck(sl, mine = null) {
+  const a = sl?.check ? { ok: sl.check.ok, why: sl.check.why, acct: { mask: sl.check.acctMask }, at: sl.check.at } : null;
+  if (mine && (+mine.at || 0) > (+a?.at || 0)) return mine;
+  return a;
+}
+export function slNeed(sl) {
+  if (!sl || !sl.on || sl.isLive) return '';
+  if (sl.path === false) return '서버 토스 길 없음 (서버 sudo srv-install 필요)';
+  return sl.need || (sl.err ? `토스 오류: ${sl.err}` : '') || '서버가 확인 중';
+}
+
+// ── ② 서버 모드 끄기 확인
+export const SL_OFF_ASK = '📈 주식 실전이 켜져 있어요 · 서버 모드를 끄면 주식 실전 주문이 멈춰요 (보유 주식은 그대로) · 계속할까요?';
+
+// ── ① 서버에서 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (서버 앱만 · 30초마다)
+export const OFF_KEYS = Object.freeze({ seen: 'stockLiveSeen', own: 'stockLiveOwnOff' });
+export function offWatchStep({ cur, seen = null, ownAt = 0, now = Date.now() }) {
+  const on = cur === true, was = !!seen?.on, at = +seen?.at || 0;
+  let msg = '';
+  if (was && !on && !(+ownAt >= at && +ownAt > 0)) msg = '🟢 주식 실전 꺼짐 (대표님 실전 끄기 단추가 아님 · 서버 설정이 바뀜) · 다시 켜려면 카드 🔴 실전 켜기';
+  return { seen: { on, at: now }, msg };
+}
+
+// ── ④ 켜는 길 단계 알림 (바뀔 때만) → { key, msg } · 같은 key 면 안 보냄
+export function gateMsg(kind, why = '') {
+  const w = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (kind === 'check') return { key: `check|${w.slice(0, 40)}`, msg: `🔑 토스 확인 ✗ ${w || '확인 안 됨'}` };
+  if (kind === 'adopt') return { key: 'adopt', msg: '⏳ 장부 맞추기를 눌러 주세요 (카드 🧾 토스 잔고로 장부 맞추기)' };
+  if (kind === 'base') return { key: 'base', msg: `⏳ 모의 장부가 일봉을 아직 못 받음 (${w || '받는 중'})` };
+  if (kind === 'snap') return { key: 'snap', msg: `⏳ 토스 잔고 조회 실패 (${w || '다시 시도'})` };
+  if (kind === 'live') return { key: 'live', msg: '🔴 실전 시작' };
+  return { key: '', msg: '' };
+}

@@ -12,6 +12,7 @@ import { stkSandbox, stkProofJudge, STK_PROOF, stkSplitGuess, splitLabel, stkCac
 import { kstDate, kstHm } from './stockcore.js';
 import { aiCfg, aiSumDue, aiSummaryText, aiLimitLine, AI_HARD_LINE, AI_BY } from './stockinspect.js';
 import { LIVE_KEY, liveCfg, liveGate, liveAdopt, liveRun, liveOff, liveLines } from './stocklive.js';
+import { gateMsg, slLedger, slCheck, slNeed } from './stocklivectl.js'; // 🔴 v228.176 켜는 길 단계 알림 · 폰 카드는 서버 상태
 import { stkVisitText } from './stkvisit.js';
 
 export const MOCK_KEY = 'stockMock';
@@ -971,8 +972,16 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   // ═══ 🔑 v228.174 실전 (서버 앱 페이지만 · 기본 꺼짐) + 🧠 아이 하루 요약 ═══
   const ldL = () => { try { const v = io.load(LIVE_KEY, null); return v && typeof v === 'object' && v.v === 2 ? v : null; } catch { return null; } };
   const svL = st => { try { io.save(LIVE_KEY, st); } catch { /* 저장 */ } };
-  const LV = { check: null, checkAt: 0, nextAt: 0, busy: false, need: '', err: '', ctlKey: '' };
+  const LV = { check: null, checkAt: 0, nextAt: 0, busy: false, need: '', err: '', ctlKey: '', gate: null };
   const tgs = (t, k) => { try { tg(t, k); } catch { /* 알림만 */ } };
+  // 🔴 v228.176 켜는 길 단계 (토스 확인 ✗ · 장부 맞추기 · 모의 일봉 · 🔴 시작) → 바뀔 때만 텔레그램 한 번 (다시 열려도 안 겹침)
+  const GATE_KEY = 'stockLiveGate';
+  const gate = (kind, why, t, quiet = false) => {
+    const g = gateMsg(kind, why); if (LV.gate === null) { try { LV.gate = String(io.load(GATE_KEY, '') || ''); } catch { LV.gate = ''; } }
+    if (g.key === LV.gate) return;
+    LV.gate = g.key; try { io.save(GATE_KEY, g.key); } catch { /* 기억만 */ }
+    if (g.msg && !quiet) { tgs(g.msg, `stkgate:${g.key}:${t}`); log({ kind: 'signal', msg: g.msg.slice(0, 150), by: AI_BY }, t); }
+  };
   async function liveBars(t, need) {
     if (M.bars && t - M.barsAt < 30 * 60e3 && need.every(s => M.bars[s])) return M.bars;
     const by = {}; for (const s of need) by[s] = await bars(s, t); M.bars = by; M.barsAt = t; return by;
@@ -982,8 +991,9 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
     if (typeof tossRun !== 'function' || !writer()) return 'nolive';
     const c = C(), LC = liveCfg(c);
     let stL = ldL();
+    if (!LC.on) { LV.need = ''; if (LV.gate !== '') gate('', '', t, true); } // 🔴 v228.176 끄면 켜는 단계 처음부터 (다시 켜면 다시 알림)
     // 🔒 검토: 대표님 단추(실전 끄기 · 장부 맞추기 · 다시 시작)는 기다리는 시간(최대 30분)을 건너뛰고 바로 처리
-    const ctl = (!LC.on && (stL?.live?.on || stL?.live?.cancelPend)) || (LC.on && LC.adopt && LC.adopt !== stL?.live?.adoptDone) || (LC.on && LC.resume && stL?.live && LC.resume !== stL.live.resumeDone);
+    const ctl = (!LC.on && (stL?.live?.on || stL?.live?.cancelPend)) || (LC.on && LC.adopt && LC.adopt !== stL?.live?.adoptDone) || (LC.on && LC.resume && stL?.live && LC.resume !== stL.live.resumeDone) || (LC.on && !stL?.live?.on); // 🔴 v228.176 '실전 켜기' 받은 뒤 첫 확인도 바로 (예전: 꺼짐 때 잡은 10분을 기다림)
     const ctlKey = ctl ? `${LC.on}|${LC.adopt}|${LC.resume}|${!!stL?.live?.on}` : '', jump = !!ctl && ctlKey !== LV.ctlKey; // 바뀐 단추마다 한 번만 건너뜀
     if (LV.busy || (t < LV.nextAt && !jump)) return 'wait';
     if (jump) LV.ctlKey = ctlKey;
@@ -1001,16 +1011,16 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
       }
       if (!LV.check || t - LV.checkAt > (LV.check.ok ? 6 * 3600e3 : 10 * 60e3)) { LV.check = await tossRun('check'); LV.checkAt = t; }
       const g0 = liveGate({ on: true, check: LV.check, st: stL?.live ? stL : null });
-      if (g0.step === 1) { LV.need = g0.why; LV.nextAt = t + 10 * 60e3; return 'nocheck'; }
+      if (g0.step === 1) { LV.need = `${g0.why}${LV.check?.why ? ` — ${String(LV.check.why).slice(0, 80)}` : ''}`; gate('check', LV.check?.why || '서버 답 없음', t); LV.nextAt = t + 10 * 60e3; return 'nocheck'; }
       if (!stL?.live || (LC.adopt && LC.adopt !== stL.live.adoptDone)) {
-        if (!LC.adopt || (stL?.live && LC.adopt === stL.live.adoptDone)) { LV.need = g0.why; LV.nextAt = t + 2 * 60e3; return 'adopt'; }
-        const base = ld(); if (!base || base.v !== 2 || !base.lastD) { LV.need = '모의 장부가 먼저 일봉을 받아야 해요'; LV.nextAt = t + 5 * 60e3; return 'wait'; }
-        const snap = await tossRun('snap'); if (!snap?.ok) { LV.err = String(snap?.why || '토스 조회 실패').slice(0, 80); LV.nextAt = t + 5 * 60e3; return 'err'; }
-        stL = liveAdopt(snap, base, t, LC); svL(stL);
+        if (!LC.adopt || (stL?.live && LC.adopt === stL.live.adoptDone)) { LV.need = g0.why; gate('adopt', '', t); LV.nextAt = t + 2 * 60e3; return 'adopt'; }
+        const base = ld(); if (!base || base.v !== 2 || !base.lastD) { const bw = M.err || (on() ? '' : '⚙ 주식 모의 꺼짐') || '첫 일봉 받는 중'; LV.need = `모의 장부가 먼저 일봉을 받아야 해요 (${bw})`; gate('base', bw, t); LV.nextAt = t + 5 * 60e3; return 'wait'; }
+        const snap = await tossRun('snap'); if (!snap?.ok) { LV.err = String(snap?.why || '토스 조회 실패').slice(0, 80); LV.need = `토스 잔고 조회 실패 (${LV.err})`; gate('snap', LV.err, t); LV.nextAt = t + 5 * 60e3; return 'err'; }
+        stL = liveAdopt(snap, base, t, LC); svL(stL); gate('live', '', t, true); // 아래 '🔴 실전 시작: 장부 맞춤' 이 알림
         tgs(`🔴 실전 시작: 토스 잔고로 장부 맞춤 (${(snap.hold || []).map(h => `${h.sym} ${+h.qty.toFixed(4)}주`).join(' · ') || '보유 없음'} · 달러 $${Math.round(snap.usd || 0)}) · ${aiLimitLine(v1Value(stL).tot, LC.ai)}`, `stkadopt:${LC.adopt}`);
       }
       if (!stL.live.on) { stL.live.on = true; stL.live.since = t; delete stL.live.cancelPend; }
-      LV.need = '';
+      LV.need = ''; gate('live', '', t);
       const r = await liveRun({ st: stL, barsBy: await liveBars(t, v1Need(stL, LC)), now: t, cfg: c, toss: tossRun });
       r.st.live.check = LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct?.mask || '', at: LV.checkAt } : null;
       svL(r.st);
@@ -1044,11 +1054,31 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   return {
     step, liveInfo: () => ({ check: LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acct: LV.check.acct, usd: LV.check.usd, krw: LV.check.krw } : null, need: LV.need, err: LV.err, nextAt: LV.nextAt }), liveState: () => ldL(),
     checkNow: async () => { if (typeof tossRun !== 'function') return null; LV.check = await tossRun('check'); LV.checkAt = now(); return LV.check; },
+    // 🔴 v228.176 폰에 보낼 실전 상태 (서버 앱 · 키·토큰 없음 → stocklivectl slIn 이 한 번 더 다듬음)
+    liveView: (t = now()) => {
+      const c = C(), lc = liveCfg(c), stL = ldL(), L = stL?.live || null, b = ld();
+      const os = Object.values(L?.orders || {}).sort((x, y) => (+y.at || 0) - (+x.at || 0)).slice(0, 5).map(o => ({ side: o.side, sym: o.sym, at: o.at, usd: o.usd, qty: o.qty, status: o.status }));
+      return {
+        on: lc.on, isLive: lc.on && !!L?.on, need: LV.need, err: LV.err, path: typeof tossRun === 'function',
+        check: LV.check ? { ok: !!LV.check.ok, why: LV.check.why || '', acctMask: LV.check.acct?.mask || '', usd: LV.check.usd, krw: LV.check.krw, at: LV.checkAt } : L?.check ? { ok: !!L.check.ok, why: L.check.why || '', acctMask: typeof L.check.acct === 'string' ? L.check.acct : '', at: L.check.at } : null,
+        block: L?.block?.why || '', blockCode: L?.block?.code || '', adoptDone: !!lc.adopt && lc.adopt === L?.adoptDone, adoptWait: lc.on && !!lc.adopt && lc.adopt !== L?.adoptDone,
+        lastOrders: os, nextAt: LV.nextAt, lastAt: L?.last?.at || 0, mkt: L?.last?.mkt || '', extra: L?.extra || 0, fxNeed: L?.fxNeed || 0,
+        base: b?.v === 2 && b.lastD ? `모의 일봉 ${b.lastD}` : `모의 일봉 아직 (${M.err || '받는 중'})`,
+      };
+    },
     kick: () => { M.nextAt = 0; return step(); },
     start() { if (!M.timer) { M.timer = setI(() => { step(); }, MOCK_T.tickMs); try { M.timer?.unref?.(); } catch { /* node */ } } return this; },
     stop() { if (M.timer) { clrI(M.timer); M.timer = null; } },
     state: () => ld(),
     card: (t = now(), o = {}) => {
+      if (o.srv) { // 🔴 v228.176 ☁️ 서버 모드 폰: 실전 켜짐·켜는 단계·토스 확인·막힘은 서버 상태 그대로 (이 폰 장부·확인 값 아님)
+        const sv = o.srv, c = { ...(o.raw || C()), stockLive: sv.on }, lc = liveCfg(c), stV = slLedger(sv), isLive = sv.isLive;
+        const st = ld(), cd = v1Card(st?.v === 2 ? st : null, t, { src: st?.src || 'yahoo', note: st?.srcNote || '', on: on(), err: '', cfg: v1Cfg(c), ...o, live: isLive });
+        const r = stkLiveCard(cd, { c, lc, stL: stV, isLive, check: slCheck(sv, o.chk || null), need: slNeed(sv), t });
+        const extra = [`☁️ 서버 상태 (${sv.base || '—'})${sv.nextAt > t ? ` · 다음 확인 KST ${kstMdHm(sv.nextAt)}` : ''}`, ...(isLive ? ['☁️ 실전 장부 숫자는 서버에 (텔레그램 보고) · 이 폰은 보기만'] : [])];
+        if (r.secs?.[0]?.lines) r.secs[0].lines.push(...extra);
+        return r;
+      }
       const c = o.raw || C(), lc = liveCfg(c), stL = ldL(), isLive = lc.on && !!stL?.live?.on;
       const st = isLive ? stL : ld(), w = !o.viewer && writer();
       const cd = v1Card(st?.v === 2 ? st : null, t, { src: (w ? M.src : st?.src) || 'yahoo', note: w ? M.note : st?.srcNote || '', on: on(), err: w ? M.err : '', cfg: isLive ? lc : v1Cfg(c), ...o, live: isLive });

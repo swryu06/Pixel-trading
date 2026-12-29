@@ -38,6 +38,7 @@ import { adSlim } from './acedain.js'; // 📝 v228.126 다인·승우 더 사�
 import { awOf } from './amwait.js'; // ⏳ v228.127 👔 승우 조건 주문도 대기 목록에 (보기만)
 import { m3Sum } from './meet3.js'; // 👔 v228.x 회의 매수 늘리기 3가지 → 폰 카드 (stSlice m3 · 숫자만)
 import { s4Sum } from './strong4.js'; // 💪 v228.x 압도적 합의 매수 → 폰 카드 한 줄 (숫자만)
+import { liveViewOut, ctlGuard, ctlKeep, LIVE_SRV_KEYS, OFF_KEYS } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰에 실전 상태 (stSlice sl)
 import { dpSum } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과 → 폰 한 줄 (stSlice dp · 숫자만)
 import { sbSum } from './scorebonus.js'; // 🏅 v228.x 점수 가산 → 폰 한 줄 (stSlice sb · 숫자만)
 import { upsSum } from './upshadow.js'; // 🏯 v228.x 업비트 그림자 → 폰 카드 (숫자만 · 작게)
@@ -359,6 +360,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     m3: (() => { try { return m3Sum(cfg, now, { trades }); } catch { return undefined; } })(), // 👔 v228.x 회의 매수 늘리기 3가지 (상태·오늘 수·결과 · 숫자만)
     s4: (() => { try { return s4Sum(cfg, now, { trades }); } catch { return undefined; } })(), // 💪 v228.x 압도적 합의 매수 (상태·오늘 수·성적 · 숫자만)
     sb: (() => { try { return sbSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🏅 v228.x 압도적 점수 가산점 (점수대 가산·오늘 넘긴 수·성적 · 숫자만)
+    sl: (() => { try { return liveViewOut(now); } catch { return null; } })(), // 🔴 v228.176 주식 실전 상태 (켜짐·켜는 단계·토스 확인·막힘·최근 주문 5 · 키·토큰 없음 · 2초 기억)
     dp: (() => { try { return dpSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🏅 v228.175 고득점 다인 통과 (상태·오늘 통과 수·성적 · 숫자만)
     ups: (() => { try { return upsSum(cfg, now); } catch { return undefined; } })(), // 🏯 v228.x 업비트 그림자 (빗썸 vs 업비트 · 숫자 14개)
     dg: (() => { try { return dgSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🎯 v228.x 유진 단골 10 (코인 10 · 단골 vs 그 외 · 숫자만)
@@ -923,8 +925,10 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
         if (k === 'settings') {
           let inc; try { inc = stripSettings(JSON.parse(raw)); } catch { continue; }
           const mine = S.settings(), keep = Object.fromEntries([...SECRET_KEYS, 'relayIP'].filter(x => mine[x] != null && mine[x] !== '').map(x => [x, mine[x]]));
-          S.importRaw('settings', JSON.stringify({ ...inc, ...keep }));
-          try { h.settings = fnv2(JSON.stringify(stripSettings(JSON.parse(S.rawOf('settings'))))); } catch { h.settings = ''; }
+          const want = ctlKeep(inc, S.rawOf('settings')), kept = LIVE_SRV_KEYS.some(x => JSON.stringify(want[x]) !== JSON.stringify(inc[x])); // 🔴 v228.176 주식 실전 칸은 서버 값 그대로 (폰 설정이 실전을 끄지 않게)
+          S.importRaw('settings', JSON.stringify({ ...want, ...keep }));
+          try { const back = JSON.stringify(stripSettings(JSON.parse(S.rawOf('settings')))); h.settings = kept && back === JSON.stringify(stripSettings({ ...want, ...keep })) ? fnv2(raw) : fnv2(back); } catch { h.settings = ''; } // 실전 칸만 서버 값으로 남긴 글이 그대로 써졌으면 받은 글 지문 (runner 확인 그대로)
+          if (kept) log('🔴 켜기: 주식 실전 칸은 서버 값 그대로 (폰 설정으로 안 바꿈)');
           continue;
         }
         if (REC_KEYS.includes(k) || k === 'aicost') {
@@ -934,6 +938,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           { const back = S.rawOf(k) ?? ''; h[k] = mg.raw !== raw && back === mg.raw ? fnv2(raw) : fnv2(back); } // 합친 글이 그대로 써졌을 때만 받은 글 지문 (받은 줄은 다 들어감 · runner 확인 그대로) · 못 썼으면 다시 읽은 지문 → runner 가 멈춤
           continue;
         }
+        if (k === 'stockLive') { let cur = null; try { cur = JSON.parse(S.rawOf(k) || 'null'); } catch { cur = null; } if (cur && cur.v === 2 && cur.live) { h[k] = fnv2(raw); log('🔴 켜기: 주식 실전 장부는 서버 것 그대로'); continue; } } // 🔴 v228.176 실전 장부는 서버 것 (폰의 옛 사본으로 안 덮음)
         S.importRaw(k, raw);
         h[k] = fnv2(S.rawOf(k) ?? '');
       }
@@ -1035,7 +1040,9 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
           case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { const go = legacyReloadGo(api.idle(), srvBusy(engine), n); if (go === 'go') { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else if (go === 'wait') setTimeout(() => wait(n + 1), 1000); else log('⏳ 서버 새로고침을 30분 기다렸지만 주문이 계속이라 그만둠 (다시 보내 주세요)'); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만 · 🔄 v228.35 주문 도중엔 절대 안 함 (legacyReloadGo)
           case 'settings': {
-            const inc = stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg);
+            const g = ctlGuard(stripPush(arg && typeof arg === 'object' && arg.patch && typeof arg.patch === 'object' ? arg.patch : arg)), inc = g.inc; // 🔴 v228.176 주식 실전 칸은 카드 단추 패치(그 칸만)로만 · 통째 보내기·저장 diff 에 섞이면 뺌
+            if (g.dropped.length) log(`🔴 폰 설정의 주식 실전 칸 ${g.dropped.length}개는 안 바꿈 (카드 단추로만)`);
+            if (g.ctl && g.ctl.stockLive === false) { try { S.save(OFF_KEYS.own, now()); } catch { /* 기억만 */ } } // 대표님 '실전 끄기' (꺼짐 알림 안 보냄)
             if (!Object.keys(inc).length) return { ok: false, msg: '보낼 설정이 없어요' };
             const c = { ...S.settings(), ...inc };
             if (c.mode !== engine.cfg.mode && st.positions?.length) return { ok: false, msg: '보유 코인이 있어 가상↔실전은 못 바꿔요' };

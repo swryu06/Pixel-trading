@@ -60,6 +60,7 @@ import { csIn } from './candscene.js'; import { swIn } from './siwanup.js'; // �
 import { mtIn } from './meettwo.js'; // 👯 v228.x
 import { wfIn } from './wfloor.js'; import { agIn } from './aceaggr.js'; import { alIn } from './acelearn.js'; import { zcIn } from './scorezc.js'; // ⚖ v228.x // ⚖🗣 v228.x
 import { dpIn } from './dainpass.js'; // 🏅 v228.175
+import { slIn } from './stocklivectl.js'; // 🔴 v228.176 서버 주식 실전 상태 (카드)
 import { sbIn } from './scorebonus.js'; // 🏅 v228.x
 import { m3In } from './meet3.js'; import { dwIn } from './dupwait.js'; import { amIn } from './acemore.js'; import { awIn } from './amwait.js'; // ⏳ v228.127 // 👔 v228.111
 import { tfIn } from './tgtfit.js'; // 🎯 v228.91
@@ -242,6 +243,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.ad = adIn(M.ad) || undefined; // 📝 v228.126 다인·승우 더 사기 (서버 값 · 화면용)
     st.awView = awIn(M.amw) || undefined; // ⏳ v228.127 👔 승우 조건 주문 (서버 값 · 대기 목록·차트 선)
     st.s4 = s4In(M.s4) || undefined; // 💪 v228.x 압도적 합의 매수 (서버 값 · 화면용)
+    st.slView = slIn(M.sl) || undefined; // 🔴 v228.176 서버 주식 실전 상태 (켜짐·켜는 단계·토스 확인·막힘 · 키 없음 · 예전 서버면 없음)
     st.dp = dpIn(M.dp) || undefined; // 🏅 v228.175 고득점 다인 통과 한 줄 (서버 값 · 화면용)
     st.sb = sbIn(M.sb) || undefined; // 🏅 v228.x 점수 가산 한 줄 (서버 값 · 화면용)
     st.ups = upsIn(M.ups) || undefined; // 🏯 v228.x 업비트 그림자 (서버 값)

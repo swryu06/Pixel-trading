@@ -3,6 +3,7 @@
 //  · 보기 모드면 이 폰은 근무를 못 켬 (두 군데서 사지 않게) · 이 폰 텔레그램은 쉼 (서버가 보냄)
 //  · 보기 모드가 아니어도: 실전 근무를 켜기 전에 서버가 실전 매매 중이면 막음 · 서버 답이 애매하면 묻고 켬 (404 = 서버 프로그램 없음만 그냥 켬)
 //  · 이 폰이 실전으로 사는 동안 30초마다 서버에 '폰 실전 중' 알림(lease) → 서버는 새로 사지 않음 · 서버가 실전으로 사고 있으면 이 폰이 새 매수 멈춤
+import { ctlStrip } from './stocklivectl.js'; // 🔴 v228.176
 import { relayBase } from './bithumb.js';
 import { stripPush } from './srvhost.js';
 import { nameOf, dispWho, noRetired } from './names.js'; // 📝 v229 폰 화면도 한국 이름 (도현·성안 몫은 다인)
@@ -50,7 +51,7 @@ export async function srvCmd(cfg, cmd, extra = {}, { fetchImpl = globalThis.fetc
   } catch (e) { return { ok: false, msg: `연결 안 됨 (${String(e?.message || e).slice(0, 80)})` }; }
 }
 // 📤 설정 보내기: 키·서버 주소·서버 보기 모드는 빼고
-export const pushSettings = cfg => stripPush(cfg);
+export const pushSettings = cfg => ctlStrip(stripPush(cfg)); // 🔴 v228.176 주식 실전 칸(실전 켜기·장부 맞추기·다시 시작·실전 입금)은 서버 것 → 통째 보내기에 안 넣음
 
 // 이 폰에서 근무(가상·실전 모두)를 켜도 되나 → {ok} · {ok:false, msg} · {ok:false, unsure:true, msg} (묻고 켤 수 있음)
 export async function localStartGate({ cfg, srvHost = false, fetchImpl = globalThis.fetch, timeoutMs = SRV.guardMs } = {}) {

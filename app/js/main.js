@@ -15,6 +15,7 @@ import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모�
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { makeStockMock, v1Cfg } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀) · 🔑 v228.174 실전은 서버 앱만 (토스 runner 길)
 import { aiCfg, aiLimitLine, AI_HARD_LINE } from './stockinspect.js'; // 🧠 v228.174 아이 (주문 검사 · 요약 · 코드만)
+import { setLiveView, LIVE_SRV_KEYS, SL_OFF_ASK, OFF_KEYS, offWatchStep } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰 카드는 서버 상태 · 서버 모드 끄기 확인 · 뜻밖의 꺼짐 알림
 import { stkVisitPing } from './stkvisit.js'; // 📡 v228.174 지훈 주식 매도 때 B1 들름 (그림만)
 import { STK_STAFF, stkSheetHtml, stkStaff } from './stockseats.js'; // 📈 v228.167 주식팀 자리 (태민 · 아이 · 모의 준비 · 거래·요청·AI 없음) · v228.169 B1 픽셀 랩스 안 구석
 import { mountLab } from './labui.js'; // 🧪 v228.76 B1 픽셀 랩스 (서버 페이지면 숨김)
@@ -1065,7 +1066,7 @@ function openStk(k) {
   const s = stkStaff(k), card = $('#sheet-card'); if (!s || !card) return;
   const tv = typeof srvView?.last?.toss === 'boolean' ? srvView.last.toss : stkToss;
   const show = v => {
-    let mk = null; try { mk = stkMock ? stkMock.card(Date.now(), { viewer: stkViewer(), ...(viewer?.on && srvCfg ? { cfg: v1Cfg(srvCfg), raw: srvCfg, need: '☁️ 서버 앱이 실전 처리 (보고는 텔레그램 · 이 폰은 보기만)' } : {}) }) : null; } catch { mk = null; } // 📈 v228.172 모의 매매 줄 (☁️ 서버 모드 폰은 서버 장부 · 📈 v228.173 설정도 서버 것)
+    let mk = null; try { mk = stkMock ? stkMock.card(Date.now(), { viewer: stkViewer(), ...stkCardSrv() }) : null; } catch { mk = null; } // 📈 v228.172 모의 매매 줄 (☁️ 서버 모드 폰은 서버 장부 · 📈 v228.173 설정도 서버 것 · 🔴 v228.176 실전 상태도 서버 것)
     card.style.setProperty('--c', s.look.shirt); card.innerHTML = stkSheetHtml(k, Date.now(), esc, v, mk); $('#sheet-x').onclick = closeSheet;
     const again = () => show(v); // 📈 v228.173 v1.0 단추: 🚨 범위(스윙만·본진만·전부) · ▶ 다시 · 💵 입금 기록 · 🔒 수익 확정 실행
     for (const [id, sc, on] of [['stk-flat', 'all', true], ['stk-resume', 'all', false], ['stk-flat-core', 'core', true], ['stk-resume-core', 'core', false], ['stk-flat-swing', 'swing', true], ['stk-resume-swing', 'swing', false]]) { const b = $('#' + id); if (b) b.onclick = () => stkHalt(on, again, sc); }
@@ -1073,6 +1074,7 @@ function openStk(k) {
     for (const [id, fn] of [['stk-toss-chk', stkTossChk], ['stk-live-on', stkLiveOnBtn], ['stk-live-off', stkLiveOffBtn], ['stk-live-adopt', stkLiveAdopt], ['stk-ai-resume', stkAiResume]]) { const b = $('#' + id); if (b) b.onclick = () => fn(again); } // 🔑🧠 v228.174
   };
   show(tv); $('#sheet').classList.remove('hide'); beep(SFX.open, 0.03);
+  if (viewer?.on) stkSrvPull().then(ch => { if (ch && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(tv); }, () => {}); // 🔴 v228.176 ⚙ 탭을 안 열어도 서버 설정
   if (!SRV_HOST && Date.now() - stkTossAt > 60e3 && srvUrl(engine.cfg, 'status')) { stkTossAt = Date.now(); srvToss(engine.cfg).then(v => { if (v === null) return; stkToss = v; if (v !== tv && !$('#sheet').classList.contains('hide') && card.innerHTML.includes(s.name)) show(v); }, () => {}); }
 }
 try { stkLogBind({ load: S.load, save: S.save }); } catch { /* 장부 연결만 (모의) */ }
@@ -1091,13 +1093,32 @@ try {
   stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t) });
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
+// 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
+if (SRV_HOST && stkMock) {
+  try { setLiveView(t => stkMock.liveView(t)); } catch { /* 보여 주기만 */ }
+  const offTick = () => {
+    try {
+      const c = S.settings(), seen = S.load(OFF_KEYS.seen, null), r = offWatchStep({ cur: c?.stockLive === true, seen, ownAt: +S.load(OFF_KEYS.own, 0) || 0, now: Date.now() });
+      if (r.seen.on || !!seen?.on !== r.seen.on) S.save(OFF_KEYS.seen, r.seen);
+      if (r.msg) { tgSend(r.msg, `stkoffx:${Date.now()}`); console.warn(r.msg); }
+    } catch { /* 알림만 */ }
+  };
+  setTimeout(offTick, 20e3); setInterval(offTick, 30e3);
+}
+// 🔴 v228.176 ☁️ 서버 모드 폰: 앱을 열면·1분마다 서버 설정의 실전 칸 (⚙ 탭을 안 열어도 카드가 서버 값)
+if (!SRV_HOST) setInterval(() => { try { if (viewer?.on && !stkSrv) stkSrvPull().catch(() => {}); } catch { /* 보기만 */ } }, 15e3); // 한 번 받으면 그 뒤로는 카드 열 때·단추 뒤만 (실전 상태는 스트림 'sl')
 // 🚨 현금 · ▶ 다시 시작 (모의만): 설정 칸으로 (전부 = 레버리지만 · v228.174 VOO 금고는 그대로 stockMockHalt · 본진만 stockHaltCore · 스윙만 stockHaltSwing) · ☁️ 서버 모드 폰은 그 칸만 서버로
 const STK_HALT_KEY = { all: 'stockMockHalt', core: 'stockHaltCore', swing: 'stockHaltSwing' };
 async function stkPatch(patch, okMsg) { // 📈 v228.173 주식 설정 몇 칸만 (서버 모드 폰은 서버로 · 아니면 이 폰) → true 면 저장됨
   if (viewer?.on && viewer.link) {
     const r = await viewer.link.cmd('settings', { patch });
     srvToast(r?.ok ? okMsg : `✗ ${r?.msg || '서버가 못 받았어요'}`);
-    if (r?.ok && srvCfg) srvCfg = { ...srvCfg, ...patch };
+    if (r?.ok) {
+      if (srvCfg) srvCfg = { ...srvCfg, ...patch };
+      if (stkSrv) stkSrv = { ...stkSrv, ...patch };
+      try { S.saveSettings({ ...S.settings(), ...patch }); engine.cfg = { ...engine.cfg, ...patch }; } catch { /* 🔴 v228.176 카드 단추 값은 이 폰 설정에도 (나중에 폰 혼자 돌 때 서버와 안 엇갈림 · 폰은 주문 길 없음) */ }
+      stkSrvPull(true).catch(() => {});
+    }
     return false;
   }
   if (!SRV_HOST && viewOn(engine.cfg)) { srvToast('☁️ 서버 보기 중이라 서버 모드에서만 보낼 수 있어요'); return false; }
@@ -1137,8 +1158,27 @@ async function stkLock(redraw = () => {}) { // 🔒 수익 확정 실행 (알림
   try { if (await stkPatch({ stockLockReq: `r${Date.now().toString(36)}` }, '🔒 서버 모의: 수익 확정 보냄')) { await stkMock?.kick(); redraw(); } } catch (e) { console.warn('📈 수익 확정', e); }
 }
 // 🔑 v228.174 토스 실전 단추 (카드) · 주문은 서버 앱만 (폰은 설정 칸만 바꿈 · 키·토큰 없음)
-function stkCfgNow() { return viewer?.on && srvCfg ? srvCfg : engine.cfg || S.settings(); }
-function stkLiveOn() { try { return stkCfgNow()?.stockLive === true; } catch { return false; } }
+function stkCfgNow() { return viewer?.on && (srvCfg || stkSrv) ? srvCfg || stkSrv : engine.cfg || S.settings(); }
+function stkLiveOn() { try { const sv = viewer?.on ? engine.st?.slView : null; if (sv) return sv.on === true; return stkCfgNow()?.stockLive === true; } catch { return false; } } // 🔴 v228.176 서버 모드 폰은 서버 상태
+// 🔴 v228.176 ☁️ 서버 모드 폰: 서버 설정 (⚙ 탭을 안 열어도 · 실전 칸만 새로 · 1분에 한 번 · 단추 뒤엔 바로) → 바뀌었으면 true
+let stkSrv = null, stkSrvAt = 0, stkChkMine = null;
+async function stkSrvPull(force = false) {
+  if (!viewer?.on || !viewer.link) return false;
+  if (!force && Date.now() - stkSrvAt < 60e3) return false;
+  stkSrvAt = Date.now();
+  let s = null; try { const r = await viewer.link.get('settings'); s = r?.j?.ok && r.j.s && typeof r.j.s === 'object' ? r.j.s : null; } catch { s = null; }
+  if (!s) return false;
+  const was = JSON.stringify(LIVE_SRV_KEYS.map(k => (stkSrv || {})[k]));
+  stkSrv = s;
+  if (srvCfg) for (const k of LIVE_SRV_KEYS) { if (Object.prototype.hasOwnProperty.call(s, k)) srvCfg[k] = s[k]; } // ⚙ 화면 값은 안 건드림 (실전 칸은 ⚙ 에 없음)
+  return was !== JSON.stringify(LIVE_SRV_KEYS.map(k => s[k]));
+}
+function stkCardSrv() {
+  if (!viewer?.on) return {};
+  const sc = srvCfg || stkSrv, sv = engine.st?.slView || null;
+  if (sv) return { srv: sv, chk: stkChkMine, ...(sc ? { cfg: v1Cfg(sc), raw: sc } : {}) };
+  return sc ? { cfg: v1Cfg(sc), raw: sc, need: '☁️ 서버 앱이 실전 처리 (서버 앱이 새 버전이 되면 켜는 단계가 여기 보여요 · 이 폰은 보기만)' } : { need: '☁️ 서버 상태를 받는 중 (이 폰 설정 아님)' };
+}
 function stkTossRun() { // 서버 앱 크롬에만 runner 가 __ptToss 를 넣어 줌 (폰·다른 창엔 없음 → 실전 길 자체가 없음)
   if (!SRV_HOST) return null;
   return async (op, arg) => { const f = globalThis.__ptToss; if (typeof f !== 'function') return { ok: false, why: '서버 토스 길 없음 (서버 업데이트)' }; const r = await f(String(op), JSON.stringify(arg ?? null)); try { return typeof r === 'string' ? JSON.parse(r) : r; } catch { return { ok: false, why: '토스 답 모양 이상' }; } };
@@ -1147,8 +1187,10 @@ async function stkTossChk(redraw = () => {}) {
   let r = null;
   if (SRV_HOST) r = await stkMock?.checkNow?.();
   else r = await srvTossCheck(engine.cfg);
+  if (!SRV_HOST) stkChkMine = r ? { ok: !!r.ok, why: String(r.why || '').slice(0, 120), acct: { mask: String(r.acct?.mask || '').slice(0, 24) }, at: Date.now() } : { ok: false, why: '서버 답 없음', acct: { mask: '' }, at: Date.now() }; // 🔴 v228.176 카드 '토스 확인' 줄에도 (서버 상태보다 새것이면)
   const hold = (r?.hold || []).map(h => `${h.sym} ${+(+h.qty).toFixed(4)}주`).join(' · ') || '보유 없음';
-  alert(r?.ok ? `🔑 토스 확인 ✅\n계좌 ${r.acct?.mask || '—'}${r.acct?.n > 1 ? ` (계좌 ${r.acct.n}개 · 첫 종합매매 계좌)` : ''}\n달러 $${Math.round(+r.usd || 0).toLocaleString('en-US')} · 원화 ₩${Math.round(+r.krw || 0).toLocaleString('ko-KR')}\n5종목 보유: ${hold}` : `🔑 토스 확인 ✗\n${r?.why || '서버 답 없음'}\n(서버 sudo pt-keys 토스 칸 · 토스 앱 권한 '조회+주문' · 허용 IP)`);
+  const svNote = (() => { const sv = viewer?.on ? engine.st?.slView : null; return sv?.on && !sv.isLive ? `\n\n⏳ 서버 실전 켜는 중: ${sv.need || sv.err || '확인 중'}` : sv?.isLive ? '\n\n🔴 서버 실전 매매 중' : ''; })(); // 🔴 v228.176
+  alert((r?.ok ? `🔑 토스 확인 ✅\n계좌 ${r.acct?.mask || '—'}${r.acct?.n > 1 ? ` (계좌 ${r.acct.n}개 · 첫 종합매매 계좌)` : ''}\n달러 $${Math.round(+r.usd || 0).toLocaleString('en-US')} · 원화 ₩${Math.round(+r.krw || 0).toLocaleString('ko-KR')}\n5종목 보유: ${hold}` : `🔑 토스 확인 ✗\n${r?.why || '서버 답 없음'}\n(서버 sudo pt-keys 토스 칸 · 토스 앱 권한 '조회+주문' · 허용 IP)`) + svNote);
   redraw();
 }
 async function stkLiveOnBtn(redraw = () => {}) {
@@ -3028,6 +3070,11 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   // ☁️ 끄기 = 서버가 보유를 전부 팔고 끔 (대표님 결정) · 보유가 있으면 목록·예상 금액을 보이고 한 번 더 확인
   // 🔧 v228 2회차: 서버 상태(snap)를 받기 전엔 보유 수를 몰라 '보유 0개' 로 묻지 않음
   if (!viewer.V.M.snapAt) { srvProg('☁️ 서버 상태를 받는 중이에요 · 잠시 뒤 다시 눌러 주세요'); return; }
+  { // 🔴 v228.176 서버 주식 실전이 켜져 있으면 한 번 더 확인 (끄면 서버 주식 실전 주문이 멈춤 · 다시 켜면 서버 값 그대로)
+    let lv = engine.st?.slView ? engine.st.slView.on === true : null;
+    if (lv === null) { await stkSrvPull(true).catch(() => false); const sc = srvCfg || stkSrv; lv = sc ? sc.stockLive === true : false; }
+    if (lv && !confirm(SL_OFF_ASK)) return;
+  }
   const pos = viewer.V.M.pos || [];
   const est = pos.reduce((a, p) => a + (+p.q || 0) * (+engine.prices?.[p.m] || +p.e || 0), 0);
   // 🔧 v228 빠진 것 (D4): 예상 수수료·미끄러짐 (빗썸 호가 2.5초 · 못 읽으면 어림 · 끄기를 막지 않음)
@@ -3052,7 +3099,7 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
 //   (저장 줄은 화면 칸끼리 비교 · 저장은 설정끼리 비교 → 둘이 다른 diff · N>0 이면 탭을 바꿔도 서버 설정을 다시 안 읽어 계속 남음)
 //   → 저장 줄도 srvPatchOf (저장 때 보내는 칸과 같은 diff) · 저장 뒤엔 늘 서버 값으로 다시 채움
 let srvCfg = null, srvBase = null; // srvBase: 채운 직후 화면 → 설정 (서버 값과 모양만 다른 칸은 '바뀜' 아님)
-const SRV_SKIP = new Set([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode']);
+const SRV_SKIP = new Set([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode', ...LIVE_SRV_KEYS]); // 🔴 v228.176 주식 실전 칸은 ⚙ 저장 diff 로 안 보냄 (카드 단추로만)
 function srvMerged() { const mine = S.settings(), cfg = srvCfg || {}; const keep = Object.fromEntries([...SECRET_KEYS, 'relayIP', 'relayKey'].map(k => [k, mine[k]])); return { ...mine, ...cfg, ...keep, schedule: { ...mine.schedule, ...(cfg.schedule || {}) } }; }
 // 칸 수: 🎯 deskLooseAt 는 deskLoose 와 같이 따라가는 시각이라 안 셈 (한 칸 바꾸면 1개)
 const srvN = p => Object.keys(p).filter(k => k !== 'deskLooseAt').length;
