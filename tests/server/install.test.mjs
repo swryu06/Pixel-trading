@@ -438,7 +438,7 @@ test('🧰 r1회차 설치: 우분투 자동 업데이트가 apt 잠금을 쥐�
   p.kill();
 });
 
-// 📒 v228.191 다시 깔아도 주식팀 장부 그대로 (국내 4칸 · 미국 실전 · 토스 주문 기록)
+// 📒 v228.191 다시 깔아도 주식팀 장부 그대로 (국내 3칸 · 미국 실전 · 토스 주문 기록)
 test('📒 다시 깔기: 주식팀 장부·toss.json 은 남고 나머지는 지움 · 새 서버가 이어받음 · 두 번 이어 깔아도 남음 · 깨졌으면 아무것도 안 지우고 멈춤', async () => {
   const s = read('relay/srv-install.sh'), fn = '\nsrv_keep() {' + between(s, '\nsrv_keep() {', '\n# 🧾 v228.x 다시 깔기 전에');
   const LIVE = JSON.stringify({ v: 2, live: { on: true }, w: { vault: { VOO: { qty: 1.25, cash: 3 } } }, trades: [] }), KR = JSON.stringify({ v: 'kr1', bk: { live: { sl: { '091160': { qty: 7 } } } } }), TOSS = JSON.stringify({ day: { d: '2026-12-29', n: 2 }, own: { 'pt-1': {} }, plans: {}, kr: { own: { 'ptk-1': { orderId: 'o' } } } });

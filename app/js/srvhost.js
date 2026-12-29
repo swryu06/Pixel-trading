@@ -98,7 +98,7 @@ export const SRV_HOST_KEY = 'pt.srvHost', SRV_RUN_KEY = 'pt.srvRun', SRV_LEASE_K
 export const LEASE_HOLD_MS = 10 * 60e3;
 // 다른 곳에서 보내 온 설정에서 늘 빼는 칸 (키 · 서버 주소 · 서버 보기 모드)
 export const PUSH_DROP = [...SECRET_KEYS, 'relayIP', 'srvMode', 'srvScope', 'srvPolAt'];
-const krLiveBook = raw => { try { const o = JSON.parse(raw || 'null'); return !!(o && o.v === 'kr1' && o.bk && o.bk.live); } catch { return false; } }; // 📒 v228.191 국내 4칸 실전 장부가 든 글인가
+const krLiveBook = raw => { try { const o = JSON.parse(raw || 'null'); return !!(o && o.v === 'kr1' && o.bk && o.bk.live); } catch { return false; } }; // 📒 v228.191 국내 3칸 실전 장부가 든 글인가
 const lsOf = ls => { try { return ls || globalThis.localStorage || null; } catch { return null; } };
 export const isSrvHost = ls => { try { return lsOf(ls)?.getItem(SRV_HOST_KEY) === '1'; } catch { return false; } };
 const kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -944,7 +944,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           continue;
         }
         if (k === 'stockLive') { let cur = null; try { cur = JSON.parse(S.rawOf(k) || 'null'); } catch { cur = null; } if (cur && cur.v === 2 && cur.live) { h[k] = fnv2(raw); log('🔴 켜기: 주식 실전 장부는 서버 것 그대로'); continue; } } // 🔴 v228.176 실전 장부는 서버 것 (폰의 옛 사본으로 안 덮음)
-        if (k === 'stockKr' && krLiveBook(S.rawOf(k)) && !krLiveBook(raw)) { h[k] = fnv2(raw); log('🔴 켜기: 국내 4칸 실전 장부는 서버 것 그대로'); continue; } // 📒 v228.191 실전 장부가 없는 폰 사본으로 안 덮음
+        if (k === 'stockKr' && krLiveBook(S.rawOf(k)) && !krLiveBook(raw)) { h[k] = fnv2(raw); log('🔴 켜기: 국내 3칸 실전 장부는 서버 것 그대로'); continue; } // 📒 v228.191 실전 장부가 없는 폰 사본으로 안 덮음
         S.importRaw(k, raw);
         h[k] = fnv2(S.rawOf(k) ?? '');
       }

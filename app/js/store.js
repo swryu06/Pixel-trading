@@ -1064,7 +1064,7 @@ export const DEFAULT_SETTINGS = {
   yjStock: 'scan',               // 📈 v228.186 유진 주식 두뇌 (yjsdata.js · yjsscan.js · 서버 앱만): 'scan' 스캔 (데이터 + 거르기·지표 · 주문 없음) · 'data' 데이터 점검만 (2단계) · 'off' 끔 (조회 0번)
   yjPaper: 'on',                // 📒 v228.187 유진 주식 모의 매매 (yjspaper.js · 스캔이 켜져 있을 때 · 진짜 주문 없음): 'on' · 'stop' 새 매수 정지 (보유는 규칙대로 청산 · 3연패면 30분 쉼 · 정지→켬 = 바로 풂)
   yjStockWatch: 20,              // 📈 v228.184 유진 주식 두뇌 관찰 종목 수 (시장마다 · 1~20)
-  krTeam: 'live',                // 🇰🇷 v228.183 국내 4칸 (35:25:15:25 · 시드 50만 원 · stockkr.js): 'live' 실전 (서버 앱 + 서버 모드 + 토스 + 국내 영업일 + 원화 충분할 때만 · 아니면 그날 그림자) · 'shadow' 그림자만 · 'off' 끔
+  krTeam: 'live',                // 🇰🇷 v228.183 국내 3칸 (50:30:20 · 시드 50만 원 · stockkr.js): 'live' 실전 (서버 앱 + 서버 모드 + 토스 + 국내 영업일 + 원화 충분할 때만 · 아니면 그날 그림자) · 'shadow' 그림자만 · 'off' 끔
   stockSumAt: '18:00',            // 🧠 v228.174 아이 하루 요약 시각 (한국 시각 HH:MM · 'off' 끔)
   stockAiBudgetKRW: 0,            // 📈 v228.173 주식 AI 영구 끔 (v1.0 은 코드만 · 이 값은 안 씀) · 예전: v228.170 아이 하루 예산 3000
   skV1: 1,                        // 📈 v228.170 새로 설치한 폰은 옮기기(skMigrate) 필요 없음

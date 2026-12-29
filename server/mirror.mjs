@@ -405,7 +405,7 @@ export class Mirror {
   }
 }
 
-// 📒 v228.191 다시 깔 때 설치 파일이 남긴 주식팀 장부 (stock-keep.json: 국내 4칸·미국 실전) → 새 사본에 넣음 · 사본에 이미 있으면 사본 것 그대로
+// 📒 v228.191 다시 깔 때 설치 파일이 남긴 주식팀 장부 (stock-keep.json: 국내 3칸·미국 실전) → 새 사본에 넣음 · 사본에 이미 있으면 사본 것 그대로
 //  넣기가 디스크에 확정된 뒤에만 파일을 지움 · 못 읽으면 지우지 않음 → { n: 넣은 수, err }
 export const KEEP_FILE = 'stock-keep.json', KEEP_KEYS = Object.freeze(['stockLive', 'stockKr']);
 export function keepLoad(lib, mirror) {

@@ -126,12 +126,12 @@ class T(unittest.TestCase):
         j = json.load(open(os.path.join(ROOT, 'config', 'settings_kr.json'), encoding='utf-8'))
         self.assertEqual((j['mode'], j['seed_krw'], j['currency']), ('dry', 500000, 'KRW'))
         s = {x['ticker']: x for x in j['sleeves']}
-        self.assertEqual([s[t]['weight'] for t in ('091160', '229200', '069500', '042700')], [0.35, 0.25, 0.15, 0.25])
-        self.assertEqual((s['091160']['strategy']['k'], s['042700']['strategy']['k']), (0.6, 0.5))
+        self.assertEqual([(t, x['weight']) for t, x in s.items()], [('091160', 0.5), ('229200', 0.3), ('069500', 0.2)])
+        self.assertEqual(s['091160']['strategy']['k'], 0.6)
         self.assertEqual((s['229200']['strategy']['take_profit_pct'], s['229200']['strategy']['stop_loss_pct']), (10.0, 5.0))
         self.assertEqual((s['069500']['strategy']['take_profit_pct'], s['069500']['strategy']['stop_loss_pct']), (7.0, 3.5))
-        self.assertEqual([s[t]['sell_tax_pct'] for t in ('091160', '229200', '069500', '042700')], [0.0, 0.0, 0.0, 0.2])
-        self.assertFalse(s['091160']['strategy']['ma20_filter']); self.assertEqual(s['042700']['strategy']['exit_time'], '15:20')
+        self.assertEqual([x['sell_tax_pct'] for x in s.values()], [0.0, 0.0, 0.0])
+        self.assertFalse(s['091160']['strategy']['ma20_filter']); self.assertEqual(s['091160']['strategy']['exit_time'], '15:20')
 
 
 if __name__ == '__main__':

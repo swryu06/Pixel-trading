@@ -27,7 +27,7 @@ export function stkVisitText(evs) {
   return '';
 }
 
-// ── 📡 지훈 매도 교육 (미국 v1.0 + 🇰🇷 국내 4칸 · 글·숫자만 · 주문은 안 냄 · 규칙은 stockmock V1 · stockkr KR 그대로 받아 씀)
+// ── 📡 지훈 매도 교육 (미국 v1.0 + 🇰🇷 국내 3칸 · 글·숫자만 · 주문은 안 냄 · 규칙은 stockmock V1 · stockkr KR 그대로 받아 씀)
 //  us: { hold: [{ w, sym, qty, avg, px }], dec: { SPXL: { sma, close, distPct, d } … }, lev (레버리지 %), lockAt, lockTo }
 //  kr: krView() 꼴 { act, sl: [{ t, qty, entry, px, pend, busy }] } · sleeves: KR.sleeves · exit: '15:20'
 const n0 = v => (Number.isFinite(+v) ? +v : 0);
@@ -41,7 +41,7 @@ export const SELL_RULES_US = Object.freeze([
   '④ VOO 금고는 안 팖 · 손절·익절 % 없음 (하루 한 번 · 미국 마감 20분 뒤 판단)',
 ]);
 export const SELL_RULES_KR = Object.freeze([
-  '① A 돌파 (KODEX 반도체·한미반도체): 산 날 15:20 전량 매도 · 다음 날로 안 넘김',
+  '① A 돌파 (KODEX 반도체): 산 날 15:20 전량 매도 · 다음 날로 안 넘김',
   '② 15:20 매도 거절 → 15:25 다시 → 그래도 안 되면 다음 날 시가 정리 + 🚨',
   '③ B 스윙 (코스닥150 +10/−5% · KODEX 200 +7/−3.5%): 익절가·손절가 닿으면 바로 전량 매도',
   '④ B 스윙: 어제 종가가 20일선 아래 → 오늘 시가 전량 매도 (③ 보다 먼저)',

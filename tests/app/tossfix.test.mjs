@@ -107,7 +107,7 @@ test('4 서버 장부가 없어져도 오래된 장부 맞추기 요청으로 �
   cfg = { ...cfg, stockLiveAdopt: `a${(t - 60e3).toString(36)}` };
   await R.kick();
   assert.equal(io.m.get('stockLive')?.live?.on, true, '방금 누른 요청은 맞춤');
-  assert.match(read('server/runner.mjs'), /'stockLive', 'stockKr'\]/, '서버 사본에 실전 장부 (🇰🇷 v228.183 국내 4칸 장부도)');
+  assert.match(read('server/runner.mjs'), /'stockLive', 'stockKr'\]/, '서버 사본에 실전 장부 (🇰🇷 v228.183 국내 3칸 장부도)');
   const BK = await import('../../app/js/backup.js'); // 백업: 실전 장부 · 📒 실현손익(stockLiveTax)은 pt. 칸이라 그대로 들어감
   assert.ok(BK.LEVER_KEYS.includes('stockLive')); assert.ok(!BK.SKIP.has('stockLiveTax') && !BK.DEV_ONLY.has('stockLiveTax'));
 });

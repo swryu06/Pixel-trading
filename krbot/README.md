@@ -1,11 +1,10 @@
-# krbot · 국내 4칸 봇 (35:25:15:25)
+# krbot · 국내 3칸 봇 (50:30:20)
 
 | 칸 | 비중 | 전략 |
 |---|---|---|
-| 091160 KODEX 반도체 | 35% | A 돌파 K=0.6 · 필터 끔 · 15:20 청산 |
-| 229200 KODEX 코스닥150 | 25% | B 20MA 스윙 익10/손5 |
-| 069500 KODEX 200 | 15% | B 20MA 스윙 익7/손3.5 |
-| 042700 한미반도체 | 25% | A 돌파 K=0.5 · 15:20 청산 · 거래세 0.20% |
+| 091160 KODEX 반도체 | 50% | A 돌파 K=0.6 · 필터 끔 · 15:20 청산 |
+| 229200 KODEX 코스닥150 | 30% | B 20MA 스윙 익10/손5 |
+| 069500 KODEX 200 | 20% | B 20MA 스윙 익7/손3.5 |
 
 ```
 krbot/
@@ -22,7 +21,7 @@ krbot/
 curl -fsSL https://swryu06.github.io/Pixel-trading/relay/krbot-install.sh | sudo bash   # 설치·업데이트 (실전 서버 pt-srv 는 안 건드림 · 서버 모드 끌 필요 없음)
 sudo krbot-status            # 상태 (--test 텔레그램 시험 · --reset 안전 모드 풀기)
 ```
-- `krbot-day` 평일 08:40: 국내 4칸 모의. `krbot-tick` 5분마다 `analyzer/jobs.py`: 실전 기록 옮기기 → 미국 모의(마감 20분 뒤) → 분석 16:30 · 텔레그램 15:35 · 20:00 · 06:10 (미국 겨울 06:25).
+- `krbot-day` 평일 08:40: 국내 3칸 모의. `krbot-tick` 5분마다 `analyzer/jobs.py`: 실전 기록 옮기기 → 미국 모의(마감 20분 뒤) → 분석 16:30 · 텔레그램 15:35 · 20:00 · 06:10 (미국 겨울 06:25).
 - 실전 기록: root 가 서버 거울에서 **정한 칸만** 골라 넘김 (`analyzer/app_import.py`). 빗썸·토스·Claude 키는 옮기지 않음. 봇은 `/etc/pt-srv` 를 못 읽음.
 - 자료는 `/var/lib/krbot` (trades.db · us_v1.db · proposal.json). 설정 파일은 읽기 전용.
 - krbot/ 을 고치면 `python3 scripts/krbot-files.py` 로 받을 파일 목록을 다시 만들 것.

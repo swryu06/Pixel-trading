@@ -19,14 +19,14 @@ CFG = K.load_cfg(os.path.join(ROOT, 'config', 'settings_kr.json'))
 
 
 class FakeBase:
-    """30일 일봉: 091160 1만원대, 229200 1만원대(마지막 날 20MA 위로), 069500 3만원대, 042700 30만원대(10만원 칸으로 1주 못 삼)."""
+    """30일 일봉: 091160 1만원대, 229200 1만원대(마지막 날 20MA 위로), 069500 3만원대. big 이면 091160 을 30만원대로 (25만원 칸으로 1주 못 삼)."""
 
-    def __init__(self):
+    def __init__(self, big=False):
         self.b = {}
         days = [(dt.date(2026, 11, 2) + dt.timedelta(days=i)) for i in range(60)]
         days = [d for d in days if d.weekday() < 5][:31]
         self.days = [d.isoformat() for d in days]
-        for t, base in (('091160', 10000), ('229200', 10000), ('069500', 30000), ('042700', 300000)):
+        for t, base in (('091160', 300000 if big else 10000), ('229200', 10000), ('069500', 30000)):
             rows = []
             for i, d in enumerate(self.days):
                 c = base * (1 - 0.002 * i) if t == '229200' and i < 29 else base
@@ -55,18 +55,17 @@ class TestSchema(Base):
 
     def test_settings(self):
         w = {s['ticker']: s['weight'] for s in CFG['sleeves']}
-        self.assertEqual(w, {'091160': 0.35, '229200': 0.25, '069500': 0.15, '042700': 0.25})
+        self.assertEqual(w, {'091160': 0.5, '229200': 0.3, '069500': 0.2})
         self.assertEqual(CFG['mode'], 'dry')
 
 
 class TestReplay(Base):
-    def run_day(self):
-        base = FakeBase()
+    def run_day(self, big=False):
+        base = FakeBase(big)
         day = base.days[-1]  # 마지막 날을 재생 (그날 봉은 일봉에 있음)
         bars = {t: base.b[t][-1] for t in base.b}
         # 091160 은 그날 돌파가 나오도록 고가를 올림
         d, o, h, l, c = bars['091160']; bars['091160'] = (d, o, o * 1.05, o * 0.99, o * 1.02)
-        d, o, h, l, c = bars['042700']; bars['042700'] = (d, o, o * 1.05, o * 0.99, o * 1.02)
         feed = K.ReplayFeed(base, day, bars)
         t = [dt.datetime.combine(dt.date.fromisoformat(day), dt.time(8, 45), K.KST)]
         bot = K.KrBot(CFG, self.db, feed, K.PaperBroker(CFG['costs']), 'dry', lambda: t[0])
@@ -77,13 +76,13 @@ class TestReplay(Base):
         return bot
 
     def test_skip_insufficient_cash_is_recorded_not_error(self):
-        self.run_day()
-        r = self.db.c.execute("SELECT * FROM trades WHERE ticker='042700'").fetchall()
+        self.run_day(big=True)
+        r = self.db.c.execute("SELECT * FROM trades WHERE ticker='091160'").fetchall()
         self.assertEqual(len(r), 1)
         self.assertEqual(r[0]['event'], 'skip')
         self.assertEqual(r[0]['reason_tag'], 'skipped_insufficient_cash')
         self.assertGreater(r[0]['need_krw'], r[0]['cash_krw'])
-        self.assertEqual(self.db.c.execute("SELECT COUNT(*) FROM orders WHERE ticker='042700'").fetchone()[0], 0)
+        self.assertEqual(self.db.c.execute("SELECT COUNT(*) FROM orders WHERE ticker='091160'").fetchone()[0], 0)
 
     def test_breakout_buys_and_closes_1520(self):
         self.run_day()
@@ -102,7 +101,17 @@ class TestReplay(Base):
         self.run_day()
         tot = self.db.c.execute("SELECT equity_krw FROM equity_daily WHERE ticker='*'").fetchone()[0]
         self.assertAlmostEqual(tot, 500000, delta=20000)
-        self.assertEqual(len(self.db.load_sleeves('dry')), 4)
+        self.assertEqual(len(self.db.load_sleeves('dry')), 3)
+
+    def test_removed_sleeve_money_moves_once(self):
+        def put(t, cash, qty=0, px=None):
+            self.db.save_sleeve('dry', {'ticker': t, 'cash_krw': cash, 'qty': qty, 'entry_px': px, 'cost_krw': px and px * qty, 'pending': None, 'last_close': px}, 'x')
+        put('091160', 175000); put('229200', 5000, 12, 10000); put('069500', 75000); put('042700', 125000)
+        mk = lambda: K.KrBot(CFG, self.db, None, K.PaperBroker(CFG['costs']), 'dry', lambda: dt.datetime(2026, 12, 30, 8, 45, tzinfo=K.KST))
+        for _ in range(2):
+            b = mk(); self.assertEqual(sorted(self.db.load_sleeves('dry')), ['069500', '091160', '229200'])
+            self.assertAlmostEqual(b.sleeves['091160']['cash_krw'], 375000 * .5 / .7); self.assertAlmostEqual(b.sleeves['069500']['cash_krw'], 375000 * .2 / .7)
+            self.assertEqual((b.sleeves['229200']['cash_krw'], b.sleeves['229200']['qty']), (5000, 12))
 
     def test_rebalance_once_per_month(self):
         self.run_day()

@@ -1,8 +1,8 @@
-// 📡 지훈 매도 교육 (미국 v1.0 + 국내 4칸 · 글만)
+// 📡 지훈 매도 교육 (미국 v1.0 + 국내 3칸 · 글만)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sellPlanLines, sellPlanSec, SELL_RULES_US, SELL_RULES_KR } from '../../app/js/stkvisit.js';
-import { KR } from '../../app/js/stockkr.js';
+import { KR, KR_OLD } from '../../app/js/stockkr.js';
 import { V1, STK_REG } from '../../app/js/stockmock.js';
 
 const us = (o = {}) => ({ hold: [{ w: 'vault', sym: 'VOO', qty: 1, avg: 500, px: 510 }, { w: 'core', sym: 'SPXL', qty: 2, avg: 150, px: 160 }, { w: 'swing', sym: 'NVDL', qty: 3, avg: 60, px: 66 }], dec: { SPXL: { close: 160, sma: 150, distPct: 6.67 } }, lev: 62, lockAt: 80, lockTo: 70, ...o });
@@ -37,7 +37,7 @@ test('국내: A 는 15:20 · B 는 익절·손절가 (settings 값) · 시가 �
     { t: '069500', qty: 1, entry: 80000, px: 80000, pend: 'sell_open' },
     { t: '042700', qty: 1, entry: 170000, px: 0, busy: true },
   ] };
-  const L = sellPlanLines({ kr, sleeves: KR.sleeves, exit: KR.exit });
+  const L = sellPlanLines({ kr, sleeves: [...KR.sleeves, ...KR_OLD], exit: KR.exit });
   assert.ok(L.some(l => l.includes('국내 보유 4칸 (🔴 실전)')));
   assert.ok(L.some(l => l.startsWith('KODEX 반도체 2주: 오늘 15:20 전량 매도') && l.includes('+2.0%')));
   assert.ok(L.some(l => l.startsWith('KODEX 코스닥150 5주: 익절 22,000원 이상 · 손절 19,000원 이하')));

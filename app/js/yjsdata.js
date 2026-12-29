@@ -1,6 +1,6 @@
 // 📈 v228.184 유진 주식 두뇌 2단계: 시세 데이터 엔진 (데이터 점검만 · 주문 없음 · 그림자 주문도 없음 · 전략·리스크 없음)
 //  '겉만 합체': 얼굴은 유진 하나 · 속은 코인 유진과 따로 (저장소 'pt-yjs' 따로 · 타이머 따로 · 오류 칸 따로 · ⚙ yjStock 따로)
-//  길: 서버 앱 크롬의 __ptToss (server/toss.mjs 의 yj* 조회만 · 같은 토큰 하나 · 한도는 미국 v1.0·국내 4칸 다음 · 초당 절반까지)
+//  길: 서버 앱 크롬의 __ptToss (server/toss.mjs 의 yj* 조회만 · 같은 토큰 하나 · 한도는 미국 v1.0·국내 3칸 다음 · 초당 절반까지)
 //  이번엔 REST 만 (웹소켓은 나중 선택지: 계정당 연결 2개 · 연결당 구독 100 · 초당 선언 5 · 180초마다 PING)
 //  시장 따로: 🇰🇷 KR (Asia/Seoul · KRW · KOSPI·KOSDAQ · 정규장만) · 🇺🇸 US (America/New_York · USD · NYSE·NASDAQ·AMEX · 정규장만 · 토스 데이마켓·프리·애프터 뺌)
 //  봉: 토스 1분봉 timestamp = 봉 끝 시각 ([t−1분, t)) · 끝난 봉만 저장 · 5분·15분은 끝난 1분봉으로만 (정규장 시작에 맞춘 칸 · 덜 찬 칸은 incomplete)
@@ -22,7 +22,7 @@ export const YJS = Object.freeze({
   histDays: 5, histPerScan: 8, proxyCoolMs: 10 * 60e3, snapChunks: 12, // 📈 v228.186 지난 장 (RVOL) · 지수 ETF 조회 실패 쉬기 · 사진 묶음 상한
   postMs: 20 * 60e3, tailMin: 5, holeTries: 2, warnRetryMs: 5 * 60e3, callMs: 30e3, // v228.184 고침: 장 끝 뒤 마지막 봉 받기 · 빈 분 다시 채우기 · 유의사항 실패 다시 · 조회 하나 최대 시간
 });
-// 주식팀 종목 (미국 v1.0 · 국내 4칸) → 유진 후보 절대 아님
+// 주식팀 종목 (미국 v1.0 · 국내 3칸) → 유진 후보 절대 아님
 //  📈 v228.186: SPY·QQQ 도 (시장 방향을 보려고 1분봉만 읽는 지수 ETF · 사지 않음)
 export const YJS_EXCL = Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']);
 // 시장 방향용 지수 ETF (1분봉 읽기만 · 스캔 모드에서만 · 관찰 목록·후보에 절대 안 들어감 · 전부 YJS_EXCL 안)
@@ -588,7 +588,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       return 'ok';
     } finally { R.busy = false; }
   }
-  // 바깥 경계: 무슨 일이 있어도 던지지 않음 (코인·미국 v1.0·국내 4칸으로 안 번짐)
+  // 바깥 경계: 무슨 일이 있어도 던지지 않음 (코인·미국 v1.0·국내 3칸으로 안 번짐)
   async function step() {
     try { return await step0(); } catch (e) { R.err = short(e); R.errAt = now(); R.busy = false; R.last = 'err'; return 'err'; }
   }
@@ -674,8 +674,8 @@ const REJ_KO = { revised: '고쳐진 봉 (새 값)', no_ts: '시각 없음', off
 export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where = 'srv' } = {}) {
   const sc = v?.mode === 'scan', pp = sc && v.paper ? v.paper : null;
   const h = sc ? `<h4>📈 주식 두뇌 (${pp ? '스캔 + 모의 매매 · 진짜 주문 없음' : '스캔 중 · 주문 없음'})</h4>` : '<h4>📈 주식 두뇌 (데이터 점검 중 · 주문 없음)</h4>';
-  const foot = pp ? '<p class="note">진짜 주문은 안 나가요 (주문 코드 없음) · 실전은 모의 성적을 보고 대표님이 따로 승인할 때만 · 점수는 수익 확률이 아님 · 코인 유진·미국 v1.0·국내 4칸과 장부가 따로</p>' : sc ? '<p class="note">조회만 · 스캔은 거르기와 지표 보기까지 (사고팔 판단·점수·주문·그림자 주문 없음) · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>'
-    : '<p class="note">조회만 (토스 시세·종목 정보·장 달력·순위) · 주문·그림자 주문 없음 · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>';
+  const foot = pp ? '<p class="note">진짜 주문은 안 나가요 (주문 코드 없음) · 실전은 모의 성적을 보고 대표님이 따로 승인할 때만 · 점수는 수익 확률이 아님 · 코인 유진·미국 v1.0·국내 3칸과 장부가 따로</p>' : sc ? '<p class="note">조회만 · 스캔은 거르기와 지표 보기까지 (사고팔 판단·점수·주문·그림자 주문 없음) · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 3칸과 따로 돎</p>'
+    : '<p class="note">조회만 (토스 시세·종목 정보·장 달력·순위) · 주문·그림자 주문 없음 · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 3칸과 따로 돎</p>';
   if (!v) return h + `<p class="note">${where === 'phone' ? '☁️ 서버 앱이 돌리는 칸 · 서버 상태를 받는 중 (서버 앱이 새 버전이 되면 여기 보여요)' : '서버 앱(☁️ 서버 모드 크롬)에서만 돎 · 이 기계엔 토스 길이 없음'}</p>` + foot;
   if (v.mode === 'off') return h + '<p class="note">⚙ 꺼짐 (주식 두뇌 · 토스 조회 0번) · 켜려면 ⚙ 📈 유진 주식 두뇌 = 스캔</p>' + foot;
   const lines = [];
@@ -691,7 +691,7 @@ export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where =
       + (x.err ? `<p class="note">　마지막 오류: ${esc(x.err)}${x.errAt ? ` (${esc(hmSafe(x.errAt, 'Asia/Seoul'))} KST)` : ''}</p>` : '')
       + (sc ? (() => { try { return yjcCardHtml(v.scan?.mk?.[mc] || { live: false, at: 0, n: 0, okN: 0, top: [], fail: {}, dir: [], err: '' }, mc, { esc, flag: M.flag, hm: ms => `${hmSafe(ms, 'Asia/Seoul')} KST` }); } catch { return '<p class="note">　스캔 칸을 못 그림</p>'; } })() : ''));
   }
-  const top = `<p class="note">⚙ ${sc ? '스캔 (데이터 + 거르기·지표 · 1분마다)' : '데이터 점검 · 스캔은 꺼짐 (켜려면 ⚙ = 스캔)'} (REST 조회 · 5초 박자 · 미국 v1.0·국내 4칸이 먼저 · 한도 절반까지) · 토스 조회 ${v.calls || 0}번 · 저장 ${esc(v.store || '—')}${v.err ? ` · 오류: ${esc(v.err)}` : ''}${v.scanErr ? ` · 스캔 오류: ${esc(v.scanErr)}` : ''}</p>`;
+  const top = `<p class="note">⚙ ${sc ? '스캔 (데이터 + 거르기·지표 · 1분마다)' : '데이터 점검 · 스캔은 꺼짐 (켜려면 ⚙ = 스캔)'} (REST 조회 · 5초 박자 · 미국 v1.0·국내 3칸이 먼저 · 한도 절반까지) · 토스 조회 ${v.calls || 0}번 · 저장 ${esc(v.store || '—')}${v.err ? ` · 오류: ${esc(v.err)}` : ''}${v.scanErr ? ` · 스캔 오류: ${esc(v.scanErr)}` : ''}</p>`;
   const pap = pp ? (() => { try { return yjpCardHtml(pp, { esc, hm: ms => `${hmSafe(ms, 'Asia/Seoul')} KST` }); } catch { return '<p class="note">모의 칸을 못 그림</p>'; } })() : '';
   const sw = sc && v.swing ? (() => { try { return yjwCardHtml(v.swing, { esc }); } catch { return '<p class="note">10일 모의 칸을 못 그림</p>'; } })() : '';
   return h + sw + pap + top + (lines.join('') || '<p class="note">아직 첫 점검 전</p>') + foot;

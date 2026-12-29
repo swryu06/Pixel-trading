@@ -7,7 +7,7 @@
 //  이 파일은 주문·한도·막기를 안 바꿈 (보여 주기·설정 칸 지키기만)
 import { yjsViewIn } from './yjsdata.js'; // 📈 v228.184 유진 주식 두뇌 상태 (숫자·짧은 글·종목 이름만)
 import { botIn } from './krbotview.js'; // 🐍 v228.189 파이썬봇 상태 (숫자만)
-import { krViewIn } from './stockkr.js'; // 🇰🇷 v228.183 국내 4칸 상태 (숫자·종목·짧은 글만)
+import { krViewIn } from './stockkr.js'; // 🇰🇷 v228.183 국내 3칸 상태 (숫자·종목·짧은 글만)
 export const LIVE_SRV_KEYS = Object.freeze(['stockLive', 'stockLiveAdopt', 'stockAiResume', 'stockLiveDeps']);
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -58,7 +58,7 @@ export function slIn(o) {
     extra: N_(o.extra) || 0, fxNeed: N_(o.fxNeed) || 0, base: S_(o.base, 120),
     okAt: T_(o.okAt), since: T_(o.since), mis: Math.min(9, Math.max(0, Math.round(+o.mis || 0))), led: ledIn(o.led), tax: taxIn(o.tax),
  mk: mkIn(o.mk), // 📈 v228.182 차트 표시 (날짜·종목·사고팖만)
-    kr: krViewIn(o.kr), // 🇰🇷 v228.183 국내 4칸
+    kr: krViewIn(o.kr), // 🇰🇷 v228.183 국내 3칸
     yjs: (() => { try { return yjsViewIn(o.yjs); } catch { return null; } })(), // 📈 v228.184 유진 주식 두뇌 (데이터 점검)
     bot: botIn(o.bot), // 🐍 v228.189 파이썬봇
   };

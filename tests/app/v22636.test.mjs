@@ -249,7 +249,7 @@ test('☁️ v228.10 서버 모드(보기만 폰): 맞추기·세기·저장 안
 
 test('🧮 v228.10 버전 · 서비스 워커 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228\.191';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.191'/);
+  assert.match(sw, /^const V = 'pt-v228\.192';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.192'/);
   for (const f of ['numbers', 'inspect', 'zenoff', 'main']) assert.ok(sw.includes(`'js/${f}.js'`), f);
   assert.match(read('app/README.md'), /## 🧮 v228\.10: 다인 정식 규칙 자동 다시 맞추기/);
 });

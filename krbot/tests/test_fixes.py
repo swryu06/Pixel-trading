@@ -46,7 +46,7 @@ class Kr(unittest.TestCase):
         self.out = redirect_stdout(io.StringIO()); self.out.__enter__()
         self.db = DB(':memory:'); self.base = FakeBase(); self.notes = []
         self.t = [dt.datetime(2026, 12, 14, 8, 45, tzinfo=K.KST)]
-        self.f = Feed(self.base, {'091160': 10000, '229200': 10000, '069500': 30000, '042700': 300000})
+        self.f = Feed(self.base, {'091160': 10000, '229200': 10000, '069500': 30000})
 
     def tearDown(self):
         self.out.__exit__(None, None, None)
@@ -70,7 +70,7 @@ class Kr(unittest.TestCase):
         self.assertTrue(b.safe.can_buy()); self.assertEqual(sum('069500' in x for x in self.notes), 1)
 
     def test_preopen_error_keeps_sells(self):
-        b = self.bot(); b.preopen(); self.go(b, 9, 0); self.go(b, 9, 5, _091160=10500); self.assertEqual(b.sleeves['091160']['qty'], 16)
+        b = self.bot(); b.preopen(); self.go(b, 9, 0); self.go(b, 9, 5, _091160=10500); self.assertEqual(b.sleeves['091160']['qty'], 23)
         self.t[0] += dt.timedelta(days=1); self.t[0] = self.t[0].replace(hour=8, minute=45); self.f.derr = {'091160'}
         b = self.bot(); b.preopen(); self.go(b, 9, 0); self.assertTrue(b.today['091160'].get('noday')); self.go(b, 15, 20); self.assertEqual(b.sleeves['091160']['qty'], 0)
         self.f.derr = set(); self.go(b, 15, 22); self.assertFalse(b.today['091160'].get('noday'))
@@ -90,7 +90,7 @@ class Kr(unittest.TestCase):
         self.assertFalse(b.buy('091160', 10500, 'x')); self.assertEqual(b.sleeves['091160']['qty'], q)
         self.assertTrue(b.sell('091160', 10500, 'close_1520')); b = self.bot(); b.preopen(); self.go(b, 11, 5); self.assertEqual(b.sleeves['091160']['qty'], 0, '같은 날 다시 안 삼')
         # 처음부터 늦게 켬: 시가를 모르면 안 삼 · 알면 시가 기준 · 이미 넘었으면 안 따라감
-        for opens, seq, want in (({}, (10000, 10900), 0), ({'091160': 10000}, (10050, 10500), 16), ({'091160': 10000}, (10500, 10500), 0)):
+        for opens, seq, want in (({}, (10000, 10900), 0), ({'091160': 10000}, (10050, 10500), 23), ({'091160': 10000}, (10500, 10500), 0)):
             self.db = DB(':memory:'); self.f.o = opens; self.f.px['229200'] = 10000; b = self.bot(); self.t[0] = self.t[0].replace(hour=11); b.preopen()
             for i, p in enumerate(seq):
                 self.go(b, 11, i + 1, _091160=p)

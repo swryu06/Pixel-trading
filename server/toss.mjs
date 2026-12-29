@@ -20,11 +20,11 @@ export const TOSS = Object.freeze({
   cutoffMin: 60, tries: 4, cidRe: /^pt-[A-Za-z0-9_-]{4,33}$/,
   findMs: 5 * 60e3, planMs: 20 * 3600e3, // 🔴 v228.177 답 못 받은 주문: 10분(멱등) + 5분 지나도 토스 주문 목록에 없으면 '안 들어감' · 장 계획은 파일에 20시간
 });
-// 🇰🇷 v228.183 국내 4칸 (주식팀 · 원화 · 정수 주 · 시장가 수량 주문만) · 미국 장부와 따로 (주문 번호 'ptk-' · 하루 건수·이 앱 주문 번호 J.kr)
+// 🇰🇷 v228.183 국내 3칸 (주식팀 · 원화 · 정수 주 · 시장가 수량 주문만) · 미국 장부와 따로 (주문 번호 'ptk-' · 하루 건수·이 앱 주문 번호 J.kr)
 //  미국 쪽(TOSS.syms·holdingsOf·tossGuard)은 국내 종목을 계속 무시 · 국내 쪽은 미국 종목을 무시 · 토큰은 같은 하나 (토스는 클라이언트당 토큰 1개)
-//  🧠 아이 단단한 막기 (국내): 4종목만 · 6자리 코드 · 하루 20건 · 정수 주 · 매수 한 건 50만원 이하 · 매수 ≤ 살 수 있는 원화 · 매도 ≤ 팔 수 있는 수량 · 1억원 미만 · 장 시간 안
+//  🧠 아이 단단한 막기 (국내): 3종목만 · 6자리 코드 · 하루 20건 · 정수 주 · 매수 한 건 50만원 이하 · 매수 ≤ 살 수 있는 원화 · 매도 ≤ 팔 수 있는 수량 · 1억원 미만 · 장 시간 안
 export const TOSS_KR = Object.freeze({
-  syms: Object.freeze(['091160', '229200', '069500', '042700']),
+  syms: Object.freeze(['091160', '229200', '069500']), old: Object.freeze(['042700']), // 📦 v228.192 old: 뺀 종목 (한미반도체) · 조회와 매도만 (예전 장부 정리) · 매수는 막음
   maxN: 20, ordMaxKRW: 500000, krwMax: 1e8, cidRe: /^ptk-[A-Za-z0-9_-]{4,32}$/, symRe: /^\d{6}$/, qtyMax: 1e6,
 });
 export const PATHS = Object.freeze({
@@ -33,7 +33,7 @@ export const PATHS = Object.freeze({
   prices: '/api/v1/prices', candles: '/api/v1/candles', fx: '/api/v1/exchange-rate', cal: '/api/v1/market-calendar/US', calKR: '/api/v1/market-calendar/KR', commissions: '/api/v1/commissions',
 });
 // 📈 v228.184 유진 주식 두뇌 2단계 (데이터만 · 조회 전용 · 주문 길 없음): 공식 명세의 GET 만 · 이름은 yj 로 시작 · runner 읽기 목록에만
-//  토큰은 위의 같은 하나 (새 토큰 안 받음) · 한도는 x-ratelimit 헤더를 읽어 같이 셈 → 유진은 가장 뒤 (미국 v1.0·국내 4칸 먼저 · 그룹 초당 한도의 절반까지만 · 429 면 Retry-After 만큼 쉼)
+//  토큰은 위의 같은 하나 (새 토큰 안 받음) · 한도는 x-ratelimit 헤더를 읽어 같이 셈 → 유진은 가장 뒤 (미국 v1.0·국내 3칸 먼저 · 그룹 초당 한도의 절반까지만 · 429 면 Retry-After 만큼 쉼)
 //  유진 쪽은 다시 시도하지 않음 (한 번 · 401 만 토큰 새로 한 번) → 앱 엔진이 다음 박자에 다시
 export const YJ = Object.freeze({
   excl: Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']), // 주식팀 종목 · 지수 ETF (유진 후보 아님)
@@ -160,7 +160,7 @@ export function tossGuardKR(o, ctx) {
   const side = o?.side, sym = String(o?.sym || '');
   if (!ctx.acct) return { ok: false, code: 'acct', why: '계좌를 모름 (토스 확인 먼저)' };
   if (!ctx.mkt?.ok) return { ok: false, code: 'market', why: ctx.mkt?.why || '국내 장 상태 모름' };
-  if (!TOSS_KR.symRe.test(sym) || !TOSS_KR.syms.includes(sym)) return { ok: false, code: 'symbol', why: `국내 허용 종목 아님 (${sym.slice(0, 8)})` };
+  if (!TOSS_KR.symRe.test(sym) || !(TOSS_KR.syms.includes(sym) || (side === 'SELL' && TOSS_KR.old.includes(sym)))) return { ok: false, code: 'symbol', why: `국내 허용 종목 아님 (${sym.slice(0, 8)})` };
   if (side !== 'BUY' && side !== 'SELL') return { ok: false, code: 'amount', why: '주문 방향 이상' };
   if (!TOSS_KR.cidRe.test(String(o.cid || ''))) return { ok: false, code: 'notrule', why: '국내 규칙 주문 번호 아님' };
   if (o.usd != null) return { ok: false, code: 'amount', why: '국내는 원화 수량 주문만 (달러 금액 주문 없음)' };
@@ -175,7 +175,7 @@ export function tossGuardKR(o, ctx) {
   if (notional >= TOSS_KR.krwMax) return { ok: false, code: 'krw', why: '1억원 이상 주문 (자동 확인 안 함)' };
   return { ok: true, notional };
 }
-// 🇰🇷 v228.183 서버 사본의 국내 4칸 장부 (stockKr) 되살리기 고르기 (순수): 크롬에 없거나, 크롬 것에 실전 장부가 없는데 사본엔 있으면 사본 글 · 아니면 null
+// 🇰🇷 v228.183 서버 사본의 국내 3칸 장부 (stockKr) 되살리기 고르기 (순수): 크롬에 없거나, 크롬 것에 실전 장부가 없는데 사본엔 있으면 사본 글 · 아니면 null
 //  (크롬이 장부를 잃은 뒤 앱이 쓴 빈 새 장부가 실전 보유가 담긴 사본을 막지 않게)
 export function krCopyPick(appRaw, mirRaw) {
   const pj = r => { try { const o = JSON.parse(r); return o && typeof o === 'object' && !Array.isArray(o) && o.v === 'kr1' && o.bk && typeof o.bk === 'object' ? o : null; } catch { return null; } };
@@ -468,7 +468,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     }
     return { ok: true, from, to, list: out.slice(0, 500) };
   }
-  // ═══ 🇰🇷 v228.183 국내 4칸 (원화 · 정수 주 · 시장가 수량) · 장부 J.kr · 미국 것과 안 섞음 ═══
+  // ═══ 🇰🇷 v228.183 국내 3칸 (원화 · 정수 주 · 시장가 수량) · 장부 J.kr · 미국 것과 안 섞음 ═══
   // 국내 장 (토스 장 운영 정보 · 통합 KRX+NXT · KST): 한국 날짜를 꼭 붙여 물어봄 · 휴장이면 integrated null
   async function krMarket() {
     const d = kstDay(now());
@@ -489,7 +489,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     if (t >= e) return { ok: false, why: '국내 정규장 끝', open: true, start: s, end: e, d };
     return { ok: true, open: true, start: s, end: e, d };
   }
-  const krSym = x => TOSS_KR.syms.includes(String(x || ''));
+  const krSym = x => TOSS_KR.syms.includes(String(x || '')) || TOSS_KR.old.includes(String(x || ''));
   const krHold = j => (Array.isArray(j?.result?.items) ? j.result.items : []).filter(x => x?.marketCountry === 'KR' && krSym(x?.symbol)).map(x => ({ sym: x.symbol, qty: num(x.quantity), avg: num(x.averagePurchasePrice), last: num(x.lastPrice) })).filter(x => x.qty > 0);
   async function krSnap() {
     const h = await get(PATHS.holdings, { acct: true }), b = await get(PATHS.bp, { acct: true, query: { currency: 'KRW' } });

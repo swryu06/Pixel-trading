@@ -19,24 +19,23 @@
     "stop_before_take_same_day": true
   },
   "recommended": {
-    "name": "4종목 통합 대안 35:25:15:25",
+    "name": "3종목 통합 50:30:20",
     "seed_krw": 500000,
     "rebalance": {
       "freq": "monthly",
       "when": "first_trading_day_preopen",
       "mode": "flat_sleeves_cash_only"
     },
-    "expected_monthly_trades": 13.6,
+    "expected_monthly_trades": 9.8,
     "backtest": {
-      "first_year_pct": 8.97,
-      "recent_year_pct": 8.06,
-      "total_pct": 25.69,
-      "mdd_pct": -5.61,
+      "first_year_pct": 9.14,
+      "recent_year_pct": 13.01,
+      "total_pct": 23.26,
+      "mdd_pct": -7.03,
       "missed_buy_days": {
         "091160": 0,
         "229200": 0,
-        "069500": 9,
-        "042700": 89
+        "069500": 4
       }
     },
     "sleeves": [
@@ -44,7 +43,7 @@
         "ticker": "091160",
         "name": "KODEX 반도체",
         "type": "ETF",
-        "weight": 0.35,
+        "weight": 0.5,
         "sell_tax_pct": 0.0,
         "strategy": {
           "type": "breakout",
@@ -58,7 +57,7 @@
         "ticker": "229200",
         "name": "KODEX 코스닥150",
         "type": "ETF",
-        "weight": 0.25,
+        "weight": 0.3,
         "sell_tax_pct": 0.0,
         "strategy": {
           "type": "ma20_swing",
@@ -72,7 +71,7 @@
         "ticker": "069500",
         "name": "KODEX 200",
         "type": "ETF",
-        "weight": 0.15,
+        "weight": 0.2,
         "sell_tax_pct": 0.0,
         "strategy": {
           "type": "ma20_swing",
@@ -81,24 +80,90 @@
           "stop_loss_pct": 3.5,
           "exit_on_ma20_break": "next_open"
         }
-      },
-      {
-        "ticker": "042700",
-        "name": "한미반도체",
-        "type": "STOCK",
-        "weight": 0.25,
-        "sell_tax_pct": 0.2,
-        "strategy": {
-          "type": "breakout",
-          "k": 0.5,
-          "ma20_filter": false,
-          "exit": "close_same_day",
-          "exit_time": "15:20"
-        }
       }
     ]
   },
   "alternatives": [
+    {
+      "name": "4종목 통합 대안 35:25:15:25",
+      "seed_krw": 500000,
+      "rebalance": {
+        "freq": "monthly",
+        "when": "first_trading_day_preopen",
+        "mode": "flat_sleeves_cash_only"
+      },
+      "expected_monthly_trades": 13.6,
+      "backtest": {
+        "first_year_pct": 8.97,
+        "recent_year_pct": 8.06,
+        "total_pct": 25.69,
+        "mdd_pct": -5.61,
+        "missed_buy_days": {
+          "091160": 0,
+          "229200": 0,
+          "069500": 9,
+          "042700": 89
+        }
+      },
+      "sleeves": [
+        {
+          "ticker": "091160",
+          "name": "KODEX 반도체",
+          "type": "ETF",
+          "weight": 0.35,
+          "sell_tax_pct": 0.0,
+          "strategy": {
+            "type": "breakout",
+            "k": 0.6,
+            "ma20_filter": false,
+            "exit": "close_same_day",
+            "exit_time": "15:20"
+          }
+        },
+        {
+          "ticker": "229200",
+          "name": "KODEX 코스닥150",
+          "type": "ETF",
+          "weight": 0.25,
+          "sell_tax_pct": 0.0,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 10.0,
+            "stop_loss_pct": 5.0,
+            "exit_on_ma20_break": "next_open"
+          }
+        },
+        {
+          "ticker": "069500",
+          "name": "KODEX 200",
+          "type": "ETF",
+          "weight": 0.15,
+          "sell_tax_pct": 0.0,
+          "strategy": {
+            "type": "ma20_swing",
+            "entry": "ma20_cross_up_next_open",
+            "take_profit_pct": 7.0,
+            "stop_loss_pct": 3.5,
+            "exit_on_ma20_break": "next_open"
+          }
+        },
+        {
+          "ticker": "042700",
+          "name": "한미반도체",
+          "type": "STOCK",
+          "weight": 0.25,
+          "sell_tax_pct": 0.2,
+          "strategy": {
+            "type": "breakout",
+            "k": 0.5,
+            "ma20_filter": false,
+            "exit": "close_same_day",
+            "exit_time": "15:20"
+          }
+        }
+      ]
+    },
     {
       "rank": 1,
       "seed_krw": 500000,

@@ -6,7 +6,7 @@
               빗썸·토스·Claude 키는 읽어도 어디에도 안 씀. 링크(symlink)는 따라가지 않음.
   2) import : krbot 사용자가 실행. 그 JSON 을 trades.db 의 trade_log 에 넣음 (같은 기록은 한 번만).
 
-봇 이름: crypto (코인 · 유진 등) · app_kr (국내 4칸 실전) · app_us (미국 v1.0 실전). 모의 봇 kr_bot · us_v1 과 안 섞임.
+봇 이름: crypto (코인 · 유진 등) · app_kr (국내 3칸 실전) · app_us (미국 v1.0 실전). 모의 봇 kr_bot · us_v1 과 안 섞임.
 """
 import datetime as dt
 import json

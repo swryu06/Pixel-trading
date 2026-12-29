@@ -177,22 +177,22 @@ class Rebalance(unittest.TestCase):
         return b, {t: s for t, s in b.sleeves.items()}
 
     def test_held_sleeves_untouched_and_money_conserved(self):
-        b, S = self.bot(_091160=(1, 0), _229200=(7777, 3), _069500=(300000, 0), _042700=(99, 0))
+        b, S = self.bot(_091160=(1, 0), _229200=(7777, 3), _069500=(300000, 0))
         b.rebalance()
         self.assertEqual((S['229200']['cash_krw'], S['229200']['qty']), (7777, 3))
-        self.assertAlmostEqual(sum(s['cash_krw'] for s in S.values()), 307877)
-        self.assertAlmostEqual(S['091160']['cash_krw'], 300100 * .35 / .75); self.assertAlmostEqual(S['069500']['cash_krw'], 300100 * .15 / .75)
+        self.assertAlmostEqual(sum(s['cash_krw'] for s in S.values()), 307778)
+        self.assertAlmostEqual(S['091160']['cash_krw'], 300001 * .5 / .7); self.assertAlmostEqual(S['069500']['cash_krw'], 300001 * .2 / .7)
 
     def test_one_flat_keeps_its_cash(self):
-        b, S = self.bot(_091160=(5, 1), _229200=(6, 1), _069500=(12345, 0), _042700=(7, 1))
-        b.rebalance(); self.assertEqual([s['cash_krw'] for s in S.values()], [5, 6, 12345, 7])
+        b, S = self.bot(_091160=(5, 1), _229200=(6, 1), _069500=(12345, 0))
+        b.rebalance(); self.assertEqual([s['cash_krw'] for s in S.values()], [5, 6, 12345])
 
     def test_all_held_does_nothing(self):
-        b, S = self.bot(_091160=(5, 1), _229200=(6, 1), _069500=(8, 1), _042700=(7, 1))
-        b.rebalance(); self.assertEqual([s['cash_krw'] for s in S.values()], [5, 6, 8, 7])
+        b, S = self.bot(_091160=(5, 1), _229200=(6, 1), _069500=(8, 1))
+        b.rebalance(); self.assertEqual([s['cash_krw'] for s in S.values()], [5, 6, 8])
 
     def test_zero_cash_and_once_a_month(self):
-        b, S = self.bot(_091160=(0, 0), _229200=(0, 0), _069500=(0, 0), _042700=(0, 0))
+        b, S = self.bot(_091160=(0, 0), _229200=(0, 0), _069500=(0, 0))
         b.rebalance(); self.assertEqual(sum(s['cash_krw'] for s in S.values()), 0)
         S['091160']['cash_krw'] = 1000; b.rebalance(); self.assertEqual(S['091160']['cash_krw'], 1000)
 

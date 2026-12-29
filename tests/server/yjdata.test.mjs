@@ -125,7 +125,7 @@ test('📈 서버: 미국·국내 호출이 걸려 있으면 유진은 부르지
     const t = mk(F, { now: () => Date.now() });
     await t.op('yjCalendar', { mc: 'KR' }); // 토큰 먼저
     let rel; F.S.hold = { p: '/api/v1/prices', wait: new Promise(r => { rel = r; }) };
-    const lane = t.op('krPrices', { syms: ['091160'] }); // 🇰🇷 국내 4칸 (hi)
+    const lane = t.op('krPrices', { syms: ['091160'] }); // 🇰🇷 국내 3칸 (hi)
     await new Promise(r => setTimeout(r, 60));
     const n0 = F.S.hits.filter(h => h.p === '/api/v1/prices').length;
     const y = await t.op('yjPrices', { syms: ['005930'] });

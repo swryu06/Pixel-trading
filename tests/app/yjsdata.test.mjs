@@ -231,7 +231,7 @@ test('📈 ⚙ yjStock = off → 토스 조회 0번 · 기본은 scan (v228.186 
   const H2 = eng(); await H2.run(3); const n = H2.F.calls.length; H2.cfg.yjStock = 'off'; await H2.run(10); assert.equal(H2.F.calls.length, n);
 });
 
-test('📈 오류 칸: 토스 길·설정·저장소·글쓰기가 터져도 step 은 안 던짐 · 국내 4칸 엔진은 같이 그대로 돎', async () => {
+test('📈 오류 칸: 토스 길·설정·저장소·글쓰기가 터져도 step 은 안 던짐 · 국내 3칸 엔진은 같이 그대로 돎', async () => {
   const bad = Y.makeYjsData({ tossRun: () => { throw new Error('boom'); }, cfg: () => { throw new Error('cfg boom'); }, kvOpen: async () => { throw new Error('idb boom'); }, now: () => kst('10:00:10') });
   assert.equal(await bad.step(), 'ok'); assert.match(bad.view().mk.KR.err || '', /boom|yjCalendar/);
   const bad2 = Y.makeYjsData({ tossRun: async () => ({ ok: true }), writer: () => { throw new Error('writer boom'); } });
@@ -240,7 +240,7 @@ test('📈 오류 칸: 토스 길·설정·저장소·글쓰기가 터져도 ste
   assert.equal(await bad3.step(), 'ok');
   const weird = Y.makeYjsData({ tossRun: async op => (op === 'yjCalendar' ? { ok: true, today: { date: Y.yjsDate('KR', Date.now()), reg: { s: 'x', e: {} } } } : { ok: true, list: 'nope', bars: 7 }), cfg: () => ({}) });
   assert.equal(await weird.step(), 'ok');
-  // 국내 4칸 (stockkr) 과 같이 돌려도 국내 4칸 결과 그대로
+  // 국내 3칸 (stockkr) 과 같이 돌려도 국내 3칸 결과 그대로
   const io = (() => { const m = new Map(); return { m, load: (k, d) => (m.has(k) ? structuredClone(m.get(k)) : d), save: (k, v) => { m.set(k, structuredClone(v)); } }; })();
   const krCalls = [];
   const KRL = K.makeStockKr({ io, cfg: () => ({ krTeam: 'off' }), writer: () => true, tossRun: async (op, a) => { krCalls.push(op); return { ok: false }; }, tg: () => true, now: () => kst('10:00') });
@@ -275,7 +275,7 @@ test('📈 폰으로: 상태는 숫자·짧은 글·종목 이름만 (slIn yjs) 
 
 test('📈 판 올림: v228.184 · sw.js 오프라인 목록에 yjsdata.js · ⚙ 화면 칸 · 고정 파일은 안 건드림', () => {
   const sw = read('app/sw.js'), up = read('app/js/update.js');
-  assert.match(sw, /const V = 'pt-v228\.191';/); assert.match(up, /APP_V = 'v228\.191'/); assert.ok(sw.includes("'js/yjsdata.js'"));
+  assert.match(sw, /const V = 'pt-v228\.192';/); assert.match(up, /APP_V = 'v228\.192'/); assert.ok(sw.includes("'js/yjsdata.js'"));
   const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="scan">[^<]*<\/option><option value="data">[^<]*<\/option><option value="off">/); assert.match(html, /name="yjStockWatch"/);
   assert.match(read('app/js/settingsui.js'), /yjStock: \['base', '📈 유진 주식 두뇌'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js', 'labeh.js']) assert.ok(!read('app/js/' + f).includes('yjs'), f);

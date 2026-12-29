@@ -104,7 +104,7 @@ test('서버 → 폰 상태(sl): 키·토큰 없음 · 모양만 · 길이 제�
   const j = JSON.stringify(s);
   assert.ok(!/SECRET|token|appKey|cid/.test(j), j);
   assert.equal(s.need.length, 160); assert.equal(s.check.acctMask, ''); assert.equal(s.lastOrders.length, 1);
-  assert.deepEqual(Object.keys(s).sort(), ['adoptDone', 'adoptWait', 'base', 'block', 'blockCode', 'check', 'err', 'extra', 'fxNeed', 'isLive', 'lastAt', 'lastOrders', 'mkt', 'need', 'nextAt', 'on', 'path', 'okAt', 'since', 'mis', 'led', 'tax', 'mk', 'kr', 'yjs', 'bot'].sort()); // 🐍 v228.189 bot (파이썬봇 상태 · 숫자만) // 📈 v228.184 yjs (유진 주식 두뇌 · 숫자·짧은 글만) // 🇰🇷 v228.183 kr (국내 4칸 숫자만) // 📈 v228.182 mk (차트 ▲▼ 날짜·종목·사고팖만) // 🔴 v228.177 실전 장부 숫자·마지막 성공·실현손익
+  assert.deepEqual(Object.keys(s).sort(), ['adoptDone', 'adoptWait', 'base', 'block', 'blockCode', 'check', 'err', 'extra', 'fxNeed', 'isLive', 'lastAt', 'lastOrders', 'mkt', 'need', 'nextAt', 'on', 'path', 'okAt', 'since', 'mis', 'led', 'tax', 'mk', 'kr', 'yjs', 'bot'].sort()); // 🐍 v228.189 bot (파이썬봇 상태 · 숫자만) // 📈 v228.184 yjs (유진 주식 두뇌 · 숫자·짧은 글만) // 🇰🇷 v228.183 kr (국내 3칸 숫자만) // 📈 v228.182 mk (차트 ▲▼ 날짜·종목·사고팖만) // 🔴 v228.177 실전 장부 숫자·마지막 성공·실현손익
   assert.equal(L.slIn(null), null); assert.equal(L.slIn([]), null);
   // 서버 앱 liveView → liveViewOut (2초 기억)
   let n = 0; L.setLiveView(() => { n++; return { on: true, check: { ok: true, acctMask: '1-2', at: 1 } }; });
@@ -175,7 +175,7 @@ test('검토: 상태 글에 토큰 모양이 섞여도 지움 · 단계 알림�
   assert.match(read('app/js/stockmock.js'), /stkgate:\$\{g\.key\}:\$\{Math\.floor\(t \/ \(3 \* 3600e3\)\)\}/);
 });
 
-test('📒 v228.191 켜기 넘기기(adopt): 서버의 국내 4칸 실전 장부를 실전 장부가 없는 폰 사본으로 안 덮음 · 서버에 없으면 받음', async () => {
+test('📒 v228.191 켜기 넘기기(adopt): 서버의 국내 3칸 실전 장부를 실전 장부가 없는 폰 사본으로 안 덮음 · 서버에 없으면 받음', async () => {
   const kr = live => JSON.stringify({ v: 'kr1', bk: { live, shadow: {} } }), real = kr({ sl: { '091160': { qty: 7 } } }), blank = kr(null);
   const { h, ls } = host({ mode: 'paper' }); ls.setItem('pt.stockKr', real);
   let r = await h.api.adopt({ items: [{ k: 'stockKr', raw: blank }] }); assert.equal(r.h.stockKr, SC.fnv2(blank), 'runner 확인 그대로'); assert.equal(ls.getItem('pt.stockKr'), real);

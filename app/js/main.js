@@ -1117,7 +1117,7 @@ function stkChartIn() {
   };
 }
 // 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
-// 📈 v228.184 유진 주식 두뇌 (서버 앱만 · 저장소 'pt-yjs' 따로 · 타이머 따로 · 무슨 오류든 이 칸 안에서 끝남 → 코인·미국 v1.0·국내 4칸 안 막음)
+// 📈 v228.184 유진 주식 두뇌 (서버 앱만 · 저장소 'pt-yjs' 따로 · 타이머 따로 · 무슨 오류든 이 칸 안에서 끝남 → 코인·미국 v1.0·국내 3칸 안 막음)
 let yjsEng = null;
 if (SRV_HOST) {
   try {
@@ -2225,7 +2225,7 @@ function fillForm(over = null) {
   if (f.elements.stockSwingMode) f.elements.stockSwingMode.value = c.stockSwingMode === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
   if (f.elements.stockLockMode) f.elements.stockLockMode.value = c.stockLockMode === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.stockSumAt) f.elements.stockSumAt.value = typeof c.stockSumAt === 'string' ? c.stockSumAt : '18:00'; // 🧠 v228.174
-  if (f.elements.krTeam) f.elements.krTeam.value = ['shadow', 'off'].includes(c.krTeam) ? c.krTeam : 'live'; // 🇰🇷 v228.183 국내 4칸
+  if (f.elements.krTeam) f.elements.krTeam.value = ['shadow', 'off'].includes(c.krTeam) ? c.krTeam : 'live'; // 🇰🇷 v228.183 국내 3칸
   if (f.elements.yjStock) f.elements.yjStock.value = yjsMode(c); // 📈 v228.184 유진 주식 두뇌 · v228.186 스캔 (기본)
   if (f.elements.yjPaper) f.elements.yjPaper.value = yjpMode(c); // 📒 v228.187 유진 주식 모의 매매
   if (f.elements.yjStockWatch) f.elements.yjStockWatch.value = String(Math.min(20, Math.max(1, Math.round(+c.yjStockWatch || 20))));
@@ -2462,7 +2462,7 @@ function formToCfg(f, base = null) {
   if (f.elements.stockMock) c.stockMock = f.elements.stockMock.value !== 'false'; // 📈 v228.172 주식 모의
   if (f.elements.stockSwingMode) c.stockSwingMode = f.elements.stockSwingMode.value === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
   if (f.elements.stockLockMode) c.stockLockMode = f.elements.stockLockMode.value === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
-  if (f.elements.krTeam) c.krTeam = ['shadow', 'off'].includes(f.elements.krTeam.value) ? f.elements.krTeam.value : 'live'; // 🇰🇷 v228.183 국내 4칸
+  if (f.elements.krTeam) c.krTeam = ['shadow', 'off'].includes(f.elements.krTeam.value) ? f.elements.krTeam.value : 'live'; // 🇰🇷 v228.183 국내 3칸
   if (f.elements.yjStock) c.yjStock = yjsMode({ yjStock: f.elements.yjStock.value }); // 📈 v228.184 유진 주식 두뇌 · v228.186 스캔 (기본)
   if (f.elements.yjPaper) c.yjPaper = f.elements.yjPaper.value === 'stop' ? 'stop' : 'on'; // 📒 v228.187
   if (f.elements.yjStockWatch) { const n = Math.round(+f.elements.yjStockWatch.value); c.yjStockWatch = n >= 1 ? Math.min(20, n) : 20; }

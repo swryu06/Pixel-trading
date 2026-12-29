@@ -1,4 +1,4 @@
-// 🇰🇷 v228.183 server/toss.mjs 국내 4칸 길 (가짜 토스): 국내 장 달력 · 원화 잔고 · 국내 보유만 · 일봉·값 · 정수 시장가 수량 주문 ·
+// 🇰🇷 v228.183 server/toss.mjs 국내 3칸 길 (가짜 토스): 국내 장 달력 · 원화 잔고 · 국내 보유만 · 일봉·값 · 정수 시장가 수량 주문 ·
 //  'ptk-' 국내 장부 (미국 장부와 따로) · 하루 20건 · 매수 50만원 · 휴장·장 밖 거절 · 같은 번호 두 번 안 냄 · 토큰 하나
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +55,7 @@ const mk = (F, o = {}) => {
 };
 const BUY = { cid: 'ptk-261229-091160-B01', sym: '091160', side: 'BUY', qty: 17 };
 
-test('🇰🇷 서버: krSnap = 원화 잔고 + 국내 4종목 보유만 + 국내 장 달력 (한국 날짜) · 미국 snap 은 국내 보유 무시', async () => {
+test('🇰🇷 서버: krSnap = 원화 잔고 + 국내 3종목 보유만 + 국내 장 달력 (한국 날짜) · 미국 snap 은 국내 보유 무시', async () => {
   const F = await fake();
   try {
     const t = mk(F);
@@ -68,7 +68,7 @@ test('🇰🇷 서버: krSnap = 원화 잔고 + 국내 4종목 보유만 + 국�
   } finally { F.close(); }
 });
 
-test('🇰🇷 서버: 일봉(1d)은 오래된 것 → 새 것 · 값은 4종목만 · 원화만', async () => {
+test('🇰🇷 서버: 일봉(1d)은 오래된 것 → 새 것 · 값은 3종목만 · 원화만', async () => {
   const F = await fake();
   try {
     const t = mk(F);
@@ -102,7 +102,8 @@ test('🇰🇷 서버: 국내 주문 = 시장가 · 정수 수량 · DAY · 금�
     assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-B09', sym: '091160', side: 'BUY', qty: 1, usd: 7 })).code, 'amount');
     assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-B08', sym: '091160', side: 'BUY', qty: 0.5 })).code, 'amount');
     // 매수 한 건 50만원 · 매도 ≤ 팔 수 있는 수량
-    assert.equal((await t.op('krOrder', { cid: 'ptk-261229-042700-B01', sym: '042700', side: 'BUY', qty: 3 })).code, 'big');
+    assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-B07', sym: '091160', side: 'BUY', qty: 51 })).code, 'big');
+    { const n1 = F.S.n; assert.equal((await t.op('krOrder', { cid: 'ptk-261229-042700-B01', sym: '042700', side: 'BUY', qty: 1 })).code, 'symbol'); assert.equal(F.S.n, n1, '📦 뺀 종목(한미반도체) 매수는 안 나감'); }
     assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-S01', sym: '091160', side: 'SELL', qty: 18 })).code, 'sellable');
     assert.equal((await t.op('krOrder', { cid: 'ptk-261229-091160-S02', sym: '091160', side: 'SELL', qty: 17 })).ok, true);
   } finally { F.close(); }
@@ -139,7 +140,7 @@ test('🇰🇷 서버: 장부 파일에 미국·국내 따로 저장 · 다시 �
   assert.match(run, /TOSS_WRITE = new Set\(\['plan', 'order', 'cancelOwn', 'krOrder'\]\)/);
   assert.match(run, /op === 'krSnap' && r\?\.ok\) r\.srv = !!ctl\.shouldTrade\(\)/);
   assert.match(run, /TOSS_WRITE\.has\(op\) && op !== 'cancelOwn' && !ctl\.shouldTrade\(\)/, '국내 주문도 서버 모드 꺼짐이면 거절');
-  assert.deepEqual([...TOSS_KR.syms], ['091160', '229200', '069500', '042700']); assert.ok(TOSS.syms.every(s => !TOSS_KR.syms.includes(s)));
+  assert.deepEqual([...TOSS_KR.syms], ['091160', '229200', '069500']); assert.deepEqual([...TOSS_KR.old], ['042700']); assert.ok(TOSS.syms.every(s => !TOSS_KR.syms.includes(s)));
 });
 
 // ═══ v228.183 모의 운영(시뮬) 에서 찾은 것 (서버 쪽) ═══

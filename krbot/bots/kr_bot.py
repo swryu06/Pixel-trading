@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""국내 4칸 봇 (KST 08:45~15:30) · dry-run(모의 체결) 전용 · 주문 API 를 부르지 않음.
+"""국내 3칸 봇 (KST 08:45~15:30) · dry-run(모의 체결) 전용 · 주문 API 를 부르지 않음.
 
 실전 주문은 서버 앱만 냅니다 (core/lock.py 잠금 · 토큰 충돌 방지). --live 는 코드 2 로 끝납니다.
 
@@ -188,6 +188,7 @@ class KrBot:
             st['cfg'] = s
             st['_trk'] = db.track_get(BOT, mode, t) if st['qty'] > 0 else None
             self.sleeves[t] = st
+        self._retire(saved)
         self.run_id = None
         self.day = None
         self.today = {}
@@ -195,6 +196,26 @@ class KrBot:
         self.seen = False      # 오늘 값을 한 번이라도 받음 (끝까지 못 받으면 휴장)
         self._bad = {}         # 종목별 연속 시세 오류
         self._fault_at = None  # 안전 모드에 센 마지막 시각 (1분에 한 번만)
+
+    def _retire(self, saved):
+        """설정에서 뺀 칸(한미반도체 · 2026-12-29)의 모의 돈을 주식 없는 칸끼리 비중대로 나눔 (모의 주식이 남았으면 마지막 값으로 정리한 것으로 침)."""
+        gone = [s for t, s in saved.items() if t not in self.sleeves and (s['cash_krw'] or s['qty'])]
+        if not gone:
+            return
+        cash = sum(s['cash_krw'] + s['qty'] * (s.get('last_close') or s.get('entry_px') or 0) for s in gone)
+        to = [s for s in self.sleeves.values() if s['qty'] == 0]
+        pool, base = (cash + sum(s['cash_krw'] for s in to), 0) if to else (cash, 1)
+        to = to or list(self.sleeves.values())
+        w = sum(s['cfg']['weight'] for s in to)
+        with self.db.c:  # 한 번에 (중간에 꺼져도 돈이 두 번 안 더해짐)
+            for s in to:
+                s['cash_krw'] = s['cash_krw'] * base + pool * s['cfg']['weight'] / w
+                self.db.c.execute('INSERT OR IGNORE INTO sleeve_state (ticker, mode, cash_krw, qty, updated_at) VALUES (?,?,0,0,?)', (s['ticker'], self.mode, self.ts()))
+                self.db.c.execute('UPDATE sleeve_state SET cash_krw=? WHERE ticker=? AND mode=?', (s['cash_krw'], s['ticker'], self.mode))
+            for s in gone:
+                self.db.c.execute('DELETE FROM sleeve_state WHERE ticker=? AND mode=?', (s['ticker'], self.mode))
+                self.db.c.execute('DELETE FROM pos_track WHERE bot=? AND mode=? AND symbol=?', (BOT, self.mode, s['ticker']))
+        log(f"뺀 칸 {', '.join(s['ticker'] for s in gone)} 의 모의 돈 {cash:,.0f}원 → 남은 칸으로")
 
     # 공통
     def now(self):

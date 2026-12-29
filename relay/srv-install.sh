@@ -190,7 +190,7 @@ srv_clean() {
   [ -n "$SRV_OLD" ] || return 0
   systemctl stop pt-srv >/dev/null 2>&1 || true
   [ -f "$FDIR/mode-on" ] && { echo "❌ 그사이 ☁️ 서버 모드가 켜졌어요 → 지우지 않았어요 · 폰에서 끈 뒤 다시"; systemctl start pt-srv >/dev/null 2>&1 || true; exit 1; }
-  # 📒 v228.191 주식팀 장부 (국내 4칸·미국 실전 · 토스 주문 기록) 는 남김 · 못 챙기면 아무것도 안 지우고 멈춤
+  # 📒 v228.191 주식팀 장부 (국내 3칸·미국 실전 · 토스 주문 기록) 는 남김 · 못 챙기면 아무것도 안 지우고 멈춤
   if ! srv_keep; then
     echo "❌ 주식팀 장부를 챙기지 못했어요 → 아무것도 지우지 않았어요 (지금 서버 그대로). 이 화면을 캡처해서 보여 주세요."
     systemctl start pt-srv >/dev/null 2>&1 || true; exit 1

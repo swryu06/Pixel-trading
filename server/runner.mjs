@@ -127,7 +127,7 @@ const bridge = makeBridge(() => page);
 const TOSS_FILE = path.join(LIB, 'toss.json');
 // 📈 v228.184 유진 주식 두뇌 (YJ_OPS · 조회만 · 읽기 목록에만 · 쓰기 목록엔 절대 없음 · 같은 토큰 하나 · 한도는 미국·국내 다음)
 const toss = makeToss({ keys: () => tossKeys, log: s => log('토스: ' + s), store: { load: () => { try { return JSON.parse(readFileSync(TOSS_FILE, 'utf8')); } catch { return null; } }, save: o => { try { writeFileSync(TOSS_FILE + '.tmp', JSON.stringify(o)); renameSync(TOSS_FILE + '.tmp', TOSS_FILE); } catch { /* 디스크 */ } } } });
-const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable', 'resolve', 'tx', 'krSnap', 'krCandles', 'krPrices', 'krGet']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn', 'krOrder']); // 🇰🇷 v228.183 국내 4칸 (원화 · 국내 장부 따로)
+const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable', 'resolve', 'tx', 'krSnap', 'krCandles', 'krPrices', 'krGet']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn', 'krOrder']); // 🇰🇷 v228.183 국내 3칸 (원화 · 국내 장부 따로)
 for (const o of YJ_OPS) if (!TOSS_WRITE.has(o)) TOSS_READ.add(o); // 📈 v228.184 유진 조회만 (읽기 목록에만)
 let tossChk = { at: 0, r: null, p: null };
 async function tossOp(op, raw) {
@@ -228,7 +228,7 @@ function durableSoon(keys) { for (const k of keys) durKeys.add(k); if (durT) ret
 //  📒 v228.191 크롬이 실전 장부를 잃고 쓴 빈 새 장부로 사본의 실전 장부를 덮지 않음 (되살리기 전까지 사본 그대로)
 let stockKept = false; // 이번에 다시 깔고 이어받음 (되살릴 때 알림 글만 다르게)
 const stockLost = (k, raw) => (k === 'stockLive' ? !!liveCopyPick(raw, mirror.get(k)) : k === 'stockKr' ? !!krCopyPick(raw, mirror.get(k)) : false);
-async function durable(keys = ['state', 'run', 'settings', 'journal', 'stockLive', 'stockKr']) { // 🇰🇷 v228.183 국내 4칸 장부도 사본
+async function durable(keys = ['state', 'run', 'settings', 'journal', 'stockLive', 'stockKr']) { // 🇰🇷 v228.183 국내 3칸 장부도 사본
   if (!ctl.shouldTrade() || !pageAlive()) return false; // 꺼짐이면 사본 안 씀 (꺼짐에서는 되살리지도 않음)
   const items = [];
   for (const k of keys) { try { const raw = await bridge.read(k); if (typeof raw === 'string' && !stockLost(k, raw)) items.push({ k, raw }); } catch { /* 다음에 */ } }
@@ -277,7 +277,7 @@ async function restoreIfOlder() {
   const kv = krCopyPick(await bridge.read('stockKr').catch(() => null), mirror.get('stockKr')); if (kv) items.push({ k: 'stockKr', raw: kv }); // 🇰🇷 v228.183
   const r = await bridge.adopt({ items }).catch(e => ({ ok: false, msg: short(e) }));
   if (!r?.ok) { log('사본으로 되살리기 실패: ' + (r?.msg || '')); alert('크롬 기록이 사본보다 오래됐는데 되살리지 못했어요 · sudo pt-srv-status', 'restore-fail'); return false; }
-  log('크롬이 기록을 잃어 서버 사본으로 되살림' + (lv ? ' (주식 실전 장부 포함)' : '') + (kv ? ' (국내 4칸 장부 포함)' : ''));
+  log('크롬이 기록을 잃어 서버 사본으로 되살림' + (lv ? ' (주식 실전 장부 포함)' : '') + (kv ? ' (국내 3칸 장부 포함)' : ''));
   alert('크롬이 기록을 잃어 서버 사본으로 되살렸어요', 'restore', 0);
   hub.push('alert', { k: 'restore', x: '크롬이 기록을 잃어 서버 사본으로 되살렸어요' });
   return true;
@@ -286,7 +286,7 @@ async function restoreIfOlder() {
 // 🔴 v228.177 크롬에 주식 실전 장부가 없는데 사본엔 있음 (크롬 손상·프로필 지움) → 사본으로 되살림 + 🚨 알림 (앱은 혼자 장부 맞추기 안 함)
 async function restoreLive() {
   if (!pageAlive()) return false;
-  const kr = await restoreKr(); // 🇰🇷 v228.183 국내 4칸 실전 장부도 (따로 · 미국 것과 상관없이)
+  const kr = await restoreKr(); // 🇰🇷 v228.183 국내 3칸 실전 장부도 (따로 · 미국 것과 상관없이)
   const lv = liveCopyPick(await bridge.read('stockLive').catch(() => null), mirror.get('stockLive'));
   if (!lv) return kr;
   const r = await bridge.adopt({ items: [{ k: 'stockLive', raw: lv }] }).catch(e => ({ ok: false, msg: short(e) }));
@@ -296,13 +296,13 @@ async function restoreLive() {
   return !!r?.ok;
 }
 
-// 🇰🇷 v228.183 크롬에 국내 4칸 실전 장부가 없는데 (빈 새 장부 포함) 사본엔 있음 → 사본으로 되살림 + 🚨
+// 🇰🇷 v228.183 크롬에 국내 3칸 실전 장부가 없는데 (빈 새 장부 포함) 사본엔 있음 → 사본으로 되살림 + 🚨
 async function restoreKr() {
   const kv = krCopyPick(await bridge.read('stockKr').catch(() => null), mirror.get('stockKr'));
   if (!kv) return false;
   const r = await bridge.adopt({ items: [{ k: 'stockKr', raw: kv }] }).catch(e => ({ ok: false, msg: short(e) }));
-  const x = r?.ok && stockKept ? '📒 다시 깔기 전 국내 4칸 장부를 이어받았어요' : r?.ok ? '🚨 크롬에서 국내 4칸 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스 보유와 다르면 카드에서 확인' : '🚨 크롬에서 국내 4칸 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 토스에 보유가 있으면 국내 4칸은 그림자로만 돌아요';
-  log(r?.ok ? '국내 4칸 장부를 서버 사본으로 되살림' : '국내 4칸 장부 되살리기 실패: ' + (r?.msg || ''));
+  const x = r?.ok && stockKept ? '📒 다시 깔기 전 국내 3칸 장부를 이어받았어요' : r?.ok ? '🚨 크롬에서 국내 3칸 실전 장부가 없어져 서버 사본으로 되살렸어요 · 토스 보유와 다르면 카드에서 확인' : '🚨 크롬에서 국내 3칸 실전 장부가 없어졌는데 사본으로 못 되살렸어요 · 토스에 보유가 있으면 국내 3칸은 그림자로만 돌아요';
+  log(r?.ok ? '국내 3칸 장부를 서버 사본으로 되살림' : '국내 3칸 장부 되살리기 실패: ' + (r?.msg || ''));
   alert(x, 'kr-restore', r?.ok ? 0 : 6 * 3600e3); hub.push('alert', { k: 'kr-restore', x });
   return !!r?.ok;
 }
