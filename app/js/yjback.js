@@ -13,9 +13,12 @@ import { tickReal } from './tickfix.js';
 import { deskCols, prepTf } from './desktech.js';
 import { normCandles } from './ta.js';
 import { isStable } from './market.js';
-import { tkLoad, tuneOf } from './techrun.js';
+import { tkLoad, tuneOf, livePlan } from './techrun.js';
 import { ylFeat, ylMode, kstDay } from './yjlearn.js';
 import { FK, ygRecalc } from './yjgrow.js';
+import { cboMode, cboDue, cboBegin, cboTake, cboCoin, cboRound } from './yjcombo.js'; // 🧪 v228.193 1,500가지 시험 (일주일에 한 번 14일치 · 서버만)
+import { capOf as lossCapOf } from './setups.js';
+import * as J from './journal.js';
 
 export const YB = Object.freeze({
   key: 'yjbSt', logKey: 'yjbLog', days: 14, incPages: 8, page: 200, univ: 40, win: 200, step: 20,
@@ -62,7 +65,7 @@ const sub = (S, a, b) => ({ n: b - a, u: S.u, t: S.t.subarray(a, b), o: S.o.suba
 export const ybFeat = (S, j, e, plan, btc, at) => ylFeat(sub(S, Math.max(0, j - 60), j + 1), e, { btc, sl: plan.sl, tg: plan.tg, now: at });
 // BTC 5분 (그 분 마감 / 5분 앞 마감)
 export const ybBtcOf = btc => (btc && btc.size ? tMin => { const a = btc.get(tMin), b = btc.get(tMin - 5); return a > 0 && b > 0 ? Math.round((a / b - 1) * 1e5) / 1e3 : null; } : () => null);
-// o: { m, planOf(id), vOf(id), cost, xs(손절 밀림 %), btcAt(분), now, ids }
+// o: { m, planOf(id), vOf(id), cost, xs(손절 밀림 %), btcAt(분), now, ids, lab(S, j, e, x, q) 🧪 신호마다 (1,500가지 시험 줄) }
 export function* ybReplayGen(bars, o) {
   const S = Array.isArray(bars) ? deskCols(bars, 1, o.now ?? null) : bars, out = [];
   if (!S || S.n < TK.warm + 2) return out;
@@ -70,9 +73,9 @@ export function* ybReplayGen(bars, o) {
   const take = (x, g) => {
     if (cd[x.id] != null && g - cd[x.id] < cool) return; cd[x.id] = g;
     const plan0 = o.planOf(x.id), v = o.vOf?.(x.id) || 'B';
-    let j = g, plan = plan0;
-    if (isBrk(x.id) && x.line > 0) { const q = tkRtScan(S, g, x.line, tickReal(S.c[g], 0)); if (q.k !== 'buy') return; j = q.j; plan = tkRtPlan(plan0, { line: x.line, lo: q.lo }, S.c[j], 0); }
-    const e = S.c[j]; if (!(e > 0) || tkTickNo(e, plan, 0)) return; // 호가 단위로 실전이 안 살 자리
+    let j = g, plan = plan0, rt = null;
+    if (isBrk(x.id) && x.line > 0) { const q = tkRtScan(S, g, x.line, tickReal(S.c[g], 0)); if (q.k !== 'buy') return; j = q.j; rt = { line: x.line, lo: q.lo }; plan = tkRtPlan(plan0, rt, S.c[j], 0); }
+    const e = S.c[j]; if (o.lab && e > 0) { try { o.lab(S, j, e, x.id, rt); } catch { /* 시험 줄만 */ } } if (!(e > 0) || tkTickNo(e, plan, 0)) return; // 호가 단위로 실전이 안 살 자리
     const r = tkSim(S, j + 1, e, plan, v, o.cost); if (!r || !r.fill || !num(r.d)) return;
     const at = (S.t[j] + 1) * 60e3, d = r.why === 'stop' && o.xs > 0 ? Math.round((r.d - o.xs) * 1e3) / 1e3 : r.d;
     out.push({ m: String(o.m).replace(/^KRW-/, ''), a: at, i: x.id, d, w: r.why, x: r.x, f: ybFeat(S, j, e, plan, btcAt(S.t[j]), at) });
@@ -101,24 +104,36 @@ export function ybUniverse(eng) {
   return U.length ? ['KRW-BTC', ...U.filter(m => m !== 'KRW-BTC')] : [];
 }
 export const ybBusy = eng => !!(eng?.busy || eng?.buyN > 0 || eng?.st?.pending || eng?.__tkBusy || eng?.waitIn);
-// 지금 할 일: 'full' (처음 14일) · 'inc' (하루 한 번 지난 하루) · '' (없음)
-export function ybDue(st, now = Date.now()) {
+// 지금 할 일: 'full' (처음 14일) · 'lab' (🧪 1,500가지 시험용 14일 · 일주일에 한 번 · 그날 하루치도 같이) · 'inc' (하루 한 번 지난 하루) · '' (없음)
+export function ybDue(st, now = Date.now(), lab = false) {
   if (st.ph === 'run' && st.list.length && st.i < st.list.length) return st.mode || 'full';
   if (!st.fullAt) return 'full';
+  if (lab) return 'lab';
   if (st.incDay !== kstDay(now) && now - st.fullAt >= YB.incGapMs) return 'inc';
   return '';
 }
 const sleep0 = ms => new Promise(r => { const t = setTimeout(r, ms); t?.unref?.(); });
 const rtOf = eng => (eng.__yb ||= { run: null, tryAt: 0, bars: [], m: '', btc: new Map(), cs: 0, holdTo: 0 });
+// 🧪 1,500가지 시험: 서버 페이지만 (폰 데이터 아낌) · 신호 하나 → 시험 줄 (지금 규칙 = livePlan 과 같은 계획)
+const labOn = cfg => { try { return !!globalThis.ptSrv && cboMode(cfg) !== 'off'; } catch { return false; } };
+const labDue = (cfg, now) => { try { return cboDue(cfg, now); } catch { return false; } };
+function labTake(eng, g, m, o) {
+  let rq = 0, cap = 0; try { rq = +J.roundTrip(eng.cfg || {}, m, 0) || 0; } catch { rq = 0; } try { cap = +lossCapOf(eng.cfg) || 0; } catch { cap = 0; }
+  return (S, j, e, id, rt) => {
+    const at = (S.t[j] + 1) * 60e3, W = sub(S, Math.max(0, j - YB.win + 1), j + 1);
+    let cur = null; try { const L = livePlan(eng, g, { B: { [m]: { S: W } } }, { id, m, e, ...(rt ? { rt } : {}) }, { bid: e, tk: 0 }, o.now, o.cost, null); if (!L.no) cur = { plan: L.plan, v: o.vOf(id) }; } catch { cur = null; }
+    cboTake(S, j, e, { id, m: String(m).replace(/^KRW-/, ''), a: at, rt, cur, cost: o.cost, xs: o.xs, rq, cap, f: ylFeat(sub(S, Math.max(0, j - 60), j + 1), e, { btc: o.btcAt(S.t[j]), now: at }) });
+  };
+}
 // 한 번 돌기 (끝나거나 · 멈추라 하거나 · 오늘 요청을 다 쓸 때까지) → { req, notes, done }
 export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () => Date.now(), log = null } = {}) {
-  const R = rtOf(eng), st = ybLoad(), t0 = now(), mode = ybDue(st, t0), say = t => { try { (log || eng.log?.bind(eng))?.(t); } catch { /* 말만 */ } };
+  const R = rtOf(eng), st = ybLoad(), t0 = now(), mode = ybDue(st, t0, labDue(eng.cfg, t0)), say = t => { try { (log || eng.log?.bind(eng))?.(t); } catch { /* 말만 */ } };
   if (!mode || !eng?.api?.candles) return { req: 0, notes: 0, done: false };
   if (st.ph !== 'run' || st.mode !== mode || !st.list.length) {
     const list = ybUniverse(eng); if (!list.length) return { req: 0, notes: 0, done: false };
     Object.assign(st, { ph: 'run', mode, list, i: 0, to: '', pg: 0, at0: t0, skip: [], err: '' }); R.bars = []; R.m = '';
     const need = list.length * ybPages(mode), min = Math.ceil(need * YB.gapMs / 60e3);
-    say(`📚 유진 과거 공부 ${mode === 'full' ? `시작: ${YB.days}일` : '하루치'} · 코인 ${list.length} · 요청 약 ${need.toLocaleString('ko-KR')}번 (약 ${min}분↑ · 엔진이 바쁘면 쉼)`);
+    say(`📚 유진 과거 공부 ${mode === 'full' ? `시작: ${YB.days}일` : mode === 'lab' ? `+ 🧪 1,500가지 시험: ${YB.days}일` : '하루치'} · 코인 ${list.length} · 요청 약 ${need.toLocaleString('ko-KR')}번 (약 ${min}분↑ · 엔진이 바쁘면 쉼)`);
     if (mode === 'full' && !st.said) { st.said = 1; say(`📚 과거 공부에서 뺀 것: ${YB_SKIP.join(' · ')}`); }
     ybSave(st);
   }
@@ -126,6 +141,7 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
   const planOf = id => { try { return tuneOf(g, id, cost, now()); } catch { const F = FAM[TECH_BY[id]?.fam] || FAM.dip; return { tg: F.tg, sl: F.sl, mm: F.mm }; } };
   const vOf = id => (g?.st?.[id]?.v === 'A' ? 'A' : 'B');
   let req = 0, notes = 0, err = 0;
+  const isLab = labOn(eng.cfg) && st.mode !== 'inc'; if (isLab) cboBegin(st.at0); // 🧪 시험 줄은 기억만 (다시 켜지면 앞 코인은 빠짐 → 70% 못 채우면 내일 다시)
   while (st.i < st.list.length) {
     if (!act() || quiet()) break;
     const day = kstDay(now()); if (st.req.d !== day) st.req = { d: day, n: 0 };
@@ -151,8 +167,10 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
     if (st.pg >= need || fresh.length < YB.page * 0.5) { // 이 코인 다 받음 → 다시 돌리기 (봉은 안 남김)
       const bars = R.bars; R.bars = []; R.m = '';
       if (m === 'KRW-BTC') { R.btc = new Map(); const S1 = deskCols(bars, 1); for (let k = 0; k < S1.n; k++) R.btc.set(S1.t[k], S1.c[k]); }
-      let xs = []; try { xs = await ybReplayAsync(bars, { m, planOf, vOf, cost, xs: slip ? slipOf(slip, m) : 0, btcAt: ybBtcOf(R.btc), now: now() }, sleep); } catch { xs = []; }
-      notes += ybAdd(ybThin(xs, ybQuota(st.mode, st.list.length))); st.i++; st.to = ''; st.pg = 0;
+      let xs = []; try { xs = await ybReplayAsync(bars, { m, planOf, vOf, cost, xs: slip ? slipOf(slip, m) : 0, btcAt: ybBtcOf(R.btc), now: now(), ...(isLab ? { lab: labTake(eng, g, m, { cost, xs: slip ? slipOf(slip, m) : 0, btcAt: ybBtcOf(R.btc), vOf, now: now() }) } : {}) }, sleep); } catch { xs = []; }
+      if (isLab) { try { cboCoin(m); } catch { /* 시험 줄만 */ } }
+      if (st.mode === 'lab') { const c0 = now() - YB.incPages * YB.page * 60e3; xs = xs.filter(n => n.a >= c0); } // 노트는 하루치만 (앞 날은 이미 있음)
+      notes += ybAdd(ybThin(xs, ybQuota(st.mode === 'lab' ? 'inc' : st.mode, st.list.length))); st.i++; st.to = ''; st.pg = 0;
     }
     ybSave(st);
     await sleep(YB.gapMs);
@@ -160,12 +178,13 @@ export async function ybRun(eng, { act = () => true, sleep = sleep0, now = () =>
   const done = st.i >= st.list.length;
   if (!done) ybSave(st); // 멈춘 이유·오늘 요청 수
   if (done) {
-    const n = ybNotes().length;
+    const n = ybNotes().length, tot = st.list.length;
     if (st.mode === 'full' && st.skip.length <= st.list.length / 2) st.fullAt = now(); // 🔧 검사: 반 넘게 못 받았으면 처음 공부를 다시 (다음 날 예산으로)
     Object.assign(st, { ph: 'done', incDay: kstDay(now()), done: (st.done || 0) + 1, list: [], i: 0, to: '', pg: 0 });
     ybSave(st);
     say(`📚 유진 과거 공부 끝: 새 노트 ${notes} · 모두 ${n} (요청 ${req}번)`);
     try { ygRecalc(now()); } catch { /* 다음 거래 때 */ }
+    if (isLab) { try { await cboRound(tot, { now: now(), sleep, say: t => { say(t); try { eng.ui?.say?.('DESK', t); } catch { /* 말만 */ } } }); } catch { /* 다음 주 */ } }
   }
   return { req, notes, done };
 }
@@ -174,7 +193,7 @@ export function ybTick(eng, now = Date.now(), { act = () => true, ...o } = {}) {
   if (!eng || quiet() || !act() || ylMode(eng.cfg) === 'off' || !eng.api?.candles) return null;
   const R = rtOf(eng); if (R.run || now - R.tryAt < YB.tryMs || now < R.holdTo) return null;
   R.tryAt = now;
-  if (!ybDue(ybLoad(), now)) return null;
+  if (!ybDue(ybLoad(), now, labDue(eng.cfg, now))) return null;
   R.run = ybRun(eng, { act, ...o }).catch(() => null).finally(() => { R.run = null; });
   return R.run;
 }

@@ -31,6 +31,7 @@ import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골
 import { MT, mtPhase, mtState, mtLast } from './meettwo.js'; // 👯 v228.x
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode, agRestLeft, agRecent, agState } from './aceaggr.js'; import { AL, alMissMode, alTuneMode, alTuneOn, alMissBlock, alState } from './acelearn.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
 import { DPS, dpPhase, dpState, dpTrades } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과
+import { cboPhase, cboProg } from './yjcombo.js'; // 🧪 v228.193
 import { YC, ycProg } from './yjcontra.js'; // 🎯 v228.178 유진 반박 점수
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
@@ -171,6 +172,7 @@ plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPas
   state: cx => { const p = dpPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = dpTrades(cx.trades() || [], cx.cfg?.mode || null, +dpState().from || 0).slice(-DPS.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DPS.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: DPS.sumMin, noEta: 1 }; } });
 // 🎯 v228.178 유진 반박 점수 (연습 → 30건·5일·개선 +·t>1.5·고르는 힘 + → 실전 · 실전 최근 20건 나쁘면 3일 연습)
+plRegister({ id: 'yjCombo', name: '🧪 유진 1,500가지 시험', set: 'yjCombo', ez: '기술마다 손절·목표·시간·조건 1,500가지 → 앞기간 5개 → 뒷기간 한 번 → 모의 30번 → 실전 절반', own: 'yjcombo', state: cx => cboPhase(cx.cfg), progress: cx => { try { return cboProg(cx.cfg); } catch { return null; } } });
 plRegister({ id: 'yjContra', name: '🎯 유진 반박 점수', set: 'yjContra', ez: '반박 1개 ×0.75 · 2개 ×0.5 · 3개 안 삼 · 2시간 안 익절 뒤 또·손절 0.8%↑', own: 'yjcontra',
   state: cx => { try { return ycProg(cx.cfg, [], cx.now).ph; } catch { return 'shadow'; } },
   progress: cx => { try { const P = ycProg(cx.cfg, cx.trades() || [], cx.now); if (P.ph === 'off') return null; return P.ph === 'live' ? { n: P.n, need: YC.revN, m: P.n ? P.imp : null, mNeed: 0, noEta: 1 } : { n: P.n, need: YC.minN, d: P.days, dNeed: YC.minDays, t: P.t, tNeed: YC.t, m: P.n ? P.imp : null, mNeed: 0, noEta: 1 }; } catch { return null; } } });

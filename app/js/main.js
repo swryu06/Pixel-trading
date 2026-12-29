@@ -2307,6 +2307,7 @@ function fillForm(over = null) {
   if (f.elements.riskPlan) f.elements.riskPlan.value = RP_MODES.includes(c.riskPlan) ? c.riskPlan : 'shadow'; // 📝🛡 v226.9
   if (f.elements.tkMaker) f.elements.tkMaker.value = ['auto', 'shadow', 'off'].includes(c.tkMaker) ? c.tkMaker : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
+  if (f.elements.yjCombo) f.elements.yjCombo.value = ['auto', 'shadow', 'off'].includes(c.yjCombo) ? c.yjCombo : 'auto'; // 🧪 v228.193
   if (f.elements.tkRR) f.elements.tkRR.value = ['auto', 'shadow', 'off'].includes(c.tkRR) ? c.tkRR : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) f.elements.tkExh.value = ['auto', 'shadow', 'off'].includes(c.tkExh) ? c.tkExh : 'auto'; // 🌋
   if (f.elements.huntDip) f.elements.huntDip.value = ['auto', 'shadow', 'off'].includes(c.huntDip) ? c.huntDip : 'auto'; // 🔥↘ v228.128
@@ -2545,6 +2546,7 @@ function formToCfg(f, base = null) {
   if (f.elements.riskPlan) { const v = f.elements.riskPlan.value; c.riskPlan = RP_MODES.includes(v) ? v : 'shadow'; } // 📝🛡 v226.9
   if (f.elements.tkMaker) c.tkMaker = ['auto', 'shadow', 'off'].includes(f.elements.tkMaker.value) ? f.elements.tkMaker.value : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
+  if (f.elements.yjCombo) c.yjCombo = ['auto', 'shadow', 'off'].includes(f.elements.yjCombo.value) ? f.elements.yjCombo.value : 'auto'; // 🧪 v228.193
   if (f.elements.tkRR) c.tkRR = ['auto', 'shadow', 'off'].includes(f.elements.tkRR.value) ? f.elements.tkRR.value : 'auto'; // 🔧 점검 ⑤
   if (f.elements.tkExh) c.tkExh = ['auto', 'shadow', 'off'].includes(f.elements.tkExh.value) ? f.elements.tkExh.value : 'auto'; // 🌋
   if (f.elements.huntDip) c.huntDip = ['auto', 'shadow', 'off'].includes(f.elements.huntDip.value) ? f.elements.huntDip.value : 'auto'; // 🔥↘ v228.128

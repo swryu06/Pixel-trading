@@ -438,7 +438,7 @@ export function yjlInstall(eng, o = {}) {
         R.blk.push({ m: o0.m, at: now, e: +o0.px || +this.prices?.[o0.m] || 0, sl: +o0.stopPct, tg: +o0.targetPct, mm: ln.mm, ids: a.ids, P: [[0, 0]] }); if (R.blk.length > 20) R.blk.shift();
         return { no: why };
       }
-      const alts = live ? ylAltLive(st, ln.L, ln.G) : new Set();
+      const alts = live && !o0.lab /* 🧪 v228.193 새 규칙으로 산 것은 손절·목표·시간을 안 바꿈 */ ? ylAltLive(st, ln.L, ln.G) : new Set();
       ox = { ...o0 };
       // 🧠 v228.124 증거만큼 조금씩: 증명된 규칙(반만 ×0.5) × 조금씩 규칙(×0.85 · ×0.7) · 바닥 ×0.5 (안 사기는 위에서)
       let gk = null, gsv = null; try { gsv = ygLoad(); gk = ygK(gsv, ln.L, ln.G, f, st); } catch { gk = null; }

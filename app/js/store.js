@@ -816,6 +816,7 @@ export const DEFAULT_SETTINGS = {
   tkMaker: 'auto',               // 💱 v228.133 유진 지정가 먼저 (되돌림·지지·호가·다른 시장 기술 길): 'auto' 그림자 → 증명(30줄·평균 차이>0·t>1.5·🧮 심판)되면 지정가만 (안 사지면 안 삼 · 실전 20번 손해면 되돌림) | 'shadow' 기록만 | 'off'
   tkMakerSec: 20,                // 💱 v228.133 지정가 기다리는 초 (10·15·20·30)
   mkV1: 1,                       // 💱 v228.133 새로 설치한 폰은 옮기기 필요 없음
+  yjCombo: 'auto',               // 🧪 v228.193 유진 1,500가지 시험: 'auto' 일주일에 한 번 앞기간에서 고르고 뒷기간에서 확인 → 모의 비교 → 증명되면 실전 (절반부터 · 나쁘면 되돌림) | 'shadow' 실전 없이 | 'off' (yjcombo.js)
   tkRR: 'auto',                  // 🔧 점검 ⑤ 📐 유진 기술 길 목표 1.5배: 'auto' 그림자 먼저 (지금 목표 vs 비용 뺀 목표 ≥ 손절 × 1.5) → 증명(30짝·평균 차이>0·t>1.5·🧮 심판)되면 실전 (실전 20번 손해면 되돌림) | 'shadow' 기록만 | 'off'
   rrV1: 1,                       // 🔧 점검 ⑤ 새로 설치한 폰은 옮기기 필요 없음
   tkExh: 'auto',                 // 🌋 유진 극단 몰림 거르기: 'auto' 그림자 먼저 (체결 매수 95%↑ · 금액 ×10↑ 신호 → 첫 되돌림 vs 두 번째 눌림) → 증명(20짝·평균 차이>0·t>1.5·🧮 심판)되면 실전 (실전 15번 손해면 되돌림) | 'shadow' 기록만 | 'off'
@@ -1405,6 +1406,13 @@ export function rrMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.rrV1 >= 1) return false; rrFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 rrMigrate();
+// 🧪 v228.193 유진 1,500가지 시험 (한 번만 · cbV1): 칸이 없거나 모르는 값이면 'auto' · 예전 백업(backup.js)도 같은 규칙
+export function cbFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.yjCombo)) v.yjCombo = 'auto'; v.cbV1 = 1; return v; }
+export function cbMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.cbV1 >= 1) return false; cbFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+cbMigrate();
 // 🌋 극단 몰림 거르기 (대표님 결정 · 한 번만 · exV1): 칸이 없거나 모르는 값이면 'auto' (직접 고른 'shadow'·'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function exFixS(v) { if (!v || typeof v !== 'object') return v; if (!['auto', 'shadow', 'off'].includes(v.tkExh)) v.tkExh = 'auto'; v.exV1 = 1; return v; }
 export function exMigrate(ls = LS) {

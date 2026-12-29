@@ -9,6 +9,9 @@
 //  5) 🪜 길마다 크기 사다리 (실전 · 모든 매수 길 · 회의 포함): 증명 전 15,000원 · 30번+합>0 30,000 · 60번+t>2 50,000 · 100번+최근30 합>0 100,000 · 최근 15번 합<0 한 칸 내림
 //     나쁜 길(최근 30번 합<0 · t<−1) → 그림자(연습 기록만 · 실전 주문 안 함) → 연습 15번 이상 · 최근 30번 합>0 → 15,000원으로 다시 (그 뒤 거래만 셈)
 //  6) 🚫 유진 코드 길이 수익으로 판 코인은 30분 동안 코드 길로 다시 안 삼 (회의 길은 그대로)
+//  7) 🎯 v228.193 유진이 산 코인은 유진이 팖 (대표님): 유진 코인(🎯 데스크 · 📐 기술)의 이익 잠금은 유진 기록(y:1)만으로 따로 증명 → 그때 유진이 직접 올림 (그 전엔 비교 기록만)
+//     유진 실전 잠금 최근 20번 합 −1%↓ → 다시 비교만 · ⚙ profitLock '실전'을 대표님이 직접 고르면 예전처럼 바로 · 🧪 새 규칙으로 산 보유(tk.lb)는 그 규칙대로만
+//     손절 · 유의 종목 · 급락/BTC 보호 · 전체 정리는 누가 샀든 그대로
 //  엔진 본문은 안 바꿈 (main.js 가 sfInstall(engine) 로 고리만)
 import { load, save } from './store.js';
 import { roundTripPct, plLimit } from './risk.js';
@@ -29,21 +32,25 @@ const tick = p => (p >= 2e6 ? 1000 : p >= 1e6 ? 500 : p >= 5e5 ? 100 : p >= 1e5 
 
 export const sfMode = cfg => (cfg?.profitLock === 'live' || cfg?.profitLock === 'off' ? cfg.profitLock : 'shadow'); // ⚙ 고른 값 (기본 그림자)
 // 실제로 도는 방식: 그림자 + 증명됨(v.pro) → 실전
+const isYj = via => via === 'desk' || (typeof via === 'string' && via.startsWith('tk:'));
+export const sfYj = pos => isYj(pos?.via);
+// 이 보유에 실제로 도는 방식 (🎯 유진 코인은 유진 증명 proY · 🧪 새 규칙 보유는 끔)
+export const sfEffPos = (cfg, pos, now = Date.now()) => { const m = sfMode(cfg); if (pos?.tk?.lb) return 'off'; const c = thLoad(now); return m !== 'shadow' ? m : (sfYj(pos) ? c.proY : c.pro) > 0 ? 'live' : 'shadow'; };
 export const sfEff = (cfg, v = sfLoad()) => { const m = sfMode(cfg); return m === 'shadow' && +v.pro > 0 ? 'live' : m; };
 export function sfLoad() {
-  try { const v = load(SF.key, null); if (v && typeof v === 'object') return { q: Array.isArray(v.q) ? v.q : [], rows: Array.isArray(v.rows) ? v.rows : [], loose: +v.loose || 0, lAt: +v.lAt || 0, n: +v.n || 0, dump: +v.dump || 0, fb: +v.fb || 0, pro: +v.pro || 0, p20: Array.isArray(v.p20) ? v.p20 : [] }; } catch { /* 새로 */ }
-  return { q: [], rows: [], loose: 0, lAt: 0, n: 0, dump: 0, fb: 0, pro: 0, p20: [] };
+  try { const v = load(SF.key, null); if (v && typeof v === 'object') return { q: Array.isArray(v.q) ? v.q : [], rows: Array.isArray(v.rows) ? v.rows : [], loose: +v.loose || 0, lAt: +v.lAt || 0, n: +v.n || 0, dump: +v.dump || 0, fb: +v.fb || 0, pro: +v.pro || 0, proY: +v.proY || 0, yAt: +v.yAt || 0, p20: Array.isArray(v.p20) ? v.p20 : [] }; } catch { /* 새로 */ }
+  return { q: [], rows: [], loose: 0, lAt: 0, n: 0, dump: 0, fb: 0, pro: 0, proY: 0, yAt: 0, p20: [] };
 }
 export function sfSave(v) {
   try { if (v.rows.length > SF.keep) v.rows.splice(0, v.rows.length - SF.keep); if (v.q.length > 60) v.q.splice(0, v.q.length - 60); if (v.p20?.length > 60) v.p20.splice(0, v.p20.length - 60); save(SF.key, v); } catch { /* 기록만 */ }
   return v;
 }
 // 지금 문턱 (느슨하게 3일이면 0.55% · 80%)
-let thC = { at: 0, th: null, pro: 0 };
-const thLoad = now => { if (!thC.th || now - thC.at > 10e3 || now < thC.at) { const v = sfLoad(); thC = { at: now, th: sfTh(now, v), pro: v.pro }; } return thC; }; // 5초 점검·실시간마다 저장소를 읽지 않게 (10초)
+let thC = { at: 0, th: null, pro: 0, proY: 0 };
+const thLoad = now => { if (!thC.th || now - thC.at > 10e3 || now < thC.at) { const v = sfLoad(); thC = { at: now, th: sfTh(now, v), pro: v.pro, proY: v.proY }; } return thC; }; // 5초 점검·실시간마다 저장소를 읽지 않게 (10초)
 export const sfThNow = (now = Date.now()) => thLoad(now).th;
 export const sfEffNow = (cfg, now = Date.now()) => sfEff(cfg, { pro: thLoad(now).pro });
-export const sfThReset = () => { thC = { at: 0, th: null, pro: 0 }; };
+export const sfThReset = () => { thC = { at: 0, th: null, pro: 0, proY: 0 }; };
 export const sfTh = (now = Date.now(), v = sfLoad()) => (v.loose > now ? { a: SF.aL, t: SF.tL, loose: true } : { a: SF.a, t: SF.t, loose: false });
 export const sfOk = pos => !!pos && pos.entry > 0 && pos.mode !== 'hand' && !(pos.qty <= 0);
 
@@ -65,7 +72,7 @@ export function sfLevel(pos, price, cfg, th = sfTh(), mx = Math.max(+pos.sf?.mx 
 }
 // 한 걸음 (빠른 감시 · 5초 점검): 올렸으면 'lock' | 'trail' · 그림자면 pos.sf.sh 에 적기만 · 손절선은 절대 안 내림
 export function sfStep(pos, price, cfg, now = Date.now(), th = sfThNow(now)) {
-  const md = sfEffNow(cfg, now);
+  const md = sfEffPos(cfg, pos, now);
   if (md === 'off' || !(price > 0) || !sfOk(pos)) return '';
   const mx = sfTrack(pos, price), L = sfLevel(pos, price, cfg, th, mx);
   if (!(L.want > 0)) return '';
@@ -83,10 +90,11 @@ export function sfStep(pos, price, cfg, now = Date.now(), th = sfThNow(now)) {
   return L.k;
 }
 export function sfLine(pos, k, px) {
+  const W = sfYj(pos) ? '🎯 유진' : '지훈';
   const g = ((pos.stop / pos.entry - 1) * 100).toFixed(2), pk = ((+pos.sf?.mx / pos.entry - 1) * 100).toFixed(2);
   return k === 'trail'
-    ? `📈 지훈: ${pos.name || pos.market} 목표까지 ${Math.round(SF.t * 100)}% 넘게 올라 최고 수익(+${pk}%)의 절반을 따라 지킵니다 → 손절선 ${f0(pos.stop)}원 (산 값 +${g}% · 지금 ${f0(px)}원 · 내리지 않음)`
-    : `🔒 지훈: ${pos.name || pos.market} 최고 +${pk}% 찍어서 번 돈 잠금 → 손절선 ${f0(pos.stop)}원 (산 값 +${g}% = 비용 빼고 본전 위 · 지금 ${f0(px)}원 · 내리지 않음)`;
+    ? `📈 ${W}: ${pos.name || pos.market} 목표까지 ${Math.round(SF.t * 100)}% 넘게 올라 최고 수익(+${pk}%)의 절반을 따라 지킵니다 → 손절선 ${f0(pos.stop)}원 (산 값 +${g}% · 지금 ${f0(px)}원 · 내리지 않음)`
+    : `🔒 ${W}: ${pos.name || pos.market} 최고 +${pk}% 찍어서 번 돈 잠금 → 손절선 ${f0(pos.stop)}원 (산 값 +${g}% = 비용 빼고 본전 위 · 지금 ${f0(px)}원 · 내리지 않음)`;
 }
 
 // 📡 회의가 안 됐을 때 코드 판단 (같은 입력: 신호 종류 · 지금 값 · 손절선 · 비용)
@@ -109,7 +117,7 @@ export function sfQueue(pos, trade, cfg, now = Date.now(), v = sfLoad()) {
   const sf = pos?.sf;
   if (!sf || !(pos.entry > 0) || !(+trade?.exit > 0)) return null;
   const x = +trade.exit, lim = plLimit(pos, cfg), o = +pos.openedAt || now;
-  const base = { pid: String(pos.id || ''), m: pos.market, e: +pos.entry, x, o, c: now, end: lim > 0 ? Math.max(o + lim * 60e3, now) : now + 60 * 60e3, tg: +pos.target || 0, rt: roundTripPct(cfg) };
+  const base = { pid: String(pos.id || ''), m: pos.market, e: +pos.entry, x, o, c: now, end: lim > 0 ? Math.max(o + lim * 60e3, now) : now + 60 * 60e3, tg: +pos.target || 0, rt: roundTripPct(cfg), ...(sfYj(pos) ? { y: 1 } : {}) };
   let it = null;
   if (sf.lv && sf.s > 0 && x <= sf.s * 1.003 && fin(+sf.b0)) it = { ...base, lv: 1, s: +sf.s, b0: +sf.b0 }; // 잠금선에서 팔림
   else if (sf.sh?.s > 0) it = { ...base, lv: 0, s: +sf.sh.s, st: +sf.sh.t, p: Array.isArray(sf.sh.p) && sf.sh.p.length ? sf.sh.p : [[+sf.sh.t, +sf.sh.s]] };
@@ -123,7 +131,7 @@ export function sfGrade(it, bars) {
   if (it.lv) { // 실전: 판 뒤 원래 손절선·목표·시간 한도로 들고 갔다면
     const w = plWalk(bars, { e: it.e, from: it.c, stop: it.b0, tg: it.tg, end: it.end, rt: it.rt, lock: null });
     if (!w) return null;
-    return { pid: it.pid, m: it.m, at: it.c, lv: 1, x: it.x, w: r8(w.px), why: w.why, d: +(((it.x - w.px) / it.e) * 100).toFixed(3) };
+    return { pid: it.pid, m: it.m, at: it.c, lv: 1, x: it.x, w: r8(w.px), why: w.why, ...(it.y ? { y: 1 } : {}), d: +(((it.x - w.px) / it.e) * 100).toFixed(3) };
   }
   // 그림자: 잠금선을 원한 때부터 (올린 때마다 그 선) 실제로 판 때까지 닿았으면 그 값에 팔았을 것 · 안 닿았으면 같음 (0)
   const P = (Array.isArray(it.p) && it.p.length ? it.p : [[it.st, it.s]]).map(([t, s]) => [+t, +s]).sort((a, b) => a[0] - b[0]);
@@ -134,12 +142,12 @@ export function sfGrade(it, bars) {
     let st = 0; for (const [t, s] of P) if (t <= k.t && s > st) st = s; // 봉이 시작되기 전에 올린 선만 (그 봉 저가가 올리기 전일 수 있어서)
     if (st > 0 && k.l <= st) { lp = Math.min(st, k.o); break; }
   }
-  return { pid: it.pid, m: it.m, at: it.c, lv: 0, x: it.x, w: r8(lp), d: +(((lp - it.x) / it.e) * 100).toFixed(3) };
+  return { pid: it.pid, m: it.m, at: it.c, lv: 0, x: it.x, w: r8(lp), ...(it.y ? { y: 1 } : {}), d: +(((lp - it.x) / it.e) * 100).toFixed(3) };
 }
 // 자가 점검: 마지막 느슨하게 뒤 실전 잠금 20번 합 < −1% → 3일 느슨하게
 export function sfReview(v, now = Date.now()) {
   if (v.loose > now) return null;
-  const last = v.rows.filter(r => r.lv && +r.at > (v.lAt || 0)).slice(-SF.revN);
+  const last = v.rows.filter(r => r.lv && !r.y && +r.at > (v.lAt || 0)).slice(-SF.revN);
   if (last.length < SF.revN) return null;
   const sum = +last.reduce((a, r) => a + (+r.d || 0), 0).toFixed(2);
   if (!(sum < -SF.revPct)) return null;
@@ -152,14 +160,22 @@ export function tStat(xs) {
   const sum = a.reduce((x, y) => x + y, 0), m = sum / n, sd = n > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1)) : 0;
   return { n, sum: +sum.toFixed(3), t: sd > 0 ? +(m / (sd / Math.sqrt(n))).toFixed(2) : (m > 0 ? 9 : m < 0 ? -9 : 0) };
 }
-export function sfProve(v, now = Date.now()) {
-  if (+v.pro > 0) return null;
-  const sh = v.rows.filter(r => !r.lv && fin(+r.d));
+// 🎯 유진 잠금 실전 최근 20번 합 < −1% → 다시 비교 기록만 (그 뒤 줄로 다시 증명)
+export function sfReviewY(v, now = Date.now()) {
+  if (!(v.proY > 0)) return null;
+  const last = v.rows.filter(r => r.lv && r.y && +r.at > v.proY).slice(-SF.revN); if (last.length < SF.revN) return null;
+  const sum = +last.reduce((a, r) => a + (+r.d || 0), 0).toFixed(2); if (!(sum < -SF.revPct)) return null;
+  v.proY = 0; v.yAt = now; return { sum, n: last.length };
+}
+// y: 🎯 유진 코인 줄만 (1) · 나머지 줄만 (0)
+export function sfProve(v, now = Date.now(), y = 0) {
+  if (+(y ? v.proY : v.pro) > 0) return null;
+  const sh = v.rows.filter(r => !r.lv && fin(+r.d) && !!r.y === !!y && (!y || +r.at > (v.yAt || 0)));
   if (sh.length < SF.proN) return null;
   const ats = sh.map(r => +r.at).filter(fin), span = (Math.max(...ats) - Math.min(...ats)) / 86400e3;
   const st = tStat(sh.map(r => +r.d));
   if (span < SF.proDays || !(st.sum > 0) || !(st.t > SF.proT)) return null;
-  v.pro = now;
+  if (y) v.proY = now; else v.pro = now;
   return { ...st, days: +span.toFixed(1) };
 }
 // 판 뒤 20분 값 → 일지 줄에 붙임 (post20 · p20 = 판 값 대비 %)
@@ -193,6 +209,10 @@ export async function sfTick(eng, now = Date.now()) {
     v = sfLoad();
     const pr = sfMode(eng.cfg) === 'shadow' ? sfProve(v, now) : null;
     if (pr) { sfSave(v); sfThReset(); eng.ui?.say?.('GUARD', `🔒 이익 잠금 증명됨: 그림자 ${pr.n}건 (${pr.days}일) 잠금이 실제보다 합 +${pr.sum}% (t ${pr.t}) → 이제 실전으로 손절선을 올립니다.`); }
+    const py = sfMode(eng.cfg) === 'shadow' ? sfProve(v, now, 1) : null;
+    if (py) { sfSave(v); sfThReset(); eng.ui?.say?.('DESK', `🔒 🎯 유진: 제가 산 코인의 이익 잠금이 증명됐어요 (${py.n}건 · ${py.days}일 · 합 +${py.sum}% · t ${py.t}) → 이제 제가 직접 손절선을 올립니다.`); }
+    const ry = sfReviewY(v, now);
+    if (ry) { sfSave(v); sfThReset(); eng.ui?.say?.('DESK', `🔒 🎯 유진: 이익 잠금 실전 최근 ${ry.n}번 합 ${ry.sum}% → 다시 비교 기록만 합니다.`); }
     const rv = sfReview(v, now);
     if (rv) { sfSave(v); sfThReset(); eng.ui?.say?.('GUARD', `🔒 이익 잠금 자가 점검: 잠금으로 판 최근 ${rv.n}번이 원래 계획대로 들고 갔을 때보다 합 ${rv.sum}% 나빠서 ${SF.offDays}일 느슨하게 합니다 (잠금 시작 +${SF.aL}% · 따라 올림 목표 ${Math.round(SF.tL * 100)}%).`); }
     try { await ldTick(eng, now); } catch { /* 사다리 다음 분 */ }
@@ -201,9 +221,9 @@ export async function sfTick(eng, now = Date.now()) {
 }
 // 📋 한 줄
 export function sfSum(cfg, now = Date.now(), v = sfLoad()) {
-  const md = sfEff(cfg, v), th = sfTh(now, v), live = v.rows.filter(r => r.lv), l20 = live.slice(-SF.revN), sh = v.rows.filter(r => !r.lv);
+  const md = sfEff(cfg, v), th = sfTh(now, v), live = v.rows.filter(r => r.lv), l20 = live.slice(-SF.revN), sh = v.rows.filter(r => !r.lv), yj = sh.filter(r => r.y && +r.at > (v.yAt || 0)).length;
   const s = a => +a.reduce((x, r) => x + (+r.d || 0), 0).toFixed(2);
-  return `🔒 이익 잠금 ${md === 'live' ? (sfMode(cfg) === 'shadow' ? '실전 (그림자에서 증명됨)' : '실전') : md === 'shadow' ? `그림자 (증명: ${SF.proN}건·${SF.proDays}일·합>0·t>${SF.proT} → 자동 실전)` : '끔'} · 시작 +${th.a}% · 따라 올림 목표 ${Math.round(th.t * 100)}%${th.loose ? ' (3일 느슨하게)' : ''} · 잠금으로 판 채점 ${live.length}건 (최근 ${l20.length}건 합 ${s(l20)}%)${sh.length ? ` · 그림자 ${sh.length}건 합 ${s(sh)}%` : ''} · 📡 급락 바로 팖 ${v.dump}번 · 회의 실패 코드 판단 ${v.fb}번`;
+  return `🔒 이익 잠금 ${md === 'live' ? (sfMode(cfg) === 'shadow' ? '실전 (그림자에서 증명됨)' : '실전') : md === 'shadow' ? `그림자 (증명: ${SF.proN}건·${SF.proDays}일·합>0·t>${SF.proT} → 자동 실전)` : '끔'} · 시작 +${th.a}% · 따라 올림 목표 ${Math.round(th.t * 100)}%${th.loose ? ' (3일 느슨하게)' : ''} · 잠금으로 판 채점 ${live.length}건 (최근 ${l20.length}건 합 ${s(l20)}%)${sh.length ? ` · 그림자 ${sh.length}건 합 ${s(sh)}%` : ''} · 🎯 유진 코인은 유진이: ${sfMode(cfg) === 'off' ? '끔' : sfMode(cfg) === 'live' || v.proY > 0 ? '실전' : `비교 ${yj}/${SF.proN}`} · 📡 급락 바로 팖 ${v.dump}번 · 회의 실패 코드 판단 ${v.fb}번`;
 }
 const bump = k => { try { const v = sfLoad(); v[k] = (+v[k] || 0) + 1; sfSave(v); } catch { /* 셈만 */ } };
 
@@ -214,15 +234,20 @@ export function sfInstall(eng) {
   // 1) 이익 잠금: 빠른 감시(fastCheck)·5초 점검 둘 다 checkExit 전에 wallHold 를 부름 → 그 뒤에 한 걸음
   const wh0 = eng.wallHold;
   eng.wallHold = function (pos, px, now = Date.now()) {
-    let r = ''; try { r = typeof wh0 === 'function' ? wh0.call(this, pos, px, now) : ''; } finally {
+    let r = ''; try { r = typeof wh0 === 'function' && !pos?.tk?.lb /* 🧪 새 규칙으로 산 보유는 그 손절 그대로 */ ? wh0.call(this, pos, px, now) : ''; } finally {
       try { sfPk(pos, px, now); } catch { /* 기록만 */ }
       try {
         const k = sfStep(pos, px, this.cfg, now);
-        if (k) { const sf = pos.sf, said = (sf.said ||= {}); if (!said[k]) { said[k] = 1; this.ui?.say?.('WATCH', sfLine(pos, k, px)); if (k === 'lock') bump('n'); } this.save?.(); }
+        if (k) { const sf = pos.sf, said = (sf.said ||= {}); if (!said[k]) { said[k] = 1; this.ui?.say?.(sfYj(pos) ? 'DESK' : 'WATCH', sfLine(pos, k, px)); if (k === 'lock') bump('n'); } this.save?.(); }
       } catch { /* 잠금 오류 → 손절선 그대로 */ }
     }
     return r;
   };
+  // 🎯 유진 코인의 목표 도달 말은 유진이 (engine.js 는 안 바꿈 · 말하는 사람만)
+  try {
+    const u = eng.ui, s0 = u?.say;
+    if (typeof s0 === 'function' && !s0.yjV) { const f = function (who, t, ...a) { return s0.call(this, who === 'WATCH' && /데스크 목표가/.test(String(t)) ? 'DESK' : who, t, ...a); }; f.yjV = 1; u.say = f; }
+  } catch { /* 말만 */ }
   // 2) 📡 센 하락 알림 + 잠금선 위(수익) → 회의 없이 바로 팖
   const sm0 = eng.sellMeeting;
   if (typeof sm0 === 'function') eng.sellMeeting = async function (pos, sig, px, pre = {}) {
