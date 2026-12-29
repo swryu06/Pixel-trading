@@ -45,7 +45,7 @@ export const YJ = Object.freeze({
   paths: Object.freeze(['/api/v1/candles', '/api/v1/prices', '/api/v1/orderbook', '/api/v1/trades', '/api/v1/price-limits', '/api/v1/stocks', '/api/v1/stocks/all', '/api/v1/rankings', '/api/v1/market-calendar/KR', '/api/v1/market-calendar/US']),
   warnRe: /^\/api\/v1\/stocks\/[0-9A-Z.-]{1,12}\/warnings$/,
 });
-export const YJ_OPS = Object.freeze(['yjCandles1m', 'yjPrices', 'yjOrderbook', 'yjTrades', 'yjLimits', 'yjWarnings', 'yjStocks', 'yjMaster', 'yjRankings', 'yjCalendar', 'yjBudget']);
+export const YJ_OPS = Object.freeze(['yjCandles1m', 'yjCandles1d', 'yjPrices', 'yjOrderbook', 'yjTrades', 'yjLimits', 'yjWarnings', 'yjStocks', 'yjMaster', 'yjRankings', 'yjCalendar', 'yjBudget']);
 export const yjPathOk = p => YJ.paths.includes(p) || YJ.warnRe.test(p);
 // 종목 이름 검사 (국내 6자리 · 미국 티커) · 주식팀 종목은 빈 글
 export function yjSym(x, mc = '') {
@@ -618,6 +618,14 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
       const r = (await yjGet(PATHS.candles, { symbol: sym, interval: '1m', count: Math.min(200, Math.max(1, Math.round(+q?.count || 30))), ...(before ? { before } : {}) }))?.result;
       if (!Array.isArray(r?.candles)) throw errOf('shape', '토스 분봉 모양 이상');
       return { ok: true, sym, cur: cur(r.candles[0]?.currency), bars: r.candles.slice(0, 200).map(x => [ms(x?.timestamp), nn(x?.openPrice), nn(x?.highPrice), nn(x?.lowPrice), nn(x?.closePrice), nn(x?.volume)]), next: r.nextBefore ? String(r.nextBefore).slice(0, 40) : null, rx: now() };
+    },
+    // 📒 v228.190 일봉 (읽기만 · 같은 공식 길 interval=1d · 수정 주가) · 지수 ETF 는 시장 필터용으로만
+    async yjCandles1d(q) {
+      const px = String(q?.sym ?? '').trim().toUpperCase(), sym = YJ.proxy.includes(px) ? px : needSym(q?.sym);
+      const r = (await yjGet(PATHS.candles, { symbol: sym, interval: '1d', count: Math.min(200, Math.max(1, Math.round(+q?.count || 100))), adjusted: 'true' }))?.result;
+      if (!Array.isArray(r?.candles)) throw errOf('shape', '토스 일봉 모양 이상');
+      const m = new Map(); for (const x of r.candles.slice(0, 200)) m.set(String(x?.timestamp || '').slice(0, 10), [String(x?.timestamp || '').slice(0, 10), nn(x?.openPrice), nn(x?.highPrice), nn(x?.lowPrice), nn(x?.closePrice), nn(x?.volume)]);
+      return { ok: true, sym, cur: cur(r.candles[0]?.currency), bars: [...m.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), rx: now() };
     },
     async yjOrderbook(q) {
       const sym = needSym(q?.sym), r = (await yjGet('/api/v1/orderbook', { symbol: sym }))?.result;

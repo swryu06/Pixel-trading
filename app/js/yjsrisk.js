@@ -65,6 +65,27 @@ export function yjrCheck({ p, bk, pos = null, ord = null, eq, day, t, q, phase, 
   if (!(q.askQty > 0) || qty > q.askQty * YJR.bookPart) return no('book'); // 맨 위 호가 물량의 20% 까지만
   return { ok: true, why: '', qty, lim, risk: qty * loss1 * k, token: `${YJR.ver}|${p.mc}|${p.sym}|${p.setup}|${p.at}|${p.entry}|${p.stop}|${qty}` };
 }
+// 📒 v228.190 며칠 보유 규칙용 검사 (목표가 없음 · 국장만 · 모의라 소수 주로 셈) · 한도 숫자는 위 YJR 그대로 (거래당 0.25% · 하루 1% · 1종목 · 호가차 · 지연)
+export function yjrCheckHold({ sym, stopPct, bk, pos = null, ord = null, eq, day, t, q, phase, elig, lag, excl = [], kill = false, storeOk = true, costs }) {
+  const no = why => ({ ok: false, why, qty: 0 });
+  const g = yjrGate({ bk, pos, ord, eq, day, kill, storeOk }); if (g) return no(g);
+  if (!sym) return no('state');
+  if (excl.includes(sym)) return no('excluded');
+  if (elig !== true) return no('elig');
+  if (phase !== 'regular') return no('session');
+  if (!q || !fin(q.rx) || !(t - q.rx >= 0 && t - q.rx <= YJR.quoteMaxMs)) return no('stale');
+  if (!fin(lag) || lag > YJR.lagMaxMs) return no('lag');
+  if (!(q.bid > 0) || !(q.ask > 0) || q.ask < q.bid) return no('crossed');
+  if ((q.ask - q.bid) / ((q.ask + q.bid) / 2) * 1e4 > YJR.maxSprBp.KR) return no('spread');
+  if (!(stopPct > 0 && stopPct <= 0.15)) return no('stop');
+  const fee = costs?.fee, tax = costs?.tax, slip = costs?.slip; if (![fee, tax, slip].every(x => fin(x) && x >= 0)) return no('state');
+  const px = q.ask * (1 + slip), stop = px * (1 - stopPct), loss1 = (px - stop) + px * fee + stop * (fee + tax + slip);
+  const room = Math.min(eq * YJR.riskPct, eq - bk.sod * (1 - YJR.dayPct)); if (!(room > 0)) return no('day_loss');
+  const dn = x => Math.floor(x * 1e4 + 1e-9) / 1e4, byCash = dn(bk.krw / (px * (1 + fee))), qty = Math.min(dn(room / loss1), byCash, dn(YJR.capKRW * YJR.splitKR / px));
+  if (!(qty > 0) || qty * px < YJR.minKRW) return no(byCash * px < YJR.minKRW ? 'cash' : 'size');
+  if (!(q.askQty > 0) || qty > q.askQty * YJR.bookPart) return no('book');
+  return { ok: true, why: '', qty, risk: qty * loss1, token: `${YJR.ver}|KR|${sym}|hold|${t}|${q.ask}|${stopPct}|${qty}` };
+}
 // 거래 하나 끝남 → 연속 손실·하루 손실 (새 장부를 돌려줌)
 export function yjrClose(bk, net, eq) {
   const b = { ...bk, streak: net < 0 ? bk.streak + 1 : 0 };

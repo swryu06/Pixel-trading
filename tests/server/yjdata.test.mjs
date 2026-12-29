@@ -253,3 +253,12 @@ test('📈 서버 v228.186: 지수 ETF 는 yjCandles1m 만 (GET /api/v1/candles 
     assert.ok(!YJ_OPS.some(o => /order(?!book)|cancel|plan|sell|buy/i.test(o)), '유진 일 이름에 주문 없음');
   } finally { F.close(); }
 });
+test('📈 서버 v228.190: 일봉 yjCandles1d = GET /api/v1/candles 1d 수정 주가 · 날짜 차례 · 주식팀 종목은 막힘 (시장 필터 ETF 만 읽기)', async () => {
+  const F = await fake();
+  try {
+    let clk = NOW; const t = mk(F, { now: () => (clk += 1100) - 1100 });
+    const r = await t.op('yjCandles1d', { sym: '005930', count: 100 }); assert.equal(r.ok, true); assert.deepEqual(r.bars, [['2026-12-29', 1, 1, 1, 1, 3]]); assert.equal(r.cur, 'KRW');
+    const h = F.S.hits.filter(x => x.p !== '/oauth2/token').at(-1); assert.equal(h.m, 'GET'); assert.equal(h.acct, ''); assert.deepEqual(h.q, { symbol: '005930', interval: '1d', count: '100', adjusted: 'true' });
+    assert.equal((await t.op('yjCandles1d', { sym: '069500' })).ok, true); const n = F.S.hits.length; for (const s of ['042700', '091160', 'VOO', '../x']) assert.equal((await t.op('yjCandles1d', { sym: s })).ok, false, s); assert.equal(F.S.hits.length, n);
+  } finally { F.close(); }
+});

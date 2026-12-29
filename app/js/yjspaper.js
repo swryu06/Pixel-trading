@@ -29,7 +29,7 @@ export function yjpStats(trades) {
   return { n, win: n ? W.length / n * 100 : null, avgW: W.length ? sum(W) / W.length : null, avgL: L.length ? sum(L) / L.length : null, pf: gl > 0 ? sum(W) / gl : null, exp: n ? sum(T) / n : null, net: sum(T), mdd, cost: T.reduce((s, x) => s + (x.cost || 0), 0), hold: n ? T.reduce((s, x) => s + (x.t1 - x.t0), 0) / n / MIN : null, bySetup: by('setup'), byMc: by('mc'), byWhy: by('why') };
 }
 
-export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null } = {}) {
+export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null, dayOn = () => true } = {}) { // 📒 v228.190 dayOn() = false → 당일 신호로 새로 안 삼 (남은 보유는 규칙대로 정리 · 장부·성적은 그대로 둠)
   let st = null, storeOk = false, err = '', errAt = 0, eqNow = null, gate = '', lastSave = 0, loadTry = 0, seen = { KR: 0, US: 0 }, sigs = [], j = null, jDay = '', kept = null, bad = false;
   const C = () => { try { return cfg() || {}; } catch { return {}; } };
   const say = (s, k) => { try { note?.(s, k); } catch { /* 알림만 */ } };
@@ -147,18 +147,19 @@ export function makeYjsPaper({ cfg = () => ({}), fx = () => null, note = null } 
     for (const mc of ['KR', 'US']) { const r = last(mc); if (r && r.dir) dirC[mc] = r.dir.find(x => x.vw != null) || null; }
     if (st.pos) await manage(X, t, fxr); // 청산이 먼저
     if (st.ord) await order(X, t, fxr, day);
-    for (const mc of ['KR', 'US']) { const r = last(mc); if (!r || r.at === seen[mc]) continue; const first = !seen[mc]; seen[mc] = r.at; if (!first || t - r.at < YJR.sigMaxMs) await hunt(X, t, mc, r, fxr, day); }
+    for (const mc of ['KR', 'US']) { const r = last(mc); if (!r || r.at === seen[mc]) continue; const first = !seen[mc]; seen[mc] = r.at; if (dayOn() && (!first || t - r.at < YJR.sigMaxMs)) await hunt(X, t, mc, r, fxr, day); }
     eqNow = yjrEquity(st.bk, st.pos, st.pos ? st.pos.px : null, fxr);
     gate = yjrGate({ bk: st.bk, pos: st.pos, ord: st.ord, eq: eqNow, day, kill, storeOk });
     if (storeOk && err.startsWith('모의 장부 저장')) err = '';
   }
   return {
     async tick(X, t, last) { try { await tick0(X, t, last); } catch (e) { err = short(e); errAt = t; } },
+    idle: () => (st ? !st.pos && !st.ord : bad), // 📒 v228.190 당일 모의가 비었는가 (10일 보유 모의가 전체 1종목 한도를 지키려고 물어봄)
     // 화면·폰으로 (숫자·짧은 글만)
     view(t = Date.now()) {
       if (!st) return { v: 1, mode: 'paper', on: yjpMode(C()), ready: false, err };
       const s = yjpStats(st.trades), p = st.pos, b = st.bk, dT = st.trades.filter(x => yjrDay(x.t1) === yjrDay(t));
-      return { v: 1, mode: 'paper', on: yjpMode(C()), ready: true, err, eq: eqNow, sod: b.sod, krw: b.krw, usd: b.usd, streak: b.streak, gate, rest: yjrRestEnd(b), day: { n: dT.length, net: dT.reduce((a, x) => a + x.net, 0) },
+      return { v: 1, mode: 'paper', on: yjpMode(C()), ready: true, ...(dayOn() ? {} : { dayOff: true }), err, eq: eqNow, sod: b.sod, krw: b.krw, usd: b.usd, streak: b.streak, gate, rest: yjrRestEnd(b), day: { n: dT.length, net: dT.reduce((a, x) => a + x.net, 0) },
         pos: p ? { mc: p.mc, sym: p.sym, nm: p.nm, setup: p.setup, score: p.score, qty: p.qty, entry: p.entry, px: p.px, stop: p.stop, target: p.target, at: p.at, old: t - p.pxAt > YJP.warnPxMs } : null,
         ord: st.ord ? { mc: st.ord.p.mc, sym: st.ord.p.sym, st: st.ord.st } : null, sig: sigs.slice(0, 5),
         last: st.trades.slice(-3).reverse().map(x => ({ mc: x.mc, sym: x.sym, nm: x.nm, setup: x.setup, why: x.why, net: x.net, pct: x.pct, t1: x.t1 })),
@@ -179,7 +180,7 @@ export function yjpViewIn(o) {
   if (!obj(o)) return null;
   const sym = r => obj(r) && SYM_RE.test(String(r.sym || '')), id = r => ({ mc: mc_(r.mc), sym: String(r.sym), nm: S_(r.nm, 20) }), s = obj(o.st) || {}, d = obj(o.day) || {};
   return {
-    v: 1, mode: 'paper', on: o.on === 'stop' ? 'stop' : 'on', ready: o.ready === true, err: S_(o.err, 80), eq: N_(o.eq), sod: N_(o.sod), krw: N_(o.krw), usd: N_(o.usd), streak: Math.max(0, Math.min(99, Math.round(N_(o.streak) || 0))), gate: why_(o.gate), rest: T_(o.rest),
+    ...(o.dayOff === true ? { dayOff: true } : {}), v: 1, mode: 'paper', on: o.on === 'stop' ? 'stop' : 'on', ready: o.ready === true, err: S_(o.err, 80), eq: N_(o.eq), sod: N_(o.sod), krw: N_(o.krw), usd: N_(o.usd), streak: Math.max(0, Math.min(99, Math.round(N_(o.streak) || 0))), gate: why_(o.gate), rest: T_(o.rest),
     day: { n: Math.max(0, Math.round(N_(d.n) || 0)), net: N_(d.net) || 0 },
     pos: sym(o.pos) ? { ...id(o.pos), setup: set_(o.pos.setup), score: N_(o.pos.score) || 0, qty: N_(o.pos.qty) || 0, entry: N_(o.pos.entry), px: N_(o.pos.px), stop: N_(o.pos.stop), target: N_(o.pos.target), at: T_(o.pos.at), old: o.pos.old === true } : null,
     ord: sym(o.ord) ? { mc: mc_(o.ord.mc), sym: String(o.ord.sym), st: o.ord.st === 'SUBMITTED' ? 'SUBMITTED' : 'CREATED' } : null,
@@ -193,6 +194,7 @@ export function yjpCardHtml(x, { esc = s => String(s), hm = () => '' } = {}) {
   if (!x) return '';
   const L = [], w = n => (fin(n) ? `${n > 0 ? '+' : ''}${Math.round(n).toLocaleString('en-US')}원` : '—'), pr = (mc, n) => (!fin(n) ? '—' : mc === 'KR' ? `${Math.round(n).toLocaleString('en-US')}원` : `$${n.toFixed(2)}`), nm = r => esc(r.nm || r.sym), p1 = n => (fin(n) ? `${n > 0 ? '+' : ''}${n.toFixed(2)}%` : '—');
   if (!x.ready) return `<h4>📒 모의 매매 (진짜 돈 아님)</h4><p class="note">${x.err ? esc(x.err) : '장부 여는 중'}</p>`;
+  if (x.dayOff && !x.pos) return `<h4>📒 예전 당일 모의 (끝남)</h4><p class="note">10일 보유 규칙으로 바꿈${x.st.n && fin(x.st.win) ? ` · 지난 성적 ${x.st.n}건 · 승률 ${x.st.win.toFixed(0)}% · 합계 ${w(x.st.net)}` : ''}</p>`;
   L.push(`평가 ${fin(x.eq) ? `${Math.round(x.eq).toLocaleString('en-US')}원` : '환율 기다리는 중'} (시작 ${YJR.capKRW.toLocaleString('en-US')}원) · 오늘 ${x.day.n}건 ${w(x.day.net)}`);
   if (x.pos) L.push(`${x.pos.mc === 'KR' ? '🇰🇷' : '🇺🇸'} 보유 ${nm(x.pos)} ${x.pos.qty}주 @ ${pr(x.pos.mc, x.pos.entry)} → ${pr(x.pos.mc, x.pos.px)} (${p1((x.pos.px / x.pos.entry - 1) * 100)}) · ${YJT_KO[x.pos.setup]} ${x.pos.score}점 · 손절 ${pr(x.pos.mc, x.pos.stop)} · 목표 ${pr(x.pos.mc, x.pos.target)}${x.pos.old ? ' · ⚠ 값 오래됨' : ''}`);
   else if (x.ord) L.push(`⏳ ${esc(x.ord.sym)} 모의 주문 ${x.ord.st === 'SUBMITTED' ? '체결 기다림' : '검사 중'}`);

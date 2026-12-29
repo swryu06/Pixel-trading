@@ -234,6 +234,7 @@ import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; //
 import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
 import { makeYjsData, yjsKvOpen, yjsCardHtml } from './yjsdata.js'; // 📈 v228.184 유진 주식 두뇌 2단계 (데이터 점검만 · 주문 없음 · 서버 앱만)
 import { yjsMode } from './yjsdata.js';
+import { makeYjsSwing } from './yjswing.js'; // 📒 v228.190 유진 주식 확정 규칙: 10일 보유 모의 (진짜 주문 없음)
 import { makeYjsPaper, yjpMode } from './yjspaper.js'; // 📒 v228.187 유진 주식 모의 매매 (진짜 주문 없음)
 import { makeYjsScan } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너·지표 (거르기·보기만 · 주문 없음)
 import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
@@ -1121,7 +1122,7 @@ let yjsEng = null;
 if (SRV_HOST) {
   try {
     const run = stkTossRun();
-    if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen, scan: makeYjsScan({ cfg: () => engine.cfg || S.settings() }), paper: makeYjsPaper({ cfg: () => engine.cfg || S.settings(), fx: () => { const L = stkMock?.liveState?.()?.live; return L?.fx > 0 ? { rate: +L.fx, at: +L.okAt || 0 } : null; }, note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }) }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
+    if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen, scan: makeYjsScan({ cfg: () => engine.cfg || S.settings() }), swing: makeYjsSwing({ cfg: () => engine.cfg || S.settings(), note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }), paper: makeYjsPaper({ dayOn: () => false, cfg: () => engine.cfg || S.settings(), fx: () => { const L = stkMock?.liveState?.()?.live; return L?.fx > 0 ? { rate: +L.fx, at: +L.okAt || 0 } : null; }, note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }) }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
   } catch (e) { console.warn('📈 유진 주식 두뇌', e); yjsEng = null; }
 }
 function yjsHtml() { // 유진 카드 한 칸 (서버 앱: 이 엔진 · ☁️ 폰: 서버 상태 'sl' 의 yjs)
