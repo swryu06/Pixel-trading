@@ -293,13 +293,13 @@ test('연결: 모의만 · 설정 · 백업 · main · sw · 실전 주문 없�
 
 test('README: 맨 앞 절 = 🔑 토스 실전 준비 (v228.174) → 📈 미국 주식 v1.0 모의 (v228.173) · 백테스트 표 · 서버 업데이트 한 줄', () => {
   const rd = read('app/README.md');
-  assert.equal(rd.match(/^## .*$/m)[0], '## v228.174 🔑 토스 실전 준비 + 하루 체크 순서 (이탈 → 재진입 → 수익 확정)'); // 🔑 v228.174 맨 앞 절
+  assert.match(rd, /^## v228\.174 🔑 토스 실전 준비 \+ 하루 체크 순서 \(이탈 → 재진입 → 수익 확정\)$/m); assert.ok(rd.indexOf('## v228.174') < rd.indexOf('## v228.173')); // 🔑 v228.174 절 (🏅 v228.175 절이 그 앞)
   assert.match(rd, /^## v228\.173 📈 미국 주식 v1\.0 모의: 30:50:20 \(VOO 금고 · SPXL\/TQQQ 200일선 · NVDL\) \+ 매달 적립 \+ 수익 확정$/m);
   assert.match(rd, /\| 🤖 재진입·입금 매수 \| `BUY` `MARKET` `DAY` · `orderAmount`/); assert.match(rd, /`OPG`\(시가 주문\)는 국내 전용/);
   assert.match(rd, /^## v228\.172 📈 주식 모의매매 시작 \(야후 일봉 · S2 200일선 · 토스 자동 전환\)$/m);
   assert.match(rd, /\| A v1\.0 \(리밸런싱 ON, NVDL 100%\) \| \$182,592 \| 24\.4% \|/); assert.match(rd, /과거 성적은 앞으로를 보장하지 않음/);
   assert.ok(rd.includes('curl -fsSL https://swryu06.github.io/Pixel-trading/relay/srv-install.sh | sudo bash'));
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.174';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.174'/);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.175';$/m); assert.match(read('app/js/update.js'), /APP_V = 'v228\.175'/);
 });
 
 test('🐞 v228.172 검토 액면분할은 한 번만 맞춤 (새 봉 없는 걸음 뒤에도) · 멈춘 동안 전부 현금은 전략 매도로 안 바뀜 · 5분봉 없으면 일봉 지금 값', () => {

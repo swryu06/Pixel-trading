@@ -35,7 +35,7 @@ export const cnCmp = (a, b) => b.k - a.k || tOf(b) - tOf(a) || b.ev - a.ev;
 //  🔍 v223 notes: 회의 notes (심사 안 한 이유) · res 항목의 st·w (멈춘 단계·이유) · main: 회의 결론 코인 → 줄마다 st·w (wv:1 = 회의 끝)
 export function cnRows(board, cns, { picks = [], res = null, at = Date.now(), notes = null, main = null } = {}) {
   const nm = b => String(b?.name || picks.find(p => p.market === b?.market)?.name || String(b?.market || '').replace('KRW-', '')).slice(0, 20);
-  const R = (Array.isArray(res) ? res : []).filter(x => x?.m), out = new Map(R.map(x => [x.m, x.o])), why = new Map(R.filter(x => x.w).map(x => [x.m, { st: x.st, w: x.w }]));
+  const R = (Array.isArray(res) ? res : []).filter(x => x?.m), out = new Map(R.map(x => [x.m, x.o])), why = new Map(R.filter(x => x.w).map(x => [x.m, { st: x.st, w: x.w, ...(x.dp ? { dp: 1 } : {}) }])); // 🏅 v228.175 dp
   const done = !!notes && typeof notes === 'object';
   const wy = m => { try { return why.get(m) || (out.has(m) ? { ...NO_WHY } : done && notes[m] ? whyNote(notes[m]) : { ...NO_WHY }); } catch { return { ...NO_WHY }; } }; // 심사한 후보는 이유 셈이 실패해도 notes(승우 판정 글)로 안 돌림
   const rows = [], none = [], seen = new Set();
@@ -71,7 +71,7 @@ function cleanRow(r) {
     ...(fin(r.t) ? { t: bnd(r.t, 50) } : {}), ...(Array.isArray(r.sc) ? { sc: arr6(r.sc, x => bnd(x, 10)) } : {}), // 📊 v226.4 옛 기록엔 없음
     ...(fin(r.sb) && +r.sb > 0 ? { sb: r2(Math.min(0.4, +r.sb)), sbS: /^(고정|실측 n=\d{1,5})$/.test(String(r.sbS)) ? String(r.sbS) : '고정' } : {}), // 🏅 v228.x
     ...(r.deb ? { deb: 1, o: OK_O.has(r.o) ? r.o : 'H' } : {}),
-    ...(fin(r.st) && +r.st >= -1 && +r.st <= 5 && r.w != null ? { st: Math.round(+r.st), w: String(r.w).slice(0, 160) } : {}),
+    ...(fin(r.st) && +r.st >= -1 && +r.st <= 5 && r.w != null ? { st: Math.round(+r.st), w: String(r.w).slice(0, 160), ...(r.dp ? { dp: 1 } : {}) } : {}), // 🏅 v228.175 dp: 고득점 다인 통과
     ...(r.nw != null && r.nw !== '' ? { nw: String(r.nw).slice(0, 60) } : {}), // ⚠ v228
   };
 }

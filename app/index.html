@@ -55,6 +55,7 @@
     <p id="mfline" class="note mfline" hidden></p>
     <div class="card cncard" id="cncard" aria-label="합의 카드"></div>
     <div class="note sbrow" id="sbrow" aria-label="점수 가산"></div>
+    <div class="note sbrow" id="dprow" aria-label="고득점 다인 통과"></div>
     <button type="button" class="card feed" id="feed" aria-label="AGENT CONSOLE 보기"><span class="av" id="fd-av">·</span><span class="fd-b"><span class="fd-h"><b id="fd-who">—</b><span id="fd-room" class="lbl"></span><span id="fd-t" class="lbl fd-t"></span></span><span id="fd-txt" class="fd-txt">아직 대화가 없습니다</span></span></button>
 
     <div id="stagebar" class="px stage">
@@ -357,6 +358,7 @@
       <div class="two"><label>⏳ 타임머신 (v228.45)<select name="tmMode"><option value="shadow">그림자: 사기 직전 그 코인 최근 3일 봉으로 30분 뒤를 1000번 굴려 목표 먼저·손절 먼저 확률과 비용 뺀 기대를 기록만 → 실제 거래 40개↑에서 기대 − 거래가 확실히 손해면 저절로 실전 (안 산 후보가 더 나으면 되돌림)</option><option value="act">실전: 기대 −0.15% 아래는 안 삼 · 0 아래는 ×0.5</option><option value="off">끔 (기록도 안 함)</option></select></label></div>
       <div class="two"><label>⏳ 지훈 팔기 전 타임머신 (v228.48)<select name="jhTm"><option value="auto">자동: 매도 회의 열기 직전 그 코인 최근 봉으로 15분 뒤를 1,000번 굴려 목표 먼저·손절 먼저를 지훈에게 보여 주고 제안은 기록만 → 지금 모드 채점 40개↑ 평균 이득 &gt; 0 (t &gt; 1)이면 저절로 실전 (기대 +0.1%↑ 회의 안 엶 · −0.15%↓ 손절선만 올림 · 실전 20번 합계 − 면 3일 되돌림)</option><option value="shadow">그림자: 굴려서 보여 주고 기록만 (실전 안 함)</option><option value="off">끔 (굴리지 않음)</option></select></label></div>
       <div class="two"><label>⛔ 다인 입뺀은 형편없는 코인만 (v228.16)<select name="inspTerr"><option value="true">켬: 숫자로 본 심한 위험 2개↑ (호가 차이 1%↑ · 거래대금 바닥 · 급등 추격+매도벽 · 손익비·기대 수익 나쁨 · 방금 판 코인 · 숫자 없음) 또는 유의 종목만 회의를 끝냄 · 나머지 다인 '안 사기'는 ⚠ 경고 (회의 계속 · 사면 ×0.5)</option><option value="false">끔 (예전: 다인 판정대로 막음)</option></select></label><label>⛔ 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑만 · 기본 25)<input name="inspTerrCap" type="number" min="5" max="100" step="1"></label></div>
+      <div class="two"><label>🏅 고득점 다인 통과 (v228.175)<select name="dainPass"><option value="live">실전 (기본): 점수 3.0↑ 후보는 다인 관망이어도 리스크 위원회·승우로 (사면 ×0.5) · 유의·형편없는 코인·확신 70↑ 단단한 위험이면 멈춤 · 막는 관문 그대로 · 최근 15건 합 &lt; 0 이면 3일 쉼</option><option value="off">끔: 예전 그대로</option></select></label></div>
       <div class="two"><label>승인 대기 시간 (분)<input name="approvalTimeoutMin" type="number"></label><label>빗썸 수수료 %<input name="feePct" type="number" step="0.01"></label></div>
       <div class="two"><label>목표가에서 먼저 팔 비율 % (0=전량)<input name="partialTakePct" type="number" step="10" min="0" max="100"></label><label>시간 손절 (분, 0=끔)<input name="timeStopMin" type="number" step="10" min="0"></label></div>
       <h2>🎲 SIM 시뮬 관문 (AI 0원)</h2>

@@ -32,6 +32,7 @@ import { CATALOG, CAT, COMBOS, STAFF, numTable, verifyClaim, loadCal, provZero, 
 import { nameOf } from './names.js';
 import { isScalp } from './sim.js';
 import { CHASE, chaseDepth, chaseTune, chaseLog } from './entry.js';
+import { dpInsp } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과
 import { flagsOf, terrible, terrOn, winRead, winPush, flipKo } from './inspterr.js'; import { warnBlock } from './market.js'; // ⛔ v228.16 입뺀은 형편없는 코인만
 import { ruleDaily, ruleOffIds, ruleState, RULE, grayDaily, grayHalf, grayState, GRAY, ydMode } from './inspplus.js'; // 🔍 v226.19 📏 규칙 하나씩 채점 · 🌫 회색 구간 ×0.5
 
@@ -441,7 +442,7 @@ export const methods = {
       // ⛔ v228.16 입뺀은 형편없는 코인만 (inspterr.js · ⚙ inspTerr): 막는 판정인데 코드가 본 심한 위험이 모자라면 ⚠ 경고로 (회의 계속 · 사면 ×0.5)
       //  회의 하나에서 코인마다 한 번만 정함 (m.terr · 토론 전·승우 전 두 번 불러도 같은 답 · 입뺀 비율 창에도 한 번)
       let tv = null;
-      if (!done && terrOn(this.cfg)) {
+      if (!done && (terrOn(this.cfg) || dpInsp(this.cfg, b, now))) { // 🏅 v228.175 ⚙ 입뺀 장치를 꺼도 고득점(3.0↑) 후보는 형편없음만 막음 (dainpass.js)
         try {
           const blk = act === 'N' || (act === 'W' && zoM && !live);
           m.terr ||= new Map();

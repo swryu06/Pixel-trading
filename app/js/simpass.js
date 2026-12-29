@@ -339,6 +339,7 @@ export function installSp(Engine) {
   try { import('./acedain.js').then(m => m.adInstall(Engine)).catch(() => {}); } catch { /* 📝 v228.126 다인·승우 더 사기 6가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./seatq.js').then(m => m.sqInstall(Engine)).catch(() => {}); } catch { /* 🪑 v228.x 보통 자리 바꾸기: 회의 자료에 빼야 하는 코인 (보유·쉬는 코인) · engine.js 안 바꿈 */ }
   try { import('./meet3.js').then(m => m.m3Install(Engine)).catch(() => {}); } catch { /* 👔 v228.x 회의 매수 늘리기 3가지 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
+  try { import('./dainpass.js').then(m => m.dpInstall(Engine)).catch(() => {}); } catch { /* 🏅 v228.175 고득점 다인 통과: 주문 직전 ×0.5 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./strong4.js').then(m => m.s4Install(Engine)).catch(() => {}); } catch { /* 💪 v228.x 압도적 합의는 다인 관망이어도 삼 (조심 관문만 넘겨 ×1 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./sigcand.js').then(m => m.scInstall(Engine)).catch(() => {}); } catch { /* 🎯 v228.x 신호 후보 (1단계 자료에 신호 종류 · 자동 쉼 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./scorezc.js').then(m => m.zcInstall(Engine)).catch(() => {}); } catch { /* ⚖ v228.x 점수 영점 (자동 쉼 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

@@ -161,6 +161,7 @@ import { mtSum, mtIn, mtCard } from './meettwo.js'; // 👯 v228.x 한 회의에
 import { wfSum, wfIn, wfCard, wfDiagLine } from './wfloor.js';
 import { agSum, agIn, agCard } from './aceaggr.js'; import { alSlim, alIn, alCard, alSync } from './acelearn.js'; /* 🧪📈 v228.x 승우 결재 성적표 (카드) · 확신도 자동 되돌림 */ /* 🔥🪙 v228.x 승우 공격 · 작게 사기 전환 (관문 현황 카드 줄) */ // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 (관문 현황 카드 줄 · 점수 진단 한 줄)
 import { tdSum, tdIn, tdCard } from './tidebar.js'; // 🌊 v228.x 상승장 회의 기준 완화 (🔎 관문 현황 카드 줄)
+import { dpLine, dpSum, dpIn } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과 (점수 가산 줄 아래 한 줄)
 import { sbLine, sbSum, sbIn } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점 (합의 카드 아래 한 줄)
 import { lcCard } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
 import { hbHtml, hbCard, rlSumNow } from './holdbook.js'; import { rlHtml, rlCard } from './risklearn.js'; // 🛡 v228.99 리스크팀 규칙 성적 // 🔭🧱 v228.89 관망 성적표 · 저항 완화 연습 (📋 줄 · 카드)
@@ -1701,6 +1702,7 @@ const wfNow = () => { try { return S.srvView?.() ? wfIn(engine.st?.wf) : wfSum(e
 const tdNowV = () => { try { return S.srvView?.() ? tdIn(engine.st?.td) : tdSum(engine.cfg, Date.now(), { trades: J.trades() }); } catch { return null; } }; // 🌊 v228.x (☁️ 서버 보기면 서버 값)
 const abNow = () => { try { return S.srvView?.() ? engine.st?.ab || null : abIn(abSum(engine.cfg, Date.now(), { trades: J.trades() })); } catch { return null; } }; // 🔎 v228.x (☁️ 서버 보기면 서버 값 · 30초 기억)
 let mfC = { t: 0, v: null }; // 🛎 v228.x 사무실 한 줄은 10초 기억 (일지·작전 기록을 매번 안 읽음) · ☁️ 서버 보기면 서버 값
+let dpC = { t: 0, v: null }; // 🏅 v228.175 고득점 다인 통과 한 줄 (10초 기억)
 let sbC = { t: 0, v: null }; // 🏅 v228.x 점수 가산 한 줄 (10초 기억)
 const mfNow = (fresh = false) => { try { if (S.srvView?.()) return engine.st?.mf || null; const t = Date.now(); if (!fresh && t - mfC.t < 10e3) return mfC.v; mfC = { t, v: mfIn(mfSum(engine.cfg, t, { trades: J.trades(), positions: engine.st?.positions || [] })) }; return mfC.v; } catch { return null; } };
 const s4Now = () => { try { return S.srvView?.() ? engine.st?.s4 || null : s4In(s4Sum(engine.cfg, Date.now(), { trades: J.trades() })); } catch { return null; } }; // 💪 v228.x (☁️ 서버 보기면 서버 값)
@@ -1822,6 +1824,7 @@ function renderRecord0() {
   { const el = $('#rlcard'); if (el) { try { el.innerHTML = rlCard(rlNow(), S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">리스크팀 규칙 성적을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛡 v228.99
   { const el = $('#m3card'); if (el) { try { el.innerHTML = m3Card(S.srvView() ? engine.st.m3 || null : m3In(m3Sum(engine.cfg, Date.now(), { trades: J.trades() })), esc); } catch (e) { el.innerHTML = `<p class="empty">회의 매수 늘리기 카드를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👔 v228.x
   { const el = $('#sbrow'); if (el) { try { const t = Date.now(); if (S.srvView?.() || t - sbC.t > 10e3) sbC = { t, v: S.srvView?.() ? engine.st?.sb || null : sbIn(sbSum(engine.cfg, t, { trades: J.trades() })) }; const h = esc(sbLine(sbC.v)); if (el.innerHTML !== h) el.innerHTML = h; } catch { /* 한 줄만 */ } } } // 🏅 v228.x
+  { const el = $('#dprow'); if (el) { try { const t = Date.now(); if (S.srvView?.() || t - dpC.t > 10e3) dpC = { t, v: S.srvView?.() ? engine.st?.dp || null : dpIn(dpSum(engine.cfg, t, { trades: J.trades() })) }; const h = esc(dpLine(dpC.v)); if (el.innerHTML !== h) el.innerHTML = h; } catch { /* 한 줄만 */ } } } // 🏅 v228.175
   { const el = $('#mfcard'); if (el) { try { const ab0 = abNow(); el.innerHTML = mfCard(mfNow(true)) + s4Card(s4Now()) + (ab0 ? `<p class="note">${esc(abFunnel(ab0))}</p>` : ''); } catch (e) { el.innerHTML = `<p class="empty">회의 매수 깔때기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛎 v228.x
   { const el = $('#alcard'); if (el) { try { el.innerHTML = alCard(alNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">승우 결재 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📈 v228.x
   { const el = $('#abcard'); if (el) { try { el.innerHTML = abCard(abNow()) + wfCard(wfNow()) + agCard(agNow()) + tdCard(tdNowV()) + mtCard(mtNow()); } catch (e) { el.innerHTML = `<p class="empty">회의 관문 현황을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔎 v228.x
@@ -2129,6 +2132,7 @@ function fillForm(over = null) {
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) f.elements.inspTerr.value = String(c.inspTerr !== false); // ⛔ v228.16
+  if (f.elements.dainPass) f.elements.dainPass.value = c.dainPass === 'off' ? 'off' : 'live'; // 🏅 v228.175
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) f.elements.dainMix.value = ['shadow', 'off'].includes(c.dainMix) ? c.dainMix : 'auto'; // 🤝 v228.102
@@ -2359,6 +2363,7 @@ function formToCfg(f, base = null) {
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) c.zenOff = f.elements.zenOff.value !== 'false'; // 🧑‍⚖️ v191 도현 빼기
   if (f.elements.inspTerr) c.inspTerr = f.elements.inspTerr.value !== 'false'; // ⛔ v228.16
+  if (f.elements.dainPass) c.dainPass = f.elements.dainPass.value === 'off' ? 'off' : 'live'; // 🏅 v228.175
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) c.dainMix = ['shadow', 'off'].includes(f.elements.dainMix.value) ? f.elements.dainMix.value : 'auto'; // 🤝 v228.102

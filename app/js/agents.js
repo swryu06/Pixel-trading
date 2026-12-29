@@ -79,6 +79,7 @@ import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, d
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
 import { ubLive, ubRelief, ubOldRows, ubSeats, ubSayOpen, ubSayBlocked, ubStrong, ubNeed, ubTick } from './unblock.js'; // 🚪 v228.97 회의 막힘 풀기
+import { dpTry, dpTag } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과
 import { s4Dain, s4Pre } from './strong4.js'; // 💪 v228.x 압도적 합의는 다인 관망이어도 리스크 위원회·승우로
 import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; import { sqSwap, sqTag, sqMarkY } from './seatq.js'; import { dgOrder } from './dangol.js'; /* 🎯 v228.x 유진 단골 10 */ /* 🪑 v228.x 보통 자리 바꾸기 */ // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
@@ -1548,6 +1549,15 @@ async function runResearch0(llm, ctx, io) {
         if (ds) { z.verdict = 'BUY'; z.dw5 = 1; delete z.wait; z.risk_codes = []; if (dp.d) { dp.d.decision = 'BUY'; dp.d.warn = [...(dp.d.warn || []), ds.warn]; } }
       } catch { /* 예전 그대로 */ }
     }
+    // 🏅 v228.175 고득점 다인 통과 (dainpass.js · ⚙ dainPass): 점수 3.0↑ 후보는 다인 관망(·회피)이어도 심각한 이유(유의·형편없음·확신 70↑ 단단한 위험·다인 감사 막음·큰 악재)가 아니면 리스크 위원회·승우로 (사면 ×0.5)
+    //  💪·📝 가 이미 넘겼으면 안 겹침 · 막는 관문·리스크 위원회·승우·주문은 그대로 · 꼬리표 pos.ai.dp
+    if (z && z.verdict !== 'BUY' && !cf && (!zx || dp?.ok)) {
+      try {
+        let tbl = null; try { let reMin = null; try { reMin = ctx.reMin?.(pick.market) ?? null; } catch { reMin = null; } tbl = numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap?.market?.btcKimchi ?? null, reMin }); } catch { tbl = null; }
+        const dq = dpTry({ z, dp, top, pick, cfg: ctx.cfg, io, hv: top.hv, held: !!pre?.live && pre.act !== 'B' && !pre.half, table: tbl, rk: riskKo });
+        if (dq) { z.dp = dq.q; z.verdict = 'BUY'; delete z.wait; z.risk_codes = []; if (dp?.d) { dp.d.decision = 'BUY'; dp.d.warn = [...(dp.d.warn || []), dq.warn]; } }
+      } catch { /* 예전 그대로 */ }
+    }
     const zi = zx ? { ia: null, ...(dp?.code ? { dp: 'c', ...(dp.d?.changed ? { dpm: 1 } : {}) } : dp?.ok ? { dp: dp.hk ? 'h' : 'a' } : {}) } : null; // 📝 v228.20 다인 계획 출처 dp: 'c' 코드 · 'a' AI (dpm: 토론 제안으로 손절·목표가 바뀜) // 🧑‍⚖️ v191 기록 (엔진 → 예측 기록 src 'DEB'): ia 다인 판정 · s 확실 · cap 한도 · b 매수 결정
     const out = { ...base, market: pick.market, name: pick.name, pick, debate: hist, zen: z, lessons, strong: strongA, ...(dc ? { dc } : {}), ...gz, ...(cf ? { cf: 1 } : {}), ...(zi ? { zo: zi } : {}) };
     // 관망 이유가 "타이밍"(꼭대기 추격·바로 위 저항)이면 성안이 눌림↓·돌파↑ 가격을 정함. 회피면 부르지 않음
@@ -1845,7 +1855,8 @@ async function runResearch0(llm, ctx, io) {
     const amPart = (amG => (amG ? { am: amG, amK: amG === '3' ? (+a.amK3 > 0 ? +a.amK3 : 1) : AM_K[amG], ai: { ...(out.ai || {}), am: amG } } : {}))(a.am && AM_G.includes(String(a.am)) && a.decision === 'BUY' ? String(a.am) : null);
     const adPart = (() => { try { return adTag(amPart, { z, a, bh, adHw, xc: !!top.xcA, out }); } catch { return {}; } })(); // 📝 v228.126 꼬리표 ad · adF · adX (am 과 겹치면 크기 하나만)
     const dsPart = (() => { try { return dsTag(z, a, bh, { ...amPart, ...adPart }, out); } catch { return {}; } })(); // 👔 v228.x ① 다인 약한 관망 꼬리표 dw5 (👔·📝 줄이기와 겹치면 작은 크기 하나만)
-    return agRes(zcRes(wfRes({ ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: waitF, ...(acd ? { acd } : {}), ...amPart /* 🔧 검토: 꼬리표는 a.am 으로 (amAce 뒤 오류가 나도 꼬리표 없이 사지 않게 · barHold 뒤 최종 결정) */, ...adPart, ...dsPart, ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }, { top, a, bh }), { top, bh }), { a, bh, on: agLive(ctx.cfg), skip }); /* 🔥🪙 v228.x 꼬리표 ag · agS */ // ⚖ v228.x 꼬리표 zc · ⚖🗣 v228.x 꼬리표 wf·dv (산다는 결론만) // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
+    const dpPart = (() => { try { return dpTag(z, a, bh, { ...amPart, ...adPart, ...dsPart }, out); } catch { return {}; } })(); // 🏅 v228.175 고득점 다인 통과 꼬리표 dp (주문 직전 ×0.5 · 다른 배수와 곱함)
+    return agRes(zcRes(wfRes({ ...out, plan, guard: g, ace: a, decision: a.decision, reason: 'ace', wait: waitF, ...(acd ? { acd } : {}), ...amPart /* 🔧 검토: 꼬리표는 a.am 으로 (amAce 뒤 오류가 나도 꼬리표 없이 사지 않게 · barHold 뒤 최종 결정) */, ...adPart, ...dsPart, ...dpPart, ...(amX?.w && a.decision === 'HOLD' && !rmSoon ? { amW: amX.w } : {}), ...inspOut, ...(preNo ? { preNo } : {}), ...(bh ? { bh: 1, preNo: preNo || bh } : {}) }, { top, a, bh }), { top, bh }), { a, bh, on: agLive(ctx.cfg), skip }); /* 🔥🪙 v228.x 꼬리표 ag · agS */ // ⚖ v228.x 꼬리표 zc · ⚖🗣 v228.x 꼬리표 wf·dv (산다는 결론만) // bh: 기준 아래라 관망 · preNo → 엔진 ⏱ 타이밍 맛보기 안 함 (예전 'conf' 처럼 안 삼)
   };
   // 🔮 v228.34 다인 거절 예측이 배우는 기록: 정기 회의에서 토론까지 간 후보만 (승우 결재 'ace' · 리스크 위원회 'risk' · 다인 계획 관망 'zen' · 🎲 표본 감사 빼고) · y 1 = 안 삼
   const dprNote = (r, c) => {

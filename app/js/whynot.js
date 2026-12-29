@@ -6,6 +6,7 @@
 import { CS } from './consensus.js';
 import { cbLabel } from './cnbase.js'; // 🤝 v228.x 바탕 크기별 이름
 export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '주문']; // 🔧 v228.121 성안은 다인에 합쳐짐 → 마지막 단계는 '주문'
+export const DP_PIPE = '🏅 고득점 → 다인 관망 넘음 (×0.5)'; // 🏅 v228.175 고득점 다인 통과 (dainpass.js DPS.k 와 같음 · 가벼운 모듈이라 글만)
 export const NO_WHY = Object.freeze({ st: -1, w: '이유 기록 없음' });
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const cut = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -17,8 +18,9 @@ const boughtW = r => (r === 'timing' ? '⏱ 타이밍 맛보기로 산 것 ✅' 
 //  band: 🧪 맛보기 폭 (passes 는 need − band 에서 자름) · r.wait: 대기 작전 (가격 오면 엔진이 다시 봄)
 export function whyRes(r, { ok = false, need = null, band = 0, claim = '', rk = null } = {}) {
   if (!r || typeof r !== 'object') return { ...NO_WHY };
-  const y = whyRes0(r, { ok, need, band, claim, rk });
-  return r.wait && y.st >= 0 && y.st < 5 ? { st: y.st, w: cut(`${y.w} · ⏳ 대기 작전 냄 (가격 오면 다시 봄)`) } : y;
+  const y0 = whyRes0(r, { ok, need, band, claim, rk });
+  const y = r.wait && y0.st >= 0 && y0.st < 5 ? { st: y0.st, w: cut(`${y0.w} · ⏳ 대기 작전 냄 (가격 오면 다시 봄)`) } : y0;
+  return r.zen?.dp && y.st > 2 ? { ...y, dp: 1 } : y; // 🏅 v228.175 고득점이라 다인 관망을 넘김 (단계 줄에 표시)
 }
 function whyRes0(r, { ok, need, band, claim, rk }) {
   const risk = cs => { try { return rk && Array.isArray(cs) && cs.length ? rk(cs) : ''; } catch { return ''; } };
@@ -94,5 +96,5 @@ export function whyText(row, out = null, at = 0) {
 // 단계 줄: '분석 ✓ → 토론 ✓ → 다인 ✗ → 리스크 · → 승우 · → 성안 ·'
 export function whyPipe(row, out = null, at = 0) {
   const y = whyOf(row, out, at); if (y.st < 0) return '';
-  return STEPS.map((s, i) => `${s} ${i < y.st ? '✓' : i === y.st ? (y.buy ? '✅' : y.st === 5 && row.o === 'B' && (!out || y.nr || !out.m) ? '…' : '✗') : '·'}`).join(' → ');
+  return STEPS.map((s, i) => (i === 2 && row.dp && y.st > 2 ? DP_PIPE : `${s} ${i < y.st ? '✓' : i === y.st ? (y.buy ? '✅' : y.st === 5 && row.o === 'B' && (!out || y.nr || !out.m) ? '…' : '✗') : '·'}`)).join(' → '); // 🏅 v228.175 다인 ✓ 대신 '🏅 고득점 → 다인 관망 넘음 (×0.5)'
 }

@@ -30,6 +30,7 @@ import { AB, abPhase, abState, abRows, shadowVals, stat as abStat, sxMode, scLiv
 import { DG, dgPhase, dgState } from './dangol.js'; // 🎯 v228.x 유진 단골 10
 import { MT, mtPhase, mtState, mtLast } from './meettwo.js'; // 👯 v228.x
 import { WF, DV, wfPhase, dvPhase, wfState, dvState } from './wfloor.js'; import { AG, agMode, agRestLeft, agRecent, agState } from './aceaggr.js'; import { AL, alMissMode, alTuneMode, alTuneOn, alMissBlock, alState } from './acelearn.js'; import { ZC, zcPhase, zcState } from './scorezc.js'; import { SC, scPhase, scState, scCmp } from './sigcand.js'; // ⚖🎯 v228.x // ⚖🗣 v228.x // 🔓 v228.x B안 (그림자 → 빠른 증명)
+import { DPS, dpPhase, dpState, dpTrades } from './dainpass.js'; // 🏅 v228.175 고득점 다인 통과
 import { SB, sbPhase, sbState, sbTrades } from './scorebonus.js'; // 🏅 v228.x 압도적 점수 가산점
 import { DWX, dwPhase, dwState } from './dupwait.js'; // ⏳⏳ v228.137 작전 겹치면 ×1.5 // 👔 v228.111 승우 매수 늘리기
 import { RL, RL_SOFT, RL_ID, rlKo, rlMode, rlPhase, rlState, rlProof, rlBase } from './risklearn.js'; // 🛡 v228.99
@@ -164,6 +165,10 @@ for (const g of AM_G) plRegister({ id: `am${g}`, name: `👔 ${g} ${AM_KO[g]}`.s
 plRegister({ id: 'scoreBonus', name: '🏅 압도적 점수 가산점', set: 'scoreBonus', ez: '점수 3.5↑ 합의 기대 +0.3 · 3↑ +0.2 (실측 15줄↑면 그 값) · 손해면 3일 쉼', own: 'scorebonus',
   state: cx => { const p = sbPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = sbTrades(cx.trades() || [], cx.cfg?.mode || null, +sbState().from || 0).slice(-SB.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: SB.minN2, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: SB.sumMin, noEta: 1 }; } });
+// 🏅 v228.175 고득점 다인 통과 (바로 실전 · 넘겨서 산 최근 15건(8건↑) 합 < 0 이면 3일 쉼)
+plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPass', ez: '점수 3↑는 다인 관망이어도 승우로 ×0.5 · 유의·형편없음은 멈춤 · 손해면 3일 쉼', own: 'dainpass',
+  state: cx => { const p = dpPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
+  progress: cx => { let T = []; try { T = dpTrades(cx.trades() || [], cx.cfg?.mode || null, +dpState().from || 0).slice(-DPS.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DPS.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: DPS.sumMin, noEta: 1 }; } });
 plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',
   state: cx => { const p = mfPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { const from = +mfState().from || 0, tm = cx.cfg?.mode; T = (cx.trades() || []).filter(t => t?.ai?.mf && fin(+t.pct) && (!tm || (t.mode || 'dry') === tm) && (Date.parse(t.opened || t.at) || 0) >= from).slice(-MF.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: MF.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: MF.sumMin, noEta: 1 }; } });
