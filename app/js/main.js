@@ -231,6 +231,7 @@ import { loadOn, SM_MSG, fenceNow, offCost, offCostText, SRV_INSTALL_CMD } from 
 import { viewOn, srvUrl, localStartGate, mountSrvView, phoneGuardStep, FORCE_ASK, srvToss, srvTossCheck } from './srvview.js'; // ☁️ v226 폰 서버 보기 · 두 군데 매매 막기
 import { sidInit, sidFind, tTag, mTag, sidHtml, sidPfx } from './shortid.js'; // 🧾 v226.11 매매·회의 번호
 import { APP_V, UPD, makeUpdater, bannerHtml, verOf, verCmp, updBusy, reqTake, doneText, resumeWant } from './update.js'; // 🆕 v226.11 새 버전 알림 띠
+import { makeYjsData, yjsKvOpen, yjsCardHtml } from './yjsdata.js'; // 📈 v228.184 유진 주식 두뇌 2단계 (데이터 점검만 · 주문 없음 · 서버 앱만)
 import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
 await S.ready();
@@ -449,7 +450,7 @@ function openSheet(k) {
   const t = n ? new Date(n.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' }) : '';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
   card.innerHTML = `<header><b id="sheet-name">${esc(nameOf(k))}</b><span>${esc(rosterUi(k) || '')}${t ? ' · ' + t + ' 조사' : ''}</span><button id="sheet-x" aria-label="닫기">✕</button></header>`
-    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}${tkStaffHtml(tkNowView(), esc)}${ylStaffHtml(ylNowView(), esc)}` : '') + (k === 'WATCH' ? ylStaffHtml(ylNowView(), esc) : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) + jhSheetHtml(engine.cfg, esc) : '') /* 📡 v226.30 지훈 작동 불빛 · 📡 v228.45 업그레이드 상태 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
+    + jobSheetHtml(k) + (k === 'CHIEF' ? `<h4>🧑‍💼 최근 보고</h4>${chiefHtml(false)}` : '') + (k === 'DESK' ? `<h4>🎯 전담 코인</h4>${deskHtml()}${tkStaffHtml(tkNowView(), esc)}${ylStaffHtml(ylNowView(), esc)}${yjsHtml() /* 📈 v228.184 주식 두뇌 (데이터 점검 · 주문 없음) */}` : '') + (k === 'WATCH' ? ylStaffHtml(ylNowView(), esc) : '') + (k === 'WATCH' ? deskLightHtml(watchLt(), esc) + jhSheetHtml(engine.cfg, esc) : '') /* 📡 v226.30 지훈 작동 불빛 · 📡 v228.45 업그레이드 상태 */ + (k === 'TAPE' ? `<h4>🔥 급등 사냥</h4>${huntHtml()}` : '')
     + (k === 'CHIEF' || k === 'DESK' ? '' : !n ? `<p class="none">아직 조사한 자료가 없어요. 근무를 시작하면 여기에 정리됩니다.</p>`
       : `${n.sid ? `<p class="sid">🧾 ${esc(n.sid)}</p>` : ''}<p class="sum">${esc(n.summary || '')}</p>` + (n.sections || []).map(sec => `<h4>${esc(sec.h)}</h4>` + (sec.items?.length
         ? `<ul>${sec.items.map(i => `<li>${esc(i.t || '')}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.body ? `<p>${esc(i.body)}</p>` : ''}${safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}</li>`).join('')}</ul>`
@@ -1111,6 +1112,25 @@ function stkChartIn() {
   };
 }
 // 🔴 v228.176 서버 앱: 폰에 실전 상태 (stSlice 'sl') · 실전이 대표님 '실전 끄기' 말고 꺼지면 텔레그램 (30초마다)
+// 📈 v228.184 유진 주식 두뇌 (서버 앱만 · 저장소 'pt-yjs' 따로 · 타이머 따로 · 무슨 오류든 이 칸 안에서 끝남 → 코인·미국 v1.0·국내 4칸 안 막음)
+let yjsEng = null;
+if (SRV_HOST) {
+  try {
+    const run = stkTossRun();
+    if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
+  } catch (e) { console.warn('📈 유진 주식 두뇌', e); yjsEng = null; }
+}
+function yjsHtml() { // 유진 카드 한 칸 (서버 앱: 이 엔진 · ☁️ 폰: 서버 상태 'sl' 의 yjs)
+  try {
+    if (yjsEng) return yjsCardHtml(yjsEng.view(), { esc, where: 'srv' });
+    let v = null; try { if (viewer?.on) v = stkSvNow()?.yjs || null; } catch { v = null; }
+    return yjsCardHtml(v, { esc, where: viewer?.on ? 'phone' : 'local' });
+  } catch (e) { return `<p class="empty">📈 주식 두뇌 칸을 못 그렸어요: ${esc(String(e?.message || e).slice(0, 60))}</p>`; }
+}
+if (SRV_HOST && stkMock && yjsEng) { // 📈 폰 상태 'sl' 에 주식 두뇌 칸 (yjs · stocklivectl slIn 이 숫자·짧은 글만 남김)
+  const lv0 = stkMock.liveView;
+  stkMock.liveView = t => { const v = lv0(t); try { if (v && yjsEng) v.yjs = yjsEng.view(t); } catch { /* 주식 두뇌만 */ } return v; };
+}
 if (SRV_HOST && stkMock) {
   try { setLiveView(t => stkMock.liveView(t)); } catch { /* 보여 주기만 */ }
   const offTick = () => {
@@ -2196,6 +2216,8 @@ function fillForm(over = null) {
   if (f.elements.stockLockMode) f.elements.stockLockMode.value = c.stockLockMode === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.stockSumAt) f.elements.stockSumAt.value = typeof c.stockSumAt === 'string' ? c.stockSumAt : '18:00'; // 🧠 v228.174
   if (f.elements.krTeam) f.elements.krTeam.value = ['shadow', 'off'].includes(c.krTeam) ? c.krTeam : 'live'; // 🇰🇷 v228.183 국내 4칸
+  if (f.elements.yjStock) f.elements.yjStock.value = c.yjStock === 'off' ? 'off' : 'data'; // 📈 v228.184 유진 주식 두뇌
+  if (f.elements.yjStockWatch) f.elements.yjStockWatch.value = String(Math.min(20, Math.max(1, Math.round(+c.yjStockWatch || 20))));
   if (f.elements.odReuse) f.elements.odReuse.value = String(c.odReuse === true); // ♻ v228.20
   if (f.elements.openDebate) f.elements.openDebate.value = String(c.openDebate !== false); // 🗣 v188 토론 항상 열기
   if (f.elements.zenOff) f.elements.zenOff.value = String(c.zenOff !== false); // 🧑‍⚖️ v191 도현 빼기
@@ -2430,6 +2452,8 @@ function formToCfg(f, base = null) {
   if (f.elements.stockSwingMode) c.stockSwingMode = f.elements.stockSwingMode.value === 'half' ? 'half' : 'nvdl'; // 📈 v228.173
   if (f.elements.stockLockMode) c.stockLockMode = f.elements.stockLockMode.value === 'manual' ? 'manual' : 'auto'; // 📈 v228.173
   if (f.elements.krTeam) c.krTeam = ['shadow', 'off'].includes(f.elements.krTeam.value) ? f.elements.krTeam.value : 'live'; // 🇰🇷 v228.183 국내 4칸
+  if (f.elements.yjStock) c.yjStock = f.elements.yjStock.value === 'off' ? 'off' : 'data'; // 📈 v228.184 유진 주식 두뇌
+  if (f.elements.yjStockWatch) { const n = Math.round(+f.elements.yjStockWatch.value); c.yjStockWatch = n >= 1 ? Math.min(20, n) : 20; }
   if (f.elements.stockSumAt) { const v = String(f.elements.stockSumAt.value || '').trim().toLowerCase(); if (v === 'off' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) c.stockSumAt = v; } // 🧠 v228.174 아이 요약 시각 (틀린 값은 예전 그대로)
   if (f.elements.odReuse) c.odReuse = f.elements.odReuse.value === 'true'; // ♻ v228.20
   if (f.elements.openDebate) c.openDebate = f.elements.openDebate.value !== 'false'; // 🗣 v188 토론 항상 열기

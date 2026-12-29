@@ -32,6 +32,83 @@ export const PATHS = Object.freeze({
   orders: '/api/v1/orders', tx: '/api/v1/transactions', order: id => `/api/v1/orders/${encodeURIComponent(id)}`, cancel: id => `/api/v1/orders/${encodeURIComponent(id)}/cancel`,
   prices: '/api/v1/prices', candles: '/api/v1/candles', fx: '/api/v1/exchange-rate', cal: '/api/v1/market-calendar/US', calKR: '/api/v1/market-calendar/KR', commissions: '/api/v1/commissions',
 });
+// 📈 v228.184 유진 주식 두뇌 2단계 (데이터만 · 조회 전용 · 주문 길 없음): 공식 명세의 GET 만 · 이름은 yj 로 시작 · runner 읽기 목록에만
+//  토큰은 위의 같은 하나 (새 토큰 안 받음) · 한도는 x-ratelimit 헤더를 읽어 같이 셈 → 유진은 가장 뒤 (미국 v1.0·국내 4칸 먼저 · 그룹 초당 한도의 절반까지만 · 429 면 Retry-After 만큼 쉼)
+//  유진 쪽은 다시 시도하지 않음 (한 번 · 401 만 토큰 새로 한 번) → 앱 엔진이 다음 박자에 다시
+export const YJ = Object.freeze({
+  excl: Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']), // 주식팀 종목 (유진 후보 아님)
+  krRe: /^[0-9A-Z]{6}$/, usRe: /^[A-Z]{1,5}(?:[.-][A-Z]{1,2})?$/,
+  venues: Object.freeze({ KR: Object.freeze(['KOSPI', 'KOSDAQ']), US: Object.freeze(['NYSE', 'NASDAQ', 'AMEX']) }),
+  share: 0.5, laneGapMs: 300, defLim: 2, masterMax: 8000, dropGapMs: 10 * 60e3, denyMs: 30 * 60e3, // 유진 401: 토큰 버리기는 10분에 한 번 · 새 토큰으로도 401 이면 그 길 30분 쉼
+  lim: Object.freeze({ AUTH: 5, ACCOUNT: 1, MARKET_INFO: 3, MARKET_DATA: 15, MARKET_DATA_CHART: 20 }), // 대표님 서버 실측 (초당)
+  paths: Object.freeze(['/api/v1/candles', '/api/v1/prices', '/api/v1/orderbook', '/api/v1/trades', '/api/v1/price-limits', '/api/v1/stocks', '/api/v1/stocks/all', '/api/v1/rankings', '/api/v1/market-calendar/KR', '/api/v1/market-calendar/US']),
+  warnRe: /^\/api\/v1\/stocks\/[0-9A-Z.-]{1,12}\/warnings$/,
+});
+export const YJ_OPS = Object.freeze(['yjCandles1m', 'yjPrices', 'yjOrderbook', 'yjTrades', 'yjLimits', 'yjWarnings', 'yjStocks', 'yjMaster', 'yjRankings', 'yjCalendar', 'yjBudget']);
+export const yjPathOk = p => YJ.paths.includes(p) || YJ.warnRe.test(p);
+// 종목 이름 검사 (국내 6자리 · 미국 티커) · 주식팀 종목은 빈 글
+export function yjSym(x, mc = '') {
+  const s = String(x ?? '').trim().toUpperCase();
+  if (!s || s.length > 12 || YJ.excl.includes(s)) return '';
+  if (mc !== 'US' && YJ.krRe.test(s) && /\d/.test(s)) return s;
+  if (mc !== 'KR' && YJ.usRe.test(s)) return s;
+  return '';
+}
+// 한도 그룹 (공식 명세의 Rate Limits Group)
+export function tossGroup(method, path) {
+  const p = String(path || '');
+  if (p === PATHS.token) return 'AUTH';
+  if (p === PATHS.accounts) return 'ACCOUNT';
+  if (p === PATHS.holdings) return 'ASSET';
+  if (p === PATHS.bp || p === PATHS.sellable || p === PATHS.commissions) return 'ORDER_INFO';
+  if (p === PATHS.tx) return 'TRANSACTION';
+  if (p.startsWith(PATHS.orders)) return method === 'GET' ? 'ORDER_HISTORY' : 'ORDER';
+  if (p === PATHS.candles) return 'MARKET_DATA_CHART';
+  if (['/api/v1/prices', '/api/v1/orderbook', '/api/v1/trades', '/api/v1/price-limits'].includes(p)) return 'MARKET_DATA';
+  if (p === '/api/v1/stocks/all') return 'STOCK_ALL';
+  if (p === '/api/v1/stocks' || YJ.warnRe.test(p)) return 'STOCK';
+  if (p === '/api/v1/rankings') return 'RANKING';
+  if (p === PATHS.fx || p.startsWith('/api/v1/market-calendar/')) return 'MARKET_INFO';
+  return 'OTHER';
+}
+// 같이 쓰는 한도 장부 (순수 · now 주입): 미국·국내 길(hi)은 절대 안 막음 · 유진(lo)만 admit 으로 물어봄
+export function makeTossBudget({ now = () => Date.now() } = {}) {
+  const G = new Map();
+  const st = g => { let s = G.get(g); if (!s) { s = { limit: 0, rem: null, remAt: 0, reset: 0, until: 0, loUntil: 0, lo429: 0, hiIn: 0, hiAt: 0, lo: [], hiN: 0, loN: 0, n429: 0 }; G.set(g, s); } return s; };
+  const limOf = (g, s) => (s.limit > 0 ? s.limit : YJ.lim[g] || YJ.defLim);
+  //  retry: 401 뒤 토큰 새로 한 번 다시 (그 한 번은 절반 칸·남은 한도 절반 검사를 넘김 · 429 쉼·미국·국내 진행 중이면 여전히 양보)
+  function admit(g, { retry = false } = {}) {
+    const t = now(), s = st(g), L = limOf(g, s), cap = Math.max(1, Math.floor(L * YJ.share));
+    const until = Math.max(s.until, s.loUntil);
+    if (until > t) return { ok: false, waitMs: until - t, why: '429 쉼' };
+    if (s.hiIn > 0) return { ok: false, waitMs: 250, why: '미국·국내 먼저' };
+    if (retry) return s.rem != null && t - s.remAt < 1000 && s.rem < 1 ? { ok: false, waitMs: 1000, why: '남은 한도 없음' } : { ok: true, cap, limit: L };
+    if (s.hiAt && t - s.hiAt < YJ.laneGapMs) return { ok: false, waitMs: YJ.laneGapMs - (t - s.hiAt), why: '미국·국내 먼저' };
+    s.lo = s.lo.filter(x => t - x < 1000);
+    if (s.lo.length >= cap) return { ok: false, waitMs: Math.max(50, 1000 - (t - s.lo[0])), why: `초당 ${cap}번 (절반) 다 씀` };
+    if (s.rem != null && t - s.remAt < 1000 && s.rem - 1 < L - cap) return { ok: false, waitMs: Math.max(250, (s.reset || 1) * 1e3), why: '남은 한도가 절반 아래' };
+    return { ok: true, cap, limit: L };
+  }
+  const hiStart = g => { const s = st(g); s.hiIn++; s.hiAt = now(); s.hiN++; };
+  const hiEnd = g => { const s = st(g); s.hiIn = Math.max(0, s.hiIn - 1); s.hiAt = now(); };
+  const loStart = g => { const s = st(g); s.lo.push(now()); s.loN++; };
+  // 답 하나 기록: 헤더 (x-ratelimit-limit · remaining · reset) · 429 (Retry-After · retryAfterSeconds) → 그룹 쉼 · 유진은 연달아 429 면 더 길게
+  function record(g, { lo = false, status = 0, headers = null, retryMs = 0 } = {}) {
+    const t = now(), s = st(g), h = k => { try { const v = headers?.get?.(k); return v == null || v === '' ? NaN : Number(v); } catch { return NaN; } };
+    const L = h('x-ratelimit-limit'), R = h('x-ratelimit-remaining'), Z = h('x-ratelimit-reset');
+    if (Number.isFinite(L) && L > 0) s.limit = Math.min(1000, L);
+    if (Number.isFinite(R) && R >= 0) { s.rem = R; s.remAt = t; }
+    if (Number.isFinite(Z) && Z >= 0) s.reset = Math.min(60, Z);
+    if (status === 429) {
+      s.n429++;
+      const w = Math.min(60e3, Math.max(retryMs || 0, (Number.isFinite(Z) ? Z : 0) * 1e3, 1000));
+      s.until = Math.max(s.until, t + w);
+      if (lo) { s.lo429 = Math.min(6, s.lo429 + 1); s.loUntil = Math.max(s.loUntil, t + Math.min(120e3, w * 2 ** (s.lo429 - 1))); }
+    } else if (lo && status >= 200 && status < 300) s.lo429 = 0;
+  }
+  const snapshot = () => Object.fromEntries([...G.entries()].map(([g, s]) => [g, { limit: limOf(g, s), cap: Math.max(1, Math.floor(limOf(g, s) * YJ.share)), rem: s.rem, wait: Math.max(0, Math.max(s.until, s.loUntil) - now()), hiN: s.hiN, loN: s.loN, n429: s.n429 }]));
+  return { admit, hiStart, hiEnd, loStart, record, snapshot };
+}
 const fin = x => typeof x === 'number' && Number.isFinite(x);
 const num = x => { const n = Number(x); return Number.isFinite(n) ? n : NaN; };
 const f6 = x => Math.floor(x * 1e6 + 1e-6) / 1e6;
@@ -116,8 +193,9 @@ export function liveCopyPick(appRaw, mirRaw) {
   return m && m.v === 2 && m.live ? mirRaw : null;
 }
 // keys(): { k1: client_id, k2: client_secret } | null · fetch · now · store { load(), save(o) } (키 없는 장부: 하루 건수 · 이 앱 주문 번호)
-export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, store = null, base = process.env.PT_TOSS_API || TOSS.base } = {}) {
+export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {}, store = null, base = process.env.PT_TOSS_API || TOSS.base, budget = null } = {}) {
   const T = { kid: '', tok: null, exp: 0, acct: null, acctN: 0, acctMask: '', cal: null, calD: '', calAt: 0, kcal: null, kcalD: '', kcalAt: 0, fx: null, fxAt: 0, lastErr: '', okAt: 0, errAt: 0 };
+  const B = budget || makeTossBudget({ now }); // 📈 v228.184 같이 쓰는 한도 장부 (유진만 물어봄 · 미국·국내는 기록만)
   let tokP = null; // 🔴 v228.177 토큰 받기는 한 번에 하나 (토스: 다시 받으면 예전 토큰 무효 → 동시에 받으면 서로 끊음)
   // 🔴 v228.177 장 계획(plans)도 파일에 (주문 사이에 서버가 다시 켜져도 '계획에 없는 주문' 이 안 됨)
   let J = { day: { d: '', n: 0 }, own: {}, plans: {}, kr: { day: { d: '', n: 0 }, own: {} } };
@@ -138,7 +216,12 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
   const krDayN = () => (J.kr.day.d === kstDay(now()) ? J.kr.day.n : 0);
   const has = () => { const k = keys(); return !!(k && k.k1 && k.k2); };
 
-  async function raw(method, path, { query = null, body = null, form = null, acct = false, auth = true } = {}) {
+  async function raw(method, path, { query = null, body = null, form = null, acct = false, auth = true, lo = false, retry = false } = {}) {
+    const g = tossGroup(method, path);
+    if (lo) { // 📈 유진: 한도 장부에 먼저 물어봄 (안 되면 부르지 않고 바로 돌려줌)
+      const a = B.admit(g, { retry });
+      if (!a.ok) throw errOf('rate', `유진 한도 양보 (${a.why})`, { status: 0, retryMs: a.waitMs, yield: true });
+    }
     const u = new URL(base + path);
     if (query) for (const [k, v] of Object.entries(query)) if (v != null && v !== '') u.searchParams.set(k, String(v));
     const h = { accept: 'application/json' };
@@ -149,13 +232,16 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     if (form) { h['content-type'] = 'application/x-www-form-urlencoded'; b = new URLSearchParams(form).toString(); }
     else if (body) { h['content-type'] = 'application/json'; b = JSON.stringify(body); }
     let r;
+    if (lo) B.loStart(g); else B.hiStart(g);
     try { r = await fetchImpl(u.href, { method, headers: h, body: b, redirect: 'error', signal: AbortSignal.timeout(TOSS.timeoutMs) }); }
-    catch (e) { T.errAt = now(); throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
+    catch (e) { if (!lo) { B.hiEnd(g); T.errAt = now(); } throw errOf('timeout', /abort|timeout/i.test(String(e?.name || e?.message)) ? '토스 응답 없음 (시간 초과)' : '토스 연결 안 됨'); }
+    if (!lo) B.hiEnd(g);
     let j = null; try { j = await r.json(); } catch { j = null; }
-    if (r.ok) { T.okAt = now(); return j; }
-    T.errAt = now();
-    const code = String(j?.error?.code || j?.error || r.status).slice(0, 60);
     const ra = num(r.headers?.get?.('retry-after')), rs = num(j?.error?.data?.retryAfterSeconds);
+    try { B.record(g, { lo, status: r.status, headers: r.headers, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3 }); } catch { /* 기록만 */ }
+    if (r.ok) { if (!lo) T.okAt = now(); return j; } // 📈 유진 조회는 미국·국내 길 status (okAt·errAt) 를 안 바꿈
+    if (!lo) T.errAt = now();
+    const code = String(j?.error?.code || j?.error || r.status).slice(0, 60);
     throw errOf(code, `토스 ${r.status} ${code}`, { status: r.status, retryMs: (ra > 0 ? ra : rs > 0 ? rs : 0) * 1e3, tok: used });
   }
   // 🔴 v228.177 401 은 그 요청에 쓴 토큰이 지금 토큰일 때만 버림 (다른 쪽이 방금 새로 받은 토큰을 또 버려 서로 끊지 않게)
@@ -447,8 +533,104 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     L.own[cid] = { sym: body.symbol, side: o.side, at: now(), first: now(), orderId: '', body }; if (L.day.d !== d) L.day = { d, n: 0 }; L.day.n++; save();
     return send(cid, body, L);
   }
+  // ═══ 📈 v228.184 유진 주식 두뇌 (데이터만 · GET 만 · 계좌 머리글 없음 · 다시 시도 없음 (401 만 토큰 새로 한 번)) ═══
+  //  401: 같은 토큰 하나를 버리고 한 번만 다시 (10분에 한 번까지 · 미국·국내 길 토큰을 자꾸 바꾸지 않게) · 새 토큰으로도 401 → 그 길은 권한 없음으로 보고 30분 쉼 (토큰 안 버림)
+  const yjDeny = new Map(); let yjDropAt = -Infinity;
+  const yjKey = p => (YJ.warnRe.test(p) ? '/api/v1/stocks/*/warnings' : p);
+  async function yjGet(path, query) {
+    if (!yjPathOk(path)) throw errOf('path', '유진 길 아님');
+    const k = yjKey(path), dn = yjDeny.get(k) || 0;
+    if (dn > now()) throw errOf('auth', '토스 401 이 길 권한 없음 (유진 30분 쉼)', { status: 0 });
+    try { return await raw('GET', path, { query, lo: true }); } catch (e) {
+      if (e.status !== 401) throw e;
+      if (now() - yjDropAt < YJ.dropGapMs) { yjDeny.set(k, now() + YJ.denyMs); throw errOf('auth', '토스 401 (유진: 토큰 다시 받기는 10분에 한 번 · 이 길 30분 쉼)', { status: 401 }); }
+      yjDropAt = now(); dropTok(e.tok);
+      try { return await raw('GET', path, { query, lo: true, retry: true }); } catch (e2) {
+        if (e2.status === 401) yjDeny.set(k, now() + YJ.denyMs);
+        throw e2;
+      }
+    }
+  }
+  const ms = x => { const t = Date.parse(String(x ?? '')); return fin(t) ? t : null; };
+  const nn = x => { const n = num(x); return fin(n) ? n : null; };
+  const cur = x => (x === 'KRW' || x === 'USD' ? x : null);
+  const mcOf = x => (x === 'KR' || x === 'US' ? x : '');
+  const symsOf = (a, max = 200) => [...new Set((Array.isArray(a) ? a : []).map(x => yjSym(x)).filter(Boolean))].slice(0, max);
+  const needSym = x => { const s = yjSym(x); if (!s) throw errOf('symbol', '유진 종목 이름 이상 (또는 주식팀 종목)'); return s; };
+  const sess = x => { const a = ms(x?.startTime), b = ms(x?.endTime); return a != null && b != null && b > a ? { s: a, e: b } : null; };
+  const yj = {
+    async yjCalendar(q) {
+      const mc = mcOf(q?.mc); if (!mc) throw errOf('market', '시장 이름 이상');
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(String(q?.date || '')) ? q.date : (mc === 'KR' ? kstDay(now()) : etDay(now()));
+      const r = (await yjGet(mc === 'KR' ? PATHS.calKR : PATHS.cal, { date: d }))?.result;
+      const day = x => (!x || typeof x !== 'object' ? null : mc === 'KR'
+        ? { date: String(x.date || '').slice(0, 10), pre: sess(x.integrated?.preMarket), reg: sess(x.integrated?.regularMarket), post: sess(x.integrated?.afterMarket), closeAuc: ms(x.integrated?.regularMarket?.singlePriceAuctionStartTime) }
+        : { date: String(x.date || '').slice(0, 10), day: sess(x.dayMarket), pre: sess(x.preMarket), reg: sess(x.regularMarket), post: sess(x.afterMarket) });
+      return { ok: true, mc, q: d, today: day(r?.today), prev: day(r?.previousBusinessDay), next: day(r?.nextBusinessDay), rx: now() };
+    },
+    async yjMaster(q) {
+      const m = String(q?.market || ''); if (![...YJ.venues.KR, ...YJ.venues.US].includes(m)) throw errOf('market', '시장 이름 이상');
+      const mc = YJ.venues.KR.includes(m) ? 'KR' : 'US';
+      const a = (await yjGet('/api/v1/stocks/all', { market: m, status: 'ACTIVE', securityType: 'STOCK', commonShare: 'true' }))?.result;
+      if (!Array.isArray(a)) throw errOf('shape', '토스 종목 목록 모양 이상');
+      const list = [];
+      for (const x of a) { const sym = yjSym(x?.symbol, mc); if (sym && x?.securityType === 'STOCK' && x?.isCommonShare === true) list.push({ s: sym, n: String(x.name || '').slice(0, 40) }); if (list.length >= YJ.masterMax) break; }
+      return { ok: true, market: m, mc, n: a.length, list, rx: now() };
+    },
+    async yjStocks(q) {
+      const syms = symsOf(q?.syms); if (!syms.length) return { ok: true, list: [], rx: now() };
+      const a = (await yjGet('/api/v1/stocks', { symbols: syms.join(',') }))?.result;
+      const list = (Array.isArray(a) ? a : []).filter(x => syms.includes(String(x?.symbol || '').toUpperCase())).map(x => {
+        const k = x.koreanMarketDetail && typeof x.koreanMarketDetail === 'object' ? x.koreanMarketDetail : null;
+        return { sym: String(x.symbol).toUpperCase(), name: String(x.name || '').slice(0, 40), mkt: String(x.market || '').slice(0, 8), type: String(x.securityType || '').slice(0, 24), common: x.isCommonShare === true, status: String(x.status || '').slice(0, 12), cur: cur(x.currency), lev: x.leverageFactor == null ? null : String(x.leverageFactor).slice(0, 12),
+          kr: k ? { liq: k.liquidationTrading === true, nxt: k.nxtSupported === true, krxSusp: k.krxTradingSuspended === true, nxtSusp: k.nxtTradingSuspended === true } : null };
+      });
+      return { ok: true, list, rx: now() };
+    },
+    async yjWarnings(q) {
+      const sym = needSym(q?.sym);
+      const a = (await yjGet(`/api/v1/stocks/${encodeURIComponent(sym)}/warnings`))?.result;
+      if (!Array.isArray(a)) throw errOf('shape', '토스 유의사항 모양 이상');
+      return { ok: true, sym, list: a.slice(0, 20).map(x => ({ type: String(x?.warningType || '').slice(0, 30), ex: x?.exchange == null ? null : String(x.exchange).slice(0, 10), s: x?.startDate ? String(x.startDate).slice(0, 10) : null, e: x?.endDate ? String(x.endDate).slice(0, 10) : null })), rx: now() };
+    },
+    async yjRankings(q) {
+      const mc = mcOf(q?.mc); if (!mc) throw errOf('market', '시장 이름 이상');
+      const r = (await yjGet('/api/v1/rankings', { type: 'MARKET_TRADING_AMOUNT', marketCountry: mc, duration: 'realtime', excludeInvestmentCaution: 'true', count: Math.min(100, Math.max(1, Math.round(+q?.count || 60))) }))?.result;
+      const a = Array.isArray(r?.rankings) ? r.rankings : [];
+      return { ok: true, mc, rankedAt: ms(r?.rankedAt), list: a.slice(0, 100).map(x => ({ rank: Math.round(num(x?.rank)) || 0, sym: yjSym(x?.symbol, mc), cur: cur(x?.currency), px: nn(x?.price?.lastPrice), amt: nn(x?.tradingAmount), vol: nn(x?.tradingVolume) })).filter(x => x.sym), rx: now() };
+    },
+    async yjPrices(q) {
+      const syms = symsOf(q?.syms); if (!syms.length) return { ok: true, list: [], rx: now() };
+      const a = (await yjGet('/api/v1/prices', { symbols: syms.join(',') }))?.result;
+      return { ok: true, list: (Array.isArray(a) ? a : []).filter(x => syms.includes(String(x?.symbol || '').toUpperCase())).map(x => ({ sym: String(x.symbol).toUpperCase(), ts: ms(x.timestamp), px: nn(x.lastPrice), cur: cur(x.currency) })), rx: now() };
+    },
+    async yjCandles1m(q) {
+      const sym = needSym(q?.sym), before = /^[0-9T:+\-.Z]{10,40}$/.test(String(q?.before || '')) ? String(q.before) : null;
+      const r = (await yjGet(PATHS.candles, { symbol: sym, interval: '1m', count: Math.min(200, Math.max(1, Math.round(+q?.count || 30))), ...(before ? { before } : {}) }))?.result;
+      if (!Array.isArray(r?.candles)) throw errOf('shape', '토스 분봉 모양 이상');
+      return { ok: true, sym, cur: cur(r.candles[0]?.currency), bars: r.candles.slice(0, 200).map(x => [ms(x?.timestamp), nn(x?.openPrice), nn(x?.highPrice), nn(x?.lowPrice), nn(x?.closePrice), nn(x?.volume)]), next: r.nextBefore ? String(r.nextBefore).slice(0, 40) : null, rx: now() };
+    },
+    async yjOrderbook(q) {
+      const sym = needSym(q?.sym), r = (await yjGet('/api/v1/orderbook', { symbol: sym }))?.result;
+      const side = a => (Array.isArray(a) ? a.slice(0, 10).map(x => [nn(x?.price), nn(x?.volume)]) : []);
+      return { ok: true, sym, ts: ms(r?.timestamp), cur: cur(r?.currency), asks: side(r?.asks), bids: side(r?.bids), rx: now() };
+    },
+    async yjTrades(q) {
+      const sym = needSym(q?.sym), a = (await yjGet('/api/v1/trades', { symbol: sym, count: Math.min(50, Math.max(1, Math.round(+q?.count || 10))) }))?.result;
+      return { ok: true, sym, list: (Array.isArray(a) ? a : []).slice(0, 50).map(x => ({ ts: ms(x?.timestamp), px: nn(x?.price), v: nn(x?.volume), cur: cur(x?.currency) })), rx: now() };
+    },
+    async yjLimits(q) {
+      const sym = needSym(q?.sym), r = (await yjGet('/api/v1/price-limits', { symbol: sym }))?.result;
+      return { ok: true, sym, ts: ms(r?.timestamp), up: nn(r?.upperLimitPrice), lo: nn(r?.lowerLimitPrice), cur: cur(r?.currency), rx: now() };
+    },
+    yjBudget: () => ({ ok: true, g: B.snapshot(), rx: now() }),
+  };
+  async function yjOp(name, arg) {
+    try { return await yj[name](arg); } catch (e) { return { ok: false, code: String(e.code || 'err').slice(0, 40), why: String(e.why || '토스 오류').slice(0, 80), ...(e.code === 'rate' || e.status === 429 ? { rate: true, retryMs: Math.max(250, Math.min(120e3, +e.retryMs || 1000)) } : {}), rx: now() }; }
+  }
   const candles = q => get(PATHS.candles, { query: { symbol: TOSS.syms.includes(q?.sym) || ['SPY', 'QQQ'].includes(q?.sym) ? q.sym : 'SPXL', interval: '1d', count: 200, adjusted: 'true', ...(q?.before ? { before: String(q.before).slice(0, 40) } : {}) } });
   async function op(name, arg) {
+    if (YJ_OPS.includes(name)) return yjOp(name, arg); // 📈 유진 (조회만 · 오류는 유진 답에만 · T.lastErr 안 건드림)
     try {
       switch (name) {
         case 'status': return { ok: true, key: has(), token: !!T.tok, acct: T.acctMask, n: dayN(), err: T.lastErr, okAt: T.okAt, errAt: T.errAt };
@@ -471,5 +653,5 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
       }
     } catch (e) { T.lastErr = e.why || '오류'; return { ok: false, code: e.code || 'err', why: e.why || '토스 오류' }; }
   }
-  return { op, check, snap, plan, order, detail, resolve, cancelOwn, tx, market, token, account, krMarket, krSnap, krCandles, krPrices, krOrder, info: () => ({ acct: T.acctMask, n: dayN(), own: Object.keys(J.own).length, krN: krDayN(), krOwn: Object.keys(J.kr.own).length, okAt: T.okAt, errAt: T.errAt }) };
+  return { op, budget: B, check, snap, plan, order, detail, resolve, cancelOwn, tx, market, token, account, krMarket, krSnap, krCandles, krPrices, krOrder, info: () => ({ acct: T.acctMask, n: dayN(), own: Object.keys(J.own).length, krN: krDayN(), krOwn: Object.keys(J.kr.own).length, okAt: T.okAt, errAt: T.errAt }) };
 }

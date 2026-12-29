@@ -14,7 +14,7 @@ import { ModeCtl } from './mode.mjs';
 import { Hub } from './stream.mjs';
 import { Mirror } from './mirror.mjs';
 import { fnv2 } from './synccore.mjs'; // 🧾 v228.x
-import { makeToss, tossCallerOk, liveCopyPick, krCopyPick } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
+import { makeToss, tossCallerOk, liveCopyPick, krCopyPick, YJ_OPS } from './toss.mjs'; // 🔑 v228.174 토스 실전 (키는 이 프로그램 메모리에만)
 
 const APP_URL = process.env.APP_URL || 'https://swryu06.github.io/Pixel-trading/app/';
 const PROFILE = process.env.PT_PROFILE || '/var/lib/pt-srv/profile';
@@ -124,8 +124,10 @@ async function swVersion() {
 const bridge = makeBridge(() => page);
 // 🔑 v228.174 토스 Open API (조회 + 주문 만들기 + 이 앱 주문 취소만) · 장부 파일엔 하루 건수·이 앱 주문 번호만 (키 없음)
 const TOSS_FILE = path.join(LIB, 'toss.json');
+// 📈 v228.184 유진 주식 두뇌 (YJ_OPS · 조회만 · 읽기 목록에만 · 쓰기 목록엔 절대 없음 · 같은 토큰 하나 · 한도는 미국·국내 다음)
 const toss = makeToss({ keys: () => tossKeys, log: s => log('토스: ' + s), store: { load: () => { try { return JSON.parse(readFileSync(TOSS_FILE, 'utf8')); } catch { return null; } }, save: o => { try { writeFileSync(TOSS_FILE + '.tmp', JSON.stringify(o)); renameSync(TOSS_FILE + '.tmp', TOSS_FILE); } catch { /* 디스크 */ } } } });
 const TOSS_READ = new Set(['status', 'check', 'snap', 'candles', 'get', 'sellable', 'resolve', 'tx', 'krSnap', 'krCandles', 'krPrices', 'krGet']), TOSS_WRITE = new Set(['plan', 'order', 'cancelOwn', 'krOrder']); // 🇰🇷 v228.183 국내 4칸 (원화 · 국내 장부 따로)
+for (const o of YJ_OPS) if (!TOSS_WRITE.has(o)) TOSS_READ.add(o); // 📈 v228.184 유진 조회만 (읽기 목록에만)
 let tossChk = { at: 0, r: null, p: null };
 async function tossOp(op, raw) {
   let arg = null; try { arg = raw == null ? null : JSON.parse(String(raw).slice(0, 8192)); } catch { arg = null; }
