@@ -471,7 +471,14 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
   // 국내 장 (토스 장 운영 정보 · 통합 KRX+NXT · KST): 한국 날짜를 꼭 붙여 물어봄 · 휴장이면 integrated null
   async function krMarket() {
     const d = kstDay(now());
-    if (!T.kcal || T.kcalD !== d || now() - T.kcalAt > TOSS.calMs) { T.kcal = (await get(PATHS.calKR, { query: { date: d } }))?.result || null; T.kcalD = d; T.kcalAt = now(); }
+    if (!T.kcal || T.kcalD !== d || now() - T.kcalAt > TOSS.calMs) {
+      // 10분마다 다시 읽다가 한 번 실패해도, 오늘 이미 읽은 달력이 있으면 그걸로 계속 (15:20 매도가 '장 상태 모름' 으로 막히지 않게) · 1분 뒤 다시 읽음
+      const good = T.kcalD === d && T.kcal?.today && String(T.kcal.today.date || d) === d ? T.kcal : null;
+      let c = null, err = null;
+      try { c = (await get(PATHS.calKR, { query: { date: d } }))?.result || null; } catch (e) { err = e; }
+      if (good && !(c?.today && String(c.today.date || d) === d)) { T.kcalAt = now() - TOSS.calMs + 60e3; }
+      else { if (err) throw err; T.kcal = c; T.kcalD = d; T.kcalAt = now(); }
+    }
     const td = T.kcal?.today;
     if (!td) return { ok: false, why: '국내 장 상태 모름', d };
     if (td.date && String(td.date) !== d) return { ok: false, why: '국내 장 달력 날짜가 다름', d };
@@ -487,7 +494,8 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
     const h = await get(PATHS.holdings, { acct: true }), b = await get(PATHS.bp, { acct: true, query: { currency: 'KRW' } });
     const krw = num(b?.result?.cashBuyingPower);
     let mkt; try { mkt = await krMarket(); } catch { mkt = { ok: false, why: '국내 장 상태 모름' }; }
-    return { ok: true, at: now(), hold: krHold(h), krw: fin(krw) ? krw : null, mkt: { ok: !!mkt.ok, open: !!mkt.open, closed: !!mkt.closed, why: mkt.why || '', start: mkt.start || 0, end: mkt.end || 0, d: mkt.d || kstDay(now()) }, n: krDayN(), acct: T.acctMask };
+    return { ok: true, at: now(), hold: krHold(h), krw: fin(krw) ? krw : null, mkt: { ok: !!mkt.ok, open: !!mkt.open, closed: !!mkt.closed, why: mkt.why || '', start: mkt.start || 0, end: mkt.end || 0, d: mkt.d || kstDay(now()) }, n: krDayN(), acct: T.acctMask,
+      own: Object.entries(J.kr.own).filter(([, v]) => kstDay(+v.first || +v.at || 0) === kstDay(now())).slice(-40).map(([cid, v]) => ({ cid, sym: v.sym, side: v.side, at: +v.first || +v.at || 0 })) }; // 오늘 이 앱 국내 주문 번호 (앱 장부가 사본으로 되돌아갔을 때 되찾기용 · 번호·종목·방향만)
   }
   async function krCandles(q) {
     const sym = String(q?.sym || ''); if (!krSym(sym)) throw errOf('symbol', '국내 허용 종목 아님');
@@ -527,7 +535,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
       }
     } catch (e) { return { ok: false, code: 'snap', why: e.why || '토스 조회 실패', hard: false }; }
     const g = tossGuardKR(o, { acct: T.acct, mkt, n: krDayN(), bpKRW, sellable, px });
-    if (!g.ok) return { ok: false, code: g.code, why: g.why, hard: !['market', 'acct'].includes(g.code) };
+    if (!g.ok) return { ok: false, code: g.code, why: g.why, hard: !['market', 'acct'].includes(g.code), ...(g.code === 'sellable' && fin(sellable) ? { sellable } : {}) }; // 팔 수 있는 수량을 알려 줌 (앱이 장부를 토스 보유에 맞춤)
     const body = { clientOrderId: cid, symbol: String(o.sym), side: o.side, orderType: 'MARKET', timeInForce: 'DAY', quantity: String(num(o.qty)) };
     const d = kstDay(now());
     L.own[cid] = { sym: body.symbol, side: o.side, at: now(), first: now(), orderId: '', body }; if (L.day.d !== d) L.day = { d, n: 0 }; L.day.n++; save();
