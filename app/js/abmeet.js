@@ -482,7 +482,7 @@ export function abShrink(pd, cfg = {}) {
 // 구제 매수용 회의 결과 (⚖ 꼬리표 · 다른 '더 사기' 꼬리표는 뗌 · 🛎 바닥과 같은 관문 넘김: needConf·🎚·늦음·배운 비용)
 export function wmRes(r, k, { oc = false, W = null, now = Date.now() } = {}) {
   const { wait, extras, others, sizeX, extra, am, amK, amW, amP, acd, ad, adF, adX, forceProbe, mf, s4, dpz, ...x } = r;
-  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, mf: _a5, dp: _a6, ...ai0 } = r.ai || {}; // 🏅 v228.175 검토: 고득점 다인 통과 꼬리표(dp)도 뗌 (구제 크기 하나만)
+  const { am: _a1, ad: _a2, adF: _a3, adX: _a4, mf: _a5, dp: _a6, dpk: _a7, ...ai0 } = r.ai || {}; // 🏅 v228.175 검토: 고득점 다인 통과 꼬리표(dp)도 뗌 (구제 크기 하나만)
   const { av, am: _c1, amS, ...ace0 } = r.ace || {};
   const sm = +r.guard?.size_multiplier;
   return { ...x, pick: { ...r.pick, seenAt: now }, decision: 'BUY', wm: 1, strong: false, ace: { ...ace0, decision: 'BUY' }, guard: { ...(r.guard || {}), approve: true, size_multiplier: k >= 1 ? Math.max(0.25, Math.min(1, sm > 0 ? sm : 1)) : 1 }, ai: { ...ai0, wm: 1, wmk: k, ...(oc ? { wmo: 1 } : {}), ...(fin(W) ? { wmw: W } : {}) }, ...(r.cfd && typeof r.cfd === 'object' ? { cfd: { ...r.cfd, ...(Array.isArray(r.cfd.cc) ? { cc: [...r.cfd.cc] } : {}) } } : {}) };

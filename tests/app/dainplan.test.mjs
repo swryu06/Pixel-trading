@@ -487,7 +487,8 @@ test('🛑 회의: 동헌 매도벽이 목표 바닥 아래 → 다인 코드 �
     BULL: () => ({ json: { conclusion: '사자', text: 't', claims: [{ metric: 'r15', op: '>=', thr: 1, and: none }] }, text: '' }),
     BEAR: () => ({ json: { conclusion: '사지 말자', text: 't', claims: [{ metric: 'buy', op: '<=', thr: 70, and: none }], target_cap: 1001 }, text: '' }),
   }), o = io();
-  const r = await A.runResearch(llm, ctx(P), o);
+  const c0 = ctx(P); c0.cfg = { ...c0.cfg, dainPass: 'off' }; // 🏅 v228.180 다인 통과 넓힘은 dainpass.test 에서 (여기는 예전 길)
+  const r = await A.runResearch(llm, c0, o);
   assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'zen'); assert.equal(r.wait ?? null, null);
   for (const w of ['INSP', 'ZEN', 'ACE', 'BLITZ', ...D.RISK_WHO]) assert.ok(!llm.calls.includes(w), `${w}: ${llm.calls.join(',')}`);
   assert.equal(r.zen.verdict, 'HOLD'); assert.equal(r.zen.code, 1);

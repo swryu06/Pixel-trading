@@ -6,7 +6,7 @@
 import { CS } from './consensus.js';
 import { cbLabel } from './cnbase.js'; // 🤝 v228.x 바탕 크기별 이름
 export const STEPS = ['분석', '토론', '다인', '리스크', '승우', '주문']; // 🔧 v228.121 성안은 다인에 합쳐짐 → 마지막 단계는 '주문'
-export const DP_PIPE = '🏅 고득점 → 다인 관망 넘음 (×0.5)'; // 🏅 v228.175 고득점 다인 통과 (dainpass.js DPS.k 와 같음 · 가벼운 모듈이라 글만)
+export const DP_PIPE = '🏅 다인 반대 약함 → 줄여서 통과'; // 🏅 v228.175 고득점 다인 통과 (dainpass.js DPS.k 와 같음 · 가벼운 모듈이라 글만)
 export const NO_WHY = Object.freeze({ st: -1, w: '이유 기록 없음' });
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const cut = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };

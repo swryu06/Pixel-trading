@@ -166,7 +166,7 @@ plRegister({ id: 'scoreBonus', name: '🏅 압도적 점수 가산점', set: 'sc
   state: cx => { const p = sbPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = sbTrades(cx.trades() || [], cx.cfg?.mode || null, +sbState().from || 0).slice(-SB.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: SB.minN2, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: SB.sumMin, noEta: 1 }; } });
 // 🏅 v228.175 고득점 다인 통과 (바로 실전 · 넘겨서 산 최근 15건(8건↑) 합 < 0 이면 3일 쉼)
-plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPass', ez: '점수 3↑는 다인 관망이어도 승우로 ×0.5 · 유의·형편없음은 멈춤 · 손해면 3일 쉼', own: 'dainpass',
+plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPass', ez: '다인 반대 강도로 크기 ×1·0.75·0.5 · 80↑·유의·형편없음은 멈춤 · 손해면 3일 쉼', own: 'dainpass',
   state: cx => { const p = dpPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = dpTrades(cx.trades() || [], cx.cfg?.mode || null, +dpState().from || 0).slice(-DPS.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DPS.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: DPS.sumMin, noEta: 1 }; } });
 plRegister({ id: 'meetFloor', name: '🛎 회의 매수 바닥', set: 'meetFloor', ez: '회의가 90분 못 사면 조심 관문만 넘겨 ×0.3 · 손해면 하루 쉼', own: 'meetfloor',

@@ -127,7 +127,7 @@ test('🗂 회의: 머리 줄 #N → ▶ 후보 1/2 → 📝 다인 계획 줄(�
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000), pick('KRW-BBB', '비비', 2000)];
   const o = io();
-  const r = await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH, entry: 2000, stop: 1960, target: 2090 }] }, P), ctx(P, { dainAi: true }), o); // v228.23 기본은 코드 다인 → 이 시험은 ⚙ 다인 AI 길 (planLine);
+  const r = await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH, entry: 2000, stop: 1960, target: 2090 }] }, P), ctx(P, { dainAi: true, dainPass: 'off' /* 🏅 v228.180 예전 길 */ }), o); // v228.23 기본은 코드 다인 → 이 시험은 ⚙ 다인 AI 길 (planLine);
   assert.equal(r.decision, 'HOLD');
   const txt = o.said.map(([a, t]) => `${a}: ${t}`);
   const at = re => txt.findIndex(x => re.test(x));
@@ -137,7 +137,7 @@ test('🗂 회의: 머리 줄 #N → ▶ 후보 1/2 → 📝 다인 계획 줄(�
   assert.ok(!txt.some(x => /토론 판정에서 멈췄/.test(x)), '새 길에서 옛 글 없음');
   assert.equal(txt.filter(x => /^ZEN: 🗂/.test(x)).length, 1, '머리 줄 한 번');
   const o2 = io();
-  await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH }] }, P), ctx(P, { dainAi: true }), o2);
+  await A.runResearch(fakeLLM({ INSP: [{ ...DH }, { ...DH }] }, P), ctx(P, { dainAi: true, dainPass: 'off' }), o2);
   assert.ok(o2.said.some(([a, t]) => a === 'ZEN' && /^🗂 오늘 회의 #2 시작/.test(t)), '다음 회의 #2');
 });
 

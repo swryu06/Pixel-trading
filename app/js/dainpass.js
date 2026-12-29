@@ -1,3 +1,6 @@
+// 🏅 v228.180 다인 통과 넓힘 (대표님: "다인은 기본이 매수 · 반대가 너무 심할 때만 반대 · 아니면 크기를 줄여서")
+//  누구: 다인까지 온 회의 후보 전부 (점수 문턱 없음) · 크기 = 다인 반대 강도(확신): <40 ×1 · 40~59 ×0.75 · 60~79 ×0.5 · 80↑ 안 삼(회의 끝 · 예전 그대로)
+//  심각한 이유(아래 dpSerious)는 그대로 멈춤 · 배수는 한 번만 (꼬리표 dp + dpk · 💪·🛎·⚖ 는 둘 다 뗌) · 쉼은 dp 꼬리표 거래 전부로 셈 · 기록: 다인 '안 삼'이었던 것(would) vs 실제
 // 🏅 v228.175 고득점 다인 통과 (대표님: "가산점이나 압도적 점수인 애들은 다인이 관망 덜 하게 · 웬만한 이유 아니면 통과하게")
 //  왜: 일주일 가까이 회의 매수 0 · 점수 +4.44 · +4.19 · +3.86 후보가 '다인 관망 (확신 32~40) · 바로 위 저항·매도벽' 하나로 끝남
 //  누구: 회의 점수판 합계(카드 점수 · 🏅 점수 가산과 같은 자 = 합계 − 영점 몫) ≥ 3.0 (점수 가산 3점↑ 칸과 같음)
@@ -17,7 +20,7 @@ import { flagsOf, terrible, winRead } from './inspterr.js';
 import { S4_EXC_TXT } from './strong4.js';
 import { warnBlock } from './market.js';
 
-export const DPS = Object.freeze({ lo: 3.0 /* = 🏅 점수 가산 3점↑ 칸 (scorebonus SB.lo · 테스트가 같은지 봄) */, k: 0.5, conf: 70, n: 15, minN: 8, sumMin: 0, offMs: 3 * 86400e3, st: 'dainPassSt', keep: 60, minKRW: 6000 });
+export const DPS = Object.freeze({ bands: Object.freeze([[40, 1], [60, 0.75], [80, 0.5]]) /* v228.180 반대 강도 < 문턱 → 배수 · 80↑ 안 삼 */, lo: 3.0 /* = 🏅 점수 가산 3점↑ 칸 (scorebonus SB.lo · 테스트가 같은지 봄) */, k: 0.5, conf: 70, n: 15, minN: 8, sumMin: 0, offMs: 3 * 86400e3, st: 'dainPassSt', keep: 60, minKRW: 6000 });
 // 확신 70↑ 이면 멈추는 단단한 위험 칸 (agents RISKS) · resistance(바로 위 저항·매도벽) · no_volume(거래대금 없이 오름)은 보통 이유
 export const DP_HARD = Object.freeze({ notice: '유의·종료 공지', btc_drop: 'BTC 급락', thin_book: '호가 얇음·밀림 큼', downtrend: '하락 추세', chasing_top: '꼭대기 추격', sell_pressure: '체결 매도 쏠림', data_conflict: '데이터 충돌' });
 const DP_SOFT = Object.freeze({ resistance: '바로 위 저항·매도벽', no_volume: '거래대금 없이 오름' });
@@ -29,6 +32,8 @@ const kd = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
 const rtOf = cfg => { const v = ((+cfg?.feePct || 0) + (+cfg?.slippagePct || 0)) * 2; return fin(v) && v > 0 ? v : 0.18; };
 export const dpMode = cfg => (cfg?.dainPass === 'off' ? 'off' : 'live');
+// v228.180 반대 강도(다인 확신) → 크기 배수 · null = 안 삼 (80↑) · 확신 모르면 ×0.5
+export const dpK = c => { if (c == null || !fin(+c)) return DPS.k; for (const [lt, k] of DPS.bands) if (+c < lt) return k; return null; };
 
 // ── 상태 { day: { k, n, m: [] }, log: [], off?: { until, at, n, s }, from } ─────
 let ST = null;
@@ -43,7 +48,7 @@ export const _dpReset = () => { ST = null; };
 
 // ── 자격 (순수): 카드 점수 = 합계 − 영점 몫 (🏅 점수 가산 sbApply 와 같은 자) ─────
 export const dpScore = row => (!row || row.ai0 || row.pre || !fin(+row.total) ? null : r2(+row.total - (fin(+row.zcT) ? +row.zcT : 0)));
-export const dpElig = row => { const t = dpScore(row); return t != null && t >= DPS.lo - 1e-9; };
+export const dpElig = row => !!row && typeof row === 'object'; // v228.180 점수 문턱 없음 (다인까지 온 후보 전부 · DPS.lo 는 예전 기록용)
 
 // ── 스스로 지키기 ─────
 const tOpen = t => Date.parse(t?.opened || '') || +t?.openedAt || Date.parse(t?.at || '') || 0;
@@ -65,7 +70,9 @@ export function dpPhase(cfg, now = Date.now(), st = dpState()) {
 }
 const jTrades = () => { try { const t = load('journal', []); return Array.isArray(t) ? t : []; } catch { return []; } };
 // 다인 감사(inspect.js) 자리: ⚙ 입뺀 장치(inspTerr)가 꺼져 있어도 이 후보는 '형편없음'만 막음 (실전일 때 · 쉼 아님)
-export const dpInsp = (cfg, row, now = Date.now()) => { try { return dpMode(cfg) !== 'off' && cfg?.mode !== 'hand' && dpElig(row) && dpPhase(cfg, now) === 'live'; } catch { return false; } };
+//  v228.180: 감사 막음은 그대로 멈춤 → 감사를 '형편없음만'으로 누그러뜨리는 건 예전 고득점(3.0↑)만 (점수 문턱 없는 넓힘에 안 퍼짐)
+export const dpHi = row => { const t = dpScore(row); return t != null && t >= DPS.lo - 1e-9; };
+export const dpInsp = (cfg, row, now = Date.now()) => { try { return dpMode(cfg) !== 'off' && cfg?.mode !== 'hand' && dpHi(row) && dpPhase(cfg, now) === 'live'; } catch { return false; } };
 
 // ── 심각한 이유 (순수에 가까움) → 이유 글 | '' ─────
 //  o: { z, dp, warn (유의 글), hv, held, flags ([{ id, ko, sev }]), tight }
@@ -110,23 +117,25 @@ export function dpTry(o = {}) {
   let flags = [], tight = false;
   try { if (o.table && typeof o.table === 'object') { flags = flagsOf(o.table, o.pick, { warn: '' }); tight = winRead().tight; } } catch { flags = []; }
   const ser = dpSerious({ z, dp: o.dp, warn, hv: !!o.hv, held: !!o.held, flags, tight });
-  if (ser) { say(`🏅 ${nm}: 점수 ${t} 고득점이지만 ${ser}라 다인 관망 그대로`); return null; }
+  if (ser) { say(`🏅 ${nm}: ${ser}라 다인 관망 그대로`); return null; }
   const st = dpState();
   const g = dpGuard(st, jTrades(), { now, mode: cfg.mode || 'dry' }); if (g.length) { stSave(); for (const s of g) say(s); }
   if (dpPhase(cfg, now, st) === 'rest') return null;
-  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp);
-  const k = kd(now); if (!st.day || st.day.k !== k) st.day = { k, n: 0, m: [] };
+  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp), k = dpK(c);
+  if (k == null) { say(`🏅 ${nm}: 다인 반대 강도 ${c} (80↑)라 관망 그대로`); return null; }
+  const dk = kd(now); if (!st.day || st.day.k !== dk) st.day = { k: dk, n: 0, m: [] };
   st.day.n = (+st.day.n || 0) + 1; if (Array.isArray(st.day.m) && !st.day.m.includes(mk)) st.day.m.push(mk);
-  st.log.push({ at: now, m: mk, t, ...(c != null ? { c } : {}), w: why }); stSave();
+  st.log.push({ at: now, m: mk, ...(t != null ? { t } : {}), ...(c != null ? { c } : {}), k, wh: 'N' /* 예전이면 안 삼 (would) · 실제는 journal ai.dp·dpk */, w: why }); stSave();
   const codes = (Array.isArray(z.risk_codes) ? z.risk_codes : []).filter(x => typeof x === 'string').slice(0, 8);
-  const line = `🔍 다인: ${nm} 관망이지만 점수 ${t} 고득점이라 넘깁니다 (×${DPS.k} · 이유: ${why})`;
+  const line = `🔍 다인: ${nm} 관망 · 반대 강도 ${c ?? '?'} → ×${k}로 줄여서 통과 (이유: ${why})`;
   say(line);
-  return { q: { t, v: z.verdict, ...(c != null ? { c } : {}), w: why, ...(codes.length ? { cs: codes } : {}) }, warn: `🏅 고득점(${t}점) → 다인 관망 넘음 (이유: ${why}) → 리스크 위원회·승우가 정함 (사면 ×${DPS.k})`, say: line };
+  return { q: { t, v: z.verdict, ...(c != null ? { c } : {}), k, w: why, ...(codes.length ? { cs: codes } : {}) }, warn: `🏅 다인 반대 강도 ${c ?? '?'} → 관망 넘음 (이유: ${why}) → 리스크 위원회·승우가 정함 (사면 ×${k})`, say: line };
 }
 // 꼬리표 (agents 마지막 return · 승우가 샀을 때만) · prev: 다른 꼬리표 묶음 ({ ai }) · 크기는 주문 직전 ×0.5 (곱함)
 export function dpTag(z, a, bh, prev = {}, out = {}) {
   if (!z?.dp || !a || a.decision !== 'BUY' || bh) return {};
-  return { dpz: 1, ai: { ...((prev && prev.ai) || out?.ai || {}), dp: 1 } };
+  const k = +z.dp.k; // v228.180 반대 강도 배수 (없으면 예전 ×0.5)
+  return { dpz: 1, ai: { ...((prev && prev.ai) || out?.ai || {}), dp: 1, ...(fin(k) && k > 0 && k <= 1 ? { dpk: k } : {}) } };
 }
 // 주문 직전 크기 (결재 카드 pd): 지금 크기 × 0.5 (다른 배수와 곱함) · 6,000원 아래면 6,000원 (원래보다 크게는 안 함) · 맛보기·직접 주문은 그대로
 export function dpShrink(pd, cfg = {}) {
@@ -134,7 +143,8 @@ export function dpShrink(pd, cfg = {}) {
   pd.dpDone = 1;
   if (pd.probe || cfg.mode === 'hand') return null;
   if (pd.ai.mf || pd.ai.wm || pd.ai.s4) return null; // 🔧 검토: 🛎 바닥 ×0.3 · ⚖ 구제 · 💪 ×1 이 크기를 정함 (겹쳐 곱하지 않음 · 그 장치들은 꼬리표 dp 도 뗌)
-  const k = DPS.k;
+  const k0 = +pd.ai.dpk, k = fin(k0) && k0 > 0 && k0 <= 1 ? k0 : DPS.k; // v228.180 반대 강도 배수 (한 번만)
+  if (k >= 1) return { krw: +pd.krw || 0, tot: +pd.krw || 0, k: 1 };
   const loss = krw => { const v = Math.round(krw * ((+pd.stopPct || 0) + rtOf(cfg)) / 100), o = +pd.maxLossKRW; return fin(o) && o > 0 ? Math.min(o, v) : v; };
   if (pd.dca && +pd.dca.S > 0) {
     const S = +pd.dca.S, S1 = Math.floor(S * k), f = S1 / S;
@@ -152,7 +162,7 @@ export function dpShrink(pd, cfg = {}) {
   if (!(krw > 0) || krw >= tot) return { krw: tot, tot, k: 1 };
   if (pd.split?.rest > 0) { const f = krw / tot, first = Math.floor(pd.krw * f); pd.split.rest = Math.floor(krw - first); pd.krw = first; } else pd.krw = krw;
   pd.maxLossKRW = loss(krw);
-  try { const q = Array.isArray(pd.humanQA) ? pd.humanQA[0] : null; if (q && typeof q.q === 'string') q.q += ` · 🏅 고득점 다인 통과 ×${r2(krw / tot)} (${won(krw)}원)`; } catch { /* 글만 */ }
+  try { const q = Array.isArray(pd.humanQA) ? pd.humanQA[0] : null; if (q && typeof q.q === 'string') q.q += ` · 🏅 다인 통과 ×${r2(krw / tot)} (${won(krw)}원)`; } catch { /* 글만 */ }
   return { krw, tot, k: r2(krw / tot) };
 }
 
@@ -162,7 +172,7 @@ export function dpInstall(Engine) {
   P.dpInst = 1;
   const o = P.approveNow; if (typeof o !== 'function') return;
   P.approveNow = async function (...a) {
-    try { const pd = this.st?.pending; if (pd?.ai?.dp && !pd.dpDone) { const r = dpShrink(pd, this.cfg || {}); if (r && r.k < 1) this.log?.(`🏅 ${pd.name || pd.market}: 고득점 다인 통과 ×${r.k} → ${won(r.tot)}원 → ${won(r.krw)}원`, 'GUARD'); } } catch { /* 크기 그대로 */ }
+    try { const pd = this.st?.pending; if (pd?.ai?.dp && !pd.dpDone) { const r = dpShrink(pd, this.cfg || {}); if (r && r.k < 1) this.log?.(`🏅 ${pd.name || pd.market}: 다인 통과 ×${r.k} → ${won(r.tot)}원 → ${won(r.krw)}원`, 'GUARD'); } } catch { /* 크기 그대로 */ }
     return o.apply(this, a);
   };
 }

@@ -79,7 +79,7 @@ test('🔧 다인 못 봄 + 승우 한도 다 씀 → zocap 으로 멈춤 (토�
 test('📝 v229 엔진 표시(ctx.zenOff) 없는 옛 길만 예전 도현 판정 · ⚙ 끔은 무시 · 화면 이름은 늘 다인', async () => {
   mem.clear();
   const llm = fakeLLM({}, PICKS);
-  const r = await runResearch(llm, ctx(null, { zenOff: undefined }), io());
+  const r = await runResearch(llm, ctx(null, { zenOff: undefined }, { dainPass: 'off' /* 🏅 v228.180 예전 길 */ }), io());
   assert.ok(llm.calls.includes('ZEN')); assert.equal(r.zo, undefined); assert.equal(r.reason, 'zen');
   assert.equal(N.dispWho('ZEN', { zenOff: false }), 'INSP'); assert.equal(N.dispName('ZEN', { zenOff: false }), '다인');
   assert.equal(N.dispWho('BLITZ', S.DEFAULT_SETTINGS), 'INSP', '성안도 다인으로 보임 (기록 키는 BLITZ)');
@@ -177,6 +177,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.176';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.180';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });
