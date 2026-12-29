@@ -201,17 +201,17 @@ test('돌리기 (📈 v228.173 v1.0 장부): 쓰는 기계만 · 토스 키 있�
   for (const s of ['VOO', 'SPXL', 'TQQQ', 'NVDL']) assert.ok(seen.some(x => x.url.endsWith('/yahoo/chart/' + s)), s);
   assert.ok(!seen.some(x => /TSLL|SPXS|SQQQ|SPXU|UPRO/.test(x.url)), 'NVDL 100% 면 TSLL 안 받음 · 인버스 없음');
   for (const x of seen) { assert.equal(x.h['x-relay-key'], 'RELAYSECRET123'); assert.equal(x.h.authorization, undefined, '앱은 Authorization(토스 키) 안 보냄'); assert.equal(x.h.Authorization, undefined); }
-  const st = io.load('stockMock'); assert.equal(st.v, 2); assert.equal(st.src, 'yahoo'); assert.equal(st.srcNote, '토스 시세: 확인 필요 → 야후 사용');
+  const st = io.load('stockMock'); assert.equal(st.v, 2); assert.equal(st.src, 'yahoo'); assert.equal(st.srcNote, '토스 시세 못 받음 → 야후 대신 사용');
   assert.deepEqual(Object.keys(st.pend).sort(), ['core.SPXL', 'core.TQQQ', 'swing.NVDL', 'vault.VOO']);
   assert.deepEqual(st.deps.map(x => [x.id, x.usd, x.src]), [['start', 10000, 'start']]);
   const logs = JSON.stringify(io.load('stockLog'));
   for (const s of ['RELAYSECRET123', 'TGSECRET', 'x-relay-key']) assert.ok(!logs.includes(s), s);
-  assert.match(logs, /토스 시세 확인 필요 → 야후/);
+  assert.match(logs, /토스 시세 못 받음 → 야후 대신/);
   // 할 일 없으면 요청 안 함
   const n0 = seen.length; assert.equal(await R.step(), 'idle'); assert.equal(seen.length, n0);
   // 카드 글
   const cd = R.card(t);
-  assert.equal(cd.status, 'v1.0 모의 매매 중 · 30:50:20'); assert.ok(cd.head.some(l => l === '시세 출처: 야후 (토스 시세: 확인 필요 → 야후 사용)'));
+  assert.equal(cd.status, 'v1.0 모의 매매 중 · 30:50:20'); assert.ok(cd.head.some(l => l === '시세 출처: 야후 (토스 시세 못 받음 → 야후 대신 사용)'));
   const sec = h => cd.secs.find(x => x.h === h)?.lines || [];
   assert.deepEqual(sec('💼 지갑 (30:50:20)').slice(0, 3), ['🏦 금고 VOO $3,000 (30%) · 대기 $3,000', '⚔ 본진 SPXL/TQQQ $5,000 (50%) · 대기 $5,000', '🎯 스윙 NVDL $2,000 (20%) · 대기 $2,000']);
   assert.ok(sec('🕒 다음').some(l => /^다음 체결: KST \d+\/\d+ \d\d:\d\d · 🤖 VOO 매수 · 🤖 SPXL 매수 · 🤖 TQQQ 매수 · 🤖 NVDL 매수$/.test(l)), sec('🕒 다음').join('|'));
@@ -219,6 +219,13 @@ test('돌리기 (📈 v228.173 v1.0 장부): 쓰는 기계만 · 토스 키 있�
   // 토스가 야후와 맞으면 토스 (새 기계)
   const io2 = memIO(), R2 = M.makeStockMock({ io: io2, cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => true, fetchImpl: fakeNet({ yBars: b, toss: 'ok' }), now: () => t });
   await R2.step(); assert.equal(R2.info().src, 'toss'); assert.equal(io2.load('stockMock').src, 'toss');
+  // 🔑 v228.181 야후와 달라도 토스 기본 (알림 글만) · 야후 못 받아도 토스
+  const bY = b.map(x => ({ ...x, c: x.c * 1.3, ac: x.ac * 1.3, o: x.o * 1.3, h: x.h * 1.3, l: x.l * 1.3 }));
+  const nY = fakeNet({ yBars: bY, toss: 'ok' }), nT = fakeNet({ yBars: b, toss: 'ok' });
+  const R2b = M.makeStockMock({ io: memIO(), cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => true, fetchImpl: async (u, o) => (u.includes('/toss/') ? nT : nY)(u, o), now: () => t });
+  await R2b.step(); assert.equal(R2b.info().src, 'toss'); assert.equal(R2b.info().note, M.TOSS_NOTE.diff);
+  const R2c = M.makeStockMock({ io: memIO(), cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => true, fetchImpl: async (u, o) => (u.includes('/yahoo/chart') ? { ok: false, status: 502, json: async () => ({}) } : nT(u, o)), now: () => t });
+  await R2c.step(); assert.equal(R2c.info().src, 'toss'); assert.equal(R2c.info().note, M.TOSS_NOTE.ok);
   // 토스 키 없음 → 야후 (토스 안 부름)
   const seen3 = [], R3 = M.makeStockMock({ io: memIO(), cfg: () => cfg, writer: () => true, base: () => 'https://x', relayKey: () => 'k', tossKey: async () => false, fetchImpl: fakeNet({ yBars: b, toss: 'ok', seen: seen3 }), now: () => t });
   await R3.step(); assert.equal(R3.info().src, 'yahoo'); assert.equal(R3.info().note, '토스 키 없음 → 야후'); assert.ok(!seen3.some(x => x.url.includes('/toss/')));

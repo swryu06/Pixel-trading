@@ -28,7 +28,7 @@ export const YH_PATH = Object.freeze({ chart: s => `/yahoo/chart/${s}`, intra: s
 //  → 서버가 토큰을 넣기 전엔 토스 조회가 실패(401 등)하고, 그러면 늘 야후로 (확인 필요)
 export const TOSS_CANDLES = '/toss/api/v1/candles';
 export const SRC_KO = Object.freeze({ yahoo: '야후', toss: '토스' });
-export const TOSS_NOTE = Object.freeze({ nokey: '토스 키 없음 → 야후', check: '토스 시세: 확인 필요 → 야후 사용', ok: '토스 시세 확인됨' });
+export const TOSS_NOTE = Object.freeze({ nokey: '토스 키 없음 → 야후', check: '토스 시세 못 받음 → 야후 대신 사용', ok: '토스 시세 사용', diff: '토스 시세 사용 (야후와 다름 · 토스 기준)' });
 
 const fin = x => typeof x === 'number' && Number.isFinite(x);
 const r2 = x => Math.round(x * 100) / 100;
@@ -935,21 +935,22 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
     return [p1, p2].filter(Boolean);
   };
   // 시세 고르기: 토스 키가 서버에 있으면 6시간에 한 번 토스를 야후와 비교 → 맞으면 토스 · 아니면 야후
+  // 🔑 v228.181 토스 키 있으면 토스 시세가 기본 · 야후는 토스 실패 때 대신 + 6시간에 한 번 검산 (달라도 토스 사용 · 알림만)
   async function bars(sym, t) {
     let key = null; try { key = typeof tossRun === 'function' ? true : await tossKey(); } catch { key = null; }
     if (key !== true) { M.src = 'yahoo'; M.note = key === false ? TOSS_NOTE.nokey : ''; return yahoo(sym); }
-    if (M.toss.key !== true || t - M.toss.at > MOCK_T.tossProbeMs) {
-      M.toss = { at: t, ok: false, key: true, mode: '' };
-      const yb = await yahoo(sym);
-      let tb = null; try { const pg = await toss(sym); for (const md of TOSS_DAY_MODES) { const x = tossBars(pg, md); if (!tb) tb = x; if (tossAgrees(x, yb)) { tb = x; M.toss.mode = md; break; } } } catch { tb = null; }
-      M.toss.ok = !!tb && !!M.toss.mode;
-      log({ kind: 'quote', sym, msg: M.toss.ok ? '토스 시세 확인됨 → 토스' : '토스 시세 확인 필요 → 야후', data: { src: M.toss.ok ? 'toss' : 'yahoo', n: tb ? tb.length : 0 } }, t);
-      if (!M.toss.ok) { M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yb; }
-      M.src = 'toss'; M.note = TOSS_NOTE.ok; return tb;
+    let pg = null; try { pg = await toss(sym); } catch { pg = null; }
+    if (pg) {
+      if (M.toss.key !== true || !M.toss.mode || t - M.toss.at > MOCK_T.tossProbeMs) {
+        let yb = null; try { yb = await yahoo(sym); } catch { yb = null; }
+        let md = ''; if (yb) for (const m of TOSS_DAY_MODES) { if (tossAgrees(tossBars(pg, m), yb)) { md = m; break; } }
+        M.toss = { at: t, ok: true, key: true, mode: md || M.toss.mode || TOSS_DAY_MODES[0], diff: !!yb && !md };
+        log({ kind: 'quote', sym, msg: M.toss.diff ? '토스 시세 사용 (야후와 다름 · 토스 기준)' : '토스 시세 사용', data: { src: 'toss', diff: M.toss.diff } }, t);
+      }
+      try { const tb = tossBars(pg, M.toss.mode); if (tb.length >= 201) { M.src = 'toss'; M.note = M.toss.diff ? TOSS_NOTE.diff : TOSS_NOTE.ok; return tb; } } catch { /* 아래 */ }
     }
-    if (!M.toss.ok) { M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yahoo(sym); }
-    try { const tb = tossBars(await toss(sym), M.toss.mode); if (tb.length >= 201) { M.src = 'toss'; M.note = TOSS_NOTE.ok; return tb; } } catch { /* 아래 */ }
-    M.toss.ok = false; M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yahoo(sym);
+    if (!(t - (M.tossFailAt || 0) < MOCK_T.tossProbeMs)) { M.tossFailAt = t; log({ kind: 'quote', sym, msg: '토스 시세 못 받음 → 야후 대신', data: { src: 'yahoo' } }, t); }
+    M.src = 'yahoo'; M.note = TOSS_NOTE.check; return yahoo(sym);
   }
   async function step0() {
     const t = now();
