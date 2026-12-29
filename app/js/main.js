@@ -151,6 +151,7 @@ import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
+import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
@@ -1923,6 +1924,7 @@ function renderRecord0() {
   { const el = $('#rccard'); if (el) { try { el.innerHTML = rcCardHtml(S.srvView() ? engine.st?.rcView : rcIn(rcSlim(rcViewC(engine.cfg, Date.now(), { trades: J.trades() }), 64000)), esc); rcWire(el); } catch (e) { el.innerHTML = `<p class="empty">루트별 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 👥 v228.119
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
+  { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
   { const el = $('#pbcard'); if (el) { try { el.innerHTML = pbHtml(pbView0(), Date.now()); } catch (e) { el.innerHTML = `<p class="empty">연습 중인 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧪 v228.92

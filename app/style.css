@@ -257,7 +257,7 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .card.folded>:not(h2):not(.foldline){display:none!important}.card.folded{padding-bottom:8px}.card.folded>h2{margin-bottom:4px}
 .foldline{display:none;font-size:12px;color:var(--mute);gap:6px;align-items:center}.card.folded>.foldline{display:flex}.foldline .fl{flex:1;min-width:0}.foldline .fchip{border:2px solid #ddd1c2;padding:0 6px;white-space:nowrap;color:var(--acc)}.foldline .fchip.hide{display:none}
 .lightsheet td:first-child{white-space:nowrap}
-#aicost-card .sb{font-size:12.5px}#aicost-card .sb th,#aicost-card .sb td{padding-left:3px;padding-right:3px}#aicost-card .sb td:not(:first-child){white-space:nowrap}
+#yjscore .sb{font-size:12.5px}#yjscore .sb th,#yjscore .sb td{padding-left:3px;padding-right:3px;vertical-align:top}#yjscore .sb td:not(:first-child),#yjscore .sb th{white-space:nowrap}#yjscore .sb td:last-child{white-space:normal;width:24%}#aicost-card .sb{font-size:12.5px}#aicost-card .sb th,#aicost-card .sb td{padding-left:3px;padding-right:3px}#aicost-card .sb td:not(:first-child){white-space:nowrap}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.grid4 div{background:var(--well);padding:6px;text-align:center}.grid4 span{display:block;color:var(--mute);font-size:11px}.grid4 b{font-weight:400;font-size:15px}.grid4 div.on{outline:2px solid var(--acc)} /* 🕒 v173 시간대 칸 */
 /* 📱 v174 화면 업그레이드: 💼 보유 코인 카드 · 📈 자산 곡선 · 📅 손익 달력 · 🔮 이때 샀다면 · 📍 차트 이유 */
 .holdcards{margin-top:12px;display:grid;gap:10px}.holdcards.hide{display:none}
