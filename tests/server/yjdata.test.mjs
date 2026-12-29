@@ -229,3 +229,27 @@ test('📈 고침: 유진 전용 길이 401 을 계속 주면 (권한 없음) �
   t += 31 * 60e3; await tz.op('yjOrderbook', { sym: '005930' });
   assert.equal(S.hits.filter(h => h.p === '/api/v1/orderbook').length, 4);
 });
+
+// 📈 v228.186 3단계: 시장 방향용 지수 ETF (069500·229200·SPY·QQQ) 는 1분봉 조회만 받아 줌 (읽기만) · 다른 yj 조회는 그대로 막힘 · 주식팀 다른 종목은 1분봉도 막힘
+test('📈 서버 v228.186: 지수 ETF 는 yjCandles1m 만 (GET /api/v1/candles 1m · 계좌 머리글 없음) · 호가·체결·유의사항·값·종목 정보는 막힘', async () => {
+  assert.deepEqual([...YJ.proxy], ['069500', '229200', 'SPY', 'QQQ']);
+  for (const s of YJ.proxy) { assert.ok(YJ.excl.includes(s), `${s} 는 제외 목록 안`); assert.equal(yjSym(s), '', s); }
+  const F = await fake();
+  try {
+    let clk = NOW; const t = mk(F, { now: () => (clk += 1100) - 1100 });
+    for (const s of YJ.proxy) {
+      const r = await t.op('yjCandles1m', { sym: s, count: 5 });
+      assert.equal(r.ok, true, s); assert.equal(r.sym, s); assert.equal(r.bars.length, 2);
+    }
+    const hits = F.S.hits.filter(h => h.p !== '/oauth2/token');
+    assert.deepEqual(hits.map(h => [h.m, h.p, h.q.symbol, h.q.interval, h.acct]), YJ.proxy.map(s => ['GET', '/api/v1/candles', s, '1m', '']));
+    const n = F.S.hits.length;
+    for (const s of ['091160', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']) assert.equal((await t.op('yjCandles1m', { sym: s })).ok, false, `${s} 1분봉 막힘`);
+    for (const s of YJ.proxy) {
+      for (const op of ['yjOrderbook', 'yjTrades', 'yjWarnings', 'yjLimits']) assert.equal((await t.op(op, { sym: s })).ok, false, `${op} ${s}`);
+      assert.deepEqual((await t.op('yjPrices', { syms: [s] })).list, []); assert.deepEqual((await t.op('yjStocks', { syms: [s] })).list, []);
+    }
+    assert.equal(F.S.hits.length, n, '막힌 것은 토스를 부르지도 않음');
+    assert.ok(!YJ_OPS.some(o => /order(?!book)|cancel|plan|sell|buy/i.test(o)), '유진 일 이름에 주문 없음');
+  } finally { F.close(); }
+});

@@ -36,7 +36,8 @@ export const PATHS = Object.freeze({
 //  토큰은 위의 같은 하나 (새 토큰 안 받음) · 한도는 x-ratelimit 헤더를 읽어 같이 셈 → 유진은 가장 뒤 (미국 v1.0·국내 4칸 먼저 · 그룹 초당 한도의 절반까지만 · 429 면 Retry-After 만큼 쉼)
 //  유진 쪽은 다시 시도하지 않음 (한 번 · 401 만 토큰 새로 한 번) → 앱 엔진이 다음 박자에 다시
 export const YJ = Object.freeze({
-  excl: Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']), // 주식팀 종목 (유진 후보 아님)
+  excl: Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']), // 주식팀 종목 · 지수 ETF (유진 후보 아님)
+  proxy: Object.freeze(['069500', '229200', 'SPY', 'QQQ']), // 📈 v228.186 시장 방향용 지수 ETF: 1분봉 조회(yjCandles1m)만 받아 줌 (읽기만 · 다른 yj 조회·주문은 그대로 막힘)
   krRe: /^[0-9A-Z]{6}$/, usRe: /^[A-Z]{1,5}(?:[.-][A-Z]{1,2})?$/,
   venues: Object.freeze({ KR: Object.freeze(['KOSPI', 'KOSDAQ']), US: Object.freeze(['NYSE', 'NASDAQ', 'AMEX']) }),
   share: 0.5, laneGapMs: 300, defLim: 2, masterMax: 8000, dropGapMs: 10 * 60e3, denyMs: 30 * 60e3, // 유진 401: 토큰 버리기는 10분에 한 번 · 새 토큰으로도 401 이면 그 길 30분 쉼
@@ -613,7 +614,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
       return { ok: true, list: (Array.isArray(a) ? a : []).filter(x => syms.includes(String(x?.symbol || '').toUpperCase())).map(x => ({ sym: String(x.symbol).toUpperCase(), ts: ms(x.timestamp), px: nn(x.lastPrice), cur: cur(x.currency) })), rx: now() };
     },
     async yjCandles1m(q) {
-      const sym = needSym(q?.sym), before = /^[0-9T:+\-.Z]{10,40}$/.test(String(q?.before || '')) ? String(q.before) : null;
+      const px = String(q?.sym ?? '').trim().toUpperCase(), sym = YJ.proxy.includes(px) ? px : needSym(q?.sym), before = /^[0-9T:+\-.Z]{10,40}$/.test(String(q?.before || '')) ? String(q.before) : null;
       const r = (await yjGet(PATHS.candles, { symbol: sym, interval: '1m', count: Math.min(200, Math.max(1, Math.round(+q?.count || 30))), ...(before ? { before } : {}) }))?.result;
       if (!Array.isArray(r?.candles)) throw errOf('shape', '토스 분봉 모양 이상');
       return { ok: true, sym, cur: cur(r.candles[0]?.currency), bars: r.candles.slice(0, 200).map(x => [ms(x?.timestamp), nn(x?.openPrice), nn(x?.highPrice), nn(x?.lowPrice), nn(x?.closePrice), nn(x?.volume)]), next: r.nextBefore ? String(r.nextBefore).slice(0, 40) : null, rx: now() };

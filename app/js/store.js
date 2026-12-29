@@ -1061,7 +1061,7 @@ export const DEFAULT_SETTINGS = {
   stockLimDayPct: 60,
   stockLimOrdUSD: 300,
   stockLimDayUSD: 1000,
-  yjStock: 'data',               // 📈 v228.184 유진 주식 두뇌 (yjsdata.js · 서버 앱만): 'data' 데이터 점검 (토스 조회만 · 주문 없음) · 'off' 끔 (조회 0번)
+  yjStock: 'scan',               // 📈 v228.186 유진 주식 두뇌 (yjsdata.js · yjsscan.js · 서버 앱만): 'scan' 스캔 (데이터 + 거르기·지표 · 주문 없음) · 'data' 데이터 점검만 (2단계) · 'off' 끔 (조회 0번)
   yjStockWatch: 20,              // 📈 v228.184 유진 주식 두뇌 관찰 종목 수 (시장마다 · 1~20)
   krTeam: 'live',                // 🇰🇷 v228.183 국내 4칸 (35:25:15:25 · 시드 50만 원 · stockkr.js): 'live' 실전 (서버 앱 + 서버 모드 + 토스 + 국내 영업일 + 원화 충분할 때만 · 아니면 그날 그림자) · 'shadow' 그림자만 · 'off' 끔
   stockSumAt: '18:00',            // 🧠 v228.174 아이 하루 요약 시각 (한국 시각 HH:MM · 'off' 끔)

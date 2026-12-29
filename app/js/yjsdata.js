@@ -8,18 +8,23 @@
 //  지연은 아직 모름 (실시간인지 지연 시세인지) → 재서 보여 줌 (가정하지 않음)
 //  키·토큰·계좌 번호는 이 파일에 없음 · 쓰는 것: 시세·종목 정보·장 달력·순위만
 import { openKV } from './idb.js';
+import { yjcViewIn, yjcCardHtml } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너 (그리기·폰 거르개만 여기서 · 스캐너 자체는 main.js 가 붙여 줌)
 
 export const YJS_DB = 'pt-yjs';
-export const YJS_MODES = Object.freeze(['off', 'data']);
-export const yjsMode = c => (c?.yjStock === 'off' ? 'off' : 'data');
+export const YJS_MODES = Object.freeze(['off', 'data', 'scan']); // 📈 v228.186: 'scan' = 데이터 + 스캐너·지표 (기본 · 주문 없음) · 'data' = 2단계만 · 'off' = 조회 0번
+export const yjsMode = c => (c?.yjStock === 'off' ? 'off' : c?.yjStock === 'data' ? 'data' : 'scan');
 export const YJS = Object.freeze({
   tickMs: 5000, callsPerTick: 6, watchDef: 20, watchMax: 20, candMax: 40,
   calMs: 10 * 60e3, rankMs: 10 * 60e3, infoMs: 6 * 3600e3, warnMs: 30 * 60e3, pxMs: 15e3, barMs: 60e3, barGraceMs: 4e3, obMs: 6e3,
-  closeGraceMs: 2e3, staleMs: 3 * 60e3, skewMs: 2 * 60e3, delayedMs: 10 * 60e3, lagN: 60, keepDays: 5, errMax: 80,
+  closeGraceMs: 2e3, staleMs: 3 * 60e3, skewMs: 2 * 60e3, delayedMs: 10 * 60e3, lagN: 60, keepDays: 6, errMax: 80, // 📈 v228.186 keepDays 5 → 6 (오늘 + 지난 5장 · RVOL 기준)
+  histDays: 5, histPerScan: 8, proxyCoolMs: 10 * 60e3, snapChunks: 12, // 📈 v228.186 지난 장 (RVOL) · 지수 ETF 조회 실패 쉬기 · 사진 묶음 상한
   postMs: 20 * 60e3, tailMin: 5, holeTries: 2, warnRetryMs: 5 * 60e3, callMs: 30e3, // v228.184 고침: 장 끝 뒤 마지막 봉 받기 · 빈 분 다시 채우기 · 유의사항 실패 다시 · 조회 하나 최대 시간
 });
 // 주식팀 종목 (미국 v1.0 · 국내 4칸) → 유진 후보 절대 아님
-export const YJS_EXCL = Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']);
+//  📈 v228.186: SPY·QQQ 도 (시장 방향을 보려고 1분봉만 읽는 지수 ETF · 사지 않음)
+export const YJS_EXCL = Object.freeze(['091160', '229200', '069500', '042700', 'VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL', 'SPY', 'QQQ']);
+// 시장 방향용 지수 ETF (1분봉 읽기만 · 스캔 모드에서만 · 관찰 목록·후보에 절대 안 들어감 · 전부 YJS_EXCL 안)
+export const YJS_PROXY = Object.freeze({ KR: Object.freeze(['069500', '229200']), US: Object.freeze(['SPY', 'QQQ']) });
 export const YJS_MKT = Object.freeze({
   KR: Object.freeze({ mc: 'KR', flag: '🇰🇷', tz: 'Asia/Seoul', cur: 'KRW', venues: Object.freeze(['KOSPI', 'KOSDAQ']), open: '09:00', close: '15:30', symRe: /^(?=.*\d)[0-9A-Z]{6}$/, nameBad: /레버리지|인버스|ETN|ETF|선물|스팩|SPAC/i }),
   US: Object.freeze({ mc: 'US', flag: '🇺🇸', tz: 'America/New_York', cur: 'USD', venues: Object.freeze(['NYSE', 'NASDAQ', 'AMEX']), open: '09:30', close: '16:00', symRe: /^[A-Z]{1,5}(?:[.-][A-Z]{1,2})?$/, nameBad: /\b(ETF|ETN|2X|3X|LEVERAGED|INVERSE|ULTRA(PRO)?|BULL|BEAR)\b|레버리지|인버스|ETF|ETN|[23]배|울트라/i }),
@@ -186,15 +191,15 @@ export const yjsWatchN = c => { const n = Math.round(Number(c?.yjStockWatch)); r
 
 // ── 상태 (시장 하나)
 function mk0(mc) {
-  return { mc, cal: null, calAt: 0, date: '', phase: 'unknown', master: { d: '', set: new Set(), venue: {}, n: 0, at: 0, todo: [] }, rankAt: 0, rankedAt: 0, cands: [], info: {}, warn: {}, elig: {}, watch: [], series: {}, px: {}, ob: {}, lags: [], barLags: [], rot: 0, pxAt: 0, obAt: 0, err: '', errAt: 0, okAt: 0, rej: {}, rate: { until: {}, n: 0 }, calls: 0, skew: 0 };
+  return { mc, cal: null, calAt: 0, date: '', phase: 'unknown', master: { d: '', set: new Set(), venue: {}, n: 0, at: 0, todo: [] }, rankAt: 0, rankedAt: 0, cands: [], info: {}, warn: {}, elig: {}, watch: [], series: {}, proxy: {}, hist: {}, px: {}, ob: {}, lags: [], barLags: [], rot: 0, obN: 0, trN: 0, pxAt: 0, obAt: 0, err: '', errAt: 0, okAt: 0, rej: {}, rate: { until: {}, n: 0 }, calls: 0, skew: 0 };
 }
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 // 조회 → 토스 한도 그룹 (server/toss.mjs tossGroup 과 같음) · 한도 양보는 그 그룹만 쉼 (다른 그룹 조회는 계속)
 export const YJS_GROUP = Object.freeze({ yjCalendar: 'MARKET_INFO', yjMaster: 'STOCK_ALL', yjStocks: 'STOCK', yjWarnings: 'STOCK', yjRankings: 'RANKING', yjPrices: 'MARKET_DATA', yjOrderbook: 'MARKET_DATA', yjTrades: 'MARKET_DATA', yjLimits: 'MARKET_DATA', yjCandles1m: 'MARKET_DATA_CHART' });
 
 // tossRun(op, arg) → 답 (server/toss.mjs yj* · 서버 앱 크롬에만) · cfg() · now · kvOpen() → { getMany, putMany } (없으면 메모리만)
-export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date.now(), writer = () => true, kvOpen = null, setI = setInterval, clrI = clearInterval, callMs = YJS.callMs } = {}) {
-  const R = { busy: false, timer: null, ticks: 0, last: '', err: '', errAt: 0, calls: 0, kv: null, kvTry: 0, kvNote: '', dirty: new Set(), idx: null, mode: 'data' };
+export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date.now(), writer = () => true, kvOpen = null, scan = null, setI = setInterval, clrI = clearInterval, callMs = YJS.callMs } = {}) {
+  const R = { busy: false, timer: null, ticks: 0, last: '', err: '', errAt: 0, calls: 0, kv: null, kvTry: 0, kvNote: '', dirty: new Set(), idx: null, mode: 'data', snapQ: new Map(), scanErr: '', scanErrAt: 0 };
   const MK = { KR: mk0('KR'), US: mk0('US') };
   const C = () => { try { return cfg() || {}; } catch { return {}; } };
   class Stop extends Error {}
@@ -227,8 +232,9 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
   }
   async function flush() {
     for (const key of R.dirty) { const [, mc, d] = key.split('|'); if (MK[mc]?.date !== d) R.dirty.delete(key); } // 지난 날 것은 버림 (저장소가 없을 때 쌓이지 않게)
-    if (!kvOpen) { R.dirty.clear(); return; } // 메모리만
-    const k = await kv(); if (!k || !R.dirty.size) return;
+    for (const [key, x] of R.snapQ) if (MK[x.mc]?.date !== x.d) R.snapQ.delete(key);
+    if (!kvOpen) { R.dirty.clear(); R.snapQ.clear(); return; } // 메모리만
+    const k = await kv(); if (!k || (!R.dirty.size && !R.snapQ.size)) return;
     const put = {}, del = [], idx = R.idx || (R.idx = {});
     for (const key of R.dirty) {
       const [kind, mc, d, sym] = key.split('|'), m = MK[mc];
@@ -241,15 +247,21 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       const L = idx[mc] || {}, ds = Object.keys(L).sort();
       for (const d of ds.slice(0, Math.max(0, ds.length - YJS.keepDays))) { for (const s of L[d]) del.push(`bars:${mc}:${d}:${s}`); del.push(`master:${mc}:${d}`); delete L[d]; }
     }
+    const SI = obj(idx.snap) || (idx.snap = {}); // 📈 v228.186 스캔 사진 (종목·날짜마다 60분 묶음 · 같은 날짜 수만 지킴)
+    for (const [key, x] of R.snapQ) { put[key] = x.json; const L = ((SI[x.mc] ||= {})[x.d] ||= {}); L[x.sym] = Math.max(+L[x.sym] || 0, x.k); }
+    for (const mc of YJS_MCS) {
+      const L = obj(SI[mc]) || {}, ds = Object.keys(L).sort();
+      for (const d of ds.slice(0, Math.max(0, ds.length - YJS.keepDays))) { for (const [s, km] of Object.entries(obj(L[d]) || {})) for (let i = 0; i <= Math.min(YJS.snapChunks, +km || 0); i++) del.push(`snap:${mc}:${d}:${s}:${i}`); delete L[d]; }
+    }
     put.idx = idx;
-    try { await k.putMany(put, del); R.dirty.clear(); } catch (e) { R.kvNote = `저장 실패: ${short(e, 40)}`; R.kv = null; }
+    try { await k.putMany(put, del); R.dirty.clear(); R.snapQ.clear(); } catch (e) { R.kvNote = `저장 실패: ${short(e, 40)}`; R.kv = null; }
   }
   const lagPush = (m, key, lag) => { const a = m[key]; a.push(Math.round(lag)); if (a.length > YJS.lagN) a.splice(0, a.length - YJS.lagN); };
 
   // 장 날짜가 바뀌면 그날 것 새로 (지난 날 시리즈는 저장소에만)
   function newDay(m, d) {
     if (m.date === d) return;
-    m.date = d; m.series = {}; m.watch = []; m.cands = []; m.elig = {}; m.warn = {}; m.px = {}; m.ob = {}; m.rankAt = 0; m.rankedAt = 0; m.pxAt = 0; m.rej = {}; m.barLags = [];
+    m.date = d; m.series = {}; m.proxy = {}; m.hist = {}; m.watch = []; m.cands = []; m.elig = {}; m.warn = {}; m.px = {}; m.ob = {}; m.rankAt = 0; m.rankedAt = 0; m.pxAt = 0; m.rej = {}; m.barLags = [];
     const t = now(); for (const [s, x] of Object.entries(m.info)) if (!(t - x.at <= YJS.infoMs)) delete m.info[s]; // 오래된 종목 정보 버림 (날마다 쌓이지 않게)
   }
   async function stepCal(m, t) {
@@ -258,7 +270,8 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
     const r = await run(m, 'yjCalendar', { mc: m.mc, date: d });
     const td = r.today;
     if (!td || td.date !== d) { m.cal = { known: false, date: d }; m.calAt = t; m.err = '장 달력 날짜가 다름'; m.errAt = t; return; }
-    m.cal = { known: true, date: d, reg: td.reg && fin(td.reg.s) && fin(td.reg.e) ? { s: td.reg.s, e: td.reg.e } : null };
+    const pd = String(r.prev?.date || '');
+    m.cal = { known: true, date: d, reg: td.reg && fin(td.reg.s) && fin(td.reg.e) ? { s: td.reg.s, e: td.reg.e } : null, prevDate: /^\d{4}-\d{2}-\d{2}$/.test(pd) && pd < d ? pd : '' }; // 앞 거래일 (갭 % 용)
     m.calAt = t;
   }
   async function stepMaster(m, t) {
@@ -324,24 +337,24 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
     if (!se) { se = m.series[s] = yjsSeries(s, m.mc, m.date, m.cal?.reg || null, m.info[s]?.mkt || ''); }
     return se;
   }
-  function takeBars(m, se, r) {
-    const rx = +r.rx || now();
-    if (r.cur && r.cur !== YJS_MKT[m.mc].cur) { bump(se.rej, 'cur', (r.bars || []).length); bump(m.rej, 'cur', (r.bars || []).length); return; }
+  function takeBars(m, se, r, own = true) { // own = 관찰 종목 (저장·시장 셈에 넣음) · false = 지수 ETF (메모리만 · 시장 셈·지연 표본에 안 넣음)
+    const rx = +r.rx || now(), mrej = own ? m.rej : {};
+    if (r.cur && r.cur !== YJS_MKT[m.mc].cur) { bump(se.rej, 'cur', (r.bars || []).length); bump(mrej, 'cur', (r.bars || []).length); return; }
     const recs = [], seen = new Set();
     for (const raw of Array.isArray(r.bars) ? r.bars : []) {
       const n = yjsNorm(raw, { sym: se.sym, mc: m.mc, cur: r.cur, rx, sess: se.sess });
-      if (!n.ok) { if (n.why !== 'out') { bump(se.rej, n.why); bump(m.rej, n.why); if (n.why === 'skew') m.skew++; } continue; }
+      if (!n.ok) { if (n.why !== 'out') { bump(se.rej, n.why); bump(mrej, n.why); if (n.why === 'skew' && own) m.skew++; } continue; }
       if (!n.closed) continue;
-      if (seen.has(n.rec.t)) { bump(se.rej, 'dup'); bump(m.rej, 'dup'); continue; } // 한 답 안에서 같은 봉 두 번
+      if (seen.has(n.rec.t)) { bump(se.rej, 'dup'); bump(mrej, 'dup'); continue; } // 한 답 안에서 같은 봉 두 번
       seen.add(n.rec.t); n.rec.venue = se.venue; recs.push(n.rec);
     }
     const g = yjsMerge(se, recs);
-    if (g.revised) { bump(m.rej, 'revised', g.revised); R.dirty.add(`bars|${m.mc}|${m.date}|${se.sym}`); }
-    if (g.conflict - g.revised > 0) bump(m.rej, 'dup_conflict', g.conflict - g.revised);
+    if (g.revised) { bump(mrej, 'revised', g.revised); if (own) R.dirty.add(`bars|${m.mc}|${m.date}|${se.sym}`); }
+    if (g.conflict - g.revised > 0) bump(mrej, 'dup_conflict', g.conflict - g.revised);
     se.lastRx = rx;
     const lb = se.bars[se.bars.length - 1];
-    if (lb) lagPush(m, 'barLags', rx - lb[0]);
-    if (g.added) R.dirty.add(`bars|${m.mc}|${m.date}|${se.sym}`);
+    if (lb && own) lagPush(m, 'barLags', rx - lb[0]);
+    if (g.added && own) R.dirty.add(`bars|${m.mc}|${m.date}|${se.sym}`);
   }
   // 분봉: 한 종목에 한 박자 한 번 · 차례: ① 끝 (지난 받기 뒤 빈 만큼 · 처음엔 200) ② 장 앞부분 (before 로 한 쪽씩) ③ 가운데 빈 분 (같은 구멍 최대 holeTries 번)
   //  성공한 뒤에만 표시 (실패·한도·박자 한도면 다음 박자에 다시) · 장 끝난 뒤 postMs 동안도 받음 (마지막 봉 = 종가 단일가)
@@ -357,38 +370,100 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
   }
   async function stepBars(m, t) {
     if (t % 60e3 < YJS.barGraceMs) return; // 분이 막 바뀐 때는 기다림 (봉이 닫힐 시간)
-    for (const s of m.watch) {
-      const se = seriesOf(m, s), S = se.sess;
-      const doneThrough = Math.floor((t - YJS.closeGraceMs) / 60e3) * 60e3, lastT = se.bars.length ? se.bars[se.bars.length - 1][0] : 0;
-      const tailDone = S && lastT >= S.e; // 마지막 봉 (장 끝) 까지 있음
-      if (t - se.fetchAt >= YJS.barMs && (!se.bars.length || !tailDone)) { // ① 끝
-        const first = !se.bars.length;
-        const missN = first ? 200 : Math.ceil((Math.min(S ? S.e : doneThrough, doneThrough) - lastT) / 60e3);
-        const count = first ? 200 : Math.min(200, Math.max(YJS.tailMin, missN + 2));
-        const r = await run(m, 'yjCandles1m', { sym: s, count });
-        se.fetchAt = t; takeBars(m, se, r);
-        if (first && !r.next) se.back = true; // 더 앞은 없음
-        continue;
-      }
-      if (!S || !se.bars.length) continue;
-      if (!se.back) { // ② 장 앞부분
-        const old = se.bars[0];
-        if (!old || old[0] - 60e3 <= S.s) { se.back = true; continue; }
-        const n0 = se.bars.length;
-        const r2 = await run(m, 'yjCandles1m', { sym: s, count: 200, before: new Date(old[0] - 60e3).toISOString() });
-        takeBars(m, se, r2);
-        se.backN = (se.backN || 0) + 1;
-        if (se.bars.length === n0 || se.bars[0][0] - 60e3 <= S.s || se.backN >= 4) se.back = true; // 더 못 받음 · 다 받음 · 4쪽 넘음 → 그만
-        continue;
-      }
-      const h = holeOf(se); // ③ 가운데 빈 분 (끊겼다 돌아온 뒤 등)
-      if (h) {
-        se.tried[h.key] = (se.tried[h.key] || 0) + 1;
-        const r3 = await run(m, 'yjCandles1m', { sym: s, count: Math.min(200, h.n + 2), before: new Date(h.before).toISOString() });
-        takeBars(m, se, r3);
+    for (const s of m.watch) await barsOne(m, t, seriesOf(m, s), true);
+  }
+  // 한 종목 한 박자 한 번 (own = 관찰 종목 · false = 지수 ETF)
+  async function barsOne(m, t, se, own) {
+    const s = se.sym, S = se.sess;
+    const doneThrough = Math.floor((t - YJS.closeGraceMs) / 60e3) * 60e3, lastT = se.bars.length ? se.bars[se.bars.length - 1][0] : 0;
+    const tailDone = S && lastT >= S.e; // 마지막 봉 (장 끝) 까지 있음
+    if (t - se.fetchAt >= YJS.barMs && (!se.bars.length || !tailDone)) { // ① 끝
+      const first = !se.bars.length;
+      const missN = first ? 200 : Math.ceil((Math.min(S ? S.e : doneThrough, doneThrough) - lastT) / 60e3);
+      const count = first ? 200 : Math.min(200, Math.max(YJS.tailMin, missN + 2));
+      const r = await run(m, 'yjCandles1m', { sym: s, count });
+      se.fetchAt = t; takeBars(m, se, r, own);
+      if (first && !r.next) se.back = true; // 더 앞은 없음
+      return;
+    }
+    if (!S || !se.bars.length) return;
+    if (!se.back) { // ② 장 앞부분
+      const old = se.bars[0];
+      if (!old || old[0] - 60e3 <= S.s) { se.back = true; return; }
+      const n0 = se.bars.length;
+      const r2 = await run(m, 'yjCandles1m', { sym: s, count: 200, before: new Date(old[0] - 60e3).toISOString() });
+      takeBars(m, se, r2, own);
+      se.backN = (se.backN || 0) + 1;
+      if (se.bars.length === n0 || se.bars[0][0] - 60e3 <= S.s || se.backN >= 4) se.back = true; // 더 못 받음 · 다 받음 · 4쪽 넘음 → 그만
+      return;
+    }
+    const h = holeOf(se); // ③ 가운데 빈 분 (끊겼다 돌아온 뒤 등)
+    if (h) {
+      se.tried[h.key] = (se.tried[h.key] || 0) + 1;
+      const r3 = await run(m, 'yjCandles1m', { sym: s, count: Math.min(200, h.n + 2), before: new Date(h.before).toISOString() });
+      takeBars(m, se, r3, own);
+    }
+  }
+  // 📈 v228.186 지수 ETF 1분봉 (시장 방향 읽기만 · 스캔 모드만 · 박자 한도 안 · 관찰 종목 다음 · 메모리만 · 후보 아님)
+  //  옛 서버 (이 종목 조회를 안 받아 줌) 면 실패 → 그 종목만 쉼 (3번 뒤 10분) · 시장 오류 칸은 안 건드림
+  async function stepProxy(m, t) {
+    if (t % 60e3 < YJS.barGraceMs) return;
+    for (const s of YJS_PROXY[m.mc] || []) {
+      let se = m.proxy[s];
+      if (!se) se = m.proxy[s] = yjsSeries(s, m.mc, m.date, m.cal?.reg || null, 'proxy');
+      if (!se.sess && m.cal?.reg) se.sess = { ...m.cal.reg };
+      if ((se.cool || 0) > t) continue;
+      const e0 = m.err, a0 = m.errAt;
+      try { await barsOne(m, t, se, false); se.failN = 0; } catch (e) {
+        if (!(e instanceof Stop) || e.message !== 'fail') throw e;
+        se.failN = (se.failN || 0) + 1; se.err = m.err; m.err = e0; m.errAt = a0;
+        se.cool = t + (se.failN >= 3 ? YJS.proxyCoolMs : YJS.barMs);
       }
     }
   }
+  // 📈 v228.186 지난 장 기록 (RVOL·갭 용 · 저장소에서 하루 한 번 · 종목마다 가까운 histDays 장) → [{ date, s, e, tv: [[t, 거래량]], lastT, lastC }]
+  async function histLoad(m, syms) {
+    if (!m || !m.date) return;
+    const need = (Array.isArray(syms) ? syms : []).filter(s => m.hist[s]?.d !== m.date).slice(0, YJS.histPerScan);
+    if (!need.length) return;
+    const k = await kv(); if (!k || typeof k.getMany !== 'function') return; // 저장소 없음 → 지난 장 모름 (RVOL = 기록 모자람)
+    const L = obj(R.idx?.[m.mc]) || {}, ds = Object.keys(L).filter(d => d < m.date && Array.isArray(L[d])).sort().reverse().slice(0, YJS.histDays), keys = [];
+    for (const s of need) for (const d of ds) if (L[d].includes(s)) keys.push(`bars:${m.mc}:${d}:${s}`);
+    const got = keys.length ? await k.getMany(keys) : {};
+    for (const s of need) {
+      const list = [];
+      for (const d of ds) {
+        try {
+          const raw = got[`bars:${m.mc}:${d}:${s}`]; if (!raw) continue;
+          const se = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (se?.sym !== s || se.mc !== m.mc || se.date !== d || !fin(se.sess?.s) || !fin(se.sess?.e) || !Array.isArray(se.bars) || !se.bars.length) continue;
+          const lb = se.bars[se.bars.length - 1];
+          list.push({ date: d, s: se.sess.s, e: se.sess.e, tv: se.bars.map(b => [b[0], b[5]]), lastT: lb[0], lastC: lb[4] });
+        } catch { /* 그 날 것만 버림 */ }
+      }
+      m.hist[s] = { d: m.date, list };
+    }
+  }
+  const snapKey = (mc, d, sym, k) => `snap:${mc}:${d}:${sym}:${k}`;
+  const snapOk = (mc, d, sym, k) => !!MK[mc] && /^\d{4}-\d{2}-\d{2}$/.test(String(d)) && YJS_MKT[mc].symRe.test(String(sym)) && Number.isInteger(k) && k >= 0 && k <= YJS.snapChunks;
+  // 스캐너에 주는 것 (읽기 + 자기 사진 저장만 · 토스 부르기 없음)
+  const X = Object.freeze({
+    mk: mc => MK[mc] || null, excl: YJS_EXCL, proxy: YJS_PROXY, closeGraceMs: YJS.closeGraceMs,
+    hist: (mc, syms) => histLoad(MK[mc], syms), histOf: (mc, s) => MK[mc]?.hist[s]?.list || [],
+    async snapLoad(mc, d, sym, k) {
+      if (!snapOk(mc, d, sym, k)) return null;
+      const key = snapKey(mc, d, sym, k), q = R.snapQ.get(key);
+      if (q) return JSON.parse(q.json);
+      const kvv = await kv(); if (!kvv) return null;
+      const raw = await kvv.get(key);
+      return raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+    },
+    snapSave(mc, d, sym, k, rows) {
+      if (!snapOk(mc, d, sym, k) || !Array.isArray(rows) || MK[mc].date !== d) return false;
+      R.snapQ.set(snapKey(mc, d, sym, k), { mc, d, sym, k, json: JSON.stringify(rows) });
+      return true;
+    },
+  });
   async function stepPx(m, t) {
     if (!m.watch.length || t - m.pxAt < YJS.pxMs) return;
     const r = await run(m, 'yjPrices', { syms: m.watch });
@@ -407,8 +482,11 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
   // 호가 · 체결 (한 박자에 한 종목씩 돌아가며 · 호가 차이와 지연 표본)
   async function stepOb(m, t) {
     if (!m.watch.length || t - m.obAt < YJS.obMs) return;
+    if (budget <= 0) throw new Stop('budget'); // 🐞 v228.186: 이번 박자 한도가 다 찼으면 순번을 안 씀 (예전엔 그 종목을 건너뜀)
     m.obAt = t;
-    const s = m.watch[m.rot % m.watch.length], useTr = m.rot % 2 === 1; m.rot++;
+    // 🐞 v228.186 고침: 호가·체결 순번을 따로 (예전엔 관찰 종목이 짝수면 절반은 호가를 한 번도 안 물음) · 넷 중 셋은 호가 (스캔 거름에 필요 · 20종목이 6분 안에 한 바퀴)
+    const useTr = m.rot % 4 === 3; m.rot++;
+    const s = m.watch[(useTr ? m.trN++ : m.obN++) % m.watch.length];
     if (useTr) {
       const r = await run(m, 'yjTrades', { sym: s, count: 5 });
       const ts = Math.max(...(r.list || []).map(x => +x?.ts).filter(fin), -Infinity);
@@ -443,6 +521,7 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
       await part(stepPx);
       await part(stepBars);
       await part(stepOb);
+      if (scan && yjsMode(C()) === 'scan') await part(stepProxy); // 📈 v228.186 지수 ETF (맨 뒤 · 남은 박자 한도로)
     } catch (e) {
       if (e instanceof Stop) return;
       m.err = short(e); m.errAt = now();
@@ -458,6 +537,8 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
     try {
       const t = now(); budget = YJS.callsPerTick;
       for (const mc of YJS_MCS) { if (yjsMode(C()) === 'off') break; await stepMarket(MK[mc], t); }
+      // 📈 v228.186 스캐너·지표 (자기 try 안 · 여기서 터져도 데이터 받기·저장·다른 칸은 그대로) · ⚙ 'data' 면 안 돎
+      if (scan && yjsMode(C()) === 'scan') { try { await scan.tick(X, t); R.scanErr = ''; } catch (e) { R.scanErr = short(e); R.scanErrAt = now(); } }
       try { await flush(); } catch (e) { R.kvNote = `저장 실패: ${short(e, 40)}`; }
       R.err = ''; R.last = 'ok';
       return 'ok';
@@ -498,10 +579,13 @@ export function makeYjsData({ tossRun = null, cfg = () => ({}), now = () => Date
     view(t = now()) {
       try {
         const mode = yjsMode(C());
-        return { v: 1, mode, at: t, path: typeof tossRun === 'function', last: R.last, err: R.err, store: R.kv ? 'idb' : R.kvNote || '메모리', calls: R.calls, mk: Object.fromEntries(YJS_MCS.map(mc => [mc, health(MK[mc], t)])) };
+        const v = { v: 1, mode, at: t, path: typeof tossRun === 'function', last: R.last, err: R.err, store: R.kv ? 'idb' : R.kvNote || '메모리', calls: R.calls, mk: Object.fromEntries(YJS_MCS.map(mc => [mc, health(MK[mc], t)])) };
+        if (scan && mode === 'scan') { try { v.scan = scan.view(t); if (R.scanErr) v.scanErr = R.scanErr; } catch (e) { v.scanErr = short(e); } } // 📈 v228.186
+        return v;
       } catch (e) { return { v: 1, mode: 'data', at: t, err: short(e), mk: {} }; }
     },
     series: (mc, sym) => MK[mc]?.series[sym] || null,
+    scanX: X,
     agg: (mc, sym, m, t = now()) => { const se = MK[mc]?.series[sym]; return se ? yjsAgg(se.bars, m, se.sess, Math.floor((t - YJS.closeGraceMs) / 60e3) * 60e3) : []; },
     _mk: MK,
   };
@@ -531,7 +615,8 @@ export function yjsViewIn(o) {
       calls: Math.max(0, N_(x.calls) || 0), rateN: Math.max(0, N_(x.rateN) || 0), rateWait: Math.max(0, N_(x.rateWait) || 0),
     };
   };
-  return { v: 1, mode: o.mode === 'off' ? 'off' : 'data', at: TS_(o.at) || 0, path: o.path !== false, last: S_(o.last, 12), err: S_(o.err, 100), store: S_(o.store, 60), calls: Math.max(0, N_(o.calls) || 0), mk: Object.fromEntries(YJS_MCS.map(mc => [mc, mkIn(obj(o.mk)?.[mc])]).filter(([, v]) => v)) };
+  const scanV = o.mode === 'scan' ? (() => { try { return yjcViewIn(o.scan); } catch { return null; } })() : null; // 📈 v228.186 스캔 (숫자·짧은 글만)
+  return { ...(scanV ? { scan: scanV } : {}), ...(o.mode === 'scan' && o.scanErr ? { scanErr: S_(o.scanErr, 80) } : {}), v: 1, mode: YJS_MODES.includes(o.mode) ? o.mode : 'data', at: TS_(o.at) || 0, path: o.path !== false, last: S_(o.last, 12), err: S_(o.err, 100), store: S_(o.store, 60), calls: Math.max(0, N_(o.calls) || 0), mk: Object.fromEntries(YJS_MCS.map(mc => [mc, mkIn(obj(o.mk)?.[mc])]).filter(([, v]) => v)) };
 }
 
 // ── 유진 카드 한 칸 (그리기만 · 요청 0)
@@ -539,10 +624,12 @@ const sec = ms => (fin(ms) ? (ms < 60e3 ? `${(ms / 1e3).toFixed(ms < 10e3 ? 1 : 
 const hmSafe = (ms, tz) => { try { return tzHm(ms, tz); } catch { return '—'; } };
 const REJ_KO = { revised: '고쳐진 봉 (새 값)', no_ts: '시각 없음', off_grid: '분 칸 아님', ohlc: 'OHLC 이상', no_vol: '거래량 없음', neg_vol: '거래량 음수', skew: '시계 어긋남', dup: '같은 봉', dup_conflict: '같은 시각 다른 값', cur: '통화 다름', px: '값 이상', px_no_ts: '값 시각 없음', ob_cross: '호가 뒤집힘', no_rx: '받은 시각 없음' };
 export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where = 'srv' } = {}) {
-  const h = '<h4>📈 주식 두뇌 (데이터 점검 중 · 주문 없음)</h4>';
-  const foot = '<p class="note">조회만 (토스 시세·종목 정보·장 달력·순위) · 주문·그림자 주문 없음 · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>';
+  const sc = v?.mode === 'scan';
+  const h = sc ? '<h4>📈 주식 두뇌 (스캔 중 · 주문 없음)</h4>' : '<h4>📈 주식 두뇌 (데이터 점검 중 · 주문 없음)</h4>';
+  const foot = sc ? '<p class="note">조회만 · 스캔은 거르기와 지표 보기까지 (사고팔 판단·점수·주문·그림자 주문 없음) · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>'
+    : '<p class="note">조회만 (토스 시세·종목 정보·장 달력·순위) · 주문·그림자 주문 없음 · 전략·리스크는 다음 단계 (대표님 승인 뒤) · 코인 유진·미국 v1.0·국내 4칸과 따로 돎</p>';
   if (!v) return h + `<p class="note">${where === 'phone' ? '☁️ 서버 앱이 돌리는 칸 · 서버 상태를 받는 중 (서버 앱이 새 버전이 되면 여기 보여요)' : '서버 앱(☁️ 서버 모드 크롬)에서만 돎 · 이 기계엔 토스 길이 없음'}</p>` + foot;
-  if (v.mode === 'off') return h + '<p class="note">⚙ 꺼짐 (주식 두뇌 · 토스 조회 0번) · 켜려면 ⚙ 📈 유진 주식 두뇌 = 데이터 점검</p>' + foot;
+  if (v.mode === 'off') return h + '<p class="note">⚙ 꺼짐 (주식 두뇌 · 토스 조회 0번) · 켜려면 ⚙ 📈 유진 주식 두뇌 = 스캔</p>' + foot;
   const lines = [];
   for (const mc of YJS_MCS) {
     const x = v.mk?.[mc]; if (!x) continue;
@@ -553,8 +640,9 @@ export function yjsCardHtml(v, { esc = x => String(x), now = Date.now(), where =
     const bw = Object.entries(x.blockWhy || {}).slice(0, 3).map(([k, n]) => `${k} ${n}`).join(' · ');
     lines.push(`<p class="note">${M.flag} ${esc(ph)}${esc(reg)}${x.date ? ` · ${esc(x.date)}` : ''} · 관찰 ${x.watchN}종목 · 🟢 신선 ${x.fresh} · 🟡 오래됨 ${x.stale} · ⛔ 막힘 ${x.blocked}${bw ? ` (${esc(bw)})` : ''}</p>`
       + `<p class="note">　${esc(lag)}${x.barLagMed != null ? ` · 마지막 1분봉 ${sec(x.barLagMed)} 전` : ''}${x.expect ? ` · 1분봉 ${x.have}/${x.expect} (빈 분 ${x.gaps})` : ''} · 종목 목록 ${x.masterN ? `${x.masterN}개 (${esc(x.masterD)})` : '아직'}${rj ? ` · 버림: ${esc(rj)}` : ''}${x.rateN ? ` · 한도 양보 ${x.rateN}번` : ''}</p>`
-      + (x.err ? `<p class="note">　마지막 오류: ${esc(x.err)}${x.errAt ? ` (${esc(hmSafe(x.errAt, 'Asia/Seoul'))} KST)` : ''}</p>` : ''));
+      + (x.err ? `<p class="note">　마지막 오류: ${esc(x.err)}${x.errAt ? ` (${esc(hmSafe(x.errAt, 'Asia/Seoul'))} KST)` : ''}</p>` : '')
+      + (sc ? (() => { try { return yjcCardHtml(v.scan?.mk?.[mc] || { live: false, at: 0, n: 0, okN: 0, top: [], fail: {}, dir: [], err: '' }, mc, { esc, flag: M.flag, hm: ms => `${hmSafe(ms, 'Asia/Seoul')} KST` }); } catch { return '<p class="note">　스캔 칸을 못 그림</p>'; } })() : ''));
   }
-  const top = `<p class="note">⚙ 데이터 점검 (REST 조회 · 5초 박자 · 미국 v1.0·국내 4칸이 먼저 · 한도 절반까지) · 토스 조회 ${v.calls || 0}번 · 저장 ${esc(v.store || '—')}${v.err ? ` · 오류: ${esc(v.err)}` : ''}</p>`;
+  const top = `<p class="note">⚙ ${sc ? '스캔 (데이터 + 거르기·지표 · 1분마다)' : '데이터 점검 · 스캔은 꺼짐 (켜려면 ⚙ = 스캔)'} (REST 조회 · 5초 박자 · 미국 v1.0·국내 4칸이 먼저 · 한도 절반까지) · 토스 조회 ${v.calls || 0}번 · 저장 ${esc(v.store || '—')}${v.err ? ` · 오류: ${esc(v.err)}` : ''}${v.scanErr ? ` · 스캔 오류: ${esc(v.scanErr)}` : ''}</p>`;
   return h + top + (lines.join('') || '<p class="note">아직 첫 점검 전</p>') + foot;
 }

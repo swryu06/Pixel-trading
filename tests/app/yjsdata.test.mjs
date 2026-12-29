@@ -128,7 +128,7 @@ test('📈 종목 거르기: 주식팀 종목 · ETF/ETN/레버리지/인버스 
   // 순위 → 후보 (마스터에 있고 · 주식팀 아님 · 통화 맞음 · 중복 없음)
   const master = new Set(['005930', '000660', '0101N0']);
   assert.deepEqual(Y.yjsCands([{ sym: '091160' }, { sym: '005930' }, { sym: '252670' }, { sym: '005930' }, { sym: '000660', cur: 'USD' }, { sym: '0101N0', cur: 'KRW' }], master, 'KR'), ['005930', '000660', '0101N0'], '순위 통화는 안 봄 (명세가 미국 순위 통화를 안 정함 · 통화는 종목 정보에서)');
-  assert.deepEqual(Y.YJS_EXCL.slice().sort(), ['042700', '069500', '091160', '229200', 'NVDL', 'SPXL', 'TQQQ', 'TSLL', 'VOO']);
+  assert.deepEqual(Y.YJS_EXCL.slice().sort(), ['042700', '069500', '091160', '229200', 'NVDL', 'QQQ', 'SPXL', 'SPY', 'TQQQ', 'TSLL', 'VOO']); // v228.186: SPY·QQQ (시장 방향용 지수 ETF · 안 삼)
   assert.equal(Y.yjsWatchN({}), 20); assert.equal(Y.yjsWatchN({ yjStockWatch: 50 }), 20); assert.equal(Y.yjsWatchN({ yjStockWatch: 3 }), 3); assert.equal(Y.yjsWatchN({ yjStockWatch: 0 }), 20);
 });
 
@@ -219,12 +219,12 @@ test('📈 엔진: 관찰 종목 수 ⚙ · stale (값·봉이 오래됨) · 한
   await H3.run(20); assert.deepEqual(H3.E.view(H3.F.T.t).mk.KR.watch, ['005930', '247540'], '쉰 뒤 다시');
 });
 
-test('📈 ⚙ yjStock = off → 토스 조회 0번 · 기본은 data · 길 없으면 (폰) 아무것도 안 함', async () => {
+test('📈 ⚙ yjStock = off → 토스 조회 0번 · 기본은 scan (v228.186 · 주문 없음) · 길 없으면 (폰) 아무것도 안 함', async () => {
   const H = eng({ cfg: { yjStock: 'off' } });
   for (let i = 0; i < 20; i++) assert.equal(await H.E.step(), 'off');
   assert.equal(H.F.calls.length, 0); assert.equal(H.kv.m.size, 0);
-  assert.equal(Y.yjsMode({}), 'data'); assert.equal(Y.yjsMode({ yjStock: 'off' }), 'off'); assert.equal(Y.yjsMode({ yjStock: 'live' }), 'data', '모르는 값도 주문 없는 data');
-  assert.match(read('app/js/store.js'), /yjStock: 'data',/);
+  assert.equal(Y.yjsMode({}), 'scan'); assert.equal(Y.yjsMode({ yjStock: 'off' }), 'off'); assert.equal(Y.yjsMode({ yjStock: 'data' }), 'data'); assert.equal(Y.yjsMode({ yjStock: 'live' }), 'scan', '모르는 값도 주문 없는 scan (v228.186 기본 · 스캔도 주문 없음)');
+  assert.match(read('app/js/store.js'), /yjStock: 'scan',/);
   assert.match(Y.yjsCardHtml(H.E.view(), {}), /꺼짐/);
   const P = Y.makeYjsData({ tossRun: null, cfg: () => ({}) }); assert.equal(await P.step(), 'nopath');
   // 중간에 꺼도 다음 박자부터 0번
@@ -255,7 +255,7 @@ test('📈 오류 칸: 토스 길·설정·저장소·글쓰기가 터져도 ste
   assert.match(m, /stkMock\.liveView = t => \{ const v = lv0\(t\); try \{ if \(v && yjsEng\) v\.yjs = yjsEng\.view\(t\); \} catch/);
   // yjsdata.js 는 코인·주문 모듈을 안 부름
   const src = read('app/js/yjsdata.js');
-  assert.deepEqual([...src.matchAll(/^import .* from '(.+)';$/gm)].map(x => x[1]), ['./idb.js']);
+  assert.deepEqual([...src.matchAll(/^import .* from '(.+)';/gm)].map(x => x[1]), ['./idb.js', './yjsscan.js']); // v228.186: 스캔 그리기·폰 거르개
   assert.ok(!/'(order|plan|cancelOwn|krOrder|snap|check|tx|sellable)'/.test(src), '주문·계좌 일 이름 없음');
   assert.equal(Y.YJS_DB, 'pt-yjs'); assert.notEqual(Y.YJS_DB, 'pt', '코인 저장소와 다른 DB');
 });
@@ -275,8 +275,8 @@ test('📈 폰으로: 상태는 숫자·짧은 글·종목 이름만 (slIn yjs) 
 
 test('📈 판 올림: v228.184 · sw.js 오프라인 목록에 yjsdata.js · ⚙ 화면 칸 · 고정 파일은 안 건드림', () => {
   const sw = read('app/sw.js'), up = read('app/js/update.js');
-  assert.match(sw, /const V = 'pt-v228\.185';/); assert.match(up, /APP_V = 'v228\.185'/); assert.ok(sw.includes("'js/yjsdata.js'"));
-  const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="data">/); assert.match(html, /name="yjStockWatch"/);
+  assert.match(sw, /const V = 'pt-v228\.186';/); assert.match(up, /APP_V = 'v228\.186'/); assert.ok(sw.includes("'js/yjsdata.js'"));
+  const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="scan">[^<]*<\/option><option value="data">[^<]*<\/option><option value="off">/); assert.match(html, /name="yjStockWatch"/);
   assert.match(read('app/js/settingsui.js'), /yjStock: \['base', '📈 유진 주식 두뇌'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js', 'labeh.js']) assert.ok(!read('app/js/' + f).includes('yjs'), f);
 });
