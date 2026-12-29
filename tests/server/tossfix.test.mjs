@@ -81,6 +81,7 @@ test('🔴 1 서버: 주문 답을 잃어도 기록은 먼저 · 10분 넘으면
     NOW += 16 * 60e3;
     const n = await t2.op('get', { cid: 'pt-261229-TQQQ-B' }); assert.equal(n.ok, false); assert.equal(n.code, 'none'); assert.equal(n.none, true);
     assert.equal(t2.box.J.own['pt-261229-TQQQ-B'], undefined);
+    assert.equal(t2.box.J.day.n, 0, '검토: 안 들어간 주문은 하루 건수(12건 한도)에서도 뺌');
     assert.equal((await t2.op('get', { cid: 'pt-261229-NVDL-B' })).code, 'none', 'runner 가 받은 적 없는 번호 = 토스에 안 냄');
   } finally { F.close(); }
 });

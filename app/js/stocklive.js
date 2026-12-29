@@ -225,14 +225,14 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss, save = n
     notes.push(`${AI_BY}: 💵 ${usd(got)} 는 배당이 아니라 입금이었어요 → '배당'으로 넣은 것을 되돌림 (두 번 안 셈)`);
   }
   // ② 낸 주문 확인 → 체결을 장부에 · 🔴 v228.177 '보냄'(SENDING)·'확인 중'(CHECKING)은 토스에서 그 번호로 찾음 · 토스에 없으면 닫고 다시 낼 수 있음
-  let open = 0;
+  let open = 0; const noneSym = new Set(); // 검토: 방금 '토스에 없음' 으로 닫은 종목 (아래에서 토스에 모르는 열린 주문이 있으면 다시 내지 않음)
   for (const o of Object.values(L.orders || {})) {
     if (o.final) continue;
     let x = null; try { x = await toss('get', { cid: o.cid }); } catch (e) { x = { ok: false, why: String(e?.message || e).slice(0, 60) }; }
     if (!x?.ok) {
       const none = x?.none === true || x?.code === 'none' || /이 앱 주문 아님/.test(String(x?.why || ''));
       if (none && (o.status === 'SENDING' || o.status === 'CHECKING')) { // 토스에 안 들어감 → 기록 지움 (같은 번호로 다시 낼 수 있음)
-        delete L.orders[o.cid]; if (o.d === L.day.d) { L.day.n = Math.max(0, L.day.n - 1); L.day.sum = r2(Math.max(0, L.day.sum - (+o.notional || 0))); }
+        noneSym.add(o.sym); delete L.orders[o.cid]; if (o.d === L.day.d) { L.day.n = Math.max(0, L.day.n - 1); L.day.sum = r2(Math.max(0, L.day.sum - (+o.notional || 0))); }
         o.final = true; o.status = 'NONE';
         const rest = Object.values(L.orders).filter(y => gid(y) === gid(o)), p = st.pend?.[o.k];
         if (!rest.length) { if (p?.cid === gid(o)) delete p.cid; } else if (rest.every(y => y.final)) grpEnd(st, rest[0], rest[0].status, rest[0].fq, now);
@@ -316,6 +316,7 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss, save = n
     const go0 = [];
     for (const o of list) {
       if (L.orders[o.cid] || Object.values(L.orders).some(y => y.grp === o.cid)) continue; // 같은 장 같은 종목 두 번 없음
+      if (noneSym.has(o.sym) && (snap.openOk === false || (snap.open || []).some(x => x.sym === o.sym && !x.own))) { notes.push(`${AI_BY}: ${o.sym} 토스에 이 앱이 모르는 열린 주문이 있어 다시 내지 않음 (서버 주문 기록 잃음? · 토스 앱에서 확인) · 다음 확인 때 다시 봄`); continue; } // 검토: 주문 기록 파일을 잃은 뒤 같은 주문이 두 번 나가지 않게
       // 🔒 검토: 수수료가 금액 위에 붙어도 '살 수 있는 달러 부족' 거절이 안 나게 0.3% 남김 (계획과 2% 안이면 줄여서 냄 · 그보다 모자라면 미룸)
       if (o.side === 'BUY' && o.usd * (1 + LIVE_FEE_PAD) > bp) { const cap = f2(bp / (1 + LIVE_FEE_PAD)); if (cap >= V1.minUSD && cap >= o.usd * 0.98) o.usd = cap; }
       if (o.side === 'BUY' && o.usd > bp + 0.01) { short += o.usd - bp; continue; } // 💱 달러 모자람 → 미룸 (막지 않음)
@@ -382,7 +383,7 @@ export async function liveOff(st, toss, now = Date.now()) {
 export function liveLines(st, { check = null, cfg = {}, now = Date.now(), tax = null } = {}) {
   const C = liveCfg(cfg), L = st?.live || {}, out = [];
   out.push(`모드: ${C.on && L.on ? '🔴 실전' : '🟢 모의'} · 토스 확인 ${check?.ok ? '✅' : check ? `✗ ${String(check.why || '').slice(0, 40)}` : '—'}${check?.acct?.mask ? ` (${check.acct.mask})` : ''}`);
-  const sick = L.on ? liveSick(L, now) : '';
+  const sick = L.on ? (liveSick(L, now) || (check && !check.ok ? `토스 확인 안 됨 · 주문·손절 못 냄` : '')) : ''; // 검토: 토스 확인 ✗ 이면 '정상 작동 ✅' 아님
   out.push(L.block ? `🚨 ${AI_BY}: 주문 멈춤 — ${L.block.why}` : sick ? `⚠ ${AI_BY}: ${sick}` : `${AI_BY}: 정상 작동 ✅`);
   if (L.extra > 0) out.push(`💵 토스 달러가 장부보다 ${usd(L.extra)} 많아요 (입금이면 '이번 달 적립' 으로 기록 · 배당·판 돈은 입금 아님)`);
   if (L.fxNeed > 0) out.push(`💱 환전 필요: ${usd(L.fxNeed)} (토스 앱에서 환전 · 막지 않음)`);

@@ -292,7 +292,7 @@ export function makeToss({ keys = () => null, fetchImpl = (...a) => globalThis.f
       (b.orderAmount != null ? Math.abs(num(o.orderAmount) - num(b.orderAmount)) < 0.005 : Math.abs(num(o.quantity) - num(b.quantity)) < 1e-6);
     const c = list.filter(same).map(o => ({ o, at: Date.parse(o.orderedAt || '') })).filter(x => fin(x.at) && x.at >= lo && x.at <= hi).sort((x, y) => Math.abs(x.at - t0) - Math.abs(y.at - t0));
     if (c[0]) { m.orderId = String(c[0].o.orderId); delete m.body; delete m.amb; save(); return { state: 'placed', orderId: m.orderId }; }
-    if (now() - t0 > TOSS.idemMs + TOSS.findMs) { delete J.own[cid]; save(); return { state: 'none', why: '토스 주문 목록에 없음 (안 들어감)' }; }
+    if (now() - t0 > TOSS.idemMs + TOSS.findMs) { delete J.own[cid]; if (J.day.d === etDay(t0) && J.day.n > 0) J.day.n--; save(); return { state: 'none', why: '토스 주문 목록에 없음 (안 들어감)' }; } // 검토: 안 들어간 주문은 하루 건수에서도 뺌
     return { state: 'checking', why: '토스가 받았는지 확인 중 (조금 뒤 다시)' };
   }
   async function detail(cid) {

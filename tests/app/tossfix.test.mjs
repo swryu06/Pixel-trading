@@ -333,3 +333,45 @@ test('카드: 실전이면 폰에 서버 실전 장부 숫자 (🔴 실전 장�
   assert.ok(cd.secs[0].lines.some(x => /📒 2026 실현손익/.test(x)));
   const md = R.card(NOW, { srv: CTL.slIn({ on: false, isLive: false }), raw: {} }); assert.ok(!md.note);
 });
+
+// ── 검토(적대적 리뷰) 에서 찾은 것 ──
+test('검토 16: 서버가 몇 시간 꺼졌다 켜진 첫 확인 (토스는 정상) → 가짜 🚨 실전 멈춤 의심 안 보냄', async () => {
+  const io = memIO(), tgs = []; const t = Date.parse('2026-12-29T15:00:00Z'); // 장 날 · 마지막 성공 17시간 전
+  const st = liveSt({ val: { 'core.TQQQ': 5000, 'vault.VOO': 3000 } }); st.live.okAt = t - 17 * 3600e3; st.live.since = t - 5 * 864e5; io.save('stockLive', st);
+  const B = broker({ hold: { TQQQ: 50, VOO: 30 } }); const f = B.fn;
+  const tossRun = async (op, a) => (op === 'check' ? { ok: true } : f(op, a));
+  const ts = [3, 2, 1].map(k => Date.parse('2026-12-29T21:00:00Z') / 1000 - k * 86400), q = ts.map(() => 100);
+  const yj = { chart: { result: [{ timestamp: ts, indicators: { quote: [{ open: q, high: q, low: q, close: q, volume: q }], adjclose: [{ adjclose: q }] } }] } };
+  const fetchImpl = async url => (/\/yahoo\/chart\//.test(url) ? { ok: true, status: 200, json: async () => yj } : { ok: false, status: 404, json: async () => ({}) });
+  const R = M.makeStockMock({ io, cfg: () => ({ stockMock: false, stockLive: true, stockSumAt: 'off' }), writer: () => true, base: () => 'https://x', relayKey: () => 'k', fetchImpl, tg: (x, k) => { tgs.push([k, x]); return true; }, tossRun, now: () => t, setI: () => 0 });
+  await R.step();
+  assert.equal(R.liveInfo().err, '', R.liveInfo().err);
+  assert.equal(tgs.filter(([k]) => /^stksick:/.test(k)).length, 0, JSON.stringify(tgs.map(x => x[0])));
+  assert.ok(io.load('stockLive').live.okAt >= t);
+});
+test('검토 16: 토스 확인 ✗ 이면 6시간 전이라도 카드·요약이 \'정상 작동 ✅\' 아님 · 시각 없는 예전 장부도 시계 시작', async () => {
+  const io = memIO(), tgs = []; let t = Date.parse('2026-12-29T14:00:00Z');
+  const st = liveSt({ val: { 'core.TQQQ': 5000 } }); io.save('stockLive', st); // okAt·since 없음 (예전 장부)
+  const tossRun = async op => (op === 'check' ? { ok: false, why: '토스 허용 IP 에 서버 IP 가 없음' } : { ok: false, why: 'x' });
+  const R = M.makeStockMock({ io, cfg: () => ({ stockMock: false, stockLive: true, stockSumAt: 'off' }), writer: () => true, tg: (x, k) => { tgs.push([k, x]); return true; }, tossRun, now: () => t, setI: () => 0 });
+  await R.step();
+  const lines = R.card(t).secs[0].lines; assert.ok(!lines.some(x => /정상 작동 ✅/.test(x)), lines.join('\n')); assert.ok(lines.some(x => /토스 확인 안 됨/.test(x)));
+  assert.ok(io.load('stockLive').live.since === t, '시계 시작');
+  for (let i = 0; i < 48; i++) { t += 10 * 60e3; await R.step(); }
+  assert.equal(tgs.filter(([k]) => /^stksick:/.test(k)).length, 1, '8시간 뒤 🚨 한 번');
+});
+test('검토 1: \'토스에 없음\' 으로 닫은 주문인데 토스에 이 앱이 모르는 열린 주문이 같은 종목에 있으면 다시 내지 않음 (서버 기록 잃음 → 두 번 주문 방지)', async () => {
+  const mkSt = () => { const st = liveSt({ cash: { 'core.SPXL': 1000 }, pend: { 'core.SPXL': { act: 'buy', atD: '2026-12-29', sigD: '2026-12-28', why: 'core200', cid: 'pt-261229-SPXL-B' } } });
+    st.live.orders['pt-261229-SPXL-B'] = { cid: 'pt-261229-SPXL-B', k: 'core.SPXL', sym: 'SPXL', side: 'BUY', kind: 'buy', d: '2026-12-29', usd: 1000, at: NOW - 20 * 60e3, status: 'SENDING', notional: 1000 };
+    st.live.day = { d: '2026-12-29', n: 1, sum: 1000 }; return st; };
+  const st = mkSt();
+  const B = broker({ usd: 1000 }); const f = B.fn;
+  B.hook = async op => (op === 'snap' ? { ok: true, hold: [], usd: 1000, krw: 0, fx: 1400, open: [{ own: false, sym: 'SPXL', side: 'BUY', status: 'PENDING' }], openOk: true, mkt: { ok: true }, n: 0 } : undefined);
+  const r = await LV.liveRun({ st, now: NOW, cfg: { stockLive: true }, toss: B.fn });
+  assert.equal(B.calls.filter(c => c[0] === 'order').length, 0, '다시 안 냄');
+  assert.ok(r.notes.some(x => /모르는 열린 주문/.test(x)), r.notes.join('\n'));
+  // 열린 주문이 없으면 (진짜 안 들어감) 같은 번호로 다시 냄
+  const st2 = mkSt();
+  const B2 = broker({ usd: 1000 }); const r2 = await LV.liveRun({ st: st2, now: NOW, cfg: { stockLive: true }, toss: B2.fn });
+  assert.equal(B2.calls.filter(c => c[0] === 'order').length, 1, JSON.stringify([r2.notes, r2.rep, r2.st.live.block, r2.st.pend])); void f;
+});

@@ -850,7 +850,7 @@ export function stkSummary(st, t, { mode = '모의', late = false, tax = null, s
     if (tax) live.push(taxLine(tax, t));
     if (skip > 0) live.push(`같은 알림 ${skip}건은 줄임 (하루 한 번만)`);
   }
-  return aiSummaryText({ mode, when: kstMdHm(t), late, rows, cash, tot: v.tot, dep: v.dep, levPct: pj.levPct, orders, plans, block: st.live?.block?.why || '', live, sick: L?.on ? liveSick(L, t) : '' });
+  return aiSummaryText({ mode, when: kstMdHm(t), late, rows, cash, tot: v.tot, dep: v.dep, levPct: pj.levPct, orders, plans, block: st.live?.block?.why || '', live, sick: L?.on ? (liveSick(L, t) || (L.check && L.check.ok === false ? `토스 확인 안 됨 (${String(L.check.why || '').slice(0, 40)}) · 주문·손절 못 냄` : '')) : '' }); // 검토: 토스 확인 ✗ 이면 '정상 작동 ✅' 아님
 }
 // 🔑 v228.174 카드에 실전 묶음 (모드 배지 · 토스 확인 · 한도 · 아이 막기 · 요약 시각 · 최근 주문 · 실전 켜기/끄기)
 // 🔴 v228.177 폰에 보낼 실전 장부 숫자 (지갑 3개·종목 수량·평단·값·넣은 돈 · 키·계좌·주문 번호 없음)
@@ -1050,10 +1050,10 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
         LV.nextAt = t + 10 * 60e3; return 'off';
       }
       // 🔴 v228.177 실전이 켜져 있는데 토스 확인이 오래 안 됨 → 🚨 하루 한 번 (예전: 며칠 죽어 있어도 '정상 작동 ✅')
-      if (stL?.live?.on) { const sk = liveSick(stL.live, t), kd = kstDate(t); if (sk && stL.live.sickD !== kd) { stL.live.sickD = kd; svL(stL); tgs(`🚨 ${AI_BY}: 실전 멈춤 의심 — ${sk}\n(서버 토스 키·허용 IP 확인 · 카드 '🔑 토스 확인')`, `stksick:${kd}`); log({ kind: 'error', msg: `실전 멈춤 의심 — ${sk}`.slice(0, 150), by: AI_BY }, t); } }
+      //  검토: 검사는 이번 확인을 해 본 뒤에 (아래 finally) · 서버가 몇 시간 꺼졌다 켜진 첫 확인에 가짜 🚨 가 안 가게
       if (!LV.check || t - LV.checkAt > (LV.check.ok ? 6 * 3600e3 : 10 * 60e3)) { LV.check = await checkOnce(); LV.checkAt = t; }
       const g0 = liveGate({ on: true, check: LV.check, st: stL?.live ? stL : null });
-      if (g0.step === 1) { LV.need = `${g0.why}${LV.check?.why ? ` — ${String(LV.check.why).slice(0, 80)}` : ''}`; gate('check', LV.check?.why || '서버 답 없음', t); LV.nextAt = t + 10 * 60e3; return 'nocheck'; }
+      if (g0.step === 1) { LV.need = `${g0.why}${LV.check?.why ? ` — ${String(LV.check.why).slice(0, 80)}` : ''}`; gate('check', LV.check?.why || '서버 답 없음', t); if (stL?.live?.on) { stL.live.check = { ok: false, why: String(LV.check?.why || '서버 답 없음').slice(0, 80), acct: '', at: LV.checkAt }; svL(stL); } LV.nextAt = t + 10 * 60e3; return 'nocheck'; } // 검토: 요약·카드가 '정상 작동 ✅' 이 아니게
       if (!stL?.live || (LC.adopt && LC.adopt !== stL.live.adoptDone)) {
         if (!LC.adopt || (stL?.live && LC.adopt === stL.live.adoptDone)) { LV.need = g0.why; gate('adopt', '', t); LV.nextAt = t + 2 * 60e3; return 'adopt'; }
         // 🔴 v228.177 오래된 '장부 맞추기' 요청(6시간 넘음)으로는 혼자 맞추지 않음: 장부가 없어졌으면(서버 재설치·크롬 손상) 🚨 만 · 서버가 사본으로 되살림 · 새로 맞추려면 단추 다시
@@ -1087,7 +1087,11 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
       LV.err = ''; LV.nextAt = t + (open || (pendNow && r.st.live.last?.inWin) ? 2 * 60e3 : lastDecided(t) > r.st.lastD ? 5 * 60e3 : 30 * 60e3);
       try { onChange(r.st); } catch { /* 화면만 */ }
       return 'live';
-    } catch (e) { LV.err = String(e?.message || e).slice(0, 80); LV.nextAt = t + 10 * 60e3; return 'err'; } finally { LV.busy = false; }
+    } catch (e) { LV.err = String(e?.message || e).slice(0, 80); LV.nextAt = t + 10 * 60e3; return 'err'; } finally {
+      LV.busy = false;
+      // 🔴 v228.177 실전이 켜져 있는데 토스 확인이 오래 안 됨 → 🚨 하루 한 번 (예전: 며칠 죽어 있어도 '정상 작동 ✅') · 검토: 이번 확인 뒤에 봄 · 시각이 없는 예전 장부는 지금부터 셈
+      if (LC.on) { try { const s2 = ldL(); if (s2?.live?.on) { if (!(+s2.live.okAt > 0) && !(+s2.live.since > 0)) { s2.live.since = t; svL(s2); } const sk = liveSick(s2.live, t), kd = kstDate(t); if (sk && s2.live.sickD !== kd) { s2.live.sickD = kd; svL(s2); tgs(`🚨 ${AI_BY}: 실전 멈춤 의심 — ${sk}\n(서버 토스 키·허용 IP 확인 · 카드 '🔑 토스 확인')`, `stksick:${kd}`); log({ kind: 'error', msg: `실전 멈춤 의심 — ${sk}`.slice(0, 150), by: AI_BY }, t); } } } catch { /* 알림만 */ } }
+    }
   }
   // 🧠 아이 하루 요약 (⚙ 시각 · 한국 시각 · 같은 날 한 번 · 모의에서도 · 서버가 꺼져 있으면 폰이 다음에 켤 때 '(늦음)')
   const SUM_KEY = 'stockSumD';
