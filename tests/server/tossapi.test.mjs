@@ -74,7 +74,7 @@ test('🔑 주문: 계획에 있는 것만 · 매수 = 금액(MARKET DAY orderAm
     assert.equal(b.ok, true);
     const posts = F.S.hits.filter(h => h.m === 'POST' && h.p === '/api/v1/orders').map(h => JSON.parse(h.body));
     assert.deepEqual(posts, [
-      { clientOrderId: 'pt-261229-VOO-B', symbol: 'VOO', side: 'BUY', orderType: 'MARKET', timeInForce: 'DAY', orderAmount: '100.12' },
+      { clientOrderId: 'pt-261229-VOO-B', symbol: 'VOO', side: 'BUY', orderType: 'MARKET', orderAmount: '100.12' },
       { clientOrderId: 'pt-261229-SPXL-S', symbol: 'SPXL', side: 'SELL', orderType: 'MARKET', timeInForce: 'DAY', quantity: '10.5' },
     ]);
     const again = await t.order({ cid: 'pt-261229-VOO-B', sym: 'VOO', side: 'BUY', usd: 100.129 });
@@ -136,7 +136,7 @@ test('🔑 부르는 길은 명세의 조회 + 주문 만들기 + 주문 취소�
   const src = readFileSync(new URL('../../server/toss.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /withdraw|transfer|\/modify|conditional-orders|confirmHighValueOrder:|'DELETE'/i);
   const ps = Object.values(PATHS).map(v => (typeof v === 'function' ? v('X') : v));
-  assert.deepEqual(ps, ['/oauth2/token', '/api/v1/accounts', '/api/v1/holdings', '/api/v1/buying-power', '/api/v1/sellable-quantity', '/api/v1/orders', '/api/v1/orders/X', '/api/v1/orders/X/cancel', '/api/v1/prices', '/api/v1/candles', '/api/v1/exchange-rate', '/api/v1/market-calendar/US', '/api/v1/commissions']);
+  assert.deepEqual(ps, ['/oauth2/token', '/api/v1/accounts', '/api/v1/holdings', '/api/v1/buying-power', '/api/v1/sellable-quantity', '/api/v1/orders', '/api/v1/transactions', '/api/v1/orders/X', '/api/v1/orders/X/cancel', '/api/v1/prices', '/api/v1/candles', '/api/v1/exchange-rate', '/api/v1/market-calendar/US', '/api/v1/commissions']);
   assert.match(src, /^\/\/ pt-srv-ver: srv-5\.1$/m);
   assert.deepEqual([...TOSS.syms], ['VOO', 'SPXL', 'TQQQ', 'NVDL', 'TSLL']); assert.equal(maskAcct('12-3456-789'), '****6789');
   const run = readFileSync(new URL('../../server/runner.mjs', import.meta.url), 'utf8');
