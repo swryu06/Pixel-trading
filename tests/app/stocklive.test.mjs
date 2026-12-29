@@ -292,7 +292,7 @@ test('🔒 고정 파일·코인 코드 안 건드림 · 앱엔 토스 키·주�
   assert.doesNotMatch(main, /confirmHighValueOrder/); assert.doesNotMatch(read('server/toss.mjs'), /confirmHighValueOrder:/);
   const store = read('app/js/store.js'); for (const k of ['stockLive: false', 'stockLimOrdPct: 25', 'stockLimDayPct: 60', 'stockLimOrdUSD: 300', 'stockLimDayUSD: 1000', "stockSumAt: '18:00'"]) assert.ok(store.includes(k), k);
   const html = read('app/index.html'); for (const k of ['stockSumAt', 'stockLimOrdPct', 'stockLimDayPct', 'stockLimOrdUSD', 'stockLimDayUSD', 'stockLiveDcaUSD']) assert.match(html, new RegExp(`name="${k}"`));
-  assert.match(read('app/js/backup.js'), /'stockLive'\]/);
+  assert.match(read('app/js/backup.js'), /'stockLive'[,\]]/);
   const sw = read('app/sw.js'); for (const f of ['stockinspect.js', 'stocklive.js', 'stkvisit.js']) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(read('app/js/stockmock.js'), /if \(STOCK_MODE !== 'mock' \|\| LIVE_ALLOWED !== false\) throw/);
 });

@@ -2613,6 +2613,9 @@ export async function reflect(llm, trade) {
 // ── 📡 매도 회의 (지훈 WATCH · 성안 BLITZ · 태오 AGGR · 민호 CONS): 성안·태오·민호가 동시에 한마디 → 지훈이 결정. 빠르게 (Sonnet · 낮은 effort)
 //  data: 보유 상황·신호·최근 1분봉·호가·비트코인 (코드가 만든 브리핑). choices: 고를 수 있는 결정 (sellmeet.js CHOICES)
 export const SELL_MODEL = 'claude-sonnet-5-6'; // 🧠 v226.17 Sonnet 5.6 (생각은 못 끔 → effort low 로 짧게)
+// ✂ v228.179 매도 회의 답 길이·시간: 예전 800 토큰은 (생각 + 한국어 네 칸) 으로 잘림 ('응답이 잘림') → 2000 · 칸마다 글자 한도
+//  첫 요청 12초 · 잘리면 짧은 형식으로 3000 토큰 한 번 (회의 전체 20초 안 · 남은 시간 3초 미만이면 안 함 → 엔진이 코드 판단)
+export const SELL_AI = Object.freeze({ maxTokens: 2000, retryTokens: 3000, firstMs: 12000, budgetMs: 18500, minRetryMs: 3000 });
 export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
   // ⚡ 최대한 빠르게: 지훈이 리스크팀 원탁에서 태오·서진·민호와 회의. 셋의 의견과 지훈의 결정을 AI 한 번 호출로 (생각 끔, 짧은 답)
   //  🔥 태오(공격형): 너무 일찍 파는 걸 막는 "더 들고 갈 이유" · ⚖ 서진(중립형): 남은 기대 vs 남은 위험 · 🛡 민호(보수형): 잃을 수 있는 것
@@ -2620,21 +2623,30 @@ export async function runSellMeeting(llm, ctx, data, choices, io = {}) {
   const crew = ['AGGR', 'NEUT', 'CONS', 'WATCH'];
   crew.forEach(a => busy(a, true));
   try {
-    const r = await llm.ask({
-      system: preamble('WATCH', ctx) + `\n지금은 매도 회의입니다. 시간이 없으니 각자 한두 문장으로 핵심만. 손절선을 내리거나, 60분을 넘기거나, 더 사는 것은 규칙상 안 됩니다.
+    const t0 = Date.now();
+    const q = {
+      system: preamble('WATCH', ctx) + `\n지금은 매도 회의입니다. 시간이 없으니 각자 한 문장(40자 이내)으로 핵심만. 손절선을 내리거나, 60분을 넘기거나, 더 사는 것은 규칙상 안 됩니다.
 - aggr: 태오(리스크팀 공격형)의 의견. 더 들고 갈 이유: 추세가 살아 있는지(거래대금이 붙은 양봉, 고점 갱신), 신호가 잠깐의 흔들림(속임수)인지, 팔면 놓칠 수익. 다만 손실 중인 코인을 버티자고 하지는 마세요.
 - neut: 서진(리스크팀 중립형)의 의견. 저울질: 지금부터 목표까지 남은 거리 vs 손절선까지 거리(왕복 수수료 포함)를 숫자로 비교해, 더 들고 가는 게 남는 장사인지.
 - guard: 민호(리스크팀 보수형)의 의견. 잃을 수 있는 것: 손절선까지 거리, 체결 밀림, 비트코인 흐름, 호가 쏠림, 이미 번 수익 지키기.
 - decision: 지훈(보유 감시)이 리스크팀 셋의 의견을 듣고 결정. 1분봉의 힘(거래대금이 붙은 양봉/음봉)·최근 고점·저점은 지훈이 직접 봅니다. 목소리 큰 쪽이 아니라 숫자로 확인되는 쪽을 따르세요. 뜻: SELL_ALL 전부 팔기 · SELL_HALF 절반 팔고 나머지는 본전 위 손절선 · LET_RUN 목표가에서 번 돈을 잠그고(손절선을 목표가 근처로) 최고가를 따라 더 들고 가기 · HOLD_MORE 20분 점검 기준엔 못 미쳤지만 5분만 더 보기(손절선을 현재가 -0.5%까지 올림, 한 번만) · RAISE_STOP 손절선만 올리기(stop_price 에 지금 손절선보다 높고 현재가보다 낮은 값) · HOLD 신호가 속임수라 그대로.
 고민되면 번 돈을 지키는 쪽을 고르세요. 손실 중인 코인을 "버티면 오르겠지"로 들고 가지 마세요. 숫자는 지어내지 마세요.`,
-      user: `보유 코인 상황 (코드가 계산):\n${cj(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장.${data.lessons ? ' lessons 는 비슷한 지난 거래의 교훈입니다 (참고: 지금 숫자와 부딪히면 숫자를 따름).' : ''}`,
-      schema: obj({ aggr: str, neut: str, guard: str, decision: { type: 'string', enum: choices }, stop_price: num, summary: str }),
-      effort: 'low', maxTokens: 800, noThink: true, model: SELL_MODEL, who: 'WATCH',
-    });
-    const j = r.json;
+      user: `보유 코인 상황 (코드가 계산):\n${cj(data)}\n\n고를 수 있는 결정: ${choices.join(', ')}\nstop_price 는 RAISE_STOP·LET_RUN 일 때만 쓰고 나머지는 0. summary 는 지훈의 말풍선용 한 문장(60자 이내). 생각 과정은 쓰지 말고 바로 답하세요.${data.lessons ? ' lessons 는 비슷한 지난 거래의 교훈입니다 (참고: 지금 숫자와 부딪히면 숫자를 따름).' : ''}`,
+      effort: 'low', noThink: true, model: SELL_MODEL, who: 'WATCH',
+    };
+    const dec = { type: 'string', enum: choices };
+    let j;
+    try { j = (await llm.ask({ ...q, schema: obj({ aggr: str, neut: str, guard: str, decision: dec, stop_price: num, summary: str }), maxTokens: SELL_AI.maxTokens, timeoutMs: SELL_AI.firstMs })).json; }
+    catch (e) {
+      // ✂ v228.179 답이 잘림·못 읽음 → 짧은 형식(결정·손절선·한마디)으로 딱 한 번 (남은 시간 안 · 아니면 위로 던져 코드 판단)
+      const left = SELL_AI.budgetMs - (Date.now() - t0);
+      if (isCreditErr(e) || !/응답을 읽지 못했습니다/.test(String(e?.message || '')) || left < SELL_AI.minRetryMs) throw e;
+      j = (await llm.ask({ ...q, user: q.user + '\n(짧게: decision · stop_price · summary 만)', schema: obj({ decision: dec, stop_price: num, summary: str }), maxTokens: SELL_AI.retryTokens, timeoutMs: left })).json;
+      if (j && typeof j === 'object') j.retry = 1;
+    }
     busy('AGGR', false); if (j.aggr) say('AGGR', j.aggr);
     busy('NEUT', false); if (j.neut) say('NEUT', j.neut);
-    busy('CONS', false); say('CONS', j.guard);
+    busy('CONS', false); if (j.guard) say('CONS', j.guard);
     return j;
   } finally { crew.forEach(a => busy(a, false)); }
 }

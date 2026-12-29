@@ -59,7 +59,7 @@ async function engine(px, script) {
   const calls = [];
   e.llm = { ready: true, ask: async q => {
     if (!['BLITZ', 'GUARD', 'WATCH'].includes(q.who)) return { json: null, text: '' };
-    calls.push(q.who); calls.fast = q.noThink && q.maxTokens <= 1000 && q.schema.properties.neut && q.schema.properties.aggr && q.schema.properties.guard;
+    calls.push(q.who); calls.fast = q.noThink && q.maxTokens <= 2500 && q.schema.properties.neut && q.schema.properties.aggr && q.schema.properties.guard;
     const j = script.shift(); if (j === 'hang') return new Promise(() => {});
     return { json: { aggr: '태오 의견', neut: '서진 의견', guard: '민호 의견', ...j } };
   } };
