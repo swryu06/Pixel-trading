@@ -247,3 +247,12 @@ test('합치기: 화면 사례 비트코인 5.4점 → 몫 합 +0.20 + 바탕(�
   assert.equal(M.s4Votes(btcRow({ cn: h.b.cn })).ok, true, '💪 는 표·점수로만 (합의 값과 상관없음)');
   S.save(SBm.SB.st, {});
 });
+
+test('🎚 v228.210 압도적 합의엔 확신도 문턱 없음: 말도 막음도 없음 · 보통 후보는 그대로', () => {
+  const said = [], ui = { say: (w, t) => said.push(t) };
+  class X { v196Pre() { this.ui.say('GUARD', '🎚 비트코인: 확신도 35 < 문턱 60 → 승우가 사자고 해도 안 삽니다'); this.ui.say('GUARD', '다른 말'); this.nmArmFrom(); return this.r || 'lowconf'; } nmArmFrom() { this.arm = (this.arm || 0) + 1; } }
+  M.s4Install(X); const x = Object.assign(new X(), { cfg: {}, ui });
+  assert.equal(x.v196Pre({ s4: 1 }), ''); assert.deepEqual(said, ['다른 말']); assert.equal(x.ui, ui); assert.equal(x.arm, undefined);
+  x.r = 'rdrop'; assert.equal(x.v196Pre({ s4: 1 }), 'rdrop', '진짜 하락은 그대로 막음'); x.r = '';
+  said.length = 0; assert.equal(x.v196Pre({}), 'lowconf'); assert.equal(said.length, 2); assert.equal(x.arm, 1);
+});

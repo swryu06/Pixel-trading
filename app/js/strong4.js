@@ -183,8 +183,14 @@ export function s4Install(Engine) {
   wrap('propose', function (o, a) { const k = this.s4Nc; this.s4Nc = is4(a[0]) ? 1 : 0; try { return o.apply(this, a); } finally { this.s4Nc = k; } });
   wrap('needConf', function (o, a) { return this.s4Nc ? 0 : o.apply(this, a); });
   wrap('v196Pre', function (o, a) {
-    const r = o.apply(this, a);
-    if (!is4(a[0])) return r;
+    if (!is4(a[0])) return o.apply(this, a);
+    // 🎚 v228.210 확신도는 💪 를 못 막으므로 '확신도 낮음 → 안 삽니다' 말은 내지 않음 (사는데 안 산다고 보이던 것) · 다른 말은 그대로
+    const ui = this.ui, nm0 = this.nmArmFrom;
+    let r; try {
+      this.ui = Object.create(ui || null, { say: { value: (w, t, ...x) => (/확신도 .*< 문턱 .*안 삽니다/.test(String(t)) ? undefined : ui?.say?.(w, t, ...x)) } });
+      if (typeof nm0 === 'function') this.nmArmFrom = () => null; // ⏳ 문턱에 '떨어진 코인'이 아니므로 한 봉 더 보기 기록에도 안 넣음
+      r = o.apply(this, a);
+    } finally { this.ui = ui; if (typeof nm0 === 'function') delete this.nmArmFrom; }
     try { const cf = a[0].cfd; if (cf?.cgr) { delete cf.cgr; if (Array.isArray(cf.cc)) cf.cc = cf.cc.slice(0, 4); } } catch { /* 표시만 */ } // 🔓 확신도 구제 꼬리표는 뗌 (그 성적에 안 섞임)
     return r === 'lowconf' ? '' : r; // 🧨 진짜 하락·😴 쉼·🛑 손절 너무 멂은 그대로
   });
