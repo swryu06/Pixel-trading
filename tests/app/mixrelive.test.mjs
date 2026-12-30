@@ -48,7 +48,7 @@ function realLLM() {
   return { l, sent };
 }
 const ctx = (picks, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
+  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, mixTpl: 'off', ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true,
 });
@@ -155,7 +155,7 @@ test('⚡ 빠른 되돌림: 실전 시작 뒤 짝 12번↑ 평균 − · t < −
   assert.match(R.mrRows(LV, now, sl).LEVI, /^합의·재정리: ✅ 실전 \(증명 없이 · 자동 복귀 11\/12\)/);
   assert.equal(R.mrIn(JSON.parse(JSON.stringify(sl))).s.L.f, 1); assert.equal(R.mrIn(sl).m, 'live');
   const L = P.pbLanes().find(x => x.id === 'mixReL');
-  const row = P.pbRow(L, P.pbCtx(LV, now, { preds: [...old, ...bad11], rf: null }));
+  const row = P.pbRow(L, P.pbCtx({ ...LV, mixTpl: 'off' }, now, { preds: [...old, ...bad11], rf: null }));
   assert.equal(row.st, 'live'); assert.equal(row.p.need, 12); assert.equal(row.p.n, 11);
   const t = R.mrTick(LV, [...old, ...bad], now);
   assert.equal(t.say.length, 1); assert.equal(t.say[0].who, 'LEVI'); assert.match(t.say[0].text, /증명 없이 실전 뒤 짝 회의 12번 .*🧪 연습으로 · 3일 쉼/);
@@ -214,7 +214,7 @@ test('💾 한 번만 옮기기 (mrV2): 저장된 auto·칸 없음 → live · �
   const m = read('app/js/main.js');
   assert.match(m, /\['auto', 'shadow', 'off'\]\.includes\(c\.mixRe\) \? c\.mixRe : 'live'/); assert.match(m, /\['auto', 'shadow', 'off'\]\.includes\(f\.elements\.mixRe\.value\) \? f\.elements\.mixRe\.value : 'live'/);
   assert.ok(read('app/README.md').includes('\n## v228.106 🤝 합의·재정리 바로 실전'));
-  assert.match(read('app/sw.js'), /pt-v228\.212/);
+  assert.match(read('app/sw.js'), /pt-v228\.213/);
   const src = read('app/js/mixa.js'); assert.match(src, /Haiku 해석 \(연습 · 점수판은 코드\)|연습 · 점수판은 코드/, 'mixA 말 그대로');
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/mixre/.test(read(f2)), f2);
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

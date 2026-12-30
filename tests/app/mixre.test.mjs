@@ -50,7 +50,7 @@ function realLLM() {
   return { l, sent, costs };
 }
 const ctx = (picks, cfg = {}, extra = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, mixRe: 'auto' /* ✅ v228.106 기본은 'live' · 이 파일은 증명 길(auto) 고정 · 바로 실전은 mixrelive.test */, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
+  cfg: { ...S.DEFAULT_SETTINGS, claudeKey: 'k', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, mixTpl: 'off', mixRe: 'auto' /* ✅ v228.106 기본은 'live' · 이 파일은 증명 길(auto) 고정 · 바로 실전은 mixrelive.test */, ...cfg }, snap: { picks, market: { btcKimchi: 1.2 } }, day: { trades: 0, realized: 0, aiKRW: 0 }, openCount: 0, btc15: -0.12,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true, ...extra,
 });
@@ -88,7 +88,7 @@ test('🤝 같은 쪽: base × (1 + 가점) · 가점 최대 0.25 · ±2 안 · 
 
 const rep3 = () => ({ items: [{ market: 'KRW-AAA', score: 1, evidence: ['거래대금 2배'], inp: { valX: 2, ret5m: 0.4 } }, { market: 'KRW-BBB', score: -1, evidence: [], inp: { valX: 0.5 } }, { market: 'KRW-CCC', score: 0, evidence: [], inp: { valX: 1 } }, { market: 'KRW-DDD', score: 0.5, evidence: [], inp: {} }] });
 const hk3 = { ok: true, live: false, map: { 'KRW-AAA': { s: -1, v: '과열 추격' }, 'KRW-BBB': { s: -1, v: '약함' }, 'KRW-CCC': { s: 1, v: '거래대금 늘어남' } } };
-const C0 = () => ({ cfg: { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 0, mixRe: 'auto' }, day: {}, snap: { picks: [] } });
+const C0 = () => ({ cfg: { ...S.DEFAULT_SETTINGS, aiDailyBudgetKRW: 0, mixTpl: 'off', mixRe: 'auto' }, day: {}, snap: { picks: [] } });
 
 test('↔ 엇갈림: 직원마다 한 요청에 묶음 (코드 숫자·코드 점수·규칙·처음 Haiku 점수·의견) · JSON 검사 · 빠진 후보·실패·시간 초과 → base', async () => {
   mem.clear();

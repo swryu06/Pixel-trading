@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, load } from './store.js';
 import { PROMO_KEY } from './taropromo.js';
 import { isScalp } from './sim.js';
 import { STF, EFF_KO, stfOn, stfState, STF_REV } from './stf.js';
+import { mtOn } from './mixcode.js'; // 💸 v228.213
 import { MXA, MX_WHO, mxMode, mxState, mxPhase } from './mixa.js';
 import { AH, AH_NAME, ahMode, ahState, ahRest } from './acehk.js';
 import { DP } from './dainplan.js';
@@ -58,7 +59,7 @@ export function crewState(sv = null, now = Date.now()) {
 const stfHow = (g, S) => (S.rest[g] ? `Haiku ${EFF_KO[STF.deep]} (↩ ${EFF_KO[STF.deep]}로 쉬는 중 ~${md(S.rest[g])})` : `Haiku ${EFF_KO[STF[g].effort]}`);
 // 🤝 해석 상태 (민재·재윤·헌재 · 코드 점수를 쓰는 때만)
 function mxHow(cfg, who, S) {
-  const m = mxMode(cfg); if (m === 'off') return '코드';
+  const m = mxMode(cfg); if (m === 'off' || mtOn(cfg)) return '코드'; // 💸 v228.213 해석도 코드
   const x = S.mx[who] || { p: 'shadow' };
   if (x.p === 'rest') return `코드 (해석 쉼${fin(+x.u) ? ` ~${md(+x.u)}` : ''})`;
   if (x.p === 'live' && m === 'auto') return `코드+Haiku ${EFF_KO[MXA.effort]} 해석`;

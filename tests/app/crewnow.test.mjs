@@ -13,7 +13,7 @@ const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const D = S.DEFAULT_SETTINGS;
 const NOW = Date.parse('2026-12-27T03:00:00Z');
 const row = (rs, k) => rs.find(r => r.k === k);
-const cfg0 = () => structuredClone(S.settings());
+const cfg0 = () => ({ ...structuredClone(S.settings()), mixTpl: 'off' }); // 💸 v228.213 여기는 예전 Haiku 해석 길 확인
 
 test('👥 17명 · 이름·어디서 · 기본 설정이면 1층 Haiku 보통 · 민재·재윤·헌재 코드 · 승우 섞어 쓰기', () => {
   mem.clear();

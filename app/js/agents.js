@@ -62,6 +62,7 @@ import { suPlaybook } from './sucardx.js'; // 📚 v208 직원 수첩 (증명된
 import { debatePlan, sugPick, DP, RISK_WHO, RISK_SEQ, ROLE_TAG, HARD_KINDS, HARD_KO, HARD_CODE, VERDICT_KO2, budgetOut, withTimeout, dainPlanOf, riskVerdictOf, riskCommittee, codeFloorOf, aceVerdictOf, aceSayLine } from './dainplan.js'; // 📝🛡 v229 다인 계획 + 리스크 팀 1층 Haiku 직원 + 코드 바닥
 import { ftPick, ftAsk, ftRecord } from './fabtier.js'; // 🧠 v226.34 승우 Fable 점수별 생각 깊이 (회의 매수 결재만)
 import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveLast, mxAnyLive, mxLater } from './mixa.js'; // 🤝 v228.84 분석 직원 코드+Haiku 해석 (민재·재윤·헌재)
+import { mtOn, mtRun as mcRun, mtSay, mtReSay, mtNote } from './mixcode.js'; // 💸 v228.213 해석·재정리 코드 템플릿 (AI 0원)
 import { MRE, mrTick, mrStart, mrDoneBy, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
@@ -911,7 +912,8 @@ async function runResearch0(llm, ctx, io) {
   // 🤝 v228.84 코드+Haiku 해석: 코드 숫자가 나오자마자 민재(코드 점수를 쓸 때)·재윤·헌재(코드 직원일 때) Haiku 깊게 요청을 같이 시작 (기다리지 않음 · 30초 · 실패 → 코드)
   const dC = !pr && ccA ? dianaCode(ctx) : null, lC = !pr && ccA ? leviCode(ctx) : null;
   let mxP = null, mrP = null; const mxT0 = Date.now();
-  if (!pr) { try { const tk = mxTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
+  const mtUse = mtOn(ctx.cfg); // 💸 v228.213 해석·재정리는 코드 한 줄 (Haiku 안 부름 · 코드 점수 그대로) · ⚙ mixTpl 끔 = 예전 Haiku
+  if (!pr && !mtUse) { try { const tk = mxTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
     try { mxP = mxStart(llm, ctx, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) }, { keyOk: !!(llm?.ready ?? ctx.cfg?.claudeKey) }); } catch { mxP = null; }
     // 🤝 v228.100 합의·재정리: 처음 Haiku 답이 오는 대로 직원마다 이어서 (엇갈린 후보만 한 번 더 · ⚙ mixRe 끔 → null = 예전 그대로)
     if (mxP) { try { const tk = mrTick(ctx.cfg); for (const x of tk?.say || []) io.say(x.who, x.text); } catch { /* 상태 점검만 */ }
@@ -976,6 +978,11 @@ async function runResearch0(llm, ctx, io) {
     mxSaveLast(m, ctx);
   } catch { /* 말·노트만 */ } };
   if (mx && !pr) mxShow(mx);
+  if (mtUse && !pr) { try { // 💸 v228.213 코드 해석·재정리: 말풍선·노트·카드만 (점수·의견·기록 안 건드림)
+    const mt = mcRun(ctx.cfg, { ...(tu && tc ? { TARO: tc } : {}), ...(dC ? { DIANA: dC } : {}), ...(lC ? { LEVI: lC } : {}) });
+    for (const [w, r] of Object.entries(mt || {})) { const re = mtReSay(ctx.cfg, r, ctx); if (re) io.say(w, re); const ln = mtSay(r, ctx); if (ln) io.say(w, ln); const sec = mtNote(r, ctx); if (sec && noteLast[w]) note(w, { ...noteLast[w], sections: [...(noteLast[w].sections || []), sec] }); }
+    mxSaveLast(mt, ctx);
+  } catch { /* 말·노트만 */ } }
   // 📏 v206 수치 근거만: AI 애널리스트 코인 점수 중 의견·근거에 숫자가 없는 + 점수는 0 쪽으로 절반 (마이너스·큰 악재 거부권은 그대로 · 재회의 자료는 이미 함)
   try {
     const ngL = [];

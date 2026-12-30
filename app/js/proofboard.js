@@ -50,6 +50,7 @@ import { CS, csLoad } from './cheapsh.js';
 import { PLK, plLoad, plPick } from './poslock.js';
 import { PL, plMode, roundTripPct } from './risk.js';
 import { nameOf } from './names.js';
+import { mtOn } from './mixcode.js'; // 💸 v228.213
 import { MXA, MX_WHO, MX_KO, mxMode, mxState, mxPhase, mxEvidence } from './mixa.js';
 import { MRE, mrMode, mrState, mrPh, mrFree, mrEvidence } from './mixre.js'; // 🤝 v228.100 합의·재정리 (직원마다) · ✅ v228.106 바로 실전 (증명 없이 · 자동 복귀 n/12)
 import { dipState, dipProgress } from './huntdip.js'; // 🔥↘ v228.128
@@ -307,13 +308,13 @@ plRegister({ id: 'bePlus', name: '🛟 본전 보호 BE+', set: 'bePlus', ez: '�
 // 🤝 민재·재윤·헌재 해석 (mxEvidence · 직원마다 한 줄)
 for (const who of MX_WHO) {
   plRegister({ id: `mixA${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 해석`, set: 'mixA', ez: 'Haiku 해석이 코드 점수보다 나은가 (같은 회의 짝)',
-    state: cx => { const m = mxMode(cx.cfg); if (m === 'off') return 'off'; const p = mxPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+    state: cx => { const m = mxMode(cx.cfg); if (m === 'off' || mtOn(cx.cfg)) return 'off'; const p = mxPhase(who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
     progress: cx => { const s = mxState()[who] || {}, ev = mxEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MXA.minN, d: ev.blocks, dNeed: MXA.minB, u: '2시간 칸', t: ev.t, tNeed: MXA.t, m: ev.mean }; } });
 }
 // 🤝 v228.100 합의·재정리 (mrEvidence · 직원마다 한 줄 · 🤝 해석이 꺼지면 같이 꺼짐)
 for (const who of MX_WHO) {
   plRegister({ id: `mixRe${who.slice(0, 1)}`, name: `🤝 ${MX_KO[who]} 합의·재정리`, set: 'mixRe', ez: '같으면 더 믿고 엇갈리면 다시 정리 · 바로 실전이면 실전(증명 없이 · 자동 복귀 n/12)',
-    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off') return 'off'; const p = mrPh(cx.cfg, who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
+    state: cx => { if (mrMode(cx.cfg) === 'off' || mxMode(cx.cfg) === 'off' || mtOn(cx.cfg)) return 'off'; const p = mrPh(cx.cfg, who, cx.now); return p === 'live' ? 'live' : p === 'rest' ? 'rest' : 'shadow'; },
     progress: cx => { const st = mrState(), s = st[who] || {};
       if (mrFree(cx.cfg, who, st)) { const ev = fin(+s.la) ? mrEvidence(who, cx.preds(), { from: +s.la, last: MRE.revLast }) : { n: 0, blocks: 0, t: null, mean: null }; return { n: Math.min(ev.n, MRE.fastN), need: MRE.fastN, t: ev.t, m: ev.mean, noEta: true }; } // ✅ v228.106 실전(증명 없이 · 자동 복귀 n/12)
       const ev = mrEvidence(who, cx.preds(), { from: fin(+s.from) ? +s.from : 0 }); return { n: ev.n, need: MRE.minN, d: ev.blocks, dNeed: MRE.minB, u: '2시간 칸', t: ev.t, tNeed: MRE.t, m: ev.mean }; } });
@@ -486,6 +487,7 @@ export const PB_STATUS = Object.freeze([
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
   'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
+  'mixTpl', // 💸 v228.213
   'huntTight', // 🔥🔒 v228.211
   'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209
   'tkOffSig', 'tkRot', 'tkBtcTight', 'tkSurge', // 🛟 v228.204 대표님 승인 켬·끔 (상태만)

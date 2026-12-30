@@ -789,6 +789,7 @@ export const DEFAULT_SETTINGS = {
   tkRot: 'h1',                   // 🛟 v228.204 유진 감시 코인: 'h1' 최근 1시간 거래대금 위 40개 | 'day' 오늘 누적 (예전)
   tkBtcTight: 'on',              // 🛟 v228.204 BTC 급락 시작 때 유진 보유분 손절선을 남은 거리 절반만큼 올림: 'on' | 'off'
   tkSurge: 'on',                 // 🚀 v228.205 유진 급등 추격 막기: 최근 5분 +2%↑ 또는 15분 +4%↑ 오른 코인은 'on' 안 삼 (연습만) | 'shadow' 기록만 | 'off' (yjguard.js)
+  mixTpl: 'on',                  // 💸 v228.213 민재·재윤·헌재 해석·재정리를 코드 템플릿으로 (AI 0원 · 코드 점수): 'on' | 'off' = 예전 Haiku (mixcode.js)
   huntTight: 'on',               // 🔥🔒 v228.211 하준 매수 조건 강화 (상위 40 · 고점·윗꼬리 · BTC · 30건 · 2번 연속): 'on' | 'off' = 예전 조건 (huntight.js)
   tkFlow55: 'on',                // 🏁 v228.209 유진 매수 관문: 최근 1시간 거래대금 위 40개 + 최근 1분 매수 체결 55%↑ 만 삼: 'on' | 'off' (yjfinal.js)
   yjWide: 'on',                  // 🏁 v228.209 유진 목표·손절 ×1.25 (금액 ×0.8): 'on' (5연속 손실·최근 10번 합계 −3% 이하면 자동 되돌림) | 'off' 예전 폭
