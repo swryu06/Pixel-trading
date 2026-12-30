@@ -9,7 +9,7 @@
 import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost, kstHour, kstDay, tkPrep, tkBarAll, wallOf, flowOf, tkSim, tkTune, tkBadHours, tkSt0, tkK, tkStepKo, tkJudge, tkGuardNo, tkSum, tkIn, tkSlim, rowPack, rowUnpack, tkProof, tkTickNo, tkTickBad, tkMarkTick } from './techlanes.js';
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
-import { offNo, surgeNo, coolAt, rotAcc, flowProbe } from './yjguard.js'; // 🛟 v228.204
+import { offNo, surgeNo, coolAt, rotAcc, flowProbe, hourSwing } from './yjguard.js'; // 🛟 v228.204
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
 import { capOf as lossCapOf } from './setups.js'; // 📐 v228.121 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
 import { deskCols, prepTf } from './desktech.js';
@@ -547,7 +547,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   };
   try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} ${mkOn ? `💱 지정가 ${mkT}초만` : '지정가'} 매수 걸기 (${lab ? `🧪 새 규칙 ×${lbK} · ` : ''}${tkStepKo(st)}${v === 'B' ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${slTx}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
   if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid, ask: ob.ask });
-  let r = null; const fp = flowProbe(eng, s.m); // 🛟 v228.204 ④ 기록만 (안 기다림)
+  let r = null; const fp = flowProbe(eng, s.m, undefined, hourSwing(R.B?.[s.m])); // 🛟 v228.204 ④ 기록만 (안 기다림)
   try { r = await eng.codeBuy({
     m: s.m, name, px: bid, last: s.c || bid, ...(lab ? { lab: 1 } : {}), stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(v === 'B' ? { splitX: 1 / TK.half } : {}), slAct: plan.sl, /* 🔧 점검 검토: 마지막 한도는 나머지 반 포함 · 실제(넓힌) 손절로 */ ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,

@@ -9,7 +9,7 @@ import { FxQueue, fxOf, reactPlan, fxRoute, VisGate, VIS_FNS } from './fx3d.js';
 import { faceVer, faceShots, glInfo } from './office3d.js'; // 🧑 v221 직원 카드 얼굴
 import { cwInstall, cwSum, cwHtml } from './labcw.js'; import { mjInstall, mjSum, mjHtml, mjIdle } from './labmj.js'; import { ehInstall, ehSum, ehHtml, ehFindMark } from './labeh.js'; // 🧪 v228.79 B1 1차 출근 (🧾 채원 · 👀 무진 · 🔬 은호)
 import { iaInstall, iaWrapBroker, iaSum, iaHtml, iaMode } from './labia.js'; import { hrInstall, hrSum, hrHtml, hrCardHtml } from './labhr.js'; import { tyInstall, tySum, tyHtml } from './labty.js'; import { syInstall, sySum, syHtml } from './labsy.js'; // 🧪 v228.82 B1 2차 출근 (📏 이안 · 🧯 하람 · 📍 태윤 · 🗂 소율)
-import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum, qaHtml, qaBad } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근 (규리 증명 심판 · 보미 매매 품질)
+import { apInstall, apHtml } from './labap.js'; import { rfInstall, rfSum, rfHtml } from './labrf.js'; import { qaInstall, qaSum, qaHtml, qaBad } from './labqa.js'; // 🧮🩺 v228.92 B1 3차 출근 (규리 증명 심판 · 보미 매매 품질)
 import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet.js'; // 🏛 v228.103 B1 연구실 회의실 (📌 공용 게시판 · 🗣 연구 회의 · ☁️ 폰은 서버 lbm)
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
@@ -153,7 +153,7 @@ import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
-import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
+import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -981,6 +981,8 @@ try { pgInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧪 v228.181 
 try { ehwInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔧 v228.181 은호 놓친 이유 채우기 (못 달면 예전처럼 진단 기록만) */ }
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' }); iaInstall(engine, { on: () => !S.srvView() }); hrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } } }); tyInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); syInstall(engine, { on: () => !S.srvView(), bak: async () => (autoBak ? autoBak.take('sy') : null) }); } catch { /* 🧪 v228.82 B1 이안·하람·태윤·소율 (서버 페이지 · 서버 없는 폰) · 못 달면 연구소만 쉼 (매매 그대로) */ }
+try { yrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📋 v228.207 100번 보고 (알림만) */ }
+try { apInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, preds: () => J.preds(), trades: () => J.trades() }); } catch { /* 🔁 v228.207 승인 루프 (서버 페이지만) */ }
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
 try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 B1 연구실 회의실 (서버 페이지 · 서버 없는 폰) · 못 달면 게시판 없이 예전 그대로 */ }
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
@@ -1797,7 +1799,7 @@ function tkNowView() { try { return S.srvView?.() ? engine.st?.tkView || null : 
 function tkBoard() { try { const t = tkLever(tkNowView()); return t ? `<p class="note">${esc(t)} (📐 기록 탭 카드)</p>` : ''; } catch { return ''; } }
 function edBoard() { try { const t = edLine(S.srvView?.() ? engine.st?.edView : edSumC(engine.cfg)); return t ? `<p class="note" id="edline">${esc(t)}</p>` : ''; } catch { return ''; } } // 🩺 v228.89 매수 직후 진단 (☁️ 서버 모드면 서버 값)
 function blBoard() { try { const x = S.srvView?.() ? engine.st?.blView : blSum(engine.cfg, engine.__blG || blLoad(), J.trades()); return x ? blHtml(x, esc) : ''; } catch { return ''; } } // 🔗 v228.69 비트코인 따라잡기
-function labBoard() { try { const sv = S.srvView?.(), x = sv ? engine.st?.lbView : null, t = Date.now(); if (sv && !x) return ''; return cwHtml(sv ? x.cw : cwSum(engine.cfg, J.trades(), t), esc) + mjHtml(sv ? x.mj : mjSum(engine.cfg), esc) + ehHtml(sv ? x.eh : ehSum(engine.cfg, undefined, t), esc); } catch { return ''; } } // 🧪 v228.79 B1 채원·무진·은호 (☁️ 서버 모드면 서버 값)
+function labBoard() { try { const sv = S.srvView?.(), x = sv ? engine.st?.lbView : null, t = Date.now(); if (sv && !x) return ''; return cwHtml(sv ? x.cw : cwSum(engine.cfg, J.trades(), t), esc) + mjHtml(sv ? x.mj : mjSum(engine.cfg), esc) + ehHtml(sv ? x.eh : ehSum(engine.cfg, undefined, t), esc) + apHtml(esc); } catch { return ''; } } // 🧪 v228.79 B1 채원·무진·은호 (☁️ 서버 모드면 서버 값)
 function lab3Board() { try { const sv = S.srvView?.(), x = sv ? engine.st?.lb3View : null, t = Date.now(); if (sv && !x) return ''; return rfHtml(sv ? x.rf : rfSum(engine.cfg, t), esc) + qaHtml(sv ? x.qa : qaSum(engine.cfg), esc); } catch { return ''; } } // 🧮🩺 v228.92 B1 규리·보미 (☁️ 서버 모드면 서버 값)
 function lab2Board() { try { const sv = S.srvView?.(), x = sv ? engine.st?.lb2View : null, t = Date.now(); if (sv && !x) return ''; return iaHtml(sv ? x.ia : iaSum(engine.cfg, t), esc) + hrHtml(sv ? x.hr : hrSum(engine.cfg), esc) + tyHtml(sv ? x.ty : tySum(engine.cfg, undefined, t), esc) + syHtml(sv ? x.sy : sySum(engine.cfg), esc); } catch { return ''; } } // 🧪 v228.82 B1 이안·하람·태윤·소율 (☁️ 서버 모드면 서버 값)
 function kcBoard() { try { return kcHtml(S.srvView?.() ? engine.st?.kcView : kcSum(engine.cfg), esc); } catch { return ''; } } // 🔐 v228.69 키 점검
@@ -1939,7 +1941,7 @@ function renderRecord0() {
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
-  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
+  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108

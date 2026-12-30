@@ -83,13 +83,18 @@ export function buyShare(ticks, now) {
 }
 export const flowRows = () => { try { const a = load(YG2.key, []); return Array.isArray(a) ? a.filter(x => Array.isArray(x) && x[0]) : []; } catch { return []; } };
 // 사기 직전에 부름 (기다리지 않음) → 산 뒤 mark(보유 id)
-export function flowProbe(eng, m, now = Date.now()) {
+// 📋 v228.207 사기 전 1시간 폭 % (고가 ÷ 저가 − 1 · 1분봉 30개↑ · 기록만)
+export function hourSwing(b, now = Date.now()) {
+  const B = (Array.isArray(b?.bars) ? b.bars : []).slice(-60).filter(x => +x?.h > 0 && +x?.l > 0); if (B.length < 30 || !(now - +b.at <= 180e3)) return null;
+  return Math.round((Math.max(...B.map(x => +x.h)) / Math.min(...B.map(x => +x.l)) - 1) * 1e4) / 100;
+}
+export function flowProbe(eng, m, now = Date.now(), vol = null) {
   let p = null; try { p = eng?.api?.ticks ? Promise.resolve(eng.api.ticks(m, 200)).then(t => buyShare(t, now), () => null) : null; } catch { p = null; }
-  return { mark: id => (p && id ? p.then(b => { if (b == null) return; const R = flowRows(); if (!R.some(x => x[0] === id)) save(YG2.key, [...R, [id, b]].slice(-YG2.keep)); }).catch(() => {}) : null) };
+  return { mark: id => ((p || vol != null) && id ? Promise.resolve(p).then(b => { if (b == null && vol == null) return; const R = flowRows(); if (!R.some(x => x[0] === id)) save(YG2.key, [...R, vol == null ? [id, b] : [id, b ?? null, vol]].slice(-YG2.keep)); }).catch(() => {}) : null) }; // [보유 id, 체결 %, 1시간 폭 %]
 }
 export function flowStat(rows, trades) {
   const by = new Map((trades || []).filter(t => t?.pid && !t.gone && fin(+t.pct)).map(t => [t.pid, +t.pct])), z = () => ({ n: 0, w: 0, s: 0 }), hi = z(), lo = z();
-  for (const [id, b] of rows || []) { if (!by.has(id)) continue; const o = b >= YG2.pass ? hi : lo, v = by.get(id); o.n++; o.s += v; if (v > 0) o.w++; }
+  for (const [id, b] of rows || []) { if (b == null || !by.has(id)) continue; const o = b >= YG2.pass ? hi : lo, v = by.get(id); o.n++; o.s += v; if (v > 0) o.w++; }
   return { hi, lo };
 }
 
