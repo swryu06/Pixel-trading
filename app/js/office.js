@@ -809,6 +809,7 @@ export class Office {
     const p = this.people[k]; if (!p) return;
     p.last = text; p.talkUntil = this.t + 7000;
     if (p.atMeet) p.meetUntil = this.t + MEET_HOLD;
+    try { text = this.bubbleText?.(k, text) || text; } catch { /* 📚 v228.212 원래 글 그대로 */ }
     this.showBubble(k, text, 9000);
   }
   showBubble(k, text, ms, work = false, now = false) {
@@ -822,7 +823,7 @@ export class Office {
     if (!b) {
       b = document.createElement('div'); b.className = 'bubble'; this.ov.appendChild(b); this.bubbles[k] = b;
       // 🪧 v190 말풍선은 두 줄까지 (…) → 잘린 말풍선을 누르면 먼저 전체 글 · 그다음(또는 안 잘렸으면) 예전처럼 자세히 보기
-      b.addEventListener('click', ev => { ev.stopPropagation(); if (this.onBoard && this.boardHit(ev.clientX, ev.clientY)) { this.onBoard(); return; } /* 💬 v226.10 화이트보드 위에 뜬 말풍선은 칠판 누르기를 막지 않음 (칠판이 먼저) */ if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (this.onBoard && this.boardHit(ev.clientX, ev.clientY)) { this.onBoard(); return; } if (this.onBubble?.(k, b._say)) { b.classList.remove('show'); return; } /* 📚 v228.212 유진 공부 말풍선은 누르면 바로 성적표 */ /* 💬 v226.10 화이트보드 위에 뜬 말풍선은 칠판 누르기를 막지 않음 (칠판이 먼저) */ if (bubbleTap(b, Object.values(this.bubbles))) { this.place(k); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 15000); return; } this.onOpen?.(k); });
     }
     b.classList.toggle('work', work);
     const more = !work && this.hasNote?.(k);
@@ -832,7 +833,7 @@ export class Office {
     tx.appendChild(document.createTextNode(text.length > 240 ? text.slice(0, 238) + '…' : text)); // 전체 글 (눌러서 펼침) · 보이는 건 두 줄
     if (work) { const d = document.createElement('i'); d.className = 'dots'; tx.appendChild(d); }
     if (more) { const m = document.createElement('span'); m.className = 'more'; m.textContent = '눌러서 자세히 ▸'; b.appendChild(m); }
-    b._at = performance.now();
+    b._say = text; b._at = performance.now();
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
     b.classList.toggle('cut', tx.scrollHeight > tx.clientHeight + 1); // 두 줄 넘음
     const open = Object.entries(this.bubbles).filter(([, o]) => o.classList.contains('show')).sort((x, y) => y[1]._at - x[1]._at);
