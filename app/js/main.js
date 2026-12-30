@@ -152,9 +152,10 @@ import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './d
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
+import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
 import { rwCard } from './riskwhy.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
-import { yscCard } from './yjscore.js'; // 🏫 v228.201
+import { ssBuild, ssMemo, ssCard } from './stkscore.js'; import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
 import { tmInstall, tmTick, tmPop, tmHtml, tmLine } from './tmgate.js'; // ⏳🎲 v228.45 타임머신 · 무작위 비교 (매수 길 고리 · 현황판 · 매수 카드)
@@ -981,6 +982,7 @@ try { pgInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧪 v228.181 
 try { ehwInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔧 v228.181 은호 놓친 이유 채우기 (못 달면 예전처럼 진단 기록만) */ }
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' }); iaInstall(engine, { on: () => !S.srvView() }); hrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } } }); tyInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); syInstall(engine, { on: () => !S.srvView(), bak: async () => (autoBak ? autoBak.take('sy') : null) }); } catch { /* 🧪 v228.82 B1 이안·하람·태윤·소율 (서버 페이지 · 서버 없는 폰) · 못 달면 연구소만 쉼 (매매 그대로) */ }
+try { yfInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 🏁 v228.209 */ }
 try { yrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📋 v228.207 100번 보고 (알림만) */ }
 try { apInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, preds: () => J.preds(), trades: () => J.trades() }); } catch { /* 🔁 v228.207 승인 루프 (서버 페이지만) */ }
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
@@ -1157,6 +1159,7 @@ if (SRV_HOST) {
     if (run) { yjsEng = makeYjsData({ tossRun: run, cfg: () => engine.cfg || S.settings(), writer: stkWriter, kvOpen: yjsKvOpen, scan: makeYjsScan({ cfg: () => engine.cfg || S.settings() }), swing: makeYjsSwing({ cfg: () => engine.cfg || S.settings(), note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }), paper: makeYjsPaper({ dayOn: () => false, cfg: () => engine.cfg || S.settings(), fx: () => { const L = stkMock?.liveState?.()?.live; return L?.fx > 0 ? { rate: +L.fx, at: +L.okAt || 0 } : null; }, note: (t, k) => { try { tgSend(t, k); } catch { /* 알림만 */ } } }) }); setTimeout(() => { try { yjsEng.start(); } catch { /* 주식 두뇌만 */ } }, 15000); }
   } catch (e) { console.warn('📈 유진 주식 두뇌', e); yjsEng = null; }
 }
+function yjsCardView() { try { return yjsEng?.view()?.swing || null; } catch { return null; } } // 📊 v228.209
 function yjsHtml() { // 유진 카드 한 칸 (서버 앱: 이 엔진 · ☁️ 폰: 서버 상태 'sl' 의 yjs)
   try {
     if (yjsEng) return yjsCardHtml(yjsEng.view(), { esc, where: 'srv' });
@@ -1168,6 +1171,7 @@ if (SRV_HOST && stkMock && yjsEng) { // 📈 폰 상태 'sl' 에 주식 두뇌 �
   const lv0 = stkMock.liveView;
   stkMock.liveView = t => { const v = lv0(t); try { if (v && yjsEng) v.yjs = yjsEng.view(t); } catch { /* 주식 두뇌만 */ } return v; };
 }
+if (SRV_HOST && stkMock) { const lvS = stkMock.liveView, sc = ssMemo(S.load); stkMock.liveView = t => { const v = lvS(t); try { if (v) v.sc = sc(t); } catch { /* 성적표만 */ } return v; }; } // 📊 v228.209 주식 성적표
 // 🐍 v228.189 파이썬봇 로봇청소기 (보여 주기만): 서버 앱이 상태 쪽지를 읽어 'sl' 의 bot 으로 · 폰은 받은 값
 const krbot = SRV_HOST ? makeBotPoll() : null;
 if (krbot && stkMock) { krbot.start(); const lv1 = stkMock.liveView; stkMock.liveView = t => { const v = lv1(t); if (v) v.bot = krbot.view(); return v; }; }
@@ -1941,8 +1945,9 @@ function renderRecord0() {
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
+  { const el = $('#stkscore'); if (el) { try { const sv = viewer?.on ? stkSvNow() : null; el.innerHTML = ssCard(viewer?.on ? sv?.sc || null : ssBuild(S.load), viewer?.on ? sv?.yjs?.swing || null : yjsCardView(), esc); } catch (e) { el.innerHTML = `<p class="empty">주식 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📊 v228.209
   { const el = $('#riskwhy'); if (el) { try { el.innerHTML = rwCard(J.preds(), engine.cfg, esc); } catch (e) { el.innerHTML = `<p class="empty">막은 이유를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧱 v228.208
-  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
+  { const el = $('#yjguard'); if (el) { try { el.innerHTML = yfCard(engine.cfg, J.trades(), esc) + ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
@@ -2331,6 +2336,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
+  for (const k of ['tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) f.elements.tkSurge.value = ['shadow', 'off'].includes(c.tkSurge) ? c.tkSurge : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) f.elements.tkBtcTight.value = c.tkBtcTight === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) f.elements.techLanes.value = ['live', 'shadow', 'off'].includes(c.techLanes) ? c.techLanes : 'live'; // 📐 v228.108
@@ -2580,6 +2586,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
+  for (const k of ['tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) c.tkSurge = ['shadow', 'off'].includes(f.elements.tkSurge.value) ? f.elements.tkSurge.value : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) c.tkBtcTight = f.elements.tkBtcTight.value === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) c.techLanes = ['live', 'shadow', 'off'].includes(f.elements.techLanes.value) ? f.elements.techLanes.value : 'live'; // 📐 v228.108
@@ -3107,6 +3114,7 @@ const viewer = SRV_HOST ? null : (() => { try {
       render(); srvModeBox();
     } });
 } catch (e) { console.error(e); return null; } })();
+if (viewer) setInterval(() => { try { if (!document.hidden) ykTick(viewer, S).catch(() => 0); } catch { /* 다음 분 */ } }, 60e3); // 🧳 v228.209 유진 연습 기록을 이 폰에도 (12시간마다)
 // 💾 v228.17 자동 백업 실행기: 엔진이 도는 기기(폰 · 서버 안의 앱)는 하루 한 번 사본 · ☁️ 서버 모드 폰은 서버 사본을 하루 한 번 받음 (주문·회의 중엔 안 함)
 try {
   let abLT = { at: 0, v: 0 }; // 🔧 v228.18 마지막 거래 시각 (1분 보관 · 근무 뒤 사본·🔔 알림용)
@@ -3227,6 +3235,7 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
   if (!confirm(`☁️ ${SM_MSG.offAsk}\n${pos.length ? `보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원 (시장가라 조금 싸게 팔릴 수 있어요)\n${list}\n${costTxt ? `${costTxt}\n` : ''}` : '보유 0개\n'}${SM_MSG.offLabel}`)) return;
   if (pos.length && !confirm(`${SM_MSG.offAsk2}\n보유 ${pos.length}개 · 약 ${Math.round(est).toLocaleString()}원${costTxt ? `\n${costTxt.split('\n')[0]}` : ''}`)) return;
   srvModeBox.busy = true; srvModeBox();
+  try { srvProg('🧳 유진 연습 기록을 이 폰에 받는 중 (최대 15초)'); await ykPull(viewer, S).catch(() => 0); } catch { /* 못 받아도 끄기는 그대로 */ } // 🧳 v228.209
   try { const r = await viewer.turnOff(); srvProg(`${r.ok ? '…' : '✗'} ${r.msg || ''}`); }
   catch (e) { srvProg(`✗ ${redact(String(e?.message || e))}`); }
   finally { srvModeBox.busy = false; srvModeBox(); render(); }

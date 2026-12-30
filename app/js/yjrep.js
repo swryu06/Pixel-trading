@@ -31,16 +31,34 @@ export function yrText(r) {
     `④ 자주 잃는 코인: ${r.bad.map(coinKo).join(' · ') || '없음'}`, `    잘 버는 코인: ${r.good.map(coinKo).join(' · ') || '없음'}`,
     '규칙은 아직 안 바꿨어요. 신호마다 건수가 적어 참고용이에요.'].join('\n');
 }
+// 🏁 v228.209 30번·50번 중간 점검 (한 번씩 · 100번 보고는 그대로)
+export const YR_MID = Object.freeze([30, 50]);
+export function yrMid(trades, rows = flowRows()) {
+  const T = yrTrades(trades), a = st(T.map(t => t.pct)), C = group(T, t => t.market), V = new Map(rows.filter(r => fin(r[2])).map(r => [r[0], r[2]])), v = T.filter(t => V.has(t.pid)).map(t => V.get(t.pid)), av = x => (x.length ? x.reduce((s, y) => s + y, 0) / x.length : null);
+  const h = T.map(t => (+t.holdMin >= 0 ? +t.holdMin : (Date.parse(t.at) - openAt(t)) / 60e3)).filter(fin);
+  return { ...a, pnl: T.reduce((s, t) => s + (+t.pnl || 0), 0), hold: av(h), vol: av(v), volN: v.length, top: C.filter(c => c.s > 0).sort((x, y) => y.s - x.s).slice(0, 3), worst: C.filter(c => c.s < 0).sort((x, y) => x.s - y.s).slice(0, 3) };
+}
+export function yrMidText(r, k) {
+  const c = x => `${x.id.replace(/^KRW-/, '')} ${x.n}번 ${pc(x.s)}`;
+  return [`📋 유진 ${k}번 중간 점검 (${r.n}번)`, `승률 ${Math.round(r.w / r.n * 100)}% · 평균 ${pc(r.m)} (비용 뺌)`, `순수익 ${r.pnl > 0 ? '+' : ''}${Math.round(r.pnl).toLocaleString()}원`, `평균 보유 ${r.hold == null ? '모름' : `${Math.round(r.hold)}분`}`,
+    `잘 번 코인: ${r.top.map(c).join(' · ') || '없음'}`, `많이 잃은 코인: ${r.worst.map(c).join(' · ') || '없음'}`, `사기 전 1시간 출렁임 평균: ${r.vol == null ? '기록 없음' : `${r.vol.toFixed(2)}% (${r.volN}번)`}`, '건수가 적어 참고용이에요.'].join('\n');
+}
+const midSt = () => { try { const s = load(YR.key, null); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
+export function yrMidTick(eng, trades, now = Date.now(), send = tgSend) {
+  const n = yrTrades(trades).length, s = midSt(), k = YR_MID.filter(x => n >= x && !s['m' + x]).at(-1); if (!k || n >= YR.need) return false;
+  if (!send(yrMidText(yrMid(trades), k), `yjrep:${k}`, eng?.cfg)) return false;
+  const z = midSt(); for (const x of YR_MID) if (x <= k) z['m' + x] ||= now; save(YR.key, z); return true;
+}
 const sent = () => { try { return +load(YR.key, null)?.at || 0; } catch { return 0; } };
 export function yrTick(eng, trades, now = Date.now(), send = tgSend) {
   if (sent() || yrTrades(trades).length < YR.need) return false;
   if (!send(yrText(yrStat(trades)), 'yjrep:100', eng?.cfg)) return false; // 텔레그램이 안 되면 다음에 다시
-  save(YR.key, { at: now }); return true;
+  save(YR.key, { ...midSt(), at: now }); return true;
 }
 export function yrInstall(eng, { on = () => true, trades = () => [], setI = setInterval } = {}) {
   if (!eng || eng._yrI) return false; eng._yrI = 1;
-  setI(() => { try { if (on() && !eng.roOn && !sent()) yrTick(eng, trades()); } catch { /* 다음 분 */ } }, YR.everyMs); return true;
+  setI(() => { try { if (on() && !eng.roOn && !sent()) { yrMidTick(eng, trades()); yrTick(eng, trades()); } } catch { /* 다음 분 */ } }, YR.everyMs); return true;
 }
 export function yjRepCard(trades = [], esc = s => String(s)) {
-  const r = yrStat(trades); return `<p class="note">📋 신호 16개 매매 ${Math.min(r.all.n, YR.need)}/${YR.need}번${sent() ? ' (텔레그램으로 보냈어요)' : '이 차면 텔레그램으로 한 번에 보고해요'}<br>자주 잃는 코인: ${esc(r.bad.map(coinKo).join(' · ') || '아직 없음')}<br>잘 버는 코인: ${esc(r.good.map(coinKo).join(' · ') || '아직 없음')}</p>`;
+  const r = yrStat(trades); return `<p class="note">📋 신호 16개 매매 ${Math.min(r.all.n, YR.need)}/${YR.need}번${sent() ? ' (텔레그램으로 보냈어요)' : '이 차면 텔레그램으로 한 번에 보고해요 (30번·50번에 중간 점검)'}<br>자주 잃는 코인: ${esc(r.bad.map(coinKo).join(' · ') || '아직 없음')}<br>잘 버는 코인: ${esc(r.good.map(coinKo).join(' · ') || '아직 없음')}</p>`;
 }

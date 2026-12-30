@@ -4,6 +4,7 @@ import { ownExit } from './tp3.js'; // 📈📦 v204
 import { aiTrueOut } from './aitrue.js'; // 💸 v228.41 진짜 하루 AI 상한
 import { tickWiden } from './tickfix.js'; // 📐 v228.111 손절 호가 3칸↑
 import { ttEnd } from './tktime.js'; // 🎯 v228.121 시간 끝: 시간 익절 · 본전 지정가
+import { yxHold, yhOn } from './yjhold.js'; // ⏳ v228.209 유진 만기 예외
 import { twExit } from './tkwin.js'; // 🎯 이긴 매매 키우기 (W · 묶음이 증명돼 실전일 때 산 보유만)
 export const MIN_ORDER_KRW = 5000;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -186,7 +187,7 @@ export const isDeskPos = p => !!p && p.via === 'desk' && !!p.dk && !p.dk.hot && 
 export function deskExit(pos, price, cfg, now = Date.now()) {
   if (!(price > 0) || !(pos.entry > 0)) return '';
   if (pos.target > 0 && price >= pos.target) return 'target';
-  if (now - pos.openedAt >= (pos.maxMin || 30) * 60e3) return 'scalpmax';
+  if (now - pos.openedAt >= (pos.maxMin || 30) * 60e3) { const h = yxHold(pos, price, cfg, now, roundTripPct(cfg)); return h ? (h === 'up' ? 'trail' : '') : 'scalpmax'; } // ⏳ v228.209
   const R = pos.entry - (pos.initStop || pos.stop), be = pos.entry * (1 + roundTripPct(cfg) / 100);
   if (R > 0 && price >= pos.entry + (pos.beR ?? 0.6) * R && pos.stop < be && be < price) { pos.stop = be; return 'trail'; }
   return '';
@@ -202,17 +203,18 @@ export const isTkPos = p => !!p && !!p.tk && typeof p.via === 'string' && p.via.
 export function tkExit(pos, price, cfg, now = Date.now()) {
   const k = pos.tk || {};
   if (!(price > 0) || !(pos.entry > 0)) return '';
-  if (now - pos.openedAt >= (+k.mm > 0 ? +k.mm : 15) * 60e3) return ttEnd(pos, price, cfg, now); // 🎯 v228.121 (pos.tk.tt 없으면 예전 그대로 'time')
-  if (k.w) { const w = twExit(pos, price, cfg); if (w != null) return w; } // 🎯 W: +0.5R 본전+비용 · 목표 80% → 목표 지정가 취소 · 따라 팔기 (나눠 판 뒤면 남은 반만)
+  let up = false;
+  if (now - pos.openedAt >= (+k.mm > 0 ? +k.mm : 15) * 60e3) { const h = yxHold(pos, price, cfg, now, roundTripPct(cfg)); if (!h) return ttEnd(pos, price, cfg, now); up = h === 'up'; } // ⏳ v228.209 본전 위 + 추세면 120분까지 · 🎯 v228.121 (pos.tk.tt 없으면 예전 그대로 'time')
+  if (k.w) { const w = twExit(pos, price, cfg); if (w != null) return w || (up ? 'trail' : ''); } // 🎯 W: +0.5R 본전+비용 · 목표 80% → 목표 지정가 취소 · 따라 팔기 (나눠 판 뒤면 남은 반만)
   const split = k.ss && cfg?.partialTakePct > 0 && cfg.partialTakePct < 100;
   if (pos.partialDone) {
     pos.peak = Math.max(pos.peak || price, price);
     const ts = pos.peak * (1 - (+k.tr > 0 ? +k.tr : 0.3) / 100);
     if (ts > pos.stop) { pos.stop = ts; return 'trail'; }
-    return '';
+    return up ? 'trail' : '';
   }
-  if (split && pos.target > 0) { const e0 = +k.e0 > 0 ? +k.e0 : pos.entry, half = e0 + (k.at ?? 0.6) * (pos.target - e0); return price >= half ? 'partial' : ''; }
-  return pos.target > 0 && price >= pos.target ? 'target' : '';
+  if (split && pos.target > 0) { const e0 = +k.e0 > 0 ? +k.e0 : pos.entry, half = e0 + (k.at ?? 0.6) * (pos.target - e0); return price >= half ? 'partial' : up ? 'trail' : ''; }
+  return pos.target > 0 && price >= pos.target ? 'target' : up ? 'trail' : '';
 }
 // 🔒 v228.66 보유 이익 잠금: 예전 규칙(exitRules)을 먼저 보고, 팔 이유가 없을 때만 손절선을 올림 (내리지 않음 · 팔지 않음)
 //  올렸으면 'trail' (엔진은 손절선만 저장 · poslock.js 가 한 줄 말함)
@@ -356,6 +358,7 @@ export function scalpExit(pos, price, cfg, now = Date.now()) {
   if (price >= pos.target && !pos.ran) return 'target';
   const age = now - pos.openedAt, { be, plus } = beLine(pos, cfg), arm = plus ? be * BE_ARM : be;
   if (age >= (pos.maxMin || SCALP.maxMin) * 60e3) { // ⭐ 고득점 매수는 방식에 따라 90분 (pos.maxMin)
+    if (yhOn(pos, cfg)) { const h = yxHold(pos, price, cfg, now, roundTripPct(cfg)); return h ? (h === 'up' ? 'trail' : '') : 'scalpmax'; } // ⏳ v228.209 유진이 산 코인은 추세 조건까지
     // ⏱ v211B 60분 정리 예외 (증명된 뒤만 · XL.hold): 손절선이 본전선 이상이면 추적 손절로 120분까지 · 아니면 예전처럼 정리
     if (!(XL.hold && age < XH.maxMin * 60e3 && xhOk(pos, cfg))) return 'scalpmax';
     if (!pos.xh) pos.xh = { at: now, px: price };

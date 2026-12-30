@@ -18,7 +18,7 @@ const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'
 function engine(o = {}) {
   const said = [], buys = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push(`${a}: ${t}`) : () => {}) }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, maxLossPct: 2.5, ...o.cfg });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, maxLossPct: 2.5, tkFlow55: 'off', yjWide: 'off', yjBlack: 'off', /* 🏁 v228.209 새 규칙은 v228209b 에서 */ ...o.cfg });
   e.st.kill = false; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.day.aiKRW = 0; e.st.day.realized = 0; e.st.day.trades = 0;
   e.st.positions = []; e.st.orderIntents = []; e.st.coinBase = {};
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
@@ -208,4 +208,12 @@ test('⑩ 🔧 v228.47 검사: 학습 손절은 SCALP.stopMin(0.5) 아래로 안
   fresh(); const { e } = engine(); e.ysVv = { rows, open: [], st: {} };
   const p = e.ysPlan('KRW-Z', Date.now(), { f: 'AB', s0: 1.0, cap: 1.2, minD: 0 });
   assert.ok(p.sL >= 0.5, JSON.stringify(p)); assert.equal(p.sL, 0.5);
+});
+
+test('🏁 v228.209 데스크: 목표·손절 ×1.25 · 금액 ×0.8 · 되돌린 뒤엔 예전 그대로', async () => {
+  const X0 = { name: '에이', why: 'VWAP 눌림', entry: 1000, ask: 1001, last: 1000, sp: 0.1, tg: 2.4, stopPct: 0.8, mkt: true, su: null, f: { A: 1, B: 1, C: 1, F: 1 }, en: 0.4, rt: 0.2 };
+  const go = async (cfg, st) => { fresh(); if (st) S.save('yjFinSt', st); const { e, buys } = engine({ cfg }); const r = await e.deskTry('KRW-A', { ...X0 }); assert.ok(r.pos, JSON.stringify(r)); return { b: buys[0], r }; };
+  const a = await go({}), b = await go({ yjWide: 'on' }), wd = S.load('yjFinSt', {}).wd; assert.deepEqual([a.b.plan.stopPct, b.b.plan.stopPct], [0.8, 1]);
+  assert.ok(Math.abs(b.b.krw / a.b.krw - 0.8) < 0.01, `${a.b.krw} ${b.b.krw}`); assert.deepEqual(wd, [[b.r.pos.id, 2.4, 0.8]]);
+  const c = await go({ yjWide: 'on' }, { wd: [], back: { at: 1, why: 'x', tg: 1 } }); assert.equal(c.b.krw, a.b.krw); assert.equal(c.b.plan.stopPct, 0.8);
 });

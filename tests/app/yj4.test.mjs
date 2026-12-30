@@ -19,7 +19,7 @@ const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'
 function engine(o = {}) {
   const said = [], buys = [], logs = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push(`${a}: ${t}`) : () => {}) }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, ...o.cfg });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, tkFlow55: 'off', yjWide: 'off', yjBlack: 'off', /* 🏁 v228.209 새 규칙은 v228209b 에서 */ ...o.cfg });
   e.st.kill = false; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.day.aiKRW = 0; e.st.day.realized = 0; e.st.day.trades = 0;
   e.st.positions = []; e.st.orderIntents = []; e.st.coinBase = {};
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
@@ -259,5 +259,5 @@ test('⚙ ⑨ 설정 네 곳 · 📋 현황판 · 서비스 워커 · 업비트 
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.53 🖥 유진 업그레이드') >= 0 && rd.indexOf('## v228.53') < rd.indexOf('\n## v228.52'));
   // broker.js 안 바꿈 · 엔진 본문 안 바꿈 (데스크 쪽 고리만)
   assert.ok(!/lad|yj/.test(read('app/js/broker.js').match(/v228\.45/g)?.join('') || ''));
-  assert.ok(!read('app/js/engine.js').includes('v228.208'));
+  assert.ok(!read('app/js/engine.js').includes('v228.209'));
 });

@@ -14,6 +14,7 @@ import { isScalp } from './sim.js';
 import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
 import { isYjCoin, yjCoolNo } from './yjguard.js'; // ⏸ v228.206
+import { yfGate } from './yjfinal.js'; // 🏁 v228.209
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -131,6 +132,7 @@ export const methods = {
     const wcap = strict && o.via === 'desk' && fin(+o.wide) && +o.wide > 0 ? Math.min(capOf(this.cfg), +o.wide, DW.max) : 0, cap = Math.max(cap0, wcap);
     const wide = wcap > 0 && o.stopPct > DW.base + 1e-9;
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
+    if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));

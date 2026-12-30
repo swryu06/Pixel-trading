@@ -7,7 +7,7 @@
 //  ⑥ v228.205 급등 추격 막기: 최근 5분 +2%↑ 또는 15분 +4%↑ 오른 코인은 안 삼 (연습 채점은 그대로 · 봉이 없거나 낡으면 안 막음) ⚙ tkSurge
 import { load, save } from './store.js';
 import { isTkVia, TECH_BY } from './techlanes.js';
-import { isDeskPos } from './risk.js';
+import { isDeskPos, isSqzhPos } from './risk.js';
 
 const fin = Number.isFinite;
 export const YG2 = Object.freeze({ off: Object.freeze(['stoch', 'wall', 'bb', 'hh', 'adx']), hourMs: 3600e3, minMs: 20 * 60e3, gapMs: 90e3, scan: 80, coolMs: 30 * 60e3, key: 'yjFlowF', keep: 400, winMs: 60e3, minTicks: 5, pass: 55, need: 30, k: 0.5 });
@@ -22,7 +22,7 @@ export const offNo = (cfg, id) => (offOn(cfg) && YG2.off.includes(id) ? '꺼 둔
 export function coolFrom(trades, m, now, ms) {
   const T = Array.isArray(trades) ? trades : [];
   for (let i = T.length - 1, n = 0; i >= 0 && n < YG2.scan; i--, n++) {
-    const t = T[i]; if (!t || t.market !== m || !isTkVia(t.via) || !/stop/.test(String(t.restWhy || t.why || ''))) continue;
+    const t = T[i]; if (!t || t.market !== m || !isTkVia(t.via) || !/stop/.test(String(t.restWhy || t.why || '')) || +t.pct >= 0 /* 🏁 v228.209 번 거래는 안 쉼 */) continue;
     const at = Date.parse(t.at); if (fin(at) && at <= now + 60e3) return at + ms > now ? at + ms : 0;
   }
   return 0;
@@ -88,9 +88,9 @@ export function hourSwing(b, now = Date.now()) {
   const B = (Array.isArray(b?.bars) ? b.bars : []).slice(-60).filter(x => +x?.h > 0 && +x?.l > 0); if (B.length < 30 || !(now - +b.at <= 180e3)) return null;
   return Math.round((Math.max(...B.map(x => +x.h)) / Math.min(...B.map(x => +x.l)) - 1) * 1e4) / 100;
 }
-export function flowProbe(eng, m, now = Date.now(), vol = null) {
-  let p = null; try { p = eng?.api?.ticks ? Promise.resolve(eng.api.ticks(m, 200)).then(t => buyShare(t, now), () => null) : null; } catch { p = null; }
-  return { mark: id => ((p || vol != null) && id ? Promise.resolve(p).then(b => { if (b == null && vol == null) return; const R = flowRows(); if (!R.some(x => x[0] === id)) save(YG2.key, [...R, vol == null ? [id, b] : [id, b ?? null, vol]].slice(-YG2.keep)); }).catch(() => {}) : null) }; // [보유 id, 체결 %, 1시간 폭 %]
+export function flowProbe(eng, m, now = Date.now(), vol = null, b0 = null) { // b0: 🏁 v228.209 관문이 방금 본 값 (다시 안 물음)
+  let p = null; try { p = b0 != null ? Promise.resolve(b0) : eng?.api?.ticks ? Promise.resolve(eng.api.ticks(m, 200)).then(t => buyShare(t, now), () => null) : null; } catch { p = null; }
+  return { mark: (id, dx = null) => ((p || vol != null || dx > 0) && id ? Promise.resolve(p).then(b => { if (b == null && vol == null && !(dx > 0)) return; const R = flowRows(); if (!R.some(x => x[0] === id)) save(YG2.key, [...R, dx > 0 ? [id, b ?? null, vol, Math.round(dx * 10) / 10] : vol == null ? [id, b] : [id, b ?? null, vol]].slice(-YG2.keep)); }).catch(() => {}) : null) }; // [보유 id, 체결 %, 1시간 폭 %]
 }
 export function flowStat(rows, trades) {
   const by = new Map((trades || []).filter(t => t?.pid && !t.gone && fin(+t.pct)).map(t => [t.pid, +t.pct])), z = () => ({ n: 0, w: 0, s: 0 }), hi = z(), lo = z();
@@ -102,7 +102,7 @@ export function flowStat(rows, trades) {
 export function tighten(positions, px) {
   const out = [];
   for (const p of positions || []) {
-    if (!p || p.scalp || p.btcTight || p.mode === 'hand' || p.srv || !(isTkVia(p.via) || isDeskPos(p))) continue;
+    if (!p || p.scalp || p.btcTight || p.mode === 'hand' || p.srv || !(isTkVia(p.via) || isDeskPos(p) || isSqzhPos(p) /* 🏁 v228.209 빠져 있던 히스토그램 보유도 */)) continue;
     const v = +px?.[p.market]; if (!(p.stop > 0 && v > p.stop)) continue;
     const ns = p.stop + (v - p.stop) * YG2.k; if (!(ns > p.stop && ns < v)) continue;
     p.stop = ns; p.btcTight = true; if (p.tk) p.tk.adNo = 1; out.push(p); // 나머지 반도 안 더 삼
@@ -131,5 +131,5 @@ export function ygCard2(cfg, trades = [], now = Date.now()) {
   const sn = surgeRows().filter(x => now - x[0] < 86400e3).length;
   const { hi, lo } = flowStat(flowRows(), trades), row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}/${YG2.need}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${o.s > 0 ? 'up' : o.s < 0 ? 'dn' : ''}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
   return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼: 유진의 모든 매수 길에 같이 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
-    + `<table class="sb"><tr><th>살 때 1분 매수 체결</th><th>거래</th><th>승률</th><th>평균</th></tr>${row(`${YG2.pass}% 이상`, hi)}${row(`${YG2.pass}% 아래`, lo)}</table><p class="note">체결 비율은 적기만 하고 매수를 막지 않아요. 양쪽 ${YG2.need}번씩 모이면 비교해요.</p>`;
+    + `<table class="sb"><tr><th>살 때 1분 매수 체결</th><th>거래</th><th>승률</th><th>평균</th></tr>${row(`${YG2.pass}% 이상`, hi)}${row(`${YG2.pass}% 아래`, lo)}</table><p class="note">${cfg?.tkFlow55 === 'on' ? `지금은 ${YG2.pass}% 이상일 때만 사요. 아래 줄은 관문을 켜기 전 기록이에요.` : `체결 비율은 적기만 하고 매수를 막지 않아요. 양쪽 ${YG2.need}번씩 모이면 비교해요.`}</p>`;
 }

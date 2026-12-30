@@ -83,6 +83,7 @@ export function clearViewData() { for (const k of [...viewOv.keys()]) { viewOv.d
 // ☁️ v228.6 '모든 내용을 폰에도': 보기만 폰에서 화면이 실제로 읽는 기록 이름 (viewdata.js 가 그 기록만 서버에서 받음)
 let viewRead = null;
 export const onViewRead = fn => { viewRead = typeof fn === 'function' ? fn : null; };
+export const viewRaw = key => viewOv.get(key) ?? null; // 🧳 v228.209 받은 서버 기록 그대로 (yjkeep.js)
 export const hasViewData = key => viewOv.has(key);
 export const viewDataKeys = () => [...viewOv.keys()];
 export function load(key, fallback) {
@@ -788,6 +789,11 @@ export const DEFAULT_SETTINGS = {
   tkRot: 'h1',                   // 🛟 v228.204 유진 감시 코인: 'h1' 최근 1시간 거래대금 위 40개 | 'day' 오늘 누적 (예전)
   tkBtcTight: 'on',              // 🛟 v228.204 BTC 급락 시작 때 유진 보유분 손절선을 남은 거리 절반만큼 올림: 'on' | 'off'
   tkSurge: 'on',                 // 🚀 v228.205 유진 급등 추격 막기: 최근 5분 +2%↑ 또는 15분 +4%↑ 오른 코인은 'on' 안 삼 (연습만) | 'shadow' 기록만 | 'off' (yjguard.js)
+  tkFlow55: 'on',                // 🏁 v228.209 유진 매수 관문: 최근 1시간 거래대금 위 40개 + 최근 1분 매수 체결 55%↑ 만 삼: 'on' | 'off' (yjfinal.js)
+  yjWide: 'on',                  // 🏁 v228.209 유진 목표·손절 ×1.25 (금액 ×0.8): 'on' (5연속 손실·최근 10번 합계 −3% 이하면 자동 되돌림) | 'off' 예전 폭
+  yjHold: 'on',                  // 🏁 v228.209 유진 만기 예외: 본전 위 + 추세(1분 이평선 위·거래량 유지)면 120분까지: 'on' | 'off'
+  yjBlack: 'on',                 // 🏁 v228.209 유진 연패 코인 쉼: 3연패 24시간 · 그 뒤 또 지면 72시간: 'on' | 'off'
+  yjFocus: 'on',                 // 🏁 v228.209 유진 집중 15개 코인 (나머지는 금액 절반): 'on' | 'off'
   techLanes: 'live',             // 📐 v228.108 유진 차트 기술별 매수 길 (기술 21개 · 기술 하나 = 매수 길 하나): 'live' 바로 실전 ×0.25 (지정가 30초 · 증명 ×0.5 → ×1 · 최근 15번 손해면 그 기술 3일 연습) | 'shadow' 연습(그림자)만 | 'off' 예전 그대로
   tkV1: 1,                       // 📐 v228.108 새로 설치한 폰은 옮기기(tkMigrate) 필요 없음
   yjLearn: 'auto',               // 🎯 v228.111 유진 손절 공부 + 🧭 유진 혼자 복기: 'auto' 손절 노트 → 원인 규칙·방식 그림자 → 증명·🧮 심판 → 실전 (안 사기·반만·손절 폭·지훈 매도 · 나빠지면 3일 쉼) | 'shadow' 기록·채점·복기만 | 'off' 예전 그대로
