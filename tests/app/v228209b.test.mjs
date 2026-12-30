@@ -106,6 +106,7 @@ test('🏁 📐 길 끝까지: 관문 막음 · 폭 ×1.25 · 금액 ×0.8 · �
 test('🏁 데스크·급등 길도 codeBuy 관문을 지남', async () => {
   const logs = [], e = { ...CB.methods, cfg: { tkFlow55: 'on' }, api: { ticks: async () => tick(20, 2) }, codeNo: () => '', log: t => logs.push(t), names: {}, st: { day: {}, positions: [] } };
   for (const via of ['desk', 'hunt', 'sqzh']) { const r = await e.codeBuy({ m: 'KRW-Q', px: 100, stopPct: 0.8, targetPct: 1.5, via }, Date.now()); assert.match(r.no, /10% < 55%/, via); }
+  e.cfg.huntTight = 'on'; assert.match((await e.codeBuy({ m: 'KRW-Q3', px: 100, stopPct: 0.8, targetPct: 1.5, via: 'hunt' }, Date.now())).no, /10% < 60%/, '🔥🔒 v228.211 하준은 60% 하나로');
 });
 test('🏁 호가 배수 비교 · 카드', () => {
   mem.clear(); const T = [tr('A', 1, 3), tr('A', -1, 2), tr('A', 1, 1)], D = F.depthStat([['A3', 60, 1, 6], ['A2', null, null, 12], ['A1', 60, 1, 25], ['zz', 1, 1, 9]], T); assert.deepEqual(D.map(x => x.n), [1, 1, 1]);

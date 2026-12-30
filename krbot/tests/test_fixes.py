@@ -287,6 +287,14 @@ class Import(unittest.TestCase):
         self.assertEqual(db.kv_get('crypto_settings'), {'conf_min': 50, 'time_stop_min': 150}); self.assertEqual(tuple(db.c.execute("SELECT symbol, mfe_pct, trade_date FROM trade_log WHERE bot='crypto' AND event='exit'").fetchone()), ('BTC', 2.1, '2026-12-29'))
         self.put('state', {'positions': []}, 1); self.put('journal', [{'at': '2026-12-29T09:00:00.000Z', 'opened': 'x', 'pid': 'p2', 'market': 'KRW-ETH', 'pct': 1, 'mode': 'live'}], 1); A.run(db, A.read_mirror(self.m)); self.assertEqual(db.c.execute("SELECT COUNT(*) FROM trade_log WHERE symbol='ETH' AND event='entry'").fetchone()[0], 1, '들고 있던 매수가 팔린 뒤 두 번 안 셈')
 
+    def test_hunt_reject_tags_as_skip_rows(self):
+        t = 1767000000000; r = {'id': f'{t}-KRW-H-btc', 't': t, 'm': 'KRW-H', 'tag': 'btc', 'net': -0.4, 'win': 0, 'px': 1005, 'md': 'live', 'set': 'btc+few', 'x': 'SECRET'}
+        self.put('huntSt', {'hot': [], 'trows': [r, {**r, 'id': f'{t}-KRW-H-few', 'tag': 'few'}, {**r, 'id': 'z', 'tag': 'evil'}, {**r, 'id': 'y', 'net': None}, None]}, t); self.put('journal', [], t); self.put('state', {}, t)
+        m = A.read_mirror(self.m); self.assertNotIn('SECRET', json.dumps(m)); db = DB(':memory:'); self.assertEqual(A.run(db, m)['crypto'], 2); self.assertEqual(A.run(db, m)['crypto'], 0)
+        self.assertEqual([tuple(x) for x in db.c.execute("SELECT bot, event, strategy, reason_tag, symbol, pnl_pct, mode, side FROM trade_log WHERE market='crypto' ORDER BY id")],
+                         [('app_hunt', 'skip', 'hunt', 'hunt_btc', 'H', -0.4, 'live', None), ('app_hunt', 'skip', 'hunt', 'hunt_few30', 'H', -0.4, 'live', None)])
+        s = P.crypto_section(db, NOW); self.assertEqual((s['trades'], s['buys_48h']), (0, 0), '산 거래로 안 셈')
+
     def test_links_not_followed_and_missing_ok(self):
         f = os.path.join(self.m, 'v', 'journal.1.json'); os.remove(f); os.symlink(self.sec, f); self.assertEqual(A.read_mirror(self.m)['journal'], [])
         self.meta['keys']['journal']['file'] = '../meta.json'; json.dump(self.meta, open(os.path.join(self.m, 'meta.json'), 'w')); self.assertEqual(A.read_mirror(self.m)['journal'], []); self.assertEqual(A.feed(self.out, '/nope', '/nope'), {'app': False, 'tg': False})

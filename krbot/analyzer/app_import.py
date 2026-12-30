@@ -26,8 +26,10 @@ FIELDS = {  # 이 칸만 옮김 (나머지는 버림)
     'journal': {'at': TXT, 'opened': TXT, 'pid': NUM + TXT, 'market': TXT, 'entry': NUM, 'exit': NUM, 'pnl': NUM, 'pct': NUM, 'why': TXT, 'via': TXT, 'holdMin': NUM, 'conf': NUM, 'mode': TXT, 'maxPct': NUM, 'gone': NUM + (bool,)},
     'us': {'id': TXT, 'd': TXT, 't': NUM, 'wal': TXT, 'sym': TXT, 'side': TXT, 'why': TXT, 'px': NUM, 'qty': NUM, 'usd': NUM, 'cost': NUM, 'pnl': NUM, 'netPct': NUM, 'live': (bool,)},
     'kr': {'at': NUM, 'd': TXT, 'mode': TXT, 't': TXT, 'strat': TXT, 'ev': TXT, 'tag': TXT, 'side': TXT, 'qty': NUM, 'px': NUM, 'comm': NUM, 'tax': NUM, 'pnl': NUM, 'pnlPct': NUM, 'cid': TXT},
+    'rej': {'id': TXT, 't': NUM, 'm': TXT, 'tag': TXT, 'net': NUM, 'win': NUM, 'px': NUM, 'md': TXT, 'set': TXT},  # 하준 급등 사냥 탈락 태그 ('샀다면' 결과)
     'pos': {'id': NUM + TXT, 'market': TXT, 'entry': NUM, 'openedAt': NUM, 'mode': TXT, 'via': TXT, 'conf': NUM},
 }
+REJ = {'top10': 'hunt_top10', 'wick': 'hunt_wick', 'btc': 'hunt_btc', 'few': 'hunt_few30', 'twice': 'hunt_twice'}  # 10분 고점 · 윗꼬리 · BTC 역풍 · 60초 30건 · 2번 연속
 
 
 def _read(path, cap=CAP):
@@ -82,6 +84,7 @@ def read_mirror(mirror=MIRROR):
     d = lambda x: x if isinstance(x, dict) else {}  # noqa: E731
     st, se, at = d(get('state')), d(get('settings')), [v.get('at') for v in (meta.get('keys') or {}).values() if isinstance(v, dict) and isinstance(v.get('at'), NUM)]
     return {'asof': max(at) if at else None, 'has_journal': 'journal' in (meta.get('keys') or {}), 'journal': _pick(get('journal'), 'journal'), 'pos': _pick(st.get('positions'), 'pos'),
+            'rej': _pick(d(get('huntSt')).get('trows'), 'rej'),
             'us': _pick(d(get('stockLive')).get('trades'), 'us'), 'kr': _pick(d(get('stockKr')).get('journal'), 'kr'),
             'settings': {k: se[k] for k in ('minConfidence', 'timeStopMin') if isinstance(se.get(k), NUM) and not isinstance(se.get(k), bool)}}
 
@@ -138,6 +141,12 @@ def run(db, obj):
             n[market] += 1
         except Exception:
             db.c.rollback()
+    for r in obj.get('rej') or []:  # 산 것이 아님: event='skip' · 봇 이름도 따로 (crypto 성적·거래 수에 안 섞임)
+        if r.get('tag') not in REJ or not r.get('id') or not r.get('t') or not isinstance(r.get('net'), NUM):
+            continue
+        ts = _iso(r['t'])
+        put('crypto', 'app_hunt', r['id'], ts=ts, trade_date=ts[:10], mode=mode(r.get('md')), symbol=sym(r.get('m')), currency='KRW', event='skip', strategy='hunt', reason_tag=REJ[r['tag']],
+            signal_px=r.get('px'), pnl_pct=r['net'], note=json.dumps({'if_bought': 1, 'set': r.get('set') or r['tag']}, ensure_ascii=False))
     for r in obj.get('us') or []:
         if r.get('live') is not True or not r.get('id') or r.get('side') not in ('buy', 'sell'):
             continue

@@ -16,7 +16,7 @@ const K = i => `KRW-C${String(i).padStart(2, '0')}`;
 function engine(o = {}) {
   const said = [], buys = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push(`${a}: ${t}`) : () => {}) }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, ...o.cfg });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, huntTight: 'off', /* 🔥🔒 v228.211 새 거름은 v228211 시험에서 */ ...o.cfg });
   e.st.kill = false; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.day.aiKRW = 0; e.st.day.realized = 0; e.st.day.trades = 0;
   e.st.positions = []; e.st.orderIntents = []; e.st.coinBase = {};
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
@@ -240,7 +240,7 @@ test('📋 화면·연결: 하준 카드·현황판 줄 · 하준이 찾음 · �
   assert.match(read('app/js/v204.js'), /this\.huntBoard\?\.\(now\)/);
   assert.match(read('app/js/hunt.js'), /ui\?\.say\?\.\('TAPE', `🔥 .* 급등 찾음/);
   assert.ok(!/claude-|anthropic|https?:\/\//.test(read('app/js/hunt.js').replace(/\/\/.*$/gm, '')), 'AI·새 주소 없음');
-  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.210';$/m);
+  const sw = read('app/sw.js'); assert.ok(sw.includes("'js/hunt.js'")); assert.match(sw, /^const V = 'pt-v228.211';$/m);
   assert.match(read('app/README.md'), /v219 급등 사냥은 하준에게/);
 });
 

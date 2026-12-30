@@ -2336,7 +2336,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
-  for (const k of ['tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
+  for (const k of ['huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) f.elements.tkSurge.value = ['shadow', 'off'].includes(c.tkSurge) ? c.tkSurge : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) f.elements.tkBtcTight.value = c.tkBtcTight === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) f.elements.techLanes.value = ['live', 'shadow', 'off'].includes(c.techLanes) ? c.techLanes : 'live'; // 📐 v228.108
@@ -2586,7 +2586,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
-  for (const k of ['tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209
+  for (const k of ['huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) c.tkSurge = ['shadow', 'off'].includes(f.elements.tkSurge.value) ? f.elements.tkSurge.value : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) c.tkBtcTight = f.elements.tkBtcTight.value === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) c.techLanes = ['live', 'shadow', 'off'].includes(f.elements.techLanes.value) ? f.elements.techLanes.value : 'live'; // 📐 v228.108

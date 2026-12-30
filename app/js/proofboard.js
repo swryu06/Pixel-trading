@@ -486,6 +486,7 @@ export const PB_STATUS = Object.freeze([
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
   'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
+  'huntTight', // 🔥🔒 v228.211
   'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209
   'tkOffSig', 'tkRot', 'tkBtcTight', 'tkSurge', // 🛟 v228.204 대표님 승인 켬·끔 (상태만)
   'probeGuard', // 🧪 v228.181 맛보기 성적표 (상태만 · 그림자 여부는 📋 장치 현황판 줄)

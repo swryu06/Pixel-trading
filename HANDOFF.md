@@ -3,7 +3,7 @@
 이 문서는 이 저장소를 처음 보는 AI(제미나이·ChatGPT 등)나 개발자가 **안전하게** 이어서 작업하도록 쓴 것입니다.
 코드를 고치기 전에 끝까지 읽으세요. 이 앱은 **실제 돈**으로 주문을 냅니다.
 
-기준: 앱 v228.210 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
+기준: 앱 v228.211 (2026-12-29). 사용자 설명서는 [app/README.md](app/README.md), 서버는 [server/README.md](server/README.md).
 
 ## 1. 무엇을 하는 앱인가
 
