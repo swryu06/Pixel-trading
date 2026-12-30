@@ -4,6 +4,7 @@
 //  ③ 감시 코인: 오늘 누적 → 최근 1시간 거래대금 위 40개 (1분마다 받는 전체 시세의 차이 · 요청 0 · 자료가 20분 안 되면 예전 순서) ⚙ tkRot
 //  ④ 체결 강도: 살 때 최근 1분 시장가 매수 비율을 적기만 함 (55%↑ / 아래로 나눠 결과 비교 · 막지 않음 · 매수를 기다리게 하지 않음)
 //  ⑤ BTC 15분 −0.7% 급락 시작 때 유진 보유분(📐 기술 · 🎯 데스크) 손절선을 남은 거리의 절반만큼 올림 (보유마다 한 번 · 내리지 않음 · 나머지 반도 안 더 삼) ⚙ tkBtcTight
+//  ⑥ v228.205 급등 추격 막기: 최근 5분 +2%↑ 또는 15분 +4%↑ 오른 코인은 안 삼 (연습 채점은 그대로 · 봉이 없거나 낡으면 안 막음) ⚙ tkSurge
 import { load, save } from './store.js';
 import { isTkVia, TECH_BY } from './techlanes.js';
 import { isDeskPos } from './risk.js';
@@ -27,6 +28,24 @@ export function coolFrom(trades, m, now, ms) {
   return 0;
 }
 export const coolAt = (mem, trades, m, now, ms) => { let j = 0; try { j = coolFrom(trades, m, now, ms); } catch { j = 0; } const a = Math.max(+mem?.[m] || 0, j); return a > 0 ? { ...mem, [m]: a } : mem || {}; };
+
+// ⑥ 오른 폭 % { u5, u15 } · 봉 = 1분봉(t 는 한국 시각 · 시작) → 5분·15분 전에 이미 끝난 마지막 봉의 종가와 지금 값 비교 · 봉이 없거나 2분 넘게 낡으면 null
+export const SG = Object.freeze({ m5: 2, m15: 4, staleMs: 120e3, key: 'yjSurgeF', keep: 200, sameMs: 10 * 60e3 });
+export function runUp(b, px, now) {
+  const B = b?.bars; if (!Array.isArray(B) || !B.length || !(px > 0) || !(now - +b.at <= SG.staleMs)) return null;
+  const at = min => { for (let i = B.length - 1; i >= 0; i--) { const t = Date.parse(String(B[i]?.t).slice(0, 19) + '+09:00'); if (fin(t) && t + 60e3 <= now - min * 60e3) return +B[i].c > 0 ? (px / +B[i].c - 1) * 100 : null; } return null; };
+  const u5 = at(5), u15 = at(15); return u5 == null && u15 == null ? null : { u5, u15 };
+}
+export const surgeRows = () => { try { const a = load(SG.key, []); return Array.isArray(a) ? a.filter(x => Array.isArray(x) && x[0] > 0) : []; } catch { return []; } };
+// 안 사는 이유 ('' = 해당 없음 · 기록만이면 적고 '') · 같은 코인은 10분에 한 번만 적음 [시각, 코인, 신호, 5분%, 15분%, 막음 1|0]
+export function surgeNo(cfg, R, s, now = Date.now()) {
+  if (cfg?.tkSurge !== 'on' && cfg?.tkSurge !== 'shadow') return '';
+  let u = null; try { u = runUp(R?.B?.[s.m], +R?.ob?.[s.m]?.bid, now); } catch { u = null; }
+  if (!u || !(u.u5 >= SG.m5 || u.u15 >= SG.m15)) return '';
+  const on = cfg.tkSurge === 'on', r = v => (v == null ? null : Math.round(v * 100) / 100);
+  try { const L = surgeRows(); if (!L.some(x => x[1] === s.m && now - x[0] < SG.sameMs)) save(SG.key, [...L, [now, s.m, s.id, r(u.u5), r(u.u15), on ? 1 : 0]].slice(-SG.keep)); } catch { /* 기록만 */ }
+  return on ? (u.u5 >= SG.m5 ? `급등 추격 안 함 (5분 +${u.u5.toFixed(1)}%)` : `급등 추격 안 함 (15분 +${u.u15.toFixed(1)}%)`) : '';
+}
 
 // ③ 최근 1시간 거래대금 { m: 원 } (자료가 모자라면 null) · 누적값이 줄면(자정에 0부터) 그 뒤 값만 더함
 export function hourVal(polls, now) {
@@ -91,8 +110,9 @@ export function ygInstall2(eng, { on = () => true } = {}) {
 
 // ── 카드 (기록 탭) ────────────────────────────────────────────────────────
 const pc = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
-export function ygCard2(cfg, trades = []) {
+export function ygCard2(cfg, trades = [], now = Date.now()) {
+  const sn = surgeRows().filter(x => now - x[0] < 86400e3).length;
   const { hi, lo } = flowStat(flowRows(), trades), row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}/${YG2.need}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${o.s > 0 ? 'up' : o.s < 0 ? 'dn' : ''}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
-  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}</p>`
+  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
     + `<table class="sb"><tr><th>살 때 1분 매수 체결</th><th>거래</th><th>승률</th><th>평균</th></tr>${row(`${YG2.pass}% 이상`, hi)}${row(`${YG2.pass}% 아래`, lo)}</table><p class="note">체결 비율은 적기만 하고 매수를 막지 않아요. 양쪽 ${YG2.need}번씩 모이면 비교해요.</p>`;
 }

@@ -9,7 +9,7 @@
 import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost, kstHour, kstDay, tkPrep, tkBarAll, wallOf, flowOf, tkSim, tkTune, tkBadHours, tkSt0, tkK, tkStepKo, tkJudge, tkGuardNo, tkSum, tkIn, tkSlim, rowPack, rowUnpack, tkProof, tkTickNo, tkTickBad, tkMarkTick } from './techlanes.js';
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
-import { offNo, coolAt, rotAcc, flowProbe } from './yjguard.js'; // 🛟 v228.204
+import { offNo, surgeNo, coolAt, rotAcc, flowProbe } from './yjguard.js'; // 🛟 v228.204
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
 import { capOf as lossCapOf } from './setups.js'; // 📐 v228.121 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
 import { deskCols, prepTf } from './desktech.js';
@@ -458,6 +458,7 @@ export function tkNo(eng, g, R, s, now = Date.now()) {
   try { const w = eng.macroBlock?.(now); if (w) return w; } catch { /* 그대로 */ }
   try { const w = eng.hourPaused?.(now); if (w) return w; } catch { /* 그대로 */ }
   try { const w = eng.deskRestNo?.(J.trades(), s.m, now); if (w) return w; } catch { /* 그대로 */ }
+  { const w = surgeNo(eng.cfg, R, s, now); if (w) return w; } // 🚀 v228.205 급등 추격 막기 (맨 끝: 다른 이유가 없을 때만 셈)
   return T ? '' : '모르는 기술';
 }
 // 모의: 지정가 T초 뒤 최근 체결에 건 값 아래 거래가 찍혔어야 사짐 (보수적 · 체결 1번 조회)
