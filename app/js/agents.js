@@ -65,7 +65,7 @@ import { mxTick, mxStart, mxDone, mxUse, mxParts, mxKeep, mxSay, mxNote, mxSaveL
 import { MRE, mrTick, mrStart, mrDoneBy, mrUse, mrParts, mrKeep, mrSay, mrSplit, mrLater } from './mixre.js'; // 🤝 v228.100 코드+하이쿠 합의·재정리 (같으면 더 믿기 · 엇갈리면 다시 정리)
 import { stfLive, stfOpt, stfAna, stfTick, stfTimeout, EFF_KO } from './stf.js'; // 🧠 v228.76 1층 직원 모델 (토론·리스크·기찬·영민 Haiku 보통 (⚡ v228.87) · ⏱ v228.85 8000 토큰 · 30~40초 · 하준·민재·헌재·재윤 코드)
 import { hlTime, hlKind } from './hklat.js'; // ⏱ v228.85 1층 Haiku 직원 응답 시간 (📋 · 폰 보기)
-import { ahUse, ahPick, ahAsk, ahMark, ahSay, ahTick } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
+import { ahUse, ahTick } from './acefab.js'; /* 💸 v228.203 */ import { ahPick, ahAsk, ahMark, ahSay } from './acehk.js'; // 👔 v228.46 승우 Haiku → 🔀 v228.79 (1.5 아래 Haiku 매우 깊게 · 이상 Sonnet 5.6 보통 · 손해면 Fable 로 복귀)
 import { meetNoNext, meetHead, candHead, planLine, planFbLine, stopWhy, won } from './meetlog.js'; // 🗂 v228.18 회의 머리 줄 · 후보 줄 · 다인 계획 줄 · 멈춘 이유 (말만)
 import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from './regime.js'; // 📰🧭 v228.46 분석팀 업그레이드
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자

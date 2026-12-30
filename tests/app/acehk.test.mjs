@@ -162,7 +162,7 @@ test('🏛 실제 회의: ⚙ 켬(기본)이면 승우 결재가 Haiku · 점수
   assert.equal(q2.model, undefined); assert.ok(['low', 'medium', 'high'].includes(q2.tierEffort)); assert.equal(off.r.ace.ace, undefined); assert.equal(H.ahLog().length, 0);
   // ↩ 쉬는 중 → Fable
   mem.clear(); S.save(H.AH.st, { ph: 'rest', until: Date.now() + DAY });
-  const rest = await meet();
+  const rest = await meet({ aceFab: 'on' }); // 💸 v228.203 기본은 안 돌아감 (v228203 시험)
   assert.equal(rest.llm.reqs.find(x => x.who === 'ACE').model, undefined, '쉬는 중엔 Fable');
 });
 
@@ -336,7 +336,7 @@ test('🔀 v228.79 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 
 test('🔀 v228.79 README · 설정 글', () => {
   assert.match(read('app/README.md'), /^[\s\S]*?\n## v228\.79 👔 승우 섞어 쓰기 \(1\.5 아래 Haiku 아주 깊게 · 1\.5 이상 Sonnet 5\.6 보통\)/);
   const html = read('app/index.html');
-  assert.match(html, /<option value="hk">Haiku\+Sonnet \(기본 · v228\.79 · 코드 점수 1\.5 아래 Haiku 매우 깊게 · 1\.5 이상 Sonnet 5\.6 보통 · 손해면 3일 Fable\)<\/option>/);
+  assert.match(html, /<option value="hk">Haiku\+Sonnet \(기본 · v228\.79 · 코드 점수 1\.5 아래 Haiku 매우 깊게 · 1\.5 이상 Sonnet 5\.6 보통\)<\/option>/);
   assert.match(html, /<select name="aceHk"><option value="on">켬: 코드 점수 1\.5 아래 Haiku 매우 깊게 \(1번 약 12원\)/);
 });
 

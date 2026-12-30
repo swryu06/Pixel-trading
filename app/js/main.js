@@ -197,7 +197,7 @@ import { blHtml as brlHtml, blSlim as brlSlim, blIn as brlIn, blSync } from './b
 import { ggHtml, ggSlim, ggIn } from './gridguard.js'; // 🛠 v228.106 📋 그리드 지키기 줄
 import { ubHtml, ubSlim, ubIn } from './unblock.js'; // 🚪 v228.97 📋 회의 막힘 풀기 줄
 import { wkHtml, wkSlim, wkIn, holdMed } from './wgtkeep.js'; import { lmHtml, lmIn } from './learnmore.js'; // ⚖️📐 v228.92 📋 줄 // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
-import { ahHtml, ahCard, ahUse } from './acehk.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
+import { ahHtml, ahCard, ahUse } from './acefab.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
 import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
@@ -2260,6 +2260,7 @@ function fillForm(over = null) {
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) f.elements.dainMix.value = ['shadow', 'off'].includes(c.dainMix) ? c.dainMix : 'auto'; // 🤝 v228.102
+  if (f.elements.aceFab) f.elements.aceFab.value = c.aceFab === 'on' ? 'on' : 'off'; // 💸 v228.203
   if (f.elements.aceHk) f.elements.aceHk.value = c.aceHk === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) f.elements.mixA.value = ['shadow', 'off'].includes(c.mixA) ? c.mixA : 'auto'; // 🤝 v228.84
@@ -2503,6 +2504,7 @@ function formToCfg(f, base = null) {
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) c.dainMix = ['shadow', 'off'].includes(f.elements.dainMix.value) ? f.elements.dainMix.value : 'auto'; // 🤝 v228.102
+  if (f.elements.aceFab) c.aceFab = f.elements.aceFab.value === 'on' ? 'on' : 'off'; // 💸 v228.203
   if (f.elements.aceHk) c.aceHk = f.elements.aceHk.value === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76
   if (f.elements.mixA) c.mixA = ['shadow', 'off'].includes(f.elements.mixA.value) ? f.elements.mixA.value : 'auto'; // 🤝 v228.84

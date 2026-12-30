@@ -33,7 +33,7 @@ import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
 import { ftLine } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 · 점수대 성적
 import { stfOn, stfLine } from './stf.js'; // 🧠 v228.76 1층 직원 모델
-import { ahUse, ahLine } from './acehk.js'; // 👔 v228.46 승우 Haiku 결재
+import { ahUse, ahLine } from './acefab.js'; // 👔 v228.46 승우 Haiku 결재
 import { v175Kit } from './v175.js'; // 🌏📅💸🔭✖ v175
 import { leverKit } from './levers.js'; import { pbKit } from './proofboard.js'; // 🧪 v228.92 // 📋 v176 장치 현황판
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
