@@ -153,6 +153,7 @@ import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
+import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -408,19 +409,27 @@ office.onBoard = () => openSimChart();
 // 🏢 v193 3D 사무실 (⚙ office3d · 기본 켬): WebGL 이 없거나 만들다 실패하면 예전 픽셀 사무실 그대로
 //  소프트웨어 렌더러(느림·배터리)도 픽셀로 · 시험용 강제 켜기: localStorage 'pt.o3d' = 'force'
 let o3dBusy = false, o3dFailed = false;
+function pxOn() { try { return S.settings().officeSkin === 'room'; } catch { return false; } } // 🎨 v228.206 귀여운 픽셀 테마 (WebGL 필요 없음)
+function pxHeld() { return (engine?.st?.positions || []).filter(p => p && p.mode !== 'hand').map(p => (p.via === 'desk' || p.via === 'sqzh' || String(p.via || '').startsWith('tk:') ? 'DESK' : 'ACE')); } // 산 사람 이름표 빨강 (그림만)
 async function sync3d() {
   let want = true; try { want = S.settings().office3d !== false; } catch { /* 기본 켬 */ }
-  if (!want || SRV_HOST) { office.drop3d(); return; }
-  if (office.r3 || o3dBusy || o3dFailed) return;
+  if (!want || SRV_HOST) { office.drop3d(); return; } // 픽셀 테마일 때도 office3d 칸은 켬으로 저장
+  const room = pxOn(); if (office.r3 && (office.r3.skin === 'room') !== room) office.drop3d(); // 🎨 v228.206 화면을 바꾸면 지금 그림을 내리고 새로
+  if (office.r3 || o3dBusy || (o3dFailed && !room)) return;
   o3dBusy = true;
   try {
+    if (room) {
+      const m = await import('./officepx.js');
+      if (pxOn()) office.use3d(m.createPx(office, $('#office').parentNode, { onLab: id => lab?.show?.(id), onStk: openStk, held: pxHeld }));
+      return;
+    }
     const force = (() => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } })();
     const m = await import('./office3d.js');
     const r = await m.create3d(office, $('#office').parentNode, { force });
     let still = true; try { still = S.settings().office3d !== false; } catch { /* 그대로 */ }
-    if (r && still) office.use3d(r); else r?.destroy();
+    if (r && still && !pxOn()) office.use3d(r); else r?.destroy();
   } catch (e) { o3dFailed = true; console.warn('3D 사무실을 못 켜서 픽셀 사무실로 봅니다', e); office.drop3d(); }
-  finally { o3dBusy = false; }
+  finally { o3dBusy = false; if (!o3dFailed && !SRV_HOST && pxOn() !== (office.r3?.skin === 'room')) setTimeout(sync3d, 0); } // 불러오는 사이 화면을 바꿨으면 한 번 더
 }
 let o3dLost = 0;
 office.r3fail = e => {
@@ -958,6 +967,7 @@ try { plInstall(engine); } catch { /* 🔒 v228.66 고리를 못 달면 잠금�
 try { sfInstall(engine); } catch { /* 🔒📡 v228.179 고리를 못 달면 예전 그대로 (잠금·급락 팔기 없음 · 회의 실패는 그대로 지켜봄) */ }
 try { tlArm(engine); } catch { /* 📐✅📈 v228.70 고리 (🔒 잠금 고리 위에 감쌈 · 못 달면 틱에서 다시) */ }
 try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (없으면 표가 어림) */ }
+try { prInstall(engine, { on: () => !S.srvView() }); } catch { /* 📓 v228.206 기록만 */ }
 try { ygInstall2(engine, { on: () => !S.srvView() }); } catch { /* 🛟 v228.204 ⑤ (🧑‍⚖ 누가 팔았나 앞 · 못 달면 예전 그대로) */ }
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
 try { edInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🩺 v228.89 매수 직후 진단 (기록만 · 폰 보기 모드는 서버 값) */ }
@@ -1088,7 +1098,7 @@ let faces = null, faceBusy = false, faceDead = false, faceGl = null, faceT = 0, 
 const o3dForce = () => { try { return localStorage.getItem('pt.o3d') === 'force'; } catch { return false; } };
 const o3dOn = () => { if (SRV_HOST) return false; try { return S.settings().office3d !== false; } catch { return true; } };
 // 🧪 v228.76 B1 픽셀 랩스 (사무실 바로 아래 카드): 3D 는 카드가 보일 때만 · 3D 사무실·lab3d 끄면 칩 목록 · ☁️ 서버 페이지면 숨김
-const labOn = () => { if (!o3dOn()) return false; try { return S.settings().lab3d !== 'off'; } catch { return true; } };
+const labOn = () => { if (!o3dOn() || pxOn()) return false; /* 🎨 픽셀 테마면 연구원도 사무실 안에 → 카드는 칩 목록 */ try { return S.settings().lab3d !== 'off'; } catch { return true; } };
 let bmVC = { t: 0, v: null }; // 🏛 폰 혼자면 2초 기억 (3D 0.5초마다 · 머리 줄 10초마다 묻기 때문에 저장소를 매번 안 읽음)
 function bmView() { const sv = !!S.srvView?.(), t = Date.now(); try { if (sv) return engine.st?.lbmView ?? null; if (t - bmVC.t < 2e3) return bmVC.v; bmVC = { t, v: bmIn(bmSum(engine.cfg, t)) }; return bmVC.v; } catch { return null; } } // 🏛 v228.103 회의실 (☁️ 폰은 서버 값)
 function labDetail(id) { if (id === 'meet') { try { return bmHtml(bmView(), esc, Date.now()); } catch { return ''; } } const sv = !!S.srvView?.(), t = Date.now(); let d = null; try { d = sv ? engine.st?.ldView || null : ldOut(engine.cfg, { trades: J.trades(), now: t, cacheMs: 15e3 }); } catch { d = null; } return ldHtml(id, d, esc, t, { srv: sv, old: sv && !d && !!engine.st?.lbView }); } // 🧪 v228.83 말풍선 누르면 자세히 (폰 혼자면 15초 기억 · 큰 거래 기록도 5초마다 다시 안 셈) · 서버가 예전 버전이면 올려 달라고
@@ -1929,7 +1939,7 @@ function renderRecord0() {
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
-  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
+  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
@@ -2389,7 +2399,7 @@ function fillForm(over = null) {
   f.elements.favorites.value = c.favorites.join(', ');
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
-  if (f.elements.office3d) f.elements.office3d.value = String(c.office3d !== false); // 🏢 v193
+  if (f.elements.office3d) f.elements.office3d.value = c.officeSkin === 'room' ? 'room' : String(c.office3d !== false); // 🏢 v193
   if (f.elements.lab3d) f.elements.lab3d.value = c.lab3d === 'off' ? 'off' : 'on'; // 🧪 v228.76
   if (f.elements.vdCap) f.elements.vdCap.value = [0, 25, 50, 100].includes(+c.vdCap) ? String(+c.vdCap) : '0'; // 📶 v228.50
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
@@ -2627,7 +2637,7 @@ function formToCfg(f, base = null) {
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'execPick', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; { const dv = f.elements.dipWait.value; c.dipWait = dv === 'true' ? true : dv === 'shadow' ? 'shadow' : false; c.dipShadow = dv !== 'false'; } /* 🚀⑥ */ for (const k of ['restProbe', 'deskEvLoose', 'waitKeep', 'brdBand', 'waitGo', 'dipGo']) if (f.elements[k]) c[k] = f.elements[k].value !== 'false'; /* 🚀 */ c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
-  if (f.elements.office3d) c.office3d = f.elements.office3d.value !== 'false'; // 🏢 v193 3D 사무실
+  if (f.elements.office3d) { c.office3d = f.elements.office3d.value !== 'false'; c.officeSkin = f.elements.office3d.value === 'room' ? 'room' : '3d'; } // 🏢 v193 3D 사무실
   if (f.elements.lab3d) c.lab3d = f.elements.lab3d.value === 'off' ? 'off' : 'on'; // 🧪 v228.76 B1 픽셀 랩스 3D
   if (f.elements.vdCap) c.vdCap = [0, 25, 50, 100].includes(+f.elements.vdCap.value) ? +f.elements.vdCap.value : 0; // 📶 v228.50
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
@@ -2650,6 +2660,13 @@ function formToCfg(f, base = null) {
   c.debateRounds = Math.min(3, Math.max(1, c.debateRounds)); c.candidates = Math.min(10, Math.max(1, c.candidates)); c.simMinWin = Math.min(80, Math.max(20, c.simMinWin || 50)); // 🔟 v175 후보 최대 10
   return { c, numKept };
 }
+// 🎨 v228.206 사무실 화면은 고르는 순간 이 폰에만 바로 (저장 단추·서버 필요 없음 · 다른 칸은 안 건드림)
+$('#settings').elements.office3d?.addEventListener('change', e => {
+  const v = e.target.value, look = { office3d: v !== 'false', officeSkin: v === 'room' ? 'room' : '3d' };
+  S.saveSettings({ ...S.settings(), ...look }); engine.cfg = { ...engine.cfg, ...look };
+  o3dFailed = false; sync3d(); lab?.sync(); faceDead = false; render();
+  $('#t-out').textContent = `✓ 사무실 화면: ${v === 'room' ? '귀여운 픽셀 테마' : v === 'false' ? '예전 픽셀' : '3D'}`;
+});
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
   const f = ev.target, { c, numKept } = formToCfg(f, viewer?.on && srvCfg ? srvMerged() : null); // ⚙ v228.89 칸 → 설정은 formToCfg 하나로 (☁️ 서버 보기면 서버 설정 위에)
@@ -3215,10 +3232,10 @@ if ($('#srv-off')) $('#srv-off').onclick = async () => {
 //   → 저장 줄도 srvPatchOf (저장 때 보내는 칸과 같은 diff) · 저장 뒤엔 늘 서버 값으로 다시 채움
 let srvCfg = null, srvBase = null; // srvBase: 채운 직후 화면 → 설정 (서버 값과 모양만 다른 칸은 '바뀜' 아님)
 const SRV_SKIP = new Set([...SECRET_KEYS, 'relayIP', 'relayKey', 'srvMode', ...LIVE_SRV_KEYS]); // 🔴 v228.176 주식 실전 칸은 ⚙ 저장 diff 로 안 보냄 (카드 단추로만)
-function srvMerged() { const mine = S.settings(), cfg = srvCfg || {}; const keep = Object.fromEntries([...SECRET_KEYS, 'relayIP', 'relayKey'].map(k => [k, mine[k]])); return { ...mine, ...cfg, ...keep, schedule: { ...mine.schedule, ...(cfg.schedule || {}) } }; }
+function srvMerged() { const mine = S.settings(), cfg = srvCfg || {}; const keep = Object.fromEntries([...SECRET_KEYS, 'relayIP', 'relayKey', 'office3d', 'officeSkin'].map(k => [k, mine[k]])); return { ...mine, ...cfg, ...keep, schedule: { ...mine.schedule, ...(cfg.schedule || {}) } }; }
 // 칸 수: 🎯 deskLooseAt 는 deskLoose 와 같이 따라가는 시각이라 안 셈 (한 칸 바꾸면 1개)
 const srvN = p => Object.keys(p).filter(k => k !== 'deskLooseAt').length;
-function srvPatchOf(c) { return srvCfg ? patchOf(c, srvCfg, srvBase, SRV_SKIP) : {}; } // settingsui.js patchOf (저장 줄과 저장이 같은 diff)
+function srvPatchOf(c) { return srvCfg ? patchOf(c, srvCfg, srvBase, new Set([...SRV_SKIP, 'office3d', 'officeSkin']) /* 🎨 사무실 화면은 이 폰에만 */) : {}; } // settingsui.js patchOf (저장 줄과 저장이 같은 diff)
 // 저장 줄 '저장 안 한 변경 N개' (서버 보기만 · 아니면 null = 화면 칸 비교)
 function srvPending() { if (!viewer?.on || !srvCfg) return null; return srvN(srvPatchOf(formToCfg($('#settings'), srvMerged()).c)); }
 function srvFill() { const f = $('#settings'); srvBase = null; fillForm(srvMerged()); try { srvBase = formToCfg(f, srvMerged()).c; } catch { srvBase = null; } sui?.refresh?.(); }

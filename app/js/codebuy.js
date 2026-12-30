@@ -13,6 +13,7 @@ import { capOf, suCapOf, rdBlocked, suOn } from './setups.js';
 import { isScalp } from './sim.js';
 import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
+import { isYjCoin, yjCoolNo } from './yjguard.js'; // ⏸ v228.206
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -90,6 +91,7 @@ export const methods = {
     if (this.buyN > 0) return '회의·선발대 매수 주문이 도는 중';
     const add = via === 'desk' && o.add && this.st.positions.includes(o.add) && o.add.market === m && this.st.positions.filter(p => p.market === m).length === 1 ? o.add : null; // ➕ v228.62 유진 보유 코인 추가 매수 (그 보유 하나만)
     if (!add && this.st.positions.some(p => p.market === m)) return '이미 보유';
+    if (!add && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
     if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.32 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';

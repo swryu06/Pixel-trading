@@ -214,7 +214,7 @@ test('💾 한 번만 옮기기 (mrV2): 저장된 auto·칸 없음 → live · �
   const m = read('app/js/main.js');
   assert.match(m, /\['auto', 'shadow', 'off'\]\.includes\(c\.mixRe\) \? c\.mixRe : 'live'/); assert.match(m, /\['auto', 'shadow', 'off'\]\.includes\(f\.elements\.mixRe\.value\) \? f\.elements\.mixRe\.value : 'live'/);
   assert.ok(read('app/README.md').includes('\n## v228.106 🤝 합의·재정리 바로 실전'));
-  assert.match(read('app/sw.js'), /pt-v228\.205/);
+  assert.match(read('app/sw.js'), /pt-v228\.206/);
   const src = read('app/js/mixa.js'); assert.match(src, /Haiku 해석 \(연습 · 점수판은 코드\)|연습 · 점수판은 코드/, 'mixA 말 그대로');
   for (const f2 of ['app/js/engine.js', 'app/js/broker.js', 'app/js/notify.js']) assert.ok(!/mixre/.test(read(f2)), f2);
   assert.match(read('app/js/engine.js').trimEnd(), /installSp\(Engine\);$/);

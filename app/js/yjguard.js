@@ -10,7 +10,7 @@ import { isTkVia, TECH_BY } from './techlanes.js';
 import { isDeskPos } from './risk.js';
 
 const fin = Number.isFinite;
-export const YG2 = Object.freeze({ off: Object.freeze(['stoch', 'wall', 'bb', 'hh', 'adx']), hourMs: 3600e3, minMs: 20 * 60e3, gapMs: 90e3, scan: 80, key: 'yjFlowF', keep: 400, winMs: 60e3, minTicks: 5, pass: 55, need: 30, k: 0.5 });
+export const YG2 = Object.freeze({ off: Object.freeze(['stoch', 'wall', 'bb', 'hh', 'adx']), hourMs: 3600e3, minMs: 20 * 60e3, gapMs: 90e3, scan: 80, coolMs: 30 * 60e3, key: 'yjFlowF', keep: 400, winMs: 60e3, minTicks: 5, pass: 55, need: 30, k: 0.5 });
 export const offOn = cfg => cfg?.tkOffSig === 'on';
 export const rotOn = cfg => cfg?.tkRot === 'h1';
 export const tightOn = cfg => cfg?.tkBtcTight === 'on';
@@ -28,6 +28,18 @@ export function coolFrom(trades, m, now, ms) {
   return 0;
 }
 export const coolAt = (mem, trades, m, now, ms) => { let j = 0; try { j = coolFrom(trades, m, now, ms); } catch { j = 0; } const a = Math.max(+mem?.[m] || 0, j); return a > 0 ? { ...mem, [m]: a } : mem || {}; };
+
+// ⏸ v228.206 손절 쿨다운 통합 (대표님 승인): 📐 기술 · 🎯 데스크 · 🗜 히스토그램 어느 길이든 손절로 진 코인은 모든 길에서 30분 안 삼
+//  거래 일지에서 읽어 앱을 다시 켜도 유지 · 막는 쪽만 늘어남 (예전 15분·오늘·3일 쉼은 그대로) · 가진 코인 매도는 상관없음
+export const isYjCoin = via => via === 'desk' || via === 'sqzh' || via === 'hunt' || isTkVia(via);
+export function yjCoolNo(trades, m, now = Date.now(), ms = YG2.coolMs) {
+  const T = Array.isArray(trades) ? trades : [];
+  for (let i = T.length - 1, n = 0; i >= 0 && n < YG2.scan; i--, n++) {
+    const t = T[i]; if (!t || t.market !== m || !isYjCoin(t.via) || !/stop/.test(String(t.restWhy || t.why || '')) || !(+t.pct < 0)) continue;
+    const at = Date.parse(t.at); if (fin(at) && at <= now + 60e3) return at + ms > now ? `😴 손절 뒤 30분 쉼 (${Math.max(1, Math.ceil((at + ms - now) / 60e3))}분 남음)` : '';
+  }
+  return '';
+}
 
 // ⑥ 오른 폭 % { u5, u15 } · 봉 = 1분봉(t 는 한국 시각 · 시작) → 5분·15분 전에 이미 끝난 마지막 봉의 종가와 지금 값 비교 · 봉이 없거나 2분 넘게 낡으면 null
 export const SG = Object.freeze({ m5: 2, m15: 4, staleMs: 120e3, key: 'yjSurgeF', keep: 200, sameMs: 10 * 60e3 });
@@ -113,6 +125,6 @@ const pc = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 export function ygCard2(cfg, trades = [], now = Date.now()) {
   const sn = surgeRows().filter(x => now - x[0] < 86400e3).length;
   const { hi, lo } = flowStat(flowRows(), trades), row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}/${YG2.need}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${o.s > 0 ? 'up' : o.s < 0 ? 'dn' : ''}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
-  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
+  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼: 유진의 모든 매수 길에 같이 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
     + `<table class="sb"><tr><th>살 때 1분 매수 체결</th><th>거래</th><th>승률</th><th>평균</th></tr>${row(`${YG2.pass}% 이상`, hi)}${row(`${YG2.pass}% 아래`, lo)}</table><p class="note">체결 비율은 적기만 하고 매수를 막지 않아요. 양쪽 ${YG2.need}번씩 모이면 비교해요.</p>`;
 }

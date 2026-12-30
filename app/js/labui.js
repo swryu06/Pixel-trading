@@ -116,6 +116,7 @@ export function mountLab(card, { srv = false, on = () => true, gl = () => ({ ok:
   return {
     get mode() { return r3 ? '3d' : box.querySelector('.labchips') ? 'chips' : 'wait'; },
     kick() { r3?.kick(); },
+    show(id) { show(id); }, // 🎨 v228.206 픽셀 테마에서 연구원을 누름
     sync() { if (!on()) failed = false; sync(); },
     destroy() { dead = true; clearInterval(mtick); io?.disconnect(); off(); close(); document.removeEventListener('keydown', onKey); try { r3?.destroy(); } catch { /* 이미 */ } r3 = null; },
   };

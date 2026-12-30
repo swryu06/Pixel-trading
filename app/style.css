@@ -1074,3 +1074,20 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 .mkstrip b{font-size:13px;font-weight:800;white-space:nowrap}
 .mkstrip i{font-size:11px;font-style:normal;font-weight:700;color:var(--sub);white-space:nowrap}
 .mkstrip i.up{color:#d9363e}.mkstrip i.dn{color:#2f6fdf}
+
+/* 🎨 v228.206 귀여운 픽셀 테마 (officepx.js) */
+.officebox.o3d.pxc{background:#d9dee7;border-radius:var(--r)}
+.pxc .ohead{left:0;right:0;top:0;height:34px;max-width:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 90px 0 14px;background:var(--panel,#fffdf9);box-shadow:none}
+.pxc .elapsed{right:12px;top:0;height:34px;line-height:34px;padding:0;border:0;background:none;box-shadow:none}
+.pxhost{padding-top:34px}
+.pxbox{position:relative;margin:0 auto;font:12px/1.35 Galmuri11,monospace;-webkit-font-smoothing:none;color:#2b2a3f}
+.pxbox canvas{display:block;width:100%;image-rendering:pixelated;touch-action:manipulation}
+.pxbox .z,.pxbox .n b{clip-path:polygon(0 2px,2px 2px,2px 0,calc(100% - 2px) 0,calc(100% - 2px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 2px),0 calc(100% - 2px))}
+.pxbox .z,.pxbox .n{position:absolute;white-space:nowrap;line-height:14px}
+.pxbox .z{transform:translate(-50%,-50%);padding:2px 7px 3px;color:#fff;pointer-events:none;border:2px solid #2b2a3f}
+.pxbox .n{border:0;background:none;padding:0;margin:0;min-height:0;box-shadow:none;border-radius:0;width:11.2%;height:10.4%;display:flex;align-items:flex-end;justify-content:center;font:inherit;line-height:14px;transform:translate(-50%,-100%);cursor:pointer}
+.pxbox .n b{font-weight:400;background:#2b2a3f;color:#fff;padding:1px 5px 2px}
+.pxbox .n.has b{background:#c8323a}.pxbox .n.on b{background:#ffd23f;color:#2b2a3f}.pxbox .n.dim b{background:#676579}
+.pxbox .n.l-g b{border-bottom:2px solid #58e0a0}.pxbox .n.l-y b{border-bottom:2px solid #ffb020}.pxbox .n.l-r b{border-bottom:2px solid #ff5a5a}
+.pxbox .n:focus-visible{outline:2px solid #ffd23f}
+@media(min-width:620px){.pxbox{font-size:16px}.pxbox .z,.pxbox .n b{line-height:18px}}
