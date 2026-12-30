@@ -6,6 +6,9 @@ import * as A from './acehk.js';
 
 export const noFab = cfg => cfg?.aceFab === 'off';
 export const ahUse = (cfg, now = Date.now(), st) => (noFab(cfg) ? A.ahUse(cfg, now, {}) : A.ahUse(cfg, now, st));
+// 👔 v228.208 (대표님 "승우 모델 하이쿠로만 유지") ⚙ aceOnly 'hk'(기본) = 점수와 상관없이 Haiku 매우 깊게 · 'mix' = 예전 (1.5점 이상 Sonnet) · 답이 끊기면 Haiku 로 한 번 더 (예전과 같음)
+export const hkOnly = cfg => cfg?.aceOnly === 'hk';
+export const ahPick = (b, o = {}, cfg = null) => A.ahPick(b, hkOnly(cfg) ? { ...o, cheap: true } : o);
 export function ahTick(cfg, trades, now = Date.now()) {
   if (!noFab(cfg) || A.ahMode(cfg) === 'off') return A.ahTick(cfg, trades, now);
   const st = A.ahState(); if (st.ph !== 'rest') return null;
@@ -14,6 +17,7 @@ export function ahTick(cfg, trades, now = Date.now()) {
 }
 // 화면 글: 쉬는 중 표시 없이
 const on = (trades, now, sv) => ({ ...(sv || A.ahSlim(trades, now)), ph: 'on' });
-export const ahLine = (cfg, trades = [], now = Date.now(), sv = null) => (!noFab(cfg) ? A.ahLine(cfg, trades, now, sv) : A.ahLine(cfg, trades, now, on(trades, now, sv)).replace(/ · 최근 \d+건 합 < 0 .*$/, ' · 💸 손해여도 Fable 안 씀'));
+const hkTx = (cfg, t) => (hkOnly(cfg) ? String(t).replace(/1\.5 아래 Haiku 매우 깊게\(≈12원\) · 이상 Sonnet 5\.6 보통\(≈30원\)/, '늘 Haiku 매우 깊게(≈12원)') : t);
+export const ahLine = (cfg, trades = [], now = Date.now(), sv = null) => hkTx(cfg, !noFab(cfg) ? A.ahLine(cfg, trades, now, sv) : A.ahLine(cfg, trades, now, on(trades, now, sv)).replace(/ · 최근 \d+건 합 < 0 .*$/, ' · 💸 손해여도 Fable 안 씀'));
 export const ahCard = (cfg, trades = [], now = Date.now(), sv = null) => A.ahCard(cfg, trades, now, noFab(cfg) ? on(trades, now, sv) : sv);
 export const ahHtml = (cfg, trades, now = Date.now(), sv = null) => { try { return A.ahHtml(cfg, trades, now, sv).replace(/>[^<]*</, () => `>${ahLine(cfg, trades, now, sv).replace(/&/g, '&amp;').replace(/</g, '&lt;')}<`); } catch { return ''; } };

@@ -134,7 +134,7 @@ function fakeLLM(script, picks) {
   };
 }
 const ctx = (picks, cfg = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 30000, dainHk: 'off', ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0, aiSide: 0 }, openCount: 0,
+  cfg: { ...S.DEFAULT_SETTINGS, aceOnly: 'mix' /* 👔 v228.208 섞어 쓰기 시험 */, codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 30000, dainHk: 'off', ...cfg }, snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0, aiSide: 0 }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true,
 });
@@ -173,7 +173,7 @@ test('⚡ 대기 작전 결재 · 눌림 재확인도 섞어 쓰기 (작전의 c
   for (const [cs, md, e] of [[1.49, HK, 'xhigh'], [1.5, SN, 'medium'], [undefined, HK, 'xhigh']]) {
     const bodies = [];
     const l = mkLLM(async (b, o) => { bodies.push([JSON.parse(JSON.stringify(b)), o]); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 100, output_tokens: 300 } }; });
-    const c = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000 }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
+    const c = { cfg: { ...S.DEFAULT_SETTINGS, aceOnly: 'mix', riskTeam: false, usdKrw: 1000 }, needConf: 65, day: { trades: 0, realized: 0 }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
     const w = { market: 'KRW-AAA', name: '에이', entry: 995, ref: 1000, kind: 'dip', setAt: Date.now() - 60e3, conf: 72, zen: { thesis: 't', invalidation: 'i', conviction: 72 }, bull: '', bear: '', ...(cs === undefined ? {} : { cs }) };
     const r = await A.waitReview(l, c, w, PKw, { stop_price: 985, target_price: 1010 }, { say() {}, busy() {}, note() {} });
     const ace = bodies.filter(([b]) => b.model === md);
@@ -250,7 +250,8 @@ test('📋 현황판 · 승우 카드 한 줄 · ☁️ 서버 값 (stSlice ah �
   assert.match(read('app/js/main.js'), /k === 'ACE' && engine\.cfg\?\.aceHk !== 'off'/, '승우 카드');
   const K = await import('../../app/js/kit.js');
   const chip = c => (K.kitRows(c, { today: '2026-12-25' }).find(x => x[x.length - 1] === 'acemodel') || [])[1];
-  assert.match(String(chip({ ...S.DEFAULT_SETTINGS })), /^Haiku 5\.5\+Sonnet 5\.6/);
+  assert.match(String(chip({ ...S.DEFAULT_SETTINGS, aceOnly: 'mix' })), /^Haiku 5\.5\+Sonnet 5\.6/);
+  assert.match(String(chip({ ...S.DEFAULT_SETTINGS })), /^Haiku 5\.5(?!\+)/);
   assert.match(String(chip({ ...S.DEFAULT_SETTINGS, aceHk: 'off' })), /^Fable 5\.2/);
 });
 
@@ -316,7 +317,7 @@ test('🔀 v228.79 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 
   H.ahMark({ m: 'KRW-A', mno: 3, e: 's', cs: 2 }); H.ahMark({ m: 'KRW-B', mno: 4, e: 'max' }); H.ahMark({ m: 'KRW-C', e: 'h' });
   assert.deepEqual(H.ahLog().map(x => x.e), ['s', 'x', 'h']);
   const ag = read('app/js/agents.js');
-  assert.equal((ag.match(/\{ cheap: budgetOut\(ctx\??\.day, ctx\??\.cfg\) \}\)/g) || []).length, 3, '세 곳 모두 예산 검사');
+  assert.equal((ag.match(/\{ cheap: budgetOut\(ctx\??\.day, ctx\??\.cfg\) \}, ctx\??\.cfg\)/g) || []).length, 3, '세 곳 모두 예산 검사');
   assert.equal((ag.match(/a\.aH = ahE;/g) || []).length, 2); assert.match(ag, /r\.aH = r0\.ah;/);
   // 대기 작전 결재 · 눌림 재확인 (예산 다 씀) → 점수가 1.5 이상이어도 Haiku 매우 깊게 · 예산 남음 → Sonnet
   const PKw = { market: 'KRW-AAA', name: '에이', ticker: { price: 995, chg24h: 1, value24hKRW: 1e10 }, f: { atrPct: 1, price: 995 }, sf: { price: 995, m5: { rsi14: 55, atrPct: 0.5 } }, book: { spreadPct: 0.05 } };
@@ -324,7 +325,7 @@ test('🔀 v228.79 ahMark 기록 글자 · 💸 예산 다 쓴 회의는 Sonnet 
   for (const [aiKRW, md, e] of [[2000, 'claude-haiku-5-5', 'xhigh'], [10, 'claude-sonnet-5-6', 'medium']]) {
     const bodies = [];
     const l = mkLLM(async b => { bodies.push(JSON.parse(JSON.stringify(b))); return { model: b.model, stop_reason: 'end_turn', content: [{ type: 'text', text: ACE_JSON }], usage: { input_tokens: 100, output_tokens: 300 } }; });
-    const c = { cfg: { ...S.DEFAULT_SETTINGS, riskTeam: false, usdKrw: 1000, aiDailyBudgetKRW: 1000 }, needConf: 65, day: { trades: 0, realized: 0, aiKRW }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
+    const c = { cfg: { ...S.DEFAULT_SETTINGS, aceOnly: 'mix', riskTeam: false, usdKrw: 1000, aiDailyBudgetKRW: 1000 }, needConf: 65, day: { trades: 0, realized: 0, aiKRW }, openCount: 0, agentLessons: () => [], agentRules: () => [] };
     const r = await A.waitReview(l, c, w, PKw, { stop_price: 985, target_price: 1010 }, { say() {}, busy() {}, note() {} });
     const ace = bodies.filter(b => b.model === md);
     assert.equal(ace.length, 1, `aiKRW ${aiKRW}`); assert.equal(ace[0].output_config.effort, e); assert.equal(r.aH, md.includes('haiku') ? 'x' : 's');

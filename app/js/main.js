@@ -153,7 +153,7 @@ import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
-import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
+import { rwCard } from './riskwhy.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -1941,6 +1941,7 @@ function renderRecord0() {
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
+  { const el = $('#riskwhy'); if (el) { try { el.innerHTML = rwCard(J.preds(), engine.cfg, esc); } catch (e) { el.innerHTML = `<p class="empty">막은 이유를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧱 v228.208
   { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
@@ -2275,6 +2276,7 @@ function fillForm(over = null) {
   if (f.elements.dainAi) f.elements.dainAi.value = String(c.dainAi === true); // 📝 v228.20 다인 AI 계획 (기본 끔 · 코드)
   if (f.elements.dainHk) f.elements.dainHk.value = ['on', 'off'].includes(c.dainHk) ? c.dainHk : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) f.elements.dainMix.value = ['shadow', 'off'].includes(c.dainMix) ? c.dainMix : 'auto'; // 🤝 v228.102
+  if (f.elements.aceOnly) f.elements.aceOnly.value = c.aceOnly === 'mix' ? 'mix' : 'hk'; // 👔 v228.208
   if (f.elements.aceFab) f.elements.aceFab.value = c.aceFab === 'on' ? 'on' : 'off'; // 💸 v228.203
   if (f.elements.aceHk) f.elements.aceHk.value = c.aceHk === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) f.elements.stfPlan.value = c.stfPlan === 'off' ? 'off' : 'on'; // 🧠 v228.76
@@ -2523,6 +2525,7 @@ function formToCfg(f, base = null) {
   if (f.elements.dainAi) c.dainAi = f.elements.dainAi.value === 'true'; // 📝 v228.20
   if (f.elements.dainHk) c.dainHk = ['on', 'off'].includes(f.elements.dainHk.value) ? f.elements.dainHk.value : 'shadow'; // 📝 v228.39
   if (f.elements.dainMix) c.dainMix = ['shadow', 'off'].includes(f.elements.dainMix.value) ? f.elements.dainMix.value : 'auto'; // 🤝 v228.102
+  if (f.elements.aceOnly) c.aceOnly = f.elements.aceOnly.value === 'mix' ? 'mix' : 'hk'; // 👔 v228.208
   if (f.elements.aceFab) c.aceFab = f.elements.aceFab.value === 'on' ? 'on' : 'off'; // 💸 v228.203
   if (f.elements.aceHk) c.aceHk = f.elements.aceHk.value === 'off' ? 'off' : 'on'; // 👔 v228.46
   if (f.elements.stfPlan) c.stfPlan = f.elements.stfPlan.value === 'off' ? 'off' : 'on'; // 🧠 v228.76

@@ -33,7 +33,7 @@ import { barKit, brakeKit, grayKit, burstKit } from './scorebar.js'; // 📏 기
 import { simUpKit } from './simup.js'; // 🎲 v172 시완 개선
 import { ftLine } from './fabtier.js'; // 🧠 v226.34 승우 점수별 생각 깊이 · 점수대 성적
 import { stfOn, stfLine } from './stf.js'; // 🧠 v228.76 1층 직원 모델
-import { ahUse, ahLine } from './acefab.js'; // 👔 v228.46 승우 Haiku 결재
+import { ahUse, hkOnly, ahLine } from './acefab.js'; // 👔 v228.46 승우 Haiku 결재
 import { v175Kit } from './v175.js'; // 🌏📅💸🔭✖ v175
 import { leverKit } from './levers.js'; import { pbKit } from './proofboard.js'; // 🧪 v228.92 // 📋 v176 장치 현황판
 import { sceneProofs } from './scene2.js'; // 🧭 v172 합침: 장면 문 증명 (새·예전)
@@ -154,9 +154,9 @@ function kitRows0(c, ctx) {
   add('proofs', '🧪 연습 중인 길', () => pbKit(c)); // 수빈 · v228.92: 연습 · 실전 · 쉼 수 · 증명에 가장 가까운 길
   add('levers', '📋 장치 현황판', () => leverKit(c)); // 수빈 · v176: 켜짐 · 대기 · 꺼짐 수 · 더 사게 하는 장치 묶음 K
   add('numdebate', '🗣 숫자 토론', () => { const d = debateSummary(); return [c.debateNumeric === false ? '⚙ 끔' : '✓ 켬', d.all ? `판정 ${d.all}번 · 숫자 주장 ${d.claims}개${d.okPct != null ? ` · ✅ ${d.okPct}%` : ''}` : '아직 기록 없음']; }); // 강혁·동헌 숫자 근거 · 코드 검산
-  add('acemodel', '🤖 승우 모델', () => { if (ahUse(c)) return [`Haiku 5.5+Sonnet 5.6${c.aceCode === true ? '' : ' · AI로만'}`, '👔 v228.79 ⚙ 승우 섞어 쓰기 켬: 1.5 아래 Haiku · 이상 Sonnet 5.6 (끄면 설정 모델)']; const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)
+  add('acemodel', '🤖 승우 모델', () => { if (ahUse(c)) return hkOnly(c) ? [`Haiku 5.5${c.aceCode === true ? '' : ' · AI로만'}`, '👔 v228.208 ⚙ 승우 하이쿠로만'] : [`Haiku 5.5+Sonnet 5.6${c.aceCode === true ? '' : ' · AI로만'}`, '👔 v228.79 ⚙ 승우 섞어 쓰기 켬: 1.5 아래 Haiku · 이상 Sonnet 5.6 (끄면 설정 모델)']; const m = { ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '', v = (m.match(/-(\d)-(\d)$/) || []).slice(1).join('.'), ai = c.aceCode === true ? '' : ' · AI로만', d56 = v === '5.6' && (Array.isArray(ctx.down56) ? ctx.down56.includes(m) : !!ctx.down56); // 🧠 v226.17 버전 · AI 로만 결재 표시 · ⚠ 는 승우 모델을 못 쓸 때만 (다른 직원 5.6 은 상관없음)
     return [(/fable/.test(m) ? (ctx.fableBad ? '⚠ Opus로 대신' : `Fable ${v}`) : /opus/.test(m) ? (d56 ? '⚠ Opus 5.5로 대신' : `Opus ${v}`) : /sonnet/.test(m) ? (d56 ? '⚠ Sonnet 5.5로 대신' : `Sonnet ${v}`) : '—') + ai, '']; });
-  add('acetier', '🧠 승우 생각 깊이 (점수별)', () => ahUse(c) ? ['👔 1.5 아래 Haiku 매우 깊게 · 1.5↑ Sonnet 5.6 보통', ahLine(c, J.trades())] : [`화면 코드 점수: 1~1.5 얕게 · 1.5~2.5 보통 · 2.5↑ 깊게${/fable/.test({ ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '') ? (ctx.fableBad ? ' (⚠ Opus로 대신 · 같은 깊이)' : '') : ' (Fable 아님 · 깊이 규칙 같음)'}`, ftLine(J.trades())]); // 🧠 v226.34
+  add('acetier', '🧠 승우 생각 깊이 (점수별)', () => ahUse(c) ? [hkOnly(c) ? '👔 늘 Haiku 매우 깊게' : '👔 1.5 아래 Haiku 매우 깊게 · 1.5↑ Sonnet 5.6 보통', ahLine(c, J.trades())] : [`화면 코드 점수: 1~1.5 얕게 · 1.5~2.5 보통 · 2.5↑ 깊게${/fable/.test({ ...S.DEFAULT_SETTINGS.agentModels, ...c.agentModels }.ACE || '') ? (ctx.fableBad ? ' (⚠ Opus로 대신 · 같은 깊이)' : '') : ' (Fable 아님 · 깊이 규칙 같음)'}`, ftLine(J.trades())]); // 🧠 v226.34
   add('stf', '🧠 1층 모델', () => stfOn(c) ? ['토론·리스크·기찬·영민 보통 · 4명 코드', stfLine(c, J.trades())] : ['⚙ 끔', '예전 모델']); // 🧠 v228.76
   add('chief', '🧑‍💼 실장 보고', () => {
     if (c.chiefReport === false) return ['⚙ 끔', ''];
