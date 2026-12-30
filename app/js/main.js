@@ -152,6 +152,7 @@ import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './d
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
+import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
 import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -957,6 +958,7 @@ try { plInstall(engine); } catch { /* 🔒 v228.66 고리를 못 달면 잠금�
 try { sfInstall(engine); } catch { /* 🔒📡 v228.179 고리를 못 달면 예전 그대로 (잠금·급락 팔기 없음 · 회의 실패는 그대로 지켜봄) */ }
 try { tlArm(engine); } catch { /* 📐✅📈 v228.70 고리 (🔒 잠금 고리 위에 감쌈 · 못 달면 틱에서 다시) */ }
 try { mrInstall(engine); } catch { /* 📅 v228.69 판 때 수량·금액만 (없으면 표가 어림) */ }
+try { ygInstall2(engine, { on: () => !S.srvView() }); } catch { /* 🛟 v228.204 ⑤ (🧑‍⚖ 누가 팔았나 앞 · 못 달면 예전 그대로) */ }
 try { ewInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🧑‍⚖ v228.69 누가 팔았나 (기록만 · 못 달면 이유만으로 셈) */ }
 try { edInstall(engine, { grade: () => !S.srvView() }); } catch { /* 🩺 v228.89 매수 직후 진단 (기록만 · 폰 보기 모드는 서버 값) */ }
 try { tkInstall(engine, { on: () => !S.srvView() }); } catch { /* 📐 v228.108 유진 기술별 매수 길 (서버 페이지 · 서버 없는 폰) · 못 달면 예전 그대로 */ }
@@ -1927,6 +1929,7 @@ function renderRecord0() {
   { const el = $('#lmcard'); if (el) { try { el.innerHTML = lmCardHtml(lmNow(), esc); } catch (e) { el.innerHTML = `<p class="empty">연구소 메모를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📌 v228.125
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
+  { const el = $('#yjguard'); if (el) { try { el.innerHTML = ygCard2(engine.cfg, J.trades()); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
   { const el = $('#tkcard'); if (el) { try { el.innerHTML = tkHtml(tkNowView(), esc); } catch (e) { el.innerHTML = `<p class="empty">기술별 매수 길을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📐 v228.108
@@ -2312,6 +2315,9 @@ function fillForm(over = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) f.elements.labMemo.value = ['auto', 'shadow', 'off'].includes(c.labMemo) ? c.labMemo : 'auto'; // 📌 v228.125 연구소 메모 게시판
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
+  if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
+  if (f.elements.tkBtcTight) f.elements.tkBtcTight.value = c.tkBtcTight === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) f.elements.techLanes.value = ['live', 'shadow', 'off'].includes(c.techLanes) ? c.techLanes : 'live'; // 📐 v228.108
   if (f.elements.yjLearn) f.elements.yjLearn.value = ['auto', 'shadow', 'off'].includes(c.yjLearn) ? c.yjLearn : 'auto'; // 🎯 v228.111
   if (f.elements.btcLead) f.elements.btcLead.value = ['auto', 'shadow', 'off'].includes(c.btcLead) ? c.btcLead : 'auto'; // 🔗 v228.69
@@ -2556,6 +2562,9 @@ function formToCfg(f, base = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) c.labMemo = ['auto', 'shadow', 'off'].includes(f.elements.labMemo.value) ? f.elements.labMemo.value : 'auto'; // 📌 v228.125
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
+  if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
+  if (f.elements.tkBtcTight) c.tkBtcTight = f.elements.tkBtcTight.value === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) c.techLanes = ['live', 'shadow', 'off'].includes(f.elements.techLanes.value) ? f.elements.techLanes.value : 'live'; // 📐 v228.108
   if (f.elements.yjLearn) c.yjLearn = ['auto', 'shadow', 'off'].includes(f.elements.yjLearn.value) ? f.elements.yjLearn.value : 'auto'; // 🎯 v228.111
   if (f.elements.btcLead) c.btcLead = ['auto', 'shadow', 'off'].includes(f.elements.btcLead.value) ? f.elements.btcLead.value : 'auto'; // 🔗 v228.69

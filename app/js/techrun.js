@@ -9,6 +9,7 @@
 import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost, kstHour, kstDay, tkPrep, tkBarAll, wallOf, flowOf, tkSim, tkTune, tkBadHours, tkSt0, tkK, tkStepKo, tkJudge, tkGuardNo, tkSum, tkIn, tkSlim, rowPack, rowUnpack, tkProof, tkTickNo, tkTickBad, tkMarkTick } from './techlanes.js';
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
+import { offNo, coolAt, rotAcc, flowProbe } from './yjguard.js'; // 🛟 v228.204
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
 import { capOf as lossCapOf } from './setups.js'; // 📐 v228.121 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
 import { deskCols, prepTf } from './desktech.js';
@@ -146,7 +147,7 @@ export async function tkRun(eng, now = Date.now()) {
   // ① 코인 고르기 (5분마다 · 전체 시세)
   if (now - R.uAt > 5 * 60e3 || !R.U.length) {
     const P = (eng.polls || []).at(-1);
-    if (P?.acc) { R.U = Object.entries(P.acc).filter(([m, v]) => /^KRW-/.test(m) && !isStable(m) && v > 0 && P.px?.[m] > 0).sort((a, b) => b[1] - a[1]).slice(0, TK.universe).map(([m]) => m); R.uAt = now; }
+    if (P?.acc) { R.U = Object.entries(rotAcc(eng.cfg, eng.polls, P.acc, now)).filter(([m, v]) => /^KRW-/.test(m) && !isStable(m) && v > 0 && P.px?.[m] > 0).sort((a, b) => b[1] - a[1]).slice(0, TK.universe).map(([m]) => m); R.uAt = now; }
     let mkM = []; try { mkM = mkLoad().rows.filter(r => !r.r && !r.x).map(r => r.m); } catch { mkM = []; } // 💱 채점 기다리는 줄의 코인 봉도 남김
     const keep = new Set([...R.U, ...(R.hf?.c || []).map(c => c.m), ...mkM, ...R.sims.map(q => q.m), ...(R.pend || []).map(p => p.m), ...(R.cfp || []).map(p => p.m), ...(R.ttq || []).map(q => q.m), ...(R.rrq || []).map(q => q.m), ...(R.exq || []).map(q => q.m), ...(R.cbq || []).map(q => q.m), ...(eng.st?.positions || []).filter(isTkPos).map(p => p.market)]);
     for (const m of Object.keys(R.B)) if (!keep.has(m)) delete R.B[m]; // 빠진 코인 봉은 버림 (되짚기는 한 번만 · 과거 줄 겹침 없음)
@@ -445,12 +446,13 @@ export function tkNo(eng, g, R, s, now = Date.now()) {
   if (eng.st?.kill) return '새 매수 멈춤';
   if (eng.btcCrash) return 'BTC 급락 중';
   if (eng.cfg?.coinMode === 'only' && !(eng.cfg.favorites || []).includes(String(s.m).replace(/^KRW-/, ''))) return '⚙ 고른 코인만 모드에서 고른 코인이 아님'; // 🔧 검사: tk: 길은 codeNo 의 엄한 쪽이 아니라 여기서 봄
+  { const w = offNo(eng.cfg, s.id); if (w) return w; } // 🛟 v228.204 ①
   const bad = tkBadHours(allRows(g), s.id, st.v); if (bad.includes(kstHour(now))) return `이 기술은 지금 시간(${kstHour(now)}시) 성적이 나빠 쉼`;
   const ob = R.ob[s.m]; if (!ob || now - ob.at > 120e3) return '호가 모름'; if (ob.sp > TK.spMax) return `호가 차이 ${ob.sp.toFixed(2)}% > ${TK.spMax}%`;
   const open = (eng.openAll?.() || eng.st?.positions || []).filter(p => tkIdOf(p.via));
   const held = new Set((eng.openAll?.() || eng.st?.positions || []).map(p => p.market));
   const dy = eng.st?.day || {}, day = { n: +dy.tkN || 0, by: dy.tkBy || {} };
-  const gn = tkGuardNo({ id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: R.coinAt, held }); if (gn) return gn;
+  const gn = tkGuardNo({ id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }); if (gn) return gn;
   try { if (eng.st?.upBlock?.[s.m] > now) return '업비트 유의·거래지원 종료 공지'; } catch { /* 그대로 */ }
   try { const w = eng.deskWarnNo?.(s.m, now); if (w) return w; } catch { /* 그대로 */ }
   try { const w = eng.macroBlock?.(now); if (w) return w; } catch { /* 그대로 */ }
@@ -544,7 +546,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   };
   try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} ${mkOn ? `💱 지정가 ${mkT}초만` : '지정가'} 매수 걸기 (${lab ? `🧪 새 규칙 ×${lbK} · ` : ''}${tkStepKo(st)}${v === 'B' ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${slTx}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
   if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid, ask: ob.ask });
-  let r = null;
+  let r = null; const fp = flowProbe(eng, s.m); // 🛟 v228.204 ④ 기록만 (안 기다림)
   try { r = await eng.codeBuy({
     m: s.m, name, px: bid, last: s.c || bid, ...(lab ? { lab: 1 } : {}), stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(v === 'B' ? { splitX: 1 / TK.half } : {}), slAct: plan.sl, /* 🔧 점검 검토: 마지막 한도는 나머지 반 포함 · 실제(넓힌) 손절로 */ ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
@@ -561,7 +563,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
       else if (mkOn && x?.kind === 3) eng.ui?.say?.('DESK', `💱 ${T.ko} · ${name}: 지정가 조금 사짐 (${Math.round(x.q * 100)}%) → 산 만큼만 보유 (남은 돈은 안 쫓음)`);
     } catch { /* 기록만 */ }
   }
-  if (r?.pos) { twBought(R, s.m); if (!lab) twOpen(eng, R, r.pos, now); if (rrW) { try { rrEv('w', now); } catch { /* 셈만 */ } } if (s.ex2) { try { exEv('b', now); } catch { /* 셈만 */ } } }
+  if (r?.pos) { try { fp.mark(r.pos.id); } catch { /* 기록만 */ } twBought(R, s.m); if (!lab) twOpen(eng, R, r.pos, now); if (rrW) { try { rrEv('w', now); } catch { /* 셈만 */ } } if (s.ex2) { try { exEv('b', now); } catch { /* 셈만 */ } } }
   if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}${cbx.cb ? ` · 🤝 겹침(${cbx.with.map(id => TECH_BY[id]?.ko || id).join('·')})${cbx.k > 1 ? ` ×${cbx.k}` : ''}` : ''}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${slTx}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
   if (r?.miss) { pushRow(g, { i: s.id, v, s: 0, p: 0, f: 0, a: now, m: s.m.replace(/^KRW-/, '') }); tkSave(g); if (!mkOn) { try { eng.ui?.say?.('DESK', `📐 ${T.ko} · ${name}: 지정가 ${TK.makerT}초에 안 사져 취소 (미체결)`); } catch { /* 말만 */ } } }
   if (r?.no && !r.miss) R.why = { ...(R.why || {}), [s.id]: r.no };
