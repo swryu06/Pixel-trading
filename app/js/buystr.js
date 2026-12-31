@@ -25,7 +25,7 @@ export const BS_LEVELS = Object.freeze(['safe', 'normal', 'aggr']);
 export const BS = Object.freeze({
   def: 'normal', key: 'buyStr', evKey: 'evTune',
   P: Object.freeze({ safe: Object.freeze({ ev: 0.15, loss: 1.5, conf: 60, cons: 5 }), normal: Object.freeze({ ev: 0.08, loss: 2.0, conf: 50, cons: 5 }), aggr: Object.freeze({ ev: 0.03, loss: 2.5, conf: 45, cons: 4 }) }),
-  evMin: 0.03, confMin: 45, lossMax: 2.5, confStep: 5,
+  evMin: 0.03, confMin: 45, confCap: 50, lossMax: 2.5, confStep: 5,
   dryMin: 180, gapMin: 30, lossN: 2,
   evs: Object.freeze([0.03, 0.05, 0.08, 0.12, 0.15, 0.2]), minRows: 40, minDays: 5, every: 20, keepMin: 0.3, seK: 1,
 });
@@ -133,8 +133,10 @@ export function bsKnobs(cfg = {}, { relax = true, now = Date.now(), st = null, t
   // 🌵 완화 중: 맞춘 값에서 강도 차이만큼 낮추되 낮춘 강도 기본값보다 엄하지 않게 (보통 → 공격이면 기대 0.03 · 확신도 45 이하)
   const ev = r2(Math.max(BS.evMin, rx ? Math.min((evT ?? P0.ev) + P1.ev - P0.ev, P1.ev) : (evT ?? P0.ev)));
   const conf = Math.max(BS.confMin, rx ? Math.min((cfT ?? P0.conf) + P1.conf - P0.conf, P1.conf) : (cfT ?? P0.conf));
+  // 🎚 v228.214 대표님 "문턱 50": 확신도 문턱은 50 을 안 넘음 (매수 강도 신중·자동 맞춤이 올려도) · 50 아래로 내려간 값은 그대로 · 🛡 안전망 켜진 날은 예전 그대로 60
+  const conf50 = cfg?.conf50 === 'on' && !sn && conf > BS.confCap;
   const own = lossOwn(cfg), loss = own ?? Math.min(BS.lossMax, P1.loss);
-  return { pre, eff, relax: rx, ev, conf, loss, cons: P1.cons, evT, cfT, own: own != null, dry: Math.round(s.dry || 0), ...(sn ? { sn: true } : {}) };
+  return { pre, eff, relax: rx, ev, conf: conf50 ? BS.confCap : conf, ...(conf50 ? { conf0: conf } : {}), loss, cons: P1.cons, evT, cfT, own: own != null, dry: Math.round(s.dry || 0), ...(sn ? { sn: true } : {}) };
 }
 // 엔진이 지금 설정을 알려 둠 → 설정을 안 넘기는 곳(📐 suWorth 등)이 씀 (2초 기억)
 let CUR = null, memo = null;
@@ -146,12 +148,12 @@ export function bsNow(now = Date.now()) {
 export const bsReset = () => { memo = null; };
 export function bsLine(k) {
   const rel = (k.relax ? ` · 🌵 가뭄 완화 ${BS_KO[k.pre]} → ${BS_KO[k.eff]}` : '') + (k.sn ? ' · 🛡 안전망 (오늘만)' : '');
-  return `매수 강도 ${BS_KO[k.pre]}${rel} · 📐 기대 문턱 +${k.ev}% · 🛑 손실 한도 ${k.loss}%${k.own ? ' (직접 정함)' : ''} · 🎚 확신도 문턱 ${k.conf} · 🤝 자리 없으면 합의 ${k.cons}/6↑`;
+  return `매수 강도 ${BS_KO[k.pre]}${rel} · 📐 기대 문턱 +${k.ev}% · 🛑 손실 한도 ${k.loss}%${k.own ? ' (직접 정함)' : ''} · 🎚 확신도 문턱 ${k.conf}${fin(k.conf0) ? ' (⚙ 50까지만)' : ''} · 🤝 자리 없으면 합의 ${k.cons}/6↑`;
 }
 export function tuneLine(k) {
   const out = [];
   if (fin(k.evT) && k.evT !== BS.P[k.pre].ev) out.push(`기대 문턱 ${BS.P[k.pre].ev} → ${k.evT}`);
-  if (fin(k.cfT) && k.cfT !== BS.P[k.pre].conf) out.push(`확신도 문턱 ${BS.P[k.pre].conf} → ${k.cfT}`);
+  if (fin(k.cfT) && k.cfT !== BS.P[k.pre].conf && !fin(k.conf0)) out.push(`확신도 문턱 ${BS.P[k.pre].conf} → ${k.cfT}`);
   return out.length ? `자동 맞춤: ${out.join(' · ')}` : '';
 }
 

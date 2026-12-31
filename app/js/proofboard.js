@@ -487,6 +487,7 @@ export const PB_STATUS = Object.freeze([
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',
   'deskFam', 'deskRe', 'deskEvNet', 'cgRescue', 'replayChk', 'prune', 'deskAdd', 'deskRty', 'deskBt', 'ind4', 'deskLoose', 'lowCut', 'dainPred', 'simPass', 'flagTune', 'aceVeto',
   'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
+  'conf50', // 🎚 v228.214
   'mixTpl', // 💸 v228.213
   'huntTight', // 🔥🔒 v228.211
   'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209

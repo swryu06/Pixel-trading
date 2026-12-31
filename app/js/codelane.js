@@ -36,7 +36,7 @@ const pc = x => `${x > 0 ? '+' : ''}${x}%`;
 // 💪 기대 문턱 · 확신도 문턱 (🌵 가뭄 완화는 안 씀 · 이 길은 늘 엄하게)
 export function clKnobs(cfg = {}) {
   let k = null; try { k = bsKnobs(cfg, { relax: false }); } catch { k = null; }
-  const floor = fin(k?.ev) ? k.ev : 0.15, conf = fin(k?.conf) ? k.conf : 60;
+  const floor = fin(k?.ev) ? k.ev : 0.15, conf = fin(k?.conf0) ? k.conf0 : fin(k?.conf) ? k.conf : 60; // 🎚 v228.214 '문턱 50까지만'은 회의 매수만 (코드 매수는 예전 그대로)
   return { floor, need: r3(Math.max(CL.evK * floor, CL.evMin)), conf };
 }
 // 자리 하나 판정 (돈 안 씀 · 순수 함수) → { ok, why, cf }
