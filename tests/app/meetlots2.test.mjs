@@ -109,12 +109,12 @@ test('1B 걸린 지정가(ls)가 두 몫 것이면 다른 몫은 혼자 팔지 �
   assert.deepEqual(ex.sells, [75.5], '한 주문으로 두 몫'); assert.equal(e.st.positions.length, 0);
 });
 
-test('1 다른 몫의 두 몫 기록에 이 몫이 없으면 이 몫은 기다림 · 같이 판 주문 실패는 두 몫 다 다시 팔기', async () => {
+test('1 🤝 v228.225 다른 몫들의 기록에 이 몫이 없으면 이 몫은 바로 팖 (손절이 안 밀림) · 같이 판 주문 실패는 두 몫 다 다시 팔기', async () => {
   const { e, c, m } = liveTwo({ codeQty: 30 });
   e.st.orderIntents = [{ id: 'r3', side: 'ask', market: M, qty: 70, posId: 'meet1', lots: ['meet1', 'zzz'], reason: 'stop', coinBefore: 100, krwBefore: 1e6, at: Date.now() }];
   const s0 = e.broker.sell; let n = 0; e.broker.sell = async (...a) => { n++; return s0.apply(e.broker, a); };
   await e.close(c, 'stop', 1000);
-  assert.equal(n, 0, '안 팖'); assert.equal(c.sellAgain?.why, 'stop'); assert.equal(e.st.positions.length, 2);
+  assert.equal(n, 1, '제 양만 바로 팖'); assert.deepEqual(e.st.positions.map(p => p.id), ['meet1']);
   const src = read('app/js/lots.js');
   assert.match(src, /for \(const p of all\) \{ p\.sellAgain = \{ why: p === pos \? why : sibWhy\(why\), at: t \}; fa\[p\.id\] = t; \}/);
   assert.match(read('app/js/broker.js'), /\.\.\.\(Array\.isArray\(pos\.lots\) && pos\.lots\.length > 1 \? \{ lots: pos\.lots\.map\(String\) \} : \{\}\)/);
@@ -170,7 +170,7 @@ test('5 차트: 같은 코인 두 몫이면 몫마다 매수·손절·익절 선
   const c = lot({ entry: 1000, stop: 990, target: 1020 }), m = lot({ via: 'meet', entry: 1010, stop: 985, target: 1040 });
   const ls = lotLines([{ pos: c, tag: L.lotLabel(c) }, { pos: m, tag: L.lotLabel(m) }], {});
   const t = ls.map(x => `${x[2]}@${x[0]}`);
-  for (const w of ['코드 몫 매수@1000', '코드 몫 손절@990', '코드 몫 익절@1020', '회의 몫 매수@1010', '회의 몫 손절@985', '회의 몫 익절@1040']) assert.ok(t.includes(w), w + ' / ' + t.join(','));
+  for (const w of ['유진 몫 매수@1000', '유진 몫 손절@990', '유진 몫 익절@1020', /* 🤝 v228.225 갈래 이름 */ '회의 몫 매수@1010', '회의 몫 손절@985', '회의 몫 익절@1040']) assert.ok(t.includes(w), w + ' / ' + t.join(','));
   const main = read('app/js/main.js');
   assert.match(main, /lots: mine\.length > 1 \? mine\.map\(p => \(\{ pos: p, tag: lotLabel\(p\) \}\)\) : null/);
   assert.match(read('app/js/chart.js'), /const L3 = chartLines\(pos, extra\.waits \|\| \[\], extra\.bigw \|\| \[\], lc\)\.filter\(\(\) => !lots\)\.concat\(lots \? lotLines\(lots, lc\) : \[\]\);/);

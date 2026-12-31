@@ -19,7 +19,7 @@ import { normCandles } from './ta.js';
 import { isStable } from './market.js';
 import { isTkPos } from './risk.js';
 import { tlPrice } from './tplimit.js';
-import { lastNoOf } from './codebuy.js';
+import { lastNoOf, laneHeld } from './codebuy.js';
 import { refOk } from './labrf.js';
 import { tgSend } from './notify.js';
 import * as J from './journal.js';
@@ -454,7 +454,7 @@ export function tkNo(eng, g, R, s, now = Date.now()) {
   const bad = tkBadHours(allRows(g), s.id, st.v); if (bad.includes(kstHour(now))) return `이 기술은 지금 시간(${kstHour(now)}시) 성적이 나빠 쉼`;
   const ob = R.ob[s.m]; if (!ob || now - ob.at > 120e3) return '호가 모름'; if (ob.sp > TK.spMax) return `호가 차이 ${ob.sp.toFixed(2)}% > ${TK.spMax}%`;
   const open = (eng.openAll?.() || eng.st?.positions || []).filter(p => tkIdOf(p.via));
-  const held = new Set((eng.openAll?.() || eng.st?.positions || []).map(p => p.market));
+  const hps = eng.openAll?.() || eng.st?.positions || [], held = new Set(hps.map(p => p.market).filter(m => laneHeld(hps, m, tkVia(s.id), eng.cfg?.mode)?.no)); // 🤝 v228.225 회의·하준만 가진 코인은 안 막음
   const dy = eng.st?.day || {}, day = { n: +dy.tkN || 0, by: dy.tkBy || {} };
   const gn = tkGuardNo({ id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: ybCool(eng, s.m, J.trades(), now) /* 🚀 v228.220 쿨다운 예외 */ ? {} : coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }); if (gn) return gn;
   try { if (eng.st?.upBlock?.[s.m] > now) return '업비트 유의·거래지원 종료 공지'; } catch { /* 그대로 */ }

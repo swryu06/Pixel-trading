@@ -194,7 +194,7 @@ export const methods = {
     // 🟢 증명됨: 같은 손실 한도로 크기 ↑ (×최대 1.5 · 한 코인 한도 · 현금 안) · 손절은 사자마자 벽 아래로 (wallHold · 대기값은 저장돼 앱을 다시 켜도 붙음)
     const eq = Math.min(this.equity?.() ?? this.cfg.capitalKRW, (this.cfg.capitalKRW || 0) * 2), cap = eq * (+this.cfg.maxPositionPct || 0) / 100;
     let cash = 0; try { cash = await this.broker.cashKRW(this.st); } catch { cash = 0; } // 현금을 못 읽으면 크기 안 키움
-    const held = (this.st?.positions || []).filter(p => p.market === m).reduce((a, p) => a + (+p.cost || 0), 0), k2 = Math.floor(Math.min(krw * d.tight.x, cap - held, (+cash || 0) * 0.995));
+    const held = (this.st?.positions || []).filter(p => p.market === m).reduce((a, p) => a + (+p.cost || 0), 0), rm = typeof this.lotRoom === 'function' ? this.lotRoom({ market: m, mode: this.cfg.mode, cost: 0 }) : Infinity /* 🤝 v228.225 다른 갈래가 살 나머지 금액도 뺌 */, k2 = Math.floor(Math.min(krw * d.tight.x, cap - held, rm, (+cash || 0) * 0.995));
     if (k2 > krw) { P[m].krw0 = krw; this.ui?.say?.('GUARD', `🧱 ${m.slice(4)} 바로 아래 매수벽(${Math.round(d.w).toLocaleString()}원) → 손절 −${d.tight.ds}% (계획 −${d.tight.d0}%) · 같은 손실 한도로 ${Math.round(krw).toLocaleString()}→${k2.toLocaleString()}원`); return { krw: k2, stopPx: d.tight.s }; }
     return '';
   },

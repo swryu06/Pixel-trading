@@ -67,6 +67,18 @@ export const codeStrict = via => !via || CODE_VIA.includes(via) || via === NM.vi
 //  회의 결재 매수는 주문 직전 codeDone 으로 이 매수가 끝나길 기다린 뒤 block(보유 수·하루 횟수)·cashFit(현금)를 다시 봄
 export const CODE_LANES = Object.freeze(['desk', 'hunt', 'sqzh', 's2code', 'nearMiss']);
 export const codeLane = via => CODE_LANES.includes(via);
+// 🤝 v228.225 코인 3갈래 이름표: 회의(meeting) · 유진(yujin: 🎯 데스크·🗜·📐 기술) · 하준(hajun: 🔥) · 그 밖 코드 길(code)은 예전 규칙 그대로
+export const laneTeam = via => (via === 'hunt' ? 'hajun' : via === 'desk' || via === 'sqzh' || (typeof via === 'string' && via.startsWith('tk:')) ? 'yujin' : codeLane(via) ? 'code' : 'meeting');
+export const TEAMS = Object.freeze(['meeting', 'yujin', 'hajun', 'code']);
+export const teamOf = p => (TEAMS.includes(p?.team) ? p.team : laneTeam(p?.via));
+// 이 길(via)이 지금 이 코인을 살 수 있나: '' = 아무도 안 가짐 · { sib } = 다른 갈래만 가짐 (따로 제 몫을 삼) · { no } = 이미 보유
+//  유진·하준만 · 직접 주문·다른 모드·결과를 모르는 매수(intent)·같은 갈래가 있으면 예전처럼 막음
+export function laneHeld(ps, m, via, mode) {
+  const h = (ps || []).filter(p => p?.market === m); if (!h.length) return '';
+  const t = laneTeam(via);
+  if ((t !== 'yujin' && t !== 'hajun') || h.some(p => p.mode !== mode || p.mode === 'hand' || p.srv || p.intent || teamOf(p) === t)) return { no: '이미 보유' };
+  return { sib: h[0] };
+}
 export const S2_VIA = 's2code', S2_DAY = 6, S2_OPEN = 2; // 하루 횟수는 따로 st.day.nm / s2 / desk
 const dayKey = via => (via === NM.via ? 'nm' : via === S2_VIA ? 's2' : via === 'desk' ? 'desk' : via === 'hunt' ? 'hunt' : via === 'sqzh' ? 'sqzh' : 'code'); // 🗜 v226.29 하루 횟수 따로 (데스크 몫과 따로) // 🎯 v212 데스크 · 🔥 v219 급등 사냥 하루 횟수 따로
 
@@ -93,7 +105,8 @@ export const methods = {
     if (this.codeIn || this.csIn) return '다른 코드 매수 중'; // 🔀 v205 ⚡ 차트 신호도 (codeIn 을 같이 잡음)
     if (this.buyN > 0) return '회의·선발대 매수 주문이 도는 중';
     const add = via === 'desk' && o.add && this.st.positions.includes(o.add) && o.add.market === m && this.st.positions.filter(p => p.market === m).length === 1 ? o.add : null; // ➕ v228.62 유진 보유 코인 추가 매수 (그 보유 하나만)
-    if (!add && this.st.positions.some(p => p.market === m)) return '이미 보유';
+    const lh = add ? '' : laneHeld(openOf(this), m, via, this.cfg.mode); if (lh?.no) return lh.no; // 🤝 v228.225 다른 갈래 보유는 안 막음 (제 몫 따로 · 합친 한도는 아래 lotRoom)
+    const sk = add || lh?.sib || null;
     if (!add && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w && !ybCool(this, m, J.trades(), now, via) /* 🚀 v228.220 쿨다운 예외 */) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
     if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
     if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.32 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
@@ -119,7 +132,7 @@ export const methods = {
         if (openOf(this).filter(p => CODE_VIA.includes(p.via)).length >= RE.codeOpen) return `코드 매수(🔁·🆕) 보유는 ${RE.codeOpen}개까지`;
       }
     }
-    try { return (add ? this.block(this.ph(), m, add, false) : this.block(this.ph(), m)) || ''; } catch (e) { return `확인 실패: ${e.message}`; } // ➕ 더 사기: 그 보유는 '이미 보유'·보유 수에서 뺌 (하루 횟수는 +1 로 봄)
+    try { return (sk ? this.block(this.ph(), m, sk, false) : this.block(this.ph(), m)) || ''; } catch (e) { return `확인 실패: ${e.message}`; } // ➕ 더 사기: 그 보유는 '이미 보유'·보유 수에서 뺌 (하루 횟수는 +1 로 봄)
   },
   // o: { m, name, px(매도호가), last, stopPct, targetPct, sizeK|size, via, tag, thesis, who, text, extra(보유에 붙일 것), maxKRW, depth, spread, su, scalp, noUp(🧱 벽으로 크기 안 키움) }
   //  onBuy: 산다고 정한 뒤 한 번 (🔁·🆕 코인별 횟수 · 되돌리는 함수를 돌려주면 nofill 때 부름) · 돌려줌: { pos, id, krw } | { no }
@@ -197,8 +210,9 @@ export const methods = {
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
       if (add && (!this.st.positions.includes(add) || this.st.positions.filter(p => p.market === o.m).length !== 1 || add.adding || this.addBlocked?.(add) || this.sspBusy?.has?.(add.id) || this.dcaBusy?.has?.(add.id))) return { no: `${daHead}: 그새 팔렸거나 다른 길이 더 사는 중` }; // ➕
-      if ((!add && this.st.positions.some(p => p.market === o.m)) || (this.st.pending?.market === o.m && !codeLane(o.via)) || (strict && this.st.pending && !codeLane(o.via)) || this.buyN > 1 || this.fastIn || this.clIn || (this.apM?.m === o.m && Date.now() - this.apM.at < 180e3)) return { no: '그새 다른 길이 삼' }; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 그대로 · 회의가 이 코인을 사기 시작했으면 안 삼 · 🤝 v228.32 같은 코인 결재 대기도 코드 길은 삼
-      { const ln = lastNoOf(this, o.m, 'codeIn', add); if (ln) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (주문 직전: ${ln})`); return { no: ln }; } } // 🔧 v209
+      const lh = add ? '' : laneHeld(openOf(this), o.m, o.via, this.cfg.mode); // 🤝 v228.225 다른 갈래만 있으면 제 몫을 따로 삼
+      if (lh?.no || (this.st.pending?.market === o.m && !codeLane(o.via)) || (strict && this.st.pending && !codeLane(o.via)) || this.buyN > 1 || this.fastIn || this.clIn || (this.apM?.m === o.m && Date.now() - this.apM.at < 180e3)) return { no: '그새 다른 길이 삼' }; // 🎯 v228.26 코드 길은 다른 코인 결재 대기면 그대로 · 회의가 이 코인을 사기 시작했으면 안 삼 · 🤝 v228.32 같은 코인 결재 대기도 코드 길은 삼
+      { const ln = lastNoOf(this, o.m, 'codeIn', add || lh?.sib || null); if (ln) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (주문 직전: ${ln})`); return { no: ln }; } } // 🔧 v209
       (this.dayNow?.() || this.st.day).trades += 1; if (strict) { const dk = dayKey(o.via); this.st.day[dk] = (this.st.day[dk] || 0) + 1; }
       if (this.autoOn) this.st.auto.bought += 1;
       counted = true;

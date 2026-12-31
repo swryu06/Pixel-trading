@@ -142,11 +142,11 @@ test('5 찌꺼기: 남는 몫이 6,000원 아래면 한 주문으로 같이 · �
   const tm = ts.find(t => t.pid === 'meet1'), tc = ts.find(t => t.pid === 'code1');
   assert.equal(tm.via, 'meet'); assert.equal(tm.why, 'stop'); assert.equal(tc.via, 'desk'); assert.equal(tc.why, 'lotmerge');
   assert.ok(Math.abs(tc.exit - 1000) < 1e-6 && Math.abs(tm.exit - 1000) < 1e-6);
-  assert.ok(said.some(t => /코드 몫·회의 몫을 한 주문으로 같이 팔았어요/.test(t)));
+  assert.ok(said.some(t => /회의 몫·유진 몫을 한 주문으로 같이 팔았어요/.test(t)));
   assert.equal(EXIT_LABEL.lotmerge, '🤝 같은 코인 몫과 같이 정리');
-  // 이 몫이 작아도 같이
+  // 🤝 v228.225 이 몫이 작아도 큰 몫은 안 팖: 5,050원 이상이면 혼자
   const b = two(); b.m.qty = 5; b.m.cost = 5000;
-  await b.e.close(b.m, 'target', 1010); assert.equal(b.sells.length, 1); assert.equal(b.sells[0].qty, 35); assert.equal(b.e.st.positions.length, 0);
+  await b.e.close(b.m, 'target', 1010); assert.deepEqual(b.sells.map(x => [x.id, x.qty]), [['meet1', 5]]); assert.deepEqual(b.e.st.positions.map(p => p.id), ['code1']);
 });
 
 test('5 가상: 같이 판 돈은 현금에 한 번만 (몫마다 나눠 기록)', async () => {
@@ -244,12 +244,13 @@ test('폰 🆘 맞추기(extsell): 판 양을 몫 비율로 나눠 몫마다 장
   const ts = J.trades().slice(n0); assert.equal(ts.length, 2);
 });
 
-test('제 계획대로 더 사기(✂·🐘)는 같은 코인 다른 몫 때문에 안 막힘 · 회의 ➕ 는 코드 몫이 있으면 안 함', async () => {
+test('제 계획대로 더 사기(✂·🐘)는 같은 코인 다른 몫 때문에 안 막힘 · 회의 ➕ 는 합친 한도에 자리가 있을 때만 (🤝 v228.225)', async () => {
   const { e, c, m } = two();
   assert.equal(e.lotSib(m, c), true); assert.equal(e.lotSib(c, c), false); assert.equal(e.lotSib(lot({ market: 'KRW-B' }), c), false); assert.equal(e.lotSib({ ...m, mode: 'hand' }, c), false);
   assert.match(read('app/js/engine.js'), /st0\.positions\.filter\(p => p !== skipPos && !this\.lotSib\?\.\(p, skipPos\)\)/);
   // 예전 결재 카드(➕ topUp = 회의 몫)인데 그 사이 코드 몫이 있으면 안 더 삼 (한 코인 한도)
-  const r = engine(); const mm = lot({ id: 'meetA', via: 'meet', dk: undefined, cost: 50000 }), cc = lot({ id: 'codeA', cost: 40000 });
+  const r = engine(); const mm = lot({ id: 'meetA', via: 'meet', dk: undefined, cost: 50000 }), cc = lot({ id: 'codeA', cost: 47000 });
   r.e.st.positions = [mm, cc]; r.e.st.pending = pend({ topUp: 'meetA' }); await r.e.approve('승인');
   assert.equal(r.buys.length, 0); assert.ok(r.said.some(t => /코드 몫·회의 몫이 다 있어/.test(t)), r.said.join('\n'));
+  cc.cost = 20000; r.e.st.pending = pend({ topUp: 'meetA', krw: 20000 }); await r.e.approve('승인'); assert.equal(r.buys.length, 1, '남은 30,000원 안이면 회의가 더 삼'); assert.equal(r.e.lotTop, null);
 });
