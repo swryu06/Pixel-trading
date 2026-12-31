@@ -181,7 +181,7 @@ test('🔮 회의 기록: 정기 회의에서 토론까지 간 후보는 결과�
   mem.clear(); S.save(P.DPR.st, { boot: 1, lv: P.DPR.lv });
   const Pk = [pick('KRW-AAA', '에이', 1000)];
   let llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')] }, Pk);
-  await A.runResearch(llm, ctx(Pk), io());
+  await A.runResearch(llm, ctx(Pk, { neutCap: 'off' }), io());
   let L = P.dprLog(); assert.equal(L.length, 1); assert.equal(L[0].y, 1, '리스크 위원회 기각 = 거절'); assert.equal(L[0].m, 'KRW-AAA'); assert.ok(Number.isFinite(L[0].f.r30));
   llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'approve', confidence: 80, reason: '좋음 T1 64%' }] }, Pk);
   await A.runResearch(llm, ctx(Pk), io());
@@ -262,7 +262,7 @@ test('👔 리스크 위원회 기각은 그대로 막음 (승우 안 부름) ·
   mem.clear();
   const Pk = [pick('KRW-AAA', '에이', 1000)];
   let llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ verdict: 'approve', confidence: 80 }] }, Pk), o = io();
-  let r = await A.runResearch(llm, ctx(Pk), o);
+  let r = await A.runResearch(llm, ctx(Pk, { neutCap: 'off' }), o); // 🛡 v228.216 끔 = 예전 규칙
   assert.ok(!llm.calls.includes('ACE')); assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'risk');
   llm = fakeLLM({ ...OK3(), ACE: [{ verdict: 'modify', confidence: 80, size: 0.6, stop: 0, target: 0, reason: '크기 줄임 T1 64%' }] }, Pk); o = io();
   r = await A.runResearch(llm, ctx(Pk), o);

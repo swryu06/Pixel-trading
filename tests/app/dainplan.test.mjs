@@ -145,11 +145,20 @@ test('🛡 서진(위원회 결론) 기각 → 승우 안 부르고 관망 (reas
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
-  const r = await A.runResearch(llm, ctx(P), o);
+  const r = await A.runResearch(llm, ctx(P, { neutCap: 'off' }), o); // 🛡 v228.216 끔 = 예전 규칙
   assert.ok(!llm.calls.includes('ACE'), llm.calls.join(','));
-  assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'risk'); assert.match(r.riskWhy, /반대/);
+  assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'risk'); assert.match(r.riskWhy, /반대/); assert.match(r.riskTx, /./);
   assert.ok(o.said.some(([a, t]) => a === 'GUARD' && /반대/.test(t)));
   assert.match(A.verdictLine(r, ctx(P)), /리스크/);
+});
+
+test('🛡 v228.216 서진 기각: 확인된 결함 없으면 ×0.5 주의로 승우에게 · 얇은 호가·매도벽이면 기각 그대로 · 뉴스 경고 지시', async () => {
+  const run = async over => { mem.clear(); const P = [pick('KRW-AAA', '에이', 1000, over)], o = io();
+    const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P); return { r: await A.runResearch(llm, ctx(P), o), llm, o }; };
+  const a = await run({}); assert.ok(a.llm.calls.includes('ACE'), a.llm.calls.join(',')); assert.equal(a.r.decision, 'BUY'); assert.ok(a.r.ace.size_multiplier <= 0.5); assert.ok([1, 2].includes(a.r.ai?.nc));
+  assert.ok(a.o.said.some(([w, t]) => w === 'GUARD' && /주의로만/.test(t))); assert.match(a.llm.reqs.find(q => q.who === 'ACE').user, /주의\(금액 축소 권고\)/);
+  const q = a.llm.reqs.find(x => x.who === 'NEUT'); assert.match(q.user, /\[코드로 확인된 결함\] 없음/); assert.match(q.system, /'막지 않음' 뉴스 경고/); assert.doesNotMatch(a.llm.reqs.find(x => x.who === 'CONS').system, /'막지 않음' 뉴스 경고/);
+  const b = await run({ aw: [{ p: 1001, k: 9e12 }] }); assert.ok(!b.llm.calls.includes('ACE')); assert.equal(b.r.reason, 'risk'); assert.match(b.r.riskTx, /확인된 결함: 목표 앞 매도벽/);
 });
 
 test('🛡 v228.199 태오 찬성 + 타이밍 위험뿐인 서진 기각 → 승우에게 (×0.5 까지) · 끄면 예전처럼 기각', async () => {
@@ -157,7 +166,7 @@ test('🛡 v228.199 태오 찬성 + 타이밍 위험뿐인 서진 기각 → 승
     mem.clear();
     const P = [pick('KRW-AAA', '에이', 1000)];
     const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve')], NEUT: [{ ...HV('reject'), risk_codes: ['downtrend'] }], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P), o = io();
-    const r = await A.runResearch(llm, ctx(P, { riskEase }), o);
+    const r = await A.runResearch(llm, ctx(P, { riskEase, neutCap: 'off' }), o);
     if (riskEase === 'off') { assert.ok(!llm.calls.includes('ACE')); assert.equal(r.reason, 'risk'); assert.ok(!r.riskEased); } else {
       assert.ok(llm.calls.includes('ACE'), llm.calls.join(',')); assert.equal(r.decision, 'BUY'); assert.equal(r.riskEased, 1); assert.ok(r.ace.size_multiplier <= 0.5, String(r.ace.size_multiplier));
       assert.ok(o.said.some(([a, t]) => a === 'GUARD' && /타이밍 위험뿐/.test(t))); }
@@ -276,7 +285,9 @@ test('🪝 대기 작전 결재도 같은 길: Haiku 셋 → 코드 바닥 → �
   r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
   assert.ok(llm.calls.includes('ACE'), llm.calls.join(','));
   llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]);
-  r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io());
+  r = await A.waitReview(llm, ctx([p], { style: 'scalp' }), w, p, plan, io()); assert.ok(llm.calls.includes('ACE')); assert.ok(r.size_multiplier <= 0.5); // 🛡 v228.216 결함 없으면 ×0.5 주의
+  llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, [p]);
+  r = await A.waitReview(llm, ctx([p], { style: 'scalp', neutCap: 'off' }), w, p, plan, io());
   assert.ok(!llm.calls.includes('ACE')); assert.equal(r.decision, 'HOLD'); assert.match(r.riskWhy, /기각/);
 });
 
@@ -434,7 +445,7 @@ test('📝 회의: 다인 코드는 매수·관망을 안 정함 (위원회 기�
   mem.clear();
   const P = [pick('KRW-AAA', '에이', 1000)];
   let llm = fakeLLM({ AGGR: [HV('reject')], NEUT: [HV('reject')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, P);
-  let r = await A.runResearch(llm, ctx(P), io());
+  let r = await A.runResearch(llm, ctx(P, { neutCap: 'off' }), io());
   assert.equal(r.decision, 'HOLD'); assert.equal(r.reason, 'risk'); assert.ok(!llm.calls.includes('INSP'));
   mem.clear();
   llm = fakeLLM({ AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY, decision: 'HOLD', risk_codes: ['sell_pressure'], risk_evidence: '체결 매도 (T1)' }] }, P);

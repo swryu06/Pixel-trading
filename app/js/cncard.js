@@ -4,6 +4,7 @@
 //  줄을 누르면 분석 직원 6명 표 · AI 직원이 안 본 후보는 맨 아래 'AI 안 봄 n개' (이름만 · 접힘)
 //  사무실 1등 표지판·한 줄(office.consensus)은 그대로 (이 카드는 따로)
 import { nameOf } from './names.js';
+import { OUTCOME_LABEL } from './journal.js'; // 🧾 v228.216 서버가 다시 보낸 결과에 이유 글이 빠져도 이름표로
 import { c67Chip } from './consensus.js'; // 🤝 v212 7명 · 6명 비교 칩
 import { whyNote, whyText, whyPipe, whyOf, cnMath, NO_WHY } from './whynot.js'; // 🔍 v223 왜 안 샀나 한 줄
 
@@ -79,9 +80,9 @@ export function cnClean(x) {
   if (!x || typeof x !== 'object' || !Array.isArray(x.rows)) return null;
   const rows = x.rows.filter(r => r && typeof r.m === 'string' && r.m && fin(r.ev)).slice(0, MAX).map(cleanRow).sort(cnCmp);
   const s = (v, n) => String(v ?? '').slice(0, n), xo = x.out;
-  const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko, 80),
-    ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0, 80) } : {}),
-    ...(xo.t ? { t: 1 } : {}), ...(Array.isArray(xo.x) ? { x: xo.x.filter(y => y && typeof y.m === 'string' && y.m).slice(0, 6).map(y => ({ m: y.m.slice(0, 40), r: s(y.r, 20), ko: s(y.ko, 80) })) } : {}) } : null;
+  const o = xo && typeof xo === 'object' && fin(xo.at) ? { at: +xo.at, r: s(xo.r, 20), ko: s(xo.ko || koOf(xo.r), 80),
+    ...(typeof xo.m === 'string' && xo.m ? { m: xo.m.slice(0, 40) } : {}), ...(typeof xo.m0 === 'string' && xo.m0 ? { m0: xo.m0.slice(0, 40), r0: s(xo.r0, 20), ko0: s(xo.ko0 || koOf(xo.r0), 80) } : {}),
+    ...(xo.t ? { t: 1 } : {}), ...(Array.isArray(xo.x) ? { x: xo.x.filter(y => y && typeof y.m === 'string' && y.m).slice(0, 6).map(y => ({ m: y.m.slice(0, 40), r: s(y.r, 20), ko: s(y.ko || koOf(y.r), 80) })) } : {}) } : null;
   return { at: fin(x.at) ? +x.at : 0, rows, none: Array.isArray(x.none) ? x.none.slice(0, MAX).map(v => String(v ?? '').slice(0, 20)) : [],
     ...(x.wv ? { wv: 1 } : {}), ...(typeof x.main === 'string' && x.main ? { main: x.main.slice(0, 40) } : {}), ...(o ? { out: o } : {}) };
 }
@@ -97,6 +98,7 @@ const debTx = r => (r.deb ? `🗣 토론함 · ${OUT[r.o] || OUT.H}` : '');
 export const cnRowText = r => `${r.nm}${fin(r.t) ? ` ${ptx(r.t)} ·` : ''} ${r.k}/${r.n || 6} · ${pct(r.ev)}${r.deb ? ` · ${debTx(r)}` : ''}${r.raw ? ' (임시)' : ''}`;
 export const cnNwText = r => (r?.nw ? `⚠ 뉴스 경고 (막지 않음): ${String(r.nw).replace(/^(뉴스|기찬) 경고:\s*/, '')}` : ''); // ⚠ v228 막지 않은 나쁜 뉴스 (토론·다인·리스크 팀·승우가 봄)
 const say = d => (d > 0 ? '사요' : d < 0 ? '안 사요' : '몰라요');
+const koOf = r => { try { return Object.hasOwn(OUTCOME_LABEL, String(r ?? '')) ? OUTCOME_LABEL[r][0] : ''; } catch { return ''; } };
 const num = v => (!fin(v) ? '—' : `${+v > 0 ? '+' : +v < 0 ? '−' : '±'}${Math.abs(+v).toFixed(2)}`);
 
 // 🔄 v228.19 회의 단계 이름 (ui.stage 의 직원 키 → 짧은 단계 · 모르는 이름은 '분석') · 대표님: "회의 여러 번 하면 순서가 어케 되는 건지 모르겠네"

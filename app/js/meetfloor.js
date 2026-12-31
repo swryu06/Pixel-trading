@@ -144,11 +144,36 @@ export function mfDay(now = Date.now()) {
   if (!d || typeof d !== 'object' || d.d !== kd(now)) d = { d: kd(now), m: 0, ace: 0, zen: 0, conf: 0, fee: 0, etc: 0 };
   return d;
 }
-export function mfCount(res, out, now = Date.now()) {
+// 🔎 v228.216 승우 사자 뒤 안 산 이유 (대표님: "43건이 어떤 이유로 몇 건씩") · 회의 결과 기록(outcomes)에서 셈 → 오늘 앞 회의도 나옴
+export const DROP_KO = Object.freeze({ conf: '확신 기준·확신도 모자람', size: '금액이 최소 주문보다 작음', fee: '기대 수익 < 비용', spr: '호가 차이 큼', sufar: '손절이 너무 멂', autopsy: '손실 부검 규칙', rdrop: '진짜 하락 30분 쉼', s2rest: '매매법 쉼', late: '늦은 신호', confirm: '확인하는 사이 밀림', dip: '눌림 가격에 안 와서 취소', insp: '다인 감사가 막음', cash: '예수금 모자람', busy: '다른 주문 중', nofill: '주문·대기 걸었지만 안 사짐', oth: '그 밖' });
+const DROP_OF = Object.freeze({ size: 'size', fee: 'fee', spr: 'spr', sufar: 'sufar', autopsy: 'autopsy', rdrop: 'rdrop', s2rest: 's2rest', late: 'late', latewait: 'late', driftwait: 'late', confirm: 'confirm', autdip: 'dip', chasewait: 'dip', cash: 'cash', busy: 'busy' });
+// 'block'(한도·시간)은 말한 이유로 나눔 (이 버전부터 적음)
+export const BLK_KO = Object.freeze({ slot: '보유 자리(슬롯) 꽉 참', cash: '예수금 모자람', loss: '하루 손실 한도', cnt: '하루 매수 횟수 한도', held: '이미 가진 코인', news: '공지·유의·악재', time: '쉬는 시간대', oth: '한도·시간 (자세히 안 적힘)' });
+export function blkOf(t) {
+  const s = String(t || '');
+  return /동시 보유|보유 한도|보유 수/.test(s) ? 'slot' : /현금|예수금|잔고|잔액/.test(s) ? 'cash' : /손실/.test(s) ? 'loss' : /매수 한도|번을 다|거래 한도/.test(s) ? 'cnt' : /들고 있|보유라|이미 보유|몫이 다/.test(s) ? 'held' : /공지|유의|악재|거래지원/.test(s) ? 'news' : /시간|마감|쉼|쉬는/.test(s) ? 'time' : 'oth';
+}
+// 순수: d 오늘 셈 · outs 오늘 회의 결과 줄 · nb 회의에서 바로 산 수 · b 실제 매수 → [[이유, 건수]] (많은 것부터 · 합 = 사자 − 매수)
+export function mfDrops(d, outs = [], { b = 0, nb = 0 } = {}) {
+  const left0 = Math.max(0, (+d?.ace || 0) - b); if (!left0) return [];
+  const c = {}, add = (k, n) => { if (n > 0) c[k] = (c[k] || 0) + n; };
+  let blk = 0, bo = 0;
+  for (const o of outs) { if (!o?.meet) continue; if (o.reason === 'block') blk++; else if (o.reason === 'buy' || o.reason === 'probe') bo++; else if (Object.hasOwn(DROP_OF, o.reason)) add(DROP_OF[o.reason], 1); }
+  add('conf', +d.conf || 0); add('insp', +d.dv || 0);
+  let bk = 0; for (const [k, n] of Object.entries(d.bk || {})) if (Object.hasOwn(BLK_KO, k) && +n > 0) { const m = Math.min(+n, blk - bk); add(`b_${k}`, m); bk += Math.max(0, m); }
+  add('b_oth', blk - bk); add('nofill', bo - nb);
+  let left = left0; const L = [];
+  for (const [k, n] of Object.entries(c).sort((x, y) => y[1] - x[1])) { const m = Math.min(n, left); if (m > 0) { L.push([k, m]); left -= m; } }
+  if (left > 0) L.push(['oth', left]);
+  return L;
+}
+const dropKo = k => (k.startsWith('b_') ? BLK_KO[k.slice(2)] : DROP_KO[k]) || '그 밖';
+export const mfDropText = dr => (Array.isArray(dr) && dr.length ? dr.map(([k, n]) => `${dropKo(k)} ${n}건`).join(' · ') : '');
+export function mfCount(res, out, now = Date.now(), why = '') {
   if (!res) return null;
   const d = mfDay(now);
   d.m++;
-  if (leanBuy(res)) d.ace++;
+  if (leanBuy(res)) { d.ace++; if (out === 'block') { const k = blkOf(why); d.bk = { ...(d.bk || {}), [k]: (+d.bk?.[k] || 0) + 1 }; } else if (out === 'insp') d.dv = (+d.dv || 0) + 1; } // 🔎 v228.216
   if (out === 'buy' || out === 'probe') { /* 실제 매수는 일지·보유로 셈 */ } else if (out === 'zen') d.zen++;
   else if (out === 'conf' || out === 'lowconf' || res.bh || res.ace?.bar?.from === 'BUY') d.conf++;
   else if (out === 'fee') d.fee++;
@@ -263,7 +288,7 @@ export function mfInstall(Engine) {
   wrap('buyStep', async function (o, a) {
     const out = await o.apply(this, a);
     const now = Date.now();
-    try { mfSinceTick(this, now); mfCount(a[0], out, now); } catch { /* 보기만 */ }
+    try { mfSinceTick(this, now); const mo = this.meetOut; mfCount(a[0], out, now, mo?.m0 && mo.m0 === a[0]?.market ? mo.ko0 : mo?.ko); } catch { /* 보기만 */ }
     // 🔓 v228.x ⚖ 가중 회의 점수 (abmeet · 🔎 관문 셈 · 그림자 줄 · 실전 구제): 🛎 바닥보다 먼저 · 한 회의에 구제 매수는 하나만 (⚖ 가 사면 🛎 안 함 → 겹치지 않음)
     let took = null;
     try { if (typeof this.abAfterMeet === 'function') took = await this.abAfterMeet(a[0], out, now); } catch { took = null; }
@@ -309,6 +334,7 @@ export function mfSum(cfg = {}, now = Date.now(), o = {}) {
     m: d.m, ace: d.ace, zen: d.zen, conf: d.conf, fee: d.fee, etc: d.etc,
     w: live.length, wf: live.filter(r => ['fill', 'buy'].includes(r.out)).length, we: live.filter(r => ['exp', 'tmo'].includes(r.out)).length, wsh: wt.length - live.length,
     b: opened.length, fb: opened.filter(t => t.ai?.mf).length,
+    ...(() => { try { const outs = (Array.isArray(o.outs) ? o.outs : load('outcomes', [])).filter(x => x && kd(+x.at || 0) === today); const dr = mfDrops(d, outs, { b: opened.length, nb: opened.filter(t => !t.ai?.mf && !['wait', 'wbreak'].includes(t.via)).length }); return dr.length ? { dr } : {}; } catch { return {}; } })(), // 🔎 v228.216
     rn: last.length, ra: last.length ? r2(s / last.length) : 0, rsum: r2(s),
     ...(lb > 0 ? { ago: Math.max(0, Math.floor((now - lb) / 60e3)) } : {}),
   };
@@ -318,6 +344,7 @@ export function mfIn(x) {
   const n = v => (fin(+v) ? +v : 0), c = v => Math.max(0, Math.round(n(v)));
   return { ph: ['live', 'rest', 'day', 'off'].includes(x.ph) ? x.ph : 'live', ...(n(x.u) > 0 ? { u: n(x.u), rn: c(x.rn), rs: n(x.rs) } : {}), ...(typeof x.ow === 'string' ? { ow: x.ow.slice(0, 60) } : {}),
     m: c(x.m), ace: c(x.ace), zen: c(x.zen), conf: c(x.conf), fee: c(x.fee), etc: c(x.etc), w: c(x.w), wf: c(x.wf), we: c(x.we), wsh: c(x.wsh), b: c(x.b), fb: c(x.fb),
+    ...(Array.isArray(x.dr) ? { dr: x.dr.filter(y => Array.isArray(y) && (Object.hasOwn(DROP_KO, String(y[0])) || (/^b_/.test(String(y[0])) && Object.hasOwn(BLK_KO, String(y[0]).slice(2)))) && c(y[1]) > 0).slice(0, 24).map(y => [String(y[0]), c(y[1])]) } : {}),
     rn: c(x.rn), ra: n(x.ra), rsum: n(x.rsum), ...(fin(+x.ago) ? { ago: c(x.ago) } : {}) };
 }
 const phKo = x => (x.ph === 'off' ? '⚙ 끔' : x.ph === 'rest' ? `하루 쉼${x.u ? ` ~${md(x.u)}` : ''} (최근 ${x.rn}건 합 ${sg(x.rs)}%)` : x.ph === 'day' ? `오늘 그만 (${x.ow || '손실 한도'})` : '실전');
@@ -334,7 +361,9 @@ export function mfLine(x) {
 export function mfCard(x) {
   if (!x) return '<p class="empty">아직 기록이 없어요.</p>';
   const res = x.rn ? `${x.rn}건 · 평균 ${sg(x.ra)}% · 합계 ${sg(x.rsum)}%` : '아직 없음';
+  const dt = mfDropText(x.dr), dn = dt ? x.dr.reduce((s, y) => s + y[1], 0) : 0;
   return `<p class="mfun">${esc(mfFunnel(x))}</p>` +
+    (dt ? `<p class="note">🔎 승우가 사자 했는데 안 산 ${dn}건: ${esc(dt)}</p>` : '') +
     `<p class="note">🛎 회의 매수 바닥: ${esc(phKo(x))} · 회의 길이 ${MF.idleMs / 60e3}분 못 사면 조심 관문에만 걸린 승우 사자 후보 1개를 ×${MF.k} (45분 1번 · 하루 ${MF.day}번 · 같은 코인 3시간)${fin(x.ago) ? ` · 마지막 회의 매수 ${x.ago}분 전` : ''}</p>` +
     `<p class="note">바닥 매수 결과 (최근 20건): ${esc(res)} · 최근 ${MF.n}건 합 < ${MF.sumMin}% 면 하루 쉼 · 오늘 손실 ≥ 자산 ${MF.dayLossPct}% 면 오늘 그만</p>`;
 }

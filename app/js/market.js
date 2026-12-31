@@ -1,4 +1,5 @@
 // 시장 스냅샷: 후보 코인 고르기 + 차트·수급·김프 수치 (AI 호출 없음)
+import { askWalls } from './neutcap.js';
 import { mv30Of } from './meet3.js'; // 👔 v228.x 작전 현실화: 보통 30분 움직임 % (받은 5분봉 · 요청 0)
 import { binancePrices, binanceDerivs, binanceDerivs5, d5Cached, row0 } from './bithumb.js';
 import { normCandles, features, bookImbalance, kimchi, quickScore, scalpFeatures, volFeatures } from './ta.js';
@@ -351,7 +352,7 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     p.seenAt = Date.parse(at); // 늦은 신호 검사용: 이 가격을 본 시각
     if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1) * (p.thin || p.listing ? 0.5 : 1)).toFixed(2); /* 🪙🆕 v203 ×0.5 */ p.boStats = boStats; p.sqStats = sqStats; }
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
-    p.book = bookImbalance((books || []).find(b => b.market === p.market));
+    { const ob = (books || []).find(b => b.market === p.market); p.book = bookImbalance(ob); p.aw = askWalls(ob); } // 🧱 aw: v228.216 큰 매도벽 (AI 자료엔 안 넣음)
     p.global = global[sym] || null;
     p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
@@ -407,7 +408,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   return {
     market, name, f, q: quickScore(f), sim, team,
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
-    book: bookImbalance(ob), seenAt: Date.now(),
+    book: bookImbalance(ob), aw: askWalls(ob), seenAt: Date.now(),
     ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5, Date.now()) } : {}),
     ...newNums(cfg, market, c5), // 📊 기록만 (캐시 · 받은 봉)
     ...(c5 ? (mv => (mv != null ? { mv30: mv } : {}))((() => { try { return mv30Of(c5); } catch { return null; } })()) : {}), // 👔 v228.x 보통 30분 움직임 % (작전 현실화)

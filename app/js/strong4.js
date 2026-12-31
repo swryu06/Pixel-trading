@@ -134,7 +134,7 @@ export function s4Res(res, q) {
   const { dw5: _z1, ...zen0 } = res.zen || {};
   return { ...x, ...(res.decision === 'BUY' ? {} : { extras: [] }), pick: { ...res.pick, s4: 1 }, decision: 'BUY', s4: { buy: q.buy, no: q.no, sc: q.sc }, zen: zen0,
     ace: { ...ace0, decision: 'BUY', confidence: fin(+ace0.confidence) ? +ace0.confidence : 0, ...(res.ace ? {} : { noCal: true }) },
-    guard: { ...(res.guard || {}), approve: true, size_multiplier: 1 }, ai: { ...ai0, s4: 1 }, via: res.via || undefined,
+    guard: { ...(res.guard || {}), approve: true, size_multiplier: res.ai?.nc ? Math.min(0.5, +res.guard?.size_multiplier > 0 ? +res.guard.size_multiplier : 0.5) : 1 }, ai: { ...ai0, s4: 1 }, via: res.via || undefined,
     ...(res.cfd && typeof res.cfd === 'object' ? { cfd: { ...res.cfd, ...(Array.isArray(res.cfd.cc) ? { cc: [...res.cfd.cc] } : {}) } } : {}) };
 }
 const tailOf = res => (res.zen?.s4 ? '다인 관망이어도 삽니다' : res.decision !== 'BUY' ? (res.reason === 'risk' ? '리스크 위원회가 막아도 삽니다' : '승우 관망이어도 삽니다') : '조심 관문 없이 ×1로 삽니다');

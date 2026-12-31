@@ -14,6 +14,7 @@ import { CS } from './consensus.js'; // 🔧 검사: 바탕(합의 모델 m0)과
 
 export const SB = Object.freeze({
   hi: 3.5, lo: 3.0, bHi: 0.30, bLo: 0.20, cap: 0.40, minN: 15, days: 30, yLo: CS.lo, yHi: CS.hi, hDef: 4,
+  top: 5.0, // 🏅 v228.216 +5점↑ 는 따로 셈 (15줄 모자라면 3.5↑ 실측 → 고정)
   n: 15, minN2: 8, sumMin: -1.5, offMs: 3 * 86400e3, st: 'scoreBonusSt', keep: 200, memoMs: 10 * 60e3,
 });
 const fin = Number.isFinite;
@@ -45,7 +46,7 @@ export const sbBand = t => (!fin(t) ? null : t >= SB.hi - 1e-9 ? 'hi' : t >= SB.
 export const sbTot = p => (fin(+p?.cfT) ? +p.cfT : fin(+p?.tSu) ? +p.tSu : +p?.total) - (fin(+p?.zcT) ? +p.zcT : 0);
 // ── ② 점수대 실측 (순수) · 바탕(합의 모델 m0)과 같은 30일 점수판 TEAM 줄 · 결과(xr)가 now 전에 나온 줄만 ─────
 export function sbBands(list = [], now = Date.now()) {
-  const lo = now - SB.days * 86400e3, acc = { all: [0, 0], hi: [0, 0], lo: [0, 0] };
+  const lo = now - SB.days * 86400e3, acc = { all: [0, 0], hi: [0, 0], lo: [0, 0], top: [0, 0] };
   for (const p of list || []) {
     if (!p || p.src !== 'TEAM' || p.ai0 || p.expired || !fin(p.total) || !fin(p.xr)) continue;
     const t = typeof p.at === 'number' ? p.at : Date.parse(p.at); if (!fin(t) || t < lo || t > now) continue;
@@ -54,15 +55,17 @@ export function sbBands(list = [], now = Date.now()) {
     const y = clamp(+p.xr, SB.yLo, SB.yHi), b = sbBand(sbTot(p));
     acc.all[0]++; acc.all[1] += y;
     if (b) { acc[b][0]++; acc[b][1] += y; }
+    if (sbTot(p) >= SB.top - 1e-9) { acc.top[0]++; acc.top[1] += y; }
   }
   const avg = a => (a[0] ? r3(a[1] / a[0]) : null);
-  return { at: now, base: avg(acc.all), N: acc.all[0], hi: { n: acc.hi[0], m: avg(acc.hi) }, lo: { n: acc.lo[0], m: avg(acc.lo) } };
+  return { at: now, base: avg(acc.all), N: acc.all[0], hi: { n: acc.hi[0], m: avg(acc.hi) }, lo: { n: acc.lo[0], m: avg(acc.lo) }, top: { n: acc.top[0], m: avg(acc.top) } };
 }
 // 점수 → { b(가산 %p), s('고정' | '실측 n=23'), k(점수대) } (순수)
 export function sbBonus(t, bands = null) {
   const k = sbBand(t); if (!k) return { b: 0, s: '', k: null };
-  const B = bands?.[k];
-  if (B && B.n >= SB.minN && fin(B.m) && fin(bands.base)) return { b: r2(clamp(B.m - bands.base, 0, SB.cap)), s: `실측 n=${B.n}`, k };
+  const tp = t >= SB.top - 1e-9 && bands?.top?.n >= SB.minN && fin(bands.top.m) ? bands.top : null; // 🏅 v228.216
+  const B = tp || bands?.[k];
+  if (B && B.n >= SB.minN && fin(B.m) && fin(bands.base)) return { b: r2(clamp(B.m - bands.base, 0, SB.cap)), s: `${tp ? '+5점↑ ' : ''}실측 n=${B.n}`, k };
   return { b: Math.min(SB.cap, sbFixed(t)), s: '고정', k };
 }
 // 기록에서 점수대 (10분 기억 · 무거운 줄 풀기는 가끔)
