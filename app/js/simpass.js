@@ -359,6 +359,8 @@ export function installSp(Engine) {
   try { import('./dangol.js').then(m => m.dgInstall(Engine)).catch(() => {}); } catch { /* 🎯 v228.x 유진 단골 10 (회의 앞으로 · 코인 맞춤 손절·눌림 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./buymore.js').then(m => m.bmInstall(Engine)).catch(() => {}); } catch { /* 🚀 v228.219 회의 매수 더 사기 (같은 설치 자리 · engine.js 안 바꿈) */ }
   try { import('./lotbal.js').then(m => m.lbInstall(Engine)).catch(() => {}); } catch { /* 🤝 v228.225 3갈래 이름표 · 합계 ≤ 빗썸 잔고 확인 (engine.js 안 바꿈) */ }
+  try { import('./jhclose.js').then(m => m.hcInstall(Engine)).catch(() => {}); } catch { /* ⏰ v228.227 1시간봉 마감 직전 참고 (기록만 · engine.js 안 바꿈) */ }
+  try { Promise.all([import('./heat4h.js'), import('./broker.js')]).then(([m, b]) => m.h4Install(Engine, b.Broker)).catch(() => {}); } catch { /* 🌡 v228.227 4시간봉 과열 (engine.js·broker.js 안 바꿈) */ }
   try { import('./wallhold.js').then(m => m.whInstall(Engine)).catch(() => {}); } catch { /* 🧱 v228.224 매도벽 20초 확인 (engine.js 안 바꿈) */ }
   try { import('./blockcount.js').then(m => m.bcInstall(Engine)).catch(() => {}); } catch { /* 🚧 v228.223 막힌 매수 세기 (기록만 · engine.js 안 바꿈) */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

@@ -6,6 +6,7 @@
 //   · 모든 코드 매수: 직접 주문 · 매매 시간 · 새 매수 멈춤 · 자동 매수(오토 모드·스캘핑)만 · ⚡ 빠른 돌파·📐 코드 매수·다른 코드 매수 중 · 매수 잠금 · 보유 · 🧨 · 결재 대기 · 회의가 방금 삼 · 오토 모드 한도 · block
 //   · 🔁·🆕 (via 없거나 reentry·newlist): 회의 중 · 어떤 결재 대기든 · ⚙ 고른 코인만 · 하루 RE.codeDay 번 · 동시 RE.codeOpen 개 · 사기 직전 1~3호가 깊이 · 📐 손절 폭 상한 1.2% (🔧 v199 suCapOf)
 //   · 🔧 v199: 하루 손실 남은 돈은 dayUnreal · 안 사졌으면(nofill) 오늘 매수 횟수·오토 모드 횟수·코드 횟수를 돌려줌 · AI 예산은 안 봄 (코드 매수는 AI 0원)
+import { mxGet, MX } from './macross.js'; // 🧵 v228.227
 import { sizePlan, roundTripPct } from './risk.js';
 import { tickWiden, tickNo } from './tickfix.js'; // 📐 v228.111 손절·목표 호가 3칸↑
 import { uid, styleFields } from './engine-rules.js';
@@ -41,7 +42,7 @@ export function codeSize(sz, k = 0.5) {
 export const SZX = Object.freeze({ upCap: 1.5 });
 export function szUp(o = {}) {
   const f = x => (fin(+x) && +x > 1 ? +x : 1), z = o.szx && typeof o.szx === 'object' ? o.szx : {};
-  const up = f(o.upK) * f(z.gu) * f(z.lm);
+  const up = f(o.upK) * f(z.gu) * f(z.lm) * f(z.mc);
   return { up: Math.round(up * 1e4) / 1e4, k: up > SZX.upCap + 1e-9 ? SZX.upCap / up : 1 };
 }
 // 마지막 한도 (순수): 크기 × k 뒤에 다시 — 한 코인 한도(byCap) · 한 번 손실(riskPerTradePct · 하루 손실 남은 돈) · 현금 × 0.995 · 코드 몫 남은 자리(room)
@@ -149,6 +150,9 @@ export const methods = {
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
     if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now, o.via === 'hunt' && htOn(this.cfg) ? { pass: HT.brPct, b: o.fb } : {}); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
+    let mc = null; // 🧵 v228.227 유진 새 매수: 여러 시간봉 이평선이 바로 아래 겹치면 크기 ×1.2 (다른 키움과 합쳐 ×1.5 까지 · 막지 않음 · 못 읽으면 예전 크기)
+    if (!add && laneTeam(o.via) === 'yujin' && this.cfg.maCross !== 'off') { try { mc = await mxGet(this.api, o.m, o.px, now); } catch { mc = null; } }
+    if (mc?.ok) { o = { ...o, sizeK: +(o.sizeK ?? o.size ?? 0.5) * MX.k, szx: { ...(o.szx || {}), mc: MX.k } }; this.log?.(`${tg} ${name}: 🧵 이평선 ${mc.n}개 겹침 (${mc.ko}) → 가산점 ×${MX.k} (합쳐 ×${SZX.upCap}까지)`); }
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
     let lp = null; // 🚀④ 유형 쉼 → 🧪 맛보기 ×0.5 (유형마다 하루 3번 · ⚙ restProbe · 맛보기 최근 10번 합계 < 0 → 3일 끔)
@@ -205,7 +209,7 @@ export const methods = {
         sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
         if (c.cut.length) this.log?.(`${tg} ${name}: 크기 ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원 (${c.cut.join('·')}${sx > 1 ? ' · 나머지 반 포함' : ''})`);
         const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
-        if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
+        if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.mc > 1 ? { mc: +z.mc } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이

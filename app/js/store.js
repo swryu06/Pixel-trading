@@ -209,7 +209,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 export const MORE_KEYS = Object.freeze(['aceCondLog', 'aceDainBook', 'aceDainLog', 'aceFlowLog', 'aceHkLog', 'aceMoreBook', 'aceMoreLog', 'aceNoteLog', 'acevoLog',
   'chaseLog', 'confirmLog', 'dainHkLog', 'depthLog', 'deskLockLog', 'dprLog', 'driftLog', 'dupWaitLog', 'exitxLog', 'fastLog', 'holdBook', 'inspLog',
   'jhCalLog', 'jhFlowLog', 'jhTmLog', 'jhUpLog', 'labIaLog', 'leadLog', 'mfeTgtLog', 'replayLog', 'rplanLog', 'simPassLog', 'sqzHistLog', 'sspLog', 'staleLog',
-  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog', 'meetRep', 'blkCntLog']);
+  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog', 'meetRep', 'blkCntLog', 'jhCloseLog']);
 for (const k of MORE_KEYS) GUARD_LABEL[k] ??= '🗃 그림자 기록 ' + k;
 // 🧺 켤 때·소율 점검 때: 폰 저장소가 SPILL.hi% 넘으면 남은 큰 기록(SPILL.minBytes 이상 · 목록·묶음)을 큰 것부터 SPILL.lo% 밑까지 옮김
 //  어디로 옮겼는지는 큰 저장소 안 '__more' 에 (폰 저장소에 안 남김 · 백업·서버 동기화에 안 섞임)
