@@ -76,6 +76,7 @@ const xRows = (n, f, o = {}) => Array.from({ length: n }, (_, i) => ({ id: 'r' +
 test('⏳ 증명 → 실전 · 실전 20건 합 < 0 → 3일 그림자 → 다시 실전 · ⚙ shadow·off', () => {
   reset();
   const cfg = { aceCond: 'auto' };
+  S.save(C.AC.st, { go: 1, ph: 'shadow' }); // v228.221: 3일 연습 뒤 심판 보류로 다시 증명하는 길
   S.save(C.AC.log, xRows(29, i => 0.3 + (i % 3) * 0.1));
   assert.equal(C.acTick(cfg, { trades: () => [], preds: () => [] }, T0), null, '29건이면 아직');
   assert.equal(C.acLive(cfg, T0), false);
@@ -100,12 +101,12 @@ test('⏳ 증명 → 실전 · 실전 20건 합 < 0 → 3일 그림자 → 다�
 function fakeEng({ live = false, ticks = [], busy = false } = {}) {
   const said = [], props = [];
   const e = Object.assign({
-    cfg: { aceCond: 'auto', feePct: 0.04, slippagePct: 0.05 }, st: { positions: [], waits: [] }, busy, buyN: 0, said, props, timer: 1,
+    cfg: { aceCond: live ? 'auto' : 'shadow', feePct: 0.04, slippagePct: 0.05 }, st: { positions: [], waits: [] }, busy, buyN: 0, said, props, timer: 1,
     ui: { say: (w, t) => said.push([w, t]), busy: () => {} }, save() {}, needConf: () => 65,
     api: { ticks: async () => ticks, orderbook: async () => [], candles: async () => [] },
     async propose(res) { props.push(res); return 'buy'; },
   }, C.acMethods);
-  if (live) S.save(C.AC.st, { ph: 'live', from: 0 });
+  if (live) S.save(C.AC.st, { go: 1, ph: 'live', from: 0 });
   return e;
 }
 const tk = (n, px, now, buy = true) => Array.from({ length: n }, (_, i) => ({ timestamp: now - (n - i) * 1000, trade_price: px, trade_volume: 1, ask_bid: buy ? 'BID' : 'ASK' }));
@@ -148,7 +149,7 @@ test('⏳ 엔진 실전: 닿으면 회의 결과 그대로 · 지금 가격에 �
   const r = e.props[0];
   assert.equal(r.decision, 'BUY'); assert.equal(r.pick.ticker.price, 1004); assert.equal(r.pick.seenAt, now + 11e3);
   assert.ok(Math.abs(r.plan.stop_price - 990 * 1.004) < 1e-6 && Math.abs(r.plan.target_price - 1015 * 1.004) < 1e-6, '같은 %');
-  assert.deepEqual([r.ace.decision, r.ace.confidence, r.ace.noCal, r.ace.acd, r.ai.acd, r.guard.size_multiplier, r.mno], ['BUY', 65, true, 1, 1, 0.8, 7]);
+  assert.deepEqual([r.ace.decision, r.ace.confidence, r.ace.noCal, r.ace.acd, r.ai.acd, r.guard.size_multiplier, r.mno], ['BUY', 65, true, 1, 1, 0.5, 7]);
   assert.equal(e.st.reMeet, null, '샀으니 재회의 안 함'); assert.equal(e.st.acW, undefined, '표시 지움');
   assert.equal(S.load(C.AC.log, [])[0].out, 'buy'); assert.equal(e.busy, false);
   // 추격 한도 넘음 (회의 1000 · 손절 1% → 0.5%) → run · 안 삼
@@ -291,7 +292,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 →
   }
   for (const k of ['aceCondSt', 'aceCondLog', 'aceFlowSt', 'aceFlowLog', 'aceNoteSt', 'aceNoteLog']) assert.ok(B.LEVER_KEYS.includes(k), k);
   for (const f of ['acecond', 'aceflow', 'acenote', 'aceup']) assert.ok(read('app/sw.js').includes(`'js/${f}.js'`), f);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.220';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.221';$/m);
   const rd = read('app/README.md'); assert.ok(rd.includes('\n## v228.69 👔 승우 승인률 올리기 (⏳ 조건부 승인 · 📊 체결 힘 먼저 · 📝 놓친 수익 오답노트)'));
   assert.match(read('app/js/srvhost.js'), /au: \(\(\) => \{ try \{ return auBoard\(/);
   assert.match(read('app/js/viewer.js'), /st\.auView = typeof M\.au === 'string'/);
@@ -299,7 +300,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · ☁️ 서버 →
   reset();
   const b = U.auBoard({}, [], [], T0);
   const L = b.split('\n'); assert.equal(L.length, 3);
-  assert.match(L[0], /^⏳ 승우 조건부 승인: 👻 그림자 · 증명까지 닿은 조건 0\/30건/); assert.match(L[1], /^📊 승우 체결 힘 먼저: 켬/); assert.match(L[2], /^📝 승우 놓친 수익 오답노트: 🎲 A\/B/);
+  assert.match(L[0], /^⏳ 승우 조건부 승인: 🟢 실전/); assert.match(L[1], /^📊 승우 체결 힘 먼저: 켬/); assert.match(L[2], /^📝 승우 놓친 수익 오답노트: 🎲 A\/B/);
   assert.equal(U.auBoard({}, [], [], T0 + 1000), b, '1분 캐시');
   assert.match(U.auBoard({ aceCond: 'off', aceFlow: 'off', aceNote: 'off' }, [], [], T0 + 2000), /⚙ 끔\n.*⚙ 끔\n.*⚙ 끔/);
 });
@@ -338,7 +339,7 @@ test('⏳ 고침3: 기다리는 사이 멈춤·다시 불러오기면 주문 안
   e2.acAdd(res0(), now); await e2.acTickE(now + 11e3); assert.equal(e2.props.length, 0);
   // 설치된 stop 이 실전 조건을 끝냄
   class E { constructor() { this.cfg = { aceCond: 'auto' }; this.st = { positions: [], waits: [] }; this.ui = { say() {} }; this.timer = 1; } stop() { this.timer = null; } async buyStep() {} async tick() {} save() {} }
-  C.acInstall(E); reset(); S.save(C.AC.st, { ph: 'live', from: 0 });
+  C.acInstall(E); reset(); S.save(C.AC.st, { go: 1, ph: 'live', from: 0 });
   const e3 = new E(); e3.acAdd(res0(), now); assert.equal(e3.acOn.length, 1);
   e3.stop(); assert.equal(e3.timer, null); assert.equal(e3.acOn.length, 0); assert.equal(S.load(C.AC.log, [])[0].out, 'halt');
 });

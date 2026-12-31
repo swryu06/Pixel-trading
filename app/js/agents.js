@@ -73,7 +73,7 @@ import { ncBoard, ncTick } from './newscat.js'; import { rgBoard, rgTick } from 
 import { DH, dhMode, dhLive, dhSkip, dhTimeoutMs, dhPlan, dhAdd, dhFill, dhTick } from './dainhk.js'; // 📝 v228.39 다인 계획 Haiku 깊게 그림자
 import { dxMode, dxLive, dxDecide, dxRec, dxFill, dxSay, dxTick } from './dainmix.js'; // 🤝 v228.102 다인 코드+하이쿠 같이 쓰기
 import { mtMode, mtRun } from './meettwo.js'; // 👯 v228.x 한 회의에서 2개 사기
-import { acMode, acLive, acParse, acSay, AC_SCHEMA, AC_RULE } from './acecond.js'; // ⏳ v228.67 승우 조건부 승인
+import { acMode, acLive, acSolo, acParse, acSay, AC_SCHEMA, AC_RULE } from './acecond.js'; // ⏳ v228.67 승우 조건부 승인
 import { afUse, afBlock, afShort, afMark, afTick } from './aceflow.js'; // 📊 v228.67 체결 힘 먼저
 import { anArm, anText, anMark, anTick, anAB } from './acenote.js'; // 📝 v228.67 놓친 수익 오답노트 (A/B)
 import { lmLine } from './labmemo.js'; // 📌 v228.125 연구소 메모 한 줄
@@ -1805,7 +1805,7 @@ async function runResearch0(llm, ctx, io) {
     let amX = null;
     if (!skip && !veto && !cf) {
       try {
-        const acdL = acOn && a.decision === 'HOLD' && !!a.cond && (() => { try { const px0 = +pick.ticker.price; return !!acParse(a.cond, { px0, sp: plan?.stop_price > 0 && px0 > plan.stop_price ? (1 - plan.stop_price / px0) * 100 : null }) && acLive(ctx.cfg); } catch { return false; } })();
+        const acdL = acOn && a.decision === 'HOLD' && !!a.cond && (() => { try { const px0 = +pick.ticker.price; return !!acParse(a.cond, { px0, sp: plan?.stop_price > 0 && px0 > plan.stop_price ? (1 - plan.stop_price / px0) * 100 : null }) && acSolo(ctx.cfg); } catch { return false; } })();
         amX = await amAce({ a, bar, pick, plan, ctx, io, skip, veto, cf, keys: RISK_KEYS, ngCut, acd: acdL, unread: !!av?.unread, entry: dp?.d?.entry, smallOn: amP, aReq, pct: pct100, sizeCap: hk?.size ? Math.min(1, hk.size) : 1,
           ask: async q => { const r = await (ah ? ahAsk(llm, q, ah) : ftAsk(llm, q, ft)); mwFix(r?.json, ctx); return r; }, reapply: j => (hk ? aceApply(j, { hk, plan, ref: +pick.ticker.price, sc, upMax }) : (enforceRisk(j, 'decision', io, 'ACE', bar.min), null)), ground: j => aceGround(j), budget: () => budgetOut(ctx.day, ctx.cfg),
           nt: () => { let reMin = null; try { reMin = ctx.reMin?.(pick.market) ?? null; } catch { reMin = null; } return numText(debateTable(numTable(pick, { parts: top.parts || {}, btc15: ctx.btc15 ?? null, btcK: ctx.snap.market?.btcKimchi ?? null, reMin }))); } });
@@ -1820,7 +1820,7 @@ async function runResearch0(llm, ctx, io) {
     if (a.amS && !a.am && a.decision === 'BUY') { a.decision = 'HOLD'; if (a.verdict) a.verdict = 'reject'; if (av) av.verdict = 'reject'; }
     // 🪙 v228.x 애매하면 작게 사기 (aceaggr.js · ⚙ aceAggr 'live'): 승우 관망인데 위험 신호 코드가 없음 · HARD 막음 없음 · 비용 뺀 기대 수익 > 0 → ×0.3 (꼬리표 ag)
     //  순서: 👔 거절권만·매수 늘리기(승우 자기 결정) 뒤 · 🗣 사는 쪽 의견 앞 (바꾸면 🗣 안 부름 · 엔진 ⚖ 정찰 구제도 ag 후보는 안 씀 → 한 회의 한 길만)
-    if (!skip && !veto && !cf && aReq && !amX?.w && !(acOn && a.cond && (() => { try { return acLive(ctx.cfg); } catch { return false; } })())) {
+    if (!skip && !veto && !cf && aReq && !amX?.w && !(acOn && a.cond && (() => { try { return acSolo(ctx.cfg); } catch { return false; } })())) {
       try {
         const held = agHeld(a, bar), rr = held ? { market: pick.market, pick, plan, ace: { ...a, risk_codes: a.forced === 'HOLD' ? [] : a.risk_codes }, zen: z || null, guard: { team: views || {} } } : null;
         const hard = (h => (h === 'stopfar' ? '' : h)) /* 손절 멂(stopfar)은 ⚖ 정찰 손절 규칙이라 뺌 (×0.3 이 크기로 막음) */(rr ? abHardNo(rr, ctx.cfg, { b: top }) : '') /* 점수판 큰 악재(hv)도 막음 */, ev = rr ? abEvOf(rr, { rt: ((+ctx.cfg.feePct || 0) + (+ctx.cfg.slippagePct || 0)) * 2 + (+pick.book?.spreadPct > 0 ? +pick.book.spreadPct : 0) }).ev : null;
@@ -1834,7 +1834,7 @@ async function runResearch0(llm, ctx, io) {
     }
     // 🗣 v228.x 사는 쪽 의견 (wfloor.js · ⚙ devil 'live'): 승우 관망 · 점수 ≥ 기준 − 1 · HARD 위험(공지·BTC 급락·호가 얇음·하락 추세) 없음 · 한 회의 1번 · 하루 30번 · 예산 안
     //  → Haiku 가 같은 자료 숫자로만 사는 근거 (자료에 없는 숫자 줄은 버림) → 승우에게 한 번 더 (같은 모델·깊이 · 지시문 그대로 · user 끝에만) → 사면 ×0.5 (작게 사기 ×0.3) · 꼬리표 dv
-    if (!skip && !veto && !cf && aReq && a.decision === 'HOLD' && !a.am && !a.amS && !amX?.w && !(acOn && a.cond && (() => { try { return acLive(ctx.cfg); } catch { return false; } })())) {
+    if (!skip && !veto && !cf && aReq && a.decision === 'HOLD' && !a.am && !a.amS && !amX?.w && !(acOn && a.cond && (() => { try { return acSolo(ctx.cfg); } catch { return false; } })())) {
       try {
         const dvCodes = [...(Array.isArray(a.risk_codes) ? a.risk_codes : []), ...Object.values(views || {}).flatMap(x => (Array.isArray(x?.risk_codes) ? x.risk_codes : [])), ...(Array.isArray(z?.risk_codes) ? z.risk_codes : [])];
         const X = await dvRun({ cfg: ctx.cfg, a, nm: pick.name, total: top.total, need: needB(top), codes: dvCodes, mno: auMno, budget: budgetOut(ctx.day, ctx.cfg), data: aReq.user, aReq, pct: pct100, parse: j => amParse(j, true), say: t => io.say('ACE', t),
@@ -1875,7 +1875,7 @@ async function runResearch0(llm, ctx, io) {
     let acd = null;
     const rmSoon = (() => { try { return !!ctx.willReMeet?.(top.market, sT(top), need) && Object.values(views || {}).filter(x => x?.approve === false).length < 2; } catch { return false; } })(); // 🔁 곧 재회의할 코인 (대기 작전과 같은 규칙)
     if (acOn && !veto && !cf && !bh && !rmSoon && !amW && a.decision === 'HOLD') { try { acd = acParse(a.cond, { px0: +pick.ticker.price, sp: plan?.stop_price > 0 && +pick.ticker.price > plan.stop_price ? (1 - plan.stop_price / +pick.ticker.price) * 100 : null }); if (acd) io.say('ACE', acSay(acd, acLive(ctx.cfg))); } catch { acd = null; } }
-    const acLv = !!acd && (() => { try { return acLive(ctx.cfg); } catch { return false; } })();
+    const acLv = !!acd && (() => { try { return acSolo(ctx.cfg); } catch { return false; } })();
     if (hk && !skip && !veto && !cf) { try { const ok = a.decision === 'BUY' && !bh; afMark({ m: pick.market, mno: auMno, f: afOn && !!afB, ok, s: afShort(pick) }); if (anAb || anA) anMark({ m: pick.market, mno: auMno, arm: anA, ok, ab: anAb }); } catch { /* 기록만 */ } } // 📊📝 v228.67 칸 기록
     const wait = !acLv && !odOut && !inspHeld && !bh && !amW && a.decision === 'HOLD' && !rmSoon ? await timingWait(a, '승우') : null; // 👔 v228.111 ⏳ 조건 주문(4)을 걸었으면 대기 작전 안 겹침
     // 📝 v228.126 5 ⏳ 대기 작전 살리기 (승우 자리): 승우 타이밍 관망(저항·추격만) · 대기 작전을 세움 · 안 온 작전 증명됨 → 절반(×0.5) 지금 · 작전도 ×0.5 (합쳐 원래 크기 안 넘음)

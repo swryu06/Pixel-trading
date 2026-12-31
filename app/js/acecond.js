@@ -8,6 +8,7 @@
 //   ✅ 증명: 닿은 조건 30건↑ · x1 평균 > 0 · t > 1 · 보통 승인(점수판 xr) 평균보다 0.1%p 넘게 나쁘지 않음 → 실전 (⚙ auto)
 //   🟢 실전: 닿으면 회의 결과 그대로(리스크 위원회 결론 포함) 지금 가격으로 손절·목표를 같은 % 로 다시 맞춰 엔진 propose (확신도 관문·한도·새 매수 멈춤·브레이커·기대 수익·호가 깊이·타임머신 등 그대로)
 //         회의 가격보다 min(0.5%, 손절 폭 × 0.5) 넘게 올랐으면 안 삼 · 손절 값 아래로 내려가면 끝 · 보유·결재 대기·대기 작전 코인이면 안 삼
+//   🟢 v228.221 (대표님 결정): 증명을 안 기다리고 바로 실전 · 크기 ×0.5 까지 · 코드 결함(큰 악재·얇은 호가·목표 앞 매도벽·손익 비율)이면 안 삼 · 대기 작전·👔 작게 사기는 줄이지 않고 같이 둠 (먼저 닿은 쪽만 삼 · waitgo.js)
 //   ↩ 실전 조건부 매수 최근 20건 합 < 0 → 3일 그림자 → 다시 실전
 import { refOk, refWhy, RF_SAY } from './labrf.js'; // 🧮 v228.92 증명 심판
 import { load, save, srvView } from './store.js';
@@ -17,8 +18,9 @@ import { nowBars } from './entry.js';
 import { normCandles } from './ta.js';
 import { trades as jTrades, preds as jPreds, roundTrip } from './journal.js';
 import { aceXr, tStat } from './acenote.js';
+import { bmCheck, bmRow } from './buymore.js';
 
-export const AC = Object.freeze({ keep: 300, ttlMax: 5, pollMs: 10e3, maxOn: 3, runPct: 0.5, runR: 0.5, minMet: 30, t: 1, slack: 0.1, revN: 20, offDays: 3, gradeMin: 65, gradeEvery: 5 * 60e3, dropH: 16, perRun: 2, st: 'aceCondSt', log: 'aceCondLog' });
+export const AC = Object.freeze({ keep: 300, ttlMax: 5, pollMs: 10e3, maxOn: 3, k: 0.5, runPct: 0.5, runR: 0.5, minMet: 30, t: 1, slack: 0.1, revN: 20, offDays: 3, gradeMin: 65, gradeEvery: 5 * 60e3, dropH: 16, perRun: 2, st: 'aceCondSt', log: 'aceCondLog' });
 export const AC_KINDS = Object.freeze(['flowSpeed', 'buyRatio', 'bigShare', 'wallEaten', 'priceAbove', 'pullbackTo']);
 // 고정 목록: 방향 · 범위
 const SPEC = Object.freeze({ flowSpeed: { op: '>=', lo: 0.5, hi: 10 }, buyRatio: { op: '>=', lo: 50, hi: 100 }, bigShare: { op: '<=', lo: 0, hi: 90 }, wallEaten: { op: '>=', lo: 10, hi: 100 }, priceAbove: { op: '>=' }, pullbackTo: { op: '<=' } });
@@ -28,12 +30,16 @@ const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-
 const won = v => (+v).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
 
 export const acMode = cfg => (cfg?.aceCond === 'off' ? 'off' : cfg?.aceCond === 'shadow' ? 'shadow' : 'auto');
-export const acState = () => { try { const s = load(AC.st, {}); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
+// 🟢 v228.221 바로 실전 (go): 한 번도 안 옮긴 기록은 실전으로 봄 → 첫 점검 때 그 시각부터 셈 (그 뒤 거래로만 3일 연습)
+export const acState = () => { let s = null; try { s = load(AC.st, null); } catch { s = null; } s = s && typeof s === 'object' && !Array.isArray(s) ? s : {}; return s.go ? s : { ...s, ph: 'live', until: 0 }; };
 export const acLog = () => { try { const a = load(AC.log, []); return Array.isArray(a) ? a : []; } catch { return []; } };
 const putLog = a => { try { save(AC.log, a.slice(-AC.keep)); } catch { /* 기록만 */ } };
 const acRest = (now, st) => st.ph === 'rest' && fin(st.until) && now < st.until;
 // 실전으로 사나 (⚙ auto · 증명됨 · 쉬는 중 아님)
 export const acLive = (cfg, now = Date.now(), st = acState()) => acMode(cfg) === 'auto' && st.ph === 'live' && !acRest(now, st);
+
+// 조건만 두고 대기 작전·👔 작게 사기를 안 붙이는 예전 방식인가 (⚙ waitGo 끔일 때만 · 켬이면 먼저 닿은 쪽이 사고 나머지는 정리)
+export const acSolo = cfg => (cfg?.waitGo === false || cfg?.waitGo === 'off') && acLive(cfg);
 
 // 승우 답 칸 (구조화 출력) · 지시문 한 문장 (고정 · 캐시 그대로)
 export const AC_SCHEMA = () => ({ type: 'object', properties: { kind: { type: 'string', enum: [...AC_KINDS, 'none'] }, op: { type: 'string', enum: ['>=', '<='] }, value: { type: 'number' }, ttlMin: { type: 'number' } }, required: ['kind', 'op', 'value', 'ttlMin'], additionalProperties: false });
@@ -55,7 +61,7 @@ export function acParse(c, { px0, sp } = {}) {
 }
 const KO = { flowSpeed: v => `체결 속도 ${v}배 넘으면`, buyRatio: v => `1분 시장가 매수 ${v}% 넘으면`, bigShare: v => `큰 체결 비중 ${v}% 아래면`, wallEaten: v => `위 매도벽 소진 ${v}% 넘으면`, priceAbove: v => `${won(v)}원 넘으면`, pullbackTo: v => `${won(v)}원까지 내려오면` };
 export const acText = c => (c && KO[c.k] ? `${KO[c.k](c.v)} 삼 (${c.ttl}분)` : '');
-export const acSay = (c, live) => `⏳ 승우 조건부: ${acText(c)}${live ? '' : ' · 👻 기록만 (증명 전)'}`;
+export const acSay = (c, live) => `⏳ 승우 조건부: ${acText(c)}${live ? '' : ' · 👻 기록만'}`;
 
 // 지금 값 (체결 tapeOf · 가격) → 조건 값 · 모르면 null
 //  o.ob: 이번에 호가를 읽었나 · o.wallPx: 전에 본 위 매도벽 가격 (벽이 없어졌을 때 먹혔는지 보려고)
@@ -104,7 +110,8 @@ const liveT = t => t && t.mode === 'live' && fin(+t.pct) && !t.gone && t.ai?.acd
 // 🔁 점검 (회의마다 · 채점 뒤): 증명 → 실전 · 실전 손해 → 3일 그림자 → 다시 실전
 export function acTick(cfg, { trades = () => jTrades(), preds = () => jPreds() } = {}, now = Date.now()) {
   if (acMode(cfg) !== 'auto') return null;
-  const st = acState();
+  let st = acState();
+  if (!st.go) { st = { ...st, go: 1, from: now }; save(AC.st, st); return { say: '⏳ 승우 조건부: 이제 바로 실전 (×0.5 · 최근 20건 손해면 3일 연습)' }; } // 🟢 v228.221
   if (acRest(now, st)) return null;
   const acEv = () => ({ rows: acLog().filter(e => !e.live && fin(e.x1)).map(e => ({ m: e.m, at: e.at, v: e.x1 })) });
   // 🧮 v228.92 증명 심판: 3일 그림자 끝 → 예전엔 증명 없이 바로 실전 · 이제 심판이 그림자 근거를 보고 보류면 그림자(증명 길)로
@@ -229,12 +236,15 @@ export const acMethods = {
     if (this.busy || this.busyFloor || this.st.pending || this.buyN > 0 || this.waitIn) return 'busy'; // 🔧 v228.x 검토: 🛎 바닥 매수가 도는 중에도 기다림 (같은 코인 두 번 안 사게)
     if (!this.timer || this.reloading) return 'halt'; // 기다리는 사이 멈춤·다시 불러오기 → 주문 안 함
     if (!acLive(this.cfg, now)) return 'off';
-    const k = px / x.px0, pl = r0.plan || {};
+    const k = px / x.px0, pl = r0.plan || {}, pk0 = { ...r0.pick, ...(x.c.k === 'wallEaten' ? { aw: [] } : {}) }; // 매도벽 소진 조건은 방금 그 벽이 먹힌 것을 봄
+    const bad = bmCheck({ pick: pk0, plan: pl, hv: bmRow(r0)?.hv || '', cfg: this.cfg, btc15: this.btc15?.() ?? null }), bw = bad.fatal || bad.rr; // 🟢 v228.221
+    if (bw) { this.ui?.say?.('GUARD', `⏳ ${x.n}: 승우 조건은 닿았지만 ${bw} → 안 삽니다.`); return 'fatal'; }
+    const gz = Math.min(AC.k, +r0.guard?.size_multiplier > 0 ? +r0.guard.size_multiplier : AC.k);
     const res = { ...r0, decision: 'BUY', pick: { ...r0.pick, ticker: { ...(r0.pick?.ticker || {}), price: px }, seenAt: now }, plan: { ...pl, ...(pl.stop_price > 0 ? { stop_price: pl.stop_price * k } : {}), ...(pl.target_price > 0 ? { target_price: pl.target_price * k } : {}) },
-      ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, acd: 1 }, guard: { ...(r0.guard || {}), approve: true }, wait: null, ai: { ...(r0.ai || {}), acd: 1 }, extra: false };
+      ace: { ...(r0.ace || {}), decision: 'BUY', verdict: 'approve', confidence: Math.max(+r0.ace?.confidence || 0, +this.needConf?.() || 0), noCal: true, acd: 1 }, guard: { ...(r0.guard || {}), approve: true, size_multiplier: gz }, wait: null, ai: { ...(r0.ai || {}), acd: 1 }, extra: false };
     this.busy = true; this.ui?.busy?.('ACE', true);
     try {
-      this.ui?.say?.('ACE', `⏳ ${x.n}: 제가 건 조건(${acText(x.c)})이 닿았어요 · ${won(px)}원 → 같은 검사를 다시 거쳐 삽니다 (손절·목표 같은 %).`);
+      this.ui?.say?.('ACE', `⏳ ${x.n}: 제가 건 조건(${acText(x.c)})이 닿았어요 · ${won(px)}원 → 같은 검사를 다시 거쳐 ×${gz} 로 삽니다 (손절·목표 같은 %).`);
       let mg = 0; try { mg = (this.wgOthers?.(x.m, x) || []).length; } catch { mg = 0; } // 🟢 v228.x 같은 코인 다른 작전 → 산 뒤 정리 (waitgo.js)
       if (mg) this.ui?.say?.('ACE', `👔 ${x.n}: 조건 닿음 → 삽니다 (같은 코인 다른 작전은 정리)`);
       x.going = 1;

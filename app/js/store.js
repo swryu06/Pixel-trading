@@ -1057,7 +1057,7 @@ export const DEFAULT_SETTINGS = {
   aceOnly: 'hk',                 // 👔 v228.208 승우 하이쿠로만: 'hk' 점수와 상관없이 Haiku | 'mix' 1.5점 이상은 Sonnet (예전 · acefab.js)
   aceFab: 'off',                 // 💸 v228.203 승우 손해면 Fable 3일: 'off' 안 돌아감 (비용 줄이기) | 'on' 예전처럼 (acefab.js)
   aceHk: 'on',                  // 👔 v228.46 승우 Haiku 결재 → 🔀 v228.79 섞어 쓰기: 'on' 코드 점수 < 1.5 Haiku 매우 깊게(xhigh · v228.87) · ≥ 1.5 Sonnet 5.6 보통(medium) · 결재 실전 최근 10건 합 < 0 이고 Fable 평균보다 나쁘면 3일 Fable (acehk.js) · 'off' 설정 모델(agentModels.ACE) + 점수별 깊이
-  aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 그림자로 기록 → 닿은 조건 30건·평균 > 0·t > 1 이면 실전 (실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
+  aceCond: 'auto',              // ⏳ v228.67 승우 조건부 승인: 'auto' 바로 실전 ×0.5 (v228.221 · 실전 최근 20건 합 < 0 이면 3일 그림자) · 'shadow' 기록만 · 'off' 끔 (acecond.js)
   aceFlow: 'on',                // 📊 v228.67 승우 자료 맨 앞 체결 힘 묶음 (≤400자 · AI 0원): 'on' (켠 뒤 승인 실전 20건 합 < 0 이고 전보다 나쁘면 3일 뺌) · 'off' (aceflow.js)
   aceNote: 'auto',              // 📝 v228.67 놓친 수익 오답노트: 'auto' A/B(짝수 회의만 노트) → 회의 40번씩 증명되면 모든 회의 (나빠지면 3일 쉼) · 'off' (acenote.js)
   tmMode: 'shadow',             // ⏳ v228.45 타임머신 (tmgate.js · AI 0원): 'shadow' 매수 직전 1000번 굴려 기록만 → 실제 거래 40개↑로 증명되면 저절로 실전 (기대 −0.15%↓ 안 삼 · 0 아래 ×0.5 · 안 산 후보가 더 나으면 되돌림) · 'act' 늘 실전 · 'off' 끔
