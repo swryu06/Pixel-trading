@@ -2354,6 +2354,7 @@ function fillForm(over = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) f.elements.labMemo.value = ['auto', 'shadow', 'off'].includes(c.labMemo) ? c.labMemo : 'auto'; // 📌 v228.125 연구소 메모 게시판
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.yjNight) f.elements.yjNight.value = c.yjNight === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
   for (const k of ['yhMore', 'buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
@@ -2605,6 +2606,7 @@ function formToCfg(f, base = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) c.labMemo = ['auto', 'shadow', 'off'].includes(f.elements.labMemo.value) ? f.elements.labMemo.value : 'auto'; // 📌 v228.125
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.yjNight) c.yjNight = f.elements.yjNight.value === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
   for (const k of ['yhMore', 'buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209

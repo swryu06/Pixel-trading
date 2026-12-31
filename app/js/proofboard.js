@@ -496,6 +496,7 @@ export const PB_STATUS = Object.freeze([
   'mixTpl', // 💸 v228.213
   'huntTight', // 🔥🔒 v228.211
   'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209
+  'yjNight', // 🌙 v228.231
   'tkOffSig', 'tkRot', 'tkBtcTight', 'tkSurge', // 🛟 v228.204 대표님 승인 켬·끔 (상태만)
   'probeGuard', // 🧪 v228.181 맛보기 성적표 (상태만 · 그림자 여부는 📋 장치 현황판 줄)
 ]);

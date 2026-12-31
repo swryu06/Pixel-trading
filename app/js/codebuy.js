@@ -15,7 +15,7 @@ import { isScalp } from './sim.js';
 import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
 import { ybCool } from './yjbuy.js'; // 🚀 v228.220
-import { isYjCoin, yjCoolNo } from './yjguard.js'; // ⏸ v228.206
+import { isYjCoin, yjCoolNo, nightSmall, NIGHT_KRW } from './yjguard.js'; // ⏸ v228.206
 import { HT, htOn } from './huntight.js'; // 🔥🔒 v228.211 하준 매수 체결 60% 하나로
 import { yfGate } from './yjfinal.js'; // 🏁 v228.209
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
@@ -211,6 +211,13 @@ export const methods = {
         const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
         if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.mc > 1 ? { mc: +z.mc } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }
+      const nz = !add && nightSmall(this.cfg, o.via, now); // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
+      if (nz && sz.krw >= 5000) {
+        let room = Infinity; try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; }
+        const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: NIGHT_KRW, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
+        if (sz.krw !== k1) this.log?.(`${tg} ${name}: 🌙 새벽 0~3시라 ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
+      }
+      const nTk = x => (nz && x?.tk ? { ...x, tk: { ...x.tk, adNo: 1 } } : x);
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
       if (add && (!this.st.positions.includes(add) || this.st.positions.filter(p => p.market === o.m).length !== 1 || add.adding || this.addBlocked?.(add) || this.sspBusy?.has?.(add.id) || this.dcaBusy?.has?.(add.id))) return { no: `${daHead}: 그새 팔렸거나 다른 길이 더 사는 중` }; // ➕
@@ -250,10 +257,11 @@ export const methods = {
       }
       let xr = o.extra && typeof o.extra === 'object' ? o.extra : null; // 🔧 v222 결과를 모르는 매수를 맞출 때 다시 붙일 길 규칙 (함수면 주문 값으로 미리 계산)
       if (typeof o.extra === 'function') { try { xr = o.extra({ avg: px, cost: sz.krw, qty: sz.krw / px }, px * (1 - sz.stopPct / 100)) || null; } catch { xr = null; } }
+      xr = nTk(xr);
       const f = await this.broker.buy(this.st, o.m, lad ? lad.k1 : ssp?.live ? ssp.k1 : sz.krw, px, { stopPct: sz.stopPct, targetPct: sz.targetPct, scalp: o.scalp !== false, name, via: o.via, ...(o.tag ? { tag: o.tag } : {}), ...(xr || o.su ? { x: { ...(xr || {}), ...(o.su ? { su: o.su } : {}) } } : {}), ...(o.maxMove > 0 ? { maxMove: o.maxMove } : {}), ...(o.maker ? { maker: o.maker } : {}), ...(o.noUp ? { noUp: 1 } : {}) }); // 🎯 v212 매수호가 20초 대기 (데스크) · 🗜 v226.29 고침 1: scalp:false 길(🗜)은 결과 모르던 매수도 스캘핑 아님으로 맞춤
       noteFill(o.m, 'buy', o.last > 0 ? o.last : px, f); // 🔬 v200 체결 기록 (예전 📏 포함) · ⚡ 빠른 돌파와 같은 기준 (직전 체결가)
       const stop = f.avg * (1 - sz.stopPct / 100), target = f.avg * (1 + sz.targetPct / 100), id = uid();
-      const ex = typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {};
+      const ex = nTk(typeof o.extra === 'function' ? o.extra(f, stop) : o.extra || {});
       let pos;
       if (scalp) { // 🔁🆕 v203: 스캘핑 보유 (같은 매도 규칙 · 🛟 본전 · 매도 방식 자동 선택)
         let meas = null; try { meas = J.fillMeas({ planPx: px, spM: fin(o.spM) ? o.spM : o.spread, ob: f.ob, avg: f.avg, stopPct: sz.stopPct }); if (o.meas && typeof o.meas === 'object') meas = { ...(meas || {}), ...o.meas }; } catch { meas = null; } // 📏 측정만 · 🛠 v228.106 spM: 측정에만 쓰는 호가 차이 (sp0 손절 칸과 안 섞임 · 📦 그리드) · meas: 길이 더 적는 측정 칸

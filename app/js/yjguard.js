@@ -41,6 +41,12 @@ export function yjCoolNo(trades, m, now = Date.now(), ms = YG2.coolMs) {
   return '';
 }
 
+// 🌙 v228.231 새벽 0~3시(한국 0:00~2:59) 유진 새 매수는 6,000원으로 (대표님 결정 · 📐 기술 · 🎯 데스크 · 🗜 히스토그램 · 하준·회의는 그대로) ⚙ yjNight
+//  막지 않음 (매매수 그대로) · 6,000원인 까닭: 5,000원에 사면 조금만 내려도 빗썸 최소 주문 아래라 손절을 못 함 · 보유 감시·손절·익절은 그대로
+export const NIGHT_KRW = 6000;
+export const nightOn = cfg => cfg?.yjNight === 'on';
+export const nightSmall = (cfg, via, now = Date.now()) => nightOn(cfg) && via !== 'hunt' && isYjCoin(via) && new Date(now + 9 * 3600e3).getUTCHours() < 3;
+
 // ⑥ 오른 폭 % { u5, u15 } · 봉 = 1분봉(t 는 한국 시각 · 시작) → 5분·15분 전에 이미 끝난 마지막 봉의 종가와 지금 값 비교 · 봉이 없거나 2분 넘게 낡으면 null
 export const SG = Object.freeze({ m5: 2, m15: 4, staleMs: 120e3, key: 'yjSurgeF', keep: 200, sameMs: 10 * 60e3 });
 export function runUp(b, px, now) {
@@ -130,6 +136,6 @@ const pc = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 export function ygCard2(cfg, trades = [], now = Date.now()) {
   const sn = surgeRows().filter(x => now - x[0] < 86400e3).length;
   const { hi, lo } = flowStat(flowRows(), trades), row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}/${YG2.need}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${o.s > 0 ? 'up' : o.s < 0 ? 'dn' : ''}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
-  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼: 유진의 모든 매수 길에 같이 (앱이 새로 켜져도 유지)<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
+  return `<p class="note">${offOn(cfg) ? `⛔ 안 사는 신호 (연습만): ${YG2.off.map(k => TECH_BY[k]?.ko || k).join(' · ')}` : '⛔ 신호 끄기: 안 씀'}<br>🔄 감시 코인: ${rotOn(cfg) ? '최근 1시간 거래대금 위 40개' : '오늘 누적 거래대금 위 40개'}<br>⏸ 손절한 코인 30분 쉼: 유진의 모든 매수 길에 같이 (앱이 새로 켜져도 유지)<br>🌙 새벽 0~3시 새 매수: ${nightOn(cfg) ? '6,000원으로 작게 (안 막음)' : '평소 크기'}<br>🛟 BTC 급락 때 손절선 올리기: ${tightOn(cfg) ? '켬' : '끔'}<br>🚀 급등 추격 막기 (5분 +${SG.m5}% · 15분 +${SG.m15}%): ${cfg?.tkSurge === 'on' ? `켬 · 최근 24시간 ${sn}번 막음` : cfg?.tkSurge === 'shadow' ? `기록만 · 최근 24시간 ${sn}번` : '끔'}</p>`
     + `<table class="sb"><tr><th>살 때 1분 매수 체결</th><th>거래</th><th>승률</th><th>평균</th></tr>${row(`${YG2.pass}% 이상`, hi)}${row(`${YG2.pass}% 아래`, lo)}</table><p class="note">${cfg?.tkFlow55 === 'on' ? `지금은 ${YG2.pass}% 이상일 때만 사요. 아래 줄은 관문을 켜기 전 기록이에요.` : `체결 비율은 적기만 하고 매수를 막지 않아요. 양쪽 ${YG2.need}번씩 모이면 비교해요.`}</p>`;
 }

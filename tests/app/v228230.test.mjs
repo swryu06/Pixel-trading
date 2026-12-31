@@ -41,7 +41,7 @@ const run = (n, f) => W.dwBars(Array.from({ length: n + 30 }, (_, i) => f(i - 30
 test('⏱ 빗썸 봉 모양 그대로 읽음 · 20분 값·최고·거래량·본절', () => {
   const n = { id: 'a', m: 'A', a: kst(10, 0, 30), c: kst(10, 40, 10), e: 100, ex: -0.5, d: -0.63 }, c = { fee: 0.04, slip: 0.05 };
   const quiet = run(45, i => (i < 0 ? raw(i, 100, 100, 100, 100, 10) : raw(i, 99.9, 99.95, 99.8, 99.9, 1)));
-  assert.equal(quiet[0].v, 10); const r = Q.quRow(n, quiet, c); assert.deepEqual(r, [-0.23, -0.05, 0.1, null]); assert.ok(Q.quCut(r));
+  assert.equal(quiet[0].v, 10); const r = Q.quRow(n, quiet, c); assert.deepEqual(r, [-0.23, -0.05, 0.1, null, null]); assert.ok(Q.quCut(r));
   const busy = Q.quRow(n, run(45, i => raw(i, 99.9, 99.95, 99.8, 99.9, 10)), c); assert.equal(busy[2], 1); assert.ok(!Q.quCut(busy)); assert.ok(Q.quCut(busy, false));
   const up = Q.quRow(n, run(45, i => (i === 5 ? raw(i, 100, 100.4, 100, 100.3) : raw(i, 100, 100, 99.9, 100))), c); assert.ok(!Q.quCut(up, false)); assert.equal(up[3], 0.02, '0.35 찍고 0.15 아래 → 본절');
   assert.equal(Q.quRow({ ...n, c: kst(10, 15) }, quiet, c)[0], null, '20분 전에 끝난 거래는 그대로'); assert.equal(Q.quRow(n, quiet.slice(40), c), null, '봉 모자람');
@@ -51,7 +51,7 @@ test('⏱ 빗썸 봉 모양 그대로 읽음 · 20분 값·최고·거래량·�
 test('⏱ 채우기: 새 거래부터 하나씩 · 봉 조회 실패 3번이면 넘김 · 보기만이면 안 씀 · 주문 함수 없음', async () => {
   mem.clear(); Q.quReset(); const t = kst(12), n = { id: 'a', m: 'A', a: kst(10, 0, 30), c: kst(10, 40, 10), e: 100, ex: -0.5, d: -0.63 }; S.save('yjlLog', [{ ...n, id: 'old' }, n]);
   let bars = Array.from({ length: 80 }, (_, i) => raw(i - 35, 100, 100, 99.9, 99.9)), args; const e = { cfg: {}, roOn: true, api: { candles: async (...a) => { args = a; return bars; } } };
-  assert.equal(await Q.quTick(e, t), false); e.roOn = false; assert.equal(await Q.quTick(e, t), true); assert.deepEqual(args, ['KRW-A', 1, 200, '2026-01-05T10:41:00+09:00']); assert.deepEqual(Object.keys(Q.quLoad()), ['a']); assert.equal(await Q.quTick(e, t + 1e3), false, '20초에 하나');
+  assert.equal(await Q.quTick(e, t), false); e.roOn = false; assert.equal(await Q.quTick(e, t), true); assert.deepEqual(args, ['KRW-A', 1, 200, '2026-01-05T10:42:00+09:00']); assert.deepEqual(Object.keys(Q.quLoad()), ['a']); assert.equal(await Q.quTick(e, t + 1e3), false, '20초에 하나');
   bars = []; for (let i = 1; i <= 3; i++) await Q.quTick(e, t + i * 21e3); assert.equal(Q.quLoad().old, 0); assert.equal(await Q.quTick(e, t + 999e3), false); mem.clear();
   for (const f of ['yjquit', 'yjdipwait']) assert.doesNotMatch(read(`app/js/${f}.js`), /\.buy\(|\.sell\(|\.close\(|broker|\bLLM\b/);
 });
