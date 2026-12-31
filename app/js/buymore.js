@@ -258,7 +258,7 @@ export function bmInstall(Engine) {
         if ((this.st?.waits || []).some(w => w?.market === r.market)) continue; // 🪝 가격 대기를 건 코인은 그 가격에서 삼 (대기 규칙 그대로)
         const x = bmTry(this, r, now);
         if (!x.res) { if (x.no) this.log?.(`🚀 ${r.name || r.market}: ×${BM.k} 매수 안 함 (${x.no})`, 'GUARD'); continue; }
-        this.ui?.say?.('ACE', `🚀 ${r.name || r.market} ${x.sc}점: ${WHO[r.decision === 'BUY' ? out : r.reason] || 'AI 반대'}이지만 코드로 확인된 큰 결함이 없어 ×${BM.k} 로 삽니다 (손절선 그대로)`);
+        this.ui?.say?.('ACE', `🚀 ${r.name || r.market} ${x.sc}점: ${WHO[r.decision === 'BUY' ? out : r.reason] || 'AI 반대'}이지만 코드로 확인된 큰 결함이 없어 ${this.cfg.meetSmall === 'on' && !ge(x.sc, 4) ? '6,000원만' : `×${BM.k} 로`} 삽니다 (손절선 그대로)`);
         const o2 = (await this.propose(x.res)) || 'buy';
         if (o2 === 'buy' || o2 === 'probe') {
           const m = r.market; bmState().buys.push({ at: now, m, md: this.cfg.mode || 'dry' }); stSave();

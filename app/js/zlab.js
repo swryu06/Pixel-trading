@@ -11,6 +11,7 @@ import { YJ_KINDS } from './deskup.js';
 import { leverRows } from './levers.js';
 import { ZR, PX, MODES, zlLoad, zlRows, zlAcc, zlStat, zlOf, zlClean, zlCheck, zlFee, zlSmall, zlMode, modeTrades, pxCalc, zDay } from './zlabrec.js';
 import { DW, dwLoad, dwStat } from './yjdipwait.js';
+import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 export const ZG = Object.freeze({ key: 'zlabGrave', rankN: 10, top: 8, grave: 100, liveMs: 5e3 });
@@ -36,6 +37,8 @@ export const GRAVE = Object.freeze([
   { id: 'kelly', ko: '🎲 쿼터 켈리', t: 'px', k: '폐기', why: '최소 주문 5,000원 미달이 너무 많음' },
   { id: 'be35', ko: '🛟 +0.35% 본절 방어', t: 'keep', k: '폐기', why: '승률은 오르지만 크게 벌 거래를 일찍 잘라 손익비가 나빠짐' },
   { id: 'cd2', ko: '😴 2연패 3시간 쉬기', t: 'keep', k: '폐기', why: '매수가 크게 줄고 성적도 나빠져서 뺌' },
+  { id: 'cor8', ko: '🔗 상관계수 0.8↑ 크기 축소', t: 'ban', k: '폐기', why: '197번에 대입하니 1만원당 −11.9 → −13.3원으로 더 나빠짐' },
+  { id: 'low3', ko: '📉 직전 1~3분봉 저가 손절', t: 'ban', k: '폐기', why: '197번에 대입하니 1만원당 −11.5~−12.4원으로 지금과 차이 없음' },
   { id: 'h4', ko: '🧱 저항선 여유 따라 크기 차등', t: 'hold', k: '보류', why: '혼자서는 효과가 작고 매도벽 기록이 없음' },
   { id: 'h1', ko: '👀 지켜봄 신호 절반 비중', t: 'hold', k: '보류', why: '나중에 다시 보기로 함' },
   { id: 'h2', ko: '⏳ 손절 지정가 3~5초', t: 'hold', k: '보류', why: '나중에 다시 보기로 함' },
@@ -128,6 +131,15 @@ export function dipHtml(d) {
   return `<div class="zc"><div class="zh">${zlArt('dipwait', 'dip')}<h3>⏳ 급락 때 기다렸다 사기</h3>${badge(false)}</div>${s.n ? `<table class="zt"><tr><th>나쁜 순간 ${s.n}번</th><th>산 것</th><th>승률</th><th>신호당</th></tr>${c('바로 사기 (지금)', s.now)}${c('기다렸다 사기', s.wait)}</table>` : `<p class="empty">모으는 중이에요. 유진이 살 때마다 쌓여요. (채점 ${s.all}번 · 기다림 ${d.pend.length}번)</p>`}<p class="note">1분봉이 세게 내리는 중이거나 최근 ${DW.secs}초에 판 양이 더 많으면 나쁜 순간이에요. ${DW.wait}분 안에 아래꼬리가 생기거나 직전 봉 고가를 넘으면 산 것으로, 아니면 안 산 것(0원)으로 세요. 1만원씩 샀을 때 어림이에요.</p></div>`;
 }
 const qRow = (k, xs, n) => { const s = zlOf(xs); return `<tr><td>${k}</td><td>${n}번</td><td>${pct(s.win)}</td><td>${s.rr == null ? '—' : s.rr.toFixed(2)}</td><td class="${cls(s.per)}">${won(s.per)}</td></tr>`; }, qCut = X => X.reduce((s, x) => s + x.cut, 0), qTrim = X => { const t = quTrim(X); return t.k ? qRow(`🧹 큰 것 ${t.k}번 빼면`, t.xs, qCut(X) - t.k) : ''; };
+const ms = v => (v == null ? '—' : v < 1000 ? `${Math.round(v)}ms` : `${(v / 1000).toFixed(1)}초`), mid = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
+export function latHtml(notes, sp) {
+  const P = latPairs(notes, sp.lat), all = Object.values(sp.lat);
+  return `<div class="zc"><div class="zh">${zlArt('lat', 'trend')}<h3>⏱ 매수 지연 시간</h3>${badge(false)}</div>${all.length ? `<p class="note">신호 → 접수 <b>${ms(mid(all.map(x => x[0])))}</b> · 접수 → 체결 <b>${ms(mid(all.map(x => x[1])))}</b> (가운데값 · 매수 ${all.length}번)</p>` : ''}${P.length ? `<table class="zt"><tr><th>신호 → 체결</th><th>판 거래</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${latBands(P).map(b => qRow(b.ko, b.xs, b.xs.length)).join('')}</table>` : `<p class="empty">모으는 중이에요. 유진이 실전으로 사고팔 때마다 쌓여요. (매수 ${all.length}번)</p>`}<p class="note">지난 거래엔 이 시간이 안 적혀 있어서 지금부터 쌓아요. 늦게 산 거래가 더 지는지 보려는 표예요.</p></div>`;
+}
+export function wallTpHtml(notes, sp) {
+  const A = wtPairs(notes, sp);
+  return `<div class="zc"><div class="zh">${zlArt('walltp', 'mkt')}<h3>🧱 매도벽 1틱 앞 익절</h3>${badge(false)}</div>${A.length ? `<table class="zt"><tr><th>유진 거래 ${A.length}번</th><th>바뀜</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${qRow('지금 방식', A.map(x => x.d), 0)}${qRow('벽 앞 익절', A.map(x => x.x), qCut(A))}${qTrim(A)}</table>` : '<p class="empty">모으는 중이에요. 지금부터 실시간 호가로 쌓여요.</p>'}<p class="note">목표 앞에 20초 넘게 버틴 큰 매도벽이 보이면 그 1틱 아래에 판 것으로 세요. 매수호가가 그 값까지 와야 팔린 걸로 쳐요. 진짜 매도는 그대로예요.</p></div>`;
+}
 export function trailHtml(notes, qu) {
   const A = trPairs(notes, qu);
   return `<div class="zc"><div class="zh">${zlArt('trail03', 'trend')}<h3>📈 추적 스탑 −${QT.tr}%</h3>${badge(false)}</div>${A.length ? `<table class="zt"><tr><th>유진 거래 ${A.length}번</th><th>바뀜</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${qRow('지금 방식', A.map(x => x.d), 0)}${qRow('추적 스탑', A.map(x => x.x), qCut(A))}${qTrim(A)}</table>` : '<p class="empty">모으는 중이에요. 지난 거래부터 빗썸 1분봉으로 하나씩 채워요.</p>'}<p class="note">목표의 60%에 닿으면 안 팔고 +${QT.beTo}% 방어선을 둔 뒤, 고점에서 ${QT.tr}% 밀리면 판 것으로 세요. 🧹 줄은 제일 많이 좋아진 거래를 빼고 다시 센 값이에요. 이 줄도 지금보다 좋아야 진짜예요.</p></div>`;
@@ -157,18 +169,18 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
   const z0 = zlLoad(), { st: z } = zlAcc(z0, (() => { try { return zlRows(); } catch { return []; } })()), dl = obj(load('deskLog', {})), notes = arr(load('yjlLog', [])), tst = obj(load('techLaneSt', {})?.st), g = zgLoad(); let lv = []; try { lv = leverRows(cfg, now); } catch { lv = []; }
   const sig = offOn(cfg) ? YG2.off : [], rv = GRAVE.filter(x => ['cfg', 'px', 'view'].includes(x.t) && revived(x.id, cfg, g) === true).map(x => x.id);
   const yt = trades.filter(t => t?.mode === 'live' && !t.gone && num(t.pct) && (/^tk:/.test(t.via) || t.via === 'desk' || t.via === 'sqzh')).map(t => { const c = Date.parse(t.at); return { m: t.market, c, a: Date.parse(t.opened) || c - (+t.holdMin || 0) * 60e3, d: +t.pct }; }); // 유진 진짜 거래 (일지 전체)
-  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep'].includes(x.t) || !revived(x.id, cfg, g))],
+  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep'].includes(x.t) || !revived(x.id, cfg, g))],
     wait: lv.filter(r => r.state === 'wait' && !rv.includes(r.key)), ctx: { clean: zlClean(z.hl, now), fee: zlFee(notes, cfg), small: zlSmall(load('blkCntLog', []), notes, now) }, rank: zlRank({ trades, deskLog: dl, acc: z, tst, cfg }) };
 }
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {
-  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 4;
+  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 6;
   const head = `<div class="zseg"><button type="button" data-zl="seg" data-id="lab" class="${seg === 'lab' ? 'on' : ''}">🧪 실험칸 ${nLab}</button><button type="button" data-zl="seg" data-id="grave" class="${seg === 'grave' ? 'on' : ''}">🪦 무덤칸 ${M.dead.length}</button></div>`;
   if (seg === 'grave') return `${head}<p class="note">버린 것도 지우지 않고 모아 둬요. 되살리면 실험칸에서 연습부터 다시 해요.</p>${M.dead.map(x => part(() => graveRow(x, M))).join('')}`;
   return `${head}<p class="note">여기 있는 건 전부 기록만 해요. 진짜 주문은 안 나가고 AI 비용도 0원이에요.</p>`
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')
     + (M.rv.length ? `<h3 class="zt0">🧟 되살린 연습 ${M.rv.length}개</h3>${M.rv.map(id => part(() => revHtml(id, M))).join('')}` : '')
-    + part(() => modeHtml(M.notes, M.z.bt, cap)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => dipHtml(M.dip))
+    + part(() => modeHtml(M.notes, M.z.bt, cap)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
     + `<div class="zc"><h3>📋 나머지 연습 장치 <small>${M.wait.length}개</small></h3><details data-k="lv"><summary>목록 보기</summary>${part(() => M.wait.map(levHtml).join(''))}</details><p class="note">점수나 순위만 재는 장치라 들고 있는 코인은 없어요.</p></div>`;
 }
 

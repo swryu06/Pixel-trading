@@ -2610,7 +2610,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
   const hk = views?.hk || null;
   if (hk) { // 🛡 v229 둘 이상 반대 · 🧱 코드 바닥 → 승우 결재 없이 접음 · 고친 계획은 엔진이 그대로 씀 (plan)
     plan = hk.plan;
-    { const r = ncApply(ctx.cfg, views, { score: w.meetTotal, buy: w.cnK, pick, plan, noNews: true, ko: riskKo }); if (r?.size) io.say('GUARD', ncSay(pick.name, r, w.meetTotal, w.cnK)); } // 🛡 v228.216 대기 작전 결재도 같은 규칙
+    { const r = ncApply(ctx.cfg, views, { score: w.meetTotal, buy: w.cnK, pick, plan, noNews: true, ko: riskKo }); pick.nc6 = r?.size ? 1 : 0; /* 🪙 v228.232 6,000원 (smallbuy.js) */ if (r?.size) io.say('GUARD', ncSay(pick.name, r, w.meetTotal, w.cnK)); } // 🛡 v228.216 대기 작전 결재도 같은 규칙
     if (hk.verdict === 'reject' || hk.floor) {
       const why = hk.floor ? `🧱 코드 바닥: ${hk.floor}` : `🛡 리스크 위원회 기각 (${hk.why || '서진 기각'}${hk.rejects.length ? ` · 반대: ${hk.rejects.map(k => nameOf(k)).join('·')}` : ''})`;
       { const t = ncWhy(views, riskKo); io.say('GUARD', `${pick.name}: ${why}${t ? ` · 이유: ${t}` : ''} → 승우 결재 없이 대기 작전 접음`); }

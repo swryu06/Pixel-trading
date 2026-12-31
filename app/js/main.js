@@ -1,3 +1,4 @@
+import { EASE_AT } from './smallbuy.js'; // 🆕 v228.232
 import { Office, AGENTS, nameOf, roleOf, avatar } from './office.js';
 import { mfeLine, mfeBoard } from './mfetgt.js'; // 📏 v228.45 보유 카드 학습 목표 줄 · v228.64 장치 현황판 길별 줄
 import { tlLine, tlBoard } from './tplimit.js'; // 🎯 v228.69 목표가 미리 걸기 (보유 카드 · 장치 현황판)
@@ -1870,7 +1871,10 @@ function renderRecord0() {
   const os = J.outcomeStats(Date.now() - 7 * 86400e3), on = os.reduce((t, x) => t + x[1], 0);
   const cv = J.conversion(Date.now() - 7 * 86400e3);
   const cvLine = cv.n ? `<p class="note">📈 회의 → 매수 전환율 <b>${cv.rate}%</b> (AI 회의 ${cv.n}번 중 매수·맛보기 ${cv.buys}번)${cv.teamBuy != null || cv.teamHold != null ? `<br>팀 눈높이 점수 평균: 매수된 회의 ${cv.teamBuy ?? '—'} · 관망 회의 ${cv.teamHold ?? '—'} · 1시간 하락 추세 비율 ${cv.downBuy ?? '—'}% / ${cv.downHold ?? '—'}%` : ''}${cv.n >= 10 && cv.rate < 40 ? '<br>💡 전환율이 낮아요. ⚙ 팀 눈높이 검사가 켜져 있는지 보고, 관망 회의의 점수가 낮으면 기준을 올리면 비용이 줄어요.' : ''}</p>` : '';
-  $('#outcomes').innerHTML = cvLine + (on ? `<table class="sb"><tr><th>멈춘 곳</th><th>횟수</th><th>비중</th></tr>${os.map(([k, n]) => `<tr><td>${esc(koNames(J.OUTCOME_LABEL[k]?.[0] || k))}<br><small class="muted">${esc(koNames(J.OUTCOME_LABEL[k]?.[1] || ''))}</small></td><td>${n}</td><td>${Math.round(n / on * 100)}%</td></tr>`).join('')}</table>` : '<p class="empty">아직 기록이 없습니다. 근무를 시작하면 쌓입니다.</p>');
+  const outTb = (rows, n) => `<table class="sb"><tr><th>멈춘 곳</th><th>횟수</th><th>비중</th></tr>${rows.map(([k, x]) => `<tr><td>${esc(koNames(J.OUTCOME_LABEL[k]?.[0] || k))}<br><small class="muted">${esc(koNames(J.OUTCOME_LABEL[k]?.[1] || ''))}</small></td><td>${x}</td><td>${Math.round(x / n * 100)}%</td></tr>`).join('')}</table>`;
+  const easeOs = J.outcomeStats(EASE_AT), easeN = easeOs.reduce((t, x) => t + x[1], 0), easeCv = J.conversion(EASE_AT); // 🆕 v228.232 회의 완화 뒤만
+  const easeHtml = `<h3>🆕 완화 뒤만 (12/31 15:39부터)</h3>${easeN ? `<p class="note">회의 → 매수 전환율 <b>${easeCv.rate ?? '—'}%</b> (AI 회의 ${easeCv.n}번 중 ${easeCv.buys}번)</p>${outTb(easeOs, easeN)}` : '<p class="empty">아직 기록이 없어요. 다음 회의부터 쌓여요.</p>'}<h3>최근 7일 전체</h3>`;
+  $('#outcomes').innerHTML = easeHtml + cvLine + (on ? outTb(os, on) : '<p class="empty">아직 기록이 없습니다. 근무를 시작하면 쌓입니다.</p>');
   renderRebound();
   const sc = J.simCard(), pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const verdict = sc.pass.n >= 20 && sc.fail.n >= 20 ? (sc.pass.avg > sc.fail.avg ? '✓ 통과 코인이 더 올랐어요. SIM이 제 역할을 하고 있어요.' : '✗ 통과 코인이 더 낫지 않아요. 기준(최소 승률)을 다시 봐야 해요.') : `판단하려면 양쪽 20건 이상 필요해요 (지금 ${sc.pass.n} / ${sc.fail.n}건).`;
@@ -2354,6 +2358,7 @@ function fillForm(over = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) f.elements.labMemo.value = ['auto', 'shadow', 'off'].includes(c.labMemo) ? c.labMemo : 'auto'; // 📌 v228.125 연구소 메모 게시판
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.meetSmall) f.elements.meetSmall.value = c.meetSmall === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.yjNight) f.elements.yjNight.value = c.yjNight === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
@@ -2606,6 +2611,7 @@ function formToCfg(f, base = null) {
   for (const k of ['labQa', 'refGate']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🩺🧮 v228.92 B1 보미 · 규리
   if (f.elements.labMemo) c.labMemo = ['auto', 'shadow', 'off'].includes(f.elements.labMemo.value) ? f.elements.labMemo.value : 'auto'; // 📌 v228.125
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
+  if (f.elements.meetSmall) c.meetSmall = f.elements.meetSmall.value === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.yjNight) c.yjNight = f.elements.yjNight.value === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';

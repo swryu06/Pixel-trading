@@ -18,7 +18,7 @@ const polls = (k, m = MK, now = Date.now(), up = 0.01) => { let a = 0; return Ar
 async function engine(o = {}) {
   const { Engine } = await import('../../app/js/engine.js'); M.bmInstall(Engine);
   const said = [], e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push(t) : () => {}) }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 50, splitBuy: false, autopsy: false, strongBuy: 'off', meetFloor: 'off', buyMore: 'on', aggr15: 'on', maxOpen: 2, ...o });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 50, splitBuy: false, autopsy: false, strongBuy: 'off', meetFloor: 'off', buyMore: 'on', aggr15: 'on', maxOpen: 2, meetSmall: 'off', ...o });
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.api = { markets: async () => [{ market: 'KRW-BTC' }], ticker: async m => [].concat(m).map(x => ({ market: x, trade_price: 1000, acc_trade_price: 0, signed_change_rate: 0, acc_trade_price_24h: 1e10, trade_timestamp: Date.now() })), candles: async () => [], orderbook: async () => [], warnings: async () => [] };

@@ -145,8 +145,8 @@ export function mfDay(now = Date.now()) {
   return d;
 }
 // 🔎 v228.216 승우 사자 뒤 안 산 이유 (대표님: "43건이 어떤 이유로 몇 건씩") · 회의 결과 기록(outcomes)에서 셈 → 오늘 앞 회의도 나옴
-export const DROP_KO = Object.freeze({ conf: '확신 기준·확신도 모자람', size: '금액이 최소 주문보다 작음', fee: '기대 수익 < 비용', spr: '호가 차이 큼', sufar: '손절이 너무 멂', autopsy: '손실 부검 규칙', rdrop: '진짜 하락 30분 쉼', s2rest: '매매법 쉼', late: '늦은 신호', confirm: '확인하는 사이 밀림', dip: '눌림 가격에 안 와서 취소', insp: '다인 감사가 막음', cash: '예수금 모자람', busy: '다른 주문 중', nofill: '주문·대기 걸었지만 안 사짐', oth: '그 밖' });
-const DROP_OF = Object.freeze({ size: 'size', fee: 'fee', spr: 'spr', sufar: 'sufar', autopsy: 'autopsy', rdrop: 'rdrop', s2rest: 's2rest', late: 'late', latewait: 'late', driftwait: 'late', confirm: 'confirm', autdip: 'dip', chasewait: 'dip', cash: 'cash', busy: 'busy' });
+export const DROP_KO = Object.freeze({ conf: '확신 기준·확신도 모자람', size: '금액이 최소 주문보다 작음', wall: '목표 앞 매도벽', fee: '기대 수익 < 비용', spr: '호가 차이 큼', sufar: '손절이 너무 멂', autopsy: '손실 부검 규칙', rdrop: '진짜 하락 30분 쉼', s2rest: '매매법 쉼', late: '늦은 신호', confirm: '확인하는 사이 밀림', dip: '눌림 가격에 안 와서 취소', insp: '다인 감사가 막음', cash: '예수금 모자람', busy: '다른 주문 중', nofill: '주문·대기 걸었지만 안 사짐', oth: '그 밖' });
+const DROP_OF = Object.freeze({ size: 'size', wallno: 'wall', fee: 'fee', spr: 'spr', sufar: 'sufar', autopsy: 'autopsy', rdrop: 'rdrop', s2rest: 's2rest', late: 'late', latewait: 'late', driftwait: 'late', confirm: 'confirm', autdip: 'dip', chasewait: 'dip', cash: 'cash', busy: 'busy' });
 // 'block'(한도·시간)은 말한 이유로 나눔 (이 버전부터 적음)
 export const BLK_KO = Object.freeze({ slot: '보유 자리(슬롯) 꽉 참', cash: '예수금 모자람', loss: '하루 손실 한도', cnt: '하루 매수 횟수 한도', held: '이미 가진 코인', news: '공지·유의·악재', time: '쉬는 시간대', oth: '한도·시간 (자세히 안 적힘)' });
 export function blkOf(t) {

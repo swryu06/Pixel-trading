@@ -63,6 +63,7 @@ export function cashNeed({ cfg, equity, dayLossLeftKRW = Infinity, scalp = false
   return Math.max(MIN_ORDER_KRW, floorKRW({ cfg, equity, stopPct: scalp ? SCALP.stopMax : 5, dayLossLeftKRW }) - held);
 }
 
+let WT_MISS = false; export const wtMissed = () => WT_MISS; // 🧱 v228.232 바로 앞 크기 계산이 '매도벽 아래 목표 모자람' 으로 안 샀나 (막힌 이유 나누기용 · 매매 안 바뀜)
 // AI 계획 → 실제 주문 크기 (손절까지 가도 자본의 riskPerTradePct 만 잃게)
 // scalp: ⚡ 스캘핑이면 atrPct 는 5분봉 ATR, 손절 폭은 SCALP.stopMin~stopMax 안
 // held: 이미 들고 있는 금액 (🚩·➕ 더 사기). 찔끔 바닥은 들고 있는 것과 합쳐서 봄
@@ -108,7 +109,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
     const floor = floorKRW({ cfg, equity, stopPct, dayLossLeftKRW }) * fm;
     if (cash * 0.995 + held < floor) out.reject = `현금 ${Math.floor(cash).toLocaleString()}원으로는 최소 크기 ${Math.ceil(floor - held).toLocaleString()}원(평소의 ${Math.round(floorK * 100)}%)을 못 채워 사지 않음 (찔끔 매수 방지)`;
   }
-  if (wtNo && !out.reject) out.reject = wtNo;
+  WT_MISS = !!wtNo && !out.reject; if (WT_MISS) out.reject = wtNo;
   return out;
 }
 
