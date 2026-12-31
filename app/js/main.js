@@ -150,7 +150,7 @@ import { pbInstall, pbNow, pbHtml, pbLine } from './proofboard.js'; // 🧪 v228
 import { spInstall, spLoad as shpLoad, spIn as shpIn, spHtml as shpHtml, setupSp } from './shprune.js'; // 🧹 v228.69 오래된 그림자 정리 (고리 · 📋 · 버튼)
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
-import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
+import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; import { jsInstall } from './jhsplit.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ybInstall, ybSum, ybIn, ybCard } from './yjbuy.js'; import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
@@ -998,6 +998,7 @@ try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 
 try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 키 점검 (서버 페이지 · 서버 없는 폰 · 보기만 폰은 키 없음) */ }
 try { dzInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📉 v228.195 매수 금액 조절 (sfInstall 사다리 바깥 고리 · 못 달면 예전 크기) */ }
 try { xeInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* ⚖ v228.195 파는 방법 고르기 (못 달면 예전 그대로) */ }
+try { jsInstall(engine, { on: () => !S.srvView() }); } catch { /* ✂ v228.239 지훈 분할 익절 (⚖ 바깥 고리 · 못 달면 예전 그대로) */ }
 try { sfxInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧭 v228.202 */ }
 try { reInstall(engine, { trades: () => J.trades(), on: () => !S.srvView() }); } catch { /* 🛡 v228.199 */ }
 try { mrpInstall(engine, { on: () => !S.srvView(), secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string') }); } catch { /* 📑 v228.196 회의 리포트 · 코드 자습 (못 달면 예전 회의 그대로) */ }
@@ -2392,7 +2393,7 @@ function fillForm(over = null) {
   if (f.elements.tkMaker) f.elements.tkMaker.value = ['auto', 'shadow', 'off'].includes(c.tkMaker) ? c.tkMaker : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
   if (f.elements.yjCombo) f.elements.yjCombo.value = ['auto', 'shadow', 'off'].includes(c.yjCombo) ? c.yjCombo : 'auto'; // 🧪 v228.193
-  if (f.elements.dynSize) f.elements.dynSize.value = c.dynSize === 'off' ? 'off' : 'on'; if (f.elements.exitEv) f.elements.exitEv.value = ['auto', 'shadow', 'off'].includes(c.exitEv) ? c.exitEv : 'auto'; // 📉⚖ v228.195
+  if (f.elements.dynSize) f.elements.dynSize.value = c.dynSize === 'off' ? 'off' : 'on'; if (f.elements.jhSplit) f.elements.jhSplit.value = c.jhSplit === 'off' ? 'off' : 'on'; if (f.elements.exitEv) f.elements.exitEv.value = ['auto', 'shadow', 'off'].includes(c.exitEv) ? c.exitEv : 'auto'; // 📉⚖ v228.195
   if (f.elements.meetRep) f.elements.meetRep.value = mrpMode(c); // 📑 v228.196
   if (f.elements.reScore) f.elements.reScore.value = sfxMode(c); // 🧭 v228.202
   if (f.elements.riskEase) f.elements.riskEase.value = reMode(c); // 🛡 v228.199
@@ -2647,7 +2648,7 @@ function formToCfg(f, base = null) {
   if (f.elements.tkMaker) c.tkMaker = ['auto', 'shadow', 'off'].includes(f.elements.tkMaker.value) ? f.elements.tkMaker.value : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
   if (f.elements.yjCombo) c.yjCombo = ['auto', 'shadow', 'off'].includes(f.elements.yjCombo.value) ? f.elements.yjCombo.value : 'auto'; // 🧪 v228.193
-  if (f.elements.dynSize) c.dynSize = f.elements.dynSize.value === 'off' ? 'off' : 'on'; if (f.elements.exitEv) c.exitEv = ['auto', 'shadow', 'off'].includes(f.elements.exitEv.value) ? f.elements.exitEv.value : 'auto'; // 📉⚖ v228.195
+  if (f.elements.dynSize) c.dynSize = f.elements.dynSize.value === 'off' ? 'off' : 'on'; if (f.elements.jhSplit) c.jhSplit = f.elements.jhSplit.value === 'off' ? 'off' : 'on'; if (f.elements.exitEv) c.exitEv = ['auto', 'shadow', 'off'].includes(f.elements.exitEv.value) ? f.elements.exitEv.value : 'auto'; // 📉⚖ v228.195
   if (f.elements.reScore) { const v = f.elements.reScore.value; c.reScore = SFX_MODES.includes(v) ? v : 'auto'; } // 🧭 v228.202
   if (f.elements.riskEase) c.riskEase = f.elements.riskEase.value === 'off' ? 'off' : 'auto'; // 🛡 v228.199
   if (f.elements.meetRep) c.meetRep = ['on', 'save', 'off'].includes(f.elements.meetRep.value) ? f.elements.meetRep.value : 'on'; // 📑 v228.196

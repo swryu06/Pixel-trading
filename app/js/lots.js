@@ -12,6 +12,7 @@
 import { codeLane, teamOf, laneTeam } from './codebuy.js';
 import { STOP_EXITS } from './engine-sell.js';
 import { roundTripPct } from './risk.js';
+import { jhHalf } from './jhsplit.js'; // ✂ v228.239
 import * as S from './store.js';
 
 export const LOT = Object.freeze({ alone: 5050 /* 🤝 v228.225 혼자 팔 수 있는 최소 (빗썸 5,000원 + 1%) */, minSell: 6000, minBuy: 6000, waitMs: 30e3 }); // minBuy: 회의 몫 최소 (빗썸 최소 5,000원 + 여유 = 혼자 팔 수 있는 6,000원 · 그 아래면 안 삼)
@@ -169,7 +170,7 @@ export function installLots(P) {
   if (P.__lots) return;
   P.__lots = true;
   installLotWait(P);
-  const c0 = P.close, si0 = P.settleIntents;
+  const c0 = jhHalf(P.close), si0 = P.settleIntents; // ✂ v228.239 지훈 50% 분할 익절이면 이 몫의 반만
   try { Object.defineProperty(P, '__close0', { value: c0, configurable: true }); } catch { /* 🎯 v228.69 목표가 지정가 체결 기록용 (몫 나누기 없이 이 몫만) */ }
   // 💾 앱이 다시 켜졌을 때: 두 몫 같이 매도 기록은 맨 앞 몫에 '다시 팔기' → 그 close 가 ② 로 두 몫 같이 맞춤
   if (typeof si0 === 'function') P.settleIntents = async function (...a) {
@@ -221,9 +222,10 @@ export function installLots(P) {
       pos.sellAgain = { why, at: Date.now() }; this.save?.();
       return;
     }
-    const full = fraction >= 1 || pos.qty * (1 - fraction) * px < LOT.minSell || pos.qty * fraction * px < LOT.minSell; // close 의 6,000원 규칙과 같음
+    const js = why === 'partial' && !!pos.jhs?.on && !pos.jhs.done; // ✂ v228.239 이 몫 안에서만 반 (다른 몫과 안 섞음)
+    const full = !js && (fraction >= 1 || pos.qty * (1 - fraction) * px < LOT.minSell || pos.qty * fraction * px < LOT.minSell); // close 의 6,000원 규칙과 같음
     // 🤝 v228.225 3갈래: 이 몫 양만 팖 · 6,000원 아래로 남는 몫만 같이 · 이 몫이 작다고 큰 몫까지 팔지 않음 (예전엔 다 같이 팔았음)
-    const all = LOT_ALL.has(why), grp = all ? sibs : sibs.filter(s => s.qty * px < LOT.minSell);
+    const all = LOT_ALL.has(why), grp = all ? sibs : sibs.filter(s => s.qty * px < (s.jhs?.done ? LOT.alone : LOT.minSell)); // ✂ 반 판 뒤 남은 몫은 혼자 팔 수 있으면 따로
     if (!all && !full) return c0.call(this, pos, why, px, fraction);
     if (this.lotBusy(pos) === 'ask') return c0.call(this, pos, why, px, fraction); // 이 몫의 결과 모르는 매도를 먼저 맞춤 (그 결과를 다른 몫에 나눠 적지 않게)
     const big = !all && [pos, ...grp].reduce((a, p) => a + p.qty * px, 0) < LOT.alone ? sibs.filter(s => !grp.includes(s)).sort((a, b) => b.qty - a.qty)[0] : null; // 합쳐도 못 파는 찌꺼기 → 큰 몫에
