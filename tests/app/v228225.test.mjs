@@ -37,7 +37,7 @@ test('이름표: via → 3갈래 · 예전 보유도 자동 · 직접 주문 제
 });
 test('매수: 다른 갈래 보유는 안 막음 · 같은 갈래·직접 주문·다른 모드·결과 모름은 막음 · 다른 코드 길은 예전 그대로', () => {
   const no = (p, via) => { const { e } = engine(); e.block = () => ''; e.st.positions = [].concat(p); return e.codeNo(M, Date.now(), via); };
-  assert.equal(no(lot('m', 'meet', 30), 'hunt'), ''); assert.equal(no(lot('m', 'meet', 30), 'sqzh'), ''); assert.equal(no(lot('h', 'hunt', 30), 'tk:x'), '');
+  assert.equal(no(lot('m', 'meet', 30), 'hunt'), ''); for (const v of ['sqzh', 'desk', 'tk:x']) for (const p of [lot('m', 'meet', 30), lot('h', 'hunt', 30)]) assert.equal(no(p, v), '이미 보유 (다른 팀)', v); // 🔒 v228.238 유진은 안 겹쳐 삼
   assert.equal(no(lot('y', 'tk:a', 30), 'hunt'), '');
   for (const [p, via] of [[lot('y', 'desk', 30), 'tk:x'], [lot('h', 'hunt', 30), 'hunt'], [lot('x', 'meet', 30, { mode: 'hand' }), 'hunt'], [lot('x', 'meet', 30, { mode: 'dry' }), 'hunt'], [lot('x', 'meet', 30, { intent: 1 }), 'hunt'], [lot('m', 'meet', 30), 's2code'], [lot('m', 'meet', 30), 'reentry']]) assert.equal(no(p, via), '이미 보유', via);
 });

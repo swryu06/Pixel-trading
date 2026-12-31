@@ -13,7 +13,7 @@
 import { load, save } from './store.js';
 import { roundTripPct, beLine } from './risk.js';
 import * as J from './journal.js';
-import { laneHeld } from './codebuy.js'; // 🤝 v228.225
+import { teamOf } from './codebuy.js'; // 🔒 v228.238
 
 const fin = Number.isFinite;
 const r2 = x => Math.round(x * 100) / 100;
@@ -148,7 +148,8 @@ export const methods = {
   // 유진 신호 코인을 들고 있으면: null (안 들고 있음) | { pos } (더 사도 됨 · 다른 관문은 그대로 봄) | { no } (정직한 이유)
   deskAddHeld(m, x = {}, now = Date.now()) {
     const all = this.st?.positions || [], held = all.filter(p => p?.market === m);
-    if (!held.length || laneHeld(all, m, 'desk', this.cfg?.mode)?.sib) return null; // 🤝 v228.225 회의·하준만 가진 코인 → 더 사기가 아니라 유진 몫을 새로 삼
+    if (!held.length) return null;
+    if (held.every(p => teamOf(p) !== 'yujin')) return { no: '이미 보유 (다른 팀)' }; // 🔒 v228.238 회의·하준만 가진 코인 → 유진은 안 겹쳐 삼 · 그 보유에 더 사지도 않음
     if (deskAddOf(this.cfg) === 'off') return { no: '이미 보유' };
     const p = held[0];
     const sh = daShapeNo(p, all); if (sh) return { no: `${daHead}: ${sh}` };

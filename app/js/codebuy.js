@@ -79,6 +79,7 @@ export function laneHeld(ps, m, via, mode) {
   const h = (ps || []).filter(p => p?.market === m); if (!h.length) return '';
   const t = laneTeam(via);
   if ((t !== 'yujin' && t !== 'hajun') || h.some(p => p.mode !== mode || p.mode === 'hand' || p.srv || p.intent || teamOf(p) === t)) return { no: '이미 보유' };
+  if (t === 'yujin') return { no: '이미 보유 (다른 팀)' }; // 🔒 v228.238 대표님 결정: 회의·하준 등이 가진 코인은 유진이 안 겹쳐 삼 (하준은 예전 그대로)
   return { sib: h[0] };
 }
 export const S2_VIA = 's2code', S2_DAY = 6, S2_OPEN = 2; // 하루 횟수는 따로 st.day.nm / s2 / desk
