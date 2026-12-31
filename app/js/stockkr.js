@@ -552,6 +552,6 @@ export function makeStockKr({ io, cfg = () => ({}), writer = () => false, tossRu
     state: () => ld(),
     view: (t = now()) => { try { const st = ld(); return krView(st.day.d || st.journal.length ? st : null, { mode: krMode(C()), t }); } catch { return null; } },
     sumLines: (t = now()) => { try { const st = ld(); return st.day.d ? krSumLines(st, t) : []; } catch { return []; } },
-    info: () => ({ err: R.err, nextAt: R.nextAt, snap: R.snap ? { ok: !!R.snap.ok, krw: R.snap.krw ?? null, srv: R.snap.srv === true, mkt: R.snap.mkt?.why || '' } : null }),
+    info: () => ({ err: R.err, nextAt: R.nextAt, snap: R.snap ? { ok: !!R.snap.ok, krw: R.snap.krw ?? null, at: +R.snap.at || 0, srv: R.snap.srv === true, mkt: R.snap.mkt?.why || '' } : null }),
   };
 }

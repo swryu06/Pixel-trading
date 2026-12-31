@@ -79,7 +79,7 @@ import { anArm, anText, anMark, anTick, anAB } from './acenote.js'; // 📝 v228
 import { lmLine } from './labmemo.js'; // 📌 v228.125 연구소 메모 한 줄
 import { sidSeq } from './shortid.js'; // 🧾 회의 번호 (엔진이 방금 붙인 M-n)
 import { DPR, dprFeat, dprJudge, dprBlock, dprSay, dprHist, dprAdd, dprRecord, dprTick } from './dainpred.js'; // 🔮 v228.34 다인 거절 예측 거르기 (코드 · 0원)
-import { rwNote } from './riskwhy.js'; import { TU_RULE, tuMode } from './tgtup.js'; import { ncApply, ncMode, ncSay, ncWhy, ncStrip, ncFatal, NC_RULE, wallOn } from './neutcap.js'; // 🛡 v228.216 서진 기각은 코드로 확인된 결함만
+import { rwNote } from './riskwhy.js'; import { bcMeet } from './blockcount.js'; import { TU_RULE, tuMode } from './tgtup.js'; import { ncApply, ncMode, ncSay, ncWhy, ncStrip, ncFatal, NC_RULE, wallOn } from './neutcap.js'; // 🛡 v228.216 서진 기각은 코드로 확인된 결함만
 import { reApply } from './riskease.js'; // 🛡 v228.199
 import { AV, avKind, avBlock, avTake, avTick, avSay, avMode, avOff, avConcrete } from './acevo.js'; // 👔 v228.34 승우 거절권만
 import { dipMode } from './allin.js'; // 🚀⑥
@@ -2124,6 +2124,7 @@ async function runResearch0(llm, ctx, io) {
   orcEnd(); lcEnd(); // 🤖 v226.32 비교 묶음 · 오늘 횟수·아낀 돈
   const whyR = r => { try { const ok = passes(r, ctx); let cl = ''; try { cl = r.reason === 'insp' ? inspClaim(r.ipd) : ''; } catch { cl = ''; } return whyRes(r, { ok, need: (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0), band: ctx.cfg.probeBand || 0, claim: cl, rk: riskKo }); } catch { return {}; } }; // 🔍 v223 그림만
   cnAll(() => results.filter(Boolean).map(r => ({ m: r.market, o: passes(r, ctx) ? 'B' : r.decision === 'AVOID' ? 'A' : 'H', ...whyR(r) })), { notes, main: main?.market || null }); // 🤝 v197 심사(토론)한 후보 표시 · 🔍 v223 왜 안 샀나
+  try { bcMeet(results.filter(Boolean).map(r => ({ m: r.market, r: r.reason, ok: passes(r, ctx), wait: !!r.wait, cf: !!r.cf || !!r.insp?.audit, buy: r.ace?.decision === 'BUY' || !!r.ace?.bar, k: riskKo((r.reason === 'ace' ? r.ace : r.zen)?.risk_codes?.slice(0, 1) || []) }))); } catch { /* 🚧 v228.223 막힌 매수 세기 (기록만) */ }
   if (!main) { if (!results.length) cnShow('관망'); return { ...base, decision: 'HOLD', reason: lcut.length ? 'lowcut' : ocut.length ? 'orc' : pskip.length ? 'pskip' : 'weak', notes, ...ps }; } // 🤝 v184 다 걸렀어도 장면은 '· 관망' // 🩹 심사한 후보가 없으면 관망으로 끝냄 (빈 결과로 회의가 멈추지 않게) · 🚦 다 걸렀으면 'pskip'
   const aH = results.filter(r => r?.reason === 'ace' && r.decision === 'HOLD' && r.ace?.decision === 'HOLD').at(-1); // ⏸ v226.22 승우가 마지막으로 관망한 후보 (엔진 HOLD 간판 · 그림만)
   return { ...main, others: results.filter(r => r !== main && !extras.some(x => x.market === r.market)), extras, waits: results.map(r => r.wait).filter(Boolean), notes, ...ps, ...(aH ? { aceHold: aH.market } : {}), ...(!win && main.decision === 'BUY' ? { noPass: 1 } : {}) }; // 🔧 v226.22 고침 3: noPass = 승우 매수지만 확신 모자라 통과 못 함 (엔진 propose 가 'conf' 로 안 삼 · HOLD 간판만 봄)

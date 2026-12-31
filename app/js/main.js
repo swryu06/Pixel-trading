@@ -154,7 +154,7 @@ import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ybInstall, ybSum, ybIn, ybCard } from './yjbuy.js'; import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
-import { rwCard } from './riskwhy.js'; import { tuCard, tuSum, tuIn, TU_MODES } from './tgtup.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
+import { rwCard } from './riskwhy.js'; import { bcRows } from './blockcount.js'; import { bcCoin, bcCoinLine } from './blockfmt.js'; import { tuCard, tuSum, tuIn, TU_MODES } from './tgtup.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { ssBuild, ssMemo, ssCard } from './stkscore.js'; import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -1142,7 +1142,7 @@ async function stkTossKey() { // 🔑 서버 상태의 토스 키 참·거짓만
   return stkTossC.v;
 }
 try {
-  stkMock = makeStockMock({ io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t), tgLate: (t, key) => { const m = tgMuted(); try { tgMute(false); return tgSend(t, key); } finally { tgMute(m); } } }); // 🔴 v228.177 폰 대체 요약은 이 폰 음소거와 따로 (서버가 꺼져 있을 때만 · 보낸 뒤 기록)
+  stkMock = makeStockMock({ coinBlk: t => bcCoinLine(bcCoin(bcRows(), t)) /* 🚧 v228.223 */, io: { load: S.load, save: S.save }, cfg: () => engine.cfg || S.settings(), writer: stkWriter, base: () => relayBase(engine.cfg?.relayIP), relayKey: () => engine.cfg?.relayKey || '', tossKey: stkTossKey, tg: (t, key) => tgSend(t, key), tossRun: stkTossRun(), lateOk: () => !SRV_HOST && viewOn(engine.cfg) && stkTossC.at > 0 && stkTossC.v === null, onVisit: t => stkVisitPing(t), tgLate: (t, key) => { const m = tgMuted(); try { tgMute(false); return tgSend(t, key); } finally { tgMute(m); } } }); // 🔴 v228.177 폰 대체 요약은 이 폰 음소거와 따로 (서버가 꺼져 있을 때만 · 보낸 뒤 기록)
   setTimeout(() => { try { stkMock.start(); stkMock.step(); } catch { /* 📈 주식 모의는 코인 매매와 따로 */ } }, 8000);
 } catch (e) { console.warn('📈 주식 모의', e); stkMock = null; }
 // 📈 v228.182 작은 차트 창 주식: 일봉은 이 기계 주식 엔진 것 먼저 · 표시는 ☁️ 서버 상태 'sl' 의 mk (보기만 폰) · 아니면 이 기계 장부 (실전이면 실전 장부)

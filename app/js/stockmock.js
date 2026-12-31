@@ -10,11 +10,12 @@
 import { usDay, usDaySessions, nextUsOpenDay, etDate, kstMdHm, stockCost, stockLogPush, LOG_KEY, STOCK_MODE, LIVE_ALLOWED } from './stockcore.js';
 import { stkSandbox, stkProofJudge, STK_PROOF, stkSplitGuess, splitLabel, stkCacheRegister } from './stockguard.js';
 import { kstDate, kstHm } from './stockcore.js';
+import { bcStock, bcStockLine, bcKrw } from './blockfmt.js'; // 🚧 v228.223
 import { aiCfg, aiSumDue, aiSummaryText, aiLimitLine, AI_HARD_LINE, AI_BY } from './stockinspect.js';
 import { LIVE_KEY, liveCfg, liveGate, liveAdopt, liveRun, liveOff, liveLines, adoptFresh, liveSick, msgGate, taxAdd, taxLine } from './stocklive.js';
 import { gateMsg, slLedger, slCheck, slNeed, mkOut } from './stocklivectl.js'; // 🔴 v228.176 켜는 길 단계 알림 · 폰 카드는 서버 상태
 import { stkVisitText, sellPlanSec } from './stkvisit.js';
-import { makeStockKr, krCardSec, krMode, KR as KR_CFG, KR_OLD } from './stockkr.js'; // 🇰🇷 v228.183 국내 3칸 (50:30:20 · 실전/그림자 · 미국 장부와 따로)
+import { makeStockKr, krCardSec, krMode, KR as KR_CFG, KR_OLD, KR_TAG_KO } from './stockkr.js'; // 🇰🇷 v228.183 국내 3칸 (50:30:20 · 실전/그림자 · 미국 장부와 따로)
 
 export const MOCK_KEY = 'stockMock';
 export const MOCK_CAP_DEF = 10000;
@@ -909,7 +910,7 @@ export function evMsg(e) {
 //  tossKey(): 서버에 토스 키가 있나 (true · false · null) · tg(text, key): 텔레그램 (notify.js tgSend · 꺼짐·조용함은 거기서)
 //  🔑 v228.174 tossRun(op, arg): 서버 runner 가 서버 앱 크롬에만 넣어 준 토스 길 (폰에는 없음 → 폰은 절대 주문 못 함) · 시세(캔들)도 이 길 (예전 GET 전달 길은 토큰이 없어 실패했음)
 //  lateOk(): 이 폰이 늦은 요약을 보내도 되나 (서버가 꺼져 있을 때만 · '(늦음)')
-export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base = () => '', relayKey = () => '', tossKey = async () => null, tg = () => {}, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setI = setInterval, clrI = clearInterval, onChange = () => {}, tossRun = null, lateOk = () => false, onVisit = () => {}, tgLate = null } = {}) {
+export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base = () => '', relayKey = () => '', tossKey = async () => null, coinBlk = null, tg = () => {}, fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setI = setInterval, clrI = clearInterval, onChange = () => {}, tossRun = null, lateOk = () => false, onVisit = () => {}, tgLate = null } = {}) {
   if (STOCK_MODE !== 'mock' || LIVE_ALLOWED !== false) throw new Error('📈 주식 기본은 모의 (실전은 카드의 실전 켜기 관문으로만)');
   const M = { timer: null, busy: false, nextAt: 0, errN: 0, err: '', src: 'yahoo', note: '', toss: { at: 0, ok: false, key: null }, checkedD: '', checkedFill: '', bars: null, barsAt: 0, last: 0 };
   const KRL = makeStockKr({ io, cfg: () => { try { return cfg() || {}; } catch { return {}; } }, writer, tossRun, tg: (x, k) => tg(x, k), onVisit: x => onVisit(x), now }); // 🇰🇷 v228.183
@@ -1098,6 +1099,15 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
   }
   // 🧠 아이 하루 요약 (⚙ 시각 · 한국 시각 · 같은 날 한 번 · 모의에서도 · 서버가 꺼져 있으면 폰이 다음에 켤 때 '(늦음)')
   const SUM_KEY = 'stockSumD';
+  // 🚧 v228.223 요약 끝에: 원화 대기 현금 · 코인/주식 막힌 매수 + 이유 TOP 3 (읽기만 · 오류 나도 예전 요약 그대로 · 폰 '늦음' 요약은 서버 기록이 없어 뺌)
+  function sumX(t, us, late) {
+    if (late) return '';
+    const L = [], add = f => { try { const x = f(); if (x) L.push(x); } catch { /* 이 줄만 뺌 */ } };
+    add(() => { const c = LV.check, s = KRL.info().snap, a = c?.ok && fin(+c.krw) && c.krw != null ? { v: +c.krw, at: LV.checkAt } : null, b = s?.ok && s.krw != null ? { v: +s.krw, at: s.at || 0 } : null, k = a && b ? (b.at >= a.at ? b : a) : a || b; return bcKrw(k ? k.v : null, k?.at > 0 ? kstMdHm(k.at) : ''); });
+    add(() => (typeof coinBlk === 'function' ? coinBlk(t) : ''));
+    add(() => bcStockLine(bcStock(KRL.state(), us, t, KR_TAG_KO)));
+    return L.length ? `\n${L.join('\n')}` : '';
+  }
   function sum0() {
     const t = now(), c = C(), A = aiCfg(c), late = !writer();
     if (late && !lateOk()) return 'skip';
@@ -1107,7 +1117,7 @@ export function makeStockMock({ io, cfg = () => ({}), writer = () => false, base
     const krL = KRL.sumLines(t); // 🇰🇷 v228.183 국내 3칸 줄 (서버 앱 장부 · 폰 늦은 요약엔 없음)
     if ((!st || st.v !== 2) && !krL.length) return 'idle';
     const isL = !!lv?.live?.on, mg = ldMsg();
-    const txt = (st?.v === 2 ? stkSummary(st, t, { mode: isL ? '실전' : '모의', late, tax: isL ? ldTax(lv) : null, skip: mg?.d === kd ? +mg.skip || 0 : 0 }) : `${AI_BY} 요약 (${kstMdHm(t)})${late ? ' (늦음)' : ''}`) + (krL.length ? `\n${krL.join('\n')}` : '');
+    const txt = (st?.v === 2 ? stkSummary(st, t, { mode: isL ? '실전' : '모의', late, tax: isL ? ldTax(lv) : null, skip: mg?.d === kd ? +mg.skip || 0 : 0 }) : `${AI_BY} 요약 (${kstMdHm(t)})${late ? ' (늦음)' : ''}`) + (krL.length ? `\n${krL.join('\n')}` : '') + sumX(t, isL ? lv : null, late);
     // 🔴 v228.177 폰 대체 요약('늦음')은 음소거와 따로 보냄 · 보낸 뒤에 기록 (못 보내면 다음에 다시)
     let ok; try { ok = late && typeof tgLate === 'function' ? tgLate(txt, `stksum:${kd}`) : tg(txt, `stksum:${kd}`); } catch { ok = false; }
     if (ok === false) return 'nosend';
