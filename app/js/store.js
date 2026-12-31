@@ -19,7 +19,7 @@ export const GUARDED = Object.freeze({
   journal: Array.isArray,
   preds: Array.isArray,
 });
-export const GUARD_LABEL = { state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
+export const GUARD_LABEL = { meetCodeLog: '회의 코드 판정 기록', aceShadowBook: '승우 코드 결재 비교', state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
   // 💽 v180 큰 저장소 기록 이름 (🔔 못 쓴 기록 알림용)
   scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', newsLogCn: '⚡ 코인니스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약', bigLog: '🐘 큰 코인 4시간 기록', wrongNote: '📕 틀린 수정 오답노트', deskLog: '🎯 전담 데스크 그림자 기록' , yjbLog: '📚 유진 과거 공부 노트' };
 function checkRaw(key, raw) {
@@ -209,7 +209,7 @@ function shrinkOne(skip, own = null, ownLen = 0) {
 export const MORE_KEYS = Object.freeze(['aceCondLog', 'aceDainBook', 'aceDainLog', 'aceFlowLog', 'aceHkLog', 'aceMoreBook', 'aceMoreLog', 'aceNoteLog', 'acevoLog',
   'chaseLog', 'confirmLog', 'dainHkLog', 'depthLog', 'deskLockLog', 'dprLog', 'driftLog', 'dupWaitLog', 'exitxLog', 'fastLog', 'holdBook', 'inspLog',
   'jhCalLog', 'jhFlowLog', 'jhTmLog', 'jhUpLog', 'labIaLog', 'leadLog', 'mfeTgtLog', 'replayLog', 'rplanLog', 'simPassLog', 'sqzHistLog', 'sspLog', 'staleLog',
-  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog', 'meetRep', 'blkCntLog', 'jhCloseLog']);
+  'surgeLog', 'techLaneLog', 'tgtFitLog', 'tkWinLog', 'tpLimitLog', 'waitLog', 'wallLog', 'yjlLog', 'sgBook', 'mbBook', 'upShadowLog', 'meetRep', 'blkCntLog', 'jhCloseLog', 'meetCodeLog', 'aceShadowBook']);
 for (const k of MORE_KEYS) GUARD_LABEL[k] ??= '🗃 그림자 기록 ' + k;
 // 🧺 켤 때·소율 점검 때: 폰 저장소가 SPILL.hi% 넘으면 남은 큰 기록(SPILL.minBytes 이상 · 목록·묶음)을 큰 것부터 SPILL.lo% 밑까지 옮김
 //  어디로 옮겼는지는 큰 저장소 안 '__more' 에 (폰 저장소에 안 남김 · 백업·서버 동기화에 안 섞임)
@@ -788,6 +788,8 @@ export const DEFAULT_SETTINGS = {
   tkOffSig: 'on',                // 🛟 v228.204 유진 지는 신호 5개 끄기 (스토캐스틱·매수벽·볼린저 하단·전고점 돌파·ADX): 'on' 실제로 안 삼 (연습만) | 'off' 예전 (yjguard.js)
   meetSmall: 'on',               // 🪙 v228.232 회의 AI 반대·확신도 낮음 매수는 6,000원 (4점↑ 압도적은 ×0.5 그대로): 'on' | 'off' (smallbuy.js)
   huntBtcSmall: 'on',            // 🔥 v228.234 BTC 약할 때(20시간 평균 아래 + 1시간 −0.2%↓) 하준 새 매수는 6,000원 (안 막음): 'on' | 'off' (huntbtc.js)
+  meetCode: 'on',                // 🧮 v228.237 회의 직원 코드 전환 (민재·재윤·헌재·강혁·동헌·다인·태오·서진 · AI 는 기찬·민호·영민·승우): 'on' | 'off' 예전 방식 (meetcode.js)
+  aceNoCap: 'on',                // ♾ v228.237 승우 하루 결재 한도 없음: 'on' | 'off' aceCap 번까지 (zenoff.js)
   yjNight: 'on',                 // 🌙 v228.231 유진 새벽 0~3시 새 매수는 6,000원 (안 막음 · 하준·회의 상관없음): 'on' | 'off' 평소 크기 (yjguard.js)
   tkRot: 'h1',                   // 🛟 v228.204 유진 감시 코인: 'h1' 최근 1시간 거래대금 위 40개 | 'day' 오늘 누적 (예전)
   tkBtcTight: 'on',              // 🛟 v228.204 BTC 급락 시작 때 유진 보유분 손절선을 남은 거리 절반만큼 올림: 'on' | 'off'

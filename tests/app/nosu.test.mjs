@@ -6,6 +6,7 @@ import fs from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const U = await import('../../app/js/setups.js');
 const BSm = await import('../../app/js/buystr.js'); BSm.bsSet({ buyStrength: 'safe' });
 const A = await import('../../app/js/agents.js');

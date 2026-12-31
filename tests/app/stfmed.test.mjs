@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const A = await import('../../app/js/agents.js');
 const D = await import('../../app/js/dainplan.js');
 const F = await import('../../app/js/stf.js');
@@ -121,7 +122,7 @@ test('📏 기찬·영민 환산표: 보통 답은 새 모델 줄 → 얕게(1�
   mem.clear(); localStorage.setItem('pt.stfSt', JSON.stringify({ at, med, ana: { ph: 'rest', until: Date.now() + DAY } }));
   assert.equal(F.stfRest('ana'), true); assert.equal(F.stfLive(ON, 'ana'), true); assert.equal(F.stfAna(ON).effort, 'high');
   assert.equal(F.stfLive(OFF, 'ana'), false, '끔 = 예전 얕게 → 얕게 표');
-  assert.match(read('app/js/agents.js'), /calOf\(stfA && \(a === 'NOVA' \|\| a === 'VIBE' \|\| /);
+  assert.match(read('app/js/agents.js'), /: stfA && \(a === 'NOVA' \|\| a === 'VIBE' \|\| /);
   assert.match(read('app/js/agents.js'), /const stfA = \(\(\) => \{ try \{ return stfLive\(ctx\.cfg, 'ana'\); \}/);
 });
 
@@ -139,7 +140,7 @@ test('📘 글: README 맨 위 v228.87 · 1층 모델 줄·알림·⚙ 칸·설�
   assert.match(html, /Haiku 매우 깊게/, '승우 글 (v228.87 매우 깊게)');
   assert.match(read('app/js/kit.js'), /'토론·리스크·기찬·영민 보통 · 4명 코드'/);
   assert.match(F.stfLine(OFF, []), /토론·리스크 Haiku 보통/);
-  assert.match(read('app/sw.js'), /pt-v228\.236/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.236'/);
+  assert.match(read('app/sw.js'), /pt-v228\.237/); assert.match(read('app/js/update.js'), /APP_V = 'v228\.237'/);
 });
 
 test('v228.87 주석: 1층 Haiku 직원은 깊게라고 안 함', () => {

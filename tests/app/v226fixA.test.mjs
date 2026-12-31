@@ -17,6 +17,7 @@ const R = await import('../../app/js/realtime.js');
 const K = await import('../../app/js/kimp.js');
 const { methods: W } = await import('../../app/js/engine-watch.js');
 const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 
@@ -225,7 +226,7 @@ test('⏱ ⑳ 스캘핑 1분봉 수치는 지금 기준 (실시간만): 40분째
   assert.equal(live.ret5m, 0); assert.equal(live.value5mVsAvg, 0); assert.equal(live.upBars10m, 0); assert.equal(live.lastTradeAgoMin, 40);
   const old = TA.scalpFeatures(c1, null);
   assert.ok(old.value5mVsAvg > 10, '재생은 예전 그대로'); assert.equal(old.lastTradeAgoMin, undefined);
-  assert.match(read('app/js/market.js'), /scalpFeatures\(normCandles\(await api\.candles\(p\.market, 1, 120\)\.catch\(\(\) => \[\]\)\), p\.c5, Date\.now\(\)\)/);
+  assert.match(read('app/js/market.js'), /c1 = normCandles\(await api\.candles\(p\.market, 1, 120\)\.catch\(\(\) => \[\]\)\); p\.sf = scalpFeatures\(c1, p\.c5, Date\.now\(\)\)/);
 });
 
 test('🩹 ㉑ 지난 봉(to) 요청: 429·5xx 는 다른 형식으로 다시 안 보냄 (9번 → 3번) · 빈 배열·오류로 형식을 굳히지 않음', async () => {

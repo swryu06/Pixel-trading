@@ -6,6 +6,7 @@ import { taroPairs, taroEvidence, taroDecide, taroPromoNow, taroCtx, shadowTurn,
 import { learnRows, rankSkill, calibFit, teamWeights, agreeOf, ALL, AG, FX, CALIB } from '../../app/js/scorelearn.js';
 import { agentStats } from '../../app/js/journal.js';
 import { save, load, DEFAULT_SETTINGS } from '../../app/js/store.js';
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 import { runResearch } from '../../app/js/agents.js';
 
 const SCALP_CFG = { ...DEFAULT_SETTINGS, wFloor: 'off', devil: 'off', scoreCenter: 'off' /* ⚖🗣 v228.x 끔 = 예전 합계·예전 결재 · ⚖ v228.x 영점 끔 */, wgtKeep: 'off', stfPlan: 'off', style: 'scalp' };

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const Z = await import('../../app/js/zenoff.js');
 const A = await import('../../app/js/agents.js');
 const N = await import('../../app/js/names.js');
@@ -177,6 +178,6 @@ test('💸 다인 못 봄(도현도 없음) → ⭐ 지름길 없음 (🚩 선�
 });
 
 test('📦 v192: 서비스 워커 pt-v198 · README v192', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.236';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.237';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🔧 v192 도현 빼기 버그 고침/); assert.match(md, /서비스 워커 `pt-v192`/); assert.match(md, /\*\*v192\*\*/);
 });

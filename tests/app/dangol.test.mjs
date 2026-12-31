@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as S from '../../app/js/store.js';
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 import * as D from '../../app/js/dangol.js';
 import * as M3 from '../../app/js/meet3.js';
 import { SCALP } from '../../app/js/sim.js';

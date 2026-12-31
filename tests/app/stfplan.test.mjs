@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const A = await import('../../app/js/agents.js');
 const D = await import('../../app/js/dainplan.js');
 const F = await import('../../app/js/stf.js');
@@ -217,7 +218,7 @@ test('⚙ 설정 4곳 · 모델 칸 stf · 📋 한 줄 · 서버 → 폰', () =
 
 test('📏 환산표: 1층 모델 중엔 기찬·영민은 원래 점수 (얕게 답으로 배운 표를 안 씀) · 끄면 예전처럼', () => {
   const src = read('app/js/agents.js');
-  assert.match(src, /calOf\(stfA && \(a === 'NOVA' \|\| a === 'VIBE' \|\| /);
+  assert.match(src, /: stfA && \(a === 'NOVA' \|\| a === 'VIBE' \|\| /);
   assert.match(src, /const ccA = cc \|\| stfA/);
   // 🔧 v228.76 검사: codeCrew 끈 대표님 → 재윤·헌재가 AI → 코드 · AI 답으로 배운 표를 안 씀
   assert.match(src, /\(!cc && \(a === 'DIANA' \|\| a === 'LEVI'\)\)\) \? null : ctx\.calib/);
@@ -246,10 +247,10 @@ test('🧪 e2e.cjs 는 예전 모델 흐름을 봄 (stfPlan off · stfV1 이미 
   assert.match(read('tests/app/e2e.cjs'), /codeCrew: false, stfPlan: 'off', stfV1: 1/);
 });
 
-test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.236', () => {
+test('📖 README 맨 위 v228.76 · 서비스 워커 pt-v228.237', () => {
   const rd = read('app/README.md');
   assert.ok(rd.includes('\n## v228.80 🧠 1층 직원 모델 정리 (토론·리스크 Haiku 아주 깊게 · 기찬·영민 깊게 · 하준·민재·헌재·재윤 코드)'));
-  assert.match(read('app/sw.js'), /pt-v228\.236/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
+  assert.match(read('app/sw.js'), /pt-v228\.237/); assert.match(read('app/sw.js'), /'js\/stf\.js'/);
   // 고정 파일은 안 건드림
   assert.ok(read('app/js/engine.js').trimEnd().endsWith('installSp(Engine);'));
   assert.ok(!/stfPlan|from '\.\/stf\.js'/.test(read('app/js/engine.js')), 'engine.js 그대로'); assert.ok(!read('app/js/broker.js').includes('stfPlan'));

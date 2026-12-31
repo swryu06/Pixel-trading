@@ -5,6 +5,7 @@ import fs from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const U = await import('../../app/js/setups.js');
 const BSm = await import('../../app/js/buystr.js'); BSm.bsSet({ buyStrength: 'safe' }); // 💪 v196: 이 파일은 v195 문턱 그대로 (🛡 신중 = 기대 0.15 · 합의 5/6)
 const { blitzPlan } = await import('../../app/js/codecrew.js');
@@ -412,7 +413,7 @@ test('📐 학습·기록·엔진: parts.SETUP 를 학습이 봄 (쌓이기 전�
 
 test('📦 v195: SW pt-v198 + setups.js · ⚙ chartScalp (켬 기본 · 👥 묶음 · 화면 칸) · 기록 카드 · 스캔 연결 · README', () => {
   const sw = read('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228.236';$/m); assert.match(sw, /'js\/setups\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.237';$/m); assert.match(sw, /'js\/setups\.js'/);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url))) if (f.endsWith('.js')) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.equal(S.DEFAULT_SETTINGS.chartScalp, 'on'); assert.deepEqual(U.SU_MODES, ['on', 'off']);
   assert.equal(U.suOn({ style: 'scalp' }), true); assert.equal(U.suOn({ style: 'scalp', chartScalp: 'off' }), false); assert.equal(U.suOn({ style: 'swing' }), false);

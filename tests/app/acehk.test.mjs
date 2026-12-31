@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const A = await import('../../app/js/agents.js');
 const H = await import('../../app/js/acehk.js');
 const L = await import('../../app/js/llm.js');
@@ -387,7 +388,7 @@ test('⚡ v228.87 값 어림: Haiku 매우 깊게 최악(입력 2천 + 출력 16
   const [i, o] = L.PRICES['claude-haiku-5-5'];
   assert.equal(H.AH_KRW.hk, Math.round((2000 * i + H.AH.maxTok.xhigh * o) / 1e6 * 1450));
   assert.match(H.ahLine({}, [], Date.now()), /1\.5 아래 Haiku 매우 깊게\(≈12원\) · 이상 Sonnet 5\.6 보통\(≈30원\)/);
-  assert.match(read('app/js/settingsui.js'), /aceHk: \['crew', '[^']*', '1\.5 아래 Haiku 매우 깊게 · 이상 Sonnet 보통'\]/);
+  assert.match(read('app/js/settingsui.js'), /aceHk: \['crew', '[^']*', '기본은 늘 Haiku 중간'\]/);
   assert.match(read('app/js/store.js'), /aceHk: 'on',.*Haiku 매우 깊게\(xhigh/);
   assert.match(read('app/js/main.js'), /1\.5점 아래 claude-haiku-5-5 매우 깊게 · 이상 claude-sonnet-5-6 보통/);
   for (const f of ['app/index.html', 'app/js/settingsui.js', 'app/js/kit.js', 'app/js/main.js', 'app/js/store.js']) assert.ok(!read(f).split('\n').some(l => /승우|aceHk|am-ACE|ahUse/.test(l) && /Haiku 아주 깊게|claude-haiku-5-5 아주 깊게/.test(l)), f);

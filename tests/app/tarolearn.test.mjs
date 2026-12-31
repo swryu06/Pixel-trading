@@ -8,6 +8,7 @@ import { tuneAnalyst, tuneTaro, runTune, tuneState, checkRevert, rescore, flips,
 import { meetStat } from '../../app/js/scorelearn.js';
 import { taroMap, taroScale, taroCard } from '../../app/js/taropromo.js';
 import { save, load, DEFAULT_SETTINGS } from '../../app/js/store.js';
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 import { runResearch } from '../../app/js/agents.js';
 
 const K0 = knobs('TARO_CODE', null);

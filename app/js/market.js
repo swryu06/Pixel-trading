@@ -19,6 +19,8 @@ import { liveSetup, suOn, suPick, suLine, suState, suReady, capOf, stopCapOf } f
 import { bsKnobs } from './buystr.js';
 import { tfPick, tfOn } from './setupstf.js'; import { thinOn, thinPick, thinOrder, depthOf, thinLow, thinFloor } from './thincoin.js'; import { lstOn, lstSeenStore, lstNote, lstWatching } from './listing.js'; import { suWorth } from './setups.js'; // 📐🪙🆕 v203 // 💪 v196 매수 강도
 import { stage1, wideOn, wideMin, countApi, wideNote as wideNote0 } from './widescan.js'; // 🔭 v175 전체 코인 1단계 훑기 (받은 시세만 · 2단계 봉은 상위 30개만)
+import { mxOf, obOf, mcOn } from './meetcode.js'; // 🧮 v228.237 회의 코드 전환: 받은 봉·호가에서 바로 셈 (요청 0)
+const mxTry = (cfg, o) => { try { return mcOn(cfg) ? mxOf(o) : null; } catch { return null; } };
 
 // 일봉 → TradingAgents riskOf/relativeOf 입력 (코인은 1년 365일)
 const daily = cs => ({ dates: cs.map(k => k.candle_date_time_kst.slice(0, 10)), values: cs.map(k => +k.trade_price), perYear: 365 });
@@ -241,7 +243,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
           const sim = { ...simScalpRef(bars, rtOf(spc, m), f.price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: spc, hot: false, top: false };
           let su = null; if (suOn(cfg)) { try { su = liveSetup(bars, { cf, rt: rtOf(spc, m), st: suSt(), market: m, cap: stopCapOf(cfg), buyCap: capOf(cfg) }); } catch { su = null; } }
           if (su && f.price > 0) su.price = f.price;
-          scoredX.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: false, focus: false, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
+          const mx = mxTry(cfg, { c5, c15, c60 });
+          scoredX.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: false, focus: false, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}), ...(mx ? { mx } : {}) });
           return;
         }
         allBars.push(bars); series.push({ market: m, bars });
@@ -252,7 +255,8 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
         if (suOn(cfg) && tfOn(cfg)) { try { su = await tfPick(su, { api: ghost ? null : api, market: m, c15, rt: rtOf(spc, m), st5: suSt(), cap: stopCapOf(cfg), buyCap: capOf(cfg), hot: !!sp?.hot?.includes(m) }); } catch { /* 📐 v203 1분봉·15분봉 자리 (실패하면 5분봉 그대로) */ } }
         if (su) su = rsLive(m, bars, su, { cf, rt: rtOf(spc, m), cap: stopCapOf(cfg), buyCap: capOf(cfg), on: cfg.research !== 'off' }); // 🔬 v201 수빈 연구 규칙: 그림자 채점 · 채택된 것만 📐 자리로 (오류는 안 던짐)
         if (su && f.price > 0) su.price = f.price; /* 🔧 v199 스캔 때 지금 가격 (1분·15분·연구 자리도 · 고른 뒤) */
-        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}) });
+        const mx = mxTry(cfg, { c5, c15, c60 });
+        scored.push({ market: m, name: names[m] || m, f, c5, q: quickScore(f), fav: fav.includes(m), focus: !!fo, sim, ...(cf ? { cf } : {}), ...(su ? { su } : {}), ...(mx ? { mx } : {}) });
         return;
       }
       scored.push({ market: m, name: names[m] || m, f, q: quickScore(f), fav: fav.includes(m), sim: { ...simCoin(c15, f, cfg, minutesLeft, c60, spc, null), price: f.price, atr: f.atrPct, spread: spc }, ...(cf ? { cf } : {}) });
@@ -352,11 +356,11 @@ export async function snapshot(api0, cfg, log = () => {}, { minutesLeft = 240, h
     p.seenAt = Date.parse(at); // 늦은 신호 검사용: 이 가격을 본 시각
     if (scalp) { p.hot = !!p.sim.hot && !p.sim.top; p.sizeMult = +((p.sim.weather?.mult ?? 1) * (p.hot ? HOT_MULT : 1) * (p.thin || p.listing ? 0.5 : 1)).toFixed(2); /* 🪙🆕 v203 ×0.5 */ p.boStats = boStats; p.sqStats = sqStats; }
     p.ticker = { price: +t.trade_price, chg24h: +(t.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(t.acc_trade_price_24h) };
-    { const ob = (books || []).find(b => b.market === p.market); p.book = bookImbalance(ob); p.aw = askWalls(ob); } // 🧱 aw: v228.216 큰 매도벽 (AI 자료엔 안 넣음)
+    { const ob = (books || []).find(b => b.market === p.market); p.book = bookImbalance(ob); p.aw = askWalls(ob); if (mcOn(cfg)) p.obk = obOf(ob); } // 🧱 aw: v228.216 큰 매도벽 (AI 자료엔 안 넣음)
     p.global = global[sym] || null;
     p.deriv = derivs[sym] || null;
     p.kimchi = p.global ? kimchi(p.ticker.price, usdt, p.global.price) : null;
-    if (scalp) { p.sf = scalpFeatures(normCandles(await api.candles(p.market, 1, 120).catch(() => [])), p.c5, Date.now()); }
+    if (scalp) { const c1 = normCandles(await api.candles(p.market, 1, 120).catch(() => [])); p.sf = scalpFeatures(c1, p.c5, Date.now()); const m1 = c1.length ? mxTry(cfg, { c1 }) : null; if (m1) p.mx = { ...(p.mx || {}), ...m1 }; }
     if (scalp && p.c5) { try { p.vf = volFeatures(p.c5); } catch { p.vf = null; } } // 📊 매물대·MFI·OBV (받은 5분봉 · 요청 0 · 기록만)
     if (scalp && p.c5) { try { const mv = mv30Of(p.c5); if (mv != null) p.mv30 = mv; } catch { /* 👔 v228.x 작전 현실화 · 없으면 0.5% */ } } // 👔 v228.x 보통 30분 움직임 % (받은 5분봉 · 요청 0)
     delete p.c5;
@@ -401,6 +405,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
   const sp = Number.isFinite(spreadPct(ob)) ? +spreadPct(ob).toFixed(3) : MAX_SPREAD_PCT;
   const scalp = isScalp(cfg);
   const c5 = scalp ? normCandles(await api.candles(market, 5, 200)) : null;
+  const c1 = c5 ? normCandles(await api.candles(market, 1, 120).catch(() => [])) : null, mx = c5 ? mxTry(cfg, { c1, c5, c15, c60 }) : null;
   const rt = roundTrip(cfg, market, sp);
   const sim = scalp ? { ...simScalpRef(await history5(api, market, c5), rt, +tk.trade_price, noiseFactor().x), price: f.price, atr: f.atrPct, spread: sp }
     : { ...simCoin(c15, f, cfg, minutesLeft, c60, sp, c5), price: f.price, atr: f.atrPct, spread: sp };
@@ -409,7 +414,7 @@ export async function coinPick(api, cfg, market, name, minutesLeft = 240) {
     market, name, f, q: quickScore(f), sim, team,
     ticker: { price: +tk.trade_price, chg24h: +(tk.signed_change_rate * 100).toFixed(2), value24hKRW: Math.round(tk.acc_trade_price_24h) },
     book: bookImbalance(ob), aw: askWalls(ob), seenAt: Date.now(),
-    ...(c5 ? { sf: scalpFeatures(normCandles(await api.candles(market, 1, 120).catch(() => [])), c5, Date.now()) } : {}),
+    ...(c5 ? { sf: scalpFeatures(c1, c5, Date.now()) } : {}), ...(mx ? { mx, obk: obOf(ob) } : {}),
     ...newNums(cfg, market, c5), // 📊 기록만 (캐시 · 받은 봉)
     ...(c5 ? (mv => (mv != null ? { mv30: mv } : {}))((() => { try { return mv30Of(c5); } catch { return null; } })()) : {}), // 👔 v228.x 보통 30분 움직임 % (작전 현실화)
   };

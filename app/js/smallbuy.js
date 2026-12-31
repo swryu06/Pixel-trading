@@ -9,7 +9,7 @@ export const SB = Object.freeze({ krw: MB_MIN, strong: 4 });
 export const EASE_AT = Date.parse('2026-12-31T15:39:00+09:00'); // 회의 완화(v228.214~219)가 다 올라간 시각 → 그 뒤만 따로 셈
 export const sbOn = cfg => cfg?.meetSmall === 'on' && cfg.mode !== 'hand';
 const strong = res => { const s = bmRow(res)?.total ?? res?.meetTotal; return s != null && Math.round(+s * 100) / 100 >= SB.strong; };
-export const sbWeak = res => !!res && !strong(res) && !!(res.bm || res.ai?.bm || res.ai?.nc || res.riskEased || res.cfd?.cgr || (/^w(ait|break)$/.test(res.via || '') && res.pick?.nc6)); // nc6: 대기 작전 결재
+export const sbWeak = res => !!res && (!!res.ai?.mc6 || (/^w(ait|break)$/.test(res.via || '') && res.pick?.nc6 === 2)) /* 🧮 v228.237 회의 코드: 경고 중간·민호 반대·손익비 낮음 → 점수와 상관없이 6,000원 */ || !!res && !strong(res) && !!(res.bm || res.ai?.bm || res.ai?.nc || res.riskEased || res.cfd?.cgr || (/^w(ait|break)$/.test(res.via || '') && res.pick?.nc6)); // nc6: 대기 작전 결재
 // 주문 직전 → 줄였으면 true (나눠 사기 계획은 합쳐서 6,000원 한 번)
 export function sbFix(pd, cfg = {}) {
   if (!pd?.plan?.sm6 || !sbOn(cfg) || !(+pd.krw > 0)) return false;

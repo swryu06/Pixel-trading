@@ -5,6 +5,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const { sceneIndex, neighbors, analystLine, judgeLine, sceneLines, sceneBlock, sceneMark, SCENE, SCENE_HEAD, _resetScenes } = await import('../../app/js/scenes.js');
 const { save, DEFAULT_SETTINGS } = await import('../../app/js/store.js');
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const { splitSystem } = await import('../../app/js/llm.js');
 const { runResearch, sceneNotes } = await import('../../app/js/agents.js');
 

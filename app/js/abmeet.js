@@ -590,7 +590,7 @@ export function abSum(cfg = {}, now = Date.now(), o = {}) {
   const sx = T.filter(t => t && !t.gone && fin(+t.pct) && ((t.ai?.wm && +t.ai.wmk <= 0.5) || t.ai?.mf)).slice(-20).map(t => +t.pct);
   const v = {
     m: B.m || 0, sg: B.sg || 0, pre: { ...B.pre }, post: { ...B.post }, rej: Object.entries(B.rej || {}).sort((a, b) => b[1] - a[1]).slice(0, 4),
-    cap: [cm.n, cm.max, fin(cm.at) ? cm.at : 0, cw.n, cw.max, fin(cw.at) ? cw.at : 0],
+    cap: [cm.n, fin(cm.max) ? cm.max : 0, fin(cm.at) ? cm.at : 0, cw.n, cw.max, fin(cw.at) ? cw.at : 0],
     st: Object.fromEntries(STAFF.map(s => [s, [ratio(B.st?.[s]), ratio(st7[s])]])), top, parts,
     sx: [sxMode(cfg) === 'live' ? 1 : 0, sx.length, sx.length ? r2(sx.reduce((a, b) => a + b, 0) / sx.length) : null],
     ...(fin(+st.mb?.last) && st.mb.last > 0 ? { ago: Math.max(0, Math.floor((now - st.mb.last) / 60e3)) } : {}), mb: st.mb?.d === d ? +st.mb.n || 0 : 0,
@@ -625,9 +625,9 @@ export function abLines(x) {
   const t = at => (at > 0 ? hm(at) : '');
   const out = [
     `오늘 회의 ${x.m}번 · 회의 매수 ${x.mb}건${fin(x.ago) ? ` · 마지막 ${x.ago}분 전` : ''} · ⭐ 압도적 길 ${x.sg}번`,
-    `승우 앞: 점수 미달 ${P.weak || 0} · 🔮 ${P.orc || 0} · 🧑‍⚖️ 한도 ${P.zocap || 0} (${cap[0] ?? 0}/${cap[1] ?? 0}${cap[2] ? ` · ${t(cap[2])} 다 씀` : ''}) · 🔍 감사 ${P.insp || 0} · 📝 다인 관망 ${P.zen || 0} · 🧱 코드 바닥(R:R) ${P.floor || 0} · 🛡 위원회 ${P.risk || 0}`,
+    `승우 앞: 점수 미달 ${P.weak || 0} · 🔮 ${P.orc || 0} · 🧑‍⚖️ 한도 ${P.zocap || 0} (${cap[0] ?? 0}${cap[1] ? `/${cap[1]}` : "번 · 한도 없음"}${cap[2] ? ` · ${t(cap[2])} 다 씀` : ''}) · 🔍 감사 ${P.insp || 0} · 📝 다인 관망 ${P.zen || 0} · 🧱 코드 바닥(R:R) ${P.floor || 0} · 🛡 위원회 ${P.risk || 0}`,
     `승우 뒤: 기각 ${Q.rej || 0}${x.rej?.length ? ` (${x.rej.map(([k, n]) => `${ko(k)} ${n}`).join(' · ')})` : ''} · 기준 미달 ${Q.bar || 0} · 확신 기준 ${Q.conf || 0} · 🎚 확신도 ${Q.lowconf || 0} · 💸 수수료 ${Q.fee || 0} · 기타 ${Q.etc || 0} · 매수 ${Q.buy || 0}`,
-    `승우 결재: 회의 ${cap[0] ?? 0}/${cap[1] ?? 0}${cap[2] ? ` (${t(cap[2])} 다 씀)` : ''} · 작전 ${cap[3] ?? 0}/${cap[4] ?? 0}${cap[5] ? ` (${t(cap[5])} 다 씀)` : ''}`,
+    `승우 결재: 회의 ${cap[0] ?? 0}${cap[1] ? `/${cap[1]}` : "번 · 한도 없음"}${cap[2] ? ` (${t(cap[2])} 다 씀)` : ''} · 작전 ${cap[3] ?? 0}/${cap[4] ?? 0}${cap[5] ? ` (${t(cap[5])} 다 씀)` : ''}`,
     `찬성률 오늘/7일: ${STAFF.map(s => `${STAFF_KO[s]} ${x.st?.[s]?.[0] ?? '—'}/${x.st?.[s]?.[1] ?? '—'}%`).join(' · ')}`,
     x.top?.length ? `거절 이유 Top 3 (7일 · 샀다면 20분/60분 · 비용 뺌): ${x.top.map(([k, n, g, a, b]) => `${ko(k)} ${n}건${g ? ` ${sg(a)}/${sg(b)}%` : ' (채점 전)'}`).join(' · ')}` : '거절 이유: 아직 기록 없음',
     `B안: ${AB_PARTS.map(k => { const p = x.parts?.[k] || []; return p[0] === 3 ? `${AB_KO[k]} 정찰 실전 (${k === 's' ? '' : `×${AB.scK} · `}증명 ${Math.min(p[4] || 0, AB.proofN)}/${AB.proofN}${p[4] ? ` · 합 ${sg(p[5])}%` : ''})` : `${AB_KO[k]} ${PH_KO[p[0] ?? 1]} (그림자 ${p[1] || 0}건${fin(p[2]) ? ` ${sg(p[2])}% t ${p[3]}` : ''}${p[0] === 2 ? ` · 실전 ${p[4]}건 합 ${sg(p[5])}%` : ''})`; }).join(' · ')}`,

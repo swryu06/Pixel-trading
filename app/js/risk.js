@@ -77,11 +77,13 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   targetPct = scalp ? clamp(targetPct, Math.max(stopPct * SCALP.targetMult, rt * 3), Math.max(SCALP.targetMax, stopPct * SCALP.targetMult)) // ⚡ 60분 안에 닿을 만한 곳까지만
     : Math.max(targetPct, stopPct * 1.5, rt * 3);
   // 🧱 v228.224 매도벽 아래로 낮춘 목표 (plan.wt · wallhold.js): 벽 위로 다시 안 올림 · 지금 값으로 +0.6%·손익비 1.5배가 깨졌으면 안 삼
-  let wtNo = '';
+  let wtNo = '', mcNo = '';
   if (plan.wt?.tg > 0) {
     targetPct = Math.min(plan.target_price > 0 ? plan.target_price : plan.wt.tg, plan.wt.tg) / price * 100 - 100;
     if (!(targetPct >= 0.6 - 1e-9 && targetPct >= stopPct * 1.5 - 1e-9)) wtNo = `매도벽 아래 목표 +${targetPct.toFixed(2)}% · 손절 −${stopPct.toFixed(2)}% → 최소 조건(+0.6% · 손익비 1.5배)에 모자람`;
   }
+  // 🧮 v228.237 회의 코드 계획 (plan.mct · meetcode.js): 강혁·다인이 정한 목표 그대로 (위로 안 올림) · 지금 값이 목표에 거의 닿았으면 안 삼
+  if (plan.mct && scalp) { targetPct = plan.target_price > 0 ? (plan.target_price / price - 1) * 100 : 0; if (!(targetPct > rt + 1e-9)) { mcNo = `값이 목표에 거의 닿아 남은 폭 ${targetPct.toFixed(2)}%`; targetPct = Math.max(targetPct, 0); } }
   const riskKRW = Math.min(equity * cfg.riskPerTradePct / 100, dayLossLeftKRW);
   const byRisk = riskKRW / ((stopPct + rt) / 100);
   const byCap = equity * cfg.maxPositionPct / 100;
@@ -109,7 +111,7 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
     const floor = floorKRW({ cfg, equity, stopPct, dayLossLeftKRW }) * fm;
     if (cash * 0.995 + held < floor) out.reject = `현금 ${Math.floor(cash).toLocaleString()}원으로는 최소 크기 ${Math.ceil(floor - held).toLocaleString()}원(평소의 ${Math.round(floorK * 100)}%)을 못 채워 사지 않음 (찔끔 매수 방지)`;
   }
-  WT_MISS = !!wtNo && !out.reject; if (WT_MISS) out.reject = wtNo;
+  WT_MISS = !!wtNo && !out.reject; if (WT_MISS) out.reject = wtNo; else if (mcNo && !out.reject) out.reject = mcNo;
   return out;
 }
 

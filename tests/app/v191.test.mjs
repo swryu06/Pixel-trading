@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const Z = await import('../../app/js/zenoff.js');
 const A = await import('../../app/js/agents.js');
 const D = await import('../../app/js/debatestats.js');
@@ -54,7 +55,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.doesNotMatch(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.doesNotMatch(read('app/js/settingsui.js'), /zenOff: \[/);
   localStorage.setItem('pt.settings', JSON.stringify({ zenOff: false })); S.zenOffAlways(); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).zenOff, true, '📝 v229 저장된 끔 → 켬');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.236';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.237';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 

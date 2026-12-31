@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const C = await import('../../app/js/crewnow.js');
 const U = await import('../../app/js/settingsui.js');
 const { STF } = await import('../../app/js/stf.js');
@@ -22,7 +23,7 @@ test('👥 17명 · 이름·어디서 · 기본 설정이면 1층 Haiku 보통 �
   for (const k of ['NOVA', 'VIBE', 'BULL', 'BEAR']) assert.equal(row(rs, k).how, 'Haiku 보통', k);
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.equal(row(rs, k).how, 'Haiku 보통 (늦으면 코드)', k);
   for (const k of ['TARO', 'DIANA', 'LEVI']) assert.match(row(rs, k).how, /^코드/, k);
-  assert.match(row(rs, 'ACE').how, new RegExp(`Haiku 매우 깊게 · Sonnet 5\\.6 보통 \\(점수 ${AH.lo} 기준\\)`));
+  assert.match(row(rs, 'ACE').how, /Haiku 중간/);
   assert.equal(row(rs, 'SIM').how, '코드 (시뮬) · 💪 강한 코인 (연습만)'); assert.equal(row(rs, 'TAPE').how, '코드');
   assert.match(row(rs, 'WATCH').where, /^다른 일/); assert.match(row(rs, 'CHIEF').where, /^다른 일/); assert.match(row(rs, 'DESK').where, /^다른 일/);
   assert.ok(row(rs, 'ACE').buy && row(rs, 'BULL').buy && !row(rs, 'WATCH').buy);
@@ -80,7 +81,7 @@ test('👥 ☁️ 서버 보기: 서버 상태(sf·mx·ah·dh)로 · 이 폰 저
   assert.match(row(rs, 'AGGR').how, /↩ 깊게로 쉬는 중/);
   assert.equal(row(rs, 'BULL').how, 'Haiku 보통');
   assert.equal(row(rs, 'LEVI').how, '코드+Haiku 깊게 해석');
-  assert.match(row(rs, 'ACE').how, /Haiku 매우 깊게/, '서버는 쉼 아님');
+  assert.match(row(rs, 'ACE').how, /Haiku 중간/, '서버는 쉼 아님');
   assert.match(row(rs, 'INSP').how, /Haiku 계획 쉼/);
   // 지난 쉼은 쉼 아님
   assert.equal(C.crewRows(cfg0(), C.crewState({ sf: { rest: { dbt: NOW - 1 } } }, NOW)).find(r => r.k === 'BULL').how, 'Haiku 보통');

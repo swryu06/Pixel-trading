@@ -46,9 +46,11 @@ export const zoSure = ip => !!ip && !ip.tmp && ip.v === 'B' && fin(+ip.P) && fin
 export const aceCapOf = cfg => { const r = cfg?.aceCap, v = r == null || r === '' ? NaN : Math.round(+r); return fin(v) ? clamp(v, ZO.capMin, ZO.capMax) : ZO.cap; };
 //  🔓 v228.x A안 2: 기본 80 → 160 · 대기 작전 재확인·결재(kind 'w')는 따로 셈 ('zoCapW' · 자기 한도 ZO.capW · 회의 결재 한도를 안 깎음 · 막지는 않음 예전처럼)
 //   at: 그날 한도를 다 쓴 시각 (🔎 관문 현황 카드 '다 쓴 때')
+// ♾ v228.237 (대표님 "결재 한도도 없애") ⚙ aceNoCap 'on'(기본) = 회의 결재 한도 없음 (횟수는 계속 셈 · 하루 AI 예산은 그대로)
+export const aceNoCap = cfg => cfg?.aceNoCap === 'on';
 export function capRead(now = Date.now(), cfg, kind = 'm') {
   const k = kind === 'w' ? 'w' : 'm', d = kstDay(now), s = load(k === 'w' ? 'zoCapW' : 'zoCap', null), ok = s && s.d === d;
-  return { d, n: ok && fin(+s.n) ? +s.n : 0, max: k === 'w' ? ZO.capW : aceCapOf(cfg), ...(ok && fin(+s.at) ? { at: +s.at } : {}) };
+  return { d, n: ok && fin(+s.n) ? +s.n : 0, max: k === 'w' ? ZO.capW : aceNoCap(cfg) ? Infinity : aceCapOf(cfg), ...(ok && fin(+s.at) ? { at: +s.at } : {}) };
 }
 export function capTake(now = Date.now(), kind = 'm', cfg) {
   const k = kind === 'w' ? 'w' : 'm', c = capRead(now, cfg, k), n = c.n + 1;
@@ -204,7 +206,7 @@ const tTxt = c => (c.t != null ? `t ${c.t} · ${c.days}일${zoSureT(c) ? ' · �
 export function zoCard(list = preds(), cfg = {}, log = timingLog(), now = Date.now()) {
   const s = zoStats(list), on = cfg?.zenOff !== false, c = capRead(now, cfg), ts = timingStats(log);
   const chip = (t, k = '') => `<span class="chip${k ? ' ' + k : ''}">${esc(t)}</span>`;
-  const head = `<div class="chips">${chip(on ? '🧑‍⚖️ 판정 단계 빼기 켬' : '⚙ 꺼짐 (예전: 옛 판정)', on ? 'live' : 'dim')}${chip(`판정: ${VERDICT_TXT[s.verdict]}`, s.verdict === 'zen' ? 'flatten' : s.verdict === 'dain' ? 'trade' : 'dim')}${chip(`오늘 승우 ${c.n}/${c.max}`, c.n >= c.max ? 'flatten' : '')}</div>`;
+  const head = `<div class="chips">${chip(on ? '🧑‍⚖️ 판정 단계 빼기 켬' : '⚙ 꺼짐 (예전: 옛 판정)', on ? 'live' : 'dim')}${chip(`판정: ${VERDICT_TXT[s.verdict]}`, s.verdict === 'zen' ? 'flatten' : s.verdict === 'dain' ? 'trade' : 'dim')}${chip(fin(c.max) ? `오늘 승우 ${c.n}/${c.max}` : `오늘 승우 ${c.n}번 · 한도 없음`, c.n >= c.max ? 'flatten' : '')}</div>`;
   const P = s.past, N = s.now;
   const past = `<details><summary>예전 짝 자료 (옛 판정·다인 둘 다 본 후보 ${P.n}개${P.pend ? ` · 채점 대기 ${P.pend}` : ''})</summary>`
     + (P.n ? cl('옛 판정 통과 (매수 판정)', P.zen.pass) + cl('옛 판정 막음 (관망·회피)', P.zen.block) + `<p class="note">옛 판정 거르는 실력 (통과 − 막음): ${tTxt(P.zen)}${P.zen.m != null ? ` · 하루 평균 ${pc(P.zen.m)}` : ''}</p>`
