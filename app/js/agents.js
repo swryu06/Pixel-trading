@@ -2433,7 +2433,7 @@ function rpEditSay(sh, views, pick, io) {
     return rp;
   } catch { return null; }
 }
-const rpAceLine = (rp, ok, live) => `${ok ? '✅ 최종 계획서 결재' : '✖ 관망이라 최종 계획서는 안 씀'}: ${sheetLine(rp.f)}${ok ? (live ? ' (🟢 실전: 이 숫자로 주문)' : ' (그림자: 주문은 원래 계획서 · 결과만 비교)') : ''}`;
+const rpAceLine = (rp, ok, live) => `${ok ? '✅ 최종 계획서 결재' : '✖ 관망이라 최종 계획서는 안 씀'}: ${sheetLine(rp.f)}${ok ? (live ? ' (🟢 실전: 이 숫자로 주문)' : ' (매수는 진행 · 손절·목표는 원래 계획서로 주문, 고친 숫자는 비교만)') : ''}`;
 async function riskTeamRun({ llm, ctx, io, note, pick, sc, cc, strong, plan, dataText, riskMore, scRisk, rpSh = null, hk = false }) {
   if (hk) return riskTeamHaiku({ llm, ctx, io, note, pick, sc, strong, plan, dataText, riskMore, scRisk });
   let views = null;

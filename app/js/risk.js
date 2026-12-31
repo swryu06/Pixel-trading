@@ -87,9 +87,11 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1) * fm;
   const sizeK = rawK > 0 ? Math.max(rawK, floorK) : 0;
   const base = stopPct > s0 + 1e-12 ? Math.min(riskKRW / ((s0 + rt) / 100), byCap) * (s0 + rt) / (stopPct + rt) : Math.min(byRisk, byCap); // 📐 v228.111 넓힌 손절: 손절까지 잃는 돈(원)이 넓히기 전과 같게
-  const krw = Math.floor(Math.min(base * sizeK, cash * 0.995));
+  const krw0 = Math.floor(Math.min(base * sizeK, cash * 0.995));
+  // 🪙 v228.215 회의 매수(plan.minFit)만: 줄이기가 겹쳐 최소 금액 아래면 최소 금액으로 (평소 크기 base·현금이 되는 때만 → 손실 한도·한 코인 한도 안)
+  const mf = +plan.minFit || 0, up = mf > 0 && rawK > 0 && krw0 < mf && base >= mf && cash * 0.995 >= mf, krw = up ? mf : krw0;
   const out = {
-    krw, sizeK: +sizeK.toFixed(2), ...(rawK > 0 && rawK < floorK ? { raisedFrom: +rawK.toFixed(2) } : {}), stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2),
+    krw, sizeK: +(up ? krw / base : sizeK).toFixed(2), ...(up ? { minUp: krw0 } : rawK > 0 && rawK < floorK ? { raisedFrom: +rawK.toFixed(2) } : {}), stopPct: +stopPct.toFixed(2), targetPct: +targetPct.toFixed(2),
     stop: price * (1 - stopPct / 100), target: price * (1 + targetPct / 100),
     maxLossKRW: Math.round(krw * (stopPct + rt) / 100),
   };
