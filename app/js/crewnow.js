@@ -79,7 +79,7 @@ export function crewRows(cfg = {}, S = crewState(null)) {
   const dm = dhMode(cfg), dh = S.dh || { p: 'shadow' };
   const insp = dm === 'ai' ? `${modelKo(amOf(cfg, 'ZEN'))} 계획 (AI)` : dm === 'on' || (dm === 'shadow' && dh.p === 'promoted') ? `Haiku ${EFF_KO[DP.dhEffort]} 계획 · 감사는 코드` : dm === 'shadow' && dh.p === 'rest' ? `코드 (Haiku 계획 쉼${fin(+dh.u) ? ` ~${md(+dh.u)}` : ''})` : dm === 'shadow' ? '코드 (Haiku 계획은 그림자)' : '코드';
   const ahOn = ahMode(cfg) === 'on', ahR = !!S.ah?.rest;
-  const ace = ahOn && !ahR ? cfg.aceOnly === 'hk' ? 'Haiku 중간' : `${AH_NAME.x} · ${AH_NAME.s} (점수 ${AH.lo} 기준)` : `${modelKo(amOf(cfg, 'ACE'))} 점수별 깊이${ahOn && ahR ? ` (↩ 쉬는 중${fin(+S.ah?.until) ? ` ~${md(+S.ah.until)}` : ''})` : ''}`;
+  const ace = ahOn && !ahR ? cfg.aceOnly === 'hk' ? (cfg.aceFast === 'on' ? 'Haiku 빠르게 (5줄)' : 'Haiku 중간') : `${AH_NAME.x} · ${AH_NAME.s} (점수 ${AH.lo} 기준)` : `${modelKo(amOf(cfg, 'ACE'))} 점수별 깊이${ahOn && ahR ? ` (↩ 쉬는 중${fin(+S.ah?.until) ? ` ~${md(+S.ah.until)}` : ''})` : ''}`;
   const chief = [cfg.chiefReport !== false ? `보고 ${modelKo(CHIEF_MODEL)}` : '', cfg.research !== 'off' ? `연구 ${modelKo(REVIEW_MODEL)}` : ''].filter(Boolean).join(' · ') || '꺼짐';
   // 💪 v228.93 strongPick · deskStrong (strongslot sgLive 와 같은 판정: on 늘 · off 안 씀 · auto 는 증명된 실전일 때만)
   const sgOn = w => { const m = sgMode(cfg, w); return m === 'on' || (m === 'auto' && S.sg?.[w] === 'live'); };

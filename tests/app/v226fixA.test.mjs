@@ -17,7 +17,7 @@ const R = await import('../../app/js/realtime.js');
 const K = await import('../../app/js/kimp.js');
 const { methods: W } = await import('../../app/js/engine-watch.js');
 const { DEFAULT_SETTINGS } = await import('../../app/js/store.js');
-Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 

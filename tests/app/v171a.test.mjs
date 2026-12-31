@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
-Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const N = await import('../../app/js/numbers.js');
 const I = await import('../../app/js/inspect.js');
 const J = await import('../../app/js/journal.js');
@@ -386,6 +386,6 @@ test('📦 v171: ⚙ 회색 구간·같은 몰림 · 📸 줄 · 📋 장치 · 
   for (const id of ['grayzone', 'burst', 'scenegate']) { const x = rows.find(r => r.at(-1) === id); assert.ok(x && x[1] && !/undefined|NaN|못 읽음/.test(x.join(' ')), id); }
   const { JOBS } = await import('../../app/js/jobs.js');
   assert.ok(JOBS.VIBE.devices.includes('grayzone')); assert.ok(JOBS.NEUT.devices.includes('scenegate')); assert.ok(JOBS.DIANA.devices.includes('burst'));
-  assert.match(read('sw.js'), /^const V = 'pt-v228.239';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.240';$/m);
   assert.match(read('README.md'), /^## 🧭 v171 /m);
 });

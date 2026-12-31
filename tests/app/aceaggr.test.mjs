@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+Object.assign(S.DEFAULT_SETTINGS, { aceFast: 'off' }); // ⚡ v228.240 빠른 결재 전 요청을 보는 시험
 const A = await import('../../app/js/agents.js');
 const G = await import('../../app/js/aceaggr.js');
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');

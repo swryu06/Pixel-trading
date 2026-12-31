@@ -145,8 +145,8 @@ test('🎯 ⑥ 쉼 · 재진입: 이긴 뒤 바로 · 진 뒤 15분 · 오늘 �
   assert.equal(D.coinRest([t(5 * 60e3, -0.5)], 'KRW-A', now).kind, 'cool');
   assert.equal(D.coinRest([t(20 * 60e3, -0.5)], 'KRW-A', now), null, '15분 지나면 다시');
   assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-A', now), null, '2번은 안 쉼 (v228: 3번)');
-  const two = D.coinRest([t(120 * 60e3, -0.5), t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-A', now);
-  assert.equal(two.kind, 'day'); assert.equal(two.until, KST('2026-12-02T00:00:00'));
+  const two = D.coinRest([t(120 * 60e3, -0.5), t(90 * 60e3, -0.5), t(20 * 60e3, -0.5)], 'KRW-A', now);
+  assert.equal(two.kind, 'day'); assert.equal(two.until, now + 10 * 60e3); // 🚫 v228.240 오늘 끝까지 → 30분
   assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5)], 'KRW-B', now), null, '다른 코인은 그대로');
   assert.equal(D.coinRest([t(90 * 60e3, -0.5), t(40 * 60e3, -0.5, { via: 'codeLane' })], 'KRW-A', now), null, '데스크 매매만 셈');
   const many = Array.from({ length: 15 }, (_, i) => t((2 + i) * 86400e3 / 10, i % 3 ? 0.2 : -0.6));

@@ -6,7 +6,7 @@ import { scalpExit, checkExit, sizePlan } from '../../app/js/risk.js';
 import { scalpFeatures } from '../../app/js/ta.js';
 import { runResearch } from '../../app/js/agents.js';
 import { DEFAULT_SETTINGS } from '../../app/js/store.js';
-Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 import * as J from '../../app/js/journal.js';
 
 const L = x => Math.log(1 + x / 100);

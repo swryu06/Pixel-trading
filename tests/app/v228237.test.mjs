@@ -93,7 +93,7 @@ const run = async (over = {}, cons = 'approve') => {
 test('회의 끝까지: AI 는 기찬·영민·민호·승우만 · 계획은 코드 · 근거 기록이 남음', async () => {
   const { r, calls, reqs, said } = await run();
   assert.equal(r.decision, 'BUY', JSON.stringify([r.decision, r.reason, r.board, said.slice(-6)])); for (const w of ['TARO', 'DIANA', 'LEVI', 'BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT', 'ZEN']) assert.ok(!calls.includes(w), calls.join(','));
-  assert.equal(calls.filter(w => w === 'CONS').length, 1); const a = reqs.find(q => q.who === 'ACE'); assert.equal(a.effort, 'medium'); assert.equal(r.plan.mct, 1); assert.ok(r.plan.target_price > 1007 && r.plan.stop_price >= 988);
+  assert.equal(calls.filter(w => w === 'CONS').length, 1); const a = reqs.find(q => q.who === 'ACE'); assert.equal(a.effort, 'low'); assert.equal(a.noThink, true); assert.equal(a.user.split('\n').length, 5); if (process.env.MC_SHOW) console.log(a.user, a.system.length); assert.equal(r.plan.mct, 1); assert.ok(r.plan.target_price > 1007 && r.plan.stop_price >= 988);
   for (const w of ['BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT', 'CONS']) assert.ok(said.some(x => x[0] === w), w);
   const L1 = M.mcLog(); assert.ok(L1.some(x => x.fn === 'scores')); const m = L1.find(x => x.fn === 'meet'); assert.ok(m.out.decide_risk_verdict.why.length); assert.equal(M.aceBook().pend.length, 1); if (process.env.MC_SHOW) console.log(JSON.stringify(m, null, 1));
 });

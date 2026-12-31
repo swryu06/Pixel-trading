@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] ?? null };
 const S = await import('../../app/js/store.js');
-Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const O = await import('../../app/js/opendebate.js');
 const U = await import('../../app/js/settingsui.js');
 const { runResearch } = await import('../../app/js/agents.js');
@@ -293,7 +293,7 @@ test('🧩 화면·설정·버전: ⚙ openDebate (👥 묶음) · 🚪 카드 �
   const main = read('app/js/main.js');
   assert.match(main, /c\.openDebate = f\.elements\.openDebate\.value !== 'false'/);
   assert.match(main, /ogCard\(J\.preds\(\), J\.trades\(\), engine\.cfg\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.239';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.240';$/m); assert.ok(sw.includes("'js/opendebate.js'"));
   const md = read('app/README.md'); assert.match(md, /## 🗣 v188 토론 항상 열기/); assert.match(md, /서비스 워커 `pt-v198`/);
 });
 

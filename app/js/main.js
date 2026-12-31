@@ -150,7 +150,7 @@ import { pbInstall, pbNow, pbHtml, pbLine } from './proofboard.js'; // 🧪 v228
 import { spInstall, spLoad as shpLoad, spIn as shpIn, spHtml as shpHtml, setupSp } from './shprune.js'; // 🧹 v228.69 오래된 그림자 정리 (고리 · 📋 · 버튼)
 import { drInstall, drSum, drHtml } from './deskres.js'; // 🎯 v228.50 유진 결과 한 줄 · 못 삼 텔레그램 (고리 · 현황판 한 줄)
 import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './depthcap.js'; // 🛡 v228.46 리스크팀 현황판 두 줄
-import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; import { jsInstall } from './jhsplit.js'; // 📉⚖ v228.195
+import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; import { jsInstall } from './jhsplit.js'; import { msInstall } from './minsell.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { ybInstall, ybSum, ybIn, ybCard } from './yjbuy.js'; import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
@@ -999,6 +999,7 @@ try { kcInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔐 v228.69 �
 try { dzInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📉 v228.195 매수 금액 조절 (sfInstall 사다리 바깥 고리 · 못 달면 예전 크기) */ }
 try { xeInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* ⚖ v228.195 파는 방법 고르기 (못 달면 예전 그대로) */ }
 try { jsInstall(engine, { on: () => !S.srvView() }); } catch { /* ✂ v228.239 지훈 분할 익절 (⚖ 바깥 고리 · 못 달면 예전 그대로) */ }
+try { msInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧱 v228.240 못 파는 코인 막기 */ }
 try { sfxInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧭 v228.202 */ }
 try { reInstall(engine, { trades: () => J.trades(), on: () => !S.srvView() }); } catch { /* 🛡 v228.199 */ }
 try { mrpInstall(engine, { on: () => !S.srvView(), secrets: () => SECRET_KEYS.map(k => engine.cfg?.[k]).filter(v => typeof v === 'string') }); } catch { /* 📑 v228.196 회의 리포트 · 코드 자습 (못 달면 예전 회의 그대로) */ }
@@ -2366,7 +2367,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) f.elements.meetSmall.value = c.meetSmall === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) f.elements.huntBtcSmall.value = c.huntBtcSmall === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceFast) f.elements.aceFast.value = c.aceFast === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) f.elements.yjNight.value = c.yjNight === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
@@ -2621,7 +2622,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) c.meetSmall = f.elements.meetSmall.value === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) c.huntBtcSmall = f.elements.huntBtcSmall.value === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceFast) c.aceFast = f.elements.aceFast.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) c.yjNight = f.elements.yjNight.value === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';

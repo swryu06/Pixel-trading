@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
-Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const A = await import('../../app/js/agents.js');
 const H = await import('../../app/js/acehk.js');
 const L = await import('../../app/js/llm.js');
@@ -270,7 +270,7 @@ test('⚙ 네 곳 (기본 · 설정 줄 · 화면 칸 · 읽기/저장) · v177 
   assert.match(read('app/sw.js'), /'js\/acehk\.js'/);
   const ag = read('app/js/agents.js');
   assert.match(read('app/js/review.js'), /who: 'ACE', bill: 'ACE_REV'/, '복기는 그대로 (설정 모델)');
-  assert.equal((ag.match(/ahAsk\(llm, q, ah\)/g) || []).length, 5, '회의 결재 · 대기 작전 결재 · 눌림 재확인 · 👔 v228.111 숫자표 다시 묻기 · 🗣 v228.x 사는 쪽 의견 듣고 다시');
+  assert.equal((ag.match(/ahAsk\(llm, q, ah\)/g) || []).length, 3, '회의 결재(다시 묻기 두 곳도 같은 askA · v228.240) · 대기 작전 결재 · 눌림 재확인');
   assert.ok(!/ahAsk/.test(read('app/js/review.js')));
   assert.match(read('app/README.md'), /\n## v228\.60 👔 승우 Haiku \(코드 점수 1\.5 아래 깊게 · 1\.5 이상 아주 깊게 · 손해면 Fable 로 자동 복귀\)/);
 });

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
-Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
+Object.assign(S.DEFAULT_SETTINGS, { meetCode: 'off', aceNoCap: 'off', aceFast: 'off' }); // 🧮 v228.237 이 파일은 끔 = 예전 회의를 시험 (켬은 v228237.test.mjs)
 const A = await import('../../app/js/agents.js');
 const L = await import('../../app/js/lowcut.js');
 const { aceHoldPop } = await import('../../app/js/engine.js');
@@ -157,8 +157,8 @@ test('💸 아낀 돈 = 실제 직원 평균 비용(7일 비용 ÷ 부른 수) �
 });
 
 test('🤖 버전 · SW · README', () => {
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.239';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.239'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.240';$/m); assert.ok(sw.includes("'js/lowcut.js'"));
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.240'/);
   assert.match(read('app/README.md'), /v228\.4/);
   assert.match(read('app/js/journal.js'), /lowcut: \['🤖 코드 점수 1점 이하'/);
 });

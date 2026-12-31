@@ -8,7 +8,7 @@ import { Broker, noFill } from './broker.js';
 import { load, save } from './store.js';
 import { bookNow } from './book.js';
 
-export const DC = Object.freeze({ cap: 0.10, minKRW: 5000, minShare: 0.5, key: 'depthLog', keepDays: 14, keepLast: 30, popMs: 120e3 });
+export const DC = Object.freeze({ cap: 0.10, minKRW: 6000 /* 🧱 v228.240 5,000원은 떨어지면 못 팖 */, minShare: 0.5, key: 'depthLog', keepDays: 14, keepLast: 30, popMs: 120e3 });
 const fin = Number.isFinite;
 export const dcOn = cfg => cfg?.depthCap !== 'off';
 export const dcCap = cfg => { const v = +cfg?.depthCapPct; return fin(v) && v >= 0.02 && v <= 1 ? v : DC.cap; };

@@ -62,10 +62,10 @@ test('🏁① 관문: 55%↑ 만 · 못 보면 안 삼 · 순위 밖 · 끔이�
   const acc = (k, a) => Object.fromEntries([...Array.from({ length: 45 }, (_, i) => [`KRW-T${i}`, k * 1e9]), ['KRW-A', a]]), polls = a => [{ at: Date.now() - 40 * 60e3, acc: acc(1, 0) }, { at: Date.now(), acc: acc(2, a) }];
   assert.match((await run({ polls: polls(1e6) })).no, /40위 밖/); assert.equal((await run({ polls: polls(9e9) })).no, '');
 });
-test('🏁④ 3연패 24시간 · 4연패 72시간 · 이기면 풀림 · 다른 코인·회의 매수는 안 셈', () => {
-  const L = [tr('A', -1, 5), tr('A', -1, 4), tr('A', -1, 3)];
-  assert.equal(F.blackOf(L.slice(1), 'A', NOW), null); assert.equal(F.blackOf(L, 'A', NOW).n, 3); assert.equal(F.blackOf(L, 'B', NOW), null); assert.equal(F.blackOf(L, 'A', NOW + 22 * HH), null);
-  assert.ok(F.blackOf([...L, tr('A', -1, 1)], 'A', NOW + 60 * HH)); assert.equal(F.blackOf([...L, tr('A', 1, 1)], 'A', NOW), null); assert.equal(F.blackOf(L.map(t => ({ ...t, via: 'reentry' })), 'A', NOW), null);
+test('🏁④ 3연패 30분 · 4연패도 30분 · 이기면 풀림 · 다른 코인·회의 매수는 안 셈', () => {
+  const L = [tr('A', -1, 5), tr('A', -1, 4), tr('A', -1, 0.2)];
+  assert.equal(F.blackOf(L.slice(1), 'A', NOW), null); assert.equal(F.blackOf(L, 'A', NOW).n, 3); assert.equal(F.blackOf(L, 'B', NOW), null); assert.equal(F.blackOf(L, 'A', NOW + 0.4 * HH), null);
+  assert.ok(F.blackOf([...L, tr('A', -1, 0.1)], 'A', NOW + 0.3 * HH)); assert.equal(F.blackOf([...L, tr('A', -1, 0.1)], 'A', NOW + 0.5 * HH), null); assert.equal(F.blackOf([...L, tr('A', 1, 0.1)], 'A', NOW), null); assert.equal(F.blackOf(L.map(t => ({ ...t, via: 'reentry' })), 'A', NOW), null);
 });
 test('🏁② 되돌리기: 5연속 손실 · 10번 합계 −3% · 한 번 되돌리면 유지 · 끄면 새로', () => {
   mem.clear(); const said = [], sent = [], e = { cfg: { yjWide: 'on' }, ui: { say: (w, t) => said.push(t) } }, send = (t, k) => { sent.push([t, k]); return true; };

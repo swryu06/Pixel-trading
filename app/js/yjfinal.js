@@ -2,7 +2,7 @@
 //  ① 진입: 최근 1시간 거래대금 위 40개 + 최근 1분 시장가 매수 체결 55%↑ 일 때만 삼 (못 보면 안 삼) · 유진의 모든 길 ⚙ tkFlow55
 //  ② 목표·손절 ×1.25 + 금액 ×0.8 (잃는 돈은 그대로) · 5번 연속 손실 또는 최근 10번 합계 −3% 이하면 예전 폭으로 자동 복구 + 텔레그램 ⚙ yjWide (끔 → 켬 하면 다시 시작)
 //  ③ 만기 예외의 추세 재기 (yjhold.js 에 적어 둠) ⚙ yjHold
-//  ④ 같은 코인 3연패 → 24시간 안 삼 · 그 뒤 또 지면 72시간 (이기면 풀림 · 거래 일지에서 셈 → 다시 켜도 유지) ⚙ yjBlack
+//  ④ 같은 코인 3연패 → 30분 안 삼 · 그 뒤 또 지면 또 30분 (v228.240 대표님 "연속손실코인 제한 30분" · 예전 24·72시간 · 이기면 풀림 · 거래 일지에서 셈 → 다시 켜도 유지) ⚙ yjBlack
 //  ⑤ 집중 15: 유진이 번 코인 → 전담 코인 → 거래대금 순 15개는 평소 금액 · 먼저 삼 / 나머지·많이 출렁이는 코인은 ×0.5 ⚙ yjFocus
 import { load, save } from './store.js';
 import { isYjCoin, hourVal, buyShare, hourSwing, flowRows, YG2 } from './yjguard.js';
@@ -12,7 +12,7 @@ import { tgSend } from './notify.js';
 import { trendOf, yhSet, yhOn, yhTrend } from './yjhold.js';
 
 const fin = Number.isFinite, H = 3600e3;
-export const YF = Object.freeze({ key: 'yjFinSt', top: 40, pass: 55, waitMs: 1500, wide: 1.25, lossN: 5, sumN: 10, sumMax: -3, keep: 200, blackN: 3, black1: 24 * H, black2: 72 * H,
+export const YF = Object.freeze({ key: 'yjFinSt', top: 40, pass: 55, waitMs: 1500, wide: 1.25, lossN: 5, sumN: 10, sumMax: -3, keep: 200, blackN: 3, blackMs: H / 2,
   focus: 15, half: 0.5, minKrw: 6000, provN: 3, provMs: 30 * 24 * H, swN: 30, tickMs: 20e3, soonMs: 3 * 60e3 });
 export const yfSt = () => { let s = null; try { s = load(YF.key, null); } catch { s = null; } s = s && typeof s === 'object' && !Array.isArray(s) ? s : {}; return { ...s, wd: Array.isArray(s.wd) ? s.wd.filter(x => Array.isArray(x) && x[0]) : [] }; };
 const put = s => { try { save(YF.key, s); } catch { /* 다음에 */ } };
@@ -25,9 +25,9 @@ export function blackOf(trades, m, now = Date.now(), mode = null) {
   const T = yfMine(trades, mode).filter(t => t.market === m); let n = 0;
   for (let i = T.length - 1; i >= 0 && T[i].pct < 0; i--) n++;
   if (n < YF.blackN) return null;
-  const until = tms(T.at(-1)) + (n === YF.blackN ? YF.black1 : YF.black2); return until > now ? { until, n } : null;
+  const until = tms(T.at(-1)) + YF.blackMs; return until > now ? { until, n } : null;
 }
-export const blackList = (trades, now = Date.now(), mode = null) => [...new Set(yfMine(trades, mode).filter(t => now - tms(t) < YF.black2).map(t => t.market))].map(m => ({ m, ...blackOf(trades, m, now, mode) })).filter(x => x.n);
+export const blackList = (trades, now = Date.now(), mode = null) => [...new Set(yfMine(trades, mode).filter(t => now - tms(t) < YF.blackMs).map(t => t.market))].map(m => ({ m, ...blackOf(trades, m, now, mode) })).filter(x => x.n);
 
 // ① 1시간 거래대금 위 40개 (자료가 20분 안 모였으면 null → 순위는 안 봄)
 export function topSet(eng, now = Date.now()) {
@@ -43,7 +43,7 @@ const count = (k, m) => { try { const c = `${k}|${m}`, t = Date.now(); if (t - (
 export async function yfGate(eng, m, trades, now = Date.now(), o = {}) {
   const pass = +o.pass > 0 ? +o.pass : YF.pass;
   const c = eng?.cfg || {};
-  if (c.yjBlack === 'on') { const b = blackOf(trades, m, now, c.mode); if (b) { count('black', m); return { no: `🚫 ${b.n}번 연속 손실 코인 쉼 (${Math.max(1, Math.ceil((b.until - now) / H))}시간 남음)` }; } }
+  if (c.yjBlack === 'on') { const b = blackOf(trades, m, now, c.mode); if (b) { count('black', m); return { no: `🚫 ${b.n}번 연속 손실 코인 쉼 (${Math.max(1, Math.ceil((b.until - now) / 60e3))}분 남음)` }; } }
   if (c.tkFlow55 !== 'on') return { no: '' };
   const T = topSet(eng, now); if (T?.length && !T.includes(m)) { count('top', m); return { no: `1시간 거래대금 ${YF.top}위 밖` }; }
   if (Number.isFinite(o.b)) { if (o.b < pass) { count('flow', m); return { no: `매수 체결 ${o.b}% < ${pass}%`, b: o.b }; } return { no: '', b: o.b }; }
@@ -143,7 +143,7 @@ export function yfCard(cfg, trades = [], esc = s => String(s), now = Date.now())
   return `<p class="note">🏁 매수 관문 (1시간 거래대금 위 ${YF.top}개 + 매수 체결 ${YF.pass}%↑): ${cfg?.tkFlow55 === 'on' ? `켬 · 오늘 막음: 체결 ${+no.flow || 0} · 체결 모름 ${+no.unk || 0} · 순위 밖 ${+no.top || 0}` : '끔'}`
     + `<br>↔ 목표·손절 ×${YF.wide} (금액 ×0.8): ${cfg?.yjWide !== 'on' ? '끔' : s.back ? `↩ 예전 폭으로 되돌림 (${esc(s.back.why)})` : `켬 · ${W.n}번 합계 ${pc(W.s)}`}`
     + `<br>⏳ 만기 예외 (본전 위 + 추세 → 120분까지): ${cfg?.yjHold === 'on' ? '켬' : '끔'}`
-    + `<br>🚫 연패로 쉬는 코인: ${cfg?.yjBlack !== 'on' ? '끔' : B.map(b => `${esc(b.m.slice(4))} (${b.n}연패 · ${Math.max(1, Math.ceil((b.until - now) / H))}시간)`).join(' · ') || '없음'}`
+    + `<br>🚫 연패로 쉬는 코인: ${cfg?.yjBlack !== 'on' ? '끔' : B.map(b => `${esc(b.m.slice(4))} (${b.n}연패 · ${Math.max(1, Math.ceil((b.until - now) / 60e3))}분)`).join(' · ') || '없음'}`
     + `<br>🎯 집중 ${YF.focus}: ${cfg?.yjFocus !== 'on' ? '끔' : (s.foL || []).map(([m, k]) => `${k === 'win' ? '⭐' : ''}${esc(m)}`).join(' · ') || '고르는 중'} (⭐ 유진이 번 코인 · 나머지는 금액 절반)</p>`
     + `<table class="sb"><tr><th>살 때 매수 호가</th><th>거래</th><th>승률</th><th>평균</th></tr>${row('주문의 5~10배', D[0])}${row('10~20배', D[1])}${row('20배 이상', D[2])}</table>`;
 }

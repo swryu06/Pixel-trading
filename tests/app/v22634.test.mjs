@@ -258,7 +258,7 @@ test('깊이를 안 주는 다른 승우 요청(대기 작전 결재 · 눌림 �
   assert.deepEqual(seen.map(b => [b.output_config.effort, b.messages.length, b.max_tokens, (b.betas || []).includes(L.EFFORT_BETA)]), [['medium', 1, 16000, false], ['medium', 1, 16000, false]]);
   for (const b of seen) assert.equal(b.thinking, undefined);
   const src = read('app/js/agents.js');
-  assert.equal((src.match(/ftAsk\(llm, q, f\)\)\((\{|aReq, ft\))/g) || []).length, 2, /* 👔 v228.111 회의 결재 요청을 aReq 로 (숫자표 다시 묻기가 같은 지시문) */ '🔧 고침 1: 점수별 깊이는 매수 결재 두 곳 (회의 결재 · 대기 작전 도착 결재) · 👔 v228.46 Haiku 끔일 때');
+  assert.equal((src.match(/ftAsk\(llm, q, f\)\)\(\{/g) || []).length + +/askA = [^\n]*ftAsk\(llm, q, ft\)/.test(src), 2, /* ⚡ v228.240 회의 결재는 askA 로 */ /* 👔 v228.111 회의 결재 요청을 aReq 로 (숫자표 다시 묻기가 같은 지시문) */ '🔧 고침 1: 점수별 깊이는 매수 결재 두 곳 (회의 결재 · 대기 작전 도착 결재) · 👔 v228.46 Haiku 끔일 때');
   assert.match(src, /effort: 'high', who: 'ACE', aceCache: true,\n  \}\), r = r0\.json;/, '눌림 재확인 그대로 (👔 v228.46 Haiku 끔이면 llm.ask)');
   assert.match(src, /effort: 'medium', who: 'ACE', aceCache: true,\n    \}, ft\)\);/, '대기 작전 결재: 작전을 만든 회의 점수로 깊이');
   assert.match(src, /const ft = ftPick\(\{ cs: w\?\.cs \}\)/);
@@ -443,9 +443,9 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.239';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.240';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.239'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.240'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

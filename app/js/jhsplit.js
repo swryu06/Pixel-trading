@@ -2,20 +2,20 @@
 //  대상: 산 금액 10,500원↑ 인 회의·하준 보유 (유진·🐘·📦·📈 3단계·직접 주문은 제 매도 계획 그대로)
 //  ① 반 매도: 엔진 close 의 'partial' 길 그대로 → 실제 체결된 양만큼 남은 수량·산 돈을 줄임 (일부 체결도 맞음)
 //  ② 남은 반: 손절선 ≥ 산 값 +0.15% (왕복 비용이 더 크면 그 값) · 최고가 따라 올림 (폭 = 처음 손절 폭, 0.8~3%) · 시간 한도는 그대로
-//  ③ 반쪽 둘 중 하나라도 5,050원 밑이면 (빗썸 최소 5,000원 + 1%) 전부 익절 · 반 매도가 3번 실패해도 전부 익절
-//  엔진의 '반쪽 6,000원' 기준은 다른 매도에 그대로 두고, 이 매도만 5,050원으로 봄 (engine.js 는 안 바꿈 · lots.js 가 jhHalf 로 감쌈)
+//  ③ 반쪽 둘 중 하나라도 5,250원 밑이면 (빗썸 최소 5,000원 + 5%) 전부 익절 · 반 매도가 3번 실패해도 전부 익절
+//  엔진의 '반쪽 6,000원' 기준은 다른 매도에 그대로 두고, 이 매도만 5,250원으로 봄 (engine.js 는 안 바꿈 · lots.js 가 jhHalf 로 감쌈)
 //  손절·비상 정지·하루 한도·30분 쿨다운은 안 건드림 · ⚙ jhSplit 'on' | 'off' · AI 0원
 import { roundTripPct, isDeskPos, isTkPos, isSqzhPos } from './risk.js';
 import { laneTeam } from './codebuy.js';
 
-export const JS = Object.freeze({ minCost: 10500, frac: 0.5, minLeg: 5050, bePct: 0.15, tries: 3 });
+export const JS = Object.freeze({ minCost: 10500, frac: 0.5, minLeg: 5250 /* 🧱 v228.240 5,050 → 5,250: 급락해도 5,000원 밑으로 안 남게 */, bePct: 0.15, tries: 3 });
 export const jsOn = cfg => cfg?.jhSplit !== 'off';
 const costOf = p => +p?.origCost || +p?.cost || 0;
 // 이 보유가 분할 익절 대상인가 (금액 · 갈래 · 아직 안 나눔)
 export const jsOk = (p, cfg) => jsOn(cfg) && !!p && +p.entry > 0 && +p.qty > 0 && p.mode !== 'hand' && !p.srv && !p.hodl && !p.jhs?.off && !p.ran && !p.partialDone && !p.halfDone
   && costOf(p) >= JS.minCost * 0.999 && laneTeam(p.via) !== 'yujin' && !isDeskPos(p) && !isTkPos(p) && !isSqzhPos(p) && !p.dk && !p.tk && !p.big4 && !p.dca && !p.tp3 && !p.grid && !p.scout;
 export const jsBe = (p, cfg) => p.entry * (1 + Math.max(JS.bePct, roundTripPct(cfg) || 0) / 100);
-// 지금 값 px 에서 나눌 수 있나: 파는 반 · 남는 반 (본절 값으로 떨어져도) 모두 5,050원↑
+// 지금 값 px 에서 나눌 수 있나: 파는 반 · 남는 반 (본절 값으로 떨어져도) 모두 5,250원↑
 export const jsLegs = (p, px, cfg) => p.qty * JS.frac * px >= JS.minLeg && p.qty * (1 - JS.frac) * Math.min(px, jsBe(p, cfg)) >= JS.minLeg;
 const say = (e, t) => { try { e.ui?.say?.('WATCH', t); } catch { /* 말만 */ } };
 const f0 = n => Math.round(n).toLocaleString('ko-KR'), fp = n => (n >= 100 ? f0(n) : String(+(+n).toPrecision(5)));

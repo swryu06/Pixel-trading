@@ -18,7 +18,7 @@
 //  ⑥ 손절: 구조(5분 저점·매수벽) 아래 · 최소 폭 max(0.3%, 호가 차이×2, 비용) · 1.2% 넘으면 안 삼
 //     📏 (deskwide.js · ⚙ deskWide): 1.2% 넘으면 상한 clamp(1.2, 2.5×ATR5m%, 2.5) · 손실 한도 안 → 크기 ×(1.2÷손절%) (잃는 돈 그대로 · dk.wide · 그림자 wd 는 증명에 안 셈)
 //        최근 넓은 손절 15번 합 < 0 → 3일 1.2% 고정 · 목표 = 성격 배수 × ATR · 0.6R 에서 본전 · 30분까지
-//     · 이긴 뒤엔 다음 신호에 다시 · 진 뒤 15분 쉼 · 오늘 연속 3번 지면 오늘 쉼 · 최근 실전 15번 합계 < 0 이면 3일 쉼
+//     · 이긴 뒤엔 다음 신호에 다시 · 진 뒤 15분 쉼 · 오늘 연속 3번 지면 30분 쉼 · 최근 실전 15번 합계 < 0 이면 3일 쉼
 //  ⑦ 증명: 코인마다 그림자 먼저 (매수호가 아래로 체결이 찍혀야 지정가 체결 · 손절·본전·시간 청산은 미끄러짐 포함)
 //     → 그 코인이 데스크에 들어온 뒤(고르기에 쓴 줄 말고) 줄만 · 30분 안 겹치는 줄은 한 묶음 → 30묶음↑ · 평균 > 0 · t ≥ 2
 //     · 그 코인 🧪 운 거르기 통과 · 데스크 전체 🧪 '안 됨' 아님 → 🟢 실전
@@ -62,7 +62,7 @@ export const DK = Object.freeze({
   flowMs: 60e3, flowKeep: 6 * 60e3, sampMs: 10e3, sampKeep: 360, sampMin: 30, p80: 0.8, p75: 0.75, brDef: 0.62, imbDef: 0.2, burstK: 1.5, imbMin: 0.1, brMin: 0.55,
   evalMs: 1000, bookMs: 3000, bookTop: 5, sigMs: 5 * 60e3, sayMs: 5 * 60e3, pxDrift: 0.3, aMs: 6 * 60e3,
   netK: 1.5, badHourK: 2, makerMs: 20e3, rpN: 2, rpMs: 10e3, stepDrift: 0.15, /* 🎯 v225 단계별 매수 */ maxMin: 30, beR: 0.6, minDist: 0.3, slip0: 0.1,
-  sinceKeepMs: 30 * 86400e3, /* 🔧 v226.16 빠진 코인 기록 남기는 기간 */ coolMs: 15 * 60e3, stopsDay: 3, /* v228: 2→3 대표님 요청 */ liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
+  sinceKeepMs: 30 * 86400e3, /* 🔧 v226.16 빠진 코인 기록 남기는 기간 */ coolMs: 15 * 60e3, stopsDay: 3, /* v228: 2→3 대표님 요청 */ lossMs: 30 * 60e3, liveN: 15, liveMin: 5, restMs: 3 * 86400e3,
   minRows: 30, poolWinMs: 14 * 86400e3, /* 🎯 v228.26 데스크 전체 ⛔ 는 최근 14일로만 */ tMin: 2, halfN: 20, half: 0.5, maxOpen: 10, /* 📦 v228.68 데스크 동시 보유 5 → 10 (⚙ deskMaxOpen 1~20 · 전체 보유 수·하루 손실은 같이 씀 · 6번째↑ 자리 20번 손해면 3일 5개) */ maxDay: 40,
   clusterMs: 30 * 60e3, m1Ms: 2 * 60e3, dMs: 6 * 60e3, warnMs: 2 * 60e3, warnMax: 10 * 60e3, saveMs: 30e3, profNear: 0.25, // 🔧 v212 검사
   cvt: Object.freeze({ minN: 30, minIs: 18, minOos: 9 }),
@@ -429,14 +429,14 @@ export function deskBanKeep(ds, rows = [], now = Date.now()) {
   }
   return ch;
 }
-// 쉼 (🔥 v219 예전 급등 거래 t.hot 은 안 셈 · 하준 몫): 진 뒤 15분 · 오늘 연속 3번 짐 → 오늘 끝까지 · 최근 실전 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
+// 쉼 (🔥 v219 예전 급등 거래 t.hot 은 안 셈 · 하준 몫): 진 뒤 15분 · 오늘 연속 3번 짐 → 30분 · 최근 실전 15번(5번↑) 합계 < 0 → 3일 · 없으면 null
 export function coinRest(trades = [], m, now = Date.now(), mode = null) {
   const T = trades.filter(t => t?.via === 'desk' && !t.hot && t.market === m && !t.gone && fin(t.pct) && (!mode || t.mode === mode)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   if (!T.length) return null;
   const last = T.at(-1), la = Date.parse(last.at);
-  // 🚀④ 진 뒤 15분 · 오늘 연속 3번 → 오늘 끝까지 쉼은 그대로 (3일 쉼과 같이 걸리면 also 로 남김 → 맛보기가 이 쉼을 못 넘음)
+  // 🚀④ 진 뒤 15분 · 오늘 연속 3번 → 30분 쉼은 그대로 (3일 쉼과 같이 걸리면 also 로 남김 → 맛보기가 이 쉼을 못 넘음)
   const D = T.filter(t => kstDay(Date.parse(t.at)) === kstDay(now));
-  const short = D.length >= DK.stopsDay && D.slice(-DK.stopsDay).every(t => t.pct < 0) ? { until: Date.parse(kstDay(now) + 'T00:00:00+09:00') + 86400e3, why: `오늘 연속 ${DK.stopsDay}번 손절 → 오늘 쉼`, kind: 'day' }
+  const short = D.length >= DK.stopsDay && D.slice(-DK.stopsDay).every(t => t.pct < 0) && now - la < DK.lossMs ? { until: la + DK.lossMs, why: `오늘 연속 ${DK.stopsDay}번 손절 → 30분 쉼`, kind: 'day' } /* 🚫 v228.240 오늘 끝까지 → 30분 (대표님) */
     : last.pct < 0 && now - la < DK.coolMs ? { until: la + DK.coolMs, why: '손절 뒤 15분 쉼', kind: 'cool' } : null;
   // 🚀④ 3일 쉼은 원래 매수만 셈 (완화 매수 t.dk.loose 는 안 셈 · 완화는 자기 되돌리기가 따로 있음) · 3일 쉼 동안엔 🧪 맛보기 ×0.5 (deskRestNo)
   const X = T.filter(t => !t.dk?.loose), L = X.slice(-DK.liveN), sum = L.reduce((a, t) => a + t.pct, 0), lx = L.length ? Date.parse(L.at(-1).at) : 0;
