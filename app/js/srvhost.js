@@ -47,6 +47,7 @@ import { mtSum } from './meettwo.js'; // 👯 v228.x 한 회의에서 2개 사�
 import { wfSum } from './wfloor.js'; import { agSum } from './aceaggr.js'; import { alSlim } from './acelearn.js'; import { zcSum } from './scorezc.js'; // ⚖ v228.x 점수 영점 → 폰 📉 점수 진단 // ⚖🗣 v228.x 무게 바닥 · 사는 쪽 의견 → 폰 카드 (숫자만 · 작게)
 import { abSum } from './abmeet.js'; // 🔎 v228.x 회의 관문 현황 → 폰 카드 (숫자만 · 1.5KB 안 · 30초 기억)
 import { csSum, csIn } from './candscene.js'; import { swSum, swIn } from './siwanup.js'; // 🚧📈 v228.x → 폰 🎲 카드 (숫자만 · 1.5KB 안) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 → 폰 🎲 카드 (숫자만 · 1.5KB 안 · 30초 기억)
+import { ybSum } from './yjbuy.js'; // 📒 v228.220
 import { tuSum } from './tgtup.js'; // 🎯 v228.218 태오 목표 올리기 연습 → 폰 카드 (숫자만)
 import { mfSum } from './meetfloor.js'; // 🛎 v228.x 회의 매수 바닥 · 깔때기 → 폰 카드·사무실 한 줄 (숫자만)
 import { tdSum } from './tidebar.js'; // 🌊 v228.x 상승장 회의 기준 완화 → 폰 🔎 관문 현황 줄 (숫자만 · 작게)
@@ -377,6 +378,7 @@ export function stSlice(engine, { trades = [], now = Date.now(), exitOnly = fals
     ab: (() => { try { return abSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🔎 v228.x 회의 관문 현황 (승우 앞/뒤 · 한도 · 찬반 · Top 3 · B안 · 숫자만)
     cs: (() => { try { return csIn(csSum(cfg, now)) || undefined; } catch { return undefined; } })(),
     sw: (() => { try { return swIn(swSum(cfg, now)) || undefined; } catch { return undefined; } })(), // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (숫자만 · 1.5KB 안) // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (숫자만 · 1.5KB 안)
+    yb: (() => { try { return ybSum(cfg, trades); } catch { return undefined; } })(), // 📒 v228.220 매수 확대 비교 (숫자만)
     tu: (() => { try { return tuSum(cfg); } catch { return undefined; } })(), // 🎯 v228.218
     mf: (() => { try { return mfSum(cfg, now, { trades, positions: st.positions || [] }); } catch { return undefined; } })(), // 🛎 v228.x 회의 매수 바닥 · 오늘 깔때기 (숫자만)
     td: (() => { try { return tdSum(cfg, now, { trades }); } catch { return undefined; } })(), // 🌊 v228.x 상승장 완화 (켜짐·오늘 분·산 것·최근 15건 합 · 숫자만)

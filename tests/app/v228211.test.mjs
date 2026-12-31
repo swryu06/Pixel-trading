@@ -40,7 +40,7 @@ const M = 'KRW-H';
 function hunter(o = {}) {
   mem.clear(); const said = [], buys = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (a, t) => said.push(`${a}: ${t}`) : () => {}) }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, huntTight: 'on', tkFlow55: 'on', ...o.cfg });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, deskMode: 'auto', deskMaxOpen: 3, huntTight: 'on', yhMore: 'off' /* 🚀 v228.220 돌파 즉시는 v228220.test */, tkFlow55: 'on', ...o.cfg });
   e.st.kill = false; e.st.pending = null; e.st.cash = 1e6; e.st.waits = []; e.st.positions = []; e.st.orderIntents = []; e.st.coinBase = {}; e.st.day.realized = 0; e.st.day.trades = 0;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } }); e.block = () => '';
   e.broker = { cashKRW: async () => 1e6, buy: async (st, m, krw, px, plan) => { buys.push({ m, krw, px, plan }); return { qty: krw / px, avg: px, cost: krw, fee: 0 }; } };

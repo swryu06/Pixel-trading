@@ -222,3 +222,17 @@ test('🔧 검토: 넓힌 손절이 손실 한도를 넘으면 안 삼 · 🎯 �
   assert.match(src, /ms\?\.w && \+ms\.plan\.sl > lossCap\(eng\?\.cfg\)/);
   assert.match(src, /ttPlanFor\(\+p\.tt\.tg0 > 0 \? \{ \.\.\.p, tg: \+p\.tt\.tg0 \} : p,/);
 });
+test('🚀 v228.220 쿨다운 예외 (실제 매수 길): 손절 12분 뒤 거래대금 3배면 첫 단계 크기로 삼 · 급증 없으면 30분 쉼 그대로', async () => {
+  const go = async (surge, rest) => {
+    fresh(); const a = incident(), s = a.R.sig[0], now = s.at + 1000; a.g.st[s.id] = { ...TL.tkSt0(), lv: 2 };
+    const polls = Array.from({ length: 41 }, (_, i) => ({ at: now - (40 - i) * 60e3, acc: { [M]: 1e9 + i * 1e7 + (surge ? Math.max(0, i - 35) * 3e7 : 0) }, px: { [M]: i > 35 ? 101 : 100 } }));
+    const { eng, calls } = fakeEng({ cfg: { yhMore: 'on' } }); eng.polls = polls;
+    const r = await TR.tkTry(eng, a.g, { U: [M], ob: obOf(81750, s.at), famAt: {}, coinAt: rest ? { [M]: now + 18 * 60e3 } : {}, B: {} }, s, now);
+    return { r, buy: calls.find(c => c[0] === 'buy')?.[1], calls };
+  };
+  const J = [{ market: M, via: 'tk:rsi', mode: 'dry', pct: -0.5, why: 'stop', at: new Date(incident().R.sig[0].at + 1000 - 12 * 60e3).toISOString() }], ST = await import('../../app/js/store.js');
+  const base = await go(true, false); assert.ok(base.buy, JSON.stringify(base.r));
+  const f0 = fresh; const withJ = async surge => { const a0 = mem.clear.bind(mem); mem.clear = () => { a0(); ST.save('journal', J); }; try { return await go(surge, true); } finally { mem.clear = a0; f0(); } };
+  const c = await withJ(true); assert.ok(c.buy, JSON.stringify(c.r)); assert.ok(Math.abs(c.buy.sizeK / base.buy.sizeK - 0.25) < 0.01, `${c.buy.sizeK} / ${base.buy.sizeK}`);
+  const n = await withJ(false); assert.ok(!n.buy); assert.match(n.r.no, /30분 쉼/);
+});

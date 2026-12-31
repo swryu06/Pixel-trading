@@ -2,7 +2,7 @@
 //  예전: 서버 모드를 끄면 거래 일지·교훈·결과만 폰으로 옴 → 유진의 기술 성적·연습 줄은 서버와 함께 지워졌음
 //  지금: 서버 모드에서 앱을 열어 두면 12시간마다 + 서버 모드를 끄기 바로 전에 아래 기록을 받아 폰에 저장 → 다시 켤 때 서버로 같이 올라감
 //  · 읽기만 (서버 기록은 안 바꿈) · 보유·주문·설정·키는 안 받음 · 서버에 없으면 폰 것 그대로 · 못 받아도 끄기는 그대로 진행
-export const YK = Object.freeze({ keys: Object.freeze(['techLaneSt', 'techLaneLog', 'techLaneOld', 'tkSlip', 'yjFlowF', 'yjSurgeF', 'yjWallF', 'yjRepSt', 'yjFinSt', 'yjStudyLog', 'yjgSt', 'yjlSt', 'yjlLog', 'tkWinLog', 'tkMakerSt', 'tkRrSt', 'tkExhSt', 'tkTgSlSt', 'yjComboSt', 'yjContraSt',
+export const YK = Object.freeze({ keys: Object.freeze(['techLaneSt', 'techLaneLog', 'techLaneOld', 'tkSlip', 'yjBuyLog', 'yjFlowF', 'yjSurgeF', 'yjWallF', 'yjRepSt', 'yjFinSt', 'yjStudyLog', 'yjgSt', 'yjlSt', 'yjlLog', 'tkWinLog', 'tkMakerSt', 'tkRrSt', 'tkExhSt', 'tkTgSlSt', 'yjComboSt', 'yjContraSt',
   'sqzHistLog', 'deskLog', 'deskStop', 'deskScoreSt', 'deskRgSt']), everyMs: 12 * 3600e3, retryMs: 10 * 60e3, offMs: 15e3, at: 'pt.yjKeepAt' });
 // 받은 것만 폰에 씀 → 쓴 개수
 export function ykStore(S) {

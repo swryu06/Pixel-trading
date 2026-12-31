@@ -152,7 +152,7 @@ import { ftHtml } from './flagtune.js'; import { dcHtml as depthHtml } from './d
 import { dzInstall } from './dynsize.js'; import { xeInstall } from './exitev.js'; // 📉⚖ v228.195
 import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
-import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
+import { ybInstall, ybSum, ybIn, ybCard } from './yjbuy.js'; import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
 import { rwCard } from './riskwhy.js'; import { tuCard, tuSum, tuIn, TU_MODES } from './tgtup.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { ssBuild, ssMemo, ssCard } from './stkscore.js'; import { yscCard } from './yjscore.js'; // 🏫 v228.201
@@ -987,6 +987,7 @@ try { ehwInstall(engine, { on: () => !S.srvView() }); } catch { /* 🔧 v228.181
 try { cwInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); ehInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades(), bad: () => { let b = []; try { b = cwSum(engine.cfg, J.trades(), Date.now()).bad || []; } catch { b = []; } try { b = [...b, ...qaBad(engine.cfg)]; } catch { /* 🩺 v228.92 보미 고칠 거리 (규칙 없는 것) */ } return b; } }); if (SRV_HOST) mjInstall(engine, { ver: APP_V, trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } }, box: () => { try { return ebList(); } catch { return []; } } }); else mjIdle(); } catch { /* 🧪 v228.79 B1 채원·은호 (서버 페이지 · 서버 없는 폰) · 무진 (서버 페이지만) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { iaWrapBroker(Broker.prototype, { on: () => iaMode(engine.cfg) !== 'off' }); iaInstall(engine, { on: () => !S.srvView() }); hrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades(), errs: () => { try { return S.load('errlog', []); } catch { return []; } } }); tyInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); syInstall(engine, { on: () => !S.srvView(), bak: async () => (autoBak ? autoBak.take('sy') : null) }); } catch { /* 🧪 v228.82 B1 이안·하람·태윤·소율 (서버 페이지 · 서버 없는 폰) · 못 달면 연구소만 쉼 (매매 그대로) */ }
 try { yfInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 🏁 v228.209 */ }
+try { ybInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📒 v228.220 */ }
 try { yrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📋 v228.207 100번 보고 (알림만) */ }
 try { apInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, preds: () => J.preds(), trades: () => J.trades() }); } catch { /* 🔁 v228.207 승인 루프 (서버 페이지만) */ }
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
@@ -1955,7 +1956,7 @@ function renderRecord0() {
   { const el = $('#stkscore'); if (el) { try { const sv = viewer?.on ? stkSvNow() : null; el.innerHTML = ssCard(viewer?.on ? sv?.sc || null : ssBuild(S.load), viewer?.on ? sv?.yjs?.swing || null : yjsCardView(), esc); } catch (e) { el.innerHTML = `<p class="empty">주식 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📊 v228.209
   { const el = $('#tgtup'); if (el) { try { el.innerHTML = tuCard(S.srvView?.() ? engine.st?.tu || null : tuIn(tuSum(engine.cfg)), esc); } catch (e) { el.innerHTML = `<p class="empty">목표 올리기 연습을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.218
   { const el = $('#riskwhy'); if (el) { try { el.innerHTML = rwCard(J.preds(), engine.cfg, esc); } catch (e) { el.innerHTML = `<p class="empty">막은 이유를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧱 v228.208
-  { const el = $('#yjguard'); if (el) { try { el.innerHTML = yfCard(engine.cfg, J.trades(), esc) + ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
+  { const el = $('#yjguard'); if (el) { try { el.innerHTML = yfCard(engine.cfg, J.trades(), esc) + ybCard(S.srvView?.() ? engine.st?.yb || null : ybIn(ybSum(engine.cfg, J.trades()))) + ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
   stuDraw(); // 📚 v228.212
   { const el = $('#yjlcard'); if (el) { try { el.innerHTML = ylCardHtml(ylNowView(), esc); ylWire(el); } catch (e) { el.innerHTML = `<p class="empty">유진 손절 공부를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.111
@@ -2345,7 +2346,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
-  for (const k of ['buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
+  for (const k of ['yhMore', 'buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) f.elements[k].value = c[k] === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) f.elements.tkSurge.value = ['shadow', 'off'].includes(c.tkSurge) ? c.tkSurge : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) f.elements.tkBtcTight.value = c.tkBtcTight === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) f.elements.techLanes.value = ['live', 'shadow', 'off'].includes(c.techLanes) ? c.techLanes : 'live'; // 📐 v228.108
@@ -2596,7 +2597,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
-  for (const k of ['buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209
+  for (const k of ['yhMore', 'buyMore', 'aggr15', 'neutCap', 'conf50', 'mixTpl', 'huntTight', 'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus']) if (f.elements[k]) c[k] = f.elements[k].value === 'off' ? 'off' : 'on'; // 🏁 v228.209
   if (f.elements.tkSurge) c.tkSurge = ['shadow', 'off'].includes(f.elements.tkSurge.value) ? f.elements.tkSurge.value : 'on'; // 🚀 v228.205
   if (f.elements.tkBtcTight) c.tkBtcTight = f.elements.tkBtcTight.value === 'off' ? 'off' : 'on'; // 🛟 v228.204
   if (f.elements.techLanes) c.techLanes = ['live', 'shadow', 'off'].includes(f.elements.techLanes.value) ? f.elements.techLanes.value : 'live'; // 📐 v228.108

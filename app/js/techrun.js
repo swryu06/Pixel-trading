@@ -10,6 +10,7 @@ import { TK, FAM, TECH, TECH_BY, BAR_IDS, tkVia, tkIdOf, tkKo, tkModeOf, tkCost,
 import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단위
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
 import { offNo, surgeNo, coolAt, rotAcc, flowProbe, hourSwing } from './yjguard.js'; // 🛟 v228.204
+import { ybCool, ybResting, ybMark } from './yjbuy.js'; // 🚀 v228.220
 import { yfGate, wideOn, widen, wideCheck, markWide, focusNow, focusK } from './yjfinal.js'; // 🏁 v228.209
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
 import { capOf as lossCapOf } from './setups.js'; // 📐 v228.121 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
@@ -455,7 +456,7 @@ export function tkNo(eng, g, R, s, now = Date.now()) {
   const open = (eng.openAll?.() || eng.st?.positions || []).filter(p => tkIdOf(p.via));
   const held = new Set((eng.openAll?.() || eng.st?.positions || []).map(p => p.market));
   const dy = eng.st?.day || {}, day = { n: +dy.tkN || 0, by: dy.tkBy || {} };
-  const gn = tkGuardNo({ id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }); if (gn) return gn;
+  const gn = tkGuardNo({ id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: ybCool(eng, s.m, J.trades(), now) /* 🚀 v228.220 쿨다운 예외 */ ? {} : coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }); if (gn) return gn;
   try { if (eng.st?.upBlock?.[s.m] > now) return '업비트 유의·거래지원 종료 공지'; } catch { /* 그대로 */ }
   try { const w = eng.deskWarnNo?.(s.m, now); if (w) return w; } catch { /* 그대로 */ }
   try { const w = eng.macroBlock?.(now); if (w) return w; } catch { /* 그대로 */ }
@@ -519,7 +520,8 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
       return { no: 'tick', why: tn };
     }
   }
-  const st = stOf(g, s.id), v = lab ? lab.v : st.v, ob = R.ob[s.m], name = nm(eng, s.m), cs = tkCost(eng.cfg), rtc = 2 * (cs.fee + cs.slip), swg = hourSwing(R.B?.[s.m]);
+  const cx = ybResting(R, J.trades(), s.m, now); // 🚀 v228.220 손절 뒤 쉬는 중인데 예외로 온 신호 → 첫 단계 ×0.25 로
+  const st = cx ? { ...stOf(g, s.id), lv: 0 } : stOf(g, s.id), v = lab ? lab.v : st.v, ob = R.ob[s.m], name = nm(eng, s.m), cs = tkCost(eng.cfg), rtc = 2 * (cs.fee + cs.slip), swg = hourSwing(R.B?.[s.m]);
   // 📐 v228.117 실제 밀림: 이 코인 손절 체결이 손절선보다 아래로 밀린 EWMA → 크기 줄임 (손절은 안 넓힘) · 얇은 호가면 안 삼 ('thin')
   //  📐 v228.121 급등(신호 봉 거래 ×5↑) → 예상 밀림 max(기록, 0.25%) (크기만) · 흔들림으로 넓힌 손절은 크기 × vp.k (codeBuy 엔 원래 손절을 넘겨 크기 계산이 두 번 줄이지 않게 · 실제 손절선은 extra 가 넓힌 값)
   const cbx = lab ? { cb: false, with: [], k: 1 } : twBuyK(R, s, T.fam), lbK = lab ? cboK(s.id) : 1; // 🧪 새 규칙은 절반부터 (겹침 키우기 없음)
@@ -575,6 +577,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
       else if (mkOn && x?.kind === 3) eng.ui?.say?.('DESK', `💱 ${T.ko} · ${name}: 지정가 조금 사짐 (${Math.round(x.q * 100)}%) → 산 만큼만 보유 (남은 돈은 안 쫓음)`);
     } catch { /* 기록만 */ }
   }
+  if (r?.pos) ybMark(eng, r.pos.id, cx ? 'cool' : `s${Math.min(2, Math.max(0, +st.lv || 0))}`, s.m); // 📒 v228.220
   if (r?.pos) { try { fp.mark(r.pos.id, ob.bd / ((+r.krw || +r.pos.cost || 0) * (v === 'B' ? 2 : 1))); if (fw.wd) markWide(r.pos.id, fw.wd.tg, fw.wd.sl); } catch { /* 기록만 */ } twBought(R, s.m); if (!lab) twOpen(eng, R, r.pos, now); if (rrW) { try { rrEv('w', now); } catch { /* 셈만 */ } } if (s.ex2) { try { exEv('b', now); } catch { /* 셈만 */ } } }
   if (r?.pos) { try { eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} ${name}${cbx.cb ? ` · 🤝 겹침(${cbx.with.map(id => TECH_BY[id]?.ko || id).join('·')})${cbx.k > 1 ? ` ×${cbx.k}` : ''}` : ''}: 지정가 체결 ${Math.round(+r.krw || 0).toLocaleString()}원 → 목표 +${plan.tg}% · 손절 −${slTx}%${v === 'B' ? ' · 오르면 1~3분 안에 나머지 반' : ''}`); } catch { /* 말만 */ } }
   if (r?.miss) { pushRow(g, { i: s.id, v, s: 0, p: 0, f: 0, a: now, m: s.m.replace(/^KRW-/, '') }); tkSave(g); if (!mkOn) { try { eng.ui?.say?.('DESK', `📐 ${T.ko} · ${name}: 지정가 ${TK.makerT}초에 안 사져 취소 (미체결)`); } catch { /* 말만 */ } } }
