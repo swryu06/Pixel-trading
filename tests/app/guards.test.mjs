@@ -448,10 +448,12 @@ test('⭐ 추가 매수는 1등의 눌림 대기 주문을 덮어쓰지 않음 �
     const n0 = load('outcomes', []).length;
     await e.proposeExtra(res('KRW-B', { extra: true, sizeX: 0.7 }), meet);
     assert.equal(e.st.pending, pend, '1등 대기 주문 그대로'); assert.equal(e.st.positions.length, 0);
-    assert.ok(said.some(([a, t]) => a === 'GUARD' && /⭐ KRW-B 추가 매수는 KRW-A 주문이 아직 대기 중이라 건너뜁니다/.test(t)));
+    // ⏳⭐ v228.236 (대표님: "대기중이어도 매수해") 건너뛰지 않고 따로 기다림 (waitbuy.js) · 여기선 1등만 이어서 봄
+    assert.ok(said.some(([a, t]) => a === 'GUARD' && /KRW-A은 계속 기다리고, KRW-B은 따로 삽니다/.test(t)));
+    assert.deepEqual(e.st.wq.map(q => q.market), ['KRW-B']); e.st.wq = [];
     assert.equal(await e.propose(res('KRW-B', { extra: true, sizeX: 0.7 })), 'busy', 'propose 도 추가 매수만 막음');
     assert.equal(e.st.pending, pend);
-    assert.equal(load('outcomes', []).length, n0, '건너뛴 추가 매수는 매수로 안 셈');
+    assert.equal(load('outcomes', []).length, n0, '기다리는 추가 매수는 아직 매수로 안 셈');
     // 1등 눌림 가격 도달 → 삼 → 'buy' 한 번 (회의 정보와 함께)
     px = 997; assert.equal(await e.checkDip(), 'buy');
     assert.equal(e.st.positions.length, 1); assert.equal(e.st.positions[0].market, 'KRW-A'); assert.equal(e.st.pending, null);
