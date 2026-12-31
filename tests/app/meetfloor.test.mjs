@@ -65,7 +65,7 @@ async function engine(o = {}) {
   M.mfInstall(Engine); // installSp 의 동적 설치와 같은 것 (두 번 붙지 않음)
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 0, splitBuy: false, autopsy: false, meetFloor: 'live', ...o });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 0, splitBuy: false, autopsy: false, meetFloor: 'live', meetSmall: 'off' /* v228.241 켜면 확신 부족은 바로 6,000원으로 사서 이 길까지 안 옴 */, ...o });
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.st.lastCycle = 0; e.st.lastEarly = 0;
