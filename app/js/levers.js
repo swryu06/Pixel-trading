@@ -37,7 +37,7 @@ import { bigState, bigMode, BIG, BIG_COINS } from './biglane.js'; // 🐘 v186
 import { dcaState, dcaMode, BIGDCA } from './bigdca.js'; // 🐘 v187
 import { sspState, sspMode, SSP } from './scalpsplit.js'; // ✂ v226.26
 import { splitMode, SPLIT } from './consensus.js'; // 🤝 v180
-import { vsState, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
+import { vsState, vsRest, vsMode, escMode, VS } from './votesize.js'; // 🗳⚖ v226.12
 import { cfState, cfMode, CF, CF_KEYS, CF_KO } from './chartfeat.js'; // 📊 v190
 import { swLoad, swapModeOf, SW } from './deskswap.js'; // 🎯 v226.19
 import { ruleState, grayState, ydMode, RULE, GRAY } from './inspplus.js'; // 🔍 v226.19
@@ -192,7 +192,7 @@ export const LEVERS = [
     read: cfg => { const s = tnState().sp || {}, l = s.look || {}; return { mode: splitMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, SPLIT.minDays, SPLIT.minN, -1), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${SPLIT.looks}번 연속` : '' }; } },
   // 🗳 v226.12 크기만 바꿈 (매수 수 그대로) · ✖ 조합처럼 크기를 키울 수 있어 📋 묶음(K)에 넣음 (🔧 v226.12 검사) · 증명 기준 = 묶음 기준(riskCrit)
   { key: 'voteSize', ko: '🗳 다수결 크기', who: 'ACE', kind: 'size', fam: true, eff: `분석 직원 찬성 ≥5/6 ×${VS.hi} (6/6 ×${VS.all}) · ≤2/6 ×${VS.lo} · 승우가 산 매수만 · 한도 안`,
-    read: cfg => { const s = vsState().a || {}, l = s.look || {}; return { mode: vsMode(cfg), on: s.on === true, was: !s.on && !!s.cut, ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, VS.minDays, VS.minN), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${VS.looks}번 연속` : '' }; } },
+    read: cfg => { const s = vsState().a || {}, l = s.look || {}; const lv = vsMode(cfg) === 'live', rs = lv && !!vsRest(); return { mode: vsMode(cfg), on: lv ? !rs : s.on === true, was: rs || (!s.on && !!s.cut), ev: ev({ B: l.B, n: l.n, m: l.m, t: l.t, crit: l.crit }, VS.minDays, VS.minN), at: s.on ? s.at : null, look: l.day, sub: !s.on && s.up ? `${s.up}/${VS.looks}번 연속` : '' }; } },
   // ── 방식 (매수 수는 그대로 지킴 · 자기 기준) ──
   // 📡 v228.45 지훈 업그레이드 (보유 감시 · 손절선 올리기만 · 매수 수 그대로 → 자기 기준)
   { key: 'jhUp', ko: '👀 지훈 업비트 먼저 보기', who: 'WATCH', kind: 'exit', fam: false, eff: '보유 코인이 업비트에서 먼저 빠지면 손절선을 현재가 바로 아래로 (증명 뒤 · 시장가 매도 없음)', read: cfg => jhLever('jhUp', cfg) },

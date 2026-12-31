@@ -202,7 +202,7 @@ import { ggHtml, ggSlim, ggIn } from './gridguard.js'; // 🛠 v228.106 📋 그
 import { ubHtml, ubSlim, ubIn } from './unblock.js'; // 🚪 v228.97 📋 회의 막힘 풀기 줄
 import { wkHtml, wkSlim, wkIn, holdMed } from './wgtkeep.js'; import { lmHtml, lmIn } from './learnmore.js'; // ⚖️📐 v228.92 📋 줄 // 🧠 v228.76 1층 직원 모델 (현황판 한 줄 · ⚙ 모델 칸)
 import { ahHtml, ahCard, ahUse } from './acefab.js'; // 👔 v228.46 승우 Haiku 한 줄 (현황판 · 승우 카드)
-import { VS_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
+import { VS_MODES, VZ_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
@@ -2260,7 +2260,7 @@ function fillForm(over = null) {
   if (f.elements.bigLane) f.elements.bigLane.value = BIG_MODES.includes(c.bigLane) ? c.bigLane : 'auto'; // 🐘 v186
   if (f.elements.bigDca) f.elements.bigDca.value = DCA_MODES.includes(c.bigDca) ? c.bigDca : 'auto'; // 🐘 v187
   if (f.elements.scalpSplit) f.elements.scalpSplit.value = SSP_MODES.includes(c.scalpSplit) ? c.scalpSplit : 'auto'; // ✂ v226.26
-  if (f.elements.voteSize) f.elements.voteSize.value = VS_MODES.includes(c.voteSize) ? c.voteSize : 'shadow'; // 🗳 v226.12
+  if (f.elements.voteSize) f.elements.voteSize.value = VZ_MODES.includes(c.voteSize) ? c.voteSize : 'shadow'; // 🗳 v226.12
   if (f.elements.voteEsc) f.elements.voteEsc.value = VS_MODES.includes(c.voteEsc) ? c.voteEsc : 'shadow'; // ⚖ v226.12
   if (f.elements.lowCut) f.elements.lowCut.value = c.lowCut === 'off' ? 'off' : 'auto'; // 🤖 v226.32
   if (f.elements.dainPred) f.elements.dainPred.value = c.dainPred === 'off' ? 'off' : 'auto'; // 🔮 v228.34
@@ -2511,7 +2511,7 @@ function formToCfg(f, base = null) {
   if (f.elements.bigLane) { const v = f.elements.bigLane.value; c.bigLane = BIG_MODES.includes(v) ? v : 'auto'; } // 🐘 v186
   if (f.elements.bigDca) { const v = f.elements.bigDca.value; c.bigDca = DCA_MODES.includes(v) ? v : 'auto'; } // 🐘 v187
   if (f.elements.scalpSplit) { const v = f.elements.scalpSplit.value; c.scalpSplit = SSP_MODES.includes(v) ? v : 'auto'; } // ✂ v226.26
-  if (f.elements.voteSize) { const v = f.elements.voteSize.value; c.voteSize = VS_MODES.includes(v) ? v : 'shadow'; } // 🗳 v226.12
+  if (f.elements.voteSize) { const v = f.elements.voteSize.value; c.voteSize = VZ_MODES.includes(v) ? v : 'shadow'; } // 🗳 v226.12
   if (f.elements.voteEsc) { const v = f.elements.voteEsc.value; c.voteEsc = VS_MODES.includes(v) ? v : 'shadow'; } // ⚖ v226.12
   if (f.elements.lowCut) c.lowCut = f.elements.lowCut.value === 'off' ? 'off' : 'auto'; // 🤖 v226.32
   if (f.elements.dainPred) c.dainPred = f.elements.dainPred.value === 'off' ? 'off' : 'auto'; // 🔮 v228.34

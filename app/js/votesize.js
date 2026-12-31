@@ -14,6 +14,7 @@
 //        · 앞뒤 절반 모두 + · 가장 좋은 코인 하나 / 가장 좋은 날 하나를 빼도 합 + (한 코인·하루에 몰린 우연 거름)
 //     B: 코드 매수 거래 중 갈린 것 15개↑ · 5일↑ · 안 갈린 것 15개↑ · 갈린 쪽 평균 < 안 갈린 쪽 · Welch t ≤ −2
 //        · 가장 나쁜 코인 하나 / 가장 나쁜 날 하나를 빼도 갈린 쪽이 더 나쁨
+//  🟢 v228.222 (대표님 결정) 다수결 크기 ⚙ 'live' = 증명을 안 기다리고 바로 실전 (기본) · 실전에서 크기가 달라진 최근 20건이 조절 안 한 것보다 나쁘면 3일 그림자 → 그 뒤 거래로 다시
 //     ⚙ voteSize · voteEsc: 그림자(기본) · 자동(증명되면 실전) · 끔
 import { refOk, refDay } from './labrf.js'; // 🧮 v228.92 증명 심판 (보류면 닫힌 그대로 · 다음 날 다시)
 import { load, save } from './store.js';
@@ -24,9 +25,10 @@ const fin = Number.isFinite;
 const rnd = (v, d) => (+(+v).toFixed(d)) || 0;
 export const VS = Object.freeze({ hi: 1.15, all: 1.2, lo: 0.7, base: 6, hiK: 5, loK: 2, minVoters: 3, minDays: 8, minN: 30, looks: 2, escMinN: 15, escMinDays: 5, escT: 2, aceKrw: 60, keep: 500, stKey: 'voteState', escKey: 'voteEsc' });
 export const VS_MODES = ['auto', 'shadow', 'off'];
-export const vsMode = cfg => (VS_MODES.includes(cfg?.voteSize) ? cfg.voteSize : 'shadow');
+export const VZ_MODES = ['live', ...VS_MODES];
+export const vsMode = cfg => (VZ_MODES.includes(cfg?.voteSize) ? cfg.voteSize : 'shadow');
 export const escMode = cfg => (VS_MODES.includes(cfg?.voteEsc) ? cfg.voteEsc : 'shadow');
-export const VS_MODE_KO = { auto: '자동', shadow: '그림자', off: '끔' };
+export const VS_MODE_KO = { live: '실전', auto: '자동', shadow: '그림자', off: '끔' };
 
 // ── 표 (순수) ───────────────────────────────────────────────────────────
 // 합의(csVote 결과 · dirs) 또는 점수판 줄(cnK · cnV) → { k, nv } | null
@@ -77,7 +79,16 @@ export const escUp = (e, cfg, s) => !!e && ESC_LIVE.has(e) && escLive(cfg, s);
 export const vsState = () => { try { const s = load(VS.stKey, null); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch { return {}; } };
 export const escLog = () => { try { const a = load(VS.escKey, []); return Array.isArray(a) ? a : []; } catch { return []; } };
 export function logEsc(rec, now = Date.now()) { try { const a = escLog(); a.push({ at: now, ...rec }); save(VS.escKey, a.slice(-VS.keep)); } catch { /* 기록만 */ } }
-export const sizeLive = (cfg, s = vsState()) => vsMode(cfg) === 'auto' && s?.a?.on === true;
+export const VL = Object.freeze({ n: 20, offMs: 3 * 86400e3 });
+export const vsRest = (s = vsState(), now = Date.now()) => (fin(s?.l?.until) && now < s.l.until ? s.l.until : 0);
+export const sizeLive = (cfg, s = vsState(), now = Date.now()) => (vsMode(cfg) === 'live' ? !vsRest(s, now) : vsMode(cfg) === 'auto' && s?.a?.on === true);
+// 🛑 'live' 브레이크 (순수): 실전에서 크기가 달라진 거래(쉰 뒤 것만) 최근 20건 · 조절해서 더 번 몫의 합 < 0 → { sum, until }
+export function vsBrake(cfg, trades, s = {}, now = Date.now()) {
+  if (vsMode(cfg) !== 'live' || vsRest(s, now)) return null;
+  const xs = (trades || []).filter(t => t?.vs?.live && inMode(t, cfg?.mode || null) && Date.parse(t.at) >= (s?.l?.until || 0)).map(vsDelta).filter(Boolean).slice(-VL.n);
+  const sum = rnd(xs.reduce((a, x) => a + x.d, 0), 3);
+  return xs.length >= VL.n && sum < 0 ? { sum, until: now + VL.offMs } : null;
+}
 export const escLive = (cfg, s = vsState()) => escMode(cfg) === 'auto' && s?.b?.on === true;
 
 // ── 증명 (순수) ─────────────────────────────────────────────────────────
@@ -162,7 +173,7 @@ export function vsCardHtml(cfg = {}, now = Date.now(), { trades = null, escs = n
     const T = trades || load('journal', []) || [], s = st || vsState(), md = cfg?.mode || null, A = vsProof(T, s.a?.cut || null, md), B = escProof(T, s.b?.cut || null, md), R = escRate(escs || escLog(), aceKrw(), now);
     const U = T.filter(t => good(t) && inMode(t, md) && t.vsE === 2), mU = U.length ? rnd(U.reduce((a, t) => a + t.pct, 0) / U.length, 3) : null; // AI 가 다시 보고 산 갈림 매수
     const ma = vsMode(cfg), mb = escMode(cfg), la = sizeLive(cfg, s), lb = escLive(cfg, s);
-    const sa = ma === 'off' ? '끔' : la ? '켜짐 (실전)' : s.a?.on ? '증명됨 (⚙ 그림자)' : '그림자';
+    const sa = ma === 'off' ? '끔' : la ? '켜짐 (실전)' : ma === 'live' ? '3일 쉬는 중 (최근 20건이 손해)' : s.a?.on ? '증명됨 (⚙ 그림자)' : '그림자';
     const sb = cfg?.aceCode !== true ? '안 씀 (승우 AI로만이라 · 🤖 코드 판정을 켰을 때만)' /* 🧠 v226.17 묶음: aceCode 기본 끔이면 갈릴 코드 판정이 없음 */ : mb === 'off' ? '끔' : lb ? '켜짐 (실전)' : s.b?.on ? '증명됨 (⚙ 그림자)' : '그림자';
     return `<div class="lvsub vscard"><p><b>🗳 다수결 크기</b> · ${sa}</p>`
       + `<p class="note">거래 ${A.n}/${VS.minN} · 날짜 ${A.B}/${VS.minDays} · t ${A.t ?? '—'} / ${A.crit} · 실제 ${won(A.base)} → 조절했다면 ${won(A.nudge)} (차이 ${won(A.krw)} · 비용 뺌)${A.n && !A.robust ? ' · 한 코인·하루 몰림' : ''}</p>`
@@ -189,6 +200,7 @@ export const methods = {
   vsTick(now = Date.now()) {
     try {
       if (vsMode(this.cfg) === 'off' && escMode(this.cfg) === 'off') return null;
+      if (vsMode(this.cfg) === 'live' && now - (this.vsLAt || 0) >= 600e3) { this.vsLAt = now; const s = vsState(), b = vsBrake(this.cfg, load('journal', []) || [], s, now); if (b) { save(VS.stKey, { ...s, l: { until: b.until, sum: b.sum } }); this.log?.(`🗳 다수결 크기: 실전 최근 ${VL.n}건이 조절 안 한 것보다 ${b.sum}% 나빠서 3일 그림자`, 'ACE'); } }
       const s0 = vsState(); if (s0.seen === kstDay(now)) return null;
       const { s, changes } = vsStep(s0, load('journal', []) || [], now, this.cfg?.mode || null); save(VS.stKey, s);
       for (const c of changes) this.log?.(vsChangeText(c), 'ACE');

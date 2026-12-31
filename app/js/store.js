@@ -920,7 +920,8 @@ export const DEFAULT_SETTINGS = {
   chartScalp: 'on',              // 📐 v195 차트 단타: 5분봉 단타 자리 9가지(눌림·돌파 되돌림·지지·과매도·스퀴즈·깃발·VWAP·골든크로스·거래량 급증) + 나쁜 자리 감점 · 자리 1년 성적(비용 뺌)으로 후보·점수(📐 칸 −1.5~+3)·토론 바닥(기대 +0.15%↑)·성안 손절·목표 · 민재·시완 차트 ×1.5 · 뉴스·커뮤니티는 더하기만(큰 악재만 막음) / off = 예전 그대로
   chartFeat: 'auto',              // 📊 v190 차트 특징: 여러 봉(15분·1시간·4시간) 방향 · 자동 지지·저항을 회의 후보 줄에 기록 (그림자) → 칸마다 8일↑ 증명되면 점수 조정 (오름 맞음 +0.3 · 저항 근처 −0.3 · 지지 근처 +0.2) / shadow = 기록만 / off = 안 함
   cnBonus: 'auto',                // 🤝 v182 합의 가점: 분석 직원 5/6↑ 산다 · 합의 기대 + 면 합계 +0.3 (기준 바로 아래 후보) → 증명 전엔 그림자 기록만 · 8일↑ 증명되면 켬 (처음 5일 ×0.5) / shadow = 기록만 / off = 안 함
-  voteSize: 'shadow',             // 🗳 v226.12 다수결 크기: 분석 직원 찬성 ≥5/6 ×1.15 (6/6 ×1.2) · ≤2/6 ×0.7 · 승우가 산 매수만 · 한도 안 / shadow = 기록만(기본) / auto = 증명되면 실제로 / off
+  vsV1: 1,                       // 🗳 v228.222 새로 설치한 폰은 옮기기(vsMigrate) 필요 없음
+  voteSize: 'live',               // 🟢 v228.222 'live' 바로 실전(기본) · 🗳 v226.12 다수결 크기: 분석 직원 찬성 ≥5/6 ×1.15 (6/6 ×1.2) · ≤2/6 ×0.7 · 승우가 산 매수만 · 한도 안 / shadow = 기록만(기본) / auto = 증명되면 실제로 / off
   voteEsc: 'shadow',              // ⚖ v226.12 갈리면 AI로: 승우 코드 판정인데 표가 크게 갈리면 진짜 승우(AI)에게 / shadow = 기록만·AI 0원(기본) / auto = 증명되면 / off
   consensusSplit: 'auto',         // 🤝 v180 의견 갈림 조심 (덜 삼): 분석 직원 6명 의견이 크게 갈린(≥0.8) 후보가 나머지보다 여러 날 확실히 나쁘면 그 후보 크기 ×0.5 / shadow = 계산만 / off = 안 함
   hourGate: 'auto',               // 🕒 v173 시간대 성적 (코드 · AI 0원): 한국 시각 3시간 칸마다 회의가 살 후보의 '규칙대로 팔았으면' + 실제 거래 → auto = 어떤 칸이 여러 날 확실히 손해이고 다른 시간보다 나쁘면(8일↑·20묶음↑·t 기준·2번 연속) 그 시간엔 새 매수만 쉼 (회의·보유 감시·손절·매도는 그대로 · 근무 시간 설정과 따로) / shadow = 계산만 / off = 기록도 안 함
@@ -1526,6 +1527,13 @@ export function amMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.amV1 >= 1) return false; amFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 amMigrate();
+// 🗳 v228.222 다수결 크기 바로 실전 (대표님 결정 · 한 번만 · vsV1): 'off' 만 그대로 두고 'live' (예전 기본값이 'shadow' 라 직접 고른 것과 구분 안 됨)
+export function vsFixS(v) { if (!v || typeof v !== 'object') return v; if (v.voteSize !== 'off') v.voteSize = 'live'; v.vsV1 = 1; return v; }
+export function vsMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.vsV1 >= 1) return false; vsFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+vsMigrate();
 // ⏳⏳ v228.137 같은 코인 작전 겹치면 ×1.5 (대표님 결정 · 한 번만 · dwV1): 칸이 없거나 모르는 값이면 'live' (직접 고른 'off' 는 그대로) · 예전 백업(backup.js)도 같은 규칙
 export function dwFixS(v) { if (!v || typeof v !== 'object') return v; if (!['live', 'off'].includes(v.dupWait)) v.dupWait = 'live'; v.dwV1 = 1; return v; }
 export function dwMigrate(ls = LS) {

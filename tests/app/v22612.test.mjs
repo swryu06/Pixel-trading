@@ -66,7 +66,7 @@ test('그림자: 실제 크기·주문 그대로 (sz 없음 · live 없음) · �
   assert.equal(V.methods.vsFor.call(eng({}), null, 100000, at), null);
   assert.equal(V.escLive({}), false, '⚖ 기본 그림자 → 증명돼도 AI 안 부름');
   assert.equal(V.escLive({ voteEsc: 'auto' }), true);
-  assert.equal(V.vsMode({}), 'shadow'); assert.equal(V.escMode({}), 'shadow'); assert.equal(S.DEFAULT_SETTINGS.voteSize, 'shadow'); assert.equal(S.DEFAULT_SETTINGS.voteEsc, 'shadow');
+  assert.equal(V.vsMode({}), 'shadow'); assert.equal(V.escMode({}), 'shadow'); assert.equal(S.DEFAULT_SETTINGS.voteSize, 'live'); assert.equal(S.DEFAULT_SETTINGS.voteEsc, 'shadow');
   const e = read('app/js/engine.js');
   assert.match(e, /if \(vsR\?\.live && vsR\.sz\) \{ Object\.assign\(sz, vsR\.sz\); mult \*= vsR\.rec\.r; multWhy\.push\(vsR\.why\); \}/, '실제 금액은 실전일 때만 바뀜');
   assert.match(e, /!probe && !scoutPos && !res\.bigIn && !res\.extra && !res\.sizeX && res\.ace\?\.decision === 'BUY'/, '승우가 산 보통 매수만');
@@ -140,10 +140,10 @@ test('NaN·합의 없음 → 아무것도 안 함 · 카드 · 장치 줄 · ⚙
   const rows = L.leverRows({}); const vs = rows.find(r => r.key === 'voteSize'), ve = rows.find(r => r.key === 'voteEsc');
   assert.equal(vs.state, 'shadow'); assert.equal(vs.kind, 'size'); assert.equal(vs.fam, true, '📋 묶음'); assert.equal(ve.state, 'off', '🧠 v226.17 묶음: 승우 AI로만(기본)이면 ⚖ 안 씀'); assert.equal(L.leverRows({ aceCode: true }).find(r => r.key === 'voteEsc').state, 'shadow'); assert.ok(!vs.err && !ve.err);
   assert.equal(L.leverRows({ voteSize: 'auto' }).find(r => r.key === 'voteSize').state, 'wait');
-  assert.match(read('app/index.html'), /<select name="voteSize"><option value="shadow">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
-  assert.match(read('app/js/main.js'), /c\.voteSize = VS_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);
+  assert.match(read('app/index.html'), /<select name="voteSize"><option value="live">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
+  assert.match(read('app/js/main.js'), /c\.voteSize = VZ_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);
   assert.match(read('app/js/agents.js'), /\{ t: '🗳 다수결', body: vsL \}/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.221';$/m); assert.match(sw, /'js\/votesize\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.222';$/m); assert.match(sw, /'js\/votesize\.js'/);
   assert.match(read('app/README.md'), /v226\.12: 다수결 크기 조절/);
 });
 
