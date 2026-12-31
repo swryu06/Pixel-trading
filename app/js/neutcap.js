@@ -5,7 +5,7 @@
 //  그대로 막음: 🧱 코드 바닥(손익 비율 · 코드 점검 둘 이상 반대) · 서진이 두 번 다 답을 못 함(시간 초과·오류) · AI 없이 코드 계산으로 반대(손익 비율·비슷한 장면 마이너스) · 손실 한도·비상 정지·보유 수·주문 크기 한도(엔진)
 //  '막지 않음' 뉴스 경고는 서진 자료에서 빼고, 기각 이유로도 안 씀
 //  ⚙ neutCap 'on'(기본) | 'off' 예전처럼
-export const NC = Object.freeze({ size: 0.5, min: 0.25, score: 4, buy: 5, wallK: 5, wallMin: 5e6 });
+export const NC = Object.freeze({ size: 0.5, min: 0.5 /* 🚀 v228.219 늘 ×0.5 (예전 0.25) */, score: 4, buy: 5, wallK: 5, wallMin: 5e6 });
 const fin = Number.isFinite, r2 = v => Math.round(v * 100) / 100;
 export const ncMode = cfg => (cfg?.neutCap === 'off' ? 'off' : 'on');
 

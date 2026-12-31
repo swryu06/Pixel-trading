@@ -33,8 +33,8 @@ export const IM = Object.freeze({
   sceneMinN: 30,                                                   // 🔧 검사: 장면은 30번↑ · 보정 전·후 중 낮은 값
   key: 'imStats',
 });
-export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도' }); // ⚡ v205 chart 는 회의 줄에 안 넣음 (매수 줄은 '⚡ 차트')
-export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'TAPE', flow: 'TAPE', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js) · 🔥 v226.5 실시간 급변·체결 강도는 하준 (지훈은 보유 코인만)
+export const IM_SRC = Object.freeze({ setup: '📐 시완', upbit: '📈 업비트', binance: '🌏 바이낸스', rt: '⚡ 실시간', flow: '🌊 체결 강도', vol: '📊 거래대금' }); // ⚡ v205 chart 는 회의 줄에 안 넣음 (매수 줄은 '⚡ 차트')
+export const IM_WHO = Object.freeze({ setup: 'SIM', upbit: 'DIANA', binance: 'DIANA', rt: 'TAPE', flow: 'TAPE', vol: 'TAPE', chart: 'SIM' }); // ⚡ v205 chart: 차트 신호 (chartsig.js) · 🔥 v226.5 실시간 급변·체결 강도는 하준 (지훈은 보유 코인만)
 export const imWho = sig => (sig?.src === 'rt' && sig.held ? 'WATCH' : IM_WHO[sig?.src] || 'SIM'); // 🔥 v226.5 보유 코인 급변만 지훈
 export const IM_MODES = ['on', 'off'];
 export const imOn = cfg => !!cfg && cfg.instantMeet !== 'off';
@@ -201,6 +201,7 @@ export function imText(sig, name, floor = null) {
   if (sig.src === 'upbit') return `🎯 업비트 선행: ${nm} 1분 ${pc(sig.p1)} · 거래량 ${sig.vx}배${fin(sig.bt) ? ` (빗썸 ${pc(sig.bt)})` : ''} → 즉시 회의`;
   if (sig.src === 'binance') return `🎯 바이낸스 선행: ${nm} 1분 ${pc(sig.p1)} (빗썸 ${pc(sig.bt)})${sig.major ? ' · 큰 코인이 먼저 움직임' : ''} → 즉시 회의`;
   if (sig.src === 'flow') return flowText(sig, nm);
+  if (sig.src === 'vol') return `🎯 거래대금 급증: ${nm} 5분 거래대금 평소의 ${sig.vx}배 (${pc(sig.p1)}) → 즉시 회의`; // 🚀 v228.219
   if (sig.src === 'chart') return sig.text || `⚡ 차트 신호: ${nm} → 즉시 회의`; // ⚡ v205
   if (sig.src === 'rt') return `🎯 실시간 급변: ${nm} 1분 저점 대비 ${pc(sig.p1)} (${sig.held ? '보유' : '후보'}) → 즉시 회의`;
   if (sig.kind === 'su') return `🎯 시완 자리: ${nm} 📐 ${SU_KO[sig.id] || sig.id} ${fin(sig.ev) ? `기대 ${pc(sig.ev)}` : '🟢 새 매매법 실전 (성적 쌓는 중)'}${fin(floor) ? ` (문턱 +${floor}%)` : ''} → 즉시 회의`;

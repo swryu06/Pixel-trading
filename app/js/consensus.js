@@ -174,7 +174,7 @@ export function csBoard(board, { m = null, cfg = {}, use = c67Use() } = {}) {
   let mb = M?.mb; if (!mb && !m) { try { mb = load(CN_KEY, null)?.mb; } catch { mb = null; } } // 🤝 v228.x 6명 모델은 위 모델의 크기별 바탕을 같이 씀 (같은 줄)
   for (const b of board || []) {
     if (!b || b.ai0 || b.pre) continue;
-    const bp = M && fin(M.m0) ? cbPick({ m0: M.m0, mb }, b.market, cfg, undefined, b.so || null) : null; // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 자료 부족이면 절반) · 🔓 출처별이 먼저 (b.so = 회의 자리 출처)
+    const bp = M && fin(M.m0) ? cbPick({ m0: M.m0, mb }, b.market, cfg, undefined, b.so || null, Number.isFinite(b.total) ? b.total - (Number.isFinite(b.zcT) ? b.zcT : 0) : null) : null; // 🤝 v228.x 바탕 크기별 (대형 · 그 외 · 자료 부족이면 절반) · 🔓 출처별이 먼저 (b.so = 회의 자리 출처)
     const v = votesOf(b), c = csVote(M, six ? v.slice(0, NS6) : v, cost, bp ? bp.b : null);
     if (c) out.set(b.market, bp && !c.raw ? { ...c, bk: bp.k, bn: bp.n, ...(bp.s ? { bs: bp.s } : {}) } : c);
   }

@@ -82,7 +82,8 @@ export function sizePlan({ price, plan, atrPct, cfg, equity, cash, guardMult = 1
   //  아무리 줄여도 평소 크기의 minSizePct%(기본 50%) 밑으로는 안 내림. 평소 크기 자체가 손실 한도(riskPerTradePct)로
   //  정해지므로, 이렇게 올려도 손절 때 손실은 한 번 한도의 절반 이하. 막아야 할 거래는 크기 말고 위험 코드로 막음
   // 🚀 guardMult 는 태오가 ×1 넘게 권하고 승우가 받아들였을 때만 1.2까지 (그때 한 번 손실 한도·한 종목 한도도 같은 비율로 넘음)
-  const rawK = clamp((plan.size_pct || 100) / 100, 0.25, 1) * clamp(guardMult, 0, 1.2);
+  //  🚀 v228.219 태오 ×1.5 (plan.up15): 다른 줄이기를 채우는 데까지만 · 평소 크기(한 번 손실 한도·한 종목 한도)는 절대 안 넘음
+  const rawK0 = clamp((plan.size_pct || 100) / 100, 0.25, 1) * clamp(guardMult, 0, plan.up15 ? 1.5 : 1.2), rawK = plan.up15 ? Math.min(1, rawK0) : rawK0;
   const fm = Number.isFinite(+floorMult) ? clamp(+floorMult, 0, 1) : 1;
   const floorK = clamp((cfg.minSizePct ?? 50) / 100, 0, 1) * fm;
   const sizeK = rawK > 0 ? Math.max(rawK, floorK) : 0;

@@ -257,6 +257,7 @@ test('💰 엔진: 다인이 거른 회의는 안 삼 · 결과 insp · 30분 �
   assert.equal(e.timingPick(t0), t0, '거른 후보가 없으면 예전처럼 맛보기 후보');
   assert.equal(e.timingPick(main), null);
   assert.equal(e.timingPick({ ...r1, decision: 'HOLD', reason: 'ace', ace: { decision: 'HOLD', risk_codes: ['chasing_top'] }, insp: { live: true, act: 'W' }, others: [] }), null, '다인 실전 🪝 대기 후보는 지금 맛보기 안 함');
+  e.cfg.buyMore = 'off'; // 🚀 v228.219 예전 규칙 (켜면 ×0.5 로 삼 · v228219.test)
   const out = await e.buyStep(main, 'm1', null);
   assert.equal(out, 'insp'); assert.equal(e.st.positions.length, 0); assert.equal(e.st.pending, null);
   assert.equal(S.load('outcomes', []).at(-1).reason, 'insp');
@@ -278,7 +279,7 @@ test('🧾 다인: 동료 명단·성적표엔 없음 · 📝 v229 매매 계획
   assert.match(main, /k === 'INSP' \? \(engine\.cfg\?\.dainAi === true \? `감사 코드 · 계획 AI 오늘[^`]*` : `감사·계획 코드 · AI 0원/); // 📝 v228.20
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v228.218';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.219';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();

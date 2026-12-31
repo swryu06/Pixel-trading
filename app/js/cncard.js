@@ -11,7 +11,7 @@ import { whyNote, whyText, whyPipe, whyOf, cnMath, NO_WHY } from './whynot.js'; 
 export const CN_KEY_ALL = 'cnAll';
 export const CN_ORDER = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE']; // consensus.js votesOf 순서 (시완 · 기찬 · 민재 · 재윤 · 영민 · 헌재)
 const MAX = 20;
-const BK = new Set(['big', 'oth', 'half', 'src']); const BS = new Set(['n', 'y', 'j', 's', 'u', 'b', 'q']); // 🔓 v228.x 'src' 출처별 · bs 출처 글자 // 🤝 v228.x 바탕 크기별 칸 (cnbase.js)
+const BK = new Set(['big', 'oth', 'half', 'src', 'band']); const BS = new Set(['n', 'y', 'j', 's', 'u', 'b', 'q', 'b5', 'b3', 'hi', 'b0']); // 🔓 v228.x 'src' 출처별 · bs 출처 글자 // 🤝 v228.x 바탕 크기별 칸 (cnbase.js)
 const fin = x => x != null && x !== '' && Number.isFinite(+x);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r3 = x => Math.round(+x * 1000) / 1000;

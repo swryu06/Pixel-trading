@@ -78,7 +78,7 @@ async function engine(o = {}) {
   const M3 = await import('../../app/js/meet3.js'); M3.m3Install(Engine);
   const said = [];
   const e = new Engine(new Proxy({}, { get: (_, k) => k === 'say' ? (a, t) => said.push(t) : () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 0, splitBuy: false, autopsy: false, strongBuy: 'live', meetFloor: 'off', ...o });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'dry', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, confirmEntry: false, chaseWait: false, driftWait: false, minSizePct: 0, splitBuy: false, autopsy: false, strongBuy: 'live', meetFloor: 'off', buyMore: 'off' /* 🚀 v228.219 예전 규칙 시험 */, ...o });
   e.st.kill = false; e.st.pending = null; e.st.positions = []; e.st.cash = 1e6; e.st.waits = []; e.st.day.trades = 0; e.st.day.realized = 0;
   e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.st.lastCycle = 0; e.st.lastEarly = 0;

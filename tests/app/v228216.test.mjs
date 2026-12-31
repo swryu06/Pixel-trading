@@ -9,10 +9,10 @@ const pick = o => ({ ticker: { price: 100, value24hKRW: 288e7 }, book: { spreadP
 const V = ({ codes = ['sell_pressure'], on = [], hk = {}, neut = {} } = {}) => { const v = { AGGR: { approve: true }, CONS: { approve: false, onCodes: on, risk_codes: ['downtrend'] }, NEUT: { approve: false, risk_codes: codes, view: '매도 체결 우세', size_multiplier: 0.8, haiku: { verdict: 'reject' }, ...neut } };
   Object.defineProperty(v, 'hk', { value: { verdict: 'reject', rejects: ['NEUT', 'CONS'], changed: [], floor: '', size: null, plan: { target_price: 101 }, ...hk } }); return v; };
 const ko = cs => cs.join('·');
-test('결함 없으면 기각 → ×0.5 주의 · 서진이 더 작게 적으면 그 크기 · 압도적이면 ×0.5', () => {
+test('결함 없으면 기각 → ×0.5 주의 · 늘 ×0.5 (v228.219 예전 0.25~0.5)', () => {
   const v = V(); assert.deepEqual(N.ncApply({}, v, { score: 3, buy: 4, pick: pick(), ko }), { size: 0.5, fast: false, why: 'sell_pressure' });
   assert.equal(v.hk.verdict, 'modify'); assert.equal(v.hk.size, 0.5); assert.deepEqual(v.hk.rejects, ['CONS']); assert.equal(v.NEUT.approve, true); assert.match(v.NEUT.view, /^⚠ 주의.*매도 체결 우세/);
-  assert.equal(N.ncApply({}, V({ neut: { haiku: { verdict: 'reject', size: 0.3 } } }), { score: 3, buy: 4, pick: pick() }).size, 0.3);
+  assert.equal(N.ncApply({}, V({ neut: { haiku: { verdict: 'reject', size: 0.3 } } }), { score: 3, buy: 4, pick: pick() }).size, 0.5);
   const f = N.ncApply({}, V({ neut: { haiku: { verdict: 'reject', size: 0.3 } } }), { score: 6.4, buy: 5, pick: pick() }); assert.deepEqual([f.size, f.fast], [0.5, true]);
   assert.equal(N.ncFast(4, 5), true); assert.equal(N.ncFast(3.99, 5), false); assert.equal(N.ncFast(6, 4), false); assert.equal(N.ncFast(null, 5), false);
 });

@@ -113,7 +113,7 @@ export function sbApply(board, cns, cfg = {}, { now = Date.now(), trades = null,
   let logged = false;
   for (const b of board) {
     if (!b || b.ai0 || b.pre || !fin(b.cn) || !fin(b.total)) continue;
-    const c = cns?.get?.(b.market);
+    const c = cns?.get?.(b.market); if (c?.bk === 'band') continue; // 🚀 v228.219 바탕이 이미 점수 구간별 실측 → 두 번 안 더함
     const ev0 = fin(c?.ev0) ? +c.ev0 : fin(b.cn0) ? +b.cn0 : +b.cn; // 같은 줄에 두 번 더하지 않음 (원래 값에서 다시 셈)
     const x = sbBonus(+b.total - (fin(+b.zcT) ? +b.zcT : 0), B); /* ⚖ v228.x 영점 없는 합계로 */ if (!(x.b > 0)) continue;
     const bb = Math.min(SB.cap, x.b), ev = r3(ev0 + bb), f = ev0 <= 0 && ev > 0 ? 1 : 0;
