@@ -1,0 +1,532 @@
+# 픽셀 트레이딩 전달 서버: 폰 앱 → (이 서버의 고정 IP) → 빗썸
+# 빗썸 키는 여기 없습니다. 폰이 서명한 요청을 그대로 전달만 합니다.
+{
+	admin off
+	# 🔧 v228 설치 리허설: 설정 사본(autosave.json)을 디스크에 안 씀 (사본에 전달 서버 비밀번호가 채워져 남았음)
+	persist_config off
+	# 끌 때 열린 연결(폰 실시간 스트림)을 3초만 기다림 (안 그러면 끝없이 기다려 그동안 모든 주문이 막힘)
+	grace_period 3s
+	shutdown_delay 0s
+	# 로그에 비밀번호(X-Relay-Key)가 남지 않게 (서버 프로그램이 꺼져 502 일 때 Caddy 가 요청 헤더를 통째로 적음)
+	log default {
+		format filter {
+			wrap console
+			request>headers>X-Relay-Key delete
+			request>headers>X-Pt-Srv delete
+			request>headers>Authorization delete
+			request>headers>X-Pt-Ord delete
+			request>headers>X-Pt-Fence delete
+			request>headers>Cookie delete
+		}
+	}
+}
+
+# 뉴스 RSS 전달: 정해진 언론사 주소로만 보냄 (아무 주소나 열어 주는 프록시가 아님)
+(news) {
+	rewrite * {args[0]}
+	header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+	header >Access-Control-Expose-Headers "Retry-After"
+	header >Vary "Origin"
+	reverse_proxy {args[1]} {
+		header_up Host {http.reverse_proxy.upstream.host}
+		header_up -X-Relay-Key
+		header_up -Origin
+		header_up -Referer
+		header_up -Cookie
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		header_up -X-Forwarded-Proto
+		header_down -Access-Control-Allow-Origin
+		header_down -Set-Cookie
+	}
+}
+
+# 📈 v228.172 야후 시세 전달 (주식 모의 · 조회만 · 대표님 허락): 정해진 한 주소 · 고정 쿼리 · GET 만 · 앱 주소에서만
+#  쿠키·Authorization·Referer·Origin·앱 브라우저 정보(언어·Sec-*·전달 IP 머리말)·비밀번호 안 보냄 · 야후가 다른 곳으로 보내라고(3xx) 해도 안 넘김
+(yahoo) {
+	rewrite * {args[0]}
+	header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+	header >Vary "Origin"
+	header >Cache-Control "no-store"
+	reverse_proxy {$YAHOO_API:https://query1.finance.yahoo.com} {
+		header_up Host {http.reverse_proxy.upstream.host}
+		header_up User-Agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+		header_up Accept "application/json"
+		header_up -X-Relay-Key
+		header_up -X-Pt-Srv
+		header_up -X-Pt-Fence
+		header_up -X-Pt-Ord
+		header_up -Authorization
+		header_up -Origin
+		header_up -Referer
+		header_up -Cookie
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		header_up -X-Forwarded-Proto
+		header_up -Forwarded
+		header_up -X-Real-Ip
+		header_up -Accept-Language
+		header_up -Accept-Encoding
+		header_up -Sec-*
+		header_down -Access-Control-Allow-Origin
+		header_down -Set-Cookie
+		header_down -Location
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 10s
+			read_timeout 15s
+		}
+		@yhredir status 3xx
+		handle_response @yhredir {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "upstream redirect blocked" 502
+		}
+	}
+}
+
+{$SITE} {
+	@preflight method OPTIONS
+	handle @preflight {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header Access-Control-Allow-Headers "authorization, content-type, accept, x-relay-key, x-pt-ord, x-pt-side, x-pt-fence, x-pt-dev, x-pt-cid"
+		header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS"
+		header Access-Control-Max-Age "86400"
+		header Vary "Origin"
+		respond 204
+	}
+
+	# 서버가 살아 있는지 확인 (비밀번호 없이)
+	handle /health {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "ok" 200
+	}
+
+	# 서버 설정 버전 (앱이 업데이트됐는지 확인용, 비밀번호 없이)
+	handle /version {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "srv-5.1" 200
+	}
+
+	# 앱 비밀번호가 틀리면 거절
+	@nokey not header X-Relay-Key "{$RELAY_KEY}"
+	handle @nokey {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "relay key mismatch" 403
+	}
+
+	# ☁️ v228 서버 모드 비트 (앱이 '누가 매매하나'를 볼 때 · runner 없이 Caddy 만 답함) · mode-on 은 runner 가 켜기·끄기 확정 때만 만들고 지움
+	handle /pt/fence {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		header Cache-Control "no-store"
+		@on file {
+			root {$PT_FLAG_DIR:/var/lib/pt-fence}
+			try_files /mode-on
+		}
+		respond @on "on" 200
+		respond "off" 200
+	}
+
+	# 빗썸 API 경로만 전달
+	#  ☁️ v228 펜스 (주문·취소 = GET·HEAD 가 아닌 것):
+	#   F2 서버 모드 켜짐 + 서버 앱 표(X-PT-Fence = fence-token 파일과 같음) → 통과
+	#   F3 켜짐 + 취소(DELETE) → 폰 기록(8791)에 남기고 통과 · F4 켜짐 + 매도(X-PT-Side ask · X-PT-Ord 가 {"s":"ask" 로 시작) → 기록하고 통과
+	#   F5 켜짐 + 그 밖(폰 매수 등) → 409 pt_srvmode · F6 꺼짐 + X-PT-Fence 있음 → 409 pt_srvoff (서버 앱은 꺼짐에서 절대 주문 못 함)
+	#   F7 꺼짐 → v226.8 처럼 통과 (폰이 매매)
+	#  표 비교는 header 매처 + {file.*} (CEL 의 {file./경로} 는 Caddy 2.10.2 에서 안 됨 · 시험이 확인) · 빈 표 파일은 앞의 header_regexp 가 막음
+	handle /v1/* {
+		header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		# v170: 앱이 Retry-After(몇 초 뒤 다시)를 읽게 (헤더만, 새 경로 아님)
+		header >Access-Control-Expose-Headers "Retry-After"
+		header >Vary "Origin"
+		# 서버 앱 표가 맞음 (아래 not { } 안에서만 씀)
+		@srvoff {
+			not method GET HEAD
+			header X-PT-Fence *
+			not file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+		}
+		@phonecancel {
+			method DELETE
+			file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+		}
+		@phonesell {
+			method POST
+			header X-PT-Side ask
+			header_regexp so X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
+			file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+		}
+		@blocked {
+			not method GET HEAD DELETE
+			file {
+				root {$PT_FLAG_DIR:/var/lib/pt-fence}
+				try_files /mode-on
+			}
+			not {
+				header_regexp fk X-PT-Fence ^[A-Za-z0-9_-]{32,128}$
+				header X-PT-Fence "{file.{$PT_FENCE_TOKEN_FILE:/etc/pt-relay/fence-token}}"
+			}
+			not {
+				method POST
+				header X-PT-Side ask
+				header_regexp so X-PT-Ord ^eyJzIjoiYXNrIi[A-Za-z0-9_-]{0,790}={0,2}$
+			}
+		}
+		route {
+			# F6: 꺼짐인데 서버 표가 붙음
+			respond @srvoff `{"error":{"name":"pt_srvoff","message":"server mode off"}}` 409
+			# F3·F4: 폰 🆘 취소·매도 → 기록 (8791 이 200 이어야 통과 · 실패면 502 = 안 보냄)
+			forward_auth @phonecancel 127.0.0.1:{$PT_FB_PORT:8791} {
+				uri /j
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up -X-PT-Fence
+				header_up -X-PT-Srv
+			}
+			forward_auth @phonesell 127.0.0.1:{$PT_FB_PORT:8791} {
+				uri /j
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up -X-PT-Fence
+				header_up -X-PT-Srv
+			}
+			# F5: 켜짐 · 서버 표도 아니고 폰 매도·취소도 아님 (폰 매수) → 막음
+			respond @blocked `{"error":{"name":"pt_srvmode","message":"server mode: phone buys blocked"}}` 409
+			reverse_proxy {$UPSTREAM} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up -X-Relay-Key
+				header_up -Origin
+				header_up -Referer
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -X-PT-Fence
+				header_up -X-PT-Dev
+				header_up -X-PT-Ord
+				header_up -X-PT-Side
+				header_up -X-PT-Cid
+				header_up -X-PT-Gate
+				header_up -X-PT-Srv
+				header_up -X-PT-Owner
+				header_up -X-PT-Epoch
+				header_down -Access-Control-Allow-Origin
+			}
+		}
+	}
+
+	# ☁️ 24시간 매매 서버 (같은 서버 안의 runner, 127.0.0.1만). 비밀번호 검사 뒤에만 열림
+	handle /srv/* {
+		# 예전(v227) 펜스 길은 없음 (옛 폰이 불러도 404)
+		@sf path /srv/fence /srv/fence/*
+		handle @sf {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond 404
+		}
+		# ☁️ v228 실시간 스트림: 받은 즉시 흘려 보냄 (flush_interval -1) · 압축 없음 (모아 보내지 않게) · 본문 없음
+		handle /srv/stream {
+			uri strip_prefix /srv
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$PT_RUNNER:127.0.0.1:8790} {
+				flush_interval -1
+				header_up -X-Relay-Key
+				header_up -Cookie
+				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
+				header_down -Access-Control-Allow-Origin
+			}
+		}
+		handle {
+			request_body {
+				max_size 64KB
+			}
+			uri strip_prefix /srv
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$PT_RUNNER:127.0.0.1:8790} {
+				header_up -X-Relay-Key
+				header_up -Cookie
+				# 서버 프로그램은 이 토큰이 맞을 때만 답함 (같은 서버의 다른 프로그램이 함부로 못 부르게)
+				header_up X-PT-Srv "{file.{$PT_TOKEN_FILE:/etc/pt-relay/srv-token}}"
+				header_down -Access-Control-Allow-Origin
+			}
+		}
+	}
+
+	# 뉴스 RSS (정해진 주소만, NOVA용). 빗썸 키와 무관
+	handle /news/blockmedia {
+		import news /feed {$NEWS_BM:https://www.blockmedia.co.kr}
+	}
+	handle /news/tokenpost {
+		import news /rss {$NEWS_TP:https://www.tokenpost.kr}
+	}
+	handle /news/digitaltoday {
+		import news /rss/allArticle.xml {$NEWS_DT:https://www.digitaltoday.co.kr}
+	}
+	handle /news/yna {
+		import news /rss/economy.xml {$NEWS_YNA:https://www.yna.co.kr}
+	}
+	# ⚡ v226.35 코인니스 한글 속보 (JSON): 정해진 한 주소만 · 앱이 보낸 경로·쿼리는 안 넘김 (고정 쿼리) · GET 만 · 앱 주소에서만
+	#  쿠키·Referer·Origin·앱 브라우저 정보(User-Agent · 언어 · Sec-* 기기 정보 · 전달 IP 머리말) 안 보냄 (Caddy 가 붙이는 Via 는 남음)
+	#  오래 걸리면 끊음: 연결 5초 · 응답 시작 8초 · 받는 중 10초 멈추면 끊음. 전체 크기·전체 시간 상한은 Caddy 에 없어서 앱이 512KB · 10초에서 끊음
+	#  🔧 v226.35 고침: 코인니스가 다른 곳으로 보내라고(3xx) 해도 그 주소를 앱에 안 넘김 (502) → 앱 비밀번호가 다른 서버로 새지 않게
+	handle /news/coinness {
+		@cnbad {
+			not method GET
+		}
+		handle @cnbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@cnorigin {
+			header Origin *
+			not header Origin "{$APP_ORIGIN}"
+		}
+		handle @cnorigin {
+			respond "bad origin" 403
+		}
+		handle {
+			rewrite * /feed/v1/breaking-news?languageCode=ko&limit=10
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Access-Control-Expose-Headers "Retry-After"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$NEWS_CN:https://api.coinness.com} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up User-Agent "Mozilla/5.0"
+				header_up Accept "application/json"
+				header_up -X-Relay-Key
+				header_up -Origin
+				header_up -Referer
+				header_up -Cookie
+				header_up -Authorization
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -Forwarded
+				header_up -X-Real-Ip
+				header_up -Accept-Language
+				header_up -Accept-Encoding
+				header_up -Sec-*
+				header_down -Access-Control-Allow-Origin
+				header_down -Set-Cookie
+				header_down -Location
+				transport http {
+					dial_timeout 5s
+					response_header_timeout 8s
+					read_timeout 10s
+				}
+				@cnredir status 3xx
+				handle_response @cnredir {
+					header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+					respond "upstream redirect blocked" 502
+				}
+			}
+		}
+	}
+
+	# 커뮤니티 글 (영민용). 정해진 주소만, 코인 기호는 영문 대문자·숫자만 받음
+	handle /social/biz {
+		import news /biz/catalog.json {$SOC_BIZ:https://a.4cdn.org}
+	}
+	handle /social/st/* {
+		@sym path_regexp sym ^/social/st/([A-Z0-9]{1,12})$
+		handle @sym {
+			import news /api/2/streams/symbol/{re.sym.1}.X.json {$SOC_ST:https://api.stocktwits.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad symbol" 400
+		}
+	}
+	handle /social/bsky/* {
+		@sym path_regexp sym ^/social/bsky/([A-Z0-9]{1,12})$
+		handle @sym {
+			import news /xrpc/app.bsky.feed.searchPosts?q=%24{re.sym.1}&sort=latest&limit=50 {$SOC_BSKY:https://api.bsky.app}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad symbol" 400
+		}
+	}
+
+	# 업비트 공개 시세·공지 (업비트 선행·상장 공지용). 정해진 주소만, 코인 이름은 KRW-영문대문자·숫자만
+	handle /upbit/markets {
+		import news /v1/market/all {$UP_API:https://api.upbit.com}
+	}
+	handle /upbit/ticker/* {
+		@ms path_regexp ms ^/upbit/ticker/((?:KRW-[A-Z0-9]{1,12},){0,59}KRW-[A-Z0-9]{1,12})$
+		handle @ms {
+			import news /v1/ticker?markets={re.ms.1} {$UP_API:https://api.upbit.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad markets" 400
+		}
+	}
+	# 🏯 업비트 그림자: 빗썸 실제 체결 때 업비트 호가 한 번 (주문 아님 · 키 없음 · 코인 10개까지)
+	handle /upbit/orderbook/* {
+		@obbad not method GET
+		handle @obbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@ob path_regexp ob ^/upbit/orderbook/((?:KRW-[A-Z0-9]{1,12},){0,9}KRW-[A-Z0-9]{1,12})$
+		handle @ob {
+			import news /v1/orderbook?markets={re.ob.1} {$UP_API:https://api.upbit.com}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad markets" 400
+		}
+	}
+	handle /upbit/notices {
+		import news /api/v1/announcements?os=web&page=1&per_page=20&category=trade {$UP_MGR:https://api-manager.upbit.com}
+	}
+
+	# 📈 v228.172 야후 일봉 (/yahoo/chart/종목 → 2년 일봉) · 오늘 5분봉 (/yahoo/intra/종목 → 오늘 5분봉) · 종목은 이 목록만 (영문 대문자)
+	#  📈 v228.173 v1.0: VOO SPXL TQQQ NVDL TSLL + 기준선 SPY QQQ 7개 (인버스 SPXS·SPXU·SQQQ · 안 쓰는 UPRO 뺌)
+	#  앱이 보낸 쿼리·다른 경로는 안 넘김 · GET 만 (그 밖은 405) · 비밀번호 검사 뒤 · 다른 앱 주소 403
+	handle /yahoo/* {
+		@yhbad not method GET
+		handle @yhbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@yhorigin {
+			header Origin *
+			not header Origin "{$APP_ORIGIN}"
+		}
+		handle @yhorigin {
+			respond "bad origin" 403
+		}
+		# 💵 v228.197 화면에 보여 주기만: 달러 환율 · 국내 3종 (일봉만)
+		@yhc path_regexp yhc ^/yahoo/chart/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ|KRW=X|091160\.KS|229200\.KS|069500\.KS)$
+		handle @yhc {
+			import yahoo /v8/finance/chart/{re.yhc.1}?interval=1d&range=2y
+		}
+		@yhi path_regexp yhi ^/yahoo/intra/(VOO|SPXL|TQQQ|NVDL|TSLL|SPY|QQQ)$
+		handle @yhi {
+			import yahoo /v8/finance/chart/{re.yhi.1}?interval=5m&range=1d
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad symbol" 400
+		}
+	}
+
+	# 🔑 v228 토스증권 Open API 길 (조회만 · 대표님 허락) · /toss/<경로> → openapi.tossinvest.com/<경로>
+	#  GET 만 (주문·이체·출금은 이 길로 절대 안 감 · 405) · 비밀번호(X-Relay-Key) · 앱 주소에서만 · 경로는 영문·숫자·_·- 조각만 (.. 없음)
+	#  앱이 보낸 Authorization 은 버림 (토스 키는 나중에 서버가 넣음 · 폰에는 토스 키가 없음) · 쿠키·개인 정보 안 보냄 · 다른 곳으로 보내기(3xx) 막음
+	handle /toss/* {
+		@tsbad not method GET
+		handle @tsbad {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "method not allowed" 405
+		}
+		@tsorigin {
+			header Origin *
+			not header Origin "{$APP_ORIGIN}"
+		}
+		handle @tsorigin {
+			respond "bad origin" 403
+		}
+		@tp path_regexp tp ^/toss/([A-Za-z0-9_-]{1,64}(?:/[A-Za-z0-9_-]{1,64}){0,7})$
+		handle @tp {
+			rewrite * /{re.tp.1}?{query}
+			header >Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header >Vary "Origin"
+			header >Cache-Control "no-store"
+			reverse_proxy {$TOSS_API:https://openapi.tossinvest.com} {
+				header_up Host {http.reverse_proxy.upstream.host}
+				header_up -Authorization
+				header_up -X-Relay-Key
+				header_up -X-Pt-Srv
+				header_up -X-Pt-Fence
+				header_up -X-Pt-Ord
+				header_up -Origin
+				header_up -Referer
+				header_up -Cookie
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Proto
+				header_up -Forwarded
+				header_up -X-Real-Ip
+				header_up -Sec-*
+				header_down -Access-Control-Allow-Origin
+				header_down -Set-Cookie
+				header_down -Location
+				transport http {
+					dial_timeout 5s
+					response_header_timeout 10s
+					read_timeout 15s
+				}
+				@tsredir status 3xx
+				handle_response @tsredir {
+					header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+					respond "upstream redirect blocked" 502
+				}
+			}
+		}
+		handle {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			respond "bad path" 400
+		}
+	}
+
+	handle {
+		header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+		respond "not found" 404
+	}
+
+	# 서버 프로그램이 꺼져 있을 때 (/srv 만): 짧은 글로 답함 · 폰이 읽을 수 있게
+	handle_errors {
+		@srv expression `{http.request.orig_uri.path}.startsWith("/srv/")`
+		handle @srv {
+			header Access-Control-Allow-Origin "{$APP_ORIGIN}"
+			header Cache-Control "no-store"
+			respond "srv down" {err.status_code}
+		}
+	}
+}
+
+# ☁️ v228 폰 🆘 매도·취소 기록 (서버 모드 켜짐일 때 Caddy forward_auth 가 여기로 · 이 서버 안에서만) · 판단은 위 /v1 에서 끝남 · 늘 200
+#  runner 가 10초마다 읽어 fence.jsonl 에 합치고 서버 앱에 알림 (extsell) · 키·토큰·비밀번호는 지우고 씀
+http://127.0.0.1:{$PT_FB_PORT:8791} {
+	bind 127.0.0.1
+	log {
+		output file {$PT_FB_LOG:/var/lib/pt-relay/fence-log/phone.log} {
+			roll_size 1MiB
+			roll_keep 3
+			roll_uncompressed
+			mode 0640
+		}
+		format filter {
+			wrap json
+			request>headers>X-Pt-Srv delete
+			request>headers>Authorization delete
+			request>headers>X-Relay-Key delete
+			request>headers>Cookie delete
+			request>headers>X-Pt-Fence delete
+		}
+	}
+	respond 200
+}

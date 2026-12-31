@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 vendor/TradingAgents/node_modules/
 vendor/TradingAgents/dist/
+krbot/db/*.db
+krbot/db/*.db-*
+krbot/config/proposal.json
+krbot/config/proposal.json.tmp
