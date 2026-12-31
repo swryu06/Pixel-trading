@@ -29,6 +29,7 @@
     <button data-tab="trade">트레이딩</button>
     <button data-tab="chart">차트</button>
     <button data-tab="record">기록</button>
+    <button data-tab="court" class="gear" aria-label="청문회">⚖️</button>
     <button data-tab="lab" class="gear" aria-label="실험실">🧪</button>
     <button data-tab="settings" class="gear" aria-label="설정">⚙</button>
   </nav>
@@ -112,6 +113,9 @@
 
   <!-- 🧪 v228.228 실험실 (보기·연습만) -->
   <section id="tab-lab" class="tab"></section>
+
+  <!-- ⚖ v228.235 청문회 (보기만) -->
+  <section id="tab-court" class="tab"></section>
 
   <!-- 기록 -->
   <section id="tab-record" class="tab">
@@ -517,7 +521,7 @@
 
 <div id="menusheet" class="sheet hide" role="dialog" aria-modal="true" aria-label="메뉴"><div class="card menu-card">
   <header><b>메뉴</b><button type="button" data-x aria-label="닫기">✕</button></header>
-  <div class="mgo"><button type="button" data-go="office">🏢 사무실</button><button type="button" data-go="trade">💹 트레이딩</button><button type="button" data-go="chart">📈 차트</button><button type="button" data-go="record">📋 기록</button><button type="button" data-go="lab">🧪 실험실</button><button type="button" data-go="settings">⚙ 설정</button></div>
+  <div class="mgo"><button type="button" data-go="office">🏢 사무실</button><button type="button" data-go="trade">💹 트레이딩</button><button type="button" data-go="chart">📈 차트</button><button type="button" data-go="record">📋 기록</button><button type="button" data-go="court">⚖️ 청문회</button><button type="button" data-go="lab">🧪 실험실</button><button type="button" data-go="settings">⚙ 설정</button></div>
   <h3 class="mh">지금 상태</h3>
   <div class="strip">
     <span id="mode" class="chip">가상</span>

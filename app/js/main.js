@@ -207,6 +207,7 @@ import { VS_MODES, VZ_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.
 import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
 import { setupZlab } from './zlab.js'; // 🧪 v228.228 실험실 탭
+import { setupCourt } from './courtui.js'; // ⚖ v228.235
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
@@ -2074,7 +2075,11 @@ function showTab(name) {
   if (name === 'trade') renderTrade(engine);
   if (name === 'chart') renderChart(true);
   if (name === 'lab') { if (viewer?.on && !srvCfg) srvFillForm().then(() => zlab?.render()).catch(() => {}); zlab?.render(); } // 🧪 v228.228
+  if (name === 'court') court?.render(); // ⚖ v228.235
 }
+// ⚖ v228.235 청문회 (보기만 · 거래 일지를 읽기만 함)
+let court = null;
+try { court = setupCourt({ el: $('#tab-court'), force3d: /[?&]3d=1/.test(location.search), cfgOf: () => (viewer?.on && srvCfg ? { ...engine.cfg, ...srvCfg } : engine.cfg), trades: () => J.trades() }); } catch { /* ⚖ 화면만 */ }
 // 🧪 v228.228 실험실 (보기·연습만): 설정은 연습 값(shadow·off)만 바꿈 · 서버 보기면 서버로 보냄
 let zlab = null;
 async function zlabPatch(patch) {

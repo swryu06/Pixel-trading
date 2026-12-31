@@ -118,6 +118,8 @@ function man(p,x,y,o={}){
  if(ac==='head'){R(x-6,t-1,12,1,OUT);K(x-9,t+5,3,5,'#e95d4f');K(x+6,t+5,3,5,'#e95d4f')}
  if(ac==='cap'){R(x-7,t-1,14,6,OUT);R(x-6,t,12,4,'#4a9cc4');if(!o.back){R(x-9,t+4,12,1,OUT)}}
 }
+// ⚖ v228.235 청문회 화면도 같은 직원 도트를 씀 (그리는 동안만 c 를 빌림)
+export const drawMan=(ctx,p,x,y,o={})=>{const c0=c;c=ctx;try{man(p,x,y,{...o,blink:p.blink})}finally{c=c0}};
 const cup=(x,y,f)=>{O(x,y,4,5,f);R(x+4,y+1,1,2,OUT);if(Math.sin(T*3+x)>0)R(x+1,y-2,1,1,'#fff')};
 const chair=(x,y,f='#4a5170')=>{K(x-8,y-15,16,15,f);R(x-6,y-13,12,1,sh(f,1.25))};
 function screen(x,y,w,h,q,line){O(x,y,w,h,'#1d2440');if(line){let v=h/2;for(let i=1;i<w-2;i++){v=Math.max(2,Math.min(h-3,h/2+Math.sin(i*.6+q+Math.floor(T))*h*.25));R(x+i,y+v,1,1,'#58e0a0')}}else for(let i=0;i<(w-3)/3;i++){const a=Math.floor(T*.7),v=Math.sin(i*.9+q+a*.6)*.5+.5,u=Math.sin(i*1.7+q+a)>0;R(x+2+i*3,y+2+Math.round(v*(h-8)),2,4,u?'#ff5a5a':'#4f94ff')}}
