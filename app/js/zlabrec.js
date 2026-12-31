@@ -108,13 +108,17 @@ export const PX = Object.freeze({
   rr12: { ko: '손익비 1.2배', f: n => (!num(n.tg) || !(n.sl > 0) ? null : n.tg / n.sl < 1.2 ? 'skip' : +n.d) },
   ts20: { ko: '20분 타임 스탑', f: (n, c) => (!(n.h > 20) ? +n.d : num(c.p20[n.id]) ? c.p20[n.id] - c.fee : null) },
   half: { ko: '고정 절반 익절 (+0.6%)', f: (n, c) => (!num(n.x) ? null : n.x >= 0.6 ? 0.5 * (0.6 - c.fee) + 0.5 * n.d : +n.d) },
+  // 같은 코인 2연패 뒤 3시간 쉬었다면 (쉰 거래는 연패에 안 셈)
+  cd2: { ko: '2연패 3시간 쉬기', f: (n, c) => { const p = c.took.filter(q => q.m === n.m && q.c <= n.a).sort((a, b) => a.c - b.c).slice(-2), no = p.length === 2 && p.every(q => q.d <= 0) && n.a - p[1].c < 3 * 3600e3; if (!no) c.took.push(n); return no ? 'skip' : +n.d; } },
+  // +0.35% 찍으면 본절(+0.15%) 방어 · 빗썸 1분봉으로 센 값 (yjquit.js)
+  be35: { ko: '+0.35% 본절', f: (n, c) => { const r = c.qu[n.id]; return Array.isArray(r) ? r[3] ?? +n.d : null; } },
   kelly: { ko: '쿼터 켈리', f: (n, c, h) => { const K = kellyOf(h), s = stakeOf(n); return s == null ? null : K != null && K <= 0 && s * 0.25 < ZR.minKrw ? 'skip' : +n.d; } },
 });
-export function pxCalc(id, notes, { p20 = {}, cfg = {}, from = 0 } = {}) {
+export function pxCalc(id, notes, { p20 = {}, cfg = {}, from = 0, qu = {} } = {}) {
   const P = PX[id]; if (!P) return null;
-  const c = { p20, fee: 2 * (num(cfg.feePct) ? +cfg.feePct : 0.04) }, base = [], alt = [], h = []; let skip = 0, t0 = 0, t1 = 0;
+  const c = { p20, qu, took: [], fee: 2 * (num(cfg.feePct) ? +cfg.feePct : 0.04) }, base = [], alt = [], h = []; let skip = 0, t0 = 0, t1 = 0;
   if (id === 'ts20' && !Object.keys(p20 || {}).length) notes = []; // 20분 값을 적기 전이면 견줄 것이 없음
-  for (const n of [...(notes || [])].filter(x => x && num(x.d) && x.c > 0).sort((a, b) => a.c - b.c)) {
+  for (const n of [...(notes || [])].filter(x => x && num(x.d) && x.c > 0).sort((a, b) => (id === 'cd2' ? a.a - b.a : a.c - b.c))) {
     if (n.c >= from) { const v = P.f(n, c, h); if (v != null) { base.push(+n.d); t0 ||= n.c; t1 = n.c; if (v === 'skip') skip++; else alt.push(v); } }
     h.push(+n.d);
   }

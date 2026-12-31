@@ -1117,3 +1117,4 @@ table.tk th,table.tk td{white-space:nowrap;word-break:keep-all;padding:2px 5px;t
 .zx .btn,.zs .btn{margin-top:8px;min-height:44px}.zy{margin:8px 0 4px;font-size:13.5px}
 #tab-lab .btn{background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer}
 #tab-lab .empty{margin:6px 0;padding:0;font-size:13.5px;text-align:left}
+#tab-lab .zh h3{flex:1;margin:0}#tab-lab .zh+.zt{margin-top:8px}
