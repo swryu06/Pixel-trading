@@ -14,7 +14,7 @@ test('결함 없으면 기각 → ×0.5 주의 · 서진이 더 작게 적으면
   assert.equal(v.hk.verdict, 'modify'); assert.equal(v.hk.size, 0.5); assert.deepEqual(v.hk.rejects, ['CONS']); assert.equal(v.NEUT.approve, true); assert.match(v.NEUT.view, /^⚠ 주의.*매도 체결 우세/);
   assert.equal(N.ncApply({}, V({ neut: { haiku: { verdict: 'reject', size: 0.3 } } }), { score: 3, buy: 4, pick: pick() }).size, 0.3);
   const f = N.ncApply({}, V({ neut: { haiku: { verdict: 'reject', size: 0.3 } } }), { score: 6.4, buy: 5, pick: pick() }); assert.deepEqual([f.size, f.fast], [0.5, true]);
-  assert.equal(N.ncFast(5, 5), true); assert.equal(N.ncFast(4.99, 5), false); assert.equal(N.ncFast(6, 4), false); assert.equal(N.ncFast(null, 5), false);
+  assert.equal(N.ncFast(4, 5), true); assert.equal(N.ncFast(3.99, 5), false); assert.equal(N.ncFast(6, 4), false); assert.equal(N.ncFast(null, 5), false);
 });
 test('확인된 결함이면 압도적이어도 기각 그대로 · 이유에 결함이 적힘', () => {
   for (const [o, v, re] of [[{ hv: '해킹' }, V(), /큰 악재/], [{}, V({ on: ['thin_book'] }), /얇은 호가/], [{ pick: pick({ aw: [{ p: 100.5, k: 2e7 }] }) }, V(), /매도벽/]]) {
