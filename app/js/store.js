@@ -1067,7 +1067,8 @@ export const DEFAULT_SETTINGS = {
   dainPass: 'live',             // 🏅 v228.175 고득점 다인 통과 (dainpass.js): 점수 3.0↑ 후보는 다인 관망이어도 심각한 이유(유의·형편없음·확신 70↑ 단단한 위험)가 아니면 리스크 위원회·승우로 (사면 ×0.5) · 최근 15건(8건↑) 합 < 0 → 3일 쉼 / 'off' 예전 그대로
   yjContra: 'auto',            // 🎯 v228.178 유진 반박 점수 (yjcontra.js): 유진 코드 매수 직전 반박 이유 수 → ×1·×0.75·×0.5·안 삼 · 'auto' 먼저 연습(기록만) → 30건·5일·t>1.5·고르는 힘 + 이면 실전 · 최근 20건 나쁘면 3일 연습 / 'shadow' 기록만 / 'off' 예전 그대로
   inspTerrCap: 25,               // ⛔ v228.16 다인 입뺀 비율 한도 % (최근 50개 · 넘으면 위험 3개↑·유의만 막음 · 5~100)
-  aceCap: 160,                   // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 → 80 · 🔓 v228.x A안 2: 160 · 대기 작전 결재는 따로 셈 · zenoff.js aceCapOf)
+  aceCapV: 1,                    // 🧑‍⚖️ v228.229 새로 설치한 폰은 한도 옮기기(aceCap200) 필요 없음
+  aceCap: 200,                   // 🧑‍⚖️ v226.33 승우 하루 결재 한도 (정수 20~200 · 예전 40 → 80 · 🔓 v228.x A안 2: 160 · 대기 작전 결재는 따로 셈 · zenoff.js aceCapOf)
   odReuse: false,                // ♻ v228.20 20분 안 같은 코인 지난 결론 재사용 (토론 생략): 기본 끔 (대표님 요청 · 켜면 AI 아낌)
   openDebate: true,              // 🗣 v188 토론 항상 열기: 분석 직원은 분석·합의만 → 점수 관문(기준·🛑·🎯·🏆·🌫·🎲·🤝)은 참고만 · 합의+점수 순위 앞 3개를 토론 → 도현 → 리스크 팀 → 다인 → 승우 (통과하면 멈춤 · 크기 ×1 · ♻ 20분 같은 코인 재사용) / false = 예전 점수 관문
   yearTest: true,               // 📈 v189 1년 시험: 15분봉 1년·5분봉 90일을 천천히 받아 (빗썸 공개 봉 · 폰 'ptc' DB · 백업 안 함) 시완 비슷한 장면 1년 시험(도현 참고 한 줄) · 🔬 부검 규칙 이중 시험 · 🔭 미래 엿보기 검사 / false = 안 받고 안 씀
@@ -1329,6 +1330,17 @@ export function desk10(ls = LS) {
   } catch { return 0; }
 }
 desk10();
+// 🧑‍⚖️ v228.229 승우 하루 결재 한도 → 200 (대표님 결정 · 한 번만 · aceCapV) · 옮긴 뒤 ⚙에서 고른 값은 그대로 · 예전 백업(backup.js)도 같은 규칙
+export function aceCapFix(v) { v.aceCap = 200; v.aceCapV = 1; return v; }
+export function aceCap200(ls = LS) {
+  if (!ls) return 0;
+  try {
+    const raw = ls.getItem('pt.settings'); if (!raw) return 0;
+    const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.aceCapV >= 1) return 0;
+    aceCapFix(v); ls.setItem('pt.settings', JSON.stringify(v)); return v.aceCap;
+  } catch { return 0; }
+}
+aceCap200();
 // 🧠 v226.34 승우 Fable 5.2 (대표님 결정 · 한 번만 · fabTierV): v226.17 기본값(Opus 5.6) 그대로거나 칸이 없으면 Fable 로
 //  직접 고른 다른 모델(Opus 5.5·Sonnet 등)은 그대로 · 실제로 바뀌면 aceEra(바뀐 시각) → 확신도 눈금·관문 문턱·코드 판정 비교는 그 뒤 줄로만 (Opus 줄과 안 섞음)
 //  폰 설정·v226.34 전 백업 불러오기(backup.js) 둘 다 같은 규칙. 생각 깊이는 회의 결재마다 코드 점수로 (fabtier.js)

@@ -54,7 +54,7 @@ test('⚙ 기본 켬 · 엔진만 켬 (ctx.zenOff) · 설정·화면·버전', (
   assert.doesNotMatch(read('app/index.html'), /name="zenOff"/); assert.match(read('app/index.html'), /id="zocard"/);
   assert.doesNotMatch(read('app/js/settingsui.js'), /zenOff: \[/);
   localStorage.setItem('pt.settings', JSON.stringify({ zenOff: false })); S.zenOffAlways(); assert.equal(JSON.parse(localStorage.getItem('pt.settings')).zenOff, true, '📝 v229 저장된 끔 → 켬');
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.228';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.229';$/m); assert.ok(sw.includes("'js/zenoff.js'"));
   assert.match(read('app/README.md'), /## 🧑‍⚖️ v191 도현 빼기/);
 });
 
@@ -178,7 +178,7 @@ test('⏳ 승우 하루 40번: 넘으면 확실 후보만 (아니면 토론도 �
   for (let i = 0; i < 3; i++) Z.capTake(now);
   assert.deepEqual(Z.capRead(now), { d, n: 3, max: 160 } /* 🔧 v226.33 기본 40 → 80 · 🔓 v228.x 160 */);
   assert.equal(Z.capRead(now + 86400e3).n, 0, '다음 날 0');
-  S.save('zoCap', { d, n: 160 });
+  S.save('zoCap', { d, n: 200 });
   assert.equal(Z.capOk(Z.capRead(now), false), false); assert.equal(Z.capOk(Z.capRead(now), true), true);
   // 확실 아님 → 안 봄
   let llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS), o = io();
@@ -187,12 +187,12 @@ test('⏳ 승우 하루 40번: 넘으면 확실 후보만 (아니면 토론도 �
   assert.equal(r.reason, 'zocap'); assert.equal(r.zo.cap, 1); assert.equal(r.others.length, 1, '다음 후보도 한도로 안 봄 (싼 확인)');
   assert.match(verdictLine(r, ctx()), /승우 한도 · 다인 확실 아님/);
   assert.ok(o.said.some(([, t]) => /승우 한도 · 다인 확실 아님/.test(t)));
-  assert.equal(Z.capRead(now).n, 160);
+  assert.equal(Z.capRead(now).n, 200);
   // 확실 → 승우에게 (한도 넘어도)
   llm = fakeLLM({ BLITZ: [PLAN], ACE: [{ ...BUY }] }, PICKS);
   r = await runResearch(llm, ctx(inspFake({ 'KRW-AAA': { act: 'B', P: 1.4, C: 0 } })), io());
   assert.ok(llm.calls.includes('ACE')); assert.equal(r.decision, 'BUY'); assert.equal(r.zo.s, 1);
-  assert.equal(Z.capRead(now).n, 161);
+  assert.equal(Z.capRead(now).n, 201);
   // 한도는 엔진 다시 켜도 그대로 (저장소)
   assert.match(read('app/js/zenoff.js'), /save\('zoCap'/);
 });

@@ -62,7 +62,7 @@ test('A1 ⭐: 다인 감사 끔(기본)이어도 압도적 점수면 strong (확
 test('A2 한도: 기본 160 · 작전 결재는 따로 셈(zoCapW · 회의 한도 안 깎음) · 다 쓴 시각 · 감사 끔이면 점수 ≥ 기준+1 면제', async () => {
   mem.clear();
   const now = Date.now(), d = Z.kstDay(now);
-  assert.equal(Z.ZO.cap, 160); assert.equal(S.DEFAULT_SETTINGS.aceCap, 160); assert.equal(Z.ZO.capW, 80);
+  assert.equal(Z.ZO.cap, 160); assert.equal(S.DEFAULT_SETTINGS.aceCap, 200); assert.equal(Z.ZO.capW, 80);
   Z.capTake(now, 'w'); Z.capTake(now, 'w');
   assert.equal(Z.capRead(now, undefined, 'w').n, 2); assert.equal(Z.capRead(now).n, 0, '회의 한도는 그대로');
   assert.equal(Z.capRead(now, undefined, 'w').max, 80);
@@ -73,11 +73,11 @@ test('A2 한도: 기본 160 · 작전 결재는 따로 셈(zoCapW · 회의 한�
   assert.equal(Z.zoSureOff({ inspectPanel: 'off' }, 3, 2), true); assert.equal(Z.zoSureOff({ inspectPanel: 'off' }, 2.9, 2), false);
   assert.equal(Z.zoSureOff({ inspectPanel: 'auto' }, 9, 2), false); assert.equal(Z.zoSureOff({ inspectPanel: 'off' }, NaN, 2), false);
   // 회의: 한도 다 씀 + 감사 끔 + 높은 점수 → 승우 봄 · 감사 켬(못 봄) → zocap
-  mem.clear(); S.save('zoCap', { d, n: 160 });
+  mem.clear(); S.save('zoCap', { d, n: 200 });
   let llm = fakeLLM(BUY, AAA, () => 3);
   let r = await A.runResearch(llm, ctx(AAA), io());
   assert.ok(llm.calls.includes('ACE'), llm.calls.join(',')); assert.notEqual(r.reason, 'zocap');
-  mem.clear(); S.save('zoCap', { d, n: 160 });
+  mem.clear(); S.save('zoCap', { d, n: 200 });
   llm = fakeLLM(BUY, AAA, () => 3);
   r = await A.runResearch(llm, ctx(AAA, {}, { inspectPanel: 'auto' }), io());
   assert.ok(!llm.calls.includes('ACE')); assert.equal(r.reason, 'zocap');
