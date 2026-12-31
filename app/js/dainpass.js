@@ -1,4 +1,8 @@
+// 🧭 v228.218 다인 기본값 = 매수 (대표님 확정): 멈추는 것은 코드로 확인된 결함만 — ① 큰 악재(유의·거래지원 종료 포함) ② 얇은 호가 ③ 목표를 막는 매도벽 (neutcap.ncFatal)
+//  나머지 반대는 금액만: 반대 강도 <60 ×0.75 · 60↑·모름·회피·⛔ 형편없음 ×0.5 · AI 가 적은 공지·확신 70↑ 위험 칸만으로는 안 멈춤
+//  다인 감사가 증명으로 막은 후보(held)는 그대로 멈춤: 넘겨도 승우 뒤 매수 거부권이 다시 막음 · 아래 옛 설명의 '심각한 이유'·80↑ 는 이 규칙으로 바뀜
 // 🏅 v228.180 다인 통과 넓힘 (대표님: "다인은 기본이 매수 · 반대가 너무 심할 때만 반대 · 아니면 크기를 줄여서")
+//  (아래는 v228.180 옛 설명 — 배수·멈춤은 맨 위 v228.218 규칙이 맞음)
 //  누구: 다인까지 온 회의 후보 전부 (점수 문턱 없음) · 크기 = 다인 반대 강도(확신): <40 ×1 · 40~59 ×0.75 · 60~79 ×0.5 · 80↑ 안 삼(회의 끝 · 예전 그대로)
 //  심각한 이유(아래 dpSerious)는 그대로 멈춤 · 배수는 한 번만 (꼬리표 dp + dpk · 💪·🛎·⚖ 는 둘 다 뗌) · 쉼은 dp 꼬리표 거래 전부로 셈 · 기록: 다인 '안 삼'이었던 것(would) vs 실제
 // 🏅 v228.175 고득점 다인 통과 (대표님: "가산점이나 압도적 점수인 애들은 다인이 관망 덜 하게 · 웬만한 이유 아니면 통과하게")
@@ -17,10 +21,10 @@
 //  ⚙ dainPass 'live'(기본) · 'off' 예전 그대로 · 엔진에는 simpass installSp 자리에서 붙음 (engine.js·broker.js·notify.js 안 바꿈)
 import { load, save } from './store.js';
 import { flagsOf, terrible, winRead } from './inspterr.js';
-import { S4_EXC_TXT } from './strong4.js';
+import { ncFatal } from './neutcap.js';
 import { warnBlock } from './market.js';
 
-export const DPS = Object.freeze({ bands: Object.freeze([[40, 1], [60, 0.75], [80, 0.5]]) /* v228.180 반대 강도 < 문턱 → 배수 · 80↑ 안 삼 */, lo: 3.0 /* = 🏅 점수 가산 3점↑ 칸 (scorebonus SB.lo · 테스트가 같은지 봄) */, k: 0.5, conf: 70, n: 15, minN: 8, sumMin: 0, offMs: 3 * 86400e3, st: 'dainPassSt', keep: 60, minKRW: 6000 });
+export const DPS = Object.freeze({ bands: Object.freeze([[60, 0.75]]) /* v228.218 반대 강도 < 60 → ×0.75 · 그 위는 ×0.5 (안 사는 구간 없음) */, lo: 3.0 /* = 🏅 점수 가산 3점↑ 칸 (scorebonus SB.lo · 테스트가 같은지 봄) */, k: 0.5, conf: 70, n: 15, minN: 8, sumMin: 0, offMs: 3 * 86400e3, st: 'dainPassSt', keep: 60, minKRW: 6000 });
 // 확신 70↑ 이면 멈추는 단단한 위험 칸 (agents RISKS) · resistance(바로 위 저항·매도벽) · no_volume(거래대금 없이 오름)은 보통 이유
 export const DP_HARD = Object.freeze({ notice: '유의·종료 공지', btc_drop: 'BTC 급락', thin_book: '호가 얇음·밀림 큼', downtrend: '하락 추세', chasing_top: '꼭대기 추격', sell_pressure: '체결 매도 쏠림', data_conflict: '데이터 충돌', market_weak: '시장 전체 약세' });
 const DP_SOFT = Object.freeze({ resistance: '바로 위 저항·매도벽', no_volume: '거래대금 없이 오름' });
@@ -32,8 +36,8 @@ const kd = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
 const rtOf = cfg => { const v = ((+cfg?.feePct || 0) + (+cfg?.slippagePct || 0)) * 2; return fin(v) && v > 0 ? v : 0.18; };
 export const dpMode = cfg => (cfg?.dainPass === 'off' ? 'off' : 'live');
-// v228.180 반대 강도(다인 확신) → 크기 배수 · null = 안 삼 (80↑) · 확신 모르면 ×0.5
-export const dpK = c => { if (c == null || !fin(+c)) return DPS.k; for (const [lt, k] of DPS.bands) if (+c < lt) return k; return null; };
+// v228.218 반대 강도(다인 확신) → 크기 배수 (멈춤은 확인된 결함만) · 확신 모르면 ×0.5
+export const dpK = c => { if (c == null || !fin(+c)) return DPS.k; for (const [lt, k] of DPS.bands) if (+c < lt) return k; return DPS.k; };
 
 // ── 상태 { day: { k, n, m: [] }, log: [], off?: { until, at, n, s }, from } ─────
 let ST = null;
@@ -74,23 +78,12 @@ const jTrades = () => { try { const t = load('journal', []); return Array.isArra
 export const dpHi = row => { const t = dpScore(row); return t != null && t >= DPS.lo - 1e-9; };
 export const dpInsp = (cfg, row, now = Date.now()) => { try { return dpMode(cfg) !== 'off' && cfg?.mode !== 'hand' && dpHi(row) && dpPhase(cfg, now) === 'live'; } catch { return false; } };
 
-// ── 심각한 이유 (순수에 가까움) → 이유 글 | '' ─────
-//  o: { z, dp, warn (유의 글), hv, held, flags ([{ id, ko, sev }]), tight }
-const noticeRe = () => { try { return S4_EXC_TXT.find(([, ko]) => ko === '공지·유의')?.[0] || /거래 ?지원 ?종료|상장 ?폐지|상폐/; } catch { return /거래 ?지원 ?종료|상장 ?폐지|상폐/; } }; // 💪 strong4 와 같은 글 찾기 (부정·가정 말 뒤는 아님)
+// ── 확인된 결함 → 이유 글 | '' (v228.218) ─────
+//  o: { warn (유의 글 · 공지로 확인), hv (큰 악재), held (감사 막음), codes (코드가 건 위험 칸), pick, target }
 export function dpSerious(o = {}) {
-  const z = o.z || {}, dd = o.dp?.d || {};
   if (o.warn) return String(o.warn);
-  if (o.hv) return '큰 악재 뉴스';
   if (o.held) return '다인 감사가 막음';
-  const codes = (Array.isArray(z.risk_codes) ? z.risk_codes : []).filter(c => typeof c === 'string');
-  if (codes.includes('notice')) return '유의·종료 공지';
-  const txt = [z.summary, z.thesis, z.risk_evidence, z.bear_best, ...(Array.isArray(dd.warn) ? dd.warn : [])].filter(x => typeof x === 'string').join(' \n ').slice(0, 4000);
-  if (noticeRe().test(txt)) return '공지·유의';
-  const fl = Array.isArray(o.flags) ? o.flags : [];
-  if (fl.length && terrible(fl, !!o.tight)) return `형편없음: ${fl.map(f => f.ko).join('·')}`.slice(0, 60);
-  const c = dpConf(z, o.dp), hard = codes.filter(k => DP_HARD[k]);
-  if (c != null && c >= DPS.conf && hard.length) return `확신 ${c}% · ${hard.map(k => DP_HARD[k]).join('·')}`;
-  return '';
+  return ncFatal({ hv: o.hv || '', code: o.codes, pick: o.pick, target: o.target });
 }
 export const dpConf = (z, dp) => { const v = fin(+z?.conviction) && z?.conviction !== null ? +z.conviction : fin(+dp?.d?.conf) && dp?.d?.conf !== null ? +dp.d.conf : null; return v == null ? null : Math.round(v <= 1 && v > 0 ? v * 100 : v); };
 // 보통 이유 한 줄 (말용)
@@ -116,13 +109,12 @@ export function dpTry(o = {}) {
   if (!warn && o.upWarn) warn = String(o.upWarn);
   let flags = [], tight = false;
   try { if (o.table && typeof o.table === 'object') { flags = flagsOf(o.table, o.pick, { warn: '' }); tight = winRead().tight; } } catch { flags = []; }
-  const ser = dpSerious({ z, dp: o.dp, warn, hv: !!o.hv, held: !!o.held, flags, tight });
-  if (ser) { say(`🏅 ${nm}: ${ser}라 다인 관망 그대로`); return null; }
+  const ser = dpSerious({ warn, hv: o.hv, held: !!o.held, codes: o.codes, pick: o.pick, target: o.dp?.plan?.target_price }), poor = flags.length > 0 && terrible(flags, !!tight);
+  if (ser) { say(`🏅 ${nm}: 확인된 결함(${ser}) → 다인 관망 그대로`); return null; }
   const st = dpState();
   const g = dpGuard(st, jTrades(), { now, mode: cfg.mode || 'dry' }); if (g.length) { stSave(); for (const s of g) say(s); }
   if (dpPhase(cfg, now, st) === 'rest') return null;
-  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp), k0 = dpK(c), k = k0 != null && z.verdict === 'AVOID' ? Math.min(k0, 0.5) : k0; // 🙅 회피면 최소 ×0.5 (대표님 v228.181)
-  if (k == null) { say(`🏅 ${nm}: 다인 반대 강도 ${c} (80↑)라 관망 그대로`); return null; }
+  const why = dpWhy(z, o.dp, o.rk), c = dpConf(z, o.dp), k = z.verdict === 'AVOID' || poor ? Math.min(dpK(c), 0.5) : dpK(c); // 🙅 회피 · ⛔ 형편없음이면 ×0.5
   const dk = kd(now); if (!st.day || st.day.k !== dk) st.day = { k: dk, n: 0, m: [] };
   st.day.n = (+st.day.n || 0) + 1; if (Array.isArray(st.day.m) && !st.day.m.includes(mk)) st.day.m.push(mk);
   st.log.push({ at: now, m: mk, ...(t != null ? { t } : {}), ...(c != null ? { c } : {}), k, wh: 'N' /* 예전이면 안 삼 (would) · 실제는 journal ai.dp·dpk */, w: why }); stSave();

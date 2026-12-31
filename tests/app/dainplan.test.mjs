@@ -127,7 +127,7 @@ test('📝🛡 회의: 도현 안 부름 → 다인 계획 → 태오·민호·�
   for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i > iI && i < iA, `${w} 는 다인 뒤 · 승우 앞: ${llm.calls.join(',')}`); }
   for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) {
     assert.equal(q.model, 'claude-haiku-5-5'); assert.equal(q.think, 'adaptive'); assert.equal(q.effort, 'medium', '🧠 v228.76 1층 모델 · ⚡ v228.87 보통'); assert.equal(q.maxTokens, 8000, '⏱ v228.85'); assert.ok(q.timeoutMs > 0);
-    assert.match(q.user, /다인 계획/);
+    assert.match(q.shared, /다인 계획/);
   }
   const ins = llm.reqs.find(q => q.who === 'INSP'); assert.equal(ins.effort, 'medium'); assert.equal(ins.model, S.DEFAULT_SETTINGS.agentModels?.ZEN || 'claude-sonnet-5-6', '도현 모델 그대로');
   assert.match(ins.user, /성안 코드 계산표|성안 코드/);
@@ -302,11 +302,11 @@ test('🏢 화면·설정: 도현 ⚙ 칸 없음 · 토론 기록 탭 · 서버 
 });
 
 // 🔧 v229 검토: 태오 Haiku 가 찬성이 아니면 ×1 위 권유 없음 (승우도 ×1 위로 못 감) · 찬성이면 코드 태오 ×1 위 그대로
-test('🔥 태오 Haiku 반대 → 태오 크기 ×1 까지 · 승우가 ×1.2 를 말해도 ×1 · 찬성이면 코드 태오 ×1 위 그대로', async () => {
+test('🔥 태오 Haiku 반대 → 태오 크기 ×1 까지 · 승우가 ×1.2 를 말해도 ×1 · 찬성이어도 ×1 까지 (v228.218)', async () => {
   const P = () => [pick('KRW-AAA', '에이', 1000, { sf: { price: 1000, ret5m: 0.3, ret15m: 0.8, ret30m: 1.2, ret60m: 1.5, posIn60mRangePct: 60, vsVwap60mPct: 0.4, value5mVsAvg: 3, upBars10m: 7, m5: { rsi14: 58, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 75, paceX: 1.8, depthRatio: 1.5 } })];
   mem.clear();
   { const p = P(), llm = fakeLLM({ INSP: [{ ...DAIN, size: 1 }], AGGR: [HV('approve')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY }] }, p);
-    const r = await A.runResearch(llm, ctx(p), io()); assert.ok(r.guard.team.AGGR.size_multiplier > 1, '시험 장면: 코드 태오가 ×1 위를 권함'); }
+    const r = await A.runResearch(llm, ctx(p), io()); assert.equal(r.guard.team.AGGR.size_multiplier, 1, 'v228.218 찬성이어도 ×1 까지'); }
   mem.clear();
   const p = P(), llm = fakeLLM({ INSP: [{ ...DAIN, size: 1 }], AGGR: [HV('reject')], NEUT: [HV('approve')], CONS: [HV('approve')], ACE: [{ ...BUY, size_multiplier: 1.2 }] }, p);
   const r = await A.runResearch(llm, ctx(p), io());
@@ -426,7 +426,7 @@ test('📝 회의 (다인 AI 끔 · 기본): 다인 AI 안 부름 (0원) · 토�
   const sp = (1 - base.stop_price / 1000) * 100;
   assert.ok(993 > base.stop_price, `시험 장면: 성안 손절 ${base.stop_price} 보다 좁음`);
   const iA = llm.calls.indexOf('ACE'); for (const w of D.RISK_WHO) { const i = llm.calls.indexOf(w); assert.ok(i >= 0 && i < iA, llm.calls.join(',')); }
-  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) assert.match(q.user, /다인 \(코드 · 0원/);
+  for (const q of llm.reqs.filter(x => D.RISK_WHO.includes(x.who))) assert.match(q.shared, /다인 \(코드 · 0원/);
   const ace = llm.reqs.find(q => q.who === 'ACE'); assert.match(ace.user, /📝 다인 계획 \(코드 · 성안 계산 \+ 토론 가격 제안/); assert.match(ace.user, /매수 여부·확신·크기는 당신이 정함\): 손절 993원/);
   assert.equal(r.decision, "BUY"); assert.equal(r.plan.stop_price, 993, "동헌 지지선으로 좁힘"); assert.equal(r.plan.target_price, 1024, '동헌 매도벽으로 낮춤 (바닥 위)'); assert.ok(1024 < base.target_price);
   assert.equal(r.zen.code, 1); assert.equal(r.zen.dain, 1); assert.equal(r.zen.verdict, 'BUY'); assert.equal(r.zo.dp, 'c'); assert.equal(r.zo.dpm, 1);

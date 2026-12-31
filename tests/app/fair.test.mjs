@@ -75,9 +75,10 @@ test('ZEN 이 위험 코드 없이 HOLD → 매수로 바뀌어 다음 단계로
   assert.equal(r.decision, 'BUY');
 });
 
-test('ZEN 이 위험 코드를 대면 AVOID 유지', async () => {
+test('ZEN 이 위험 코드를 대면 AVOID 유지 (⚙ 다인 통과 끔 · v228.218 기본은 확인된 결함만 멈춤)', async () => {
   const llm = fakeLLM({ ZEN: [ZEN('AVOID', ['sell_pressure'])] });
-  const r = await runResearch(llm, ctx(), io());
+  const c = ctx(); c.cfg.dainPass = 'off';
+  const r = await runResearch(llm, c, io());
   assert.equal(r.decision, 'AVOID');
 });
 
@@ -101,7 +102,7 @@ test('ACE 가 위험 없이 HOLD → BUY (확신 기준은 그대로 적용)', a
 
 test('🩹 가중치가 숫자가 아니어도(NaN) 회의가 멈추지 않고 점수판이 남음', async () => {
   const llm = fakeLLM({ ZEN: [ZEN('AVOID', ['sell_pressure'])] });
-  const c = { ...ctx(), weights: { TARO: { n: 20, w: NaN }, Q: { w: 'x' } } };
+  const c = { ...ctx(), weights: { TARO: { n: 20, w: NaN }, Q: { w: 'x' } } }; c.cfg.dainPass = 'off';
   const o = io();
   const r = await runResearch(llm, c, o);
   assert.ok(Array.isArray(r.board) && r.board.length === 1 && Number.isFinite(r.board[0].total));

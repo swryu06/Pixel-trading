@@ -51,6 +51,7 @@ import { rlIn } from './risklearn.js'; // 🛡 v228.99
 import { mbIn } from './morebuy.js'; // 🛒 v228.106
 import { adIn } from './acedain.js'; // 📝 v228.126
 import { s4In } from './strong4.js'; // 💪 v228.x
+import { tuIn } from './tgtup.js'; // 🎯 v228.218
 import { mfIn } from './meetfloor.js'; // 🛎 v228.x
 import { tdIn } from './tidebar.js'; // 🌊 v228.x
 import { abIn } from './abmeet.js'; // 🔎 v228.x
@@ -256,6 +257,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     st.ab = abIn(M.ab) || undefined; // 🔎 v228.x 회의 관문 현황 (서버 값 · 화면용)
     st.sw = swIn(M.sw) || undefined; // 🚧📈 v228.x 흔들림 거르기 · 장면 기대 수익 (서버 값 · 🎲 카드)
     st.cs = csIn(M.cs) || undefined; // 🔎🛡 v228.x 후보 고치기 · 장면 막기 (서버 값 · 🎲 카드)
+    st.tu = tuIn(M.tu) || undefined; // 🎯 v228.218 태오 목표 올리기 연습 (서버 값 · 화면용)
     st.mf = mfIn(M.mf) || undefined; // 🛎 v228.x 회의 매수 바닥 · 깔때기 (서버 값 · 화면용)
     st.td = tdIn(M.td) || undefined; // 🌊 v228.x 상승장 회의 기준 완화 (서버 값 · 화면용)
     st.dwx = dwIn(M.dwx) || undefined; // ⏳⏳ v228.137 작전 겹침 ×1.5 (서버 값 · 화면용)

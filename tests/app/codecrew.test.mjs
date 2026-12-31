@@ -64,10 +64,10 @@ test('리스크 팀(코드): 같은 점검표를 보되 각자 다른 곳을 봐
   assert.ok(c.NEUT.calc.some(x => /\(1.2 − 0.18\) ÷ \(0.6 \+ 0.18\) = 1.31 : 1/.test(x)));
   assert.ok(c.CONS.calc.some(x => /BTC 15분 -0.6% .* → −0.15/.test(x)));
   assert.ok(c.CONS.calc.some(x => /△ 아슬 · BTC 15분/.test(x)), '아슬아슬도 표에 보임');
-  // 🚀 위험 0 + 상승 힘 강함 → 태오만 ×1.2
+  // 🚀 위험 0 + 상승 힘 강함 → 태오도 ×1 까지 (v228.218)
   const hot = P({ sf: { ret15m: 0.6, ret5m: 0.3, posIn60mRangePct: 70, value5mVsAvg: 2.4, ret60m: 1, m5: { aboveEma20: true, rsi14: 62 } }, book: { imbalance: 0.35, spreadPct: 0.05 }, tape: { buyPct: 72 }, sim: { breakout: { upPct: 0.3, volX: 2, late: false } } });
   const h = riskTeamCode(hot, true, false, { plan: { stop_price: 994, target_price: 1020 }, rt: 0.18 });
-  assert.equal(h.AGGR.size_multiplier, 1.2); assert.equal(h.NEUT.size_multiplier, 1); assert.equal(h.CONS.size_multiplier, 1);
+  assert.equal(h.AGGR.size_multiplier, 1); assert.equal(h.NEUT.size_multiplier, 1); assert.equal(h.CONS.size_multiplier, 1);
   // 손익 비율이 1 밑이면 서진은 반대
   assert.equal(riskTeamCode(hot, true, false, { plan: { stop_price: 990, target_price: 1008 }, rt: 0.18 }).NEUT.approve, false);
   // 위험이 걸리면: 태오는 버티고, 서진·민호는 반대

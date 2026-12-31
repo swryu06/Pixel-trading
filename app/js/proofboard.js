@@ -6,6 +6,7 @@
 //   · 다른 작업에서 생기는 길은 plRegister({ id, name, ... }) 로 스스로 들어옴 (💪 강한 코인 찾기 · 🎯 목표가 등)
 //  예상 증명일: 📋 장치 현황판의 leverEta 그대로 (최근 7일 늘어난 표본 · 길이 센 최근 24시간 표본이 있으면 그 속도 · t 는 √n 에 비례 · 60일 넘으면 어려움)
 //  서버가 10분마다 계산해 저장 → 폰(서버 보기)은 st.pb 작은 묶음만 받아 보여 줌 (≤ PB.slimMax 바이트)
+import { tuSum, TU } from './tgtup.js'; // 🎯 v228.218
 import { mkMode, mkLiveOn, mkProof, MK } from './tkmaker.js'; // 💱 v228.133
 import { rrMode, rrLive, rrProof, RR } from './tkrr.js'; // 🔧 점검 ⑤
 import { exMode, exLive, exProof, EX } from './tkexh.js'; // 🌋
@@ -173,7 +174,7 @@ plRegister({ id: 'scoreBonus', name: '🏅 압도적 점수 가산점', set: 'sc
   state: cx => { const p = sbPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = sbTrades(cx.trades() || [], cx.cfg?.mode || null, +sbState().from || 0).slice(-SB.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: SB.minN2, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: SB.sumMin, noEta: 1 }; } });
 // 🏅 v228.175 고득점 다인 통과 (바로 실전 · 넘겨서 산 최근 15건(8건↑) 합 < 0 이면 3일 쉼)
-plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPass', ez: '다인 반대 강도로 크기 ×1·0.75·0.5 · 80↑·유의·형편없음은 멈춤 · 손해면 3일 쉼', own: 'dainpass',
+plRegister({ id: 'dainPass', name: '🏅 고득점 다인 통과', set: 'dainPass', ez: '다인 반대는 크기만 ×0.75·×0.5 · 확인된 결함(악재·얇은 호가·매도벽)만 멈춤 · 손해면 3일 쉼', own: 'dainpass',
   state: cx => { const p = dpPhase(cx.cfg, cx.now); return p === 'off' ? 'off' : p === 'rest' ? 'rest' : 'live'; },
   progress: cx => { let T = []; try { T = dpTrades(cx.trades() || [], cx.cfg?.mode || null, +dpState().from || 0).slice(-DPS.n); } catch { T = []; } const s = T.reduce((a, t) => a + +t.pct, 0); return { n: T.length, need: DPS.minN, m: T.length ? Math.round(s * 100) / 100 : null, mNeed: DPS.sumMin, noEta: 1 }; } });
 // 🎯 v228.178 유진 반박 점수 (연습 → 30건·5일·개선 +·t>1.5·고르는 힘 + → 실전 · 실전 최근 20건 나쁘면 3일 연습)
@@ -482,6 +483,7 @@ plRegister({ id: 'tkRR', name: '📐 유진 목표 1.5배', set: 'tkRR', ez: '�
 plRegister({ id: 'tkExh', name: '🌋 극단 몰림 거르기', set: 'tkExh', ez: '체결 매수 95%↑·금액 ×10↑ 신호: 첫 되돌림 vs 두 번째 눌림 그림자 → 증명되면 실전', state: cx => (exMode(cx.cfg) === 'off' ? 'off' : exLive(cx.cfg) ? 'live' : 'shadow'), progress: () => { const p = exProof(); return { n: Math.min(p.n, EX.proofN), need: EX.proofN, t: p.t, tNeed: EX.proofT, m: p.mean }; } }); // 🌋
 plRegister({ id: 'yjLearn', name: '🎯 유진 손절 공부', set: 'yjLearn', ez: '손절 원인 규칙 → 증명된 것만 안 사기·반만 · 3일 쉼', state: cx => ylState(cx.cfg), progress: () => ylProgress() });
 for (const f of TK_FAM_IDS) plRegister({ id: `tk${f}`, name: `📐 유진 ${TK_FAM[f].ko}`, set: 'techLanes', ez: '기술마다 매수 길 · ×0.25 바로 실전 → 증명되면 ×0.5', state: cx => tkFamState(f, cx.cfg), progress: cx => tkFamProgress(f, cx.cfg) });
+plRegister({ id: 'tgtUp', name: '🎯 태오 목표 올리기', set: 'tgtUp', ez: '기존 목표 vs 올린 목표(최대 1.3배) 나란히 → 30회·7일 기준 넘으면 실전 · 역전 손실 늘면 되돌림', state: cx => { const x = tuSum(cx.cfg); return x.st === 'only' ? 'shadow' : x.st; }, progress: cx => { const x = tuSum(cx.cfg); return { n: x.n, need: TU.need, d: Math.floor(x.d), dNeed: TU.days }; } });
 export const PB_STATUS = Object.freeze([
   'tkMakerSec', 'burstOnce', 'rankGate', 'aceNote', 'wideWatch', 'strongExit', 'ghostCost', 'entryAuto', 'confCalib', 'slipLearn', 'slipAuto', 'autopsy', 'autT', 'yearTest', 're60',
   'zenWhy', 'zenXr', 'meetGate', 'gateNet', 'sellFix', 'agreeSize', 'fut5', 'mcap', 'softGate', 'drought', 'deskMode', 'huntMode', 'debateReasonW', 'debW', 'riskPlan', 'huntBase', 'huntTaro',

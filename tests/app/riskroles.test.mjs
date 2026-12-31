@@ -109,7 +109,7 @@ const ACEV = (verdict, o = {}) => ({ verdict, confidence: 80, size: 0, stop: 0, 
 const P1 = () => [pick('KRW-AAA', '에이', 1000)];
 const buyLine = said => said.filter(([a, t]) => a === 'ACE' && /^(✅|✏️) 승우/.test(t));
 
-test('🛡 차례: 태오 → 민호 → 서진 · 뒤 사람 지시문에 앞 사람 의견 · 각자 역할 이름표 · 서진 결론 적용 · 시간 제한', async () => {
+test('🛡 차례: 태오 → 민호 → 서진 · 서진 지시문에만 앞 두 사람 의견 · 각자 역할 이름표 · 서진 결론 적용 · 시간 제한', async () => {
   mem.clear();
   const P = P1();
   const llm = fakeLLM({ INSP: [{ ...DAIN }], AGGR: [HV('approve', '태오목소리')], CONS: [{ ...HV('modify', '민호목소리'), size: 0.4 }], NEUT: [{ ...HV('modify', '서진목소리'), stop: 985, size: 0.6 }], ACE: [ACEV('approve')] }, P), o = io();
@@ -118,10 +118,10 @@ test('🛡 차례: 태오 → 민호 → 서진 · 뒤 사람 지시문에 앞 �
   assert.deepEqual(seq, ['AGGR', 'CONS', 'NEUT']);
   const q = w => llm.reqs.find(x => x.who === w);
   assert.doesNotMatch(q('AGGR').user, /앞 사람 의견/);
-  assert.match(q('CONS').user, /태오 \(공격형\): 찬성 — 태오목소리/); assert.doesNotMatch(q('CONS').user, /서진목소리/);
-  assert.match(q('NEUT').user, /태오목소리/); assert.match(q('NEUT').user, /민호 \(보수형\): 고쳐서 찬성 \(크기→×0\.4\) — 민호목소리/);
+  assert.doesNotMatch(q('CONS').user + q('CONS').shared, /태오목소리|앞 사람 의견/, 'v228.218 민호는 태오 의견을 안 봄'); assert.doesNotMatch(q('CONS').user, /서진목소리/);
+  assert.match(q('NEUT').user, /태오 \(공격형\): 찬성 — 태오목소리/); assert.match(q('NEUT').user, /민호 \(보수형\): 고쳐서 찬성 \(크기→×0\.4\) — 민호목소리/);
   assert.match(q('AGGR').system, /기회비용/); assert.match(q('CONS').system, /최악의 시나리오/); assert.match(q('NEUT').system, /위원회 결론/);
-  assert.ok(q('CONS').schema.properties.hard, '민호만 안전 반대 칸'); assert.ok(!q('AGGR').schema.properties.hard);
+  assert.deepEqual(q('CONS').schema, q('AGGR').schema, 'v228.218 셋 다 같은 양식 (hard 는 민호 것만 씀)'); assert.ok(q('CONS').schema.properties.hard);
   assert.equal(q('AGGR').timeoutMs, D.DP.sideTimeoutMs); assert.equal(q('CONS').timeoutMs, D.DP.sideTimeoutMs); assert.equal(q('NEUT').timeoutMs, D.DP.timeoutMs);
   for (const w of D.RISK_WHO) { assert.equal(q(w).model, 'claude-haiku-5-5'); assert.equal(q(w).think, 'adaptive'); assert.equal(q(w).effort, 'medium'); } // ⚡ v228.87 보통
   assert.ok(o.said.some(([a, t]) => a === 'AGGR' && t.startsWith('태오 (공격형): ')));

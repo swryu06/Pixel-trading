@@ -118,7 +118,8 @@ export function sugPick(j, side) {
 }
 //  sides: { BULL: { sug: { stop_suggest, target_suggest }, claims }, BEAR: { sug: { stop_suggest, target_cap }, claims } } (numSide 모양 · 없어도 됨)
 //  → { plan, sp, tp, changed, stopBy, tgtBy, warn[], dropped[], line }
-export function debatePlan(base, px, sc, rt = null, sides = {}) {
+//  wall(목표 가격) → 그 앞에 진짜 매도벽이 있나 (v228.218 코드 확인 · 안 주면 예전처럼 동헌 말대로 관망)
+export function debatePlan(base, px, sc, rt = null, sides = {}, wall = null) {
   const warn = [], dropped = [];
   const ok0 = base && px > 0 && base.stop_price > 0 && base.stop_price < px && base.target_price > px;
   if (!ok0) return { plan: base, changed: false, sp: null, tp: null, stopBy: null, tgtBy: null, hold: null, warn, dropped, line: '(성안 계획이 이상해 토론 제안 안 봄 · 성안 계산 그대로)' };
@@ -159,7 +160,9 @@ export function debatePlan(base, px, sc, rt = null, sides = {}) {
     warn.push(`⚠ ${tgtBy.nm} ${tgtBy.v}원(+${r2((tgtBy.v / px - 1) * 100)}%)이 목표 바닥 ${rp(t2)}원(+${r2((t2 / px - 1) * 100)}%) 아래 → 바닥 유지 · 목표 전에 막힐 수 있음`);
     target = t2; tgtBy = { ...tgtBy, floor: 1 };
   }
-  const hold = DP.capHold && capLow ? { side: capLow.side, v: capLow.v, fl: rp(fl) } : null;
+  const real = !capLow || typeof wall !== 'function' || !!wall(fl);
+  const hold = DP.capHold && capLow && real ? { side: capLow.side, v: capLow.v, fl: rp(fl) } : null;
+  if (DP.capHold && capLow && !real) warn.push(`🧭 ${capLow.nm} ${capLow.v}원은 실제 호가에서 확인 안 됨 → 관망하지 않음`);
   if (hold) warn.push(`🛑 ${capLow.nm} ${capLow.v}원이 목표 바닥 ${rp(fl)}원 아래 → 다인 관망 (손익 비율이 안 나옴)`);
   const changed = rp(stop) !== rp(+base.stop_price) || rp(target) !== rp(+base.target_price);
   const spF = r2((1 - stop / px) * 100), tpF = r2((target / px - 1) * 100);

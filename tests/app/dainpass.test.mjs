@@ -36,8 +36,8 @@ test('자격: 카드 점수(합계 − 영점 몫) 3.0↑ · 🏅 점수 가산 
 test('관망 + 보통 이유(바로 위 저항·매도벽 · 거래대금 없이 오름 · 확신 낮음) → 넘김 ×0.5 · 다인 말 한 줄 · 오늘 수', () => {
   reset(); said.length = 0;
   const r = D.dpTry(base());
-  assert.ok(r, '넘김'); assert.equal(r.q.t, 4.44); assert.equal(r.q.c, 36); assert.match(r.warn, /사면 ×1\)/);
-  assert.match(said.at(-1)[1], /^🔍 다인: 비트코인 관망 · 반대 강도 36 → ×1로 줄여서 통과 \(이유: 바로 위 저항·매도벽\)/); assert.equal(r.q.k, 1); assert.equal(said.at(-1)[0], 'INSP');
+  assert.ok(r, '넘김'); assert.equal(r.q.t, 4.44); assert.equal(r.q.c, 36); assert.match(r.warn, /사면 ×0\.75\)/);
+  assert.match(said.at(-1)[1], /^🔍 다인: 비트코인 관망 · 반대 강도 36 → ×0\.75로 줄여서 통과 \(이유: 바로 위 저항·매도벽\)/); assert.equal(r.q.k, 0.75); assert.equal(said.at(-1)[0], 'INSP');
   assert.ok(D.dpTry(base({ z: z0({ risk_codes: ['no_volume'] }) })), '거래대금 없이 오름');
   assert.ok(D.dpTry(base({ z: z0({ risk_codes: ['downtrend'], conviction: 69 }) })), '확신 70 아래 단단한 위험도 넘김');
   assert.ok(D.dpTry(base({ z: z0({ verdict: 'AVOID', risk_codes: [] }) })), '근거 약한 회피');
@@ -48,22 +48,23 @@ test('관망 + 보통 이유(바로 위 저항·매도벽 · 거래대금 없이
   assert.equal(D.dpTry(base({ z: z0({ wait: { p: 1 } }) })), null, '🪝 대기는 관망 아님');
 });
 
-test('심각한 이유는 멈춤: 유의·공지 · 큰 악재 · 감사 막음 · 형편없음 · 확신 70↑ + 단단한 위험', () => {
+test('v228.218 확인된 결함만 멈춤: 유의 · 큰 악재 · 얇은 호가(코드) · 감사 막음 · AI 말만으로는 ×0.5', () => {
   reset(); said.length = 0;
-  assert.equal(D.dpTry(base({ upWarn: '업비트 유의·거래지원 종료' })), null); assert.match(said.at(-1)[1], /업비트 유의·거래지원 종료라 다인 관망 그대로/);
+  assert.equal(D.dpTry(base({ upWarn: '업비트 유의·거래지원 종료' })), null); assert.match(said.at(-1)[1], /확인된 결함\(업비트 유의·거래지원 종료\)/);
   assert.equal(D.dpTry(base({ hv: 1 })), null, '큰 악재');
   assert.equal(D.dpTry(base({ held: 1 })), null, '다인 감사 막음');
-  assert.equal(D.dpTry(base({ z: z0({ risk_codes: ['notice'] }) })), null, '유의·종료 공지 칸');
-  assert.equal(D.dpTry(base({ z: z0({ risk_evidence: '거래지원 종료 예정 공지' }) })), null, '공지 글');
+  assert.equal(D.dpTry(base({ codes: ['thin_book'] })), null, '코드가 확인한 얇은 호가');
+  assert.ok(D.dpTry(base({ z: z0({ risk_codes: ['notice'] }) })), 'AI 가 적은 공지 칸만으로는 안 멈춤');
+  assert.ok(D.dpTry(base({ z: z0({ risk_evidence: '거래지원 종료 예정 공지' }) })), 'AI 공지 글만으로는 안 멈춤');
   assert.ok(D.dpTry(base({ z: z0({ risk_evidence: '공지 없음' }) })), '부정 말 뒤는 공지 아님');
-  for (const c of ['notice', 'btc_drop', 'thin_book', 'downtrend', 'chasing_top', 'sell_pressure', 'data_conflict']) assert.equal(D.dpTry(base({ z: z0({ risk_codes: [c], conviction: 72 }) })), null, c);
+  for (const c of ['notice', 'btc_drop', 'thin_book', 'downtrend', 'chasing_top', 'sell_pressure', 'data_conflict']) assert.equal(D.dpTry(base({ z: z0({ risk_codes: [c], conviction: 72 }) })).q.k, 0.5, c);
   assert.equal(D.dpTry(base({ z: z0({ risk_codes: ['resistance'], conviction: 75 }) })).q.k, 0.5, '확신 75 저항은 보통 이유 → ×0.5');
   // ⛔ 입뺀 형편없음 (inspterr: 심한 위험 2개↑): 호가 차이 1%↑ + 거래대금 바닥
   said.length = 0;
-  assert.equal(D.dpTry(base({ table: { spread: 1.2, valX: 0.1, r15: 1, rsi: 50, rr: 2 } })), null); assert.match(said.at(-1)[1], /형편없음: 호가 차이 1\.2%·거래대금 평소 0\.1배/);
+  assert.equal(D.dpTry(base({ table: { spread: 1.2, valX: 0.1, r15: 1, rsi: 50, rr: 2 } })).q.k, 0.5, '형편없음은 크기만');
   assert.ok(D.dpTry(base({ table: { spread: 1.2, valX: 1, r15: 1, rsi: 50, rr: 2 } })), '심한 위험 1개는 넘김');
   assert.equal(D.dpSerious({ z: z0(), warn: '빗썸 유의 종목' }), '빗썸 유의 종목');
-  assert.equal(D.dpSerious({ z: z0({ conviction: 0.75, risk_codes: ['btc_drop'] }) }), '확신 75% · BTC 급락', '0~1 확신도 %로');
+  assert.equal(D.dpSerious({ z: z0({ conviction: 0.75, risk_codes: ['btc_drop'] }) }), '');
 });
 
 test('스스로 지키기: 넘겨서 산 최근 15건(8건↑) 합 < 0 → 3일 쉼 (다인 한 줄) → 쉼 끝나면 그 뒤 거래만', () => {
@@ -159,9 +160,9 @@ test('회의: 점수 3↑ 다인 관망(거래대금 없이 오름 · 확신 35)
   assert.ok(!off.llm.reqs.some(q => q.who === 'ACE'), '승우 안 부름');
   const on = await run({});
   const onR = [on.r, ...(on.r.others || [])].find(x => x.market === 'KRW-AAA');
-  assert.ok(on.o.said.some(([w, t]) => w === 'INSP' && /^🔍 다인: 에이 관망 · 반대 강도 35 → ×1로 줄여서 통과 \(이유: 거래대금 없이 오름\)/.test(t)), JSON.stringify(on.o.said.filter(([w]) => w === 'INSP')));
+  assert.ok(on.o.said.some(([w, t]) => w === 'INSP' && /^🔍 다인: 에이 관망 · 반대 강도 35 → ×0\.75로 줄여서 통과 \(이유: 거래대금 없이 오름\)/.test(t)), JSON.stringify(on.o.said.filter(([w]) => w === 'INSP')));
   assert.ok(on.llm.reqs.some(q => q.who === 'ACE'), '승우까지 감');
-  assert.equal(onR.zen?.dp?.t, D.dpScore(top)); assert.equal(onR.decision, 'BUY'); assert.equal(onR.ai?.dp, 1, '꼬리표'); assert.equal(onR.ai?.dpk, 1, '반대 강도 35 → ×1'); assert.equal(onR.dpz, 1);
+  assert.equal(onR.zen?.dp?.t, D.dpScore(top)); assert.equal(onR.decision, 'BUY'); assert.equal(onR.ai?.dp, 1, '꼬리표'); assert.equal(onR.ai?.dpk, 0.75, '반대 강도 35 → ×0.75'); assert.equal(onR.dpz, 1);
 });
 
 test('⚙ dainPass 네 곳 · 💾 · 📋 · ☁️ · SW · README · 고정 파일 안 건드림 · 연결', () => {
@@ -209,26 +210,26 @@ test('엔진: 꼬리표 ai.dp 매수는 주문 금액이 평소의 ×0.5 (한 �
 });
 
 // 🏅 v228.180 다인 통과 넓힘: 기본 매수 · 반대 강도(확신)로 크기 · 80↑ 안 삼 · 심각한 이유 멈춤 · 한 번만 · 쉼 · 끔
-test('v228.180 반대 강도 띠: <40 ×1 · 40~59 ×0.75 · 60~79 ×0.5 · 80↑ 안 삼 (회의 끝)', () => {
+test('v228.218 반대 강도 띠: <60 ×0.75 · 60↑ ×0.5 (안 사는 구간 없음)', () => {
   reset(); said.length = 0;
-  assert.equal(D.dpK(39), 1); assert.equal(D.dpK(40), 0.75); assert.equal(D.dpK(59), 0.75); assert.equal(D.dpK(60), 0.5); assert.equal(D.dpK(79), 0.5); assert.equal(D.dpK(80), null); assert.equal(D.dpK(null), 0.5, '모르면 ×0.5');
-  for (const [c, k] of [[20, 1], [45, 0.75], [65, 0.5]]) {
+  assert.equal(D.dpK(39), 0.75); assert.equal(D.dpK(40), 0.75); assert.equal(D.dpK(59), 0.75); assert.equal(D.dpK(60), 0.5); assert.equal(D.dpK(79), 0.5); assert.equal(D.dpK(80), 0.5); assert.equal(D.dpK(null), 0.5, '모르면 ×0.5');
+  for (const [c, k] of [[20, 0.75], [45, 0.75], [65, 0.5]]) {
     const r = D.dpTry(base({ top: row(0.5), z: z0({ conviction: c }) })); assert.equal(r.q.k, k, `확신 ${c}`);
     assert.equal(said.at(-1)[1], `🔍 다인: 비트코인 관망 · 반대 강도 ${c} → ×${k}로 줄여서 통과 (이유: 바로 위 저항·매도벽)`);
     assert.equal(D.dpState().log.at(-1).k, k); assert.equal(D.dpState().log.at(-1).wh, 'N', '예전이면 안 삼 기록');
   }
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 85 }) })), null); assert.match(said.at(-1)[1], /반대 강도 85 \(80↑\)라 관망 그대로/);
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 0.9 }) })), null, '0~1 확신도');
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 85 }) })).q.k, 0.5);
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 0.9 }) })).q.k, 0.5, '0~1 확신도');
   // 심각한 이유는 띠와 상관없이 멈춤
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), hv: 1 })), null, '큰 악재');
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), held: 1 })), null, '감사 막음');
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), upWarn: '유의' })), null, '유의');
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 10, risk_codes: ['notice'] }) })), null, '공지 칸');
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), table: { spread: 1.2, valX: 0.1, r15: 1, rsi: 50, rr: 2 } })), null, '형편없음');
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 72, risk_codes: ['downtrend'] }) })), null, '단단한 위험 칸');
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 10, risk_codes: ['notice'] }) })).q.k, 0.75, 'AI 공지 칸은 크기만');
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), table: { spread: 1.2, valX: 0.1, r15: 1, rsi: 50, rr: 2 } })).q.k, 0.5, '형편없음');
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 72, risk_codes: ['downtrend'] }) })).q.k, 0.5, '단단한 위험 칸');
   // 🙅 v228.181 회피(AVOID)면 확신이 낮아도 최소 ×0.5
   for (const [c, k] of [[20, 0.5], [45, 0.5], [65, 0.5]]) { const r = D.dpTry(base({ top: row(0.5), z: z0({ conviction: c, verdict: 'AVOID' }) })); assert.equal(r.q.k, k, `회피 확신 ${c}`); }
-  assert.equal(D.dpTry(base({ z: z0({ conviction: 85, verdict: 'AVOID' }) })), null, '회피 + 80↑ 안 삼');
+  assert.equal(D.dpTry(base({ z: z0({ conviction: 85, verdict: 'AVOID' }) })).q.k, 0.5, '회피 + 80↑ ×0.5');
   // 끔 = 예전
   assert.equal(D.dpTry(base({ z: z0({ conviction: 10 }), cfg: cfg0({ dainPass: 'off' }) })), null);
 });

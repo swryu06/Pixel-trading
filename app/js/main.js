@@ -154,7 +154,7 @@ import { yjSayInstall } from './yjsay.js'; // 🎯 v228.199
 import { sfxInstall, sfxCard, sfxMode, SFX_MODES } from './rescore.js'; // 🧭 v228.202
 import { yfInstall, yfCard } from './yjfinal.js'; import { ykTick, ykPull } from './yjkeep.js'; // 🏁 v228.209
 import { ygInstall2, ygCard2 } from './yjguard.js'; // 🛟 v228.204
-import { rwCard } from './riskwhy.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
+import { rwCard } from './riskwhy.js'; import { tuCard, tuSum, tuIn, TU_MODES } from './tgtup.js'; import { yrInstall, yjRepCard } from './yjrep.js'; import { prInstall, prCard } from './yjprac.js'; // 📓 v228.206 연습 기록만
 import { ssBuild, ssMemo, ssCard } from './stkscore.js'; import { yscCard } from './yjscore.js'; // 🏫 v228.201
 import { reInstall, reMode } from './riskease.js'; // 🛡 v228.199
 import { mrpInstall, mrpCard, mrpRows, mrpMode, repFiles, zipOf } from './meetrep.js'; // 📑 v228.196
@@ -1953,6 +1953,7 @@ function renderRecord0() {
   { const el = $('#sscard'); if (el) { try { el.innerHTML = ssCardHtml(S.srvView() ? engine.st?.ssView : ssViewC(Date.now()), esc); } catch (e) { el.innerHTML = `<p class="empty">AI 자리 쪼개 보기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🔬 v228.120
   { const el = $('#sfxcard'); if (el) { try { el.innerHTML = sfxCard(engine.cfg, esc, S.srvView()); } catch (e) { el.innerHTML = `<p class="empty">점수 다시 맞추기를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧭 v228.202
   { const el = $('#stkscore'); if (el) { try { const sv = viewer?.on ? stkSvNow() : null; el.innerHTML = ssCard(viewer?.on ? sv?.sc || null : ssBuild(S.load), viewer?.on ? sv?.yjs?.swing || null : yjsCardView(), esc); } catch (e) { el.innerHTML = `<p class="empty">주식 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 📊 v228.209
+  { const el = $('#tgtup'); if (el) { try { el.innerHTML = tuCard(S.srvView?.() ? engine.st?.tu || null : tuIn(tuSum(engine.cfg)), esc); } catch (e) { el.innerHTML = `<p class="empty">목표 올리기 연습을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🎯 v228.218
   { const el = $('#riskwhy'); if (el) { try { el.innerHTML = rwCard(J.preds(), engine.cfg, esc); } catch (e) { el.innerHTML = `<p class="empty">막은 이유를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🧱 v228.208
   { const el = $('#yjguard'); if (el) { try { el.innerHTML = yfCard(engine.cfg, J.trades(), esc) + ygCard2(engine.cfg, J.trades()) + yjRepCard(J.trades(), esc) + prCard(J.trades(), engine.cfg.mode); } catch (e) { el.innerHTML = `<p class="empty">유진 안전 보완을 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🛟 v228.204
   { const el = $('#yjscore'); if (el) { try { let sw = null; try { sw = (yjsEng ? yjsEng.view() : viewer?.on ? stkSvNow()?.yjs : null)?.swing || null; } catch { sw = null; } el.innerHTML = yscCard(engine.cfg, J.trades(), pbView0(), { esc, srv: S.srvView(), sw }); } catch (e) { el.innerHTML = `<p class="empty">유진 성적표를 못 그렸어요: ${esc(e.message)}</p>`; } } } // 🏫 v228.201
@@ -2362,6 +2363,7 @@ function fillForm(over = null) {
   if (f.elements.huntMode) f.elements.huntMode.value = ['auto', 'shadow', 'off'].includes(c.huntMode) ? c.huntMode : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) f.elements.debateReasonW.value = DVW_MODES.includes(c.debateReasonW) ? c.debateReasonW : 'auto'; // 🗣📏 v225.7
   if (f.elements.debW) f.elements.debW.value = DCW_MODES.includes(c.debW) ? c.debW : 'auto'; // 🔄 v228.46
+  if (f.elements.tgtUp) f.elements.tgtUp.value = TU_MODES.includes(c.tgtUp) ? c.tgtUp : 'auto'; // 🎯 v228.218
   if (f.elements.riskPlan) f.elements.riskPlan.value = RP_MODES.includes(c.riskPlan) ? c.riskPlan : 'shadow'; // 📝🛡 v226.9
   if (f.elements.tkMaker) f.elements.tkMaker.value = ['auto', 'shadow', 'off'].includes(c.tkMaker) ? c.tkMaker : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) f.elements.tkMakerSec.value = String([10, 15, 20, 30].includes(+c.tkMakerSec) ? +c.tkMakerSec : 20); // 💱 v228.133
@@ -2612,6 +2614,7 @@ function formToCfg(f, base = null) {
   if (f.elements.huntMode) c.huntMode = ['auto', 'shadow', 'off'].includes(f.elements.huntMode.value) ? f.elements.huntMode.value : 'auto'; // 🔥 v219
   if (f.elements.debateReasonW) { const v = f.elements.debateReasonW.value; c.debateReasonW = DVW_MODES.includes(v) ? v : 'auto'; } // 🗣📏 v225.7
   if (f.elements.debW) { const v = f.elements.debW.value; c.debW = DCW_MODES.includes(v) ? v : 'auto'; } // 🔄 v228.46
+  if (f.elements.tgtUp) { const v = f.elements.tgtUp.value; c.tgtUp = TU_MODES.includes(v) ? v : 'auto'; } // 🎯 v228.218
   if (f.elements.riskPlan) { const v = f.elements.riskPlan.value; c.riskPlan = RP_MODES.includes(v) ? v : 'shadow'; } // 📝🛡 v226.9
   if (f.elements.tkMaker) c.tkMaker = ['auto', 'shadow', 'off'].includes(f.elements.tkMaker.value) ? f.elements.tkMaker.value : 'auto'; // 💱 v228.133
   if (f.elements.tkMakerSec) c.tkMakerSec = [10, 15, 20, 30].includes(+f.elements.tkMakerSec.value) ? +f.elements.tkMakerSec.value : 20; // 💱 v228.133
