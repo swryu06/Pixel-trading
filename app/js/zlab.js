@@ -1,5 +1,5 @@
 // 🧪 v228.228 실험실 탭 (보기 + 연습 켜고 끄기만 · 주문 기능과 안 이어짐 · AI 0원)
-//  실험칸: 순위표 · 지금 가상으로 들고 있는 것 · 최근 가상 매매 · 꺼 둔 신호 5개 · 유진 배팅 4모드 · 되살린 연습 · 나머지 연습 장치
+//  실험칸: 순위표 · 지금 가상으로 들고 있는 것 · 최근 가상 매매 · 꺼 둔 신호 5개 · 유진 쿼터 켈리 비교 · 하준 1시간봉·첫 눌림 · 되살린 연습 · 나머지 연습 장치
 //  무덤칸: 버렸거나 미뤄 둔 것 (지우지 않음) · 되살리면 실험칸에서 연습부터 (실전으로는 절대 안 감)
 //  성적은 전부 이 기기의 기록에서 바로 셈 (코드에 숫자를 적어 두지 않음)
 import { load, save } from './store.js';
@@ -9,9 +9,10 @@ import { FLOW_TECH } from './desktech2.js';
 import { I4_FAM as I4 } from './ind4.js';
 import { YJ_KINDS } from './deskup.js';
 import { leverRows } from './levers.js';
-import { ZR, PX, MODES, zlLoad, zlRows, zlAcc, zlStat, zlOf, zlClean, zlCheck, zlFee, zlSmall, zlMode, modeTrades, pxCalc, zDay } from './zlabrec.js';
+import { ZR, PX, zlLoad, zlRows, zlAcc, zlStat, zlOf, zlClean, zlCheck, zlFee, zlSmall, zlMode, modeTrades, betTrades, qkSum, qkSize, QK, pxCalc, zDay } from './zlabrec.js';
 import { DW, dwLoad, dwStat } from './yjdipwait.js';
 import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
+import { HB, hbLoad } from './huntbtc.js'; // 🔥 v228.234
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 export const ZG = Object.freeze({ key: 'zlabGrave', rankN: 10, top: 8, grave: 100, liveMs: 5e3 });
@@ -22,7 +23,7 @@ const cls = v => (v > 0.05 ? 'zup' : v < -0.05 ? 'zdn' : ''), pct = v => (v == n
 const pc = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`, pxT = v => (v >= 100 ? Math.round(v).toLocaleString() : String(+v.toPrecision(4)));
 
 // ── 무덤 목록 (순수) ──
-//  t: cfg = 설정으로 되살림(연습 값만) · px = 다시 세기 연습 · view = 비교 기록만 다시 봄 · keep = 다시 센 성적만 남김 (단추 없음) · hold/ban = 보기만
+//  t: cfg = 설정으로 되살림(연습 값만) · px = 다시 세기 연습 · view = 비교 기록만 다시 봄 · keep·mode = 다시 센 성적만 남김 (단추 없음) · hold/ban = 보기만
 export const GRAVE = Object.freeze([
   { id: 'inspRule', ko: '📏 다인 규칙 끄기', t: 'cfg', k: '폐기', why: '다인 감사를 끄면서 같이 뺌' },
   { id: 'inspGray', ko: '🌫 다인 회색 구간 절반 매수', t: 'cfg', k: '폐기', why: '다인 감사를 끄면서 같이 뺌' },
@@ -34,9 +35,16 @@ export const GRAVE = Object.freeze([
   { id: 'rr12', ko: '⚖ 손익비 1.2배', t: 'px', k: '폐기', why: '새 기록에서 효과 없음' },
   { id: 'ts20', ko: '⏱ 20분 타임 스탑', t: 'px', k: '폐기', why: '검토에서 탈락' },
   { id: 'half', ko: '✂ 고정 절반 익절', t: 'px', k: '폐기', why: '검토에서 탈락' },
-  { id: 'kelly', ko: '🎲 쿼터 켈리', t: 'px', k: '폐기', why: '최소 주문 5,000원 미달이 너무 많음' },
   { id: 'be35', ko: '🛟 +0.35% 본절 방어', t: 'keep', k: '폐기', why: '승률은 오르지만 크게 벌 거래를 일찍 잘라 손익비가 나빠짐' },
   { id: 'cd2', ko: '😴 2연패 3시간 쉬기', t: 'keep', k: '폐기', why: '매수가 크게 줄고 성적도 나빠져서 뺌' },
+  { id: 'osc', ko: '🎰 오스카 그라인드 배팅', t: 'mode', k: '폐기', why: '이기면 늘리는 효과가 없었음 (금액만 흔들림)' },
+  { id: 'am', ko: '🎰 파롤리 (안티 마틴게일) 배팅', t: 'mode', k: '폐기', why: '연승 배팅 효과가 없었음' },
+  { id: 'ot', ko: '🎰 1-3-2-6 배팅', t: 'mode', k: '폐기', why: '파롤리와 같은 연승 배팅이라 같이 뺌' },
+  { id: 'hu55', ko: '🔥 하준 매수 체결 60 → 55%', t: 'ban', k: '폐기', why: '더 사게 된 자리도 평균은 손해' },
+  { id: 'huAmb', ko: '🔥 하준 애매한 자리 6,000원', t: 'ban', k: '폐기', why: '작게 사도 잃는 건 같음' },
+  { id: 'huRet', ko: '🔥 하준 재지지 진입', t: 'ban', k: '폐기', why: '바로 사는 것보다 나빴음' },
+  { id: 'huSq', ko: '🔥 하준 수축 뒤 초동 돌파', t: 'ban', k: '폐기', why: '지금 방식과 차이가 없었음' },
+  { id: 'huStr', ko: '🔥 하준 BTC 강할 때 완화', t: 'ban', k: '폐기', why: '매수만 늘고 총손실이 커짐' },
   { id: 'cor8', ko: '🔗 상관계수 0.8↑ 크기 축소', t: 'ban', k: '폐기', why: '크기만 줄고 1만원당 손익은 더 나빠짐' },
   { id: 'low3', ko: '📉 직전 1~3분봉 저가 손절', t: 'ban', k: '폐기', why: '손절이 가까워져 더 자주 잘리고 좋아지지 않음' },
   { id: 'h4', ko: '🧱 저항선 여유 따라 크기 차등', t: 'hold', k: '보류', why: '혼자서는 효과가 작고 매도벽 기록이 없음' },
@@ -120,11 +128,19 @@ export function sigHtml(ids, { acc, tst = {}, ctx = {} }) {
     return `<div class="zc zs"><div class="zh">${zlArt(id, T.fam)}<b>${esc0(T.ko)}</b>${c.ok ? '<i class="zb zb-o">제안 가능</i>' : bad ? '<i class="zb zb-x">무덤 후보</i>' : badge(false)}</div>${nums(s)}<details data-k="s-${id}"><summary>실전 전환 체크 ${c.c.filter(x => x.ok === true).length}/${c.c.length}</summary>${chips(c)}<p class="note">${s.t0 ? `${md(s.t0)}부터 셌어요. ` : ''}다 통과해도 저절로 실전이 되지는 않아요.</p><button type="button" class="btn" data-zl="bury" data-id="${id}">🪦 무덤으로</button></details></div>`;
   }).join('');
 }
-export function modeHtml(notes, bt, cap) {
-  const T = modeTrades(notes, bt); if (T.length < 5) return `<div class="zc"><h3>🎰 유진 배팅 4모드 비교</h3><p class="empty">모으는 중 (${T.length}/5번) · 유진이 실제로 판 거래마다 쌓여요.</p></div>`;
-  const R = Object.keys(MODES).map(k => [k, zlMode(T, k === 'now' ? 'fix' : k, { cap: k === 'now' ? Infinity : cap })]);
-  return `<div class="zc"><h3>🎰 유진 배팅 4모드 비교 <small>같은 거래 ${T.length}번</small></h3><table class="zt"><tr><th>방식</th><th>손익</th><th>최대 낙폭</th><th>5천원↓</th></tr>${R.filter(([k]) => k !== 'fix').map(([k, r]) => `<tr${k === 'auto' ? ' class="on"' : ''}><td>${MODES[k]}</td><td class="${cls(r.pnl)}">${won0(r.pnl)}</td><td>${r.dd ? `−${r.dd.toLocaleString()}원` : '0원'}</td><td>${r.small}번</td></tr>`).join('')}</table>`
-    + `<p class="note">자동 선택이 고른 횟수: ${Object.entries(R[1][1].use).map(([k, n]) => `${MODES[k]} ${n}`).join(' · ')}<br>고정 비율(×1.0)은 지금 방식과 같아요. 금액만 바꾼 가상 계산이고, 5,000원 미만은 못 산 것으로 셌어요.</p></div>`;
+export function modeHtml(notes, seed) {
+  const T = betTrades(notes), hd = `<div class="zc"><div class="zh">${zlArt('kellyq', 'mkt')}<h3>🎲 유진 쿼터 켈리 비교</h3>${badge(false)}</div>`; if (T.length < 5) return `${hd}<p class="empty">모으는 중 (${T.length}/5번) · 유진이 실제로 판 거래마다 쌓여요.</p></div>`;
+  const row = (k, r) => `<tr><td>${k}</td><td class="${cls(r.pnl)}">${won0(r.pnl)}</td><td class="${cls(r.per)}">${won(r.per)}</td><td>${r.dd ? `−${r.dd.toLocaleString()}원` : '0원'}</td><td>${r.max.toLocaleString()}원</td></tr>`;
+  return `${hd}<table class="zt"><tr><th>같은 거래 ${T.length}번</th><th>손익</th><th>1만원당</th><th>최대 낙폭</th><th>최대 금액</th></tr>${row('지금 등급', qkSum(T, x => x.krw))}${row('쿼터 켈리', qkSum(T, (x, h) => qkSize(h, seed)))}</table><p class="note">살 때 이미 끝난 최근 ${QK.n}번으로 정해요. 평균이 마이너스면 ${QK.lo.toLocaleString()}원, 많아도 ${QK.hi.toLocaleString()}원이에요. 진짜 금액은 지금 등급 그대로예요.</p></div>`;
+}
+const hbRow = (k, X) => qRow(k, X, X.length);
+export function hourHtml(d) {
+  const R = d.rows, s = R.filter(r => r[3] === 'strong').map(r => r[2]), w = R.filter(r => r[3] === 'weak').map(r => r[2]);
+  return `<div class="zc"><div class="zh">${zlArt('hour58', 'brk')}<h3>🕐 하준 1시간봉 마감 2분 전 돌파</h3>${badge(false)}</div>${R.length ? `<table class="zt"><tr><th></th><th>횟수</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${hbRow('전체', R.map(r => r[2]))}${hbRow('BTC 강할 때', s)}${hbRow('BTC 약할 때', w)}</table>` : `<p class="empty">모으는 중이에요. 매시 58분쯤 확인해요.${d.pend.length ? ` (채점 기다림 ${d.pend.length}번)` : ''}</p>`}<p class="note">거래대금 상위 ${HB.topN}개가 앞 ${HB.prev}시간 고점 위 + 거래량 ${HB.volX}배↑ 면 산 것으로 쳐요. 하준과 같은 손절·목표로 ${HB.mm}분 채점하고 비용은 뺐어요.</p></div>`;
+}
+export function dip1Html(hs) {
+  const X = arr(hs?.drows).filter(r => num(r?.net)).map(r => +r.net);
+  return `<div class="zc"><div class="zh">${zlArt('hudip', 'dip')}<h3>↘ 하준 첫 눌림 반등</h3>${badge(false)}</div>${X.length ? `<table class="zt"><tr><th></th><th>횟수</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${hbRow('첫 눌림', X)}</table>` : '<p class="empty">모으는 중이에요.</p>'}<p class="note">크게 오른 뒤 처음 눌렸다가 다시 오를 때 산 것으로 쳐요. 급등 사냥이 보는 기록과 같은 기록이에요.</p></div>`;
 }
 export function dipHtml(d) {
   const s = dwStat(d.rows), c = (k, x) => `<tr><td>${k}</td><td>${x.n}번</td><td>${pct(x.win)}</td><td class="${cls(x.per)}">${won(x.per)}</td></tr>`;
@@ -161,6 +177,7 @@ function graveRow(x, { cfg, notes, z, lv, acc, tst, yt, qu }) {
   if (x.t === 'px' || x.t === 'keep') { const p = pxCalc(x.id, x.id === 'cd2' ? yt : notes, { p20: z.p20, cfg, qu }); if (p.base.n) { when = span(p.t0, p.t1); res = `다시 셈: ${pxLine(p)}`; } }
   else if (x.t === 'sig') { const s = zlStat(acc.s[`${x.id}|${tst[x.id]?.v || 'B'}`]); if (s.n) { when = `${md(s.t0)}부터`; res = `${s.n}번 · 승 ${pct(s.win)} · 1만원당 ${won(s.per)}`; } }
   else { const l = lv.find(r => r.key === x.id); if (l?.ev?.n && l.ev.txt) res = l.ev.txt; else if (l?.ev?.n) res = `${l.ev.n}번${num(l.ev.mean) ? ` · 평균 ${pc(+l.ev.mean)}` : ''}`; }
+  if (x.t === 'mode') { const T = modeTrades(notes, z.bt), r = T.length >= 5 ? zlMode(T, x.id) : null; if (r?.n) { when = span(T[0].a, T.at(-1).a); res = `다시 셈: 유진 거래 ${r.n}번 손익 ${won0(r.pnl)} · 1만원당 ${won(r.per)}`; } }
   const can = ['cfg', 'px', 'view', 'sig'].includes(x.t);
   return `<div class="zc zs zx"><div class="zh">${zlArt(x.id, 'rip')}<b>${esc0(x.ko)}</b><i class="zb zb-${x.k === '금지' ? 'x' : 'g'}">${x.k}</i></div><p class="zy">${esc0(x.why)}</p>${x.t === 'ban' ? '' : `<p class="note">${when} · ${esc0(res)}</p>`}${can ? `<button type="button" class="btn" data-zl="revive" data-id="${x.id}">🧟 되살리기 (연습만)</button>` : ''}</div>`;
 }
@@ -169,18 +186,18 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
   const z0 = zlLoad(), { st: z } = zlAcc(z0, (() => { try { return zlRows(); } catch { return []; } })()), dl = obj(load('deskLog', {})), notes = arr(load('yjlLog', [])), tst = obj(load('techLaneSt', {})?.st), g = zgLoad(); let lv = []; try { lv = leverRows(cfg, now); } catch { lv = []; }
   const sig = offOn(cfg) ? YG2.off : [], rv = GRAVE.filter(x => ['cfg', 'px', 'view'].includes(x.t) && revived(x.id, cfg, g) === true).map(x => x.id);
   const yt = trades.filter(t => t?.mode === 'live' && !t.gone && num(t.pct) && (/^tk:/.test(t.via) || t.via === 'desk' || t.via === 'sqzh')).map(t => { const c = Date.parse(t.at); return { m: t.market, c, a: Date.parse(t.opened) || c - (+t.holdMin || 0) * 60e3, d: +t.pct }; }); // 유진 진짜 거래 (일지 전체)
-  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep'].includes(x.t) || !revived(x.id, cfg, g))],
+  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), hb: hbLoad(), hu: obj(load('huntSt', {})), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep', 'mode'].includes(x.t) || !revived(x.id, cfg, g))],
     wait: lv.filter(r => r.state === 'wait' && !rv.includes(r.key)), ctx: { clean: zlClean(z.hl, now), fee: zlFee(notes, cfg), small: zlSmall(load('blkCntLog', []), notes, now) }, rank: zlRank({ trades, deskLog: dl, acc: z, tst, cfg }) };
 }
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {
-  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 6;
+  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 8;
   const head = `<div class="zseg"><button type="button" data-zl="seg" data-id="lab" class="${seg === 'lab' ? 'on' : ''}">🧪 실험칸 ${nLab}</button><button type="button" data-zl="seg" data-id="grave" class="${seg === 'grave' ? 'on' : ''}">🪦 무덤칸 ${M.dead.length}</button></div>`;
   if (seg === 'grave') return `${head}<p class="note">버린 것도 지우지 않고 모아 둬요. 되살리면 실험칸에서 연습부터 다시 해요.</p>${M.dead.map(x => part(() => graveRow(x, M))).join('')}`;
   return `${head}<p class="note">여기 있는 건 전부 기록만 해요. 진짜 주문은 안 나가고 AI 비용도 0원이에요.</p>`
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')
     + (M.rv.length ? `<h3 class="zt0">🧟 되살린 연습 ${M.rv.length}개</h3>${M.rv.map(id => part(() => revHtml(id, M))).join('')}` : '')
-    + part(() => modeHtml(M.notes, M.z.bt, cap)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
+    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
     + `<div class="zc"><h3>📋 나머지 연습 장치 <small>${M.wait.length}개</small></h3><details data-k="lv"><summary>목록 보기</summary>${part(() => M.wait.map(levHtml).join(''))}</details><p class="note">점수나 순위만 재는 장치라 들고 있는 코인은 없어요.</p></div>`;
 }
 

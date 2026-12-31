@@ -6,7 +6,7 @@ import { load, save, roWatch } from './store.js';
 import { rowUnpack, TK, TECH_BY } from './techlanes.js';
 import { mtGet, sma, ema } from './mtf.js';
 export const ZR = Object.freeze({ key: 'zlabSt', everyMs: 5 * 60e3, p20Ms: 15e3, days: 60, needN: 100, needDays: 7, feeGap: 0.03, smallMax: 0.1, minKrw: 5000, waitMs: 6e3,
-  volLo: 0.8, volHi: 1.2, last: 15, kellyN: 100 });
+  volLo: 0.8, volHi: 1.2, last: 15 });
 const fin = Number.isFinite, num = v => v != null && fin(+v), obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const r3 = x => Math.round(x * 1e3) / 1e3;
 export const zDay = ms => new Date(+ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -76,7 +76,6 @@ export function btcAt(bars, t) {
   const tr = b.map((x, i) => (i ? Math.max(x.h, c[i - 1]) - Math.min(x.l, c[i - 1]) : x.h - x.l)), at = sma(tr, 14).map((v, i) => (v == null ? null : v / c[i])).filter(v => v != null), s = at.slice(-168).sort((p, q) => p - q), md = s[Math.floor(s.length / 2)];
   return md > 0 ? [e > m && m > l ? 1 : 0, r3(at.at(-1) / md)] : null;
 }
-export const kellyOf = h => { const x = zlOf(h); return x.n >= ZR.kellyN && x.rr > 0 ? x.win - (1 - x.win) / x.rr : null; };
 export function zlMode(T, force = 'auto', { cap = Infinity } = {}) {
   const S = { osc: [0.7, 0], am: 0, ot: 0 }, pend = [], hist = [], use = {}; let cum = 0, pk = 0, dd = 0, vol = 0, small = 0, n = 0, w = 0, cur = null;
   const settle = t => {
@@ -98,6 +97,20 @@ export function zlMode(T, force = 'auto', { cap = Infinity } = {}) {
   settle(Infinity);
   return { n, win: n ? w / n : null, pnl: Math.round(cum), dd: Math.round(dd), small, per: vol ? cum / vol * 1e4 : null, use };
 }
+// 🎲 v228.234 쿼터 켈리 비교 (순수 · 기록만): 살 때 이미 끝난 최근 30번으로 1/4 켈리 · 기대수익이 마이너스거나 30번이 안 되면 6,000원 · 위 16,000원
+export const QK = Object.freeze({ n: 30, lo: 6000, hi: 16000 });
+export function qkSize(h, seed) {
+  const x = zlOf(h.slice(-QK.n)); if (h.length < QK.n || !(x.per > 0) || !(x.rr > 0)) return QK.lo;
+  const l = h.slice(-QK.n).filter(d => d <= 0), al = l.length ? -l.reduce((a, b) => a + b, 0) / l.length : 0, q = (x.win - (1 - x.win) / x.rr) / 4;
+  return q > 0 && al > 0 && seed > 0 ? Math.max(QK.lo, Math.min(QK.hi, Math.round(seed * q / (al / 100)))) : QK.lo;
+}
+export function qkSum(T, sizeOf) { // T 산 순서 · sizeOf(거래, 그때까지 끝난 손익% 들)
+  const X = [...T].sort((a, b) => a.a - b.a), E = [...T].sort((a, b) => a.c - b.c), K = new Map(), h = []; let j = 0, vol = 0, max = 0;
+  for (const x of X) { while (j < E.length && E[j].c <= x.a) h.push(E[j++].d); const k = sizeOf(x, h); K.set(x, k); vol += k; max = Math.max(max, k); }
+  let cum = 0, pk = 0, dd = 0; for (const x of E) { cum += K.get(x) * x.d / 100; pk = Math.max(pk, cum); dd = Math.max(dd, pk - cum); }
+  return { n: X.length, pnl: Math.round(cum), per: vol ? cum / vol * 1e4 : null, dd: Math.round(dd), max: Math.round(max) };
+}
+export const betTrades = notes => (notes || []).map(n => ({ a: n.a, c: n.c, d: +n.d, krw: stakeOf(n) })).filter(x => x.a > 0 && x.c >= x.a && num(x.d) && x.krw > 0);
 export const modeTrades = (notes, bt) => (notes || []).map(n => ({ a: n.a, c: n.c, d: +n.d, krw: stakeOf(n), up: bt?.[n.id]?.[0], vr: bt?.[n.id]?.[1] })).filter(x => x.a > 0 && x.c >= x.a && num(x.d) && x.krw > 0 && num(x.vr));
 
 // ── 무덤에서 되살린 연습 6개 (순수): 유진 진짜 거래를 '그 규칙이었다면' 으로 다시 셈 · 저장된 숫자로 셀 수 있는 만큼만 (어림)
@@ -112,7 +125,6 @@ export const PX = Object.freeze({
   cd2: { ko: '2연패 3시간 쉬기', f: (n, c) => { const p = c.took.filter(q => q.m === n.m && q.c <= n.a).sort((a, b) => a.c - b.c).slice(-2), no = p.length === 2 && p.every(q => q.d <= 0) && n.a - p[1].c < 3 * 3600e3; if (!no) c.took.push(n); return no ? 'skip' : +n.d; } },
   // +0.35% 찍으면 본절(+0.15%) 방어 · 빗썸 1분봉으로 센 값 (yjquit.js)
   be35: { ko: '+0.35% 본절', f: (n, c) => { const r = c.qu[n.id]; return Array.isArray(r) ? r[3] ?? +n.d : null; } },
-  kelly: { ko: '쿼터 켈리', f: (n, c, h) => { const K = kellyOf(h), s = stakeOf(n); return s == null ? null : K != null && K <= 0 && s * 0.25 < ZR.minKrw ? 'skip' : +n.d; } },
 });
 export function pxCalc(id, notes, { p20 = {}, cfg = {}, from = 0, qu = {} } = {}) {
   const P = PX[id]; if (!P) return null;

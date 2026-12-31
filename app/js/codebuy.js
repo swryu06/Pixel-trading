@@ -15,6 +15,7 @@ import { isScalp } from './sim.js';
 import { beTuneFor, bePlusPos } from './entry.js';
 import * as J from './journal.js';
 import { ybCool } from './yjbuy.js'; // 🚀 v228.220
+import { huntWeak } from './huntbtc.js'; // 🔥 v228.234
 import { isYjCoin, yjCoolNo, nightSmall, NIGHT_KRW } from './yjguard.js'; // ⏸ v228.206
 import { HT, htOn } from './huntight.js'; // 🔥🔒 v228.211 하준 매수 체결 60% 하나로
 import { yfGate } from './yjfinal.js'; // 🏁 v228.209
@@ -211,11 +212,12 @@ export const methods = {
         const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
         if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.mc > 1 ? { mc: +z.mc } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }
-      const nz = !add && nightSmall(this.cfg, o.via, now); // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
+      const bw = !add && huntWeak(this, o.via, now), nz = bw || (!add && nightSmall(this.cfg, o.via, now)); // 🔥 v228.234 BTC 약할 때 하준 새 매수 6,000원 (안 막음)
+      // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
       if (nz && sz.krw >= 5000) {
         let room = Infinity; try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; }
         const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: NIGHT_KRW, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
-        if (sz.krw !== k1) this.log?.(`${tg} ${name}: 🌙 새벽 0~3시라 ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
+        if (sz.krw !== k1) this.log?.(`${tg} ${name}: ${bw ? '🔥 BTC 약해서' : '🌙 새벽 0~3시라'} ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
       }
       const nTk = x => (nz && x?.tk ? { ...x, tk: { ...x.tk, adNo: 1 } } : x);
       if (sz.krw < 5000) return { no: '최소 주문' };

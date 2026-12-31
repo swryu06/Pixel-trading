@@ -361,7 +361,7 @@ export function installSp(Engine) {
   try { import('./smallbuy.js').then(m => m.sbInstall(Engine)).catch(() => {}); } catch { /* 🪙 v228.232 AI 반대·확신도 낮음 매수 6,000원 (engine.js 안 바꿈) */ }
   try { import('./lotbal.js').then(m => m.lbInstall(Engine)).catch(() => {}); } catch { /* 🤝 v228.225 3갈래 이름표 · 합계 ≤ 빗썸 잔고 확인 (engine.js 안 바꿈) */ }
   try { import('./zlabrec.js').then(m => m.zlInstall(Engine)).catch(() => {}); } catch { /* 🧪 v228.228 실험실 기록 (읽기만 · engine.js 안 바꿈) */ }
-  try { import('./yjdipwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); import('./yjquit.js').then(m => m.quInstall(Engine)).catch(() => {}); import('./yjspeed.js').then(m => m.spInstall(Engine)).catch(() => {}); } catch { /* ⏳⏱ v228.230 급락 기다리기 · 20분 조기 정리 연습 (기록만 · 매매 그대로) */ }
+  try { import('./yjdipwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); import('./yjquit.js').then(m => m.quInstall(Engine)).catch(() => {}); import('./yjspeed.js').then(m => m.spInstall(Engine)).catch(() => {}); import('./huntbtc.js').then(m => m.hbInstall(Engine)).catch(() => {}); } catch { /* ⏳⏱ v228.230 급락 기다리기 · 20분 조기 정리 연습 (기록만 · 매매 그대로) */ }
   try { import('./jhclose.js').then(m => m.hcInstall(Engine)).catch(() => {}); } catch { /* ⏰ v228.227 1시간봉 마감 직전 참고 (기록만 · engine.js 안 바꿈) */ }
   try { Promise.all([import('./heat4h.js'), import('./broker.js')]).then(([m, b]) => m.h4Install(Engine, b.Broker)).catch(() => {}); } catch { /* 🌡 v228.227 4시간봉 과열 (engine.js·broker.js 안 바꿈) */ }
   try { import('./wallhold.js').then(m => m.whInstall(Engine)).catch(() => {}); } catch { /* 🧱 v228.224 매도벽 20초 확인 (engine.js 안 바꿈) */ }

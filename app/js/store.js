@@ -787,6 +787,7 @@ export const DEFAULT_SETTINGS = {
   srvHealth: 'on',               // 🩺 v228.69 서버 건강 (메모리·틱 지연·저장·오류 · 기준 넘으면 텔레그램 30분 1번): 'on' | 'off' 재기만
   tkOffSig: 'on',                // 🛟 v228.204 유진 지는 신호 5개 끄기 (스토캐스틱·매수벽·볼린저 하단·전고점 돌파·ADX): 'on' 실제로 안 삼 (연습만) | 'off' 예전 (yjguard.js)
   meetSmall: 'on',               // 🪙 v228.232 회의 AI 반대·확신도 낮음 매수는 6,000원 (4점↑ 압도적은 ×0.5 그대로): 'on' | 'off' (smallbuy.js)
+  huntBtcSmall: 'on',            // 🔥 v228.234 BTC 약할 때(20시간 평균 아래 + 1시간 −0.2%↓) 하준 새 매수는 6,000원 (안 막음): 'on' | 'off' (huntbtc.js)
   yjNight: 'on',                 // 🌙 v228.231 유진 새벽 0~3시 새 매수는 6,000원 (안 막음 · 하준·회의 상관없음): 'on' | 'off' 평소 크기 (yjguard.js)
   tkRot: 'h1',                   // 🛟 v228.204 유진 감시 코인: 'h1' 최근 1시간 거래대금 위 40개 | 'day' 오늘 누적 (예전)
   tkBtcTight: 'on',              // 🛟 v228.204 BTC 급락 시작 때 유진 보유분 손절선을 남은 거리 절반만큼 올림: 'on' | 'off'

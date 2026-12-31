@@ -33,7 +33,7 @@ test('⏳ 붙임: 매수 결과·인자 그대로 · 막힌 매수·하준은 �
 test('🪦 2연패 쉬기: 무덤에 성적만 · 되살리기 단추 없음 · 실험칸에 연습 카드', () => {
   const h = 3600e3, n = (i, m, d) => ({ m, a: kst(10) + i * h, c: kst(10) + i * h + 6e5, d }); const p = R.pxCalc('cd2', [n(0, 'A', -1), n(1, 'A', -1), n(2, 'A', -1), n(2.1, 'B', 1), n(5, 'A', 1)], {}); assert.equal(p.skip, 1); assert.equal(p.base.n, 5); assert.equal(p.alt.n, 4);
   const M = Z.zlabModel({ cfg: S.settings(), trades: [] }), g = Z.zlabHtml(M, 'grave'); assert.match(g, /2연패 3시간 쉬기/); assert.doesNotMatch(g, /data-id="cd2"/); assert.match(Z.zlabHtml(M), /급락 때 기다렸다 사기/); assert.equal(Z.gravePatch('cd2', true, {}), null);
-  assert.match(read('app/js/simpass.js'), /yjdipwait\.js/); assert.match(read('app/sw.js'), /js\/yjdipwait\.js/); assert.match(read('app/js/simpass.js'), /yjquit\.js/); assert.match(read('app/sw.js'), /js\/yjquit\.js/); assert.match(g, /0\.35% 본절/); assert.doesNotMatch(g, /data-id="be35"/); assert.match(Z.zlabHtml(M), /20분 조기 정리/); assert.match(Z.zlabHtml(M), /배팅 4모드/);
+  assert.match(read('app/js/simpass.js'), /yjdipwait\.js/); assert.match(read('app/sw.js'), /js\/yjdipwait\.js/); assert.match(read('app/js/simpass.js'), /yjquit\.js/); assert.match(read('app/sw.js'), /js\/yjquit\.js/); assert.match(g, /0\.35% 본절/); assert.doesNotMatch(g, /data-id="be35"/); assert.match(Z.zlabHtml(M), /20분 조기 정리/); assert.match(Z.zlabHtml(M), /쿼터 켈리 비교/);
 });
 
 const raw = (i, o, h, l, c, v = 1) => ({ candle_date_time_kst: new Date(kst(10) + i * 60e3 + 9 * 3600e3).toISOString().slice(0, 19), opening_price: o, high_price: h, low_price: l, trade_price: c, candle_acc_trade_volume: v });
