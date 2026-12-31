@@ -71,7 +71,7 @@ export function mixInstall(B) {
   const i0 = B._intent, f0 = B._soldFrom, o0 = B._ownSold, s0 = B.sell, b0 = B.buy;
   const back = (b, st, it) => { const s = b._st(st); it.sess = 'mix'; if (!(s.orderIntents ||= []).includes(it) && !s.orderIntents.some(x => x.id === it.id)) { s.orderIntents.push(it); b._save(); } };
   B._intent = function (st, it) {
-    const others = (this._st(st)?.orderIntents || []).filter(x => x?.market === it.market), r = i0.call(this, st, it);
+    const others = (this._st(st)?.orderIntents || []).filter(x => x?.market === it.market && !(x.side === 'ask' && it.side === 'ask' && String(x.posId) === String(it.posId))) /* 같은 몫의 지난 매도는 예전 규칙 그대로 (기준은 _shift 가 옮김) */, r = i0.call(this, st, it);
     if (r?.side === 'ask' && others.length) { r.mix = 1; for (const x of others) if (x.side === 'ask') { x.mix = 1; x.sess = 'mix'; } }
     if (r?.side === 'ask') (this._lastAsk ||= new Map()).set(String(r.posId), r);
     return r;

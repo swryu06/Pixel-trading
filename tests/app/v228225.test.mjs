@@ -133,3 +133,8 @@ test('검토⑥⑦: 다른 갈래가 가진 코인의 결과 모르는 매수도
   assert.equal(e.openAll().length, 2); assert.equal(e.codeNo(M, Date.now(), 'hunt'), '이미 보유'); e.st.orderIntents[0].via = 'meet'; assert.equal(e.openAll().length, 1);
   e.st.lotBad = { [M]: { n: 2, on: 1 } }; assert.equal(LB.lbNo(e.st, M, 'dry'), ''); assert.notEqual(LB.lbNo(e.st, M, 'live'), '');
 });
+test('v228.226: 같은 몫의 지난 매도 기록은 섞임이 아님 · 다른 몫·매수와 겹칠 때만', () => {
+  const { e } = ex(), st = e.st, I = o => e.broker._intent(st, { side: 'ask', market: M, qty: 1, ...o });
+  const a = I({ posId: 'p' }), b = I({ posId: 'p' }); assert.ok(!a.mix && !b.mix);
+  const c = I({ posId: 'q' }); assert.ok(a.mix && b.mix && c.mix); assert.equal(a.sess, 'mix');
+});
