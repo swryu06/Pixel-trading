@@ -1414,7 +1414,7 @@ export const methods = {
     try {
       // 🔍 v212 다인 감사가 증명(실전)됐으면: 다인이 '안 사기'·'🪝 대기'면 안 삼 (못 보면 예전 그대로)
       let waited = false;
-      if (this.deskS().dn?.live) {
+      if (this.cfg?.inspectPanel !== 'shadow' && this.deskS().dn?.live) { // 🧪 v228.228 ⚙ 다인 그림자면 증명돼도 안 막음 (연습만)
         const sh = x.sh, r = sh?.dn && now - sh.at <= DX.auFresh ? { v: sh.dn } : await this.deskAudit(m, sh || null, now, true);
         waited = !!r?.fetched;
         if (r && (r.v === 'N' || r.v === 'W')) { const why = `🔍 다인 감사: ${r.v === 'W' ? '🪝 대기' : '안 사기'}`; try { lane('desk', null, why); } catch { /* 기록만 */ } this.ui?.say?.('INSP', `🔍 ${x.name || nm(m)} 전담 데스크 매수 감사 → ${r.v === 'W' ? '🪝 대기' : '안 사기'} (증명된 감사 · 안 삼)`); fu(null, why); return { no: why }; }

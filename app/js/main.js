@@ -205,6 +205,7 @@ import { ahHtml, ahCard, ahUse } from './acefab.js'; // 👔 v228.46 승우 Haik
 import { VS_MODES, VZ_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.12 // 📋 v176 장치 현황판 · 📋 v183 D-n 칩
 import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
+import { setupZlab } from './zlab.js'; // 🧪 v228.228 실험실 탭
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
@@ -2068,7 +2069,16 @@ function showTab(name) {
   if (name === 'settings') { if (sui?.dirty?.()) sui.refresh(); else if (viewOnNow()) srvFill(); else fillForm(); } // ⚙ v177 저장 안 한 변경이 있으면 지우지 않고 상태 줄만 새로 · 🐞 v228.89 서버 보기면 서버 설정으로 채움 (이 폰 설정으로 채우면 서버와 다른 칸이 '바뀜'으로 세어져 저장 때 서버로 감)
   if (name === 'trade') renderTrade(engine);
   if (name === 'chart') renderChart(true);
+  if (name === 'lab') { if (viewer?.on && !srvCfg) srvFillForm().then(() => zlab?.render()).catch(() => {}); zlab?.render(); } // 🧪 v228.228
 }
+// 🧪 v228.228 실험실 (보기·연습만): 설정은 연습 값(shadow·off)만 바꿈 · 서버 보기면 서버로 보냄
+let zlab = null;
+async function zlabPatch(patch) {
+  if (Object.values(patch).some(v => v !== 'shadow' && v !== 'off')) return { ok: false, msg: '연습 값만 바꿀 수 있어요' };
+  if (viewer?.on) { if (!srvCfg) return { ok: false, msg: '서버 설정을 아직 못 읽었어요' }; const r = await viewer.link.cmd('settings', { patch }); if (!r?.ok) return r || { ok: false }; srvCfg = { ...srvCfg, ...patch }; }
+  S.saveSettings({ ...S.settings(), ...patch }); engine.cfg = { ...engine.cfg, ...patch }; return { ok: true };
+}
+try { zlab = setupZlab({ el: $('#tab-lab'), engine, cfgOf: () => (viewer?.on && srvCfg ? { ...engine.cfg, ...srvCfg } : engine.cfg), trades: () => J.trades(), patch: zlabPatch, names: () => engine.names || {}, cap: () => { const e = +engine.equity?.(), p = +engine.cfg.maxPositionPct; return e > 0 && p > 0 ? e * p / 100 : Infinity; }, say: t => ui.say('SIM', t) }); } catch { /* 🧪 화면만 */ }
 
 // ── 차트
 const chart = new ChartView($('#ch-chart'), $('#ch-info'));
