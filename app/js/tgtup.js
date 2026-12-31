@@ -97,7 +97,7 @@ export function tuInstall(Engine) {
   if (typeof p0 === 'function') P.propose = Object.assign(async function (res, ...a) {
     try {
       const ask = +res?.guard?.team?.AGGR?.haiku?.target, ref = +res?.pick?.ticker?.price;
-      if (res?.plan && tuMode(this.cfg) !== 'off' && this.cfg?.mode !== 'hand' && !res.bigIn && ask > ref && ref > 0) res.plan = { ...res.plan, tu: { a: r3((ask / ref - 1) * 100), pick: { aw: res.pick.aw, ticker: { price: ref, value24hKRW: res.pick.ticker.value24hKRW } } } };
+      if (res?.plan && !res.plan.wt /* 🧱 벽 아래로 낮춘 목표는 안 올림 */ && tuMode(this.cfg) !== 'off' && this.cfg?.mode !== 'hand' && !res.bigIn && ask > ref && ref > 0) res.plan = { ...res.plan, tu: { a: r3((ask / ref - 1) * 100), pick: { aw: res.pick.aw, ticker: { price: ref, value24hKRW: res.pick.ticker.value24hKRW } } } };
     } catch { /* 예전 그대로 */ }
     return p0.call(this, res, ...a);
   }, p0);

@@ -358,6 +358,7 @@ export function installSp(Engine) {
   try { import('./upshadow.js').then(m => m.upsInstall(Engine)).catch(() => {}); } catch { /* 🏯 v228.x 업비트 그림자 (빗썸 실제 체결마다 업비트 호가 1번 · 기록만 · engine.js·broker.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./dangol.js').then(m => m.dgInstall(Engine)).catch(() => {}); } catch { /* 🎯 v228.x 유진 단골 10 (회의 앞으로 · 코인 맞춤 손절·눌림 · 같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   try { import('./buymore.js').then(m => m.bmInstall(Engine)).catch(() => {}); } catch { /* 🚀 v228.219 회의 매수 더 사기 (같은 설치 자리 · engine.js 안 바꿈) */ }
+  try { import('./wallhold.js').then(m => m.whInstall(Engine)).catch(() => {}); } catch { /* 🧱 v228.224 매도벽 20초 확인 (engine.js 안 바꿈) */ }
   try { import('./blockcount.js').then(m => m.bcInstall(Engine)).catch(() => {}); } catch { /* 🚧 v228.223 막힌 매수 세기 (기록만 · engine.js 안 바꿈) */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }
   const w0 = P.v175Wide;
