@@ -19,7 +19,7 @@ import { huntWeak } from './huntbtc.js'; // 🔥 v228.234
 import { isYjCoin, yjCoolNo, nightSmall, NIGHT_KRW } from './yjguard.js'; // ⏸ v228.206
 import { HT, htOn } from './huntight.js'; // 🔥🔒 v228.211 하준 매수 체결 60% 하나로
 import { yfGate } from './yjfinal.js'; // 🏁 v228.209
-import { ttOn, ttKo } from './twotier.js'; // 🚦 v228.258
+import { ttOn, ttKo, yaLane, yaSoft, TAG } from './twotier.js'; // 🚦 v228.258
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -111,8 +111,9 @@ export const methods = {
     const add = via === 'desk' && o.add && this.st.positions.includes(o.add) && o.add.market === m && this.st.positions.filter(p => p.market === m).length === 1 ? o.add : null; // ➕ v228.62 유진 보유 코인 추가 매수 (그 보유 하나만)
     const lh = add ? '' : laneHeld(openOf(this), m, via, this.cfg.mode); if (lh?.no) return lh.no; // 🤝 v228.225 다른 갈래 보유는 안 막음 (제 몫 따로 · 합친 한도는 아래 lotRoom)
     const sk = add || lh?.sib || null;
-    if (!add && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w && !ybCool(this, m, J.trades(), now, via) /* 🚀 v228.220 쿨다운 예외 */) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
-    if (this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
+    const ya = !add && yaLane(this.cfg, via); // 🔁 v228.260 유진 상시 가동: 여기서 안 막고 codeBuy 가 6,000원으로
+    if (!add && !ya && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w && !ybCool(this, m, J.trades(), now, via) /* 🚀 v228.220 쿨다운 예외 */) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
+    if (!ya && this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
     if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.32 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';
     const au = this.autoOn ? this.st.auto : null;
@@ -146,25 +147,27 @@ export const methods = {
     if (no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${no})`); return { no }; }
     const add = o.via === 'desk' && o.add ? o.add : null; // ➕ v228.62 (codeNo 가 그 보유 하나뿐인지 봄)
     if (!(o.px > 0) || !(o.stopPct > 0) || !(o.targetPct > 0)) return { no: '계획 없음' };
+    const ya = !add && yaLane(this.cfg, o.via), sf = k => { const L = String(o.ai?.tt || '').split(',').filter(Boolean); if (!L.includes(k)) L.push(k); o = { ...o, sm: 1, ai: { ...(o.ai || {}), tt: L.join(',') } }; }; // 🔁 v228.260 막지 않고 6,000원
+    if (ya) for (const k of yaSoft(this, o.m, o.via, now)) sf(k);
     const cap0 = strict ? Math.min(capOf(this.cfg), suCapOf(this.cfg)) : capOf(this.cfg); // 🔧 v199 📐 자리로 사는 🔁·🆕 은 손절 폭 상한 1.2%도
     // 📏 유진 넓은 손절 (via 'desk' · o.wide = ATR 맞춘 상한 ≤ 2.5): 상한은 손실 한도(capOf)보다 넓히지 않음 · 손절이 1.2% 보다 멀면 아래에서 크기 ×(1.2÷손절%)
     const wcap = strict && o.via === 'desk' && fin(+o.wide) && +o.wide > 0 ? Math.min(capOf(this.cfg), +o.wide, DW.max) : 0, cap = Math.max(cap0, wcap);
     const wide = wcap > 0 && o.stopPct > DW.base + 1e-9;
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
-    if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now, o.via === 'hunt' && htOn(this.cfg) ? { pass: HT.brPct, b: o.fb } : {}); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no && g.k && g.k !== 'black' && o.via !== 'hunt' && ttOn(this.cfg)) o = { ...o, sm: 1, ai: { ...(o.ai || {}), tt: g.k } }; /* 🚦 v228.258 6,000원으로 통과 (하준은 예전 그대로) */ else if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
-    if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
+    if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now, o.via === 'hunt' && htOn(this.cfg) ? { pass: HT.brPct, b: o.fb } : {}); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no && ya) sf(g.k || 'unk'); else if (g?.no && g.k && g.k !== 'black' && o.via !== 'hunt' && ttOn(this.cfg)) o = { ...o, sm: 1, ai: { ...(o.ai || {}), tt: g.k } }; /* 🚦 v228.258 6,000원으로 통과 (하준은 예전 그대로) */ else if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
+    if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now && ya) sf('rd'); else if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
     let mc = null; // 🧵 v228.227 유진 새 매수: 여러 시간봉 이평선이 바로 아래 겹치면 크기 ×1.2 (다른 키움과 합쳐 ×1.5 까지 · 막지 않음 · 못 읽으면 예전 크기)
     if (!add && laneTeam(o.via) === 'yujin' && this.cfg.maCross !== 'off') { try { mc = await mxGet(this.api, o.m, o.px, now); } catch { mc = null; } }
     if (mc?.ok) { o = { ...o, sizeK: +(o.sizeK ?? o.size ?? 0.5) * MX.k, szx: { ...(o.szx || {}), mc: MX.k } }; this.log?.(`${tg} ${name}: 🧵 이평선 ${mc.n}개 겹침 (${mc.ko}) → 가산점 ×${MX.k} (합쳐 ×${SZX.upCap}까지)`); }
     if (this.codeIn || this.csIn || this.fastIn || this.clIn || this.buyN > 0) return { no: '그새 다른 길이 사기 시작함' };
     const off = J.entryOff(this.cfg, o.via, now, () => ({ market: o.m, price: o.px, stopPct: o.stopPct, targetPct: o.targetPct, mode: this.cfg.mode }));
     let lp = null; // 🚀④ 유형 쉼 → 🧪 맛보기 ×0.5 (유형마다 하루 3번 · ⚙ restProbe · 맛보기 최근 10번 합계 < 0 → 3일 끔)
-    if (off) { const pk = AL.probeOk(this.cfg, o.via, '', now); if (!pk.ok) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why} · ${pk.why})`); return { no: `성적 쉼 (${off.why})` }; } lp = pk; this.log?.(`🧪 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 쉬는 중이지만 맛보기 ×${pk.k} (오늘 ${pk.used + 1}/${pk.cap})`); }
+    if (off) { const pk = AL.probeOk(this.cfg, o.via, '', now); if (!pk.ok && ya) sf('rest'); else if (!pk.ok) { this.log?.(`🧭 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 성적이 나빠 쉬는 중 (${off.why} · ${pk.why})`); return { no: `성적 쉼 (${off.why})` }; } if (pk.ok) { lp = pk; this.log?.(`🧪 ${tg} ${name}: ${J.ENTRY_LABEL[o.via] || o.via} 쉬는 중이지만 맛보기 ×${pk.k} (오늘 ${pk.used + 1}/${pk.cap})`); } }
     const aiTag = o.ai || lp ? { ...(o.ai || {}), ...(lp ? { rp: 1, lane: o.via } : {}) } : null; // 🚀 일지 꼬리표
     let s2 = null; try { s2 = isS2(o.su) ? s2Gate(o.su, J.trades(), this.cfg.mode, now) : null; } catch { s2 = { half: true, m: 0.5 }; }
-    if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
+    if (s2?.rest && ya) sf('rest'); else if (s2?.rest) { this.log?.(`😴 ${tg} ${name}: 새 매매법 ${o.su} 쉬는 중 (${s2.rest.why})`); return { no: `새 매매법 쉼 (${s2.rest.why})` }; }
     let yc = null; try { yc = ycEval(o, this.cfg || {}, J.trades(), now); for (const l of yc?.say || []) this.ui?.say?.('DESK', l); } catch { yc = null; } // 🎯 v228.178 유진 반박 점수 (yjcontra.js · 연습이면 꼬리표만 · 실전이면 ×0.75·×0.5·안 삼)
-    if (yc?.skip) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🎯 유진 반박 ${yc.r.length}개: ${ycWhy(yc.r)})`); return { no: `🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)})` }; }
+    if (yc?.skip && ya) { sf('yc'); yc = null; } else if (yc?.skip) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🎯 유진 반박 ${yc.r.length}개: ${ycWhy(yc.r)})`); return { no: `🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)})` }; }
     this.codeIn = o.m;
     const lock = fn => (typeof this.buyLock === 'function' ? this.buyLock(fn) : fn()); // ⚡ 매수 잠금: 도는 동안 빠른 돌파는 안 삼
     let counted = false, undo = null, addRoom = 0;
@@ -187,10 +190,12 @@ export const methods = {
         const seen = +o.tick > 0 ? +o.tick : 0, w = tickWiden(px, sz.stopPct, seen);
         if (w.wid) {
           const k = (+sz.stopPct + roundTripPct(this.cfg)) / (w.stopPct + roundTripPct(this.cfg)), krw = Math.floor(sz.krw * k);
+          if (ya && (krw < 5000 || w.stopPct > cap + 1e-9)) sf('tick'); /* 손절선은 안 넓힘 */ else {
           if (add || krw < 5000 || w.stopPct > cap + 1e-9) { const why = `tick: 손절 −${sz.stopPct}% < 호가 3칸 (넓히면 ${add ? '더 사기라 크기를 못 줄임' : krw < 5000 ? '최소 주문 밑' : '손실 한도 넘음'})`; this.log?.(`${tg} ${name}: 코드 매수 안 함 (${why})`); return { no: 'tick', why }; }
           sz.krw = krw; sz.stopPct = w.stopPct; sz.stop = px * (1 - w.stopPct / 100); sz.tw = 1; sz.maxLossKRW = Math.round(sz.krw * (sz.stopPct + roundTripPct(this.cfg)) / 100);
+          }
         }
-        const tn = tickNo(px, NaN, sz.targetPct, seen, { maxPct: Infinity }); if (tn) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${tn})`); return { no: 'tick', why: tn }; }
+        const tn = tickNo(px, NaN, sz.targetPct, seen, { maxPct: Infinity }); if (tn && ya) sf('tick'); else if (tn) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${tn})`); return { no: 'tick', why: tn }; }
       }
       if (yc?.L && yc.k > 0 && yc.k < 1) { const k1 = sz.krw; sz.krw = ycSize(sz.krw, yc.k); sz.maxLossKRW = Math.round(sz.krw * (+sz.stopPct + roundTripPct(this.cfg)) / 100); this.log?.(`${tg} ${name}: 🎯 유진 반박 ${yc.r.length}개 (${ycWhy(yc.r)}) → 크기 ×${yc.k} (${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원)`); } // 🎯 v228.178 검토: 📏 넓은 손절·한 번 한도(maxKRW)·호가 칸 뒤 마지막 크기에 한 번 곱함 (앞에서 곱하면 maxKRW 가 되돌리거나 넓은 손절이 5,000원 밑으로 밀어 안 삼이 됨) · 다른 배수에 곱함 · 5,000원 아래로 안 줄임 · 아래 한도 그대로
       if (add) { // ➕ v228.62 크기 = min(평소 × 0.5, 처음 금액 × 0.5, 한 코인 한도 − 지금 금액) · 사기 직전 다시 수익 중인지 · 본전 보호선
@@ -216,7 +221,7 @@ export const methods = {
       }
       const bw = !add && huntWeak(this, o.via, now), nz = bw || (!add && !!o.sm) /* 🚦 v228.258 */ || (!add && nightSmall(this.cfg, o.via, now)); // 🔥 v228.234 BTC 약할 때 하준 새 매수 6,000원 (안 막음)
       // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
-      if (nz && sz.krw >= 5000) {
+      if (nz && (sz.krw >= 5000 || (ya && o.sm && sz.krw > 0))) {
         let room = Infinity; try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; }
         const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: NIGHT_KRW, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
         if (sz.krw !== k1) this.log?.(`${tg} ${name}: ${o.sm ? `🚦 ${ttKo(o.ai?.tt)}이라 막지 않고` : bw ? '🔥 BTC 약해서' : '🌙 새벽 0~3시라'} ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
@@ -274,7 +279,7 @@ export const methods = {
       } else pos = { id, auto: true, scalp: false, own: 1, market: o.m, name, qty: f.qty, entry: f.avg, cost: f.cost, stop, initStop: stop, target, openedAt: Date.now(), mode: this.cfg.mode, conf: null, probe: false, via: o.via, thesis: o.thesis || '', regime: null, sit: [], lessonIds: [], ...ex };
       if (szx) pos.szx = szx; // 🔧 점검: 크기 배수 내역 (길 기본 b · 겹침 cb · 유진 ⬆ gu · 메모 lm · 곱 up · 줄인 uc · 한도 cut)
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
-      if (aiTag) pos.ai = { ...(pos.ai || {}), ...aiTag }; // 🚀 rp 쉼 맛보기 (lane)
+      if (aiTag || (ya && o.sm)) pos.ai = { ...(pos.ai || {}), ...(aiTag || {}), ...(ya && o.sm ? { tt: o.ai?.tt, tag: TAG.yj } : {}) }; // 🚀 rp 쉼 맛보기 (lane)
       if (yc) pos.ai = { ...(pos.ai || {}), yc: ycTag(yc) }; // 🎯 v228.178 유진 반박 점수 꼬리표 (이유·배수·실전 여부 → 채점)
       if (lad) this.ladAttach?.(pos, lad, f, sz.targetPct); // 🪜 v228.45 나머지 반은 데스크가 60초 동안 (손절선 그대로)
       if (lp) { try { AL.probeUse(o.via, '', now); } catch { /* 셈만 */ } }

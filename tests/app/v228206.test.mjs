@@ -20,9 +20,9 @@ test('⏸ 다른 코인 · 회의 매수 · 이긴 손절선 · 이상한 값은
 });
 test('⏸ codeNo 에 연결: 유진 길만 막고 회의·재진입 길은 예전 그대로 · 더 사기(add)는 제외', () => {
   const src = fs.readFileSync(new URL('../../app/js/codebuy.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(!add && isYjCoin\(via\)\) \{ let w = ''; try \{ w = yjCoolNo\(J\.trades\(\), m, now\); \}/);
+  assert.match(src, /if \(!add && !ya && isYjCoin\(via\)\) \{ let w = ''; try \{ w = yjCoolNo\(J\.trades\(\), m, now\); \}/);
   S.save('journal', [T({ via: 'desk' })]);
-  const eng = { ...CB.methods, cfg: { ...S.DEFAULT_SETTINGS, mode: 'live' }, autoOn: true, st: { positions: [], day: {}, cash: 1e6 }, names: {}, prices: {}, ph: () => ({ phase: 'trade' }), block: () => '' };
+  const eng = { ...CB.methods, cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', yjAlways: 'off' }, autoOn: true, st: { positions: [], day: {}, cash: 1e6 }, names: {}, prices: {}, ph: () => ({ phase: 'trade' }), block: () => '' };
   const f = via => { try { return String(eng.codeNo('KRW-A', NOW, via, {}) || ''); } catch (e) { return 'ERR ' + e.message; } };
   for (const v of ['desk', 'tk:hh', 'sqzh', 'hunt']) assert.match(f(v), /30분 쉼/, v);
   assert.ok(!/30분 쉼/.test(f('reentry')), f('reentry'));

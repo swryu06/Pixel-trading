@@ -70,7 +70,7 @@ test('연결: 설정 · AI 0원 · 하준 제외', () => {
 const { Engine } = await import('../../app/js/engine.js'); void C;
 function engine(cfg = {}) {
   const eq = 1e6, buys = [], e = new Engine(new Proxy({}, { get: () => () => {} }));
-  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, capitalKRW: eq, maxPositionPct: 10, yjNight: 'off', tkFlow55: 'on', yjBlack: 'on', twoTier: 'on', ...cfg });
+  Object.assign(e.cfg, { claudeKey: '', mode: 'live', style: 'scalp', protect: false, feePct: 0.04, slippagePct: 0.05, maxOpen: 5, maxTradesPerDay: 50, capitalKRW: eq, maxPositionPct: 10, yjNight: 'off', tkFlow55: 'on', yjBlack: 'on', twoTier: 'on', yjAlways: 'off', ...cfg });
   Object.assign(e.st, { kill: false, pending: null, cash: eq, waits: [], positions: [], orderIntents: [], coinBase: {} }); Object.assign(e.st.day, { aiKRW: 0, realized: 0, trades: 0 });
   e.equity = () => eq; e.block = () => ''; e.codeNo = () => ''; e.ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260, kst: { date: e.st.day.date, min: 1100 } });
   e.broker = { live: true, cashKRW: async () => eq, leftover: () => [], buy: async (st, m, krw, px) => { buys.push(krw); return { qty: krw / px, avg: px, cost: krw, fee: 0 }; } };

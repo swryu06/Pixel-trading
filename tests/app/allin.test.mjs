@@ -169,7 +169,7 @@ test('④ 유형 쉼: 1일 · 완화 매수 안 셈 · 코드 매수 맛보기 �
   const r2 = await full.e.codeBuy({ ...o, m: 'KRW-Y' }, now);
   assert.ok(r2.pos); assert.ok(buys[0].krw <= full.buys[0].krw * 0.5 + 1, `맛보기 ${buys[0].krw} ≤ 보통 ${full.buys[0].krw} × 0.5`);
   assert.equal(AL.aiLoad().probe.n['lane:sqzh'], 1);
-  S.save('journal', bad); S.save('entryOff', {}); e.cfg.restProbe = false;
+  S.save('journal', bad); S.save('entryOff', {}); e.cfg.restProbe = false; e.cfg.yjAlways = 'off';
   const r3 = await e.codeBuy({ ...o, m: 'KRW-X' }, now);
   assert.match(r3.no || '', /성적 쉼/, '⚙ 끔이면 안 삼');
 });

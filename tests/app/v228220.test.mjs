@@ -46,7 +46,7 @@ test('① 쿨다운 예외: 10분 · 거래대금 3배 · 오르는 중 · 기�
   assert.equal(f(E({ polls: polls(2) }), [stop(12)]), false); assert.equal(f(E({ polls: polls(4, -1) }), [stop(12)]), false); assert.equal(f(E({ polls: [] }), [stop(12)]), false);
   for (const v of ['hunt', 'desk', 'sqzh']) assert.equal(f(E(), [stop(12)], v), false, v); assert.equal(f(E({ cfg: { yhMore: 'off' } }), [stop(12)]), false); assert.equal(f(E(), []), false);
   assert.equal(Y.ybResting({ coinAt: {} }, [stop(12)], 'KRW-A', NOW), true); assert.equal(Y.ybResting({ coinAt: {} }, [stop(31)], 'KRW-A', NOW), false);
-  S.save('journal', [stop(12)]); const eng = { ...CB.methods, ...E(), cfg: { ...S.DEFAULT_SETTINGS, mode: 'live' }, autoOn: true, st: { positions: [], day: {}, cash: 1e6 }, names: {}, prices: {}, ph: () => ({ phase: 'trade' }), block: () => '' };
+  S.save('journal', [stop(12)]); const eng = { ...CB.methods, ...E(), cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', yjAlways: 'off' }, autoOn: true, st: { positions: [], day: {}, cash: 1e6 }, names: {}, prices: {}, ph: () => ({ phase: 'trade' }), block: () => '' };
   assert.doesNotMatch(String(eng.codeNo('KRW-A', NOW, 'tk:rsi', {})), /30분 쉼/); assert.match(eng.codeNo('KRW-A', NOW, 'hunt', {}), /30분 쉼/);
   Y.ybMark(null, 'p1', 'cool', 'KRW-A', NOW - 5 * MIN); assert.equal(f(E(), [stop(12)]), false, '이미 한 번 씀'); assert.match(eng.codeNo('KRW-A', NOW, 'tk:rsi', {}), /30분 쉼/);
 });
