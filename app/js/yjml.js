@@ -56,18 +56,31 @@ export function rfFit(F, y, C = C0, seed = 1) {
 }
 export function rfProb(M, f) { if (!M?.trees?.length) return null; const x = vec(f, M.med), go = t => (Array.isArray(t) ? go(x[t[0]] <= t[1] ? t[2] : t[3]) : t); return r3(mean(M.trees.map(go))); }
 
-// 기록 줄: [보유 id, 코인, 산 시각, 값들, 예측(0~1)|null, 모델 번호, 배울 때의 기준선, 금액 몫 0.7·1·1.5 (기록만)]
-export function mlJoin(L, trades) { const by = new Map(optTrades(trades).map(t => [t.id, t])); return arr(L).filter(r => Array.isArray(r) && by.has(r[0])).map(r => ({ id: r[0], a: r[2], f: r[3], p: r[4], v: r[5], cut: r[6], k: r[7], d: by.get(r[0]).d, c: by.get(r[0]).c })).sort((x, y) => x.a - y.a); }
+// 기록 줄: [보유 id, 코인, 산 시각, 값들, 예측(0~1)|null, 모델 번호, 배울 때의 기준선, 금액 몫 0.7·1·1.5 (기록만), 바로 앞 모델의 예측, 배울 때까지의 평균 승률]
+export function mlJoin(L, trades) { const by = new Map(optTrades(trades).map(t => [t.id, t])); return arr(L).filter(r => Array.isArray(r) && by.has(r[0])).map(r => ({ id: r[0], a: r[2], f: r[3], p: r[4], v: r[5], cut: r[6], k: r[7], pp: r[8], b: r[9], d: by.get(r[0]).d, c: by.get(r[0]).c })).sort((x, y) => x.a - y.a); }
 export const mlNew = (J, M) => J.filter(r => r.c > (+M.at || 0)).length; // 마지막으로 배운 뒤 끝난 거래
 export function mlTrain(J, M, now = Date.now(), C = C0) {
   const n = J.length, v = (+M.v || 0) + 1; if (mlNew(J, M) < C.every) return null; const T = J, y = T.map(r => (r.d > 0 ? 1 : 0)); if (!y.includes(0) || !y.includes(1)) return null;
   const m = rfFit(T.map(r => r.f), y, C, v); const ps = T.map(r => rfProb(m, r.f)).sort((a, b) => a - b); return { v, n, at: now, cut: mid(ps), q1: ps[Math.floor(n / 3)], q2: ps[Math.floor(n * 2 / 3)], base: r3(mean(y)), ...m };
 }
 
+// ── 🎯 v228.247 Brier 점수: (예측 확률 − 실제 승1·패0)² 평균 · 낮을수록 정확 · delta = 기준선(살 때까지의 평균 승률로만 찍기) − ML → +면 평균보다 잘 맞힘
+const won1 = r => (r.d > 0 ? 1 : 0), r4 = v => Math.round(v * 1e4) / 1e4;
+export function mlBrier(X) { const Z = X.filter(r => fin(r.p) && fin(r.b)); if (!Z.length) return null; const b = mean(Z.map(r => (r.p - won1(r)) ** 2)), b0 = mean(Z.map(r => (r.b - won1(r)) ** 2)); return { n: Z.length, b: r4(b), b0: r4(b0), d: r4(b0 - b) }; }
+// 🧾 버전별 성적표 (커밋 로그처럼 한 버전 한 줄): { v, at, t 배운 건수, n 그 뒤 채점한 거래, win·per '승률 높음'으로 본 거래의 승률·1만원당, d delta, pd 같은 거래를 앞 버전이 맞혔다면 delta }
+export function mlHist(H, J, N = null, keep = 20) {
+  const L = arr(H).filter(h => h?.v > 0); if (N) L.push({ v: N.v, at: N.at, t: N.n, n: 0 });
+  return L.map(h => { const X = J.filter(r => r.v === h.v && fin(r.p)); if (!X.length || X.length < (h.n || 0)) return h; // 오래된 거래가 기록에서 빠졌으면 적어 둔 줄 그대로
+    const hi = X.filter(r => r.p >= r.cut), old = mlBrier(X.filter(r => fin(r.pp)).map(r => ({ ...r, p: r.pp }))); return { ...h, n: X.length, hn: hi.length, win: hi.length ? r3(hi.filter(won1).length / hi.length) : null, per: hi.length ? r1(mean(hi.map(r => r.d)) * 100) : null, d: mlBrier(X)?.d ?? null, pd: old?.d ?? null }; }).slice(-keep);
+}
+const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}원`, sd = v => (fin(v) ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)}` : '—');
+export const mlLine = h => (h.n ? `v${h.v} · ${h.n}건 · 승률 ${h.win == null ? '—' : Math.round(h.win * 100) + '%'} · 1만원당 ${h.per == null ? '—' : sg(h.per)} · delta ${sd(h.d)}${fin(h.pd) ? ` (같은 거래를 v${h.v - 1}이 봤다면 ${sd(h.pd)})` : ''}` : `v${h.v} · ${h.t}건으로 배움 · 채점할 거래 모으는 중`);
+
 // ── ③ 예측 붙은 거래 채점 + 공통 검증: '예측이 기준선보다 낮은 거래를 안 샀다면' 후보 5개 중 운이 아닌 게 있나
 const st = X => ({ n: X.length, win: X.length ? r3(X.filter(r => r.d > 0).length / X.length) : 0, per: r1(mean(X.map(r => r.d)) * 100) });
 export async function mlEval(J, C = C0, O = OPT_CONFIG, pause = () => null) {
-  const P = J.filter(r => fin(r.p)), hi = P.filter(r => r.p >= r.cut), lo = P.filter(r => r.p < r.cut), out = { n: P.length, all: st(P), hi: st(hi), lo: st(lo) }; if (P.length < C.minEval) return out;
+  const P = J.filter(r => fin(r.p)), hi = P.filter(r => r.p >= r.cut), lo = P.filter(r => r.p < r.cut), out = { n: P.length, all: st(P), hi: st(hi), lo: st(lo), br: mlBrier(P) }; if (P.length < C.minEval) return out;
+  const W = P.filter(r => fin(r.b)).map(r => (r.b - won1(r)) ** 2 - (r.p - won1(r)) ** 2); if (out.br && W.length >= C.minEval) out.br.p = r3((await bootMax(W.length, 1, (ix, o) => { let a = 0; for (const i of ix) a += W[i]; o[0] = a / ix.length; }, O, pause)).p(0)); // 공통 검증과 같은 1,000번
   // 후보마다 기준선은 그 모델의 기준선에서 일정하게 올리고 내림 (뒤 거래를 미리 보지 않게)
   const Q = C.shift.map(q => P.map(r => (r.p >= r.cut + q ? 1 : 0))), n = P.length, gain = (ix, w) => { let a = 0, s = 0, b = 0; for (const i of ix) { a += P[i].d; if (w[i]) { s += P[i].d; b++; } } return b ? s / b - a / ix.length : 0; };
   const B = await bootMax(n, Q.length, (ix, o) => { for (let k = 0; k < Q.length; k++) o[k] = gain(ix, Q[k]); }, O, pause), k = [...B.g.keys()].sort((a, b) => B.g[b] - B.g[a])[0], h = n >> 1, all = P.map((_, i) => i), d1 = gain(all.slice(0, h), Q[k]) * 100, d2 = gain(all.slice(h), Q[k]) * 100, keep = r1(mean(Q[k]) * 100), g = B.g[k] * 100, p = B.p(k);
@@ -106,10 +119,10 @@ export async function mlTick(eng, trades, now = Date.now(), C = C0) {
       const at = pos.openedAt, get = async f => { try { return await f(); } catch { return null; } }, [bars, btc, ticks] = await Promise.all([get(() => eng.api.candles(pos.market, 5, 60)), get(() => eng.api.candles('KRW-BTC', 5, 20)), get(() => eng.api.ticks(pos.market, 200))]);
       if (!bars || !btc) { S.bad[pos.id] = (S.bad[pos.id] || 0) + 1; return 'retry'; } if (off(eng)) return '';
       const i0 = pos.initStop || pos.stop, f = mlFeat({ bars, btc, ticks, px: pos.entry, sl: i0 > 0 ? (1 - i0 / pos.entry) * 100 : null, tg: pos.target > 0 ? (pos.target / pos.entry - 1) * 100 : null, at, ob: obAt(pos.market, at, C) }, C), M = mlModel(), p = rfProb(M, f);
-      save(ML_LOG, [...mlLog().filter(r => r[0] !== pos.id), [pos.id, pos.market, at, f, p, p == null ? 0 : M.v, p == null ? null : M.cut, mlTier(M, p, C)]].slice(-C.keep)); return 'row';
+      save(ML_LOG, [...mlLog().filter(r => r[0] !== pos.id), [pos.id, pos.market, at, f, p, p == null ? 0 : M.v, p == null ? null : M.cut, mlTier(M, p, C), M.prev ? rfProb(M.prev, f) : null, M.base ?? null]].slice(-C.keep)); return 'row';
     }
     const J = mlJoin(L, trades()), sig = `${L.length}|${J.length}|${J.at(-1)?.id || ''}`; if (sig === S.sig) return ''; const M = mlModel(), N = mlTrain(J, M, now, C), res = { ...(await mlEval(J, C, OPT_CONFIG, nap)), z: mlBet(J, C) }; if (off(eng)) return '';
-    save(ML_MODEL, { ...(N || M), rows: L.length, done: J.length, fresh: mlNew(J, N || M), res }); S.sig = sig; return N ? 'train' : 'eval';
+    const hist = mlHist(M.hist, J, N); save(ML_MODEL, { ...(N || M), ...(N && M.trees ? { prev: { v: M.v, med: M.med, trees: M.trees } } : {}), hist, rows: L.length, done: J.length, fresh: mlNew(J, N || M), res }); S.sig = sig; if (N) try { eng.log?.(`🤖 유진 ML v${N.v} 배움 (${N.n}건)${hist.at(-2) ? ` · 지난 모델 ${mlLine(hist.at(-2))}` : ''} · 기록만`); } catch { /* 말만 */ } return N ? 'train' : 'eval';
   } finally { S.busy = false; }
 }
 export function mlInstall(eng, { on = () => true, trades = () => [], setI = setInterval } = {}) {
@@ -117,13 +130,15 @@ export function mlInstall(eng, { on = () => true, trades = () => [], setI = setI
 }
 
 // ── 화면 (⚖ 탭)
-const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}원`, cls = v => (v > 0.05 ? 'zup' : v < -0.05 ? 'zdn' : '');
+const cls = v => (v > 0.05 ? 'zup' : v < -0.05 ? 'zdn' : '');
 export function mlHtml(esc = s => String(s), M = mlModel(), C = C0) {
   try {
     const n = +M.done || 0, left = Math.max(0, C.every - (+M.fresh || 0)), r = M.res, tr = (k, x) => `<tr><td>${k}</td><td>${x.n}번</td><td>${x.n ? `${Math.round(x.win * 100)}%` : '—'}</td><td class="${cls(x.per)}">${x.n ? sg(x.per) : '—'}</td></tr>`;
     return `<div class="zc ml"><h3>🤖 유진 ML 자가학습 <small>기록만</small></h3><p class="note">값을 저장한 매수 ${+M.rows || 0}건 · 끝난 거래 ${n}건 · ${M.v ? `${M.v}번 배움 · 다음 학습까지 ${left}건` : `첫 학습까지 ${left}건`}</p>`
       + (r?.n ? `<table class="zt"><tr><th>예측 붙은 거래</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${tr('지금 규칙 전체', r.all)}${tr('ML 승률 높음', r.hi)}${tr('ML 승률 낮음', r.lo)}</table>` : '')
       + (r?.j ? `<p class="cl"><b>판사</b> ${r.j.ok ? `✅ 통과 · 승격을 검토할 만해요 (1만원당 ${sg(r.j.gain)}, 매매수 ${r.j.keep}%). 실전은 아직 그대로예요.` : `❌ 기각 · ${esc(r.j.no.join(' · '))}`}</p>` : M.v ? `<p class="note">예측 붙은 거래가 ${C.minEval}건 모이면 운인지 실력인지 판결해요.</p>` : '')
+      + (r?.br ? `<p class="cl"><b>Brier</b> ML ${r.br.b.toFixed(3)} · 평균 승률로만 ${r.br.b0.toFixed(3)} · delta <b class="${r.br.d > 0 ? 'zup' : r.br.d < 0 ? 'zdn' : ''}">${sd(r.br.d)}</b> ${r.br.p == null ? `(${r.br.n}건 · ${C.minEval}건부터 판단)` : r.br.d > 0 && r.br.p <= OPT_CONFIG.pMax ? '✅ 평균보다 잘 맞힘' : r.br.d > 0 ? `운일 확률 ${Math.round(r.br.p * 100)}%` : '❌ 평균보다 못 맞힘'}</p><p class="note">Brier는 낮을수록 정확해요. 동전 던지기는 0.250이에요.</p>` : '')
+      + (arr(M.hist).length ? `<details data-k="mlh"><summary>버전별 성적표 ${M.hist.length}개</summary>${[...M.hist].reverse().map(h => `<p class="note">${esc(mlLine(h))}</p>`).join('')}<p class="note">승률과 1만원당은 그 버전이 '승률 높음'으로 본 거래예요.</p></details>` : '')
       + `<details data-k="mlf"><summary>저장하는 값 ${ML_FEATS.length}개</summary>${ML_FEATS.map(f => `<p class="note">${esc(f[1])}</p>`).join('')}</details></div>`;
   } catch { return ''; }
 }
