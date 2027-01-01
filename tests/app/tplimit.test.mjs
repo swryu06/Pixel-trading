@@ -391,3 +391,51 @@ test('검사 2-3: 다시 켜짐 · 방금 보낸 결과 모르는 주문 기록�
   e._tlNowF = () => now + 40e3; assert.equal(await e.tlBoot(), true);
   assert.deepEqual(api.calls.filter(c => c[0] === 'cancel').map(c => c[1]), ['LZ'], '늦게 보인 고아 취소'); assert.equal(e.st.tlReg.length, 0);
 });
+
+// 🧱🔁 v228.265
+const openN = async (e, n) => { for (let i = 0; i < n; i++) { const m = `KRW-T${i}`; e.prices[m] = 1000; e.st.positions.push(pos({ id: 't' + i, market: m, name: 'T' + i })); } await e.tlTick(1e12); };
+test('v228.265 체결 확인: 걸린 주문 8개도 돌아가며 모두 봄 (앞 3개만 계속 X) · 한 번에 3개까지 · 목표에 닿은 것 먼저 · 닿은 게 많아도 나머지가 안 굶음', async () => {
+  const { e, api } = engine(); await openN(e, 8); const seen = new Map();
+  for (let k = 1; k <= 3; k++) { api.calls.length = 0; await e.tlTick(1e12 + k * 5e3); const o = api.calls.filter(c => c[0] === 'order'); assert.ok(o.length <= 3); for (const c of o) seen.set(c[1], 1); }
+  assert.equal(seen.size, 8, '15초 안에 모두');
+  const g = engine(); await openN(g.e, 8); for (let k = 1; k <= 3; k++) await g.e.tlTick(1e12 + k * 5e3);
+  const last = g.e.st.positions.toSorted((a, b) => b.tl.pt - a.tl.pt)[0]; g.e.prices[last.market] = 1021; g.api.calls.length = 0; await g.e.tlTick(1e12 + 20e3);
+  assert.ok(g.api.calls.some(c => c[0] === 'order' && c[1] === last.tl.id), '목표에 닿은 것 먼저');
+  const h = engine(); await openN(h.e, 8); for (let i = 0; i < 4; i++) h.e.prices[`KRW-T${i}`] = 1021; const s2 = new Set();
+  for (let k = 1; k <= 12; k++) { h.api.calls.length = 0; await h.e.tlTick(1e12 + k * 5e3); for (const c of h.api.calls) if (c[0] === 'order') s2.add(c[1]); }
+  assert.equal(s2.size, 8, '굶는 주문 없음');
+});
+const part = (x, v) => Object.assign(x, { executed_volume: String(v), trades: [{ volume: String(v), funds: String(v * 1021) }], paid_fee: '1' });
+test('v228.265 일부 체결: 남은 양이 5,000원 밑이면 취소 안 하고 기다려 마저 팜 · 5,000원 위면 예전처럼 · 손절은 바로 취소', async () => {
+  const T0 = 1e12, run = async v => { const r = engine({ api: fakeApi({ free: 30 - v }) }), p = pos(); r.e.st.positions.push(p); r.e._tlNowF = () => T0 + 60e3; await r.e.tlTick(T0); part(r.api.ords[p.tl.id], v); for (const s of [5, 10, 15, 20]) await r.e.tlTick(T0 + s * 1e3); return { ...r, p }; };
+  const a = await run(27); assert.ok(!a.api.calls.some(c => c[0] === 'cancel')); assert.equal(a.e.st.positions.length, 1); assert.equal(a.sells.length, 0);
+  a.e.prices[M] = 1021; await a.e.close(a.p, 'target', 1021); assert.ok(!a.api.calls.some(c => c[0] === 'cancel'), '목표가 신호가 와도 취소 안 함'); assert.ok(!a.e.closing?.size);
+  Object.assign(part(a.api.ords[a.p.tl.id], 30), { state: 'done' }); await a.e.tlTick(T0 + 30e3); assert.equal(a.e.st.positions.length, 0); assert.equal(J.trades().at(-1).why, 'target'); assert.equal(a.sells.length, 0);
+  const b = await run(15); assert.ok(b.api.calls.some(c => c[0] === 'cancel')); assert.deepEqual(b.sells.map(s => s.qty), [15]); assert.equal(b.e.st.positions.length, 0);
+  const c = await run(27); await c.e.close(c.p, 'stop', 985); assert.ok(c.api.calls.some(x => x[0] === 'cancel')); assert.equal(c.e.st.positions.length, 0);
+});
+test('v228.265 목표가 신호로 기다리는 사이 처음 일부 체결을 알아도 조각은 안 남김', async () => {
+  const { e, api, sells } = engine(), p = pos(); e.st.positions.push(p); await e.tlTick(Date.now()); part(api.ords[p.tl.id], 27); e.prices[M] = 1021;
+  await e.close(p, 'target', 1021); assert.ok(!api.calls.some(c => c[0] === 'cancel')); assert.equal(sells.length, 0); assert.equal(e.st.positions.length, 1); assert.ok(!e.closing.size);
+});
+test('v228.265 장부 비교: 걸린 매도로 이미 팔린 것을 아는 양은 빼고 봄 (가짜 경보 없음) · 진짜 모자라면 그대로', async () => {
+  const { lotShort } = await import('../../app/js/lotbal.js'), acc = [{ currency: 'XRP', balance: '0', locked: '3' }];
+  assert.equal(lotShort([pos({ tl: { px: 1021, pv: 27 } })], acc, { [M]: 1000 }).length, 0); assert.equal(lotShort([pos()], acc, { [M]: 1000 }).length, 1);
+});
+test('v228.265 빗썸 시세 실패를 바이낸스 실패로 안 적음', async () => {
+  const { e } = engine(), f0 = globalThis.fetch, logs = []; e.log = t => logs.push(t); e.st.watch = { coins: [{ m: M }] };
+  globalThis.fetch = async () => ({ ok: true, json: async () => [{ symbol: 'BTCUSDT', price: '60000' }, { symbol: 'XRPUSDT', price: '1' }] });
+  e.bn = { markets: new Set(['BTC', 'XRP']), marketsAt: Date.now(), push() {} }; e.api.ticker = async () => { throw new Error('빗썸 오류 500'); };
+  try { await assert.rejects(e.binancePoll(Date.now(), false), x => x.quiet === true && /빗썸 오류 500/.test(x.message)); } finally { globalThis.fetch = f0; }
+  assert.ok(logs.some(t => /빗썸 시세를 못 받아/.test(t))); assert.ok(!logs.some(t => /바이낸스 시세 못 받음/.test(t)));
+});
+
+test('v228.265 조각이 걸려 있는 동안: 손익은 팔린 값으로 · 서버 대조·건강 검사 가짜 경보 없음 · 목표가 말 되풀이 없음 · 손절은 그대로', async () => {
+  const { auditCompare } = await import('../../app/js/srvhost.js'), { balanceItem } = await import('../../app/js/health.js');
+  const { e, api, said } = engine({ api: fakeApi({ free: 3 }) }), p = pos({ tl: { id: 'L9', m: M, px: 1021, qty: 30, at: Date.now(), pv: 27, pAt: Date.now() } }); e.st.positions.push(p); api.ords.L9 = part({ uuid: 'L9', state: 'wait', price: '1021', volume: '30' }, 27);
+  const acc = [{ currency: 'XRP', balance: '0', locked: '3' }], P = { prices: { [M]: 1000 } };
+  assert.ok(auditCompare([p], acc, P).ok); assert.equal(balanceItem([p], acc, P).coins, undefined); assert.ok(!auditCompare([{ ...p, tl: null }], acc, P).ok); assert.ok(balanceItem([{ ...p, tl: null }], acc, P).coins);
+  e.prices[M] = 990; assert.ok(Math.abs(e.unrealized() - ((27 * 1021 + 3 * 990) * 0.9996 - p.cost)) < 1e-6);
+  e.prices[M] = 1021; const n = said.length; for (let i = 0; i < 3; i++) { await e.fastCheck(p, 1021); await e.exitAct(p, 'target', 1021); await e.exitAct(p, 'partial', 1021); } assert.equal(said.length, n); assert.equal(api.calls.filter(c => c[0] === 'cancel').length, 0);
+  e.prices[M] = 980; await e.fastCheck(p, 980); assert.ok(api.calls.some(c => c[0] === 'cancel'), '손절은 바로'); assert.equal(e.st.positions.length, 0);
+});

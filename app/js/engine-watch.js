@@ -243,7 +243,8 @@ export const methods = {
     const xp = extra.length ? this.wideGet('binance', extra, now) : null; // 📡 넓힌 코인은 따로 (실패해도 예전 감시는 안 쉼)
     let usd;
     try { usd = await bp; } catch (e) { if (!e.quiet) bn.marketsAt = 0; throw e; } // 기호 목록이 바뀌었을 수 있음 → 다음에 다시 받음
-    const bts = await this.api.ticker(want);
+    let bts; // 🌏 v228.265 여기서 실패하면 바이낸스가 아니라 빗썸 시세 → 이름을 바르게 적음
+    try { bts = await this.api.ticker(want); } catch (e) { if (!e.quiet && !/잠시 쉼/.test(e.message)) this.log(`🌏 빗썸 시세를 못 받아 바이낸스와 비교를 이번엔 쉼: ${e.message}`); throw Object.assign(new Error(e.message), { quiet: true }); }
     const krw = Object.fromEntries((bts || []).map(t => [t.market, +t.trade_price]));
     const x = this.wideDone('binance', await xp, now);
     if (x) { Object.assign(usd, x.px); Object.assign(krw, x.bt); }

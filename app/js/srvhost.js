@@ -420,7 +420,7 @@ const coinBal = (acc, c) => { const a = (Array.isArray(acc) ? acc : []).find(x =
 export function auditCompare(positions, acc, { prices = {}, intents = [], dust = 5000 } = {}) {
   const busy = new Set((intents || []).map(x => x?.market).filter(Boolean));
   const want = new Map();
-  for (const p of positions || []) want.set(p.market, (want.get(p.market) || 0) + (+p.qty || 0));
+  for (const p of positions || []) want.set(p.market, (want.get(p.market) || 0) + Math.max(0, (+p.qty || 0) - (+p.tl?.fv || +p.tl?.pv || 0))); // 🎯 v228.265 걸린 목표가 매도로 이미 팔린 것을 아는 양은 뺌
   const ms = new Set([...want.keys(), ...(Array.isArray(acc) ? acc : []).filter(a => a?.currency && a.currency !== 'KRW' && a.currency !== 'P').map(a => 'KRW-' + a.currency)]);
   const diffs = [];
   for (const m of ms) {

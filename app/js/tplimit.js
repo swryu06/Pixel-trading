@@ -340,9 +340,22 @@ export const methods = {
     if (!t.fin) await clearTl(this.api, t, { sleep: ms => this.tlSleep(ms), now: this.tlNow() });
     if (t.fv > 0) await this.close(p, t.why || 'target', t.px); else this.tlDrop(p);
   },
+  // 🧱 v228.265 일부만 팔려 남은 양이 못 파는 크기(5,000원 밑)면 취소하지 않고 걸린 채 둠 (취소하면 조각만 남음)
+  //  손절·트레일링 등 다른 매도는 예전 그대로 먼저 취소 · 같은 코인 두 몫이면 예전 그대로
+  tlKeep(p) {
+    const t = p?.tl; if (!t || t.fin || !(t.pv > 0) || (this.lotsOf?.(p.market, p.mode) || []).length > 1) return false;
+    const px = +this.prices?.[p.market] || t.px, left = +p.qty - t.pv;
+    return left > 1e-8 && left * Math.min(px, t.px) < TL.minKRW * 1.01;
+  },
+  // 🔁 v228.265 이번에 체결을 물어볼 것 (한 번에 pollMax 개): 오래 못 물어본 것부터 · 값이 목표에 닿은 것은 15초 앞당김 (앞 3개만 계속 보지 않게)
+  tlPick(now = Date.now()) {
+    const hot = p => +this.prices?.[p.market] >= p.tl.px, at = p => +p.tl.pt || 0;
+    return new Set((this.st.positions || []).filter(p => p.mode === 'live' && !p.srv && p.tl && !p.tl.fin && !this.closing?.has(p.id) && now - at(p) >= (hot(p) ? TL.pollNowMs : TL.pollMs))
+      .map(p => [p.id, at(p) - (hot(p) ? 15e3 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, TL.pollMax).map(x => x[0]));
+  },
   // 5초 점검: 걸기 · 다시 걸기 · 체결 확인 · 못 걸 보유는 취소
   async tlManage(now = Date.now()) {
-    const acting = this.tlActing(); let polls = 0;
+    const acting = this.tlActing(), pick = this.tlPick(now);
     for (const p of [...(this.st.positions || [])]) {
       if (p.mode !== 'live' || p.srv || this.closing?.has(p.id) || !this.st.positions.includes(p)) continue;
       const t = p.tl, want = acting && this.tlOk(p) && !(now < (+p.tlNo || 0)), W = want ? this.tlWant(p) : null, wpx = W ? +W.px || 0 : 0, wq = W ? +W.qty || 0 : 0, ww = W?.why || 'target';
@@ -350,11 +363,10 @@ export const methods = {
         if (t) {
           if (t.fin) { await this.tlSettle(p); continue; }
           const stale = !want || !wpx || !nEq(t.px, wpx) || Math.abs(t.qty - wq) > 1e-8 + wq * 1e-6 || (t.why || 'target') !== ww;
-          if (stale && (!want || !wpx || now - (+t.at || 0) >= TL.replaceMs)) { await this.tlSettle(p); continue; } // 못 걸 보유는 바로 · 목표 바뀜은 60초에 한 번
-          const px = +this.prices?.[p.market];
-          if (polls < TL.pollMax && (now - (+t.pt || 0) >= TL.pollMs || (px >= t.px && now - (+t.pt || 0) >= TL.pollNowMs))) {
-            polls++; t.pt = now; await pollTl(this.api, t, now);
-            if (t.fin || (t.pv > 0 && now - (+t.pAt || now) >= TL.graceMs)) await this.close(p, t.why || 'target', t.px); // 다 팔림 · 일부만 팔린 채 오래 → 남은 양 취소 뒤 시장가 (평소 규칙)
+          if (stale && !this.tlKeep(p) && (!want || !wpx || now - (+t.at || 0) >= TL.replaceMs)) { await this.tlSettle(p); continue; } // 못 걸 보유는 바로 · 목표 바뀜은 60초에 한 번
+          if (pick.has(p.id)) {
+            t.pt = now; await pollTl(this.api, t, now);
+            if (t.fin || (t.pv > 0 && now - (+t.pAt || now) >= TL.graceMs && !this.tlKeep(p))) await this.close(p, t.why || 'target', t.px); // 다 팔림 · 일부만 팔린 채 오래 → 남은 양 취소 뒤 시장가 (평소 규칙)
           }
           continue;
         }
@@ -430,7 +442,7 @@ async function buyGuard(b, st, market) {
 export function installTpLimit(P) {
   if (P.__tpl) return; P.__tpl = 1;
   Object.assign(P, methods);
-  const c0 = P.close, cRaw = P.__close0 || c0, t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum, b0 = P.balanceCheck, r0 = P.reload;
+  const c0 = P.close, cRaw = P.__close0 || c0, t0 = P.tick, f0 = P.fastCheck, a0 = P.addCum, u0 = P.unrealized, x0 = P.exitAct, b0 = P.balanceCheck, r0 = P.reload;
   P.close = async function (pos, why, px, fraction = 1, ...a) {
     const b = this.broker, ov = hasOwn(b, 'sell') ? b.sell : null;
     let real = pos, ms = [];
@@ -439,12 +451,14 @@ export function installTpLimit(P) {
     if (this.closing?.has(real.id)) return c0.call(this, pos, why, px, fraction, ...a); // 이미 파는 중 (예전 그대로)
     if (ms.some(p => this.closing?.has(p.id))) { if (!real.sellAgain && fraction >= 1) { real.sellAgain = { why, at: Date.now() }; this.save?.(); } return; } // 같은 코인 다른 몫을 정리 중 → 곧 다시
     this.closing ||= new Set();
+    const tgt = (why === 'target' && fraction >= 1) || (why === 'partial' && isTkPos(real));
+    if ((tgt || why === 'partial') && this.tlKeep(real)) return; // 🧱 v228.265 목표가에 거의 다 팔리고 못 파는 크기만 남음 → 걸린 지정가가 마저 받게 둠 (체결은 5초 점검이 봄)
     for (const p of ms) this.closing.add(p.id);
-    let err = null;
+    let err = null, keep = false;
     try {
-      if (((why === 'target' && fraction >= 1) || (why === 'partial' && isTkPos(real))) && real.tl && !real.tl.fin) await this.tlGrace(real); // 📐 v228.111 나눠 팔기 자리 지정가도 받을 틈
-      for (const p of ms) await clearTl(this.api, p.tl, { sleep: x => this.tlSleep(x), now: this.tlNow() });
-      if (real.tl && why !== 'sos') await this.tlFree(real); // 🆘 폰이 이미 판 것 (장부만): 코인은 안 돌아옴 → 기다리지 않음
+      if (tgt && real.tl && !real.tl.fin) { await this.tlGrace(real); keep = this.tlKeep(real); } // 📐 v228.111 나눠 팔기 자리 지정가도 받을 틈
+      if (!keep) for (const p of ms) await clearTl(this.api, p.tl, { sleep: x => this.tlSleep(x), now: this.tlNow() });
+      if (!keep && real.tl && why !== 'sos') await this.tlFree(real); // 🆘 폰이 이미 판 것 (장부만): 코인은 안 돌아옴 → 기다리지 않음
     } catch (e) { err = e; } finally { for (const p of ms) this.closing.delete(p.id); }
     if (err) {
       if (!real.sellAgain) real.sellAgain = { why, at: Date.now(), ...(fraction < 1 ? { frac: fraction } : {}) };
@@ -455,6 +469,7 @@ export function installTpLimit(P) {
       if (why === 'sos') { delete real.sellAgain; throw err; } // 🆘 장부만: 못 맞췄다고 폰에 알림 (폰이 다시 보냄 · 다시 팔기 없음)
       return;
     }
+    if (keep) { this.save?.(); return; }
     // 걸린 지정가로 팔린 것부터 기록 (같은 코인 다른 몫도) · 안 팔렸으면 기록만 지움
     let bkPart = false;
     for (const p of [...ms.filter(x => x !== real), real]) {
@@ -467,7 +482,15 @@ export function installTpLimit(P) {
     return withSell(b, ov, () => c0.call(this, real, why, px, fraction, ...a)); // 원래 매도 (남은 양)
   };
   if (t0) P.tick = function (...a) { try { this.tlTick()?.catch?.(() => {}); } catch { /* 기록만 */ } return t0.apply(this, a); };
-  if (f0) P.fastCheck = function (pos, px, ...a) { try { this.tlSeeOne(pos, px); } catch { /* 기록만 */ } return f0.call(this, pos, px, ...a); };
+  if (f0) P.fastCheck = function (pos, px, ...a) { try { this.tlSeeOne(pos, px); if (px > pos?.stop && px >= pos.target && this.tlKeep(pos)) return undefined; } catch { /* 기록만 */ } return f0.call(this, pos, px, ...a); };
+  // 🧱 v228.265 조각이 목표가에 걸려 기다리는 동안: 같은 '목표가 도달' 말·매도 회의를 되풀이하지 않음 (손절 등은 그대로)
+  if (x0) P.exitAct = async function (pos, why, ...a) { if ((why === 'target' || why === 'partial') && this.tlKeep(pos)) return undefined; return x0.call(this, pos, why, ...a); };
+  // 평가 손익: 걸린 지정가로 이미 팔린 것을 아는 양은 지금 값이 아니라 팔린 값으로 (없는 손실이 하루 손실 한도에 안 들어가게)
+  if (u0) P.unrealized = function () {
+    let add = 0;
+    for (const p of this.st?.positions || []) { const t = p.tl, v = Math.min(+p.qty || 0, +t?.fv || +t?.pv || 0), px = +(this.prices?.[p.market] || p.entry); if (v > 0 && t.px > 0 && px > 0) add += v * (t.px - px) * (1 - (+this.cfg.feePct || 0) / 100); }
+    return u0.call(this) + add;
+  };
   if (a0) P.addCum = function (t, ...a) { try { this.tlClose(t); } catch { /* 기록만 */ } return a0.call(this, t, ...a); };
   // 💾 잔고 비교: 목표가 매도에 묶인 코인은 '잔고' 에 안 보임 → 그 코인은 이번 비교에서 뺌 (대표님 기준량을 잘못 낮추거나 알림 안 하게)
   if (b0) P.balanceCheck = async function (...a) {

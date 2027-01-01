@@ -9,6 +9,7 @@ import * as S from './store.js';
 import * as J from './journal.js';
 import { EXIT_LABEL } from './engine-rules.js';
 import { lotClamp } from './lotbal.js';
+import { mkTop } from './tkmaker.js';
 
 export const MS = Object.freeze({ buy: 6000, keep: 5150, small: 5600, min: 5000, topTo: 7000, exit: 5100, seedMs: 3 * 86400e3, tickMs: 60e3, key: 'dustLeft' });
 EXIT_LABEL.minsell ||= '최소 금액 전 정리';
@@ -64,9 +65,12 @@ export function msInstall(e, { on = () => true, trades = () => J.trades() } = {}
         if (!r || !(r.qty > 0) || mine({ posId: it.posId }) || r.qty * r.avg >= MS.small) return r;
         const top = Math.max(MS.min, Math.ceil(MS.topTo - r.cost));
         if (!room(m, r.cost + top, plan)) return r;
-        try { await this._lastNo(m, plan); } catch { return r; } // 멈춤·하루 한도에 막히면 더 안 삼
-        it.krw += Math.max(0, Math.ceil(r.cost + top - it.krw)); this._save();
-        let t; try { t = await this._marketBuy(m, top); } catch (x) { if (x.unknown) throw x; return r; }
+        // 💱 v228.265 유진 '지정가만' 주문도 이 채우기만은 지나가게 (안 채우면 5,000원 밑이라 손절을 못 함)
+        let t; try { t = await mkTop(m, async () => {
+          await this._lastNo(m, plan); // 멈춤·하루 한도에 막히면 더 안 삼
+          it.krw += Math.max(0, Math.ceil(r.cost + top - it.krw)); this._save();
+          return this._marketBuy(m, top);
+        }); } catch (x) { if (x.unknown) throw x; return r; }
         say(`🧱 ${plan.name || nm(m)}: ${f0(r.cost)}원만 사져서 나중에 못 팔 수 있어 ${f0(t.cost)}원 더 채웠어요.`);
         const qty = r.qty + t.qty;
         return { ...r, qty, avg: (r.avg * r.qty + t.avg * t.qty) / qty, cost: r.cost + t.cost, fee: r.fee + t.fee };

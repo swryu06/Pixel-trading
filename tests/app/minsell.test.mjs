@@ -65,3 +65,16 @@ test('④ 5,000원 밑 보유를 정리하면 적어 둠 → 값이 5,100원↑ 
 test('반만 파는 매도에는 안 섞임', async () => {
   const r = rig(), p = r.own(30000); r.x.coin += 1.4; MM.msAdd(M, 1.4); await r.e.close(p, 'partial', 1000, 0.5); assert.equal(p.qty, 15); assert.equal(MM.msLeft()[M].qty, 1.4);
 });
+
+test('v228.265 💱 유진 지정가만: 조금 사지면 팔 수 있게 한 번 채움 · 비상 정지면 안 채움 · 많이 사지면 안 쫓음', { timeout: 30000 }, async () => {
+  const K = await import('../../app/js/tkmaker.js'), plan = { maker: { T: 1, skip: true, yj: 1 }, maxMove: 0.3, stopPct: 1 };
+  const go = async (krw, fill, stop) => {
+    const r = rig({ cfg: { limitBuy: true } }); r.x.fill = fill; r.e.orderNo = () => r.x.no; r.e.broker.preOrder = (m, p) => r.e.orderNo(m, p); K.mkInstall(r.e);
+    if (stop) { const o = r.e.api.buyLimit; r.e.api.buyLimit = async (...a) => { const z = await o(...a); r.x.no = '비상 정지'; return z; }; }
+    K.mkBegin(r.e, { m: M, p: 999, ask: 1000 }); let f; try { f = await r.e.broker.buy(r.e.st, M, krw, 1000, plan); await assert.rejects(r.e.api.buyMarketKRW(M, 6000), /시장가로 안 쫓음/); } finally { K.mkEndCur(); }
+    return { r, f };
+  };
+  const a = await go(6000, 0.4); assert.ok(a.f.qty * 1000 > 5600 && a.f.cost < 7600, a.f.cost); assert.equal(a.r.x.orders.length, 2); assert.ok(Math.abs(a.f.qty - a.r.x.coin) < 1e-6); assert.equal(a.r.e.st.orderIntents.length, 0);
+  const b = await go(6000, 0.4, 1); assert.ok(b.f.cost < 2500); assert.equal(b.r.x.orders.length, 1);
+  const c = await go(20000, 0.4); assert.equal(c.r.x.orders.length, 1); assert.ok(c.f.cost < 8100);
+});

@@ -18,7 +18,7 @@ export function tagTeams(ps) {
 // 순수: 실전 몫 합계가 잔고보다 많은 코인 → [{ m, short, krw, tot, have }]
 export function lotShort(ps, acc, prices = {}, skip = () => false) {
   const want = new Map(), out = [];
-  for (const p of ps || []) if (p?.mode === 'live' && !p.srv && +p.qty > 0) want.set(p.market, (want.get(p.market) || 0) + +p.qty);
+  for (const p of ps || []) if (p?.mode === 'live' && !p.srv && +p.qty > 0) want.set(p.market, (want.get(p.market) || 0) + Math.max(0, +p.qty - (+p.tl?.fv || +p.tl?.pv || 0))); // 🎯 v228.265 걸린 목표가 매도로 이미 팔린 것을 아는 양은 뺌
   for (const [m, tot] of want) {
     if (skip(m)) continue;
     const a = acc.find(x => x?.currency === m.slice(4)), have = (+a?.balance || 0) + (+a?.locked || 0), short = tot - have;

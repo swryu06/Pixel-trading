@@ -15,7 +15,7 @@ import { tickReal } from './tickfix.js';
 const fin = Number.isFinite, r3 = x => Math.round(x * 1e3) / 1e3, r2 = x => Math.round(x * 100) / 100;
 export const MK = Object.freeze({
   key: 'tkMakerSt', fams: Object.freeze(['dip', 'sup', 'book', 'mkt']), secs: Object.freeze([10, 15, 20, 30]), T: 20, run: 0.3,
-  proofN: 30, proofT: 1.5, revN: 20, keep: 400, keepE: 400, lateMs: 90e3, tkMin: 4, freshMs: 90e3, obMs: 120e3, expMin: 40,
+  proofN: 30, proofT: 1.5, revN: 20, keep: 400, keepE: 400, lateMs: 90e3, tkMin: 4, topMax: 7000, freshMs: 90e3, obMs: 120e3, expMin: 40,
 });
 export const mkMode = cfg => (['auto', 'shadow', 'off'].includes(cfg?.tkMaker) ? cfg.tkMaker : 'auto');
 export const mkSec = cfg => (MK.secs.includes(+cfg?.tkMakerSec) ? +cfg.tkMakerSec : MK.T);
@@ -144,6 +144,14 @@ export const mkUse = (cfg, fam, st = mkLoad()) => mkFam(fam) && mkLiveOn(cfg, st
 // ── 실전 주문 (지금 걸린 것 하나) ────────────────────────────────────────
 let CUR = null;
 export const mkCur = () => CUR;
+// 🧱 v228.265 조금만 사져 못 파는 크기(5,000원 밑)일 때만: 모자란 만큼 한 번 더 사는 동안 '지정가만' 을 비켜 줌
+//  비상 정지·하루 손실·한도 같은 다른 확인은 그대로 지남 · 한 주문에 한 번 · topMax 원까지만
+export async function mkTop(m, fn) {
+  const c = CUR; if (!c || c.m !== m) return fn();
+  if (c.topped) throw onlyErr('이미 한 번 채움');
+  c.topped = 1; c.top = 1;
+  try { return await fn(); } finally { c.top = 0; }
+}
 const brake = eng => !!(eng?.st?.kill || eng?.brakeLevel === 'constrained' || eng?.brakeLevel === 'stopped');
 export function mkBegin(eng, o, now = Date.now(), st = mkLoad()) {
   CUR = { m: o.m, p: o.p, a0: +o.ask > 0 ? +o.ask : 0, ask: 0, at: now, uuid: null, vol: 0, placed: 0, cx: 0, tries: 0 };
@@ -169,7 +177,7 @@ export function mkInstall(eng) {
   if (!eng || eng.__mkOn) return false;
   eng.__mkOn = true;
   const o0 = eng.orderNo;
-  if (typeof o0 === 'function') eng.orderNo = function (m, plan = {}) { if (plan?.maker?.yj && CUR && CUR.m === m && CUR.placed) return '🎯 지정가만 (남은 돈은 안 쫓음)'; return o0.call(this, m, plan); };
+  if (typeof o0 === 'function') eng.orderNo = function (m, plan = {}) { if (plan?.maker?.yj && CUR && CUR.m === m && CUR.placed && !CUR.top) return '🎯 지정가만 (남은 돈은 안 쫓음)'; return o0.call(this, m, plan); };
   const api = mkApi(eng);
   if (api && !api.__mkW) {
     api.__mkW = 1;
@@ -191,7 +199,7 @@ export function mkInstall(eng) {
       if (r?.uuid && CUR === c) { c.uuid = r.uuid; const st = mkLoad(); if (st.pend) { st.pend.uuid = r.uuid; st.pend.vol = c.vol; st.pend.p = c.p; mkSave(st, true); } }
       return r;
     };
-    if (typeof bm === 'function') api.buyMarketKRW = async function (m, ...a) { if (CUR && CUR.m === m) throw onlyErr('시장가로 안 쫓음'); return bm.call(this, m, ...a); };
+    if (typeof bm === 'function') api.buyMarketKRW = async function (m, krw, ...a) { if (CUR && CUR.m === m && !(CUR.top && +krw <= MK.topMax)) throw onlyErr('시장가로 안 쫓음'); return bm.call(this, m, krw, ...a); };
   }
   { let n = 0; const go = () => mkBoot(eng).then(x => { if (x === 'retry' && ++n < 10) { const h = setTimeout(go, 60e3); h?.unref?.(); } }).catch(() => {}); go(); } // 확인 못 하면 1분 뒤 다시 (10번)
   return true;

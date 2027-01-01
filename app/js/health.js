@@ -134,7 +134,7 @@ const amt = a => (+a?.balance || 0) + (+a?.locked || 0);
 //  빗썸이 더 많은 건 대표님이 직접 가진 것일 수 있어 안 셈 (💾 잔고 비교가 따로 알림)
 export function balanceItem(positions = [], acc = [], { prices = {}, skip = new Set() } = {}) {
   const want = {};
-  for (const p of positions || []) if (p && p.mode === 'live' && +p.qty > 0) (want[p.market] ||= { q: 0, px: +p.entry || 0, n: nm(p) }).q += +p.qty;
+  for (const p of positions || []) if (p && p.mode === 'live' && +p.qty > 0) (want[p.market] ||= { q: 0, px: +p.entry || 0, n: nm(p) }).q += Math.max(0, +p.qty - (+p.tl?.fv || +p.tl?.pv || 0)); // 🎯 v228.265 이미 팔린 것을 아는 양은 뺌
   const xs = [];
   for (const [m, w] of Object.entries(want)) {
     if (skip.has(m)) continue;

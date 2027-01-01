@@ -242,7 +242,8 @@ test('🔧 검토: 0.1원 밑 코인은 표(0.0001)가 너무 거칠어 거르�
 });
 
 test('🔧 검토: (B) 작은 보유라 나눠 팔기 자리에 전량(target)을 걸었어도 엔진 나눠 팔기 신호 때 걸린 지정가가 받을 틈 (취소 → 시장가 전에)', () => {
-  assert.match(read('app/js/tplimit.js'), /\(why === 'partial' && isTkPos\(real\)\)\) && real\.tl && !real\.tl\.fin\) await this\.tlGrace\(real\)/);
+  assert.match(read('app/js/tplimit.js'), /const tgt = \(why === 'target' && fraction >= 1\) \|\| \(why === 'partial' && isTkPos\(real\)\);/); // v228.265 조건에 이름(tgt)만 붙임
+  assert.match(read('app/js/tplimit.js'), /if \(tgt && real\.tl && !real\.tl\.fin\) \{ await this\.tlGrace\(real\)/);
 });
 
 test('⑥ 🧯 하람 사고 보고: 코드·기술 길(via) 거래는 확신 칸 없이 적음 → "확신 null" 안 뜸 (labhr.js 는 고정이라 그대로) · 회의 매수 확신은 그대로', () => {
