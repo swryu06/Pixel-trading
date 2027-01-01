@@ -11,6 +11,8 @@ import { bookTick, tickReal } from './tickfix.js'; // 📐 v228.111 호가 단�
 import { TB, isBrk, BRK_IDS, tkRtScan, tkRtPlan, tkRtCount, tkCmp, slipLoad, slipSave, slipScan, slipOf, slipOwn, slipK, thinNo, slipList, tkTgCap } from './tkbrk.js'; // 📐 v228.117 돌파 되돌림 · 실제 밀림 · 목표 상한
 import { offNo, surgeNo, coolAt, rotAcc, flowProbe, hourSwing, nightSmall } from './yjguard.js'; // 🛟 v228.204
 import { ybCool, ybResting, ybMark } from './yjbuy.js'; // 🚀 v228.220
+import { mgIds, mgTag, mgKrw, mgDup } from './multisig.js'; // 🔗 v228.263
+import { RE } from './reentry.js';
 import { ttOn, ttKo, TT, yaOn, yaSoft } from './twotier.js'; // 🚦 v228.258
 import { yfGate, wideOn, widen, wideCheck, markWide, focusNow, focusK, halfK, markHalf } from './yjfinal.js'; // 🏁 v228.209
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
@@ -230,7 +232,8 @@ export async function tkRun(eng, now = Date.now()) {
   if (tkModeOf(eng.cfg) === 'live' && now - R.lastBuy >= TK.buyGapMs) {
     const L = (R.live || []).filter(s => now - s.at <= TK.freshMs); R.live = L;
     try { const F = focusNow(eng, J.trades(), R.U, now); if (F) L.sort((a, b) => F.set.has(b.m) - F.set.has(a.m)); } catch { /* 예전 순서 */ } // 🏁 v228.209 집중 코인 먼저
-    for (const s of L) { const r = await tkTry(eng, g, R, s, now); if (r) { R.live = R.live.filter(x => x !== s); if (r.pos || r.miss) { R.lastBuy = now; break; } } }
+    const sent = new Set(); // 🔗 v228.263 주문을 낸 코인의 다른 신호는 그 주문에 합쳐짐
+    for (const s of L) { if (sent.has(s.m)) continue; const r = await tkTry(eng, g, R, s, now); if (s.od) { sent.add(s.m); R.live = R.live.filter(x => x.m !== s.m); } if (r) { R.live = R.live.filter(x => x !== s); if (r.pos || r.miss) { R.lastBuy = now; break; } } }
   }
   return true;
 }
@@ -553,6 +556,7 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
   const mkT = mkOn ? mkSec(eng.cfg) : TK.makerT, mkP = mkOn ? mkPrice(bid, ob.ask, tkT) : null;
   const slTx = Math.round(plan.sl * 1e3) / 1e3; // 🛑 손절 최소 폭은 호가 칸에 맞춘 값 (말은 소수 셋째 자리)
   const xsKo = (xs > 0 ? ` · ${xs > xs0 ? '급등 ' : ''}예상 밀림 ${xs}% → 크기 ×${Math.round(slipK(plan.sl, xs, rtc) * 100) / 100}` : '') + (plan.vw ? ` · 흔들림 ${vp.atr}% → 손절 −${sl0}→−${slTx}% · 크기 ×${Math.round(vp.k * 100) / 100}` : '') + (plan.mw ? ` · 🛑 손절 최소 폭 −${slTx}% (왕복 × 2) · 크기 ×${Math.round(msK * 100) / 100}` : '') + (fw.wd ? ' · ↔ 폭 ×1.25·금액 ×0.8' : '') + (fw.fo < 1 ? ` · 집중 밖 ×${Math.round(fw.fo * 100) / 100}` : '') + (plan.tgs ? ` · 🎯 목표≥손절: 손절 −${Math.round(plan.tgs * 100) / 100}→−${slTx}%` : '');
+  const mg = mgIds(R, s, eng.cfg), mgN = mg.length, msK0 = mgKrw(mgN, { bd: ob.bd, ad: ob.depth, k: RE.depthK }); // 🔗 v228.263 겹친 신호 → 한 주문 9,000·12,000원
   let k0 = null; const ttg = lab ? { lb: lab.id } : ttTag(now); // 🧪 lb: 새 규칙으로 산 보유 → 그 손절·목표·시간으로만 팖
   // 🎯 v228.121 산 때 켜진 항목 (시간 끝 판단)
   const tr = Math.round(Math.max(0.25, plan.sl * 0.7) * 100) / 100;
@@ -563,11 +567,11 @@ export async function tkTry(eng, g, R, s, now = Date.now()) {
     const fk = `${T.fam}|${s.m}`, f0 = R.famAt[fk]; R.famAt[fk] = now;
     return () => { if (plan.vw && d.tkVw > 0) d.tkVw -= 1; if (plan.mw && d.tkMw > 0) d.tkMw -= 1; d.tkN = Math.max(0, (+d.tkN || 0) - 1); if (d.tkBy?.[s.id] > 0) d.tkBy[s.id] -= 1; if (f0 == null) delete R.famAt[fk]; else R.famAt[fk] = f0; };
   };
-  try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} ${mkOn ? `💱 지정가 ${mkT}초만` : '지정가'} 매수 걸기 (${lab ? `🧪 새 규칙 ×${lbK} · ` : ''}${hk > 1 ? '×0.5' : tkStepKo(st)}${tt ? ' · 🚦 6,000원' : ''}${v === 'B' && !tt && !nightSmall(eng.cfg, tkVia(s.id), now) ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${slTx}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
+  try { eng.ui?.deskSig?.(s.m); eng.ui?.say?.('DESK', `🎯 유진 · 📐 ${T.ko} → ${name} ${mkOn ? `💱 지정가 ${mkT}초만` : '지정가'} 매수 걸기 (${lab ? `🧪 새 규칙 ×${lbK} · ` : ''}${hk > 1 ? '×0.5' : tkStepKo(st)}${mgN > 1 ? ` · 🔗 신호 ${mgN}개 겹침(${mg.map(id => TECH_BY[id]?.ko || id).join('+')}) ${msK0.toLocaleString()}원${tt ? '' : '↑'}` : tt ? ' · 🚦 6,000원' : ''}${v === 'B' && !tt && !nightSmall(eng.cfg, tkVia(s.id), now) ? ' · 반 먼저' : ''} · 목표 +${plan.tg}% · 손절 −${slTx}% · ${plan.mm}분${xsKo} · ${s.why})`); } catch { /* 화면·말 */ }
   if (mkOn) mkBegin(eng, { m: s.m, p: mkP?.p || bid, ask: ob.ask });
-  let r = null; const fp = flowProbe(eng, s.m, undefined, swg, yfg.b); // 🛟 v228.204 ④ 기록만 (안 기다림)
+  s.od = 1; const dup = mgDup(R, s, now); let r = null; const fp = flowProbe(eng, s.m, undefined, swg, yfg.b); // 🛟 v228.204 ④ 기록만 (안 기다림)
   try { r = await eng.codeBuy({
-    m: s.m, name, px: bid, last: s.c || bid, yf: 1, ...(tt ? { sm: 1, ai: { tt } } : {}), ...(lab ? { lab: 1 } : {}), stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(v === 'B' ? { splitX: 1 / TK.half } : {}), slAct: plan.sl, /* 🔧 점검 검토: 마지막 한도는 나머지 반 포함 · 실제(넓힌) 손절로 */ ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
+    m: s.m, name, px: bid, last: s.c || bid, yf: 1, ...(mg.length > 1 ? { ms: mgTag(mgN), msK: msK0 } : {}), ...(dup ? { dup: 1 } : {}), ...(tt ? { sm: 1, ai: { tt } } : {}), ...(lab ? { lab: 1 } : {}), stopPct: sl0, targetPct: plan.tg, sizeK, /* 📐 v228.121 크기 계산은 원래 손절 (넓힌 몫은 sizeK 에 이미) */ via: tkVia(s.id), tag: '📐', who: 'DESK', scalp: false, noUp: 1, ...(v === 'B' ? { splitX: 1 / TK.half } : {}), slAct: plan.sl, /* 🔧 점검 검토: 마지막 한도는 나머지 반 포함 · 실제(넓힌) 손절로 */ ...(cbx.k > 1 ? { upK: cbx.k } : {}), /* 🧭 v228.128 겹침으로 이미 키움 → 유진 ⬆ 키우기와 합쳐 ×1.5 까지 */ /* 🔧 검사: 🧱 벽 손절로 크기를 키우지 않음 (×0.25 · 나눠 사기 몫 그대로) */
     depth: ob.depth || undefined, spread: ob.sp, maxMove: TK.maxMove, tick: ob.tk || undefined,
     maker: mkOn ? { T: mkT, skip: true, inside: !!mkP?.inside, yj: 1, ...(paper ? { paperFill: () => mkPaperFill(eng, s.m, mkP?.p || bid, mkP?.inside, t0, mkT) } : {}) } : { T: TK.makerT, skip: true, inside, ...(paper ? { paperFill: () => tkPaperFill(eng, s.m, bid, t0) } : {}) },
     thesis: `${TK.lane} · ${T.ko}${xs > 0 ? ` · 예상 밀림 ${xs}%` : ''}${plan.vw ? ` · 흔들림 손절 −${slTx}%` : ''}${plan.mw && !plan.vw ? ` · 손절 최소 폭 −${slTx}%` : ''}: ${s.why}`, // 📐 v228.117 예상 밀림은 이유 앞쪽에 (🧯 하람 시간표 '이유' 80자 안에 보임 · labhr.js 는 안 바꿈)

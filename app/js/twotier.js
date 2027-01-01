@@ -12,14 +12,14 @@ import { tgRisk } from './notify.js';
 import * as YG from './yjguard.js'; import { ybCool } from './yjbuy.js'; import { rdBlocked } from './setups.js'; // 🔁 부를 때만 읽음
 
 export const TT = Object.freeze({ key: 'twoTierSt', krw: 6000, n: 20, again: 10, base: 1.4, spMax: 0.25 });
-export const TT_KO = Object.freeze({ hot: '추격 매수', levi: '헌재 0점', score: '감점으로 점수 미달', cheer: '찬성 모자람', same: '보유 코인과 흐름 겹침', shake: '흔들림 경계(35~40%)', lot: '유진·하준이 가진 코인', setup: '차트 자리 없음(4점↑)', wait: '가격 대기 생략', spr: '호가÷손절 경계', surge: '급등 추격', flow: '매수 체결 55% 아래', unk: '체결 모름', top: '거래대금 40위 밖', spread: '호가 차이 0.15%↑', hour: '성적 나쁜 시간', off: '꺼 둔 신호', off3: '3일 꺼진 신호', cool: '손절·매수 뒤 쉼', black: '연속 손실 쉼', rest: '성적 쉼', rd: '진짜 하락 30분', tick: '호가 한 칸 큼', thin: '얇은 호가', tgsl: '목표가 손절보다 가까움', yc: '유진 반박', low: '점수가 기준 아래' });
+export const TT_KO = Object.freeze({ hot: '추격 매수', levi: '헌재 0점', score: '감점으로 점수 미달', cheer: '찬성 모자람', same: '보유 코인과 흐름 겹침', shake: '흔들림 경계(35~40%)', lot: '유진·하준이 가진 코인', add: '가진 코인 추가 매수(본전 근처·수익 중)', setup: '차트 자리 없음(4점↑)', wait: '가격 대기 생략', spr: '호가÷손절 경계', surge: '급등 추격', flow: '매수 체결 55% 아래', unk: '체결 모름', top: '거래대금 40위 밖', spread: '호가 차이 0.15%↑', hour: '성적 나쁜 시간', off: '꺼 둔 신호', off3: '3일 꺼진 신호', cool: '손절·매수 뒤 쉼', black: '연속 손실 쉼', rest: '성적 쉼', rd: '진짜 하락 30분', tick: '호가 한 칸 큼', small: '크기가 최소 주문 아래', thin: '얇은 호가', tgsl: '목표가 손절보다 가까움', yc: '유진 반박', low: '점수가 기준 아래' });
 const fin = Number.isFinite, arr = v => (Array.isArray(v) ? v : []), sg = v => `${v > 0 ? '+' : ''}${v}`, r2 = v => Math.round(v * 100) / 100;
 export const ttKo = s => String(s || '').split(',').filter(Boolean).map(k => TT_KO[k] || k).join(' · ');
 // 회의는 6,000원으로 줄이는 장치(⚙ meetSmall)가 켜져 있을 때만 (꺼져 있으면 큰 금액으로 통과하니 예전 거절)
 export const ttOn = cfg => cfg?.twoTier === 'on' && cfg.mode !== 'hand';
 export const ttMeet = cfg => ttOn(cfg) && cfg.meetSmall === 'on';
 // 🔁 유진 상시 가동 · 🏎 패스트트랙
-export const TAG = Object.freeze({ yj: 'eugene_6k_always', ft: 'fasttrack_6k' }), FT = Object.freeze({ per: 5, ms: 3600e3 });
+export const TAG = Object.freeze({ yj: 'eugene_6k_always', ft: 'fasttrack_6k' }), FT = Object.freeze({ per: 5, ms: 3600e3 }), AB = Object.freeze({ tag: 'add_buy_6k', krw: 6000, dip: 0.1 }); // ➕ v228.263
 export const yaOn = cfg => ttOn(cfg) && cfg.yjAlways === 'on', ftOn = cfg => ttMeet(cfg) && cfg.fastTrack === 'on';
 const yjVia = v => v === 'desk' || v === 'sqzh' || /^tk:/.test(String(v || ''));
 export const yaLane = (cfg, via) => yaOn(cfg) && yjVia(via); // 하준(hunt)은 빼고
@@ -42,6 +42,12 @@ export function ftFull(now = Date.now()) { try { return !!ENG && ftCount(ENG.ope
 export function tagStat(trades, mode, from = 0) {
   const T = arr(trades).filter(t => t && t.mode === mode && !t.gone && t.pct != null && fin(+t.pct) && (Date.parse(t.at) || 0) >= from), S = X => ({ n: X.length, per: X.length ? r2(X.reduce((s, t) => s + +t.pct, 0) / X.length * 100) : null, win: X.length ? X.filter(t => +t.pct > 0).length / X.length : 0 });
   const c = (is, tag) => ({ nw: S(T.filter(t => t.ai?.tag === tag)), old: S(T.filter(t => is(t) && t.ai?.tag !== tag)) }); return { yj: c(t => yjVia(t.via), TAG.yj), ft: c(t => t.ai?.ks, TAG.ft) };
+}
+// 🔗 겹친 신호 수별 · ➕ 추가 매수 몫 vs 같은 거래의 첫 매수 몫 (판 값은 같고 산 값만 다름 · 비용은 그 거래에 든 만큼 똑같이 뺌)
+export function msStat(trades, mode) {
+  const T = arr(trades).filter(t => t && t.mode === mode && !t.gone && t.pct != null && fin(+t.pct)), S = X => ({ n: X.length, per: X.length ? r2(X.reduce((s, v) => s + v, 0) / X.length * 100) : null, win: X.length ? X.filter(v => v > 0).length / X.length : 0 });
+  const A = T.filter(t => t.ai?.ab === AB.tag && t.ai.abx?.a > 0 && t.ai.abx.e0 > 0 && t.exit > 0 && t.entry > 0), leg = (t, e) => (t.exit / e - 1) * 100 - ((t.exit / t.entry - 1) * 100 - +t.pct), m = k => S(T.filter(t => t.ai?.ms === `multi_signal_${k}`).map(t => +t.pct));
+  return { m2: m(2), m3: m(3), add: S(A.map(t => leg(t, t.ai.abx.a))), first: S(A.map(t => leg(t, t.ai.abx.e0))) };
 }
 const say2 = x => (x.n ? `${x.n}건 · 승률 ${Math.round(x.win * 100)}% · ${sg(x.per)}원` : '아직 0건');
 export const ttSt = () => { let s; try { s = load(TT.key, null); } catch { s = null; } return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; };
@@ -70,8 +76,8 @@ export function ttTick(eng, now = Date.now(), { tg = tgRisk } = {}) {
 // 새 꼬리표 vs 기존 (실험실 승우 카드 · 1만원당)
 function tagRows(cfg, trades, st) {
   const ya = yaOn(cfg), ft = ftOn(cfg); if (!ya && !ft) return '';
-  const g = tagStat(trades, cfg.mode || 'dry', st.tg0 || Infinity), L = (ko, x) => `<tr><td>${ko}</td><td>${x.n}</td><td>${x.n ? `${Math.round(x.win * 100)}%` : '–'}</td><td>${x.n ? `${sg(x.per)}원` : '–'}</td></tr>`;
-  return `<table class="zt"><tr><th>소액 따로 보기</th><th>끝난 거래</th><th>승률</th><th>1만원당</th></tr>${ya ? L('🔁 유진 상시 6,000원', g.yj.nw) + L('기존 유진', g.yj.old) : ''}${ft ? L('🏎 패스트트랙 6,000원', g.ft.nw) + L('기존 회의', g.ft.old) : ''}</table>`;
+  const g = tagStat(trades, cfg.mode || 'dry', st.tg0 || Infinity), z = msStat(trades, cfg.mode || 'dry'), L = (ko, x) => `<tr><td>${ko}</td><td>${x.n}</td><td>${x.n ? `${Math.round(x.win * 100)}%` : '–'}</td><td>${x.n ? `${sg(x.per)}원` : '–'}</td></tr>`;
+  return `<table class="zt"><tr><th>소액 따로 보기</th><th>끝난 거래</th><th>승률</th><th>1만원당</th></tr>${ya ? L('🔁 유진 상시 6,000원', g.yj.nw) + L('기존 유진', g.yj.old) : ''}${ft ? L('🏎 패스트트랙 6,000원', g.ft.nw) + L('기존 회의', g.ft.old) : ''}${ya ? L('🔗 유진 신호 2개 겹침', z.m2) + L('🔗 유진 신호 3개↑ 겹침', z.m3) : ''}${ft ? L('➕ 가진 코인 추가 6,000원', z.add) + L('그 거래의 첫 매수', z.first) : ''}</table>`;
 }
 export function ttLine(cfg, trades) {
   if (!ttOn(cfg)) return ''; const st = ttSt(), x = ttStat(trades, cfg.mode || 'dry', st.since || 0);

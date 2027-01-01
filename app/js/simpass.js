@@ -361,6 +361,7 @@ export function installSp(Engine) {
   try { import('./waitbuy.js').then(m => m.wbInstall(Engine)).catch(() => {}); } catch { /* ⏳⭐ v228.236 1등이 기다려도 다음 코인 매수 (engine.js 안 바꿈) */ }
   try { import('./smallbuy.js').then(m => m.sbInstall(Engine)).catch(() => {}); } catch { /* 🪙 v228.232 AI 반대·확신도 낮음 매수 6,000원 (engine.js 안 바꿈) */ }
   try { import('./fasttrack.js').then(m => m.ftInstall(Engine)).catch(() => {}); } catch { /* 🏎 v228.260 시완 신호 패스트트랙 (engine.js 안 바꿈) */ }
+  try { import('./addbuy.js').then(m => m.abInstall(Engine)).catch(() => {}); } catch { /* ➕ v228.263 가진 코인 6,000원 추가 매수 (engine.js 안 바꿈) */ }
   try { import('./tgwho.js').then(m => m.twInstall()).catch(() => {}); } catch { /* 👤 v228.261 텔레그램 매수 알림에 직원 이름 */ }
   try { import('./lotbal.js').then(m => m.lbInstall(Engine)).catch(() => {}); } catch { /* 🤝 v228.225 3갈래 이름표 · 합계 ≤ 빗썸 잔고 확인 (engine.js 안 바꿈) */ }
   try { import('./zlabrec.js').then(m => m.zlInstall(Engine)).catch(() => {}); } catch { /* 🧪 v228.228 실험실 기록 (읽기만 · engine.js 안 바꿈) */ }

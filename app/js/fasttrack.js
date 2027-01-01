@@ -7,7 +7,7 @@ import { ftOn, ftFull, ttEng, ttKo, TAG } from './twotier.js';
 import { driftGate, driftCheck } from './entry.js';
 import { suCapOf } from './setups.js';
 const ttOf = r => r?.ai?.tt || (/^w(ait|break)$/.test(r?.via || '') ? r.pick?.tt : '') || '';
-export const ftGo = (e, r) => { try { return ftOn(e?.cfg) && !!ttOf(r) && !r.forceProbe && !r.bigIn && !e.heldOf?.(r.market); } catch { return false; } };
+export const ftGo = (e, r) => { try { return ftOn(e?.cfg) && !!ttOf(r) && !r.forceProbe && !r.bigIn && (!e.heldOf?.(r.market) || ttOf(r).split(',').includes('add') /* ➕ v228.263 */); } catch { return false; } };
 // 🏎 v228.261 평소 크기로 결재했는데 주문 직전 '조심' 점검(진짜 하락·자리 쉼·가격 대기·호가÷손절)에 걸린 것 → 안 사거나 기다리는 대신 6,000원 (1시간 5번을 채웠으면 예전 그대로)
 export const ftSave = (e, r) => { try { return ftOn(e?.cfg) && !!(e.autoOn || e.scalpAuto) && r?.decision === 'BUY' && !!r.ace?.ks && !ttOf(r) && !!r.plan && !r.forceProbe && !r.probe && !r.bigIn && !r.extra && !e.heldOf?.(r.market) && !ftFull(); } catch { return false; } };
 const soften = (e, r, k) => {

@@ -177,7 +177,8 @@ export const methods = {
       const lossLeft = base * this.cfg.dailyLossPct / 100 + this.st.day.realized + (this.dayUnreal ? this.dayUnreal() : this.unrealized()); // 🔧 v199 오늘 손실용 평가 손익
       const px = o.px, scalp = o.scalp ?? strict, eq = Math.min(this.equity(), this.cfg.capitalKRW * 2);
       const uz = szUp(o), k0 = +(o.sizeK ?? o.size ?? 0.5), kU = uz.k < 1 ? Math.round(k0 * uz.k * 1e6) / 1e6 : k0; // 🔧 점검 ② 키움 곱 ≤ ×1.5
-      const sz = codeSize(sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: eq, cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), kU * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
+      const sz0 = sizePlan({ price: px, plan: { stop_price: px * (1 - o.stopPct / 100), target_price: px * (1 + o.targetPct / 100), size_pct: 100 }, atrPct: 0.4, cfg: this.cfg, equity: eq, cash, guardMult: 1, dayLossLeftKRW: lossLeft, scalp }), sz = codeSize(sz0, kU * (s2?.half ? s2.m : 1) * (lp ? lp.k : 1)); // 🟢 v208 새 매매법 첫 20번 ×0.5
+      if (ya && +o.msK > 0 && sz.reject && !sz0.reject && sz.krw > 0) { delete sz.reject; if (!o.sm) sf('small'); } // 🔗 v228.263 신호가 겹쳤는데 줄이기 때문에 5,000원 밑 → 아래에서 겹침 금액으로 (한도·하루 손실·현금은 그대로 봄)
       if (sz.reject) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${sz.reject})`); return { no: sz.reject }; }
       if (sz.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${sz.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
       if (wide) { // 📏 크기는 1.2% 손절로 정한 금액 × (1.2 ÷ 실제 손절%) → 손절까지 잃는 돈 ≤ 같은 크기 1.2% 손절 (riskPerTradePct·하루 손실 그대로)
@@ -223,10 +224,16 @@ export const methods = {
       // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
       if (nz && (sz.krw >= 5000 || (ya && o.sm && sz.krw > 0))) {
         let room = Infinity; try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; }
-        const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: NIGHT_KRW, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
+        const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: Math.max(NIGHT_KRW, +o.msK || 0), stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
         if (sz.krw !== k1) this.log?.(`${tg} ${name}: ${o.sm ? `🚦 ${ttKo(o.ai?.tt)}이라 막지 않고` : bw ? '🔥 BTC 약해서' : '🌙 새벽 0~3시라'} ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
       }
-      const nTk = x => (nz && x?.tk ? { ...x, tk: { ...x.tk, adNo: 1 } } : x);
+      let mu = false; // 🔗 v228.263 신호가 겹쳤는데 평소 크기가 9,000·12,000원보다 작으면 거기까지 (한도 안 · 한 번에)
+      if (!nz && !add && +o.msK > 0 && sz.krw >= 5000 && sz.krw * (+o.splitX > 1 ? +o.splitX : 1) < +o.msK) {
+        let room = Infinity; try { const r = this.lotRoom?.({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } catch { room = Infinity; }
+        const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), c = codeCap({ krw: +o.msK, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room });
+        if (c.krw > sz.krw) { sz.krw = c.krw; sz.maxLossKRW = c.maxLossKRW; mu = true; }
+      }
+      const nTk = x => ((nz || mu) && x?.tk ? { ...x, tk: { ...x.tk, adNo: 1 } } : x);
       if (sz.krw < 5000) return { no: '최소 주문' };
       if (fin(o.depth) && !(o.depth >= RE.depthK * sz.krw)) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (1~3호가 깊이 ${Math.round(o.depth).toLocaleString()}원 < 살 금액 × ${RE.depthK})`); return { no: '호가 깊이' }; } // 🔧 v203 검사: 사기 직전 깊이
       if (add && (!this.st.positions.includes(add) || this.st.positions.filter(p => p.market === o.m).length !== 1 || add.adding || this.addBlocked?.(add) || this.sspBusy?.has?.(add.id) || this.dcaBusy?.has?.(add.id))) return { no: `${daHead}: 그새 팔렸거나 다른 길이 더 사는 중` }; // ➕
@@ -238,7 +245,7 @@ export const methods = {
       counted = true;
       undo = onBuy?.(); // 🔧 v209 돌려받는 함수면 안 사졌을 때(nofill) 코인별 횟수를 되돌림
       this.save();
-      this.breaker?.recordToolUse?.('FIRM', 'order', { market: o.m, side: 'bid' });
+      if (!o.dup) this.breaker?.recordToolUse?.('FIRM', 'order', { market: o.m, side: 'bid' }); // 🔗 v228.263 dup: 같은 코인 60초 안 다른 신호
       const head = o.tag === 'listing' ? '🆕 신규 상장' : o.tag === 'reentry' ? '🔁 익절 뒤 재진입' : '';
       const ssp = scalp && !add ? this.sspPlanBuy?.({ lane: o.via || 'code', via: o.via || 'code', scalp: true, auto: true, maker: !!o.maker, krw: sz.krw, stopPct: sz.stopPct }) || null : null; // ✂ v226.26 스캘핑 나눠 사기 (🎯·📦·📢·🆕 은 안 함) · 실전이면 반만
       const lad = !add && o.lad && o.via === 'desk' && scalp && !ssp?.live ? this.ladPlanBuy?.(o.lad, sz.krw) || null : null; // 🪜 v228.45 유진 나눠 사기: 반은 지금 · 반은 조금 아래 (반이 최소 주문보다 작으면 null = 한 번에)
@@ -280,6 +287,7 @@ export const methods = {
       if (szx) pos.szx = szx; // 🔧 점검: 크기 배수 내역 (길 기본 b · 겹침 cb · 유진 ⬆ gu · 메모 lm · 곱 up · 줄인 uc · 한도 cut)
       if (ssp && scalp) this.sspAttach?.(pos, ssp, f, sz.targetPct); // ✂ v226.26
       if (aiTag || (ya && o.sm)) pos.ai = { ...(pos.ai || {}), ...(aiTag || {}), ...(ya && o.sm ? { tt: o.ai?.tt, tag: TAG.yj } : {}) }; // 🚀 rp 쉼 맛보기 (lane)
+      if (o.ms) pos.ai = { ...(pos.ai || {}), ms: o.ms }; // 🔗 multi_signal_2 · multi_signal_3
       if (yc) pos.ai = { ...(pos.ai || {}), yc: ycTag(yc) }; // 🎯 v228.178 유진 반박 점수 꼬리표 (이유·배수·실전 여부 → 채점)
       if (lad) this.ladAttach?.(pos, lad, f, sz.targetPct); // 🪜 v228.45 나머지 반은 데스크가 60초 동안 (손절선 그대로)
       if (lp) { try { AL.probeUse(o.via, '', now); } catch { /* 셈만 */ } }
