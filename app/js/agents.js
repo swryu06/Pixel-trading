@@ -89,7 +89,7 @@ import { s4Dain, s4Pre } from './strong4.js'; // 💪 v228.x 압도적 합의는
 import { soOrigins, soLive } from './seatorg.js'; import { dsTry, dsTag, yjSeats, yjTag } from './meet3.js'; import { sqSwap, sqTag, sqMarkY } from './seatq.js'; import { dgOrder } from './dangol.js'; /* 🎯 v228.x 유진 단골 10 */ /* 🪑 v228.x 보통 자리 바꾸기 */ // 👔 v228.x 회의 매수 늘리기 3가지 (① 다인 약한 관망 ×0.5 · ③ 유진 신호 자리) // 🛠 v228.106 AI 자리 코인 출신 꼬리표 · 💪 더하기·🚪 자리 3일 기록만
 import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTick } from './learnmore.js'; // ⚖️📐 v228.92 직원 무게 합계 유지 · 학습 공식 다른 직원에게도
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
-import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { normCandles } from './ta.js'; // 🧮 v228.237
+import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { normCandles } from './ta.js'; import { ngOn, ngStart, ngCheck } from './novagate.js'; // 🧮 v228.237 · 📰 v228.243 기찬 아껴 부르기
 // 🧮 v228.237 민재·재윤·헌재: 예전 코드 답 모양에 새 계산 점수를 넣음 (⚙ meetCode 끔 → 예전 그대로)
 const mcRep = (who, ctx, r) => { if (!r || !mcOn(ctx?.cfg) || !isScalp(ctx.cfg)) return r; const items = mcItems(who, ctx, r.items), top = items.filter(i => i.score).sort((a, b) => b.score - a.score).slice(0, 3).map(i => `${coinName(ctx, i.market)} ${i.score > 0 ? '+' : ''}${i.score}점`).join(', '); return { ...r, items, summary: top ? `코드 계산: ${top}` : '코드 계산: 눈에 띄는 코인이 없어요 (0점)' }; };
 const taroCode = (ctx, sc) => mcRep('TARO', ctx, taroCode0(ctx, sc)), dianaCode = ctx => mcRep('DIANA', ctx, dianaCode0(ctx)), leviCode = ctx => mcRep('LEVI', ctx, leviCode0(ctx));
@@ -396,6 +396,7 @@ export async function nova(llm, ctx) {
   if (ctx.cfg) {
     const g = await gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), ...(isScalp(ctx.cfg) ? { maxH: NEWS_SCALP.maxH } : {}) }).catch(e => ({ articles: [], status: [], err: e.message }));
     const fx = ctx.newsFocus?.length ? (g.articles = withFocus(g.articles, ctx.newsFocus)) : null; // 📰 뉴스 신호로 연 회의: 그 기사를 그 코인 기사로 꼭 봄
+    if (mcOn(ctx.cfg) && ctx.newsF && ngOn(ctx.cfg)) return ngStart(ctx, g, (g.status || []).map(s => ({ name: s.name, ok: s.ok, n: s.n, err: s.err }))); // 📰 v228.243 회의 시작엔 AI 0원 (기사 원문으로 큰 악재 차단은 그대로)
     if (g.status?.some(s => s.ok) || fx?.length) return novaRSS(llm, ctx, g);
     if (!g.noRelay) {
       const out = await novaWeb(llm, ctx);
@@ -404,6 +405,16 @@ export async function nova(llm, ctx) {
     }
   }
   return novaWeb(llm, ctx);
+}
+// 📰 v228.243 승우 결재 바로 앞 뉴스 확인 (못 해도 매매는 계속 · 충전금 부족만 위로)
+async function novaLast(llm, ctx, pick, io) {
+  io.busy('NOVA', true);
+  try {
+    const g = await ngCheck({ llm, ctx, pick, budget: budgetOut(ctx.day, ctx.cfg), bad: news => hardVeto(pick.market, { news, items: [] }, pick.name), web: () => novaWeb(llm, { ...ctx, newsCache: null, saveNews: null, snap: { ...ctx.snap, picks: [pick] } }) });
+    if (g.err && isCreditErr(g.err)) throw g.err;
+    io.say('NOVA', `📰 ${g.line}`);
+    return g;
+  } catch (e) { if (isCreditErr(e)) throw e; return null; } finally { io.busy('NOVA', false); }
 }
 // 코인 점수는 그 코인을 직접 다룬 기사가 있을 때만 (없으면 AI가 뭐라 했든 0점·중립)
 export function coinItems(picks, items, news) {
@@ -1791,6 +1802,16 @@ async function runResearch0(llm, ctx, io) {
     //  (코드 판정 skip 은 0원이라도 표본만: 거른 후보 중 회의실 판단을 아는 줄이 고르게 뽑히게)
     if (veto && !au.audit) return { ...out, plan, decision: 'HOLD', reason: 'insp', wait: null, ...inspOut, ...(preNo ? { preNo } : {}) };
     if (big && !skip && !veto) io.say('ACE', `${BIG_SAY} (${pick.name}${bigWhy.size ? ` · ${[...bigWhy].join(' · ')}` : ''})`);
+    // 📰 v228.243 기찬: 코드 심사를 다 통과한 이 코인만 (저장된 점수면 0원) · 큰 악재면 승우를 안 부르고 관망
+    let ngL = '';
+    if (hk?.mc && !veto && !cf && ngOn(ctx.cfg)) {
+      const g = await novaLast(llm, ctx, pick, io);
+      if (g) { ngL = g.score ? `뉴스 ${SIGN(g.score)}점 (${g.view})` : ''; out.ng = { s: g.score, k: g.kind }; }
+      if (g?.stop) {
+        const why = `큰 악재 (뉴스 ${g.score}점 · ${g.view})`; io.say('GUARD', `${pick.name}: ${why} → 승우 결재 없이 관망`);
+        return { ...out, plan, guard: { approve: false, size_multiplier: 0.25, premortem: views?.CONS?.premortem || '', summary: why, team: views }, decision: 'HOLD', reason: 'risk', riskWhy: why, riskTx: why, wait: null, ...(zoc ? inspOf(a0) : {}), ...(preNo ? { preNo } : {}) };
+      }
+    }
     const bar = buyBar(ctx, strongA); // 🎚 이번 회의 매수 기준 (엔진 propose 와 같은 값 · 승우에게 알려 줌)
     const avP = !!hk && avMode(ctx.cfg) !== 'off' && !avOff(); // 👔 v228.34 승우 거절권만이 이번 지시문에 들어가나 (켜짐 · 쉬는 중 아님 → 고정 문장 · 캐시 그대로)
     io.busy('ACE', true);
@@ -1810,9 +1831,9 @@ async function runResearch0(llm, ctx, io) {
     const lmA = skip ? '' : (() => { try { return lmLine(pick, ctx, 'ACE'); } catch { return ''; } })(); // 📌 v228.125 연구소 메모 (실전 메모에 맞는 후보만 · user 쪽이라 캐시 그대로)
     const mxA = skip ? '' : (() => { try { return alMissBlock(ctx.cfg); } catch { return ''; } })(); // 🧪 v228.x 승우 지난 실수 (최근 3일 관망 30분 ±1%↑ · 최대 3줄 · user 쪽이라 캐시 그대로 · ⚙ aceMiss 끄면 없음)
     const af = !!hk && afsOn(ctx.cfg, ah), askA = q => (af ? fastAsk(llm, q, ah) : ah ? ahAsk(llm, q, ah) : ftAsk(llm, q, ft)); // ⚡ v228.240 승우 빠른 결재 (5줄 · 생각 끔 · 한 줄 답)
-    const aReq = skip ? null : af ? fastReq({ pick, total: sT(top), need, votes: top?.cnK != null ? `찬성 ${top.cnK}명` : '', bull: lastOf(out.debate, 'BULL'), bear: lastOf(out.debate, 'BEAR'), plan, views, hk, bar, upMax, btc15: ctx.btc15, weak: mwOf(ctx).k === true, extra: !veto && au?.aceLine ? au.aceLine : '' }, { keys: RISK_KEYS, small: amP, cond: acOn }) : {
+    const aReq = skip ? null : af ? fastReq({ pick, total: sT(top), need, votes: top?.cnK != null ? `찬성 ${top.cnK}명` : '', bull: lastOf(out.debate, 'BULL'), bear: lastOf(out.debate, 'BEAR'), plan, views, hk, bar, upMax, btc15: ctx.btc15, weak: mwOf(ctx).k === true, extra: [ngL, !veto && au?.aceLine ? au.aceLine : ''].filter(Boolean).join(' · ') }, { keys: RISK_KEYS, small: amP, cond: acOn }) : {
       system: withGuide(preamble('ACE', ctx)) + '\n회사의 최종 판정을 내립니다. 모든 보고와 리스크 팀(태오·서진·민호) 세 의견을 듣고 BUY 또는 HOLD, 그리고 크기(size_multiplier 0.25~1)를 정합니다. 크기는 세 의견의 평균을 기계적으로 내지 말고, 데이터가 받쳐 주는 의견을 따르세요. 위험이 보이면 HOLD 보다 크기를 줄이는 것을 먼저 쓰세요. premortem 에 "이 거래가 실패했다면 이유는?"을 한 문장으로 적습니다. confidence 는 0~100 이며, 이 숫자는 나중에 실제 결과로 채점됩니다. 과신도 과소평가도 하지 마세요.' + ACE_CONF + OPP_RULE + ACE_TIMING(amP) + agPrompt(ctx.cfg, amP) + FAIR_RULE.replace('bull_best·bear_best 에 각 쪽의 가장 강한(데이터로 확인되는) 근거를 하나씩 적고 그 둘을 비교해 결론을 냅니다', '각 쪽의 가장 강한 근거를 비교해 결론을 냅니다').replace(/AVOID/g, 'HOLD') + RISK_RULE.replace('HOLD·AVOID', 'HOLD') + (zx ? ' 당신은 매수 여부·확신·크기만 정합니다. 진입·손절·목표는 다인이 정했고 리스크 팀이 검토했습니다.' : ' 당신은 매수 여부·확신·크기만 정합니다. 눌림·돌파 가격은 트레이더 성안이 정합니다.') + (numOn ? late(NUM_JUDGE + NUM_ACE) : '') + strongRuleA.replace('AVOID·HOLD', 'HOLD') + spec('risk', 'riskAssessment', 'scenarioAnalysis') + (hk ? (avP ? ACE_VERDICT_AV + ACE_VETO : ACE_VERDICT) : '') + (acOn ? AC_RULE : '') + (amP ? AM_SMALL_RULE : '') + (anT ? dynS(anT, 3) : '') + sceneDyn(aScn), // ⏳📝 v228.67 // 💾 v225.5 숫자 토론 설명은 회의마다 켜졌다 꺼짐 → 승우 캐시에선 캐시 표시 뒤(매번 바뀌는 줄·회의 자료 앞)
-      user: `${afB ? `${afB}\n\n` : ''}${aceData}\n\n${barText(bar, avP && zx && !veto && !cf, amP)}\n\n토론:\n${debate}${dg?.any ? `\n${dbtGapNote(dg)}` : ''}${teamText}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}${ocP ? `\n\n${ocP}` : ''}${lmA ? `\n\n${lmA}` : ''}${mxA ? `\n\n${mxA}` : ''}${mwUser(ctx)}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
+      user: `${afB ? `${afB}\n\n` : ''}${aceData}\n\n${barText(bar, avP && zx && !veto && !cf, amP)}\n\n토론:\n${debate}${dg?.any ? `\n${dbtGapNote(dg)}` : ''}${teamText}${ngL ? `\n\n📰 ${ngL}` : ''}${!veto && au?.aceLine ? `\n\n${au.aceLine}` : ''}${cnP ? `\n\n${cnP}` : ''}${refP ? `\n\n${refP}` : ''}${zoU}${suP ? `\n\n${suP}` : ''}${ocP ? `\n\n${ocP}` : ''}${lmA ? `\n\n${lmA}` : ''}${mxA ? `\n\n${mxA}` : ''}${mwUser(ctx)}`, // 🔍 증명된 다인의 한 줄 (그림자·표본 감사엔 없음 · 늘 바뀌는 user 쪽이라 캐시 그대로)
       schema: hk ? ACE_HK_SCHEMA(acOn, amP) : obj({ decision: { type: 'string', enum: amP ? ['BUY', 'SMALL_BUY', 'HOLD'] : ['BUY', 'HOLD'] }, confidence: num, size_multiplier: num, premortem: str, risk_codes: arr({ type: 'string', enum: RISK_KEYS }), risk_evidence: str, summary: str }),
       effort: 'high', who: 'ACE', aceCache: true,
     };
@@ -2673,6 +2694,7 @@ export async function waitReview(llm, ctx, w, pick, plan, io) {
       return { decision: 'HOLD', confidence: 0, size_multiplier: 0.25, premortem: views?.CONS?.premortem || '', summary: why, views, plan, riskWhy: why };
     }
   }
+  if (hk?.mc && ngOn(ctx.cfg)) { const g = await novaLast(llm, ctx, pick, io); if (g?.stop) { const why = `큰 악재 (뉴스 ${g.score}점 · ${g.view})`; io.say('GUARD', `${pick.name}: ${why} → 승우 결재 없이 대기 작전 접음`); return { decision: 'HOLD', confidence: 0, size_multiplier: 0.25, premortem: views?.CONS?.premortem || '', summary: why, views, plan, riskWhy: why }; } } // 📰 v228.243
   const rpSh = rpReSheet(rpSh0, views, pick, ctx, w); // 📝 v226.17 묶음: 서진 다시 계획(엔진이 그 계획으로 삼)이면 계획서도 새 계획으로
   const rp = rpEditSay(rpSh, views, pick, io);
   const vs = views ? Object.values(views).filter(Boolean) : [];

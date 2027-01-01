@@ -105,7 +105,7 @@ test('민호 반대 → 막지 않고 6,000원 · 진짜 결함이면 승우를 
 test('기찬: 최종 후보 기사만 AI · 다른 후보의 큰 악재는 AI 없이도 막음', async () => {
   const { hardVeto } = await import('../../app/js/setups.js'), P = ['A', 'B'].map(x => ({ ...pick({}), market: `KRW-${x}`, name: `코인${x}` })), now = Date.now(); let n = 0, u = '';
   const llm = { ask: async q => { n++; u = q.user; return { json: { summary: 's', mood: '', tags: [], items: [{ market: 'KRW-A', score: 1, view: 'v', evidence: [] }] } }; } }, bad = { market: 'KRW-B', news: { title: '코인B 해킹 피해 발생', src: 't', pub: now } };
-  const mk = f => ({ cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp' }, snap: { picks: P }, today: '2026-12-31', newsF: ['KRW-A'], newsFocus: f, newsFetch: async () => { throw new Error('x'); } });
+  const mk = f => ({ cfg: { ...S.DEFAULT_SETTINGS, style: 'scalp', novaLate: 'off' } /* 예전 길 */, snap: { picks: P }, today: '2026-12-31', newsF: ['KRW-A'], newsFocus: f, newsFetch: async () => { throw new Error('x'); } });
   const a = await A.nova(llm, mk([bad])); assert.equal(n, 0); assert.ok(hardVeto('KRW-B', a, '코인B')); assert.equal(hardVeto('KRW-A', a, '코인A'), '');
   let sv = null; const c1 = { ...mk([bad, { market: 'KRW-A', news: { title: '코인A 대형 협력', src: 't', pub: now } }]), saveNews: x => { sv = x; } }, b = await A.nova(llm, c1); assert.equal(n, 1); assert.doesNotMatch(u, /해킹/); assert.equal(b.items.find(i => i.market === 'KRW-A').score, 1); assert.ok(hardVeto('KRW-B', b, '코인B'));
   const r = await A.nova(llm, { ...c1, newsCache: sv }); assert.equal(n, 1); assert.equal(r.items.find(i => i.market === 'KRW-A').score, 1);

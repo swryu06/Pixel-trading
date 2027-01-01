@@ -8,7 +8,7 @@ import * as J from './journal.js';
 import { lightRows, LIGHT_DOT } from './links.js';
 import { rtLight, rtChip } from './realtime.js'; // ⚡ v197 실시간 불빛
 import { cgGate } from './community.js';
-import { kitRows } from './kit.js';
+import { kitRows } from './kit.js'; import { wsLoad, wsTx } from './walletchk.js'; import { ngTx } from './novagate.js'; // 🔄📰 v228.243
 import { errCardHtml, errCounts } from './errlog.js';
 import { dispName } from './names.js';
 import { lcOne, lcView } from './lowconf.js'; // 🎚 v228.x 확신도로 막힌 매수 성적표
@@ -241,6 +241,7 @@ export function onePageOwnerHtml({ cfg = {}, down = null, credit = null, today =
     const e7 = Object.values(ec).reduce((a, b) => a + b, 0), bad = S.badKeys();
     return `<h4>🔌 연결 · 🧯 오류 · 💾 저장</h4><table class="kit">${rows.map(r => `<tr><td>${LIGHT_DOT[r.c]} ${esc(r.label)}</td><td>${esc(r.t)}</td></tr>`).join('')}`
       + `<tr><td>🧯 숨은 오류</td><td>오늘 ${ec[today] || 0}번 · 7일 ${e7}번</td></tr>`
-      + `<tr><td>💾 저장 기록</td><td>${bad.length ? `깨짐: ${esc(bad.map(k => S.GUARD_LABEL[k] || k).join(', '))} (새로 안 삼)` : '정상'}</td></tr></table>`;
+      + `<tr><td>💾 저장 기록</td><td>${bad.length ? `깨짐: ${esc(bad.map(k => S.GUARD_LABEL[k] || k).join(', '))} (새로 안 삼)` : '정상'}</td></tr>`
+      + `<tr><td>🔄 지갑 맞추기 (5분)</td><td>${esc(wsTx(wsLoad().last).replace(/^🔄 지갑 맞추기:? ?/, ''))}</td></tr><tr><td>📰 기찬 AI</td><td>${esc(ngTx().replace(/^📰 기찬[^:]*: /, ''))}</td></tr></table>`;
   } catch { return ''; }
 }
