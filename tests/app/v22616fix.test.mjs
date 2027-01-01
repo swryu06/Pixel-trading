@@ -48,9 +48,9 @@ test('📰 조사 여러 개·코인 뒷말도 그 코인 (비트코인에도 ·
   const hv = (m, n, title, nm = names) => hardVeto(m, { news: [{ title, sentiment: '악재' }] }, n, nm);
   assert.match(hv('KRW-BTC', '비트코인', '비트코인에도 상장폐지 우려'), /큰 악재/);
   assert.match(hv('KRW-ETH', '이더리움', '이더리움에서는 해킹 사고 발생'), /큰 악재/);
-  assert.match(hv('KRW-BTC', '비트코인', '비트코인과의 연동 지갑 해킹'), /큰 악재/);
-  assert.match(hv('KRW-SUI', '수이', '수이네트워크 해킹'), /큰 악재/);
-  assert.match(hv('KRW-SUI', '수이', '수이네트워크 해킹', {}), /큰 악재/); // 이름표 없어도 '네트워크'
+  assert.match(hv('KRW-BTC', '비트코인', '비트코인과의 연동 지갑 해킹 발생'), /큰 악재/);
+  assert.match(hv('KRW-SUI', '수이', '수이네트워크 해킹 발생'), /큰 악재/);
+  assert.match(hv('KRW-SUI', '수이', '수이네트워크 해킹 발생', {}), /큰 악재/); // 이름표 없어도 '네트워크'
   assert.equal(hv('KRW-BTC', '비트코인', '비트코인캐시 상장폐지'), ''); // 이름표 '비트코인 캐시' (띄어쓰기 없이 써도)
   assert.equal(hv('KRW-ETH', '이더리움', '이더리움 클래식 투자유의 지정'), '');
   assert.equal(hv('KRW-ONT', '온톨로지', '온톨로지가스 상장폐지'), '');

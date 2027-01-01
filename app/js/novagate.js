@@ -40,7 +40,7 @@ export function ngStale(c, { now = Date.now(), jump = 0, px = 0, arts = [], log 
   if (!c) return '처음';
   if (!(now - c.at < ngTtl(C)) || c.at > now) return '시간 지남';
   const ids = new Set(c.ids || []);
-  if (arts.some(a => !ids.has(a.id) && newsSevere(`${a.title || ''} ${a.summary || ''}`))) return '긴급 기사';
+  if (arts.some(a => !ids.has(a.id) && newsSevere(a.title, a.summary))) return '긴급 기사';
   if (log.some(x => x?.m && num(x.at) > c.at && nlSevere(x))) return '긴급 기사';
   if (Math.abs(jump) >= C.jumpPct && (now - c.at > C.jumpMin * 60e3 || !(c.px > 0) || Math.abs(px / c.px - 1) * 100 >= C.jumpPct)) return `5분 ${jump > 0 ? '+' : ''}${jump}%`; // 급변 뒤 이미 다시 본 것은 또 안 부름
   return '';
@@ -53,7 +53,7 @@ export function ngStart(ctx, g, feeds = [], now = Date.now()) {
   MEM.raw = { at: now, arts: g.articles || [], ok: !!g.status?.some(s => s.ok) };
   const items = picks.map(p => { const x = c[p.market], ok = x && now - x.at < ngTtl(); return ok ? { market: p.market, score: x.score, view: `${x.view} (${Math.round((now - x.at) / 60e3)}분 전 저장)`, evidence: x.ev || [] } : { market: p.market, score: 0, view: '매수 직전에 확인 (지금은 0점)', evidence: [] }; });
   const n = items.filter(i => i.score).length;
-  const arts = g.articles || [], bad = a => newsSevere(`${a.title || ''} ${a.summary || ''}`), red = arts.filter(bad).length, top = arts.slice(0, 2).map(a => `"${String(a.title || '').slice(0, 32)}"`).join(' · ');
+  const arts = g.articles || [], bad = a => newsSevere(a.title, a.summary), red = arts.filter(bad).length, top = arts.slice(0, 2).map(a => `"${String(a.title || '').slice(0, 32)}"`).join(' · ');
   const news = arts.map(a => ({ title: a.title, source: a.source, time: kst(a.at), market: a.market || '*', summary: a.summary, url: a.url, sentiment: bad(a) ? '악재' : '중립', impact: bad(a) ? '큼' : '작음' }));
   const summary = arts.length ? `📰 RSS 기사 ${arts.length}건 받음${red ? ` (🔴 위험 낱말 ${red}건)` : ''}: ${top}. 점수는 매수 직전 코인만 AI 로 봐요${n ? ` (저장된 점수 ${n}개 사용)` : ''}.`
     : MEM.raw.ok ? '📰 RSS 연결은 됐는데 최근 기사가 없어요 (뉴스 0점).' : `📰 RSS 뉴스를 못 받았어요 (${feeds.find(f => f.err)?.err || g.err || (g.noRelay ? '뉴스 서버 주소 없음' : '원인 모름')}). 뉴스 0점으로 봐요.`;

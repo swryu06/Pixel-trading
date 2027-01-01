@@ -14,7 +14,7 @@ import { DW, dwLoad, dwStat } from './yjdipwait.js';
 import { H4H, h4hLoad, h4hPairs } from './yjhold4.js'; // 🕓 v228.238
 import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
 import { HB, hbLoad } from './huntbtc.js'; // 🔥 v228.234
-import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { tfBook, tfHtml } from './talkfix.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
+import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 import { fvLoad } from './yjfvg.js'; import { l3Load, l3Eval } from './yjlane3.js'; import { mlModel } from './yjml.js'; import { rotText } from './courtopt.js'; // 🕳🪦 v228.245
@@ -244,7 +244,7 @@ export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infini
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')
     + (M.rv.length ? `<h3 class="zt0">🧟 되살린 연습 ${M.rv.length}개</h3>${M.rv.map(id => part(() => revHtml(id, M))).join('')}` : '')
-    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => trendHtml(M.ml)) + part(() => aceHtml(M.ab, M.ks)) + part(() => { const on = ksOn(M.cfg) && M.cfg.talkFix !== 'off'; return tfHtml(tfBook(), { on, art: zlArt('talkfix', 'brk'), badge: badge(on) }); }) + part(() => veHtml(veNow(), { art: zlArt('votedup', 'brk'), badge: badge(false) })) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
+    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => trendHtml(M.ml)) + part(() => aceHtml(M.ab, M.ks)) + part(() => { const on = ksOn(M.cfg) && M.cfg.talkFix !== 'off'; return tfHtml(tfBook(), { on, art: zlArt('talkfix', 'brk'), badge: badge(on) }); }) + part(() => reHtml(reSum(), { art: zlArt('riskexp', 'brk'), badge: badge(false) })) + part(() => veHtml(veNow(), { art: zlArt('votedup', 'brk'), badge: badge(false) })) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
     + `<div class="zc"><h3>📋 나머지 연습 장치 <small>${M.wait.length}개</small></h3><details data-k="lv"><summary>목록 보기</summary>${part(() => M.wait.map(levHtml).join(''))}</details><p class="note">점수나 순위만 재는 장치라 들고 있는 코인은 없어요.</p></div>`;
 }
 

@@ -1,13 +1,14 @@
 // 🗣 v228.253 토론팀 고침 지킴이 (⚙ talkFix · 계산은 meetcode.js · AI 0원)
 //  동헌: 매도벽을 위험 개수에서 뺌 (벽 기각은 서진·승우, 목표 낮추기는 다인이 그대로) · 강혁: 매수 힘 3개가 모두 맞고 후보 3개가 다 있으면 2번째(중간) 목표
+//  v228.254: 1분봉 윗꼬리는 70% 이상만 · 윗꼬리 하나뿐이면 75% 크기 · 강혁 목표 최소폭 = 0.8% 와 왕복 비용 3배 중 큰 쪽 → 규칙이 바뀌어 비교도 처음부터 다시 (ver)
 //  예전 규칙과 크기나 목표가 달라진 승인만 적음 → 1시간 동안 값을 따라가 예전 목표·크기와 새 목표·크기의 손익을 같이 잼
 //  20건부터 새 쪽이 나쁘면 경고 + 되돌리기 검토 표시 (10건마다 다시 · 자동으로 안 되돌림) · 본전·익절 따라가기 같은 다른 파는 규칙은 안 넣은 어림값
 import { load, save, roWatch } from './store.js';
 import { MEET_CONFIG, talkOn } from './meetcode.js';
 import { tgRisk } from './notify.js';
-export const TF = Object.freeze({ key: 'talkFixSt', n: 20, again: 10, keep: 200, endMin: 60, dropMin: 90, everyMs: 20e3 });
+export const TF = Object.freeze({ key: 'talkFixSt', ver: 2, n: 20, again: 10, keep: 200, endMin: 60, dropMin: 90, everyMs: 20e3 });
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, sg = v => `${v > 0 ? '+' : ''}${v}`;
-export const tfBook = () => { let v; try { v = load(TF.key, null); } catch { v = null; } return { at: +v?.at || 0, step: +v?.step || 0, rows: arr(v?.rows) }; };
+export const tfBook = () => { let v; try { v = load(TF.key, null); } catch { v = null; } return { at: +v?.at || 0, step: +v?.step || 0, ver: +v?.ver || 0, rows: arr(v?.rows) }; };
 // 평소 크기에 견준 배수 (6,000원만 살 때는 그 비율)
 const sizeOf = (V, krw) => (!V || V.verdict === 'REJECT' ? 0 : V.minOnly ? Math.min(1, MEET_CONFIG.risk.minKRW / Math.max(MEET_CONFIG.risk.minKRW, +krw || 30000)) : V.k);
 // 결재 때: 예전 규칙과 달라졌나 → 줄 | null
@@ -33,7 +34,7 @@ export function tfSum(b) {
 }
 export function tfTick(eng, now = Date.now(), { tg = tgRisk } = {}) {
   if (roWatch() || eng?.roOn) return; let b = tfBook(); const on = talkOn(eng?.cfg);
-  if (on !== !!b.at) { b = { ...b, at: on ? now : 0, step: 0 }; save(TF.key, b); }
+  if (on !== !!b.at || (on && b.ver !== TF.ver)) { b = { ...b, at: on ? now : 0, step: 0, ver: TF.ver }; save(TF.key, b); }
   const q = arr(eng?.polls).at(-1), c = eng?.cfg || {}, rows = tfStep(b.rows, q && now - q.at <= 90e3 ? q.px : null, now, 2 * ((+c.feePct || 0) + (+c.slippagePct || 0))); if (rows !== b.rows) { b = { ...b, rows }; save(TF.key, b); }
   if (!on) return; const s = tfSum(b), st = s.n >= TF.n ? Math.floor((s.n - TF.n) / TF.again) + 1 : 0; if (st <= b.step) return;
   save(TF.key, { ...b, step: st }); if (!s.review) return;

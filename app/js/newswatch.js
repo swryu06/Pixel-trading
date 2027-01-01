@@ -66,7 +66,7 @@ export function pickNew(articles, seen, match, now = Date.now()) {
     const ms = match(a.title);
     if (ms.length > NEWSW.maxCoins) continue; // 시황 모음 기사
     const c = classify(a.title);
-    for (const m of ms.filter(x => x !== 'KRW-BTC')) evs.push({ id, pub: a.at, m, t: String(a.title).slice(0, NEWSW.titleMax), k: c.k, s: c.s, ...(c.k === 'bad' ? { sev: newsSevere(a.title) ? 'block' : 'warn' } : {}), src: a.source || '' }); // 🚫 v228 sev: 큰 악재(막음)·경고(막지 않음) — 제목 전체로
+    for (const m of ms.filter(x => x !== 'KRW-BTC')) evs.push({ id, pub: a.at, m, t: String(a.title).slice(0, NEWSW.titleMax), k: c.k, s: c.s, ...(c.k === 'bad' ? { sev: newsSevere(a.title) ? 'block' : 'warn', sv: 2 } : {}), src: a.source || '' }); // 🚫 v228 sev: 큰 악재(막음)·경고(막지 않음) — 제목 전체로
   }
   return { evs, seen: { at: from, ids: ids.slice(-NEWSW.seenKeep) } };
 }
@@ -287,7 +287,7 @@ export const methods = {
     let warn = null;
     for (const v of evs) {
       const { k, s } = v, b = ob[v.m], ask = +b?.orderbook_units?.[0]?.ask_price, sp = bookImbalance(b)?.spreadPct, h = held.has(v.m);
-      const e = { id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, ...(v.sev ? { sev: v.sev } : {}), px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}) };
+      const e = { id: v.id, at, pub: v.pub, m: v.m, k, s, t: v.t, ...(v.sev ? { sev: v.sev, ...(v.sv ? { sv: v.sv } : {}) } : {}), px: ask > 0 ? ask : tp[v.m] || null, ...(ask > 0 ? { a: 1 } : {}), ...(h ? { held: 1 } : {}), ...(sp != null ? { sp } : {}) };
       log.push(e);
       const name = this.names?.[v.m] || posName(v.m) || v.m.slice(4);
       if (h && s === '악재') { this.ui.say('NOVA', `🚨 보유 중인 ${name} 악재 기사: "${v.t}". 자동으로 팔지는 않아요. 직접 확인해 주세요.`); this.ui.alert?.(); continue; }

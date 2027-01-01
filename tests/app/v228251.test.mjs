@@ -87,7 +87,7 @@ const run = async (sign = 'code', cons = 'approve', over = {}, cx = { ksVote: 'o
 };
 test('회의 끝까지: 승우 AI 0번 · 코드가 사고 기록이 남음 · 되돌리면 승우를 부름', async () => {
   const a = await run(); assert.equal(a.calls.filter(w => w === 'ACE').length, 0, a.calls.join()); assert.equal(a.r.reason, 'ace', JSON.stringify(a.said.slice(-4))); assert.equal(a.r.ace.ks, 1); const ok = a.r.ace.decision === 'BUY';
-  assert.equal(a.r.decision, 'BUY', a.r.ace.summary); assert.ok(a.r.plan.stop_price > 0 && a.r.plan.stop_price < 1000); assert.equal(K.ksBook().rows.length, 1); assert.equal(K.ksBook().rows[0].ok, ok ? 1 : 0); assert.equal(M.aceBook().pend.length, 0);
+  assert.equal(a.r.decision, 'BUY', a.r.ace.summary); assert.ok(a.r.plan.stop_price > 0 && a.r.plan.stop_price < 1000); assert.equal(K.ksBook().rows.length, 1); assert.equal(K.ksBook().rows[0].ok, ok ? 1 : 0); const re = JSON.parse(mem.get('pt.riskExpLog')).rows; assert.equal(re.length, 1, '🛡 v228.254 민호·태오 한 줄'); assert.deepEqual([re[0].ai, re[0].m, re[0].r1 == null], [1, 'KRW-AAA', true]); assert.equal(a.calls.filter(w => w === 'CONS').length, 1, 'AI 더 안 부름'); assert.equal(M.aceBook().pend.length, 0);
   const b = await run('haiku'); assert.ok(b.calls.includes('ACE')); assert.equal(K.ksBook().rows.length, 0); assert.equal(M.aceBook().pend.length, 1);
 });
 test('v228.252 회의 끝까지: 헌재 자료 없음이면 거절 · 선물 신호가 있으면 매수', async () => {

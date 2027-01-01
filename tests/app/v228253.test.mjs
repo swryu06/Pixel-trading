@@ -21,7 +21,7 @@ test('결재까지: 벽 하나 → 예전 50% · 새 규칙 100% · 가까운 3�
   J = await judge(mx, ob(30, 3)); assert.equal(M.mcVerdict(J).verdict, 'REJECT'); J = await judge(mx, ob(5), { talkFix: 'off' }); V = M.mcVerdict(J); assert.equal(J.tk, undefined); assert.equal(V.v0, undefined); assert.ok(J.bear.flags.includes('wall'));
   const far = { a: [...Array(10)].map((_, i) => [1001 + i * 3, i === 8 ? 5e6 : 1e6]), b: ob(1).b, sp: 0.1 }; J = await judge(mx, far); V = M.mcVerdict(J); assert.deepEqual([V.verdict, V.v0.verdict, V.v0.k], ['PASS', 'REDUCE', 0.5]); const r = T.tfRow(J, V); assert.deepEqual([r.x0, r.x1], [0.5, 1]); assert.equal(r.t0, r.t1);
   assert.equal(J.plan.stop, J.old.plan.stop, '손절은 그대로');
-  const s = H.hrSnap(J, V, null, 1, {}); assert.equal(s.tk, 1); assert.equal(H.hrReplay(s, {}).V.verdict, V.verdict, '청문회 다시 계산도 같은 규칙'); assert.equal(H.hrReplay({ ...s, tk: 0 }, {}).V.verdict, 'REDUCE');
+  const s = H.hrSnap(J, V, null, 1, {}); assert.equal(s.tk, 2); assert.equal(H.hrReplay(s, {}).V.verdict, V.verdict, '청문회 다시 계산도 같은 규칙'); assert.equal(H.hrReplay({ ...s, tk: 0 }, {}).V.verdict, 'REDUCE');
 });
 test('값 따라가기: 손절 · 예전 목표만 · 새 목표 · 60분 끝 · 값이 없으면 버림', () => {
   const r0 = { t: 0, m: 'A', px: 100, st: 99, t0: 101, t1: 102, x0: 1, x1: 1 }, go = (...px) => { let R = [r0]; px.forEach(([p, m]) => { R = T.tfStep(R, { A: p }, m * 6e4, 0.2); }); return [R[0].y0, R[0].y1]; };
@@ -29,7 +29,7 @@ test('값 따라가기: 손절 · 예전 목표만 · 새 목표 · 60분 끝 ·
   assert.equal(T.tfStep([r0], null, 91 * 6e4)[0].x, 1); const R = [r0]; assert.equal(T.tfStep(R, { A: 100 }, 6e4), R);
 });
 test('지킴이: 20건부터 나쁘면 알림 한 번 · 좋으면 조용 · 설정은 안 바꿈 · 끄면 새로', () => {
-  const go = (n, y0, y1, cfg = {}) => { mem.clear(); S.save('talkFixSt', { at: 1, step: 0, rows: [...Array(n)].map(() => ({ t: 5, m: 'A', px: 1, st: 1, t0: 1, t1: 2, x0: 1, x1: 1, y0, y1 })) }); const sent = [], e = { cfg: { ...S.DEFAULT_SETTINGS, ...cfg }, polls: [], ui: { say() {} } }, tg = { tg: t => sent.push(t) }; T.tfTick(e, 1e12, tg); T.tfTick(e, 1e12 + 3e4, tg); return [sent, e]; };
+  const go = (n, y0, y1, cfg = {}) => { mem.clear(); S.save('talkFixSt', { at: 1, step: 0, ver: 2, rows: [...Array(n)].map(() => ({ t: 5, m: 'A', px: 1, st: 1, t0: 1, t1: 2, x0: 1, x1: 1, y0, y1 })) }); const sent = [], e = { cfg: { ...S.DEFAULT_SETTINGS, ...cfg }, polls: [], ui: { say() {} } }, tg = { tg: t => sent.push(t) }; T.tfTick(e, 1e12, tg); T.tfTick(e, 1e12 + 3e4, tg); return [sent, e]; };
   assert.equal(go(19, 1, -1)[0].length, 0); assert.equal(go(20, -1, 1)[0].length, 0); const [s, e] = go(20, 1, -1); assert.equal(s.length, 1); assert.match(s[0], /되돌리기 검토/); assert.equal(e.cfg.talkFix, 'on'); assert.match(T.tfHtml(T.tfBook(), { on: true }), /⚠ 되돌리기 검토/);
   go(20, 1, -1, { talkFix: 'off' }); assert.equal(T.tfBook().at, 0); assert.doesNotMatch(T.tfHtml({ rows: [], at: 0 }, { on: true }), /undefined|NaN|null/);
 });

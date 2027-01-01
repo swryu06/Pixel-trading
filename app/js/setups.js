@@ -13,7 +13,7 @@ import { SCALP } from './sim.js';
 import { fdHard } from './risk.js';
 import { costOf } from './slippage.js'; // 🔬 v200 비용 한 곳 // 🪤 v196 비상 손절선
 import { NEWS_FREED, NEWS_NOTBAD } from './newswatch.js';
-import { NEWS_SEVERE, NEWS_WARN, newsClean, newsRoutine } from './newssev.js'; // 🚫 v228 큰 악재(막음)는 그 코인 자체 큰 사고만 · 나머지 악재는 경고(막지 않음)
+import { NEWS_SEVERE, NEWS_WARN, newsClean, newsRoutine, newsRecap } from './newssev.js'; // 🚫 v228 큰 악재(막음)는 그 코인 자체 큰 사고만 · 나머지 악재는 경고(막지 않음)
 import { SX, SX_SETUPS, SX_IDS, SX_RULES, prepX, detectX, realDropAt } from './setupsx.js'; // 📐 v196 자리 8가지 더 · 🧨 진짜 하락
 import { S2_SETUPS, S2_IDS, S2_DOWN_FREE, prepY, detectY } from './setups2.js'; // 📚 v208 매매법 공부 (자리 9가지 더 · 처음엔 그림자)
 import { patternsAt, patWeights, qAdd, qSum, CP, CP_KO } from './candlepat.js'; // 🕯 v196 캔들 패턴 (technicalindicators · MIT)
@@ -564,12 +564,12 @@ const routine = newsRoutine;
 //  alert: 정기 점검 입출금 중단 같은 '알림만' 줄을 담을 배열 (선택)
 export function hardVeto(market, nova, name = '', names = VETO_NAMES, alert = null) {
   const clean = newsClean; // '유의 종목 해제'·'자금 유출'·끝난 소송은 뺌 (newssev.newsClean)
-  const bad = t0 => { const t = clean(t0); return !NEWS_BAD.test(t) ? false : routine(t) ? 'note' : true; };
+  const bad = (t0, recap = false) => { const t = clean(t0); return !NEWS_BAD.test(t) ? false : routine(t) ? 'note' : !recap; }; // 🎯 v228.254 회고·요약·전망 기사는 막지 않고 경고로 (newssev.newsRecap)
   for (const x of nova?.news || []) {
     const t = `${x.title || ''} ${x.summary || ''}`;
     const other = x.market && x.market !== market && coinIn(t, x.market, '', {});
     const mine = x.market === market || (!other && coinIn(t, market, name, names));
-    const b = mine && x.sentiment !== '호재' ? bad(t) : false;
+    const b = mine && x.sentiment !== '호재' ? bad(t, newsRecap(x.title, x.summary)) : false;
     if (b === 'note') { alert?.push?.(`정기 점검 입출금 중단 (알림만): ${String(x.title || '').slice(0, 40)}`); continue; }
     if (b) return `큰 악재 뉴스 (막음): ${String(x.title || '').slice(0, 40)}`;
   }

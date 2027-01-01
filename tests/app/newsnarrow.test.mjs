@@ -40,7 +40,7 @@ test('⚠ 오늘 XRP: 유출 1위 기사 → 큰 악재 아님 (hardVeto "") · 
 test('🚫 hardVeto: 해킹·상장폐지·입출금 중단·소송·영어 → 큰 악재 뉴스 (막음)', () => {
   const n = t => ({ news: [{ market: 'KRW-ABC', title: t, summary: '', sentiment: '악재' }] });
   for (const t of ['ABC 해킹 피해', 'ABC 상장폐지 결정', '빗썸, ABC 입출금 중단', 'ABC 소송 제기', 'Upbit suspends ABC withdrawals', 'ABC hacked']) assert.match(U.hardVeto('KRW-ABC', n(t)), /^큰 악재 뉴스 \(막음\): /, t);
-  assert.match(U.hardVeto('KRW-ABC', { items: [{ market: 'KRW-ABC', score: -2, view: '해킹 우려', evidence: [] }] }), /^기찬 큰 악재 \(막음\): /);
+  assert.match(U.hardVeto('KRW-ABC', { items: [{ market: 'KRW-ABC', score: -2, view: '해킹 피해', evidence: [] }] }), /^기찬 큰 악재 \(막음\): /);
   // 정기 점검 입출금 중단은 그대로 알림만
   const al = []; assert.equal(U.hardVeto('KRW-SOL', { news: [{ title: '솔라나 정기 점검 12월 3일 10시 입출금 중단', sentiment: '악재' }] }, '솔라나', {}, al), ''); assert.equal(al.length, 1);
   assert.equal(U.newsWarn('KRW-SOL', { news: [{ title: '솔라나 정기 점검 12월 3일 10시 입출금 중단', sentiment: '악재' }] }, '솔라나', {}), '', '알림만인 정기 점검은 경고도 아님');

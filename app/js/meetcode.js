@@ -13,11 +13,11 @@ import { isMeetVia } from './meetfloor.js';
 
 const frz = o => { for (const v of Object.values(o)) if (v && typeof v === 'object') frz(v); return Object.freeze(o); };
 export const MEET_CONFIG = frz({
-  bull: { minUpPct: 0.8, atrK: 1.8, bars15: 20, bars60: 12, hours: 24, volX: 1.5, buyPct: 58 },                         // 강혁
-  bear: { wallX: 2.5, levels: 10, supNearPct: 0.4, wickPct: 55, wickMinRangePct: 0.1 },                                  // 동헌
+  bull: { minUpPct: 0.8, atrK: 1.8, bars15: 20, bars60: 12, hours: 24, volX: 1.5, buyPct: 58, costK: 3 /* 🗣 v228.254 */ },                         // 강혁
+  bear: { wallX: 2.5, levels: 10, supNearPct: 0.4, wickPct: 55, wick1Pct: 70 /* 🗣 v228.254 1분봉 */, wickMinRangePct: 0.1 },                                  // 동헌
   plan: { maxStopPct: 1.2, minStopPct: 0.5 /* sim.js SCALP.stopMin 과 같게 */, costPct: 0.13, minRR: 1.2, minKRW: 6000, splitKRW: 10500, minTargetPct: 0.5 }, // 다인
   boost: { k: 1.5, score: 5, buy: 5, btc1h: -0.2, lossRun: 2, dayLeft: 0.5, coolMin: 30, need: 2, rsPct: 1.5, volX: 2, buyPct: 62, rr: 1.5 }, // 태오
-  risk: { newsScore: -1.5, spreadPct: 0.25, bidLevels: 3, bidX: 2, wallNearPct: 0.5, wallX: 3, lowK: 0.5, minKRW: 6000 }, // 서진
+  risk: { newsScore: -1.5, spreadPct: 0.25, bidLevels: 3, bidX: 2, wallNearPct: 0.5, wallX: 3, lowK: 0.5, wickK: 0.75 /* 🗣 v228.254 윗꼬리 하나뿐 */, minKRW: 6000 }, // 서진
   chart: { base: -0.5 /* 지난 회의 4,763줄에 대입해 예전 평균과 맞춤 (안 빼면 기준 넘는 코인이 36% 늘고 결과는 나빠짐) */, align: 0.25, rsiOk: [45, 68], rsiOkPt: 0.25, rsiHot: 75, rsiHotPt: -1, rsiCold: 30, rsiColdPt: -0.25, bbTop: 1, bbTopPt: -0.5, bbOk: [0.5, 0.95], bbOkPt: 0.25, bbLowPt: -0.25, volX: 1.5, volPt: 0.5 }, // 민재
   flow: { rankTop: 10, rankTopPt: 0.5, rankMid: 30, rankMidPt: 0.25, rankLow: 100, rankLowPt: -0.25, bidX: 1.5, bidPt: 0.5, buy1: 55, buy1Pt: 0.5, buy2: 60, buy2Pt: 1, spread1: 0.15, spread1Pt: -0.5, spread2: 0.25, spread2Pt: -1, kimchi: 1.5, kimchiPt: -0.5 }, // 재윤
   fut: { fundHot: 0.05, fundHotPt: -1, fundMax: 0.1, fundMaxPt: -1.5, fundNeg: -0.01, fundNegPt: 0.5, oiPct: 3, upUpPt: 0.5, upDownPt: -0.5, downUpPt: -0.5 }, // 헌재
@@ -123,9 +123,10 @@ export function calc_futures_ref_score(x, C = mcCfg().fut) {
 }
 
 // ── 2단계: 강혁 · 동헌 ─────
-export function calc_bull_target({ px, mx = {}, vol = null, buy1 = null, mid = false } = {}, C = mcCfg().bull) {
-  const near = xs => arr(xs).filter(h => h > px).sort((a, b) => a - b), min = px * (1 + C.minUpPct / 100), cand = [];
-  // 스윙 고점: +0.8% 위에서 가장 가까운 것 (너무 가까운 고점은 목표로 못 씀)
+export function calc_bull_target({ px, mx = {}, vol = null, buy1 = null, mid = false, cost = null } = {}, C = mcCfg().bull) {
+  const minPct = fin(cost) && cost > 0 ? Math.max(C.minUpPct, r2(cost * C.costK)) : C.minUpPct; // 🗣 v228.254 cost(왕복 비용 %)를 주면 0.8% 와 비용 3배 중 큰 쪽
+  const near = xs => arr(xs).filter(h => h > px).sort((a, b) => a - b), min = px * (1 + minPct / 100), cand = [];
+  // 스윙 고점: 최소폭 위에서 가장 가까운 것 (너무 가까운 고점은 목표로 못 씀)
   const sw = near([...arr(mx.h15), ...arr(mx.h60)]).find(h => h >= min); if (sw) cand.push({ k: '스윙 고점', p: sw });
   if (mx.atr > 0) cand.push({ k: `ATR×${C.atrK}`, p: px + mx.atr * C.atrK });
   if (mx.vt > 0) cand.push({ k: '매물대 상단', p: mx.vt });
@@ -135,17 +136,18 @@ export function calc_bull_target({ px, mx = {}, vol = null, buy1 = null, mid = f
   if (fin(vol) && vol >= C.volX) { score++; why.push(`5분 거래량 ${vol}배`); }
   if (fin(buy1) && buy1 >= C.buyPct) { score++; why.push(`60초 매수 체결 ${buy1}%`); }
   if (hot) why.push('매수 힘 3개가 다 맞아 중간 목표');
-  return { target: ok ? px8(ok.p) : null, pct: ok ? r2(up(ok.p, px)) : null, by: ok?.k || '', cand: cand.map(c => ({ k: c.k, p: px8(c.p), pct: r2(up(c.p, px)) })), score, why };
+  return { target: ok ? px8(ok.p) : null, pct: ok ? r2(up(ok.p, px)) : null, by: ok?.k || '', cand: cand.map(c => ({ k: c.k, p: px8(c.p), pct: r2(up(c.p, px)) })), score, why, min: minPct };
 }
-export function calc_bear_risk({ px, mx = {}, ob = null, noWall = false } = {}, C = mcCfg().bear) {
+export function calc_bear_risk({ px, mx = {}, ob = null, noWall = false, soft = false } = {}, C = mcCfg().bear) {
   const flags = [], why = [], a = arr(ob?.a).slice(0, C.levels), avg = a.length >= 3 ? a.reduce((s, x) => s + x[1], 0) / a.length : 0;
   const w = avg > 0 ? a.filter(x => x[0] > px && x[1] >= C.wallX * avg)[0] : null, wall = w ? { price: w[0], x: r2(w[1] / avg), distPct: r2(up(w[0], px)), krw: w[1] } : null;
   if (wall && !noWall) { flags.push('wall'); // 🗣 v228.253 noWall: 위험 개수에서만 뺌 (벽 값은 다인 목표·서진 기각·승우 관문이 그대로 씀)
     why.push(`${won(wall.price)}원(+${wall.distPct}%)에 평균 ${wall.x}배 매도벽`); }
   const supPct = mx.sup > 0 ? r2(up(px, mx.sup)) : null;
   if (supPct != null && supPct <= C.supNearPct) { flags.push('support'); why.push(`지지선 ${won(mx.sup)}원까지 ${supPct}%뿐`); }
-  const wk = Math.max(fin(mx.w1) ? mx.w1 : 0, fin(mx.w5) ? mx.w5 : 0); if (wk >= C.wickPct) { flags.push('wick'); why.push(`직전 봉 윗꼬리 ${wk}%`); }
-  return { wall, support: mx.sup > 0 ? mx.sup : null, supPct, wick: wk, flags, level: flags.length >= 2 ? 'mid' : flags.length ? 'low' : 'none', why };
+  // 🗣 v228.254 soft: 1분봉 윗꼬리는 70% 이상만 셈 (5분봉은 그대로) · 위험이 윗꼬리 하나뿐이면 서진이 75% 크기
+  const w1 = fin(mx.w1) ? mx.w1 : 0, w5 = fin(mx.w5) ? mx.w5 : 0, on1 = w1 >= (soft ? Math.max(C.wick1Pct, C.wickPct) : C.wickPct), on5 = w5 >= C.wickPct, wk = Math.max(w1, w5); if (on1 || on5) { flags.push('wick'); why.push(`직전 봉 윗꼬리 ${soft ? Math.max(on1 ? w1 : 0, on5 ? w5 : 0) : wk}%`); }
+  return { wall, support: mx.sup > 0 ? mx.sup : null, supPct, wick: wk, flags, level: flags.length >= 2 ? 'mid' : flags.length ? 'low' : 'none', why, ...(soft && flags.join() === 'wick' ? { solo: 1 } : {}) };
 }
 
 // ── 3단계: 다인 ─────
@@ -186,7 +188,7 @@ export function decide_risk_verdict({ news = null, hv = '', spread = null, bids 
   const why = [...arr(bear.why)], mid = bear.level === 'mid' || plan.minOnly || cons?.no;
   if (plan.minOnly) why.push(...arr(plan.why).slice(-1)); if (cons?.no) why.push(`민호 반대${cons.why ? `: ${String(cons.why).slice(0, 60)}` : ''}`);
   if (mid) return { verdict: 'REDUCE', k: C.lowK, minOnly: true, krw: C.minKRW, why };
-  if (bear.level === 'low') return { verdict: 'REDUCE', k: C.lowK, minOnly: false, why };
+  if (bear.level === 'low') return { verdict: 'REDUCE', k: bear.solo ? C.wickK : C.lowK, minOnly: false, why };
   return { verdict: 'PASS', k: 1, minOnly: false, why: ['걸린 위험 없음'] };
 }
 
@@ -241,9 +243,10 @@ export const orderOf = (cfg, sp) => { const eq = +cfg?.capitalKRW || 0; return e
 // 대기 작전 계획 (손절·목표는 그대로 · 손익비만 봄)
 export const fixedPlan = (f, px, C = mcCfg().plan) => { const sp = r2((1 - f.stop_price / px) * 100), tp = r2(up(f.target_price, px)), rr = r2((tp - C.costPct) / (sp + C.costPct)); return { stop: f.stop_price, target: f.target_price, sp, tp, rr, minOnly: rr < C.minRR, flags: [], why: [`대기 작전 계획 · 손익비 ${rr}배`] }; };
 // 후보 한 명 토론~계획~증액 (서진 결론은 민호 답을 들은 뒤 mcVerdict)
-export async function mcJudge({ ctx, pick, base, top = {}, news = null, defect = '', fixed = null, norm = null, api } = {}) {
+export async function mcJudge({ ctx, pick, base, top = {}, news = null, defect = '', fixed = null, norm = null, api, costOf = null } = {}) {
   const px = +pick.ticker.price, F = await mcFresh(pick, { ...(api !== undefined ? { api } : {}), norm }), vol = F.mx.v5 ?? pick.sf?.value5mVsAvg ?? null;
-  const tk = talkOn(ctx.cfg), bi = { px, mx: F.mx, vol, buy1: F.buy1 }, ri = { px, mx: F.mx, ob: F.ob }, bull = calc_bull_target({ ...bi, mid: tk }), bear = calc_bear_risk({ ...ri, noWall: tk });
+  const tk = talkOn(ctx.cfg), rt = (() => { let v = null; try { v = costOf?.(F.spread); } catch { v = null; } return fin(v) && v > 0 ? v : 2 * ((+ctx.cfg.feePct || 0) + (+ctx.cfg.slippagePct || 0)) + Math.max(0, F.spread || 0); })(); // 왕복 비용 % (수수료 + 미끄러짐 + 지금 호가 차이)
+  const bi = { px, mx: F.mx, vol, buy1: F.buy1 }, ri = { px, mx: F.mx, ob: F.ob }, bull = calc_bull_target({ ...bi, mid: tk, cost: tk ? rt : null }), bear = calc_bear_risk({ ...ri, noWall: tk, soft: tk });
   const ord0 = orderOf(ctx.cfg, mcCfg().plan.maxStopPct);
   const P = fixed ? fixedPlan(fixed, px) : build_trade_plan({ px, base, bull, bear, orderKRW: ord0 });
   const old = tk ? (() => { const b0 = calc_bear_risk(ri); return { bear: b0, plan: fixed ? P : build_trade_plan({ px, base, bull: calc_bull_target(bi), bear: b0, orderKRW: ord0 }) }; })() : null; // 예전 규칙이면 (비교 기록용)
@@ -252,7 +255,7 @@ export async function mcJudge({ ctx, pick, base, top = {}, news = null, defect =
   const bin = { score: top.total, buy: top.cnK, defect: defect || (pre.verdict === 'REJECT' ? pre.why.join(' · ') : ''), ...E, rs1h: fin(F.mx.r1h) && fin(E.btc1h) ? r2(F.mx.r1h - E.btc1h) : null, rs4h: fin(F.mx.r4h) && fin(E.btc4h) ? r2(F.mx.r4h - E.btc4h) : null, vol, buy1: F.buy1, rr: P.rr, s60: F.mx.s60 ?? null };
   const boost = calc_aggressive_boost(bin); let brake = ''; try { brake = ctx.cfg.aggr15 === 'off' ? '설정에서 끔' : bmState().br ? '자동 브레이크' : upBad(JR(), ctx.cfg.mode || 'dry', +bmState().upFrom || 0); } catch { brake = '확인 못 함'; }
   if (brake && boost.on) Object.assign(boost, { on: false, k: 1, why: [`✗ ${brake}`] });
-  return { ...(tk ? { tk: 1, old } : {}), px, F, bull, bear, plan: P, boost, bin, R0, pre, m: pick.market, name: pick.name, vol, ord0, base: fixed || base || null, fix: fixed ? 1 : 0, sc: { TARO: chartIn(pick), DIANA: flowIn(pick, ctx.snap?.market?.btcKimchi ?? null), LEVI: futIn(pick) }, need: fin(top.need) ? top.need : null };
+  return { ...(tk ? { tk: 2, rt, old } : {}), px, F, bull, bear, plan: P, boost, bin, R0, pre, m: pick.market, name: pick.name, vol, ord0, base: fixed || base || null, fix: fixed ? 1 : 0, sc: { TARO: chartIn(pick), DIANA: flowIn(pick, ctx.snap?.market?.btcKimchi ?? null), LEVI: futIn(pick) }, need: fin(top.need) ? top.need : null };
 }
 export const mcVerdict = (J, cons) => { const V = decide_risk_verdict({ ...J.R0, cons }); return J.old ? { ...V, v0: decide_risk_verdict({ ...J.R0, bear: J.old.bear, plan: J.old.plan, cons }) } : V; };
 export function mcSave(J, V, cons, now = Date.now()) {
@@ -261,7 +264,7 @@ export function mcSave(J, V, cons, now = Date.now()) {
     out: { calc_bull_target: J.bull, calc_bear_risk: J.bear, build_trade_plan: J.plan, calc_aggressive_boost: J.boost, decide_risk_verdict: V, cons: cons?.no ? 'no' : 'ok' } }, now);
 }
 // 말풍선 (고정 글)
-export const bullSay = J => `${J.name}: ${J.bull.target ? `목표 ${won(J.bull.target)}원(+${J.bull.pct}%, ${J.bull.by})까지 볼 만해요` : `+${mcCfg().bull.minUpPct}% 위에 뚜렷한 목표가 없어 기본 목표로 봐요`}. ${J.bull.why.length ? `근거: ${J.bull.why.join(' · ')}` : '뚜렷한 상승 근거는 약해요'}`;
+export const bullSay = J => `${J.name}: ${J.bull.target ? `목표 ${won(J.bull.target)}원(+${J.bull.pct}%, ${J.bull.by})까지 볼 만해요` : `+${J.bull.min ?? mcCfg().bull.minUpPct}% 위에 뚜렷한 목표가 없어 기본 목표로 봐요`}. ${J.bull.why.length ? `근거: ${J.bull.why.join(' · ')}` : '뚜렷한 상승 근거는 약해요'}`;
 export const bearSay = J => `${J.name}: ${J.bear.why.length ? `조심할 점이 있어요. ${J.bear.why.join(' · ')}` : `눈에 띄는 ${J.tk ? '' : '매도벽·'}지지선 이탈·윗꼬리는 없어요`}`;
 export const boostSay = J => (J.boost.on ? `${J.name}: 🚀 ×${J.boost.k} 증액 (강화 조건 ${J.boost.hit}개 · 1회 주문 한도 안). ${J.boost.why.join(' · ')}` : `${J.name}: 평소 크기로 가요. ${J.boost.why.filter(t => t[0] === '✗').slice(0, 3).join(' · ') || '강화 조건이 모자라요'}`);
 export const riskSay = (V, nm) => (V.verdict === 'REJECT' ? `${nm}: ❌ 기각. ${V.why.join(' · ')}` : V.verdict === 'REDUCE' ? `${nm}: ⚠ 막지 않고 ${V.minOnly ? `${mcCfg().risk.minKRW.toLocaleString('ko-KR')}원만` : `×${V.k}로`} 사요. ${V.why.join(' · ')}` : `${nm}: ✅ 평소 크기로 통과`);
