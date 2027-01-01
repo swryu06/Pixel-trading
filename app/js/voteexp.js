@@ -1,4 +1,4 @@
-// 🧪 v228.251 찬성 중복 비교 (기록만 · 실전 매매에 안 씀 · AI 0원): 회의 기록을 읽어 다시 셈 → 따로 저장 안 함
+// 🧪 v228.251 찬성 중복 비교 (이 칸은 기록만 · AI 0원 · 같은 규칙이 v228.252부터 실전 결재에 켜짐 acesign.js ksVote): 회의 기록을 읽어 다시 셈 → 따로 저장 안 함
 //  지금 통과(점수 ≥ 기준 · 찬성 3명↑)한 후보 중 ① 재윤·하준이 둘 다 + 면 평균 1표로 셌을 때 ② 헌재가 0점이면 뺐을 때 1시간 뒤 결과
 //  붙인 때(from) 뒤 기록만 셈 (이 규칙을 고를 때 본 옛 기록은 안 섞음)
 import { tnRows } from './tourney.js';
@@ -27,6 +27,6 @@ let C = { k: '', r: null };
 export function veNow() { let P; try { P = load('preds', []); } catch { P = []; } const R = veRows(P), k = `${R.length}|${R[0]?.t}|${R.at(-1)?.t}`; if (C.k !== k) C = { k, r: veSum(R) }; return C.r; }
 export function veHtml(x, { art = '', badge = '' } = {}) {
   const w = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${v}원`), row = (k, a) => `<tr><td>${k}</td><td>${a.n}번</td><td>${a.n ? `${Math.round(a.win * 100)}%` : '—'}</td><td class="${a.per > 0 ? 'zup' : a.per < 0 ? 'zdn' : ''}">${w(a.per)}</td></tr>`;
-  const say = (k, a) => (a.j ? `<p class="cl"><b>판사</b> ${k}: ${a.j.ok ? '✅ 지금보다 나아요. 실전 전환을 검토할 만해요.' : '❌ 아직 나아졌다고 못 해요.'}</p>` : `<p class="note">${k}: 빠진 것 ${x.now.n - a.n}/${VE.cut}번 · 전체 ${Math.min(x.now.n, VE.all)}/${VE.all}번 모이면 판결해요.</p>`);
-  return `<div class="zc"><div class="zh">${art}<h3>🗳 찬성 중복 비교</h3>${badge}</div>${x?.now?.n ? `<table class="zt"><tr><th>1시간 뒤</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${row('지금 기준', x.now)}${row('재윤·하준을 1표로', x.one)}${row('헌재 0점은 빼고', x.levi)}${row('둘 다', x.two)}</table>${say('재윤·하준 1표', x.one)}${say('헌재 0점 빼기', x.levi)}${say('둘 다', x.two)}` : '<p class="empty">모으는 중이에요. 회의에서 점수와 찬성 수를 통과한 후보가 나오면 쌓여요.</p>'}<p class="note">기록만 해요. 실제 결재는 그대로예요. 진짜 매매가 아니라 1시간 뒤 값으로 잰 결과예요.</p></div>`;
+  const say = (k, a) => (a.j ? `<p class="cl"><b>판사</b> ${k}: ${a.j.ok ? '✅ 예전보다 나아요.' : '❌ 아직 나아졌다고 못 해요.'}</p>` : `<p class="note">${k}: 빠진 것 ${x.now.n - a.n}/${VE.cut}번 · 전체 ${Math.min(x.now.n, VE.all)}/${VE.all}번 모이면 판결해요.</p>`);
+  return `<div class="zc"><div class="zh">${art}<h3>🗳 찬성 중복 비교</h3>${badge}</div>${x?.now?.n ? `<table class="zt"><tr><th>1시간 뒤</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${row('예전 기준', x.now)}${row('재윤·하준을 1표로', x.one)}${row('헌재 0점은 빼고', x.levi)}${row('둘 다', x.two)}</table>${say('재윤·하준 1표', x.one)}${say('헌재 0점 빼기', x.levi)}${say('둘 다', x.two)}` : '<p class="empty">모으는 중이에요. 회의에서 점수와 찬성 수를 통과한 후보가 나오면 쌓여요.</p>'}<p class="note">지금 실전 결재는 '둘 다'를 써요 (⚙ 설정 → 🗳 찬성 새 규칙). 여기는 회의 후보 전체로 잰 비교예요. 진짜 매매가 아니라 1시간 뒤 값으로 잰 결과예요.</p></div>`;
 }

@@ -2374,7 +2374,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) f.elements.meetSmall.value = c.meetSmall === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) f.elements.huntBtcSmall.value = c.huntBtcSmall === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceSign) f.elements.aceSign.value = c.aceSign === 'haiku' ? 'haiku' : 'code'; if (f.elements.aceFast) f.elements.aceFast.value = c.aceFast === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceSign) f.elements.aceSign.value = c.aceSign === 'haiku' ? 'haiku' : 'code'; if (f.elements.ksVote) f.elements.ksVote.value = c.ksVote === 'off' ? 'off' : 'on'; if (f.elements.aceFast) f.elements.aceFast.value = c.aceFast === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) f.elements.yjNight.value = c.yjNight === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
@@ -2629,7 +2629,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) c.meetSmall = f.elements.meetSmall.value === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) c.huntBtcSmall = f.elements.huntBtcSmall.value === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceSign) c.aceSign = f.elements.aceSign.value === 'haiku' ? 'haiku' : 'code'; if (f.elements.aceFast) c.aceFast = f.elements.aceFast.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceSign) c.aceSign = f.elements.aceSign.value === 'haiku' ? 'haiku' : 'code'; if (f.elements.ksVote) c.ksVote = f.elements.ksVote.value === 'off' ? 'off' : 'on'; if (f.elements.aceFast) c.aceFast = f.elements.aceFast.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) c.yjNight = f.elements.yjNight.value === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';

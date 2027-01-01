@@ -789,6 +789,7 @@ export const DEFAULT_SETTINGS = {
   meetSmall: 'on',               // 🪙 v228.232 회의 AI 반대·확신도 낮음 매수는 6,000원 (4점↑ 압도적은 ×0.5 그대로): 'on' | 'off' (smallbuy.js)
   huntBtcSmall: 'on',            // 🔥 v228.234 BTC 약할 때(20시간 평균 아래 + 1시간 −0.2%↓) 하준 새 매수는 6,000원 (안 막음): 'on' | 'off' (huntbtc.js)
   meetCode: 'on',                // 🧮 v228.237 회의 직원 코드 전환 (민재·재윤·헌재·강혁·동헌·다인·태오·서진 · AI 는 기찬·민호·영민·승우): 'on' | 'off' 예전 방식 (meetcode.js)
+  ksVote: 'on',                  // 🗳 v228.252 코드 결재: 헌재 0점 거절 · 재윤·하준 둘 다 + 면 1표: 'on' | 'off' (acesign.js)
   aceSign: 'code',               // 👔 v228.251 승우 최종 결재: 'code' 코드 (AI 0원) | 'haiku' 예전 승우 (acesign.js)
   aceFast: 'on',                 // ⚡ v228.240 승우 빠른 결재: 생각 끔 · 핵심 5줄 · 한 줄 답 'on' | 'off' 예전 (acefast.js)
   aceNoCap: 'on',                // ♾ v228.237 승우 하루 결재 한도 없음: 'on' | 'off' aceCap 번까지 (zenoff.js)

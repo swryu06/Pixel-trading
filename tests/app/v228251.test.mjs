@@ -6,7 +6,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
 const S = await import('../../app/js/store.js'), K = await import('../../app/js/acesign.js'), C = await import('../../app/js/confgate.js'), Z = await import('../../app/js/zlab.js');
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
-const ON = { aceSign: 'code', meetCode: 'on' }, hk = mc => ({ verdict: 'approve', mc }), PARTS = { DIANA: 1, TAPE: 1, TC: 1 };
+const ON = { aceSign: 'code', meetCode: 'on', ksVote: 'off' }, hk = mc => ({ verdict: 'approve', mc }), PARTS = { DIANA: 1, TAPE: 1, TC: 1 };
 const PK = (o = {}) => ({ market: 'KRW-AAA', ticker: { price: 100 }, sf: { ret30m: 0.5, vsVwap60mPct: 0.2, m5: { rsi14: 55 } }, ...o }), NO = { bad: () => [], held: async () => ({ n: 0, held: 0, names: [] }) };
 const sign = (o = {}, mc = { verdict: 'PASS', why: [] }, io = {}) => K.ksSign({ cfg: ON, hk: hk(mc), pick: PK(), row: { cnK: 3, parts: PARTS }, score: 2, need: 1.25, conf: 50, J: { F: { spread: 0.1 } }, ...o }, { ...NO, ...io });
 test('1관문 안전: 추격 · 호가 0.25% · 두꺼운 매도벽', async () => {
@@ -76,11 +76,11 @@ const A = await import('../../app/js/agents.js');
 const pickR = over => ({ market: 'KRW-AAA', name: '에이', f: { chgToday: 3, trend1h: 'up', aboveVwap: true, rsi14: 60, atr: 5, atrPct: 0.5, macdHist: 1, ret24h: 3 }, q: 1, sim: { ref: true, pUp60m: 55 }, team: {}, ticker: { price: 1000, chg24h: 3, value24hKRW: 1e10 }, book: { imbalance: 0.4, spreadPct: 0.05 },
   sf: { price: 1000, ret5m: 0.4, ret15m: 0.6, ret30m: 0.8, ret60m: 1, posIn60mRangePct: 60, vsVwap60mPct: 0.3, value5mVsAvg: 2.5, upBars10m: 6, m5: { rsi14: 58, atrPct: 0.5, aboveEma20: true } }, tape: { buyPct: 65, buyPct1: 66, paceX: 1.6, depthRatio: 1.4 },
   mx: { e1: 1, e5: 1, e15: 1, e60: 1, s1: 1, s5: 1, s15: 1, s60: 1, bb: 0.7, v5: 2.5, atr: 8, h15: [1018], h60: [1025], vt: 1020, sup: 992, w1: 0, w5: 0, r1h: 2, r4h: 3 }, obk: { a: Array.from({ length: 10 }, (_, i) => [1001 + i, 2e6]), b: Array.from({ length: 10 }, (_, i) => [1000 - i, 3e7]), sp: 0.1 }, ...over });
-const run = async (sign = 'code', cons = 'approve', over = {}) => {
+const run = async (sign = 'code', cons = 'approve', over = {}, cx = { ksVote: 'off' }) => {
   mem.clear(); M._mcReset(); const P = [pickR(over)], calls = [], reqs = [], said = [];
   const ans = { CONS: { verdict: cons, reasons: '민호', risk_codes: cons === 'reject' ? ['sell_pressure'] : [], stop: 0, target: 0, size: 1, premortem: '급락', hard: '' }, ACE: { verdict: 'approve', confidence: 80, size: 1, stop: 0, target: 0, reason: 'r', premortem: 'p', risk_codes: [], risk_evidence: '', summary: '삼' }, VIBE: { regime: 'risk_on', summary: 'v', evidence: [], items: [] } };
   const llm = { ready: true, ask: async q => { calls.push(q.who); reqs.push(q); return { json: structuredClone(ans[q.who] || { summary: '', items: P.map(p => ({ market: p.market, score: 2, view: '', evidence: [] })), mood: '', tags: [] }), text: '', model: q.model }; } };
-  const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', meetCode: 'on', aceSign: sign, mode: 'dry', claudeKey: '', prescan: false };
+  const cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', meetCode: 'on', aceSign: sign, ...cx, mode: 'dry', claudeKey: '', prescan: false };
   const ctx = { cfg, snap: { at: new Date().toISOString(), market: { btcChg24h: 1 }, picks: P }, weights: { TARO: { n: 0, w: 1 } }, day: { trades: 0, realized: 0, startEquity: 1e6 }, openCount: 0, today: '2026-12-31', minutesLeft: 300, needConf: 50, zenOff: true, newsFetch: async () => { throw new Error('x'); }, communityFetch: async () => { throw new Error('x'); }, tapeRead: async () => ({ summary: '체결', items: [{ market: 'KRW-AAA', score: 2, view: '', evidence: [] }], data: { 'KRW-AAA': P[0].tape } }) };
   const r = await A.runResearch(llm, ctx, { say: (w, t) => said.push([w, t]), busy: () => {}, note: () => {}, recall: () => [] });
   return { r, calls, reqs, said, ctx };
@@ -90,8 +90,12 @@ test('회의 끝까지: 승우 AI 0번 · 코드가 사고 기록이 남음 · �
   assert.equal(a.r.decision, 'BUY', a.r.ace.summary); assert.ok(a.r.plan.stop_price > 0 && a.r.plan.stop_price < 1000); assert.equal(K.ksBook().rows.length, 1); assert.equal(K.ksBook().rows[0].ok, ok ? 1 : 0); assert.equal(M.aceBook().pend.length, 0);
   const b = await run('haiku'); assert.ok(b.calls.includes('ACE')); assert.equal(K.ksBook().rows.length, 0); assert.equal(M.aceBook().pend.length, 1);
 });
+test('v228.252 회의 끝까지: 헌재 자료 없음이면 거절 · 선물 신호가 있으면 매수', async () => {
+  const on = { ksVote: 'on' }, a = await run('code', 'approve', {}, on); assert.equal(a.r.ace.decision, 'HOLD'); assert.match(a.r.ace.summary, /헌재 0점/); assert.equal(a.calls.includes('NOVA'), false); assert.equal(K.ksBook().rows[0].k, 1);
+  const b = await run('code', 'approve', { deriv: { fundingPct: -0.02, oiChg4hPct: 5 } }, on), t = b.r.board[0]; assert.ok(t.parts.LEVI > 0, JSON.stringify(t.parts)); assert.equal(K.ksBook().rows[0].b, b.r.board[0].cnK != null ? t.cnK - 1 : K.ksBuy(t) - (t.parts.DIANA > 0 && t.parts.TAPE > 0 ? 1 : 0)); assert.equal(b.r.ace.decision, 'BUY', b.r.ace.summary);
+});
 test('대기 작전 결재도 코드 · 승우 AI 0번', async () => {
-  const mk = async (w, cfgX = {}) => { mem.clear(); const calls = [], p = pickR(), cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', meetCode: 'on', mode: 'dry', ...cfgX };
+  const mk = async (w, cfgX = { ksVote: 'off' }) => { mem.clear(); const calls = [], p = pickR(), cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', meetCode: 'on', mode: 'dry', ...cfgX };
     const llm = { ready: true, ask: async q => { calls.push(q.who); return { json: { verdict: 'approve', reasons: '', risk_codes: [], stop: 0, target: 0, size: 1, premortem: '', hard: '', confidence: 80, summary: '' }, model: q.model }; } };
     const r = await A.waitReview(llm, { cfg, weights: {}, day: { trades: 0, realized: 0, startEquity: 1e6 }, openCount: 0, needConf: 50, zenOff: true, newsFetch: async () => { throw new Error('x'); } }, { market: p.market, name: p.name, entry: 1000, ref: 1005, setAt: Date.now(), scalp: true, kind: 'dip', meetTotal: 2, need: 1.25, cnK: 4, views: {}, ...w }, p, { stop_price: 992, target_price: 1018 }, { say: () => {}, busy: () => {}, note: () => {} }); return { r, calls, p }; };
   const a = await mk({}); assert.equal(a.calls.includes('ACE'), false); assert.equal(a.r.decision, 'BUY', a.r.summary); assert.equal(a.p.ksg, 1); assert.equal(K.ksBook().rows[0].v, 'w');
