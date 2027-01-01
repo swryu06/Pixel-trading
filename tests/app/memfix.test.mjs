@@ -158,3 +158,36 @@ test('지금 걸려 있는 예전 정지(이유 글만 · cause 없음)도 풀�
   assert.match(read('app/js/srvhost.js'), /const storm = mxStorm\(kw\)/);
   assert.ok(Engine.prototype.mxInst && Engine.prototype.mxCheck);
 });
+
+// 🔧 v228.266
+class G extends F { constructor() { super(); this.breaker = new CircuitBreaker(() => ({ enabled: true, hardStop: true, errorStormLimit: 3, repeatedToolLimit: 3 })); } exitFailed() { this.xf = (this.xf || 0) + 1; } }
+const sellTry = (f, e, m = 'KRW-STRN') => { f.breaker.recordToolUse('FIRM', 'order', { market: m, side: 'ask' }); if (e) { f.fail(e); f.exitFailed({ market: m }, e); } };
+const reps = f => f.breaker.get('FIRM').repeatCount;
+const askErr = async st => new Bithumb({}, async () => { if (!st) throw new TypeError('Failed to fetch'); return { ok: false, status: st, text: async () => '{"error":{"name":"x","message":"x"}}' }; })._do('POST', '/v1/orders', { body: { market: 'KRW-STRN', side: 'ask' } }).catch(e => e);
+MX.mxInstall(G); G.prototype.exitFailed = F.prototype.exitFailed; // F 에 붙은 것 (exitFailed 없이도 안 죽음)
+
+test('🔧 266 빗썸 끊김 중 손절 재시도는 반복 주문·오류 폭풍으로 안 셈 · 정지까지 안 감', async () => {
+  const f = new G(); let lvl = 'healthy';
+  for (let i = 0; i < 20; i++) { sellTry(f, await askErr(i % 2 ? 500 : 0)); lvl = f.breaker.tick([{ agentId: 'FIRM', sample: { ts: i * 10e3 }, progressing: true }], i * 10e3)[0].state.level; }
+  assert.equal(reps(f), 1); assert.equal(errs(f), 0); assert.equal(lvl, 'healthy'); assert.equal(f.mxAskN, 19);
+});
+test('🔧 266 진짜 거절(4xx)은 예전처럼 셈 · 끊김 뒤 거절이 오면 바로 다시 셈 · 매수 쪽은 그대로', async () => {
+  const f = new G(), rej = await askErr(400); assert.equal(MX.mxAskDown(rej), false);
+  for (let i = 0; i < 4; i++) sellTry(f, rej);
+  assert.equal(reps(f), 4); assert.equal(errs(f), 4);
+  const g = new G(); sellTry(g, await askErr(500)); sellTry(g, rej); assert.equal(reps(g), 1); sellTry(g, rej); sellTry(g, rej); assert.equal(reps(g), 3, '거절 뒤엔 셈');
+  const h = new G(); h.down = true; sellTry(h, rej); sellTry(h, rej); assert.equal(reps(h), 2, '끊김 표시 중이어도 4xx 는 셈');
+  const b = new G(); sellTry(b, await askErr(500)); for (let i = 0; i < 3; i++) b.breaker.recordToolUse('FIRM', 'order', { market: 'KRW-STRN', side: 'bid' }); assert.equal(reps(b), 3);
+  const buy = await new Bithumb({}, async () => { throw new TypeError('x'); })._do('POST', '/v1/orders', { body: { side: 'bid' } }).catch(e => e); assert.equal(MX.mxAskDown(buy), false);
+});
+test('⏸ 266 자동 멈춤이 안 풀리면 30분마다 · 이유와 푸는 방법 · 대표님 멈춤·서버 비우기는 안 보냄', () => {
+  const f = new G(), out = [], t0 = Date.now(), tell = t => out.push(t);
+  f.st = { kill: true, killWhy: { by: 'breaker', why: '서킷 브레이커 (같은 주문이 반복 거절됨)', at: t0 } };
+  for (let m = 1; m <= 95; m++) f.mxRemind(t0 + m * MIN, tell);
+  assert.equal(out.length, 3); assert.match(out[0], /30분째/); assert.match(out[0], /반복 거절/); assert.match(out[0], /▶ 새 매수 다시/);
+  f.st = JSON.parse(JSON.stringify(f.st)); assert.equal(f.mxRemind(t0 + 96 * MIN, tell), false, '다시 열어도 이어 셈');
+  for (const by of ['owner', 'drain', 'lease', 'boot']) { f.st = { kill: true, killWhy: { by, at: t0 } }; assert.equal(f.mxRemind(t0 + 99 * MIN, tell), false); }
+  f.st = { kill: false, killWhy: null }; assert.equal(f.mxRemind(t0 + 99 * MIN, tell), false);
+  assert.equal(MX.killHow({ by: 'lease', why: '폰이 실전 매매 중' }), '');
+  assert.match(MX.killHow({ by: 'breaker', why: '서킷 브레이커 (오류가 연달아 남)' }), /20분 뒤 저절로/);
+});

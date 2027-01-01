@@ -92,7 +92,9 @@ export function liveFill(st, o, x, now, rep = [], real = null) {
   if (q > 0 && gross > 0) {
     if (o.side === 'BUY') {
       const all = gross + fee, basis = b.avgCost * b.qty + all;
-      b.qty = r8(b.qty + q); b.avgCost = r6(basis / b.qty); b.cash = r6(Math.max(0, b.cash - all)); if (!b.t0) b.t0 = now;
+      // 🔧 v228.266 수수료가 주문 금액 위에 붙어 이 칸 현금보다 더 나갔으면 모자란 만큼 다른 칸 대기 현금에서 뺌 (예전: 0 에서 멈춰 장부가 토스보다 $1~2 많아짐 → '장부 ≠ 토스' 로 매도까지 멈춤)
+      const over = r6(all - b.cash);
+      b.qty = r8(b.qty + q); b.avgCost = r6(basis / b.qty); b.cash = r6(Math.max(0, b.cash - all)); if (over > 0) takeCash(st, over); if (!b.t0) b.t0 = now;
       st.trades.push({ id: `${o.k}:${o.d}:buy:live${o.grp ? `:${o.cid}` : ''}`, d: o.d, t: now, wal: w, sym: s, side: 'buy', why: o.why, px: r6(px), fillPx: r6(px), qty: r8(q), usd: r2(all), cost: r2(fee), live: true });
     } else {
       const got = r6(gross - fee), basis = b.avgCost * Math.min(q, b.qty), t0 = b.t0 || now;
@@ -209,6 +211,8 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss, save = n
   const C = liveCfg(cfg), rep = [], urgent = [], notes = [], real = [];
   if (!st?.live || typeof toss !== 'function') return { st, rep, urgent, notes, real, fx: 0 };
   const dep0 = new Set((st.deps || []).map(x => x.id));
+  // 🔧 v228.266 예전에 장부로 다시 들어온 0.0001주 이하 자투리 정리 (그 칸에 안 끝난 주문이 없을 때만)
+  for (const [w, s] of V1.keys) { const b = st.w[w][s]; if (b.qty > 0 && b.qty <= TOLQ && !Object.values(st.live.orders || {}).some(o => !o.final && o.k === `${w}.${s}`)) { b.qty = 0; b.avgCost = 0; b.t0 = 0; } }
   // ① 판단·계획 (모의와 같은 코드 · 체결은 안 함)
   if (barsBy?.SPXL?.length) {
     const r = v1Step(st, barsBy, now, { cfg: C, exec: 'live' }); st = r.st;
@@ -270,7 +274,7 @@ export async function liveRun({ st, barsBy = null, now, cfg = {}, toss, save = n
         if (st.bh?.[a.sym]?.qty > 0) st.bh[a.sym].qty = r8(st.bh[a.sym].qty * a.r);
       }
       notes.push(`${AI_BY}: ✂ ${a.sym} 분할 ${a.r >= 1 ? `${a.r}:1` : `1:${Math.round(1 / a.r)}`} → 장부 수량·평단 맞춤 (토스 기준)`); }
-    else if (a.kind === 'round') { const w = SYM_W[a.sym], b = st.w[w][a.sym]; b.qty = r8(Math.max(0, a.to)); if (!(b.qty > 1e-8)) { b.qty = 0; b.avgCost = 0; b.t0 = 0; } }
+    else if (a.kind === 'round') { const w = SYM_W[a.sym], b = st.w[w][a.sym]; b.qty = r8(Math.max(0, a.to)); if (!(b.qty > TOLQ)) { /* 🔧 v228.266 다 판 뒤 토스에 남은 0.0001주 이하 자투리를 다시 장부에 안 넣음 ('내일 전량 매도' 가 날마다 반복되던 것) */ b.qty = 0; b.avgCost = 0; b.t0 = 0; } }
     else if (a.kind === 'cashround') st.w.vault.VOO.cash = r6(Math.max(0, st.w.vault.VOO.cash + a.usd));
     else if (a.kind === 'div') {
       // 🔴 v228.177 작은 달러 늘어남: 토스 거래내역으로 배당인지 입금인지 (1시간 기억) · 입금이면 장부에 안 넣고 '이번 달 적립' 기록을 기다림

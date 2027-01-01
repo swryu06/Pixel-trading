@@ -15,6 +15,7 @@ import { isBkM } from './autobak.js'; // 💾 v228.17 자동 백업 터널 (ackA
 import { isRcM, makeRecHost, adoptMerge, REC_KEYS } from './recrecover.js'; // 🧾 v228.x 잃은 기록 찾기 터널 (ackAudit 'KRW-ZZRC…') · 켜기 때 서버 기록 안 지움
 import { bigWaitsOf } from './biglane.js'; // 📈 v228.9 큰 코인 눌림·반등 대기 → 폰 차트 탭
 import { ebSum, isEbM, ebTunnel, ebAdd, ebFlush } from './errbox.js'; // 🧯 v228.19 서버 오류함 (요약은 st 'eb' · 전체는 ackAudit 터널 'KRW-ZZEBL..')
+import { killHow } from './memfix.js';
 import { tgRisk } from './notify.js'; // ⏸ v228.34 자동 멈춤 이유 → 텔레그램 (위험 알림)
 import { mxStorm } from './memfix.js'; // 🚑 v228.147 오류 폭풍 브레이커 정지
 import { wbOut, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 (결정 카드·차트 · 보기만)
@@ -1109,7 +1110,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
       const sl = stSlice(engine, { trades: trades(), now: now(), exitOnly: !!drained }), d = {};
       if (!started) delete sl.run; // ⏸ v228.34 start 전 (잠깐 멈춤 값) 은 안 보냄
       { const kw = started && engine.st?.kill ? engine.st.killWhy : null; // ⏸ v228.34 자동 멈춤(브레이커·폰 지킴이 등)은 콘솔 + 텔레그램에 이유 (대표님 멈춤 · 업데이트 잠깐 멈춤은 빼고)
-        if (kw && kw.by && kw.by !== 'owner' && kw.by !== 'drain' && kw.at !== kwSaid) { kwSaid = kw.at; const t = `⏸ 새 매수 자동 멈춤: ${String(kw.why || kw.by).slice(0, 80)}`; log(`${t} · 보유 손절·정리는 계속 (▶ 새 매수 다시로 풀어요)`); tgRisk(`${t} · 보유 손절·정리는 계속`, `kw:${kw.at}`, engine.cfg); } }
+        if (kw && kw.by && kw.by !== 'owner' && kw.by !== 'drain' && kw.at !== kwSaid) { kwSaid = kw.at; const t = `⏸ 새 매수 자동 멈춤: ${String(kw.why || kw.by).slice(0, 80)}`, how = killHow(kw); /* ⏸ v228.266 푸는 방법까지 · 안 풀리면 30분마다 다시 (memfix.js) */ log(`${t} · 보유 손절·정리는 계속 (▶ 새 매수 다시로 풀어요)`); tgRisk(`${t} · 보유 손절·정리는 계속${how ? `\n👉 ${how}` : ''}`, `kw:${kw.at}`, engine.cfg); } }
       if (tap.office.cn) sl.cn = tap.office.cn; // 🤝 v228.17 합의 카드도 st 로 (바뀔 때만 · 따로 보냄) → 회의 중 폰이 늦게 붙거나 ui 프레임을 놓쳐도 이번 회의 합의가 옴
       if (acNow()) sl.ac = acVal; // 💾 v228.20 캐시 요약 (바뀔 때만 · 따로 보냄)
       if (awNow()) sl.aw = awVal; // 🧾 v228.26 비용(원) 요약 (바뀔 때만 · 따로 보냄)

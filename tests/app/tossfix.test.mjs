@@ -375,3 +375,26 @@ test('검토 1: \'토스에 없음\' 으로 닫은 주문인데 토스에 이 �
   const B2 = broker({ usd: 1000 }); const r2 = await LV.liveRun({ st: st2, now: NOW, cfg: { stockLive: true }, toss: B2.fn });
   assert.equal(B2.calls.filter(c => c[0] === 'order').length, 1, JSON.stringify([r2.notes, r2.rep, r2.st.live.block, r2.st.pend])); void f;
 });
+
+// 🔧 v228.266 수수료 · 자투리
+const feeB = (o, c) => { const B = broker(o), f0 = B.fn; B.fn = async (op, a) => { const r = await f0(op, a); if (op === 'order' && r.ok && !r.again) B.usd -= B.orders.get(a.cid).fu * c; if (op === 'get' && r.ok) r.comm = B.orders.get(a.cid).fu * c; return r; }; return B; };
+test('🔧 266 수수료가 주문 금액 위에 붙어도 장부 현금 = 토스 · 멈춤·환전 알림 없음', async () => {
+  let st = liveSt({ cash: { 'vault.VOO': 1400, 'core.SPXL': 1000, 'swing.NVDL': 30 }, pend: { 'vault.VOO': { act: 'buy', atD: '2026-12-29', sigD: '2026-12-28' }, 'core.SPXL': { act: 'buy', atD: '2026-12-29', sigD: '2026-12-28' } } });
+  const B = feeB({ usd: 2430 }, 0.001), txt = [];
+  for (let i = 0; i < 4; i++) { const r = await run(st, B, NOW + i * 1800e3); st = r.st; txt.push(...r.notes, ...r.urgent); }
+  assert.equal(B.orders.size, 2); assert.ok(Math.abs(cashOf(st) - B.usd) < 0.02, `${cashOf(st)} / ${B.usd}`);
+  assert.equal(st.live.block, null); assert.ok(!txt.some(t => /환전 필요|장부 ≠/.test(t)), txt.join('\n'));
+  for (const [w, s] of M.V1.keys) assert.ok(st.w[w][s].cash >= 0);
+});
+test('🔧 266 장부가 정말 크게 다르면 예전처럼 멈춤', async () => {
+  let st = liveSt({ cash: { 'vault.VOO': 500 } }); const B = broker({ usd: 400 });
+  for (let i = 0; i < 2; i++) st = (await run(st, B, NOW + i * 1800e3)).st;
+  assert.equal(st.live.block?.code, 'reconcile');
+});
+test('🔧 266 다 판 뒤 토스에 남은 0.000001주는 장부에 안 넣음 · 진짜 보유는 그대로', async () => {
+  let st = liveSt({ cash: { 'vault.VOO': 0 } }); const B = broker({ hold: { TQQQ: 0.000001 } });
+  st = (await run(st, B)).st; assert.equal(st.w.core.TQQQ.qty, 0);
+  st.w.core.TQQQ = { cash: 0, qty: 0.000001, avgCost: 80, t0: 1 }; st = (await run(st, B, NOW + 1800e3)).st; 
+  assert.ok(st.live.block === null); assert.equal(st.w.core.TQQQ.qty, 0, '이미 들어와 있던 자투리도 정리');
+  B.hold.TQQQ = 2.000001; st.w.core.TQQQ = { cash: 0, qty: 2, avgCost: 80, t0: 1 }; st = (await run(st, B, NOW + 3600e3)).st; assert.ok(Math.abs(st.w.core.TQQQ.qty - 2.000001) < 1e-8);
+});

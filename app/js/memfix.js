@@ -9,10 +9,10 @@
 //     이 버전을 받기 전에 걸려 있던 오류 폭풍 정지도 같음 (이유 글 '오류가 연달아 남' 으로 앎)
 //  가벼운 모듈 (bithumb · notify · store) · 엔진에는 simpass installSp 자리에서 붙음 · engine.js·broker.js·notify.js 안 바꿈 · 어떤 오류도 매매로 안 던짐
 import { Bithumb } from './bithumb.js';
-import { tgSend, tgReady } from './notify.js';
+import { tgSend, tgReady, tgRisk } from './notify.js';
 import { srvView } from './store.js';
 
-export const MX = Object.freeze({ healMs: 20 * 60e3, seenMs: 2 * 60e3, tickMaxMs: 60e3, okFreshMs: 30e3 });
+export const MX = Object.freeze({ healMs: 20 * 60e3, seenMs: 2 * 60e3, tickMaxMs: 60e3, okFreshMs: 30e3, askMs: 3 * 60e3, remindMs: 30 * 60e3 });
 export const MX_MSG = '✅ 오류가 멎어 새 매수 다시 (서킷 브레이커 자동 풀림)';
 
 // 잠깐 지나가는 조회 실패인가 (GET 만 · 인증·키 오류는 아님)
@@ -23,6 +23,23 @@ export function mxTransient(e) {
   if (e.timeout || e.kind === 'network') return true;
   const st = +e.status || 0;
   return e.kind === 'api' && (st >= 500 || st === 429);
+}
+// 🔧 v228.266 매도가 빗썸 끊김(5xx · 429 · 응답 없음 · 연결 못 함)으로 실패했나 → 다시 파는 것은 '이상한 반복 주문' 이 아님
+//  빗썸이 진짜로 거절(4xx)한 매도·매수 쪽 실패는 아님 (예전처럼 셈)
+export function mxAskDown(e) {
+  if (mxTransient(e)) return true;
+  if (!e || typeof e !== 'object' || e.askTx !== true) return false;
+  const st = +e.status || 0;
+  return e.timeout === true || e.kind === 'network' || (e.kind === 'api' && (st >= 500 || st === 429));
+}
+// ⏸ v228.266 자동 멈춤을 푸는 방법 (텔레그램)
+export function killHow(kw) {
+  if (mxStorm(kw)) return '오류가 멎으면 20분 뒤 저절로 풀려요 · 바로 풀려면 앱에서 ▶ 새 매수 다시';
+  if (kw?.by === 'keychk') return '빗썸 API 키 설정(출금 꺼짐 · 만료일)을 확인한 뒤 앱에서 ▶ 새 매수 다시';
+  if (kw?.by === 'labmj') return '앱에서 자가 진단 결과를 확인한 뒤 ▶ 새 매수 다시';
+  if (kw?.by !== 'breaker') return ''; // 폰이 매매 중 · 서버 확인 등은 스스로 풀리는 멈춤 → 누르라고 안 함
+  if (/비용/.test(String(kw?.why || ''))) return 'AI 비용을 확인한 뒤 앱에서 ▶ 새 매수 다시 · ⚡오토가 켜졌는지도 확인';
+  return '빗썸이 정상인지 본 뒤 앱에서 ▶ 새 매수 다시 · ⚡오토가 켜졌는지도 확인';
 }
 // 오류 폭풍으로 걸린 브레이커 정지인가 (비용 한도·반복 거절은 아님)
 export function mxStorm(kw) {
@@ -47,17 +64,35 @@ export function mxInstall(Engine) {
     if (typeof d0 === 'function' && !B.mxDo) {
       B.mxDo = 1;
       B._do = async function (method, ...a) {
-        try { return await d0.call(this, method, ...a); } catch (e) { try { if (method === 'GET' && e && typeof e === 'object') e.rd = true; } catch { /* 그대로 */ } throw e; }
+        try { return await d0.call(this, method, ...a); } catch (e) { try { if (method === 'GET' && e && typeof e === 'object') e.rd = true; else if (method === 'POST' && a[1]?.body?.side === 'ask' && e && typeof e === 'object') e.askTx = true; } catch { /* 그대로 */ } throw e; }
       };
     }
   } catch { /* 예전대로 셈 */ }
   const f0 = P.fail;
   if (typeof f0 === 'function') P.fail = function (e) {
     try {
-      if (mxTransient(e)) { this.mxSkip = (this.mxSkip || 0) + 1; return e; }
+      if (mxAskDown(e)) { this.mxSkip = (this.mxSkip || 0) + 1; return e; }
       if (!e?.bookSkip) this.mxBadAt = Date.now();
     } catch { /* 예전대로 */ }
     return f0.call(this, e);
+  };
+  // 🔧 v228.266 빗썸이 끊긴 동안의 매도 재시도는 '같은 주문 반복' 으로 안 셈 (예전: 손절을 10초마다 다시 팔다가 새 매수 멈춤 · 오토 꺼짐 · 저절로 안 풀림)
+  //  첫 매도는 예전처럼 셈 · 진짜 거절(4xx)이 오면 바로 다시 셈 · 매도 자체는 그대로 계속 시도
+  const x0 = P.exitFailed;
+  P.exitFailed = function (pos, e, ...a) {
+    try {
+      const m = pos?.market, k = (this.mxAsk ||= {}), rej = +e?.status >= 400 && +e?.status < 500 && +e?.status !== 429;
+      if (m) { if (mxAskDown(e) || (this.down && !rej)) k[m] = Date.now(); else delete k[m]; }
+      const b = this.breaker;
+      if (b && !b.mxTool && typeof b.recordToolUse === 'function') {
+        b.mxTool = 1; const r0 = b.recordToolUse, eng = this;
+        b.recordToolUse = function (id, tool, inp, ...z) {
+          if (tool === 'order' && inp?.side === 'ask' && Date.now() - (eng.mxAsk?.[inp.market] || 0) < MX.askMs) { eng.mxAskN = (eng.mxAskN || 0) + 1; return undefined; }
+          return r0.call(this, id, tool, inp, ...z);
+        };
+      }
+    } catch { /* 예전대로 셈 */ }
+    return x0?.call(this, pos, e, ...a);
   };
   // ② 겹친 점검 건너뛰기 · ③ 점검마다 자동 풀림 확인
   const t0 = P.tick;
@@ -75,6 +110,7 @@ export function mxInstall(Engine) {
     } finally {
       if (this.mxRun === me) this.mxRun = 0;
       try { this.mxCheck(); } catch { /* 매매 그대로 */ }
+      try { this.mxRemind(); } catch { /* 알림만 */ }
     }
   };
   P.mxCheck = function (now = Date.now()) {
@@ -90,6 +126,17 @@ export function mxInstall(Engine) {
     const from = Math.max(+kw.okFrom || now, +kw.at || 0, +this.mxBadAt || 0);
     if (now - from < MX.healMs || now - this.mxFirst < MX.seenMs) return false;
     return this.mxRelease(kw, now);
+  };
+  // ⏸ v228.266 자동 멈춤이 안 풀렸으면 30분마다 텔레그램 (첫 알림은 srvhost · 서킷 브레이커 · 키 점검 · 자가 진단 멈춤만 · 마지막 알림 시각은 저장)
+  P.mxRemind = function (now = Date.now(), tell = tgRisk) {
+    const kw = this.st?.killWhy;
+    if (!this.st?.kill || !['breaker', 'keychk', 'labmj'].includes(kw?.by) || srvView()) return false;
+    const last = Math.max(+kw.at || 0, +kw.remAt || 0);
+    if (!(last > 0)) { kw.remAt = now; return false; }
+    if (now - last < MX.remindMs) return false;
+    kw.remAt = now; try { this.save?.(); } catch { /* 다음 저장에 */ }
+    tell(`⏸ 새 매수가 아직 멈춰 있어요 (${Math.round((now - (+kw.at || now)) / 60e3)}분째): ${String(kw.why || kw.by).slice(0, 80)} · 보유 손절·정리는 계속\n👉 ${killHow(kw)}`, `kwr:${now}`, this.cfg || {});
+    return true;
   };
   P.mxRelease = function (kw, now = Date.now()) {
     const au = this.st.auto;
