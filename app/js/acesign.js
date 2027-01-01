@@ -18,6 +18,7 @@ import { hotNow, hourRets, corrOf } from './simgate.js';
 import { spBarsOf } from './simpass.js';
 import { normCandles } from './ta.js';
 import { tfRow, tfAdd } from './talkfix.js';
+import { keOn, keOk, keSet, keTick } from './ksease.js'; // 🙋 v228.257
 
 export const KS = Object.freeze({ key: 'aceSignLog', keep: 500, n: 20, again: 10, base: 1.4, run: 5, runStep: 2, half: 0.5, minKRW: 6000, everyMs: 30e3, gradeMin: 60, dropMin: 90,
   spread: 0.25, max: 1.2, lead: 1.5, buy1: 60, bidX: 1.5, vn: 30, keepK: 300, badDays: 3, badMin: 30, badK: 0.7, badMs: 600e3, corr: 0.8, same: 2, fetchMax: 12, timeoutMs: 4000 }); // base: 대표님이 정한 비교선 (1만원당 원)
@@ -56,6 +57,12 @@ export async function sameHeld(m, { eng = ENG, barsOf = spBarsOf, now = Date.now
   const [me, ...R] = await Promise.all([m, ...held].map(ret)), C = R.map((r, i) => [held[i], me && r ? corrOf(me, r) : null]), hit = C.filter(c => c[1] != null && c[1] >= KS.corr).sort((a, b) => b[1] - a[1]);
   return { dup: false, n: hit.length, held: held.length, unk: C.filter(c => c[1] == null).length, names: hit.map(c => c[0].replace('KRW-', '')) };
 }
+// 🙋 v228.257 심사 전에 2관문을 지날 수 있는 후보인지 (지금 가진 숫자로만 · 순서에만 씀)
+export function ksLike(row, { cfg, need, spread = null, wt } = {}, bad = badNow()) {
+  if (!row?.parts) return false; const v = votesOf(row), one = kvOn(cfg) ? oneVote(row, bad, wt) : null, a0 = adjScore(row, row.total, bad, wt), adj = one ? r2(a0 - one) : a0, b0 = ksBuy(row), buy = one ? b0 - 1 : b0, levi = v[CS_STAFF.indexOf('LEVI')];
+  return fin(adj) && fin(need) && adj >= need && !(kvOn(cfg) && levi === 0) && (buy >= MEET_CONFIG.ace.cheer || keOk({ adj, need, buy, one, levi, spread }));
+}
+export const ksFirst = cfg => ksOn(cfg) && keSet(cfg);
 // ── 결재 한 번 → { a: 승우 답과 같은 모양, log: 기록 한 줄 } · hk: 리스크 위원회 결론 (회의 코드가 못 돌았으면 위원회 결론으로)
 export async function ksSign({ cfg, hk, pick, row, score, need, J = null, conf, via = 'm', wt }, io = {}) {
   if (!ksOn(cfg) || !hk) return null;
@@ -64,13 +71,14 @@ export async function ksSign({ cfg, hk, pick, row, score, need, J = null, conf, 
   const bad = (io.bad || badNow)(), buy0 = ksBuy(row), adj0 = adjScore(row, score, bad, wt), low = bad.filter(k => row?.parts && votesOf(row)[CS_STAFF.indexOf(k)] > 0).map(k => KO[k] || k);
   const kv = kvOn(cfg), one = kv ? oneVote(row, bad, wt) : null, adj = one ? r2(adj0 - one) : adj0, buy = one ? buy0 - 1 : buy0, lv0 = kv && !!row?.parts && votesOf(row)[CS_STAFF.indexOf('LEVI')] === 0, t1 = one ? ' · 재윤·하준은 1표' : '';
   const s20 = V.verdict === 'REJECT' || !fin(adj0) || !fin(need) || adj0 < need || !(buy0 >= MEET_CONFIG.ace.cheer); // 예전 규칙으로도 거절인가
-  const s2 = V.verdict === 'REJECT' ? `리스크 기각${arr(V.why).length ? ` (${String(V.why[0]).slice(0, 50)})` : ''}` : !fin(adj) || !fin(need) ? '점수를 못 읽음' : lv0 && !s20 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : adj < need ? `점수 ${adj} < 기준 ${r2(need)}${t1}${adj0 < score - 0.005 && score >= need ? ` (${low.join('·')} 성적 나빠 ${r2(score)}에서 줄임)` : ''}` : !(buy >= MEET_CONFIG.ace.cheer) ? `찬성 ${buy ?? 0}명뿐${t1}` : lv0 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : '';
-  let s3 = '', H = null; if (!s1 && !s20) { try { H = await (io.held || sameHeld)(pick.market); } catch { H = null; } s3 = H?.dup ? '이미 가진 코인' : H?.n >= KS.same ? `보유 ${H.names.slice(0, 2).join('·')}와 1시간 흐름이 비슷함` : ''; }
-  const ob = J?.F?.ob, sum = xs => arr(xs).reduce((t, x) => t + x[1], 0), bx = ob && sum(ob.a) > 0 ? sum(ob.b) / sum(ob.a) : null, strong = V.verdict === 'PASS' && adj >= need + KS.lead && J?.F?.buy1 >= KS.buy1 && bx >= KS.bidX;
-  const k = kv && !s1 && !s20 && !s3 ? 1 : 0, ok = !s1 && !s2 && !s3, z = ok ? (V.verdict === 'REDUCE' ? V.k : strong ? KS.max : 1) : 0, g = [s1 ? 0 : 1, s2 ? 0 : 1, s1 || s2 ? null : s3 ? 0 : 1], mk = x => (x == null ? '–' : x ? '✅' : '❌');
-  const why = ok ? `점수 ${adj}(기준 ${r2(need)}) · 찬성 ${buy}명 · ${V.minOnly ? '리스크 경고라 6,000원' : V.verdict === 'REDUCE' ? `리스크 줄이기 ×${V.k}` : strong ? `강한 통과 ×${KS.max}` : '기본 ×1'}` : s1 || s2 || s3, t = `[코드결재 ${ok ? '승인' : '거절'} | ${why} | 1안전 ${mk(g[0])} 2합의 ${mk(g[1])} 3분산 ${mk(g[2])}]`, px = +pick?.ticker?.price, p = +pick?.sim?.pUp60m;
-  return { tf: ok ? tfRow(J, hk.mc) : null, a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, noCal: true },
-    log: { m: pick?.market, ok: ok ? 1 : 0, g: g.map(x => (x == null ? '-' : x)).join(''), w: why.slice(0, 90), s: fin(score) ? r2(score) : null, a: adj, n: fin(need) ? r2(need) : null, b: buy, ...(k ? { k } : {}), z: r2(z), v: via, ...(px > 0 ? { px } : {}), ...(p > 0 && p <= 100 ? { p: r2(p / 100) } : {}), ...(H?.unk ? { u: H.unk } : {}) } };
+  const e2 = !s1 && V.verdict !== 'REJECT' && !!row?.parts && (io.ease || keOn)(cfg) && keOk({ adj, need, buy, one, levi: votesOf(row)[CS_STAFF.indexOf('LEVI')], spread: sp }); // 🙋 v228.257 찬성 1명만 모자람 → 6,000원
+  const s2 = e2 ? '' : V.verdict === 'REJECT' ? `리스크 기각${arr(V.why).length ? ` (${String(V.why[0]).slice(0, 50)})` : ''}` : !fin(adj) || !fin(need) ? '점수를 못 읽음' : lv0 && !s20 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : adj < need ? `점수 ${adj} < 기준 ${r2(need)}${t1}${adj0 < score - 0.005 && score >= need ? ` (${low.join('·')} 성적 나빠 ${r2(score)}에서 줄임)` : ''}` : !(buy >= MEET_CONFIG.ace.cheer) ? `찬성 ${buy ?? 0}명뿐${t1}` : lv0 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : '';
+  let s3 = '', H = null; if (!s1 && (!s20 || e2)) { try { H = await (io.held || sameHeld)(pick.market); } catch { H = null; } s3 = H?.dup ? '이미 가진 코인' : H?.n >= KS.same ? `보유 ${H.names.slice(0, 2).join('·')}와 1시간 흐름이 비슷함` : ''; }
+  const ob = J?.F?.ob, sum = xs => arr(xs).reduce((t, x) => t + x[1], 0), bx = ob && sum(ob.a) > 0 ? sum(ob.b) / sum(ob.a) : null, strong = !e2 && V.verdict === 'PASS' && adj >= need + KS.lead && J?.F?.buy1 >= KS.buy1 && bx >= KS.bidX;
+  const k = kv && !s1 && !s20 && !s3 ? 1 : 0, ok = !s1 && !s2 && !s3, z = ok ? (V.verdict === 'REDUCE' ? V.k : e2 ? KS.half : strong ? KS.max : 1) : 0, g = [s1 ? 0 : 1, s2 ? 0 : 1, s1 || s2 ? null : s3 ? 0 : 1], mk = x => (x == null ? '–' : x ? '✅' : '❌');
+  const why = ok ? `점수 ${adj}(기준 ${r2(need)}) · 찬성 ${buy}명 · ${e2 ? `1명 모자라지만 호가 차이 ${sp}% → 6,000원` : V.minOnly ? '리스크 경고라 6,000원' : V.verdict === 'REDUCE' ? `리스크 줄이기 ×${V.k}` : strong ? `강한 통과 ×${KS.max}` : '기본 ×1'}` : s1 || s2 || s3, t = `[코드결재 ${ok ? '승인' : '거절'} | ${why} | 1안전 ${mk(g[0])} 2합의 ${mk(g[1])} 3분산 ${mk(g[2])}]`, px = +pick?.ticker?.price, p = +pick?.sim?.pUp60m;
+  return { ...(ok && e2 ? { e2: 1 } : {}), tf: ok ? tfRow(J, hk.mc) : null, a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, noCal: true },
+    log: { m: pick?.market, ok: ok ? 1 : 0, g: g.map(x => (x == null ? '-' : x)).join(''), w: why.slice(0, 90), s: fin(score) ? r2(score) : null, a: adj, n: fin(need) ? r2(need) : null, b: buy, ...(k ? { k } : {}), ...(e2 ? { e: 1 } : {}), z: r2(z), v: via, ...(px > 0 ? { px } : {}), ...(p > 0 && p <= 100 ? { p: r2(p / 100) } : {}), ...(H?.unk ? { u: H.unk } : {}) } };
 }
 // over: 코드 결재 뒤 다른 안전 규칙(큰 악재 등)이 막은 이유
 export function ksNote(K, over = '', now = Date.now()) {
@@ -85,7 +93,7 @@ export function ksGrade(rows, eng, now = Date.now()) {
 }
 // ── 실전 성적 (일지 → 코드가 결재한 진짜 거래만) ─────
 export function ksSum(trades, b = ksBook()) {
-  const at = t => Date.parse(t.at) || 0, T = arr(trades).filter(t => t?.ai?.ks && t.mode === 'live' && !t.gone && t.pct != null && fin(+t.pct) && at(t) >= b.since).sort((x, y) => at(x) - at(y));
+  const at = t => Date.parse(t.at) || 0, T = arr(trades).filter(t => t?.ai?.ks && !t.ai.ks2 /* 🙋 따로 셈 */ && t.mode === 'live' && !t.gone && t.pct != null && fin(+t.pct) && at(t) >= b.since).sort((x, y) => at(x) - at(y));
   let run = 0; for (const t of [...T].reverse()) { if (+t.pct < 0) run++; else break; }
   const n = T.length, per = n ? r2(T.reduce((s, t) => s + +t.pct, 0) / n * 100) : null; return { n, win: n ? T.filter(t => +t.pct > 0).length / n : 0, per, run, half: run >= KS.run, review: n >= KS.n && per < KS.base };
 }
@@ -116,26 +124,26 @@ export function ksTick(eng, now = Date.now(), { tg = tgRisk } = {}) {
 }
 // 5연패: 주문 직전 금액 절반 (최소 6,000원 · 나눠 사기 계획은 합쳐서 한 번 · 손절선 그대로)
 export function ksHalf(pd, x) {
-  if (!pd?.ai?.ks || !x?.half || !(+pd.krw > 0)) return false; const tot = +pd.krw + (+pd.split?.rest || 0), to = Math.max(KS.minKRW, Math.floor(tot * KS.half)); if (to >= tot) return false;
+  if (!pd?.ai?.ks || pd.ai.ks2 || !x?.half || !(+pd.krw > 0)) return false; const tot = +pd.krw + (+pd.split?.rest || 0), to = Math.max(KS.minKRW, Math.floor(tot * KS.half)); if (to >= tot) return false;
   const k = to / +pd.krw; delete pd.split; delete pd.dca; pd.krw = to; if (fin(pd.maxLossKRW)) pd.maxLossKRW = Math.round(pd.maxLossKRW * k); pd.ai = { ...pd.ai, ksh: 1 }; return true;
 }
 export function ksInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.__ksIn) return; P.__ksIn = 1; let at = 0;
   const wrap = (k, f) => { const o = P[k]; if (typeof o === 'function') P[k] = Object.assign(function (...a) { return f.call(this, o, a); }, o); };
-  wrap('tick', function (o, a) { ENG = this; try { const n = Date.now(); if (n - at >= KS.everyMs) { at = n; ksTick(this, n); } } catch { /* 기록만 */ } return o.apply(this, a); });
+  wrap('tick', function (o, a) { ENG = this; try { const n = Date.now(); if (n - at >= KS.everyMs) { at = n; ksTick(this, n); keTick(this, n); } } catch { /* 기록만 */ } return o.apply(this, a); });
   wrap('cycle', function (o, a) { ENG = this; return o.apply(this, a); });
-  wrap('scalpGo', function (o, a) { ENG = this; try { if (a[1]) a[1].ksg = a[0]?.approved && a[0]?.ks ? 1 : 0; } catch { /* 꼬리표만 */ } return o.apply(this, a); });
+  wrap('scalpGo', function (o, a) { ENG = this; try { if (a[1]) { const w = a[0], k = w?.approved && w?.ks; a[1].ksg = k ? 1 : 0; a[1].ks2 = k && w.ks2 ? 1 : 0; if (k && w.m6) a[1].nc6 = 2; } } catch { /* 꼬리표만 */ } return o.apply(this, a); });
   wrap('propose', function (o, a) {
     const r = a[0];
-    try { if ((r?.ace?.ks && r.ace.decision === 'BUY') || (/^w(ait|break)$/.test(r?.via || '') && r.pick?.ksg)) { r.ai = { ...(r.ai || {}), ks: 1 }; if (r.guard?.size_multiplier > 1 && r.plan) r.plan = { ...r.plan, up15: 1 }; } } catch { /* 꼬리표만 */ } // up15: 키우기는 다른 줄이기를 채우는 데까지만 · 1회 주문 한도 위로 안 감
+    try { if ((r?.ace?.ks && r.ace.decision === 'BUY') || (/^w(ait|break)$/.test(r?.via || '') && r.pick?.ksg)) { r.ai = { ...(r.ai || {}), ks: 1, ...(/^w/.test(r.via || '') && r.pick?.ks2 ? { ks2: 1 } : {}) }; if (r.guard?.size_multiplier > 1 && r.plan) r.plan = { ...r.plan, up15: 1 }; } } catch { /* 꼬리표만 */ } // up15: 키우기는 다른 줄이기를 채우는 데까지만 · 1회 주문 한도 위로 안 감
     return o.apply(this, a);
   });
   wrap('closeAsk', function (o, a) { try { const pd = this.st?.pending; if (pd?.ai?.ks && a[0] && a[0] !== '반려' && ksHalf(pd, ksSum(load('journal', [])))) this.ui?.say?.('GUARD', `👔 ${pd.name}: 코드 결재 연패 중이라 절반(${pd.krw.toLocaleString('ko-KR')}원)만 삽니다`); } catch { /* 주문 그대로 */ } return o.apply(this, a); });
 }
 const kvHtml = b => { if (!b.kv) return ''; const s = kvSum(b); return `${s.review ? '<p class="note zmsg">⚠ 찬성 새 규칙 되돌리기 검토: 예전 규칙보다 나빠요.</p>' : ''}<p class="note">🗳 찬성 새 규칙 (헌재 0점 차단 · 재윤·하준 1표): 산 것 ${s.n}/${KS.vn}건${s.per == null ? '' : ` 1만원당 ${sg(s.per)}원`}${s.old == null ? '' : ` · 예전 규칙이면 ${sg(s.old)}원`} · 새로 막은 것 ${s.cut}건${s.cper == null ? '' : ` ${sg(s.cper)}원`}. 1시간 뒤 기준이에요.</p>`; };
 // 실험실 카드
-export function ksHtml(x, b, { on, art = '', pct = v => `${Math.round(v * 100)}%`, cmp = '', esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`) } = {}) {
+export function ksHtml(x, b, { on, art = '', ease = '', pct = v => `${Math.round(v * 100)}%`, cmp = '', esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`) } = {}) {
   const day = b.rows.filter(r => r.t >= Date.now() - 864e5), ok = day.filter(r => r.ok).length, kst = (t, a, z) => new Date(t + 9 * 3600e3).toISOString().slice(a, z).replace('T', ' ');
   const L = b.rows.slice(-8).reverse().map(r => `<li><b>${kst(r.t, 11, 16)} ${esc(String(r.m || '').replace('KRW-', ''))} ${r.ok ? '승인' : '거절'}</b> ${esc(r.w)} <small>관문 ${esc([...String(r.g)].map(c => (c === '1' ? '✅' : c === '0' ? '❌' : '–')).join(''))}${r.y !== undefined ? ` · 1시간 뒤 ${sg(r.y)}%` : ''}</small></li>`).join('');
-  return `<div class="zc"><div class="zh">${art}<h3>👔 승우 최종 결재</h3><i class="zb${on ? ' zb-l' : ''}">${on ? '● 코드 (실전)' : '◆ Haiku'}</i></div>${on ? `${x.review ? '<p class="note zmsg">⚠ 되돌리기 검토: 20건 성적이 기준보다 낮아요.</p>' : ''}${x.half ? `<p class="note zmsg">⚠ ${x.run}연패 중: 이길 때까지 절반만 사요.</p>` : ''}${x.n ? `<table class="zt"><tr><th>전환 뒤 실전</th><th>승률</th><th>1만원당</th><th>연패</th></tr><tr><td>${x.n}건</td><td>${pct(x.win)}</td><td class="${x.per > 0 ? 'zup' : x.per < 0 ? 'zdn' : ''}">${sg(x.per)}원</td><td>${x.run}번</td></tr></table>` : '<p class="empty">코드가 결재한 실전 거래가 끝나면 쌓여요.</p>'}${kvHtml(b)}${L ? `<details data-k="ks"><summary>최근 결재 이유 (하루 ${day.length}번 중 승인 ${ok}번)</summary><ul>${L}</ul></details>` : ''}<p class="note">${b.since ? `${kst(b.since, 5, 16)}부터 · ` : ''}첫 점검까지 ${Math.min(x.n, KS.n)}/${KS.n}건. ${KS.n}건부터 1만원당 +${KS.base}원보다 낮으면 텔레그램으로 알려요. ${KS.run}연패면 절반만 사요. 되돌리기: ⚙ 설정 → 👔 승우 최종 결재.</p>` : ''}${cmp}</div>`;
+  return `<div class="zc"><div class="zh">${art}<h3>👔 승우 최종 결재</h3><i class="zb${on ? ' zb-l' : ''}">${on ? '● 코드 (실전)' : '◆ Haiku'}</i></div>${on ? `${x.review ? '<p class="note zmsg">⚠ 되돌리기 검토: 20건 성적이 기준보다 낮아요.</p>' : ''}${x.half ? `<p class="note zmsg">⚠ ${x.run}연패 중: 이길 때까지 절반만 사요.</p>` : ''}${x.n ? `<table class="zt"><tr><th>전환 뒤 실전</th><th>승률</th><th>1만원당</th><th>연패</th></tr><tr><td>${x.n}건</td><td>${pct(x.win)}</td><td class="${x.per > 0 ? 'zup' : x.per < 0 ? 'zdn' : ''}">${sg(x.per)}원</td><td>${x.run}번</td></tr></table>` : '<p class="empty">코드가 결재한 실전 거래가 끝나면 쌓여요.</p>'}${kvHtml(b)}${ease}${L ? `<details data-k="ks"><summary>최근 결재 이유 (하루 ${day.length}번 중 승인 ${ok}번)</summary><ul>${L}</ul></details>` : ''}<p class="note">${b.since ? `${kst(b.since, 5, 16)}부터 · ` : ''}첫 점검까지 ${Math.min(x.n, KS.n)}/${KS.n}건. ${KS.n}건부터 1만원당 +${KS.base}원보다 낮으면 텔레그램으로 알려요. ${KS.run}연패면 절반만 사요. 되돌리기: ⚙ 설정 → 👔 승우 최종 결재.</p>` : ''}${cmp}</div>`;
 }

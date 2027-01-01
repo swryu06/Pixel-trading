@@ -14,7 +14,7 @@ import { DW, dwLoad, dwStat } from './yjdipwait.js';
 import { H4H, h4hLoad, h4hPairs } from './yjhold4.js'; // 🕓 v228.238
 import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
 import { HB, hbLoad } from './huntbtc.js'; // 🔥 v228.234
-import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
+import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { keLine } from './ksease.js'; import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 import { fvLoad } from './yjfvg.js'; import { l3Load, l3Eval } from './yjlane3.js'; import { mlModel } from './yjml.js'; import { rotText } from './courtopt.js'; // 🕳🪦 v228.245
@@ -171,7 +171,7 @@ export function trendHtml(M) {
 export function aceHtml(b, K = null) {
   const v = f => b.rows.filter(f).map(r => r[4]), same = b.rows.filter(r => r[2] === r[3]).length;
   const T = `${b.rows.length ? `<table class="zt"><tr><th>1시간 뒤</th><th>횟수</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${hbRow('Haiku 승우가 산 것', v(r => r[2] === 1))}${hbRow('코드라면 살 것', v(r => r[3] === 1))}${hbRow('Haiku 는 거절 · 코드는 매수', v(r => !r[2] && r[3]))}</table>` : '<p class="empty">모으는 중이에요. 승우가 결재할 때마다 쌓여요.</p>'}<p class="note">${b.rows.length ? `둘이 같은 답 ${same}/${b.rows.length}번. ` : ''}${K?.on ? '전환하기 전 1시간 뒤 비교예요. Haiku 를 안 부르니 더 쌓이지 않아요.' : `실제 매수는 Haiku 승우가 정하고, 코드 답은 비교만 해요. (채점 기다림 ${b.pend.length}번)`}</p>`;
-  return ksHtml(K?.x || { n: 0 }, K?.b || { rows: [], since: 0 }, { on: !!K?.on, art: zlArt('acecode', 'brk'), pct, cmp: T });
+  return ksHtml(K?.x || { n: 0 }, K?.b || { rows: [], since: 0 }, { on: !!K?.on, art: zlArt('acecode', 'brk'), pct, cmp: T, ease: K?.ke || '' });
 }
 export function mcHtml(L) {
   const X = L.filter(r => r.fn === 'meet').slice(-5).reverse(), KO = { REJECT: '기각', REDUCE: '줄여서', PASS: '통과' };
@@ -233,7 +233,7 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
   const z0 = zlLoad(), { st: z } = zlAcc(z0, (() => { try { return zlRows(); } catch { return []; } })()), dl = obj(load('deskLog', {})), notes = arr(load('yjlLog', [])), tst = obj(load('techLaneSt', {})?.st), g = zgLoad(); let lv = []; try { lv = leverRows(cfg, now); } catch { lv = []; }
   const sig = offOn(cfg) ? YG2.off : [], rv = GRAVE.filter(x => ['cfg', 'px', 'view'].includes(x.t) && revived(x.id, cfg, g) === true).map(x => x.id);
   const yt = trades.filter(t => t?.mode === 'live' && !t.gone && num(t.pct) && (/^tk:/.test(t.via) || t.via === 'desk' || t.via === 'sqzh')).map(t => { const c = Date.parse(t.at); return { m: t.market, c, a: Date.parse(t.opened) || c - (+t.holdMin || 0) * 60e3, d: +t.pct }; }); // 유진 진짜 거래 (일지 전체)
-  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), h4: h4hLoad(), hb: hbLoad(), tu: tuLoad(), fv: fvLoad(), ml: mlModel(), ab: aceBook(), ks: { on: ksOn(cfg), b: ksBook(), x: ksSum(trades) }, mc: mcLog(), hu: obj(load('huntSt', {})), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep', 'mode'].includes(x.t) || !revived(x.id, cfg, g))],
+  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), h4: h4hLoad(), hb: hbLoad(), tu: tuLoad(), fv: fvLoad(), ml: mlModel(), ab: aceBook(), ks: { on: ksOn(cfg), b: ksBook(), x: ksSum(trades), ke: keLine(cfg, trades) }, mc: mcLog(), hu: obj(load('huntSt', {})), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep', 'mode'].includes(x.t) || !revived(x.id, cfg, g))],
     wait: lv.filter(r => r.state === 'wait' && !rv.includes(r.key)), ctx: { clean: zlClean(z.hl, now), fee: zlFee(notes, cfg), small: zlSmall(load('blkCntLog', []), notes, now) }, rank: zlRank({ trades, deskLog: dl, acc: z, tst, cfg }) };
 }
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {
