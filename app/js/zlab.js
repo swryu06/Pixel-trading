@@ -24,6 +24,7 @@ const won = v => (v == null ? '—' : `${v > 0.05 ? '+' : v < -0.05 ? '−' : ''
 const cls = v => (v > 0.05 ? 'zup' : v < -0.05 ? 'zdn' : ''), pct = v => (v == null ? '—' : `${Math.round(v * 100)}%`), md = t => (t ? zDay(t).slice(5).replace('-', '/') : ''), span = (a, b) => (a ? `${md(a)}~${md(b)}` : '기간 기록 없음');
 const pc = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`, pxT = v => (v >= 100 ? Math.round(v).toLocaleString() : String(+v.toPrecision(4)));
 
+import { hrGraveHtml } from './courttune.js'; // ⚖ v228.242
 // ── 무덤 목록 (순수) ──
 //  t: cfg = 설정으로 되살림(연습 값만) · px = 다시 세기 연습 · view = 비교 기록만 다시 봄 · keep·mode = 다시 센 성적만 남김 (단추 없음) · hold/ban = 보기만
 export const GRAVE = Object.freeze([
@@ -216,7 +217,7 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {
   const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 11;
   const head = `<div class="zseg"><button type="button" data-zl="seg" data-id="lab" class="${seg === 'lab' ? 'on' : ''}">🧪 실험칸 ${nLab}</button><button type="button" data-zl="seg" data-id="grave" class="${seg === 'grave' ? 'on' : ''}">🪦 무덤칸 ${M.dead.length}</button></div>`;
-  if (seg === 'grave') return `${head}<p class="note">버린 것도 지우지 않고 모아 둬요. 되살리면 실험칸에서 연습부터 다시 해요.</p>${M.dead.map(x => part(() => graveRow(x, M))).join('')}`;
+  if (seg === 'grave') return `${head}<p class="note">버린 것도 지우지 않고 모아 둬요. 되살리면 실험칸에서 연습부터 다시 해요.</p>${part(() => hrGraveHtml(esc0))}${M.dead.map(x => part(() => graveRow(x, M))).join('')}`;
   return `${head}<p class="note">여기 있는 건 전부 기록만 해요. 진짜 주문은 안 나가고 AI 비용도 0원이에요.</p>`
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')

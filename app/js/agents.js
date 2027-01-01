@@ -1462,7 +1462,7 @@ async function runResearch0(llm, ctx, io) {
       } catch (e) { if (isCreditErr(e)) throw e; return fb(e?.timeout ? '⏱ 시간 초과' : `오류: ${String(e?.message || e).slice(0, 30)}`); }
       finally { if (!qt) io.busy('INSP', false); }
     };
-    const J = mcA && zx ? await mcJudge({ ctx, pick, base: blitzPlan(pick, sc), top, news: (n?.items || []).find(i => i.market === pick.market)?.score ?? null, norm: normCandles }).catch(() => null) : null; // 🧮 v228.237 강혁·동헌·다인·태오 코드 (못 하면 예전 길)
+    const J = mcA && zx ? await mcJudge({ ctx, pick, base: blitzPlan(pick, sc), top: { ...top, need }, news: (n?.items || []).find(i => i.market === pick.market)?.score ?? null, norm: normCandles }).catch(() => null) : null; // 🧮 v228.237 강혁·동헌·다인·태오 코드 (못 하면 예전 길)
     const hist = []; let z, debate, dc = null, numOn = false, dg = null, strongA = strong, strongRuleA = strongRule; // strongA: 🗣 동헌 답이 없으면 토론 뒤 ⭐ 끔 (다인은 그대로) // dc: 🗣 숫자 토론 주장 검산 기록 (도현 예측에 짧게) · numOn: 숫자 토론으로 했음 (승우 지시문에 검산 표시 설명)
     if (fast) {
       debate = '(⭐ 압도적 점수라 토론·판정은 생략했습니다. 자료와 리스크 팀 의견으로 판단하세요)';

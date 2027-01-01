@@ -111,6 +111,7 @@ export function apJudge(p, preds, cfg, v) {
 // ③ 텔레그램
 let F = (...a) => globalThis.fetch(...a);
 export const apDeps = o => { if (o?.fetch) F = o.fetch; };
+export const apCall = (...a) => call(...a); let ALSO = null; export const apAlso = f => { ALSO = f; }; // ⚖ v228.242 청문회 버튼도 같은 받는 곳에서
 async function call(cfg, method, body) {
   const tok = tgTok(cfg?.tgToken); if (!tok || tgMuted()) return null;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), TG.timeoutMs);
@@ -162,7 +163,7 @@ export const apFetch = (cfgOf, f = (...a) => globalThis.fetch(...a)) => async (u
   if (!String(u).endsWith('/getUpdates')) return f(u, init);
   let b = init; try { const o = JSON.parse(init.body); b = { ...init, body: JSON.stringify({ ...o, allowed_updates: [...new Set([...(o.allowed_updates || []), 'callback_query'])] }) }; } catch { b = init; }
   const r = await f(u, b), j = await r.json();
-  if (j?.ok && Array.isArray(j.result)) for (const x of j.result) if (x?.callback_query) { try { apClick(x.callback_query, cfgOf()); } catch { /* 다음 답 */ } }
+  if (j?.ok && Array.isArray(j.result)) for (const x of j.result) if (x?.callback_query) { try { apClick(x.callback_query, cfgOf()) || ALSO?.(x.callback_query); } catch { /* 다음 답 */ } }
   return { ok: r.ok, status: r.status, json: async () => j };
 };
 
