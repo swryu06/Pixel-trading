@@ -17,6 +17,7 @@ import { tnRows } from './tourney.js';
 import { hotNow, hourRets, corrOf } from './simgate.js';
 import { spBarsOf } from './simpass.js';
 import { normCandles } from './ta.js';
+import { tfRow, tfAdd } from './talkfix.js';
 
 export const KS = Object.freeze({ key: 'aceSignLog', keep: 500, n: 20, again: 10, base: 1.4, run: 5, runStep: 2, half: 0.5, minKRW: 6000, everyMs: 30e3, gradeMin: 60, dropMin: 90,
   spread: 0.25, max: 1.2, lead: 1.5, buy1: 60, bidX: 1.5, vn: 30, keepK: 300, badDays: 3, badMin: 30, badK: 0.7, badMs: 600e3, corr: 0.8, same: 2, fetchMax: 12, timeoutMs: 4000 }); // base: 대표님이 정한 비교선 (1만원당 원)
@@ -68,13 +69,13 @@ export async function ksSign({ cfg, hk, pick, row, score, need, J = null, conf, 
   const ob = J?.F?.ob, sum = xs => arr(xs).reduce((t, x) => t + x[1], 0), bx = ob && sum(ob.a) > 0 ? sum(ob.b) / sum(ob.a) : null, strong = V.verdict === 'PASS' && adj >= need + KS.lead && J?.F?.buy1 >= KS.buy1 && bx >= KS.bidX;
   const k = kv && !s1 && !s20 && !s3 ? 1 : 0, ok = !s1 && !s2 && !s3, z = ok ? (V.verdict === 'REDUCE' ? V.k : strong ? KS.max : 1) : 0, g = [s1 ? 0 : 1, s2 ? 0 : 1, s1 || s2 ? null : s3 ? 0 : 1], mk = x => (x == null ? '–' : x ? '✅' : '❌');
   const why = ok ? `점수 ${adj}(기준 ${r2(need)}) · 찬성 ${buy}명 · ${V.minOnly ? '리스크 경고라 6,000원' : V.verdict === 'REDUCE' ? `리스크 줄이기 ×${V.k}` : strong ? `강한 통과 ×${KS.max}` : '기본 ×1'}` : s1 || s2 || s3, t = `[코드결재 ${ok ? '승인' : '거절'} | ${why} | 1안전 ${mk(g[0])} 2합의 ${mk(g[1])} 3분산 ${mk(g[2])}]`, px = +pick?.ticker?.price, p = +pick?.sim?.pUp60m;
-  return { a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, noCal: true },
+  return { tf: ok ? tfRow(J, hk.mc) : null, a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, noCal: true },
     log: { m: pick?.market, ok: ok ? 1 : 0, g: g.map(x => (x == null ? '-' : x)).join(''), w: why.slice(0, 90), s: fin(score) ? r2(score) : null, a: adj, n: fin(need) ? r2(need) : null, b: buy, ...(k ? { k } : {}), z: r2(z), v: via, ...(px > 0 ? { px } : {}), ...(p > 0 && p <= 100 ? { p: r2(p / 100) } : {}), ...(H?.unk ? { u: H.unk } : {}) } };
 }
 // over: 코드 결재 뒤 다른 안전 규칙(큰 악재 등)이 막은 이유
 export function ksNote(K, over = '', now = Date.now()) {
   if (roWatch() || !K?.log) return ''; const b = ksBook(), x = over ? { ...K.log, k: 0, ok: 0, z: 0, w: String(over).slice(0, 90) } : K.log;
-  save(KS.key, { ...b, rows: trim([...b.rows, { t: now, ...x }]) }); return over ? `[코드결재 거절 | ${x.w} | 1안전 ❌]` : K.a.summary;
+  save(KS.key, { ...b, rows: trim([...b.rows, { t: now, ...x }]) }); if (x.ok && K.tf) tfAdd(K.tf, now); return over ? `[코드결재 거절 | ${x.w} | 1안전 ❌]` : K.a.summary;
 }
 // 1시간 뒤 결과 (승인·거절 모두 · 비용 뺀 %) · 값을 못 보면 x 표시만
 export function ksGrade(rows, eng, now = Date.now()) {

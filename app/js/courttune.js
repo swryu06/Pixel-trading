@@ -29,7 +29,7 @@ const hist = (v, h) => { v.hist = [...arr(v.hist), h].slice(-HR.hist); };
 // ── 판정 근거 남기기 (회의 결재 때 넣은 숫자 그대로 → 나중에 똑같이 다시 계산)
 export function hrSnap(J, V, cons, now = Date.now(), ov = mcOvNow()) {
   const x = J.F?.mx || {}, hi = xs => arr(xs).filter(h => h > J.px).sort((a, b) => a - b).slice(0, 6), b = J.bin || {}, p2 = xs => arr(xs).map(q => [q[0], q[1]]);
-  return { at: now, m: J.m, px: J.px, need: J.need, ov: { ...ov }, v: V?.verdict || '', no: cons?.no ? 1 : 0, sc: J.sc, fix: J.fix, base: J.base ? { stop_price: +J.base.stop_price, target_price: +J.base.target_price } : null, ord0: J.ord0, vol: J.vol, buy1: J.F?.buy1 ?? null,
+  return { ...(J.tk ? { tk: 1 } : {}), at: now, m: J.m, px: J.px, need: J.need, ov: { ...ov }, v: V?.verdict || '', no: cons?.no ? 1 : 0, sc: J.sc, fix: J.fix, base: J.base ? { stop_price: +J.base.stop_price, target_price: +J.base.target_price } : null, ord0: J.ord0, vol: J.vol, buy1: J.F?.buy1 ?? null,
     mx: { h15: hi(x.h15), h60: hi(x.h60), atr: x.atr, vt: x.vt, sup: x.sup, w1: x.w1, w5: x.w5, s1: x.s1, s5: x.s5, s15: x.s15 }, ob: J.F?.ob ? { a: p2(J.F.ob.a), b: [] } : null,
     r: { news: J.R0.news, hv: J.R0.hv, spread: J.R0.spread, bids: J.R0.bids, orderKRW: J.R0.orderKRW }, bin: { score: b.score, buy: b.buy, defect: b.defect, lossRun: b.lossRun, cool: b.cool, dayLeft: b.dayLeft, btcUp: b.btcUp, btc1h: b.btc1h, rs1h: b.rs1h, rs4h: b.rs4h, vol: b.vol, buy1: b.buy1, s60: b.s60 } };
 }
@@ -52,7 +52,7 @@ export const hrTrim = (rows, now) => { const L = rows.filter(r => r.t).slice(-HR
 export function hrReplay(r, ov) {
   const C = mcWith(ov), px = r.px, mx = r.mx || {};
   const ds = calc_chart_score(r.sc?.TARO || {}, C.chart).score + calc_money_flow_score(r.sc?.DIANA || {}, C.flow).score + calc_futures_ref_score(r.sc?.LEVI || null, C.fut).score;
-  const bull = calc_bull_target({ px, mx, vol: r.vol, buy1: r.buy1 }, C.bull), bear = calc_bear_risk({ px, mx, ob: r.ob }, C.bear);
+  const bull = calc_bull_target({ px, mx, vol: r.vol, buy1: r.buy1, mid: !!r.tk }, C.bull), bear = calc_bear_risk({ px, mx, ob: r.ob, noWall: !!r.tk }, C.bear);
   const plan = r.fix ? fixedPlan(r.base, px, C.plan) : build_trade_plan({ px, base: r.base || {}, bull, bear, orderKRW: r.ord0 }, C.plan), boost = calc_aggressive_boost({ ...r.bin, rr: plan.rr }, C.boost);
   const V = decide_risk_verdict({ ...r.r, bear, plan, cons: r.no ? { no: 1 } : null }, C.risk), min = Math.min(1, HR.minKRW / Math.max(HR.minKRW, +r.r?.orderKRW || 30000));
   return { ds, V, plan, x: V.verdict === 'REJECT' ? 0 : V.minOnly ? min : V.k * (boost.on && V.verdict === 'PASS' ? boost.k : 1) };

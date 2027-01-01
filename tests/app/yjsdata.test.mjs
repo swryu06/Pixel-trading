@@ -275,7 +275,7 @@ test('📈 폰으로: 상태는 숫자·짧은 글·종목 이름만 (slIn yjs) 
 
 test('📈 판 올림: v228.184 · sw.js 오프라인 목록에 yjsdata.js · ⚙ 화면 칸 · 고정 파일은 안 건드림', () => {
   const sw = read('app/sw.js'), up = read('app/js/update.js');
-  assert.match(sw, /const V = 'pt-v228\.252';/); assert.match(up, /APP_V = 'v228\.252'/); assert.ok(sw.includes("'js/yjsdata.js'"));
+  assert.match(sw, /const V = 'pt-v228\.253';/); assert.match(up, /APP_V = 'v228\.253'/); assert.ok(sw.includes("'js/yjsdata.js'"));
   const html = read('app/index.html'); assert.match(html, /<select name="yjStock"><option value="scan">[^<]*<\/option><option value="data">[^<]*<\/option><option value="off">/); assert.match(html, /name="yjStockWatch"/);
   assert.match(read('app/js/settingsui.js'), /yjStock: \['base', '📈 유진 주식 두뇌'/);
   for (const f of ['engine.js', 'broker.js', 'notify.js', 'exitx.js', 'labhr.js', 'sellmeet.js', 'labeh.js']) assert.ok(!read('app/js/' + f).includes('yjs'), f);
