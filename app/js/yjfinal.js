@@ -4,6 +4,7 @@
 //  ③ 만기 예외의 추세 재기 (yjhold.js 에 적어 둠) ⚙ yjHold
 //  ④ 같은 코인 3연패 → 30분 안 삼 · 그 뒤 또 지면 또 30분 (v228.240 대표님 "연속손실코인 제한 30분" · 예전 24·72시간 · 이기면 풀림 · 거래 일지에서 셈 → 다시 켜도 유지) ⚙ yjBlack
 //  ⑤ 집중 15: 유진이 번 코인 → 전담 코인 → 거래대금 순 15개는 평소 금액 · 먼저 삼 / 나머지·많이 출렁이는 코인은 ×0.5 ⚙ yjFocus
+//  ⑥ v228.256 유진 기술 매수 첫 단계 ×0.25 → ×0.5 (대표님 결정) · 최근 10번 합계 −3% 이하 또는 20번 모인 뒤 최근 20번 합계 마이너스면 ×0.25 로 자동 복구 + 텔레그램 ⚙ yjHalf (끔 → 켬 하면 다시 시작) · 한도·손절은 그대로
 import { load, save } from './store.js';
 import { isYjCoin, hourVal, buyShare, hourSwing, flowRows, YG2 } from './yjguard.js';
 import { isStable } from './market.js';
@@ -81,6 +82,31 @@ export function wideCheck(eng, trades, send = tgSend, now = Date.now()) {
   return true;
 }
 
+// ⑥ 첫 단계 ×0.5
+export const YS = Object.freeze({ k: 2, cutN: 10, cut: -3, n: 20 });
+export const halfOn = cfg => cfg?.yjHalf === 'on' && !yfSt().hb;
+export function markHalf(id) { if (!id) return; const s = yfSt(), h = Array.isArray(s.h5) ? s.h5 : []; if (h.includes(id)) return; s.h5 = [...h, id].slice(-YF.keep); put(s); }
+export function halfStat(trades, st = yfSt(), mode = null) { // 같은 모드(실전·모의) 거래만
+  const ids = new Set(Array.isArray(st.h5) ? st.h5 : []), p = yfMine(trades, mode).filter(t => ids.has(t.pid)).map(t => t.pct), sum = a => a.reduce((s, x) => s + x, 0), a = sum(p.slice(-YS.cutN)), b = sum(p.slice(-YS.n));
+  const why = p.length && a <= YS.cut + 1e-9 ? `최근 ${Math.min(p.length, YS.cutN)}번 합계 ${a.toFixed(2)}%` : p.length >= YS.n && b < -1e-9 ? `최근 ${YS.n}번 합계 ${b.toFixed(2)}%` : '';
+  return { n: p.length, w: p.filter(x => x > 0).length, s: sum(p), why };
+}
+// 되돌릴 때가 됐나 (20초마다 · 사기 바로 전)
+export function halfCheck(eng, trades, send = tgSend, now = Date.now()) {
+  for (const p of eng?.st?.positions || []) if (p?.tk?.h5 && isYjCoin(p.via)) markHalf(p.id); // 응답이 늦어 나중에 잔고로 확인된 매수도 셈
+  const s = yfSt();
+  if (eng?.cfg?.yjHalf !== 'on') { if (s.hb || s.h5?.length) { delete s.hb; s.h5 = []; put(s); } return false; }
+  if (!s.hb) {
+    const why = halfStat(trades, s, eng.cfg.mode).why; if (!why) return false;
+    s.hb = { at: now, why }; put(s);
+    try { eng.ui?.say?.('DESK', `↩ 유진 ×0.5 매수 ${why} → ×0.25 로 되돌렸어요`); } catch { /* 말만 */ }
+  }
+  if (!s.hb.tg && send(`↩ 유진 코인 매수 크기를 ×0.5 → ×0.25 로 되돌렸어요\n이유: ${s.hb.why}\n다시 쓰려면 ⚙ '유진 매수 크기 ×0.5'를 껐다가 1분 뒤 켜 주세요.`, `yjfin:half:${s.hb.at}`, eng.cfg)) { const z = yfSt(); if (z.hb) { z.hb.tg = 1; put(z); } }
+  return true;
+}
+// 이번 매수의 키움 몫: 첫 단계(lv 0)만 ×2 → 0.25 가 0.5 로 · 증명된 단계·쿨다운 예외·새 규칙 연습(skip)은 그대로 · 모르면 1
+export function halfK(eng, trades, lv, skip = false) { try { return !skip && !(+lv > 0) && !halfCheck(eng, trades) && halfOn(eng?.cfg) ? YS.k : 1; } catch { return 1; } }
+
 // ⑤ 집중 15
 export function swingLine(rows, trades) { // 많이 출렁이던 위 1/3 이 손해고 나머지보다 나쁘면 그 선 (30번 모인 뒤)
   const by = new Map(yfMine(trades).filter(t => t.pid).map(t => [t.pid, t.pct])), X = (rows || []).filter(r => fin(r[2]) && by.has(r[0])).map(r => [r[2], by.get(r[0])]).sort((a, b) => b[0] - a[0]); if (X.length < YF.swN) return null;
@@ -126,7 +152,7 @@ export async function holdScan(eng, now = Date.now()) {
 }
 export function yfInstall(eng, { on = () => true, trades = () => [], setI = setInterval } = {}) {
   if (!eng || eng._yfI) return false; eng._yfI = 1; let busy = false;
-  setI(async () => { if (busy || !on() || eng.roOn) return; busy = true; try { wideCheck(eng, trades()); await holdScan(eng); } catch { /* 다음 번 */ } finally { busy = false; } }, YF.tickMs);
+  setI(async () => { if (busy || !on() || eng.roOn) return; busy = true; try { wideCheck(eng, trades()); halfCheck(eng, trades()); await holdScan(eng); } catch { /* 다음 번 */ } finally { busy = false; } }, YF.tickMs);
   return true;
 }
 
@@ -138,10 +164,11 @@ export function depthStat(rows, trades) { // [보유 id, 체결 %, 1시간 폭, 
   return o;
 }
 export function yfCard(cfg, trades = [], esc = s => String(s), now = Date.now()) {
-  const s = yfSt(), W = wideStat(trades, s), B = cfg?.yjBlack === 'on' ? blackList(trades, now, cfg?.mode) : [], today = new Date(now + 9 * H).toISOString().slice(0, 10), no = s.d === today ? s.no || {} : {}, D = depthStat(flowRows(), trades);
+  const s = yfSt(), W = wideStat(trades, s), Z = halfStat(trades, s, cfg?.mode), B = cfg?.yjBlack === 'on' ? blackList(trades, now, cfg?.mode) : [], today = new Date(now + 9 * H).toISOString().slice(0, 10), no = s.d === today ? s.no || {} : {}, D = depthStat(flowRows(), trades);
   const row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${cl(o.s)}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
   return `<p class="note">🏁 매수 관문 (1시간 거래대금 위 ${YF.top}개 + 매수 체결 ${YF.pass}%↑): ${cfg?.tkFlow55 === 'on' ? `켬 · 오늘 막음: 체결 ${+no.flow || 0} · 체결 모름 ${+no.unk || 0} · 순위 밖 ${+no.top || 0}` : '끔'}`
     + `<br>↔ 목표·손절 ×${YF.wide} (금액 ×0.8): ${cfg?.yjWide !== 'on' ? '끔' : s.back ? `↩ 예전 폭으로 되돌림 (${esc(s.back.why)})` : `켬 · ${W.n}번 합계 ${pc(W.s)}`}`
+    + `<br>⬆ 첫 단계 매수 크기 ×0.5 (원래 ×0.25): ${cfg?.yjHalf !== 'on' ? '끔' : s.hb ? `↩ ×0.25 로 되돌림 (${esc(s.hb.why)})` : `켬 · ${Z.n}번 합계 ${pc(Z.s)}`}`
     + `<br>⏳ 만기 예외 (본전 위 + 추세 → 120분까지): ${cfg?.yjHold === 'on' ? '켬' : '끔'}`
     + `<br>🚫 연패로 쉬는 코인: ${cfg?.yjBlack !== 'on' ? '끔' : B.map(b => `${esc(b.m.slice(4))} (${b.n}연패 · ${Math.max(1, Math.ceil((b.until - now) / 60e3))}분)`).join(' · ') || '없음'}`
     + `<br>🎯 집중 ${YF.focus}: ${cfg?.yjFocus !== 'on' ? '끔' : (s.foL || []).map(([m, k]) => `${k === 'win' ? '⭐' : ''}${esc(m)}`).join(' · ') || '고르는 중'} (⭐ 유진이 번 코인 · 나머지는 금액 절반)</p>`

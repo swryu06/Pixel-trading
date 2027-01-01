@@ -497,7 +497,7 @@ export const PB_STATUS = Object.freeze([
   'conf50', // 🎚 v228.214
   'mixTpl', // 💸 v228.213
   'huntTight', // 🔥🔒 v228.211
-  'tkFlow55', 'yjWide', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209
+  'tkFlow55', 'yjWide', 'yjHalf', 'yjHold', 'yjBlack', 'yjFocus', // 🏁 v228.209
   'yjNight', // 🌙 v228.231
   'huntBtcSmall', // 🔥 v228.234
   'meetSmall', // 🪙 v228.232
