@@ -122,7 +122,7 @@ export function cg2Line(mode = 'dry') {
 // 이 후보 확신도 재료 (회의 점수판 줄 · 승우 · 다인 · 📐 자리)
 export function confInput(res) {
   const b = res?.board?.find(x => x.market === res.market) || null, su = res?.pick?.su || null;
-  return { su: su?.id ? su : null, cnK: fin(b?.cnK) ? b.cnK : fin(res?.cnK) ? res.cnK : null, ip: res?.ip || null, ace: fin(res?.ace?.confidence) ? res.ace.confidence : null, mtf: fin(b?.mtf) ? b.mtf : fin(res?.mtf) ? res.mtf : null };
+  return { su: su?.id ? su : null, cnK: fin(b?.cnK) ? b.cnK : fin(res?.cnK) ? res.cnK : null, ip: res?.ip || null, ace: res?.ace?.ks || (/^w(ait|break)$/.test(res?.via || '') && res?.pick?.ksg) ? null /* 👔 v228.251 코드 결재는 확신 숫자가 없음 → 이 칸을 빼고 나머지로 */ : fin(res?.ace?.confidence) ? res.ace.confidence : null, mtf: fin(b?.mtf) ? b.mtf : fin(res?.mtf) ? res.mtf : null };
 }
 // 🔧 v196 검사: 대기 작전은 작전을 세운 회의의 칸(cf0)을 남겨 둠 → 도착 때 새로 잰 칸(승우 재확인 등)으로 바꿔 끼워 다시 셈
 export function confMerge(stored, live) {

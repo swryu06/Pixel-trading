@@ -72,7 +72,7 @@ test('그림자: 실제 크기·주문 그대로 (sz 없음 · live 없음) · �
   assert.match(e, /!probe && !scoutPos && !res\.bigIn && !res\.extra && !res\.sizeX && res\.ace\?\.decision === 'BUY'/, '승우가 산 보통 매수만');
   assert.match(e, /\.\.\.\(vsR\?\.rec \? \{ vs: vsR\.rec \} : \{\}\)/); assert.match(e, /\.\.\.\(pos\.vs \? \{ vs: pos\.vs \} : \{\}\)/);
   const a = read('app/js/agents.js');
-  assert.match(a, /const skip = skip0 && !vsUp;/, '⚖ 그림자: 코드 판정 그대로 (AI 안 부름)');
+  assert.match(a, /const skipC = skip0 && !vsUp, skip = skipC \|\| !!ksA;/, '⚖ 그림자: 코드 판정 그대로 (AI 안 부름)');
   assert.match(a, /vsUp = !!vsE && \(\(\) => \{ try \{ return escUp\(vsE, ctx\.cfg\); \}/);
   mem.clear();
 });
@@ -143,7 +143,7 @@ test('NaN·합의 없음 → 아무것도 안 함 · 카드 · 장치 줄 · ⚙
   assert.match(read('app/index.html'), /<select name="voteSize"><option value="live">/); assert.match(read('app/index.html'), /<select name="voteEsc"><option value="shadow">/);
   assert.match(read('app/js/main.js'), /c\.voteSize = VZ_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(read('app/js/main.js'), /vsCardHtml\(engine\.cfg, Date\.now\(\)\)/);
   assert.match(read('app/js/agents.js'), /\{ t: '🗳 다수결', body: vsL \}/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.248';$/m); assert.match(sw, /'js\/votesize\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.251';$/m); assert.match(sw, /'js\/votesize\.js'/);
   assert.match(read('app/README.md'), /v226\.12: 다수결 크기 조절/);
 });
 

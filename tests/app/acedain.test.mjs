@@ -222,7 +222,7 @@ test('☁️ 서버 → 폰 같은 값 · 카드 칸 제목 · 한도 크기', (
 test('연결: 회의 고리 · 리스크 팀 그대로 · 설치 · 서버 → 폰 · 카드 · SW · README · 고정 파일', () => {
   const A = read('app/js/agents.js');
   assert.match(A, /from '\.\/acedain\.js'/);
-  const iFlip = A.indexOf('adDain({ z, dp, pick'), iZen = A.indexOf("if (z.verdict !== 'BUY') {"), iRisk = A.indexOf('await riskTeamRun('), iRej = A.indexOf("hk && (hk.verdict === 'reject' || hk.floor)"), iAce = A.indexOf('const a = skip ?');
+  const iFlip = A.indexOf('adDain({ z, dp, pick'), iZen = A.indexOf("if (z.verdict !== 'BUY') {"), iRisk = A.indexOf('await riskTeamRun('), iRej = A.indexOf("hk && (hk.verdict === 'reject' || hk.floor)"), iAce = A.indexOf('const a = ksA ?');
   assert.ok(iFlip > 0 && iFlip < iZen && iZen < iRisk && iRisk < iRej && iRej < iAce, '다인 관망 뒤집기 → 리스크 위원회(기각·코드 바닥) → 승우');
   assert.match(A, /if \(adHw\) \{[^\n]*return dainPlanCode\(z0\); \}\n\s+if \(ctx\.cfg\.dainAi === true\)/, '3번: 하이쿠·AI 계획보다 먼저 코드');
   assert.match(A, /capOk: \(\(\) => \{ try \{ const cc = ctx\.cfg, c = capRead/, '승우 한도를 먼저 봄 (zocap 이 먹지 않게)');

@@ -1709,7 +1709,7 @@ function meetGateHtml(c = engine.cfg) {
   if (c.meetGate === false) return '<p class="note">🚪 회의 문턱: ⚙ 끔</p>';
   const net = c.gateNet !== false, g = gateState(J.simcal(), undefined, { net, rt: roundTripPct(c) }), p = g.prem, sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   const gap = net && p ? `<br>쫓는 후보 ${sg(p.a1)} (${p.n1}건) vs 나머지 ${sg(p.a0)} (${p.n0}건)${p.t != null ? ` · t ${p.t}` : ''} → ${p.ok === false ? '못하지 않아 <b>안 뺌</b>' : p.ok ? '못해서 뺌' : `양쪽 ${GATE.premN}건부터 판단 (그 전엔 뺌)`}` : '';
-  return `<p class="note">🚪 회의 문턱: <b>${g.on ? (g.cut === false ? '켬 · 안 뺌' : '켬') : '꺼짐'}</b> · ${esc(g.why)}${gap}</p>`;
+  return `<p class="note">🚪 추격 매수 차단: <b>항상 켬</b> · 30분 +${GATE.ret30Max}% · 1시간 VWAP +${GATE.vwapMax}% · RSI ${GATE.rsiMax} (📐 차트 자리는 예외)<br>🚪 하락 추세 문턱: <b>${g.on ? (g.cut === false ? '켬 · 안 뺌' : '켬') : '꺼짐'}</b> · ${esc(g.why)}${gap}</p>`;
 }
 // ⚡ 스캘핑 시완 성적표: 30분 뒤 수익 · 흔들림 손절 예측 vs 실제
 const csHtml = () => { try { return cssCard(S.srvView?.() ? engine.st?.cs || null : csIn(csSum(engine.cfg, Date.now()))); } catch (e) { return `<p class="empty">🔎 후보 고치기 줄을 못 그렸어요: ${esc(e.message)}</p>`; } }; // 🔎🛡 v228.x (☁️ 서버 보기면 서버 값)
@@ -2374,7 +2374,7 @@ function fillForm(over = null) {
   if (f.elements.labMeet) f.elements.labMeet.value = ['on', 'board', 'off'].includes(c.labMeet) ? c.labMeet : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) f.elements.meetSmall.value = c.meetSmall === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) f.elements.huntBtcSmall.value = c.huntBtcSmall === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceFast) f.elements.aceFast.value = c.aceFast === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) f.elements.meetCode.value = c.meetCode === 'off' ? 'off' : 'on'; if (f.elements.aceSign) f.elements.aceSign.value = c.aceSign === 'haiku' ? 'haiku' : 'code'; if (f.elements.aceFast) f.elements.aceFast.value = c.aceFast === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) f.elements.aceNoCap.value = c.aceNoCap === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) f.elements.yjNight.value = c.yjNight === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) f.elements.tkOffSig.value = c.tkOffSig === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) f.elements.tkRot.value = c.tkRot === 'day' ? 'day' : 'h1';
@@ -2629,7 +2629,7 @@ function formToCfg(f, base = null) {
   if (f.elements.labMeet) c.labMeet = ['on', 'board', 'off'].includes(f.elements.labMeet.value) ? f.elements.labMeet.value : 'on'; // 🏛 v228.103 B1 연구실 회의실
   if (f.elements.meetSmall) c.meetSmall = f.elements.meetSmall.value === 'off' ? 'off' : 'on'; // 🪙 v228.232
   if (f.elements.huntBtcSmall) c.huntBtcSmall = f.elements.huntBtcSmall.value === 'off' ? 'off' : 'on'; // 🔥 v228.234
-  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceFast) c.aceFast = f.elements.aceFast.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
+  if (f.elements.meetCode) c.meetCode = f.elements.meetCode.value === 'off' ? 'off' : 'on'; if (f.elements.aceSign) c.aceSign = f.elements.aceSign.value === 'haiku' ? 'haiku' : 'code'; if (f.elements.aceFast) c.aceFast = f.elements.aceFast.value === 'off' ? 'off' : 'on'; if (f.elements.aceNoCap) c.aceNoCap = f.elements.aceNoCap.value === 'off' ? 'off' : 'on'; // 🧮♾ v228.237
   if (f.elements.yjNight) c.yjNight = f.elements.yjNight.value === 'off' ? 'off' : 'on'; // 🌙 v228.231
   if (f.elements.tkOffSig) c.tkOffSig = f.elements.tkOffSig.value === 'off' ? 'off' : 'on';
   if (f.elements.tkRot) c.tkRot = f.elements.tkRot.value === 'day' ? 'day' : 'h1';
@@ -3495,3 +3495,5 @@ async function suSubOpen(d) {
   try { body.innerHTML = suSubBody(id, opt); } catch (e) { body.innerHTML = `<p class="empty">못 그렸어요: ${esc(e.message)}</p>`; return; }
   try { const r = await suSubData(engine.yrCache, id, engine.cfg); body.innerHTML = suSubBody(id, { ...opt, ms: r.ms, coin: r.S ? r.m : '' }); drawSuChart(body.querySelector('canvas'), suChartPts(r.S, r.list)); } catch { drawSuChart(body.querySelector('canvas'), null); }
 }
+// 🖥 v228.249 PC 화면은 맨 끝에 (다른 카드가 제자리에 붙은 뒤 옮김)
+if (!SRV_HOST) import('./pc.js').then(m => m.initPc()).catch(e => console.warn('PC 화면을 못 켜서 폰 화면으로 봅니다', e)); // 🖥 v228.249 PC(넓은 창+마우스)에서만

@@ -1,0 +1,44 @@
+/* 🖥 v228.249 PC 화면 (body.pc 일 때만 · js/pc.js 가 켬): 왼쪽 메뉴 · 가운데 3D 사무실 · 오른쪽 상황판 */
+body.pc{padding:0!important;--rail:212px;--side:392px;--barh:0px}
+body.pc header.top{position:fixed!important;inset:0 auto 0 0;width:var(--rail);height:100vh;margin:0;padding:18px 14px;display:flex;flex-direction:column;gap:18px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--panel,#fffcf7);box-shadow:none;box-sizing:border-box;z-index:40;max-width:none;overflow-y:auto;padding-bottom:230px}
+body.pc header .brandrow{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;padding:0;margin:0}
+body.pc header .hbtns{display:flex;gap:8px;margin:0}
+body.pc header .tabs{display:flex!important;flex-direction:column;gap:4px;width:100%;margin:0;padding:0;background:none;border:0;box-shadow:none}
+body.pc header .tabs button{width:100%;height:42px;padding:0 14px!important;text-align:left;border-radius:11px;font-size:15px!important;justify-content:flex-start}
+body.pc header .tabs .gear::after{content:attr(aria-label);margin-left:8px;font-size:15px}
+body.pc .bar{position:fixed!important;left:0!important;right:auto!important;bottom:0!important;width:var(--rail);box-sizing:border-box;padding:12px 14px 16px!important;border:0!important;border-right:1px solid var(--line)!important;background:none!important;box-shadow:none!important;z-index:41;backdrop-filter:none!important}
+body.pc .bar>div,body.pc .bar .btns{display:flex!important;flex-direction:column!important;gap:8px}
+body.pc .bar button{width:100%!important;min-height:44px}
+body.pc main{max-width:none!important;margin:0 0 0 var(--rail)!important;padding:14px 18px 18px!important;box-sizing:border-box}
+body.pc .tab.on:not(#tab-office){max-width:980px;margin:0 auto}
+body.pc #tab-office.on{display:grid!important;grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:auto auto 1fr;gap:12px 16px;align-items:start}
+body.pc #tab-office>*{margin:0!important}
+body.pc #pc-top{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-width:0}
+body.pc #pc-top>*{margin:0!important;min-width:0}
+body.pc #pc-top .mkstrip{flex:1}
+body.pc #pc-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+body.pc #pc-side{display:flex;flex-direction:column;gap:12px;min-width:0;position:sticky;top:14px;height:calc(100vh - 76px);overflow-y:auto;scrollbar-width:thin}
+body.pc #pc-left>*,body.pc #pc-side>*{margin:0!important;flex:none}body.pc #pc-side>*{width:auto!important}
+body.pc .officebox{border-radius:18px!important;overflow:hidden;border:1px solid var(--line)!important}
+body.pc .o3pill{font-size:12.5px!important;padding:3px 9px!important}
+body.pc .o3tag{font-size:11.5px!important}
+body.pc #overlay .bubble{font-size:13px!important;padding:7px 11px!important;max-width:300px!important}
+body.pc .ohead{font-size:13px!important}
+body.pc #console{display:flex!important;flex-direction:column}
+body.pc #console .log{height:250px;max-height:none}
+body.pc #pc-side .frow{display:flex;flex-direction:column;gap:12px}
+body.pc .bar{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;margin:0!important}
+body.pc .bar .barmsg{grid-column:1/-1;white-space:normal!important;word-break:keep-all;text-align:left;font-size:13px;line-height:1.4}
+body.pc #b-start,body.pc #b-kill{grid-column:1/-1}
+body.pc .bar button{font-size:15px!important;white-space:nowrap}
+body.pc header .brand{flex-wrap:wrap;row-gap:6px}
+body.pc #pc-side .pcard,body.pc #pc-side .ccard{width:100%!important;max-width:none!important;flex:none!important;box-sizing:border-box}
+body.pc #pc-side .grid3+.note{display:none}
+body.pc #pc-left{gap:12px}
+body.pc #pc-top .mkstrip{justify-content:flex-start}
+body.pc #pc-left .labcard,body.pc #pc-left .officebox{margin:0!important}
+body.pc .officebox,body.pc #pc-left>.labcard{width:min(100%,calc((100vh - 130px)*1.193))!important;align-self:center}
+body.pc .upd{left:calc(var(--rail) + 18px)!important}
+body.pc>.hwbanner,body.pc>.storebad{margin-left:calc(var(--rail) + 18px)!important;margin-right:18px!important}
+body.pc.kbd .bar{display:grid!important}
+@media(max-height:760px){body.pc header.top{gap:10px;padding-top:12px}body.pc header .tabs button{height:34px}}

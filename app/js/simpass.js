@@ -178,7 +178,7 @@ export function spSeen(market, pass, { now = Date.now(), hk = false } = {}) {
 
 // ── ② 넓게 훑기 ─────────────────────────────────────────────────────────
 let rot = 0, barsOf = null;
-export const spBars = fn => { barsOf = typeof fn === 'function' ? fn : null; }; // market.js 가 5분봉 기억(hist5)을 읽는 함수를 넘김 (그림자 채점 · 요청 0)
+export const spBars = fn => { barsOf = typeof fn === 'function' ? fn : null; }; export const spBarsOf = m => barsOf?.(m) || null; // market.js 가 5분봉 기억(hist5)을 읽는 함수를 넘김 (그림자 채점 · 요청 0)
 // 이번 스캔에 더 볼 코인: 1단계 점수 순 깊게 볼 자리 밖 다음 30개 중 10개씩 돌아가며 (들고 있는·대기·막힌·🆕 신규 감시 코인 뺌)
 // 🔧 v228.51 검사: 바꿔 넣은 코인 중 65분 지나도 채점 못 한 것은 최대 3개 먼저 (5분봉 기억을 새로 받아 오른 코인만 채점되는 쏠림 막기)
 export function spWideList(w1, pool = [], cfg = {}, sp = null, { skip = [], log = null, now = Date.now() } = {}) {
@@ -365,7 +365,7 @@ export function installSp(Engine) {
   try { import('./yjdipwait.js').then(m => m.dwInstall(Engine)).catch(() => {}); import('./yjquit.js').then(m => m.quInstall(Engine)).catch(() => {}); import('./yjspeed.js').then(m => m.spInstall(Engine)).catch(() => {}); import('./huntbtc.js').then(m => m.hbInstall(Engine)).catch(() => {}); import('./yjhold4.js').then(m => m.h4hInstall(Engine)).catch(() => {}); } catch { /* ⏳⏱ v228.230 급락 기다리기 · 20분 조기 정리 연습 (기록만 · 매매 그대로) */ }
   try { import('./jhclose.js').then(m => m.hcInstall(Engine)).catch(() => {}); } catch { /* ⏰ v228.227 1시간봉 마감 직전 참고 (기록만 · engine.js 안 바꿈) */ }
   try { Promise.all([import('./heat4h.js'), import('./broker.js')]).then(([m, b]) => m.h4Install(Engine, b.Broker)).catch(() => {}); } catch { /* 🌡 v228.227 4시간봉 과열 (engine.js·broker.js 안 바꿈) */ }
-  try { import('./meetcode.js').then(m => m.mcInstall(Engine)).catch(() => {}); import('./yjturtle.js').then(m => m.tuInstall5(Engine)).catch(() => {}); import('./yjfvg.js').then(m => m.fvInstall(Engine)).catch(() => {}); import('./yjlane3.js').then(m => m.l3Install(Engine)).catch(() => {}); } catch { /* 🧮🐢 v228.237 회의 코드 · 유진 터틀 연습 (engine.js 안 바꿈) */ }
+  try { import('./meetcode.js').then(m => m.mcInstall(Engine)).catch(() => {}); import('./acesign.js').then(m => m.ksInstall(Engine)).catch(() => {}); import('./yjturtle.js').then(m => m.tuInstall5(Engine)).catch(() => {}); import('./yjfvg.js').then(m => m.fvInstall(Engine)).catch(() => {}); import('./yjlane3.js').then(m => m.l3Install(Engine)).catch(() => {}); } catch { /* 🧮🐢 v228.237 회의 코드 · 유진 터틀 연습 (engine.js 안 바꿈) */ }
   try { import('./wallhold.js').then(m => m.whInstall(Engine)).catch(() => {}); } catch { /* 🧱 v228.224 매도벽 20초 확인 (engine.js 안 바꿈) */ }
   try { import('./blockcount.js').then(m => m.bcInstall(Engine)).catch(() => {}); } catch { /* 🚧 v228.223 막힌 매수 세기 (기록만 · engine.js 안 바꿈) */ }
   try { import('./tline.js').then(m => m.tlInstall(Engine)).catch(() => {}); } catch { /* 📐✅📈 v228.70 추세선 묶음 (같은 설치 자리 · engine.js 안 바꿈) · 없어도 매매 그대로 */ }

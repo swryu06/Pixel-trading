@@ -100,7 +100,7 @@ function fakeLLM(script, picks) {
 const WEAKCF = { rk: 1, mtf: 3, d: [1, 1, 1], r: 2, s: 1, rp: 3, rn: 1, ru: [[990, 2], [1030, 1]] };
 const APP = { verdict: 'approve', confidence: 80, size: 1, stop: 0, target: 0, reason: '돌파 1.1% (근거 T1)', premortem: '980 깨지면', risk_codes: [], risk_evidence: '', summary: '승인' };
 const mctx = (picks, c = {}, day = {}) => ({
-  cfg: { ...S.DEFAULT_SETTINGS, stfPlan: 'off', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, dainAi: true, ...c },
+  cfg: { ...S.DEFAULT_SETTINGS, aceSign: 'haiku', stfPlan: 'off', codeCrew: true, riskTeam: true, style: 'swing', relayUrl: '', strongFast: false, maxReview: 1, aiDailyBudgetKRW: 0, dainAi: true, ...c },
   snap: { picks, market: {} }, day: { trades: 0, realized: 0, aiKRW: 0, ...day }, openCount: 0,
   window: '21:00', minutesLeft: 150, today: '2026-12-22', weights: {}, agentLessons: () => [], newsFetch: async () => ({ ok: false, status: 404, text: async () => '' }), communityFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
   needConf: 65, zenOff: true,
