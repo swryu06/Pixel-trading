@@ -19,7 +19,7 @@ import { spBarsOf } from './simpass.js';
 import { normCandles } from './ta.js';
 import { tfRow, tfAdd } from './talkfix.js';
 import { keOn, keOk, keSet, keTick } from './ksease.js'; // 🙋 v228.257
-import { ttMeet, ttKo, ttTick, ftOn, ftFull, FT } from './twotier.js'; // 🚦 v228.258
+import { ttMeet, ttKo, ttTick, ftOn } from './twotier.js'; // 🚦 v228.258
 
 export const KS = Object.freeze({ key: 'aceSignLog', keep: 500, n: 20, again: 10, base: 1.4, run: 5, runStep: 2, half: 0.5, minKRW: 6000, everyMs: 30e3, gradeMin: 60, dropMin: 90,
   spread: 0.25, max: 1.2, lead: 1.5, buy1: 60, bidX: 1.5, vn: 30, keepK: 300, badDays: 3, badMin: 30, badK: 0.7, badMs: 600e3, corr: 0.8, same: 2, fetchMax: 12, timeoutMs: 4000 }); // base: 대표님이 정한 비교선 (1만원당 원)
@@ -84,7 +84,6 @@ export async function ksSign({ cfg, hk, pick, row, score, need, J = null, conf, 
   const s2 = e2 || sf ? '' : V.verdict === 'REJECT' ? `리스크 기각${arr(V.why).length ? ` (${String(V.why[0]).slice(0, 50)})` : ''}` : !fin(adj) || !fin(need) ? '점수를 못 읽음' : lv0 && !s20 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : adj < need ? `점수 ${adj} < 기준 ${r2(need)}${t1}${adj0 < score - 0.005 && score >= need ? ` (${low.join('·')} 성적 나빠 ${r2(score)}에서 줄임)` : ''}` : !(buy >= MEET_CONFIG.ace.cheer) ? `찬성 ${buy ?? 0}명뿐${t1}` : lv0 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : '';
   let s3 = '', H = null; if (!s1 && (!s20 || e2 || sf)) { try { H = await (io.held || sameHeld)(pick.market); } catch { H = null; } s3 = (H?.dup && !(H.add && sf)) || (H?.lot && !sf) ? `이미 가진 코인${H.no ? ` (${H.no})` : ''}` : H?.n >= KS.same && !sf ? `보유 ${H.names.slice(0, 2).join('·')}와 1시간 흐름이 비슷함` : ''; }
   if (sf && H?.n >= KS.same) sf.push('same'); if (sf && H?.lot) sf.push('lot'); if (sf && H?.add) sf.push('add'); let soft = sf?.length && !s1 && !s3 ? sf.join(',') : ''; // 🚦
-  if (soft && ft && (io.full || ftFull)()) s3 = `회의 매수가 1시간에 ${FT.per}번을 채워 소액 통과는 잠깐 쉼`; // 🏎 평소 크기로 통과하는 매수는 안 셈
   const ob = J?.F?.ob, sum = xs => arr(xs).reduce((t, x) => t + x[1], 0), bx = ob && sum(ob.a) > 0 ? sum(ob.b) / sum(ob.a) : null, strong = !e2 && !soft && V.verdict === 'PASS' && adj >= need + KS.lead && J?.F?.buy1 >= KS.buy1 && bx >= KS.bidX;
   const k = kv && !s1 && !s20 && !s3 ? 1 : 0, ok = !s1 && !s2 && !s3, z = ok ? (V.verdict === 'REDUCE' ? V.k : e2 || soft ? KS.half : strong ? KS.max : 1) : 0, g = [s1 ? 0 : 1, s2 ? 0 : 1, s1 || s2 ? null : s3 ? 0 : 1], mk = x => (x == null ? '–' : x ? '✅' : '❌');
   const why = ok ? `점수 ${adj}(기준 ${r2(need)}) · 찬성 ${buy ?? 0}명 · ${soft ? `${ttKo(soft)} → 막지 않고 6,000원` : e2 ? `1명 모자라지만 호가 차이 ${sp}% → 6,000원` : V.minOnly ? '리스크 경고라 6,000원' : V.verdict === 'REDUCE' ? `리스크 줄이기 ×${V.k}` : strong ? `강한 통과 ×${KS.max}` : '기본 ×1'}` : s1 || s2 || s3, t = `[코드결재 ${ok ? '승인' : '거절'} | ${why} | 1안전 ${mk(g[0])} 2합의 ${mk(g[1])} 3분산 ${mk(g[2])}]`, px = +pick?.ticker?.price, p = +pick?.sim?.pUp60m;

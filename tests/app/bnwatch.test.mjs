@@ -34,7 +34,7 @@ const bnOk = () => async u => {
 // 폰 카드 (main.js wideLine 그대로 · 서버 보기)
 const main = readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
 const fn = name => { const i = main.indexOf(`function ${name}(`), j = main.indexOf('\nfunction ', i + 10); return main.slice(i, j); };
-const card = (eng, srv) => new Function('engine', 'roundTripPct', 'upGateStats', 'wideOff', 'wideOffWhy', 'WIDE', 'esc', 'J', 'S', 'bnStat', 'bnLine', `${fn('wideLine')}\nreturn wideLine;`)(eng, roundTripPct, W.upGateStats, W.wideOff, W.wideOffWhy, W.WIDE, s => String(s ?? ''), J, { ...S, srvView: () => srv }, B.bnStat, B.bnLine)('binance');
+const card = (eng, srv, now) => new Function('engine', 'roundTripPct', 'upGateStats', 'wideOff', 'wideOffWhy', 'WIDE', 'esc', 'J', 'S', 'bnStat', 'bnLine', 'Date', `${fn('wideLine')}\nreturn wideLine;`)(eng, roundTripPct, W.upGateStats, W.wideOff, W.wideOffWhy, W.WIDE, s => String(s ?? ''), J, { ...S, srvView: () => srv }, B.bnStat, B.bnLine, now == null ? Date : { now: () => now } /* 카드의 '지금' = 시험 시각 */)('binance');
 const phone = st => ({ cfg: { feePct: 0.04, slippagePct: 0.05 }, st, wideNow: undefined }); // 폰 엔진은 멈춰 있음 (wideNow 없음)
 
 test('🌍 서버가 바이낸스 시세를 받으면 폰 카드에 마지막 시각 · 코인 수 (예전: 아직 안 받았어요)', async () => {
@@ -75,7 +75,7 @@ test('🌍 서버가 바이낸스에 못 닿으면 실패 이유를 카드에 (�
   assert.equal(sl.wn.binance, undefined, '목록 전에 실패 → 감시 개수 없음');
   assert.match(sl.wn.bs.err, /연결 못 함 · fetch failed \(ENOTFOUND\)/);
   const ph = { cfg: { feePct: 0.04, slippagePct: 0.05 }, st: { wnView: B.wnIn(JSON.parse(JSON.stringify(sl.wn))) }, wideNow: undefined };
-  let h = card(ph, true);
+  let h = card(ph, true, now);
   assert.match(h, /🌍 서버가 바이낸스에 못 닿음: 연결 못 함 · fetch failed \(ENOTFOUND\) \(12:10:00\) · \d+분 쉬고 다시 · 시세 받은 적 없음/);
   assert.match(h, /감시 목록을 아직 못 만들었어요/); assert.doesNotMatch(h, /아직 시세를 안 받았어요/);
   // 거절 (예: 지역 막힘 451) → 긴 쉼 · 이유 그대로
@@ -83,13 +83,13 @@ test('🌍 서버가 바이낸스에 못 닿으면 실패 이유를 카드에 (�
   globalThis.fetch = async () => ({ ok: false, status: 451, headers: { get: () => null }, json: async () => ({}) });
   await assert.rejects(e.binancePoll(now, false));
   sl = H.stSlice(e, { now, trades: [] });
-  h = card({ ...ph, st: { wnView: B.wnIn(sl.wn) } }, true);
+  h = card({ ...ph, st: { wnView: B.wnIn(sl.wn) } }, true, now);
   assert.match(h, /서버가 바이낸스에 못 닿음: 거래소 응답 오류 \(HTTP 451\)/);
   assert.equal(sl.wn.bs.until - now, 600e3, '거절은 10분 쉼'); assert.match(h, /분 쉬고 다시/);
   // 다시 받으면 실패 줄 사라짐
   B._resetBinance(); _resetLinks(); now += 60e3; globalThis.fetch = bnOk(); e.bn = null;
   assert.equal(await e.binancePoll(now, false), 3);
-  h = card({ ...ph, st: { wnView: B.wnIn(H.stSlice(e, { now, trades: [] }).wn) } }, true);
+  h = card({ ...ph, st: { wnView: B.wnIn(H.stSlice(e, { now, trades: [] }).wn) } }, true, now);
   assert.doesNotMatch(h, /못 닿음/); assert.match(h, /코인 3개/);
 });
 

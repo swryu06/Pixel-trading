@@ -43,9 +43,9 @@ export const ebRev = () => (ebList(), rev);
 // 🧯 v228.20 rev 는 벽시계 쪽으로만 감 (max(rev+1, 지금)) → 저장 전에 다시 켜져도(새로고침·멈춤) 폰이 가진 rev 보다 작아지지 않음
 const bump = now => { rev = Math.max(rev + 1, Math.floor(+now || 0), Date.now()); };
 export function ebFlush() { if (buf) saveNow(); } // 새로고침 직전 (srvhost reload·update · pagehide)
-function saveNow() { if (saveT) { clearTimeout(saveT); saveT = null; } lastSave = Date.now(); lsPut(EB.key, { rev, list: buf }); } // 저장 실패(꽉 참)는 무시 · 메모리엔 그대로
+function saveNow(at) { if (saveT) { clearTimeout(saveT); saveT = null; } lastSave = Number.isFinite(at) ? at : Date.now(); lsPut(EB.key, { rev, list: buf }); } // 저장 실패(꽉 참)는 무시 · 메모리엔 그대로
 function saveSoon(now) {
-  if (now - lastSave >= EB.saveGapMs) { saveNow(); return; }
+  if (now - lastSave >= EB.saveGapMs) { saveNow(now); return; }
   if (!saveT) { try { saveT = setTimeout(saveNow, EB.saveGapMs); saveT?.unref?.(); } catch { saveNow(); } }
 }
 export function ebPrune(now = Date.now()) {
@@ -101,8 +101,8 @@ export function ebPage(i, { list = ebList(), now = Date.now() } = {}) {
   while (rows.length && JSON.stringify(out()).length > EB.pageMax) rows = rows.slice(0, -1);
   return out();
 }
-export function ebTunnel(m) {
-  try { return { ok: true, msg: '', run: ebPage(parseInt(String(m).slice(-2), 36)) }; } catch { return { ok: true, msg: '', run: { eb: 1, err: 'fail' } }; }
+export function ebTunnel(m, now = Date.now()) {
+  try { return { ok: true, msg: '', run: ebPage(parseInt(String(m).slice(-2), 36), { now }) }; } catch { return { ok: true, msg: '', run: { eb: 1, err: 'fail' } }; }
 }
 export function ebPageIn(r) {
   if (!r || typeof r !== 'object' || !r.eb || !Array.isArray(r.list)) return null;

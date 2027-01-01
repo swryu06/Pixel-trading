@@ -30,7 +30,7 @@ const obj0 = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const alMissMode = cfg => (cfg?.aceMiss === 'off' ? 'off' : 'live');
 export const alTuneMode = cfg => (cfg?.aceTune === 'off' ? 'off' : 'live');
 // 자동이 움직여도 되나: 🔥 공격 성향 켬 · ⚙ aceTune 켬 · 직접 주문 아님
-export const alTuneOn = cfg => alTuneMode(cfg) === 'live' && agLive(cfg) && cfg?.mode !== 'hand';
+export const alTuneOn = (cfg, now = Date.now()) => alTuneMode(cfg) === 'live' && agLive(cfg, now) && cfg?.mode !== 'hand';
 export const alState = () => { try { return obj0(load(AL.st, null)); } catch { return {}; } };
 const putAl = s => { try { save(AL.st, s); } catch { /* 기록만 */ } return s; };
 
@@ -85,13 +85,13 @@ export function alSum(cfg = {}, now = Date.now(), o = {}) {
     if (h.length || b.length) d.push([k.slice(5).replace('-', '/'), ...row(h, b)]);
   }
   const st = o.st || alState(), x = st.last && typeof st.last === 'object' ? st.last : null;
-  return { d, t: row(H, B), c: fin(+cfg.minConfidence) ? +cfg.minConfidence : null, on: alTuneOn(cfg) ? 1 : 0, ...(x && fin(+x.f) && fin(+x.t) ? { x: [String(x.d || '').slice(5), +x.f, +x.t] } : {}) };
+  return { d, t: row(H, B), c: fin(+cfg.minConfidence) ? +cfg.minConfidence : null, on: alTuneOn(cfg, now) ? 1 : 0, ...(x && fin(+x.f) && fin(+x.t) ? { x: [String(x.d || '').slice(5), +x.f, +x.t] } : {}) };
 }
 // 서버 stSlice 는 자주 부름 → 30초 기억
 let slim = null;
 export const alSlimReset = () => { slim = null; };
 export function alSlim(cfg = {}, now = Date.now(), o = {}) {
-  const key = `${modeOf(cfg)}|${cfg?.minConfidence}|${alTuneOn(cfg) ? 1 : 0}`;
+  const key = `${modeOf(cfg)}|${cfg?.minConfidence}|${alTuneOn(cfg, now) ? 1 : 0}`;
   if (!o.force && slim && slim.key === key && now >= slim.at && now - slim.at < AL.slimMs) return slim.v;
   let v = null; try { v = alSum(cfg, now, o); } catch { v = null; }
   slim = { at: now, key, v };
@@ -159,7 +159,7 @@ export function alStep(eng, now = Date.now(), o = {}) {
   const st = alState(), say = t => { try { eng.ui?.say?.('ACE', t); } catch { /* 말만 */ } };
   // 직접 바꿨으면 (자동 값이 아님) 따라가던 칸을 지움
   if (fin(+st.cur) && +cfg.minConfidence !== +st.cur) { delete st.cur; delete st.base; putAl(st); }
-  if (!alTuneOn(cfg)) {
+  if (!alTuneOn(cfg, now)) {
     if (fin(+st.cur)) { const f = +cfg.minConfidence, t = backOf(st, cfg); delete st.cur; delete st.base; putAl(st); if (t !== f) { setConf(eng, t, o); say(`📈 승우 확신도 자동 끔: ${f}→${t} 되돌림`); return { from: f, to: t, back: 1 }; } }
     return null;
   }

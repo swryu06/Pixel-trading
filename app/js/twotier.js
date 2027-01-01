@@ -5,7 +5,7 @@
 //  그대로: 가진 코인 · 손절 뒤 쉼(연속 손실 쉼 포함) · 꺼 둔 신호 · 보유 수·하루 횟수·주문 한도·하루 손실 한도·비상 정지·손절선·목표/손절 계산 · 하준 급등 사냥
 //  🔁 v228.260 ⚙ yjAlways 유진 상시 가동 (대표님 결정): 위 '그대로' 중 유진의 꺼 둔 신호 · 손절 뒤 쉼 · 연속 손실 쉼 · 3일 꺼짐 · 호가 한 칸 큼 · 얇은 호가 · 진짜 하락도 6,000원 (꼬리표 eugene_6k_always)
 //     그대로 막음: 이미 가진 코인 · 호가 차이 0.25%↑ · 유의/거래종료 공지 · 보유 10개(기술마다 1) · 하루 120번(기술마다 10) · 하루 손실 한도 · 비상 정지 · 손실 한도 안에 손절선을 못 잡는 자리
-//  🏎 v228.260 ⚙ fastTrack 시완 신호 패스트트랙 (회의 · fasttrack.js): 점수가 기준 아래여도 · 승인 뒤 기다리지 않고 바로 6,000원 · 회의 매수 1시간 5번까지 (꼬리표 fasttrack_6k)
+//  🏎 v228.260 ⚙ fastTrack 시완 신호 패스트트랙 (회의 · fasttrack.js): 점수가 기준 아래여도 · 승인 뒤 기다리지 않고 바로 6,000원 · 횟수 제한 없음 v228.264 대표님 결정 (꼬리표 fasttrack_6k)
 //  📒 새로 늘어난 거래만 ai.tt(이유)로 따로 적음 → 끝난 거래 20건부터 10건마다 봄 · 1만원당 평균이 +1.4원(대표님 기준)보다 낮으면 텔레그램 (자동으로 안 끔)
 import { load, save, roWatch } from './store.js';
 import { tgRisk } from './notify.js';
@@ -19,7 +19,7 @@ export const ttKo = s => String(s || '').split(',').filter(Boolean).map(k => TT_
 export const ttOn = cfg => cfg?.twoTier === 'on' && cfg.mode !== 'hand';
 export const ttMeet = cfg => ttOn(cfg) && cfg.meetSmall === 'on';
 // 🔁 유진 상시 가동 · 🏎 패스트트랙
-export const TAG = Object.freeze({ yj: 'eugene_6k_always', ft: 'fasttrack_6k' }), FT = Object.freeze({ per: 5, ms: 3600e3 }), AB = Object.freeze({ tag: 'add_buy_6k', krw: 6000, dip: 0.1 }); // ➕ v228.263
+export const TAG = Object.freeze({ yj: 'eugene_6k_always', ft: 'fasttrack_6k' }), AB = Object.freeze({ tag: 'add_buy_6k', krw: 6000, dip: 0.1 }); // ➕ v228.263
 export const yaOn = cfg => ttOn(cfg) && cfg.yjAlways === 'on', ftOn = cfg => ttMeet(cfg) && cfg.fastTrack === 'on';
 const yjVia = v => v === 'desk' || v === 'sqzh' || /^tk:/.test(String(v || ''));
 export const yaLane = (cfg, via) => yaOn(cfg) && yjVia(via); // 하준(hunt)은 빼고
@@ -30,14 +30,6 @@ export function yaSoft(eng, m, via, now = Date.now()) {
   try { if (eng.cfg?.chartScalp !== 'off' && rdBlocked(m, now)) out.push('rd'); } catch { /* 모름 */ }
   return out;
 }
-// 최근 1시간 회의 매수 수 (보유 + 끝난 거래 · 나눠 판 것은 한 번)
-let ENG = null; export const ttEng = e => { ENG = e; };
-export function ftCount(ps, trades, mode, now = Date.now()) {
-  const ids = new Set(), add = (x, t) => { if (x?.mode === mode && x.ai?.ks && t > now - FT.ms && t <= now + 60e3) ids.add(x.pid || x.id || `${x.market}${t}`); };
-  for (const p of arr(ps)) add(p, +p.openedAt); for (const t of arr(trades).slice(-400)) add(t, +t.opened || Date.parse(t.opened) || 0);
-  return ids.size;
-}
-export function ftFull(now = Date.now()) { try { return !!ENG && ftCount(ENG.openAll?.() || ENG.st?.positions, load('journal', []), ENG.cfg?.mode || 'dry', now) >= FT.per; } catch { return true; } } // 못 세면 안 늘림
 // 새 꼬리표 vs 같은 기간 기존 거래 (유진 / 회의)
 export function tagStat(trades, mode, from = 0) {
   const T = arr(trades).filter(t => t && t.mode === mode && !t.gone && t.pct != null && fin(+t.pct) && (Date.parse(t.at) || 0) >= from), S = X => ({ n: X.length, per: X.length ? r2(X.reduce((s, t) => s + +t.pct, 0) / X.length * 100) : null, win: X.length ? X.filter(t => +t.pct > 0).length / X.length : 0 });

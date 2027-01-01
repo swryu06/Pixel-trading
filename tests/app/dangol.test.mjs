@@ -72,9 +72,9 @@ test('🎯 회의 앞으로: yjSeats 후보 단골 먼저 (같은 신호 종류 
   const rows = all.map(p => ({ p, code: { A: 1, B: 2, Y: 9, R: 3, Z: 8 }[p.name], best0: 2 }));
   const hot = m => (['KRW-Y', 'KRW-R', 'KRW-Z'].includes(m) ? 'sig' : '');
   const cfg = cfg0({ seatSwap: 'off' });
-  const ins = M3.yjSeats({ cfg, all, sub, rows, min: 1, hot }).ins.map(x => x.p.name);
+  const ins = M3.yjSeats({ cfg, all, sub, rows, min: 1, hot, now: NOW }).ins.map(x => x.p.name);
   assert.equal(ins[0], 'R', '단골 R 먼저 (코드 점수 낮아도)'); assert.equal(ins.length, 2, '한도 그대로');
-  const off = M3.yjSeats({ cfg: { ...cfg, dangol: 'off' }, all, sub, rows, min: 1, hot }).ins.map(x => x.p.name);
+  const off = M3.yjSeats({ cfg: { ...cfg, dangol: 'off' }, all, sub, rows, min: 1, hot, now: NOW }).ins.map(x => x.p.name);
   assert.deepEqual(off, ['Y', 'Z'], '끔이면 예전 순서');
   // AI 자리 안 순서
   const o = D.dgOrder(cfg, [a, b, r], hot, NOW);
@@ -88,13 +88,13 @@ test('🎯 회의 앞으로: yjSeats 후보 단골 먼저 (같은 신호 종류 
 });
 
 test('🎯 엔진: 하루 고르기 (켤 때 날짜 지났으면) · 데스크 손절 바꿈 (크기 계산은 원래 손절) · 눌림 · 꼬리표 ai.dg · 다른 코인 그대로', async () => {
-  reset();
+  reset(); const t5 = Date.now() - 5 * DAY, off = Date.now() - NOW; // 엔진 길은 진짜 시계를 씀 → 자료도 지금 기준
   class E {
     constructor() { this.cfg = cfg0(); this.timer = 1; this.prices = {}; this.book = { bid: 100, ask: 100.1 }; this.logs = []; this.bought = []; }
     log(t) { this.logs.push(t); }
     meetCtx() { return { snap: { picks: [{ market: 'KRW-A', ticker: { value24hKRW: 5e9 } }] } }; }
-    deskL() { return { rows: [...rowsOf('KRW-A', 20, 0.3), ...rowsOf('KRW-B', 10, 0.3)] }; }
-    ysV() { return { rows: ysOf('KRW-A', [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) }; }
+    deskL() { return { rows: [...rowsOf('KRW-A', 20, 0.3, t5), ...rowsOf('KRW-B', 10, 0.3, t5)] }; }
+    ysV() { return { rows: ysOf('KRW-A', [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]).map(r => ({ ...r, t: r.t + off })) }; }
     deskBook() { return this.book; }
     async deskTry(m, x) { return this.codeBuy({ m, via: 'desk', px: x.entry, stopPct: x.stopPct, text: 'buy', sizeK: 1, extra: () => ({ dk: { f: 'A' } }) }); }
     codeBuy(o) { this.bought.push(o); const f = { avg: o.px }; const ex = o.extra(f, o.px * (1 - o.stopPct / 100)); return { pos: { market: o.m, entry: o.px, stop: ex.stop ?? o.px * (1 - o.stopPct / 100), ai: o.ai, ...ex } }; }

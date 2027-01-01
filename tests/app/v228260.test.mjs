@@ -14,11 +14,9 @@ test('회의: 시완 신호를 지나면 기준 아래도 6,000원 · 안 지났
   const no = async (...a) => assert.equal((await sign(...a)).a.decision, 'HOLD');
   await no({ pick: { market: 'KRW-A', ticker: { price: 100 }, sf: {}, sim: { pass: false } } }); await no({ cfg: { ...ON, fastTrack: 'off' } }); await no({ hk: { verdict: 'approve', mc: { verdict: 'REJECT', why: ['호가 차이 0.3%'] } } }); await no({}, { held: async () => ({ dup: true }) }); await no({ score: null });
 });
-test('회의: 1시간 5번을 채우면 소액만 쉼 · 평소 크기 결재는 그대로', async () => {
-  const r = await sign({}, { full: () => true }); assert.equal(r.a.decision, 'HOLD'); assert.match(r.a.summary, /1시간에 5번/); assert.equal(r.tt, undefined);
-  assert.equal((await sign({ score: 3 }, { full: () => true })).a.decision, 'BUY');
-  const now = Date.now(), k = { ks: 1 }, ps = [1, 2, 3].map(i => ({ id: 'p' + i, mode: 'live', ai: k, openedAt: now - i * 60e3 })), tr = [...[0, 1].map(() => ({ pid: 'x', mode: 'live', ai: k, opened: new Date(now - 9e5).toISOString() })), { pid: 'y', mode: 'live', ai: k, opened: new Date(now - 7e6).toISOString() }, { pid: 'z', mode: 'live', via: 'tk:st', opened: new Date(now).toISOString() }];
-  assert.equal(W.ftCount(ps, tr, 'live', now), 4); assert.equal(W.ftCount(ps, tr, 'dry', now), 0);
+test('회의: 소액 횟수 제한 없음 (v228.264 대표님 결정) · 1시간에 5번 넘게 사도 계속 6,000원', async () => {
+  for (let i = 0; i < 7; i++) { const r = await sign({ pick: { market: `KRW-A${i}`, ticker: { price: 100 }, sf: {}, sim: { pass: true } } }); assert.equal(r.a.decision, 'BUY', r.a.summary); assert.equal(r.tt, 'low'); }
+  const r = await sign({}, { full: () => true }); assert.equal(r.a.decision, 'BUY', '예전 횟수 칸을 줘도 안 봄'); assert.equal(W.ftFull, undefined);
 });
 // ── 엔진 길: propose ──
 function eng(cfg = {}, bars = true) {

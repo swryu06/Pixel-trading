@@ -82,7 +82,7 @@ test('🧯 요약(st eb)·쪽(터널)·받은 값 다듬기 · 크기 한도', (
   assert.deepEqual(parseCmd({ cmd: 'ackAudit', arg: { m: E.ebM(7) } }), { cmd: 'ackAudit', arg: { m: E.ebM(7) } }, '지금 서버 프로그램이 받는 모양');
   const p0 = E.ebPage(0, { now }), all = [];
   assert.equal(p0.eb, 1); assert.ok(p0.of >= 5); assert.equal(p0.list[0].k, 'i', '새 것부터');
-  for (let i = 0; i < p0.of; i++) { const p = E.ebTunnel(E.ebM(i)).run; assert.ok(JSON.stringify(p).length <= E.EB.pageMax, `쪽 ${i} 크기`); all.push(...p.list); }
+  for (let i = 0; i < p0.of; i++) { const p = E.ebTunnel(E.ebM(i), now).run; assert.ok(JSON.stringify(p).length <= E.EB.pageMax, `쪽 ${i} 크기`); all.push(...p.list); }
   assert.ok(all.length >= 100);
   // 받은 값: 이상한 칸은 버리고 글 길이 자름
   const si = E.ebSumIn({ rev: 3, n: '5', e: 2, w: 3, lastE: 9, v: 'x'.repeat(50), top: [{ k: 'e', s: 'evil', m: '<img src=x onerror=1>', n: 2, b: 5 }, { k: 'zz', m: 1, b: 1 }, null] });

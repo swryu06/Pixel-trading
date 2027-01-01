@@ -35,7 +35,7 @@ class X {
   async propose(r) { const v = this.v196Pre(r); if (v) return v; const l = await this.lateCheck(r); if (l) return l; if (this.sprCheck(r.pick)?.skip) return 'spr'; this.st.pending = { market: r.market, krw: 50000, plan: r.plan, ai: { ...r.ai }, ...(this.dip ? { dip: { d: 0.3 } } : {}), ...(this.cf ? { confirm: {} } : {}) }; if (!this.dip && !this.cf) await this.approve(); return 'buy'; }
 }
 FT.ftInstall(X);
-const go = async (o = {}, r = {}, cnt = 0) => { const x = new X(); const { cfg, ...rest } = o; Object.assign(x, rest); Object.assign(x.cfg, cfg); x.st.positions = Array.from({ length: cnt }, (_, i) => ({ id: 'q' + i, mode: 'live', ai: { ks: 1 }, openedAt: Date.now() - 1e5 })); W.ttEng(x); const res = { market: 'KRW-A', name: 'A', decision: 'BUY', ace: { ks: 1 }, plan: { stop_price: 99 }, pick: {}, ai: { ks: 1 }, ...r }; return { x, res, out: await x.propose(res) }; };
+const go = async (o = {}, r = {}, cnt = 0) => { const x = new X(); const { cfg, ...rest } = o; Object.assign(x, rest); Object.assign(x.cfg, cfg); x.st.positions = Array.from({ length: cnt }, (_, i) => ({ id: 'q' + i, mode: 'live', ai: { ks: 1 }, openedAt: Date.now() - 1e5 })); const res = { market: 'KRW-A', name: 'A', decision: 'BUY', ace: { ks: 1 }, plan: { stop_price: 99 }, pick: {}, ai: { ks: 1 }, ...r }; return { x, res, out: await x.propose(res) }; };
 test('🏎 평소 크기 결재가 진짜 하락·쉼·눌림 대기·확인·호가÷손절에 걸리면 6,000원으로 바로 · 안 걸리면 평소 크기', async () => {
   for (const [o, tt] of [[{ v: 'rdrop' }, 'rd'], [{ v: 's2rest' }, 'rest'], [{ dip: 1 }, 'wait'], [{ cf: 1 }, 'wait'], [{ sp: 1 }, 'spr']]) {
     const g = await go(o); assert.equal(g.out, 'buy', tt); assert.equal(g.x.ok, 1, tt); const p = g.x.st.pending; assert.equal(p.ai.tt, tt); assert.equal(p.ai.tag, 'fasttrack_6k'); assert.equal(p.dip || p.confirm, undefined); assert.ok(!g.x.L.includes('안 삽니다'));
@@ -43,13 +43,13 @@ test('🏎 평소 크기 결재가 진짜 하락·쉼·눌림 대기·확인·�
   }
   const n = await go(); assert.equal(n.out, 'buy'); assert.equal(n.res.ai.tt, undefined); assert.equal(n.x.st.pending.plan.sm6, undefined);
 });
-test('그대로 막음: 손절 너무 멂·늦은 신호 · 1시간 5번 참·끔·직접 결재·코드 결재 아님은 예전 그대로', async () => {
+test('그대로 막음: 손절 너무 멂·늦은 신호 · 끔·직접 결재·코드 결재 아님은 예전 그대로', async () => {
   assert.equal((await go({ v: 'sufar' })).out, 'sufar'); assert.equal((await go({ late: 'late' })).out, 'late'); assert.equal((await go({ v: 'rdrop' }, { plan: { su: 'z', suRaw: 9 } })).out, 'rdrop');
-  for (const a of [[{ v: 'rdrop' }, {}, 5], [{ v: 'rdrop', cfg: { fastTrack: 'off' } }], [{ v: 'rdrop', autoOn: false }], [{ v: 'rdrop' }, { ace: {} }], [{ v: 'rdrop', held: {} }]]) assert.equal((await go(...a)).out, 'rdrop');
-  const d = await go({ dip: 1 }, {}, 5); assert.equal(d.x.ok, 0); assert.ok(d.x.st.pending.dip); void Engine; void SX; void E5;
+  for (const a of [[{ v: 'rdrop', cfg: { fastTrack: 'off' } }], [{ v: 'rdrop', autoOn: false }], [{ v: 'rdrop' }, { ace: {} }], [{ v: 'rdrop', held: {} }]]) assert.equal((await go(...a)).out, 'rdrop');
+  const d = await go({ dip: 1 }, {}, 9); assert.equal(d.x.ok, 1, '횟수 제한 없음 (v228.264)'); assert.equal(d.x.st.pending.dip, undefined); void Engine; void SX; void E5;
 });
 test('진짜 엔진: 진짜 하락 코인도 결재가 났으면 6,000원 표시로 통과 · 끄면 막음 · ⏱ 오른 코인 대기 대신 바로', () => {
-  const mk = cfg => { const e = new Engine(new Proxy({}, { get: () => () => {} })); Object.assign(e.cfg, { claudeKey: '', ...ON, chartScalp: 'on', ...cfg }); e.st.auto = { ...(e.st.auto || {}), on: true }; e.st.positions = []; W.ttEng(e); return e; };
+  const mk = cfg => { const e = new Engine(new Proxy({}, { get: () => () => {} })); Object.assign(e.cfg, { claudeKey: '', ...ON, chartScalp: 'on', ...cfg }); e.st.auto = { ...(e.st.auto || {}), on: true }; e.st.positions = []; return e; };
   const res = () => ({ market: 'KRW-A', name: 'A', decision: 'BUY', ace: { ks: 1, decision: 'BUY', confidence: 60 }, guard: { size_multiplier: 1 }, plan: { stop_price: 99, target_price: 102 }, pick: { market: 'KRW-A', ticker: { price: 100 }, book: { spreadPct: 0.05 }, su: { rd: { until: Date.now() + 9e5 } } }, ai: { ks: 1 } });
   const a = res(); assert.equal(mk().v196Pre(a, 100), ''); assert.equal(a.ai.tt, 'rd'); assert.equal(a.plan.sm6, 1);
   const b = res(); assert.equal(mk({ fastTrack: 'off' }).v196Pre(b, 100), 'rdrop'); assert.equal(b.ai.tt, undefined);
