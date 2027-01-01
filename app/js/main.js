@@ -207,7 +207,7 @@ import { VS_MODES, VZ_MODES, vsCardHtml } from './votesize.js'; // 🗳⚖ v226.
 import { setupHealth, healthHtml, setHealthLive } from './health.js'; // 🩺 v217 하루 정합성 점검 (보고만)
 import { setupHw, hwNeeds } from './hwatch.js'; // 🩺 v228.133 고장 나면 바로 알리기 (시세 연결 · AI 키 → 🔔 · 빨간 띠)
 import { setupZlab } from './zlab.js'; // 🧪 v228.228 실험실 탭
-import { setupCourt } from './courtui.js'; import { hrInstall as ctInstall, hrAct as ctAct } from './courttune.js'; // ⚖ v228.235 · v228.242 규칙 고치기
+import { optInstall } from './courtopt.js'; import { mlInstall } from './yjml.js'; import { setupCourt } from './courtui.js'; import { hrInstall as ctInstall, hrAct as ctAct } from './courttune.js'; // ⚖ v228.235 · v228.242 규칙 고치기
 import { setupPrune, pruneHtml } from './prune.js'; // 🗂 v217 안 쓰는 기능 정리 목록
 import { saveLine } from './v183.js'; // 🚦📰 v183 아낀 AI 호출 (💸 카드 한 줄)
 import { evCard, evCalc, EV_MODES } from './evgate.js';
@@ -993,6 +993,7 @@ try { yfInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); }
 try { ybInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📒 v228.220 */ }
 try { yrInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 📋 v228.207 100번 보고 (알림만) */ }
 try { ctInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, trades: () => J.trades() }); } catch { /* ⚖ v228.242 청문회 */ }
+try { optInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); mlInstall(engine, { on: () => !S.srvView(), trades: () => J.trades() }); } catch { /* 🧮🤖 v228.245 비교 엔진 · 유진 ML (기록만) */ }
 try { apInstall(engine, { on: () => !S.srvView(), srv: SRV_HOST, preds: () => J.preds(), trades: () => J.trades() }); } catch { /* 🔁 v228.207 승인 루프 (서버 페이지만) */ }
 try { rfInstall(engine, { on: () => !S.srvView() }); qaInstall(engine, { on: () => !S.srvView() }); } catch { /* 🧮🩺 v228.92 B1 규리·보미 (서버 페이지 · 서버 없는 폰) · 못 달면 심판 없이 예전 그대로 */ }
 try { bmInstall(engine, { on: () => !S.srvView() }); } catch { /* 🏛 v228.103 B1 연구실 회의실 (서버 페이지 · 서버 없는 폰) · 못 달면 게시판 없이 예전 그대로 */ }

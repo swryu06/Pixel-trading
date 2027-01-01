@@ -1140,3 +1140,4 @@ body[data-tab=court] .mgo [data-go=court]{background:#2b2420;color:#fff;border-c
 .cgain{margin:8px 0 2px;font-size:15px;font-weight:800}#tab-court .zup{color:var(--up)}#tab-court .zdn{color:var(--dn)}#tab-court .note{margin:4px 0}
 #tab-court .btn{margin-top:10px;min-height:44px;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer}#tab-court .cmore{width:100%}
 .hr .cl{margin:0 0 6px;font-size:13.5px;line-height:1.5}.hr .cl b{margin-right:7px}.hr summary .cs{display:inline-flex;gap:8px}.hr .mgo{grid-template-columns:1fr 1fr}
+.optx summary { list-style: none; cursor: pointer; } .optx summary::-webkit-details-marker { display: none; } .optx summary::after { content: ' ▾'; opacity: .5; } .optx details[open] > summary::after { content: ' ▴'; }

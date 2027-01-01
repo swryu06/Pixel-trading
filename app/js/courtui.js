@@ -2,6 +2,7 @@
 //  위: 3D 법정 (court3d.js · 사무실 3D 와 같은 사람 모델 · 3D 를 못 쓰면 도트 그림) · 새 판결이면 5초: 검사 → 변호사 → 판사 망치 + 도장 · 아래: 판결 기록
 //  본 판결은 이 기기에만 적음 ('pt-court' · 'pt.' 이 아니라서 서버·백업과 안 섞임)
 import { hrHtml, hrLoad } from './courttune.js';
+import { optHtml } from './courtopt.js'; import { mlHtml } from './yjml.js'; // 🧮🤖 v228.245
 import { load } from './store.js';
 import { drawMan, CREW_AT } from './officepx.js';
 import { CREW, CT, VERD, courtCases } from './court.js';
@@ -61,7 +62,7 @@ export function setupCourt({ el, cfgOf, trades, act = null, force3d = false, doc
   if (!el) return null;
   const slow = !!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
   el.innerHTML = `<div class="zc ct"><div class="cbox"><canvas class="c2d" width="${W * 3}" height="${H * 3}" role="img" aria-label="검사, 판사, 변호사와 피고가 있는 픽셀 법정"></canvas><i class="cn" data-n="pro" style="left:14.4%">검사 ${CREW.pro[1]}</i><i class="cn cj" data-n="jud" style="left:50%">판사 ${CREW.jud[1]}</i><i class="cn" data-n="def" style="left:85.6%">변호사 ${CREW.def[1]}</i><div class="cb" hidden></div><div class="cst" hidden></div></div><p class="cw"></p></div>
-<div class="hrx"></div>
+<div class="hrx"></div><div class="optx"></div>
 <div class="zseg cf">${FIL.map(([k, t]) => `<button type="button" data-ct="fil" data-id="${k}"></button>`).join('')}</div><div class="clist"></div>`;
   const $ = q => el.querySelector(q), cv = $('canvas'), c = cv.getContext('2d'), bub = $('.cb'), st = $('.cst'), cap = $('.cw'), list = $('.clist');
   let M = [], fil = 'all', cur = null, t0 = 0, tick = 0, tm = 0, sig = '', more = 30, ph = '';
@@ -97,9 +98,10 @@ export function setupCourt({ el, cfgOf, trades, act = null, force3d = false, doc
   }
   let hrMsg = '', hrS = '', hrB = false; // ⚖ v228.242 규칙 고치기 (맨 위 칸)
   function drawHr() { const h = hrHtml(esc, hrLoad(), { msg: hrMsg }); if (h === hrS) return; hrS = h; const x = $('.hrx'), o = !!x.querySelector('details[open]'); x.innerHTML = h; const d = x.querySelector('details'); if (d && o) d.open = true; }
+  let opS = ''; function drawOpt() { const h = optHtml(esc) + mlHtml(esc); if (h === opS) return; opS = h; const x = $('.optx'), o = new Set([...x.querySelectorAll('details[open]')].map(d => d.dataset.k)); x.innerHTML = h; for (const d of x.querySelectorAll('details')) if (o.has(d.dataset.k)) d.open = true; }
   async function hrGo(a, id) { if (!act || hrB) return; hrB = true; hrMsg = '보내는 중이에요.'; drawHr(); try { hrMsg = (await act(a, id))?.line || ''; } catch { hrMsg = '못 보냈어요. 잠시 뒤 다시 눌러 주세요.'; } finally { hrB = false; } drawHr(); setTimeout(() => { hrMsg = ''; drawHr(); }, 20e3); }
   function render(force = true) {
-    drawHr();
+    drawHr(); drawOpt();
     const J = arr(trades()), s = `${J.length}|${J.at(-1)?.at}|${arr(load('yjlLog', [])).length}`; if (!force && s === sig) return; sig = s;
     try {
       const cfg = cfgOf() || {}, S = rd(ls), mode = J.some(t => t?.mode === 'live') ? 'live' : 'dry', fee = Math.round(2 * (num(cfg.feePct) ? +cfg.feePct : 0.04) * 100);

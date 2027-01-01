@@ -1,0 +1,108 @@
+// 🤖 v228.245 유진 ML 자가학습 (기록·검증만 · 실전 매수 규칙 안 바꿈 · AI 0원)
+//  ① 유진이 실전으로 산 직후 '산 순간까지의' 값만 저장 (산 뒤 체결·안 끝난 봉은 안 씀)
+//  ② 값이 있는 끝난 거래가 50건 늘 때마다 작은 랜덤 포레스트를 다시 배움 → 그 뒤에 산 거래에만 '승률 높음/낮음' 예측을 적음 (배운 거래로는 채점 안 함)
+//  ③ 예측이 붙은 거래로 공통 검증(부트스트랩 1,000번 + 앞·뒤 절반) → 통과해도 '승격 검토' 표시만 · 실전은 대표님이 정함
+import { load, save, roWatch } from './store.js';
+import { dwBars } from './yjdipwait.js';
+import { fvIn } from './yjfvg.js';
+import { OPT_CONFIG, bootMax, rng, optTrades } from './courtopt.js';
+
+export const ML_CONFIG = Object.freeze({
+  every: 50, trees: 60, depth: 3, leaf: 5, tries: 3, cuts: 8,          // 몇 건마다 다시 배움 · 나무 수 · 깊이 · 잎 최소 거래 · 갈래마다 볼 값 수 · 자를 자리 수
+  btcPct: 0.2, atrN: 14, rngN: 12, volN: 20, tickMs: 60e3, minTicks: 5, // BTC 1시간 ±0.2% 안이면 횡보 · 변동성 봉 수 · 고저폭 봉 수 · 거래대금 평균 봉 수 · 체결강도 창
+  lateMs: 3 * 60e3, minEval: 50, keepMin: 30, minGain: 1, shift: Object.freeze([-0.04, -0.02, 0, 0.02, 0.04]), keep: 600, capTries: 3, // shift: 기준선을 이만큼 올리고 내린 후보 5개
+});
+export const ML_LOG = 'yjMlLog', ML_MODEL = 'yjMlModel';
+// 저장하는 값 (모르면 null → 배울 때 가운데값)
+export const ML_FEATS = Object.freeze([['buy', '체결강도 (산 직전 1분 매수 비율 %)'], ['atr', '변동성 (5분봉 평균 출렁임 %)'], ['rng', '1시간 고저폭 %'], ['vr', '거래대금 비율 (직전 5분봉 ÷ 평소)'], ['bt', 'BTC 추세 (상승 1 · 횡보 0 · 하락 −1)'], ['b1h', 'BTC 1시간 %'], ['fvg', '빈 공간(FVG) 안 여부'], ['h', '산 시각(시)'], ['sl', '손절폭 %'], ['tg', '목표폭 %']]);
+const C0 = ML_CONFIG, K = ML_FEATS.map(f => f[0]), B5 = 5 * 60e3, fin = v => v != null && Number.isFinite(+v), arr = v => (Array.isArray(v) ? v : []), obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1e3) / 1e3, mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
+const ld = (k, d) => { try { return load(k, d); } catch { return d; } };
+export const mlLog = () => arr(ld(ML_LOG, [])), mlModel = () => obj(ld(ML_MODEL, null));
+export const isYj = v => /^tk:/.test(v || '') || v === 'desk' || v === 'sqzh';
+
+// ── ① 산 순간 값 (순수): bars·btc 5분봉 · ticks 체결 · at 산 시각
+export function mlFeat({ bars, btc, ticks, px, sl, tg, at }, C = C0) {
+  const X = dwBars(bars).filter(b => b.at + B5 <= at), Z = dwBars(btc).filter(b => b.at + B5 <= at), f = Object.fromEntries(K.map(k => [k, null])), fresh = (A, n) => A.length >= n && at - A.at(-1).at <= 3 * B5;
+  const T = arr(ticks).map(k => ({ t: +(k.timestamp ?? k.trade_timestamp), v: +k.trade_price * +k.trade_volume, b: k.ask_bid === 'BID' })).filter(k => k.t <= at && k.t > at - C.tickMs && k.v > 0), s = T.reduce((a, k) => a + k.v, 0);
+  if (T.length >= C.minTicks && s > 0) f.buy = Math.round(T.reduce((a, k) => a + (k.b ? k.v : 0), 0) / s * 100);
+  if (fresh(X, C.atrN)) f.atr = r3(mean(X.slice(-C.atrN).map(b => (b.h - b.l) / b.c * 100)));
+  if (fresh(X, C.rngN)) { const Y = X.slice(-C.rngN), lo = Math.min(...Y.map(b => b.l)); f.rng = r3((Math.max(...Y.map(b => b.h)) / lo - 1) * 100); }
+  if (fresh(X, C.volN + 1)) { const a = mean(X.slice(-C.volN - 1, -1).map(b => b.v * b.c)); if (a > 0) f.vr = r3(X.at(-1).v * X.at(-1).c / a); }
+  if (fresh(Z, 13)) { const d = (Z.at(-1).c / Z.at(-13).c - 1) * 100; f.b1h = r3(d); f.bt = d >= C.btcPct ? 1 : d <= -C.btcPct ? -1 : 0; }
+  if (fresh(X, 3) && px > 0) f.fvg = fvIn(X, px);
+  f.h = new Date(at + 9 * 3600e3).getUTCHours(); if (fin(sl)) f.sl = r3(+sl); if (fin(tg)) f.tg = r3(+tg);
+  return f;
+}
+
+// ── ② 작은 랜덤 포레스트 (지니 · 부트스트랩 · 나무마다 일부 값만) · 마디 [값 번호, 자를 곳, 왼쪽, 오른쪽] | 잎 = 이길 확률
+const mid = a => { const s = a.filter(fin).map(Number).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const vec = (f, med) => K.map((k, i) => (fin(f?.[k]) ? +f[k] : med[i]));
+export function rfFit(F, y, C = C0, seed = 1) {
+  const med = K.map(k => mid(F.map(f => f?.[k]))), X = F.map(f => vec(f, med)), rnd = rng(seed), n = y.length, all = mean(y), trees = [];
+  const grow = (ix, d) => {
+    const s = ix.reduce((a, i) => a + y[i], 0), p = s / ix.length, leaf = r3((s + all * 2) / (ix.length + 2)); if (d >= C.depth || ix.length < C.leaf * 2 || p === 0 || p === 1) return leaf; // 잎은 전체 승률 쪽으로 조금 당김
+    let best = null; const gini = (a, m) => m ? 2 * a / m * (1 - a / m) * m : 0, g0 = gini(s, ix.length);
+    for (let t = 0; t < C.tries; t++) {
+      const k = Math.floor(rnd() * K.length), vs = [...new Set(ix.map(i => X[i][k]))].sort((a, b) => a - b); if (vs.length < 2) continue;
+      for (let c = 0; c < Math.min(C.cuts, vs.length - 1); c++) {
+        const q = vs.length - 1 <= C.cuts ? c : Math.floor((c + 1) / (C.cuts + 1) * (vs.length - 1)), cut = (vs[q] + vs[q + 1]) / 2; let a = 0, m = 0; for (const i of ix) if (X[i][k] <= cut) { m++; a += y[i]; }
+        if (m < C.leaf || ix.length - m < C.leaf) continue; const g = g0 - gini(a, m) - gini(s - a, ix.length - m); if (g > 1e-9 && (!best || g > best.g)) best = { g, k, cut };
+      }
+    }
+    return best ? [best.k, +best.cut.toPrecision(5), grow(ix.filter(i => X[i][best.k] <= best.cut), d + 1), grow(ix.filter(i => X[i][best.k] > best.cut), d + 1)] : leaf;
+  };
+  for (let t = 0; t < C.trees; t++) trees.push(grow(Array.from({ length: n }, () => Math.floor(rnd() * n)), 0));
+  return { med, trees };
+}
+export function rfProb(M, f) { if (!M?.trees?.length) return null; const x = vec(f, M.med), go = t => (Array.isArray(t) ? go(x[t[0]] <= t[1] ? t[2] : t[3]) : t); return r3(mean(M.trees.map(go))); }
+
+// 기록 줄: [보유 id, 코인, 산 시각, 값들, 예측(0~1)|null, 모델 번호, 배울 때의 기준선]
+export function mlJoin(L, trades) { const by = new Map(optTrades(trades).map(t => [t.id, t])); return arr(L).filter(r => Array.isArray(r) && by.has(r[0])).map(r => ({ id: r[0], a: r[2], f: r[3], p: r[4], v: r[5], cut: r[6], d: by.get(r[0]).d, c: by.get(r[0]).c })).sort((x, y) => x.a - y.a); }
+export const mlNew = (J, M) => J.filter(r => r.c > (+M.at || 0)).length; // 마지막으로 배운 뒤 끝난 거래
+export function mlTrain(J, M, now = Date.now(), C = C0) {
+  const n = J.length, v = (+M.v || 0) + 1; if (mlNew(J, M) < C.every) return null; const T = J, y = T.map(r => (r.d > 0 ? 1 : 0)); if (!y.includes(0) || !y.includes(1)) return null;
+  const m = rfFit(T.map(r => r.f), y, C, v); return { v, n, at: now, cut: mid(T.map(r => rfProb(m, r.f))), base: r3(mean(y)), ...m };
+}
+
+// ── ③ 예측 붙은 거래 채점 + 공통 검증: '예측이 기준선보다 낮은 거래를 안 샀다면' 후보 5개 중 운이 아닌 게 있나
+const st = X => ({ n: X.length, win: X.length ? r3(X.filter(r => r.d > 0).length / X.length) : 0, per: r1(mean(X.map(r => r.d)) * 100) });
+export async function mlEval(J, C = C0, O = OPT_CONFIG, pause = () => null) {
+  const P = J.filter(r => fin(r.p)), hi = P.filter(r => r.p >= r.cut), lo = P.filter(r => r.p < r.cut), out = { n: P.length, all: st(P), hi: st(hi), lo: st(lo) }; if (P.length < C.minEval) return out;
+  // 후보마다 기준선은 그 모델의 기준선에서 일정하게 올리고 내림 (뒤 거래를 미리 보지 않게)
+  const Q = C.shift.map(q => P.map(r => (r.p >= r.cut + q ? 1 : 0))), n = P.length, gain = (ix, w) => { let a = 0, s = 0, b = 0; for (const i of ix) { a += P[i].d; if (w[i]) { s += P[i].d; b++; } } return b ? s / b - a / ix.length : 0; };
+  const B = await bootMax(n, Q.length, (ix, o) => { for (let k = 0; k < Q.length; k++) o[k] = gain(ix, Q[k]); }, O, pause), k = [...B.g.keys()].sort((a, b) => B.g[b] - B.g[a])[0], h = n >> 1, all = P.map((_, i) => i), d1 = gain(all.slice(0, h), Q[k]) * 100, d2 = gain(all.slice(h), Q[k]) * 100, keep = r1(mean(Q[k]) * 100), g = B.g[k] * 100, p = B.p(k);
+  const no = [g < C.minGain ? `나아진 게 1만원당 ${r1(g)}원뿐` : '', p > O.pMax ? `운일 확률 ${Math.round(p * 100)}%` : '', !(d1 > 0) ? '앞 절반에서 더 나쁨' : '', !(d2 > 0) ? '뒤 절반에서 더 나쁨' : '', keep < C.keepMin ? `매매수 ${keep}%만 남음` : ''].filter(Boolean);
+  return { ...out, j: { gain: r1(g), p: r3(p), d1: r1(d1), d2: r1(d2), keep, no, ok: no.length ? 0 : 1 } };
+}
+
+// ── 10초마다: 새 유진 보유 값 저장 → 다시 배우기 → 채점
+const off = e => roWatch() || !!e?.roOn, nap = () => new Promise(r => setTimeout(r, 0));
+export async function mlTick(eng, trades, now = Date.now(), C = C0) {
+  if (off(eng) || !eng?.api?.candles || eng.cfg?.mode !== 'live') return ''; const S = (eng.__ml ||= { bad: {}, sig: '' }); if (S.busy) return ''; S.busy = true;
+  try {
+    const L = mlLog(), has = new Set(L.map(r => r[0])), pos = arr(eng.st?.positions).find(p => p?.id && isYj(p.via) && !has.has(p.id) && p.entry > 0 && p.openedAt > 0 && now - p.openedAt <= C.lateMs && (S.bad[p.id] || 0) < C.capTries);
+    if (pos) {
+      const at = pos.openedAt, get = async f => { try { return await f(); } catch { return null; } }, [bars, btc, ticks] = await Promise.all([get(() => eng.api.candles(pos.market, 5, 60)), get(() => eng.api.candles('KRW-BTC', 5, 20)), get(() => eng.api.ticks(pos.market, 200))]);
+      if (!bars || !btc) { S.bad[pos.id] = (S.bad[pos.id] || 0) + 1; return 'retry'; } if (off(eng)) return '';
+      const i0 = pos.initStop || pos.stop, f = mlFeat({ bars, btc, ticks, px: pos.entry, sl: i0 > 0 ? (1 - i0 / pos.entry) * 100 : null, tg: pos.target > 0 ? (pos.target / pos.entry - 1) * 100 : null, at }, C), M = mlModel(), p = rfProb(M, f);
+      save(ML_LOG, [...mlLog().filter(r => r[0] !== pos.id), [pos.id, pos.market, at, f, p, p == null ? 0 : M.v, p == null ? null : M.cut]].slice(-C.keep)); return 'row';
+    }
+    const J = mlJoin(L, trades()), sig = `${L.length}|${J.length}|${J.at(-1)?.id || ''}`; if (sig === S.sig) return ''; const M = mlModel(), N = mlTrain(J, M, now, C), res = await mlEval(J, C, OPT_CONFIG, nap); if (off(eng)) return '';
+    save(ML_MODEL, { ...(N || M), rows: L.length, done: J.length, fresh: mlNew(J, N || M), res }); S.sig = sig; return N ? 'train' : 'eval';
+  } finally { S.busy = false; }
+}
+export function mlInstall(eng, { on = () => true, trades = () => [], setI = setInterval } = {}) {
+  if (!eng || eng.__mlOn) return false; eng.__mlOn = true; const t = setI(() => { if (on()) mlTick(eng, trades).catch(() => {}); }, 10e3); t?.unref?.(); return true;
+}
+
+// ── 화면 (⚖ 탭)
+const sg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}원`, cls = v => (v > 0.05 ? 'zup' : v < -0.05 ? 'zdn' : '');
+export function mlHtml(esc = s => String(s), M = mlModel(), C = C0) {
+  try {
+    const n = +M.done || 0, left = Math.max(0, C.every - (+M.fresh || 0)), r = M.res, tr = (k, x) => `<tr><td>${k}</td><td>${x.n}번</td><td>${x.n ? `${Math.round(x.win * 100)}%` : '—'}</td><td class="${cls(x.per)}">${x.n ? sg(x.per) : '—'}</td></tr>`;
+    return `<div class="zc ml"><h3>🤖 유진 ML 자가학습 <small>기록만</small></h3><p class="note">값을 저장한 매수 ${+M.rows || 0}건 · 끝난 거래 ${n}건 · ${M.v ? `${M.v}번 배움 · 다음 학습까지 ${left}건` : `첫 학습까지 ${left}건`}</p>`
+      + (r?.n ? `<table class="zt"><tr><th>예측 붙은 거래</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${tr('지금 규칙 전체', r.all)}${tr('ML 승률 높음', r.hi)}${tr('ML 승률 낮음', r.lo)}</table>` : '')
+      + (r?.j ? `<p class="cl"><b>판사</b> ${r.j.ok ? `✅ 통과 · 승격을 검토할 만해요 (1만원당 ${sg(r.j.gain)}, 매매수 ${r.j.keep}%). 실전은 아직 그대로예요.` : `❌ 기각 · ${esc(r.j.no.join(' · '))}`}</p>` : M.v ? `<p class="note">예측 붙은 거래가 ${C.minEval}건 모이면 운인지 실력인지 판결해요.</p>` : '')
+      + `<details data-k="mlf"><summary>저장하는 값 ${ML_FEATS.length}개</summary>${ML_FEATS.map(f => `<p class="note">${esc(f[1])}</p>`).join('')}</details></div>`;
+  } catch { return ''; }
+}
