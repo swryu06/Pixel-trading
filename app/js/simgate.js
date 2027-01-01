@@ -4,6 +4,7 @@
 //  ② 심사 3번째 자리 분산: 1·2위는 그대로 · 3위만 남은 후보 중 1·2위와 최근 1시간 5분봉 움직임이 가장 덜 겹치는 코인
 import { GATE } from './meetgate.js';
 import { suOn, suWorth } from './setups.js';
+import { ttMeet } from './twotier.js'; // 🚦 v228.258
 const num = v => v != null && Number.isFinite(+v);
 export function hotWhy(p, P = GATE) {
   const sf = p?.sf || {}, r = sf.m5?.rsi14;
@@ -15,7 +16,7 @@ export function hotWhy(p, P = GATE) {
 export function hotNow(p, cfg = {}) { if (cfg.meetGate === false) return ''; try { if (suOn(cfg) && suWorth(p?.su)) return ''; } catch { /* 예외 없음 */ } return hotWhy(p); }
 // 회의 전 (AI 부르기 전): ctx.snap.picks 에서 뺌 → [[후보, { kind, why }]] (vetoPicks 와 같은 모양)
 export function chaseCut(ctx, io) {
-  const cfg = ctx?.cfg || {};
+  const cfg = ctx?.cfg || {}; if (ttMeet(cfg) && cfg.aceSign !== 'haiku' && cfg.meetCode === 'on') return []; // 🚦 v228.258 안 빼고 결재 때 6,000원으로 (회의 직원이 코드일 때만)
   if (cfg.meetGate === false || !ctx.snap?.scalpRef || ctx.prior || ctx.dpr?.via !== 'meet') return [];
   const seat = p => { try { return suOn(cfg) && suWorth(p.su); } catch { return false; } };
   const cut = ctx.snap.picks.map(p => [p, hotWhy(p)]).filter(([p, w]) => w && !seat(p));

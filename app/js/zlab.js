@@ -14,7 +14,7 @@ import { DW, dwLoad, dwStat } from './yjdipwait.js';
 import { H4H, h4hLoad, h4hPairs } from './yjhold4.js'; // 🕓 v228.238
 import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
 import { HB, hbLoad } from './huntbtc.js'; // 🔥 v228.234
-import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { keLine } from './ksease.js'; import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
+import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { keLine } from './ksease.js'; import { ttLine } from './twotier.js'; /* 🚦 v228.258 */ import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 import { fvLoad } from './yjfvg.js'; import { l3Load, l3Eval } from './yjlane3.js'; import { mlModel } from './yjml.js'; import { rotText } from './courtopt.js'; // 🕳🪦 v228.245
@@ -233,7 +233,7 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
   const z0 = zlLoad(), { st: z } = zlAcc(z0, (() => { try { return zlRows(); } catch { return []; } })()), dl = obj(load('deskLog', {})), notes = arr(load('yjlLog', [])), tst = obj(load('techLaneSt', {})?.st), g = zgLoad(); let lv = []; try { lv = leverRows(cfg, now); } catch { lv = []; }
   const sig = offOn(cfg) ? YG2.off : [], rv = GRAVE.filter(x => ['cfg', 'px', 'view'].includes(x.t) && revived(x.id, cfg, g) === true).map(x => x.id);
   const yt = trades.filter(t => t?.mode === 'live' && !t.gone && num(t.pct) && (/^tk:/.test(t.via) || t.via === 'desk' || t.via === 'sqzh')).map(t => { const c = Date.parse(t.at); return { m: t.market, c, a: Date.parse(t.opened) || c - (+t.holdMin || 0) * 60e3, d: +t.pct }; }); // 유진 진짜 거래 (일지 전체)
-  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), h4: h4hLoad(), hb: hbLoad(), tu: tuLoad(), fv: fvLoad(), ml: mlModel(), ab: aceBook(), ks: { on: ksOn(cfg), b: ksBook(), x: ksSum(trades), ke: keLine(cfg, trades) }, mc: mcLog(), hu: obj(load('huntSt', {})), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep', 'mode'].includes(x.t) || !revived(x.id, cfg, g))],
+  return { cfg, now, yt, dip: dwLoad(), qu: quLoad(), sp: spLoad(), h4: h4hLoad(), hb: hbLoad(), tu: tuLoad(), fv: fvLoad(), ml: mlModel(), ab: aceBook(), ks: { on: ksOn(cfg), b: ksBook(), x: ksSum(trades), ke: (ttLine(cfg, trades) || keLine(cfg, trades)) }, mc: mcLog(), hu: obj(load('huntSt', {})), z, dl, notes, tst, g, lv, rv, acc: z, labSig: sig.filter(id => revived(id, cfg, g)), dead: [...sig.filter(id => !revived(id, cfg, g)).map(sigGrave), ...GRAVE.filter(x => ['hold', 'ban', 'keep', 'mode'].includes(x.t) || !revived(x.id, cfg, g))],
     wait: lv.filter(r => r.state === 'wait' && !rv.includes(r.key)), ctx: { clean: zlClean(z.hl, now), fee: zlFee(notes, cfg), small: zlSmall(load('blkCntLog', []), notes, now) }, rank: zlRank({ trades, deskLog: dl, acc: z, tst, cfg }) };
 }
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {

@@ -49,7 +49,7 @@ export function sbInstall(Engine) {
     if (r === undefined) r = o.apply(this, a);
     mark(this, res); return r; // 확신도 구제는 여기서 정해짐
   });
-  for (const [k, v] of [['inspVeto', null], ['feeMinFor', 0]]) wrap(k, function (o, a) { return a[0]?.lc6 ? v : o.apply(this, a); }); // 다인 거부·배운 비용 문턱 (기본 비용 확인은 그대로)
+  for (const [k, v] of [['inspVeto', null], ['feeMinFor', 0]]) wrap(k, function (o, a) { return a[0]?.lc6 || a[0]?.ai?.tt /* 🚦 v228.258 */ ? v : o.apply(this, a); }); // 다인 거부·배운 비용 문턱 (기본 비용 확인은 그대로)
   wrap('closeAsk', function (o, a) {
     try { const pd = this.st?.pending; if (pd && a[0] && a[0] !== '반려' && sbFix(pd, this.cfg)) this.ui?.say?.('GUARD', `🪙 ${pd.name}: AI 반대·확신도 낮음이라 막지 않고 ${SB.krw.toLocaleString('ko-KR')}원만 삽니다`); } catch { /* 주문 그대로 */ }
     return o.apply(this, a);

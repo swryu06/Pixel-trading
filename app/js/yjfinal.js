@@ -10,6 +10,7 @@ import { isYjCoin, hourVal, buyShare, hourSwing, flowRows, YG2 } from './yjguard
 import { isStable } from './market.js';
 import { normCandles } from './ta.js';
 import { tgSend } from './notify.js';
+import { ttOn } from './twotier.js';
 import { trendOf, yhSet, yhOn, yhTrend } from './yjhold.js';
 
 const fin = Number.isFinite, H = 3600e3;
@@ -39,20 +40,20 @@ export function topSet(eng, now = Date.now()) {
 }
 const cnt = new Map(); // 같은 코인·이유는 1분에 한 번만 셈
 const count = (k, m) => { try { const c = `${k}|${m}`, t = Date.now(); if (t - (cnt.get(c) || 0) < 60e3) return; cnt.set(c, t); if (cnt.size > 300) cnt.delete(cnt.keys().next().value); const s = yfSt(), d = new Date(Date.now() + 9 * H).toISOString().slice(0, 10); if (s.d !== d) { s.d = d; s.no = {}; } s.no = { ...(s.no || {}), [k]: (+s.no?.[k] || 0) + 1 }; put(s); } catch { /* 셈만 */ } };
-// 사기 전 관문 → { no: '' | 이유, b: 매수 체결 % }
+// 사기 전 관문 → { no: '' | 이유, b: 매수 체결 %, k: 이유 이름 (🚦 v228.258 'black' 연속 손실 쉼만 막고 나머지는 6,000원) }
 //  o.pass: 이 길의 매수 체결 기준 % · o.b: 방금 이미 본 60초 매수 체결 % (🔥🔒 v228.211 하준: 60% 하나로 · 다시 안 물음)
 export async function yfGate(eng, m, trades, now = Date.now(), o = {}) {
   const pass = +o.pass > 0 ? +o.pass : YF.pass;
   const c = eng?.cfg || {};
-  if (c.yjBlack === 'on') { const b = blackOf(trades, m, now, c.mode); if (b) { count('black', m); return { no: `🚫 ${b.n}번 연속 손실 코인 쉼 (${Math.max(1, Math.ceil((b.until - now) / 60e3))}분 남음)` }; } }
+  if (c.yjBlack === 'on') { const b = blackOf(trades, m, now, c.mode); if (b) { count('black', m); return { k: 'black', no: `🚫 ${b.n}번 연속 손실 코인 쉼 (${Math.max(1, Math.ceil((b.until - now) / 60e3))}분 남음)` }; } }
   if (c.tkFlow55 !== 'on') return { no: '' };
-  const T = topSet(eng, now); if (T?.length && !T.includes(m)) { count('top', m); return { no: `1시간 거래대금 ${YF.top}위 밖` }; }
-  if (Number.isFinite(o.b)) { if (o.b < pass) { count('flow', m); return { no: `매수 체결 ${o.b}% < ${pass}%`, b: o.b }; } return { no: '', b: o.b }; }
+  const T = topSet(eng, now); if (T?.length && !T.includes(m)) { count('top', m); return { k: 'top', no: `1시간 거래대금 ${YF.top}위 밖` }; }
+  if (Number.isFinite(o.b)) { if (o.b < pass) { count('flow', m); return { k: 'flow', no: `매수 체결 ${o.b}% < ${pass}%`, b: o.b }; } return { no: '', b: o.b }; }
   if (typeof eng.api?.ticks !== 'function') return { no: '' };
   const C = (eng.__yfC ||= new Map()), c0 = C.get(m); // 방금(5초 안) 본 코인은 다시 안 물음 (요청 아낌)
   let b = null, tm = null; if (c0 && Date.now() - c0.at < 5e3) b = c0.b; else { try { b = buyShare(await Promise.race([eng.api.ticks(m, 200), new Promise(r => { tm = setTimeout(() => r(null), YF.waitMs); })]), Date.now()); } catch { b = null; } finally { clearTimeout(tm); } C.set(m, { at: Date.now(), b }); if (C.size > 100) C.delete(C.keys().next().value); }
-  if (b == null) { count('unk', m); return { no: '최근 1분 체결이 모자라거나 못 봄', b }; }
-  if (b < pass) { count('flow', m); return { no: `매수 체결 ${b}% < ${pass}%`, b }; }
+  if (b == null) { count('unk', m); return { k: 'unk', no: '최근 1분 체결이 모자라거나 못 봄', b }; }
+  if (b < pass) { count('flow', m); return { k: 'flow', no: `매수 체결 ${b}% < ${pass}%`, b }; }
   return { no: '', b };
 }
 
@@ -166,7 +167,7 @@ export function depthStat(rows, trades) { // [보유 id, 체결 %, 1시간 폭, 
 export function yfCard(cfg, trades = [], esc = s => String(s), now = Date.now()) {
   const s = yfSt(), W = wideStat(trades, s), Z = halfStat(trades, s, cfg?.mode), B = cfg?.yjBlack === 'on' ? blackList(trades, now, cfg?.mode) : [], today = new Date(now + 9 * H).toISOString().slice(0, 10), no = s.d === today ? s.no || {} : {}, D = depthStat(flowRows(), trades);
   const row = (ko, o) => `<tr><td>${ko}</td><td>${o.n}번</td><td>${o.n ? `${Math.round(o.w / o.n * 100)}%` : '—'}</td><td class="${cl(o.s)}">${o.n ? pc(o.s / o.n) : '—'}</td></tr>`;
-  return `<p class="note">🏁 매수 관문 (1시간 거래대금 위 ${YF.top}개 + 매수 체결 ${YF.pass}%↑): ${cfg?.tkFlow55 === 'on' ? `켬 · 오늘 막음: 체결 ${+no.flow || 0} · 체결 모름 ${+no.unk || 0} · 순위 밖 ${+no.top || 0}` : '끔'}`
+  return `<p class="note">🏁 매수 관문 (1시간 거래대금 위 ${YF.top}개 + 매수 체결 ${YF.pass}%↑): ${cfg?.tkFlow55 === 'on' ? `켬 · 오늘 ${ttOn(cfg) ? '걸림 (🚦 6,000원으로 통과)' : '막음'}: 체결 ${+no.flow || 0} · 체결 모름 ${+no.unk || 0} · 순위 밖 ${+no.top || 0}` : '끔'}`
     + `<br>↔ 목표·손절 ×${YF.wide} (금액 ×0.8): ${cfg?.yjWide !== 'on' ? '끔' : s.back ? `↩ 예전 폭으로 되돌림 (${esc(s.back.why)})` : `켬 · ${W.n}번 합계 ${pc(W.s)}`}`
     + `<br>⬆ 첫 단계 매수 크기 ×0.5 (원래 ×0.25): ${cfg?.yjHalf !== 'on' ? '끔' : s.hb ? `↩ ×0.25 로 되돌림 (${esc(s.hb.why)})` : `켬 · ${Z.n}번 합계 ${pc(Z.s)}`}`
     + `<br>⏳ 만기 예외 (본전 위 + 추세 → 120분까지): ${cfg?.yjHold === 'on' ? '켬' : '끔'}`

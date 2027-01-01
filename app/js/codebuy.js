@@ -19,6 +19,7 @@ import { huntWeak } from './huntbtc.js'; // 🔥 v228.234
 import { isYjCoin, yjCoolNo, nightSmall, NIGHT_KRW } from './yjguard.js'; // ⏸ v228.206
 import { HT, htOn } from './huntight.js'; // 🔥🔒 v228.211 하준 매수 체결 60% 하나로
 import { yfGate } from './yjfinal.js'; // 🏁 v228.209
+import { ttOn, ttKo } from './twotier.js'; // 🚦 v228.258
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -150,7 +151,7 @@ export const methods = {
     const wcap = strict && o.via === 'desk' && fin(+o.wide) && +o.wide > 0 ? Math.min(capOf(this.cfg), +o.wide, DW.max) : 0, cap = Math.max(cap0, wcap);
     const wide = wcap > 0 && o.stopPct > DW.base + 1e-9;
     if (o.stopPct > cap + 1e-9) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🛑 손절 −${o.stopPct}% > 한도 ${cap}%)`); return { no: '손실 한도' }; }
-    if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now, o.via === 'hunt' && htOn(this.cfg) ? { pass: HT.brPct, b: o.fb } : {}); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
+    if (!add && !o.yf && isYjCoin(o.via)) { let g = null; try { g = await yfGate(this, o.m, J.trades(), now, o.via === 'hunt' && htOn(this.cfg) ? { pass: HT.brPct, b: o.fb } : {}); } catch { g = this.cfg.tkFlow55 === 'on' ? { no: '관문 확인 실패' } : null; } if (g?.no && g.k && g.k !== 'black' && o.via !== 'hunt' && ttOn(this.cfg)) o = { ...o, sm: 1, ai: { ...(o.ai || {}), tt: g.k } }; /* 🚦 v228.258 6,000원으로 통과 (하준은 예전 그대로) */ else if (g?.no) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (${g.no})`); return { no: g.no }; } } // 🏁 v228.209 유진 매수 관문 (o.yf: 📐 길이 방금 봄)
     if (suOn(this.cfg) && typeof this.fastRd === 'function') { const u = await this.fastRd(o.m, now); if (u > now) { this.log?.(`${tg} ${name}: 코드 매수 안 함 (🧨 진짜 하락 30분 · 방금 5분봉 확인)`); return { no: '🧨 진짜 하락 30분' }; } } // 🔧 v204 검사
     let mc = null; // 🧵 v228.227 유진 새 매수: 여러 시간봉 이평선이 바로 아래 겹치면 크기 ×1.2 (다른 키움과 합쳐 ×1.5 까지 · 막지 않음 · 못 읽으면 예전 크기)
     if (!add && laneTeam(o.via) === 'yujin' && this.cfg.maCross !== 'off') { try { mc = await mxGet(this.api, o.m, o.px, now); } catch { mc = null; } }
@@ -213,12 +214,12 @@ export const methods = {
         const z = o.szx && typeof o.szx === 'object' ? o.szx : {};
         if (uz.up > 1 || c.cut.length || fin(+o.szB)) szx = { ...(fin(+o.szB) && +o.szB > 0 ? { b: +o.szB } : {}), ...(+o.upK > 1 ? { cb: +o.upK } : {}), ...(+z.gu > 1 ? { gu: +z.gu } : {}), ...(+z.mc > 1 ? { mc: +z.mc } : {}), ...(+z.lm > 1 ? { lm: Math.round(+z.lm * 1e3) / 1e3 } : {}), up: uz.up, ...(uz.k < 1 ? { uc: Math.round(uz.k * 1e4) / 1e4 } : {}), k: kU, ...(c.cut.length ? { cut: c.cut } : {}) };
       }
-      const bw = !add && huntWeak(this, o.via, now), nz = bw || (!add && nightSmall(this.cfg, o.via, now)); // 🔥 v228.234 BTC 약할 때 하준 새 매수 6,000원 (안 막음)
+      const bw = !add && huntWeak(this, o.via, now), nz = bw || (!add && !!o.sm) /* 🚦 v228.258 */ || (!add && nightSmall(this.cfg, o.via, now)); // 🔥 v228.234 BTC 약할 때 하준 새 매수 6,000원 (안 막음)
       // 🌙 v228.231 유진 새벽 새 매수 6,000원 (한도·현금이 더 작으면 그만큼만 · 나눠 사기 나머지 반은 안 삼)
       if (nz && sz.krw >= 5000) {
         let room = Infinity; try { if (typeof this.lotRoom === 'function') { const r = this.lotRoom({ market: o.m, mode: this.cfg.mode, cost: 0 }); if (fin(r)) room = r; } } catch { room = Infinity; }
         const slA = Math.max(+sz.stopPct || 0, +o.slAct > 0 ? +o.slAct : 0), k1 = sz.krw; sz.krw = codeCap({ krw: NIGHT_KRW, stopPct: slA }, { cfg: this.cfg, eq, cash, lossLeft, room }).krw; sz.maxLossKRW = Math.round(sz.krw * (slA + roundTripPct(this.cfg)) / 100);
-        if (sz.krw !== k1) this.log?.(`${tg} ${name}: ${bw ? '🔥 BTC 약해서' : '🌙 새벽 0~3시라'} ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
+        if (sz.krw !== k1) this.log?.(`${tg} ${name}: ${o.sm ? `🚦 ${ttKo(o.ai?.tt)}이라 막지 않고` : bw ? '🔥 BTC 약해서' : '🌙 새벽 0~3시라'} ${k1.toLocaleString()}원 → ${sz.krw.toLocaleString()}원`);
       }
       const nTk = x => (nz && x?.tk ? { ...x, tk: { ...x.tk, adNo: 1 } } : x);
       if (sz.krw < 5000) return { no: '최소 주문' };

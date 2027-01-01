@@ -790,6 +790,7 @@ export const DEFAULT_SETTINGS = {
   huntBtcSmall: 'on',            // 🔥 v228.234 BTC 약할 때(20시간 평균 아래 + 1시간 −0.2%↓) 하준 새 매수는 6,000원 (안 막음): 'on' | 'off' (huntbtc.js)
   meetCode: 'on',                // 🧮 v228.237 회의 직원 코드 전환 (민재·재윤·헌재·강혁·동헌·다인·태오·서진 · AI 는 기찬·민호·영민·승우): 'on' | 'off' 예전 방식 (meetcode.js)
   talkFix: 'on',                 // 🗣 v228.253 토론팀 새 규칙: 동헌 매도벽 중복 감점 뺌 · 강혁 매수 힘 3개면 중간 목표 · v228.254 윗꼬리 완화 · 목표 최소폭 비용 3배: 'on' | 'off' (meetcode.js · talkfix.js)
+  twoTier: 'on',                 // 🚦 v228.258 거절 2단계: 절대 차단 4개만 막고 나머지는 6,000원 통과 'on' | 'off' (twotier.js)
   meetEase: 'on',                // 🙋 v228.257 회의 매수 늘리기: 찬성 2명도 6,000원 · 통과할 후보 먼저 심사 'on' | 'off' (ksease.js)
   ksVote: 'on',                  // 🗳 v228.252 코드 결재: 헌재 0점 거절 · 재윤·하준 둘 다 + 면 1표: 'on' | 'off' (acesign.js)
   aceSign: 'code',               // 👔 v228.251 승우 최종 결재: 'code' 코드 (AI 0원) | 'haiku' 예전 승우 (acesign.js)

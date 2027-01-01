@@ -91,15 +91,22 @@ test('회의 끝까지: 승우 AI 0번 · 코드가 사고 기록이 남음 · �
   const b = await run('haiku'); assert.ok(b.calls.includes('ACE')); assert.equal(K.ksBook().rows.length, 0); assert.equal(M.aceBook().pend.length, 1);
 });
 test('v228.252 회의 끝까지: 헌재 자료 없음이면 거절 · 선물 신호가 있으면 매수', async () => {
-  const on = { ksVote: 'on' }, a = await run('code', 'approve', {}, on); assert.equal(a.r.ace.decision, 'HOLD'); assert.match(a.r.ace.summary, /헌재 0점/); assert.equal(a.calls.includes('NOVA'), false); assert.equal(K.ksBook().rows[0].k, 1);
+  const on = { ksVote: 'on', twoTier: 'off' }, a = await run('code', 'approve', {}, on); assert.equal(a.r.ace.decision, 'HOLD'); assert.match(a.r.ace.summary, /헌재 0점/); assert.equal(a.calls.includes('NOVA'), false); assert.equal(K.ksBook().rows[0].k, 1);
   const b = await run('code', 'approve', { deriv: { fundingPct: -0.02, oiChg4hPct: 5 } }, on), t = b.r.board[0]; assert.ok(t.parts.LEVI > 0, JSON.stringify(t.parts)); assert.equal(K.ksBook().rows[0].b, b.r.board[0].cnK != null ? t.cnK - 1 : K.ksBuy(t) - (t.parts.DIANA > 0 && t.parts.TAPE > 0 ? 1 : 0)); assert.equal(b.r.ace.decision, 'BUY', b.r.ace.summary);
+});
+test('🚦 v228.258 회의 끝까지: 헌재 0점·추격도 6,000원 꼬리표로 매수 · AI 더 안 부름 · 서진 기각(호가 0.25%)은 그대로', async () => {
+  const on = { ksVote: 'on' }, a = await run('code', 'approve', {}, on); assert.equal(a.r.decision, 'BUY', a.r.ace.summary); assert.match(a.r.ai.tt, /levi/); assert.equal(a.r.ai.mc6, 1); assert.equal(a.calls.includes('NOVA'), false); assert.equal(a.calls.includes('ACE'), false);
+  const b = await run('code', 'approve', { sf: { ...pickR().sf, ret30m: 3 } }, on); assert.equal(b.r.decision, 'BUY', b.r.ace?.summary); assert.match(b.r.ai.tt, /hot/);
+  const c = await run('code', 'approve', { book: { ...pickR().book, spreadPct: 0.3 } }, on); assert.notEqual(c.r.decision, 'BUY'); assert.equal(c.r.reason, 'risk'); assert.match(K.ksBook().rows[0].w, /리스크 기각 \(호가 차이/);
 });
 test('대기 작전 결재도 코드 · 승우 AI 0번', async () => {
   const mk = async (w, cfgX = { ksVote: 'off' }) => { mem.clear(); const calls = [], p = pickR(), cfg = { ...S.DEFAULT_SETTINGS, style: 'scalp', meetCode: 'on', mode: 'dry', ...cfgX };
     const llm = { ready: true, ask: async q => { calls.push(q.who); return { json: { verdict: 'approve', reasons: '', risk_codes: [], stop: 0, target: 0, size: 1, premortem: '', hard: '', confidence: 80, summary: '' }, model: q.model }; } };
     const r = await A.waitReview(llm, { cfg, weights: {}, day: { trades: 0, realized: 0, startEquity: 1e6 }, openCount: 0, needConf: 50, zenOff: true, newsFetch: async () => { throw new Error('x'); } }, { market: p.market, name: p.name, entry: 1000, ref: 1005, setAt: Date.now(), scalp: true, kind: 'dip', meetTotal: 2, need: 1.25, cnK: 4, views: {}, ...w }, p, { stop_price: 992, target_price: 1018 }, { say: () => {}, busy: () => {}, note: () => {} }); return { r, calls, p }; };
   const a = await mk({}); assert.equal(a.calls.includes('ACE'), false); assert.equal(a.r.decision, 'BUY', a.r.summary); assert.equal(a.p.ksg, 1); assert.equal(K.ksBook().rows[0].v, 'w');
-  const b = await mk({ cnK: 2 }); assert.equal(b.r.decision, 'HOLD'); assert.equal(b.p.ksg, 0); const c = await mk({}, { aceSign: 'haiku' }); assert.ok(c.calls.includes('ACE')); assert.equal(c.p.ksg, 0);
+  const b = await mk({ cnK: 2 }, { ksVote: 'off', twoTier: 'off' }); assert.equal(b.r.decision, 'HOLD'); assert.equal(b.p.ksg, 0);
+  const t = await mk({ cnK: 1 }); assert.equal(t.r.decision, 'BUY', t.r.summary); assert.deepEqual([t.p.tt, t.p.nc6, t.p.ksg], ['cheer', 2, 1]); // 🚦 v228.258
+  const c = await mk({}, { aceSign: 'haiku' }); assert.ok(c.calls.includes('ACE')); assert.equal(c.p.ksg, 0);
 });
 test('카드 · 설정 네 곳 · SW', () => {
   const h = Z.aceHtml({ rows: [[1, 'a', 0, 1, 0.5]], pend: [] }, { on: true, b: { rows: [], since: 1e12 }, x: { n: 20, win: 0.5, per: 2.5, run: 1 } }); assert.match(h, /● 코드 \(실전\)/); assert.match(h, /\+2\.5원/); assert.match(h, /Haiku 는 거절/); assert.doesNotMatch(h, /undefined|NaN/);
