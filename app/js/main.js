@@ -15,7 +15,7 @@ import { bmInstall, bmSum, bmIn, bmHtml, bmHeadText, bmMeetNow } from './labmeet
 import { stkGuardBind } from './stockguard.js'; // 📈 v228.170 주식팀 모의 보호 (증명 기준·아이 예산·분리 · 저장만 연결 · 요청·거래 없음)
 import { stkLogBind } from './stockcore.js'; // 📈 v228.168 주식팀 모의 장부 (stockLog · 저장만 연결 · 요청·거래 없음)
 import { makeStockMock, v1Cfg } from './stockmock.js'; // 📈 v228.172 주식 모의매매 (야후 일봉 · S2 200일선 · 모의만 · 한 기계만 씀) · 🔑 v228.174 실전은 서버 앱만 (토스 runner 길)
-import { v1Need } from './stockmock.js'; import { MQ, mqPull, makeStkSource, marksOf } from './stkchart.js'; // 📈 v228.182 작은 차트 창에 미국 주식 (엔진 일봉 → 없으면 전달 서버 /yahoo/chart · 30분 기억)
+import { MN, mnLoad, mnLine } from './manuals.js'; import { v1Need } from './stockmock.js'; import { MQ, mqPull, makeStkSource, marksOf } from './stkchart.js'; // 📈 v228.182 작은 차트 창에 미국 주식 (엔진 일봉 → 없으면 전달 서버 /yahoo/chart · 30분 기억)
 import { aiCfg, aiLimitLine, AI_HARD_LINE } from './stockinspect.js'; // 🧠 v228.174 아이 (주문 검사 · 요약 · 코드만)
 import { setLiveView, LIVE_SRV_KEYS, SL_OFF_ASK, OFF_KEYS, offWatchStep, slPend } from './stocklivectl.js'; // 🔴 v228.176 주식 실전 칸은 서버 것 · 폰 카드는 서버 상태 · 서버 모드 끄기 확인 · 뜻밖의 꺼짐 알림
 import { stkVisitPing } from './stkvisit.js'; // 📡 v228.174 지훈 주식 매도 때 B1 들름 (그림만)
@@ -966,6 +966,7 @@ const ui = {
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
 const engine = new Engine(ui);
+{ const f = () => mnLoad().then(a => { if (!viewer?.on) for (const x of a) ui.say(x.who, mnLine(x)); }).catch(() => { /* 지난 글 그대로 */ }); setTimeout(f, 3e3); setInterval(f, MN.everyMs); } // 📖 v228.255 기찬·영민·민호 매뉴얼 (manuals/*.md · 뒤에서만 확인)
 try { dhDeps({ brake: () => engine.brakeLevel || 'healthy' }); } catch { /* 📝 v228.39 다인 Haiku 그림자: 브레이커가 걸리면 안 부름 */ }
 try { const p0 = ui.popup, pw = function (o, ...a) { try { tmPop(engine, o); } catch { /* 카드 한 줄만 */ } return p0.call(this, o, ...a); }; if (p0.__fwd) pw.__fwd = p0.__fwd; ui.popup = pw; } catch { /* ⏳ v228.45 매수 카드 '목표 먼저 · 손절 먼저' (서버 모드면 이 내용이 폰으로) */ }
 try { jhTmInstall(engine); setInterval(() => { if (engine.timer && !engine.roOn) jhTick(engine).catch(() => { /* 다음 번 */ }); }, 20e3); } catch { /* ⏳ v228.48 지훈 타임머신: 고리를 못 달면 예전 그대로 매도 회의 */ }

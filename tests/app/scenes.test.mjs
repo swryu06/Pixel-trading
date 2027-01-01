@@ -152,17 +152,17 @@ test('🔁 회의: AI 직원(민재·기찬·영민·도현·승우) 지시문�
   const sys = who => llm.calls.find(c => c.who === who)?.system || '';
   for (const who of ['TARO', 'VIBE', 'ZEN', 'ACE', 'DIANA', 'LEVI']) { // 재윤·헌재는 코드 직원을 끈 때만 AI
     const { stat, moved } = splitSystem(sys(who));
-    assert.ok(!stat.includes('오답노트'), `${who}: 고정 지시문(캐시)엔 안 들어감`);
+    assert.ok(!stat.includes('비슷한 장면 오답노트'), `${who}: 고정 지시문(캐시)엔 안 들어감`);
     const blk = moved.find(t => t.startsWith(SCENE_HEAD));
     assert.ok(blk, `${who}: 바뀌는 부분에 오답노트`);
     assert.ok(!blk.includes('비비'), `${who}: 비슷한 장면이 없는 후보는 빠짐`);
   }
   assert.match(sys('TARO'), /🔁 에이: .*\+1점 이상 준 6번 평균 -0\.30% \(이득 0\/6\), 0점 이하 준 6번 \+0\.10% ❌/);
   assert.match(sys('VIBE'), /🔁 에이: .*\+1점 이상 준 5번/);
-  assert.ok(!sys('NOVA').includes('오답노트'), '기찬이 +1 이상 준 장면이 없으면 안 붙음 (비용 0)');
+  assert.ok(!sys('NOVA').includes('비슷한 장면 오답노트') && !sys('NOVA').includes('🔁'), '기찬이 +1 이상 준 장면이 없으면 안 붙음 (비용 0)');
   assert.match(sys('ZEN'), /비슷한 장면에서 당신이 BUY 한 6번 평균 -0\.30% \(이득 0\/6\), 안 산 6번 \+0\.10% ❌/);
   assert.match(sys('ACE'), /비슷한 장면에서 당신이 BUY 한 4번 평균 -0\.30%/);
-  for (const who of ['BULL', 'BEAR', 'BLITZ']) assert.ok(!sys(who).includes('오답노트'), `${who}: 대상 아님`);
+  for (const who of ['BULL', 'BEAR', 'BLITZ']) assert.ok(!sys(who).includes('비슷한 장면 오답노트'), `${who}: 대상 아님`);
   // 직원 메모(누르면 보임)에 보여 준 줄
   const taroNote = o.notes.filter(([a]) => a === 'TARO').at(-1)[1];
   assert.ok(taroNote.sections.some(s => /보여 준 비슷한 장면 오답노트 \(1줄\)/.test(s.h)));
@@ -173,7 +173,7 @@ test('🔁 회의: AI 직원(민재·기찬·영민·도현·승우) 지시문�
   assert.equal(sceneNotes('TARO', mctx(picks), picks).length, 1);
   const llm2 = fakeLLM(picks);
   await runResearch(llm2, mctx(picks, { sceneNotes: false }), io());
-  assert.ok(!llm2.calls.some(c => String(c.system).includes('오답노트')));
+  assert.ok(!llm2.calls.some(c => String(c.system).includes('비슷한 장면 오답노트')));
   save('preds', []);
 });
 

@@ -106,3 +106,9 @@ test('카드 · 설정 네 곳 · SW', () => {
   for (const [f, r] of [['app/index.html', /<select name="aceSign"><option value="code">/], ['app/js/main.js', /c\.aceSign = f\.elements\.aceSign/], ['app/js/settingsui.js', /aceSign: \['crew'/], ['app/js/proofboard.js', /'aceSign'/], ['app/sw.js', /js\/acesign\.js/], ['app/js/simpass.js', /ksInstall\(Engine\)/]]) assert.match(read(f), r, f);
   assert.doesNotMatch(read('app/js/acesign.js'), /broker|stopPct|cfg\.aceSign\s*=[^=]/);
 });
+test('v228.255 매뉴얼: 민호는 1시간 캐시 앞부분에 · 영민은 고정 지시문에 · 부르는 횟수 그대로', async () => {
+  const a = await run(), c = a.reqs.find(q => q.who === 'CONS'), v = a.reqs.find(q => q.who === 'VIBE'); assert.equal(a.reqs.filter(q => q.who === 'CONS').length, 1);
+  assert.match(c.lead, /\[민호 매뉴얼\]\n- 최악의 시나리오/); assert.doesNotMatch(c.system, /민호 매뉴얼/); assert.match(c.system, /태오의 의견은 보지 않습니다/); assert.match(v.system, /\[영민 매뉴얼\]\n- 해외/);
+  const { splitParts } = await import('../../app/js/llm.js'); assert.match(splitParts(c.lead).stat, /민호 매뉴얼/); assert.match(splitParts(v.system).stat, /영민 매뉴얼/);
+  for (const q of a.reqs) if (!['CONS', 'VIBE', 'NOVA'].includes(q.who)) assert.doesNotMatch(JSON.stringify([q.system, q.lead]), /매뉴얼\]/);
+});
