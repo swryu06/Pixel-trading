@@ -47,6 +47,8 @@ export function vsMult(v) {
   const x = k === nv && nv >= VS.base ? VS.all : k6 >= VS.hiK - 1e-9 ? VS.hi : k6 <= VS.loK + 1e-9 ? VS.lo : 1;
   return { x, k, nv, k6: rnd(k6, 2) };
 }
+// 🔧 v228.259 꼬리표는 설정대로: 실전인데 크기가 ×1 로 끝났다고 '그림자'라고 쓰던 것 고침
+export const vsTag = (cfg, s = vsState(), now = Date.now()) => (sizeLive(cfg, s, now) ? '실전' : vsMode(cfg) === 'live' ? '최근 20건 손해로 3일 쉼' : '그림자');
 // 승우 note 한 줄: '🗳 5/6 찬성 → 크기 ×1.15 (그림자)'
 export const vsText = (m, live = false, buy = true) => (!m ? '' : `🗳 ${m.k}/${m.nv} 찬성${buy ? ` → 크기 ×${m.x} (${live ? '적용' : '그림자'})` : ''}`);
 
@@ -193,7 +195,7 @@ export const methods = {
       const f = vsFit(m.x, krw, planAt), live = sizeLive(this.cfg) && !!f.sz;
       // say: 실제로 맞춘 배수 (note 의 ×1.15 는 목표 · 한도·위험 줄이기 때문에 ×1 일 수 있음)
       return { rec: { x: m.x, k: m.k, nv: m.nv, r: f.r, ...(live ? { live: 1 } : {}) }, live, sz: live ? f.sz : null, why: `🗳 분석 직원 ${m.k}/${m.nv} 찬성 ×${f.r}`,
-        say: `🗳 ${m.k}/${m.nv} 찬성 → 크기 ×${f.r}${f.r === 1 && m.x !== 1 ? ` (×${m.x} 못 씀: 한도·위험 줄이기)` : ''} (${live ? '적용' : '그림자'})` };
+        say: `🗳 ${m.k}/${m.nv} 찬성 → 크기 ×${f.r}${f.r === 1 && m.x !== 1 ? ` (×${m.x} 못 씀: 한도·위험 줄이기)` : ''} (${vsTag(this.cfg)})` };
     } catch { return null; }
   },
   vsInfo() { try { const s = vsState(); return { size: vsMode(this.cfg), esc: escMode(this.cfg), sizeLive: sizeLive(this.cfg, s), escLive: escLive(this.cfg, s) }; } catch { return null; } },
