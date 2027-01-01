@@ -92,7 +92,7 @@ import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTic
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 import { reNote } from './riskexp.js'; // 🛡 v228.254
 import { manualOf } from './manuals.js'; // 📖 v228.255 기찬·영민·민호 매뉴얼 (manuals/*.md)
-import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { ksOn, ksSign, ksNote, KS, ksLike, ksFirst } from './acesign.js'; import { keOrder } from './ksease.js'; /* 🙋 v228.257 */ /* 👔 v228.251 */ import { normCandles } from './ta.js'; import { ngOn, ngStart, ngCheck } from './novagate.js'; // 🧮 v228.237 · 📰 v228.243 기찬 아껴 부르기
+import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { ksOn, ksSign, shSoft, ksNote, KS, ksLike, ksFirst } from './acesign.js'; import { keOrder } from './ksease.js'; /* 🙋 v228.257 */ /* 👔 v228.251 */ import { normCandles } from './ta.js'; import { ngOn, ngStart, ngCheck } from './novagate.js'; // 🧮 v228.237 · 📰 v228.243 기찬 아껴 부르기
 // 🧮 v228.237 민재·재윤·헌재: 예전 코드 답 모양에 새 계산 점수를 넣음 (⚙ meetCode 끔 → 예전 그대로)
 const mcRep = (who, ctx, r) => { if (!r || !mcOn(ctx?.cfg) || !isScalp(ctx.cfg)) return r; const items = mcItems(who, ctx, r.items), top = items.filter(i => i.score).sort((a, b) => b.score - a.score).slice(0, 3).map(i => `${coinName(ctx, i.market)} ${i.score > 0 ? '+' : ''}${i.score}점`).join(', '); return { ...r, items, summary: top ? `코드 계산: ${top}` : '코드 계산: 눈에 띄는 코인이 없어요 (0점)' }; };
 const taroCode = (ctx, sc) => mcRep('TARO', ctx, taroCode0(ctx, sc)), dianaCode = ctx => mcRep('DIANA', ctx, dianaCode0(ctx)), leviCode = ctx => mcRep('LEVI', ctx, leviCode0(ctx));
@@ -2014,6 +2014,7 @@ async function runResearch0(llm, ctx, io) {
   const shSkip = (c, last = false) => { try {
     const pick = ctx.snap.picks.find(p => p.market === c.market), g = pick ? shGate({ cfg: ctx.cfg, row: c, pick, M: ctx.snap.sgM }) : null;
     if (!g) return false;
+    if (shSoft(ctx.cfg, g)) { if (!c.shk) io.say('SIM', `🚧 ${c.name}: 흔들림 ${g.p}%는 경계라 막지 않고 심사해요 (사면 6,000원)`); c.shk = g.p; return false; } // 🏎 v228.261
     const why = `🚧 흔들림 ${g.p}% ≥ ${SH.cut}% (20분 안 손절 확률)`;
     notes[c.market] = `🚦 심사 안 함: ${why}`; pskip.push({ market: c.market, why, sh: 1 });
     io.say('SIM', `🚧 ${c.name}: 20분 안 흔들림 손절 확률 ${g.p}% → 회의에 안 올리고 ${last ? '마쳐요' : '다음 후보로'} (AI 아낌)`);

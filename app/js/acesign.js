@@ -27,6 +27,8 @@ const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.
 const KO = { SIM: '시완', NOVA: '기찬', TARO: '민재', DIANA: '재윤', VIBE: '영민', LEVI: '헌재', TAPE: '하준' };
 let ENG = null, BM = null; export const ksEng = e => { ENG = e; BM = null; };
 export const ksOn = cfg => cfg?.aceSign !== 'haiku' && mcOn(cfg);
+// 🚧 v228.261 시완 흔들림 경계(35~40%)는 거르지 않고 6,000원으로 심사 (코드 결재·소액 통과가 켜져 있을 때만 → AI 0원)
+export const shSoft = (cfg, g) => !!g && g.p < 40 && ftOn(cfg) && ksOn(cfg);
 export const ksBook = () => { let v; try { v = load(KS.key, null); } catch { v = null; } return { on: v?.on ? 1 : 0, since: +v?.since || 0, rows: arr(v?.rows), al: v?.al && typeof v.al === 'object' ? v.al : {}, kv: +v?.kv || 0, kvs: +v?.kvs || 0 }; };
 export const kvOn = cfg => ksOn(cfg) && cfg.ksVote !== 'off';
 // 최근 것만 남김 · 새 규칙 비교에 쓰는 줄(k)은 더 오래
@@ -52,11 +54,13 @@ export function oneVote(row, bad, wt = () => 1) {
 // ── 3관문: 보유 코인과 겹침 ─────
 const soon = (p, ms) => { let t; return Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => { t = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(t)); };
 export async function sameHeld(m, { eng = ENG, barsOf = spBarsOf, now = Date.now() } = {}) {
-  const held = [...new Set(arr(eng?.st?.positions).filter(p => !p.mode || p.mode === (eng.cfg?.mode || 'dry')).map(p => p.market))]; if (held.includes(m)) return { dup: true, n: 0, held: held.length, names: [] };
-  if (held.length < KS.same) return { dup: false, n: 0, held: held.length, names: [] };
+  const P = arr(eng?.st?.positions).filter(p => !p.mode || p.mode === (eng.cfg?.mode || 'dry')), own = P.filter(p => p.market === m), held = [...new Set(P.map(p => p.market))].filter(k => k !== m);
+  if (own.length && !(ftOn(eng?.cfg) && eng.lotCodeOnly?.(m))) return { dup: true, n: 0, held: held.length + 1, names: [] };
+  const lot = own.length ? { lot: 1 } : {}; // 🤝 v228.261 유진·하준만 가진 코인은 회의 몫을 따로 6,000원 (주문 단계 lots.js 와 같은 규칙 · 합쳐 한 코인 한도 안)
+  if (held.length < KS.same) return { dup: false, n: 0, held: held.length, names: [], ...lot };
   let left = KS.fetchMax; const ret = async k => { let x = null; try { x = hourRets(barsOf(k), now); } catch { x = null; } if (x?.size >= 8 || typeof eng?.api?.candles !== 'function' || left-- <= 0) return x; const raw = await soon((async () => eng.api.candles(k, 5, 30))(), KS.timeoutMs); return arr(raw).length ? hourRets(normCandles(raw).sort((a, b) => (a.t < b.t ? -1 : 1)), now) : x; };
   const [me, ...R] = await Promise.all([m, ...held].map(ret)), C = R.map((r, i) => [held[i], me && r ? corrOf(me, r) : null]), hit = C.filter(c => c[1] != null && c[1] >= KS.corr).sort((a, b) => b[1] - a[1]);
-  return { dup: false, n: hit.length, held: held.length, unk: C.filter(c => c[1] == null).length, names: hit.map(c => c[0].replace('KRW-', '')) };
+  return { ...lot, dup: false, n: hit.length, held: held.length, unk: C.filter(c => c[1] == null).length, names: hit.map(c => c[0].replace('KRW-', '')) };
 }
 // 🙋 v228.257 심사 전에 2관문을 지날 수 있는 후보인지 (지금 가진 숫자로만 · 순서에만 씀)
 export function ksLike(row, { cfg, need, spread = null, wt, pick = null } = {}, bad = badNow()) {
@@ -73,16 +77,16 @@ export async function ksSign({ cfg, hk, pick, row, score, need, J = null, conf, 
   const kv = kvOn(cfg), one = kv ? oneVote(row, bad, wt) : null, adj = one ? r2(adj0 - one) : adj0, buy = one ? buy0 - 1 : buy0, lv0 = kv && !!row?.parts && votesOf(row)[CS_STAFF.indexOf('LEVI')] === 0, t1 = one ? ' · 재윤·하준은 1표' : '';
   const s20 = V.verdict === 'REJECT' || !fin(adj0) || !fin(need) || adj0 < need || !(buy0 >= MEET_CONFIG.ace.cheer); // 예전 규칙으로도 거절인가
   const ft = tt && ftOn(cfg), lo = fin(score) && fin(need) && r2(score) < r2(need); // 🏎 v228.260 시완 신호를 지난 후보는 기준 아래여도 6,000원
-  const sf = !tt || V.verdict === 'REJECT' || !fin(score) || !fin(need) || !fin(adj) || (lo && !(ft && pick?.sim?.pass)) ? null : [hot && 'hot', lv0 && 'levi', lo ? 'low' : adj < need && 'score', !(buy >= MEET_CONFIG.ace.cheer) && 'cheer'].filter(Boolean); // 🚦 막지 않고 6,000원으로 통과시킬 이유 (null = 예전 규칙)
+  const sf = !tt || V.verdict === 'REJECT' || !fin(score) || !fin(need) || !fin(adj) || (lo && !(ft && pick?.sim?.pass)) ? null : [hot && 'hot', lv0 && 'levi', lo ? 'low' : adj < need && 'score', !(buy >= MEET_CONFIG.ace.cheer) && 'cheer', row?.shk && 'shake'].filter(Boolean); // 🚦 막지 않고 6,000원으로 통과시킬 이유 (null = 예전 규칙)
   const e2 = !tt && !s1 && V.verdict !== 'REJECT' && !!row?.parts && (io.ease || keOn)(cfg) && keOk({ adj, need, buy, one, levi: votesOf(row)[CS_STAFF.indexOf('LEVI')], spread: sp }); // 🙋 v228.257 찬성 1명만 모자람 → 6,000원
   const s2 = e2 || sf ? '' : V.verdict === 'REJECT' ? `리스크 기각${arr(V.why).length ? ` (${String(V.why[0]).slice(0, 50)})` : ''}` : !fin(adj) || !fin(need) ? '점수를 못 읽음' : lv0 && !s20 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : adj < need ? `점수 ${adj} < 기준 ${r2(need)}${t1}${adj0 < score - 0.005 && score >= need ? ` (${low.join('·')} 성적 나빠 ${r2(score)}에서 줄임)` : ''}` : !(buy >= MEET_CONFIG.ace.cheer) ? `찬성 ${buy ?? 0}명뿐${t1}` : lv0 ? '헌재 0점 (선물 신호가 중립이거나 자료 없음)' : '';
-  let s3 = '', H = null; if (!s1 && (!s20 || e2 || sf)) { try { H = await (io.held || sameHeld)(pick.market); } catch { H = null; } s3 = H?.dup ? '이미 가진 코인' : H?.n >= KS.same && !sf ? `보유 ${H.names.slice(0, 2).join('·')}와 1시간 흐름이 비슷함` : ''; }
-  if (sf && H?.n >= KS.same) sf.push('same'); let soft = sf?.length && !s1 && !s3 ? sf.join(',') : ''; // 🚦
+  let s3 = '', H = null; if (!s1 && (!s20 || e2 || sf)) { try { H = await (io.held || sameHeld)(pick.market); } catch { H = null; } s3 = H?.dup || (H?.lot && !sf) ? '이미 가진 코인' : H?.n >= KS.same && !sf ? `보유 ${H.names.slice(0, 2).join('·')}와 1시간 흐름이 비슷함` : ''; }
+  if (sf && H?.n >= KS.same) sf.push('same'); if (sf && H?.lot) sf.push('lot'); let soft = sf?.length && !s1 && !s3 ? sf.join(',') : ''; // 🚦
   if (soft && ft && (io.full || ftFull)()) s3 = `회의 매수가 1시간에 ${FT.per}번을 채워 소액 통과는 잠깐 쉼`; // 🏎 평소 크기로 통과하는 매수는 안 셈
   const ob = J?.F?.ob, sum = xs => arr(xs).reduce((t, x) => t + x[1], 0), bx = ob && sum(ob.a) > 0 ? sum(ob.b) / sum(ob.a) : null, strong = !e2 && !soft && V.verdict === 'PASS' && adj >= need + KS.lead && J?.F?.buy1 >= KS.buy1 && bx >= KS.bidX;
   const k = kv && !s1 && !s20 && !s3 ? 1 : 0, ok = !s1 && !s2 && !s3, z = ok ? (V.verdict === 'REDUCE' ? V.k : e2 || soft ? KS.half : strong ? KS.max : 1) : 0, g = [s1 ? 0 : 1, s2 ? 0 : 1, s1 || s2 ? null : s3 ? 0 : 1], mk = x => (x == null ? '–' : x ? '✅' : '❌');
   const why = ok ? `점수 ${adj}(기준 ${r2(need)}) · 찬성 ${buy ?? 0}명 · ${soft ? `${ttKo(soft)} → 막지 않고 6,000원` : e2 ? `1명 모자라지만 호가 차이 ${sp}% → 6,000원` : V.minOnly ? '리스크 경고라 6,000원' : V.verdict === 'REDUCE' ? `리스크 줄이기 ×${V.k}` : strong ? `강한 통과 ×${KS.max}` : '기본 ×1'}` : s1 || s2 || s3, t = `[코드결재 ${ok ? '승인' : '거절'} | ${why} | 1안전 ${mk(g[0])} 2합의 ${mk(g[1])} 3분산 ${mk(g[2])}]`, px = +pick?.ticker?.price, p = +pick?.sim?.pUp60m;
-  return { ...(ok && e2 ? { e2: 1 } : {}), ...(ok && soft ? { tt: soft } : {}), tf: ok ? tfRow(J, hk.mc) : null, a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, noCal: true },
+  return { ...(ok && e2 ? { e2: 1 } : {}), ...(ok && soft ? { tt: soft } : {}), tf: ok ? tfRow(J, hk.mc) : null, a: { decision: ok ? 'BUY' : 'HOLD', verdict: ok ? 'approve' : 'reject', confidence: ok ? conf : Math.min(conf, 50), size_multiplier: ok ? z : 0.25, premortem: '', risk_codes: [], risk_evidence: '', summary: t, code: true, ks: 1, ksW: why, noCal: true },
     log: { m: pick?.market, ok: ok ? 1 : 0, g: g.map(x => (x == null ? '-' : x)).join(''), w: why.slice(0, 90), s: fin(score) ? r2(score) : null, a: adj, n: fin(need) ? r2(need) : null, b: buy, ...(k ? { k } : {}), ...(e2 ? { e: 1 } : {}), ...(ok && soft ? { tt: soft } : {}), z: r2(z), v: via, ...(px > 0 ? { px } : {}), ...(p > 0 && p <= 100 ? { p: r2(p / 100) } : {}), ...(H?.unk ? { u: H.unk } : {}) } };
 }
 // over: 코드 결재 뒤 다른 안전 규칙(큰 악재 등)이 막은 이유

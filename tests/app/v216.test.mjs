@@ -136,7 +136,7 @@ test('✈️ 엔진 매수: 길(회의·📐 코드·🎯 데스크·⚡·📐 �
   await r.tick(2000); await r.tick(2000);
   const all = r.texts().join('\n\n').split('\n\n');
   assert.equal(all.length, 6, all.join(' | '));
-  for (const w of ['· 회의 ·', '📐 코드', '🎯 전담 데스크', '⚡ 빠른 돌파', '📐 차트 신호', '✋ 직접']) assert.ok(all.some(t => t.includes(w)), w);
+  for (const w of ['👤 승우 (회의)', '(코드 매수)', '👤 유진 (데스크)', '(빠른 돌파)', '(차트 신호)', '✋ 직접']) assert.ok(all.some(t => t.includes(w)), w);
   assert.ok(all.every(t => /^🟢 매수 리플 (T-\d+ )?10,000원/.test(t))); // 🧾 v226.11 번호
   // ➕ 더 삼 (✂ 나머지·🚩 채우기·🐘 나눠 사기: origCost 가 늘어남) → 추가 매수 한 번
   const p = e.st.positions[1];
