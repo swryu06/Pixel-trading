@@ -163,6 +163,11 @@ export function mlBetHtml(M) {
   const row = (k, x) => `<tr><td>${k}</td><td class="${cls(x.tot)}">${won0(x.tot)}</td><td class="${cls(x.per)}">${won(x.per)}</td><td>${x.mdd ? `−${x.mdd.toLocaleString()}원` : '0원'}</td></tr>`;
   return `${hd}<table class="zt"><tr><th>같은 거래 ${z.n}번</th><th>손익</th><th>1만원당</th><th>최대 낙폭</th></tr>${row('모두 100%', z.flat)}${row('70·100·150%', z.bet)}</table><table class="zt"><tr><th>승률 예측</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${z.by.map((b, i) => `<tr><td>${['낮음', '중간', '높음'][i]} ${Math.round(b[0] * 100)}%</td><td>${b[1]}번</td><td>${pct(b[2])}</td><td class="${cls(b[3])}">${won(b[3])}</td></tr>`).join('')}</table>${verd(z.j, '50번이 모이면 판결해요.')}<p class="note">100%를 1만원으로 친 값이에요. 진짜 주문 금액은 안 바뀌어요.</p></div>`;
 }
+// 📏 v228.248 정배열 + VWAP 위 (유진이 실제로 산 거래를 나눠 보기만)
+export function trendHtml(M) {
+  const t = M?.res?.t, hd = `<div class="zc"><div class="zh">${zlArt('yjtrend', 'brk')}<h3>📏 정배열 + VWAP 위</h3>${badge(false)}</div>`, row = (k, x) => `<tr><td>${k}</td><td>${x.n}번</td><td>${x.n ? pct(x.win) : '—'}</td><td class="${x.n ? cls(x.per) : ''}">${x.n ? won(x.per) : '—'}</td></tr>`;
+  return `${hd}${t?.n ? `<table class="zt"><tr><th>유진 실제 거래</th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${row('둘 다 맞음', t.on)}${row('아닌 거래', t.off)}${row('전체', t.all)}</table>${verd(t.j, '50번이 모이면 판결해요.')}` : '<p class="empty">모으는 중이에요. 이번 버전부터 산 거래가 끝나면 쌓여요.</p>'}<p class="note">살 때 5분봉 5EMA가 9EMA보다 위이고, 가격이 오늘 평균 체결가(VWAP)보다 위였는지로 나눠요. 이걸로 사거나 막지 않아요.</p></div>`;
+}
 export function aceHtml(b) {
   const v = f => b.rows.filter(f).map(r => r[4]), same = b.rows.filter(r => r[2] === r[3]).length;
   return `<div class="zc"><div class="zh">${zlArt('acecode', 'brk')}<h3>👔 승우 코드 결재 비교</h3>${badge(false)}</div>${b.rows.length ? `<table class="zt"><tr><th>1시간 뒤</th><th>횟수</th><th>승률</th><th>손익비</th><th>1만원당</th></tr>${hbRow('Haiku 승우가 산 것', v(r => r[2] === 1))}${hbRow('코드라면 살 것', v(r => r[3] === 1))}${hbRow('Haiku 는 거절 · 코드는 매수', v(r => !r[2] && r[3]))}</table>` : '<p class="empty">모으는 중이에요. 승우가 결재할 때마다 쌓여요.</p>'}<p class="note">${b.rows.length ? `둘이 같은 답 ${same}/${b.rows.length}번. ` : ''}실제 매수는 Haiku 승우가 정하고, 코드 답은 비교만 해요. (채점 기다림 ${b.pend.length}번)</p></div>`;
@@ -238,7 +243,7 @@ export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infini
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')
     + (M.rv.length ? `<h3 class="zt0">🧟 되살린 연습 ${M.rv.length}개</h3>${M.rv.map(id => part(() => revHtml(id, M))).join('')}` : '')
-    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => aceHtml(M.ab)) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
+    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => trendHtml(M.ml)) + part(() => aceHtml(M.ab)) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
     + `<div class="zc"><h3>📋 나머지 연습 장치 <small>${M.wait.length}개</small></h3><details data-k="lv"><summary>목록 보기</summary>${part(() => M.wait.map(levHtml).join(''))}</details><p class="note">점수나 순위만 재는 장치라 들고 있는 코인은 없어요.</p></div>`;
 }
 

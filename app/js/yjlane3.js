@@ -9,7 +9,7 @@ import { isRt } from './tkbrk.js';
 import { runUp, SG, buyShare } from './yjguard.js';
 import { blackOf, topSet, YF } from './yjfinal.js';
 import * as J from './journal.js';
-import { OPT_CONFIG, bootMax, mddOf } from './courtopt.js';
+import { OPT_CONFIG, boot2, luckTx, mddOf } from './courtopt.js';
 
 export const LANE3_CONFIG = Object.freeze({
   max: 3, seeMs: 45e3, buyMs: 120e3, dropMs: 4 * 3600e3, keep: 600,  // 같은 신호 최대 보유 · 신호를 본 뒤 이 안에서만 판단 · 신호와 실제 매수 짝 · 결과가 안 오면 버림 · 남길 줄
@@ -64,9 +64,9 @@ const sum = a => a.reduce((s, x) => s + x, 0), line = (D, C) => ({ n: D.length, 
 export async function l3Eval(rows, C = C0, O = OPT_CONFIG) {
   const Z = rows.filter(r => fin(r[4]) && r[4] !== 'n').sort((a, b) => a[3] - b[3]), D = Z.map(r => +r[4]), b = Z.map(r => (r[0] === 'L' ? 1 : 0)), L = D.filter((_, i) => b[i]), X = D.filter((_, i) => !b[i]), out = { now: line(L, C), all: line(D, C), x: line(X, C), wait: rows.filter(r => r[4] == null).length };
   if (X.length < C.minX || Z.length < C.minN || !L.length) return out;
-  const gain = ix => { let s = 0, t = 0, n = 0; for (const i of ix) { s += D[i]; if (b[i]) { t += D[i]; n++; } } return n ? s / ix.length - t / n : 0; }, B = await bootMax(D.length, 1, (ix, o) => { o[0] = gain(ix); }, O), all = D.map((_, i) => i), h = D.length >> 1, d1 = gain(all.slice(0, h)), d2 = gain(all.slice(h)), p = B.p(0), q = k => out[k].big / out[k].n;
-  const no = [p > O.pMax ? `운일 확률 ${Math.round(p * 100)}%` : '', !(d1 > 0) ? '앞 절반에서 더 나쁨' : '', !(d2 > 0) ? '뒤 절반에서 더 나쁨' : '', q('all') > q('now') ? '크게 지는 비율이 늘어남' : '', out.x.per < 0 ? '더 산 것이 손해' : ''].filter(Boolean);
-  return { ...out, j: { p: Math.round(p * 1e3) / 1e3, gain: r1(B.g[0] * 100), no, ok: no.length ? 0 : 1 } };
+  const gain = ix => { let s = 0, t = 0, n = 0; for (const i of ix) { s += D[i]; if (b[i]) { t += D[i]; n++; } } return n ? s / ix.length - t / n : 0; }, B = await boot2(D.length, 1, (ix, o) => { o[0] = gain(ix); }, O), all = D.map((_, i) => i), h = D.length >> 1, d1 = gain(all.slice(0, h)), d2 = gain(all.slice(h)), p = B.p(0), q = k => out[k].big / out[k].n;
+  const no = [p > O.pMax ? luckTx(p, B.two(0)) : '', !(d1 > 0) ? '앞 절반에서 더 나쁨' : '', !(d2 > 0) ? '뒤 절반에서 더 나쁨' : '', q('all') > q('now') ? '크게 지는 비율이 늘어남' : '', out.x.per < 0 ? '더 산 것이 손해' : ''].filter(Boolean);
+  return { ...out, j: { p: Math.round(p * 1e4) / 1e4, two: B.two(0), gain: r1(B.g[0] * 100), no, ok: no.length ? 0 : 1 } };
 }
 export function l3Install(Engine) {
   const P = Engine?.prototype; if (!P || P.__l3In || typeof P.tick !== 'function') return; P.__l3In = 1; const t0 = P.tick;

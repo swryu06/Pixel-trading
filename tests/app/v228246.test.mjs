@@ -32,7 +32,7 @@ test('ML 차등 금액: 예측 3등분 · 맞으면 통과 · 아무거나면 �
 });
 test('호가창 불균형: 5호가 금액 비율 · 산 순간까지의 마지막 호가만 · 원래 응답 그대로', async () => {
   const u = (b, a) => Array.from({ length: 6 }, (_, i) => ({ bid_price: 100, bid_size: i < 5 ? b : 999, ask_price: 100, ask_size: i < 5 ? a : 999 })); assert.equal(L.obRatio(u(3, 2)), 1.5); assert.equal(L.obRatio([]), null);
-  assert.equal(L.ML_FEATS.length, 11); L.obNote([{ market: 'KRW-Q', orderbook_units: u(3, 2) }], N - 2e3); L.obNote([{ market: 'KRW-Q', orderbook_units: u(1, 2) }], N + 1e3); assert.equal(L.obAt('KRW-Q', N), 1.5); assert.equal(L.obAt('KRW-Q', N - 5e3), null); assert.equal(L.obAt('KRW-Q', N + 90e3), null);
+  assert.equal(L.ML_FEATS.length, 13); L.obNote([{ market: 'KRW-Q', orderbook_units: u(3, 2) }], N - 2e3); L.obNote([{ market: 'KRW-Q', orderbook_units: u(1, 2) }], N + 1e3); assert.equal(L.obAt('KRW-Q', N), 1.5); assert.equal(L.obAt('KRW-Q', N - 5e3), null); assert.equal(L.obAt('KRW-Q', N + 90e3), null);
   const ans = [{ market: 'KRW-W', orderbook_units: u(4, 2) }], api = { orderbook: async () => ans }; assert.equal(L.obWrap(api), true); assert.equal(L.obWrap(api), false); assert.equal(await api.orderbook('KRW-W'), ans); await 0; assert.equal(L.obAt('KRW-W', Date.now()), 2);
   const bad = { orderbook: async () => { throw new Error('끊김'); } }; L.obWrap(bad); await assert.rejects(bad.orderbook('x'), /끊김/); assert.equal(L.mlFeat({ bars: [], btc: [], ticks: [], at: N, ob: 1.5 }).ob, 1.5);
 });

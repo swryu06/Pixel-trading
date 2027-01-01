@@ -1,7 +1,7 @@
 // 🧮 v228.245 청문회실 비교 엔진 (보기만 · 실전 규칙 안 바꿈 · AI 0원)
 //  유진이 판 실전 거래마다 산 뒤 4시간의 빗썸 1분봉을 한 번 받아 숫자 78개로 줄여 두고 → 손절폭 × 추적 스탑 × 보유시간 216개를 한꺼번에 비교
 //  손절은 '원래 손절'보다 절대 안 넓어짐 · 한 봉 안에서는 저가를 먼저 봄 (나쁜 쪽)
-//  판사 검사: ① 부트스트랩 1,000번 (이웃 거래끼리 묶어 다시 뽑기) → 216개를 다 시험했을 때 '운으로 나온 1등'보다 확실히 나은가
+//  판사 검사: ① 부트스트랩 1,000번 → 운일 확률 10% 이하만 10,000번으로 최종 (이웃 거래끼리 묶어 다시 뽑기) → 216개를 다 시험했을 때 '운으로 나온 1등'보다 확실히 나은가
 //   ② 앞 절반·뒤 절반 둘 다 나은가  ③ 매매수 유지율  · 순서 섞기 1,000번은 최대 낙폭 확인용으로만 (합계는 순서와 상관없어 운을 못 거름)
 //  견주는 값: 실제 손익과 '같은 계산법으로 센 원래 손절·목표(60분)' 중 더 좋은 쪽 (계산법 차이로 좋아 보이는 것 막기)
 import { load, save, roWatch } from './store.js';
@@ -12,7 +12,7 @@ export const OPT_CONFIG = Object.freeze({
   tr: Object.freeze([0.3, 0.4, 0.6, 0.8, 1, 0]),      // 고점에서 이만큼 내려오면 팖 % (0 = 추적 없이 원래 목표)
   hold: Object.freeze([20, 40, 60, 90, 120, 240]),    // 최대 보유 분
   costPct: 0.13, baseHold: 60,                        // 왕복 비용 % · 견줄 '원래 방식'의 보유 분
-  boot: 1000, block: 5, pMax: 0.05, shuffle: 1000,    // 다시 뽑기 수 · 묶음 · 운일 확률 한도 · 순서 섞기 수
+  boot: 1000, boot2: 10000, near: 0.1, block: 5, pMax: 0.05, shuffle: 1000,    // 다시 뽑기 수(1차 · 2차) · 1차가 이 아래면 2차로 · 묶음 · 운일 확률 한도 · 순서 섞기 수
   minN: 60, minGain: 1, keepMin: 80, top: 3,          // 판결에 필요한 거래 수 · 1만원당 적어도 이만큼(원) 나음 · 매매수 유지율 %
   everyMs: 30e3, tries: 3, pages: 3, gapMin: 30, keep: 400, redo: 25, evalMs: 3600e3, seed: 20270101,
 });
@@ -57,12 +57,20 @@ function keepPct(R, H) { const end = {}; let n = 0; R.forEach((r, i) => { if (r[
 export async function bootMax(n, N, stat, C = C0, pause = () => null) {
   const rnd = rng(C.seed), idx = Int32Array.from({ length: n }, (_, i) => i), g = new Float64Array(N), out = new Float64Array(N), mx = new Float64Array(C.boot); stat(idx, g);
   for (let b = 0; b < C.boot; b++) {
-    if (b % 50 === 49) await pause();
+    if (b % (C.nap || 50) === (C.nap || 50) - 1) await pause();
     for (let i = 0, j = 0; i < n; i++) idx[i] = j = i === 0 || rnd() < 1 / C.block ? Math.floor(rnd() * n) : (j + 1) % n;
     stat(idx, out); let m = -Infinity; for (let k = 0; k < N; k++) m = Math.max(m, out[k] - g[k]); mx[b] = m;
   }
   const s = [...mx].sort((a, b) => a - b); return { g, p: k => (s.filter(x => x >= g[k]).length + 1) / (C.boot + 1), luck: s[Math.min(C.boot - 1, Math.floor(C.boot * (1 - C.pMax)))] };
 }
+
+// 🔬 v228.248 2단계 심사: 1차 1,000번에서 운일 확률 10% 이하인 후보만 2차 10,000번으로 최종 판정 (통과선 5% 그대로)
+//  2차도 '다 시험한 후보 중 1등' 분포로 셈 → 유력한 것만 골라 보느라 기준이 느슨해지지 않음 · 씨앗이 달라 1차와 따로 뽑음
+export async function boot2(n, N, stat, C = C0, pause = () => null) {
+  const A = await bootMax(n, N, stat, C, pause), near = k => A.p(k) <= C.near; if (!(C.boot2 > C.boot) || ![...A.g.keys()].some(near)) return { ...A, two: () => 0 };
+  const B = await bootMax(n, N, stat, { ...C, boot: C.boot2, seed: C.seed + 101, nap: 200 }, pause); return { g: A.g, p: k => (near(k) ? B : A).p(k), luck: B.luck, two: k => (near(k) ? 1 : 0) };
+}
+export const luckTx = (p, two) => `운일 확률 ${two ? (p * 100).toFixed(1) : Math.round(p * 100)}%${two ? ' (1만 번 확인)' : ''}`;
 
 // ── 216개 비교 + 판결 (pause: 매매를 안 막게 중간중간 쉼)
 export async function optEval(rows, C = C0, { pause = () => null, now = Date.now() } = {}) {
@@ -71,14 +79,14 @@ export async function optEval(rows, C = C0, { pause = () => null, now = Date.now
   const K = optCombos(C), N = K.length, V = K.map(c => R.map(r => cell(r, c, C))), act = R.map(r => r[2]), bi = K.findIndex(c => !c.s && !c.t && c.h === C.baseHold), base = V[bi].map(v => v[0]);
   const useB = mean(base) > mean(act), ref = useB ? base : act, D = new Float64Array(n * N);
   for (let k = 0; k < N; k++) for (let i = 0; i < n; i++) D[i * N + k] = V[k][i][0] - ref[i];
-  const J = await bootMax(n, N, (ix, o) => { o.fill(0); for (const i of ix) for (let k = 0, q = i * N; k < N; k++) o[k] += D[q + k]; for (let k = 0; k < N; k++) o[k] /= n; }, C, pause), g = J.g, rnd = rng(C.seed + 1);
+  const J = await boot2(n, N, (ix, o) => { o.fill(0); for (const i of ix) for (let k = 0, q = i * N; k < N; k++) o[k] += D[q + k]; for (let k = 0; k < N; k++) o[k] /= n; }, C, pause), g = J.g, rnd = rng(C.seed + 1);
   const h = n >> 1, half = (xs, a, z) => mean(xs.slice(a, z)) * 100, ord = [...g.keys()].sort((a, b) => g[b] - g[a]), luck = r1(J.luck * 100);
   const top = [];
   for (const k of ord.slice(0, C.top)) {
-    const xs = V[k].map(v => v[0]), s = stat(xs), d1 = half(xs, 0, h) - half(ref, 0, h), d2 = half(xs, h) - half(ref, h), q = { ...K[k], ...s, gain: r1(g[k] * 100), p: Math.round(J.p(k) * 1000) / 1000, h1: r1(half(xs, 0, h)), h2: r1(half(xs, h)), d1: r1(d1), d2: r1(d2), keep: keepPct(R, V[k].map(v => v[1])) };
+    const xs = V[k].map(v => v[0]), s = stat(xs), d1 = half(xs, 0, h) - half(ref, 0, h), d2 = half(xs, h) - half(ref, h), q = { ...K[k], ...s, gain: r1(g[k] * 100), p: Math.round(J.p(k) * 1e4) / 1e4, two: J.two(k), h1: r1(half(xs, 0, h)), h2: r1(half(xs, h)), d1: r1(d1), d2: r1(d2), keep: keepPct(R, V[k].map(v => v[1])) };
     const Y = [...xs], dd = []; for (let b = 0; b < C.shuffle; b++) { for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [Y[i], Y[j]] = [Y[j], Y[i]]; } dd.push(mddOf(Y)); } await pause();
     q.mdd95 = Math.round(dd.sort((a, b) => a - b)[Math.floor(C.shuffle * 0.95)] * 100);
-    q.no = [q.gain < C.minGain ? `지금보다 나은 게 1만원당 ${q.gain}원뿐` : '', q.p > C.pMax ? `운일 확률 ${Math.round(q.p * 100)}%` : '', !(d1 > 0) ? '앞 절반에서 더 나쁨' : '', !(d2 > 0) ? '뒤 절반에서 더 나쁨' : '', q.keep < C.keepMin ? `매매수 ${q.keep}%만 남음` : ''].filter(Boolean);
+    q.no = [q.gain < C.minGain ? `지금보다 나은 게 1만원당 ${q.gain}원뿐` : '', q.p > C.pMax ? luckTx(q.p, q.two) : '', !(d1 > 0) ? '앞 절반에서 더 나쁨' : '', !(d2 > 0) ? '뒤 절반에서 더 나쁨' : '', q.keep < C.keepMin ? `매매수 ${q.keep}%만 남음` : ''].filter(Boolean);
     q.ok = q.no.length ? 0 : 1; top.push(q);
   }
   // 앞 절반에서만 고른 1등이 뒤 절반에서도 통하나
@@ -137,7 +145,7 @@ export function optHtml(esc = s => String(s), st = optLoad()) {
     const td = v => `<td class="${cls(v)}">${sg(v)}</td>`, tr = (k, x) => `<tr><td>${k}</td>${td(x.per)}<td>${Math.round(x.win * 100)}%</td><td>${x.rr ?? '—'}</td><td>−${x.mdd.toLocaleString()}원</td><td>${x.sh}</td></tr>`, ok = r.top.filter(x => x.ok).length;
     return `${hd}<p class="cl"><b>판사</b>${ok ? `${r.N}개 중 1~${r.top.length}등을 검사해 ${ok}개가 통과했어요. 실전은 안 바꿔요.` : `1~${r.top.length}등 모두 ❌ 기각. 지금 방식을 그대로 둬요.`}</p>${wait}
 <table class="zt"><tr><th>거래 ${r.n}건</th><th>1만원당</th><th>승률</th><th>손익비</th><th>최대 낙폭</th><th>샤프</th></tr>${tr('실제', r.act)}${tr('원래 방식 계산', r.base)}${r.top.map((x, i) => tr(`${i + 1}등`, x)).join('')}</table>
-${r.top.map((x, i) => `<details data-k="op${i}"><summary><span class="cs"><small>${i + 1}등 ${x.ok ? '✅ 통과' : '❌ 기각'}</small><b>${esc(optName(x))}</b></span></summary><p class="note">${x.ok ? '검사를 모두 통과' : `기각 이유: ${esc(x.no.join(' · '))}`}<br>지금보다 ${sg(x.gain)} · 운일 확률 ${Math.round(x.p * 100)}% · 매매수 ${x.keep}% 유지<br>앞 절반 ${sg(x.h1)} (지금보다 ${sg(x.d1)}) · 뒤 절반 ${sg(x.h2)} (${sg(x.d2)})<br>순서를 ${C0.shuffle.toLocaleString()}번 섞었을 때 나쁜 쪽 최대 낙폭 −${x.mdd95.toLocaleString()}원</p></details>`).join('')}
+${r.top.map((x, i) => `<details data-k="op${i}"><summary><span class="cs"><small>${i + 1}등 ${x.ok ? '✅ 통과' : '❌ 기각'}</small><b>${esc(optName(x))}</b></span></summary><p class="note">${x.ok ? '검사를 모두 통과' : `기각 이유: ${esc(x.no.join(' · '))}`}<br>지금보다 ${sg(x.gain)} · ${luckTx(x.p, x.two)} · 매매수 ${x.keep}% 유지<br>앞 절반 ${sg(x.h1)} (지금보다 ${sg(x.d1)}) · 뒤 절반 ${sg(x.h2)} (${sg(x.d2)})<br>순서를 ${C0.shuffle.toLocaleString()}번 섞었을 때 나쁜 쪽 최대 낙폭 −${x.mdd95.toLocaleString()}원</p></details>`).join('')}
 <p class="note">${r.N}개를 시험하면 아무 효과가 없어도 1등이 ${sg(r.luck)}까지 좋아 보일 수 있어요. 그보다 나아야 통과해요.</p><p class="note">앞 절반에서만 고른 1등(${esc(optName(r.is))})은 뒤 절반에서 ${sg(r.is.h2)}, 견준 방식은 ${sg(r.is.r2)}이었어요.</p><p class="note">${hm(r.at)} 계산 · 왕복 비용 ${C0.costPct}% 뺌 · 낙폭은 매번 1만원씩 샀을 때 · 손절은 원래보다 안 넓혀요.</p></div>`;
   } catch { return ''; }
 }
