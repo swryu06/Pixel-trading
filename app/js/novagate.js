@@ -53,8 +53,13 @@ export function ngStart(ctx, g, feeds = [], now = Date.now()) {
   MEM.raw = { at: now, arts: g.articles || [], ok: !!g.status?.some(s => s.ok) };
   const items = picks.map(p => { const x = c[p.market], ok = x && now - x.at < ngTtl(); return ok ? { market: p.market, score: x.score, view: `${x.view} (${Math.round((now - x.at) / 60e3)}분 전 저장)`, evidence: x.ev || [] } : { market: p.market, score: 0, view: '매수 직전에 확인 (지금은 0점)', evidence: [] }; });
   const n = items.filter(i => i.score).length;
-  return { summary: `기사 ${(g.articles || []).length}건을 코드로 훑었어요. 위험 기사는 바로 막고, 점수는 매수 직전 코인만 봅니다${n ? ` (저장된 점수 ${n}개 사용)` : ''}.`, mood: '',
-    news: (g.articles || []).map(a => ({ title: a.title, source: a.source, time: kst(a.at), market: a.market || '*', summary: a.summary, url: a.url, sentiment: '중립', impact: '작음' })), items, src: 'rss', mode: 'code', feeds };
+  const arts = g.articles || [], bad = a => newsSevere(`${a.title || ''} ${a.summary || ''}`), red = arts.filter(bad).length, top = arts.slice(0, 2).map(a => `"${String(a.title || '').slice(0, 32)}"`).join(' · ');
+  const news = arts.map(a => ({ title: a.title, source: a.source, time: kst(a.at), market: a.market || '*', summary: a.summary, url: a.url, sentiment: bad(a) ? '악재' : '중립', impact: bad(a) ? '큼' : '작음' }));
+  const summary = arts.length ? `📰 RSS 기사 ${arts.length}건 받음${red ? ` (🔴 위험 낱말 ${red}건)` : ''}: ${top}. 점수는 매수 직전 코인만 AI 로 봐요${n ? ` (저장된 점수 ${n}개 사용)` : ''}.`
+    : MEM.raw.ok ? '📰 RSS 연결은 됐는데 최근 기사가 없어요 (뉴스 0점).' : `📰 RSS 뉴스를 못 받았어요 (${feeds.find(f => f.err)?.err || g.err || (g.noRelay ? '뉴스 서버 주소 없음' : '원인 모름')}). 뉴스 0점으로 봐요.`;
+  // 기사 저장: 유진·코드 매수 길의 큰 악재 차단(clBad)이 이것을 읽음 · 못 받았으면 지난 것 그대로
+  if (arts.length || MEM.raw.ok) try { ctx.saveNews?.({ src: 'rss', date: ctx.today, at: now, fullAt: now, ids: arts.map(a => a.id), coins: picks.map(p => p.market), summary, mood: '', news, items }); } catch { /* 다음 회의에 */ }
+  return { summary, mood: '', news, items, src: 'rss', mode: 'code', feeds };
 }
 const SYS = '당신은 코인 단타 회사의 뉴스 담당 기찬입니다. 곧 살 코인 하나의 최근 기사만 보고 앞으로 몇 시간 가격에 줄 영향을 매깁니다. JSON 으로만 답합니다.\n'
   + 'score: -2(큰 악재) ~ +2(큰 호재) · 새 소식이 없거나 애매하면 0\n'

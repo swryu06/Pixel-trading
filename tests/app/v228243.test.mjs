@@ -78,6 +78,12 @@ test('기찬: 회의 시작 AI 0번 · 매수 직전 MISS 1번 → 45분 안 HIT
   N.ngReset(); await start(L, [art('A', '코인A 대형 협력')], ps); assert.equal((await g(ps[0], now + 1000)).kind, 'HIT', '다시 켜도 저장된 것');
   assert.match(N.ngTx(), /HIT 2 · AI 새로 MISS 1/);
 });
+test('RSS 기사: 말풍선에 건수·제목 · 목록 그대로 · 저장해서 코드 매수 길도 큰 악재를 막음 · 못 받으면 이유 표시·지난 저장 유지', async () => {
+  const { clBad } = await import('../../app/js/codelane.js'); mem.clear(); N.ngReset(); let sv = null; const ctx = { today: '2027-01-01', snap: { picks: [P('A'), P('B')] }, saveNews: x => { sv = x; } }, now = Date.now(), a = (c, t) => ({ id: t, title: t, source: 's', at: now, summary: '', url: 'u', market: c });
+  const r = N.ngStart(ctx, { articles: [a('KRW-A', '코인A 해킹 피해 발생'), a('', '비트코인 소식')], status: [{ ok: true }] }); assert.match(r.summary, /RSS 기사 2건.*🔴 위험 낱말 1건.*해킹/); assert.equal(r.news.length, 2); assert.equal(r.news[0].sentiment, '악재');
+  assert.ok(clBad('KRW-A', '코인A', sv, [])); assert.equal(clBad('KRW-B', '코인B', sv, []), ''); sv = null;
+  const f = N.ngStart(ctx, { articles: [], status: [{ ok: false }] }, [{ err: 'HTTP 502' }]); assert.match(f.summary, /못 받았어요 \(HTTP 502\)/); assert.equal(sv, null);
+});
 test('캐시 무시: 시간·긴급 기사·±5% 급변만 · 분은 30~60 사이', () => {
   const now = Date.now(), c = { at: now - 20 * 60e3, px: 1000, ids: ['a1'], score: 1 }, s = (o, x = c) => N.ngStale(x, { now, px: 1000, ...o });
   assert.equal(s({}), ''); assert.equal(s({ arts: [{ id: 'z', title: '코인A 신규 협력' }] }), ''); assert.equal(s({ arts: [{ id: 'z', title: '코인A 거래지원 종료' }] }), '긴급 기사'); assert.equal(s({ arts: [{ id: 'a1', title: '코인A 거래지원 종료' }] }), '');
