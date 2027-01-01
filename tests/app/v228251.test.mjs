@@ -86,7 +86,7 @@ const run = async (sign = 'code', cons = 'approve', over = {}, cx = { ksVote: 'o
   return { r, calls, reqs, said, ctx };
 };
 test('회의 끝까지: 승우 AI 0번 · 코드가 사고 기록이 남음 · 되돌리면 승우를 부름', async () => {
-  const a = await run(); assert.equal(a.calls.filter(w => w === 'ACE').length, 0, a.calls.join()); assert.equal(a.r.reason, 'ace', JSON.stringify(a.said.slice(-4))); assert.equal(a.r.ace.ks, 1); const ok = a.r.ace.decision === 'BUY';
+  const AI = { ksVote: 'off', minhoCode: 'haiku' }, a = await run('code', 'approve', {}, AI); assert.equal(a.calls.filter(w => w === 'ACE').length, 0, a.calls.join()); assert.equal(a.r.reason, 'ace', JSON.stringify(a.said.slice(-4))); assert.equal(a.r.ace.ks, 1); const ok = a.r.ace.decision === 'BUY';
   assert.equal(a.r.decision, 'BUY', a.r.ace.summary); assert.ok(a.r.plan.stop_price > 0 && a.r.plan.stop_price < 1000); assert.equal(K.ksBook().rows.length, 1); assert.equal(K.ksBook().rows[0].ok, ok ? 1 : 0); const re = JSON.parse(mem.get('pt.riskExpLog')).rows; assert.equal(re.length, 1, '🛡 v228.254 민호·태오 한 줄'); assert.deepEqual([re[0].ai, re[0].m, re[0].r1 == null], [1, 'KRW-AAA', true]); assert.equal(a.calls.filter(w => w === 'CONS').length, 1, 'AI 더 안 부름'); assert.equal(M.aceBook().pend.length, 0);
   const b = await run('haiku'); assert.ok(b.calls.includes('ACE')); assert.equal(K.ksBook().rows.length, 0); assert.equal(M.aceBook().pend.length, 1);
 });
@@ -114,7 +114,7 @@ test('카드 · 설정 네 곳 · SW', () => {
   assert.doesNotMatch(read('app/js/acesign.js'), /broker|stopPct|cfg\.aceSign\s*=[^=]/);
 });
 test('v228.255 매뉴얼: 민호는 1시간 캐시 앞부분에 · 영민은 고정 지시문에 · 부르는 횟수 그대로', async () => {
-  const a = await run(), c = a.reqs.find(q => q.who === 'CONS'), v = a.reqs.find(q => q.who === 'VIBE'); assert.equal(a.reqs.filter(q => q.who === 'CONS').length, 1);
+  const a = await run('code', 'approve', {}, { ksVote: 'off', minhoCode: 'haiku' }), c = a.reqs.find(q => q.who === 'CONS'), v = a.reqs.find(q => q.who === 'VIBE'); assert.equal(a.reqs.filter(q => q.who === 'CONS').length, 1);
   assert.match(c.lead, /\[민호 매뉴얼\]\n- 최악의 시나리오/); assert.doesNotMatch(c.system, /민호 매뉴얼/); assert.match(c.system, /태오의 의견은 보지 않습니다/); assert.match(v.system, /\[영민 매뉴얼\]\n- 해외/);
   const { splitParts } = await import('../../app/js/llm.js'); assert.match(splitParts(c.lead).stat, /민호 매뉴얼/); assert.match(splitParts(v.system).stat, /영민 매뉴얼/);
   for (const q of a.reqs) if (!['CONS', 'VIBE', 'NOVA'].includes(q.who)) assert.doesNotMatch(JSON.stringify([q.system, q.lead]), /매뉴얼\]/);
