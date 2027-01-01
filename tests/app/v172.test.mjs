@@ -273,7 +273,7 @@ test('① 회의에 올리기: 증명 + ⚙ 자동 + 흔들림 낮음 + 기준�
   assert.equal(U.lowLet({ ...cfg, simLow: 'shadow' }, { market: 'KRW-A', total: 1.2 }, 1.5, snap, on), false);
   // 회의·엔진 연결 (소스): 1순위로만 · 대기 작전 없음 · 크기 ×0.5 한 번
   const AG = read('js/agents.js'), E = read('js/engine.js');
-  assert.match(AG, /const over = \[\.\.\.evOrd\(board\.filter\(inMeet\)\), \.\.\.board\.filter\(b => !inMeet\(b\) && lrOk\(b\)\)\]/); // 🎯 v179: 회의 후보(관문 열림이면 기대 순) 먼저 · 🎲 lr 은 맨 뒤 // v172 합침: 🌫 회색 구간(열림) 먼저 · 아니면 🎲 lr
+  assert.match(AG, /const over = \[\.\.\.hiUp\(evOrd\(board\.filter\(inMeet\)\)\), \.\.\.board\.filter\(b => !inMeet\(b\) && lrOk\(b\)\)\]/); // 🎯 v179: 회의 후보(관문 열림이면 기대 순) 먼저 · 🎲 lr 은 맨 뒤 // v172 합침: 🌫 회색 구간(열림) 먼저 · 아니면 🎲 lr
   assert.match(AG, /if \(lr && r\) \{ r\.lr = 1; r\.wait = null; \}/);
   assert.match(AG, /if \(c && need != null && c\.total < need \+ CLOSE_MARGIN\)/); // 2순위부터는 기준 위 경계선도 멈춤 → 기준 아래 후보는 1순위로만
   assert.match(E, /if \(res\.lr\) \{ if \(!\(mult < m0\)\) \{ mult \*= 0\.5;/);
@@ -323,7 +323,7 @@ test('⚙ · 📋 · 서비스 워커 · README', () => {
   for (const k of ['simLow', 'scene2', 'simPick']) { assert.equal(S.DEFAULT_SETTINGS[k], 'auto'); assert.match(read('index.html'), new RegExp(`<select name="${k}">`)); }
   assert.ok(['simlow', 'scene2', 'simpick'].every(d => JOBS.SIM.devices.includes(d)));
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v228.261';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
+  assert.match(sw, /^const V = 'pt-v228.262';$/m); assert.match(sw, /'js\/scene2\.js'/); assert.match(sw, /'js\/simup\.js'/);
   const md = read('README.md');
   assert.match(md, /## 🎲 v172 시완 개선/);
   // 박스 돌파: 30건 전엔 표본 부족

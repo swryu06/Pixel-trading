@@ -55,7 +55,7 @@ import { sizePlan } from './risk.js'; // 🎚 맛보기 쉼 유령 (엔진 ghost
 import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱 · 합의)
 import { isLowCut as isLowCut0, lcWhy, lcScore, lcRecord, lcSaveKrw } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름
 import { isBigCap, BIG_SAY } from './bigcap.js'; // 🏦 대형 코인은 늘 진짜 승우 (1점 이하 거르기·코드 판정·승우 한도로 안 뺌)
-const isLowCut = (b, cut) => isLowCut0(b, cut) && !isBigCap(b?.market); // 🏦 대형 코인은 안 거름
+const isLowCut = (b, cut) => isLowCut0(b, cut) && !b?.su4 && !isBigCap(b?.market); // 🏦 대형 코인은 안 거름
 import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
 import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
@@ -92,7 +92,7 @@ import { wkFix, wkMark, wkTick } from './wgtkeep.js'; import { lmWrapTape, lmTic
 import { dryNeed, dryForWait, dryEv, dryEvOk } from './softgate.js'; // 🏜 v228.43 가뭄 모드 (2시간 매수 0 → 점수 기준 30분마다 −0.1 · 최대 −0.3 · 0.7 밑 없음)
 import { reNote } from './riskexp.js'; // 🛡 v228.254
 import { manualOf } from './manuals.js'; // 📖 v228.255 기찬·영민·민호 매뉴얼 (manuals/*.md)
-import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { ksOn, ksSign, shSoft, ksNote, KS, ksLike, ksFirst } from './acesign.js'; import { keOrder } from './ksease.js'; /* 🙋 v228.257 */ /* 👔 v228.251 */ import { normCandles } from './ta.js'; import { ngOn, ngStart, ngCheck } from './novagate.js'; // 🧮 v228.237 · 📰 v228.243 기찬 아껴 부르기
+import { mcOn, MEET_CONFIG, mcItems, mcScoreLog, mcJudge, mcVerdict, mcSave, bullSay, bearSay, boostSay, riskSay, vibeCached, vibeOnce, newsFinals, aceCodeOf, aceShadow } from './meetcode.js'; import { ksOn, ksSign, shSoft, hiPass, HI4, ksNote, KS, ksLike, ksFirst } from './acesign.js'; import { keOrder } from './ksease.js'; /* 🙋 v228.257 */ /* 👔 v228.251 */ import { normCandles } from './ta.js'; import { ngOn, ngStart, ngCheck } from './novagate.js'; // 🧮 v228.237 · 📰 v228.243 기찬 아껴 부르기
 // 🧮 v228.237 민재·재윤·헌재: 예전 코드 답 모양에 새 계산 점수를 넣음 (⚙ meetCode 끔 → 예전 그대로)
 const mcRep = (who, ctx, r) => { if (!r || !mcOn(ctx?.cfg) || !isScalp(ctx.cfg)) return r; const items = mcItems(who, ctx, r.items), top = items.filter(i => i.score).sort((a, b) => b.score - a.score).slice(0, 3).map(i => `${coinName(ctx, i.market)} ${i.score > 0 ? '+' : ''}${i.score}점`).join(', '); return { ...r, items, summary: top ? `코드 계산: ${top}` : '코드 계산: 눈에 띄는 코인이 없어요 (0점)' }; };
 const taroCode = (ctx, sc) => mcRep('TARO', ctx, taroCode0(ctx, sc)), dianaCode = ctx => mcRep('DIANA', ctx, dianaCode0(ctx)), leviCode = ctx => mcRep('LEVI', ctx, leviCode0(ctx));
@@ -1199,7 +1199,8 @@ async function runResearch0(llm, ctx, io) {
   //  🏆 v180: 토너먼트 우승 방식(pkA)도 같은 길 (둘 중 하나만 붙음: 🎯 관문이 열리면 pickGate 안 부름)
   // 📐 v195 차트 단타 바닥 (⚙ chartScalp): 살 자리 기대 수익(비용 뺌) ≥ 💪 매수 강도 기대 문턱(+0.15/0.08/0.03%) 또는 분석 직원 합의(5/6 · 공격 4/6)↑만 회의·토론 · 큰 악재 후보는 안 함 (끄면 늘 통과)
   //  🔧 v195 검사: 자리 계산을 못 한 후보(b.su 없음 · 새 상장·봉 빠짐)도 '자리 없음' → 합의 5/6↑만 (💪 공격 4/6) · 고른 코인·박스 돌파·🐘·뉴스로 부른 코인(suK)은 바닥 없음 (큰 악재는 막음)
-  const suF = b => !suO || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
+  const hi4 = b => hiPass(ctx.cfg, b); // ⭐ v228.262 합산 4점↑
+  const suF = b => !suO || hi4(b) || (!b?.hv && (!!b?.suK || suFloor(b, bsk.ev, bsk.cons)));
   const evIn0 = b => !b?.ai0 && (b?.evA === 'in' || b?.pkA === 'in') && Number.isFinite(b.total) && b.total < needB(b); // 🚪 v228.97 검사: 강한 코인이 1.5점 기준을 넘었으면 🎯 길(크기 ×) 아님 · 보통 회의
   for (const b of board) if (dryOn && !b.ai0 && Number.isFinite(b.total) && b.total >= need && b.total < needN && !dryEvOkB(b)) b.dryNo = 1; // 🏜 낮춘 기준으로만 통과 + 비용 뺀 기대 > 0 아님 (모르면 보류 · 🔧 v228.43 검사 ③) → 보류
   { try { const ms = tdMark(board, need, needN); if (tdM) for (const b of board) if (b.tdP) { if (!!evg?.open && Number.isFinite(b.ev) && b.ev < 0) b.evA = 'hold'; else if (!!pg && pg.map?.get?.(b.market)?.pick === 0) b.pkA = 'hold'; } /* 🌊 낮춘 기준으로 넘은 후보도 🎯 기대 < 0 · 🏆 안 고름이면 보류 (관문 그대로) */ if (ms.length && !pr) io.say('VIBE', `🌊 상승장 완화로만 기준을 넘은 후보: ${board.filter(b => b.tdP).map(b => `${b.name}(${b.total}점)`).join(', ')} → 사면 ×0.5`); } catch { /* 🌊 표시만 */ } }
@@ -1210,6 +1211,8 @@ async function runResearch0(llm, ctx, io) {
   // 🎯 v179: 관문이 들인·보류한 후보(evA)는 🎲 아님 (한 길로만)
   const lrOk = b => { if (bAdd || b?.ai0 || b?.evA || b?.pkA || !suF(b)) return false; if (Number.isFinite(b?.total) && b.total >= needB(b)) return false; if (gOpen && inGrayB(b)) return false; try { return !!ctx.simLow?.(b, needN); } catch { return false; } };
   // 🗣 v188 토론 항상 열기 (엔진 ctx.openDebate · ⚙ 끔 → 예전 그대로): 점수 관문은 참고만 · 옛 관문이면 토론 갔나(og 1/0)를 줄마다 남김 (그림자 비교)
+  for (const b of board) if (hi4(b) && suO && !b.suK && !suFloor(b, bsk.ev, bsk.cons)) b.su4 = 1; // ⭐ v228.262 예전이면 잘렸을 후보 → 승우가 6,000원으로 결재
+  if (board.some(b => b.su4)) io.say('SIM', `⭐ ${board.filter(b => b.su4).map(b => `${b.name} ${b.total}점`).join(', ')}: 합산 ${HI4}점 이상이라 차트 자리가 없어도 심사해요 (사면 6,000원).`);
   const od = openOn(ctx);
   if (od) for (const b of board) if (!b.ai0) { b.od = 1; let g = 0; try { g = inMeet(b) || lrOk(b) ? 1 : 0; } catch { g = 0; } b.og = g; }
   let accL = null; // 🗣 토론자 숫자 적중 한 줄 (도현만 · 회의마다 한 번 · 엔진 10분 기억)
@@ -2000,8 +2003,10 @@ async function runResearch0(llm, ctx, io) {
   const spOd = cs => { try { const cut = b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), o = spMeet({ ranked: cs, isCut: cut, grp: b => (Number.isFinite(b?.cs) && !(b.cs > 1) ? 1 : 0), top: OPEN.top, cfg: ctx.cfg, via: ctx.dpr?.via || '', feat: b => dprFeat({ need: needN, total: b.total, pick: ctx.snap.picks.find(p => p.market === b.market), regime: v?.regime || null }), pickOf: b => ctx.snap.picks.find(p => p.market === b.market) }); if (o.live && o.rec && JSON.stringify(o.rec.cur) !== JSON.stringify(o.rec.nw)) io.say('SIM', `🎯 심사 순서를 통과 가능성 × 기대 순수익 순으로: ${o.rec.nw.map(m => board.find(b => b.market === m)?.name || m).join(' → ')}`); return o.cands; } catch { return cs; } };
   // 🔀 v228.250 심사 3번째 자리만 1·2위와 최근 1시간 흐름이 덜 겹치는 코인으로 (정기 회의 · 앞 5개 안 · 자리 수·AI 비용 그대로)
   const mixOd = cs => { try { if ((ctx.dpr?.via || '') !== 'meet' || !ctx.snap?.scalpRef) return cs; const o = mixThird(cs, { barsOf: spBarsOf, isCut: b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), grp: b => (Number.isFinite(b?.cs) && !(b.cs > 1) ? 1 : 0) }); if (o.rec) io.say('SIM', `🔀 심사 3번째 자리: ${o.rec.from.name}(겹침 ${o.rec.c0}) 대신 ${o.rec.to.name}(겹침 ${o.rec.c1}) · 같이 떨어질 위험을 줄여요.`); return o.cands; } catch { return cs; } };
-  const over = [...evOrd(board.filter(inMeet)), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? mixOd(spOd(odPick(openRank(board.filter(b => odF(b))), b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), OPEN.pool))) : over.slice(0, maxReview(ctx.cfg)); /* 🔓 v228.44 ③ 앞 5개는 🤖 걸러질 후보 빼고 셈 · 코드 점수 1 넘는 후보 먼저 */ // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
+  const hiUp = a => [...a.filter(hi4), ...a.filter(b => !hi4(b))]; // ⭐ v228.262 4점↑ 먼저 (순서만 · 한 회의 최대 심사 수 그대로)
+  const over = [...hiUp(evOrd(board.filter(inMeet))), ...board.filter(b => !inMeet(b) && lrOk(b))], cands = od ? mixOd(spOd(odPick(hiUp(openRank(board.filter(b => odF(b)))), b => isLowCut(b, Number.isFinite(ctx.lowCut) ? ctx.lowCut : null), OPEN.pool))) : over.slice(0, maxReview(ctx.cfg)); /* 🔓 v228.44 ③ 앞 5개는 🤖 걸러질 후보 빼고 셈 · 코드 점수 1 넘는 후보 먼저 */ // 🗣 v188 토론 항상 열기: 합의 순위 + 점수 순위로 앞 5개 (🗣 v190 바닥 밑 후보는 뺌) (그중 최대 3개 심사) // 🎲 기준 바로 아래 후보는 맨 뒤 (2순위부터는 reviewStop 이 멈춤 → 1순위로만)
   if (od && ksFirst(ctx.cfg)) cands.splice(0, cands.length, ...keOrder(cands, c => ksLike(c, { cfg: ctx.cfg, need, spread: ctx.snap.picks.find(p => p.market === c.market)?.book?.spreadPct ?? null, wt: W, pick: ctx.snap.picks.find(p => p.market === c.market) }))); // 🙋 v228.257 최종 결재를 지날 수 있는 후보부터 심사 (순서만)
+  if (od && cands.some(hi4)) cands.splice(0, cands.length, ...hiUp(cands));
   if (!od && gOpen && cands.some(inGrayB)) io.say('VIBE', `🌫 ${cands.filter(inGrayB).map(b => `${b.name} ${b.total}점`).join(', ')}: 기준(${need}점) 바로 아래 회색 구간이지만 ${REG[v.regime] || v.regime}에서 증명돼 열려 있어 회의에 넣어요 (사면 크기 ×${GRAY_SIZE} · ⭐ 미만 점수 크기 ×0.5와 겹치면 ×${GRAY_SIZE * 0.5}).`);
   const results = [], t0 = Date.now(), pskip = [];
   // 🚦 v183 토론 전에 '어차피 못 사는' 후보인지 (엔진 ctx.canBuy: 주문 길과 같은 코인별 막기 중 회의가 끝나도 확실히 안 풀리는 것만 · 헷갈리면 안 거름)

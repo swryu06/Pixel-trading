@@ -109,7 +109,7 @@ test('⏳ 서버 새 버전: 바뀐 뒤 30분은 기다림 ("n분 뒤 바꿈" �
   t += 60e3; const u3 = mk('v9.4', true);
   assert.equal(u3.step({ newVer: 'v9.4', bz: '', v: 'v9.3' }).state, 'going'); await tick();
   assert.equal(sent.length, 3, '급한 버전은 바로');
-  assert.equal(UP.APP_URGENT, false, '이 빌드는 급하지 않음');
+  assert.equal(UP.APP_URGENT, true, '🔄 v228.262 폰과 서버 같이 바꿈');
   assert.equal(U.spaceLeft({ last: { at: 100 }, now: 50 }), 0, '시계가 거꾸로면 안 막음');
 });
 
@@ -204,9 +204,9 @@ test('📏 ⚙ slipAuto 네 곳 (기본 · 설정 화면 줄 · index.html · ma
   assert.match(m, /c\.slipAuto = f\.elements\.slipAuto\.value === 'off' \? 'off' : 'auto'/);
   assert.match(m, /slipRealText\(engine\.cfg\)/);
   const sw = read('app/sw.js'); assert.ok(sw.includes("'js/aitrue.js'") && sw.includes("'js/slipreal.js'") && sw.includes("'js/slipfill.js'"));
-  assert.match(read('app/js/engine.js'), /^import '\.\/slipfill\.js';/m); assert.match(sw, /^const V = 'pt-v228.261';$/m);
+  assert.match(read('app/js/engine.js'), /^import '\.\/slipfill\.js';/m); assert.match(sw, /^const V = 'pt-v228.262';$/m);
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.43 💸 진짜 하루 AI 상한 · ⏳ 서버 새 버전 30분 간격 · 📏 실제 미끄러짐으로 비용 보정') >= 0 && rd.indexOf('## v228.43') < rd.indexOf('\n## ', rd.indexOf('## v228.43') + 5));
-  assert.equal(UP.APP_V, 'v228.261');
+  assert.equal(UP.APP_V, 'v228.262');
 });
 
 // ── v228.41 검사 고침 ──

@@ -12,7 +12,7 @@ import { tgRisk } from './notify.js';
 import * as YG from './yjguard.js'; import { ybCool } from './yjbuy.js'; import { rdBlocked } from './setups.js'; // 🔁 부를 때만 읽음
 
 export const TT = Object.freeze({ key: 'twoTierSt', krw: 6000, n: 20, again: 10, base: 1.4, spMax: 0.25 });
-export const TT_KO = Object.freeze({ hot: '추격 매수', levi: '헌재 0점', score: '감점으로 점수 미달', cheer: '찬성 모자람', same: '보유 코인과 흐름 겹침', shake: '흔들림 경계(35~40%)', lot: '유진·하준이 가진 코인', wait: '가격 대기 생략', spr: '호가÷손절 경계', surge: '급등 추격', flow: '매수 체결 55% 아래', unk: '체결 모름', top: '거래대금 40위 밖', spread: '호가 차이 0.15%↑', hour: '성적 나쁜 시간', off: '꺼 둔 신호', off3: '3일 꺼진 신호', cool: '손절·매수 뒤 쉼', black: '연속 손실 쉼', rest: '성적 쉼', rd: '진짜 하락 30분', tick: '호가 한 칸 큼', thin: '얇은 호가', tgsl: '목표가 손절보다 가까움', yc: '유진 반박', low: '점수가 기준 아래' });
+export const TT_KO = Object.freeze({ hot: '추격 매수', levi: '헌재 0점', score: '감점으로 점수 미달', cheer: '찬성 모자람', same: '보유 코인과 흐름 겹침', shake: '흔들림 경계(35~40%)', lot: '유진·하준이 가진 코인', setup: '차트 자리 없음(4점↑)', wait: '가격 대기 생략', spr: '호가÷손절 경계', surge: '급등 추격', flow: '매수 체결 55% 아래', unk: '체결 모름', top: '거래대금 40위 밖', spread: '호가 차이 0.15%↑', hour: '성적 나쁜 시간', off: '꺼 둔 신호', off3: '3일 꺼진 신호', cool: '손절·매수 뒤 쉼', black: '연속 손실 쉼', rest: '성적 쉼', rd: '진짜 하락 30분', tick: '호가 한 칸 큼', thin: '얇은 호가', tgsl: '목표가 손절보다 가까움', yc: '유진 반박', low: '점수가 기준 아래' });
 const fin = Number.isFinite, arr = v => (Array.isArray(v) ? v : []), sg = v => `${v > 0 ? '+' : ''}${v}`, r2 = v => Math.round(v * 100) / 100;
 export const ttKo = s => String(s || '').split(',').filter(Boolean).map(k => TT_KO[k] || k).join(' · ');
 // 회의는 6,000원으로 줄이는 장치(⚙ meetSmall)가 켜져 있을 때만 (꺼져 있으면 큰 금액으로 통과하니 예전 거절)

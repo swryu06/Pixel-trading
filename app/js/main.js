@@ -3154,7 +3154,7 @@ function guideAway() { try { if (closeGuide(document)) srvToast('🚨 알림이 
 function srvToast(t) { const el = $('#srv-toast'); if (!el || !t) return; el.textContent = t; el.classList.remove('hide'); clearTimeout(srvToast.t); srvToast.t = setTimeout(() => el.classList.add('hide'), 3500); }
 let srv5 = false; // 전달 서버가 srv-5.1 (서버 모드를 아는 버전)
 const viewer = SRV_HOST ? null : (() => { try {
-  return makeViewer({ engine, ui, esc, appV: APP_V, lastRes: () => lastResult, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
+  return makeViewer({ engine, ui, esc, appV: APP_V, reload: () => { try { flushLog(); } catch { /* 그래도 */ } setTimeout(() => location.reload(), 300); }, lastRes: () => lastResult, render: () => render(), onViewData: () => { if ($('#tab-record')?.classList.contains('on')) renderRecord(); else vdLine(); }, onOutcome: lo => J.seeOutcome(+lo.at, String(lo.r || '')), pushLog, logAt: (w, t, at) => pushLog(String(w || 'SYS'), koNames(String(t ?? '')), at), toast: srvToast, tgMute, du, dev: devTab, keepAwake,
     onLeave: ({ flat = false, resume = false, msg = '' } = {}) => {
       // 서버 모드 끝 → 이 폰이 매매 (v226.8 그대로) · 전부 팔고 끈 뒤(flat)는 보유 0 · 근무 켬 · 오토 끔 (D1) · 팔지 않고 꺼진 뒤 이어서(resume)
       try { engine.reload(); } catch (e) { console.error(e); }

@@ -7,6 +7,7 @@
 //  · 예전 서버(bz 없음)는 예전처럼 바로 보냄 (runner 가 주문·회의를 기다림)
 //  · ⏳ v228.41 서버 새 버전 30분 간격: 한 번 바뀐 뒤 다음 바꾸기는 30분 뒤 (바뀐 때를 pt.srvUpdLast 에 남김) · 급한 버전(update.js APP_URGENT)은 바로
 //    30분 간격을 먼저 보고 → 그다음 예전 바쁨 규칙 (20분 회의 넘기기는 30분이 끝난 때부터 셈)
+import { verCmp } from './update.js';
 export const SU = Object.freeze({ checkMs: 30e3, forceMs: 20 * 60e3, gapMs: 90e3, max: 20, goingMs: 3 * 60e3, key: 'pt.srvUpdQ', spaceMs: 30 * 60e3, lastKey: 'pt.srvUpdLast' });
 export const SU_MSG = Object.freeze({
   ready: (v, why) => `⏳ 새 버전 ${v} 준비됨 · ${why === '주문' || why === '대기' ? '주문' : '회의'} 끝나면 바꿈`,
@@ -42,6 +43,8 @@ export function srvUpdWant({ bz, since = 0, now = Date.now(), forceMs = SU.force
   return { go: false, force: false, why };
 }
 
+// 🔄 v228.262 서버가 새 앱을 아직 못 봤어도 폰이 더 새 버전이면 바로 바꾸라고 보냄 (runner 가 그때 다시 확인) → 폰과 서버가 같이 바뀜
+export const suVer = (newVer, v, appV) => (vnorm(v) && vnorm(appV) && verCmp(vnorm(appV), vnorm(v)) > 0 && vnorm(newVer) !== vnorm(appV) ? { newVer: appV, own: 1 } : { newVer });
 // o: { appV, send(): Promise<{ok,msg}>, log(text), ls, now(), local(): 이 폰이 바쁨 (서버 모드 바꾸는 중 등) }
 export function makeSrvUpd({ appV = '', send, log = () => {}, ls = globalThis.localStorage, now = () => Date.now(), local = () => false, checkMs = SU.checkMs, forceMs = SU.forceMs, gapMs = SU.gapMs, max = SU.max, goingMs = SU.goingMs, spaceMs = SU.spaceMs, urgent = false } = {}) {
   let r = load(ls); // { v, since, n, at, said, going }
@@ -88,6 +91,7 @@ export function makeSrvUpd({ appV = '', send, log = () => {}, ls = globalThis.lo
         // 🔄 v228.35 시간 초과(lost) = 보냈지만 답 모름 (runner 는 기다림·다시 열기를 마친 뒤에 답함) → 바꾸는 중 그대로 (st.v 가 바뀌거나 3분)
         if (x?.lost) { log(SU_MSG.sent); return; }
         if (!x?.ok || /나중에|바꾸는 중|다시 여는 중/.test(msg)) { if (r?.v === nv) put({ ...r, going: 0 }); log(SU_MSG.later(msg || '답 없음')); return; }
+        if (srv.own && /이미 새 앱/.test(msg)) { if (r?.v === nv) put({ ...r, going: 0 }); return; } // 서버 쪽엔 새 파일이 아직 안 보임 → 90초 뒤 다시
         if (/이미 새 앱/.test(msg)) { log(SU_MSG.done(nv)); put({ v: nv, done: 1 }); return; } // (이미 새 앱 = 이번에 바꾼 게 아님 → 30분 시계 안 건드림)
         log(`🆕 서버 앱 바꾸기: ✓ ${msg}`); // going 은 서버 버전(st.v)이 바뀔 때까지 그대로 (최대 3분)
       });

@@ -135,7 +135,7 @@ test('🔓 ③ 🗣 심사 후보: 🤖 걸러질 후보는 셈에 안 넣고 �
   assert.deepEqual(r.map(x => x.market), ['C', 'D', 'E', 'F', 'G', 'A', 'B'], '걸러질 2개 + 5개 · 걸러질 후보는 뒤로');
   assert.deepEqual(G.odPick([b('A', 1), b('B', 1.2)], () => false, 5).map(x => x.market), ['B', 'A'], '1 이하 후보는 뒤로');
   const src = read('app/js/agents.js');
-  assert.match(src, /odPick\(openRank\(board\.filter\(b => odF\(b\)\)\), b => isLowCut\(b, Number\.isFinite\(ctx\.lowCut\) \? ctx\.lowCut : null\), OPEN\.pool\)/);
+  assert.match(src, /odPick\(hiUp\(openRank\(board\.filter\(b => odF\(b\)\)\)\), b => isLowCut\(b, Number\.isFinite\(ctx\.lowCut\) \? ctx\.lowCut : null\), OPEN\.pool\)/);
   assert.match(src, /const rn = ri \+ \(od \? 0 : lcut\.length\) \+ ocut\.length;/);
   assert.match(src, /if \(rn >= OPEN\.top\) \{ cands\.slice\(i\)\.forEach\(x => \{ if \(!lcSkip\(x, true\)\)/, '심사 3개 뒤 남은 🤖 후보도 관망 표시');
   assert.match(src, /lcRecord\(lcut\.length, lcut\.filter\(x => !x\.late\)\.length \* lcSaveKrw/, '아낀 돈은 정말 안 부른 만큼');

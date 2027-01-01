@@ -14,7 +14,7 @@ import { LivePrices } from './live.js';
 import { UI_FWD, srvIdle, openMine } from './srvhost.js';
 import { makeViewData } from './viewdata.js';
 import { APP_URGENT } from './update.js'; // ⏳ v228.41 급한 버전이면 30분 간격 안 기다림
-import { makeSrvUpd, SU_MSG } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
+import { makeSrvUpd, SU_MSG, suVer } from './srvupd.js'; // 🔄 v228.35 서버 앱 새 버전은 회의·결재·주문이 없을 때만 (예전 v228.16 makeAutoUpd: 3분마다 바로 보냄 → 회의 도중 새 매수가 막혔음)
 import { spIn } from './simpass.js'; // 🎯 v228.51
 import { sgIn } from './softgate.js'; // 🟠🏜 v228.43
 import { drOk } from './deskrg.js'; // 📉 v228.53
@@ -156,18 +156,22 @@ export function resetLocal(S, { kill = null, day = null, today = '' } = {}) {
 }
 
 export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => String(s ?? ''), render = () => {}, pushLog = () => {}, logAt = null, toast = () => {}, tgMute = () => {}, du = null, ls = globalThis.localStorage, dev = 'phone',
-  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null, appV = '', appUrgent = APP_URGENT } = {}) {
+  confirm = q => globalThis.confirm(q), now = () => Date.now(), fetchImpl = (...a) => globalThis.fetch(...a), setI = setInterval, setT = setTimeout, LP = LivePrices, onLeave = () => {}, keepAwake = () => {}, onOutcome = () => {}, onViewData = () => {}, lastRes = () => null, appV = '', appUrgent = APP_URGENT, reload = null } = {}) {
   const V = { on: false, sid: '', M: { pos: [], run: {}, day: {}, mode: {} }, pend: null, sos: 'off', net: { phone: true, relay: true }, alert: null, wz: null, stale: null, offMsg: '', offProg: '', finishing: false, busy: '', lastHealthAt: 0, playing: false, workers: new Set(), prices: null, flushing: false, flushAt: 0, lastRender: 0, switching: false, checking: false, fenceAt: 0, unk: 0, visAt: 0, lastWatchAt: 0, sellOn: false, jSince: 0, jLocal: null };
   const cfg = () => engine.cfg || {};
   // 🔧 v228b 검사: 서버가 '모드 꺼짐' 이라고 하면 (hi · snap · mode) 펜스로 확인 → 꺼졌으면 보기만을 그만둠 (아무도 매매 안 하는 틈 막기)
-  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; V.newVer = String(d?.newVer || ''); if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
+  // 👀 v228.262 아이폰이 앱이 돌아온 뒤에도 '숨김' 이라고 잘못 알려 줄 때가 있음 → 만짐·그려짐(rAF)·focus 가 있으면 보이는 것으로 봄 (안 그러면 다시 잇기를 영영 안 함)
+  let hideAt = 0, seenAt = 0;
+  const hid = () => !!doc?.hidden && !(seenAt > hideAt + 1500);
+  const seen = why => { const was = hid(); seenAt = now(); if (was && !hid() && V.on) { link.resume(why); woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); paint(); } };
+  const link = makeLink({ cfg, dev, fetchImpl, now, ls, du, hidden: hid, onFrame: (f, m) => frame(f, m), onBacklog: p => backlog(p), onHi: d => { V.M.mode = d.mode || V.M.mode; V.newVer = String(d?.newVer || ''); if (d.mode && d.mode.on === false) recheck(); pullJournalSoon(1500); }, onStatus: () => {} });
   // 🐞 v228.16 서버가 '새 앱 있음(newVer)' 이고 그 버전이 이 폰 버전과 같으면 '🆕 새 앱 받기' 를 대신 보냄
   // 🔄 v228.35 서버가 알려 주는 바쁜 이유(st.bz)를 30초마다 봄 → 회의·결재·주문·대기 처리가 없을 때만 · 20분 넘게 회의·결재면 그래도 (주문 중엔 절대 안 함) · srvupd.js
   //  이 폰이 끄는 중·바꾸는 중·0 기다림·끄기 확인 중이면 안 보냄 · 보기 모드(V.on)일 때만 · 보낸 뒤 서버 버전(st.v)이 바뀔 때까지 칩 '🔄 서버 새 버전으로 바꾸는 중'
-  const srvUpd = makeSrvUpd({ appV, ls, now, urgent: () => appUrgent, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, local: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
+  const srvUpd = makeSrvUpd({ appV, ls, now, urgent: () => appUrgent, checkMs: 5e3 /* 🔄 v228.262 회의 사이 짧은 틈도 잡게 */, log: t => { try { pushLog('SYS', t); } catch { /* 기록만 */ } }, local: () => !!(loadOn(ls).offing || V.switching || V.finishing || V.wz || V.checkOff), send: () => link.cmd('update', {}) });
   // 🔄 v228.35 이 연결의 hi 뒤 snap(또는 이어 받기)이 와서 서버 바쁨(bz)을 지금 값으로 알 때만 (hi 는 snap 보다 먼저 옴 · 예전 bz·빈 bz 로 회의 중에 보내던 것)
   //  bz 칸이 아예 없는 snap = 예전 서버 (그때만 undefined)
-  function autoUpdGo() { if (!V.on || !appV) return; try { const ls1 = link.status(); if (!ls1.conn || !(ls1.syncAt > 0)) return; srvUpd.step({ newVer: V.newVer, bz: 'bz' in V.M ? V.M.bz : undefined, v: V.M.v }); } catch { /* 다음에 */ } }
+  function autoUpdGo() { if (!V.on || !appV) return; try { const ls1 = link.status(); if (!ls1.conn || !(ls1.syncAt > 0)) return; srvUpd.step({ ...suVer(V.newVer, V.M.v, appV), bz: 'bz' in V.M ? V.M.bz : undefined, v: V.M.v }); } catch { /* 다음에 */ } }
   // ☁️ v228.3 끊긴 동안 회의 기록: 서버 대화 기록(/srv/console)에서 마지막으로 본 뒤의 줄을 받아 제 시각 자리에 (말풍선·소리 없음)
   //  conAt = 이 폰이 본 서버 말의 마지막 시각 (실시간 say 프레임으로도 올림) · 예전 서버(길 없음)면 조용히 넘어감 (밀린 프레임 say 로만)
   const CON_KEY = 'pt.srvConAt';
@@ -176,7 +180,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   let conAt = conGet(), conSaved = 0, conBusy = false;
   const conSee = (at, force = false) => { if (!(+at > conAt)) return; conAt = +at; const t = now(); if (!force && t - conSaved < 15e3) return; conSaved = t; try { ls?.setItem(CON_KEY, JSON.stringify({ at: conAt })); } catch { /* 메모리만 */ } };
   async function pullConsole() {
-    if (!V.on || conBusy || doc?.hidden) return 0;
+    if (!V.on || conBusy || hid()) return 0;
     conBusy = true;
     try {
       const since = conAt > 0 ? conAt : now() - SL.conFirstMs;
@@ -207,7 +211,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   // ☁️ v228.6 '모든 내용을 폰에도': 화면이 읽는 기록을 서버 것으로 (화면용 · 메모리만 · 바뀐 것만 · 📶 'd')
   let vdT = null;
   const vdSoon = () => { renderSoon(); if (vdT) return; vdT = setT(() => { vdT = null; if (V.on) { try { onViewData(); } catch (e) { console.error(e); } } }, 400); }; // 받은 기록으로 기록 탭 등 다시 그림 (여러 기록이면 한 번)
-  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!doc?.hidden, isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)), capMB: () => cfg().vdCap });
+  const vd = makeViewData({ link, S, du, now, setT, setI, hidden: () => !!hid(), isOn: () => V.on, renderSoon: vdSoon, wait: ms => new Promise(r => setT(r, ms)), capMB: () => cfg().vdCap });
   const pullConsoleSoon = (ms = 1500) => { try { setT(() => { pullConsole().catch(() => {}); }, ms); } catch { /* 시험 */ } };
   const slog = sosLog(ls);
   const gate = makeViewGate({ armed: () => V.sos === 'arm', dev, now });
@@ -462,18 +466,30 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     return { ...st, silentMs: Math.min(+st.silentMs || 0, t - v), connectAt: Math.max(+st.connectAt || 0, v) };
   }
   function woke(t = now()) { V.visAt = t; V.sos = 'off'; V.net = { phone: true, relay: true }; V.lastHealthAt = 0; }
+  // 🔁 v228.262 돌아온 뒤 25초 동안 한 글자도 못 받음 + 폰 인터넷은 됨 → 앱을 한 번 저절로 새로 엶 (대표님이 나갔다 오던 것을 대신 · 보기만 폰이라 매매에 영향 없음)
+  //  10분에 한 번만 · 서버가 새 버전으로 바뀌는 중·끄는 중·글 쓰는 중·🆘 로 파는 중이면 안 함
+  function selfReload(st, t) {
+    try {
+      if (!reload || hid() || st.silentMs < 25e3 || !V.net.phone || globalThis.navigator?.onLine === false || srvUpd.going() || V.busy || V.switching || V.finishing || V.flushing || loadOn(ls).offing || V.sos !== 'off') return false;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(doc?.activeElement?.tagName || '')) return false;
+      const k = 'pt.selfRe', last = +(ls?.getItem(k) || 0); if (last > 0 && t - last < 600e3 && t >= last) return false;
+      ls?.setItem(k, String(t)); if (+ls?.getItem(k) !== t) return false; // 못 적으면 안 함 (되풀이 막기)
+      pushLog('SYS', '🔁 서버와 다시 안 이어져서 앱을 새로 열어요'); reload(); return true;
+    } catch { return false; }
+  }
   async function watch() {
     if (!V.on) return;
     const t0 = now();
     const gap = V.lastWatchAt ? t0 - V.lastWatchAt : 0; V.lastWatchAt = t0;
-    if (doc?.hidden) { if (V.sos !== 'off') { V.sos = 'off'; paint(); } return; } // 화면이 꺼짐: 🆘 판단 안 함
+    if (doc?.hidden) { try { globalThis.requestAnimationFrame?.(() => { if (doc.hidden && now() > hideAt + 1500) seen('raf'); }); } catch { /* 그대로 */ } } // 👀 진짜 숨어 있으면 안 그려짐
+    if (hid()) { if (V.sos !== 'off') { V.sos = 'off'; paint(); } return; } // 화면이 꺼짐: 🆘 판단 안 함
     if (gap > 5e3) { woke(t0); link.resume('gap'); } // 아이폰이 앱을 멈췄다 깨움 (visibilitychange 보다 먼저 올 수 있음) · 🔄 v228.35 바로 다시 잇기
     let st = sosSt(t0), t = t0;
     if (st.silentMs > SL.silentMs && t - V.lastHealthAt > 10e3) {
       V.lastHealthAt = t;
       const [h, bx] = await Promise.all([health(), bithumbUp()]);
       V.net = { phone: (globalThis.navigator?.onLine !== false) && (h || bx), relay: h };
-      if (!V.on || doc?.hidden) return;
+      if (!V.on || hid()) return;
       t = now(); st = sosSt(t); // 🔧 v228b 검사: 기다리는 사이 바뀐 연결 상태로 (그사이 화면이 켜졌을 수 있음)
     } else if (st.silentMs <= SL.silentMs) V.net = { phone: true, relay: true };
     V.sos = sosState(st, V.net, t, V.sos);
@@ -481,8 +497,9 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     if (V.sos === 'off' && st.conn && st.streamOkSince && t - st.streamOkSince >= SL.healthyMs && !V.flushing && t - V.flushAt > 30e3 && slog.unsent().length) {
       V.flushing = true; V.flushAt = t; flushExtsell({ log: slog, cmd: link.cmd }).finally(() => { V.flushing = false; });
     }
+    if (selfReload(st, t)) return;
     autoUpdGo(); // 🐞 v228.16 (간격·횟수는 makeAutoUpd 가)
-    if (!doc?.hidden && t - V.fenceAt > (loadOn(ls).offing || V.checkOff ? SM.offPollMs : 60e3)) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지) · 끄는 중이면 5초마다
+    if (!hid() && t - V.fenceAt > (loadOn(ls).offing || V.checkOff ? SM.offPollMs : 60e3)) recheck(); // 1분마다 펜스 (다른 폰·pt-fence off --force 로 꺼졌는지) · 끄는 중이면 5초마다
     paint();
   }
   // 🔄 v228.35 연결 보기: 앱 복귀 20초 · 짧은 끊김 30초까지는 빨강 대신 '🔄 다시 잇는 중 · 서버는 매매 중' (srvlink linkView)
@@ -697,7 +714,7 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
   const jAt = x => (x && typeof x === 'object' ? Date.parse(x.at) || +x.at || +x.t || 0 : 0);
   function pullJournalSoon(ms = 0) { if (!V.on || jT) return; jT = setT(() => { jT = null; pullJournal().catch(() => {}); }, ms); }
   async function pullJournal() {
-    if (!V.on || jBusy || doc?.hidden) return false;
+    if (!V.on || jBusy || hid()) return false;
     jBusy = true;
     try {
       if (!V.jLocal) { try { const a = JSON.parse(S.rawOf?.('journal') || '[]'); V.jLocal = Array.isArray(a) ? a : []; } catch { V.jLocal = []; } V.jSince = V.jLocal.reduce((m, x) => Math.max(m, jAt(x)), 0); V.jSrv = []; }
@@ -748,12 +765,13 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     else if (name === 'pt_srvoff') { try { console.error('pt_srvoff on phone'); } catch { /* 기록만 */ } }
   });
   let onEnterHook = () => {};
-  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); vd.kick('vis', 1500); } paint(); } }); }
+  if (doc) { doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) { hideAt = now(); seenAt = 0; } if (V.on) { link.vis(); if (doc.hidden) { V.prices?.set([]); V.sos = 'off'; } else { woke(now()); syncEngine(); recheck(); pullJournalSoon(1500); vd.kick('vis', 1500); } paint(); } }); }
   // 🔄 v228.35 앱 복귀 (pageshow · focus · 인터넷 돌아옴): 쉬는 시간 없이 바로 다시 잇기 + 빠른 상태 확인 (같은 복귀에 여러 번 와도 link.resume 이 한 번만)
-  const back = why => { if (!V.on || doc?.hidden) return; if (!link.resume(why)) return; woke(now()); syncEngine(); paint(); };
+  const back = why => { if (!V.on || hid()) return; if (!link.resume(why)) return; woke(now()); syncEngine(); paint(); };
   globalThis.addEventListener?.('online', () => back('online'));
-  globalThis.addEventListener?.('pageshow', () => back('pageshow'));
-  globalThis.addEventListener?.('focus', () => back('focus'));
+  globalThis.addEventListener?.('pageshow', () => { seen('pageshow'); back('pageshow'); });
+  globalThis.addEventListener?.('focus', () => { seen('focus'); back('focus'); });
+  for (const k of ['pointerdown', 'touchstart']) doc?.addEventListener?.(k, () => { if (doc.hidden) seen('touch'); }, { passive: true });
   try { el('srv-banner')?.addEventListener('click', onBanner); } catch { /* 화면 없음 */ }
   try { setI(() => { watch().catch(() => {}); }, 1000); } catch { /* 시험 */ }
 

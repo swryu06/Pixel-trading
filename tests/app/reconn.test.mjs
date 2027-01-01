@@ -383,7 +383,7 @@ test('서버 페이지: 바쁜 이유(bz)·버전(v)을 폰에 · 예전 서버�
 
 test('연결 사건·파일·판 번호', () => {
   const vw = read('app/js/viewer.js');
-  for (const ev of ['online', 'pageshow', 'focus']) assert.match(vw, new RegExp(`addEventListener\\?\\.\\('${ev}', \\(\\) => back\\('${ev}'\\)\\)`));
+  for (const ev of ['online', 'pageshow', 'focus']) assert.match(vw, new RegExp(`addEventListener\\?\\.\\('${ev}', \\(\\) => .*back\\('${ev}'\\)`));
   assert.match(vw, /if \(gap > 5e3\) \{ woke\(t0\); link\.resume\('gap'\); \}/);
   assert.match(read('app/js/srvlink.js'), /vis\(\) \{ if \(hidden\(\)\) api\.sleep\(\); else api\.resume\('vis'\); \}/);
   assert.ok(read('app/sw.js').includes("'js/srvupd.js'"));
@@ -391,6 +391,6 @@ test('연결 사건·파일·판 번호', () => {
   const rm = read('app/README.md');
   assert.ok(rm.indexOf('## v228.35 🔄 앱 복귀 즉시 재연결 · 서버 업데이트는 회의 끝나고') > 0);
   assert.ok(rm.indexOf('## v228.35') < rm.indexOf('## v228.30'));
-  assert.equal(APP_V, 'v228.261');
+  assert.equal(APP_V, 'v228.262');
   assert.ok(!/sk-ant|relayKey/.test(read('app/js/srvupd.js')), '키 없음');
 });

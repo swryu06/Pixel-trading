@@ -9,7 +9,7 @@ import { u8len } from './datause.js';
 
 export const SL = Object.freeze({ sayMax: 400, conMax: 400, conFirstMs: 6 * 3600e3, hbMs: 5e3, silentMs: 15e3, sosMs: 60e3, cmdMs: 8e3, pingMs: 30e3, backoff: [1e3, 2e3, 4e3, 8e3, 15e3], shortN: 12, shortAgeMs: 45e3, playGapMs: 450, oldMs: 3e3, quietGapMs: 5 * 60e3, seqSaveMs: 1e3, healthyMs: 10e3, maxBuf: 64 * 1024,
   // 🔄 v228.35 앱 복귀: graceMs 안엔 '끊김' 대신 '다시 잇는 중' · blipMs 보이는 동안 짧은 끊김도 · fastMs 복귀 뒤 첫 연결이 이만큼 말이 없으면 바로 다시 (iOS 가 얼린 소켓) · gapMs 시계가 이만큼 멈췄으면 복귀로 봄
-  graceMs: 20e3, blipMs: 30e3, fastMs: 5e3, fastN: 2, gapMs: 5e3, resumeMinMs: 1500 });
+  graceMs: 20e3, blipMs: 30e3, fastMs: 5e3, fastN: 4, gapMs: 5e3, resumeMinMs: 1500 });
 export const SEQ_KEY = 'pt.srvSeq';
 export const MSG = Object.freeze({
   lost: '☁️ 서버가 못 받았어요 · 다시 눌러 주세요',
@@ -106,7 +106,7 @@ export function planBacklog(frames, { now = Date.now(), connectAt = now, gapMs =
 export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), setT = setTimeout, clrT = clearTimeout, setI = setInterval, ls = globalThis.localStorage, rand = Math.random, hidden = () => !!globalThis.document?.hidden, du = null,
   onFrame = () => {}, onBacklog = () => {}, onHi = () => {}, onStatus = () => {} } = {}) {
   // visAt: 화면이 보이기 시작한(또는 연결을 시작한) 시각 · 🔧 v228b 검사: '조용함'·🆘 는 이때부터 잼 (숨어 있던 동안은 셈하지 않음)
-  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false, resumeAt: 0, fastN: 0, wdAt: 0, pingCtrl: null, resumes: 0, syncAt: 0 };
+  const L = { on: false, conn: null, lastByteAt: 0, connectAt: 0, fails: 0, timer: null, rtt: NaN, pingOkAt: 0, pingFailAt: 0, pingTryAt: 0, streamOkSince: 0, boot: '', q: 0, at: 0, head: 0, replay: null, savedAt: 0, prevAt: 0, byeDup: false, byeStop: false, forceSnap: true, gaps: 0, lastErr: '', visAt: 0, flat: false, resumeAt: 0, fastN: 0, wdAt: 0, pingCtrl: null, resumes: 0, gapChk: 0, syncAt: 0 };
   // 🔧 v228 2회차: 이 페이지의 첫 연결은 늘 snap (아이폰이 앱을 죽였다 다시 열면 화면 상태가 비어 있음 · 이어 받기는 같은 페이지 안에서 다시 이을 때만)
   try { const o = JSON.parse(ls?.getItem(SEQ_KEY) || 'null'); if (o && typeof o.boot === 'string') { L.boot = o.boot; L.q = +o.q || 0; L.at = +o.at || 0; } } catch { /* 처음 */ }
   const base = () => relayBase(cfg()?.relayIP);
@@ -247,6 +247,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
     // 🔄 v228.35 시계가 멈췄다 옴 (아이폰이 앱을 얼렸다 깨움 · visibilitychange 가 안 올 때도) → 복귀로 봄
     const wg = L.wdAt ? t - L.wdAt : 0; L.wdAt = t;
     if (wg > SL.gapMs && !hidden()) { api.resume('gap'); return; }
+    if (L.gapChk && t - L.gapChk >= 2e3) { const g = L.gapChk; L.gapChk = 0; if (L.conn && !(L.lastByteAt >= g) && L.conn.at < g) { drop('resume:gap'); connect(); return; } }
     // 🔄 v228.35 복귀 뒤 첫 연결이 fastMs 동안 한 바이트도 없음 → 얼었던 소켓 · 기다리지 말고 바로 다시 (두 번까지 · 실패 수에 안 셈)
     if (L.conn && L.resumeAt && L.conn.at >= L.resumeAt && !(L.lastByteAt >= L.conn.at) && t - L.conn.at > SL.fastMs && L.fastN < SL.fastN) { L.fastN++; drop('fast'); connect(); return; }
     if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.silentMs) { drop('silent'); L.fails++; sched(); }
@@ -335,7 +336,7 @@ export function makeLink({ cfg, dev = 'phone', fetchImpl = (...a) => globalThis.
       L.fails = 0; L.byeDup = false;
       if (L.timer && !L.byeStop) { clrT(L.timer); L.timer = null; }
       if (L.pingCtrl) { L.pingCtrl.stale = true; try { L.pingCtrl.abort(); } catch { /* 그대로 */ } L.pingCtrl = null; }
-      if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.hbMs + 1e3) drop('resume:' + why);
+      if (L.conn && t - Math.max(L.lastByteAt, L.connectAt) > SL.hbMs + 1e3) { if (why === 'gap') L.gapChk ||= t; else drop('resume:' + why); } // 🔧 v228.262 시계만 멈췄던 것(화면이 무거움)이면 밀린 글이 곧 옴 → 2초 보고 끊음 (멀쩡한 연결을 되풀이해 끊던 것)
       if (!L.conn && !L.timer) connect();
       ping();
       return true;

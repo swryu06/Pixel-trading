@@ -287,7 +287,7 @@ test('⚙ 설정 네 곳 · 💾 LEVER_KEYS · SW · README · 엔진·회의·�
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## v228.62 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') >= 0 && rd.indexOf('## v228.62 🎯 시완 통과 순서 · 🔭 더 넓게 훑기') < rd.indexOf('\n## v228.50'));
   const eng = read('app/js/engine.js'); assert.ok(eng.trimEnd().endsWith("installSp(Engine);"), '엔진 맨 끝');
   const ag = read('app/js/agents.js');
-  assert.match(ag, /cands = od \? mixOd\(spOd\(odPick\(openRank\(board\.filter\(b => odF\(b\)\)\), b => isLowCut\(b, Number\.isFinite\(ctx\.lowCut\) \? ctx\.lowCut : null\), OPEN\.pool\)\)\) : over\.slice\(0, maxReview\(ctx\.cfg\)\)/, '앞 5개(🤖 처리 gate5)는 그대로 · 그 안에서 순서만');
+  assert.match(ag, /cands = od \? mixOd\(spOd\(odPick\(hiUp\(openRank\(board\.filter\(b => odF\(b\)\)\)\), b => isLowCut\(b, Number\.isFinite\(ctx\.lowCut\) \? ctx\.lowCut : null\), OPEN\.pool\)\)\) : over\.slice\(0, maxReview\(ctx\.cfg\)\)/, '앞 5개(🤖 처리 gate5)는 그대로 · 그 안에서 순서만');
   assert.match(ag, /grp: b => \(Number\.isFinite\(b\?\.cs\) && !\(b\.cs > 1\) \? 1 : 0\)/, '코드 점수 1 넘는 후보 먼저 (묶음 안에서만)');
   assert.match(ag, /catch \{ return cs; \} \};/, '실패하면 예전 순서');
   const mk = read('app/js/market.js');
