@@ -611,6 +611,14 @@ export class Office {
     }
     return true;
   }
+  // 🧹 v228.284 지금 회의에 할 일이 없는 직원은 사무실에 안 그림 (말은 대화 기록에만 · 목록이 바뀌면 true)
+  setGone(list = []) {
+    const now = new Set(list), was = this.goneK || new Set(); if (now.size === was.size && [...now].every(k => was.has(k))) return false;
+    this.goneK = now;
+    for (const k of now) { this.bubbles[k]?.remove(); delete this.bubbles[k]; delete this.people[k]; }
+    for (const k of was) if (!now.has(k) && !this.people[k] && this.L.seats[k]) this.addPerson(k);
+    return true;
+  }
   who(k) { return zoWho(this.zo, k); }
   // 자리 그림 상자 (논리 좌표 [x, y, w, h]): 몸 · 이름표 · 책상(의자 포함) — 겹침 확인(테스트)용
   boxes() {

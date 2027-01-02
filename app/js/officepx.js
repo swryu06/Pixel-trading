@@ -208,7 +208,7 @@ export function createPx(office, host, { onLab = null, onStk = null, held = null
   let sel = null, slots = {}, joined = new Set(), acc = 1, tm = 0, dead = false, hold = new Set(), heldAt = -1e9;
   const tag = (cls, x, y, t, bg) => { const e = el(cls === 'n' ? 'button' : 'div', cls); if (cls === 'n') e.type = 'button'; e.style.left = x / W * 100 + '%'; e.style.top = y / H * 100 + '%'; if (bg) e.style.background = bg; if (cls === 'n') e.append(el('b', '', t)); else e.textContent = t; box.append(e); return e; };
   for (const z of ZONES) for (const [key, cl, ...look] of CREW_AT[z[0]]) {
-    const s = seats[key]; if (!s) continue;
+    const s = seats[key]; if (!s || office.goneK?.has(key)) continue; // 🧹 v228.284 할 일이 없어진 직원
     const p = { key, k: z[0], cl, look, i: P.length, ph: P.length * 1.7 % 5, sx: s.x, sy: s.y, x: s.x, y: s.y, f: s.f, seat: true, goal: 'seat', inn: wayIn('seat', s), path: [] };
     P.push(p); by[key] = p;
   }
@@ -283,7 +283,7 @@ export function createPx(office, host, { onLab = null, onStk = null, held = null
       cat.t += d; if (!cat.path.length && cat.t > 14) { cat.t = 0; cat.path = cat.home ? [[157, 269], [97, 269], [43, 269]] : [[97, 269], [157, 269], [178, 215]]; if (cat.home) cat.y = 269; cat.home = !cat.home; }
       step(cat, d * 20); draw(); tags();
     },
-    anchor(k) { const p = by[k] || by.INSP; return { x: (cv.offsetLeft + box.offsetLeft) + p.x * k1, y: TOP + (p.y - (p.seat ? 23 : 27)) * k1, h: (p.f ? 28 : 40) * k1 }; },
+    anchor(k) { const p = by[k] || by.INSP || by.ACE; return { x: (cv.offsetLeft + box.offsetLeft) + p.x * k1, y: TOP + (p.y - (p.seat ? 23 : 27)) * k1, h: (p.f ? 28 : 40) * k1 }; },
     boardPoint() { const b = boardRect(); return { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2 }; },
     boardHit(x, y) { const b = boardRect(); return x >= b.l && x <= b.r && y >= b.t && y <= b.b; },
     walking: k => !!by[k]?.path.length,

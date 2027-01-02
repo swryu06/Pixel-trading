@@ -22,6 +22,9 @@ import { LM_WHO, LM_AB, LM_STEPS, lmMode, lmState } from './learnmore.js'; // �
 import { sgMode, sgState, sgPhase } from './strongslot.js'; // 💪 v228.93 강한 코인 AI 자리 · 유진 완화 (지금 실전인가)
 
 export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK', 'BGRD']);
+// 🧹 v228.284 새 회의(moOn)에서 할 일이 없어진 직원: 헌재(자료는 영민) · 다인(검사는 도윤) · 서진(리스크 말 없음) → 사무실·직원 카드에서만 뺌 (예전 회의로 돌리면 다시 나옴 · 기록·계산은 그대로)
+export const MO_GONE = Object.freeze(['LEVI', 'INSP', 'NEUT']);
+export const goneOf = cfg => { try { return moOn(cfg) ? MO_GONE : []; } catch { return []; } };
 const fin = Number.isFinite;
 const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

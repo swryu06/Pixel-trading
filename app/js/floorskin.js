@@ -64,8 +64,8 @@ export function createFloor(office, host, { nameOf, roleOf: job, open = null, he
   const root = E('div', 'fl-rooms'), P = [], slow = !!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches; let ver = null, acc = 1e3, t = 1, hold = new Set(), heldAt = 0;
   const man = (k, nm, jb, look, go) => { const b = E('button', 'fl-man'); b.type = 'button'; const s = E('span', 'fl-say off'), cv = E('canvas'); cv.width = 40; cv.height = 25; b.append(s, cv, E('span', 'fl-desk' + (STAND.includes(k) ? ' no' : '')), E('em', '', nm), E('small', '', jb)); b.onclick = go; const p = { k, b, s, cv, look, tx: null, cls: '' }; P.push(p); return b; };
   const room = (title, col, cls, kids, i) => { const r = E('section', 'fl-room'), eq = E('i', 'fl-eq'), pp = E('div', 'fl-ppl ' + cls); r.style.setProperty('--c', col); eq.setAttribute('aria-hidden', 'true'); for (let j = 0; j < 12; j++) { const s = E('s'); s.style.height = 25 + (j * 37 + i * 19) % 70 + '%'; if (!((j * 7 + i) % 3)) s.className = 'r'; eq.append(s); } pp.append(...kids); r.append(E('h3', '', title), eq, pp); return r; };
-  ROOMS.forEach(([title, col, cls, ks], i) => {
-    const r = room(title, col, cls, ks.filter(k => office.people?.[k]).map(k => man(k, nameOf?.(k) || k, job?.(k) || '', LOOK[k], () => open?.(k))), i);
+  ROOMS.forEach(([title, col, cls, all], i) => {
+    const ks = all.filter(k => office.people?.[k]), r = room(title, col, cls === 'p2' ? cls : ks.length === 4 ? 'p4' : 'p3', ks.map(k => man(k, nameOf?.(k) || k, job?.(k) || '', LOOK[k], () => open?.(k))), i);
     if (i === 1) { const b = E('button', 'fl-board'); b.type = 'button'; b.setAttribute('aria-label', '시완 예측 차트'); b.onclick = () => onBoard?.(); r.append(b); }
     if (i === 3) { ver = E('div', 'fl-ver'); const q = E('div', 'fl-hq'); q.append(r.lastChild, ver); r.append(q); } root.append(r);
   });

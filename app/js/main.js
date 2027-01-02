@@ -254,7 +254,7 @@ import { yjsMode } from './yjsdata.js';
 import { makeYjsSwing } from './yjswing.js'; // 📒 v228.190 유진 주식 확정 규칙: 10일 보유 모의 (진짜 주문 없음)
 import { makeYjsPaper, yjpMode } from './yjspaper.js'; // 📒 v228.187 유진 주식 모의 매매 (진짜 주문 없음)
 import { makeYjsScan } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너·지표 (거르기·보기만 · 주문 없음)
-import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
+import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse, goneOf } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
 // 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 폰 4초 · 서버 20초 뒤 예전대로 폰 저장소 · 5초 뒤부터 다시 열어 봄)
 await S.ready();
 window.__S = S; // 시험용 (기록 읽기 · 쓰기 바로 하기)
@@ -1107,6 +1107,7 @@ function render(e = engine) {
   renderExtra(ph, cfg, st);
   renderTrade(e);
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 다른 창에서 ⚙ 바꿔도 맞춤
+  goneSync();
   renderCrew();
   try { floor?.render(); } catch { /* 🎨 v194 화면만 */ }
   try { cncard?.render(); } catch { /* 🤝 v197 'n분 전' */ }
@@ -1123,7 +1124,10 @@ const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'B
 function zoUi() { return true; } // 📝 v229 도현 빼기가 유일한 길 (⚙ 칸 없앰)
 // 📝 v228.20 화면 직책: 다인 계획이 코드면 (⚙ dainAi 끔 · 기본) 그렇게 보여 줌 (AI 지시문 ROSTER 는 그대로)
 const rosterUi = k => (k === 'INSP' && engine?.cfg?.inspectPanel === 'off' ? `계획만 (감사 꺼짐 · ${engine?.cfg?.dainAi === true ? 'AI 계획' : '코드 · 토론 손절·목표 반영'})` : k === 'INSP' && engine?.cfg?.dainAi !== true ? '감사관 · 매매 계획 (코드 · 토론 손절·목표 반영)' : ROSTER[k]); // 🔍 v228.103 ⚙ 다인 감사 끔(기본)이면 계획만
-const crewList = () => (zoUi() ? CREW.filter(k => k !== 'ZEN' && k !== 'BLITZ') : CREW); // 📝 v229 성안도 다인에 합침
+let goneC = { t: 0, v: [] };
+function goneNow() { if (Date.now() - goneC.t > 5e3) goneC = { t: Date.now(), v: goneOf(viewOnNow() ? srvMerged() : engine.cfg) }; return goneC.v; } // 🧹 v228.284 (☁️ 서버 보기 폰은 서버 설정)
+function goneSync() { if (office.setGone(goneNow()) && ['room', 'floor'].includes(office.r3?.skin)) { office.drop3d(); sync3d(); } } // 픽셀 화면은 켤 때 자리를 정하므로 다시 그림
+const crewList = () => CREW.filter(k => !(zoUi() && (k === 'ZEN' || k === 'BLITZ')) && !goneNow().includes(k)); // 📝 v229 성안도 다인에 합침
 const CREW_ST = { work: ['일하는 중', 'work'], talk: ['토론 중', 'talk'], walk: ['이동 중', 'walk'], idle: ['대기', 'idle'] };
 let crewAt = 0, crewCost = {}, crewLv = {}, crewLvVer = -1, crewNg = {}; // 📏 v206 crewNg: 오늘 직원별 수치 근거 비율
 // ⚡ v183 crewLvVer: 직급을 계산한 예측 기록 저장 횟수
