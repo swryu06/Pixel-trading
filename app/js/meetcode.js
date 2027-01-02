@@ -15,7 +15,7 @@ const frz = o => { for (const v of Object.values(o)) if (v && typeof v === 'obje
 export const MEET_CONFIG = frz({
   bull: { minUpPct: 0.8, atrK: 1.8, bars15: 20, bars60: 12, hours: 24, volX: 1.5, buyPct: 58, costK: 3 /* 🗣 v228.254 */ },                         // 강혁
   bear: { wallX: 2.5, levels: 10, supNearPct: 0.4, wickPct: 55, wick1Pct: 70 /* 🗣 v228.254 1분봉 */, wickMinRangePct: 0.1 },                                  // 동헌
-  plan: { maxStopPct: 1.2, minStopPct: 0.5 /* sim.js SCALP.stopMin 과 같게 */, costPct: 0.13, minRR: 1.2, minKRW: 6000, splitKRW: 10500, minTargetPct: 0.5 }, // 다인
+  plan: { maxStopPct: 1.2, minStopPct: 0.5 /* sim.js SCALP.stopMin 과 같게 */, costPct: 0.18 /* v228.281 회의 왕복 비용 통일 (예전 0.13) */, minRR: 1.2, minKRW: 6000, splitKRW: 10500, minTargetPct: 0.5 }, // 다인
   boost: { k: 1.5, score: 5, buy: 5, btc1h: -0.2, lossRun: 2, dayLeft: 0.5, coolMin: 30, need: 2, rsPct: 1.5, volX: 2, buyPct: 62, rr: 1.5 }, // 태오
   risk: { newsScore: -1.5, spreadPct: 0.25, bidLevels: 3, bidX: 2, wallNearPct: 0.5, wallX: 3, lowK: 0.5, wickK: 0.75 /* 🗣 v228.254 윗꼬리 하나뿐 */, minKRW: 6000 }, // 서진
   chart: { base: -0.5 /* 지난 회의 4,763줄에 대입해 예전 평균과 맞춤 (안 빼면 기준 넘는 코인이 36% 늘고 결과는 나빠짐) */, align: 0.25, rsiOk: [45, 68], rsiOkPt: 0.25, rsiHot: 75, rsiHotPt: -1, rsiCold: 30, rsiColdPt: -0.25, bbTop: 1, bbTopPt: -0.5, bbOk: [0.5, 0.95], bbOkPt: 0.25, bbLowPt: -0.25, volX: 1.5, volPt: 0.5 }, // 민재
@@ -226,7 +226,7 @@ export async function mcFresh(pick, { api = ENG?.api, norm = null, now = null } 
   const m = pick.market, T = MEET_CONFIG.live.timeoutMs, get = f => (api ? soon((async () => f())(), T) : null);
   const [c1, c5, c15, ob, tk] = await Promise.all([get(() => api.candles(m, 1, 120)), get(() => api.candles(m, 5, 200)), get(() => api.candles(m, 15, 200)), get(() => api.orderbook([m])), get(() => api.ticks?.(m, 200))]);
   const N = xs => (norm && arr(xs).length ? norm(xs) : []), nx = mxOf({ c1: N(c1), c5: N(c5), c15: N(c15) }), o = obOf(arr(ob).find?.(b => b.market === m) || arr(ob)[0]), tp = arr(tk).length ? tapeOf(tk, null, now ?? Date.now()) : null;
-  return { mx: { ...mxIn(pick), ...nx }, ob: o || pick.obk || null, spread: o?.sp ?? pick.book?.spreadPct ?? null, buy1: tp?.buyPct1 ?? pick.tape?.buyPct1 ?? null };
+  return { mx: { ...mxIn(pick), ...nx }, ob: o || pick.obk || null, spread: o?.sp ?? pick.book?.spreadPct ?? null, buy1: tp?.buyPct1 ?? pick.tape?.buyPct1 ?? null, tk: arr(tk).length ? tk : null };
 }
 const JR = () => { try { return arr(load('journal', [])); } catch { return []; } };
 export function envOf({ cfg = {}, day = {}, market }, now = Date.now()) {

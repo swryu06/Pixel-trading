@@ -106,7 +106,7 @@ export function crewRows(cfg = {}, S = crewState(null)) {
     ACE: [ace, '매수 회의 (결재)'],
     CHIEF: [chief, '다른 일 (보고·연구)'],
     DESK: [desk, '다른 일 (전담 데스크)'],
-    BGRD: ['코드 (0원)', moOn(cfg) ? '매수 회의 (스캘핑 검사)' : '쉼 (새 회의 꺼짐)'],
+    BGRD: ['코드 (0원)', moOn(cfg) ? '매수 회의 (스캘핑 안전검사)' : '쉼 (새 회의 꺼짐)'],
   };
   if (cfg.meetCode === 'on' && isScalp(cfg)) { // 🧮 v228.237 회의 직원 코드 전환
     for (const k of ['TARO', 'DIANA', 'LEVI', 'BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT']) R[k][0] = '코드 (0원)';

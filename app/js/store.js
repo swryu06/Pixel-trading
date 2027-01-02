@@ -19,7 +19,7 @@ export const GUARDED = Object.freeze({
   journal: Array.isArray,
   preds: Array.isArray,
 });
-export const GUARD_LABEL = { meetOneLog: '새 회의 기록', meetLineLog: '회의 매수 4단계 기록', swingLog: '스윙 엔진 가상 거래', assetChk: '총자산 대사 기록', yjLane3St: '같은 신호 3개 연습', courtOptRows: '청문회 비교 시세', yjMlLog: '유진 ML 매수 기록', yjMlModel: '유진 ML 모델', walletSync: '지갑 맞추기 기록', novaGate: '기찬 뉴스 캐시', courtRows: '청문회 판정 근거', meetCodeLog: '회의 코드 판정 기록', aceShadowBook: '승우 코드 결재 비교', aceSignLog: '승우 코드 결재 기록', talkFixSt: '토론팀 새 규칙 비교', riskExpLog: '민호·태오 성적', levLabLog: '레버리지 실험', confScoreLog: '새 확신 점수', state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
+export const GUARD_LABEL = { meetOneLog: '새 회의 기록', crew4Log: '4인 회의 성적 기록', meetLineLog: '회의 매수 4단계 기록', swingLog: '스윙 엔진 가상 거래', assetChk: '총자산 대사 기록', yjLane3St: '같은 신호 3개 연습', courtOptRows: '청문회 비교 시세', yjMlLog: '유진 ML 매수 기록', yjMlModel: '유진 ML 모델', walletSync: '지갑 맞추기 기록', novaGate: '기찬 뉴스 캐시', courtRows: '청문회 판정 근거', meetCodeLog: '회의 코드 판정 기록', aceShadowBook: '승우 코드 결재 비교', aceSignLog: '승우 코드 결재 기록', talkFixSt: '토론팀 새 규칙 비교', riskExpLog: '민호·태오 성적', levLabLog: '레버리지 실험', confScoreLog: '새 확신 점수', state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
   // 💽 v180 큰 저장소 기록 이름 (🔔 못 쓴 기록 알림용)
   scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', newsLogCn: '⚡ 코인니스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약', bigLog: '🐘 큰 코인 4시간 기록', wrongNote: '📕 틀린 수정 오답노트', deskLog: '🎯 전담 데스크 그림자 기록' , yjbLog: '📚 유진 과거 공부 노트' };
 function checkRaw(key, raw) {
@@ -795,7 +795,8 @@ export const DEFAULT_SETTINGS = {
   swingLab: 'shadow',            // 🌊 v228.273 스윙 엔진 1단계: 'shadow' 가상 매매 기록만 (진짜 주문 없음) | 'off' (swing.js)
   levLab: 'on',                  // 🎚 v228.269 실험실: 회의 매수 레버리지 비교 (기록만) 'on' | 'off' (levlab.js)
   meetOne: 'on',                 // 🪑 v228.277 통일된 코인 회의 (점수 없음 · AI 0번): 'on' | 'off' 예전 회의 4단계 + AI 매도 회의 (meetone.js)
-  meetKrw: '15000',              // 💰 v228.278 새 회의 주문 금액 (대표님 결정: 기본 15,000원): 원 | 'risk' 비중대로 (한 번 손실 한도·한 코인 한도)
+  meetKrw: '6000',               // 💰 v228.281 새 회의 주문 금액 (대표님 결정: 6,000원 고정 · 관문 통과 전엔 더 큰 값을 골라도 6,000원): 원 | 'risk' 비중대로 (한 번 손실 한도·한 코인 한도)
+  m6V1: 1,                       // 💰 v228.281 새로 설치한 폰은 옮기기(m6Migrate) 필요 없음
   gcV1: 1,                       // 📰 v228.278 새로 설치한 폰은 옮기기(gcMigrate) 필요 없음
   gichanAi: 'on',                // 📰 v228.278 기찬 AI (대표님 결정: 켬): 'off' 규칙만 | 'on' 애매한 기사만 회의당 1번 (gichan.js)
   meetLine: 'on',                // 📏 v228.275 회의 매수 일직선 4단계 · 6,000원 고정: 'on' | 'off' 예전 회의 규칙 (meetline.js)
@@ -1759,13 +1760,20 @@ export function sbMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.sbV1 >= 1) return false; sbFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 sbMigrate();
-// 📰 v228.278 기찬 AI 켜기 (대표님 결정 · 한 번만 · gcV1): v228.277 처음 값 'off' → 'on' · 회의 금액 처음 값 6,000원 → 15,000원 (다른 금액을 골랐으면 그대로) · 옮긴 뒤 ⚙에서 끄면 그대로 둠 · 예전 백업(backup.js)도 같은 규칙
-export function gcFixS(v) { if (!v || typeof v !== 'object') return v; v.gichanAi = 'on'; if (v.meetKrw == null || String(v.meetKrw) === '6000') v.meetKrw = '15000'; v.gcV1 = 1; return v; }
+// 📰 v228.278 기찬 AI 켜기 (대표님 결정 · 한 번만 · gcV1): v228.277 처음 값 'off' → 'on' · 옮긴 뒤 ⚙에서 끄면 그대로 둠 · 예전 백업(backup.js)도 같은 규칙
+export function gcFixS(v) { if (!v || typeof v !== 'object') return v; v.gichanAi = 'on'; v.gcV1 = 1; return v; }
 export function gcMigrate(ls = LS) {
   if (!ls) return false;
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.gcV1 >= 1) return false; gcFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 gcMigrate();
+// 💰 v228.281 회의 금액 6,000원으로 (대표님 결정 · 한 번만 · m6V1): 15,000원 등 저장된 값 → 6,000원 · 예전 백업(backup.js)도 같은 규칙
+export function m6FixS(v) { if (!v || typeof v !== 'object') return v; v.meetKrw = '6000'; v.m6V1 = 1; return v; }
+export function m6Migrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.m6V1 >= 1) return false; m6FixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+m6Migrate();
 // 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
 //  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
 export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }

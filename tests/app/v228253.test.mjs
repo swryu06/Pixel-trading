@@ -17,9 +17,9 @@ test('동헌: 벽은 위험 개수에서만 빠지고 값은 남음 · 지지선
 });
 const judge = async (mx, o, cfg = {}) => { const c = { ...S.DEFAULT_SETTINGS, meetCode: 'on', capitalKRW: 700000, ...cfg }; return M.mcJudge({ ctx: { cfg: c, day: {}, snap: {} }, pick: { market: 'KRW-A', name: '에이', ticker: { price: 1000 }, mx, obk: o, book: { spreadPct: 0.1 }, sf: { value5mVsAvg: 2 }, tape: { buyPct1: 60 } }, base: { stop_price: 990, target_price: 1010 }, api: null }); };
 test('결재까지: 벽 하나 → 예전 50% · 새 규칙 100% · 가까운 3배 벽은 여전히 기각 · 끄면 예전', async () => {
-  const mx = { ...MX, s1: 0, h15: [1015], atr: 15 }; let J = await judge(mx, ob(5)), V = M.mcVerdict(J); assert.equal(V.v0.verdict, 'REDUCE'); assert.equal(V.verdict === 'PASS' || V.minOnly, true, JSON.stringify(V)); assert.ok(J.plan.target < 1007, '다인은 벽 아래로 그대로 내림');
+  const mx = { ...MX, s1: 0, h15: [1016], atr: 15 /* v228.281 비용 0.18% 로 통일 */ }; let J = await judge(mx, ob(5)), V = M.mcVerdict(J); assert.equal(V.v0.verdict, 'REDUCE'); assert.equal(V.verdict === 'PASS' || V.minOnly, true, JSON.stringify(V)); assert.ok(J.plan.target < 1007, '다인은 벽 아래로 그대로 내림');
   J = await judge(mx, ob(30, 3)); assert.equal(M.mcVerdict(J).verdict, 'REJECT'); J = await judge(mx, ob(5), { talkFix: 'off' }); V = M.mcVerdict(J); assert.equal(J.tk, undefined); assert.equal(V.v0, undefined); assert.ok(J.bear.flags.includes('wall'));
-  const far = { a: [...Array(10)].map((_, i) => [1001 + i * 3, i === 8 ? 5e6 : 1e6]), b: ob(1).b, sp: 0.1 }; J = await judge(mx, far); V = M.mcVerdict(J); assert.deepEqual([V.verdict, V.v0.verdict, V.v0.k], ['PASS', 'REDUCE', 0.5]); const r = T.tfRow(J, V); assert.deepEqual([r.x0, r.x1], [0.5, 1]); assert.equal(r.t0, r.t1);
+  const far = { a: [...Array(10)].map((_, i) => [1001 + i * 3, i === 8 ? 5e6 : 1e6]), b: ob(1).b, sp: 0.1 }; J = await judge({ ...mx, h15: [1018] }, far); V = M.mcVerdict(J); assert.deepEqual([V.verdict, V.v0.verdict, V.v0.k], ['PASS', 'REDUCE', 0.5]); const r = T.tfRow(J, V); assert.deepEqual([r.x0, r.x1], [0.5, 1]); assert.equal(r.t0, r.t1);
   assert.equal(J.plan.stop, J.old.plan.stop, '손절은 그대로');
   const s = H.hrSnap(J, V, null, 1, {}); assert.equal(s.tk, 2); assert.equal(H.hrReplay(s, {}).V.verdict, V.verdict, '청문회 다시 계산도 같은 규칙'); assert.equal(H.hrReplay({ ...s, tk: 0 }, {}).V.verdict, 'REDUCE');
 });

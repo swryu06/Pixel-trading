@@ -8,7 +8,7 @@ const M = await import('../../app/js/meetcode.js'), H = await import('../../app/
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), t0 = Date.parse('2027-01-02T00:00:00Z'), iso = t => new Date(t).toISOString();
 const put = v => S.save(H.HR.key, v), get = () => H.hrLoad();
 // 손익비 rr 인 대기 작전 결재 한 줄 (목표만 다름)
-const row = (i, rr, pct, o = {}) => ({ at: t0 + i * 36e5, m: 'KRW-A', px: 1000, need: 1, ov: {}, no: 0, sc: {}, fix: 1, base: { stop_price: 990, target_price: 1000 * (1 + (rr * 1.13 + 0.13) / 100) }, mx: {}, ob: null, r: { orderKRW: 30000 }, bin: { score: 3 }, t: { at: iso(t0 + i * 36e5 + 6e5), o: iso(t0 + i * 36e5 + 5e3), pct, krw: 30000 }, ...o });
+const row = (i, rr, pct, o = {}) => ({ at: t0 + i * 36e5, m: 'KRW-A', px: 1000, need: 1, ov: {}, no: 0, sc: {}, fix: 1, base: { stop_price: 990, target_price: 1000 * (1 + (rr * 1.18 + 0.18) / 100) }, mx: {}, ob: null, r: { orderKRW: 30000 }, bin: { score: 3 }, t: { at: iso(t0 + i * 36e5 + 6e5), o: iso(t0 + i * 36e5 + 5e3), pct, krw: 30000 }, ...o });
 const good = () => Array.from({ length: 24 }, (_, i) => (i % 2 ? row(i, 1.25, -1) : row(i, 1.9, 0.8)));
 const tr = (i, pct, o = {}) => ({ market: 'KRW-A', mode: 'live', via: 'meet', opened: iso(t0 + i * 6e5), at: iso(t0 + i * 6e5 + 3e5), pct, pnl: 100 * pct, mr: { c: 10000 }, ...o });
 

@@ -34,3 +34,24 @@ export function audit_attribution(e) {
   if (!num(e?.sig) || !num(e?.mgmt) || !num(e?.drag) || !num(e?.net)) return null; const L = [['SIGNAL', e.sig], ['MGMT', e.mgmt], ['EXEC', e.drag]], s = e.net < 0 ? -1 : 1;
   const [k, v] = L.reduce((a, x) => (x[1] * s > a[1] * s ? x : a)); return { cause: k, pct: r2(v), win: e.net > 0 };
 }
+
+// 🛡 v228.281 주문 안전검사 (직원 투표와 따로): 큰 악재 · 추격 · 손익비 · 매도벽 · 매수 잔량 · 그새 오른 값 → 걸린 첫 이유 { code, why } | null
+//  자료가 없으면(null · NaN · 무한대) 0 으로 안 치고 MISSING 으로 막음
+export const SAFE = Object.freeze({ cost: 0.18, rr: 1, wallNear: 0.5, wallX: 3, bidX: 2, slip: 0.3, spread: 0.25, freshMs: 15e3 });
+export const rrOf = (sp, tp, cost = SAFE.cost) => (num(sp) && num(tp) && num(cost) && sp + cost > 0 ? r2((tp - cost) / (sp + cost)) : null);
+export function safety_check({ bad = '', hot = '', sp = null, tp = null, cost = SAFE.cost, wall = null, bids = null, orderKRW = null, drift = null } = {}, C = SAFE) {
+  const no = (code, why) => ({ code, why }); if (bad) return no('BAD_NEWS', String(bad)); if (hot) return no('CHASE', `이미 많이 오름 (${hot})`);
+  const rr = rrOf(sp, tp, cost); if (rr == null || !(sp > 0) || !(tp > 0) || !num(bids)) return no('MISSING', '손절·목표나 호가를 못 읽음'); if (rr < C.rr) return no('STOP_RR', `비용 빼고 손익비 ${rr}배 (${C.rr}배 이상이어야 함)`);
+  if (wall && num(wall.distPct) && num(wall.x) && wall.distPct <= C.wallNear && wall.x >= C.wallX) return no('WALL_NEAR', `+${wall.distPct}%에 평균 ${wall.x}배 매도벽`);
+  if (num(orderKRW) && bids < orderKRW * C.bidX) return no('DEPTH_LOW', `위 3칸 매수 잔량 ${Math.round(bids / 1e4)}만 원뿐`);
+  return num(drift) && drift > C.slip ? no('SLIPPAGE', `그새 +${r2(drift)}% 오름`) : null;
+}
+// ⏱ 사기 바로 앞에 새로 받은 호가: 15초 넘게 낡았거나, 그새 비싸졌거나, 호가 차이가 벌어졌으면 안 삼
+//  ob: 빗썸 호가 원본 · t0: 물어본 시각 · now: 받은 시각 · px: 회의 때 값
+export function fresh_quote_guard({ ob, t0, now = Date.now(), px } = {}, C = SAFE) {
+  const u = ob?.orderbook_units?.[0], a = +u?.ask_price, b = +u?.bid_price, ts = +ob?.timestamp, age = Math.max(now - t0, ts > 0 ? now - ts : 0); if (!(a > 0) || !(b > 0)) return { code: 'MISSING', why: '새 호가를 못 읽음', age: null };
+  if (!num(age) || age > C.freshMs) return { code: 'STALE_MARKET', why: `시세가 ${Math.round(age / 1e3)}초 늦음 (15초 안이어야 함)`, age };
+  const sp = (a - b) / ((a + b) / 2) * 100, up = (a / px - 1) * 100 - sp; return sp > C.spread ? { code: 'SPREAD_WIDE', why: `호가 차이 ${r2(sp)}%`, age } : px > 0 && up > C.slip ? { code: 'SLIPPAGE', why: `그새 +${r2(up)}% 오름`, age } : { code: null, age };
+}
+// 예상 미끄러짐 bps: 이 금액을 지금 매도 호가로 다 사면 가운데 값보다 얼마나 비싼가 · 호가: [[값, 원]]
+export function slip_bps(ob, krw) { const A = ob?.a, b0 = ob?.b?.[0]?.[0]; if (!A?.length || !(b0 > 0) || !(krw > 0)) return null; let left = krw, q = 0; for (const [p, v] of A) { const t = Math.min(left, v); q += t / p; left -= t; if (left <= 0) break; } if (left > 0 || !(q > 0)) return null; const mid = (A[0][0] + b0) / 2; return Math.round((krw / q / mid - 1) * 1e5) / 10; }
