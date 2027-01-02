@@ -1,0 +1,31 @@
+// 📝 v228.291 다인 계획표 · 도윤 검사표 (말과 기록만)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const mem = new Map();
+globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+const P = await import('../../app/js/blitzplan.js'), S4 = await import('../../app/js/shadow4.js'), read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+test('스캘핑 신호마다 꼬리표 셋 중 하나 · 가격 · 준비', () => {
+  const m = read('app/js/meetone.js'), L = [...m.matchAll(/code: '([A-Z_0-9]+)', ko: '([^']*)', p: [0-9.]+, style: 'SCALP'/g)].map(x => [x[1], x[2], P.planTag(x[1])]); assert.ok(L.length >= 4); for (const x of L) assert.ok(P.PLAN_KO[x[2]], x[0]); assert.equal(P.planTag('SW_PB_MA'), 'pullback'); assert.equal(P.planTag('RS_BREAKOUT'), 'breakout');
+  const k = P.blitzPlan({ code: 'SW_PB_MA', px: 1000, stop: 990, ready: true }); assert.deepEqual(k, { tag: 'pullback', entry_ref: 1000, stop_ref: 990, ready: true }); assert.match(P.planSay(k), /눌림 · 1,000원에 들어감 · 990원에 손절 · 준비됨/); for (const o of [{ stop: 1001 }, { stop: null }, { px: NaN }, { ready: false }]) assert.equal(P.blitzPlan({ code: 'x', px: 1000, stop: 990, ready: true, ...o }).ready, false); assert.doesNotMatch(P.planSay(P.blitzPlan()), /NaN|null|undefined/);
+});
+test('검사표 · 계획별 결과 · 금액 말 없음 · 파일 목록', () => {
+  assert.deepEqual(P.guardCard({ sp: 0.9 }), { pass: true, max_stop_pct: 1.2, block_reason: 'NONE', stop_pct: 0.9 }); assert.deepEqual(P.guardCard({ g: { code: 'CHASE' } }), { pass: false, max_stop_pct: 1.2, block_reason: 'CHASE' }); assert.match(P.guardSay(P.guardCard({ sp: 0.9 })), /−0\.9% \(한도 −1\.2%\)/); assert.doesNotMatch(read('app/js/blitzplan.js'), /6000|6,000|fetch|물타기/);
+  const t = Date.now(), r = (tag, b, y) => ({ t, k: 'j', m: 'KRW-A', p: 1, v: [1, 1, 1, 0], o: [1, 1, 1, 1], zp: { tag }, ...(b ? { b: 1 } : {}), y: [null, y, null, null] }), rows = [r('pullback', 1, 2), r('pullback', 0, -5), r('breakout', 1, -1)]; assert.deepEqual(S4.zpStat(rows).map(x => [x.n, x.buy, x.y[1]]), [[2, 1, 2], [1, 1, -1], [0, 0, null]]); assert.match(S4.s4Html({ rows, day: {} }, t), /다인 계획별 결과/); assert.match(read('app/sw.js'), /js\/blitzplan\.js/);
+});
+test('태오: 최근 50건을 유형별로 · 모드 따로 · 나눠 판 것은 한 건 · 거절은 손해+큰 수익 없음+토론도 위험일 때만', () => {
+  const now = 2e12, t = (i, pct, o = {}) => ({ pid: 'p' + i, market: 'KRW-A', at: new Date(now - 1e8 + i * 6e4).toISOString(), pct, mode: 'live', ai: { mo: 1, sg: 'SW_PB_MA' }, ...o }), N = (n, f, o) => Array.from({ length: n }, (_, i) => t(i, f(i), o)), Q = (L, c = 'SW_PB_MA') => P.oppStat(L, c, 'live');
+  assert.deepEqual(Q(N(60, i => (i < 10 ? 99 : 0))), { tag: 'pullback', n: 50, avg: 0, tail: 0 }); assert.equal(Q([t(1, 1), t(1, 3)]).avg, 2); assert.equal(Q([t(1, 1, { mode: 'dry' }), t(2, 1, { ai: { sg: 'SW_PB_MA' } }), t(3, 1, { ai: { mo: 1, sg: 'SW_BRK_VOL' } }), t(4, null), t(5, NaN), t(6, 1, { at: 'x' })]).n, 0); assert.equal(Q(null).n, 0); assert.equal(Q([t(1, 1, { ai: { mo: 1, sg: 'SW_OVERSOLD_REV' } })]).n, 1, '같은 눌림 유형'); assert.equal(Q([t(1, 1, { ai: { mo: 1, sg: 'SW_HI20' } })], 'SW_BRK_VOL').n, 0, '스윙은 따로');
+  const c = (st, o) => P.oppCard({ st, ...o }), W = { conv: 0.2, risk: 0.6 }, K = { conv: 0.7, risk: 0.2 }, bad = { n: 10, avg: -0.1, tail: 0 };
+  assert.deepEqual([c({ n: 9, avg: -5, tail: 0 }), c({ n: 9 }, W), c({ n: 10, avg: 0.1, tail: 2 }, W), c({ ...bad, tail: 1 }, W), c(bad, K), c(bad, W), c(bad), c()].map(x => x.vote), ['APPROVE', 'HOLD', 'APPROVE', 'HOLD', 'HOLD', 'REJECT', 'REJECT', 'APPROVE']); assert.match(c({ n: 50, avg: -1, tail: 12 }, { g: { code: 'X' } }).opp_note, /막았지만/); for (const x of [c({ n: 50, avg: 1, tail: 50 }), c({ n: 50, avg: -1, tail: 50 }, { g: {} }), c({ n: 50, avg: -1, tail: 50 }), c(bad, K), c(bad, W), c({ n: 9 }, W), c({ n: 9 }, K), c()]) { assert.ok(x.opp_note.length <= 25, x.opp_note); assert.doesNotMatch(P.oppSay(x), /undefined|null|NaN/); }
+  const r = (vote, b, y) => ({ t: Date.now(), k: 'j', m: 'KRW-A', p: 1, v: [1, 1, 1, 0], o: [1, 1, 1, 1], op: { vote }, ...(b ? { b: 1 } : {}), y: [null, y, null, null] }); assert.deepEqual(S4.opStat([r('HOLD', 0, 3), r('HOLD', 1, -1)]).slice(2, 4).map(x => [x.b, x.n, x.y]), [[1, 1, -1], [0, 1, 3]]);
+});
+test('민호·서진: 대표님 표 그대로 · 25자 · 빈 값 · 기록만', () => {
+  const b = o => P.brakeCard(o), W = { conv: 0.3, risk: 0.7 };
+  assert.deepEqual([b(), b({ g: { code: 'X' } }), b({ left: 0.2 }), b({ left: 0.5 }), b({ left: 0.9 }), b({ feeOk: false }), b(W), b({ conv: 0.3, risk: 0.5 }), b({ slow: true }), b({ conv: NaN, risk: null, left: NaN })].map(x => x.vote), ['APPROVE', 'REJECT', 'REJECT', 'HOLD', 'APPROVE', 'REJECT', 'REJECT', 'HOLD', 'HOLD', 'APPROVE']);
+  const V = ['APPROVE', 'HOLD', 'REJECT'], g = (a, c, conv = 0.6) => P.gateCard({ op: { vote: a }, bk: { vote: c }, conv });
+  for (const a of V) for (const c of V) { const r = g(a, c); assert.equal(r.gate_pass, !(a === 'REJECT' && c === 'REJECT'), a + c); assert.ok(r.reason.length <= 25); assert.ok(r.adj_conf >= 0 && r.adj_conf <= 1); assert.doesNotMatch(P.gateSay(r), /undefined|null|NaN|\d점/); }
+  assert.deepEqual([g('APPROVE', 'APPROVE'), g('REJECT', 'APPROVE'), g('HOLD', 'REJECT'), g('HOLD', 'APPROVE'), g('REJECT', 'REJECT'), g('REJECT', 'HOLD', 0.1)].map(x => x.adj_conf), [0.6, 0.3, 0.3, 0.5, 0, 0]); assert.deepEqual(P.gateCard(), { gate_pass: false, adj_conf: null, reason: '의견이 모자람' }); assert.equal(g('APPROVE', 'APPROVE', null).adj_conf, null);
+  for (const x of [b(), b({ g: {} }), b({ left: 0 }), b({ left: 0.5 }), b(W), b({ slow: true })]) { assert.ok(x.brake_note.length <= 25); assert.match(P.brakeSay(x), /영향 없음/); } assert.equal(P.dayLeft(null), null); assert.equal(P.dayLeft({ st: { day: {} }, cfg: {} }), null);
+  const t = Date.now(), r = (ok, buy, y) => ({ t, k: 'j', m: 'KRW-A', p: 1, v: [1, 1, 1, 0], o: [1, 1, 1, 1], rk: { gate_pass: ok }, bk: { vote: 'HOLD' }, ...(buy ? { b: 1 } : {}), y: [null, y, null, null] }), rows = [r(true, 1, 2), r(false, 1, -1)]; assert.deepEqual(S4.rkStat(rows).map(x => x.y), [2, null, -1, null]); assert.equal(S4.opStat(rows, 'bk')[2].n, 2); assert.match(S4.s4Html({ rows, day: {} }, t), /민호 제동 점검[\s\S]*서진 정리 결과/);
+});

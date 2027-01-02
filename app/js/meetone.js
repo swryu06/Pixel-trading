@@ -20,6 +20,7 @@ import { C4, crewA, crewB, crewC, crowdHot, crewD, taroCard, taroSay, dianaCard,
 import { SK4, throttle, skNew } from './streak4.js';
 import { RS, rsScan, rsSig, rsAdd, rsTick, rsHtml } from './rsflow.js'; // 💪 v228.288 독립 수급
 import { mnExtreme } from './minho.js';
+import { blitzPlan, guardCard, planSay, guardSay, oppStat, oppCard, oppSay, brakeCard, brakeSay, gateCard, gateSay, dayLeft } from './blitzplan.js'; // 📝 v228.291
 import { mcapOf } from './mcap.js'; // 🏥 재윤 카드 (받아 둔 값만)
 import { swSig, SW_RISK, SW_ABC } from './swing.js'; // 🌊 v228.288 C안 신호
 import { s4Add, s4Book, s4Put, s4Tick, s4Fail, s4Html, rndPick, cntKey } from './shadow4.js';
@@ -352,11 +353,15 @@ async function judge(ctx, d, c, say, cyc, now) {
   if (live && evOf(nn(tp), sw)?.fee_drag_ok === false) return no('FEE_DRAG', REJECT.FEE_DRAG, bot, 'BEAR'); // 🧊 동헌: 비용 0.18% 미달
   if (num(sp) && num(tp)) say('ACE', `1차) ${name}: 사자 (찬성 ${T.buys}명 · 합계 ${T.sum}) → ${sw ? '🌊 스윙' : '⚡ 스캘핑'}. ${r2(F.px)}원 · 손절 −${r2(sp)}%${sw ? ` · 24시간 뒤 +${SW_ABC.flat}% 안 되면 정리 · 최대 72시간` : ` · 목표 +${r2(tp)}%`}. ${sw ? '리스크팀' : '블리츠가드'} 검열 부탁해요`);
   // ② 검열: 스캘핑 → 블리츠가드(도윤) · 스윙 → 리스크팀(서진 절대 차단 4개 → 민호 급락·추격·손익비 → 태오 연패·자리) · 걸리면 안 삼
-  if (!sw) { if (alt && recall(T0, m, sig.signal_code, sig.cooldown_sec, now).cool) return no('COOLDOWN', REJECT.COOLDOWN, bot); if (G) return no(G.code, G.why, bot); say('BGRD', `${name}: 🛡 스캘핑 검열 통과 (악재·추격·손익비·매도벽·잔량·그새 오른 값)`); }
+  // ⚖ 리스크 위원회: 태오(기회) · 민호(제동) → 서진(정리) · 의견·기록만: 점수·찬성표·금액에 안 들어가고 매수를 막지도 풀지도 않음 (막는 것은 아래 기존 거부선뿐)
+  const opp = g => { try { const conv = nn(bv?.conv), risk = nn(ev?.downside_risk), op = oppCard({ st: oppStat(T0, sig.signal_code, ctx.cfg?.mode === 'live' ? 'live' : 'dry'), g, conv, risk }), bk = brakeCard({ g, conv, risk, feeOk: ev?.fee_drag_ok ?? null, left: dayLeft(ENG), slow: !!thNow(now).on }), rk = gateCard({ op, bk, conv }); if (s4) Object.assign(s4, { op, bk, rk }); say('AGGR', `${name}: ${oppSay(op)}`); say('CONS', `${name}: ${brakeSay(bk)}`); say('NEUT', `${name}: ${gateSay(rk)}`); } catch { /* 기록만 */ } };
+  // 📝 다인 계획표 → 도윤 검사표 (말·기록만)
+  const zp = sw ? null : blitzPlan({ code: sig.signal_code, px: F.px, stop: stopPx, ready: sig.pass_bool !== false }), gp = sw ? null : guardCard({ g: G, sp: nn(sp) }); if (zp) { say('INSP', `${name}: ${planSay(zp)}`); if (s4) Object.assign(s4, { zp, gp }); }
+  if (!sw) { if (alt && recall(T0, m, sig.signal_code, sig.cooldown_sec, now).cool) return no('COOLDOWN', REJECT.COOLDOWN, bot); if (G) { opp(G); return no(G.code, G.why, bot); } say('BGRD', `${name}: ${guardSay(gp)}`); opp(null); }
   else {
-    const n1 = mc ? n4 || hard4(F, R4) : { code: 'SCHEMA_FAIL', why: '지금 호가를 못 읽음' }; if (n1) return no(n1.code, n1.why, bot, 'NEUT'); const V4 = decide_risk_verdict(R4); say('NEUT', `${name}: ✅ 통과. 악재·호가 차이·매수 잔량·매도벽 괜찮아요${V4.verdict === 'REDUCE' && V4.why.length ? ` (주의: ${V4.why.join(' · ')})` : ''}`);
-    const n2 = safety_check({ ...safe, sp, tp }), x5 = mnExtreme({ r5: F.tech.r5 }); if (n2 || x5) return no(n2?.code || 'CRASH', n2?.why || x5, bot, 'CONS'); say('CONS', `${name}: ✅ 통과. 급락·추격 아니에요`);
-    say('AGGR', `${name}: ✅ 통과. 스윙 자리 ${arr(ENG?.st?.positions).filter(p => p.big4?.c24).length}/${SW_RISK.maxOpen}`);
+    const n1 = mc ? n4 || hard4(F, R4) : { code: 'SCHEMA_FAIL', why: '지금 호가를 못 읽음' }; if (n1) { opp(n1); return no(n1.code, n1.why, bot, 'NEUT'); } const V4 = decide_risk_verdict(R4); say('NEUT', `${name}: ✅ 통과. 악재·호가 차이·매수 잔량·매도벽 괜찮아요${V4.verdict === 'REDUCE' && V4.why.length ? ` (주의: ${V4.why.join(' · ')})` : ''}`);
+    const n2 = safety_check({ ...safe, sp, tp }), x5 = mnExtreme({ r5: F.tech.r5 }); if (n2 || x5) { opp(n2 || { code: 'CRASH', why: x5 }); return no(n2?.code || 'CRASH', n2?.why || x5, bot, 'CONS'); } say('CONS', `${name}: ✅ 통과. 급락·추격 아니에요`);
+    say('AGGR', `${name}: ✅ 통과. 스윙 자리 ${arr(ENG?.st?.positions).filter(p => p.big4?.c24).length}/${SW_RISK.maxOpen}`); opp(null);
   }
   // ③ 승우 최종 결재
   say('ACE', `✅ 최종) ${name} 매수 결재. ${why} (${sw ? '스윙' : '스캘핑'} · ${won(ML.krw)}원)`);

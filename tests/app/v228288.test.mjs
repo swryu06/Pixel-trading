@@ -103,17 +103,35 @@ test('비교: 1시간 뒤 비용 뺀 값 · 독립 수급과 기존 신호 따�
 });
 test('순서: 승우 1차 → 스캘핑은 도윤 · 스윙은 리스크팀(서진·민호·태오) → 승우 최종 · 걸리면 최종 없음', async () => {
   const LOW = { obk: { a: pickR().obk.a, b: Array.from({ length: 10 }, (_, i) => [1000 - i, i < 3 ? 3900 : 3e7]), sp: 0.1 } };
-  for (const [ago, mid, not] of [[null, ['BGRD'], ['NEUT', 'CONS', 'AGGR']], [MIN, ['NEUT', 'CONS', 'AGGR'], ['BGRD']]]) {
+  for (const [ago, mid, not] of [[null, ['INSP', 'BGRD', 'AGGR', 'CONS', 'NEUT'], []], [MIN, ['NEUT', 'CONS', 'AGGR', 'AGGR', 'CONS', 'NEUT'], ['BGRD', 'INSP']]]) {
     const a = await meet({}, {}, ago), L = a.said.filter(x => /에이/.test(x[1])), k = L.findIndex(x => x[0] === 'ACE' && /1차\)/.test(x[1])), e = L.findIndex(x => x[0] === 'ACE' && /최종\)/.test(x[1])); assert.equal(a.r.decision, 'BUY'); assert.ok(k > 0 && e > k); assert.deepEqual(L.slice(k + 1, e).map(x => x[0]), mid); for (const w of not) assert.ok(!L.some(x => x[0] === w), w); assert.ok(L.findIndex(x => x[0] === 'VIBE') < k);
-    const b = await meet(LOW, {}, ago), t = b.said.filter(x => /에이/.test(x[1])).at(-1); assert.equal(b.r.decision, 'HOLD'); assert.equal(b.r.code, 'DEPTH_LOW', JSON.stringify(b.said.slice(-8))); assert.equal(t[0], mid[0], JSON.stringify(t)); assert.ok(!b.said.some(x => /최종\)/.test(x[1])));
+    const b = await meet(LOW, {}, ago), t = b.said.filter(x => /에이/.test(x[1])).at(-1); assert.equal(b.r.decision, 'HOLD'); assert.equal(b.r.code, 'DEPTH_LOW', JSON.stringify(b.said.slice(-8))); assert.equal(t[0], mid[0] === 'INSP' ? 'BGRD' : mid[0], JSON.stringify(t)); assert.ok(!b.said.some(x => /최종\)/.test(x[1])));
   }
   const src = read('app/js/meetone.js'); assert.match(src, /G = n4 \|\| safety_check/); const B = await import('../../app/js/blitzguard.js'), F = { risk: { news: null } }, h = o => B.hard4(F, { news: 0, hv: '', spread: 0.1, bids: 1e8, orderKRW: 6000, bear: {}, ...o })?.code ?? null; assert.deepEqual([h({}), h({ hv: 'x' }), h({ spread: 0.3 }), h({ bids: 100 }), h({ bear: { wall: { distPct: 0.2, x: 5 } } })], [null, 'BAD_NEWS', 'SPREAD_WIDE', 'DEPTH_LOW', 'WALL_NEAR']);
-  const W = await import('../../app/js/crewnow.js'); assert.deepEqual([...W.goneOf(S.DEFAULT_SETTINGS)], ['LEVI', 'INSP']);
+  const W = await import('../../app/js/crewnow.js'); assert.deepEqual([...W.goneOf(S.DEFAULT_SETTINGS)], ['LEVI']);
 });
 test('v228.290 직원 카드 실전: 재윤이 약하다면 안 삼 · 끄면 예전 투표로 삼 · 기록에 둘 다 · 여섯 명 말', async () => {
   const S4 = await import('../../app/js/shadow4.js'), j = () => S4.s4Book().rows.findLast(r => r.k === 'j');
   let a = await meet({}, {}, null); assert.equal(a.r.decision, 'BUY'); let r = j(); assert.deepEqual([r.b0, r.b1, r.b], [1, 1, 1]); for (const k of ['tv', 'dv', 'nv', 'bv', 'ev']) assert.ok(r[k], k); assert.equal(r.ev.fee_drag_ok, true); assert.ok(a.said.some(x => x[0] === 'BULL' && /더 오름|약함/.test(x[1]))); assert.deepEqual(a.calls, []);
   const weak = { ticker: { ...pickR().ticker, value24hKRW: 1e9 } }; a = await meet(weak, {}, null); assert.equal(a.r.decision, 'HOLD'); assert.equal(a.rows.at(-1).blocked_by_gate, 'TEAM_SUM'); r = j(); assert.deepEqual([r.b0, r.b1, r.b, r.v[1], r.dv.liq_ok], [1, 0, undefined, -1, false]);
   clean(); free(); a = await run(weak, { cardVote: 'off' }, {}, true); assert.equal(a.r.decision, 'BUY', '끄면 예전 투표'); assert.equal(j().b0, undefined);
+});
+test('v228.291 계획표·검사표가 기록에 남음 · 스윙엔 없음 · 걸리면 까닭 · 매수 판정은 그대로', async () => {
+  const S4 = await import('../../app/js/shadow4.js'), j = () => S4.s4Book().rows.findLast(r => r.k === 'j'); let a = await meet({}, {}, null); assert.equal(a.r.decision, 'BUY'); let r = j(); assert.equal(r.zp.ready, true); assert.ok(r.zp.stop_ref < r.zp.entry_ref); assert.deepEqual([r.gp.pass, r.gp.max_stop_pct, r.gp.block_reason], [true, 1.2, 'NONE']); assert.ok(r.gp.stop_pct <= 1.2); assert.equal(r.op.vote, 'APPROVE'); assert.ok(a.said.some(x => x[0] === 'INSP' && /계획/.test(x[1])));
+  a = await meet({}, {}, MIN); assert.equal(a.r.style, 'SWING'); assert.equal(j().zp, undefined); a = await meet({ obk: { a: pickR().obk.a, b: Array.from({ length: 10 }, (_, i) => [1000 - i, i < 3 ? 3900 : 3e7]), sp: 0.1 } }, {}, null); assert.equal(a.r.decision, 'HOLD'); assert.deepEqual([j().gp.pass, j().gp.block_reason], [false, 'DEPTH_LOW']);
+});
+test('v228.291 태오 의견은 거절이어도 매수를 안 막고 · 막힌 매수도 못 풂', async () => {
+  const n = Date.now(), sg = (await meet({}, {}, null)).r.sg, JL = pct => Array.from({ length: 12 }, (_, i) => ({ pid: 'z' + i, market: 'KRW-Z' + i, at: new Date(n - 3 * H - i * MIN).toISOString(), opened: new Date(n - 5 * H).toISOString(), pct, mode: 'dry', ai: { mo: 1, sg } })), BP = await import('../../app/js/blitzplan.js'); assert.equal(BP.oppStat(JL(-1), sg, 'dry').n, 12);
+  const go = async (pct, cx = {}, o = {}) => { clean(); free(); S.save('journal', JL(pct)); return run(o, cx, {}, true); }, last = a => a.said.filter(x => x[0] === 'AGGR' && /에이/.test(x[1])).map(x => x[1]).join('|');
+  let a = await go(-1); const S4 = await import('../../app/js/shadow4.js'), op = S4.s4Book().rows.findLast(r => r.k === 'j').op; assert.ok(['HOLD', 'REJECT'].includes(op.vote)); assert.equal(a.r.decision, 'BUY', '손해 난 유형이어도 그대로 삼');
+  { const E0 = { st: { day: { startEquity: 1e6, realized: -99e3 }, positions: [] }, cfg: { dailyLossPct: 10 }, dayUnreal: () => 0 }; assert.equal(BP.dayLeft(E0) < 0.02, true); }
+  a = await go(2); assert.equal(a.r.decision, 'BUY', last(a));
+  a = await go(2, {}, { obk: { a: pickR().obk.a, b: Array.from({ length: 10 }, (_, i) => [1000 - i, i < 3 ? 3900 : 3e7]), sp: 0.1 } }); assert.equal(a.r.decision, 'HOLD'); assert.match(last(a), /막았지만/);
+  assert.doesNotMatch(read('app/js/meetone.js'), /OPP_REJECT|(op|bk)\.vote|rk\.(gate_pass|adj_conf)/);
+});
+test('v228.291 리스크 세 명: 의견이 어떻든 표·합계·금액·매수가 같음 · 스윙에서 막혀도 기록됨', async () => {
+  const S4 = await import('../../app/js/shadow4.js'), j = () => S4.s4Book().rows.findLast(r => r.k === 'j'); let a = await meet({}, {}, null), r = j(); assert.ok(r.bk.vote && r.op.vote); assert.equal(typeof r.rk.gate_pass, 'boolean'); assert.equal(a.r.plan.size_pct, 100); assert.equal(a.r.guard.size_multiplier, 1);
+  a = await meet({ obk: { a: pickR().obk.a, b: Array.from({ length: 10 }, (_, i) => [1000 - i, i < 3 ? 3900 : 3e7]), sp: 0.1 } }, {}, MIN); assert.equal(a.r.decision, 'HOLD'); r = j(); assert.equal(r.bk.vote, 'REJECT'); assert.ok(r.rk);
+  const m = read('app/js/meetone.js'), L = m.split('\n').filter(x => /const opp = g =>/.test(x)); assert.equal(L.length, 1); assert.doesNotMatch(L[0], /return/); assert.doesNotMatch(m, /(=|\(|return) *opp\(/);
 });
 after(() => setTimeout(() => process.exit(), 500)); // 진짜 엔진 tick 이 켠 시세 받기 타이머가 시험을 붙잡지 않게
