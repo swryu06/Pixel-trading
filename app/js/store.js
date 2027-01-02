@@ -19,7 +19,7 @@ export const GUARDED = Object.freeze({
   journal: Array.isArray,
   preds: Array.isArray,
 });
-export const GUARD_LABEL = { assetChk: '총자산 대사 기록', yjLane3St: '같은 신호 3개 연습', courtOptRows: '청문회 비교 시세', yjMlLog: '유진 ML 매수 기록', yjMlModel: '유진 ML 모델', walletSync: '지갑 맞추기 기록', novaGate: '기찬 뉴스 캐시', courtRows: '청문회 판정 근거', meetCodeLog: '회의 코드 판정 기록', aceShadowBook: '승우 코드 결재 비교', aceSignLog: '승우 코드 결재 기록', talkFixSt: '토론팀 새 규칙 비교', riskExpLog: '민호·태오 성적', levLabLog: '레버리지 실험', state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
+export const GUARD_LABEL = { assetChk: '총자산 대사 기록', yjLane3St: '같은 신호 3개 연습', courtOptRows: '청문회 비교 시세', yjMlLog: '유진 ML 매수 기록', yjMlModel: '유진 ML 모델', walletSync: '지갑 맞추기 기록', novaGate: '기찬 뉴스 캐시', courtRows: '청문회 판정 근거', meetCodeLog: '회의 코드 판정 기록', aceShadowBook: '승우 코드 결재 비교', aceSignLog: '승우 코드 결재 기록', talkFixSt: '토론팀 새 규칙 비교', riskExpLog: '민호·태오 성적', levLabLog: '레버리지 실험', confScoreLog: '새 확신 점수', state: '보유 기록', settings: '설정', journal: '거래 일지', preds: '예측 채점',
   // 💽 v180 큰 저장소 기록 이름 (🔔 못 쓴 기록 알림용)
   scene2: '장면 기록', simcal: 'SIM 채점', eqsnap: '자산 곡선', iftrail: '이때 샀다면', makerLog: '매수호가 기록', newsLog: '뉴스 기록', newsLogCn: '⚡ 코인니스 기록', themeLog: '테마 기록', meetings: '회의 기록', asks: '결재 기록', sellmeets: '매도 회의', console: '직원 대화', chiefLog: '실장 보고', outcomes: '회의 결과', scoreDaily: '📏 하루 요약', evDaily: '🎯 하루 요약', hourDaily: '🕒 하루 요약', makerDaily: '💱 하루 요약', tnDaily: '🏆 하루 요약', cnbDaily: '🤝 합의 가점 하루 요약', bigLog: '🐘 큰 코인 4시간 기록', wrongNote: '📕 틀린 수정 오답노트', deskLog: '🎯 전담 데스크 그림자 기록' , yjbLog: '📚 유진 과거 공부 노트' };
 function checkRaw(key, raw) {
@@ -791,6 +791,7 @@ export const DEFAULT_SETTINGS = {
   meetCode: 'on',                // 🧮 v228.237 회의 직원 코드 전환 (민재·재윤·헌재·강혁·동헌·다인·태오·서진 · AI 는 기찬·민호·영민·승우): 'on' | 'off' 예전 방식 (meetcode.js)
   talkFix: 'on',                 // 🗣 v228.253 토론팀 새 규칙: 동헌 매도벽 중복 감점 뺌 · 강혁 매수 힘 3개면 중간 목표 · v228.254 윗꼬리 완화 · 목표 최소폭 비용 3배: 'on' | 'off' (meetcode.js · talkfix.js)
   twoTier: 'on',                 // 🚦 v228.258 거절 2단계: 절대 차단 4개만 막고 나머지는 6,000원 통과 'on' | 'off' (twotier.js)
+  confScore: 'shadow',           // 🎯 v228.271 새 확신 점수: 'shadow' 기록만 (매수·금액에 안 씀) | 'off' (confscore.js)
   levLab: 'on',                  // 🎚 v228.269 실험실: 회의 매수 레버리지 비교 (기록만) 'on' | 'off' (levlab.js)
   siwanGate: 'on',               // 🔎 v228.270 정기회의엔 시완 점수 상위 20% 코인만 'on' | 'off' (meetsw.js)
   slRest: 'on',                  // 😴 v228.268 유진: 손절한 코인 30분 쉼 'on' | 'off' = 쉬지 않고 6,000원 (twotier.js)
