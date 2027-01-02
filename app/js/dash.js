@@ -305,7 +305,7 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
     limit = cfg.timeStopMin > 0 ? cfg.timeStopMin : null;
     if (p.partialDone) rule = `📈 절반 익절 뒤 최고가 −${+(p.trailPct || 1.5).toFixed(2)}% 추적`;
     else if (p.stop >= p.entry) rule = '🛟 본전 보호 중 · 목표 대기';
-    else if (limit) rule = `⏱ ${limit}분 넘어 0.5R(${fmtP(p.entry + 0.5 * R)}원) 못 가면 시간 손절`;
+    else if (limit) rule = `⏱ ${limit}분 넘어 0.5R(${fmtP(p.entry + 0.5 * R)}원) 못 가면 ${cfg.meetOne === 'on' ? '매도 회의' : '시간 손절'}`;
     else rule = '손절 · 목표 기다림';
   }
   { const pn = plNote(p, cfg); if (pn) rule += ` · ${pn}`; } // 🔒 v228.66 보유 이익 잠금

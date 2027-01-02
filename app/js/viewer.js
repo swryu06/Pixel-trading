@@ -312,9 +312,14 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
     try { V.prices?.set(st.positions.map(p => p.market)); } catch { /* 시세만 */ }
   }
   function renderSoon() { const t = now(); if (t - V.lastRender < 200) return; V.lastRender = t; try { render(); } catch (e) { console.error(e); } }
+  // 🔧 v228.295 회의 표시가 3분 넘게 새 소식이 없으면 '대기 중' 으로 (끝났다는 신호를 못 받은 것)
+  const MEET_MS = 180e3; let stN = 0, playN = 0;
+  function stageSeen(on) { const k = ++stN; if (on) try { setT(() => { if (k === stN && V.on) idleOffice(); }, MEET_MS)?.unref?.(); } catch { /* 화면만 */ } }
+  function idleOffice() { callUi('stage', ['', -1]); for (const w of [...V.workers]) callUi('busy', [w, false]); }
   const callUi = (f, a, { quiet = false } = {}) => {
     if (!FWD.has(f) || typeof ui[f] !== 'function') return;
     if (f === 'result' && V.resSeen && !Array.isArray(a?.[0]?.board)) return; // ☁️ v228.7 점수판 뺀 것(runner)이 받은 후보를 지우지 않게 (st 'res' 가 곧 옴)
+    if (f === 'stage' && Array.isArray(a)) stageSeen(+a[1] >= 0);
     if (f === 'busy' && Array.isArray(a)) { if (a[1]) V.workers.add(String(a[0])); else V.workers.delete(String(a[0])); }
     if (quiet && (f === 'fx' || f === 'alert')) return; // 소리·진동은 마지막 것만
     const aa = Array.isArray(a) ? a : [];
@@ -375,9 +380,12 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const o = f.d?.office;
       if (o) {
         // 🔄 v228.20 회의 시작 시각 → 다시 열어도 이번 회의 합의를 '지난 회의' 로 안 봄 · 🔧 v228.285 끝난 회의는 꼭 '대기 중' 으로 (예전엔 이 처리가 주석에 묻혀 끊긴 사이 끝난 회의가 계속 '분석 중' 으로 보임)
-        if (o.meet?.on && o.stage) callUi('stage', [o.stage.n, o.stage.s, +o.meet.id || 0]);
+        // 🔧 v228.295 서버 화면이 답이 없어 온 옛 사진(down)·3분 넘은 회의는 '분석 중' 으로 안 봄 (앱을 켤 때마다 시완이 분석하는 것처럼 보이던 것) · 시완은 회의 중일 때만 일함
+        const live = !!o.meet?.on && !!o.stage && !f.d.down && !(+o.meet.id > 0 && now() - +o.meet.id > MEET_MS);
+        playN++; uiHold = null; // 예전 이어 보기가 새 상태를 덮지 않게
+        if (live) callUi('stage', [o.stage.n, o.stage.s, +o.meet.id || 0]);
         else callUi('stage', ['', -1]);
-        const now1 = new Set((o.busy || []).map(String));
+        const now1 = new Set(f.d.down ? [] : (o.busy || []).map(String).filter(w => live || w !== 'SIM'));
         for (const w of [...V.workers]) if (!now1.has(w)) callUi('busy', [w, false]); // 끊긴 동안 일이 끝난 직원
         for (const w of now1) callUi('busy', [w, true]);
         if (!!o.sell !== V.sellOn) callUi('sellMeet', [!!o.sell]);
@@ -409,8 +417,12 @@ export function makeViewer({ engine, ui, doc = globalThis.document, esc = s => S
       const hold = uiHold || (uiHold = []);
       for (const f of plan.live || []) frame(f);
       renderSoon();
+      // 🔧 v228.295 지난 회의 단계·일하는 표시는 다시 틀지 않고 마지막 상태만 바로 (말은 차례대로) · 도중에 새 상태가 오면 그만
+      const gen = ++playN, off = f => f.t === 'ui' && (f.d?.f === 'stage' || f.d?.f === 'busy'), last = new Map();
+      for (const f of plan.play) if (off(f)) last.set(f.d.f === 'busy' ? `busy:${f.d.a?.[0]}` : 'stage', f);
+      for (const f of last.values()) callUi(f.d.f, f.d.a, { quiet: true });
       V.playing = true;
-      try { await playQueue(plan.play.filter(f => f.t === 'ui'), { setT, apply: (f, o) => { if (V.on) callUi(f.d?.f, f.d?.a, { quiet: o.quiet }); } }); }
+      try { await playQueue(plan.play.filter(f => f.t === 'ui' && !off(f)), { setT, apply: (f, o) => { if (V.on && gen === playN) callUi(f.d?.f, f.d?.a, { quiet: o.quiet }); } }); }
       catch (e) { console.error(e); }
       V.playing = false;
       if (uiHold === hold) { uiHold = null; if (V.on) for (const f of hold) callUi(f.d?.f, f.d?.a, { quiet: true }); }

@@ -10,9 +10,10 @@ test('🔁 폰: 끊긴 사이 끝난 회의 → 대기 중 · 아직 도는 회�
   const engine = { cfg: { relayIP: '1.2.3.4', relayKey: 'k'.repeat(20), mode: 'live' }, st: { positions: [], day: {}, watch: { coins: [] } }, prices: {}, timer: null, stop() {}, start() {}, reload() {}, save() {} };
   const v = VW.makeViewer({ engine, ui: { stage: (...a) => st.push(a), busy: (...a) => busy.push(a) }, doc: null, ls: globalThis.localStorage, dev: 'ph-7', fetchImpl: async () => ({ ok: false, status: 404, text: async () => '{}' }), setI: () => 0, setT: () => 0, LP: null, toast: () => {}, tgMute: () => {} });
   v.V.on = true;
+  const id = Date.now() - 5e3; // 방금 시작한 회의 (v228.295 3분 넘으면 끝난 것으로 봄)
   const snap = (q, office) => v.frame({ t: 'snap', q, d: { pos: [], run: {}, day: {}, office } });
-  snap(1, { meet: { on: true, m: '', id: 777 }, stage: { n: '시장 스캔', s: 0 }, busy: ['SIM'], sell: false });
-  assert.deepEqual(st.at(-1), ['시장 스캔', 0, 777]); assert.deepEqual(busy.at(-1), ['SIM', true]);
+  snap(1, { meet: { on: true, m: '', id }, stage: { n: '시장 스캔', s: 0 }, busy: ['SIM'], sell: false });
+  assert.deepEqual(st.at(-1), ['시장 스캔', 0, id]); assert.deepEqual(busy.at(-1), ['SIM', true]);
   snap(2, { meet: null, stage: { n: '', s: -1 }, busy: [], sell: false });
   assert.deepEqual(st.at(-1), ['', -1]); assert.deepEqual(busy.at(-1), ['SIM', false]);
 });
