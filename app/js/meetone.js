@@ -16,7 +16,7 @@ import { sameHeld } from './acesign.js';
 import { shakeOf } from './simup.js';
 import { isMeetVia } from './meetfloor.js';
 import { ML, MLH, moOn, mlAdd, bnTag, noBtc } from './meetline.js';
-import { C4, crewA, crewB, crewC, crowdHot, crewD, taroCard, taroSay, dianaCard, dianaSay, team4, strOf, histOf, btcUp50, coinRest } from './crew4.js';
+import { C4, crewA, crewB, crewC, crowdHot, crewD, taroCard, taroSay, dianaCard, dianaSay, vibeCard, vibeSay, cardOn, cardVotes, bullCard, bullSay, bearCard, team4, strOf, histOf, btcUp50, coinRest } from './crew4.js';
 import { SK4, throttle, skNew } from './streak4.js';
 import { RS, rsScan, rsSig, rsAdd, rsTick, rsHtml } from './rsflow.js'; // 💪 v228.288 독립 수급
 import { mnExtreme } from './minho.js';
@@ -25,7 +25,7 @@ import { swSig, SW_RISK, SW_ABC } from './swing.js'; // 🌊 v228.288 C안 신�
 import { s4Add, s4Book, s4Put, s4Tick, s4Fail, s4Html, rndPick, cntKey } from './shadow4.js';
 import { laneWarn } from './market.js';
 import { tgSend, tgReady } from './notify.js';
-import { gcJudge, gcOn, gcRule, feedsLoad } from './gichan.js';
+import { gcJudge, gcOn, gcRule, novaCard, novaSay, feedsLoad } from './gichan.js';
 import { ngArts } from './novagate.js';
 import { nlSevere } from './newssev.js';
 import { bookImbalance } from './ta.js';
@@ -49,7 +49,7 @@ export const MO = frz({
 });
 // 거절 이유 코드
 export const REJECT = frz({
-  QUORUM: '찬성 2명 미달', TEAM_SUM: '합계 0.8 미달', MISSING: '자료가 빠짐', STOP_RR: '손익비가 안 나옴', WARNING: '유의 종목', STOP_COOL: '손절 뒤 30분 쉼', REENTRY: '산 지 30분이 안 됨', STALE_MARKET: '시세가 15초 넘게 늦음',
+  QUORUM: '찬성 2명 미달', TEAM_SUM: '합계 0.8 미달', MISSING: '자료가 빠짐', STOP_RR: '손익비가 안 나옴', INVALID: '강혁 무효화 가격이 이미 깨짐', FEE_DRAG: '오를 폭이 수수료를 못 넘음', WARNING: '유의 종목', STOP_COOL: '손절 뒤 30분 쉼', REENTRY: '산 지 30분이 안 됨', STALE_MARKET: '시세가 15초 넘게 늦음',
   CHASE: '이미 많이 오름 (추격 매수 차단)', NO_SIGNAL: '시완 신호 없음', TRIGGER_UNCONFIRMED: '신호는 있지만 확인이 안 됨', CALLS_LOW: '4명 중 살만하다가 모자람', DEBATE_FAIL: '반박을 못 넘음', MTF_LOW: '차트 방향이 안 맞음', SHAKE_HIGH: '흔들림 손절 확률이 높음', SELL_PRESSURE: '매도 쏠림',
   SPREAD_WIDE: '호가 차이가 큼', DEPTH_LOW: '매수 잔량이 모자람', WALL_NEAR: '가까운 매도벽', BAD_NEWS: '큰 악재', CRASH: '급락 중', COOLDOWN: '같은 신호 쉬는 시간', SLIPPAGE: '그새 값이 오름', REGIME_BLOCK: '시장 분위기', HELD: '이미 가진 코인', CLUSTER: '가진 코인들과 같이 움직임', MOMENTUM_WEAK: '단기 힘이 약함', SCHEMA_FAIL: '자료를 못 읽음', FUTURE_DATA: '나중 시각 자료가 섞임', SWING_SHADOW: '이 스윙 신호는 실전에 안 씀', SWING_FULL: '스윙 보유가 꽉 참', BTC_WEAK: '비트코인이 50일 평균 아래', BTC_MISSING: '비트코인 50일 평균을 못 읽음', CANNOT_BUY: '어차피 못 사요', MIN_ORDER: '나누면 5,000원 아래', SUB10M_ALT_GUARD: '알트 10분 안 (기록만)',
   DUPLICATE: '같은 신호로 이미 처리함', STALE_SNAPSHOT: '시세가 낡음', SYNC_MISMATCH: '앱 기록과 빗썸 잔고가 다름', API_BREAKER: 'API 오류가 이어져 쉼', STREAK_THROTTLE: '연속 손실이라 천천히', STOP_NOT_HIGHER: '손절선이 더 안 높음', NEEDS_STOP: '손절선을 못 올림', SHADOW: '기록만', LOG_ONLY: '기록만',
@@ -326,10 +326,13 @@ async function judge(ctx, d, c, say, cyc, now) {
     mcJudge({ ctx, pick, base: d.blitz(pick), top: { market: m, hv: c.hv, need: null }, news: null, norm: d.norm, costOf: d.costOf(pick) }).catch(nil)]);
   cbNote(!!mc?.F?.ob); const ob = mc?.F?.ob || null, Pn = mc?.plan || {}, T0 = J.trades(), rest = coinRest(T0, m, now, ENG?.st?.positions), rc = recall(T0, m, M.primary.signal_code, M.primary.cooldown_sec, now), cost = roundTripPct(ctx.cfg), bp = nn(pick.tape?.buyPct), mood = moodOf(F.mood, F.tech.r60);
   const bad = F.risk.news === 'BLOCK_BAD_NEWS' ? `큰 악재${c.hv ? ` (${String(c.hv).slice(0, 40)})` : ''}` : '', dIn = { warn, bad, r5: F.tech.r5, ...rest };
-  const A = crewA({ px: F.px, ...hist }), B = crewB({ ob, str: mc?.F?.tk ? strOf(mc.F.tk, Date.now()) : bp != null && bp < 100 ? Math.round(bp / (100 - bp) * 100) : bp }), C = crewC({ pn: F.vol.pn, up60: F.tech.r60, atr15: num(mc?.F?.mx?.atr) && F.px ? r2(mc.F.mx.atr / F.px * 100) : null, crowd: crowdHot(F.mood, F.tech.r60) }), D = crewD({ ...dIn, cool: rc.cool }), T = team4([A, B, C, D]);
-  let tv = null; try { tv = taroCard({ px: F.px, a: A.x, d1: hist?.d1, mx: mc?.F?.mx || pick.mx, mo: F.tech.r60, up50: c.b50 ?? null }); } catch { /* 기록만 */ } // 📐 v228.289 민재 차트 카드 (표에는 안 씀)
-  let dv = null; try { dv = dianaCard({ val: nn(pick.ticker?.value24hKRW), cap: nn(mcapOf(m, '', now)?.mcB), b: B.x, warn }); } catch { /* 기록만 */ } // 🏥 v228.289 재윤 체력 카드 (표에는 안 씀)
-  for (const x of [A, B, C, D]) say(x.who, `${name}: ${x.who === 'NOVA' ? (x.veto ? '⛔ 막음' : x.vote == null ? '❔ 자료 없음' : '⭕ 안 막음') : x.veto ? '⛔ 막음' : x.vote === 1 ? '⭕ 찬성' : x.vote === -1 ? '❌ 반대' : x.vote === 0 ? '➖ 보류' : '❔ 자료 없음'} · ${x.why}${x.who === 'VIBE' ? ` · ${mood.t}` : x === A ? taroSay(tv) : x === B ? dianaSay(dv) : ''}`);
+  const A0 = crewA({ px: F.px, ...hist }), B0 = crewB({ ob, str: mc?.F?.tk ? strOf(mc.F.tk, Date.now()) : bp != null && bp < 100 ? Math.round(bp / (100 - bp) * 100) : bp }), CC = crewC({ pn: F.vol.pn, up60: F.tech.r60, atr15: num(mc?.F?.mx?.atr) && F.px ? r2(mc.F.mx.atr / F.px * 100) : null, crowd: crowdHot(F.mood, F.tech.r60) }), D0v = crewD({ ...dIn, cool: rc.cool }), T0v = team4([A0, B0, CC, D0v]);
+  let tv = null; try { tv = taroCard({ px: F.px, a: A0.x, d1: hist?.d1, mx: mc?.F?.mx || pick.mx, mo: F.tech.r60, up50: c.b50 ?? null }); } catch { /* 기록만 */ } // 📐 v228.289 민재 차트 카드 
+  let dv = null; try { dv = dianaCard({ val: nn(pick.ticker?.value24hKRW), cap: nn(mcapOf(m, '', now)?.mcB), b: B0.x, warn }); } catch { /* 기록만 */ } // 🏥 v228.289 재윤 체력 카드 
+  let nv = null; try { nv = novaCard({ news: c.news, hv: c.hv, arts: c.arts, warn, veto: D0v.veto, now }); } catch { /* 기록만 */ } // 🗞 v228.290 기찬 뉴스 카드 
+  let vv = null; try { vv = vibeCard({ c: F.mood, up60: F.tech.r60, hot: crowdHot(F.mood, F.tech.r60), cooled: CC.cooled }); } catch { /* 기록만 */ } // 🌡 v228.290 영민 심리 카드 
+  const live = cardOn(ctx.cfg), [A, B, C, D] = live ? cardVotes([A0, B0, CC, D0v], { tv, dv, nv, vv }) : [A0, B0, CC, D0v], T = team4([A, B, C, D]); let bv = null; try { bv = bullCard({ tv, dv, nv, vv }); } catch { /* 기록만 */ } let ev = null; const evOf = (tp, swing) => { try { return bearCard({ tv, dv, nv, vv, bull: bv, px: F.px, imb: B0.x?.imb, exp: CC.x?.exp, tp, cost, swing }); } catch { return null; } }; ev = evOf(nn(Pn.tp), M.primary.suggested_style === 'SWING'); // 🎴 v228.290 카드가 표를 정함 (예전 표 T0v 는 견줄 기록)
+  for (const x of [A, B, C, D]) say(x.who, `${name}: ${x.who === 'NOVA' ? (x.veto ? '⛔ 막음' : x.vote == null ? '❔ 자료 없음' : '⭕ 안 막음') : x.veto ? '⛔ 막음' : x.vote === 1 ? '⭕ 찬성' : x.vote === -1 ? '❌ 반대' : x.vote === 0 ? '➖ 보류' : '❔ 자료 없음'} · ${x.why}${x.who === 'VIBE' ? ` · ${mood.t}${vibeSay(vv)}` : x === A ? taroSay(tv) : x === B ? dianaSay(dv) : x === D ? novaSay(nv) : ''}`);
   const o = { calls: Object.fromEntries([A, B, C].map(x => [x.who, x.vote == null ? null : x.vote === 1 ? 1 : 0])), cnt: T.cnt, sum: T.sum, q4: 1 }, ask = ob?.a?.[0]?.[0], drift = ask > 0 && F.px > 0 && num(mc.F.spread) ? r2((ask / F.px - 1) * 100 - mc.F.spread) : null, hot = hotNow(pick, ctx.cfg);
   let wall = null; try { wall = ob ? calc_bear_risk({ px: F.px, mx: mc.F.mx, ob }).wall : null; } catch { wall = null; }
   const R4 = mc ? { ...mc.R0, hv: mc.R0?.hv || bad } : null, n4 = R4 && decide_risk_verdict(R4).verdict === 'REJECT' ? hard4(F, R4) : null; // 절대 차단 4개 (스캘핑은 도윤 · 스윙은 서진이 봄)
@@ -337,14 +340,16 @@ async function judge(ctx, d, c, say, cyc, now) {
   // 견줄 기록: 예전 4명 방식이면 샀나 · 비용 0.13 → 0.18 로 손익비 판단이 바뀌나 · 쉬는 시간만 아니면 통과인가
   const C0 = calls4(F), D0 = debate2(F, C0, { sp: nn(Pn.sp), tp: nn(Pn.tp), support: mc?.bear?.support, stop: Pn.stop, lastLoss: rc.loss, cost });
   try { const g0 = mc ? blitz_guard({ style: 'SCALP', F, R0: mc.R0, r5: F.tech.r5, btc15: ctx.btc15, cool: rc.cool, drift }) : 1, rr = v => rrOf(nn(Pn.sp), nn(Pn.tp), v) >= mcCfg().plan.minRR;
-    s4 = { k: 'j', m, p: F.px || 0, ...(tv?.bias ? { tv } : {}), ...(dv?.health ? { dv } : {}), v: [A, B, C, D].map(x => (x.veto ? -1 : x.vote)), o: ['TARO', 'DIANA', 'NOVA', 'VIBE'].map(k => (C0[k].ok ? 1 : 0)), s: T.sum, p7: T.p7 ? 1 : 0, p8: T.p8 ? 1 : 0, ...(T.miss.length ? { x: T.miss } : {}), ob: yesOf(C0) >= MO.yes && D0.ok && !g0 && !hot ? 1 : 0, n: nn(bnTag(m)), g: nn(F.flow.kg), z: slip_bps(ob, ML.krw), ...(Pn.sp > 0 && rr(0.13) !== rr(0.18) ? { rr: 1 } : {}), ...(C.cooled ? { cm: 1 } : {}), c5: [F.mood?.fg, F.mood?.rank, F.mood?.surge, F.mood?.bear, F.mood?.up].map(nn), ...(rest.stopCool || rest.again || rc.cool ? { q: team4([A, B, C, crewD({ ...dIn, stopCool: false, again: false })]).ok && !G ? 1 : 0 } : {}) }; } catch { s4 = null; }
-  if (T.ok || T.buys >= C4.q.buys) { const E = debate2(F, { A: { ok: true, why: [A, B, C].find(x => x.vote === 1)?.why }, ...([A, B, C].some(x => x.vote !== 1) ? { B: { ok: false, why: [A, B, C].find(x => x.vote !== 1).why } } : {}) }, { sp: nn(Pn.sp), tp: nn(Pn.tp), support: mc?.bear?.support, stop: Pn.stop, lastLoss: rc.loss, cost }); say('BULL', `${name} 1) ${E.bull[0]} 2) ${E.bull[1]}`); say('BEAR', `${name} 1) ${E.bear[0]} 2) ${E.bear[1]}`); } // 강혁·동헌은 말과 기록만
+    s4 = { k: 'j', m, p: F.px || 0, ...(tv?.bias ? { tv } : {}), ...(dv?.health ? { dv } : {}), ...(nv ? { nv } : {}), ...(vv?.regime ? { vv } : {}), v: [A, B, C, D].map(x => (x.veto ? -1 : x.vote)), ...(bv ? { bv } : {}), ...(ev ? { ev } : {}), ...(live ? { b0: T0v.ok && !G ? 1 : 0, b1: T.ok && !G ? 1 : 0 } : {}) /* 예전 표 · 새 표면 샀나 */, o: ['TARO', 'DIANA', 'NOVA', 'VIBE'].map(k => (C0[k].ok ? 1 : 0)), s: T.sum, p7: T.p7 ? 1 : 0, p8: T.p8 ? 1 : 0, ...(T.miss.length ? { x: T.miss } : {}), ob: yesOf(C0) >= MO.yes && D0.ok && !g0 && !hot ? 1 : 0, n: nn(bnTag(m)), g: nn(F.flow.kg), z: slip_bps(ob, ML.krw), ...(Pn.sp > 0 && rr(0.13) !== rr(0.18) ? { rr: 1 } : {}), ...(C.cooled ? { cm: 1 } : {}), c5: [F.mood?.fg, F.mood?.rank, F.mood?.surge, F.mood?.bear, F.mood?.up].map(nn), ...(rest.stopCool || rest.again || rc.cool ? { q: team4([A, B, C, { ...crewD({ ...dIn, stopCool: false, again: false }), ...(D.pen ? { pen: 1 } : {}) }]).ok && !G ? 1 : 0 } : {}) }; } catch { s4 = null; }
+  if (T.ok || T.buys >= C4.q.buys) { const E = debate2(F, { A: { ok: true, why: [A, B, C].find(x => x.vote === 1)?.why }, ...([A, B, C].some(x => x.vote !== 1) ? { B: { ok: false, why: [A, B, C].find(x => x.vote !== 1).why } } : {}) }, { sp: nn(Pn.sp), tp: nn(Pn.tp), support: mc?.bear?.support, stop: Pn.stop, lastLoss: rc.loss, cost }); say('BULL', `${name} 1) ${live && bv ? bullSay(bv) : E.bull[0]} 2) ${E.bull[1]}`); say('BEAR', `${name} 1) ${live && ev ? ev.counter : E.bear[0]}${live && ev?.fee_drag_ok === false ? ' · 수수료도 못 넘음' : ''} 2) ${E.bear[1]}`); } // 강혁은 무효화 가격이 이미 깨졌을 때, 동헌은 비용을 못 넘을 때만 막음
   if (mc) try { mcSave(mc, decide_risk_verdict(mc.R0), null); } catch { /* 기록만 */ }
+  const bid = ob?.b?.[0]?.[0]; if (live && T.ok && bv?.invalidation && bid > 0 && bid <= bv.invalidation) return no('INVALID', REJECT.INVALID, o, 'ACE'); // 💪 강혁 무효화 가격이 이미 깨짐 (손절선은 안 건드림)
   // ① 승우 1차: 살지 말지 → 스윙·스캘핑 → 가격 (20일 최고가 돌파(C안)면 스윙 · 스윙 자리가 다 찼거나 다른 스윙 신호면 같이 통과한 스캘핑 신호로)
   const wSw = M.primary.suggested_style === 'SWING', full = arr(ENG?.st?.positions).filter(p => p.big4?.c24).length >= SW_RISK.maxOpen, sw = M.primary.signal_code === 'SW_HI20' && !full, alt = wSw && !sw ? c.S.find(s => s.pass_bool && s.suggested_style === 'SCALP') : null, noSw = wSw && !sw && !alt ? (full && M.primary.signal_code === 'SW_HI20' ? 'SWING_FULL' : 'SWING_SHADOW') : '';
   if (T.ok && wSw && virtOn(ctx.cfg)) try { swingAdd({ m, px: F.px, sg: M.primary.signal_code }, now); } catch { /* 기록만 */ }
   const Z = aceBuy(T, noSw ? { code: noSw, why: REJECT[noSw] } : null, alt ? { ...M, primary: alt } : M, sw ? { px: F.px, stop: F.px * (1 - ML.sw.sp / 100), target: F.px * (1 + ML.sw.tp / 100) } : { px: F.px, stop: Pn.stop, target: Pn.target }), tg = D0.arb.tags.length ? { tags: D0.arb.tags } : {}; if (Z.direction !== 'BUY') return { ...no(Z.code, Z.why, { ...o, ...tg }, 'ACE'), ...(T.ok ? {} : { quick: 1 }) };
   const sig = alt || M.primary, sp = sw ? ML.sw.sp : Pn.sp, tp = sw ? ML.sw.tp : Pn.tp, stopPx = Z.stop, tgPx = Z.target, why = `${KO[sig.signal_code]} · 찬성 ${T.buys}명 · 합계 ${T.sum}`, bot = { ...o, ...tg, style: Z.style };
+  if (live && evOf(nn(tp), sw)?.fee_drag_ok === false) return no('FEE_DRAG', REJECT.FEE_DRAG, bot, 'BEAR'); // 🧊 동헌: 비용 0.18% 미달
   if (num(sp) && num(tp)) say('ACE', `1차) ${name}: 사자 (찬성 ${T.buys}명 · 합계 ${T.sum}) → ${sw ? '🌊 스윙' : '⚡ 스캘핑'}. ${r2(F.px)}원 · 손절 −${r2(sp)}%${sw ? ` · 24시간 뒤 +${SW_ABC.flat}% 안 되면 정리 · 최대 72시간` : ` · 목표 +${r2(tp)}%`}. ${sw ? '리스크팀' : '블리츠가드'} 검열 부탁해요`);
   // ② 검열: 스캘핑 → 블리츠가드(도윤) · 스윙 → 리스크팀(서진 절대 차단 4개 → 민호 급락·추격·손익비 → 태오 연패·자리) · 걸리면 안 삼
   if (!sw) { if (alt && recall(T0, m, sig.signal_code, sig.cooldown_sec, now).cool) return no('COOLDOWN', REJECT.COOLDOWN, bot); if (G) return no(G.code, G.why, bot); say('BGRD', `${name}: 🛡 스캘핑 검열 통과 (악재·추격·손익비·매도벽·잔량·그새 오른 값)`); }

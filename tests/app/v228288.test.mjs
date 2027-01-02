@@ -110,4 +110,10 @@ test('순서: 승우 1차 → 스캘핑은 도윤 · 스윙은 리스크팀(서�
   const src = read('app/js/meetone.js'); assert.match(src, /G = n4 \|\| safety_check/); const B = await import('../../app/js/blitzguard.js'), F = { risk: { news: null } }, h = o => B.hard4(F, { news: 0, hv: '', spread: 0.1, bids: 1e8, orderKRW: 6000, bear: {}, ...o })?.code ?? null; assert.deepEqual([h({}), h({ hv: 'x' }), h({ spread: 0.3 }), h({ bids: 100 }), h({ bear: { wall: { distPct: 0.2, x: 5 } } })], [null, 'BAD_NEWS', 'SPREAD_WIDE', 'DEPTH_LOW', 'WALL_NEAR']);
   const W = await import('../../app/js/crewnow.js'); assert.deepEqual([...W.goneOf(S.DEFAULT_SETTINGS)], ['LEVI', 'INSP']);
 });
+test('v228.290 직원 카드 실전: 재윤이 약하다면 안 삼 · 끄면 예전 투표로 삼 · 기록에 둘 다 · 여섯 명 말', async () => {
+  const S4 = await import('../../app/js/shadow4.js'), j = () => S4.s4Book().rows.findLast(r => r.k === 'j');
+  let a = await meet({}, {}, null); assert.equal(a.r.decision, 'BUY'); let r = j(); assert.deepEqual([r.b0, r.b1, r.b], [1, 1, 1]); for (const k of ['tv', 'dv', 'nv', 'bv', 'ev']) assert.ok(r[k], k); assert.equal(r.ev.fee_drag_ok, true); assert.ok(a.said.some(x => x[0] === 'BULL' && /더 오름|약함/.test(x[1]))); assert.deepEqual(a.calls, []);
+  const weak = { ticker: { ...pickR().ticker, value24hKRW: 1e9 } }; a = await meet(weak, {}, null); assert.equal(a.r.decision, 'HOLD'); assert.equal(a.rows.at(-1).blocked_by_gate, 'TEAM_SUM'); r = j(); assert.deepEqual([r.b0, r.b1, r.b, r.v[1], r.dv.liq_ok], [1, 0, undefined, -1, false]);
+  clean(); free(); a = await run(weak, { cardVote: 'off' }, {}, true); assert.equal(a.r.decision, 'BUY', '끄면 예전 투표'); assert.equal(j().b0, undefined);
+});
 after(() => setTimeout(() => process.exit(), 500)); // 진짜 엔진 tick 이 켠 시세 받기 타이머가 시험을 붙잡지 않게

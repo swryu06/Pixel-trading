@@ -14,8 +14,8 @@ test('정한 모양: 방향·점수·핵심 가격·20자 이유 · 5개 시간�
 test('모자라거나 깨진 값은 0으로 안 채움 · 안 터짐', () => {
   for (const x of [undefined, {}, { px: NaN, mx: null, a: null, d1: null }, { px: 1000, mx: { e1: 1, e5: 1 } }, { px: 1000, mx: { e1: NaN, e5: Infinity, sup: NaN, h15: [NaN] }, a: { s4: null } }]) { const c = C.taroCard(x); assert.equal(c.bias, null); assert.equal(c.score, null); assert.equal(C.taroSay(c), ''); assert.doesNotMatch(JSON.stringify(c), /NaN|Infinity/); } assert.equal(C.taroSay(null), '');
 });
-test('기록만: 표 만드는 줄에 안 들어감 · 새 요청 없음 · 방향별 성적 · 화면 · 오래된 줄은 줄임', () => {
-  const m = read('app/js/meetone.js'), T = m.match(/T = team4\(\[A, B, C, D\]\)/); assert.ok(T); assert.ok(m.indexOf('tv = taroCard(') > T.index); const rest = m.replace(/let tv = null; try \{ tv = taroCard.*/, '').match(/\btv\b/g); assert.equal(rest.length, 3, '말과 기록에만'); assert.doesNotMatch(C.taroCard.toString(), /candles|fetch|await/);
+test('새 요청 없음 · 방향별 성적 · 화면 · 오래된 줄은 줄임', () => {
+  assert.doesNotMatch(C.taroCard.toString(), /candles|fetch|await/);
   const c = C.taroCard(IN), now = Date.now(), rows = Array.from({ length: 205 }, (_, i) => ({ t: now, k: 'j', m: 'KRW-' + i, p: 1, v: [1, 1, 1, 1], o: [1, 1, 1, 1], tv: c, y: [null, i % 2, null, null] })); S4.s4Put({ rows, day: {} }, now); const b = S4.s4Book(); assert.equal(b.rows[0].tv.tf, undefined); assert.equal(b.rows[0].tv.bias, 'BULL'); assert.ok(b.rows.at(-1).tv.tf);
   assert.deepEqual(S4.tvStat(b.rows)[0], { k: 'BULL', n: 205, all: 205, y: 0.5 }); const h = S4.s4Html(b, now); assert.match(h, /민재 차트 방향과 결과/); assert.match(h, /받쳐주는 값/); assert.doesNotMatch(h, /undefined|NaN/); assert.doesNotMatch(S4.s4Html({ rows: [], day: {} }, now), /undefined|NaN/);
 });
@@ -26,7 +26,7 @@ test('재윤: 튼튼·약함 · 점수 · 사고팔기 쉬움 · 20자 이유 ·
   for (const x of [undefined, {}, { val: NaN, cap: Infinity, b: null }, { val: 1e10, b: { sp: NaN } }]) { const q = C.dianaCard(x); assert.deepEqual([q.health, q.score, q.liq_ok], [null, null, null]); assert.equal(C.dianaSay(q), ''); assert.doesNotMatch(JSON.stringify(q), /NaN|Infinity/); }
   for (const x of [c, k({ val: 1, cap: 1, b: { sp: 1, dep: 1, str: 1 } })]) assert.ok(x.reason.length <= 20, x.reason); assert.match(C.dianaSay(c), /체력 튼튼 · 하루 거래 200억 · 시총 50,000억/); assert.doesNotMatch(C.dianaSay(c), /목표|차트|\d점/);
 });
-test('재윤도 기록만: 표에 안 들어감 · 체력별 성적 · 화면', () => {
-  const m = read('app/js/meetone.js'); assert.ok(m.indexOf('dv = dianaCard(') > m.indexOf('T = team4([A, B, C, D])')); assert.equal(m.replace(/let dv = null; try \{ dv = dianaCard.*/, '').match(/\bdv\b/g).length, 3); assert.doesNotMatch(C.dianaCard.toString(), /fetch|await/);
+test('재윤 체력별 성적 · 화면', () => {
+  assert.doesNotMatch(C.dianaCard.toString(), /fetch|await/);
   const now = Date.now(), c = C.dianaCard(D), rows = Array.from({ length: 205 }, (_, i) => ({ t: now, k: 'j', m: 'KRW-' + i, p: 1, v: [1, 1, 1, 1], o: [1, 1, 1, 1], dv: c, y: [null, 1, null, null] })); S4.s4Put({ rows, day: {} }, now); const b = S4.s4Book(); assert.equal(b.rows[0].dv.pt, undefined); assert.equal(b.rows[0].tv, undefined); assert.ok(b.rows.at(-1).dv.pt); assert.deepEqual(S4.dvStat(b.rows)[0], { k: 'STRONG', n: 205, all: 205, y: 1 }); const h = S4.s4Html(b, now); assert.match(h, /재윤 코인 체력과 결과/); assert.match(h, /50,000억 원/); assert.doesNotMatch(h, /undefined|NaN/);
 });

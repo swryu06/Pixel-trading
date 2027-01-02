@@ -29,6 +29,21 @@ export function gcRule(arts, now = Date.now()) {
   if (big) return { verdict: 'NEUTRAL', kind: 'HIGH_IMPACT_CANDIDATE', tags: ['BIG_WORD'], why: t(big), n };
   return { verdict: 'NEUTRAL', kind: 'CLEAR', tags: ['PLAIN'], why: t(A[0]), n };
 }
+// 🗞 v228.290 기찬 뉴스 카드 (기록·말만 · 막는 기준은 crewD 그대로 · 새 요청 0 · AI 0) → { tag, impact 0~1, veto_flag, reason 20자 안 }
+//  news: 이 회의의 뉴스 판정 · hv: 큰 악재 글 · warn: 유의 목록 글 ('' 괜찮음) · veto: 기찬이 실제로 막은 까닭 코드 · 매크로: 그 코인 일이 아니라 시장 전체 일 · 소문만 있으면 영향 절반
+export const MACRO = /금리|FOMC|연준|파월|CPI|PPI|물가|고용\s*지표|비농업|GDP|관세|환율|국채|기준금리|\bFed\b/i, RUMOR = /루머|소문|미확인|확인되지\s*않|관측|썰|추측|rumou?r|reportedly|unconfirmed/i;
+export const IMP = Object.freeze({ veto: 1, NEG: 0.6, POS: 0.5, mix: 0.5, MACRO: 0.4, big: 0.3, plain: 0.1, many: 0.1, rumor: 0.5 });
+export function novaCard({ news, hv = '', arts = [], warn = '', veto = '', now = Date.now() } = {}) {
+  const A = (Array.isArray(arts) ? arts : []).filter(a => a?.title && !(+a.at > now) && !(+a.at > 0 && now - a.at > GC.maxH * 3600e3)), n = A.length, v = news?.verdict, no = veto === 'WARNING' || veto === 'BAD_NEWS', lost = /못 읽음/.test(String(warn || '')), out = (tag, impact, reason, o = {}) => ({ tag, impact: Math.round(Math.min(1, Math.max(0, impact)) * 100) / 100, veto_flag: no, reason: reason.slice(0, 20), n, ...o });
+  if (warn && !lost) return out('NEG', IMP.veto, '유의·거래지원 경고'); if (hv || v === 'BLOCK_BAD_NEWS') return out('NEG', IMP.veto, '큰 악재 기사');
+  if (!n) return out('NONE', 0, lost ? '유의 목록 못 읽음' : '새 소식 없음');
+  const mac = A.filter(a => MACRO.test(a.title)).length, rum = A.every(a => RUMOR.test(`${a.title} ${a.summary || ''}`)), k = (rum ? IMP.rumor : 1), up = n >= 3 ? IMP.many : 0, R = rum ? { rumor: 1 } : {}, w = rum ? ' (소문)' : '';
+  if (mac === n) return out('MACRO', (IMP.MACRO + up) * k, `시장 전체 소식${w}`, R); if (v === 'BEARISH') return out('NEG', (IMP.NEG + up) * k, `악재 기사${w}`, R); if (v === 'BULLISH') return out('POS', (IMP.POS + up) * k, `호재 기사${w}`, R);
+  if (news?.kind === 'AMBIGUOUS') return out('NONE', IMP.mix * k, `호재·악재 섞임${w}`, { ...R, mix: 1 }); if (mac) return out('MACRO', (IMP.MACRO + up) * k, `시장 전체 소식${w}`, R);
+  return out('NONE', (news?.kind === 'HIGH_IMPACT_CANDIDATE' ? IMP.big : IMP.plain) * k, news?.kind === 'HIGH_IMPACT_CANDIDATE' ? `방향 모를 큰 소식${w}` : `보통 소식${w}`, R);
+}
+export const TAGKO = Object.freeze({ POS: '호재', NEG: '악재', MACRO: '매크로', NONE: '없음' });
+export const novaSay = c => (c && (c.tag !== 'NONE' || c.mix) ? ` · 뉴스 ${c.mix ? '섞임' : TAGKO[c.tag]} · 영향 ${c.impact >= 0.7 ? '큼' : c.impact >= 0.4 ? '보통' : '작음'}${c.rumor ? ' · 소문이라 낮춰 봄' : ''}` : '');
 const MEMO = new Map(); export const gcReset = () => MEMO.clear();
 const SCHEMA = { type: 'object', properties: { verdict: { type: 'string', enum: [...V4] }, why: { type: 'string' } }, required: ['verdict', 'why'], additionalProperties: false };
 // ask: AI 부르는 함수 (잠겨 있으면 null) · cyc: { n } 이 회의에서 부른 수

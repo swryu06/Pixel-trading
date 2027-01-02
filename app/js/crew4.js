@@ -65,6 +65,15 @@ export function crewC({ pn, up60, atr15, crowd = '' } = {}) {
   const miss = lost(x), t = `1시간 ${num(up60) ? sg(up60) : '–'} · 기대폭 ${exp ?? '–'}% · 흔들림 ${num(pn) ? `${Math.round(pn)}%` : '–'}`; if (miss.length) return V('VIBE', null, t, { miss, x });
   const v = up60 >= C.hot || exp < C.low ? -1 : exp >= C.good ? 1 : 0; return v === 1 && crowd ? V('VIBE', 0, `${t} · 커뮤니티 과열이라 찬성 대신 보류 (${crowd})`, { x, cooled: 1 }) : V('VIBE', v, t, { x });
 }
+// 🌡 v228.290 영민 심리 카드 (기록·말만 · 표는 crewC 그대로 · 새 요청 0) · hot: crowdHot 글 ('' 과열 아님) · c: { fg 공포·탐욕, surge 글 배수, rank 인기 검색, bear 약세 글 %, up 투표 오름 % }
+//  score: 군중이 얼마나 뜨거운가 (−1 얼어붙음 ~ 1 달아오름) · 아는 것만 평균 · 2가지 이상 알아야 냄 · cooled: 이번에 찬성을 보류로 낮췄나
+export function vibeCard({ c = {}, up60 = null, hot = '', cooled = 0 } = {}) {
+  const q = c || {}, cl = v => Math.max(-1, Math.min(1, v)), pc = v => num(v) && v >= 0 && v <= 100, K = [pc(q.fg) && cl((q.fg - 50) / 50), num(up60) && cl(up60 / C4.c.hot), num(q.surge) && q.surge >= 0 && cl((q.surge - 1) / (C4.c.surge - 1)), pc(q.up) && cl((q.up - 50) / 50), pc(q.bear) && cl(-q.bear / 50)].filter(num);
+  const score = K.length >= 2 ? r2(avg(K)) : null, regime = hot ? 'OVERHEAT' : !pc(q.fg) && score == null ? null : pc(q.fg) ? (q.fg >= 75 ? 'GREED' : q.fg <= 25 ? 'FEAR' : 'NEUTRAL') : 'NEUTRAL';
+  return { regime, score, reason: (regime === 'OVERHEAT' ? '오른 뒤 군중이 몰림' : regime === 'GREED' ? '시장이 탐욕 상태' : regime === 'FEAR' ? '시장이 공포 상태' : regime ? '치우침 없음' : '심리 자료 모자람').slice(0, 20), ...(cooled ? { cooled: 1 } : {}) };
+}
+const RG = { OVERHEAT: '과열', GREED: '탐욕', FEAR: '공포', NEUTRAL: '중립' };
+export const vibeSay = c => (c?.regime ? ` · 심리 ${RG[c.regime]}` : '');
 // ── D 기찬: 막기만 ── 🪙 v228.287 비트코인은 안 봄 (대표님: 50일 평균·15분 급락 모두 뺌) · 그 코인 것만
 export function crewD({ warn = '', bad = '', r5, stopCool = false, again = false, cool = false } = {}) {
   const C = C4.d, x = { r5: num(r5) ? r5 : null }, no = (c, w) => V('NOVA', -1, w, { veto: c, x });
@@ -76,13 +85,39 @@ export function crewD({ warn = '', bad = '', r5, stopCool = false, again = false
 }
 // ── 합의 ── A·B·C 찬성 2명↑ 그리고 합계 0.8↑ (찬성 +0.5 · 보류 0 · 반대 −0.5)
 export function team4([A, B, C, D]) {
-  const Q = C4.q, T = [A, B, C], buys = T.filter(x => x.vote === 1).length, outs = T.filter(x => x.vote === -1).length, gone = T.filter(x => x.vote == null).length, sum = r2(T.reduce((a, x) => a + (x.vote || 0) * Q.w, 0)), all = [D, B, C, A], v = all.find(x => x.veto), miss = [A, B, C, D].flatMap(x => x.miss.map(k => `${x.who}.${k}`));
+  const Q = C4.q, T = [A, B, C], buys = T.filter(x => x.vote === 1).length, outs = T.filter(x => x.vote === -1).length, gone = T.filter(x => x.vote == null).length, sum = r2(T.reduce((a, x) => a + (x.vote || 0) * Q.w, 0) - (D.pen ? Q.w : 0) /* 🎴 확인된 악재 기사 */), all = [D, B, C, A], v = all.find(x => x.veto), miss = [A, B, C, D].flatMap(x => x.miss.map(k => `${x.who}.${k}`));
   const bad = D.vote == null || gone > 0; // 🔒 자료가 하나라도 빠지면 안 삼: 빠진 표를 0점으로 치면 있던 반대가 사라짐
   const ok = s => buys >= Q.buys && sum >= s - 1e-9, code = v ? v.veto : bad ? 'MISSING' : buys < Q.buys ? 'QUORUM' : !ok(Q.sum) ? 'TEAM_SUM' : null;
   const why = v ? v.why : code === 'MISSING' ? `자료가 빠짐 (${[A, B, C, D].filter(x => x.vote == null).map(x => x.why).join(' · ')})` : code === 'QUORUM' ? `찬성 ${buys}명 (2명 이상이어야 함)` : code === 'TEAM_SUM' ? `합계 ${sum} (0.8 이상이어야 함)` : '';
   return { ok: !code, code, why, buys, outs, sum, miss, p7: !v && !bad && ok(Q.alt), p8: !v && !bad && ok(Q.sum), cnt: `${buys}:${outs}`, calls: Object.fromEntries([A, B, C, D].map(x => [x.who, x])) };
 }
 
+// ── 🎴 v228.290 카드를 실전 표로 (대표님 승인 · ⚙ cardVote 'on' | 'off' 면 예전 표 그대로) ── 막기(veto)와 빠진 자료(null)는 카드가 절대 못 바꿈
+//  민재: 5개 시간대 방향 상승 찬성 · 보합 보류 · 하락 반대 (20일 최고가에서 25% 넘게 떨어졌으면 그대로 반대)
+//  재윤: 튼튼 + 사고팔기 쉬움 + 파는 힘이 세지 않음 → 찬성 · 약함이거나 사고팔기 어렵거나 예전 기준 반대 → 반대 · 나머지 보류
+//  영민: 예전 표 그대로 + 군중 온도 0.8 이상이면 찬성을 보류로 · 기찬: 확인된 악재 기사(소문 아님)면 합계 −0.5 (찬성표는 없음)
+export const cardOn = cfg => cfg?.cardVote !== 'off', CV = frz({ hot: 0.8, neg: 0.5 });
+export function cardVotes([A, B, C, D], { tv, dv, vv, nv } = {}) {
+  const set = (x, v, w) => (v === x.vote ? x : { ...x, vote: v, why: w ? `${x.why} → ${w}` : x.why, old: x.vote }), keep = x => x.veto || x.vote == null;
+  const a = keep(A) || !tv?.bias ? A : set(A, num(A.x?.gap) && A.x.gap <= C4.a.far ? -1 : tv.bias === 'BULL' ? 1 : tv.bias === 'BEAR' ? -1 : 0, '');
+  const b = keep(B) || !dv?.health ? B : set(B, B.vote === -1 || dv.health === 'WEAK' || dv.liq_ok === false ? -1 : dv.liq_ok === true && num(B.x?.imb) && B.x.imb >= C4.b.ok ? 1 : 0, '');
+  const c = keep(C) || C.vote !== 1 || !(vv?.score >= CV.hot) ? C : { ...set(C, 0, '군중이 너무 뜨거움'), cooled: 1 };
+  const neg = !D.veto && D.vote != null && nv?.tag === 'NEG' && !nv.rumor && nv.impact >= CV.neg; return [a, b, c, neg ? { ...D, pen: 1, why: '확인된 악재 기사라 합계를 낮춤' } : D];
+}
+// 💪 강혁 카드 (네 사람 카드만 씀 · 없는 숫자는 안 만듦) → { thesis 30자, trigger 넘으면 상승, invalidation 깨지면 끝, conv 0~1 네 사람 방향이 같은 만큼 }
+export function bullCard({ tv, dv, vv, nv } = {}) {
+  const S = [tv?.score, dv?.score, num(vv?.score) ? Math.min(vv.score, CV.hot - vv.score) : null, nv?.tag === 'POS' ? nv.impact : nv?.tag === 'NEG' ? -nv.impact : null].filter(num), T = [tv?.bias === 'BULL' && '차트 상승', dv?.health === 'STRONG' && '체력 튼튼', nv?.tag === 'POS' && '호재', vv?.regime && vv.regime !== 'OVERHEAT' && '과열 아님'].filter(Boolean), pos = v => (num(v) && v > 0 ? v : null);
+  return { thesis: (T.length ? `${T.slice(0, 3).join('·')}이면 더 오름` : '오를 근거가 약함').slice(0, 30), trigger: pos(tv?.res), invalidation: pos(tv?.sup), conv: S.length >= 2 ? r2(Math.max(0, Math.min(1, avg(S)))) : null };
+}
+const wonT = v => (v >= 100 ? Math.round(v).toLocaleString('ko-KR') : String(+v.toPrecision(4)));
+export const bullSay = c => `${c.thesis}${c.trigger ? ` · ${wonT(c.trigger)}원 넘으면 상승` : ''}${c.invalidation ? ` · ${wonT(c.invalidation)}원 깨지면 끝` : ''}`;
+// 🧊 동헌 카드 (네 사람 카드 + 강혁 말) → { counter 30자, downside_risk 0~1 기록만, fee_drag_ok 목표와 1시간 기대폭이 비용을 넘나 | null 모름 } · swing: 72시간이라 1시간 기대폭은 안 봄
+export function bearCard({ tv, dv, vv, nv, bull, px = null, imb = null, exp = null, tp = null, cost = null, swing = false } = {}) {
+  const near = num(bull?.trigger) && px > 0 ? r2((bull.trigger / px - 1) * 100) : null;
+  const w = nv?.tag === 'NEG' ? '악재 기사가 있어 더 빠질 수 있음' : tv?.bias === 'BEAR' ? '차트가 아직 하락 쪽임' : dv?.health === 'WEAK' ? `${dv.reason}이라 팔기 어려울 수 있음` : vv?.regime === 'OVERHEAT' ? '뒤늦게 몰린 자리라 함정일 수 있음' : num(imb) && imb < C4.b.ok ? '파는 쪽이 많아 나쁜 체결일 수 있음' : near != null && near < 0.3 ? `바로 위 ${near}%에 막히는 가격` : bull?.invalidation == null ? '받쳐주는 가격을 못 찾음' : '큰 반박 없음';
+  const R = [num(tv?.score) ? (1 - tv.score) / 2 : null, num(dv?.score) ? (1 - dv.score) / 2 : null, vv?.regime ? (vv.regime === 'OVERHEAT' ? 1 : 0.3) : null, nv?.tag === 'NEG' ? nv.impact : null].filter(num);
+  return { counter: w.slice(0, 30), downside_risk: R.length >= 2 ? r2(avg(R)) : null, fee_drag_ok: !num(tp) || !num(cost) ? null : tp > cost && (swing || !num(exp) || exp > cost) };
+}
 // ── 봉 받기 (기억: 코인 10분) ── 만들어지는 봉은 뺌 · 못 받으면 null (회의는 결측으로 봄)
 //  🔧 v228.286 api.candles 는 오래된 봉 먼저 (bithumb.js asBars 가 이미 뒤집음) · 예전엔 최신 먼저로 읽어 기울기가 거꾸로였음
 const M = { h: new Map(), b: null }; export const c4Reset = () => { M.h.clear(); M.b = null; };

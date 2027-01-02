@@ -793,6 +793,7 @@ export const DEFAULT_SETTINGS = {
   talkFix: 'on',                 // 🗣 v228.253 토론팀 새 규칙: 동헌 매도벽 중복 감점 뺌 · 강혁 매수 힘 3개면 중간 목표 · v228.254 윗꼬리 완화 · 목표 최소폭 비용 3배: 'on' | 'off' (meetcode.js · talkfix.js)
   twoTier: 'on',                 // 🚦 v228.258 거절 2단계: 절대 차단 4개만 막고 나머지는 6,000원 통과 'on' | 'off' (twotier.js)
   confScore: 'shadow',           // 🎯 v228.271 새 확신 점수: 'shadow' 기록만 (매수·금액에 안 씀) | 'off' (confscore.js)
+  cardVote: 'on',                // 🎴 v228.290 직원 카드를 실전 투표에 씀: 'on' | 'off' 예전 투표 (crew4.js)
   swingC: 'on',                  // 🌊 v228.288 스윙 실전 C안 + 가상 스윙·가상 손절 끔: 'on' | 'off' (swlive.js)
   swingLab: 'shadow',            // 🌊 v228.273 스윙 엔진 1단계: 'shadow' 가상 매매 기록만 (진짜 주문 없음) | 'off' (swing.js)
   levLab: 'on',                  // 🎚 v228.269 실험실: 회의 매수 레버리지 비교 (기록만) 'on' | 'off' (levlab.js)
