@@ -36,21 +36,21 @@ test('회의는 비트코인 50일 평균 위에서만 삼 · 15분 급락은 �
 });
 test('진짜 엔진: 비트코인 −3% 에도 회의는 주문까지 감 · 코드 매수(유진 등)는 예전처럼 막힘 · 다른 관문은 그대로', async () => {
   clean(); const x = eng(); x.e.btc15 = () => -3; assert.match(x.e.block(x.e.ph()), /BTC/); assert.match(x.e.blockOrd(x.e.ph(), 'KRW-AAA'), /BTC/);
-  assert.equal(await x.e.propose(R()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000]); assert.equal(x.e.btc15(), -3, '원래대로 돌아옴'); assert.match(x.e.block(x.e.ph()), /BTC/); assert.match(x.e.blockOrd(x.e.ph(), 'KRW-AAA'), /BTC/, '산 뒤 코드 매수는 다시 막힘');
+  assert.equal(await x.e.propose(R()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [15000]); assert.equal(x.e.btc15(), -3, '원래대로 돌아옴'); assert.match(x.e.block(x.e.ph()), /BTC/); assert.match(x.e.blockOrd(x.e.ph(), 'KRW-AAA'), /BTC/, '산 뒤 코드 매수는 다시 막힘');
   clean(); const k = eng(); k.e.btc15 = () => -3; k.e.st.kill = true; assert.notEqual(await k.e.propose(R()), 'buy'); assert.deepEqual(k.buys, []);
   clean(); const q = eng({ maxOpen: 1 }, { positions: [{ id: 'z', market: 'KRW-Z', name: 'z', entry: 1, qty: 9000, cost: 9000, stop: 0.9, target: 2, openedAt: Date.now() }] }); q.e.btc15 = () => -3; assert.notEqual(await q.e.propose(R()), 'buy'); assert.deepEqual(q.buys, []);
 });
 test('진짜 엔진: 회의 열기 첫 점검도 비트코인을 안 봄 · 끄면 예전처럼 막힘', async () => {
   for (const [v, n] of [['on', false], ['off', true]]) { clean(); const x = eng({ meetOne: v }); x.e.btc15 = () => -3; let bl = []; const o = x.e.block; x.e.block = function (...a) { const r = o.apply(this, a); bl.push(r); return r; }; x.e.snapshot = async () => { throw new Error('여기까지'); }; await x.e.cycle().catch(() => {}); assert.ok(bl.length, v); assert.equal(/BTC/.test(String(bl[0])), n, `${v} ${bl[0]}`); }
 });
-test('스윙 실전: 6,000원 · 손절 1.2% · 고정 목표 없음 · 20분·60분·4시간에 안 팖 · 손절/목표/72시간은 바로 · 매도 회의 없음', async () => {
-  const buy = async () => { clean(); const x = eng(); x.e.btc15 = () => -3; assert.equal(await x.e.propose(SWR()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000]); return [x, x.e.st.positions[0]]; };
+test('스윙 실전: 15,000원 · 손절 1.2% · 고정 목표 없음 · 20분·60분·4시간에 안 팖 · 손절/목표/72시간은 바로 · 매도 회의 없음', async () => {
+  const buy = async () => { clean(); const x = eng(); x.e.btc15 = () => -3; assert.equal(await x.e.propose(SWR()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [15000]); return [x, x.e.st.positions[0]]; };
   let [x, p] = await buy(); assert.equal(p.ai.sw, 1); assert.equal(p.big4.sw, 1); assert.equal(p.maxMin, 4320); assert.ok(Math.abs(p.stop / p.entry - 0.988) < 1e-6, String(p.stop)); assert.ok(Math.abs(p.target / p.entry - 2) < 1e-3); assert.equal(O.moPos(p, x.e.cfg), false);
   const t0 = +p.openedAt || Date.parse(p.openedAt), ck = (px, m) => RK.checkExit(p, px, { phase: 'trade' }, x.e.cfg, t0 + m * MIN); for (const m of [1, 21, 61, 241, 1441, 4319]) assert.ok(!ck(p.entry * 0.995, m), `${m}분 ${ck(p.entry * 0.995, m)}`); assert.ok(!ck(p.entry * 1.04, 300)); assert.ok(ck(p.entry, 4321)); const st = p.stop; x.e.prices['KRW-AAA'] = p.entry * 1.03; await x.e.fastCheck(p, p.entry * 1.03); assert.equal(x.sells.length, 0); assert.equal(p.stop, st, '본전으로 당기지 않음');
   await O.moWatch(x.e, p, p.entry * 0.995, Date.now() + 1e6); await x.e.fastCheck(p, p.entry * 2.01); assert.deepEqual(x.sells.map(s => s[0]), ['target']);
   [x, p] = await buy(); x.e.prices['KRW-AAA'] = p.stop * 0.999; await x.e.fastCheck(p, p.stop * 0.999); assert.deepEqual(x.sells.map(s => s[0]), ['stop']);
   assert.ok(!x.says.some(t => /🐘|4시간/.test(t)), x.says.join('|'));
-  clean(); const y = eng({ meetKrw: 'risk' }); assert.equal(await y.e.propose(SWR({ plan: { sp: 3, tp: 6, size_pct: 100 } })), 'buy', y.says.join('|')); assert.ok(y.buys[0] <= 6000); assert.ok(y.e.st.positions[0].stop / y.e.st.positions[0].entry >= 0.988 - 1e-6, '손절 상한 1.2%');
+  clean(); const y = eng({ meetKrw: 'risk' }); assert.equal(await y.e.propose(SWR({ plan: { sp: 3, tp: 6, size_pct: 100 } })), 'buy', y.says.join('|')); assert.ok(y.buys[0] <= 15000); assert.ok(y.e.st.positions[0].stop / y.e.st.positions[0].entry >= 0.988 - 1e-6, '손절 상한 1.2%');
 });
 test('비트코인 급락 알림: 스윙 손절선은 안 당기고 · 스캘핑 보유는 예전처럼 · 말은 사실대로', async () => {
   clean(); const x = eng(); await x.e.propose(SWR()); const p = x.e.st.positions[0]; x.e.btc15 = () => -3; x.says.length = 0; const c = { ...p, id: 'c', big4: undefined, market: 'KRW-C', name: '씨', stop: 990, entry: 1000 }; x.e.st.positions.push(c); x.e.polls = [{ at: Date.now(), px: { 'KRW-AAA': 1000, 'KRW-C': 1000 } }]; const s = p.stop; x.e.btcWatch(); assert.equal(p.stop, s); assert.ok(c.stop > 990, '스캘핑은 예전처럼'); assert.ok(x.says.some(t => /회의 매수는 그대로/.test(t)), x.says.join('|')); assert.equal(p.scalp, true); assert.ok(!x.says.some(t => /회복할 때까지 새로 사지/.test(t)), x.says.join('|'));

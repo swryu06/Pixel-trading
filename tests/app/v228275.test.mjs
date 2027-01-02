@@ -49,8 +49,8 @@ function eng(cfg = {}, st = {}) {
   e.api = { ticker: async m => [{ market: m, trade_price: 1000 }], warnings: async () => [], candles: async () => [], orderbook: async () => [], ticks: async () => [] }; return { e, buys, says };
 }
 const R = (o = {}) => ({ ml: 1, decision: 'BUY', market: 'KRW-AAA', name: '에이', pick: pickR(), plan: { sp: 0.9, tp: 1.8, size_pct: 100 }, zen: { thesis: 't', invalidation: 'i' }, ace: { decision: 'BUY', confidence: 12 }, via: 'meet', ...o });
-test('진짜 엔진: 늘 6,000원 · 손절 상한 1.2% · 꼬리표', async () => {
-  for (const sp of [0.3, 0.9, 1.2, 3]) { mem.clear(); const x = eng(); x.e.mlId = ''; const b0 = x.e.brdKrw; x.e.brdKrw = (m, k, p) => { b0?.call(x.e, m, k, p); return k / 2; }; assert.equal(await x.e.propose(R({ plan: { sp, tp: 1.8 } })), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000], x.says.join('|')); const p = x.e.st.positions[0]; assert.equal(p.ai.ml, 1); assert.ok((1 - p.stop / p.entry) * 100 <= 1.2001); }
+test('진짜 엔진: 늘 15,000원 · 손절 상한 1.2% · 꼬리표', async () => {
+  for (const sp of [0.3, 0.9, 1.2, 3]) { mem.clear(); const x = eng(); x.e.mlId = ''; const b0 = x.e.brdKrw; x.e.brdKrw = (m, k, p) => { b0?.call(x.e, m, k, p); return k / 2; }; assert.equal(await x.e.propose(R({ plan: { sp, tp: 1.8 } })), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [15000], x.says.join('|')); const p = x.e.st.positions[0]; assert.equal(p.ai.ml, 1); assert.ok((1 - p.stop / p.entry) * 100 <= 1.2001); }
 });
 test('진짜 엔진: 우회로·안전장치', async () => {
   mem.clear(); let x = eng(); assert.equal(await x.e.propose(R({ ml: undefined })), 'block', '4단계를 안 거친 회의 매수'); assert.equal(await x.e.propose(R({ decision: 'HOLD' })), 'block'); assert.equal(await x.e.scout(pickR(), 90, 50), undefined); assert.deepEqual(x.buys, []);

@@ -75,8 +75,8 @@ test('가상 손익: 15분·1시간·4시간·72시간 · 못 재면 x · 역방
   const R = Array.from({ length: 80 }, (_, i) => ({ k: 'j', v: [i % 2, 1 - (i % 2), 0, 0], y: [null, i % 2 ? -1 : 1, null, null] })), V = D.revStat(R); assert.deepEqual([V[0].win[1].d, V[0].win[1].rev, V[1].win[1].rev], [-2, true, false]);
   clean(); D.s4Add({ rows: [{ ...r, b: 1 }] }); assert.equal(D.s4Fail('KRW-A', '', '동시 보유 30개 한도'), 'max_open'); assert.deepEqual([D.s4Book().rows[0].b, D.s4Book().rows[0].c], [undefined, 'max_open']);
 });
-test('6,000원 고정: 옮기기 · 더 큰 값을 골라도 관문 전엔 6,000원 · 예전 백업도', () => {
-  assert.deepEqual([saved.meetKrw, saved.m6V1], ['6000', 1]); assert.equal(S.DEFAULT_SETTINGS.meetKrw, '6000'); assert.match(read('app/js/backup.js'), /m6V1 >= 1\)\) m6FixS\(o\)/); clean(); assert.equal(L.moGate().ok, false); const rows = (o, n = 120) => ({ rows: Array.from({ length: n }, (_, i) => ({ t: 1e12 + i * 4 * H, m: 'KRW-C' + i, ok: 1, y: 0.5, o })), bn: [], bnAt: 0 }); assert.equal(L.moGate(rows(1)).ok, false, '예전 규칙 기록은 안 셈'); assert.equal(L.moGate(rows(2)).ok, true); assert.equal(L.moGate(rows(2, 99)).ok, false);
+test('15,000원 고정: 옮기기 · 더 큰 값을 골라도 관문 전엔 15,000원 · 예전 백업도', () => {
+  assert.deepEqual([saved.meetKrw, saved.m6V1], ['15000', 2]); assert.equal(S.DEFAULT_SETTINGS.meetKrw, '15000'); assert.match(read('app/js/backup.js'), /m6V1 >= 2\)\) m6FixS\(o\)/); clean(); assert.equal(L.moGate().ok, false); const rows = (o, n = 120) => ({ rows: Array.from({ length: n }, (_, i) => ({ t: 1e12 + i * 4 * H, m: 'KRW-C' + i, ok: 1, y: 0.5, o })), bn: [], bnAt: 0 }); assert.equal(L.moGate(rows(1)).ok, false, '예전 규칙 기록은 안 셈'); assert.equal(L.moGate(rows(2)).ok, true); assert.equal(L.moGate(rows(2, 99)).ok, false);
 });
 test('사기 바로 앞: 새 호가가 15초 넘게 낡으면 안 삼 · 재진입 · 주문 길에서 막힌 것도 셈', async () => {
   clean(); const e = { cfg: { mode: 'dry' }, st: { positions: [] }, api: {} }, R = () => ({ market: 'KRW-AAA', sg: 'SW_PB_MA', ts: Date.now(), pick: pickR() }), ob = ago => ({ orderbook: async () => [{ market: 'KRW-AAA', timestamp: Date.now() - ago, orderbook_units: [{ ask_price: 1001, bid_price: 1000 }] }] });

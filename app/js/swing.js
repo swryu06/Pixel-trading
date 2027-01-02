@@ -179,7 +179,7 @@ export function swCard(cfg, { art = '', badge = '' } = {}) {
   const hd = `<div class="zc"><div class="zh">${art}<h3>🌊 스윙 엔진</h3>${badge}</div>`; if (!swOn(cfg)) return `${hd}<p class="empty">⚙ 설정에서 꺼 두었어요.</p></div>`;
   if (swingC(cfg)) { // 🌊 v228.288 실전 C안
     const b = swBook(), L = b.rows.filter(r => ['live', 'miss', 'wait'].includes(r.s)).slice(-8).reverse();
-    return `${hd}<p><b>실전이에요. 한 번에 6,000원씩 사요.</b></p><p class="note">거래대금 상위 ${SW.top}개 코인이 20일 최고가를 넘고, 비트코인이 50일 평균 위면 회의를 열어요. 4명이 투표하고, 사기로 하면 승우가 스윙으로 사요. 손절 −1.2%, 24시간 뒤 +${SW_ABC.flat}%가 안 되면 정리, 아니면 72시간까지 들고 가요. 동시에 ${SW_RISK.maxOpen}개, 같은 코인은 3일 쉬어요.</p><p class="note">가상 매매와 A·B·C 비교는 꺼졌어요.</p>`
+    return `${hd}<p><b>실전이에요. 한 번에 15,000원씩 사요.</b></p><p class="note">거래대금 상위 ${SW.top}개 코인이 20일 최고가를 넘고, 비트코인이 50일 평균 위면 회의를 열어요. 4명이 투표하고, 사기로 하면 승우가 스윙으로 사요. 손절 −1.2%, 24시간 뒤 +${SW_ABC.flat}%가 안 되면 정리, 아니면 72시간까지 들고 가요. 동시에 ${SW_RISK.maxOpen}개, 같은 코인은 3일 쉬어요.</p><p class="note">가상 매매와 A·B·C 비교는 꺼졌어요.</p>`
       + (L.length ? `<b>최근 신호</b>${L.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${{ live: '샀음', miss: '안 삼', wait: '회의 중' }[r.s]}</b><span>${r.s === 'live' ? '' : WHY[r.y] || ''}</span></div><small>${day(r.T)}</small></div>`).join('')}` : `<p class="empty">${b.since ? '아직 신호가 없어요.' : '빗썸 시세를 받는 중이에요.'}</p>`) + '</div>';
   }
   const b = swBook(), g = swGate(b.rows), goal = g.n >= SW_GATE.n ? SW_GATE.n2 : SW_GATE.n, O = b.rows.filter(r => r.s === 'open'), K = b.rows.filter(r => r.s === 'done' || r.s === 'miss').slice(-8).reverse(), left = g.C.filter(c => !c[2]).length, row = (k, v, c = '') => `<tr><td>${k}</td><td class="${c}">${v}</td></tr>`;

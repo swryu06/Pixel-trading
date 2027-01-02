@@ -46,8 +46,8 @@ test('스윙도 투표·안전검사를 그대로 거침: 찬성 모자람 · �
   a = await meet({}, { btc50: false }); assert.equal(a.r.decision, 'HOLD'); a = await meet({ obk: { a: Array.from({ length: 10 }, (_, i) => [1001 + i, i === 1 ? 9e8 : 2e6]), b: pickR().obk.b, sp: 0.1 } }); assert.equal(a.r.decision, 'HOLD', JSON.stringify(a.said.slice(-4)));
 });
 const buy = async (c, s) => { const a = await meet(); const x = eng(c, s); last = x.e; x.e.timer = 1; const o = await x.e.propose(LR(a.r)); return { x, o, p: x.e.st.positions.find(p => p.market === 'KRW-AAA') }; };
-test('진짜 엔진: 6,000원 · 손절 1.2% · 고정 목표 없음 · 72시간 · 멈춤·하루 손실 한도는 그대로', async () => {
-  const { x, o, p } = await buy({ meetKrw: 'risk' }); assert.equal(o, 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000]); assert.deepEqual([p.big4.sw, p.big4.c24, p.maxMin, p.ai.sg], [1, 1, 4320, 'SW_HI20']); assert.ok(Math.abs(p.stop / p.entry - 0.988) < 1e-6); assert.ok(p.target / p.entry > 1.9); assert.equal(O.moPos(p, x.e.cfg), false, '매도 회의 없음'); assert.ok(!x.says.some(t => /100%/.test(t)), x.says.join('|'));
+test('진짜 엔진: 15,000원 · 손절 1.2% · 고정 목표 없음 · 72시간 · 멈춤·하루 손실 한도는 그대로', async () => {
+  const { x, o, p } = await buy({ meetKrw: 'risk' }); assert.equal(o, 'buy', x.says.join('|')); assert.deepEqual(x.buys, [15000]); assert.deepEqual([p.big4.sw, p.big4.c24, p.maxMin, p.ai.sg], [1, 1, 4320, 'SW_HI20']); assert.ok(Math.abs(p.stop / p.entry - 0.988) < 1e-6); assert.ok(p.target / p.entry > 1.9); assert.equal(O.moPos(p, x.e.cfg), false, '매도 회의 없음'); assert.ok(!x.says.some(t => /100%/.test(t)), x.says.join('|'));
   const k = await buy({}, { kill: true }); assert.notEqual(k.o, 'buy'); assert.deepEqual(k.x.buys, []);
   const a = await meet(), t = eng(); t.e.st.day.realized = -7e5 * 0.16; assert.notEqual(await t.e.propose(LR(a.r)), 'buy'); assert.deepEqual(t.buys, []);
 });
@@ -93,8 +93,8 @@ test('회의: 비트코인 50일 아래에서도 독립 수급만 통과 · 4명
 test('쓰레기 컷: 호가 차이 · 1시간 +6% · 5분 −3% 면 안 사고 까닭을 적음', async () => {
   for (const [o, w] of [[{ book: { imbalance: 0.4, spreadPct: 0.26 } }, 'SPREAD_WIDE'], [{ sf: { ...pickR().sf, ret60m: 6 } }, 'CHASE'], [{ sf: { ...pickR().sf, ret5m: -3 } }, 'CRASH']]) { const a = await meet(o, { btc50: false, rs: HIT }, null); assert.equal(a.r.decision, 'HOLD', w); assert.deepEqual([X.rsBook()[0].w, X.rsBook()[0].a], [w, undefined]); }
 });
-test('진짜 엔진: 6,000원 · 손절 1.2% 안 · 꼬리표가 보유까지 감', async () => {
-  const a = await meet({}, { btc50: false, rs: HIT }, null), x = eng(); last = x.e; x.e.btc15 = () => -3; assert.equal(await x.e.propose(LR(a.r)), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000]); const p = x.e.st.positions[0]; assert.deepEqual([p.ai.sg, p.ai.tag, p.ai.b50, p.big4], ['RS_BREAKOUT', 'rs_breakout', 0, undefined]); assert.ok(p.stop / p.entry >= 0.988 - 1e-6); assert.equal(O.moPos(p, x.e.cfg), true, '매도 회의 그대로');
+test('진짜 엔진: 15,000원 · 손절 1.2% 안 · 꼬리표가 보유까지 감', async () => {
+  const a = await meet({}, { btc50: false, rs: HIT }, null), x = eng(); last = x.e; x.e.btc15 = () => -3; assert.equal(await x.e.propose(LR(a.r)), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [15000]); const p = x.e.st.positions[0]; assert.deepEqual([p.ai.sg, p.ai.tag, p.ai.b50, p.big4], ['RS_BREAKOUT', 'rs_breakout', 0, undefined]); assert.ok(p.stop / p.entry >= 0.988 - 1e-6); assert.equal(O.moPos(p, x.e.cfg), true, '매도 회의 그대로');
 });
 test('비교: 1시간 뒤 비용 뺀 값 · 독립 수급과 기존 신호 따로 · 화면', () => {
   mem.clear(); X.rsAdd([{ m: 'KRW-A', px: 100, wk: 1 }], NOW); assert.equal(X.rsAdd([{ m: 'KRW-A', px: 100, wk: 1 }], NOW + MIN), 0, '30분 안 겹침'); assert.equal(X.rsTick({ 'KRW-A': 101 }, 0.18, NOW + 30 * MIN), 0); X.rsTick({ 'KRW-A': 101 }, 0.18, NOW + 61 * MIN); assert.equal(X.rsBook()[0].y, 0.82);

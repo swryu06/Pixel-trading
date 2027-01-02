@@ -48,7 +48,7 @@ export function aceExit({ out = 0, base = 'KEEP', why = '', desk = {}, rn = {}, 
 export function pmExit({ a1, desk = {}, open = true, closing = false } = {}) {
   const o = (final_exit, reason) => ({ final_exit, exit_all: true, reason: cut(reason, 25) }); if (!open) return o(false, '이미 판 코인'); if (closing) return o(false, '다른 코드가 파는 중'); return desk.force_exit || a1?.action === 'EXIT' ? o(true, a1?.reason || '강제 청산') : o(false, a1?.reason || '유지');
 }
-// 승우 선택지 5개 · 실전 4개(전량 매도 · 추적 손절 · 본전 손절 · 유지) · TRIM_50(절반 익절)은 shadow_action 기록만 (6,000원은 반으로 나누면 최소 주문 5,000원에 못 미침)
+// 승우 선택지 5개 · 실전 4개(전량 매도 · 추적 손절 · 본전 손절 · 유지) · TRIM_50(절반 익절)은 shadow_action 기록만 (대표님 결정)
 //  act: 실제로 할 일 · half: 예전 판결이 '반만 팔기'였나 · stop: 이번에 올릴 손절선 · be: 본전 값
 export const CHOICE = Object.freeze({ SELL_ALL: '전량 매도', TRAILING: '추적 손절', BREAKEVEN_STOP: '본전 손절', HOLD: '유지', TRIM_50: '절반 익절' });
 export function aceChoice({ act, stop = null, be = null, half = false, net = null, desk = {}, rn = {} } = {}) {

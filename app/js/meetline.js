@@ -1,7 +1,7 @@
 // 📏 v228.275 회의 매수 일직선 4단계 (대표님 확정 · 코드 · AI 추가 0원) ⚙ meetLine 'on'(기본) | 'off' 예전 회의 규칙
 //  ① 절대 차단 4개: 큰 악재 · 호가 차이 0.25%↑ · 매수 잔량 모자람 · 가까운 매도벽 (서진이 한 번만) + 급락(5분 −3%) · 이미 가진 코인
 //  ② 단일 관문: 차트 방향 2↑ · 흔들림 35% 아래 · 매도 쏠림 아님(−0.3 초과) · 팀 점수 합계 ≥ 기준 (한 줄)
-//  ③ 금액 6,000원 고정 (늘리기·줄이기 없음)  ④ 주문 + 한 줄 기록
+//  ③ 금액 15,000원 고정 (v228.293) (늘리기·줄이기 없음)  ④ 주문 + 한 줄 기록
 //  직원별 점수·찬성 수·확신도·민호 위험 개수는 판단에 안 쓰고 meetLineLog 에만 남김
 //  그대로: 비상 정지·하루 손실 한도·보유 수·코인별 한도·손절 뒤 쉼·유의 종목 (engine blockOrd) · 손절 상한 1.2% · 시완 상위 20% 검문
 //  증액(big_meeting)은 잠금: mlGate 를 넘어도 스스로 안 늘림 (표시만)
@@ -22,7 +22,7 @@ import { bcAdd } from './blockcount.js';
 import { swBook } from './swing.js';
 import * as J from './journal.js';
 
-export const ML = Object.freeze({ key: 'meetLineLog', krw: 6000, sw: Object.freeze({ sp: 1.2, tp: 100, min: 72 * 60 }) /* 🌊 v228.288 스윙 실전은 C안만 (swlive.js): 손절 1.2% · 고정 목표 없음(100% 는 숫자 칸) · 72시간 */, mtf: 2, pn: 35, imb: -0.3, stopMin: 0.5, stopMax: MEET_CONFIG.plan.maxStopPct, keepOk: 600, keepNo: 300, sameMs: 30 * 60e3, gradeMs: 60 * 60e3, dropMs: 90 * 60e3, everyMs: 30e3, bnMs: 6 * 3600e3 });
+export const ML = Object.freeze({ key: 'meetLineLog', krw: 15000 /* 💰 v228.293 대표님 결정 (예전 6,000원) */, sw: Object.freeze({ sp: 1.2, tp: 100, min: 72 * 60 }) /* 🌊 v228.288 스윙 실전은 C안만 (swlive.js): 손절 1.2% · 고정 목표 없음(100% 는 숫자 칸) · 72시간 */, mtf: 2, pn: 35, imb: -0.3, stopMin: 0.5, stopMax: MEET_CONFIG.plan.maxStopPct, keepOk: 600, keepNo: 300, sameMs: 30 * 60e3, gradeMs: 60 * 60e3, dropMs: 90 * 60e3, everyMs: 30e3, bnMs: 6 * 3600e3 });
 export const ML_GATE = Object.freeze({ n: 100, days: 14, topPct: 2, sw: 30 });
 const uid = () => Math.random().toString(36).slice(2, 10), fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r2 = v => Math.round(v * 100) / 100, won = n => Math.round(+n || 0).toLocaleString('ko-KR'), nn = v => (fin(v) ? v : null);
 const nm = m => String(m).replace(/^KRW-/, '').replace(/[^A-Za-z0-9]/g, '');
@@ -35,7 +35,7 @@ export function moSize(cfg, { equity = 0, cash = Infinity, sp = ML.stopMax, room
   const loss = (sp + roundTripPct(cfg)) / 100, cap = equity * (+cfg.maxPositionPct || 0) / 100, risk = Math.min(equity * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / loss, want = cfg.meetKrw === 'risk' ? Infinity : +cfg.meetKrw >= 5000 ? +cfg.meetKrw : ML.krw;
   const k = Math.floor(Math.min(want, cap, risk, room, cash / 1.01)); return fin(k) && k > 0 ? k : 0;
 }
-// 🔒 v228.281 증액 잠금: 새 4인 규칙(o: 2)으로 통과한 기록이 관문(100건·14일·앞뒤 절반·상위 2% 빼도 플러스)을 다 넘기 전엔 ⚙ 값과 상관없이 6,000원
+// 🔒 v228.281 증액 잠금: 새 4인 규칙(o: 2)으로 통과한 기록이 관문(100건·14일·앞뒤 절반·상위 2% 빼도 플러스)을 다 넘기 전엔 ⚙ 값과 상관없이 15,000원까지만
 export const moGate = (b = mlBook()) => mlProof(b.rows.filter(r => r.o === 2));
 export const moMin = (krw, sp) => order_feasibility_guard({ side: 'B', krw, stopPct: sp }).ok; // 빗썸 최소 주문 5,000원 + 여유 = 6,000원↑ (5,100원 아래로 내려가면 못 팔기 전에 정리하는 장치가 있어 딱 5,000원은 사자마자 팔림)
 
@@ -127,7 +127,7 @@ async function judge(ctx, io, d, { b, pick, x }, say) {
 
 // 🪙 v228.287 회의 매수는 비트코인을 안 봄: 공통 관문(engine.block)의 'BTC 15분 급락'만 이 동기 호출 동안 모름으로 둠 (다른 관문·유진·코드 매수는 그대로)
 export function noBtc(eng, f) { const own = Object.prototype.hasOwnProperty.call(eng, 'btc15'), o = eng.btc15; eng.btc15 = () => null; try { return f(); } finally { if (own) eng.btc15 = o; else delete eng.btc15; } }
-// ── ③④ 주문 ── 회의 결재(ml)만 여기로 · 금액은 늘 6,000원
+// ── ③④ 주문 ── 회의 결재(ml)만 여기로 · 금액은 늘 15,000원
 export async function mlGo(eng, res) {
   const no = w => { if (res.mo) try { MLH.no?.(res, w); } catch { /* 셈만 */ } eng.ui?.say?.('GUARD', `${res.name}: ${w} → 안 사요`); try { if (eng.wnCap?.ko) eng.wnCap.ko[res.market] = w; bcAdd('m', res.market, w); } catch { /* 셈만 */ } return 'block'; };
   if (res.extra && eng.extraBusy(res)) { if (res.mo) try { MLH.no?.(res, '다른 주문 중'); } catch { /* 셈만 */ } return 'busy'; }
