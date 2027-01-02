@@ -82,6 +82,8 @@ import { makeBackup, restoreBackup, restoreMsg, SECRET_KEYS } from './backup.js'
 import { numsSave } from './settingsui.js'; // 🐞 v226.14 ⚙ 숫자 칸 빈 칸은 예전 값
 import { roundTripPct, fitNote } from './risk.js'; // 🔧 v199 fitNote
 import { normCandles } from './ta.js';
+import { floorTheme, cardFace } from './floorskin.js'; // 🖥 v228.282 전광판 픽셀 테마 (화면만)
+import { s4Book } from './shadow4.js';
 import { ChartView, chartCoins, chipTag, UNITS, IND, IND_DEF, waitWhenKo } from './chart.js';
 import { waitBuyOf, waitCard, wbTrack, wbChip, drawWb, tickWb, wbStale, planOf } from './waitshow.js'; // ⏳ v228.52 대기 매수 표시 (보기만)
 import { simViewOf, drawSimChart, simViewLines } from './simview.js';
@@ -418,15 +420,17 @@ office.onBoard = () => openSimChart();
 // 🏢 v193 3D 사무실 (⚙ office3d · 기본 켬): WebGL 이 없거나 만들다 실패하면 예전 픽셀 사무실 그대로
 //  소프트웨어 렌더러(느림·배터리)도 픽셀로 · 시험용 강제 켜기: localStorage 'pt.o3d' = 'force'
 let o3dBusy = false, o3dFailed = false;
-function pxOn() { try { return S.settings().officeSkin === 'room'; } catch { return false; } } // 🎨 v228.206 귀여운 픽셀 테마 (WebGL 필요 없음)
+const SKINS = ['room', 'floor'], skinV = v => (SKINS.includes(v) ? v : '3d'); function skinOf() { try { const c = S.settings(); return c.office3d === false ? '3d' : skinV(c.officeSkin); } catch { return '3d'; } } /* 🖥 v228.282 floor = 전광판 픽셀 */ function flOn() { return !SRV_HOST && skinOf() === 'floor'; }
+function pxOn() { return skinOf() !== '3d'; } // 🎨 v228.206 귀여운 픽셀 테마 (WebGL 필요 없음)
 function pxHeld() { return (engine?.st?.positions || []).filter(p => p && p.mode !== 'hand').map(p => (p.via === 'desk' || p.via === 'sqzh' || String(p.via || '').startsWith('tk:') ? 'DESK' : 'ACE')); } // 산 사람 이름표 빨강 (그림만)
 async function sync3d() {
   let want = true; try { want = S.settings().office3d !== false; } catch { /* 기본 켬 */ }
   if (!want || SRV_HOST) { office.drop3d(); return; } // 픽셀 테마일 때도 office3d 칸은 켬으로 저장
-  const room = pxOn(); if (office.r3 && (office.r3.skin === 'room') !== room) office.drop3d(); // 🎨 v228.206 화면을 바꾸면 지금 그림을 내리고 새로
+  const skin = skinOf(), room = pxOn(); if (office.r3 && (office.r3.skin || '3d') !== skin) office.drop3d(); // 🎨 v228.206 화면을 바꾸면 지금 그림을 내리고 새로
   if (office.r3 || o3dBusy || (o3dFailed && !room)) return;
   o3dBusy = true;
   try {
+    if (skin === 'floor') { const m = await import('./floorskin.js'); if (skinOf() === 'floor') office.use3d(m.createFloor(office, $('#office').parentNode, { nameOf, roleOf, open: openSheet, held: pxHeld, verdict: flVerdict, stock: STK_STAFF, onStk: openStk, onBoard: () => openSimChart() })); return; }
     if (room) {
       const m = await import('./officepx.js');
       if (pxOn()) office.use3d(m.createPx(office, $('#office').parentNode, { onLab: id => lab?.show?.(id), onStk: openStk, held: pxHeld }));
@@ -438,14 +442,22 @@ async function sync3d() {
     let still = true; try { still = S.settings().office3d !== false; } catch { /* 그대로 */ }
     if (r && still && !pxOn()) office.use3d(r); else r?.destroy();
   } catch (e) { o3dFailed = true; console.warn('3D 사무실을 못 켜서 픽셀 사무실로 봅니다', e); office.drop3d(); }
-  finally { o3dBusy = false; if (!o3dFailed && !SRV_HOST && pxOn() !== (office.r3?.skin === 'room')) setTimeout(sync3d, 0); } // 불러오는 사이 화면을 바꿨으면 한 번 더
+  finally { o3dBusy = false; if (!o3dFailed && !SRV_HOST && skinOf() !== (office.r3?.skin || '3d') && (office.r3 || pxOn())) setTimeout(sync3d, 0); } // 불러오는 사이 화면을 바꿨으면 한 번 더
 }
 let o3dLost = 0;
+// 🖥 v228.282 전광판 픽셀 테마: 색 · 직원 카드 얼굴 · 차트 색 (화면만)
+const crewAv = (cv, k) => (flOn() && cardFace(cv, k)) || avatar(cv, k);
+function flApply() { const on = flOn(); if (on === flWas) return; flWas = on; try { floorTheme(on); } catch (e) { console.warn('전광판 색을 못 바꿈', e); } chart?.retheme?.(); if (on) court?.pixel?.(); document.querySelectorAll('#crew .ac').forEach(b => crewAv(b.querySelector('canvas'), b.dataset.k)); }
+function flVerdict() { // 승우 옆 판정판: 아래 결론 줄과 같은 값 · 투표는 15분 안 회의만
+  const t = q => $(q)?.textContent?.trim() || '', side = t('#v-side') || '대기', r = s4Book().rows.findLast?.(x => x.k === 'j'), ok = r && Date.now() - r.t < 15 * 60e3 && Array.isArray(r.v), V = ok ? r.v.slice(0, 3) : [];
+  return { coin: t('#st-coin') || '전체 코인', side, cls: /long|buy/.test($('#v-side')?.className || '') ? 'buy' : '', rows: [['진입', t('#v-entry')], ['손절', t('#v-stop')], ['목표', t('#v-target')]], ...(ok ? { yes: V.filter(x => x === 1).length, no: V.filter(x => x === -1).length, sum: `${r.s} (${String(r.m).replace('KRW-', '')})` } : {}) };
+}
 office.r3fail = e => {
   console.warn('3D 사무실 그리기 오류 → 픽셀 사무실', e); office.drop3d();
   if (e?.lost && o3dLost++ < 3) setTimeout(sync3d, 3000); // GPU 를 잠깐 뺏긴 것: 3번까지 다시 켜 봄
   else o3dFailed = true;
 };
+let flWas = flOn(); try { if (flWas || document.documentElement.classList.contains('fl')) floorTheme(flWas); } catch { /* 밝은 색 그대로 */ }
 sync3d();
 if (SRV_HOST) office.paused = true; // ☁️ v226 서버: 사무실 그림 멈춤 (매매·감시는 그대로)
 // 📈 회의실 차트표: 시완 예측 차트 (회의 후보 → 보유 → 비트코인). 빗썸 공개 차트만 받음, AI 0원
@@ -1332,12 +1344,12 @@ function facesOn() { // WebGL 확인은 처음 찍을 때 한 번만 (시작 때
   return wantFaces({ on: true, ok: faceGl.ok, soft: faceGl.soft, force: o3dForce() });
 }
 function faceOf(k, on = o3dOn()) { // 저장된 사진은 이 폰에서 찍힌 것 → WebGL 확인 없이 바로 씀 · on: 카드 그릴 때 한 번만 읽은 ⚙ 값
-  if (!on || faceDead) return '';
+  if (!on || faceDead || flOn()) return '';
   if (!faces) faces = loadFaces(faceVer());
   return faces[k] || '';
 }
 function queueFaces(on = o3dOn()) {
-  if (faceBusy || faceT || faceTry >= 3 || faceDead || !on) return;
+  if (faceBusy || faceT || faceTry >= 3 || faceDead || !on || flOn()) return;
   if (!faces) faces = loadFaces(faceVer());
   if (!missingFaces(CREW, faces).length) return;
   const go = () => { faceT = 0; if (!o3dOn()) return; if (!facesOn()) { faceDead = true; return; } const need = missingFaces(CREW, faces); if (need.length) shootFaces(need); };
@@ -1359,7 +1371,7 @@ function renderCrew() {
   if (!box.children.length || box.dataset.list !== key) {
     box.dataset.list = key;
     box.innerHTML = list.map(k => `<button type="button" class="ac" data-k="${k}"><span class="hd"><canvas width="24" height="32"></canvas><img class="face" alt="" hidden><span><b>${esc(nameOf(k))}</b><small>${esc(roleOf(k))}</small></span></span><span class="st"></span><small class="what"></small><small class="cost"></small><small class="lvl"></small></button>`).join('');
-    box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
+    box.querySelectorAll('.ac').forEach(b => { avatar(b.querySelector('canvas'), b.dataset.k); if (flOn()) crewAv(b.querySelector('canvas'), b.dataset.k); b.onclick = () => openSheet(b.dataset.k); });
   }
   const o3 = o3dOn(); // 🧑 ⚙ 3D 켬/끔은 카드 그릴 때 한 번만 읽음
   queueFaces(o3); // 🧑 v221 3D 얼굴 (빠진 얼굴만 · 쉬는 틈에 · 한 프레임에 한 명 · 3번까지)
@@ -2093,7 +2105,7 @@ async function courtAct(a, id) { // ⚖ v228.242 서버 모드면 버튼만 서�
   if (viewer?.on) { const r = await viewer.link.cmd('settings', { patch: { courtReq: { a, id, at: Date.now() } } }); return { line: r?.ok ? '서버에 보냈어요. 1~2분 뒤 결과가 여기 떠요.' : r?.msg || '서버가 못 받았어요' }; }
   return ctAct(a, id, { trades: J.trades(), cfg: engine.cfg });
 }
-try { court = setupCourt({ el: $('#tab-court'), force3d: /[?&]3d=1/.test(location.search), cfgOf: () => (viewer?.on && srvCfg ? { ...engine.cfg, ...srvCfg } : engine.cfg), trades: () => J.trades(), act: courtAct }); } catch { /* ⚖ 화면만 */ }
+try { court = setupCourt({ el: $('#tab-court'), flat: flOn, force3d: /[?&]3d=1/.test(location.search), cfgOf: () => (viewer?.on && srvCfg ? { ...engine.cfg, ...srvCfg } : engine.cfg), trades: () => J.trades(), act: courtAct }); } catch { /* ⚖ 화면만 */ }
 // 🧪 v228.228 실험실 (보기·연습만): 설정은 연습 값(shadow·off)만 바꿈 · 서버 보기면 서버로 보냄
 let zlab = null;
 async function zlabPatch(patch) {
@@ -2457,7 +2469,7 @@ function fillForm(over = null) {
   f.elements.favorites.value = c.favorites.join(', ');
   f.elements.coinMode.value = c.coinMode || 'auto';
   f.elements.sound.value = c.sound || 'on';
-  if (f.elements.office3d) f.elements.office3d.value = c.officeSkin === 'room' ? 'room' : String(c.office3d !== false); // 🏢 v193
+  if (f.elements.office3d) f.elements.office3d.value = c.office3d !== false && skinV(c.officeSkin) !== '3d' ? c.officeSkin : String(c.office3d !== false); // 🏢 v193
   if (f.elements.lab3d) f.elements.lab3d.value = c.lab3d === 'off' ? 'off' : 'on'; // 🧪 v228.76
   if (f.elements.vdCap) f.elements.vdCap.value = [0, 25, 50, 100].includes(+c.vdCap) ? String(+c.vdCap) : '0'; // 📶 v228.50
   if (f.elements.srvMode) f.elements.srvMode.value = c.srvMode === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
@@ -2702,7 +2714,7 @@ function formToCfg(f, base = null) {
   c.maxReview = +f.elements.maxReview.value; delete c.secondLook; c.waitEntry = f.elements.waitEntry.value !== 'false'; c.protect = f.elements.protect.value !== 'false'; c.sellMeet = f.elements.sellMeet.value !== 'false'; c.social = f.elements.social.value !== 'false'; c.riskTeam = f.elements.riskTeam.value !== 'false'; c.upbit = f.elements.upbit.value !== 'false'; for (const k of ['autopsy', 'squeeze', 'breadth', 'agreeSize', 'livePrice', 'targetLock', 'zenCheck', 'zenWhy', 'feeGate', 'aceCode', 'fastStop', 'limitBuy', 'execPick', 'sellFix', 'reMeet', 'preCheck', 'dangerSize', 'splitBuy', 'strongExit', 'scoreLearn', 'rankGate', 'analog', 'scoreSize', 'binance', 'btcGuard', 'confCalib', 'slipLearn', 'strongBonus', 'scout', 'entryAuto', 'meetGate', 'timingProbe', 'strongFast', 'review', 'upGate', 'confirmEntry', 'codeCrew', 'autoTune']) c[k] = f.elements[k].value !== 'false'; { const dv = f.elements.dipWait.value; c.dipWait = dv === 'true' ? true : dv === 'shadow' ? 'shadow' : false; c.dipShadow = dv !== 'false'; } /* 🚀⑥ */ for (const k of ['restProbe', 'deskEvLoose', 'waitKeep', 'brdBand', 'waitGo', 'dipGo']) if (f.elements[k]) c[k] = f.elements[k].value !== 'false'; /* 🚀 */ c.tradeReflect = f.elements.tradeReflect.value === 'true';
   c.coinMode = f.elements.coinMode.value === 'only' ? 'only' : 'auto';
   c.sound = f.elements.sound.value;
-  if (f.elements.office3d) { c.office3d = f.elements.office3d.value !== 'false'; c.officeSkin = f.elements.office3d.value === 'room' ? 'room' : '3d'; } // 🏢 v193 3D 사무실
+  if (f.elements.office3d) { c.office3d = f.elements.office3d.value !== 'false'; c.officeSkin = skinV(f.elements.office3d.value); } // 🏢 v193 3D 사무실
   if (f.elements.lab3d) c.lab3d = f.elements.lab3d.value === 'off' ? 'off' : 'on'; // 🧪 v228.76 B1 픽셀 랩스 3D
   if (f.elements.vdCap) c.vdCap = [0, 25, 50, 100].includes(+f.elements.vdCap.value) ? +f.elements.vdCap.value : 0; // 📶 v228.50
   if (f.elements.srvMode) c.srvMode = f.elements.srvMode.value === 'view' ? 'view' : 'off'; // ☁️ v226 서버 보기
@@ -2727,10 +2739,10 @@ function formToCfg(f, base = null) {
 }
 // 🎨 v228.206 사무실 화면은 고르는 순간 이 폰에만 바로 (저장 단추·서버 필요 없음 · 다른 칸은 안 건드림)
 $('#settings').elements.office3d?.addEventListener('change', e => {
-  const v = e.target.value, look = { office3d: v !== 'false', officeSkin: v === 'room' ? 'room' : '3d' };
+  const v = e.target.value, look = { office3d: v !== 'false', officeSkin: skinV(v) };
   S.saveSettings({ ...S.settings(), ...look }); engine.cfg = { ...engine.cfg, ...look };
-  o3dFailed = false; sync3d(); lab?.sync(); faceDead = false; render();
-  $('#t-out').textContent = `✓ 사무실 화면: ${v === 'room' ? '귀여운 픽셀 테마' : v === 'false' ? '예전 픽셀' : '3D'}`;
+  flApply(); o3dFailed = false; sync3d(); lab?.sync(); faceDead = false; render();
+  $('#t-out').textContent = `✓ 사무실 화면: ${v === 'room' ? '귀여운 픽셀 테마' : v === 'floor' ? '전광판 픽셀 테마' : v === 'false' ? '예전 픽셀' : '3D'}`;
 });
 $('#settings').onsubmit = ev => {
   ev.preventDefault();
@@ -2753,7 +2765,7 @@ $('#settings').onsubmit = ev => {
   tgMute(viewNow); try { srvView?.sync(); } catch { /* 화면만 */ }
   if (office.setZenOff(zoUi())) renderJobs(); // 🧑‍⚖️ v191 도현 자리 다시 배치 (직원 카드는 render 에서)
   office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18
-  o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
+  flApply(); o3dFailed = false; sync3d(); // 🏢 v193 3D 사무실 켬/끔
   lab?.sync(); // 🧪 v228.76
   faceDead = false; faceTry = 0; // 🧑 v221 직원 얼굴도 다시 (켬/끔 따라감)
   fillForm(); // ⚙ v177 저장한 값(고쳐진 값 · 범위 맞춘 값)을 화면에 다시 채움 (fillForm 끝에서 바뀜 점·저장 안 한 변경 수도 새로)

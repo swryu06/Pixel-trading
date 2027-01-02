@@ -713,7 +713,7 @@ export const DEFAULT_SETTINGS = {
   partialTakePct: 50,             // 목표가에서 이만큼(%) 먼저 팔고 나머지는 추적 손절 (0=끔, 전량 익절)
   coinMode: 'auto',               // auto: 거래대금 상위 + 고른 코인 / only: 고른 코인만
   sound: 'on',                    // off · on(무음 스위치 따름) · always(무음이어도 소리)
-  officeSkin: '3d',               // 🎨 v228.206 사무실 화면: '3d' 원래 것(office3d 를 따름) · 'room' 픽셀 테마
+  officeSkin: '3d',               // 🎨 v228.206 사무실 화면: '3d' 원래 것(office3d 를 따름) · 'room' 픽셀 테마 · 'floor' 전광판 픽셀 (v228.282)
   office3d: true,                 // 🏢 v193 3D 사무실 (WebGL 안 되면 픽셀 사무실)
   lab3d: 'on',                    // 🧪 v228.76 B1 픽셀 랩스 3D ('on'|'off' · 끄면 칩 목록)
   fx3d: true,                     // 🏆 v226.13 3D 결과 연출 (3D 사무실일 때만 · 끄면 예전 픽셀 팝업)

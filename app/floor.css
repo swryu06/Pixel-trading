@@ -1,0 +1,44 @@
+/* 🖥 v228.282 전광판 픽셀 사무실 (⚙ 사무실 화면 · html.fl 일 때만 · js/floorskin.js 가 켬) */
+html.fl{color-scheme:dark;background:#12121c;--bg:#12121c;--panel:#07070d;--panel2:#0f0f1a;--well:#141422;--ink:#e9e6d6;--ink2:#c3c0b4;--mute:#a19fb3;--sub:#a19fb3;--line:#23233a;--line2:#30304a;--acc:#f2cf4a;--acc2:#d6b53c;--accs:#2a230b;--up:#ff6a5c;--dn:#6aa5ff;--cup:#ff6a5c;--cdn:#6aa5ff;--ok:#4bd46a;--gold:#f2cf4a;--dark:#05050a;--r:0px;--rs:0px;--sh:4px 4px 0 #0008;--font:Galmuri11,'Apple SD Gothic Neo',monospace;--chbg:#05050a;--chgrid:#171724;--chline:#2a2a3c;--chema:#c3c0b499}
+.fl body{background:#12121c;color:#e9e6d6}
+.fl body *:not(.fl-rooms *){border-radius:0!important}
+.fl header.top{background:#171724;border-bottom:3px solid #000}
+.fl .card,.fl .px,.fl .zc,.fl details.card{background:#07070d;border:3px solid #000;box-shadow:4px 4px 0 #0008,inset 0 0 0 1px #23233a}
+.fl nav.tabs button{background:#0b0b13;color:#e9e6d6;border:2px solid #000;box-shadow:inset 0 0 0 1px #23233a}
+.fl nav.tabs button.on,.fl .ctabs .on,.fl .seg .on,.fl .zseg .on{background:#f2cf4a!important;color:#17130a!important}
+.fl .brand .logo{background:#35b853}.fl .ibtn svg{stroke:#e9e6d6}.fl .ibtn svg *{stroke:#e9e6d6}
+.fl .bar{background:#171724;border-top:3px solid #000}
+.fl input,.fl select,.fl textarea{background-color:#0b0b13;color:#e9e6d6;border-color:#30304a}
+.fl svg text{fill:currentColor}
+.fl .crew canvas{image-rendering:pixelated}
+.fl .tab button:focus-visible{outline:2px solid #f2cf4a;outline-offset:2px}
+/* 사무실 */
+.fl .officebox.flc{background:none!important;border:0!important;box-shadow:none!important;overflow:visible;padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0}
+.flc>#office,.flc>#overlay{display:none!important}
+.fl .officebox.flc .ohead,.fl .officebox.flc .elapsed{position:static;max-width:none;height:34px;line-height:1.2;display:flex;align-items:center;background:#07070d;border:3px solid #000;box-shadow:none;color:#c3c0b4;font-size:12px;padding:0 9px;opacity:1}
+.fl .officebox.flc .ohead em{color:#f2cf4a;font-weight:400}.fl .officebox.flc .elapsed{border-left:0;color:#4bd46a}
+.fl-rooms{grid-column:1/-1;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-top:8px;font:12px/1.4 Galmuri11,monospace}
+.fl-room{position:relative;border:3px solid #000;box-shadow:4px 4px 0 #0008;padding:38px 5px 8px;background-color:var(--c);background-image:repeating-linear-gradient(#0000 0 3px,#0000001c 3px 4px),repeating-linear-gradient(90deg,#0003 0 2px,#0000 2px 46px);overflow:clip}
+.fl-room h3{position:absolute;left:5px;top:5px;margin:0;background:#0c0c14e6;color:#e9e6d6;border:2px solid #000;padding:2px 8px;font-size:13px;font-weight:400;box-shadow:2px 2px 0 #0006}
+.fl-eq{position:absolute;right:6px;top:7px;width:76px;height:19px;background:#05050a;border:2px solid #000;display:flex;align-items:flex-end;gap:2px;padding:2px}.fl-eq s{flex:1;background:#4bd46a}.fl-eq s.r{background:#ff5547}
+.fl-ppl{display:grid;gap:8px 4px;align-items:end}.fl-ppl.p4{grid-template-columns:repeat(4,minmax(0,1fr))}.fl-ppl.p3{grid-template-columns:repeat(3,minmax(0,1fr))}.fl-ppl.p2{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 76px;padding:0 6px}
+.fl-man{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;font:inherit;background:none;border:0;padding:0;margin:0;width:100%;min-width:0;min-height:0;color:#fff;cursor:pointer;box-shadow:none}
+.fl-say{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;width:100%;max-width:220px;background:#f3f0df;color:#1b1a20;border:2px solid #000;box-shadow:2px 2px 0 #0007;padding:3px 5px;line-height:1.35;text-align:left;margin-bottom:5px;word-break:keep-all;overflow-wrap:anywhere}
+.fl-say.off{visibility:hidden}
+.fl-man canvas{width:108px;height:67px;image-rendering:pixelated;display:block;margin-inline:-30px;filter:drop-shadow(2px 2px 0 #0005)}
+.fl-desk{width:92%;max-width:110px;height:14px;background:linear-gradient(#a5805a 0 5px,#6d5030 5px);box-shadow:3px 3px 0 #0005}.fl-desk.no{display:none}
+.fl-man em{font-style:normal;font-size:14px;margin-top:3px;text-shadow:1px 1px 0 #000}.fl-man small{max-width:100%;font-size:11px;background:#0c0c14cc;border:1px solid #000;padding:0 4px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-man.on canvas{filter:drop-shadow(0 0 5px #ffe98a)}.fl-man.on em{color:#ffe98a}.fl-man.has em{color:#ff8a7d}.fl-man.rest{opacity:.6}
+.fl-board{position:absolute;left:50%;bottom:34px;width:66px;height:44px;margin-left:-33px;padding:0;background:#35558f linear-gradient(135deg,#0000 46%,#4bd46a 46% 54%,#0000 54%);border:3px solid #14264c;cursor:pointer}
+.fl-hq{display:grid;gap:6px;grid-template-columns:136px minmax(0,1fr);align-items:end}.fl-hq .fl-ppl.p2{gap:2px;padding:0}
+.fl-ver{align-self:stretch;min-width:0;background:#150e24;color:#e9e6d6;border:3px solid #000;box-shadow:4px 4px 0 #0006,inset 0 0 0 1px #3d2b63;padding:8px}
+.fl-ver strong{display:block;font-size:26px;line-height:1.25;font-weight:400;color:#f0a52a;text-shadow:2px 2px 0 #4a2c00;margin:2px 0 6px;overflow-wrap:anywhere}.fl-ver.buy strong{color:#4bd46a;text-shadow:2px 2px 0 #0b3a17}
+.fl-ver p{margin:3px 0 0}.fl-dim{color:#a79cc4}.fl-ver dl{display:grid;grid-template-columns:32px minmax(0,1fr);gap:2px 6px;margin:6px 0 0}.fl-ver dt{color:#a79cc4}.fl-ver dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.fl-bar{display:flex;height:12px;border:2px solid #000;background:#000}.fl-bar s{background:#4bd46a}.fl-bar s+s{background:#ff5547}
+.fl #tab-office>.verdict,.fl #pc-left>.verdict,.fl #pc-side>.verdict{display:none}
+@media(min-width:900px){.fl-rooms{grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px}.fl-room{padding:46px 10px 12px}.fl-room:nth-child(n+5) .fl-ppl.p3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.fl #tab-chart button.on,.fl #ccard button.on{color:#f2cf4a;border:2px solid #f2cf4a!important}
+.fl [style*="#5d544c"]{color:#c3c0b4!important}
+html.fl .primary,html.fl .auto-card .go .start{background:#35b853!important;color:#06150a!important;border-color:#000!important;box-shadow:none!important}
+html.fl .bar .primary.running{background:#0d2a14!important;color:#4bd46a!important;border-color:#2a5a38!important}
+.fl-say{max-height:calc(6.75em + 10px)}

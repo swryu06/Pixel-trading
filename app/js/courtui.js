@@ -58,7 +58,7 @@ export function caseHtml(v) {
 }
 const rd = ls => { try { const v = JSON.parse(ls?.getItem(CT.key) || 'null'); return { v: arr(v?.v), seen: +v?.seen || 0 }; } catch { return { v: [], seen: 0 }; } };
 
-export function setupCourt({ el, cfgOf, trades, act = null, force3d = false, doc = globalThis.document, ls = globalThis.localStorage } = {}) {
+export function setupCourt({ el, cfgOf, trades, act = null, flat = null, force3d = false, doc = globalThis.document, ls = globalThis.localStorage } = {}) {
   if (!el) return null;
   const slow = !!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
   el.innerHTML = `<div class="zc ct"><div class="cbox"><canvas class="c2d" width="${W * 3}" height="${H * 3}" role="img" aria-label="검사, 판사, 변호사와 피고가 있는 픽셀 법정"></canvas><i class="cn" data-n="pro" style="left:14.4%">검사 ${CREW.pro[1]}</i><i class="cn cj" data-n="jud" style="left:50%">판사 ${CREW.jud[1]}</i><i class="cn" data-n="def" style="left:85.6%">변호사 ${CREW.def[1]}</i><div class="cb" hidden></div><div class="cst" hidden></div></div><p class="cw"></p></div>
@@ -72,7 +72,7 @@ export function setupCourt({ el, cfgOf, trades, act = null, force3d = false, doc
   const tags = () => { for (const n of el.querySelectorAll('.cn')) { const q = g3 ? g3.tag(n.dataset.n) : { pro: [14.4, 91], def: [85.6, 91], jud: [50, 61] }[n.dataset.n]; n.style.left = q[0] + '%'; n.style.top = q[1] + '%'; } };
   const drop3 = () => { g3?.destroy(); g3 = null; if (g3s === 2) g3s = 0; $('.cbox').classList.remove('on3'); tags(); };
   async function make3() {
-    if (g3s) return; g3s = 1;
+    if (g3s || flat?.()) return; g3s = 1;
     try { const m = await import('./court3d.js'), g = await m.createCourt3d($('.cbox'), { force: force3d, onFail: () => { g3 = null; g3s = 3; $('.cbox').classList.remove('on3'); tags(); } }); if (!g) { g3s = 3; return; } if (!on()) { g.destroy(); g3s = 0; return; } g3 = g; g3s = 2; $('.cbox').classList.add('on3'); paint(); tags(); } catch { g3 = null; g3s = 3; }
   }
   const paint = () => { if (g3) { const t = t0 ? performance.now() - t0 : null, p = t == null ? '' : phase(t); try { g3.draw({ who: cur?.who || 'DESK', t, p: p === 'end' ? '' : p, at0: STEP.jud, hit: STEP.hit - STEP.jud, now: performance.now() }); tick++; if (tick % 10 === 1) tags(); return; } catch { drop3(); g3s = 3; } }
@@ -117,5 +117,5 @@ export function setupCourt({ el, cfgOf, trades, act = null, force3d = false, doc
     else if (k === 'play') { const v = M.find(x => x.id === b.dataset.id); if (v) { play(v); try { globalThis.scrollTo?.({ top: 0, behavior: slow ? 'auto' : 'smooth' }); } catch { /* 화면 */ } } }
   });
   const poll = setInterval(() => { if (on()) { go(); if (!t0) render(false); } }, 5000); poll?.unref?.();
-  return { render: () => render(true), play };
+  return { render: () => render(true), play, pixel: () => { drop3(); paint(); } };
 }

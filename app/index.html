@@ -14,6 +14,8 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="pc.css">
+<link rel="stylesheet" href="floor.css">
+<script>try{if(localStorage.getItem('pt.fl'))document.documentElement.classList.add('fl')}catch(e){}</script>
 </head>
 <body data-tab="office">
 <div id="upd" class="upd hide" role="status" aria-live="polite"></div><!-- 🆕 v226.11 새 버전 알림 띠 -->
@@ -499,7 +501,7 @@
         <label>직접 추가 (쉼표로, 예: PEPE, ONDO)<input name="favorites" spellcheck="false" autocapitalize="characters"></label>
       </fieldset>
       <label>효과음<select name="sound"><option value="on">켜기 (무음 스위치 따름)</option><option value="always">무음 모드에서도 켜기</option><option value="off">끄기</option></select></label>
-      <div class="two"><label>🏢 사무실 화면<select name="office3d"><option value="true">3D 사무실 (원래 것)</option><option value="room">귀여운 픽셀 테마 (방마다 팀)</option><option value="false">예전 픽셀 사무실</option></select></label><label>🧪 B1 픽셀 랩스 3D (v228.73)<select name="lab3d"><option value="on">켬: 3D 연구소 (보일 때만 · 초당 20번)</option><option value="off">끔: 직원 칩 목록</option></select></label><label>🌙 자동 절전 (v193)<select name="autoSleepMin"><option value="0">끔</option><option value="5">5분 안 만지면 절전 화면</option><option value="10">10분 안 만지면 절전 화면</option><option value="30">30분 안 만지면 절전 화면</option></select></label></div>
+      <div class="two"><label>🏢 사무실 화면<select name="office3d"><option value="true">3D 사무실 (원래 것)</option><option value="room">귀여운 픽셀 테마 (방마다 팀)</option><option value="floor">전광판 픽셀 테마 (어두운 화면)</option><option value="false">예전 픽셀 사무실</option></select></label><label>🧪 B1 픽셀 랩스 3D (v228.73)<select name="lab3d"><option value="on">켬: 3D 연구소 (보일 때만 · 초당 20번)</option><option value="off">끔: 직원 칩 목록</option></select></label><label>🌙 자동 절전 (v193)<select name="autoSleepMin"><option value="0">끔</option><option value="5">5분 안 만지면 절전 화면</option><option value="10">10분 안 만지면 절전 화면</option><option value="30">30분 안 만지면 절전 화면</option></select></label></div>
       <label>🏆 3D 결과 연출 (v226.13)<select name="fx3d"><option value="true">켬: 3D 사무실에서 🪧 나무 간판·반응·조명</option><option value="false">끔: 예전 픽셀 팝업</option></select></label>
       <label>💾 자동 백업 (매일 · 키 안 넣음)<select name="autoBak"><option value="true">켬 (추천)</option><option value="false">끔</option></select></label>
       <label>🗣 단체 복기 (v220)<select name="groupReview"><option value="true">켬: 밤 10시 넘어 하루 복기 회의</option><option value="false">끔</option></select></label>

@@ -183,6 +183,7 @@ export function pxFormat(v) {
 // 손가락으로 옆으로 밀기·두 손가락 확대, 누르고 있으면 십자선. 차트 오른쪽 아래 TradingView 로고는 라이선스 표시라 켜 둠
 export class ChartView {
   constructor(el, info) { this.el = el; this.info = info; this.cs = []; this.lines = []; this.key = ''; this.seq = 0; this.unit = 5; this.ind = { ...IND_DEF }; this.tmarks = []; this.ss = []; this.evs = []; }
+  retheme() { if (!this.chart) return; const g = css('--chgrid') || '#f3ede4', l = css('--chline') || '#e6dccf'; this.chart.applyOptions({ layout: { background: { type: this.L.ColorType.Solid, color: css('--chbg') || '#fffdf9' }, textColor: css('--mute') || '#8a90c0' }, grid: { vertLines: { color: g }, horzLines: { color: g } }, rightPriceScale: { borderColor: l }, timeScale: { borderColor: l } }); this.e20?.applyOptions({ color: css('--chema') || '#5d544c99' }); } // 🖥 v228.282 색만
   async ensure() {
     if (this.chart) return;
     const L = await import('../vendor/lightweight-charts.mjs');
@@ -190,11 +191,11 @@ export class ChartView {
     const mute = css('--mute') || '#8a90c0';
     this.chart = L.createChart(this.el, {
       autoSize: true,
-      layout: { background: { type: L.ColorType.Solid, color: '#fffdf9' }, textColor: mute, fontFamily: "-apple-system, 'Apple SD Gothic Neo', 'Pretendard', sans-serif", fontSize: 11, attributionLogo: true },
-      grid: { vertLines: { color: '#f3ede4' }, horzLines: { color: '#f3ede4' } },
+      layout: { background: { type: L.ColorType.Solid, color: css('--chbg') || '#fffdf9' }, textColor: mute, fontFamily: "-apple-system, 'Apple SD Gothic Neo', 'Pretendard', sans-serif", fontSize: 11, attributionLogo: true },
+      grid: { vertLines: { color: css('--chgrid') || '#f3ede4' }, horzLines: { color: css('--chgrid') || '#f3ede4' } },
       crosshair: { mode: L.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: '#e6dccf', scaleMargins: { top: 0.08, bottom: 0.24 } },
-      timeScale: { borderColor: '#e6dccf', timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      rightPriceScale: { borderColor: css('--chline') || '#e6dccf', scaleMargins: { top: 0.08, bottom: 0.24 } },
+      timeScale: { borderColor: css('--chline') || '#e6dccf', timeVisible: true, secondsVisible: false, rightOffset: 4 },
       localization: { locale: 'ko-KR', priceFormatter: fmtPx },
     });
     const up = css('--cup') || css('--up') || '#e5484d', dn = css('--cdn') || css('--dn') || '#3b82f6'; // 🎨 v194 밝은 차트 · 한국식 오름 빨강 · 내림 파랑
@@ -209,7 +210,7 @@ export class ChartView {
       } });
     this.vol = this.chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     this.chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    this.e20 = this.chart.addSeries(L.LineSeries, { color: '#5d544c99', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    this.e20 = this.chart.addSeries(L.LineSeries, { color: css('--chema') || '#5d544c99', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.m50 = this.chart.addSeries(L.LineSeries, { color: '#e08a1ecc', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     this.markers = L.createSeriesMarkers ? L.createSeriesMarkers(this.candles, []) : null;
     // 📦 박스 채널 (앞 12봉 최고가·최저가, 계단선)
