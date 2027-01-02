@@ -14,7 +14,7 @@ import { DW, dwLoad, dwStat } from './yjdipwait.js';
 import { H4H, h4hLoad, h4hPairs } from './yjhold4.js'; // 🕓 v228.238
 import { spLoad, latPairs, latBands, wtPairs } from './yjspeed.js'; // ⏱🧱 v228.232
 import { HB, hbLoad } from './huntbtc.js'; // 🔥 v228.234
-import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { keLine } from './ksease.js'; import { ttLine } from './twotier.js'; /* 🚦 v228.258 */ import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { mnOn, mnHtml } from './minho.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
+import { TU5, tuLoad } from './yjturtle.js'; import { aceBook, mcLog } from './meetcode.js'; import { keLine } from './ksease.js'; import { ttLine } from './twotier.js'; /* 🚦 v228.258 */ import { tfBook, tfHtml } from './talkfix.js'; import { reSum, reHtml } from './riskexp.js'; import { mnOn, mnHtml } from './minho.js'; import { lvOn, lvBook, lvHtml, lvFee } from './levlab.js'; import { veNow, veHtml } from './voteexp.js'; import { ksBook, ksSum, ksOn, ksHtml } from './acesign.js'; // 🐢👔 v228.237
 import { QT, quLoad, quPairs, trPairs, quTrim } from './yjquit.js';
 import { zlArt, zlNick } from './zlabart.js';
 import { fvLoad } from './yjfvg.js'; import { l3Load, l3Eval } from './yjlane3.js'; import { mlModel } from './yjml.js'; import { rotText } from './courtopt.js'; // 🕳🪦 v228.245
@@ -237,14 +237,14 @@ export function zlabModel({ cfg = {}, trades = [], now = Date.now() } = {}) {
     wait: lv.filter(r => r.state === 'wait' && !rv.includes(r.key)), ctx: { clean: zlClean(z.hl, now), fee: zlFee(notes, cfg), small: zlSmall(load('blkCntLog', []), notes, now) }, rank: zlRank({ trades, deskLog: dl, acc: z, tst, cfg }) };
 }
 export function zlabHtml(M, seg = 'lab', { prices = {}, names = {}, cap = Infinity } = {}) {
-  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 12;
+  const part = f => { try { return f(); } catch { return '<div class="zc"><p class="empty">이 칸은 지금 못 그렸어요. 매매에는 영향이 없어요.</p></div>'; } }, nLab = M.labSig.length + M.rv.length + M.wait.length + 13;
   const head = `<div class="zseg"><button type="button" data-zl="seg" data-id="lab" class="${seg === 'lab' ? 'on' : ''}">🧪 실험칸 ${nLab}</button><button type="button" data-zl="seg" data-id="grave" class="${seg === 'grave' ? 'on' : ''}">🪦 무덤칸 ${M.dead.length}</button></div>`;
   if (seg === 'grave') return `${head}<p class="note">버린 것도 지우지 않고 모아 둬요. 되살리면 실험칸에서 연습부터 다시 해요.</p>${part(() => hrGraveHtml(esc0))}${M.dead.map(x => part(() => graveRow(x, M))).join('')}`;
   return `${head}<p class="note">여기 있는 건 전부 기록만 해요. 진짜 주문은 안 나가고 AI 비용도 0원이에요.</p>`
     + part(() => rankHtml(M.rank)) + `<div class="zc" id="zl-live">${part(() => openHtml(zlOpen(M.dl), prices, names))}</div>` + part(() => doneHtml(zlDone(M.dl), names, M.now))
     + (M.labSig.length ? `<h3 class="zt0">⛔ 꺼 둔 신호 ${M.labSig.length}개 <small>연습만</small></h3>${part(() => sigHtml(M.labSig, M))}` : '')
     + (M.rv.length ? `<h3 class="zt0">🧟 되살린 연습 ${M.rv.length}개</h3>${M.rv.map(id => part(() => revHtml(id, M))).join('')}` : '')
-    + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => trendHtml(M.ml)) + part(() => aceHtml(M.ab, M.ks)) + part(() => { const on = ksOn(M.cfg) && M.cfg.talkFix !== 'off'; return tfHtml(tfBook(), { on, art: zlArt('talkfix', 'brk'), badge: badge(on) }); }) + part(() => reHtml(reSum(), { art: zlArt('riskexp', 'brk'), badge: badge(false), top: mnOn(M.cfg) ? mnHtml(reSum().c, load('journal', []), M.cfg.mode) : '' })) + part(() => veHtml(veNow(), { art: zlArt('votedup', 'brk'), badge: badge(false) })) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
+    + part(() => lvHtml(lvBook(), { art: zlArt('levlab', 'mkt'), badge: badge(false), on: lvOn(M.cfg), mode: M.cfg.mode || 'dry' })) + part(() => modeHtml(M.notes, +M.cfg.capitalKRW || 0)) + part(() => turHtml(M.tu)) + part(() => fvgHtml(M.fv)) + part(() => lane3Html(l3C.r)) + part(() => mlBetHtml(M.ml)) + part(() => trendHtml(M.ml)) + part(() => aceHtml(M.ab, M.ks)) + part(() => { const on = ksOn(M.cfg) && M.cfg.talkFix !== 'off'; return tfHtml(tfBook(), { on, art: zlArt('talkfix', 'brk'), badge: badge(on) }); }) + part(() => reHtml(reSum(), { art: zlArt('riskexp', 'brk'), badge: badge(false), top: mnOn(M.cfg) ? mnHtml(reSum().c, load('journal', []), M.cfg.mode) : '' })) + part(() => veHtml(veNow(), { art: zlArt('votedup', 'brk'), badge: badge(false) })) + part(() => mcHtml(M.mc)) + part(() => hourHtml(M.hb)) + part(() => dip1Html(M.hu)) + part(() => quitHtml(M.notes, M.qu)) + part(() => trailHtml(M.notes, M.qu)) + part(() => hold4Html(M.notes, M.h4)) + part(() => dipHtml(M.dip)) + part(() => latHtml(M.notes, M.sp)) + part(() => wallTpHtml(M.notes, M.sp))
     + `<div class="zc"><h3>📋 나머지 연습 장치 <small>${M.wait.length}개</small></h3><details data-k="lv"><summary>목록 보기</summary>${part(() => M.wait.map(levHtml).join(''))}</details><p class="note">점수나 순위만 재는 장치라 들고 있는 코인은 없어요.</p></div>`;
 }
 
@@ -266,6 +266,7 @@ export function setupZlab({ el, engine, cfgOf, trades, patch, names = () => ({})
     const box = on() && el.querySelector('#zl-live'); if (box) { const o = box.querySelector('details')?.open; box.innerHTML = openHtml(ps, prices(), names()); const d = box.querySelector('details'); if (d && o) d.open = true; }
   }
   async function act(kind, id) {
+    if (kind === 'levfee') { lvFee(id); render(); return; } // 🎚 v228.269 보기만 (수수료 바꿔 보기)
     const up = kind === 'revive', x = G_BY[id], sig = YG2.off.includes(id); if (!sig && (!x || !['cfg', 'px', 'view'].includes(x.t))) return;
     const ko = sig ? TECH_BY[id].ko : x.ko;
     if (!ask(up ? `${ko}: 실험칸에서 연습만 다시 할까요? (진짜 주문 없음 · AI 0원)` : `${ko}: 무덤칸으로 옮길까요? (기록은 안 지워요)`)) return;
