@@ -24,6 +24,18 @@ export function crewA({ px, c4, d1 } = {}) {
   const t = `4시간 ${sg(s4)} · 하루 ${sg(s1)} · 20일 최고가 ${sg(gap)}`;
   return V('TARO', s4 >= C.up4 && s1 >= C.up1 && gap >= C.near ? 1 : (s4 <= -C.up4 && s1 <= -C.up1) || gap <= C.far ? -1 : 0, t, { x });
 }
+// 📐 v228.289 민재 차트 카드 (기록·말만 · 표와 합계에는 안 씀 · 이미 받은 봉으로만 셈 → 새 요청 0)
+//  tf: 1분·5분·1시간·4시간·하루 방향 1|0|-1|null 모름 · mx: 회의 자료의 봉 숫자(mxOf) · mo: 1시간 변화 % · 시간대 3개 이상 알아야 방향을 냄
+const dirS = (v, th) => (num(v) ? (v >= th ? 1 : v <= -th ? -1 : 0) : null), TF5 = frz([['m1', '1분'], ['m5', '5분'], ['h1', '1시간'], ['h4', '4시간'], ['d1', '하루']]);
+export function taroCard({ px, a = {}, d1, mx, mo, up50 = null } = {}) {
+  const m = mx || {}, e = u => (num(m['e' + u]) ? m['e' + u] : num(m['s' + u]) ? (m['s' + u] ? 1 : -1) : null), tf = { m1: e(1), m5: e(5), h1: e(60) ?? dirS(mo, 0.3), h4: dirS(a?.s4, C4.a.up4), d1: dirS(a?.s1, C4.a.up1) }, K = TF5.filter(([k]) => num(tf[k])), ok = num(px) && px > 0;
+  const L = [...arr(m.h15), ...arr(m.h60), ...arr(d1).slice(-C4.a.days).map(x => x?.[0])].filter(v => num(v) && v > 0), res = ok && L.some(v => v > px) ? Math.min(...L.filter(v => v > px)) : null, sup = ok && num(m.sup) && m.sup > 0 && m.sup < px ? m.sup : null;
+  const key = res == null ? sup : sup == null ? res : res - px <= px - sup ? res : sup, score = K.length >= 3 ? r2(avg(K.map(([k]) => tf[k]))) : null, bias = score == null ? null : score >= 0.3 ? 'BULL' : score <= -0.3 ? 'BEAR' : 'FLAT', vol = num(m.v5) ? m.v5 : null;
+  const n = s => K.filter(([k]) => tf[k] === s).length, reason = score == null ? '봉 자료 모자람' : `${n(1)}곳 상승 ${n(-1)}곳 하락${vol == null ? '' : ` 거래 ${Math.round(Math.min(vol, 99) * 10) / 10}배`}`.slice(0, 20);
+  return { bias, score, key_level: key, reason, tf, sup, res, vol, mo: num(mo) ? mo : null, btc50: up50 == null ? null : up50 ? 1 : 0 };
+}
+const ROW = { BULL: '상승', BEAR: '하락', FLAT: '보합' };
+export const taroSay = c => (c?.bias ? ` · 차트 ${ROW[c.bias]}${num(c.key_level) ? ` · 핵심 가격 ${c.key_level >= 100 ? Math.round(c.key_level).toLocaleString('ko-KR') : +c.key_level.toPrecision(4)}원` : ''} (${c.reason})` : '');
 // ── B 재윤: 체결·호가 ── ob: { a: [[값, 원]], b: [[값, 원]], sp } · str: 5분 체결강도 (산 돈 ÷ 판 돈 × 100)
 export function strOf(ticks, now = Date.now(), C = C4.b) { let b = 0, s = 0, n = 0; for (const k of arr(ticks)) { const t = +k?.timestamp, v = +k?.trade_price * +k?.trade_volume; if (!(t > now - C.winMs) || t > now + 5e3 || !(v > 0)) continue; n++; if (k.ask_bid === 'BID') b += v; else if (k.ask_bid === 'ASK') s += v; } return n >= C.min && b + s > 0 ? (s > 0 ? Math.min(999, Math.round(b / s * 100)) : 999) : null; }
 export function crewB({ ob, str } = {}) {
@@ -32,6 +44,17 @@ export function crewB({ ob, str } = {}) {
   const miss = lost(x), t = `체결강도 ${x.str ?? '–'} · 쏠림 ${imb ?? '–'} · 깊이 ${num(dep) ? `${Math.round(dep / 1e4).toLocaleString('ko-KR')}만원` : '–'}`; if (miss.length) return V('DIANA', null, t, { miss, x });
   return V('DIANA', imb <= C.bad || str <= C.sell || dep < C.thin ? -1 : str >= C.buy && imb >= C.ok && dep >= C.depth ? 1 : 0, t, { x });
 }
+// 🏥 v228.289 재윤 체력 카드 (기록·말만 · 표와 합계에는 안 씀 · 이미 받은 값만 → 새 요청 0) · val: 24시간 거래대금 원 · cap: 시가총액 억원 · warn: 유의 목록 글 ('' 괜찮음)
+//  다섯 가지(거래대금·깊이·호가 차이·시가총액·체결강도)를 좋음 1 · 보통 0 · 나쁨 -1 로 평균 · 3가지 이상 알아야 냄 · 유의 종목이면 무조건 WEAK
+export const HL = frz({ val: [2e9, 1e10], cap: [1000, 10000], sp: [0.1, 0.25] });
+export function dianaCard({ val, cap, b = {}, warn } = {}) {
+  const C = C4.b, x = b || {}, pos = v => (num(v) && v > 0 ? v : null), g = (v, [lo, hi]) => (v == null ? null : v >= hi ? 1 : v < lo ? -1 : 0), V0 = pos(val), cp = pos(cap), sp = num(x.sp) ? x.sp : null, dep = num(x.dep) ? x.dep : null, str = num(x.str) ? x.str : null;
+  const bad = typeof warn !== 'string' || /못 읽음/.test(warn) ? null : !!warn, pt = { val: g(V0, HL.val), dep: g(dep, [C.thin, C.depth]), sp: sp == null ? null : sp > HL.sp[1] ? -1 : sp <= HL.sp[0] ? 1 : 0, cap: g(cp, HL.cap), str: str == null ? null : str >= C.buy ? 1 : str <= C.sell ? -1 : 0 }, K = Object.values(pt).filter(num);
+  const score = K.length >= 3 ? r2(avg(K)) : null, health = bad ? 'WEAK' : score == null ? null : score > 0 ? 'STRONG' : 'WEAK', liq = sp == null || dep == null || V0 == null ? null : sp <= HL.sp[1] && dep >= C.thin && V0 >= HL.val[0];
+  const KO = { val: '거래대금', dep: '호가 깊이', sp: '호가 차이', cap: '시총', str: '체결' }, lo = Object.keys(pt).filter(k => pt[k] === -1).map(k => KO[k]);
+  return { health, score, liq_ok: liq, reason: (bad ? '유의 종목' : score == null ? '자료 모자람' : lo.length ? `${lo.slice(0, 2).join('·')} 약함` : '약한 곳 없음').slice(0, 20), pt, val: V0, cap: cp, warn: bad == null ? null : bad ? 1 : 0 };
+}
+export const dianaSay = c => (c?.health ? ` · 체력 ${c.health === 'STRONG' ? '튼튼' : '약함'}${c.val ? ` · 하루 거래 ${Math.round(c.val / 1e8).toLocaleString('ko-KR')}억` : ''}${c.cap ? ` · 시총 ${Math.round(c.cap).toLocaleString('ko-KR')}억` : ''} (${c.reason})` : '');
 // ── C 영민: 변동성·과열 ── pn: 흔들림 손절 확률 % · up60: 1시간 % · atr15: 15분 ATR % → 1시간 기대폭 = ATR × 2 (√4)
 //  🗣 커뮤니티: 합계에 점수로 안 들어감 · 이미 오른 뒤 글·인기 검색·탐욕이 과열이면 찬성만 보류로 낮춤 (약세 글·투표는 기록만 · 모르면 그대로)
 export function crowdHot(c = {}, up60 = null, C = C4.c) { if (!num(up60) || up60 < C.crowdUp || !c) return ''; return num(c.surge) && c.surge >= C.surge ? `글이 ${c.surge}배로 몰림` : num(c.rank) && c.rank <= C.rank ? `인기 검색 ${c.rank}위` : num(c.fg) && c.fg >= C.greed ? `극단적 탐욕 ${c.fg}` : ''; }
