@@ -28,9 +28,9 @@ test('1 새 직원: 이름 · 사무실 둘 · 직원표 · 직무표 · AI 명�
   assert.equal(N.nameOf('BGRD'), '도윤'); assert.ok(OF.AGENTS.BGRD && OF.layout(true).seats.BGRD && !OF.layout(false).seats.BGRD); assert.ok(PX.seatsOf().BGRD); assert.ok(O3.SEAT3.BGRD && O3.LOOK.BGRD); assert.ok(JB.JOBS.BGRD); const row = C.crewRows({ ...S.DEFAULT_SETTINGS, style: 'scalp' }).find(r => r.k === 'BGRD'); assert.match(row.how + row.where, /코드.*스캘핑/);
   assert.ok(!N.rosterKo().includes('도윤')); assert.equal(new Set(Object.entries(N.NAMES).filter(([k]) => !['ZEN', 'BLITZ', 'TARO_CODE'].includes(k)).map(([, v]) => v[0])).size, Object.keys(N.NAMES).length - 3);
 });
-test('1 회의 길: 스캘핑은 블리츠가드 → 승우 · 스윙은 리스크팀 → 기록만 · AI 0번', async () => {
+test('1 회의 길: 스캘핑은 블리츠가드 → 승우 · 스윙은 리스크팀 → 승우 (v228.287 실전) · AI 0번', async () => {
   let a = await run(); assert.equal(a.r.decision, 'BUY', JSON.stringify(a.said)); const w = a.said.map(x => x[0]); assert.ok(w.lastIndexOf('BGRD') < w.lastIndexOf('ACE') && w.includes('BGRD')); assert.deepEqual(a.calls, []);
-  const sw = { f: { ...pickR().f, macdTurn: 'golden' }, book: { imbalance: 0.1, spreadPct: 0.05 }, sf: { ...pickR().sf, m5: { ...pickR().sf.m5, ema20: 980 } } }; a = await run(sw); assert.equal(a.r.decision, 'HOLD'); assert.equal(a.rows.at(-1).blocked_by_gate, 'SWING_SHADOW'); assert.equal(a.sw.length, 1); assert.ok(!a.said.some(x => x[0] === 'BGRD'));
+  const sw = { f: { ...pickR().f, macdTurn: 'golden' }, book: { imbalance: 0.1, spreadPct: 0.05 }, sf: { ...pickR().sf, m5: { ...pickR().sf.m5, ema20: 980 } } }; a = await run(sw); assert.equal(a.r.decision, 'BUY', JSON.stringify(a.said.slice(-4))); assert.equal(a.r.style, 'SWING'); assert.equal(a.sw.length, 1); assert.ok(a.said.some(x => x[0] === 'BGRD' && /안전검사 통과/.test(x[1])));
 });
 test('2·3 네 명 한마디 · 2:2 는 안 삼/유지 · 토론 2턴 · 판정은 debate_arbiter', () => {
   const C = O.calls4(F()); assert.deepEqual(Object.keys(C), ['TARO', 'DIANA', 'NOVA', 'VIBE']); assert.ok(Object.values(C).every(c => typeof c.ok === 'boolean' && !/\d점/.test(c.why)));

@@ -1,6 +1,6 @@
 // 🪑 v228.281 매수 회의 4인 판정 (순수 계산 · AI 0번 · 주문 없음)
 //  A 민재: 4시간·하루 기울기 + 20일 최고가까지 거리   B 재윤: 호가 차이·상위 5호가 쏠림·5분 체결강도·깊이
-//  C 영민: 흔들림·1시간 급등·기대폭(ATR)              D 기찬: 막기만 (유의·급락·쉬는 시간·악재) + BTC 50일선 아래면 −0.3
+//  C 영민: 흔들림·1시간 급등·기대폭(ATR)              D 기찬: 막기만 (유의·급락·쉬는 시간·악재)
 //  서로 다른 숫자만 봄: 시완 신호가 쓰는 5분 이평선·1시간 추세·RSI·60초 체결은 여기서 안 씀
 //  표: 1 찬성 · 0 보류 · −1 반대 · null 결측(0 으로 안 바꿈 → 찬성으로 못 셈) · veto: 바로 안 삼
 const num = v => typeof v === 'number' && Number.isFinite(v), r2 = v => Math.round(v * 100) / 100, arr = v => (Array.isArray(v) ? v : []), avg = v => v.reduce((a, x) => a + x, 0) / v.length;
@@ -9,9 +9,9 @@ export const C4 = frz({
   a: { n: 5, up4: 0.3, up1: 0.5, near: -5, far: -25, days: 20 },
   b: { spread: 0.25, buy: 110, sell: 70, ok: -0.1, bad: -0.3, depth: 3e6, thin: 6e5, lv: 5, winMs: 300e3, min: 10 },
   c: { shake: 35, hot: 3, max: 6, good: 0.54, low: 0.36 /* 왕복 비용 0.18% 의 3배 · 2배 */, crowdUp: 1.5 /* 커뮤니티 과열은 1시간에 이만큼 오른 뒤만 (3%부터는 어차피 반대) */, surge: 5, rank: 3, greed: 80 },
-  d: { r5: -3, btc15: -2, days: 50 },
-  q: { buys: 2, sum: 0.8, alt: 0.7, w: 0.5, weak: -0.3 },
-  freshMs: 15e3, againMs: 30 * 60e3, stopMs: 30 * 60e3, histMs: 10 * 60e3, btcMs: 30 * 60e3,
+  d: { r5: -3 },
+  q: { buys: 2, sum: 0.8, alt: 0.7, w: 0.5 },
+  freshMs: 15e3, againMs: 30 * 60e3, stopMs: 30 * 60e3, histMs: 10 * 60e3,
 });
 export const KEY4 = Object.freeze(['TARO', 'DIANA', 'VIBE', 'NOVA']); // A · B · C · D
 const V = (who, vote, why, o = {}) => ({ who, vote, why, veto: null, miss: [], ...o }), lost = o => Object.entries(o).filter(([, v]) => !num(v)).map(([k]) => k);
@@ -42,39 +42,32 @@ export function crewC({ pn, up60, atr15, crowd = '' } = {}) {
   const miss = lost(x), t = `1시간 ${num(up60) ? sg(up60) : '–'} · 기대폭 ${exp ?? '–'}% · 흔들림 ${num(pn) ? `${Math.round(pn)}%` : '–'}`; if (miss.length) return V('VIBE', null, t, { miss, x });
   const v = up60 >= C.hot || exp < C.low ? -1 : exp >= C.good ? 1 : 0; return v === 1 && crowd ? V('VIBE', 0, `${t} · 커뮤니티 과열이라 찬성 대신 보류 (${crowd})`, { x, cooled: 1 }) : V('VIBE', v, t, { x });
 }
-// ── D 기찬: 막기만 ── weak: BTC 가 50일 평균 아래 (모르면 아래로 봄)
-export function crewD({ warn = '', bad = '', r5, btc15, stopCool = false, again = false, cool = false, btc50 = null } = {}) {
-  const C = C4.d, x = { r5: num(r5) ? r5 : null, btc15: num(btc15) ? btc15 : null, btc50 }, no = (c, w) => V('NOVA', -1, w, { veto: c, x, weak: btc50 !== true });
+// ── D 기찬: 막기만 ── 🪙 v228.287 비트코인은 안 봄 (대표님: 50일 평균·15분 급락 모두 뺌) · 그 코인 것만
+export function crewD({ warn = '', bad = '', r5, stopCool = false, again = false, cool = false } = {}) {
+  const C = C4.d, x = { r5: num(r5) ? r5 : null }, no = (c, w) => V('NOVA', -1, w, { veto: c, x });
   if (warn) return no('WARNING', warn); if (bad) return no('BAD_NEWS', bad);
-  if (num(r5) && r5 <= C.r5) return no('CRASH', `5분 ${sg(r5)} 급락`); if (num(btc15) && btc15 <= C.btc15) return no('CRASH', `비트코인 15분 ${sg(btc15)} 급락`);
+  if (num(r5) && r5 <= C.r5) return no('CRASH', `5분 ${sg(r5)} 급락`);
   if (stopCool) return no('STOP_COOL', '이 코인 손절 뒤 30분 쉼'); if (again) return no('REENTRY', '이 코인을 산 지 30분이 안 됨'); if (cool) return no('COOLDOWN', '같은 신호 쉬는 시간');
-  const miss = lost({ r5: x.r5, btc15: x.btc15 }); if (miss.length) return V('NOVA', null, '급락 여부를 못 읽음', { miss: btc50 == null ? [...miss, 'btc50'] : miss, x, weak: btc50 !== true });
-  return V('NOVA', 0, btc50 === true ? '걸리는 것 없음' : `비트코인이 50일 평균 ${btc50 === false ? '아래' : '모름'} (${C4.q.weak})`, { miss: btc50 == null ? ['btc50'] : [], x, weak: btc50 !== true });
+  const miss = lost({ r5: x.r5 }); if (miss.length) return V('NOVA', null, '급락 여부를 못 읽음', { miss, x });
+  return V('NOVA', 0, '걸리는 것 없음', { x });
 }
-// ── 합의 ── A·B·C 찬성 2명↑ 그리고 합계 0.8↑ (찬성 +0.5 · 보류 0 · 반대 −0.5 · BTC 약세 −0.3)
+// ── 합의 ── A·B·C 찬성 2명↑ 그리고 합계 0.8↑ (찬성 +0.5 · 보류 0 · 반대 −0.5)
 export function team4([A, B, C, D]) {
-  const Q = C4.q, T = [A, B, C], buys = T.filter(x => x.vote === 1).length, outs = T.filter(x => x.vote === -1).length, gone = T.filter(x => x.vote == null).length, sum = r2(T.reduce((a, x) => a + (x.vote || 0) * Q.w, 0) + (D.weak ? Q.weak : 0)), all = [D, B, C, A], v = all.find(x => x.veto), miss = [A, B, C, D].flatMap(x => x.miss.map(k => `${x.who}.${k}`));
+  const Q = C4.q, T = [A, B, C], buys = T.filter(x => x.vote === 1).length, outs = T.filter(x => x.vote === -1).length, gone = T.filter(x => x.vote == null).length, sum = r2(T.reduce((a, x) => a + (x.vote || 0) * Q.w, 0)), all = [D, B, C, A], v = all.find(x => x.veto), miss = [A, B, C, D].flatMap(x => x.miss.map(k => `${x.who}.${k}`));
   const bad = D.vote == null || gone > 0; // 🔒 자료가 하나라도 빠지면 안 삼: 빠진 표를 0점으로 치면 있던 반대가 사라짐
   const ok = s => buys >= Q.buys && sum >= s - 1e-9, code = v ? v.veto : bad ? 'MISSING' : buys < Q.buys ? 'QUORUM' : !ok(Q.sum) ? 'TEAM_SUM' : null;
   const why = v ? v.why : code === 'MISSING' ? `자료가 빠짐 (${[A, B, C, D].filter(x => x.vote == null).map(x => x.why).join(' · ')})` : code === 'QUORUM' ? `찬성 ${buys}명 (2명 이상이어야 함)` : code === 'TEAM_SUM' ? `합계 ${sum} (0.8 이상이어야 함)` : '';
-  return { ok: !code, code, why, buys, outs, sum, miss, p7: !v && !bad && ok(Q.alt), p8: !v && !bad && ok(Q.sum), cnt: `${buys}:${outs}`, weak: !!D.weak, calls: Object.fromEntries([A, B, C, D].map(x => [x.who, x])) };
+  return { ok: !code, code, why, buys, outs, sum, miss, p7: !v && !bad && ok(Q.alt), p8: !v && !bad && ok(Q.sum), cnt: `${buys}:${outs}`, calls: Object.fromEntries([A, B, C, D].map(x => [x.who, x])) };
 }
 
-// ── 봉 받기 (기억: 코인 10분 · BTC 30분) ── 만들어지는 봉은 뺌 · 못 받으면 null (회의는 결측으로 봄)
-//  🔧 v228.286 api.candles 는 오래된 봉 먼저 (bithumb.js asBars 가 이미 뒤집음) · 예전엔 최신 먼저로 읽어 기울기·50일 평균·15분이 거꾸로였음
-const M = { h: new Map(), b: null, m: null }; export const c4Reset = () => { M.h.clear(); M.b = null; M.m = null; };
+// ── 봉 받기 (기억: 코인 10분) ── 만들어지는 봉은 뺌 · 못 받으면 null (회의는 결측으로 봄)
+//  🔧 v228.286 api.candles 는 오래된 봉 먼저 (bithumb.js asBars 가 이미 뒤집음) · 예전엔 최신 먼저로 읽어 기울기가 거꾸로였음
+const M = { h: new Map() }; export const c4Reset = () => { M.h.clear(); };
 const up = (raw, n) => arr(raw).slice(-(n + 1), -1);
 export async function histOf(api, m, now = Date.now()) {
   const o = M.h.get(m); if (o && now >= o.at && now - o.at < C4.histMs) return o.v; if (typeof api?.candles !== 'function') return null;
   const [a, b] = await Promise.all([api.candles(m, 240, 12).catch(() => null), api.candles(m, 'day', 22).catch(() => null)]); if (!Array.isArray(a) || !Array.isArray(b)) return null;
   const v = { c4: up(a, 10).map(k => +k.trade_price), d1: up(b, 20).map(k => [+k.high_price, +k.trade_price]) }; M.h.delete(m); M.h.set(m, { at: now, v }); while (M.h.size > 80) M.h.delete(M.h.keys().next().value); return v;
-}
-// → { up50: 50일 평균 위인가 | null, r15: BTC 15분 % | null }
-export async function btcOf(api, now = Date.now(), r15 = null) {
-  if (typeof api?.candles !== 'function') return { up50: null, r15 };
-  if (!(M.b && now >= M.b.at && now - M.b.at < C4.btcMs)) { const d = await api.candles('KRW-BTC', 'day', C4.d.days + 2).catch(() => null), c = up(d, C4.d.days).map(k => +k.trade_price), px = +arr(d).at(-1)?.trade_price; M.b = c.length === C4.d.days && c.every(v => v > 0) && px > 0 ? { at: now, ma: avg(c), px } : null; }
-  if (!num(r15)) { if (!(M.m && now >= M.m.at && now - M.m.at < 60e3)) { const k = arr(await api.candles('KRW-BTC', 1, 16).catch(() => null)), a = +k.at(-1)?.trade_price, b = k.length >= 16 ? +k.at(-16)?.trade_price : NaN; M.m = a > 0 && b > 0 ? { at: now, r: r2((a / b - 1) * 100) } : null; } r15 = M.m ? M.m.r : null; }
-  return { up50: M.b ? M.b.px > M.b.ma : null, r15 };
 }
 // 이 코인의 지난 매매 → { stopCool: 손절 뒤 30분, again: 회의로 산 지 30분 } (같은 코인만)
 export function coinRest(trades, m, now = Date.now(), pos = []) {

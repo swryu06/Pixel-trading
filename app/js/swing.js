@@ -1,5 +1,6 @@
 // 🌊 v228.273 스윙 엔진 1단계 (가상 매매 기록만 · 진짜 주문·키·AI 없음) ⚙ swingLab 'shadow'(기본) | 'off'
 //  규칙: 큰 코인 중 30일 거래대금 상위 8개 · 1시간봉 종가가 20일 최고가를 넘고 BTC 종가가 50일 평균 위 → 사고, 손절 −3% 또는 72시간 뒤 팖
+//  🪜 v228.287 팔기는 3단(B) · A·C 는 같은 진입으로 비교만
 //  회의·유진·보유 목록·한도와 완전히 따로 (장부 swingLog) · 회의 손절 상한 1.2% 는 그대로 · 이 파일에는 주문을 내는 길이 없음
 //  관문이 모두 차면 '초소액 실전 검토' 알림만 한 번 · 스스로 실전으로 안 바뀜
 import { load, save, roWatch } from './store.js';
@@ -11,6 +12,8 @@ const H = 3600e3, D = 24 * H;
 export const SW_RISK = Object.freeze({ stopPct: 3, holdMs: 72 * H, coolMs: 72 * H, maxOpen: 4, krw: 10000, cmpPct: 1.2, lateMs: 10 * 60e3, maxSpr: 0.25 });
 export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, pages: 9, paceMs: 400, bootMs: 180e3, backMs: Object.freeze([60e3, 120e3, 300e3]),
   coins: Object.freeze('BTC ETH SOL XRP BNB DOGE ADA TRX LINK AVAX DOT LTC BCH ETC POL ATOM NEAR SUI SHIB UNI FIL SAND AXS'.split(' ').map(c => `KRW-${c}`)) });
+// 🪜 v228.287 매도 규칙 세 가지를 같은 진입에 (가상만): A 단순 72시간·−3% · B 3단 (이 트랙의 규칙 · 관문도 B 로) · C 24시간 정체면 정리
+export const SW_ABC = Object.freeze({ weak: 1.5, btc15: -2, at1: 2, lock: 0.3, at2: 4, trail: 2, flatMs: 24 * H, flat: 1 });
 export const SW_GATE = Object.freeze({ n: 30, n2: 100, fill: 90, topPct: 2 });
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r3 = v => Math.round(v * 1000) / 1000, avg = v => (v.length ? v.reduce((a, x) => a + x, 0) / v.length : null);
 export const swOn = cfg => cfg?.swingLab !== 'off';
@@ -39,10 +42,26 @@ export function swFill(ob, side, amt) {
   return null;
 }
 const sprOf = ob => { const u = arr(ob?.orderbook_units)[0], a = +u?.ask_price, b = +u?.bid_price; return a > 0 && b > 0 ? (a - b) / a * 100 : null; };
+export const swVal = r => (fin(r?.rb) ? r.rb : r?.r); // 이 거래의 성적: 3단(B) · 예전 거래는 A
+// B·C 한 걸음씩 (순수) ── E: 옛것부터 [{ t 끝 시각, lo, hi, c }] · weak: BTC 15분 −2% 또는 50일 평균 아래 (지금만) → { bs 손절, bp 최고, b?: {w,at}, c?: {at} }
+//  한 봉 안에서는 손절을 먼저 봄 (불리하게) · 손절선은 올리기만
+export function swStep(r, E, weak = false, R = SW_ABC) {
+  const e = r.e, pc = v => e * (1 + v / 100); let bs = fin(r.bs) ? r.bs : pc(-SW_RISK.stopPct), bp = Math.max(fin(r.bp) ? r.bp : e, e), b = null, c = null, cs = !!r.cs; const nameOf = () => (bp >= pc(R.at2) ? 'trail' : bs >= e ? 'lock' : bs > pc(-SW_RISK.stopPct) * 1.000001 ? 'weak' : 'stop');
+  arr(E).forEach((k, i) => {
+    if (!b && !fin(r.rb)) { if (weak && i === E.length - 1) bs = Math.max(bs, pc(-R.weak)); if (k.lo <= bs) b = { w: nameOf(), at: bs, i }; else { bp = Math.max(bp, k.hi); if (bp >= pc(R.at1)) bs = Math.max(bs, pc(R.lock)); if (bp >= pc(R.at2)) bs = Math.max(bs, bp * (1 - R.trail / 100)); if (k.c <= bs) b = { w: nameOf(), at: bs, i }; } }
+    if (!c && !fin(r.rc)) { if (k.lo <= pc(-SW_RISK.stopPct)) c = { w: 'stop', at: pc(-SW_RISK.stopPct), i }; else if (!cs && k.t - r.ea >= R.flatMs) { cs = true; if (k.c < pc(R.flat)) c = { w: 'flat', at: k.c, i }; } }
+  });
+  return { bs, bp, cs, b, c };
+}
+// 같은 거래로 A·B·C 성적 (순수): 순평균 · 상위 2% 뺀 순평균 · 최대 연패
+export function swAbc(rows) {
+  const L = arr(rows).filter(r => r.s === 'done' && fin(r.r) && fin(r.rb) && fin(r.rc)).sort((a, b) => a.T - b.T), f = k => { const v = L.map(r => r[k]), n = v.length; if (!n) return { n: 0, net: null, cut: null, win: null, lose: 0 }; let s = 0, m = 0; for (const x of v) { s = x > 0 ? 0 : s + 1; m = Math.max(m, s); } const q = [...v].sort((a, b) => b - a).slice(Math.ceil(n * SW_GATE.topPct / 100)); return { n, net: r3(avg(v)), cut: q.length ? r3(avg(q)) : null, win: Math.round(v.filter(x => x > 0).length / n * 100), lose: m }; };
+  return { n: L.length, A: f('r'), B: f('rb'), C: f('rc') };
+}
 export const swNet = (e, x, cost) => r3((x / e - 1) * 100 - cost);
 // 승격 관문 (순수)
 export function swGate(rows) {
-  const L = arr(rows), R = L.filter(r => r.s === 'done' && fin(r.r)).sort((a, b) => a.T - b.T), v = R.map(r => r.r), n = v.length, h = n >> 1, S = [...v].sort((a, b) => b - a), cut = Math.ceil(n * SW_GATE.topPct / 100);
+  const L = arr(rows), R = L.filter(r => r.s === 'done' && fin(r.r)).sort((a, b) => a.T - b.T), v = R.map(swVal), n = v.length, h = n >> 1, S = [...v].sort((a, b) => b - a), cut = Math.ceil(n * SW_GATE.topPct / 100);
   const got = L.filter(r => r.s === 'open' || r.s === 'done'), miss = L.filter(r => r.s === 'miss' && r.y !== 'full'), all = got.length + miss.length, ds = got.map(r => r.d).filter(fin).sort((a, b) => a - b), won = x => (x == null ? null : Math.round(x * 1000) / 10), w = v.filter(x => x > 0), l = v.filter(x => x <= 0);
   const o = { n, win: n ? Math.round(w.length / n * 100) : null, aw: avg(w), al: avg(l), net: won(avg(v)), a: won(avg(v.slice(0, h))), b: won(avg(v.slice(h))), cut: won(avg(S.slice(cut))), all, got: got.length, fill: all ? Math.round(got.length / all * 1000) / 10 : null, med: ds.length ? ds[ds.length >> 1] : null, max: ds.at(-1) ?? null, full: L.filter(r => r.s === 'miss' && r.y === 'full').length, miss: miss.reduce((m, r) => ({ ...m, [r.y]: (m[r.y] || 0) + 1 }), {}) };
   const C = [['n', `끝난 거래 ${SW_GATE.n}건`, n >= SW_GATE.n], ['net', '비용 빼고 플러스', o.net > 0], ['a', '앞 절반 플러스', o.a > 0], ['b', '뒤 절반 플러스', o.b > 0], ['cut', `상위 ${SW_GATE.topPct}% 빼도 플러스`, o.cut > 0], ['fill', `10분 안 체결 ${SW_GATE.fill}%↑`, o.fill >= SW_GATE.fill]];
@@ -101,19 +120,28 @@ async function enter(eng, clk) {
     } catch { y = 'net'; }
     const t = clk(), d = Math.round((t - r.T) / 1000); if (y) { edit(r, { y }); continue; }
     if (t - r.T > SW_RISK.lateMs) { edit(r, { s: 'miss', y: 'late', d }); continue; } // 호가를 받는 사이 10분이 넘음
-    edit(r, { s: 'open', y: undefined, d, e: px, ea: t, st: px * (1 - SW_RISK.stopPct / 100), ck: t });
+    edit(r, { s: 'open', y: undefined, d, e: px, ea: t, st: px * (1 - SW_RISK.stopPct / 100), ck: t, ab: 1, bs: px * (1 - SW_RISK.stopPct / 100), bp: px });
   }
 }
+// BTC 가 약한가 (B 손절선만 −1.5% 로 올림) · 모르면 아님
+function btcWeak(eng, px) { let d = null; try { d = eng?.btc15?.(); } catch { d = null; } if (fin(d) && d <= SW_ABC.btc15) return true; const B = arr(M.bars.get('KRW-BTC')).slice(-SW.btc); return px > 0 && B.length >= SW.btc * 0.9 && px < avg(B.map(b => b[2])); }
 // 보유: 손절 −3% · 72시간 · 꺼져 있던 동안은 봉의 저가로 손절을 확인
 async function exits(eng, now) {
   const O = swBook().rows.filter(r => r.s === 'open'); if (!O.length || now - M.exitAt < SW.exitMs) return; M.exitAt = now;
-  const P = new Map(arr(await eng.api.ticker([...new Set(O.map(r => r.m))])).map(t => [t?.market, +t?.trade_price]));
-  for (const r of O) try {
-    const p = P.get(r.m); if (!(p > 0)) continue; const s12 = r.e * (1 - SW_RISK.cmpPct / 100), w12 = !fin(r.r12); let hit = p <= r.st, gap = false, h12 = w12 && p <= s12, g12 = false;
-    if (!hit && now - (r.ck || r.ea) > SW.gapMs) { const a = r.ck || r.ea, u = now - a < 190 * 60e3 ? 1 : 60, L = arr(await eng.api.candles(r.m, u, Math.min(200, Math.ceil((now - a) / (u * 60e3)) + 2))); const low = st => L.some(k => Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) + u * 60e3 > a && Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) < r.ea + SW_RISK.holdMs && +k.low_price <= st); hit = gap = low(r.st); if (w12 && !h12) h12 = g12 = low(s12); }
-    const end = now - r.ea >= SW_RISK.holdMs; if (!hit && !end) { if (h12) { const q2 = swFill(arr(await eng.api.orderbook(r.m))[0], 'bid', SW_RISK.krw / r.e); if (!(q2 > 0)) continue; edit(r, { ck: now, t12: now, r12: swNet(r.e, g12 ? Math.min(q2, s12) : q2, roundTripPct(eng.cfg)) }); continue; } if (now - (r.ck || 0) >= 60e3) edit(r, { ck: now }); continue; }
+  const P = new Map(arr(await eng.api.ticker([...new Set([...O.map(r => r.m), 'KRW-BTC'])])).map(t => [t?.market, +t?.trade_price]));
+  const weak = btcWeak(eng, P.get('KRW-BTC'));
+  for (const r0 of O) try {
+    let r = r0; const p = P.get(r.m); if (!(p > 0)) continue; const s12 = r.e * (1 - SW_RISK.cmpPct / 100), w12 = !fin(r.r12); let hit = p <= r.st, gap = false, h12 = w12 && p <= s12, g12 = false, E = [];
+    if (!hit && now - (r.ck || r.ea) > SW.gapMs) { const a = r.ck || r.ea, u = now - a < 190 * 60e3 ? 1 : 60, L = arr(await eng.api.candles(r.m, u, Math.min(200, Math.ceil((now - a) / (u * 60e3)) + 2))); E = L.map(k => { const t = Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`); return { t: t + u * 60e3, s: t, lo: +k.low_price, hi: +k.high_price, c: +k.trade_price }; }).filter(k => k.t > a && k.s < r.ea + SW_RISK.holdMs && k.lo > 0 && k.hi > 0 && k.c > 0).sort((x, y) => x.t - y.t); const low = st => L.some(k => Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) + u * 60e3 > a && Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) < r.ea + SW_RISK.holdMs && +k.low_price <= st); hit = gap = low(r.st); if (w12 && !h12) h12 = g12 = low(s12); }
+    const end = now - r.ea >= SW_RISK.holdMs, cost = roundTripPct(eng.cfg);
+    if (r.ab && !(fin(r.rb) && fin(r.rc))) { // 🪜 B·C: 먼저 걸린 쪽부터 적음 · 못 팔 호가면 다음에 다시 (A 는 늘 마지막이라 그대로)
+      const Z = swStep(r, [...E, { t: now, lo: p, hi: p, c: p }], weak), up = { bs: Z.bs, bp: Z.bp, cs: Z.cs ? 1 : undefined };
+      if (Z.b || Z.c) { const q = swFill(arr(await eng.api.orderbook(r.m))[0], 'bid', SW_RISK.krw / r.e); if (!(q > 0)) continue; const pr = z => swNet(r.e, z.i < E.length ? Math.min(q, z.at) : q, cost); if (Z.b) Object.assign(up, { rb: pr(Z.b), wb: Z.b.w, tb: now }); if (Z.c) Object.assign(up, { rc: pr(Z.c), wc: Z.c.w, tc: now }); }
+      if (Z.b || Z.c || up.bs !== r.bs || up.bp !== r.bp || !!up.cs !== !!r.cs) { edit(r, up); r = { ...r, ...up }; }
+    }
+    if (!hit && !end) { if (h12) { const q2 = swFill(arr(await eng.api.orderbook(r.m))[0], 'bid', SW_RISK.krw / r.e); if (!(q2 > 0)) continue; edit(r, { ck: now, t12: now, r12: swNet(r.e, g12 ? Math.min(q2, s12) : q2, roundTripPct(eng.cfg)) }); continue; } if (now - (r.ck || 0) >= 60e3) edit(r, { ck: now }); continue; }
     const ob = arr(await eng.api.orderbook(r.m))[0], q = swFill(ob, 'bid', SW_RISK.krw / r.e); if (!(q > 0)) continue; const x = gap ? Math.min(q, r.st) : q; // 꺼진 동안 닿았으면 더 나쁜 쪽 값
-    edit(r, { s: 'done', x, xa: now, w: hit ? 'stop' : 'time', r: swNet(r.e, x, roundTripPct(eng.cfg)), ...(w12 ? (h12 ? { t12: now, r12: swNet(r.e, g12 ? Math.min(q, s12) : q, roundTripPct(eng.cfg)) } : { r12: swNet(r.e, x, roundTripPct(eng.cfg)) }) : {}), ck: undefined });
+    edit(r, { s: 'done', ...(r.ab ? { rb: fin(r.rb) ? r.rb : swNet(r.e, x, cost), wb: r.wb || (hit ? 'stop' : 'time'), rc: fin(r.rc) ? r.rc : swNet(r.e, x, cost), wc: r.wc || (hit ? 'stop' : 'time') } : {}), x, xa: now, w: hit ? 'stop' : 'time', r: swNet(r.e, x, roundTripPct(eng.cfg)), ...(w12 ? (h12 ? { t12: now, r12: swNet(r.e, g12 ? Math.min(q, s12) : q, roundTripPct(eng.cfg)) } : { r12: swNet(r.e, x, roundTripPct(eng.cfg)) }) : {}), ck: undefined });
   } catch { /* 이 코인만 다음에 다시 */ }
 }
 // 관문이 차면 검토 요청 한 번 (텔레그램 + 앱 알림글) · 실전 전환은 안 함
@@ -143,10 +171,11 @@ export function swCard(cfg, { art = '', badge = '' } = {}) {
   const say = g.ok ? '✅ 관문을 다 넘었어요. 초소액 실전을 검토할 때예요.' : !b.since ? '빗썸 시세를 받는 중이에요.' : !g.n && !O.length ? '신호를 기다려요. 한 달에 9건쯤이라 며칠 없을 수도 있어요.' : `관문 ${g.C.length}개 중 ${left}개 남았어요.`;
   return `${hd}<p class="note">1단계 · 가상 매매만 해요. 진짜 주문은 안 나가요.</p><p><b>${say}</b></p><p class="note">끝난 거래 ${g.n}/${goal}건</p><div class="zp"><i style="width:${Math.min(100, Math.round(g.n / goal * 100))}%"></i></div>`
     + `<table class="zt"><tr><th>관문</th><th>지금</th></tr>${g.C.map(([k, ko, ok]) => row(`${ok ? '✅' : '⬜'} ${ko}`, k === 'n' ? `${g.n}건` : k === 'fill' ? (g.fill == null ? '–' : `${g.fill}%`) : sg(g[k]), k === 'n' || k === 'fill' ? '' : cl(g[k]))).join('')}</table><p class="note">손익은 1만원당이에요. 빗썸 호가로 사고팔고, 수수료와 미끄러짐 ${r3(roundTripPct(cfg))}%를 더 뺐어요.</p>`
-    + (O.length ? `<b>들고 있는 가상 코인 ${O.length}/${SW_RISK.maxOpen}</b>${O.map(r => `<div class="zw"><div><b>${nm(r.m)}</b><span>${day(r.ea)} 삼</span></div><small>손절 −${SW_RISK.stopPct}% · ${day(r.ea + SW_RISK.holdMs)} 에 팖</small></div>`).join('')}` : '')
+    + (O.length ? `<b>들고 있는 가상 코인 ${O.length}/${SW_RISK.maxOpen}</b>${O.map(r => `<div class="zw"><div><b>${nm(r.m)}</b><span>${day(r.ea)} 삼</span></div><small>${fin(r.rb) ? `3단 매도 끝 ${sg(r.rb, '%')} · 비교용으로 더 봄` : `손절선 ${sg(r3(((fin(r.bs) ? r.bs : r.st) / r.e - 1) * 100), '%')}`} · ${day(r.ea + SW_RISK.holdMs)} 에 끝</small></div>`).join('')}` : '')
     + `<details data-k="sw1"><summary>체결 지연과 승률</summary><table class="zt"><tr><th></th><th>값</th></tr>${row('신호 (자리 없던 것 뺌)', `${g.all}건`)}${row('10분 안에 삼', `${g.got}건`)}${row('걸린 시간 (가운데)', sec(g.med))}${row('걸린 시간 (최대)', sec(g.max))}${row('자리가 없어 거름', `${g.full}건`)}${Object.entries(g.miss).map(([k, n]) => row(`취소: ${WHY[k] || '기타'}`, `${n}건`)).join('')}${row('승률', g.win == null ? '–' : `${g.win}%`)}${row('평균 익절 / 손절', `${g.aw == null ? '–' : sg(r3(g.aw), '%')} / ${g.al == null ? '–' : sg(r3(g.al), '%')}`)}</table></details>`
     + (D => `<details data-k="sw4"><summary>손절 3%와 1.2% 비교</summary>${D.n ? `<table class="zt"><tr><th>손절</th><th>승률</th><th>1만원당</th></tr>${[['3%', D.s3], ['1.2%', D.s12]].map(([k, s]) => `<tr><td>${k}</td><td>${s.win}%</td><td class="${cl(s.per)}">${sg(s.per)}</td></tr>`).join('')}</table><p class="note">같은 거래 ${D.n}건이에요. 1.2%에 걸린 ${D.cut}건 중 ${D.back}건은 3%였다면 플러스로 끝났어요.</p>` : '<p class="note">거래가 끝나면 나와요.</p>'}</details>`)(swCmp(b.rows))
-    + (K.length ? `<details data-k="sw2"><summary>최근 기록</summary>${K.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${r.s === 'miss' ? '취소' : r.w === 'stop' ? '손절' : '72시간 매도'}</b><span class="${r.s === 'done' ? cl(r.r) : ''}">${r.s === 'done' ? sg(r.r, '%') : WHY[r.y] || '기타'}</span></div><small>신호 ${day(r.T)} · ${sec(r.d)} 걸림</small></div>`).join('')}</details>` : '')
-    + `<details data-k="sw3"><summary>규칙</summary><p class="note">큰 코인 중 거래대금 상위 ${SW.top}개만 봐요. 1시간봉이 20일 최고가를 넘고 BTC가 50일 평균 위면 사요. 손절 −${SW_RISK.stopPct}%, 72시간 뒤 팔고, 같은 코인은 3일 쉬어요. 신호 뒤 10분이 넘으면 안 사요.</p><p class="note">30건은 운으로도 넘을 수 있어서 초소액 검토에만 써요. 큰돈은 ${SW_GATE.n2}건까지 더 봐야 해요.</p></details></div>`;
+    + (D => `<details data-k="sw5"><summary>매도 규칙 A·B·C 비교</summary>${D.n ? `<table class="zt"><tr><th>규칙</th><th>순평균</th><th>상위 2% 빼면</th><th>최대 연패</th></tr>${[['A 단순', D.A], ['B 3단', D.B], ['C 24시간', D.C]].map(([k, s]) => `<tr><td>${k}</td><td class="${cl(s.net)}">${sg(s.net, '%')}</td><td class="${cl(s.cut)}">${sg(s.cut, '%')}</td><td>${s.lose}번</td></tr>`).join('')}</table><p class="note">같은 거래 ${D.n}건이에요. 비용을 뺐어요.</p>` : '<p class="note">거래가 끝나면 나와요.</p>'}<p class="note">A: 손절 −3%, 72시간. B: 거기에 +${SW_ABC.at1}%면 손절선 +${SW_ABC.lock}%, +${SW_ABC.at2}%부터 최고가 −${SW_ABC.trail}%. 비트코인이 약하면 손절 −${SW_ABC.weak}%. C: 24시간 뒤 +${SW_ABC.flat}%가 안 되면 정리.</p></details>`)(swAbc(b.rows))
+    + (K.length ? `<details data-k="sw2"><summary>최근 기록</summary>${K.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${r.s === 'miss' ? '취소' : ({ stop: '손절', weak: '손절 (비트코인 약함)', lock: '본전 잠금', trail: '최고가에서 내려와 매도', time: '72시간 매도' })[r.wb || r.w] || '매도'}</b><span class="${r.s === 'done' ? cl(swVal(r)) : ''}">${r.s === 'done' ? sg(swVal(r), '%') : WHY[r.y] || '기타'}</span></div><small>신호 ${day(r.T)} · ${sec(r.d)} 걸림</small></div>`).join('')}</details>` : '')
+    + `<details data-k="sw3"><summary>규칙</summary><p class="note">큰 코인 중 거래대금 상위 ${SW.top}개만 봐요. 1시간봉이 20일 최고가를 넘고 BTC가 50일 평균 위면 사요. 손절 −${SW_RISK.stopPct}%, 오르면 손절선을 따라 올리고(B), 늦어도 72시간 뒤 팔고, 같은 코인은 3일 쉬어요. 신호 뒤 10분이 넘으면 안 사요.</p><p class="note">30건은 운으로도 넘을 수 있어서 초소액 검토에만 써요. 큰돈은 ${SW_GATE.n2}건까지 더 봐야 해요.</p></details></div>`;
 }
 export const _swReset = (pace = 0) => { M = fresh(pace); };
