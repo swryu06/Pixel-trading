@@ -56,6 +56,7 @@ const PATHS = {
   time: [B(1000, 999, 1004, 1003), B(1003, 1002, 1012, 1011), ...Array.from({ length: 10 }, (_, i) => B(1011 + i, 1010.5 + i, 1012 + i, 1012 + i))],
 };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🏃 exitWhy ride = 엔진 더 들고 가기 (scalpExit + normalize + keepPlan): 추적 · 같은 봉 목표가+하락 · 잠근 선 아래 갭 · 점검 뒤 · 60분 끝', () => {
   for (const [k, bars] of Object.entries(PATHS)) {
     const sim = exitWhy(E, bars, SP, TP, { rt: RT, ride: true }), eng = engineWalk(E, bars, SP, TP);

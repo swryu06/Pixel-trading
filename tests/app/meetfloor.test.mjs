@@ -17,6 +17,7 @@ const reset = () => { S.save(M.MF.st, {}); S.save(M.MF.dayKey, null); S.save('jo
 const pick = (o = {}) => ({ market: 'KRW-AAA', name: '에이', seenAt: Date.now(), ticker: { price: 1000 }, book: { spreadPct: 0.05 }, sim: { atr5: 0.4, stopPct: 0.7, weather: { tier: 'clear', mult: 1, word: '맑음', pctile: 20, hours: 70 } }, sf: { m5: { atrPct: 0.4 } }, f: { atrPct: 1 }, ...o });
 const res = (o = {}) => ({ market: 'KRW-AAA', name: '에이', regime: 'risk_on', decision: 'BUY', reason: 'ace', pick: pick(), plan: { stop_price: 993, target_price: 1015 }, guard: { size_multiplier: 1, premortem: '' }, ace: { decision: 'BUY', confidence: 30 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, debate: [], analysts: {}, ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('후보: 조심 관문에만 걸린 승우 사자 · 막는 관문·다인 관망·리스크 위원회는 아님 · 관망은 작전+기대>0 이거나 기준 아래 매수 의견만 · 한도', () => {
   const c = cfg0();
   for (const out of ['conf', 'lowconf', 'rdrop', 's2rest', 'late', 'latewait', 'fee', 'insp']) assert.ok(M.mfCand(res(), out, c)?.res, out);

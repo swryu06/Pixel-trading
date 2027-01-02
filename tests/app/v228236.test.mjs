@@ -22,6 +22,7 @@ const res = (m, extra = {}) => ({ market: m, name: m, decision: 'BUY', regime: '
 const X = m => res(m, { extra: true, sizeX: 0.7 });
 const mk = e => e.st.positions.map(p => p.market);
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('⏳⭐ 1등이 기다려도 다음 코인을 바로 삼 · 1등 대기는 그대로', async () => {
   const { e, said } = engine();
   await e.propose(res('KRW-A')); const main = e.st.pending, until = main.dip.until; assert.ok(main.dip);

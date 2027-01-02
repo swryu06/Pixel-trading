@@ -20,6 +20,7 @@ const weak = { ace: { confidence: 52 }, ip: { P: 0, C: 2 }, ai: {} };
 const wr = (o = {}, total = 3.2, plan = {}) => { const r = res({ ...weak, ...o }, total, plan); Object.assign(r.board[0], { cnK: 1, mtf: -2 }); return r; };
 const on = { confGate: 'on', buyMore: 'live', minConfidence: 50 };
 const ghosts = () => A.ghosts().filter(g => g.type === 'lowconf').length;
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('✅ 승우 결재 + 확신도 낮음 → 6,000원 삼 · 막힌 기록 안 남김 · 2시간 안 산 코인·쉬는 날이어도', async () => {
   const st = M.bmState(); st.rest = { until: Date.now() + 9e6, sum: -2 }; st.buys.push({ at: Date.now(), m: 'KRW-B', md: 'dry' });
   let { e, said } = mk(on); const g0 = ghosts(); const r = wr();

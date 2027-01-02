@@ -22,6 +22,7 @@ const premOn = () => S.save('preds', teamRows(30, -0.5, 30, 0.1));
 // 채점된 짝 (df: 깊이 0.25·0.5·0.75배)
 const pair = (i, df, o = {}) => ({ at: T0 + i * 1000, m: 'KRW-AAA', px0: 1000, stopPct: 0.7, targetPct: 1.2, rt: 0.23, f: 0.5, d: 0.35, tags: 's', outcome: 'shadow', now: 0.1, df, fl: 7, ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🪝 깊이: 손절 폭 × f 를 0.15~0.8% 로 자름 (소수 2자리) · 대기는 부검 눌림과 같은 5분 · 태그 3개만', () => {
   assert.equal(E.chaseDepth(0.5, 0.7), 0.35);
   assert.equal(E.chaseDepth(0.25, 0.4), 0.15, '0.1 → 최소 0.15');

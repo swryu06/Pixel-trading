@@ -22,8 +22,8 @@ export function mbFix(pd, cfg = {}) {
   return true;
 }
 export function mbInstall(Engine) {
-  const P = Engine?.prototype; if (!P || P.mbInst) return;
-  P.mbInst = 1;
+  const P = Engine?.prototype; if (!P || P.mbMinInst) return;
+  P.mbMinInst = 1;
   const p0 = P.propose, c0 = P.closeAsk;
   if (typeof p0 === 'function') P.propose = Object.assign(async function (res, ...a) {
     try { if (res?.plan && this.cfg?.mode !== 'hand') res.plan = { ...res.plan, minFit: mbMin(res, this.cfg) }; } catch { /* 예전 크기 */ }

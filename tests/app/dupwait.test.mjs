@@ -17,6 +17,7 @@ const cfg0 = (o = {}) => ({ ...S.DEFAULT_SETTINGS, mode: 'dry', ...o });
 const reset = () => { S.save(D.DWX.st, {}); S.save(D.DWX.log, []); S.save('journal', []); D._dwReset(); };
 const W = (o = {}) => ({ market: 'KRW-AAA', name: '에이', entry: 990, setAt: 0, expiresAt: 20 * MIN, kind: 'dip', ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('겹침 꼬리표: 다른 회의 3분↑ 뒤 두 번째 작전만 · 같은 회의·끝난 작전·그림자·다른 방식·끔은 안 붙음 · 세 번째도 ×1.5', () => {
   // v228.145: ⚙ dipGo(기본 켬)로만 실전이 된 눌림 작전은 ×1.5 꼬리표 안 붙음 (평소보다 안 키움) → 예전 기대는 dipGo 끔에서 확인
   { const g = W({ setAt: 5 * MIN }); assert.equal(D.dwMark([W({ setAt: 0 })], [g], { cfg: cfg0(), now: 5 * MIN }).length, 0, 'dipGo 눌림 = 겹침 안 셈'); assert.equal(g.dwx, undefined); }

@@ -27,6 +27,7 @@ async function engine(o = {}) {
 }
 const buyRes = o => res({ decision: 'BUY', reason: undefined, ace: { decision: 'BUY', confidence: 95 }, ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('AI 반대(승우·다인·감사·리스크·확신)는 ×0.5 로 삼 · 결함·손익·끔·킬은 안 삼 · 같은 코인 2시간', async () => {
   reset(); const { e, said } = await engine(), fresh = () => { reset(); e.st.positions = []; e.st.pending = null; e.st.cash = 1e6; e.st.day.trades = 0; e.st.waits = []; said.length = 0; };
   assert.equal(await e.propose(buyRes()), 'buy', said.join('\n')); const full = e.st.positions[0].cost;

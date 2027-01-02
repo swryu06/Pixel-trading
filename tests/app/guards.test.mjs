@@ -15,6 +15,7 @@ async function engine() {
   return { e, said, BTC_GUARD };
 }
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('BTC 급락: 15분 -0.7% 이하면 새로 안 삼, 시작할 때 보유 손절선 당김, 회복하면 풀림', async () => {
   const { e, said } = await engine();
   const t0 = 1e12;

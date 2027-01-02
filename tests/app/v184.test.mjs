@@ -36,6 +36,7 @@ const ctx = (w, extra = {}) => ({
 const io = (withCn = true) => { const said = [], cons = []; return { said, cons, busy() {}, say: (a, t) => said.push([a, t]), note() {}, recall: () => [], ...(withCn ? { consensus: c => cons.push(c) } : {}) }; };
 const strip = r => JSON.stringify({ d: r.decision, re: r.reason, m: r.market, b: r.board.map(b => [b.market, b.total, b.cn, b.cnK]), n: r.notes });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🤝 관망(weak): 기준 아래 → 1등 후보 합의 장면 한 번 · "관망" 표시 · 결정·AI 호출 그대로', async () => {
   mem.clear();
   const llm = fakeLLM({}, PICKS), o = io();
@@ -100,6 +101,6 @@ test('🤝 사무실 한 줄 끝에 "· 관망" · 태그 없으면 안 붙음 (
   assert.match(of, /if \(this\.cn\) this\.cn\.until = Math\.min\(this\.cn\.until, this\.t \+ 8000\)/, '회의 끝 → 8초 뒤 내림 그대로');
 });
 test('📦 서비스 워커 pt-v198 · README v184', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.274';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.275';$/m);
   const md = read('app/README.md'); assert.match(md, /## 🤝 v184 합의 장면 매 회의/); assert.ok(md.indexOf('## 🤝 v184') < md.indexOf('## 🔧 v183'));
 });

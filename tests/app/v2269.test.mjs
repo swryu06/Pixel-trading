@@ -16,6 +16,7 @@ const pick = (o = {}) => ({ market: 'KRW-AAA', name: '에이', ticker: { price: 
 const plan = { stop_price: 993, target_price: 1012 };
 const reset = () => { mem.clear(); P.rpReset(); };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('📝 계획서 = 지금 실전 규칙 (sizePlan 과 같은 범위 · 비용 0.18% · 대기 작전은 지정가)', () => {
   const sh = P.planSheet(pick(), plan, { cfg, cap: 1.2 });
   assert.equal(sh.entry, 'market'); assert.equal(sh.px, 1000);
@@ -213,7 +214,7 @@ test('연결: agents 회의·대기 작전 · 엔진 · ⚙ · 장치 현황판 
   assert.match(en, /rpLiveFor\(res\.rp, this\.cfg, price, scalp\)/);
   assert.match(read('app/index.html'), /<select name="riskPlan"><option value="shadow">/);
   assert.match(mn, /c\.riskPlan = RP_MODES\.includes\(v\) \? v : 'shadow'/); assert.match(mn, /slipBoardHtml\(\) \+ rpBoardHtml\(\)/);
-  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.274'/);
+  assert.match(read('app/sw.js'), /'js\/rplan\.js'/); assert.match(read('app/sw.js'), /pt-v228\.275'/);
   assert.match(read('app/README.md'), /v226\.9: 📝 성안 계획서/);
 });
 

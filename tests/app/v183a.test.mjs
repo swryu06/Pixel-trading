@@ -39,6 +39,7 @@ const res = (o = {}) => ({
 const clean = () => { S.storeIssue.bigHold = ''; S.save('journal', []); };
 
 // ── 1. 🪟 두 창 (ro): 보기만
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🪟 ro 창: 새 매수 막음 · 매도·빠른 감시 안 함 · 보유·일지를 폰에 안 씀 · 이어받으면 폰에서 다시 읽고 예전대로', async () => {
   clean();
   const { e, said } = await engine();
@@ -279,6 +280,6 @@ test('🏷 큰 저장소 기록 이름: 모든 IDB_KEYS 에 한글 이름 (🤝 
   assert.equal(S.GUARD_LABEL.cnbDaily, '🤝 합의 가점 하루 요약');
 });
 test('📦 서비스 워커 pt-v198 · README v183', () => {
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228.274';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228.275';$/m);
   assert.match(read('app/README.md'), /## 🔧 v183 버그 고침/);
 });

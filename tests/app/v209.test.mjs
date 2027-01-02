@@ -28,6 +28,7 @@ const pend = (o = {}) => ({ id: 'n' + Math.random(), market: 'KRW-XRP', name: 'x
 const posOf = o => ({ id: 'p' + Math.random(), market: 'KRW-XRP', name: 'x', qty: 10, entry: 1000, cost: 10000, stop: 990, initStop: 990, target: 1020, openedAt: Date.now() - 5 * 60e3, mode: 'live', scalp: true, ...o });
 
 // ── buy-lanes-1 오토 모드 매수 횟수 ─────────────────────────────────────────
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🤖 오토 모드 매수를 다 쓰면 ⭐·🧾 추가 매수 · 대기 작전 자동 승인도 안 삼 (사람 승인은 그대로)', async () => {
   const { e, buys, said } = engine(); autoOn(e, 1, 1);
   e.st.pending = pend(); await e.approve('자동 승인 (오토 모드)');

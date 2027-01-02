@@ -25,6 +25,7 @@ const ema15 = bars([...Array.from({ length: 40 }, (_, i) => 100 + (i % 2 ? 0.05 
 const flat15 = bars(Array.from({ length: 45 }, (_, i) => 100 + 0.05 * i));
 
 // ── ① 신호 ───────────────────────────────────────────────────────────────
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🐘 신호: 1시간 EMA20 > EMA50 · 값 > EMA20 + 15분 RSI 눌렸다 50 위 또는 EMA20 다시 위 · BTC 15분 급락 아님 · 봉 모자라면 short', () => {
   assert.deepEqual([...G.BIG_COINS].slice(0, 4), ['KRW-BTC', 'KRW-ETH', 'KRW-XRP', 'KRW-SOL']); assert.equal(G.BIG_COINS.length, 11); // 🐘 v190 11개
   const a = G.bigSignal(up60, rsi15, 0.1);
@@ -417,7 +418,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 17 · ⚙ 
   assert.match(read('app/js/jobs.js'), /big: \{ label: '🐘 큰 코인 4시간', kit: 'big' \}/);
   assert.match(read('app/js/journal.js'), /big: '🐘 큰 코인 4시간'/);
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.274'/); assert.match(sw, /'js\/biglane\.js'/);
+  assert.match(sw, /const V = 'pt-v228.275'/); assert.match(sw, /'js\/biglane\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v186 큰 코인 4시간 길/); assert.match(md, /최소 약 10일/); assert.match(md, /신호가 드물 수 있어요/);
 });

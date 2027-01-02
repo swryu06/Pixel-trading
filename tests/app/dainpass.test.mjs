@@ -26,6 +26,7 @@ const said = [];
 const io = { say: (w, t) => said.push([w, t]) };
 const base = (o = {}) => ({ z: z0(), dp: dp0(), top: row(4.44), pick: { market: 'KRW-BTC', name: '비트코인', book: { spreadPct: 0.05 }, ticker: { price: 1000, value24hKRW: 1e11 } }, cfg: cfg0(), io, ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('자격: 카드 점수(합계 − 영점 몫) 3.0↑ · 🏅 점수 가산 3점↑ 칸과 같음 · 2.9 는 아님', () => {
   assert.equal(DPS.lo, SBm.SB.lo, '점수 가산 lo 와 같은 문턱 (예전 기록용)');
   assert.equal(D.dpScore(row(3.2, { zcT: 0.3 })), 2.9, '영점 몫은 뺌');

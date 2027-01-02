@@ -52,6 +52,7 @@ const res = (o = {}, pk = {}) => ({
 });
 
 // ── F1 · F10: 🪝 추격 대기 값에 산 거래가 🔬 부검 눌림(dip02·dip03) 시험에 한쪽만 들어감
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('F1 🪝 추격 대기로 산 거래(ch)는 부검 눌림 시험·칸에서 뺌 (못 산 추격 대기는 유령이 없어 산 것만 들어가면 눌림이 좋아 보임)', async () => {
   const rule = A.RULES.find(r => r.id === 'dip02');
   const t = { at: new Date(T0 + 3600e3).toISOString(), market: 'KRW-AAA', entry: 998, px0: 1000, t0: T0, dipD: 0.2, ch: 1, why: 'target', pct: 1 };

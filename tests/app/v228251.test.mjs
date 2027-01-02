@@ -9,6 +9,7 @@ const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 const ON = { aceSign: 'code', meetCode: 'on', ksVote: 'off' }, hk = mc => ({ verdict: 'approve', mc }), PARTS = { DIANA: 1, TAPE: 1, TC: 1 };
 const PK = (o = {}) => ({ market: 'KRW-AAA', ticker: { price: 100 }, sf: { ret30m: 0.5, vsVwap60mPct: 0.2, m5: { rsi14: 55 } }, ...o }), NO = { bad: () => [], held: async () => ({ n: 0, held: 0, names: [] }) };
 const sign = (o = {}, mc = { verdict: 'PASS', why: [] }, io = {}) => K.ksSign({ cfg: ON, hk: hk(mc), pick: PK(), row: { cnK: 3, parts: PARTS }, score: 2, need: 1.25, conf: 50, J: { F: { spread: 0.1 } }, ...o }, { ...NO, ...io });
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('1관문 안전: 추격 · 호가 0.25% · 두꺼운 매도벽', async () => {
   const f = async o => { const r = await sign(o); return [r.log.ok, r.log.g, r.log.w]; };
   assert.deepEqual((await f({})).slice(0, 2), [1, '111']);

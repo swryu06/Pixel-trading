@@ -56,7 +56,7 @@ import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱
 import { isLowCut as isLowCut0, lcWhy, lcScore, lcRecord, lcSaveKrw } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름
 import { isBigCap, BIG_SAY } from './bigcap.js'; // 🏦 대형 코인은 늘 진짜 승우 (1점 이하 거르기·코드 판정·승우 한도로 안 뺌)
 const isLowCut = (b, cut) => isLowCut0(b, cut) && !b?.su4 && !isBigCap(b?.market); // 🏦 대형 코인은 안 거름
-import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
+import { mlOn, mlMeet } from './meetline.js'; /* 📏 v228.275 */ import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
 import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
 import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 성적 10번↑ · 합계 ≥ 0 이면 작은 가점
@@ -1226,6 +1226,9 @@ async function runResearch0(llm, ctx, io) {
   const odNo = b => od && !b.ai0 && !odF(b); // 🗣 v190 토론 바닥 밑 (점수 ≤ 0 · 합의 4/6 미만)
   const fNote = b => (b.hv ? `🚫 ${b.hv} · 사지 않음` : suO && odFloor(b) ? suFloorNote(b, bsk.ev) : floorNote(b)); // 📐 왜 토론 안 했나
   const suNo = b => suO && !b.ai0 && !suF(b) && (od ? odFloor(b) : b.total >= needB(b) || (gOpen && inGrayB(b)) || evIn0(b));
+  // 📏 v228.275 회의 매수 일직선 4단계 (meetline.js · ⚙ meetLine 끔 → 아래 예전 길) · 기준은 낮추기 전 원래 기준(needN)
+  if (mlOn(ctx.cfg)) return mlMeet(ctx, io, { board, need: needN, base: { ...base, need: needN, dry: undefined }, max: od ? OPEN.top : maxReview(ctx.cfg), mx: ctx.multiWhy ? mjMax(ctx.cfg) : 1, hold: outWhy, newsOf: m => (n?.items || []).find(i => i.market === m)?.score ?? null, news: p => (ngOn(ctx.cfg) ? novaLast(llm, ctx, p, io) : null),
+    stop: (i, ms) => reviewStop(i, ctx, ms), more: (ms, ws) => mjStop(ctx, ms, ws), blitz: p => blitzPlan(p, sc), norm: normCandles, costOf: p => sp => roundTrip(ctx.cfg, p.market, sp), card: (rs, notes, main) => cnAll(() => rs.map(r => ({ m: r.market, o: r.decision === 'BUY' ? 'B' : 'H', why: r.why })), { notes, main }) });
   if (!top || (!od && !board.some(b => inMeet(b) || lrOk(b))) || (od && !board.some(b => !b.ai0 && odF(b)))) { // 🗣 v188 토론 항상 열기면 ai0 아닌 후보가 있는 한 토론 // 🎯 v179: 1등만 보던 것 → 아무 후보나 (관문이 아래 순위를 들일 수 있음 · 관문 없을 땐 예전과 같음: 점수 순이라 1등이 못 넘으면 아무도 못 넘음)
     base.notes = Object.fromEntries(board.map(b => [b.market, odNo(b) ? fNote(b) : suNo(b) ? fNote(b) : below(b)]));
     if (top && board.some(suNo)) io.say('ZEN', `📐 토론 안 함: ${board.filter(suNo).map(b => `${b.name} ${b.hv ? '큰 악재' : b.su?.id ? `${SU_KO[b.su.id]} 기대 ${Number.isFinite(b.su.ev) ? `${b.su.ev > 0 ? '+' : ''}${b.su.ev}%` : '성적 없음'}` : '차트 자리 없음'}`).join(', ')} → 기대 수익 < 비용 문턱 +${bsk.ev}% (AI 0원 · 💪 매수 강도).`);
@@ -2248,6 +2251,7 @@ export async function zoTiming(llm, ctx, pick, plan, now = Date.now()) {
 }
 // 심사한 후보 한 줄 결과: 누가 어떤 이유로 멈췄는지
 export function verdictLine(r, ctx) {
+  if (r?.ml) return r.line || '📏 관문 미달'; // 📏 v228.275
   if (r.reason === 'orc') return `🔮 다인 거절 예측: 비슷한 후보 ${r.orc?.n ?? '?'}번 중 ${r.orc?.m ?? '?'}번 거절 · 토론 생략 (AI 0원)`; // 🔮 v228.34
   if (r.reason === 'zocap') return `🧑‍⚖️ 승우 한도 · 다인 확실 아님 (오늘 승우 결재 다 씀 · 토론 안 함)`;
   if (r.reason === 'insp' && r.zo && !r.cf && !r.ace) { const ip = r.ip || {}; return `🔍 다인 ${r.insp?.act === 'W' ? '🪝 대기' : '안 사기'} (사기 ${ip.P ?? 0} vs 안 사기 ${ip.C ?? 0}) · 토론 전에 거름 (토론·승우 안 부름)`; }
@@ -2272,6 +2276,7 @@ export function verdictLine(r, ctx) {
 
 // 최종 판정이 실제 제안까지 갈 수 있는지 (확신 기준·맛보기 폭은 엔진과 같은 값)
 export function passes(r, ctx) {
+  if (r?.ml) return r.decision === 'BUY'; // 📏 v228.275 확신 기준 안 봄
   if (r.decision !== 'BUY' || !r.ace) return false;
   const need = (ctx.needConf ?? ctx.cfg.minConfidence) - (r.strong ? STRONG.confRelief : 0);
   return r.ace.confidence >= need - (ctx.cfg.probeBand || 0);

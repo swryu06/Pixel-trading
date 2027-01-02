@@ -48,6 +48,12 @@ test('손절: 값이 닿으면 바로 · 꺼져 있던 동안 닿았으면 봉�
   wipe(); let drop = Infinity; const f0 = flatBtc(base()), f = (m, t) => (m === 'KRW-ETH' && t >= drop ? 4.9e6 : f0(m, t)); let e = eng(mkApi(f)); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); drop = T0 + 5 * M; await go(e, T0 + 6 * M); let r = V.swBook().rows[0]; assert.equal(r.w, 'stop'); assert.ok(r.r < -3.9);
   wipe(); e = eng(mkApi(f0, { low: (m, t, w) => (m === 'KRW-ETH' && t <= T0 + 5 * H && t + w > T0 + 5 * H ? 4.8e6 : undefined) })); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); await go(e, T0 + 20 * H); r = V.swBook().rows[0]; assert.equal(r.w, 'stop'); assert.ok(Math.abs(r.r + 3.18) < 0.001, '지금 값이 높아도 손절 값으로'); 
 });
+test('v228.275 손절이 1.2%였다면: −1.3%에 기록하고 진짜(3%) 거래는 이어 감 · 안 닿으면 같은 결과', async () => {
+  wipe(); let k = 1; const f0 = flatBtc(base()), f = (m, t) => f0(m, t) * (m === 'KRW-ETH' ? k : 1); let e = eng(mkApi(f)); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); k = 0.987; await go(e, T0 + 2 * M); let r = V.swBook().rows[0]; assert.equal(r.s, 'open'); assert.ok(Math.abs(r.r12 + 1.5) < 0.03, String(r.r12)); assert.equal(r.t12, T0 + 2 * M); const y = r.r12;
+  k = 1.05; await go(e, T0 + 3 * M); await go(e, T0 + 72 * H + M); r = V.swBook().rows[0]; assert.equal(r.s, 'done'); assert.ok(r.r > 4.7); assert.equal(r.r12, y); assert.deepEqual([V.swCmp([r]).cut, V.swCmp([r]).back], [1, 1]);
+  wipe(); k = 1; e = eng(mkApi(f)); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); await go(e, T0 + 72 * H + M); r = V.swBook().rows[0]; assert.equal(r.r12, r.r); assert.equal(r.t12, undefined);
+  wipe(); e = eng(mkApi(f)); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); k = 0.95; await go(e, T0 + 2 * M); r = V.swBook().rows[0]; assert.equal(r.w, 'stop'); assert.equal(r.r12, r.r, '한 번에 크게 빠지면 둘 다 같은 값');
+});
 test('10분: 못 사면 까닭을 남기고 취소 · 늦게 켜면 늦음 · 다음 시간에 다시 안 삼', async () => {
   for (const [o, y] of [[{ obErr: 1 }, 'net'], [{ spr: 0.5 }, 'spr'], [{ sz: 1e-9 }, 'depth'], [{ warn: [{ market: 'KRW-ETH' }] }, 'warn']]) {
     wipe(); const e = eng(mkApi(flatBtc(base()), o)); await go(e, T0 - 30 * M); await go(e, T0 + 20e3); assert.equal(V.swBook().rows[0].s, 'wait', y); await go(e, T0 + 11 * M); const r = V.swBook().rows[0]; assert.deepEqual([r.s, r.y], ['miss', y]); await go(e, T0 + H + 20e3); assert.equal(V.swBook().rows.length, 1);
@@ -73,8 +79,8 @@ test('알림: 통과하면 한 번만 · 아무 설정도 안 바꿈', () => {
 });
 test('분리: 주문·보유·금액을 안 건드림 · 읽는 곳은 설치와 화면뿐', () => {
   const src = read('app/js/swing.js').replace(/\/\/.*$/gm, ''); assert.doesNotMatch(src, /broker|buyMarketKRW|buyLimit|sellMarket|sellLimit|approve|propose|positions|saveSettings|big_meeting|size_multiplier|llm/);
-  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'swing.js' && /\/swing\.js'/.test(read('app/js/' + f))); assert.deepEqual(use.sort(), ['simpass.js', 'zlab.js']);
-  class X { tick() { return 5; } } V.swInstall(X); V.swInstall(X); const x = new X(); x.cfg = {}; assert.equal(x.tick(), 5); assert.equal(Engine.prototype.__swIn, 1);
+  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'swing.js' && /\/swing\.js'/.test(read('app/js/' + f))); assert.deepEqual(use.sort(), ['meetline.js', 'simpass.js', 'zlab.js'] /* 📏 v228.275 기록·집계만 */);
+  class X { tick() { return 5; } } V.swInstall(X); V.swInstall(X); const x = new X(); x.cfg = {}; assert.equal(x.tick(), 5); assert.equal(Engine.prototype.__swgIn, 1);
 });
 test('카드 · 연결', () => {
   wipe(); const cfg = { ...S.DEFAULT_SETTINGS, mode: 'live' }; assert.match(V.swCard(cfg), /0\/30건/); S.save('swingLog', { since: 1, rows: [...rows(good, 1), { m: 'KRW-<b>', T: T0, s: 'open', ea: T0, e: 1, st: 0.97, d: 3 }] }); const h = V.swCard(cfg); assert.match(h, /30\/100건/); assert.match(h, /관문을 다 넘었어요/); assert.match(h, /진짜 주문은 안 나가요/); assert.doesNotMatch(h, /<b><b>|undefined|NaN/); assert.match(V.swCard({ ...cfg, swingLab: 'off' }), /꺼 두었어요/);

@@ -5,6 +5,7 @@ globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setIte
 const { LLM, dyn, splitSystem, costUSD, batchSubmit, batchFetch } = await import('../../app/js/llm.js');
 const { cj, taroData, reflectReq, REFLECT_MODEL } = await import('../../app/js/agents.js');
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('💾 바뀌는 부분(dyn)은 사용자 메시지 앞으로, 고정 지시문은 두 번째부터 1시간 캐시 표시', () => {
   const llm = new LLM({ model: 'claude-opus-5-5' });
   const sys = t => '고정 규칙 A\n' + dyn(`남은 시간 ${t}분`) + '\n고정 규칙 B';

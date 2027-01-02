@@ -30,6 +30,7 @@ const RULES = [
 const CAL = { pv: 1, at: T0, nAbove: 200, rules: RULES };
 const tbl = o => ({ ...Object.fromEntries(N.CATALOG.map(d => [d.key, null])), ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🔍 숫자 주인: 쪽(사기·안 사기)마다 (숫자, 이상·이하)와 조합의 주인은 정확히 한 검사관 · 자기 숫자만 봄', () => {
   assert.equal(I.INSPECTORS.length, 4);
   assert.deepEqual(I.INSPECTORS.map(x => [x.id, x.side]), [['go', 'pro'], ['room', 'pro'], ['top', 'con'], ['fake', 'con']]);

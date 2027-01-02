@@ -30,6 +30,7 @@ function slowBroker(sells, ms = 100) {
 const tickApi = px => ({ ticker: async ms => [].concat(ms).map(market => ({ market, trade_price: String(px) })), warnings: async () => [], candles: async () => [], orderbook: async () => [] });
 
 // ── 1) 나눠 사기·추가 매수 중 손절
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('✂ 나눠 사기 중 손절이 나면 일부만 팔지 않고, 다 산 뒤 다음 점검에서 합친 양을 전부 팖', async () => {
   const { e } = await engine();
   const sells = [];

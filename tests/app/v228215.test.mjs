@@ -7,6 +7,7 @@ import * as MB from '../../app/js/minbuy.js';
 const cfg = { feePct: 0.04, slippagePct: 0.05, riskPerTradePct: 1, maxPositionPct: 30, minSizePct: 50, maxOpen: 3 };
 const base = { price: 1000, atrPct: 0.4, cfg, equity: 233000, cash: 233000, scalp: true, guardMult: 0.045, floorMult: 0.1 };
 const plan = { stop_price: 995, target_price: 1011 };
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('크기 계산: 회의 계획만 6,000원으로 · 손실 한도·현금이 안 되면 예전처럼 안 삼', () => {
   const a = sizePlan({ ...base, plan }); assert.ok(a.krw < 5000 && /최소 주문/.test(a.reject), JSON.stringify(a));
   const b = sizePlan({ ...base, plan: { ...plan, minFit: 6000 } }); assert.equal(b.krw, 6000); assert.equal(b.reject, undefined); assert.equal(b.minUp, a.krw); assert.equal(b.maxLossKRW, Math.round(6000 * 0.68 / 100));
@@ -41,7 +42,7 @@ test('엔진: 예전엔 "size" 로 안 샀던 회의 → 이제 6,000원어치 �
   const res = () => ({ market: 'KRW-BTC', name: '비트코인', regime: 'risk_on', decision: 'BUY', pick: { market: 'KRW-BTC', name: '비트코인', seenAt: Date.now(), ticker: { price: 1000 }, book: { spreadPct: 0.02 }, sim: { atr5: 0.4, stopPct: 0.7 }, sf: { m5: { atrPct: 0.4 } }, f: { atrPct: 1 } }, plan: { ...plan }, guard: { size_multiplier: 0.3, premortem: '' }, ace: { decision: 'BUY', confidence: 95 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [] }, board: [{ market: 'KRW-BTC', total: 2.5 }], need: 2.4, debate: [], analysts: {} });
   const P = Engine.prototype;
   // 설치 전(예전 동작)을 보려고 표시를 지움: 설치가 이미 됐으면 minFit 이 붙으므로 sizePlan 결과로만 비교
-  MB.mbInstall(Engine); MB.mbInstall(Engine); assert.equal(P.mbInst, 1);
+  MB.mbInstall(Engine); MB.mbInstall(Engine); assert.equal(P.mbMinInst, 1);
   const e = mk(); const out = await e.propose(res());
   assert.equal(out, 'buy', said.join('\n')); const p = e.st.positions[0]; assert.ok(p, said.join('\n'));
   assert.ok(Math.abs(p.cost - 6000) < 30, `산 금액 ${p.cost}`); assert.ok(said.some(t => /최소 금액 6,000원에 맞췄어요/.test(t)), said.join('\n'));

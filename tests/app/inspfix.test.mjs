@@ -34,6 +34,7 @@ function teamRow(r, t, i, { above = true, mu = -0.3, signal = null } = {}) {
 }
 
 // ── ③ 규칙 맞추기: 우연 거르기 ──────────────────────────────────────────────
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🧮 규칙: t 3 이상 (약 100번 시험) → 아무 관계 없는 기록에선 거의 0개 · 진짜 차이는 잡음 · 2구간 숫자는 규칙 하나만', () => {
   assert.equal(N.CAL.minT, 3); assert.equal(N.REPLAY.tSure, 3);
   let noise = 0, none = 0;
@@ -316,6 +317,6 @@ test("🗣 '확실'은 날짜 5일부터 · 날짜 수에 맞는 기준(양쪽 5
 // ── 서비스 워커 ─────────────────────────────────────────────────────────────
 test('🔧 서비스 워커: 버전 pt-v198 · 모든 js 파일 목록에 있음', () => {
   const sw = read('sw.js');
-  assert.match(sw, /^const V = 'pt-v228.274';$/m);
+  assert.match(sw, /^const V = 'pt-v228.275';$/m);
   for (const f of ['numbers.js', 'inspect.js', 'debatestats.js', 'agents.js', 'engine.js']) assert.ok(sw.includes(`'js/${f}'`), f);
 });

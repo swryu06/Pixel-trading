@@ -30,6 +30,7 @@ function engine(o = {}) {
 }
 const ph = () => ({ phase: 'trade', minutesLeft: 100, end: 1260 });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🟠 크기: ×0.5 · 빗썸 최소 5천 원 · 평소보다 크게는 절대 안 함', () => {
   assert.equal(SG.softSize(100000, ['hour']), 50000);
   assert.equal(SG.softSize(100000, []), 100000);

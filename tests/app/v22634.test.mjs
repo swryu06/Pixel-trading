@@ -31,6 +31,7 @@ const TABLE = [
   ['2.5', 'none', 'medium', '—'], ['abc', 'none', 'medium', '—'], [{}, 'none', 'medium', '—'], [[1.5], 'none', 'medium', '—'], [true, 'none', 'medium', '—'],
 ];
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('경계 표: 모든 입력이 화면 글자 규칙과 같은 깊이 (보이는 값 ≤1 코드 · <1.5 얕게 · <2.5 보통 · 그 위 깊게 · 숫자 아님 보통)', () => {
   for (const [x, tier, eff, txt] of TABLE) {
     const lab = `cs=${String(x)} (${typeof x})`;
@@ -443,9 +444,9 @@ test('화면: ⚙ 승우 Fable 기본 · 깊이별 비용(어림 90/140/230원 �
   assert.match(read('app/js/kit.js'), /add\('acetier'/);
   assert.match(read('app/js/main.js'), /ftRule\(undefined, Date\.now\(\), aceCapOf\(engine\.cfg\)\)/);
   assert.match(read('app/js/main.js'), /S\.FAB226\.say/);
-  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.274';$/m);
+  assert.match(read('app/sw.js'), /^const V = 'pt-v228\.275';$/m);
   assert.match(read('app/sw.js'), /'js\/fabtier\.js'/);
-  assert.match(read('app/js/update.js'), /APP_V = 'v228\.274'/);
+  assert.match(read('app/js/update.js'), /APP_V = 'v228\.275'/);
   assert.match(read('app/README.md'), /v226\.34/);
 });
 

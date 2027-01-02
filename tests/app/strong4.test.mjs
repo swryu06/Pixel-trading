@@ -24,6 +24,7 @@ const dainZ = (o = {}) => ({ verdict: 'HOLD', conviction: 42, risk_codes: ['resi
 const pick = (o = {}) => ({ market: 'KRW-BTC', name: '비트코인', seenAt: Date.now(), ticker: { price: 1000 }, book: { spreadPct: 0.05 }, sim: { atr5: 0.4, stopPct: 0.7, weather: { tier: 'clear', mult: 1, word: '맑음', pctile: 20, hours: 70 } }, sf: { m5: { atrPct: 0.4 } }, f: { atrPct: 1 }, ...o });
 const res = (o = {}) => ({ market: 'KRW-BTC', name: '비트코인', regime: 'risk_on', decision: 'HOLD', reason: 'ace', pick: pick(), plan: { stop_price: 993, target_price: 1015 }, guard: { size_multiplier: 0.5, premortem: '' }, ace: { decision: 'HOLD', confidence: 42 }, zen: { thesis: 't', invalidation: 'i', key_evidence: [], s4: { buy: 4, no: 0, sc: 5.4 } }, debate: [], analysts: {}, board: [btcRow()], ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('표·점수: 사요 ≥ 4 · 안 사요 ≤ 1 · 점수 ≥ 4.0 (화면 사례 통과) · 모자라면 아님', () => {
   assert.deepEqual(M.s4Votes(btcRow()), { buy: 4, no: 0, sc: 5.4, ok: true });
   assert.equal(M.s4Votes(btcRow({ cnK: 3, cnV: 3 })).ok, false, '사요 3');

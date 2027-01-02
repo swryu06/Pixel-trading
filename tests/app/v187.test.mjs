@@ -22,6 +22,7 @@ const kstOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19);
 const close = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps;
 
 // ── ① 자리 · 몫 · 한도 ─────────────────────────────────────────────────────
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🐘 자리: d1 = max(0.6, 0.8×ATR) · d2 = max(1.0, 1.3×ATR) · 손절선 위일 때만 · 지금 계획 숫자면 3차는 늘 손절선 아래', () => {
   assert.deepEqual(D.dcaLegs(0.8, 0.5), { d1: 0.6, d2: 1, l2: true, l3: false });
   assert.deepEqual(D.dcaLegs(1.2, 1), { d1: 0.8, d2: 1.3, l2: true, l3: false });
@@ -307,7 +308,7 @@ test('📋 장치 줄 (시완 · 더 삼 · 📋 · 칸 1) · FAM.all 18 · ⚙ 
   const card = D.dcaCard({ cfg: {} });
   assert.match(card, /한 번에/); assert.match(card, /나눠서/); assert.match(card, /승률/); assert.match(card, /최악/); assert.match(card, /그림자/);
   assert.match(D.dcaCard({ cfg: { bigDca: 'off' } }), /꺼짐/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.274';$/m); assert.match(sw, /'js\/bigdca\.js'/);
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228.275';$/m); assert.match(sw, /'js\/bigdca\.js'/);
   const md = read('app/README.md');
   assert.match(md, /## 🐘 v187 큰 코인 나눠 사기/); assert.match(md, /한 번에 금액을 넘지 않아요/); assert.match(md, /계속 내리는 날/); assert.match(md, /증명될 때만/);
 });

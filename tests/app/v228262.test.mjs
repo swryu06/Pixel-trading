@@ -15,6 +15,7 @@ const run = async (cfg = {}, sc = { TARO: [2, 1, 2], DIANA: [2, 0, 2], LEVI: [1,
     { busy() {}, say: (a, t) => said.push(`${a} ${t}`), note() {}, recall: () => [], consensus() {} });
   return { r, said, L };
 };
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('⭐ 진짜 회의: 4점↑은 차트 자리가 없어도 심사 · 4점 아래는 예전처럼 자름 · 끄면 예전', async () => {
   const a = await run(), b = a.r.board, t = m => b.find(x => x.market === m);
   assert.ok(t('KRW-AAA').total >= 4, `에이 ${t('KRW-AAA').total}`); assert.ok(t('KRW-BBB').total < 4);
@@ -33,13 +34,13 @@ test('👔 결재: 자리 없는 4점↑은 6,000원 꼬리표 · 치명 위험�
   assert.equal((await f({ verdict: 'REJECT', why: ['0.3%에 4배 매도벽'] })).a.decision, 'HOLD'); assert.equal((await f({ verdict: 'PASS', k: 1, why: [] }, { dup: true })).a.decision, 'HOLD');
 });
 test('🔄 폰이 새 버전이면 서버가 아직 몰라도 바로 보냄 · 바쁘면 기다림 · 서버에 새 파일이 안 보이면 다시', async () => {
-  assert.deepEqual(U.suVer('', 'v228.261', 'v228.274'), { newVer: 'v228.274', own: 1 }); assert.deepEqual(U.suVer('v228.274', 'v228.261', 'v228.274'), { newVer: 'v228.274' }); assert.deepEqual(U.suVer('v228.274', 'v228.274', 'v228.274'), { newVer: 'v228.274' }); assert.deepEqual(U.suVer('', '', 'v228.274'), { newVer: '' });
+  assert.deepEqual(U.suVer('', 'v228.261', 'v228.275'), { newVer: 'v228.275', own: 1 }); assert.deepEqual(U.suVer('v228.275', 'v228.261', 'v228.275'), { newVer: 'v228.275' }); assert.deepEqual(U.suVer('v228.275', 'v228.275', 'v228.275'), { newVer: 'v228.275' }); assert.deepEqual(U.suVer('', '', 'v228.275'), { newVer: '' });
   const ls = new Map(), LS = { getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, v), removeItem: k => ls.delete(k) }; let t = 1e9, n = 0, msg = '이미 새 앱이에요';
   ls.set(U.SU.lastKey, JSON.stringify({ v: 'v228.261', at: t - 60e3 }));
-  const u = U.makeSrvUpd({ appV: 'v228.274', ls: LS, now: () => t, urgent: true, checkMs: 5e3, send: async () => { n++; return { ok: true, msg }; } }), step = bz => u.step({ ...U.suVer('', 'v228.261', 'v228.274'), bz, v: 'v228.261' }), tick = () => new Promise(r => setTimeout(r, 5));
+  const u = U.makeSrvUpd({ appV: 'v228.275', ls: LS, now: () => t, urgent: true, checkMs: 5e3, send: async () => { n++; return { ok: true, msg }; } }), step = bz => u.step({ ...U.suVer('', 'v228.261', 'v228.275'), bz, v: 'v228.261' }), tick = () => new Promise(r => setTimeout(r, 5));
   for (const b of ['주문', '회의', '결재']) { assert.equal(step(b).state, 'wait', b); t += 5e3; } assert.equal(n, 0);
   assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 1); assert.equal(u.going(), false);
-  t += 91e3; msg = '새 앱으로 (v228.262)'; assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 2); assert.equal(u.step({ newVer: '', bz: '', v: 'v228.274' }).state, 'done');
+  t += 91e3; msg = '새 앱으로 (v228.262)'; assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 2); assert.equal(u.step({ newVer: '', bz: '', v: 'v228.275' }).state, 'done');
 });
 const SL = await import('../../app/js/srvlink.js'), VW = await import('../../app/js/viewer.js'), { makeFakeSrv, CFG, memLS, until, tick } = await import('./fakesrv.mjs');
 test('📶 화면이 무거워 시계만 멈췄으면 밀린 글을 2초 기다려 연결을 안 끊음 · 진짜 얼었으면 끊고 새로', async () => {

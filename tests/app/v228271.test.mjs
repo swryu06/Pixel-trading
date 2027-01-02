@@ -31,7 +31,7 @@ test('적기: 점수판 재료가 있으면 요청 0 · 없으면 봉으로 · �
   wipe(); e = eng([{ ...p, id: 'p3', market: 'KRW-C' }], api({ err: 1 })); for (let i = 0; i < 6; i++) await V.csTick(e, now); assert.equal(V.csBook().rows.length, 0); assert.ok(e.api.n <= 3, '끊기면 3번까지만');
 });
 test('기록만: 매수·금액을 정하는 파일은 이 점수를 안 읽음 · 보유를 안 바꿈', async () => {
-  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'confscore.js' && /confscore\.js'/.test(read('app/js/' + f).replace(/\/\/.*$/gm, ''))); assert.deepEqual(use.sort(), ['simpass.js', 'zlab.js']);
+  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'confscore.js' && /confscore\.js'/.test(read('app/js/' + f).replace(/\/\/.*$/gm, ''))); assert.deepEqual(use.sort(), ['meetline.js', 'simpass.js', 'zlab.js'] /* 📏 v228.275 기록·집계만 */);
   const src = read('app/js/confscore.js').replace(/\/\/.*$/gm, ''); assert.doesNotMatch(src, /broker|approve|\.buy\(|\.sell\(|size_multiplier|\.krw|llm/);
   const now = Date.now(), p = { id: 'z', market: 'KRW-Z', via: 'meet', openedAt: now - 1e3, qty: 1, stop: 9 }, k = JSON.stringify(p); wipe(); await V.csTick(eng([p]), now); assert.equal(JSON.stringify(p), k);
   class X { tick() { return 5; } } V.csInstall(X); V.csInstall(X); const x = new X(); x.cfg = {}; x.st = {}; assert.equal(x.tick(), 5); assert.equal(Engine.prototype.__csIn, 1);

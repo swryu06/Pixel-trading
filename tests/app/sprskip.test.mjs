@@ -15,6 +15,7 @@ const tr = (i, spR, pct, o = {}) => ({ at: iso(T0 + i * 60e3), mode: 'dry', mark
 const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const reset = () => { for (const k of ['sprGate', 'journal', 'autopsy', 'autRules']) S.save(k, k === 'journal' ? [] : {}); for (const k of ['sprGhost', 'autGhost']) S.save(k, []); };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('📏 관문: 0일 — 📏 카드 0.25 넘음 줄 10건 이상 · 0.1 미만 줄보다 나쁠 때만 켜짐 (⚙ 끔·직접 주문·부검 끔이면 안 씀)', () => {
   reset();
   const now = T0 + 100 * 60e3, lo = many(10, i => tr(i, 0.05, 0.3)), hi9 = many(9, i => tr(20 + i, 0.4, -0.4));

@@ -20,6 +20,7 @@ const meet = (i, { verdict = 'HOLD', codes = ['chasing_top'], ret = 0.6, xr = -0
 };
 const rowOf = (w, k = 'chasing_top') => w.rows.find(r => r.k === k);
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('✋ 1시간 뒤엔 올랐지만 규칙대로 팔았으면 손해인 관망 이유는 안 막음 (예전엔 막아서 억지 매수) · ⚙ 끄면 예전 그대로', () => {
   const list = many(20, i => meet(i, { ret: 0.6, xr: i % 2 ? -0.2 : -0.4 })).flat();
   const w = J.zenWhy(cfg, list, []);

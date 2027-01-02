@@ -10,6 +10,7 @@ const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'
 MB.mbInstall(Engine); B.sbInstall(Engine); B.sbInstall(Engine);
 const on = { meetSmall: 'on', feePct: 0.04, slippagePct: 0.05 };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🪙 대상: AI 반대·확신도 낮음만 · 4점↑·보통 매수·끔은 그대로', () => {
   const r = (x, t = 3.2) => ({ market: 'KRW-A', board: [{ market: 'KRW-A', total: t }], ...x });
   for (const x of [{ bm: 1 }, { ai: { nc: 1 } }, { riskEased: 1 }, { cfd: { cgr: 1 } }]) { assert.equal(B.sbWeak(r(x)), true); assert.equal(B.sbWeak(r(x, 4)), false); assert.equal(B.sbWeak(r(x, 3.99)), true); }

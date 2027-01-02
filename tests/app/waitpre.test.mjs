@@ -10,6 +10,7 @@ const W = (o = {}) => ({ market: 'KRW-A', name: '에이', kind: 'breakout', entr
 const top = (buyPct = 60, valX = 1) => P({ sf: { ret15m: 2.5, ret5m: 1.2, posIn60mRangePct: 97, value5mVsAvg: valX, ret60m: 3, m5: { aboveEma20: true, rsi14: 70, atrPct: 0.6 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct } });
 const calm = () => P({ sf: { ret15m: 0.3, ret5m: 0.1, posIn60mRangePct: 60, value5mVsAvg: 1.2, ret60m: 0.5, m5: { aboveEma20: true, rsi14: 55, atrPct: 0.6 } }, book: { imbalance: 0.1, spreadPct: 0.05 }, tape: { buyPct: 60 }, sim: { stopPct: 0.6, targetPct: 1.2, atr5: 0.6 } });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🛡 꼭대기 추격만 걸린 작전은 세움 (그게 기다리는 이유라 도착 때 다시 봄)', () => {
   const r = preRisk(top(60), W(), ctx);
   assert.equal(r.ok, true, r.why);

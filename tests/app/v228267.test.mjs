@@ -21,6 +21,7 @@ const run = async (sign = 'code', cons = 'approve', over = {}, cx = { ksVote: 'o
 };
 const pd = (krw, mh, o = {}) => ({ id: 'p1', market: 'KRW-A', name: '에이', price: 100, krw, stopPct: 1, targetPct: 2, maxLossKRW: 1, ai: { ks: 1, mh: { t: '', n: 0, c: '', nw: 0, nc: 0, ...mh } }, ...o });
 const fix = (krw, mh, cap = 1e6, o) => { const p = pd(krw, mh, o), no = H.mnFix(p, cap); return [no ? 0 : p.krw, p.ai.mh.t]; };
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('금액 표: 0개 그대로 · 태오 ×1.5 · 1개 ×0.7/보류 · 2개 6,000원 · 극단 0원', () => {
   assert.deepEqual(fix(6000, {}), [6000, T.ok]); assert.deepEqual(fix(6000, { u: 1 }), [9000, T.up]); assert.deepEqual(fix(6000, { n: 1 }), [0, T.hold]); assert.deepEqual(fix(7999, { n: 1 }), [0, T.hold]);
   assert.deepEqual(fix(20000, { n: 1 }), [14000, T.r07]); assert.deepEqual(fix(6000, { n: 2 }), [6000, T.r2]); assert.deepEqual(fix(50000, { n: 3 }), [6000, T.r2]); assert.deepEqual(fix(50000, { x: '급락' }), [0, T.block]);

@@ -59,6 +59,7 @@ const reset = () => { S.save('upGate', []); S.save('wideOff', {}); S.save('journ
 const upMarkets = (e, ms, now) => { e.up = new UpbitLead(); e.up.markets = new Set(ms); e.up.marketsAt = now; };
 const bnMarkets = (e, syms, now) => { e.bn = new BinanceLead(); e.bn.markets = new Set(syms); e.bn.marketsAt = now; };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('📡 호가 조사: 거래대금 상위(시간당 3천만↑) · 스테이블·유의·공지 막힘·이미 감시 중 빼고 · 문턱과 같은 호가 계산 · 문턱 기준(spreadMaxOf) 따라감', async () => {
   reset();
   const { e, calls } = await engine(), now = Date.now();

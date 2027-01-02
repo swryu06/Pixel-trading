@@ -17,6 +17,7 @@ const reset = () => { S.save('driftGate', {}); S.save('driftOff', {}); S.save('d
 const pick = (sf = null) => ({ market: 'KRW-AAA', name: '에이', ticker: { price: 1000 }, ...(sf ? { sf } : {}) });
 const plan = { stop_price: 993, target_price: 1012 };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('⏱ 오른 정도: 계획 손절 폭(0.5~1.2%로 자름)의 0.3배 넘게 올랐거나, 오른 만큼 더하면 추격 점검에 새로 걸릴 때만', () => {
   assert.equal(E.driftCheck(pick(), plan, 1002), null, '+0.2% = 손절 0.7%의 0.29배');
   assert.deepEqual(E.driftCheck(pick(), plan, 1003), { move: 0.3, sp: 0.7, R: 0.43, why: '손절 폭 0.7%의 0.43배' });

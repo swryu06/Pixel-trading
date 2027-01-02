@@ -46,6 +46,7 @@ const RULES = [Rl('buy_hi', 'buy', '>=', 72, 'pro', 0.9, 6), Rl('r15_hi', 'r15',
 const ST = { rv: 1, at: T0, n: 200, rules: RULES };
 const tbl = o => ({ ...Object.fromEntries(N.CATALOG.map(d => [d.key, null])), ...o });
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🔍 규칙 맞추기: 문턱 아래 후보끼리 · 같은 입력(순서 섞어도) → 같은 규칙 · 문턱 위 줄은 안 섞임 · 문턱 위 규칙(🧮)은 그대로', () => {
   reset();
   const list = world(), st = N.replayStats(list);

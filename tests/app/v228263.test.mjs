@@ -17,6 +17,7 @@ function eng(cfg = {}) {
 }
 const sig = (id, m = M, at = Date.now()) => ({ id, m, at, e: 1e6, c: 1e6, why: 'x' });
 const rt = (now, ids = [], o = {}) => ({ U: [M], ob: { [M]: { at: now, sp: 0.05, bid: 1e6, ask: 1000500, bd: 1e9, depth: 1e9, tk: 0.01, ...o } }, famAt: {}, coinAt: {}, B: {}, tw: { seen: ids.map(id => ({ id, m: M, fam: 'f', at: now })), T: new Map() } });
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('🔗 겹침 수·금액·꼬리표 (순수)', () => {
   const n = Date.now(), R = rt(n, ['macd', 'ichi', 'rsi', 'macd']); assert.equal(G.mgIds(R, sig('macd', M, n), ON).length, 3); assert.equal(G.mgIds(R, sig('macd', M, n), { ...ON, twoTier: 'off' }).length, 1); assert.equal(G.mgIds(R, sig('macd', M, n + 61e3), ON).length, 1); assert.equal(G.mgIds(R, sig('macd', 'KRW-B', n), ON).length, 1);
   R.tw.seen[1].used = 1; assert.equal(G.mgIds(R, sig('macd', M, n), ON).length, 2);

@@ -42,6 +42,7 @@ const res = (o = {}, pk = {}) => ({
 });
 const driftOn = () => { S.save('driftGate', { dry: { at: Date.now() - 1000, why: 'x' } }); S.save('driftOff', {}); S.save('driftLog', []); S.save('journal', []); };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('⏱ 맛보기 크기 매수(확신이 기준보다 조금 낮음)는 회의 중 올라도 대기 작전으로 안 바꿈 → 예전처럼 맛보기 크기 (대기 작전은 확신을 기준으로 채워 평소 크기로 샀음)', async () => {
   driftOn();
   const a = await engine(1004), need = a.e.needConf();

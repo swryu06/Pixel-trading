@@ -19,6 +19,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const bar = (s, low, close, high = Math.max(close, low) * 1.0005) => ({ t: kstOf(s), open: close, high, low, close });
 
 // ── ① 자격 · 자리 ─────────────────────────────────────────────────────────
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('✂ 자격: 넣는 길 · 빼는 길 (🎯·🐘·📢·🆕·📦·🚩·➕·⭐·🧪·💱·직접·사람 결재) · 최소 주문이면 한 번에', () => {
   const ok = o => P.sspPlan({ lane: 'meet', scalp: true, auto: true, krw: 100000, stopPct: 0.7, atrPct: 0.4, ...o });
   for (const lane of ['meet', 'fast', 'chartSig', 'codeLane', 'reentry', 's2code', 'nearMiss', 'hunt', 'lead']) assert.equal(ok({ lane }).ok, true, lane);
@@ -243,7 +244,7 @@ test('📦 v226.26: ⚙ scalpSplit (기본 자동 · 증명 묶음) · 💾 LEVE
   assert.equal(F.FAM.all, 25); assert.equal(L.FAM_KEYS.length, F.FAM.all);
   for (const [f, re] of [['app/js/codebuy.js', /sspPlanBuy\?\.\(\{ lane: o\.via \|\| 'code'/], ['app/js/engine-fast.js', /lane: 'fast'/], ['app/js/chartsig.js', /lane: 'chartSig'/], ['app/js/codelane.js', /lane: 'codeLane'/], ['app/js/engine.js', /lane: 'meet'/]]) assert.match(read(f), re, f);
   assert.match(read('app/js/engine.js'), /this\.sspProofNow\?\.\(\)/);
-  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.274';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
+  const sw = read('app/sw.js'); assert.match(sw, /^const V = 'pt-v228\.275';$/m); assert.ok(sw.includes("'js/scalpsplit.js'"));
   const rd = read('app/README.md'); assert.ok(rd.indexOf('## ✂ v226.31') >= 0 && rd.indexOf('## ✂ v226.31') < rd.indexOf('## 🎯 v226.24'), 'README v226.26 가 맨 위');
   assert.match(P.sspCard({ cfg: { scalpSplit: 'off' } }), /꺼짐/); assert.match(P.sspCard({ cfg: {} }), /그림자/);
 });

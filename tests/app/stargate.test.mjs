@@ -16,6 +16,7 @@ const cfg0 = { ...DEFAULT_SETTINGS };
 // 📏 v169: ⭐가 한 번 꺼지면(잠금) 새 날짜로 다시 증명된 뒤에만 켜짐 → 기록을 바꿔 끼우는 시험은 그때마다 잠금도 비움 (잠금 자체는 scorebar.test.mjs)
 const put = rows => { save('preds', rows); save('scoreBar', {}); };
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('⭐ 기록 준비: 폰 기록 모양(⭐ −0.54% · 기준 근처 −0.12%)이면 꺼짐, ⭐가 나으면 켜짐', () => {
   const phone = [...Array(380)].map(() => P(1, -0.03)).concat([...Array(144)].map(() => P(2.5, -0.12)), [...Array(76)].map(() => P(4, -0.54)));
   assert.equal(J.scoreBands(cfg0, 600, phone).off, true);

@@ -60,6 +60,7 @@ const io = () => { const said = [], busy = []; return { said, busy: (a, on) => b
 const aceReqs = llm => llm.reqs.filter(q => q.who === 'ACE');
 const noInspText = q => !/다인|감사관|🔍 감사/.test(JSON.stringify([q.system, q.shared, q.user]));
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('👻 그림자: 다인은 말만 (그림자 표시 · 회의실로 걸어감) · 승우 지시문엔 감사 줄이 없음 · 결론은 예전 그대로', async () => {
   mem.clear();
   const insp = inspFake({ 'KRW-AAA': { live: false, act: 'N' } });
@@ -279,7 +280,7 @@ test('🧾 다인: 동료 명단·성적표엔 없음 · 📝 v229 매매 계획
   assert.match(main, /k === 'INSP' \? \(engine\.cfg\?\.dainAi === true \? `감사 코드 · 계획 AI 오늘[^`]*` : `감사·계획 코드 · AI 0원/); // 📝 v228.20
   assert.match(office, /INSP: \{ kind: 'visor'/); assert.match(office, /INSP: \[214, 74\]/, '회의 자리');
   assert.match(idx, /<h2>🔍 감사관 다인 \(코드 · 0원\)<\/h2>/);
-  assert.match(read('sw.js'), /^const V = 'pt-v228.274';$/m);
+  assert.match(read('sw.js'), /^const V = 'pt-v228.275';$/m);
   // 점수판·직원 성적표 기록에 다인(INSP) 줄이 생기지 않음 (엔진 기록 단계는 TEAM 줄의 ip 로만)
   mem.clear(); S.save(N.CAL_KEY, CAL); liveState();
   const { e } = await engine();

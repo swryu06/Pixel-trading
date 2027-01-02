@@ -8,14 +8,14 @@ import { laneWarn } from './market.js';
 import { tgSend, tgReady } from './notify.js';
 const H = 3600e3, D = 24 * H;
 // 스윙만의 리스크 값 (회의·유진 값과 섞지 않음)
-export const SW_RISK = Object.freeze({ stopPct: 3, holdMs: 72 * H, coolMs: 72 * H, maxOpen: 4, krw: 10000, lateMs: 10 * 60e3, maxSpr: 0.25 });
+export const SW_RISK = Object.freeze({ stopPct: 3, holdMs: 72 * H, coolMs: 72 * H, maxOpen: 4, krw: 10000, cmpPct: 1.2, lateMs: 10 * 60e3, maxSpr: 0.25 });
 export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, pages: 9, paceMs: 400, bootMs: 180e3, backMs: Object.freeze([60e3, 120e3, 300e3]),
   coins: Object.freeze('BTC ETH SOL XRP BNB DOGE ADA TRX LINK AVAX DOT LTC BCH ETC POL ATOM NEAR SUI SHIB UNI FIL SAND AXS'.split(' ').map(c => `KRW-${c}`)) });
 export const SW_GATE = Object.freeze({ n: 30, n2: 100, fill: 90, topPct: 2 });
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r3 = v => Math.round(v * 1000) / 1000, avg = v => (v.length ? v.reduce((a, x) => a + x, 0) / v.length : null);
 export const swOn = cfg => cfg?.swingLab !== 'off';
 export const swBook = () => { let v; try { v = load(SW.key, null); } catch { v = null; } return { since: +v?.since || 0, ask: +v?.ask || 0, seen: v?.seen && typeof v.seen === 'object' ? v.seen : {}, rows: arr(v?.rows) }; };
-// 줄: { m, T 신호 시각(봉 닫힘), sp 신호 값, s: 'wait'|'pre'|'miss'|'open'|'done', y 못 산 까닭, d 걸린 초, e 산 값, ea, st 손절 값, x 판 값, xa, w 'stop'|'time', r 비용 뺀 % }
+// 줄: { m, T 신호 시각(봉 닫힘), sp 신호 값, s: 'wait'|'pre'|'miss'|'open'|'done', y 못 산 까닭, d 걸린 초, e 산 값, ea, st 손절 값, x 판 값, xa, w 'stop'|'time', r 비용 뺀 %, r12 손절이 1.2%였다면 비용 뺀 %, t12 그때 시각 }
 
 // ── 순수 ── 봉 [시작 ms, 고가, 종가]
 export function swBars(raw) { const M = new Map(); for (const k of arr(raw)) { const t = Date.parse(`${String(k?.candle_date_time_kst).replace(' ', 'T')}+09:00`), h = +k?.high_price, c = +k?.trade_price; if (fin(t) && h > 0 && c > 0) M.set(t, [t, h, c]); } return [...M.values()].sort((a, b) => a[0] - b[0]); }
@@ -48,6 +48,8 @@ export function swGate(rows) {
   const C = [['n', `끝난 거래 ${SW_GATE.n}건`, n >= SW_GATE.n], ['net', '비용 빼고 플러스', o.net > 0], ['a', '앞 절반 플러스', o.a > 0], ['b', '뒤 절반 플러스', o.b > 0], ['cut', `상위 ${SW_GATE.topPct}% 빼도 플러스`, o.cut > 0], ['fill', `10분 안 체결 ${SW_GATE.fill}%↑`, o.fill >= SW_GATE.fill]];
   return { ...o, C, ok: C.every(c => c[2]) };
 }
+// 손절 3% vs 1.2% (같은 거래 짝 비교 · 순수): cut 1.2%에 걸린 수 · back 그중 3%로는 플러스로 끝난 수
+export function swCmp(rows) { const R = arr(rows).filter(r => r.s === 'done' && fin(r.r) && fin(r.r12)), f = k => { const v = R.map(r => r[k]); return { win: v.length ? Math.round(v.filter(x => x > 0).length / v.length * 100) : null, per: v.length ? Math.round(avg(v) * 1000) / 10 : null }; }; return { n: R.length, s3: f('r'), s12: f('r12'), cut: R.filter(r => r.t12).length, back: R.filter(r => r.t12 && r.r > 0).length }; }
 const sg = (v, u = '원') => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString()}${u}`);
 export const swAskText = g => `🌊 스윙 엔진 · 초소액 실전 검토할 때예요\n가상 거래 ${g.n}건 · 승률 ${g.win}%\n1만원당 ${sg(g.net)} (앞 ${sg(g.a)} · 뒤 ${sg(g.b)})\n상위 ${SW_GATE.topPct}% 빼면 ${sg(g.cut)}\n10분 안 체결 ${g.fill}%\n자동으로 안 바뀌어요. 실전은 대표님이 정해요.`;
 
@@ -107,11 +109,11 @@ async function exits(eng, now) {
   const O = swBook().rows.filter(r => r.s === 'open'); if (!O.length || now - M.exitAt < SW.exitMs) return; M.exitAt = now;
   const P = new Map(arr(await eng.api.ticker([...new Set(O.map(r => r.m))])).map(t => [t?.market, +t?.trade_price]));
   for (const r of O) try {
-    const p = P.get(r.m); if (!(p > 0)) continue; let hit = p <= r.st, gap = false;
-    if (!hit && now - (r.ck || r.ea) > SW.gapMs) { const a = r.ck || r.ea, u = now - a < 190 * 60e3 ? 1 : 60, L = arr(await eng.api.candles(r.m, u, Math.min(200, Math.ceil((now - a) / (u * 60e3)) + 2))); hit = gap = L.some(k => Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) + u * 60e3 > a && Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) < r.ea + SW_RISK.holdMs && +k.low_price <= r.st); }
-    const end = now - r.ea >= SW_RISK.holdMs; if (!hit && !end) { if (now - (r.ck || 0) >= 60e3) edit(r, { ck: now }); continue; }
+    const p = P.get(r.m); if (!(p > 0)) continue; const s12 = r.e * (1 - SW_RISK.cmpPct / 100), w12 = !fin(r.r12); let hit = p <= r.st, gap = false, h12 = w12 && p <= s12, g12 = false;
+    if (!hit && now - (r.ck || r.ea) > SW.gapMs) { const a = r.ck || r.ea, u = now - a < 190 * 60e3 ? 1 : 60, L = arr(await eng.api.candles(r.m, u, Math.min(200, Math.ceil((now - a) / (u * 60e3)) + 2))); const low = st => L.some(k => Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) + u * 60e3 > a && Date.parse(`${String(k.candle_date_time_kst).replace(' ', 'T')}+09:00`) < r.ea + SW_RISK.holdMs && +k.low_price <= st); hit = gap = low(r.st); if (w12 && !h12) h12 = g12 = low(s12); }
+    const end = now - r.ea >= SW_RISK.holdMs; if (!hit && !end) { if (h12) { const q2 = swFill(arr(await eng.api.orderbook(r.m))[0], 'bid', SW_RISK.krw / r.e); if (!(q2 > 0)) continue; edit(r, { ck: now, t12: now, r12: swNet(r.e, g12 ? Math.min(q2, s12) : q2, roundTripPct(eng.cfg)) }); continue; } if (now - (r.ck || 0) >= 60e3) edit(r, { ck: now }); continue; }
     const ob = arr(await eng.api.orderbook(r.m))[0], q = swFill(ob, 'bid', SW_RISK.krw / r.e); if (!(q > 0)) continue; const x = gap ? Math.min(q, r.st) : q; // 꺼진 동안 닿았으면 더 나쁜 쪽 값
-    edit(r, { s: 'done', x, xa: now, w: hit ? 'stop' : 'time', r: swNet(r.e, x, roundTripPct(eng.cfg)), ck: undefined });
+    edit(r, { s: 'done', x, xa: now, w: hit ? 'stop' : 'time', r: swNet(r.e, x, roundTripPct(eng.cfg)), ...(w12 ? (h12 ? { t12: now, r12: swNet(r.e, g12 ? Math.min(q, s12) : q, roundTripPct(eng.cfg)) } : { r12: swNet(r.e, x, roundTripPct(eng.cfg)) }) : {}), ck: undefined });
   } catch { /* 이 코인만 다음에 다시 */ }
 }
 // 관문이 차면 검토 요청 한 번 (텔레그램 + 앱 알림글) · 실전 전환은 안 함
@@ -128,7 +130,7 @@ export async function swTick(eng, now = Date.now()) {
     if (M.rank) await go(() => enter(eng, clk)); } await go(() => swAsk(eng, now)); } finally { me.busy = false; }
 }
 export function swInstall(Engine) {
-  const P = Engine?.prototype; if (!P || P.__swIn || typeof P.tick !== 'function') return; P.__swIn = 1; const tk = P.tick; let t0 = 0, b0 = 0;
+  const P = Engine?.prototype; if (!P || P.__swgIn || typeof P.tick !== 'function') return; P.__swgIn = 1; const tk = P.tick; let t0 = 0, b0 = 0;
   P.tick = Object.assign(function (...a) { try { const n = Date.now(); b0 ||= n; if (n - b0 >= SW.bootMs && (n - t0 >= SW.everyMs || n < t0)) { t0 = n; swTick(this, n).catch(() => {}); } } catch { /* 기록만 */ } return tk.apply(this, a); }, tk);
 }
 
@@ -143,6 +145,7 @@ export function swCard(cfg, { art = '', badge = '' } = {}) {
     + `<table class="zt"><tr><th>관문</th><th>지금</th></tr>${g.C.map(([k, ko, ok]) => row(`${ok ? '✅' : '⬜'} ${ko}`, k === 'n' ? `${g.n}건` : k === 'fill' ? (g.fill == null ? '–' : `${g.fill}%`) : sg(g[k]), k === 'n' || k === 'fill' ? '' : cl(g[k]))).join('')}</table><p class="note">손익은 1만원당이에요. 빗썸 호가로 사고팔고, 수수료와 미끄러짐 ${r3(roundTripPct(cfg))}%를 더 뺐어요.</p>`
     + (O.length ? `<b>들고 있는 가상 코인 ${O.length}/${SW_RISK.maxOpen}</b>${O.map(r => `<div class="zw"><div><b>${nm(r.m)}</b><span>${day(r.ea)} 삼</span></div><small>손절 −${SW_RISK.stopPct}% · ${day(r.ea + SW_RISK.holdMs)} 에 팖</small></div>`).join('')}` : '')
     + `<details data-k="sw1"><summary>체결 지연과 승률</summary><table class="zt"><tr><th></th><th>값</th></tr>${row('신호 (자리 없던 것 뺌)', `${g.all}건`)}${row('10분 안에 삼', `${g.got}건`)}${row('걸린 시간 (가운데)', sec(g.med))}${row('걸린 시간 (최대)', sec(g.max))}${row('자리가 없어 거름', `${g.full}건`)}${Object.entries(g.miss).map(([k, n]) => row(`취소: ${WHY[k] || '기타'}`, `${n}건`)).join('')}${row('승률', g.win == null ? '–' : `${g.win}%`)}${row('평균 익절 / 손절', `${g.aw == null ? '–' : sg(r3(g.aw), '%')} / ${g.al == null ? '–' : sg(r3(g.al), '%')}`)}</table></details>`
+    + (D => `<details data-k="sw4"><summary>손절 3%와 1.2% 비교</summary>${D.n ? `<table class="zt"><tr><th>손절</th><th>승률</th><th>1만원당</th></tr>${[['3%', D.s3], ['1.2%', D.s12]].map(([k, s]) => `<tr><td>${k}</td><td>${s.win}%</td><td class="${cl(s.per)}">${sg(s.per)}</td></tr>`).join('')}</table><p class="note">같은 거래 ${D.n}건이에요. 1.2%에 걸린 ${D.cut}건 중 ${D.back}건은 3%였다면 플러스로 끝났어요.</p>` : '<p class="note">거래가 끝나면 나와요.</p>'}</details>`)(swCmp(b.rows))
     + (K.length ? `<details data-k="sw2"><summary>최근 기록</summary>${K.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${r.s === 'miss' ? '취소' : r.w === 'stop' ? '손절' : '72시간 매도'}</b><span class="${r.s === 'done' ? cl(r.r) : ''}">${r.s === 'done' ? sg(r.r, '%') : WHY[r.y] || '기타'}</span></div><small>신호 ${day(r.T)} · ${sec(r.d)} 걸림</small></div>`).join('')}</details>` : '')
     + `<details data-k="sw3"><summary>규칙</summary><p class="note">큰 코인 중 거래대금 상위 ${SW.top}개만 봐요. 1시간봉이 20일 최고가를 넘고 BTC가 50일 평균 위면 사요. 손절 −${SW_RISK.stopPct}%, 72시간 뒤 팔고, 같은 코인은 3일 쉬어요. 신호 뒤 10분이 넘으면 안 사요.</p><p class="note">30건은 운으로도 넘을 수 있어서 초소액 검토에만 써요. 큰돈은 ${SW_GATE.n2}건까지 더 봐야 해요.</p></details></div>`;
 }

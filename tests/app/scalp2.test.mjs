@@ -20,6 +20,7 @@ function series(n, { amp = 0.3, drift = 0, seed = 7, t0 = Date.parse('2026-12-01
   return out;
 }
 
+(await import('../../app/js/store.js')).DEFAULT_SETTINGS.meetLine = 'off'; // 📏 v228.275: 이 파일은 예전 회의 규칙(⚙ 끔 = 되돌리기) 시험
 test('손절 거리표: 흔들림이 클수록 넓은 손절을 추천, 손절이 넓을수록 20분 흔들림 손절 확률은 작아짐', () => {
   const calm = stopMap(series(600, { amp: 0.15 }), 0.18);
   const wild = stopMap(series(600, { amp: 0.9 }), 0.18);

@@ -93,6 +93,7 @@ export function noteWhy(t = '') {
 }
 export function resultDrop(r, passes, prop, held) {
   if (!r) return { st: 'gate', why: '?' };
+  if (r.ml && r.decision !== 'BUY') return { st: 'gate', why: `📏 ${String(r.why || '관문 미달').split(' (')[0].replace(/[\d.%−-]+/g, '').trim()}` };
   if (r.reason === 'insp') return { st: 'insp', why: '🔍 다인 안 사기' };
   if (r.reason === 'zocap') return { st: 'ace', why: '🧑‍⚖️ 승우 하루 한도' };
   if (r.reason === 'pskip') return { st: 'gate', why: '🚦 어차피 못 삼' };
