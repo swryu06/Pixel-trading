@@ -349,7 +349,9 @@ export const ACTIONS = frz(['KEEP', 'EXIT_ALL', 'RAISE_STOP', 'TRAIL_STOP', 'HOL
 export const JH_SIG = frz({
   JH_NEWS_RISK: { ko: '보유 코인 악재', p: 1, strong: 1, once: 1, cd: 600 }, JH_BTC_RISKOFF: { ko: '비트코인 급락', p: 2, strong: 1, cd: 180 }, JH_TREND_BREAK: { ko: '추세 깨짐', p: 3, strong: 1, cd: 180 }, JH_MOM_FADE: { ko: '힘 빠짐', p: 4, cd: 180 }, JH_WALL_FLIP: { ko: '매도 쏠림으로 바뀜', p: 5, cd: 180 }, JH_TTL_STALL: { ko: `${SCALP.checkMin}분째 제자리`, p: 6, once: 1, cd: 300 },
 });
-// 보유 숫자 (순수) · c1: 1분봉 최신 먼저 (빗썸 원본)
+// 1분봉 최신 먼저 (🔧 v228.286 api.candles 는 오래된 봉 먼저 → 뒤집어서 feat1 에 줌 · 예전엔 20분 전 봉을 지금 봉으로 읽음)
+const c1Of = (eng, m) => eng.api.candles(m, 1, 21).then(v => arr(v).slice().reverse(), () => []);
+// 보유 숫자 (순수) · c1: 1분봉 최신 먼저
 export function feat1(pos, px, { c1 = [], book = null, btcHist = [], news = null, upDrop = null, now = Date.now(), cost = 0.18 } = {}) {
   const k = arr(c1), cl = k.map(x => +x.trade_price).filter(v => v > 0), v = k.slice(1, 21).map(x => +x.candle_acc_trade_price).filter(x => x > 0), av = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0, o = +k[0]?.opening_price;
   const B = arr(btcHist).filter(([t]) => t <= now), p = B.find(([t]) => now - t <= 315e3 && now - t >= 240e3), L = B.at(-1), sma = n => (cl.length >= n ? cl.slice(0, n).reduce((a, b) => a + b, 0) / n : null), m10 = sma(10), low = k.slice(1, 11).map(x => +x.low_price).filter(x => x > 0), h = k.slice(0, 10).map(x => (+x.high_price - +x.low_price) / +x.trade_price * 100).filter(num);
@@ -417,7 +419,7 @@ export async function moWatch(eng, pos, px, now = Date.now()) {
   const M = MEM.get(pos.id) || {}; if (now - (M.at || 0) < (M.hot ? MO.sell.againMs : MO.sell.everyMs) ) return null; M.at = now; MEM.set(pos.id, M); while (MEM.size > 60) MEM.delete(MEM.keys().next().value);
   const since = now - (pos.lastMeet || 0); if (since < MO.sell.actCoolMs) return null; // 회의 뒤 1분은 쉼 · 3분까지는 큰 악재·비트코인 급락만
   if (since < MO.sell.coolMs) { const q = feat1(pos, px, { btcHist: eng.btcHist || [], now }); if (!newsOf(pos) && !(num(q.btc5) && q.btc5 <= MO.sell.btc5)) return null; }
-  const [c1, ob] = await Promise.all([eng.api.candles(pos.market, 1, 21).catch(() => []), eng.api.orderbook([pos.market]).catch(() => [])]), up = (eng.cfg.upbit !== false && eng.up?.drop?.(pos.market, now)) || (eng.cfg.binance !== false && eng.bn?.drop?.(pos.market, now)) || null;
+  const [c1, ob] = await Promise.all([c1Of(eng, pos.market), eng.api.orderbook([pos.market]).catch(() => [])]), up = (eng.cfg.upbit !== false && eng.up?.drop?.(pos.market, now)) || (eng.cfg.binance !== false && eng.bn?.drop?.(pos.market, now)) || null;
   const f = feat1(pos, +eng.prices?.[pos.market] || px, { c1, book: bookImbalance(arr(ob)[0]), btcHist: eng.btcHist || [], news: newsOf(pos), upDrop: up, now, cost: costOf(eng) }), S = jihunSignals(f); M.f = f; M.seen = confirmTwice(S, M.seen, now); M.hot = S.length > 0 && !S.some(s => s.pass_bool);
   const P = S.filter(s => s.pass_bool); if (!P.length) return null;
   return moSell(eng, pos, f.px, { f, S: P, all: S, now });
@@ -459,7 +461,7 @@ async function onSell(eng, pos, sig, px, now = Date.now()) {
   }
   if (sig === 'scalptime') {
     if (WAIT.has(pos.id) || pos.extendUntil > now) return null; WAIT.add(pos.id); try { // 5초 점검이 겹쳐도 한 번만
-    const [c1, ob] = await Promise.all([eng.api.candles(pos.market, 1, 21).catch(() => []), eng.api.orderbook([pos.market]).catch(() => [])]), f = feat1(pos, px, { c1, book: bookImbalance(arr(ob)[0]), btcHist: eng.btcHist || [], news: newsOf(pos), now, cost: costOf(eng) }); const S = jihunSignals(f, { stall: true }), M = S.filter(s => s.signal_code === 'JH_TTL_STALL');
+    const [c1, ob] = await Promise.all([c1Of(eng, pos.market), eng.api.orderbook([pos.market]).catch(() => [])]), f = feat1(pos, px, { c1, book: bookImbalance(arr(ob)[0]), btcHist: eng.btcHist || [], news: newsOf(pos), now, cost: costOf(eng) }); const S = jihunSignals(f, { stall: true }), M = S.filter(s => s.signal_code === 'JH_TTL_STALL');
     return await moSell(eng, pos, px, { f, S: M, all: S, now }); } finally { WAIT.delete(pos.id); }
   }
   const M = MEM.get(pos.id) || {}; M.at = 0; MEM.set(pos.id, M); return moWatch(eng, pos, px, now); // 다른 장치가 부른 회의도 같은 확인을 거침

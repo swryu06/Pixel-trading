@@ -61,8 +61,9 @@ export function team4([A, B, C, D]) {
 }
 
 // ── 봉 받기 (기억: 코인 10분 · BTC 30분) ── 만들어지는 봉은 뺌 · 못 받으면 null (회의는 결측으로 봄)
+//  🔧 v228.286 api.candles 는 오래된 봉 먼저 (bithumb.js asBars 가 이미 뒤집음) · 예전엔 최신 먼저로 읽어 기울기·50일 평균·15분이 거꾸로였음
 const M = { h: new Map(), b: null, m: null }; export const c4Reset = () => { M.h.clear(); M.b = null; M.m = null; };
-const up = (raw, n) => arr(raw).slice(1, n + 1).reverse();
+const up = (raw, n) => arr(raw).slice(-(n + 1), -1);
 export async function histOf(api, m, now = Date.now()) {
   const o = M.h.get(m); if (o && now >= o.at && now - o.at < C4.histMs) return o.v; if (typeof api?.candles !== 'function') return null;
   const [a, b] = await Promise.all([api.candles(m, 240, 12).catch(() => null), api.candles(m, 'day', 22).catch(() => null)]); if (!Array.isArray(a) || !Array.isArray(b)) return null;
@@ -71,8 +72,8 @@ export async function histOf(api, m, now = Date.now()) {
 // → { up50: 50일 평균 위인가 | null, r15: BTC 15분 % | null }
 export async function btcOf(api, now = Date.now(), r15 = null) {
   if (typeof api?.candles !== 'function') return { up50: null, r15 };
-  if (!(M.b && now >= M.b.at && now - M.b.at < C4.btcMs)) { const d = await api.candles('KRW-BTC', 'day', C4.d.days + 2).catch(() => null), c = up(d, C4.d.days).map(k => +k.trade_price), px = +arr(d)[0]?.trade_price; M.b = c.length === C4.d.days && c.every(v => v > 0) && px > 0 ? { at: now, ma: avg(c), px } : null; }
-  if (!num(r15)) { if (!(M.m && now >= M.m.at && now - M.m.at < 60e3)) { const k = arr(await api.candles('KRW-BTC', 1, 16).catch(() => null)), a = +k[0]?.trade_price, b = +k[15]?.trade_price; M.m = a > 0 && b > 0 ? { at: now, r: r2((a / b - 1) * 100) } : null; } r15 = M.m ? M.m.r : null; }
+  if (!(M.b && now >= M.b.at && now - M.b.at < C4.btcMs)) { const d = await api.candles('KRW-BTC', 'day', C4.d.days + 2).catch(() => null), c = up(d, C4.d.days).map(k => +k.trade_price), px = +arr(d).at(-1)?.trade_price; M.b = c.length === C4.d.days && c.every(v => v > 0) && px > 0 ? { at: now, ma: avg(c), px } : null; }
+  if (!num(r15)) { if (!(M.m && now >= M.m.at && now - M.m.at < 60e3)) { const k = arr(await api.candles('KRW-BTC', 1, 16).catch(() => null)), a = +k.at(-1)?.trade_price, b = k.length >= 16 ? +k.at(-16)?.trade_price : NaN; M.m = a > 0 && b > 0 ? { at: now, r: r2((a / b - 1) * 100) } : null; } r15 = M.m ? M.m.r : null; }
   return { up50: M.b ? M.b.px > M.b.ma : null, r15 };
 }
 // 이 코인의 지난 매매 → { stopCool: 손절 뒤 30분, again: 회의로 산 지 30분 } (같은 코인만)
