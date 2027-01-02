@@ -179,10 +179,11 @@ export function setupFloor({ engine, office, $, logs, getLast, openConsole, onBe
     paintPrice(); if (!ss) drawMini($('#cc-cv'), bars, Math.min(2, devicePixelRatio || 1));
   }
   // 진행 상태 · 6단계 · 발언
-  function stage(who, step) {
+  function stage(who, step, at = 0) { // at: 회의 시작 시각 (서버 모드 폰의 snap 에서만)
     const now = Date.now();
     if (step < 0) { if (m.step >= 0) { m.lastSeen = m.seen; m.lastAt = m.at; } m.step = -1; m.at = 0; return paint(); }
     if (m.step < 0 || (step === 0 && who === '시장 스캔')) { m.step = 0; m.at = now; m.stepAt = now; m.seen = 1; m.coin = ''; }
+    if (+at > 0 && +at < m.at) m.at = +at; // ⏱ v228.285 다시 이어도 경과 시간은 진짜 시작부터
     advance(m, who, now); paint();
   }
   // 매수 체결: 회의 중이면 '성안 실행' 단계 · 회의 뒤(결재 승인)면 90초 동안 '성안 실행' 으로 보여 줌

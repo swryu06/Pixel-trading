@@ -191,13 +191,20 @@ export const rows = v => (Array.isArray(v) ? v : []);
 export function fmtPx(p) { const n = +p; return Number.isFinite(n) ? n.toFixed(10).replace(/\.?0+$/, '') : String(p); }
 export function fmtVol(v) { return (Math.floor(v * 1e8) / 1e8).toFixed(8).replace(/\.?0+$/, ''); }
 
+// ⏱ v228.285 바이낸스 공개 시세: ms 안에 답(본문까지)이 안 오면 끊음 → 답 없는 연결 하나가 회의를 영영 붙잡지 않게 (못 받으면 예전처럼 그 값만 빠짐)
+export const PUB_MS = 5e3;
+export async function pubJson(url, fetchImpl, ms = PUB_MS) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null; let tm;
+  const late = new Promise((_, no) => { tm = setTimeout(() => { no(new Error('시간 초과')); try { ac?.abort(); } catch { /* 이미 끝남 */ } }, ms); });
+  const go = (async () => { const r = await (ac ? fetchImpl(url, { signal: ac.signal }) : fetchImpl(url)); if (!r.ok) throw new Error(r.status); return r.json(); })();
+  try { return await Promise.race([go, late]); } finally { clearTimeout(tm); }
+}
+
 // 해외 선행 가격 (바이낸스 공개 시세, 키 없음). 바이낸스에 없는 코인은 빠집니다.
 export async function binancePrices(symbols, fetchImpl = globalThis.fetch.bind(globalThis)) {
   const out = {};
   await Promise.allSettled([...new Set(symbols)].map(async s => {
-    const res = await fetchImpl(`https://api.binance.com/api/v3/ticker/24hr?symbol=${s}USDT`);
-    if (!res.ok) return;
-    const t = await res.json();
+    const t = await pubJson(`https://api.binance.com/api/v3/ticker/24hr?symbol=${s}USDT`, fetchImpl);
     out[s] = { price: +t.lastPrice, chg: +t.priceChangePercent };
   }));
   return out;
@@ -221,7 +228,7 @@ export async function loadFutTab(fetchImpl = globalThis.fetch.bind(globalThis), 
   if (futTab.fail && now - futTab.fail < FUT_TAB.failMs) return futTab;
   if (futTab.busy) return futTab.busy;
   const F = 'https://fapi.binance.com/fapi/v1';
-  const get = async u => { const r = await fetchImpl(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+  const get = u => pubJson(u, fetchImpl);
   futTab.busy = (async () => {
     const [pi, fi] = await Promise.allSettled([get(`${F}/premiumIndex`), get(`${F}/fundingInfo`)]);
     const list = pi.status === 'fulfilled' && Array.isArray(pi.value) ? pi.value.map(x => x?.symbol).filter(x => typeof x === 'string') : [];
@@ -236,7 +243,7 @@ export function _resetFutTab() { Object.assign(futTab, { at: 0, fail: 0, syms: n
 // 파생상품 공개 데이터 (바이낸스 선물, 키 없음): 펀딩비·미결제약정 변화·롱숏 비율. 없는 코인은 null.
 //  🔧 v226.16 fundingPct = 8시간 기준으로 맞춘 값 (4시간 주기면 ×2) · fundRawPct = 받은 값 · fundH = 주기 · markPrice 는 1000배 기호면 나눔
 export async function binanceDerivs(symbols, fetchImpl = globalThis.fetch.bind(globalThis)) {
-  const get = async u => { const r = await fetchImpl(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+  const get = u => pubJson(u, fetchImpl);
   const F = 'https://fapi.binance.com';
   const out = {};
   try { await loadFutTab(fetchImpl); } catch { /* 예전 방식 */ }

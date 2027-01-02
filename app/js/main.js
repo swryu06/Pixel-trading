@@ -950,7 +950,7 @@ const ui = {
     const nm = dw(name); // 🔧 v192
     $('#stage-name').textContent = step < 0 ? '대기 중' : name ? `${nameOf(nm)} ${rosterUi(nm) ? '· ' + rosterUi(nm) : ''}` : '분석 중';
     $('#stage-fill').style.width = step < 0 ? '0' : `${Math.min(100, Math.round(step / totalSteps() * 100))}%`;
-    try { floor?.stage(name, step); } catch { /* 🎨 v194 화면만 */ }
+    try { floor?.stage(name, step, at); } catch { /* 🎨 v194 화면만 */ }
     try { cncard?.stage(name, step, at); } catch { /* 🔄 v228.19 합의 카드 머리 '회의 중 · 단계' (그림만) */ }
   },
   // 📏 계산 보기용: calc(직원별 계산) · need(실제 기준) · needBase(기본 기준) · bar(🛑 브레이크) · vr(영민 판단 재사용) · pre(코드 점수만 · 분위기 판정 전)
