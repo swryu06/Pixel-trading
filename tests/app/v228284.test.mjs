@@ -7,8 +7,8 @@ globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setI
 const { Office } = await import('../../app/js/office.js'), C = await import('../../app/js/crewnow.js'), S = await import('../../app/js/store.js');
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 
-test('🧹 새 회의면 하나 (v228.288 서진 · v228.291 다인 돌아옴) · 예전 회의면 없음 · 둘 다 지금 매수 회의 줄이 아니거나 리스크 말 없음', () => {
-  const on = { ...S.DEFAULT_SETTINGS }; assert.deepEqual([...C.goneOf(on)], ['LEVI']); assert.deepEqual(C.goneOf({ ...on, meetOne: 'off' }), []); assert.deepEqual(C.goneOf(null), []);
+test('🧹 새 회의면 둘 (헌재 · v228.294 다인) · 예전 회의면 없음 · 둘 다 지금 매수 회의 줄이 아니거나 리스크 말 없음', () => {
+  const on = { ...S.DEFAULT_SETTINGS }; assert.deepEqual([...C.goneOf(on)], ['LEVI', 'INSP']); assert.deepEqual(C.goneOf({ ...on, meetOne: 'off' }), []); assert.deepEqual(C.goneOf(null), []);
   const mo = read('app/js/meetone.js'); for (const k of C.MO_GONE) assert.doesNotMatch(mo, new RegExp(`say\\??\\.?\\('${k}'`), k);
   for (const k of ['AGGR', 'NEUT', 'CONS', 'BGRD', 'BULL', 'BEAR']) assert.match(mo, new RegExp(`'${k}'`), k);
   assert.match(read('app/js/hunt.js'), /say\?\.\('TAPE'/, '하준은 급등 사냥으로 남음');
@@ -17,7 +17,7 @@ test('🧹 사무실: 사람·말풍선만 빠짐 · 같은 목록이면 다시 
   const o = Object.create(Office.prototype), rm = []; const seats = { LEVI: [1, 1], INSP: [2, 2], NEUT: [3, 3], ACE: [4, 4] };
   Object.assign(o, { L: { seats, meet: {}, desk: {} }, people: {}, bubbles: { LEVI: { remove: () => rm.push('LEVI') } }, zo: true, t: 0 });
   for (const k of Object.keys(seats)) o.addPerson(k);
-  assert.equal(o.setGone(C.MO_GONE), true); assert.deepEqual(Object.keys(o.people), ['INSP', 'NEUT', 'ACE']); assert.deepEqual(rm, ['LEVI']);
-  assert.equal(o.setGone([...C.MO_GONE]), false); o.say('LEVI', 'x');
-  assert.equal(o.setGone([]), true); assert.deepEqual(Object.keys(o.people).sort(), ['ACE', 'INSP', 'LEVI', 'NEUT']);
+  assert.equal(o.setGone(C.MO_GONE), true); assert.deepEqual(Object.keys(o.people), ['NEUT', 'ACE']); assert.deepEqual(rm, ['LEVI']);
+  assert.equal(o.setGone([...C.MO_GONE]), false); o.say('LEVI', 'x'); assert.deepEqual(['ZEN', 'BLITZ', 'INSP', 'ACE'].map(k => o.who(k)), ['BGRD', 'BGRD', 'BGRD', 'ACE'], '다인 몫은 도윤 자리');
+  assert.equal(o.setGone([]), true); assert.equal(o.who('BLITZ'), 'INSP'); assert.deepEqual(Object.keys(o.people).sort(), ['ACE', 'INSP', 'LEVI', 'NEUT']);
 });

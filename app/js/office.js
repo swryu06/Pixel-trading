@@ -619,7 +619,7 @@ export class Office {
     for (const k of was) if (!now.has(k) && !this.people[k] && this.L.seats[k]) this.addPerson(k);
     return true;
   }
-  who(k) { return zoWho(this.zo, k); }
+  who(k) { const w = zoWho(this.zo, k); return w === 'INSP' && this.goneK?.has('INSP') ? 'BGRD' : w; } // 📝 v228.294 다인이 빠지면 그 말·일은 도윤 자리로
   // 자리 그림 상자 (논리 좌표 [x, y, w, h]): 몸 · 이름표 · 책상(의자 포함) — 겹침 확인(테스트)용
   boxes() {
     const c = this.ctx, out = {}, L = this.L || layout(!!this.zo);

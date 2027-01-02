@@ -1,4 +1,4 @@
-// 📝 v228.291 스캘핑 계획표(다인) + 블리츠가드 검사표(도윤) + 리스크 위원회(태오·민호·서진) · 계획표·검사표는 말과 기록만 (막는 기준은 meetskills safety_check · hard4 · 엔진 한도 그대로) · AI 0원 · 새 요청 0
+// 📝 v228.291 스캘핑 계획표 + 블리츠가드 검사표 (v228.294 둘 다 도윤) + 리스크 위원회(태오·민호·서진) · 계획표·검사표는 말과 기록만 (막는 기준은 meetskills safety_check · hard4 · 엔진 한도 그대로) · AI 0원 · 새 요청 0
 //  계획표 { tag, entry_ref, stop_ref, ready } · 검사표 { pass, max_stop_pct, block_reason } · 금액은 안 정함
 const num = v => typeof v === 'number' && Number.isFinite(v), pos = v => (num(v) && v > 0 ? v : null), r2 = v => Math.round(v * 100) / 100;
 export const MAX_STOP = 1.2, PLAN_KO = Object.freeze({ pullback: '눌림', breakout: '돌파', volume_spike: '거래량 급증' });

@@ -40,20 +40,22 @@ export function neutralExit({ ro, rs } = {}) {
 // 승우 1차 · out: 분석팀 정리 표 · base: 예전부터 있던 판결(큰 악재·세 명 정리·20분 두 번째·목표가) · 도윤 강제면 유지 금지 · 2:2 는 서진이 '정리'일 때만 팖
 export function aceExit({ out = 0, base = 'KEEP', why = '', desk = {}, rn = {}, bull = {}, bear = {}, sig = '', mode = 'SCALP' } = {}) {
   const ty = desk.exit_tag === 'tp_hit' ? 'tp' : sig === 'JH_TTL_STALL' || desk.exit_tag === 'stagnant' ? 'stagnant' : 'reversal', FK = { HARD_STOP: '손절 한도에 닿음', BTC_DROP: '비트코인 급락', DAILY_LIMIT: '오늘 손실 한도 도달' };
-  const [go, reason] = desk.force_exit ? [1, `강제: ${FK[desk.block_reason]}`] : base === 'EXIT_ALL' ? [1, why] : out >= 3 ? [1, `정리 ${out}명`] : out === 2 && rn.conclusion === 'EXIT' ? [1, '2:2 · 리스크팀 둘 다 정리'] : [0, out === 2 ? '2:2 · 리스크팀 정리 아님' : why || `유지 ${4 - out}명`];
+  const [go, reason] = desk.force_exit ? [1, `강제: ${FK[desk.block_reason]}`] : base === 'EXIT_ALL' || base === 'PARTIAL_SELL' ? [1, why] : out >= 3 ? [1, `정리 ${out}명`] : out === 2 && rn.conclusion === 'EXIT' ? [1, '2:2 · 리스크팀 둘 다 정리'] : [0, out === 2 ? '2:2 · 리스크팀 정리 아님' : why || `유지 ${4 - out}명`];
   const K = (go ? [out / 4, bear.giveback_risk, rn.conclusion === 'EXIT' ? rn.adj_conf : null] : [(4 - out) / 4, bull.conv, rn.conclusion === 'HOLD' ? rn.adj_conf : null]).filter(num);
-  return { action: go ? 'EXIT' : 'HOLD', exit_type: !go ? 'NONE' : desk.force_exit || /악재/.test(reason) ? 'manual' : ty, confidence: r2(cl1(avg(K))), reason: cut(reason, 25), mode };
+  return { action: go ? 'EXIT' : 'HOLD', exit_type: !go ? 'NONE' : desk.force_exit || /악재/.test(reason) ? 'manual' : base === 'PARTIAL_SELL' ? 'tp' : ty, confidence: r2(cl1(avg(K))), reason: cut(reason, 25), mode };
 }
-// 승우 2차 · 전량만 · 이미 다른 코드가 팔고 있거나 보유가 없으면 안 팖 (두 번 안 팖)
+// 승우 2차 · 전량 (절반 익절이면 meetone 이 exit_all 을 false 로) · 이미 다른 코드가 팔고 있거나 보유가 없으면 안 팖 (두 번 안 팖)
 export function pmExit({ a1, desk = {}, open = true, closing = false } = {}) {
   const o = (final_exit, reason) => ({ final_exit, exit_all: true, reason: cut(reason, 25) }); if (!open) return o(false, '이미 판 코인'); if (closing) return o(false, '다른 코드가 파는 중'); return desk.force_exit || a1?.action === 'EXIT' ? o(true, a1?.reason || '강제 청산') : o(false, a1?.reason || '유지');
 }
-// 승우 선택지 5개 · 실전 4개(전량 매도 · 추적 손절 · 본전 손절 · 유지) · TRIM_50(절반 익절)은 shadow_action 기록만 (대표님 결정)
+// 승우 선택지 5개 모두 실전 (v228.294 절반 익절도 · 대표님 결정) · shadow_action: 절반 익절을 하려 했지만 금액이 작거나 이미 한 번 해서 못 한 것
+//  절반 익절: 번 상태 · 강제 아님 · ① 3명 정리인데 약한 신호 ② 안 파는 판결인데 서진이 '곧 정리'
+export const trimWant = ({ act, more = 0, net = null, desk = {}, rn = {} } = {}) => !desk.force_exit && num(net) && net > 0 && !more && (act === 'PARTIAL_SELL' || (act !== 'EXIT_ALL' && rn.conclusion === 'EXIT_SOON'));
 //  act: 실제로 할 일 · half: 예전 판결이 '반만 팔기'였나 · stop: 이번에 올릴 손절선 · be: 본전 값
 export const CHOICE = Object.freeze({ SELL_ALL: '전량 매도', TRAILING: '추적 손절', BREAKEVEN_STOP: '본전 손절', HOLD: '유지', TRIM_50: '절반 익절' });
 export function aceChoice({ act, stop = null, be = null, half = false, net = null, desk = {}, rn = {} } = {}) {
-  const choice = act === 'EXIT_ALL' ? 'SELL_ALL' : act === 'TRAIL_STOP' || act === 'HOLD_BEYOND_TP' ? 'TRAILING' : act === 'RAISE_STOP' || (num(stop) && num(be) && stop >= be) ? 'BREAKEVEN_STOP' : 'HOLD';
-  return { choice, shadow_action: !desk.force_exit && num(net) && net > 0 && (half || (choice !== 'SELL_ALL' && rn.conclusion === 'EXIT_SOON')) ? 'TRIM_50' : null };
+  const choice = act === 'PARTIAL_SELL' ? 'TRIM_50' : act === 'EXIT_ALL' ? 'SELL_ALL' : act === 'TRAIL_STOP' || act === 'HOLD_BEYOND_TP' ? 'TRAILING' : act === 'RAISE_STOP' || (num(stop) && num(be) && stop >= be) ? 'BREAKEVEN_STOP' : 'HOLD';
+  return { choice, shadow_action: choice !== 'TRIM_50' && !desk.force_exit && num(net) && net > 0 && (half || (choice !== 'SELL_ALL' && rn.conclusion === 'EXIT_SOON')) ? 'TRIM_50' : null };
 }
 // 전부 한 번에 · s: { entry, px, gain, net, peak, heldMs, btc5, btc60, left, target, strong, sig } · x: 받아 둔 { str, bid }
 export function roomOf({ cards, s = {}, out = 0, base = 'KEEP', why = '' } = {}) {

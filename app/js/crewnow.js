@@ -23,7 +23,7 @@ import { sgMode, sgState, sgPhase } from './strongslot.js'; // 💪 v228.93 강�
 
 export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK', 'BGRD']);
 // 🧹 v228.284 새 회의(moOn)에서 할 일이 없어진 직원: 헌재(자료는 영민) → 사무실·직원 카드에서만 뺌 (예전 회의로 돌리면 다시 나옴 · 기록·계산은 그대로)
-export const MO_GONE = Object.freeze(['LEVI'] /* ⚖ v228.288 서진 · 📝 v228.291 다인(스캘핑 계획)은 회의로 돌아옴 */);
+export const MO_GONE = Object.freeze(['LEVI', 'INSP'] /* ⚖ v228.288 서진은 회의로 돌아옴 · 📝 v228.294 다인 몫(스캘핑 계획)은 도윤이 */);
 export const goneOf = cfg => { try { return moOn(cfg) ? MO_GONE : []; } catch { return []; } };
 const fin = Number.isFinite;
 const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/');
@@ -109,7 +109,7 @@ export function crewRows(cfg = {}, S = crewState(null)) {
     ACE: [ace, '매수 회의 (결재)'],
     CHIEF: [chief, '다른 일 (보고·연구)'],
     DESK: [desk, '다른 일 (전담 데스크)'],
-    BGRD: ['코드 (0원)', moOn(cfg) ? '매수 회의 (스캘핑 안전검사)' : '쉼 (새 회의 꺼짐)'],
+    BGRD: ['코드 (0원)', moOn(cfg) ? '매수 회의 (스캘핑 계획·안전검사) · 매도 회의' : '쉼 (새 회의 꺼짐)'],
   };
   if (cfg.meetCode === 'on' && isScalp(cfg)) { // 🧮 v228.237 회의 직원 코드 전환
     for (const k of ['TARO', 'DIANA', 'LEVI', 'BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT']) R[k][0] = '코드 (0원)';

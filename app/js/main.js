@@ -389,7 +389,7 @@ function renderLog(add = null) {
   box.onclick ||= e => { const g = e.target?.closest?.('.grplay[data-grat]'); if (g) { grReplay(+g.dataset.grat); return; } const el = e.target?.closest?.('.who[data-who]'); if (el && NOTE_OK(el.dataset.who)) openSheet(el.dataset.who); }; // 🔧 v192 이름을 누르면 그 직원 노트 (다인: 판정 이유 · 한 번만 걸음)
 }
 // 🔧 v192 화면 이름 한 곳 (names.js dispWho) · 엔진 전엔 그대로
-function dw(k) { try { return dispWho(k, engine?.cfg); } catch { return k; } }
+function dw(k) { try { const w = dispWho(k, engine?.cfg); return w === 'INSP' && goneNow().includes('INSP') ? 'BGRD' : w; } catch { return k; } } // 📝 v228.294 다인이 빠지면 도윤 이름으로
 const NOTE_OK = k => !!k && k !== 'SYS' && k !== 'GUARD';
 function isDark(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) < 110; }
 
