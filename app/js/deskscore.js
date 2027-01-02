@@ -7,6 +7,7 @@
 //  ④ 실전 (그림자 아님): 예전 관문이 '안 삼'이라 한 신호만 · 점수 > 기준 (기대 관문에 막힌 신호는 점수 > 그 문턱도) · 코인 자기 기록 손해(15묶음↑ · 평균 < 0 · t < −1)면 안 삼
 //     처음 30번 ×0.5 · 자리가 모자라면 점수 높은 것부터 · 다른 안전장치(한도·브레이커·감사·유의·호가·시간·장세·보유 수·하루 횟수·잠금)는 그대로
 //  ⑤ 자동 되돌리기: 최근 점수 매수 20번 합 < 0 → 3일 끔 · 30번↑ 실전 평균이 시험 평균 − 2×표준오차 아래면 3일 끔 (유진 말 한 번 + 텔레그램)
+import { lsHold } from './loadshed.js'; // 🪶 v228.276 서버가 느리면 공부를 미룸
 import { load, save } from './store.js';
 import { statA, aggSum } from './robust.js';
 import { tgSend } from './notify.js';
@@ -271,7 +272,7 @@ export const methods = {
   scTick(now = Date.now()) {
     if (scModeOf(this.cfg) === 'off' || this.roOn || this.scBusy) return false;
     const M = this.scS().m; if (M && M.v === SC.ver && now - (M.at || 0) < SC.retrainMs && now >= (M.at || 0)) return false;
-    if (now - (this.scTryAt || 0) < SC.retryMs) return false;
+    if (now - (this.scTryAt || 0) < SC.retryMs || lsHold('sc', now)) return false;
     this.scTryAt = now; this.scBusy = true;
     const rows = scRows(this.deskL?.() || {}, now);
     scRun(scTrainGen(rows, now)).then(m => {

@@ -1,10 +1,9 @@
 // 폰 사용 시간(한국 시간 기준)에 맞춘 매매 시간표
-const KST = 'Asia/Seoul';
 
 export function kstParts(now = new Date()) {
-  const f = new Intl.DateTimeFormat('en-CA', { timeZone: KST, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' });
-  const p = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, min: (+p.hour) * 60 + (+p.minute), weekend: p.weekday === 'Sat' || p.weekday === 'Sun', hm: `${p.hour}:${p.minute}` };
+  // ⚡ v228.276 한국은 늘 UTC+9 → 더하기로 셈 (날짜 도구를 부를 때마다 새로 만들면 서버에서 느림 · 값은 같음)
+  const s = new Date(+now + 9 * 3600e3).toISOString(), wd = new Date(+now + 9 * 3600e3).getUTCDay();
+  return { date: s.slice(0, 10), min: +s.slice(11, 13) * 60 + +s.slice(14, 16), weekend: wd === 0 || wd === 6, hm: s.slice(11, 16) };
 }
 // 🕛 v226.10 한국 날짜 'YYYY-MM-DD' (하루 칸·결산·이름 붙이기는 모두 이 기준 · UTC 날짜는 아침 9시 전에 어제로 나옴)
 export const kstDay = (ms = Date.now()) => { const t = typeof ms === 'string' ? Date.parse(ms) : +ms; return Number.isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : ''; };

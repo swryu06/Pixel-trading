@@ -7,6 +7,7 @@
 //     표본이 적으면 전체 코인 같은 자리 평균 쪽으로 줄여 봄 (n/(n+20)) · 전체도 적으면 보수적 사전값(−0.05%) 쪽으로
 //  ③ 후보 · 점수: 기대 수익 EV = 줄인 평균 − 나쁜 자리 감점(🔧 v199 시험에서 잰 값 · 세기는 순서만) · 📐 차트 자리 칸 = EV × 4 (−1.5~+3)
 //  ⚙ chartScalp: 'on'(기본) | 'off'(예전 그대로)
+import { lsHold } from './loadshed.js'; // 🪶 v228.276 서버가 느리면 공부를 미룸
 import { load, save } from './store.js';
 import { exitWhy, xoOpt } from './analog.js';
 import { SCALP } from './sim.js';
@@ -650,7 +651,7 @@ export const methods = {
   // 틱마다 (1분에 한 번 · 한 코인만): 받아 둔 차트 코인 중 6시간 넘게 안 셌거나 · 그 뒤 봉이 30%↑ 늘어난(받는 중이던) 코인 하나 → 5분·15분 성적 다시 셈
   //  🔧 v195 검사: 회의 중이면 쉬어 감(최대 10분) · 1000봉마다 쉼 · 읽기만(지우기 순서 안 바꿈) · 하루 한 번 🔭 미래 엿보기 검사 (걸리면 성적 안 씀)
   async suTick(now = Date.now()) {
-    if (this.suBusy || !this.suOn() || now - (this.suAt || 0) < SU.tickSec * 1e3) return null;
+    if (this.suBusy || !this.suOn() || now - (this.suAt || 0) < SU.tickSec * 1e3 || lsHold('su', now)) return null;
     const cc = this.yrCache; if (!cc?.idx) return null;
     this.suBusy = true; this.suAt = now;
     try {

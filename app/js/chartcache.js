@@ -6,6 +6,7 @@
 //  · 백업(backupLS)은 'pt' 기록만 → 이 차트는 백업에 안 들어감 (언제든 다시 받으면 됨)
 //  · 한 번에 하나씩 · 요청 사이 쉼 · 20번마다 더 쉼 · 이어받기(가장 옛 봉부터 계속) · 다 받은 뒤엔 새 봉만 채움 (빈 구간은 메움)
 //  · 마감 안 된 봉(지금 만들어지는 봉)은 저장 안 함 · 60MB 넘거나 40개 넘으면 오래 안 쓴 코인부터 지움
+import { lsHold } from './loadshed.js'; // 🪶 v228.276 서버가 느리면 공부를 미룸
 import { openKV } from './idb.js';
 import { normCandles } from './ta.js';
 import { kstTo } from './backtest.js';
@@ -168,7 +169,7 @@ export class ChartCache {
 //  stop(): 오프라인 · 읽기만 창 · ⚙ 끔 이면 true → 바로 멈춤
 export async function burst(cache, api, want, { now = () => Date.now(), stop = () => false, n = CC.perTick, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const out = { did: 0, err: '' };
-  if (now() < cache.pauseUntil) return out;
+  if (now() < cache.pauseUntil || lsHold('chart', now())) return out;
   for (let i = 0; i < n; i++) {
     if (stop()) break;
     let r;

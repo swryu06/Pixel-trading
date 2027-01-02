@@ -5,6 +5,7 @@
 //  · 기준을 넘으면 텔레그램 (종류마다 30분에 한 번) · 스스로 새로고침은 안 함 (서버 프로그램 recycleOnce 가 메모리 정리를 이미 함)
 import { load, save } from './store.js';
 import { tgRisk } from './notify.js';
+import { lsNote } from './loadshed.js'; // 🪶 v228.276 점검이 밀리면 공부를 미룸
 
 export const SH = Object.freeze({ key: 'srvHl', everyMs: 30e3, tickMs: 5000, keepMin: 10, rateMs: 30 * 60e3, heapMB: 1500, lagS: 30, storePct: 85, errH: 30, bxS: 300, longN: 60, osPct: 90 });
 const fin = Number.isFinite;
@@ -105,7 +106,7 @@ export function shInstall(eng, { get = () => ({}), send = () => true, perf = glo
   eng.__shOn = true;
   const meter = shMeter({ t0: Math.round(+perf?.timeOrigin || Date.now()) });
   const t0 = eng.tick;
-  if (typeof t0 === 'function') eng.tick = function (...a) { try { meter.tick(); } catch { /* 재기만 */ } return t0.apply(this, a); };
+  if (typeof t0 === 'function') eng.tick = function (...a) { try { meter.tick(); if (send() && eng.timer) lsNote(meter.ticks.at(-1)?.[1] || 0); } catch { /* 재기만 */ } return t0.apply(this, a); };
   try { if (typeof PO === 'function' && (PO.supportedEntryTypes || []).includes('longtask')) new PO(l => { for (const e of l.getEntries()) meter.longTask(e.duration); }).observe({ entryTypes: ['longtask'] }); } catch { /* 없는 브라우저 */ }
   setI(() => {
     try { if (!eng.timer) meter.lastTick = 0; shStep({ meter, mem: perf?.memory, running: !!eng.timer, ...get() }, eng.cfg, Date.now(), { send: !!send() && !eng.roOn }); } catch { /* 다음 번 */ }

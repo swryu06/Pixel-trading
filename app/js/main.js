@@ -235,6 +235,7 @@ import { chiefLog } from './chief.js';
 import { mountV201 } from './fulltest.js'; // 🔬📊🛡 v201 수빈 연구 · 90일 전체 시험 · 안전망 카드 // 🧑‍💼 실장 일일 보고
 import { dueDay, grState, dailyTick, manualReview, makePlayer, grCard, scriptHead } from './groupreview.js'; // 🗣 v220 단체 복기 회의 + 🎬 다시 보기 (코드만 · AI 0원)
 import { acPack, acUnpack, awPack, awUnpack, costView } from './acsum.js'; // 💾 v228.20 서버 → 폰 캐시 통계 요약 · 🧾 v228.26 비용(원) 요약
+import { thinDraw } from './loadshed.js'; // 🪶 v228.276
 import { isSrvHost, makeSrvHost, restoreRun, makeEmit, srvIdle } from './srvhost.js'; // ☁️ v226 서버 쪽 고리 (서버에서 24시간) · ☁️ v228 proto 2 (사건 보내기)
 import { makeAutoBak, abLine, abRow, AB, AB_MSG, kstDay as abDay, kstHM as abHM, lastTradeAt as abLastTrade } from './autobak.js'; // 💾 v228.17 자동 백업
 import { findLocal, mergeLocal, mergeInto, rcCall, pullRecRows, mFind, mMerge, recRow, dayCheck, REC_KEYS, RC_MSG } from './recrecover.js'; // 🧾 v228.x 잃은 기록 찾기
@@ -957,7 +958,7 @@ const ui = {
   deskSig: () => { office.deskSig = Date.now(); }, // 🎯 v212 유진 모니터 벽 깜빡
   toss: (from, to) => office.toss(from, to),
   gather: (froms, to, inf) => { office.gather(froms, to); try { office.carry?.(inf); } catch { /* 📄 v226.18 그림만 */ } },
-  render: e => render(e),
+  render: e => draw(e),
   recap: d => openRecap(d || undefined), // 🕛 v226.10 근무가 있던 날짜로
   levels: l => office.setLevels(l),
   sellMeet: on => { office.sellMeeting(on); try { office.sellBoard?.(on ? sellInfo : null); } catch { /* 📚 v228.41 화이트보드만 */ } },
@@ -1051,6 +1052,9 @@ office.carryOff = engine.cfg?.reportCarry === false; // 📄 v226.18 보고서 �
 window.__engine = engine; window.__office = office; window.__owner = owner; // 테스트용
 
 // ── 화면 그리기
+// 🪶 v228.276 서버 페이지는 10초에 한 번만 (보는 사람 없음) · 한 번 그리는 동안 같은 기록은 한 번만 읽음
+var drawer; // 켜는 도중 먼저 불려도 되게 (const 면 오류)
+function draw(e) { drawer ||= thinDraw(x => S.shared(() => render(x)), { on: () => isSrvHost() }); return drawer(e); }
 function render(e = engine) {
   const ph = e.ph(), st = e.st, cfg = e.cfg;
   if (!e.timer && !srvLt('DESK')) office.deskLight = office.watchLight = 'r'; // 🔧 v224 검사: 근무 전이면 사무실 점도 빨강 (📡 v226.30 지훈도)
@@ -3102,7 +3106,7 @@ async function ticker() {
   } catch { office.ticker = 'PIXEL TRADING FIRM   BITHUMB KRW'; }
 }
 ticker(); setInterval(ticker, 20000);
-setInterval(() => render(), 1000);
+setInterval(() => draw(), 1000);
 $('#phase').onclick = () => { const x = $('#extra'); if (!x.classList.contains('hide')) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 
 if (!engine.cfg.claudeKey && !SRV_HOST) { // ☁️ v226 서버는 키 안내 안 띄움

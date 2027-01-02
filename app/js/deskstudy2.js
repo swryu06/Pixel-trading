@@ -2,6 +2,7 @@
 //  공부: 하루 한 번 (20시간마다) · 화면이 켜져 있고 회의·주문 중이 아닐 때만 · 30ms 조각으로 나눠 (받아 둔 5분봉 90일 중 최근 28일 + 15분봉)
 //  실전 관문: deskEval 이 가족을 센 뒤 한 번 부름 (승급 변형 표 더하기 · 필터·오답노트로 표 빼기) · 매수 관문은 하나도 안 풂
 //  자세한 규칙: deskstudy.js 맨 위
+import { lsHold } from './loadshed.js'; // 🪶 v228.276 서버가 느리면 공부를 미룸
 import { load, save } from './store.js';
 import * as J from './journal.js';
 import { costOf } from './slippage.js';
@@ -59,7 +60,7 @@ export const methods = {
     const s = this.deskSB();
     for (const w of s.watch || []) { const px = this.prices?.[w.m]; if (px > 0 && now <= w.until) w.hi = Math.max(w.hi || 0, px); }
     if (now - (this.dsbAutAt || 0) >= 60e3) { this.dsbAutAt = now; try { this.deskAutopsyTick(now); } catch { /* 다음 분 */ } }
-    if (now - (this.dsbCtxAt || 0) >= 30e3 && !this.dsbCtxBusy && this.deskStudyIdle()) { this.dsbCtxAt = now; this.dsbCtxBusy = true; Promise.resolve(this.deskCtxStep(now)).catch(() => null).finally(() => { this.dsbCtxBusy = false; }); }
+    if (now - (this.dsbCtxAt || 0) >= 30e3 && !this.dsbCtxBusy && this.deskStudyIdle() && !lsHold('ctx', now)) { this.dsbCtxAt = now; this.dsbCtxBusy = true; Promise.resolve(this.deskCtxStep(now)).catch(() => null).finally(() => { this.dsbCtxBusy = false; }); }
     if (!this.dsbRun && now - (s.runAt || 0) >= SB.runMs && now - (this.dsbTry || 0) >= 30 * 60e3 && this.deskStudyIdle()) {
       this.dsbTry = now; this.dsbRun = true;
       Promise.resolve(this.deskStudyRun(now)).catch(e => { this.log?.(`🎓 유진 공부 실패: ${e?.message || e}`); return null; }).finally(() => { this.dsbRun = false; });
