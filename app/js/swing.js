@@ -9,7 +9,7 @@ import { tgSend, tgReady } from './notify.js';
 const H = 3600e3, D = 24 * H;
 // 스윙만의 리스크 값 (회의·유진 값과 섞지 않음)
 export const SW_RISK = Object.freeze({ stopPct: 3, holdMs: 72 * H, coolMs: 72 * H, maxOpen: 4, krw: 10000, lateMs: 10 * 60e3, maxSpr: 0.25 });
-export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, pages: 9,
+export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, pages: 9, paceMs: 400, bootMs: 180e3, backMs: Object.freeze([60e3, 120e3, 300e3]),
   coins: Object.freeze('BTC ETH SOL XRP BNB DOGE ADA TRX LINK AVAX DOT LTC BCH ETC POL ATOM NEAR SUI SHIB UNI FIL SAND AXS'.split(' ').map(c => `KRW-${c}`)) });
 export const SW_GATE = Object.freeze({ n: 30, n2: 100, fill: 90, topPct: 2 });
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r3 = v => Math.round(v * 1000) / 1000, avg = v => (v.length ? v.reduce((a, x) => a + x, 0) / v.length : null);
@@ -52,15 +52,18 @@ const sg = (v, u = '원') => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−'
 export const swAskText = g => `🌊 스윙 엔진 · 초소액 실전 검토할 때예요\n가상 거래 ${g.n}건 · 승률 ${g.win}%\n1만원당 ${sg(g.net)} (앞 ${sg(g.a)} · 뒤 ${sg(g.b)})\n상위 ${SW_GATE.topPct}% 빼면 ${sg(g.cut)}\n10분 안 체결 ${g.fill}%\n자동으로 안 바뀌어요. 실전은 대표님이 정해요.`;
 
 // ── 돌리기 ──
-let M = null; const fresh = () => ({ busy: false, bars: new Map(), rank: null, rankAt: 0, rankTry: 0, exitAt: 0, tryAt: new Map(), end: new Set(), loadAt: 0 }); M = fresh();
+// 🔧 v228.274 봉 받기는 급하지 않음: 한 번에 하나씩 쉬어 가며 · 빗썸이 불안하면 바로 멈춤 (매매·보유 감시가 먼저)
+const shaky = eng => !!eng?.down || +eng?.apiFails > 0;
+async function calm(eng, f) { if (M.pace) await new Promise(r => setTimeout(r, M.pace)); if (shaky(eng)) throw new Error('빗썸 쉬는 중'); return f(); }
+let M = null; const fresh = (pace = SW.paceMs) => ({ pace, until: 0, nf: 0, dv: new Map(), busy: false, bars: new Map(), rank: null, rankAt: 0, rankTry: 0, exitAt: 0, tryAt: new Map(), end: new Set(), loadAt: 0 }); M = fresh();
 const kst = ms => new Date(ms + 9 * H).toISOString().slice(0, 19);
 // 장부 고치기는 늘 최신 장부를 다시 읽어서 (받는 동안 바뀐 것을 안 지움)
 function put(f) { const b = swBook(); f(b); const live = b.rows.filter(r => r.s === 'open' || r.s === 'wait'), rest = b.rows.filter(r => r.s !== 'open' && r.s !== 'wait'); b.rows = b.rows.length > SW.keep ? [...rest.slice(-(SW.keep - live.length)), ...live].sort((x, y) => x.T - y.T) : b.rows; save(SW.key, b); return b; }
 const edit = (r, p) => put(b => { b.rows = b.rows.map(x => (x.m === r.m && x.T === r.T ? { ...x, ...p } : x)); });
 // 거래대금 상위 8 (하루 봉 · 오늘 것 뺌) · 6시간마다
 async function rank(eng, now) {
-  if (M.rank && now - M.rankAt < SW.rankMs) return; if (now - M.rankTry < 60e3) return; M.rankTry = now; const ms = new Set(arr(await eng.api.markets()).map(x => x?.market)), V = [];
-  for (const m of SW.coins) if (ms.has(m)) { const k = arr(await eng.api.candles(m, 'day', 31)).sort((a, b) => (a.candle_date_time_kst < b.candle_date_time_kst ? 1 : -1)).slice(1); if (k.length >= 25) V.push([k.reduce((a, x) => a + (+x.candle_acc_trade_price || 0), 0) / k.length, m]); }
+  if (M.rank && now - M.rankAt < SW.rankMs) return; if (now - M.rankTry < 60e3) return; M.rankTry = now; const ms = new Set(arr(await calm(eng, () => eng.api.markets())).map(x => x?.market)), V = [];
+  for (const m of SW.coins) if (ms.has(m)) { const o = M.dv.get(m); if (o && now - o[0] < H) { V.push([o[1], m]); continue; } const k = arr(await calm(eng, () => eng.api.candles(m, 'day', 31))).sort((a, b) => (a.candle_date_time_kst < b.candle_date_time_kst ? 1 : -1)).slice(1); if (k.length >= 25) { const v = k.reduce((a, x) => a + (+x.candle_acc_trade_price || 0), 0) / k.length; M.dv.set(m, [now, v]); V.push([v, m]); } }
   if (V.length < SW.top) return; M.rank = V.sort((a, b) => b[0] - a[0]).slice(0, SW.top).map(x => x[1]); M.rankAt = now;
   put(b => { for (const m of Object.keys(b.seen)) if (!M.rank.includes(m)) delete b.seen[m]; });
 }
@@ -68,9 +71,9 @@ async function rank(eng, now) {
 async function bars(eng, m, need, now) {
   let B = M.bars.get(m) || []; const T = Math.floor(now / H) * H;
   if (B.length && B.at(-1)[0] >= T - H && (B[0][0] <= need || M.end.has(m))) return B;
-  const add = X => { const Q = new Map(B.map(b => [b[0], b])); for (const b of X) if (b[0] + H <= now) Q.set(b[0], b); B = [...Q.values()].sort((a, b) => a[0] - b[0]); };
-  if (B.length) { const n = Math.ceil((now - B.at(-1)[0]) / H) + 2, X = swBars(await eng.api.candles(m, 60, Math.min(200, n))); if (n > 200) B = []; add(X); } else add(swBars(await eng.api.candles(m, 60, 200)));
-  for (let p = 0; p < SW.pages && B.length && B[0][0] > need && !M.end.has(m); p++) { const o = B[0][0]; add(swBars(await eng.api.candles(m, 60, 200, kst(o)))); if (B[0][0] >= o) M.end.add(m); } // 더 옛 봉이 없음 (새로 상장)
+  const add = X => { const Q = new Map(B.map(b => [b[0], b])); for (const b of X) if (b[0] + H <= now) Q.set(b[0], b); B = [...Q.values()].sort((a, b) => a[0] - b[0]); M.bars.set(m, B); }; // 받은 만큼 바로 둠 (중간에 끊겨도 이어 받음)
+  if (B.length) { const n = Math.ceil((now - B.at(-1)[0]) / H) + 2, X = swBars(await calm(eng, () => eng.api.candles(m, 60, Math.min(200, n)))); if (n > 200) B = []; add(X); } else add(swBars(await calm(eng, () => eng.api.candles(m, 60, 200))));
+  for (let p = 0; p < SW.pages && B.length && B[0][0] > need && !M.end.has(m); p++) { const o = B[0][0]; add(swBars(await calm(eng, () => eng.api.candles(m, 60, 200, kst(o))))); if (B[0][0] >= o) M.end.add(m); } // 더 옛 봉이 없음 (새로 상장)
   const keep = now - (SW.btc + 80) * H; B = B.filter(b => b[0] >= keep); M.bars.set(m, B); return B;
 }
 // 닫힌 봉마다 신호 찾기 · 앱이 꺼져 있던 동안의 신호도 적음 (늦음으로 셈)
@@ -118,13 +121,15 @@ export function swAsk(eng, now = Date.now(), send = tgSend) {
   put(x => { x.ask = now; }); try { eng?.log?.(t.replace(/\n/g, ' / ')); } catch { /* 알림만 */ } return true;
 }
 export async function swTick(eng, now = Date.now()) {
-  if (M.busy || roWatch() || eng?.roOn || !swOn(eng?.cfg) || typeof eng?.api?.candles !== 'function') return; const me = M, t0 = Date.now(), clk = () => now + Date.now() - t0; me.busy = true;
+  if (M.busy || roWatch() || eng?.roOn || !swOn(eng?.cfg) || shaky(eng) || typeof eng?.api?.candles !== 'function') return; const me = M, t0 = Date.now(), clk = () => now + Date.now() - t0; me.busy = true;
   const go = async f => { try { await f(); } catch { /* 이번만 건너뜀 · 다음에 다시 */ } };
-  try { await go(() => exits(eng, now)); await go(() => enter(eng, clk)); await go(() => rank(eng, now)); if (M.rank) { await go(() => scan(eng, now)); await go(() => enter(eng, clk)); } await go(() => swAsk(eng, now)); } finally { me.busy = false; }
+  try { await go(() => exits(eng, now)); await go(() => enter(eng, clk)); if (now >= me.until) {
+    try { await rank(eng, now); if (M.rank) await scan(eng, now); me.nf = 0; } catch { me.until = clk() + SW.backMs[Math.min(me.nf++, SW.backMs.length - 1)]; } // 실패하면 1분 → 2분 → 5분 쉼
+    if (M.rank) await go(() => enter(eng, clk)); } await go(() => swAsk(eng, now)); } finally { me.busy = false; }
 }
 export function swInstall(Engine) {
-  const P = Engine?.prototype; if (!P || P.__swIn || typeof P.tick !== 'function') return; P.__swIn = 1; const tk = P.tick; let t0 = 0;
-  P.tick = Object.assign(function (...a) { try { const n = Date.now(); if (n - t0 >= SW.everyMs || n < t0) { t0 = n; swTick(this, n).catch(() => {}); } } catch { /* 기록만 */ } return tk.apply(this, a); }, tk);
+  const P = Engine?.prototype; if (!P || P.__swIn || typeof P.tick !== 'function') return; P.__swIn = 1; const tk = P.tick; let t0 = 0, b0 = 0;
+  P.tick = Object.assign(function (...a) { try { const n = Date.now(); b0 ||= n; if (n - b0 >= SW.bootMs && (n - t0 >= SW.everyMs || n < t0)) { t0 = n; swTick(this, n).catch(() => {}); } } catch { /* 기록만 */ } return tk.apply(this, a); }, tk);
 }
 
 // ── 화면 ──
@@ -141,4 +146,4 @@ export function swCard(cfg, { art = '', badge = '' } = {}) {
     + (K.length ? `<details data-k="sw2"><summary>최근 기록</summary>${K.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${r.s === 'miss' ? '취소' : r.w === 'stop' ? '손절' : '72시간 매도'}</b><span class="${r.s === 'done' ? cl(r.r) : ''}">${r.s === 'done' ? sg(r.r, '%') : WHY[r.y] || '기타'}</span></div><small>신호 ${day(r.T)} · ${sec(r.d)} 걸림</small></div>`).join('')}</details>` : '')
     + `<details data-k="sw3"><summary>규칙</summary><p class="note">큰 코인 중 거래대금 상위 ${SW.top}개만 봐요. 1시간봉이 20일 최고가를 넘고 BTC가 50일 평균 위면 사요. 손절 −${SW_RISK.stopPct}%, 72시간 뒤 팔고, 같은 코인은 3일 쉬어요. 신호 뒤 10분이 넘으면 안 사요.</p><p class="note">30건은 운으로도 넘을 수 있어서 초소액 검토에만 써요. 큰돈은 ${SW_GATE.n2}건까지 더 봐야 해요.</p></details></div>`;
 }
-export const _swReset = () => { M = fresh(); };
+export const _swReset = (pace = 0) => { M = fresh(pace); };
