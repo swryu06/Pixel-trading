@@ -130,6 +130,7 @@ export const LOOK = {
   CONS: { hair: '#27365e', shirt: '#5f6b7b', long: true },
   BLITZ: { hair: '#2a2420', shirt: '#3b6fc4', cap: '#9fcbe8' },
   WATCH: { hair: '#3d2d22', shirt: '#4e9c5a', phones: '#e8e3da' },
+  BGRD: { hair: '#8d96a8', shirt: '#4b4a9c', cap: '#f08a3a' }, // 🛡 v228.279 도윤 (블리츠가드)
   ACE: { hair: '#1e1c1b', shirt: '#2c2f38', suit: true, pants: '#25272e' },
   CHIEF: { hair: '#4b3426', shirt: '#9a9b9f', bun: true },
   DESK: { hair: '#5a3424', shirt: '#2e3e6e', phones: '#9be05a' }, // 🎯 v212 유진 (헤드셋)
@@ -723,6 +724,7 @@ export const SEAT3 = {
   DIANA: [-10.0, -1.5, '-z', { job: 'flow', w: 2.2, mons: 2 }], LEVI: [-4.4, -1.5, '-z', { job: 'deriv', w: 2.2 }], SIM: [1.2, -1.5, '-z', { job: 'sim', w: 2.2, mons: 2 }],
   // 3줄: 하준 체결·호가 · 지훈 보유 감시 (왼쪽 칸은 작은 회의 탁자)
   TAPE: [-4.4, 3.0, '-z', { job: 'book', w: 2.2, mons: 2 }], WATCH: [1.2, 3.0, '-z', { job: 'watch', w: 2.2, mons: 2 }],
+  BGRD: [-1.6, 3.0, '-z', { job: 'book', w: 1.7 }], // 🛡 v228.279 블리츠가드 도윤 (하준·지훈 사이)
   // 회의실 1 (토론팀): 책상 없이 탁자 의자가 자리
   BULL: [8.68, -6.38, 'room'], BEAR: [10.52, -8.22, 'room'],
   // 회의실 2 (리스크팀)
@@ -774,7 +776,7 @@ const rowExit = (x, z) => [[[x, z]], x < -5 ? (z < -3 ? 'A1' : z < 2 ? 'N2' : 'G
 const EXIT3 = {
   NOVA: rowExit(-10.0, -3.75), TARO: rowExit(-4.4, -3.75), VIBE: rowExit(1.2, -3.75),
   DIANA: rowExit(-10.0, ROW2Z), LEVI: rowExit(-4.4, ROW2Z), SIM: rowExit(1.2, ROW2Z),
-  TAPE: [[[-4.4, 4.7]], 'G'], WATCH: rowExit(1.2, 4.7),
+  TAPE: [[[-4.4, 4.7]], 'G'], WATCH: rowExit(1.2, 4.7), BGRD: rowExit(-1.6, 4.7),
   BULL: [[[6.9, -5.3]], 'D1'], BEAR: [[[11.8, -8.22], [11.8, -5.6], [6.9, -5.3]], 'D1'],
   AGGR: [[[7.4, 1.5], [7.4, -0.4], [6.9, -2.0]], 'D1'], NEUT: [[[7.4, -0.3], [7.4, -1.0], [6.9, -2.0]], 'D1'], CONS: [[[11.1, -1.7], [9.0, -2.15], [6.9, -2.0]], 'D1'],
   DESK: [[[8.6, 8.2], [7.7, 6.7], [6.0, 6.7]], 'F'],

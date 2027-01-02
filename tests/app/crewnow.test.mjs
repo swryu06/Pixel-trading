@@ -19,7 +19,7 @@ const cfg0 = () => ({ ...structuredClone(S.settings()), mixTpl: 'off' }); // �
 test('👥 17명 · 이름·어디서 · 기본 설정이면 1층 Haiku 보통 · 민재·재윤·헌재 코드 · 승우 섞어 쓰기', () => {
   mem.clear();
   const rs = C.crewRows(cfg0(), C.crewState(null, NOW));
-  assert.deepEqual(rs.map(r => r.name), ['시완', '기찬', '민재', '재윤', '영민', '헌재', '강혁', '동헌', '다인', '지훈', '하준', '태오', '서진', '민호', '승우', '수빈', '유진']);
+  assert.deepEqual(rs.map(r => r.name), ['시완', '기찬', '민재', '재윤', '영민', '헌재', '강혁', '동헌', '다인', '지훈', '하준', '태오', '서진', '민호', '승우', '수빈', '유진', '도윤']); // 🛡 v228.279 블리츠가드
   for (const k of ['NOVA', 'VIBE', 'BULL', 'BEAR']) assert.equal(row(rs, k).how, 'Haiku 보통', k);
   for (const k of ['AGGR', 'NEUT', 'CONS']) assert.equal(row(rs, k).how, 'Haiku 보통 (늦으면 코드)', k);
   for (const k of ['TARO', 'DIANA', 'LEVI']) assert.match(row(rs, k).how, /^코드/, k);
@@ -29,7 +29,7 @@ test('👥 17명 · 이름·어디서 · 기본 설정이면 1층 Haiku 보통 �
   assert.ok(row(rs, 'ACE').buy && row(rs, 'BULL').buy && !row(rs, 'WATCH').buy);
   for (const r of rs) assert.doesNotMatch(r.how + r.where, /성안/);
   const h = C.crewHtml(cfg0(), C.crewState(null, NOW));
-  assert.match(h, /👥 지금 실제 방식/); assert.equal((h.match(/<tr data-k=/g) || []).length, 17);
+  assert.match(h, /👥 지금 실제 방식/); assert.equal((h.match(/<tr data-k=/g) || []).length, 18);
 });
 
 test('👥 설정·상태를 바꾸면 줄이 따라감 (손으로 적은 표 아님)', () => {

@@ -138,6 +138,7 @@ export const JOBS = {
   ZEN: { job: '🧑‍⚖️ 판정 단계 빼기(v191 · 기본)면 매수 심사에선 쉼 (끄면 토론 판정) · 🔍 구조 매수 판정 · 🎯 기대 수익 관문 (누가 회의에 오를지)', devices: ['rescue', 'evgate'] },
   BLITZ: { job: '손절·목표·진입 계획 · 매수 주문 · ⏱ 타이밍 그림자 (승우 매수 뒤 · 기록만) · 대기 작전 · 💱 매수호가 대기 · 💸 비용 문턱 학습', devices: ['wait', 'chase', 'drift', 'beplus', 'tune:BLITZ', 'makerbuy', 'feelearn'] },
   DESK: { job: `전담 코인 ${DK.n}개만 쉬지 않고 봄 · 자리·체결·호가·추세·눌림·BTC 신호가 겹치면 그림자 먼저 → 증명된 코인만 공통 코드 매수 길로 (AI 0원)`, devices: ['desk', 'deskSwap', 'sqzHist', 'yjLearn'] }, // 🎯 v212 코드 직원
+  BGRD: { job: '🛡 스캘핑 주문 전 검사 (코드 · AI 0원): 급락·단기 힘 · 호가 차이 · 매수 잔량 · 매도벽 · 큰 악재 · 차트 방향 · 흔들림 · 쉬는 시간 · 미끄러짐 → 통과하면 승우가 확정', devices: [] }, // v228.279 블리츠가드
   AGGR: { job: '크게 갈 이유 (리스크팀)', devices: ['spr', 'tune:RISK'] },
   NEUT: { job: '기회와 위험 저울질 (리스크팀) · 🧭 장면 근거는 순위 증명 뒤에만', devices: ['spr', 'scenegate', 'tune:RISK'] },
   CONS: { job: '실패할 경로 찾기 (리스크팀) · 🕒 나쁜 시간대 쉼 · 📅 큰 경제 일정 쉬기', devices: ['spr', 'tune:RISK', 'hourgate', 'macro'] },

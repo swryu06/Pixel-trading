@@ -320,7 +320,7 @@ function beep(notes, vol = 0.06) {
   } catch { /* 소리 없이 진행 */ }
 }
 // 직원마다 목소리 높이가 다른 '삐삐삐' 말소리
-const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932, INSP: 587, DESK: 622 };
+const VOICE = { SIM: 1047, LEVI: 698, NOVA: 880, TARO: 660, DIANA: 990, VIBE: 740, BULL: 392, BEAR: 330, ZEN: 523, BLITZ: 784, GUARD: 440, ACE: 494, CHIEF: 932, INSP: 587, DESK: 622, BGRD: 830 };
 const talkSfx = who => { const f = VOICE[who] || 600; beep([[f, .04], [f * 1.12, .04], [f, .05]], 0.025); };
 const SFX = { paper: [[1568, .02], [1319, .02], [1047, .03]], work: [[523, .05], [784, .05]], open: [[988, .04], [1319, .06]], close: [[1319, .04], [988, .05]], tap: [[1175, .03]], alert: [[880, .1], [660, .1], [880, .1], [660, .1]], buy: [[523, .08], [659, .08], [784, .12]], win: [[523, .08], [659, .08], [784, .08], [1047, .2]], lose: [[392, .15], [330, .15], [262, .3]] };
 
@@ -404,7 +404,7 @@ const WORK = {
   VIBE: '🗣 시장 분위기·커뮤니티 심리 보는 중', LEVI: '📊 펀딩비·미결제약정 보는 중', BULL: '🐂 살 이유 정리하는 중', BEAR: '🐻 사면 안 될 이유 찾는 중', ZEN: '⚖ 토론 심판 보는 중',
   BLITZ: '⚡ 손절·목표가 계산 중', GUARD: '🛡 위험 검토 중', ACE: '👑 최종 판단 중', WATCH: '📡 팔지 말지 정하는 중',
   TAPE: '🧾 체결·호가창 보는 중', AGGR: '🔥 크게 들어갈 이유 찾는 중', NEUT: '⚖ 기회와 위험 저울질 중', CONS: '🧊 실패할 경로 찾는 중',
-  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '📝 감사·매매 계획 세우는 중', DESK: '🎯 전담 코인 15개 보는 중', // 📝 v229
+  CHIEF: '🧑‍💼 일일 보고 쓰는 중', INSP: '📝 감사·매매 계획 세우는 중', DESK: '🎯 전담 코인 15개 보는 중', BGRD: '🛡 스캘핑 주문 검사 중', // 📝 v229
 };
 // 직원별 조사 노트 (말풍선을 누르면 보임)
 const notes = S.load('notes', {});
@@ -1105,7 +1105,7 @@ function render(e = engine) {
 }
 
 // ── 직원 카드 (사무실 아래, 옆으로 넘김). 누르면 그 직원의 최근 판단
-const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'DESK', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🎯 v212 유진(전담 데스크)은 BLITZ 다음 // 🔍 다인(감사관) 다음 승우
+const CREW = ['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'TAPE', 'BULL', 'BEAR', 'ZEN', 'BLITZ', 'DESK', 'BGRD', 'AGGR', 'NEUT', 'CONS', 'WATCH', 'INSP', 'ACE', 'CHIEF']; // 🎯 v212 유진(전담 데스크)은 BLITZ 다음 // 🔍 다인(감사관) 다음 승우
 // 🧑‍⚖️ v191 도현 빼기(⚙ zenOff 켬)면 사무실·직원 카드·직무표에서 도현을 뺌 (도현 말은 다인 말풍선으로 · 기록은 그대로)
 function zoUi() { return true; } // 📝 v229 도현 빼기가 유일한 길 (⚙ 칸 없앰)
 // 📝 v228.20 화면 직책: 다인 계획이 코드면 (⚙ dainAi 끔 · 기본) 그렇게 보여 줌 (AI 지시문 ROSTER 는 그대로)

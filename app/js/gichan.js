@@ -5,6 +5,7 @@
 import { newsSevere, NEWS_WARN, newsClean } from './newssev.js';
 import { classify } from './newswatch.js';
 import { setFeeds } from './news.js';
+import { gichan_rss_budgeter } from './meetskills.js';
 
 export const GC = Object.freeze({ ttlMs: 30 * 60e3, tmoMs: 8e3, perCycle: 1, maxH: 6, maxArt: 6, keep: 60 });
 export const V4 = Object.freeze(['BULLISH', 'BEARISH', 'NEUTRAL', 'BLOCK_BAD_NEWS']);
@@ -33,10 +34,10 @@ const SCHEMA = { type: 'object', properties: { verdict: { type: 'string', enum: 
 // ask: AI 부르는 함수 (잠겨 있으면 null) · cyc: { n } 이 회의에서 부른 수
 export async function gcJudge({ market, name = '', arts = [], cfg = {}, ask = null, cyc = { n: 0 }, now = Date.now(), tmoMs = GC.tmoMs }) {
   const r = gcRule(arts, now), out = x => ({ ...r, ai: 0, ...x });
-  if (r.kind === 'CLEAR' || typeof ask !== 'function' || !gcOn(cfg)) return out();
+  const B = o => gichan_rss_budgeter({ enabled: typeof ask === 'function' && gcOn(cfg), kind: r.kind, perCycle: GC.perCycle, ...o }); if (['AI_OFF', 'CLEAR'].includes(B().why)) return out();
   const key = `${market}|${arts.map(a => a.id || a.title).slice(0, GC.maxArt).join('|')}`, c = MEMO.get(key);
-  if (c && now - c.at < GC.ttlMs && now >= c.at) return out({ verdict: c.v, why: c.w, tags: [...r.tags, 'AI_CACHE'] });
-  if (cyc.n >= GC.perCycle) return out({ tags: [...r.tags, 'AI_BUDGET'] });
+  const g = B({ cached: !!c && now - c.at < GC.ttlMs && now >= c.at, used: cyc.n }); if (g.why === 'AI_CACHE') return out({ verdict: c.v, why: c.w, tags: [...r.tags, 'AI_CACHE'] });
+  if (!g.allow) return out({ tags: [...r.tags, 'AI_BUDGET'] });
   cyc.n++; let tm = null;
   try {
     const list = arts.slice(0, GC.maxArt).map(a => `- ${String(a.title).slice(0, 120)}${a.summary ? ` / ${String(a.summary).slice(0, 160)}` : ''}`).join('\n');

@@ -34,13 +34,13 @@ test('👔 결재: 자리 없는 4점↑은 6,000원 꼬리표 · 치명 위험�
   assert.equal((await f({ verdict: 'REJECT', why: ['0.3%에 4배 매도벽'] })).a.decision, 'HOLD'); assert.equal((await f({ verdict: 'PASS', k: 1, why: [] }, { dup: true })).a.decision, 'HOLD');
 });
 test('🔄 폰이 새 버전이면 서버가 아직 몰라도 바로 보냄 · 바쁘면 기다림 · 서버에 새 파일이 안 보이면 다시', async () => {
-  assert.deepEqual(U.suVer('', 'v228.261', 'v228.278'), { newVer: 'v228.278', own: 1 }); assert.deepEqual(U.suVer('v228.278', 'v228.261', 'v228.278'), { newVer: 'v228.278' }); assert.deepEqual(U.suVer('v228.278', 'v228.278', 'v228.278'), { newVer: 'v228.278' }); assert.deepEqual(U.suVer('', '', 'v228.278'), { newVer: '' });
+  assert.deepEqual(U.suVer('', 'v228.261', 'v228.279'), { newVer: 'v228.279', own: 1 }); assert.deepEqual(U.suVer('v228.279', 'v228.261', 'v228.279'), { newVer: 'v228.279' }); assert.deepEqual(U.suVer('v228.279', 'v228.279', 'v228.279'), { newVer: 'v228.279' }); assert.deepEqual(U.suVer('', '', 'v228.279'), { newVer: '' });
   const ls = new Map(), LS = { getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, v), removeItem: k => ls.delete(k) }; let t = 1e9, n = 0, msg = '이미 새 앱이에요';
   ls.set(U.SU.lastKey, JSON.stringify({ v: 'v228.261', at: t - 60e3 }));
-  const u = U.makeSrvUpd({ appV: 'v228.278', ls: LS, now: () => t, urgent: true, checkMs: 5e3, send: async () => { n++; return { ok: true, msg }; } }), step = bz => u.step({ ...U.suVer('', 'v228.261', 'v228.278'), bz, v: 'v228.261' }), tick = () => new Promise(r => setTimeout(r, 5));
+  const u = U.makeSrvUpd({ appV: 'v228.279', ls: LS, now: () => t, urgent: true, checkMs: 5e3, send: async () => { n++; return { ok: true, msg }; } }), step = bz => u.step({ ...U.suVer('', 'v228.261', 'v228.279'), bz, v: 'v228.261' }), tick = () => new Promise(r => setTimeout(r, 5));
   for (const b of ['주문', '회의', '결재']) { assert.equal(step(b).state, 'wait', b); t += 5e3; } assert.equal(n, 0);
   assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 1); assert.equal(u.going(), false);
-  t += 91e3; msg = '새 앱으로 (v228.262)'; assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 2); assert.equal(u.step({ newVer: '', bz: '', v: 'v228.278' }).state, 'done');
+  t += 91e3; msg = '새 앱으로 (v228.262)'; assert.equal(step('').state, 'going'); await tick(); assert.equal(n, 2); assert.equal(u.step({ newVer: '', bz: '', v: 'v228.279' }).state, 'done');
 });
 const SL = await import('../../app/js/srvlink.js'), VW = await import('../../app/js/viewer.js'), { makeFakeSrv, CFG, memLS, until, tick } = await import('./fakesrv.mjs');
 test('📶 화면이 무거워 시계만 멈췄으면 밀린 글을 2초 기다려 연결을 안 끊음 · 진짜 얼었으면 끊고 새로', async () => {

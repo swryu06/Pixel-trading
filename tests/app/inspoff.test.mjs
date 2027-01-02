@@ -117,6 +117,8 @@ test('🗣 회의: 끄면 🔍 감사 줄·🧮 임시 규칙·못 봐요 줄 �
 
 test('🖥 화면: 다인은 계획만 (감사 꺼짐) · 📋 장치 줄 꺼짐 · 카드 숨김 · 회의 흐름 줄 그대로', () => {
   const cfg = { ...S.DEFAULT_SETTINGS };
+  assert.equal(C.crewRows(cfg, C.crewState(null, Date.now())).find(r => r.k === 'INSP').where, '다른 일 (새 회의 검사는 블리츠가드)'); // 🛡 v228.279
+  cfg.meetOne = 'off'; // 옛 회의 길의 다인
   const ins = C.crewRows(cfg, C.crewState(null, Date.now())).find(r => r.k === 'INSP');
   assert.equal(ins.where, '매수 회의 (계획만 · 감사 꺼짐)'); assert.ok(ins.buy); assert.doesNotMatch(ins.how, /감사/);
   assert.equal(C.crewRows({ ...cfg, inspectPanel: 'auto' }, C.crewState(null, Date.now())).find(r => r.k === 'INSP').where, '매수 회의 (계획·감사)');

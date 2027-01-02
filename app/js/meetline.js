@@ -10,6 +10,7 @@ import { roundTripPct } from './risk.js';
 import { isScalp } from './sim.js';
 import { mcJudge, decide_risk_verdict, mcSave, bullSay, bearSay, riskSay, MEET_CONFIG } from './meetcode.js';
 import { ksOn, sameHeld, ksBuy } from './acesign.js';
+import { order_feasibility_guard } from './meetskills.js';
 import { mnExtreme, mnJudge } from './minho.js';
 import { csScore } from './confscore.js';
 import { votesOf } from './consensus.js';
@@ -34,7 +35,7 @@ export function moSize(cfg, { equity = 0, cash = Infinity, sp = ML.stopMax, room
   const loss = (sp + roundTripPct(cfg)) / 100, cap = equity * (+cfg.maxPositionPct || 0) / 100, risk = Math.min(equity * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / loss, want = cfg.meetKrw === 'risk' ? Infinity : +cfg.meetKrw >= 5000 ? +cfg.meetKrw : 15000;
   const k = Math.floor(Math.min(want, cap, risk, room, cash / 1.01)); return fin(k) && k > 0 ? k : 0;
 }
-export const moMin = (krw, sp) => krw >= Math.max(6000, 5200 / (1 - sp / 100)); // 빗썸 최소 주문 5,000원 + 여유 = 6,000원↑ (5,100원 아래로 내려가면 못 팔기 전에 정리하는 장치가 있어 딱 5,000원은 사자마자 팔림)
+export const moMin = (krw, sp) => order_feasibility_guard({ side: 'B', krw, stopPct: sp }).ok; // 빗썸 최소 주문 5,000원 + 여유 = 6,000원↑ (5,100원 아래로 내려가면 못 팔기 전에 정리하는 장치가 있어 딱 5,000원은 사자마자 팔림)
 
 // ── ② 단일 관문 (순수) → '' 통과 | 이유 ── 차트 방향을 모르면 안 삼 · 흔들림·쏠림을 모르면 그 줄만 안 봄
 export function mlGate({ mtf = null, pn = null, imb = null, total = null, need = null } = {}) {

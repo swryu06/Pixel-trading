@@ -164,7 +164,7 @@ export function mrpInstall(eng, { on = () => true, secrets = () => [], trades = 
 }
 
 // ── 파일 ────────────────────────────────────────────────
-const SEC = [['📊 분석', ['SIM', 'TARO', 'TARO_CODE', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE']], ['🗣 토론', ['BULL', 'BEAR', 'ZEN']], ['🛡 계획 · 리스크 심사', ['INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS', 'GUARD']], ['👔 최종 승인', ['ACE']]];
+const SEC = [['📊 분석', ['SIM', 'TARO', 'TARO_CODE', 'DIANA', 'NOVA', 'LEVI', 'VIBE', 'TAPE']], ['🗣 토론', ['BULL', 'BEAR', 'ZEN']], ['🛡 계획 · 리스크 심사', ['INSP', 'BLITZ', 'BGRD', 'AGGR', 'NEUT', 'CONS', 'GUARD']], ['👔 최종 승인', ['ACE']]];
 const one = s => String(s ?? '').replace(/\s*\n\s*/g, ' / ');
 export function repMd(r, ts = []) {
   const o = [`# ${kst(r.at).slice(0, 16).replace('T', ' ')} ${r.name || '회의'} — ${DEC[r.dec] || r.dec}`, '', `- 모드: ${{ live: '실전', dry: '모의', hand: '직접' }[r.md] || r.md}${r.no ? ` · 회의 번호: ${r.no}` : ''}`, `- 시장 분위기: ${r.reg || '—'} · 매수 기준: ${r.need ?? '—'}점`];

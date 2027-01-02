@@ -106,7 +106,7 @@ test('🎯 코드 승우 관망 확신도 매수 확률 (도현이 관망·회�
 
 test('🏢 넓은 사무실: 바닥 28×20 · 모든 자리 안 · 책상끼리 1.4 이상 떨어짐 · 유진은 가운데 앞', () => {
   assert.equal(O3.FX3, 14); assert.equal(O3.FZ3, 10);
-  const ks = Object.keys(O3.SEAT3); assert.equal(ks.length, 17, '도현·성안 빼고 17명');
+  const ks = Object.keys(O3.SEAT3); assert.equal(ks.length, 18, '도현·성안 빼고 17명 + 🛡 v228.279 도윤');
   for (const k of ks) { const s = O3.seatSpot(k); assert.ok(Math.abs(s.x) < O3.FX3 - 0.5 && Math.abs(s.z) < O3.FZ3 - 0.5, k); }
   let min = Infinity;
   const dk = ks.filter(k => /^[+-][xz]$/.test(O3.SEAT3[k][2])); // 책상 자리 (회의실 탁자 자리 빼고)

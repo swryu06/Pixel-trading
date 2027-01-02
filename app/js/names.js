@@ -5,6 +5,7 @@ export const NAMES = {
   TARO_CODE: ['민재(코드)', '차트 코드 그림자'], AGGR: ['태오', '공격형 리스크'], NEUT: ['서진', '중립 · 위원회 결론'], CONS: ['민호', '보수형 리스크'], ACE: ['승우', '최종 승인 (승인·수정·기각)'], // 🛡 v229 TradingAgents 리스크 위원회 · 👔 포트폴리오 매니저
   CHIEF: ['수빈', '실장'], // 🧑‍💼 일일 보고 (회의·투표·채점엔 안 들어감)
   INSP: ['다인', '감사 · 계획 (코드)'], // 📝 v229 도현·성안 자리를 합침 · v228.20 계획은 코드 (토론 손절·목표 반영 · 긴 글은 직무표 jobs.js · 사무실 이름표 폭 안)
+  BGRD: ['도윤', '블리츠가드 · 스캘핑 검사'], // 🛡 v228.279 새 코드 직원 (blitzguard.js · AI 0원)
   DESK: ['유진', '전담 코인 데스크'], // 🎯 v212 코드 직원 (AI 0원 · 회의·투표·채점엔 안 들어감) // 🔍 코드 검사원 4명을 합친 직원 (AI 0원 · 투표·채점·AI 비용표엔 안 들어감)
 };
 // 🧾 v228.20 비용 장부에만 따로 적는 일 (직원 명단·AI 지시문·회의엔 안 들어감 · 모델은 원래 직원 설정)
@@ -28,7 +29,7 @@ export const koNames = s => typeof s === 'string' ? noRetired(s.replace(/\*\*([^
 //  🧹 v228.133 AI 지시문은 글자 하나까지 예전 그대로 (옛 이름 도현·성안 · 캐시·증명 안 깨짐) → AI 가 옛 이름을 써도 화면은 koNames 가 다인으로
 const AI_OLD = Object.freeze({ ZEN: '도현', BLITZ: '성안' });
 export const aiNameOf = k => AI_OLD[k] || nameOf(k);
-export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP' && k !== 'DESK').map(([k, [n, r]]) => `${AI_OLD[k] || n}(${k}, ${r})`).join(', ');
+export const rosterKo = () => Object.entries(NAMES).filter(([k]) => k !== 'GUARD' && k !== 'TARO_CODE' && k !== 'CHIEF' && k !== 'INSP' && k !== 'DESK' && k !== 'BGRD').map(([k, [n, r]]) => `${AI_OLD[k] || n}(${k}, ${r})`).join(', ');
 
 // 💬 콘솔은 짧게: 첫 문장만 (근거 ID [T1] 같은 건 빼고). 길면 눌러서 전체 보기
 const SHORT_MAX = 70;
@@ -58,9 +59,9 @@ export function foldHtml(text, esc) {
 // 🗣 기록 거르기 (main.js 기록 탭): 토론 = 강혁·동헌·도현 + ☁️ v228.7 승우 결재 (회의가 승우 판정까지 이어서 보이게)
 //  에이전트 = SYS 빼고 토론 직원 빼고 · 승우는 에이전트에도 (예전처럼)
 //  📝 v229 회의가 처음부터 끝까지 읽히게: 다인 계획(INSP · 옛 성안 BLITZ) · 리스크 팀(태오·서진·민호)도 토론 탭에 (에이전트 탭에도 그대로)
-export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE', 'INSP', 'BLITZ', 'AGGR', 'NEUT', 'CONS']));
+export const DEBATE_WHO = Object.freeze(new Set(['BULL', 'BEAR', 'ZEN', 'ACE', 'INSP', 'BLITZ', 'BGRD', 'AGGR', 'NEUT', 'CONS']));
 //  🗂 v228.18 ZEN 몫(화면엔 다인 · 회의 머리·후보·멈춘 이유 줄)도 에이전트 탭에 (다인 INSP 와 같게)
-export const BOTH_WHO = Object.freeze(new Set(['ACE', 'INSP', 'BLITZ', 'ZEN', 'AGGR', 'NEUT', 'CONS']));
+export const BOTH_WHO = Object.freeze(new Set(['ACE', 'INSP', 'BLITZ', 'BGRD', 'ZEN', 'AGGR', 'NEUT', 'CONS']));
 export function logPassOf(filter, who) {
   if (filter === 'all') return true;
   if (filter === 'debate') return DEBATE_WHO.has(who);

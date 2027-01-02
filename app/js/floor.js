@@ -15,7 +15,7 @@ export function stepOf(who, cur = 0) {
   if (who === 'INSP') return 2;
   if (who === 'AGGR' || who === 'NEUT' || who === 'CONS' || who === 'GUARD') return 3;
   if (who === 'ACE') return 4;
-  if (who === 'BLITZ') return cur >= 4 ? 5 : 3;
+  if (who === 'BLITZ' || who === 'BGRD') return cur >= 4 ? 5 : 3;
   return -1; // 모르는 이름: 단계 그대로
 }
 // 진행: 지금 말한 직원의 단계 (실제 순서 그대로 · 다인이 토론 앞에 오면 앞에) · 지나온 단계는 seen 비트
@@ -50,7 +50,7 @@ export function shortPx(v) {
 export const fullPx = v => { v = +v; return !Number.isFinite(v) || v <= 0 ? '—' : v >= 100 ? Math.round(v).toLocaleString('ko-KR') : String(+v.toPrecision(5)); };
 export const agoText = (t, now = Date.now()) => { const s = Math.max(0, (now - t) / 1000); return s < 60 ? '방금' : s < 3600 ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 3600)}시간 전`; };
 const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const ROOM = { BULL: '토론팀 자리', BEAR: '토론팀 자리', ZEN: '토론방', INSP: '감사석', AGGR: '리스크팀', NEUT: '리스크팀', CONS: '리스크팀', BLITZ: '트레이딩', WATCH: '트레이딩', ACE: '대표실', CHIEF: '대표실' };
+const ROOM = { BULL: '토론팀 자리', BEAR: '토론팀 자리', ZEN: '토론방', INSP: '감사석', AGGR: '리스크팀', NEUT: '리스크팀', CONS: '리스크팀', BLITZ: '트레이딩', BGRD: '트레이딩', WATCH: '트레이딩', ACE: '대표실', CHIEF: '대표실' };
 const roomOf = (k, p) => (p?.atSell ? '리스크팀' : p?.atMeet ? '토론방' : p?.away ? AWAY[p.away.spot]?.join(' ') || '' : ROOM[k] || (ANALYST.has(k) ? '분석팀' : '')); // 🚶 산책 중이면 간 곳
 const luma = hex => { const n = parseInt(String(hex).slice(1), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114; };
 export const avColor = k => { const a = AGENTS[k]; if (!a) return '#8a7f75'; return luma(a.shirt) > 190 ? (luma(a.hair) > 170 ? '#8a7f75' : a.hair) : a.shirt; };

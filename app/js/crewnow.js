@@ -17,10 +17,11 @@ import { REVIEW_MODEL } from './review.js';
 import { CHIEF_MODEL } from './chief.js';
 import { SELL_MODEL } from './agents.js';
 import { nameOf } from './names.js';
+import { moOn } from './meetline.js';
 import { LM_WHO, LM_AB, LM_STEPS, lmMode, lmState } from './learnmore.js'; // 📐 v228.96 재윤·헌재·하준 학습 공식 (실전인가)
 import { sgMode, sgState, sgPhase } from './strongslot.js'; // 💪 v228.93 강한 코인 AI 자리 · 유진 완화 (지금 실전인가)
 
-export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK']);
+export const CREW_KEYS = Object.freeze(['SIM', 'NOVA', 'TARO', 'DIANA', 'VIBE', 'LEVI', 'BULL', 'BEAR', 'INSP', 'WATCH', 'TAPE', 'AGGR', 'NEUT', 'CONS', 'ACE', 'CHIEF', 'DESK', 'BGRD']);
 const fin = Number.isFinite;
 const md = ms => new Date(ms + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,10 +106,15 @@ export function crewRows(cfg = {}, S = crewState(null)) {
     ACE: [ace, '매수 회의 (결재)'],
     CHIEF: [chief, '다른 일 (보고·연구)'],
     DESK: [desk, '다른 일 (전담 데스크)'],
+    BGRD: ['코드 (0원)', moOn(cfg) ? '매수 회의 (스캘핑 검사)' : '쉼 (새 회의 꺼짐)'],
   };
   if (cfg.meetCode === 'on' && isScalp(cfg)) { // 🧮 v228.237 회의 직원 코드 전환
     for (const k of ['TARO', 'DIANA', 'LEVI', 'BULL', 'BEAR', 'INSP', 'AGGR', 'NEUT']) R[k][0] = '코드 (0원)';
     R.NOVA[0] += ' · 최종 후보만'; R.VIBE[0] += ' · 6시간에 한 번';
+  }
+  if (moOn(cfg)) { // 🪑 v228.279 새 회의: 모두 코드 · 기찬만 애매한 기사에 AI
+    for (const k of ['TARO', 'DIANA', 'VIBE', 'BULL', 'BEAR', 'AGGR', 'NEUT', 'CONS', 'ACE']) R[k][0] = '코드 (0원)'; R.NOVA[0] = cfg.gichanAi === 'on' ? '코드 + 애매한 기사만 AI' : '코드 (0원)';
+    R.LEVI = ['코드 (0원)', '다른 일 (선물 자료는 영민이 씀)']; R.INSP[1] = '다른 일 (새 회의 검사는 블리츠가드)'; R.AGGR[1] = R.NEUT[1] = R.CONS[1] = '매수 회의 (스윙 검사·감사)'; R.WATCH[0] = '코드 감시 · 매도 회의도 코드';
   }
   return CREW_KEYS.map(k => ({ k, name: nameOf(k), how: R[k][0], where: R[k][1], buy: /^매수 회의/.test(R[k][1]) }));
 }

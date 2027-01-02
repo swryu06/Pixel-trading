@@ -77,6 +77,8 @@ export const AGENTS = {
   // 🔍 감사관 다인: 검사원 4명을 합친 코드 직원. 짙은 자주 단발 · 초록 눈가리개 챙 · 갈색 조끼 · 금색 넥타이 · 흰 출입증 (오리지널)
   // 🎯 전담 데스크 유진: 코드 직원 (AI 0원). 밤색 옆 묶음 머리 · 연두 헤드셋 · 남색 후드 (오리지널)
   DESK: { kind: 'headset', hair: '#5a3424', skin: '#f2cba6', shirt: '#2e3e6e', acc: '#9be05a', pants: '#232a3a', label: 'DESK', role: '전담 데스크' },
+  // 🛡 v228.279 블리츠가드 도윤: 짧은 은회색 머리 · 남보라 점퍼 · 주황 모자 (오리지널)
+  BGRD: { kind: 'cap', hair: '#8d96a8', skin: '#f0c8a0', shirt: '#4b4a9c', acc: '#ff9a3a', pants: '#24243a', label: 'BGRD', role: '블리츠가드' },
   INSP: { kind: 'visor', hair: '#3a2448', skin: '#f0c8a4', shirt: '#8e5a3c', acc: '#ffd84a', pants: '#2a2430', horn: '#2fae6e', label: 'INSP', role: '감사관' },
 };
 
@@ -121,9 +123,9 @@ const MEET = { BULL: [122, 96], BEAR: [240, 96], ZEN: [180, 74], INSP: [214, 74]
 // 🧑‍⚖️ v191 도현 자리 없앰 (⚙ zenOff 켬): 리서치팀은 강혁·동헌 위 · 다인이 아래 가운데 (강혁·동헌 책상 사이 틈 바로 밑) · 회의 땐 다인이 가운데
 export function layout(zo) {
   if (!zo) return { seats: SEATS, meet: MEET, routeUp: ROUTE_UP, desk: DESK };
-  const seats = { ...SEATS, INSP: [313, 278] }; delete seats.ZEN; delete seats.BLITZ; // 가운데(309)에서 살짝 오른쪽: 왼쪽 '리서치팀' 표지판과 띄움 · 📝 v229 성안 자리도 없음 (다인에 합침)
+  const seats = { ...SEATS, INSP: [313, 278], BGRD: SEATS.BLITZ.slice() }; delete seats.ZEN; delete seats.BLITZ; // 가운데(309)에서 살짝 오른쪽: 왼쪽 '리서치팀' 표지판과 띄움 · 📝 v229 성안 자리도 없음 (다인에 합침)
   const meet = { BULL: MEET.BULL, BEAR: MEET.BEAR, INSP: [180, 74] };
-  const desk = { ...DESK, INSP: { wide: 36, paper: true } }; delete desk.ZEN; delete desk.BLITZ;
+  const desk = { ...DESK, INSP: { wide: 36, paper: true }, BGRD: DESK.BLITZ }; delete desk.ZEN; delete desk.BLITZ;
   return { seats, meet, routeUp: { INSP: [[313, 240], [309, 240], [309, LANE2]] }, desk };
 }
 // 말·일·서류를 받을 사람 (도현이 없으면 다인이 대신 말함 · 📝 v229 성안 몫도 다인 · 기록 키는 그대로)
@@ -209,7 +211,7 @@ const PX_EXIT = {
   SIM: [[[84, 114], [84, 132], [50, 132]], '2:50'], ACE: [[[344, 96], [344, 128], [298, 128]], '2:298'], CHIEF: [[[298, 117]], '2:298'],
   NOVA: [[], '2:46'], TARO: [[], '2:116'], DIANA: [[], '2:186'], VIBE: [[], 'm:46'], LEVI: [[], 'm:116'], TAPE: [[], 'm:186'],
   BULL: [[], '2:282'], BEAR: [[], '2:336'], ZEN: [[], '2:310'],
-  BLITZ: [[], '3:56'], WATCH: [[], '3:142'], DESK: [[], '3:100'], AGGR: [[], '3:210'], NEUT: [[], '3:270'], CONS: [[], '3:330'],
+  BLITZ: [[], '3:56'], BGRD: [[], '3:56'], WATCH: [[], '3:142'], DESK: [[], '3:100'], AGGR: [[], '3:210'], NEUT: [[], '3:270'], CONS: [[], '3:330'],
 };
 const pxExit = (k, L) => (k === 'INSP' ? [L.routeUp.INSP.slice(0, -1).map(p => p.slice()), '2:309'] : PX_EXIT[k] ? [PX_EXIT[k][0].map(p => p.slice()), PX_EXIT[k][1]] : null);
 // 산책 장소: 통로 점 → 거쳐 가는 점 → 설 자리 (마지막) · 정수기·커피는 휴게 공간 · 화장실 문·창문은 왼쪽 벽
@@ -528,7 +530,7 @@ export class Office {
     canvas.width = W * S; canvas.height = H * S;
     this.bg = document.createElement('canvas'); this.bg.width = W * S; this.bg.height = H * S; this.bgHour = -1;
     this.people = {}; this.zo = false; this.L = layout(false);
-    for (const k of Object.keys(AGENTS)) this.addPerson(k);
+    for (const k of Object.keys(AGENTS)) if (this.L.seats[k]) this.addPerson(k);
     this.cat = new Cat(); this.fx = new Particles(); this.papers = new Papers();
     this.ticker = ''; this.alertUntil = 0; this.t = 0; this.prev = performance.now();
     this.bubbles = {}; this.lv = {};
@@ -600,6 +602,7 @@ export class Office {
       const b = this.bubbles[g]; if (b) { b.remove(); delete this.bubbles[g]; }
       if (on) delete this.people[g]; else this.addPerson(g);
     }
+    if (on) this.addPerson('BGRD'); else { this.bubbles.BGRD?.remove(); delete this.bubbles.BGRD; delete this.people.BGRD; } // 🛡 v228.279
     for (const [k, p] of Object.entries(this.people)) {
       const d1 = p.busySrc.delete('ZEN'), d2 = p.busySrc.delete('BLITZ'); if (d1 || d2) p.busy = p.busySrc.size > 0; // 도현·성안 몫 일은 내려놓음
       if (!p.atMeet && !p.atSell) { [p.x, p.y] = this.L.seats[k]; p.path = []; p.away = null; p.hidden = false; p.atReview = null; continue; } // 🚶 산책 중이던 사람도 새 자리로
