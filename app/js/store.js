@@ -792,6 +792,7 @@ export const DEFAULT_SETTINGS = {
   talkFix: 'on',                 // 🗣 v228.253 토론팀 새 규칙: 동헌 매도벽 중복 감점 뺌 · 강혁 매수 힘 3개면 중간 목표 · v228.254 윗꼬리 완화 · 목표 최소폭 비용 3배: 'on' | 'off' (meetcode.js · talkfix.js)
   twoTier: 'on',                 // 🚦 v228.258 거절 2단계: 절대 차단 4개만 막고 나머지는 6,000원 통과 'on' | 'off' (twotier.js)
   levLab: 'on',                  // 🎚 v228.269 실험실: 회의 매수 레버리지 비교 (기록만) 'on' | 'off' (levlab.js)
+  siwanGate: 'on',               // 🔎 v228.270 정기회의엔 시완 점수 상위 20% 코인만 'on' | 'off' (meetsw.js)
   slRest: 'on',                  // 😴 v228.268 유진: 손절한 코인 30분 쉼 'on' | 'off' = 쉬지 않고 6,000원 (twotier.js)
   yjAlways: 'on',                // 🔁 v228.260 유진 상시 가동: 꺼 둔 신호·쉼·호가 한 칸 큼도 안 막고 6,000원 'on' | 'off' (twotier.js)
   minhoCode: 'code',             // 🛡 v228.267 민호: 'code' 코드 (AI 0원 · 위험 개수로 금액) | 'haiku' 예전 민호 (minho.js)

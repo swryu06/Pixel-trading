@@ -803,6 +803,7 @@ export function recordSimScalp(snap, at = new Date().toISOString(), gp = null) {
       ...(pk.has(s.market) ? { ch: chaseWhy(pk.get(s.market)) ? 1 : 0 } : {}) }; // 🚪 ch: 회의 후보가 '쫓아 사는' 자리였나 (문턱 전에 기록 → 쫓는 후보 vs 나머지 비교)
   });
   if (add.length) save('simcal', noName([...simcal(), ...add].slice(-SIMCAL.keep)));
+  try { snap.swGate?.(); } catch { /* 🔎 v228.270 정기회의 시완 검문 (meetsw.js) */ }
   return add.length;
 }
 export async function scoreSimScalp(api, now = Date.now()) {
