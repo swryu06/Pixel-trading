@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
 const S = await import('../../app/js/store.js'), L = await import('../../app/js/meetline.js'), A = await import('../../app/js/agents.js'), M = await import('../../app/js/meetcode.js'), W = await import('../../app/js/swing.js'), J = await import('../../app/js/journal.js');
+S.DEFAULT_SETTINGS.meetOne = 'off'; // 🪑 v228.277 새 회의 전 4단계 길 시험
 const { Engine } = await import('../../app/js/engine.js'); await new Promise(r => setTimeout(r, 500));
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8'), H = 3600e3;
 const pickR = over => ({ market: 'KRW-AAA', name: '에이', f: { chgToday: 3, trend1h: 'up', aboveVwap: true, rsi14: 60, atr: 5, atrPct: 0.5, macdHist: 1, ret24h: 3 }, q: 1, sim: { ref: true, pUp60m: 55 }, team: {}, ticker: { price: 1000, chg24h: 3, value24hKRW: 1e10 }, book: { imbalance: 0.4, spreadPct: 0.05 }, cf: { mtf: 3 },

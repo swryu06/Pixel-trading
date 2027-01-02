@@ -14,6 +14,8 @@ export const FEEDS = {
   digitaltoday: { name: '디지털투데이', path: '/news/digitaltoday', filter: true },
   yna: { name: '연합뉴스 경제', path: '/news/yna', filter: true },
 };
+// 📰 v228.277 기찬 회의 기사 목록은 밖에서 넣음 (gichan.js · config/news_feeds.json) · 못 읽으면 위 네 곳
+let FEED_NOW = null; export const setFeeds = f => { FEED_NOW = f && Object.keys(f).length ? f : null; }; export const feedsNow = () => FEED_NOW || FEEDS;
 // ⚡ v226.35 코인니스 (한글 실시간 속보 · JSON): 전달 서버 /news/coinness → api.coinness.com/feed/v1/breaking-news?languageCode=ko&limit=10 (고정 주소)
 //  📰 FEEDS 4곳과 따로: 먼저 그림자(기록·채점만) → 코인니스만의 증명(newsGateCn)이 켜져야 회의·기찬 회의 기사에 들어감 (⚙ newsCoinness)
 export const CN_FEED = { name: '코인니스', path: '/news/coinness', json: true, maxH: 6, top: 4 };
@@ -103,7 +105,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function fetchFeed(base, relayKey, f, fetchImpl = globalThis.fetch.bind(globalThis), wait = sleep) {
   const qs = f.params ? '?' + new URLSearchParams(f.params) : '';
   // 🔧 v226.35 고침: 전달 서버가 다른 곳으로 보내라고(3xx) 해도 따라가지 않음 (비밀번호가 다른 서버로 새지 않게)
-  const get = () => fetchImpl(base + f.path + qs, { headers: { 'x-relay-key': relayKey }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const get = () => f.url ? fetchImpl(f.url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10000) }) /* 📰 v228.277 밖 주소: 우리 비밀번호는 안 보냄 */ : fetchImpl(base + f.path + qs, { headers: { 'x-relay-key': relayKey }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
   let res = await get();
   if (res.status === 403 || res.status === 429 || res.status >= 500) { await wait(1500); res = await get(); } // 잠깐 막힘이면 한 번 더
   if (!res.ok) throw new Error(res.status === 404 ? '서버에 뉴스 경로 없음 (서버 업데이트 필요)' : `HTTP ${res.status}`);
@@ -200,7 +202,7 @@ export function withFocus(articles, focus) {
   return out;
 }
 export async function gatherNews(cfg, picks, { now = Date.now(), maxN = 36, fetchImpl, wait = sleep, maxH = 99 } = {}) {
-  const got = await fetchFeeds(cfg, { fetchImpl, wait, now, feeds: cnLive(cfg) ? { ...FEEDS, coinness: CN_FEED } : FEEDS }); // ⚡ v226.35 코인니스는 증명된 뒤에만 기찬 회의 기사에
+  const got = await fetchFeeds(cfg, { fetchImpl, wait, now, feeds: cnLive(cfg) ? { ...feedsNow(), coinness: CN_FEED } : feedsNow() }); // ⚡ v226.35 코인니스는 증명된 뒤에만 기찬 회의 기사에
   if (!got) return { articles: [], status: [], noRelay: true };
   const seen = new Map();
   for (const g of got) {

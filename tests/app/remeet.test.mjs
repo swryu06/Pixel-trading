@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runResearch, scoreNeed } from '../../app/js/agents.js';
 import { DEFAULT_SETTINGS, save } from '../../app/js/store.js';
+DEFAULT_SETTINGS.meetOne = 'off'; // 🪑 v228.277 새 회의 전 점수 회의 길 시험
 import * as J from '../../app/js/journal.js';
 import { recentlyNo, REMEET } from '../../app/js/engine-rules.js';
 

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear(), get length() { return mem.size; }, key: i => [...mem.keys()][i] };
 const S = await import('../../app/js/store.js');
+S.DEFAULT_SETTINGS.meetOne = 'off'; // 🪑 v228.277 새 회의 전 점수 회의 길 시험
 const K = await import('../../app/js/kimp.js');
 const M = await import('../../app/js/macro.js');
 const F = await import('../../app/js/feelearn.js');
@@ -508,7 +509,7 @@ test('🧾 카드 · 📸 줄 · 📋 장치 · ⚙ 칸 · 백업(키 없음) ·
   assert.doesNotMatch(JSON.stringify(b), /sk-secret|"sec"/);
   // 서비스 워커
   const sw = read('app/sw.js');
-  assert.match(sw, /const V = 'pt-v228.276'/);
+  assert.match(sw, /const V = 'pt-v228.277'/);
   for (const f2 of ['proof175', 'kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175']) assert.ok(sw.includes(`'js/${f2}.js'`), f2);
   // 새 바깥 주소 없음: 바이낸스는 이미 쓰던 api.binance.com 만
   for (const f2 of ['kimp', 'macro', 'feelearn', 'combo', 'widescan', 'v175', 'proof175']) assert.doesNotMatch(read(`app/js/${f2}.js`), /https?:\/\//, f2);

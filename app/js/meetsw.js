@@ -6,7 +6,7 @@ import { isScalp } from './sim.js';
 import { simcal } from './journal.js';
 export const SW = Object.freeze({ top: 0.2, last: 3000, min: 200, fix: -0.03 });
 const fin = v => typeof v === 'number' && Number.isFinite(v);
-export const swOn = cfg => cfg?.siwanGate !== 'off' && isScalp(cfg || {});
+export const swOn = cfg => !moOn(cfg) && cfg?.siwanGate !== 'off' && isScalp(cfg || {});
 export const swRegular = eng => eng?.via === 'meet' && !eng.surging; // 정기 분석만
 // 상위 20% 선 (순수) · 기록이 모자라면 고정 값
 export function swCut(rows) {
@@ -19,6 +19,7 @@ export function swSplit(snap, cut) {
   if (!P.some(p => fin(of(p)))) return null;
   const keep = P.filter(p => fin(of(p)) && of(p) >= cut); return { keep, out: P.length - keep.length };
 }
+import { moOn } from './meetline.js'; // 🪑 v228.277 새 회의는 점수로 안 거름
 export function swInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.__swIn || typeof P.v175Picks !== 'function') return; P.__swIn = 1; const pk = P.v175Picks, im = P.imMark, bs = P.bsTick;
   // 검문에서 빠진 코인은 회의를 안 본 것 → '같은 코인 20분' 지킴에 안 넣음 (신호 회의가 안 막히게) · 남은 코인만 검문 뒤에 적음

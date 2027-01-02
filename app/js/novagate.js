@@ -46,6 +46,8 @@ export function ngStale(c, { now = Date.now(), jump = 0, px = 0, arts = [], log 
   if (Math.abs(jump) >= C.jumpPct && (now - c.at > C.jumpMin * 60e3 || !(c.px > 0) || Math.abs(px / c.px - 1) * 100 >= C.jumpPct)) return `5분 ${jump > 0 ? '+' : ''}${jump}%`; // 급변 뒤 이미 다시 본 것은 또 안 부름
   return '';
 }
+// 📰 v228.277 이 코인 기사 (회의 시작 때 받은 것 · 받은 적 없으면 null)
+export const ngArts = (pick, now = Date.now()) => (MEM.raw && now - MEM.raw.at <= 15 * 60e3 ? MEM.raw.arts.filter(a => a.market === pick.market || newsHit([a], [pick]).size).map(a => ({ ...a, id: a.id || articleId(a.title) })) : null);
 const tally = (now, f) => { const v = st(), k = day(now), d = (v.d[k] ||= { hit: 0, miss: 0, none: 0, fail: 0, krw: 0, sv: 0, why: {} }); f(d); v.c = MEM.c || v.c; for (const x of Object.keys(v.d).sort().slice(0, -C0.keepDays)) delete v.d[x]; put(v); return d; };
 export const ngDays = () => st().d;
 // 회의 시작용 보고 (AI 0원): 기사 원문 + 살아 있는 저장 점수

@@ -104,7 +104,7 @@ test('증명 → 실전 (30건·5일·개선 +·t>1.5·고르는 힘 +) · 🎯 
   const P = Y.ycStat(good); assert.ok(P.n >= 30 && P.days >= 5 && P.imp > 0 && P.t > 1.5 && P.skill > 0, JSON.stringify(P));
   const says = Y.ycCheck(st, good, cfg); assert.match(says[0], /^🎯 유진: 반박 점수 증명됨/); assert.equal(Y.ycPhase(cfg, Date.now(), st), 'live');
   // 4일뿐이면 아님
-  const st2 = {}; Y.ycCheck(st2, graded(36, i => (i % 3 === 0 ? [0.5, -1] : [1, 0.3]), Date.now() - 4 * DAY).map(t => ({ ...t, opened: iso(Date.parse(t.opened) % (4 * DAY) + Date.now() - 5 * DAY) })), cfg);
+  const st2 = {}; Y.ycCheck(st2, graded(36, i => (i % 3 === 0 ? [0.5, -1] : [1, 0.3]), Date.now() - 4 * DAY).map((t, i) => ({ ...t, opened: iso(Math.floor(Date.now() / DAY) * DAY + 3 * 3600e3 - (1 + i % 4) * DAY + i * MIN) })), cfg); // 🔧 v228.277 늘 딱 4일 (한국 정오쯤 · 예전엔 돌리는 시각에 따라 5일이 됨)
   assert.notEqual(st2.live, 1);
   // 연습만·끔은 안 바뀜
   const st3 = {}; Y.ycCheck(st3, good, { ...cfg, yjContra: 'shadow' }); assert.equal(st3.live, undefined);

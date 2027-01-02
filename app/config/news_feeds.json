@@ -1,0 +1,8 @@
+{
+  "feeds": [
+    { "id": "blockmedia", "name": "블록미디어", "path": "/news/blockmedia" },
+    { "id": "tokenpost", "name": "토큰포스트", "path": "/news/tokenpost", "filter": true },
+    { "id": "digitaltoday", "name": "디지털투데이", "path": "/news/digitaltoday", "filter": true },
+    { "id": "yna", "name": "연합뉴스 경제", "path": "/news/yna", "filter": true }
+  ]
+}

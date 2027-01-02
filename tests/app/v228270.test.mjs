@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
 const S = await import('../../app/js/store.js'), W = await import('../../app/js/meetsw.js'), J = await import('../../app/js/journal.js');
+S.DEFAULT_SETTINGS.meetOne = 'off'; // 🪑 v228.277 새 회의 전 점수 회의 길 시험
 const { Engine } = await import('../../app/js/engine.js'); await new Promise(r => setTimeout(r, 500));
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8'), C = { ...S.DEFAULT_SETTINGS, style: 'scalp' };
 const pick = (m, rr) => ({ market: 'KRW-' + m, name: m, ticker: { price: 100 }, sim: { scalp: true, ...(rr == null ? {} : { rr }) } }), snapOf = (...L) => { const picks = L.map(x => pick(...x)); return { scalpRef: true, picks, sim: picks.map(p => ({ ...p.sim, market: p.market, price: 100, stopPct: 0.6 })) }; };

@@ -56,7 +56,7 @@ import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱
 import { isLowCut as isLowCut0, lcWhy, lcScore, lcRecord, lcSaveKrw } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름
 import { isBigCap, BIG_SAY } from './bigcap.js'; // 🏦 대형 코인은 늘 진짜 승우 (1점 이하 거르기·코드 판정·승우 한도로 안 뺌)
 const isLowCut = (b, cut) => isLowCut0(b, cut) && !b?.su4 && !isBigCap(b?.market); // 🏦 대형 코인은 안 거름
-import { mlOn, mlMeet } from './meetline.js'; /* 📏 v228.275 */ import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
+import { mlOn, mlMeet, moOn } from './meetline.js'; import { moMeet, moLock, vibeCode } from './meetone.js'; /* 🪑 v228.277 */ /* 📏 v228.275 */ import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
 import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
 import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 성적 10번↑ · 합계 ≥ 0 이면 작은 가점
@@ -771,7 +771,23 @@ export function stfTaroUse(ctx) {
 }
 // 🏅 v228.x 회의 끝: 점수판 기록은 원래 합의 기대로 되돌림 · 가산 덕에 0을 넘은 코인을 사면 ai.sb (실패해도 회의 결과 그대로)
 export async function runResearch(llm, ctx, io) { try { whStart(ctx.cfg, ctx.snap?.picks); } catch { /* 🧱 v228.224 매도벽 20초 확인 (뒤에서 · 회의는 안 기다림) */ } let r; try { r = await runResearch0(llm, ctx, io); } finally { try { whReset(); } catch { /* 끄기만 */ } } try { sbFinish(r); } catch { /* 그대로 */ } return r; }
+// 🪑 v228.277 통일된 회의: 직원 점수·AI 단계를 안 거침 (추격 매수 차단 · 부검·수수료 점검 → 뉴스 기사 · 체결 읽기 → moMeet)
+async function moResearch(llm, ctx, io) {
+  const lock = moLock(llm, ctx.cfg), cut = [...(() => { try { return chaseCut(ctx, io); } catch { return []; } })(), ...vetoPicks(ctx, io)], cutN = Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why}`]));
+  if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: cutN };
+  const V = vibeCode(ctx), late = (p, ms) => { let t; return Promise.race([p, new Promise(r => { t = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(t)); };
+  const [g, k] = await Promise.all([late(gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), maxH: NEWS_SCALP.maxH }).catch(e => ({ articles: [], status: [], err: e.message })), 12e3), ctx.tapeRead ? late(ctx.tapeRead().catch(() => null), 12e3) : null]);
+  if (ctx.newsFocus?.length && g) g.articles = withFocus(g.articles, ctx.newsFocus);
+  for (const p of ctx.snap.picks) if (k?.data?.[p.market]) p.tape = k.data[p.market];
+  const n = ngStart(ctx, g || { articles: [], status: [], err: '늦음' }, (g?.status || []).map(s => ({ name: s.name, ok: s.ok, n: s.n, err: s.err }))); // 기사 저장 (유진의 큰 악재 차단도 이것을 읽음)
+  io.say('NOVA', String(n.summary).replace('점수는 매수 직전 코인만 AI 로 봐요', '규칙으로 판정해요').replace('뉴스 0점으로 봐요', '새 소식 없음으로 봐요').replace(' (뉴스 0점)', '')); io.say('VIBE', V.summary);
+  const sc = isScalp(ctx.cfg), N = ctx.newsCache ? { ...n, news: [...(n.news || []), ...(ctx.newsCache.date === ctx.today ? ctx.newsCache.news || [] : [])] } : n;
+  const r = await moMeet(ctx, io, { base: { board: [], regime: V.regime, need: null, evidence: [], analysts: { n, v: V, ...(k ? { k: { summary: k.summary || '', items: [] } } : {}) } }, gic: lock.gic, max: maxReview(ctx.cfg), mx: ctx.multiWhy ? mjMax(ctx.cfg) : 1,
+    hvOf: m => { const p = ctx.snap.picks.find(x => x.market === m); return hardVeto(m, N, p?.name || ''); }, stop: (i, ms) => reviewStop(i, ctx, ms), more: (ms, ws) => mjStop(ctx, ms, ws), blitz: p => blitzPlan(p, sc), norm: normCandles, costOf: p => sp => roundTrip(ctx.cfg, p.market, sp) });
+  return Object.keys(cutN).length ? { ...r, notes: { ...cutN, ...(r.notes || {}) } } : r;
+}
 async function runResearch0(llm, ctx, io) {
+  if (moOn(ctx.cfg)) return moResearch(llm, ctx, io);
   try { const t = blTick(ctx.cfg, () => jTrades()); for (const x of t?.say || []) io.say('ZEN', x); } catch { /* 📉 v228.98 이 회의의 기준표 (낮춤·쉼·다시) */ }
   const ev = [];
   const note0 = io.note || (() => {}), noteLast = {}, note = (w, o) => { const x = w === 'TARO' && suO ? suNote(o) : o; noteLast[w] = x; note0(w, x); }; // 📐 v195 민재 노트에 차트 자리 · 🤝 v228.84 마지막 노트 (Haiku 해석 칸을 덧붙임)

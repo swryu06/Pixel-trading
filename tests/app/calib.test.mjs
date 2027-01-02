@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calibWeights, learnWeights, calOf, scoreCalib, teamWeights, rankSkill, CALIB, CALIB_KEY, LV, AG, LEARN_KEY, _resetCalib, _resetLearn } from '../../app/js/scorelearn.js';
 import { save, load, DEFAULT_SETTINGS } from '../../app/js/store.js';
+DEFAULT_SETTINGS.meetOne = 'off'; // 🪑 v228.277 새 회의 전 점수 회의 길 시험
 
 // 회의마다 후보 3개 (같은 회의 비교). kind:
 //  over   민재(TARO)가 흥분: +1 은 잘 맞는데 +2 는 +1 보다 나쁨 (전체로는 맞히는 쪽)

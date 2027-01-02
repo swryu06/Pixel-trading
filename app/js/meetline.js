@@ -26,6 +26,15 @@ export const ML_GATE = Object.freeze({ n: 100, days: 14, topPct: 2, sw: 30 });
 const uid = () => Math.random().toString(36).slice(2, 10), fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r2 = v => Math.round(v * 100) / 100, won = n => Math.round(+n || 0).toLocaleString('ko-KR'), nn = v => (fin(v) ? v : null);
 const nm = m => String(m).replace(/^KRW-/, '').replace(/[^A-Za-z0-9]/g, '');
 export const mlOn = cfg => !!cfg && cfg.meetLine !== 'off' && cfg.mode !== 'hand' && isScalp(cfg) && ksOn(cfg);
+// 🪑 v228.277 통일된 회의 (meetone.js) · MLH.pre: 주문 바로 앞 검사 (meetone 이 설치)
+export const moOn = cfg => mlOn(cfg) && cfg.meetOne !== 'off';
+export const MLH = { pre: null };
+// 새 회의 금액: ⚙ meetKrw 원 | 'risk' 비중 (한 번 손실 한도 ÷ 손절 폭 · 한 코인 한도) → 계좌 한도·하루 남은 손실·현금 안으로만 줄임
+export function moSize(cfg, { equity = 0, cash = Infinity, sp = ML.stopMax, room = Infinity, lossLeft = Infinity } = {}) {
+  const loss = (sp + roundTripPct(cfg)) / 100, cap = equity * (+cfg.maxPositionPct || 0) / 100, risk = Math.min(equity * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / loss, want = cfg.meetKrw === 'risk' ? Infinity : +cfg.meetKrw >= 5000 ? +cfg.meetKrw : ML.krw;
+  const k = Math.floor(Math.min(want, cap, risk, room, cash / 1.01)); return fin(k) && k > 0 ? k : 0;
+}
+export const moMin = (krw, sp) => krw >= Math.max(6000, 5200 / (1 - sp / 100)); // 빗썸 최소 주문 5,000원 + 여유 = 6,000원↑ (5,100원 아래로 내려가면 못 팔기 전에 정리하는 장치가 있어 딱 5,000원은 사자마자 팔림)
 
 // ── ② 단일 관문 (순수) → '' 통과 | 이유 ── 차트 방향을 모르면 안 삼 · 흔들림·쏠림을 모르면 그 줄만 안 봄
 export function mlGate({ mtf = null, pn = null, imb = null, total = null, need = null } = {}) {
@@ -122,23 +131,26 @@ export async function mlGo(eng, res) {
   if (!(price > 0) || !(sp > 0) || !(tp > 0)) return no('계획을 못 읽음');
   if (eng.heldOf(m)) return no('이미 가진 코인');
   const lot = eng.codeLotOf?.(m) || null, blk = eng.blockOrd(ph, m, lot, false) || eng.autoWhy(0, m); if (blk) return no(blk);
-  if (lot && eng.lotRoom(lot) < ML.krw) return no('한 코인 한도');
-  const cap = Math.min(+eng.equity() || 0, (+eng.cfg.capitalKRW || 0) * 2) * (+eng.cfg.maxPositionPct || 0) / 100; if (cap < ML.krw) return no(`한 코인 한도 ${won(cap)}원`);
-  const cash = +await eng.broker.cashKRW(eng.st); if (!(cash >= ML.krw * 1.01)) { no(`현금 ${won(cash)}원`); return 'cash'; } // 모자라면 작게 사지 않고 안 삼 (5,000원 아래로 떨어져 못 파는 일 방지)
+  const mo = !!res.mo, eq0 = Math.min(+eng.equity() || 0, (+eng.cfg.capitalKRW || 0) * 2), sp1 = Math.max(ML.stopMin, Math.min(ML.stopMax, sp)); let K = ML.krw;
+  if (mo) { const dy = eng.st.day || {}, left = (+dy.startEquity || eq0) * (+eng.cfg.dailyLossPct || 0) / 100 + Math.min(0, +dy.realized || 0) + Math.min(0, +eng.dayUnreal?.() || 0); K = moSize(eng.cfg, { equity: eq0, cash: +await eng.broker.cashKRW(eng.st), sp: sp1, room: lot ? eng.lotRoom(lot) : Infinity, lossLeft: Math.max(0, left) }); if (!moMin(K, sp1)) return no(`주문 금액 ${won(K)}원은 너무 작아 나중에 못 팔 수 있음`); }
+  if (lot && eng.lotRoom(lot) < K) return no('한 코인 한도');
+  const cap = Math.min(+eng.equity() || 0, (+eng.cfg.capitalKRW || 0) * 2) * (+eng.cfg.maxPositionPct || 0) / 100; if (cap < K) return no(`한 코인 한도 ${won(cap)}원`);
+  const cash = +await eng.broker.cashKRW(eng.st); if (!(cash >= K * 1.01 - 2)) { no(`현금 ${won(cash)}원`); return 'cash'; } // 모자라면 작게 사지 않고 안 삼 (5,000원 아래로 떨어져 못 파는 일 방지)
+  if (mo) { const g = MLH.pre ? await MLH.pre(eng, res) : { why: '회의 준비 중' }; if (g) return no(g.code ? `${g.why} [${g.code}]` : g.why); if (eng.st.pending || eng.heldOf(m)) return no('이미 가진 코인'); }
   const stopPct = r2(Math.max(ML.stopMin, Math.min(ML.stopMax, sp))), targetPct = r2(tp), id = uid(), via = res.via || eng.viaFor(m);
   const A = res.analysts || {}, say1 = (r, k = '') => { const it = arr(r?.items).find(i => i.market === m); return it ? `${it.score}점 ${it.view}` : k; };
   let style = null; try { style = eng.exitPickFor?.(res, null) || null; } catch { style = null; }
   eng.st.pending = {
     id, ...(Number.isInteger(res.mno) && res.mno > 0 ? { mno: res.mno } : {}), market: m, name: res.name, price, planPx: price, ...(fin(res.pick.book?.spreadPct) ? { spM: res.pick.book.spreadPct } : {}),
-    krw: ML.krw, stopPct, targetPct, sizeK: 1, maxLossKRW: Math.round(ML.krw * (stopPct + roundTripPct(eng.cfg)) / 100), conf: res.ace.confidence, noCal: true, probe: false, ...(style ? { exitStyle: style, xp: 1 } : {}),
+    krw: K, stopPct, targetPct, sizeK: 1, maxLossKRW: Math.round(K * (stopPct + roundTripPct(eng.cfg)) / 100), conf: res.ace.confidence, noCal: true, probe: false, ...(style ? { exitStyle: style, xp: 1 } : {}),
     thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: '', reasons: {}, evidence: [], plan: res.plan, regime: res.regime,
     views: { TARO: say1(A.t), DIANA: say1(A.d), NOVA: say1(A.n), LEVI: say1(A.l), VIBE: say1(A.v, String(res.regime || '')), TAPE: say1(A.k) },
-    sit: J.sitTags(res.pick), lessonIds: [], createdAt: Date.now(), expiresAt: Date.now() + eng.cfg.approvalTimeoutMin * 60e3, scalp: true, via, ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ai: { ml: 1, bn: bnTag(m) }, ...(lot ? { lot: lot.id } : {}),
-    status: 'blocked', humanQA: [{ q: `${res.name} ${won(ML.krw)}원 매수 (손절 -${stopPct}%, 목표 +${targetPct}%)`, askedAt: new Date().toISOString() }],
+    sit: J.sitTags(res.pick), lessonIds: [], createdAt: Date.now(), expiresAt: Date.now() + eng.cfg.approvalTimeoutMin * 60e3, scalp: true, via, ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ai: { ml: 1, bn: bnTag(m), ...(mo ? { mo: 1, sg: res.sg, px: price, k: K } : {}) }, ...(lot ? { lot: lot.id } : {}),
+    status: 'blocked', humanQA: [{ q: `${res.name} ${won(K)}원 매수 (손절 -${stopPct}%, 목표 +${targetPct}%)`, askedAt: new Date().toISOString() }],
   };
   eng.save();
-  if (eng.autoOn || eng.scalpAuto) { eng.ui?.say?.('ACE', `⚡ ${res.name} ${won(ML.krw)}원 바로 삽니다. 손절 -${stopPct}%, 목표 +${targetPct}%.`); await eng.approve(eng.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return 'buy'; }
-  eng.ui?.say?.('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${won(ML.krw)}원, 손절 -${stopPct}%, 목표 +${targetPct}%.`); eng.ui?.alert?.(); return 'buy';
+  if (eng.autoOn || eng.scalpAuto) { eng.ui?.say?.('ACE', `⚡ ${res.name} ${won(K)}원 바로 삽니다. 손절 -${stopPct}%, 목표 +${targetPct}%.`); await eng.approve(eng.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return 'buy'; }
+  eng.ui?.say?.('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${won(K)}원, 손절 -${stopPct}%, 목표 +${targetPct}%.`); eng.ui?.alert?.(); return 'buy';
 }
 const isMl = (eng, plan) => !!plan?.posId && eng.mlId === plan.posId;
 // 주문 직전 줄이기·키우기 고리가 이 주문 금액만 못 바꾸게 (막기(던짐·이유)는 그대로)
@@ -171,7 +183,7 @@ export function mlInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.__mlIn || typeof P.tick !== 'function') return; P.__mlIn = 1; const tk = P.tick, ca = P.closeAsk, sc = P.scout; let at = 0;
   wrapPropose(P);
   P.tick = Object.assign(function (...a) { try { ENG = this; wrapPropose(P); const n = Date.now(); if (n - at >= ML.everyMs || n < at) { at = n; mlTick(this, n); } } catch { /* 기록만 */ } return tk.apply(this, a); }, tk); // 다른 고리가 나중에 붙어도 이 길이 맨 바깥
-  if (typeof ca === 'function') P.closeAsk = function (answer, ...a) { const pd = this.st?.pending; if (pd?.ai?.ml) { pd.krw = ML.krw; delete pd.split; delete pd.dca; this.mlId = pd.id; try { mlFix(this); } catch { /* 금액은 위에서 이미 고정 */ } } return ca.call(this, answer, ...a); };
+  if (typeof ca === 'function') P.closeAsk = function (answer, ...a) { const pd = this.st?.pending; if (pd?.ai?.ml) { pd.krw = pd.ai.mo && pd.ai.k > 0 ? pd.ai.k : ML.krw; delete pd.split; delete pd.dca; this.mlId = pd.id; try { mlFix(this); } catch { /* 금액은 위에서 이미 고정 */ } } return ca.call(this, answer, ...a); };
   if (typeof sc === 'function') P.scout = async function (...a) { return mlOn(this.cfg) ? undefined : sc.apply(this, a); }; // 🚩 회의 전에 먼저 사기 없음
 }
 
@@ -192,9 +204,9 @@ export function mlEngines(trades, sw, bn, mode = 'live') {
 // ── 화면 ──
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), sg = v => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString()}원`), cl = v => (v > 0 ? 'zup' : v < 0 ? 'zdn' : '');
 export function mlCard(cfg, { art = '', badge = '' } = {}) {
-  const b = mlBook(), on = mlOn(cfg), g = mlProof(b.rows), E = mlEngines(J.trades(), swBook().rows, b.bn, cfg?.mode || 'dry'), K = b.rows.slice(-8).reverse(), hm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 16);
+  const b = mlBook(), on = mlOn(cfg), mo = moOn(cfg), g = mlProof(mo ? b.rows.filter(r => r.o) : b.rows), E = mlEngines(J.trades(), swBook().rows, b.bn, cfg?.mode || 'dry'), K = b.rows.slice(-8).reverse(), hm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 16);
   const tr = (ko, s) => `<tr><td>${ko}</td><td>${s.n}</td><td>${s.win == null ? '–' : `${s.win}%`}</td><td class="${cl(s.per)}">${sg(s.per)}</td></tr>`, T = [['yj', '유진'], ['ml', '회의 (새 4단계)'], ['old', '회의 (예전)'], ['sw', '스윙 (가상)']];
-  return `<div class="zc"><div class="zh">${art}<h3>📏 회의 매수 4단계</h3>${badge}</div>${on ? '' : '<p class="empty">⚙ 설정에서 꺼서 예전 회의 규칙으로 사요.</p>'}<p class="note">한 번에 ${won(ML.krw)}원만 사요. 팀 점수는 합계 한 줄만 보고, 직원별 점수는 기록만 해요.</p><p><b>🔒 증액 잠금</b> ${g.ok ? '관문을 다 넘었어요. 늘릴지는 대표님이 정해요.' : `관문 ${g.C.length}개 중 ${g.C.filter(c => !c[2]).length}개 남았어요.`}</p>`
+  return `<div class="zc"><div class="zh">${art}<h3>${mo ? '🪑 회의 매수' : '📏 회의 매수 4단계'}</h3>${badge}</div>${on ? '' : '<p class="empty">⚙ 설정에서 꺼서 예전 회의 규칙으로 사요.</p>'}<p class="note">${mo ? `한 번에 ${cfg.meetKrw === 'risk' ? '비중대로' : `${won(+cfg.meetKrw >= 5000 ? +cfg.meetKrw : ML.krw)}원씩`} 사요. 점수는 안 봐요.` : `한 번에 ${won(ML.krw)}원만 사요. 팀 점수는 합계 한 줄만 보고, 직원별 점수는 기록만 해요.`}</p><p><b>🔒 증액 잠금</b> ${g.ok ? '관문을 다 넘었어요. 늘릴지는 대표님이 정해요.' : `관문 ${g.C.length}개 중 ${g.C.filter(c => !c[2]).length}개 남았어요.`}</p>`
     + `<div class="zp"><i style="width:${Math.min(100, g.n)}%"></i></div><table class="zt"><tr><th>관문</th><th>지금</th></tr>${g.C.map(([, ko, ok, v]) => `<tr><td>${ok ? '✅' : '⬜'} ${ko}</td><td class="${typeof v === 'string' ? '' : cl(v)}">${typeof v === 'string' ? v : sg(v)}</td></tr>`).join('')}</table><p class="note">관문을 통과한 코인의 1시간 뒤 값으로 재요. 손익은 1만원당, 비용은 뺐어요.</p>`
     + `<b>엔진별 성적</b><table class="zt"><tr><th></th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${T.map(([k, ko]) => tr(ko, E[k].all)).join('')}</table><details data-k="ml1"><summary>바이낸스 상장 · 비상장 나눠 보기</summary><table class="zt"><tr><th></th><th>횟수</th><th>승률</th><th>1만원당</th></tr>${T.map(([k, ko]) => tr(`${ko} · 상장`, E[k].on) + tr(`${ko} · 비상장`, E[k].off)).join('')}</table>${T.some(([k]) => E[k].unk) ? '<p class="note">바이낸스 목록을 아직 못 받아 나누지 못한 거래가 있어요.</p>' : ''}</details>`
     + (K.length ? `<details data-k="ml2"><summary>최근 심사 기록</summary>${K.map(r => `<div class="zw"><div><b>${hm(r.t)} ${esc(nm(r.m))} ${r.ok ? '✅ 통과' : '안 삼'}</b><span class="${cl(r.y)}">${fin(r.y) ? `${r.y > 0 ? '+' : ''}${r.y}%` : ''}</span></div><small>${esc(r.w)}</small></div>`).join('')}</details>` : '') + '</div>';
