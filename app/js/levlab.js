@@ -10,7 +10,7 @@ export const LV = Object.freeze({ key: 'levLabLog', keep: 400, goal: 30, krw: 10
 // 바로 사고팔 때 한 번 수수료(%) · 기본 등급 선물 · 2027-01 에 찾아본 값 (공식 값과 다를 수 있음)
 export const LV_FEE = Object.freeze([['bn', '바이낸스', 0.05], ['okx', 'OKX', 0.05], ['hl', '하이퍼리퀴드', 0.045], ['by', '바이비트', 0.055], ['bg', '비트겟', 0.06], ['tb', '투빗', 0.06], ['ox', '오렌지엑스', 0.06]]);
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r2 = v => Math.round(v * 100) / 100, r4 = v => Math.round(v * 1e4) / 1e4;
-export const lvOn = cfg => cfg?.levLab !== 'off';
+export const lvOn = cfg => cfg?.levLab !== 'off' && cfg?.swingC === 'off'; // v228.288 스윙 실전 구조에서는 그림자 기록을 끔
 export const lvBook = () => { let v; try { v = load(LV.key, null); } catch { v = null; } return { since: +v?.since || 0, rows: arr(v?.rows) }; };
 
 // 🛡 리스크팀이 배율을 고름 (순수): 민호 위험 개수 → 태오 동의 → 서진 상한 (손절 한 번에 증거금의 5% 안)

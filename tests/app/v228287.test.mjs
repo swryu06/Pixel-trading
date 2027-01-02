@@ -31,9 +31,8 @@ const R = (o = {}) => ({ ml: 1, mo: 1, sg: 'SW_FLOW_IMB', ts: Date.now(), decisi
 const RK = await import('../../app/js/risk.js'), V = await import('../../app/js/swing.js'), H = 3600e3;
 const SWR = (o = {}) => R({ sg: 'SW_REGIME_FLIP', style: 'SWING', plan: { sp: L.ML.sw.sp, tp: L.ML.sw.tp, size_pct: 100 }, ...o });
 
-test('비트코인이 급락하든 50일 평균 아래든 모르든 회의 매수는 같음', async () => {
-  for (const o of [{ btc15: 0, btc50: true }, { btc15: -5, btc50: false }, { btc15: null, btc50: null }]) { const a = await run({}, {}, o); assert.equal(a.r.decision, 'BUY', JSON.stringify(a.said.slice(-3))); assert.ok(!a.said.some(x => /비트코인|BTC/.test(x[1]) && x[0] === 'NOVA'), JSON.stringify(a.said)); }
-  const f = { ...pickR().f, macdTurn: 'golden' }, b = await run({ f, book: { imbalance: 0.1, spreadPct: 0.05 } }, {}, { btc15: -5, btc50: false, snap: { at: new Date().toISOString(), market: { btcChg24h: -9 }, picks: [pickR({ f, book: { imbalance: 0.1, spreadPct: 0.05 } })] } }); assert.equal(b.r.style, 'SWING', JSON.stringify(b.said.slice(-3)));
+test('회의는 비트코인 50일 평균 위에서만 삼 · 15분 급락은 안 봄 (v228.288)', async () => {
+  for (const [o, d] of [[{ btc15: -5, btc50: true }, 'BUY'], [{ btc15: null, btc50: true }, 'BUY'], [{ btc50: false }, 'HOLD'], [{ btc50: null }, 'HOLD']]) { const a = await run({}, {}, o); assert.equal(a.r.decision, d, JSON.stringify(a.said.slice(-3))); if (d === 'HOLD') assert.match(Object.values(a.r.notes)[0], /비트코인/); }
 });
 test('진짜 엔진: 비트코인 −3% 에도 회의는 주문까지 감 · 코드 매수(유진 등)는 예전처럼 막힘 · 다른 관문은 그대로', async () => {
   clean(); const x = eng(); x.e.btc15 = () => -3; assert.match(x.e.block(x.e.ph()), /BTC/); assert.match(x.e.blockOrd(x.e.ph(), 'KRW-AAA'), /BTC/);
@@ -44,11 +43,11 @@ test('진짜 엔진: 비트코인 −3% 에도 회의는 주문까지 감 · 코
 test('진짜 엔진: 회의 열기 첫 점검도 비트코인을 안 봄 · 끄면 예전처럼 막힘', async () => {
   for (const [v, n] of [['on', false], ['off', true]]) { clean(); const x = eng({ meetOne: v }); x.e.btc15 = () => -3; let bl = []; const o = x.e.block; x.e.block = function (...a) { const r = o.apply(this, a); bl.push(r); return r; }; x.e.snapshot = async () => { throw new Error('여기까지'); }; await x.e.cycle().catch(() => {}); assert.ok(bl.length, v); assert.equal(/BTC/.test(String(bl[0])), n, `${v} ${bl[0]}`); }
 });
-test('스윙 실전: 6,000원 · 손절 1.2% · 목표 6% · 20분·60분·4시간에 안 팖 · 손절/목표/72시간은 바로 · 매도 회의 없음', async () => {
+test('스윙 실전: 6,000원 · 손절 1.2% · 고정 목표 없음 · 20분·60분·4시간에 안 팖 · 손절/목표/72시간은 바로 · 매도 회의 없음', async () => {
   const buy = async () => { clean(); const x = eng(); x.e.btc15 = () => -3; assert.equal(await x.e.propose(SWR()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [6000]); return [x, x.e.st.positions[0]]; };
-  let [x, p] = await buy(); assert.equal(p.ai.sw, 1); assert.equal(p.big4.sw, 1); assert.equal(p.maxMin, 4320); assert.ok(Math.abs(p.stop / p.entry - 0.988) < 1e-6, String(p.stop)); assert.ok(Math.abs(p.target / p.entry - 1.06) < 1e-3); assert.equal(O.moPos(p, x.e.cfg), false);
+  let [x, p] = await buy(); assert.equal(p.ai.sw, 1); assert.equal(p.big4.sw, 1); assert.equal(p.maxMin, 4320); assert.ok(Math.abs(p.stop / p.entry - 0.988) < 1e-6, String(p.stop)); assert.ok(Math.abs(p.target / p.entry - 2) < 1e-3); assert.equal(O.moPos(p, x.e.cfg), false);
   const t0 = +p.openedAt || Date.parse(p.openedAt), ck = (px, m) => RK.checkExit(p, px, { phase: 'trade' }, x.e.cfg, t0 + m * MIN); for (const m of [1, 21, 61, 241, 1441, 4319]) assert.ok(!ck(p.entry * 0.995, m), `${m}분 ${ck(p.entry * 0.995, m)}`); assert.ok(!ck(p.entry * 1.04, 300)); assert.ok(ck(p.entry, 4321)); const st = p.stop; x.e.prices['KRW-AAA'] = p.entry * 1.03; await x.e.fastCheck(p, p.entry * 1.03); assert.equal(x.sells.length, 0); assert.equal(p.stop, st, '본전으로 당기지 않음');
-  await O.moWatch(x.e, p, p.entry * 0.995, Date.now() + 1e6); await x.e.fastCheck(p, p.entry * 1.061); assert.deepEqual(x.sells.map(s => s[0]), ['target']);
+  await O.moWatch(x.e, p, p.entry * 0.995, Date.now() + 1e6); await x.e.fastCheck(p, p.entry * 2.01); assert.deepEqual(x.sells.map(s => s[0]), ['target']);
   [x, p] = await buy(); x.e.prices['KRW-AAA'] = p.stop * 0.999; await x.e.fastCheck(p, p.stop * 0.999); assert.deepEqual(x.sells.map(s => s[0]), ['stop']);
   assert.ok(!x.says.some(t => /🐘|4시간/.test(t)), x.says.join('|'));
   clean(); const y = eng({ meetKrw: 'risk' }); assert.equal(await y.e.propose(SWR({ plan: { sp: 3, tp: 6, size_pct: 100 } })), 'buy', y.says.join('|')); assert.ok(y.buys[0] <= 6000); assert.ok(y.e.st.positions[0].stop / y.e.st.positions[0].entry >= 0.988 - 1e-6, '손절 상한 1.2%');
@@ -72,7 +71,7 @@ test('비교 집계: 순평균 · 상위 2% 뺀 순평균 · 최대 연패 · �
 test('스윙 트랙 통째로: 오르다 내리면 B 는 추적으로 먼저 · A 는 72시간 · 꺼져 있던 동안도 봉으로 · 주문 0', async () => {
   const T0 = Date.UTC(2027, 0, 10), kst = t => new Date(t + 9 * H).toISOString().slice(0, 19); let px = 100, bars = [], orders = 0; const now0 = T0;
   const api = { ticker: async L => L.map(market => ({ market, trade_price: market === 'KRW-BTC' ? 1e8 : px })), candles: async () => bars, orderbook: async () => [{ orderbook_units: [{ ask_price: px, bid_price: px, ask_size: 1e9, bid_size: 1e9 }] }], markets: async () => { throw new Error('x'); } }; for (const k of ['buyMarketKRW', 'sellMarket']) api[k] = async () => { orders++; };
-  const e = { cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', feePct: 0.04, slippagePct: 0.05 }, st: {}, api, log() {} }, put0 = () => { mem.clear(); V._swReset(); S.save('swingLog', { since: 1, rows: [{ m: 'KRW-A', T: T0, s: 'open', e: 100, ea: T0, st: 97, ck: T0, ab: 1, bs: 97, bp: 100 }] }); }, at = async (t, p) => { px = p; await V.swTick(e, t); return V.swBook().rows[0]; };
+  const e = { cfg: { ...S.DEFAULT_SETTINGS, swingC: 'off', mode: 'live', feePct: 0.04, slippagePct: 0.05 }, st: {}, api, log() {} }, put0 = () => { mem.clear(); V._swReset(); S.save('swingLog', { since: 1, rows: [{ m: 'KRW-A', T: T0, s: 'open', e: 100, ea: T0, st: 97, ck: T0, ab: 1, bs: 97, bp: 100 }] }); }, at = async (t, p) => { px = p; await V.swTick(e, t); return V.swBook().rows[0]; };
   put0(); await at(now0 + 60e3, 105); let r = await at(now0 + 120e3, 102.8); assert.equal(r.s, 'open'); assert.equal(r.wb, 'trail'); assert.ok(Math.abs(r.rb - 2.62) < 0.01, String(r.rb)); r = await at(now0 + 72 * H + 1e3, 99); assert.deepEqual([r.s, r.w, r.wb], ['done', 'time', 'trail']); assert.ok(Math.abs(r.r + 1.18) < 0.01); assert.equal(r.wc, 'flat', JSON.stringify(r)); assert.equal(orders, 0);
   put0(); bars = [105, 106, 103].map((h, i) => ({ candle_date_time_kst: kst(T0 + (i + 1) * 60e3), high_price: h, low_price: h - 0.5, trade_price: h })); r = await at(T0 + 10 * 60e3, 106); assert.equal(r.wb, 'trail'); assert.ok(Math.abs(r.rb - (3.88 - 0.18)) < 0.01, '지금 값이 높아도 걸린 값으로 ' + r.rb); assert.equal(r.s, 'open'); bars = [];
   put0(); r = await at(T0 + 60e3, 96); assert.deepEqual([r.s, r.w, r.wb, r.wc], ['done', 'stop', 'stop', 'stop']); assert.equal(r.r, r.rb); assert.equal(r.r, r.rc);

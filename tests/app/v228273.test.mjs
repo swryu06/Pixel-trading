@@ -18,7 +18,7 @@ function mkApi(f, o = {}) {
     ticker: async L => L.map(market => ({ market, trade_price: f(market, A.now) })) };
   for (const k of ['buyMarketKRW', 'buyLimit', 'sellLimit', 'sellMarket', 'cancel']) A[k] = async () => { A.orders++; throw new Error('주문 금지'); }; return A;
 }
-const eng = (api, cfg = {}) => ({ cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', feePct: 0.04, slippagePct: 0.05, ...cfg }, st: { positions: [] }, api, logs: [], log(x) { this.logs.push(x); } });
+const eng = (api, cfg = {}) => ({ cfg: { ...S.DEFAULT_SETTINGS, swingC: 'off', mode: 'live', feePct: 0.04, slippagePct: 0.05, ...cfg }, st: { positions: [] }, api, logs: [], log(x) { this.logs.push(x); } });
 const go = async (e, t) => { e.api.now = t; await V.swTick(e, t); };
 // BTC 는 늘 오름 · ETH 는 T0 에 튐 · 나머지는 그대로
 const base = (up = T0) => (m, t) => (m === 'KRW-BTC' ? 1e8 + (t - T0) / H * 1e-3 * (t < up ? 1 : 1) : m === 'KRW-ETH' ? (t >= up ? 5.1e6 : 5e6) : 1000);
@@ -79,11 +79,11 @@ test('알림: 통과하면 한 번만 · 아무 설정도 안 바꿈', () => {
 });
 test('분리: 주문·보유·금액을 안 건드림 · 읽는 곳은 설치와 화면뿐', () => {
   const src = read('app/js/swing.js').replace(/\/\/.*$/gm, ''); assert.doesNotMatch(src, /broker|buyMarketKRW|buyLimit|sellMarket|sellLimit|approve|propose|positions|saveSettings|big_meeting|size_multiplier|llm/);
-  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'swing.js' && /\/swing\.js'/.test(read('app/js/' + f))); assert.deepEqual(use.sort(), ['meetline.js', 'simpass.js', 'zlab.js'] /* 📏 v228.275 기록·집계만 */);
+  const use = readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'swing.js' && /\/swing\.js'/.test(read('app/js/' + f))); assert.deepEqual(use.sort(), ['meetline.js', 'meetone.js', 'simpass.js', 'swlive.js', 'zlab.js'] /* 🌊 v228.288 신호는 회의가 읽음 · 주문은 회의만 · 📏 v228.275 기록·집계만 */);
   class X { tick() { return 5; } } V.swInstall(X); V.swInstall(X); const x = new X(); x.cfg = {}; assert.equal(x.tick(), 5); assert.equal(Engine.prototype.__swgIn, 1);
 });
 test('카드 · 연결', () => {
-  wipe(); const cfg = { ...S.DEFAULT_SETTINGS, mode: 'live' }; assert.match(V.swCard(cfg), /0\/30건/); S.save('swingLog', { since: 1, rows: [...rows(good, 1), { m: 'KRW-<b>', T: T0, s: 'open', ea: T0, e: 1, st: 0.97, d: 3 }] }); const h = V.swCard(cfg); assert.match(h, /30\/100건/); assert.match(h, /관문을 다 넘었어요/); assert.match(h, /진짜 주문은 안 나가요/); assert.doesNotMatch(h, /<b><b>|undefined|NaN/); assert.match(V.swCard({ ...cfg, swingLab: 'off' }), /꺼 두었어요/);
+  wipe(); const cfg = { ...S.DEFAULT_SETTINGS, swingC: 'off', mode: 'live' }; assert.match(V.swCard(cfg), /0\/30건/); S.save('swingLog', { since: 1, rows: [...rows(good, 1), { m: 'KRW-<b>', T: T0, s: 'open', ea: T0, e: 1, st: 0.97, d: 3 }] }); const h = V.swCard(cfg); assert.match(h, /30\/100건/); assert.match(h, /관문을 다 넘었어요/); assert.match(h, /진짜 주문은 안 나가요/); assert.doesNotMatch(h, /<b><b>|undefined|NaN/); assert.match(V.swCard({ ...cfg, swingLab: 'off' }), /꺼 두었어요/);
   assert.match(Z.zlabHtml(Z.zlabModel({ cfg, trades: [] })), /스윙 엔진/); assert.equal(S.DEFAULT_SETTINGS.swingLab, 'shadow');
   for (const [f, r] of [['app/index.html', /<select name="swingLab"><option value="shadow">/], ['app/js/main.js', /c\.swingLab = f\.elements\.swingLab/], ['app/js/settingsui.js', /swingLab: \['proof'/], ['app/js/proofboard.js', /'swingLab'/], ['app/js/backup.js', /'swingLog'/], ['app/sw.js', /js\/swing\.js/]]) assert.match(read(f), r, f);
 });

@@ -22,7 +22,7 @@ import { bcAdd } from './blockcount.js';
 import { swBook } from './swing.js';
 import * as J from './journal.js';
 
-export const ML = Object.freeze({ key: 'meetLineLog', krw: 6000, sw: Object.freeze({ sp: 1.2, tp: 6, min: 72 * 60, max: 8 }) /* 🌊 v228.287 스윙 실전: 손절 1.2% (상한 그대로) · 목표 6% · 72시간 · 동시에 8개 · 손절 3% 는 가상 기록만 */, mtf: 2, pn: 35, imb: -0.3, stopMin: 0.5, stopMax: MEET_CONFIG.plan.maxStopPct, keepOk: 600, keepNo: 300, sameMs: 30 * 60e3, gradeMs: 60 * 60e3, dropMs: 90 * 60e3, everyMs: 30e3, bnMs: 6 * 3600e3 });
+export const ML = Object.freeze({ key: 'meetLineLog', krw: 6000, sw: Object.freeze({ sp: 1.2, tp: 100, min: 72 * 60 }) /* 🌊 v228.288 스윙 실전은 C안만 (swlive.js): 손절 1.2% · 고정 목표 없음(100% 는 숫자 칸) · 72시간 */, mtf: 2, pn: 35, imb: -0.3, stopMin: 0.5, stopMax: MEET_CONFIG.plan.maxStopPct, keepOk: 600, keepNo: 300, sameMs: 30 * 60e3, gradeMs: 60 * 60e3, dropMs: 90 * 60e3, everyMs: 30e3, bnMs: 6 * 3600e3 });
 export const ML_GATE = Object.freeze({ n: 100, days: 14, topPct: 2, sw: 30 });
 const uid = () => Math.random().toString(36).slice(2, 10), fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r2 = v => Math.round(v * 100) / 100, won = n => Math.round(+n || 0).toLocaleString('ko-KR'), nn = v => (fin(v) ? v : null);
 const nm = m => String(m).replace(/^KRW-/, '').replace(/[^A-Za-z0-9]/g, '');
@@ -150,11 +150,11 @@ export async function mlGo(eng, res) {
     krw: K, stopPct, targetPct, sizeK: 1, maxLossKRW: Math.round(K * (stopPct + roundTripPct(eng.cfg)) / 100), conf: res.ace.confidence, noCal: true, probe: false, ...(style ? { exitStyle: style, xp: 1 } : {}),
     thesis: res.zen.thesis, invalidation: res.zen.invalidation, premortem: '', reasons: {}, evidence: [], plan: res.plan, regime: res.regime,
     views: { TARO: say1(A.t), DIANA: say1(A.d), NOVA: say1(A.n), LEVI: say1(A.l), VIBE: say1(A.v, String(res.regime || '')), TAPE: say1(A.k) },
-    sit: J.sitTags(res.pick), lessonIds: [], createdAt: Date.now(), expiresAt: Date.now() + eng.cfg.approvalTimeoutMin * 60e3, scalp: true, via, ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ai: { ml: 1, bn: bnTag(m), ...(mo ? { mo: 1, sg: res.sg, px: price, k: K, ...(sw ? { sw: 1 } : {}) } : {}) }, ...(sw ? { big4: { sw: 1, sl: stopPct, tp: targetPct, be: 999, maxMin: ML.sw.min } } : {}) /* 🌊 20분 점검·약한 신호 매도 없이 손절·목표·72시간만 */, ...(lot ? { lot: lot.id } : {}),
+    sit: J.sitTags(res.pick), lessonIds: [], createdAt: Date.now(), expiresAt: Date.now() + eng.cfg.approvalTimeoutMin * 60e3, scalp: true, via, ...(res.pick.seenAt > 0 ? { seenAt: res.pick.seenAt } : {}), ai: { ml: 1, bn: bnTag(m), ...(mo ? { mo: 1, sg: res.sg, ...(res.tag ? { tag: res.tag } : {}), ...(res.b50 == null ? {} : { b50: res.b50 }), px: price, k: K, ...(sw ? { sw: 1 } : {}) } : {}) }, ...(sw ? { big4: { sw: 1, sl: stopPct, tp: targetPct, be: 999, maxMin: ML.sw.min, ...(res.c24 ? { c24: 1 } : {}) } } : {}) /* 🌊 20분 점검·약한 신호 매도 없이 손절·24시간 점검·72시간만 */, ...(lot ? { lot: lot.id } : {}),
     status: 'blocked', humanQA: [{ q: `${res.name} ${won(K)}원 매수 (손절 -${stopPct}%, 목표 +${targetPct}%)`, askedAt: new Date().toISOString() }],
   };
   eng.save();
-  if (eng.autoOn || eng.scalpAuto) { eng.ui?.say?.('ACE', `⚡ ${res.name} ${won(K)}원 바로 삽니다. 손절 -${stopPct}%, 목표 +${targetPct}%.`); await eng.approve(eng.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return 'buy'; }
+  if (eng.autoOn || eng.scalpAuto) { eng.ui?.say?.('ACE', `⚡ ${res.name} ${won(K)}원 바로 삽니다. 손절 -${stopPct}%, ${res.c24 ? '최대 72시간' : `목표 +${targetPct}%`}.`); await eng.approve(eng.autoOn ? '자동 승인 (오토 모드)' : '자동 승인 (스캘핑)'); return 'buy'; }
   eng.ui?.say?.('ACE', `대표님, ${res.name} 매수 결재 부탁드립니다. ${won(K)}원, 손절 -${stopPct}%, 목표 +${targetPct}%.`); eng.ui?.alert?.(); return 'buy';
 }
 const isMl = (eng, plan) => !!plan?.posId && eng.mlId === plan.posId;

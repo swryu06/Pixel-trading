@@ -24,7 +24,7 @@ test('진짜 산 때·판 때 · 회의 규칙(손절 먼저 · 갭 손절 · �
 });
 const res = o => ({ market: 'KRW-AAA', name: '에이', decision: 'BUY', pick: { ticker: { price: 1450 } }, plan: { stop_price: 1435.5, target_price: 1479 }, ai: { mh: { n: 0, u: 1, t: 'x' } }, ...o });
 test('적기: 회의 매수만 · 거절·유진·하준·끔·겹침·더 사기는 안 적음', () => {
-  const E = (cfg = {}, pos = []) => ({ cfg: { mode: 'live', ...cfg }, st: { positions: pos } }), n = (e, r, out) => { mem.clear(); V.lvNote(e, r, out, T0); return V.lvBook().rows; };
+  const E = (cfg = {}, pos = []) => ({ cfg: { swingC: 'off', mode: 'live', ...cfg }, st: { positions: pos } }), n = (e, r, out) => { mem.clear(); V.lvNote(e, r, out, T0); return V.lvBook().rows; };
   const a = n(E(), res(), 'buy'); assert.equal(a.length, 1); assert.deepEqual([a[0].L, a[0].sp, a[0].tg, a[0].md], [4, 1, 2, 'live']); assert.match(a[0].w, /태오 동의 5배 · 서진/); assert.equal(n(E(), res(), undefined).length, 1);
   for (const x of ['block', 'conf', 'size', 'wait']) assert.equal(n(E(), res(), x).length, 0, x); for (const via of ['tk:st', 'desk', 'hunt']) assert.equal(n(E(), res({ via }), 'buy').length, 0, via); assert.equal(n(E({ levLab: 'off' }), res(), 'buy').length, 0);
   assert.equal(n(E({}, [{ market: 'KRW-AAA', via: 'meet', entry: 1450, stop: 1440, target: 1470, openedAt: T0 - 60e3 }]), res(), 'buy').length, 0); const q = n(E({}, [{ market: 'KRW-AAA', via: 'meet', entry: 1450, stop: 1442.75, target: 1464.5, openedAt: T0 + 3e3 }]), res(), 'buy')[0]; assert.equal(q.sp, 0.5); assert.equal(q.L, 5);
@@ -32,7 +32,7 @@ test('적기: 회의 매수만 · 거절·유진·하준·끔·겹침·더 사�
 });
 const net = (o = {}) => { const calls = []; globalThis.fetch = async u => { u = String(u); calls.push(u); const q = new URL(u).searchParams, J = (b, s = 200) => ({ ok: s === 200, status: s, json: async () => b }); if (!/^https:\/\/fapi\.binance\.com\/fapi\/v1\//.test(u)) throw new Error('모르는 주소 ' + u);
   if (/klines/.test(u)) { if (o.st) return J({}, o.st); const a = +q.get('startTime'), b = +q.get('endTime'), L = []; for (let t = a; t <= b; t += M) { const k = (t - T0) / M, c = (o.px || 1) * (1 + Math.max(0, k) * 0.001); L.push([t, c, c, c, c].map((v, i) => (i ? String(v) : v))); } return J(L); } if (/fundingRate/.test(u)) return J([{ fundingRate: '0.0001' }]); if (/premiumIndex/.test(u)) return J(Array.from({ length: 25 }, (_, i) => ({ symbol: i ? `X${i}USDT` : 'AAAUSDT' }))); return J([]); }; return calls; };
-const eng = (pos = []) => ({ cfg: { mode: 'live' }, st: { positions: pos } });
+const eng = (pos = []) => ({ cfg: { swingC: 'off', mode: 'live' }, st: { positions: pos } });
 test('끝내기: 진짜 거래는 산 때·판 때로 · 펀딩은 정각을 지날 때만 · 빗썸 성적도 같이', async () => {
   mem.clear(); Bh._resetFutTab(); const calls = net(); V.lvNote(eng(), res(), 'buy', T0); const iso = t => new Date(t).toISOString(); S.save('journal', [{ market: 'KRW-AAA', via: 'meet', mode: 'live', pct: 1.1, why: 'target', opened: iso(T0 + 10e3), at: iso(T0 + 20 * M) }, { market: 'KRW-AAA', via: 'tk:st', mode: 'live', pct: 9, opened: iso(T0 + 5e3), at: iso(T0 + 9 * M) }]);
   await V.lvTick(eng(), Date.now()); const r = V.lvBook().rows[0]; assert.equal(r.kd, 'real', JSON.stringify(r)); near(r.g, 2); assert.equal(r.bt, 1.1); assert.equal(r.fd, 0); assert.equal(r.h, 20); assert.equal(calls.filter(u => /fundingRate/.test(u)).length, 0); const n = calls.length; await V.lvTick(eng(), Date.now()); assert.equal(calls.length, n, '끝난 줄은 다시 안 물음');
@@ -46,11 +46,11 @@ test('안 사진 것은 규칙으로 · 들고 있으면 기다림 · 없는 코
   mem.clear(); const c = net(); S.save(V.LV.key, { since: 1, rows: [{ at: T0, m: 'KRW-AAA', n: 'A', md: 'live', px: 1450, sp: 1, tg: 2, mx: 30, L: 3, w: '' }] }); await V.lvTick({ ...eng(), roOn: 1 }, Date.now()); await V.lvTick({ ...eng(), cfg: { levLab: 'off' } }, Date.now()); assert.equal(c.length, 0, '보기 전용·끔이면 안 물음');
 });
 test('실전과 안 이어짐: 결과·주문·보유를 안 바꿈 · 오류가 나도 회의는 그대로', async () => {
-  class X { constructor() { this.cfg = { mode: 'live' }; this.st = { positions: [] }; } async propose(r) { this.got = r; return 'buy'; } tick() { return 7; } } V.lvInstall(X); V.lvInstall(X); mem.clear(); const x = new X(), r = res(), k = JSON.stringify(r); assert.equal(await x.propose(r), 'buy'); assert.equal(x.got, r); assert.equal(JSON.stringify(r), k); assert.equal(V.lvBook().rows.length, 1); assert.equal(await x.propose(null), 'buy'); assert.equal(x.tick(), 7);
+  class X { constructor() { this.cfg = { swingC: 'off', mode: 'live' }; this.st = { positions: [] }; } async propose(r) { this.got = r; return 'buy'; } tick() { return 7; } } V.lvInstall(X); V.lvInstall(X); mem.clear(); const x = new X(), r = res(), k = JSON.stringify(r); assert.equal(await x.propose(r), 'buy'); assert.equal(x.got, r); assert.equal(JSON.stringify(r), k); assert.equal(V.lvBook().rows.length, 1); assert.equal(await x.propose(null), 'buy'); assert.equal(x.tick(), 7);
   const src = read('app/js/levlab.js').replace(/\/\/.*$/gm, ''); assert.doesNotMatch(src, /broker|\.buy\(|\.sell\(|approve|signature|apiKey|secret|\/order|llm/i); assert.equal(Engine.prototype.__lvIn, 1);
 });
 test('수수료 바꿔 보기 · 연결', () => {
   const b = { rows: [{ at: 1, m: 'KRW-A', n: '<b>', md: 'live', L: 5, w: 'w', g: 0.3, lo: -0.2, fd: 0, kd: 'rule' }] }, h1 = V.lvHtml(b, { mode: 'live' }); assert.equal(V.lvFee('tb'), 'tb'); const h2 = V.lvHtml(b, { mode: 'live' }); assert.notEqual(h1, h2); assert.match(h2, /투빗 수수료/); assert.equal(V.lvFee('zz'), 'tb'); V.lvFee('bn'); assert.doesNotMatch(h1, /<b><\/b>/); assert.match(V.lvHtml(b, { on: false }), /꺼 두었어요/);
-  mem.clear(); assert.match(Z.zlabHtml(Z.zlabModel({ cfg: { ...S.DEFAULT_SETTINGS }, trades: [] })), /회의 매수 레버리지/); assert.equal(S.DEFAULT_SETTINGS.levLab, 'on');
+  mem.clear(); assert.match(Z.zlabHtml(Z.zlabModel({ cfg: { ...S.DEFAULT_SETTINGS, swingC: 'off' }, trades: [] })), /회의 매수 레버리지/); assert.equal(S.DEFAULT_SETTINGS.levLab, 'on');
   for (const [f, r] of [['app/index.html', /<select name="levLab"><option value="on">/], ['app/js/main.js', /c\.levLab = f\.elements\.levLab/], ['app/js/settingsui.js', /levLab: \['proof'/], ['app/js/proofboard.js', /'levLab'/], ['app/js/backup.js', /'levLabLog'/], ['app/sw.js', /js\/levlab\.js/], ['app/js/simpass.js', /lvInstall\(Engine\)/]]) assert.match(read(f), r, f);
 });

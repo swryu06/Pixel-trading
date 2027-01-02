@@ -294,7 +294,7 @@ export function holdView(p, px, cfg = {}, now = Date.now(), minutesLeft = null) 
   if (p.scalp) {
     limit = p.maxMin || SCALP.maxMin;
     const { be } = beLine(p, cfg);
-    if (p.big4?.sw) rule = `🌊 스윙 · 목표 +${p.big4.tp}% · 최대 72시간`; else if (p.big4) rule = `🐘 4시간 계획 · 목표 +${p.big4.tp}% · +${p.big4.be ?? 0.6}% 넘으면 본전${p.beDone ? ' (🛟 본전 보호 중)' : ''} · ${limit}분 정리${dcaHoldKo(p)}`; // 🔧 v186 검사: 20분 점검·BE+ 없음 · 🐘 v187 나눠 사기 몇 차 · 평균
+    if (p.big4?.sw) rule = p.big4.c24 ? `🌊 스윙 · ${p.big4.c24 === 1 ? '24시간 뒤 +1% 안 되면 정리 · ' : ''}최대 72시간` : `🌊 스윙 · 목표 +${p.big4.tp}% · 최대 72시간`; else if (p.big4) rule = `🐘 4시간 계획 · 목표 +${p.big4.tp}% · +${p.big4.be ?? 0.6}% 넘으면 본전${p.beDone ? ' (🛟 본전 보호 중)' : ''} · ${limit}분 정리${dcaHoldKo(p)}`; // 🔧 v186 검사: 20분 점검·BE+ 없음 · 🐘 v187 나눠 사기 몇 차 · 평균
     else if (p.ran) rule = `🏃 목표 넘어 더 들고 감 · 최고가에서 빠지면 팖`;
     else if (p.checked) rule = `📈 점검 통과 · 최고가 −${+(p.trailPct || 0.5).toFixed(2)}% 추적`;
     else if (p.extendUntil && now < p.extendUntil) rule = `⏳ ${Math.ceil((p.extendUntil - now) / 60e3)}분 더 보기`;

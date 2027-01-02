@@ -875,6 +875,7 @@ body.kbd .sui-bar{bottom:0!important}
 .srvbanner .sos { background: #2a231e; color: #fff7ee; }
 .srvbanner .sos ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
 .srvbanner button, .srvbanner .btn { min-height: 34px; margin-right: 6px; }
+.srvbanner .sos button { background: #fff7ee; color: #2a231e; } .srvbanner .sos .muted, .srvbanner .sos .note { color: #d9cdbf; } /* 🔧 v228.288 글자가 안 보이던 것 */
 .srvbanner .sos-app { display: inline-block; padding: 6px 10px; background: #fff7ee; color: #2a231e; border-radius: 8px; text-decoration: none; }
 .srvtoast { position: fixed; left: 50%; bottom: calc(var(--barh, 60px) + 10px); transform: translateX(-50%); z-index: 96; background: #2a231e; color: #fff7ee; padding: 8px 14px; border-radius: 10px; font-size: 13px; max-width: 90vw; }
 .srvtoast.hide { display: none; }

@@ -76,7 +76,7 @@ test('크래시 다시 열기 (drain 없음) · drain 시간 넘김(undrain) · 
 
 test('끄기 이어서 (start kill:true) 는 drain 이 남긴 멈춤을 풀지 않음 · 오토 안 켬 · 끄기 중 undrain 도 그대로', async () => {
   const p = page({ fresh: true }); p.h.api.start({ run: true, auto: true, kill: false });
-  await p.h.api.cmd('exitOnly'); assert.equal(p.e.st.kill, true); assert.equal(p.e.st.killWhy.by, 'drain'); assert.match(p.e.st.killWhy.why, /전부 팔고/);
+  await p.h.api.cmd('exitOnly'); assert.equal(p.e.st.kill, true); assert.equal(p.e.st.killWhy.by, 'drain'); assert.match(p.e.st.killWhy.why, /새 매수만 멈춤/);
   // 끄기 중 페이지가 죽음 → runner: bridge.start({ run:true, auto:false, kill:true })
   const n = page(); n.h.api.start({ run: true, auto: false, kill: true });
   assert.equal(n.e.st.kill, true, '새 매수 멈춤 그대로'); assert.equal(n.e.st.auto?.on, false, '오토 안 켬'); assert.notEqual(n.e.st.killWhy.by, 'drain');

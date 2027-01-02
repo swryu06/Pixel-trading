@@ -8,7 +8,7 @@ const S = await import('../../app/js/store.js'), O = await import('../../app/js/
 await new Promise(r => setTimeout(r, 600));
 const pos = (o = {}) => ({ id: 'p1', market: 'KRW-AAA', name: '에이', mode: 'live', qty: 13, entry: 1000, cost: 13000, stop: 988, initStop: 988, target: 1018, openedAt: Date.now() - 12 * 60e3, scalp: true, via: 'meet', maxPx: 1000, ai: { ml: 1, mo: 1, px: 1000, sg: 'SW_PB_MA' }, ...o });
 const F = (p, px, now, o = {}) => ({ ...O.feat1(p, px, { cost: 0.18, now }), r5: -0.5, ma: false, imb: -0.5, vx: 1, c1m: 0.1, btc5: 0, rng: 0.1, sp: 0.05, ...o }), sg = (c, t) => ({ signal_code: c, reason_tags: ['x'], snapshot_ts: t });
-const make = () => { mem.clear(); O.moReset(); const said = [], sells = [], e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (w, t) => said.push([w, t]) : () => {}) })); Object.assign(e.cfg, S.DEFAULT_SETTINGS, { mode: 'live', style: 'scalp' }); e.broker = { sell: async () => { sells.push(1); return {}; } }; const p = pos(); e.st.positions = [p]; return { e, p, said, sells }; };
+const make = () => { mem.clear(); O.moReset(); const said = [], sells = [], e = new Engine(new Proxy({}, { get: (_, k) => (k === 'say' ? (w, t) => said.push([w, t]) : () => {}) })); Object.assign(e.cfg, S.DEFAULT_SETTINGS, { swingC: 'off', mode: 'live', style: 'scalp' }); e.broker = { sell: async () => { sells.push(1); return {}; } }; const p = pos(); e.st.positions = [p]; return { e, p, said, sells }; };
 const go = (x, px, c, t, o) => O.moSell(x.e, x.p, px, { f: F(x.p, px, t, o), S: [sg(c, t)], now: t });
 
 test('조건: 손실 + 2:2 + (센 신호 또는 연속 두 번) · 가상 손절선은 절반 · 위로만 · 지금 값에 안 붙임', () => {

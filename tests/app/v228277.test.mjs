@@ -41,10 +41,10 @@ test('시완 신호 6개: 확인 3개가 다 맞아야 · 합치기 · 순서', 
   const m = O.mergeSignals(S0); assert.equal(m.primary.signal_code, 'SW_BRK_VOL'); assert.equal(m.extra.length, 5); assert.equal(S0.find(s => s.suggested_style === 'SWING').signal_code, 'SW_REGIME_FLIP');
   assert.ok(O.siwanSignals(F({ flow: { sp: 0.3 } })).every(s => !s.pass_bool && s.blocked_reason === 'SPREAD_WIDE')); assert.equal(O.siwanSignals(F({ flow: { buy: null, vx: null, imb: 0.4 } })).length, 0); assert.ok(O.siwanSignals(F({ risk: { wall: true } })).every(s => s.blocked_reason === 'WALL_NEAR'));
 });
-test('승우 순서: 살지 말지 먼저 · 안 사면 뒤 칸 비움 · 스윙만이면 스윙으로 삼 · 스캘핑도 있으면 1등 신호의 방식', async () => {
+test('승우 순서: 살지 말지 먼저 · 안 사면 뒤 칸 비움 · 스윙만이면 안 삼 · 스캘핑도 있으면 스캘핑으로 (v228.288)', async () => {
   const H = O.aceBuy({ ok: false, code: 'QUORUM', why: '' }, null, null, null); assert.deepEqual([H.direction, H.code, H.style, H.entry, H.stop, H.target], ['HOLD', 'QUORUM', null, null, null, null]);
-  const f = { ...pickR().f, macdTurn: 'golden' }, a = await run({ f, book: { imbalance: 0.1, spreadPct: 0.05 } }); assert.equal(a.r.decision, 'BUY', JSON.stringify(a.said.slice(-4))); assert.deepEqual([a.r.style, a.r.sg, a.r.plan.sp, a.r.plan.tp], ['SWING', 'SW_REGIME_FLIP', 1.2, 6]); assert.equal(a.sw.length, 1, '가상 기록도 그대로');
-  const g = { ...pickR().sf, m5: { rsi14: 34, atrPct: 0.5, aboveEma20: true } }, b = await run({ f, sf: g, book: { imbalance: 0.1, spreadPct: 0.05 } }); assert.equal(b.r.decision, 'BUY', JSON.stringify(b.said.slice(-4))); assert.deepEqual([b.r.sg, b.r.style], ['SW_REGIME_FLIP', 'SWING']); assert.equal(b.sw.length, 1);
+  const f = { ...pickR().f, macdTurn: 'golden' }, a = await run({ f, book: { imbalance: 0.1, spreadPct: 0.05 } }); assert.deepEqual([a.r.decision, a.r.code], ['HOLD', 'SWING_SHADOW'], JSON.stringify(a.said.slice(-4))); assert.equal(a.sw.length, 0, '가상 기록 꺼짐');
+  const g = { ...pickR().sf, m5: { rsi14: 34, atrPct: 0.5, aboveEma20: true } }, b = await run({ f, sf: g, book: { imbalance: 0.1, spreadPct: 0.05 } }); assert.equal(b.r.decision, 'BUY', JSON.stringify(b.said.slice(-4))); assert.equal(b.r.style, 'SCALP'); assert.notEqual(b.r.sg, 'SW_REGIME_FLIP'); assert.equal(b.sw.length, 0);
 });
 test('나중 시각 자료 · 낡은 시세 · 못 읽은 시각이면 안 삼', async () => {
   const t = Date.now(); assert.deepEqual(O.futureLeak({ a: { at: t + 1 }, b: [{ snapshot_ts: t }], c: { openedAt: new Date(t + 5e3).toISOString() } }, t), ['a.at', 'c.openedAt']); assert.deepEqual(O.futureLeak({ F: O.features4(pickR(), { now: t }) }, t), []);

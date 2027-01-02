@@ -22,7 +22,7 @@ test('판단: 모자라면 기다림 · 앞뒤 절반 모두 나아야 갈림 ·
   assert.equal(V.csJudge(L(1, 1, 0).slice(0, 70)).st, 'wait'); assert.deepEqual(V.csJudge(L(1, 1, 0)), { st: 'yes', n: 60, plus: true }); assert.equal(V.csJudge(L(-1, 5, 0)).st, 'no', '한쪽 절반만 좋으면 아님'); assert.deepEqual(V.csJudge(L(-0.1, -0.1, -1)), { st: 'yes', n: 60, plus: false });
 });
 const kst = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 19), api = (o = {}) => { const A = { n: 0, candles: async (m, u, c, to) => { A.n++; if (o.err) throw new Error('끊김'); const end = to ? Date.parse(to) : Date.now(), b = Math.floor((end - 1) / (u * M)) * u * M; return Array.from({ length: c }, (_, i) => { const t = b - i * u * M, p = 100 + t / 36e5 % 1000 * 0.05 + Math.sin(t / 7e5) * 0.1; return { candle_date_time_kst: kst(t), opening_price: p, high_price: p * 1.001, low_price: p * 0.999, trade_price: p, candle_acc_trade_volume: 1, candle_acc_trade_price: 1e6 }; }); } }; return A; };
-const eng = (pos, a = api(), cfg = {}) => ({ cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', ...cfg }, st: { positions: pos }, api: a });
+const eng = (pos, a = api(), cfg = {}) => ({ cfg: { ...S.DEFAULT_SETTINGS, swingC: 'off', mode: 'live', ...cfg }, st: { positions: pos }, api: a });
 test('적기: 점수판 재료가 있으면 요청 0 · 없으면 봉으로 · 한 번만 · 오래된 보유·끔·보기 전용은 안 적음', async () => {
   const now = Date.now(), p = { id: 'p1', market: 'KRW-A', via: 'tk:st', openedAt: now - 20e3 }; wipe(); S.save('preds', [{ src: 'TEAM', at: iso(now - 5 * M), market: 'KRW-A', mtf: 3, total: 4, pn: 5, rk: { spread: 0 } }]);
   let e = eng([p]); await V.csTick(e, now); await V.csTick(e, now); assert.deepEqual(V.csBook().rows, [{ id: 'p1', at: p.openedAt, m: 'KRW-A', v: 'tk:st', s: 100, k: 'b' }]); assert.equal(e.api.n, 0);
@@ -37,7 +37,7 @@ test('기록만: 매수·금액을 정하는 파일은 이 점수를 안 읽음 
   class X { tick() { return 5; } } V.csInstall(X); V.csInstall(X); const x = new X(); x.cfg = {}; x.st = {}; assert.equal(x.tick(), 5); assert.equal(Engine.prototype.__csIn, 1);
 });
 test('카드 · 연결', () => {
-  wipe(); const cfg = { ...S.DEFAULT_SETTINGS, mode: 'live' }, h0 = V.csCard(cfg); assert.match(h0, /다음 매수부터 모아요/); wipe(); S.save('preds', [{ src: 'TEAM', at: iso(Date.now() - 2 * 3600e3), market: 'KRW-A', mtf: 3, total: 4, pn: 5, ret: 1 }]); const h = V.csCard(cfg); assert.match(h, /70~100<\/td><td>1<\/td><td>100%/); for (const t of [h0, h]) assert.doesNotMatch(t, /undefined|NaN|null/); assert.match(V.csCard({ ...cfg, confScore: 'off' }), /꺼 두었어요/);
+  wipe(); const cfg = { ...S.DEFAULT_SETTINGS, swingC: 'off', mode: 'live' }, h0 = V.csCard(cfg); assert.match(h0, /다음 매수부터 모아요/); wipe(); S.save('preds', [{ src: 'TEAM', at: iso(Date.now() - 2 * 3600e3), market: 'KRW-A', mtf: 3, total: 4, pn: 5, ret: 1 }]); const h = V.csCard(cfg); assert.match(h, /70~100<\/td><td>1<\/td><td>100%/); for (const t of [h0, h]) assert.doesNotMatch(t, /undefined|NaN|null/); assert.match(V.csCard({ ...cfg, confScore: 'off' }), /꺼 두었어요/);
   assert.match(Z.zlabHtml(Z.zlabModel({ cfg, trades: [] })), /새 확신 점수/); assert.equal(S.DEFAULT_SETTINGS.confScore, 'shadow');
   for (const [f, r] of [['app/index.html', /<select name="confScore"><option value="shadow">/], ['app/js/main.js', /c\.confScore = f\.elements\.confScore/], ['app/js/settingsui.js', /confScore: \['proof'/], ['app/js/proofboard.js', /'confScore'/], ['app/js/backup.js', /'confScoreLog'/], ['app/sw.js', /js\/confscore\.js/], ['app/js/simpass.js', /csInstall\(Engine\)/]]) assert.match(read(f), r, f);
 });

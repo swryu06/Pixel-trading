@@ -10,13 +10,15 @@ import { tgSend, tgReady } from './notify.js';
 const H = 3600e3, D = 24 * H;
 // 스윙만의 리스크 값 (회의·유진 값과 섞지 않음)
 export const SW_RISK = Object.freeze({ stopPct: 3, holdMs: 72 * H, coolMs: 72 * H, maxOpen: 4, krw: 10000, cmpPct: 1.2, lateMs: 10 * 60e3, maxSpr: 0.25 });
-export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, pages: 9, paceMs: 400, bootMs: 180e3, backMs: Object.freeze([60e3, 120e3, 300e3]),
+export const SW = Object.freeze({ key: 'swingLog', keep: 600, top: 8, hi: 480, btc: 1200, everyMs: 5e3, exitMs: 20e3, gapMs: 180e3, rankMs: 6 * H, retryMs: 10e3, liveMs: 180e3, pages: 9, paceMs: 400, bootMs: 180e3, backMs: Object.freeze([60e3, 120e3, 300e3]),
   coins: Object.freeze('BTC ETH SOL XRP BNB DOGE ADA TRX LINK AVAX DOT LTC BCH ETC POL ATOM NEAR SUI SHIB UNI FIL SAND AXS'.split(' ').map(c => `KRW-${c}`)) });
 // 🪜 v228.287 매도 규칙 세 가지를 같은 진입에 (가상만): A 단순 72시간·−3% · B 3단 (이 트랙의 규칙 · 관문도 B 로) · C 24시간 정체면 정리
 export const SW_ABC = Object.freeze({ weak: 1.5, btc15: -2, at1: 2, lock: 0.3, at2: 4, trail: 2, flatMs: 24 * H, flat: 1 });
 export const SW_GATE = Object.freeze({ n: 30, n2: 100, fill: 90, topPct: 2 });
 const fin = v => typeof v === 'number' && Number.isFinite(v), arr = v => (Array.isArray(v) ? v : []), r3 = v => Math.round(v * 1000) / 1000, avg = v => (v.length ? v.reduce((a, x) => a + x, 0) / v.length : null);
-export const swOn = cfg => cfg?.swingLab !== 'off';
+export const swOn = cfg => cfg?.swingLab !== 'off' || swingC(cfg);
+export const swingC = cfg => cfg?.swingC !== 'off'; // 🌊 v228.288 실전 C안 (기본 켬) · 켜면 가상 매매(A/B/C)는 모두 꺼짐 · 사는 일은 회의가 함
+export const SWH = { live: null, held: () => 0, got: () => null };
 export const swBook = () => { let v; try { v = load(SW.key, null); } catch { v = null; } return { since: +v?.since || 0, ask: +v?.ask || 0, seen: v?.seen && typeof v.seen === 'object' ? v.seen : {}, rows: arr(v?.rows) }; };
 // 줄: { m, T 신호 시각(봉 닫힘), sp 신호 값, s: 'wait'|'pre'|'miss'|'open'|'done', y 못 산 까닭, d 걸린 초, e 산 값, ea, st 손절 값, x 판 값, xa, w 'stop'|'time', r 비용 뺀 %, r12 손절이 1.2%였다면 비용 뺀 %, t12 그때 시각 }
 
@@ -79,7 +81,7 @@ async function calm(eng, f) { if (M.pace) await new Promise(r => setTimeout(r, M
 let M = null; const fresh = (pace = SW.paceMs) => ({ pace, until: 0, nf: 0, dv: new Map(), busy: false, bars: new Map(), rank: null, rankAt: 0, rankTry: 0, exitAt: 0, tryAt: new Map(), end: new Set(), loadAt: 0 }); M = fresh();
 const kst = ms => new Date(ms + 9 * H).toISOString().slice(0, 19);
 // 장부 고치기는 늘 최신 장부를 다시 읽어서 (받는 동안 바뀐 것을 안 지움)
-function put(f) { const b = swBook(); f(b); const live = b.rows.filter(r => r.s === 'open' || r.s === 'wait'), rest = b.rows.filter(r => r.s !== 'open' && r.s !== 'wait'); b.rows = b.rows.length > SW.keep ? [...rest.slice(-(SW.keep - live.length)), ...live].sort((x, y) => x.T - y.T) : b.rows; save(SW.key, b); return b; }
+function put(f) { const b = swBook(); f(b); const live = b.rows.filter(r => ['open', 'wait'].includes(r.s)), rest = b.rows.filter(r => !['open', 'wait'].includes(r.s)); b.rows = b.rows.length > SW.keep ? [...rest.slice(-(SW.keep - live.length)), ...live].sort((x, y) => x.T - y.T) : b.rows; save(SW.key, b); return b; }
 const edit = (r, p) => put(b => { b.rows = b.rows.map(x => (x.m === r.m && x.T === r.T ? { ...x, ...p } : x)); });
 // 거래대금 상위 8 (하루 봉 · 오늘 것 뺌) · 6시간마다
 async function rank(eng, now) {
@@ -109,17 +111,25 @@ async function scan(eng, now) {
     put(b => { b.since ||= now; b.seen[m] = T; for (const r of hit) { if (b.rows.some(x => x.m === m && r.T - x.T < SW_RISK.coolMs)) continue; b.rows.push({ ...r, s: first && r.T < T ? 'pre' : 'wait' }); } }); // pre: 켜기 전 신호 (안 셈 · 3일 쉼만 지킴)
   }
 }
+// 🪑 회의가 보는 스윙 신호 (10분 안) → siwanSignals 와 같은 모양 | null
+export function swSig(m, ts, cfg, now = Date.now()) {
+  if (!swingC(cfg)) return null; const r = swBook().rows.find(x => x.m === m && x.s === 'wait' && now >= x.T && now - x.T <= SW_RISK.lateMs); if (!r) return null;
+  return { signal_code: 'SW_HI20', priority: 0, suggested_style: 'SWING', cooldown_sec: 72 * 3600, pass_bool: true, reason_tags: ['20일 최고가 돌파'], confidence_flags: { exec: true, htf: true, book: true }, snapshot_ts: ts, blocked_reason: null };
+}
 // 기다리는 신호: 10분 안에 호가로 사 봄 · 넘으면 취소
 async function enter(eng, clk) {
+  const C = swingC(eng?.cfg);
   for (const r of swBook().rows.filter(x => x.s === 'wait')) {
-    const now = clk(), g = swGuard(swBook().rows, r.m, r.T, now); if (g) { edit(r, { s: 'miss', y: g === 'late' ? r.y || 'late' : g, d: Math.round((now - r.T) / 1000) }); continue; }
-    const k = `${r.m}|${r.T}`; if (now - (M.tryAt.get(k) || 0) < SW.retryMs) continue; M.tryAt.set(k, now); let y = '', px = null;
+    const h0 = C && SWH.got(eng, r); if (h0) { edit(r, { s: 'live', y: undefined, e: h0.entry, ea: clk() }); continue; } // 정기 회의에서 이미 삼
+    const now = clk(), g = swGuard(C ? swBook().rows.filter(x => x.s !== 'open') : swBook().rows, r.m, r.T, now) || (C && SWH.held(eng) >= SW_RISK.maxOpen ? 'full' : ''); if (g) { edit(r, { s: 'miss', y: g === 'late' ? r.y || 'late' : g, d: Math.round((now - r.T) / 1000) }); continue; }
+    const k = `${r.m}|${r.T}`; if (now - (M.tryAt.get(k) || 0) < (C ? SW.liveMs : SW.retryMs)) continue; M.tryAt.set(k, now); let y = '', px = null;
     try {
       const w = await laneWarn(eng.api, r.m, now); if (w) y = 'warn';
       else { const ob = arr(await eng.api.orderbook(r.m))[0], sp = sprOf(ob); px = swFill(ob, 'ask', SW_RISK.krw); if (sp == null || px == null) y = 'depth'; else if (sp > SW_RISK.maxSpr) y = 'spr'; }
     } catch { y = 'net'; }
     const t = clk(), d = Math.round((t - r.T) / 1000); if (y) { edit(r, { y }); continue; }
     if (t - r.T > SW_RISK.lateMs) { edit(r, { s: 'miss', y: 'late', d }); continue; } // 호가를 받는 사이 10분이 넘음
+    if (C) { let w = 'gate'; if (SWH.live) try { w = await SWH.live(eng, r); } catch { w = 'gate'; } const h = SWH.got(eng, r), z = clk(); edit(r, h ? { s: 'live', y: undefined, d: Math.round((z - r.T) / 1000), e: h.entry, ea: z } : { y: w }); continue; } // 사는 일은 회의가 함 (여기서는 회의만 엶)
     edit(r, { s: 'open', y: undefined, d, e: px, ea: t, st: px * (1 - SW_RISK.stopPct / 100), ck: t, ab: 1, bs: px * (1 - SW_RISK.stopPct / 100), bp: px });
   }
 }
@@ -153,9 +163,9 @@ export function swAsk(eng, now = Date.now(), send = tgSend) {
 export async function swTick(eng, now = Date.now()) {
   if (M.busy || roWatch() || eng?.roOn || !swOn(eng?.cfg) || shaky(eng) || typeof eng?.api?.candles !== 'function') return; const me = M, t0 = Date.now(), clk = () => now + Date.now() - t0; me.busy = true;
   const go = async f => { try { await f(); } catch { /* 이번만 건너뜀 · 다음에 다시 */ } };
-  try { await go(() => exits(eng, now)); await go(() => enter(eng, clk)); if (now >= me.until) {
+  try { if (swingC(eng?.cfg)) { if (swBook().rows.some(r => r.s === 'open')) put(b => { b.rows = b.rows.map(r => (r.s === 'open' ? { ...r, s: 'end' } : r)); }); } else await go(() => exits(eng, now)); await go(() => enter(eng, clk)); if (now >= me.until) {
     try { await rank(eng, now); if (M.rank) await scan(eng, now); me.nf = 0; } catch { me.until = clk() + SW.backMs[Math.min(me.nf++, SW.backMs.length - 1)]; } // 실패하면 1분 → 2분 → 5분 쉼
-    if (M.rank) await go(() => enter(eng, clk)); } await go(() => swAsk(eng, now)); } finally { me.busy = false; }
+    if (M.rank) await go(() => enter(eng, clk)); } if (!swingC(eng?.cfg)) await go(() => swAsk(eng, now)); } finally { me.busy = false; }
 }
 export function swInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.__swgIn || typeof P.tick !== 'function') return; P.__swgIn = 1; const tk = P.tick; let t0 = 0, b0 = 0;
@@ -163,10 +173,15 @@ export function swInstall(Engine) {
 }
 
 // ── 화면 ──
-const WHY = { late: '10분 넘음', full: '자리 4개 다 참', cool: '3일 쉼', warn: '빗썸 유의 종목', spr: '호가 차이 큼', depth: '호가 모자람', net: '빗썸 연결 안 됨' };
+const WHY = { late: '10분 넘음', full: '자리 4개 다 참', cool: '3일 쉼', warn: '빗썸 유의 종목', spr: '호가 차이 큼', depth: '호가 모자람', net: '빗썸 연결 안 됨', held: '이미 가진 코인', busy: '다른 주문 중', gate: '안전장치가 막음', meet: '회의에서 안 사기로 함', off: '근무 전' };
 const nm = m => String(m).replace(/^KRW-/, '').replace(/[^A-Z0-9]/g, ''), cl = v => (v > 0 ? 'zup' : v < 0 ? 'zdn' : ''), day = t => { const d = new Date(t + 9 * H).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; }, sec = s => (s == null ? '–' : s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`);
 export function swCard(cfg, { art = '', badge = '' } = {}) {
   const hd = `<div class="zc"><div class="zh">${art}<h3>🌊 스윙 엔진</h3>${badge}</div>`; if (!swOn(cfg)) return `${hd}<p class="empty">⚙ 설정에서 꺼 두었어요.</p></div>`;
+  if (swingC(cfg)) { // 🌊 v228.288 실전 C안
+    const b = swBook(), L = b.rows.filter(r => ['live', 'miss', 'wait'].includes(r.s)).slice(-8).reverse();
+    return `${hd}<p><b>실전이에요. 한 번에 6,000원씩 사요.</b></p><p class="note">거래대금 상위 ${SW.top}개 코인이 20일 최고가를 넘고, 비트코인이 50일 평균 위면 회의를 열어요. 4명이 투표하고, 사기로 하면 승우가 스윙으로 사요. 손절 −1.2%, 24시간 뒤 +${SW_ABC.flat}%가 안 되면 정리, 아니면 72시간까지 들고 가요. 동시에 ${SW_RISK.maxOpen}개, 같은 코인은 3일 쉬어요.</p><p class="note">가상 매매와 A·B·C 비교는 꺼졌어요.</p>`
+      + (L.length ? `<b>최근 신호</b>${L.map(r => `<div class="zw"><div><b>${nm(r.m)} · ${{ live: '샀음', miss: '안 삼', wait: '회의 중' }[r.s]}</b><span>${r.s === 'live' ? '' : WHY[r.y] || ''}</span></div><small>${day(r.T)}</small></div>`).join('')}` : `<p class="empty">${b.since ? '아직 신호가 없어요.' : '빗썸 시세를 받는 중이에요.'}</p>`) + '</div>';
+  }
   const b = swBook(), g = swGate(b.rows), goal = g.n >= SW_GATE.n ? SW_GATE.n2 : SW_GATE.n, O = b.rows.filter(r => r.s === 'open'), K = b.rows.filter(r => r.s === 'done' || r.s === 'miss').slice(-8).reverse(), left = g.C.filter(c => !c[2]).length, row = (k, v, c = '') => `<tr><td>${k}</td><td class="${c}">${v}</td></tr>`;
   const say = g.ok ? '✅ 관문을 다 넘었어요. 초소액 실전을 검토할 때예요.' : !b.since ? '빗썸 시세를 받는 중이에요.' : !g.n && !O.length ? '신호를 기다려요. 한 달에 9건쯤이라 며칠 없을 수도 있어요.' : `관문 ${g.C.length}개 중 ${left}개 남았어요.`;
   return `${hd}<p class="note">1단계 · 가상 매매만 해요. 진짜 주문은 안 나가요.</p><p><b>${say}</b></p><p class="note">끝난 거래 ${g.n}/${goal}건</p><div class="zp"><i style="width:${Math.min(100, Math.round(g.n / goal * 100))}%"></i></div>`

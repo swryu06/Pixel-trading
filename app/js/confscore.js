@@ -25,7 +25,7 @@ export function csScore({ mtf = null, total = null, pn = null, spr = null } = {}
 }
 export const csBand = s => { for (let i = 0; i < CS.bands.length - 1; i++) if (s < CS.bands[i + 1]) return i; return CS.bands.length - 2; };
 
-export const csOn = cfg => cfg?.confScore !== 'off';
+export const csOn = cfg => cfg?.confScore !== 'off' && cfg?.swingC === 'off'; // v228.288 스윙 실전 구조에서는 그림자 기록을 끔
 export const csPred = p => csScore({ mtf: p?.mtf, total: p?.total, pn: p?.pn, spr: p?.rk?.spread });
 export const csBook = () => { let v; try { v = load(CSK.key, null); } catch { v = null; } return { since: +v?.since || 0, rows: Array.isArray(v?.rows) ? v.rows : [] }; };
 // 산 때 점수: 15분 안 점수판 재료가 있으면 그것 · 없으면 그때까지 닫힌 봉으로 차트 방향·흔들림만

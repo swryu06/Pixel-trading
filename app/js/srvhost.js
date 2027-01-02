@@ -1047,7 +1047,7 @@ export function makeSrvHost({ engine, S, ls, ver = () => '', logs = () => [], tr
           case 'ackAudit': if (arg?.m) delete mism[String(arg.m)]; else for (const k of Object.keys(mism)) delete mism[k]; return { ok: true, msg: '확인했어요' };
           // 서버 프로그램만 씀: 새 매수·회의 막기 · 손절·매도는 그대로 (저장 안 함)
           case 'drain': drain(); return { ok: true, msg: '새 매수 막음', run: runNow() };
-          case 'exitOnly': drain('서버가 전부 팔고 끄는 중'); return { ok: true, msg: '새 매수 막음', run: runNow() };
+          case 'exitOnly': drain('서버 업데이트 또는 끄는 중 · 새 매수만 멈춤'); /* 업데이트도 끄기도 이 명령을 씀 · '팔고 끄는 중'은 틀린 말이었음 */ return { ok: true, msg: '새 매수 막음', run: runNow() };
           case 'undrain': return { ok: true, msg: undrain() ? '원래대로' : '그대로', run: runNow() };
           case 'reload': case 'update': try { ebAdd('i', 'start', `☁️ 서버 앱 ${name === 'update' ? '새 버전 받기' : '새로고침'} 요청`); ebFlush(); } catch { /* 기록만 · 🧯 v228.20 새로고침 전에 오류함 저장 */ } setTimeout(function wait(n = 0) { const go = legacyReloadGo(api.idle(), srvBusy(engine), n); if (go === 'go') { let b = null; try { b = api.idle() ? bak()?.before?.('upd') : null; } catch { b = null; } Promise.race([Promise.resolve(b), new Promise(r => setTimeout(r, 8000))]).catch(() => {}).then(() => reload()); } else if (go === 'wait') setTimeout(() => wait(n + 1), 1000); else log('⏳ 서버 새로고침을 30분 기다렸지만 주문이 계속이라 그만둠 (다시 보내 주세요)'); }, 300); save(); return { ok: true, msg: '새로고침할게요' }; // 🐞 v228.16 예전 서버가 보낸 것만 · 🔄 v228.35 주문 도중엔 절대 안 함 (legacyReloadGo)
           case 'settings': {

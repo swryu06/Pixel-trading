@@ -11,7 +11,7 @@ export const C4 = frz({
   c: { shake: 35, hot: 3, max: 6, good: 0.54, low: 0.36 /* 왕복 비용 0.18% 의 3배 · 2배 */, crowdUp: 1.5 /* 커뮤니티 과열은 1시간에 이만큼 오른 뒤만 (3%부터는 어차피 반대) */, surge: 5, rank: 3, greed: 80 },
   d: { r5: -3 },
   q: { buys: 2, sum: 0.8, alt: 0.7, w: 0.5 },
-  freshMs: 15e3, againMs: 30 * 60e3, stopMs: 30 * 60e3, histMs: 10 * 60e3,
+  freshMs: 15e3, againMs: 30 * 60e3, stopMs: 30 * 60e3, histMs: 10 * 60e3, btcMs: 30 * 60e3, btcDays: 50,
 });
 export const KEY4 = Object.freeze(['TARO', 'DIANA', 'VIBE', 'NOVA']); // A · B · C · D
 const V = (who, vote, why, o = {}) => ({ who, vote, why, veto: null, miss: [], ...o }), lost = o => Object.entries(o).filter(([, v]) => !num(v)).map(([k]) => k);
@@ -62,12 +62,18 @@ export function team4([A, B, C, D]) {
 
 // ── 봉 받기 (기억: 코인 10분) ── 만들어지는 봉은 뺌 · 못 받으면 null (회의는 결측으로 봄)
 //  🔧 v228.286 api.candles 는 오래된 봉 먼저 (bithumb.js asBars 가 이미 뒤집음) · 예전엔 최신 먼저로 읽어 기울기가 거꾸로였음
-const M = { h: new Map() }; export const c4Reset = () => { M.h.clear(); };
+const M = { h: new Map(), b: null }; export const c4Reset = () => { M.h.clear(); M.b = null; };
 const up = (raw, n) => arr(raw).slice(-(n + 1), -1);
 export async function histOf(api, m, now = Date.now()) {
   const o = M.h.get(m); if (o && now >= o.at && now - o.at < C4.histMs) return o.v; if (typeof api?.candles !== 'function') return null;
   const [a, b] = await Promise.all([api.candles(m, 240, 12).catch(() => null), api.candles(m, 'day', 22).catch(() => null)]); if (!Array.isArray(a) || !Array.isArray(b)) return null;
   const v = { c4: up(a, 10).map(k => +k.trade_price), d1: up(b, 20).map(k => [+k.high_price, +k.trade_price]) }; M.h.delete(m); M.h.set(m, { at: now, v }); while (M.h.size > 80) M.h.delete(M.h.keys().next().value); return v;
+}
+// 🪙 v228.288 비트코인이 50일 평균 위인가 → true | false | null 모름 (닫힌 하루봉 50개 · 30분 기억 · 봉은 오래된 것 먼저)
+export async function btcUp50(api, now = Date.now()) {
+  if (typeof api?.candles !== 'function') return null;
+  if (!(M.b && now >= M.b.at && now - M.b.at < C4.btcMs)) { const d = await api.candles('KRW-BTC', 'day', C4.btcDays + 2).catch(() => null), c = up(d, C4.btcDays).map(k => +k.trade_price), px = +arr(d).at(-1)?.trade_price; M.b = c.length === C4.btcDays && c.every(v => v > 0) && px > 0 ? { at: now, up: px > avg(c) } : null; }
+  return M.b ? M.b.up : null;
 }
 // 이 코인의 지난 매매 → { stopCool: 손절 뒤 30분, again: 회의로 산 지 30분 } (같은 코인만)
 export function coinRest(trades, m, now = Date.now(), pos = []) {
