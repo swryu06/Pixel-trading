@@ -9,7 +9,7 @@
 //  따로 끄기: meetOne(회의 길) · gichanAi(기찬 AI) · meetKrw(금액) 은 서로 영향 없음
 //  손절선은 올리기만 · 스윙 실전은 20일 최고가 돌파(C안)만: 4명 투표 → 승우가 살지 말지 → 스윙·스캘핑 고름 · 회의는 비트코인 50일 평균 위에서만 삼 · 독립 수급(rsflow.js)만 예외 (v228.288)
 import { load, save, append, roWatch } from './store.js';
-import { roundTripPct } from './risk.js';
+import { roundTripPct, openSlots } from './risk.js';
 import { SCALP } from './sim.js';
 import { mcJudge, decide_risk_verdict, calc_bear_risk, mcCfg, mcSave, chartIn, flowIn, futIn } from './meetcode.js';
 import { sameHeld } from './acesign.js';
@@ -20,7 +20,9 @@ import { C4, crewA, crewB, crewC, crowdHot, crewD, taroCard, taroSay, dianaCard,
 import { SK4, throttle, skNew } from './streak4.js';
 import { RS, rsScan, rsSig, rsAdd, rsTick, rsHtml } from './rsflow.js'; // 💪 v228.288 독립 수급
 import { mnExtreme } from './minho.js';
-import { blitzPlan, guardCard, planSay, guardSay, oppStat, oppCard, oppSay, brakeCard, brakeSay, gateCard, gateSay, dayLeft } from './blitzplan.js'; // 📝 v228.291
+import { blitzPlan, guardCard, planSay, guardSay, oppStat, oppCard, oppSay, brakeCard, brakeSay, gateCard, gateSay, dayLeft, aceFirst, aceFinal, aceTag } from './blitzplan.js'; // 📝 v228.291
+import { scSee, scPut, scCards, cardCalls, scTick, scHtml } from './sellcards.js'; // 🎴 v228.292 매도 분석팀 카드 (실전 표)
+import { roomOf, roomSay, pmExit, btc60Of, aceChoice } from './sellroom.js'; // 🏛 v228.292 매도 토론·데스크·리스크·승우
 import { mcapOf } from './mcap.js'; // 🏥 재윤 카드 (받아 둔 값만)
 import { swSig, SW_RISK, SW_ABC } from './swing.js'; // 🌊 v228.288 C안 신호
 import { s4Add, s4Book, s4Put, s4Tick, s4Fail, s4Html, rndPick, cntKey } from './shadow4.js';
@@ -50,7 +52,7 @@ export const MO = frz({
 });
 // 거절 이유 코드
 export const REJECT = frz({
-  QUORUM: '찬성 2명 미달', TEAM_SUM: '합계 0.8 미달', MISSING: '자료가 빠짐', STOP_RR: '손익비가 안 나옴', INVALID: '강혁 무효화 가격이 이미 깨짐', FEE_DRAG: '오를 폭이 수수료를 못 넘음', WARNING: '유의 종목', STOP_COOL: '손절 뒤 30분 쉼', REENTRY: '산 지 30분이 안 됨', STALE_MARKET: '시세가 15초 넘게 늦음',
+  QUORUM: '찬성 2명 미달', TEAM_SUM: '합계 0.8 미달', MISSING: '자료가 빠짐', STOP_RR: '손익비가 안 나옴', INVALID: '강혁 무효화 가격이 이미 깨짐', FEE_DRAG: '오를 폭이 수수료를 못 넘음', RISK_GATE: '리스크팀 둘 다 거절 · 승우 확신 낮음', KILL: '새 매수 멈춤 중', WARNING: '유의 종목', STOP_COOL: '손절 뒤 30분 쉼', REENTRY: '산 지 30분이 안 됨', STALE_MARKET: '시세가 15초 넘게 늦음',
   CHASE: '이미 많이 오름 (추격 매수 차단)', NO_SIGNAL: '시완 신호 없음', TRIGGER_UNCONFIRMED: '신호는 있지만 확인이 안 됨', CALLS_LOW: '4명 중 살만하다가 모자람', DEBATE_FAIL: '반박을 못 넘음', MTF_LOW: '차트 방향이 안 맞음', SHAKE_HIGH: '흔들림 손절 확률이 높음', SELL_PRESSURE: '매도 쏠림',
   SPREAD_WIDE: '호가 차이가 큼', DEPTH_LOW: '매수 잔량이 모자람', WALL_NEAR: '가까운 매도벽', BAD_NEWS: '큰 악재', CRASH: '급락 중', COOLDOWN: '같은 신호 쉬는 시간', SLIPPAGE: '그새 값이 오름', REGIME_BLOCK: '시장 분위기', HELD: '이미 가진 코인', CLUSTER: '가진 코인들과 같이 움직임', MOMENTUM_WEAK: '단기 힘이 약함', SCHEMA_FAIL: '자료를 못 읽음', FUTURE_DATA: '나중 시각 자료가 섞임', SWING_SHADOW: '이 스윙 신호는 실전에 안 씀', SWING_FULL: '스윙 보유가 꽉 참', BTC_WEAK: '비트코인이 50일 평균 아래', BTC_MISSING: '비트코인 50일 평균을 못 읽음', CANNOT_BUY: '어차피 못 사요', MIN_ORDER: '나누면 5,000원 아래', SUB10M_ALT_GUARD: '알트 10분 안 (기록만)',
   DUPLICATE: '같은 신호로 이미 처리함', STALE_SNAPSHOT: '시세가 낡음', SYNC_MISMATCH: '앱 기록과 빗썸 잔고가 다름', API_BREAKER: 'API 오류가 이어져 쉼', STREAK_THROTTLE: '연속 손실이라 천천히', STOP_NOT_HIGHER: '손절선이 더 안 높음', NEEDS_STOP: '손절선을 못 올림', SHADOW: '기록만', LOG_ONLY: '기록만',
@@ -181,6 +183,7 @@ export function moTick(eng, now = Date.now()) {
   if (roWatch() || eng?.roOn) return; const q = arr(eng?.polls).at(-1), ok = q && now - q.at <= 90e3, cost = roundTripPct(eng?.cfg || {}), b = moBook(); let ch = false;
   for (const r of b.rows) { if (r.side !== 'B' || r.y !== undefined || r.x || !(r.px > 0) || now < r.t + MO.gradeMs) continue; const p = ok && now <= r.t + MO.dropMs ? +q.px?.[r.m] : 0; if (p > 0) { r.y = r2((p / r.px - 1) * 100 - cost); ch = true; } else if (now > r.t + MO.dropMs) { r.x = 1; ch = true; } }
   if (virtOn(eng?.cfg)) for (const s of b.sw) { if (s.r != null) continue; const p = ok ? +q.px?.[s.m] : 0, d = p > 0 ? (p / s.px - 1) * 100 : null, late = now - s.t >= MO.sw.ms; if (d == null) { if (now - s.t > MO.sw.ms * 2) { s.r = -cost; s.w = 'lost'; ch = true; } continue; } if (d <= -MO.sw.sp || d >= MO.sw.tp || late) { s.r = r2(d - cost); s.w = d <= -MO.sw.sp ? 'stop' : d >= MO.sw.tp ? 'target' : 'time'; s.e = now; ch = true; } }
+  try { const K = s4Book(); if (ok && scTick(K.sl, q.px, now)) s4Put(K, now); } catch { /* 기록만 */ }
   try { if (ok) rsTick(q.px, cost, now); } catch { /* 기록만 */ }
   try { if (evTick(eng, b, q && ok ? q.px : null, now)) ch = true; } catch { /* 기록만 */ }
   try { if (psTick(eng, b, ok ? q.px : null, now)) ch = true; } catch { /* 기록만 */ }
@@ -348,13 +351,13 @@ async function judge(ctx, d, c, say, cyc, now) {
   // ① 승우 1차: 살지 말지 → 스윙·스캘핑 → 가격 (20일 최고가 돌파(C안)면 스윙 · 스윙 자리가 다 찼거나 다른 스윙 신호면 같이 통과한 스캘핑 신호로)
   const wSw = M.primary.suggested_style === 'SWING', full = arr(ENG?.st?.positions).filter(p => p.big4?.c24).length >= SW_RISK.maxOpen, sw = M.primary.signal_code === 'SW_HI20' && !full, alt = wSw && !sw ? c.S.find(s => s.pass_bool && s.suggested_style === 'SCALP') : null, noSw = wSw && !sw && !alt ? (full && M.primary.signal_code === 'SW_HI20' ? 'SWING_FULL' : 'SWING_SHADOW') : '';
   if (T.ok && wSw && virtOn(ctx.cfg)) try { swingAdd({ m, px: F.px, sg: M.primary.signal_code }, now); } catch { /* 기록만 */ }
-  const Z = aceBuy(T, noSw ? { code: noSw, why: REJECT[noSw] } : null, alt ? { ...M, primary: alt } : M, sw ? { px: F.px, stop: F.px * (1 - ML.sw.sp / 100), target: F.px * (1 + ML.sw.tp / 100) } : { px: F.px, stop: Pn.stop, target: Pn.target }), tg = D0.arb.tags.length ? { tags: D0.arb.tags } : {}; if (Z.direction !== 'BUY') return { ...no(Z.code, Z.why, { ...o, ...tg }, 'ACE'), ...(T.ok ? {} : { quick: 1 }) };
+  const Z = aceBuy(T, noSw ? { code: noSw, why: REJECT[noSw] } : null, alt ? { ...M, primary: alt } : M, sw ? { px: F.px, stop: F.px * (1 - ML.sw.sp / 100), target: F.px * (1 + ML.sw.tp / 100) } : { px: F.px, stop: Pn.stop, target: Pn.target }), tg = D0.arb.tags.length ? { tags: D0.arb.tags } : {}; const a1 = aceFirst({ buy: Z.direction === 'BUY', swing: sw, buys: T.buys, conv: nn(bv?.conv), risk: nn(ev?.downside_risk), code: (alt || M.primary).signal_code, why: Z.direction === 'BUY' ? `${KO[(alt || M.primary).signal_code]} · 찬성 ${T.buys}명` : Z.why }); if (s4) s4.a1 = a1; if (Z.direction !== 'BUY') return { ...no(Z.code, Z.why, { ...o, ...tg }, 'ACE'), ...(T.ok ? {} : { quick: 1 }) };
   const sig = alt || M.primary, sp = sw ? ML.sw.sp : Pn.sp, tp = sw ? ML.sw.tp : Pn.tp, stopPx = Z.stop, tgPx = Z.target, why = `${KO[sig.signal_code]} · 찬성 ${T.buys}명 · 합계 ${T.sum}`, bot = { ...o, ...tg, style: Z.style };
   if (live && evOf(nn(tp), sw)?.fee_drag_ok === false) return no('FEE_DRAG', REJECT.FEE_DRAG, bot, 'BEAR'); // 🧊 동헌: 비용 0.18% 미달
-  if (num(sp) && num(tp)) say('ACE', `1차) ${name}: 사자 (찬성 ${T.buys}명 · 합계 ${T.sum}) → ${sw ? '🌊 스윙' : '⚡ 스캘핑'}. ${r2(F.px)}원 · 손절 −${r2(sp)}%${sw ? ` · 24시간 뒤 +${SW_ABC.flat}% 안 되면 정리 · 최대 72시간` : ` · 목표 +${r2(tp)}%`}. ${sw ? '리스크팀' : '블리츠가드'} 검열 부탁해요`);
+  if (num(sp) && num(tp)) say('ACE', `1차) ${name}: 사자 (찬성 ${T.buys}명 · 합계 ${T.sum}) → ${sw ? '🌊 스윙' : '⚡ 스캘핑'}. ${r2(F.px)}원 · 손절 −${r2(sp)}%${sw ? ` · 24시간 뒤 +${SW_ABC.flat}% 안 되면 정리 · 최대 72시간` : ` · 목표 +${r2(tp)}%`}. ${sw ? '리스크팀' : '블리츠가드'} 검열 부탁해요 (${aceTag(a1.tag)}${a1.confidence == null ? '' : ` · 확신 ${a1.confidence}`})`);
   // ② 검열: 스캘핑 → 블리츠가드(도윤) · 스윙 → 리스크팀(서진 절대 차단 4개 → 민호 급락·추격·손익비 → 태오 연패·자리) · 걸리면 안 삼
-  // ⚖ 리스크 위원회: 태오(기회) · 민호(제동) → 서진(정리) · 의견·기록만: 점수·찬성표·금액에 안 들어가고 매수를 막지도 풀지도 않음 (막는 것은 아래 기존 거부선뿐)
-  const opp = g => { try { const conv = nn(bv?.conv), risk = nn(ev?.downside_risk), op = oppCard({ st: oppStat(T0, sig.signal_code, ctx.cfg?.mode === 'live' ? 'live' : 'dry'), g, conv, risk }), bk = brakeCard({ g, conv, risk, feeOk: ev?.fee_drag_ok ?? null, left: dayLeft(ENG), slow: !!thNow(now).on }), rk = gateCard({ op, bk, conv }); if (s4) Object.assign(s4, { op, bk, rk }); say('AGGR', `${name}: ${oppSay(op)}`); say('CONS', `${name}: ${brakeSay(bk)}`); say('NEUT', `${name}: ${gateSay(rk)}`); } catch { /* 기록만 */ } };
+  // ⚖ 리스크 위원회: 태오(기회) · 민호(제동) → 서진(정리) · 점수·찬성표·금액에 안 들어감 · 서진이 통과 못 함일 때만 승우 2차가 확신을 보고 정함 (v228.292) · 나머지 막는 것은 아래 기존 거부선
+  let rk0 = null; const opp = g => { try { const conv = nn(bv?.conv), risk = nn(ev?.downside_risk), op = oppCard({ st: oppStat(T0, sig.signal_code, ctx.cfg?.mode === 'live' ? 'live' : 'dry'), g, conv, risk }), bk = brakeCard({ g, conv, risk, feeOk: ev?.fee_drag_ok ?? null, left: dayLeft(ENG), slow: !!thNow(now).on }), rk = gateCard({ op, bk, conv }); rk0 = rk; if (s4) Object.assign(s4, { op, bk, rk }); say('AGGR', `${name}: ${oppSay(op)}`); say('CONS', `${name}: ${brakeSay(bk)}`); say('NEUT', `${name}: ${gateSay(rk)}`); } catch { /* 기록만 */ } };
   // 📝 다인 계획표 → 도윤 검사표 (말·기록만)
   const zp = sw ? null : blitzPlan({ code: sig.signal_code, px: F.px, stop: stopPx, ready: sig.pass_bool !== false }), gp = sw ? null : guardCard({ g: G, sp: nn(sp) }); if (zp) { say('INSP', `${name}: ${planSay(zp)}`); if (s4) Object.assign(s4, { zp, gp }); }
   if (!sw) { if (alt && recall(T0, m, sig.signal_code, sig.cooldown_sec, now).cool) return no('COOLDOWN', REJECT.COOLDOWN, bot); if (G) { opp(G); return no(G.code, G.why, bot); } say('BGRD', `${name}: ${guardSay(gp)}`); opp(null); }
@@ -364,7 +367,8 @@ async function judge(ctx, d, c, say, cyc, now) {
     say('AGGR', `${name}: ✅ 통과. 스윙 자리 ${arr(ENG?.st?.positions).filter(p => p.big4?.c24).length}/${SW_RISK.maxOpen}`); opp(null);
   }
   // ③ 승우 최종 결재
-  say('ACE', `✅ 최종) ${name} 매수 결재. ${why} (${sw ? '스윙' : '스캘핑'} · ${won(ML.krw)}원)`);
+  const a2 = aceFinal({ a1, rk: rk0, kill: !!ENG?.st?.kill, slots: openSlots(arr(ENG?.st?.positions)) + 1, maxOpen: nn(ctx.cfg?.maxOpen), krw: ML.krw }); if (s4) s4.a2 = a2; if (!a2.final_approve) return no(a2.code, a2.reason, bot, 'ACE');
+  say('ACE', `✅ 최종) ${name} 매수 결재 (${a2.reason}). ${why} (${sw ? '스윙' : '스캘핑'} · ${won(ML.krw)}원)`);
   return { ...base, ...(s4 ? { s4: { ...s4, b: 1 } } : {}), decision: 'BUY', reason: 'line', why, style: Z.style, ...(sw ? { c24: 1 } : {}), sg: sig.signal_code, b50: c.b50, ...(sig.signal_code === RS.code ? { tag: RS.tag } : {}), line: `🪑 매수: ${why}`, row: rowB(c, 'BUY', null, { ...o, style: Z.style, sp: r2(sp), tp: r2(tp) }), mlr: mlr(1, why), plan: { stop_price: stopPx, target_price: tgPx, sp, tp, size_pct: 100, entry_style: 'market' },
     zen: { verdict: 'BUY', zo: 1, dain: 1, thesis: why, invalidation: `손절 −${r2(sp)}%`, key_evidence: [], risk_codes: [] }, guard: { approve: true, size_multiplier: 1, premortem: '', summary: why, team: {} }, ace: { decision: 'BUY', confidence: 0, noCal: true, code: true, summary: why, risk_codes: [] } };
 }
@@ -404,8 +408,8 @@ export function calls4S(f) {
 export const trailOf = f => r2(Math.min(MO.sell.trailMax, Math.max(MO.sell.trailMin, 2 * (f.rng || 0), 3 * (f.sp || 0)))); // 추적 폭: 1분봉 평균 폭의 2배 · 호가 차이의 3배 · 아무리 좁아도 0.5%
 const upStop = (pos, px, want) => { const s = Math.min(want, px * (1 - MO.sell.gapPct / 100)); return s > (+pos.stop || 0) ? s : null; }; // 올리기만 · 지금 값에 바짝 안 붙임
 // 승우 판결 (순수) → { action, stop?, trail?, shadow[], why, fallback? }
-export function aceSell(pos, f, S, { target = false, krw = 0, cost = 0.18, now = Date.now() } = {}) {
-  const C = calls4S(f), out = Object.values(C).filter(c => !c.ok).length, p = S[0], strong = !!p && !!JH_SIG[p.signal_code]?.strong, be = pos.entry * (1 + cost / 100), cool = now - Math.max(+pos.openedAt || 0, +pos.moAt || 0) < MO.sell.actCoolMs;
+export function aceSell(pos, f, S, { target = false, krw = 0, cost = 0.18, now = Date.now(), cards = null } = {}) {
+  const C = cardCalls(calls4S(f), cards), out = Object.values(C).filter(c => !c.ok).length, p = S[0], strong = !!p && !!JH_SIG[p.signal_code]?.strong, be = pos.entry * (1 + cost / 100), cool = now - Math.max(+pos.openedAt || 0, +pos.moAt || 0) < MO.sell.actCoolMs;
   const shadow = [], R = (action, why, o = {}) => ({ action, why, calls: C, cnt: `${4 - out}:${out}`, shadow, ...o }), tr = trailOf(f);
   if (out <= 1 && f.net > 0) shadow.push({ action: 'EXTEND_TARGET', blocked_by_gate: 'SHADOW' });
   const arb = debate_arbiter({ side: 'S', yes: 4 - out }); // 2:2 면 안 팖 (KEEP)
@@ -440,6 +444,12 @@ const MEM = new Map(); // 보유마다: 지난 확인 시각 · 마지막 숫자
 const WAIT = new Set(); export const moReset = () => { MEM.clear(); WAIT.clear(); };
 const newsOf = pos => { try { const a = +pos.openedAt || 0; return arr(load('newsLog', [])).some(x => x?.m === pos.market && +x.at > a - 600e3 && +x.at <= Date.now() && nlSevere(x)) ? 'BLOCK_BAD_NEWS' : null; } catch { return null; } };
 const costOf = eng => roundTripPct(eng.cfg);
+// 🎴 분석팀 카드 받기 (2.5초까지) → 그 사이 바뀐 지금 값으로 손익을 다시 셈 · 꺼져 있거나 못 받으면 예전 표 · 그동안에도 손절·목표가는 따로 바로 나감
+async function sellCards(eng, pos, f) {
+  if (!cardOn(eng.cfg)) return { f, cards: null };
+  let cards = null; try { cards = await scCards(eng, { m: pos.market, entry: pos.entry, px: f.px, opened: +pos.openedAt || Date.now(), hv: f.news === 'BLOCK_BAD_NEWS' ? '큰 악재' : '', f: { r5: f.r5 }, mood: cmOf(pos.market), arts: ngArts({ market: pos.market, name: pos.name }) || [] }); } catch { cards = null; }
+  const px = +eng.prices?.[pos.market] || f.px; return { cards, f: px === f.px ? f : { ...f, px, gain: r2((px / pos.entry - 1) * 100), net: r2((px / pos.entry - 1) * 100 - costOf(eng)) } };
+}
 // 20초마다 (신호가 막 보이면 10초 뒤 다시 확인)
 export async function moWatch(eng, pos, px, now = Date.now()) {
   const M = MEM.get(pos.id) || {}; if (now - (M.at || 0) < (M.hot ? MO.sell.againMs : MO.sell.everyMs) ) return null; M.at = now; MEM.set(pos.id, M); while (MEM.size > 60) MEM.delete(MEM.keys().next().value);
@@ -448,22 +458,31 @@ export async function moWatch(eng, pos, px, now = Date.now()) {
   const [c1, ob] = await Promise.all([c1Of(eng, pos.market), eng.api.orderbook([pos.market]).catch(() => [])]), up = (eng.cfg.upbit !== false && eng.up?.drop?.(pos.market, now)) || (eng.cfg.binance !== false && eng.bn?.drop?.(pos.market, now)) || null;
   const f = feat1(pos, +eng.prices?.[pos.market] || px, { c1, book: bookImbalance(arr(ob)[0]), btcHist: eng.btcHist || [], news: newsOf(pos), upDrop: up, now, cost: costOf(eng) }), S = jihunSignals(f); M.f = f; M.seen = confirmTwice(S, M.seen, now); M.hot = S.length > 0 && !S.some(s => s.pass_bool);
   const P = S.filter(s => s.pass_bool); if (!P.length) return null;
-  return moSell(eng, pos, f.px, { f, S: P, all: S, now });
+  const cd = await sellCards(eng, pos, f); return moSell(eng, pos, cd.f.px, { f: cd.f, S: P, all: S, now, cards: cd.cards });
 }
 // 회의 한 번 (AI 0 · 기다림 없음)
-export async function moSell(eng, pos, px, { f, S, all = S, target = false, now = Date.now() }) {
+export async function moSell(eng, pos, px, { f, S, all = S, target = false, now = Date.now(), cards = null }) {
   eng.sellBusy ||= new Set(); if (eng.sellBusy.has(pos.id) || eng.closing?.has(pos.id) || !eng.st.positions.includes(pos)) return null;
-  eng.sellBusy.add(pos.id);
+  eng.sellBusy.add(pos.id); let sc = null; // 🎴 분석팀 카드용 사진 (주문이 끝난 뒤에만 씀)
   try {
     const say = (w, t) => { try { eng.ui?.say?.(w, t); } catch { /* 말만 */ } }, cost = costOf(eng), krw = (+pos.qty || 0) * px, head = target ? '목표가 도달' : `${JH_SIG[S[0].signal_code].ko}${S.length > 1 ? ` 외 ${S.length - 1}` : ''} (${S[0].reason_tags[0]})`;
     if (futureLeak({ f, S }, now).length) { moAdd([{ side: 'S', m: pos.market, pid: pos.id, triggered_signals: [], primary_signal: null, final_action: target ? 'EXIT_ALL' : 'KEEP', blocked_by_gate: 'FUTURE_DATA', px }], now); if (target) await eng.sellOrAsk(pos, 'target', px); return null; }
-    const a = aceSell(pos, f, S, { target, krw, cost, now }), C = a.calls, yes = Object.entries(C).find(([, c]) => c.ok), no = Object.entries(C).find(([, c]) => !c.ok);
+    let a = aceSell(pos, f, S, { target, krw, cost, now, cards }), room = null; const C = a.calls, yes = Object.entries(C).find(([, c]) => c.ok), no = Object.entries(C).find(([, c]) => !c.ok);
+    // 🏛 승우 1차 → 2차: 카드를 받은 회의만 (목표가 길·꺼 둔 때는 예전 그대로) · 파는 쪽으로만 바꾸고 손절선은 안 내림 · 반만 팔기 없음
+    const half0 = a.action === 'PARTIAL_SELL'; if (cards) try {
+      room = roomOf({ cards, out: Object.values(C).filter(c => !c.ok).length, base: a.action, why: a.why, s: { entry: pos.entry, px, gain: f.gain, net: f.net, peak: f.peak, heldMs: now - (+pos.openedAt || now), btc5: f.btc5, btc60: btc60Of(eng.btcHist, now), left: dayLeft(eng), target, sig: S[0]?.signal_code || '' } });
+      room.a2 = pmExit({ a1: room.a1, desk: room.ds, open: eng.st.positions.includes(pos), closing: !!eng.closing?.has(pos.id) });
+      if (room.a2.final_exit && a.action !== 'EXIT_ALL') { a = { ...a, action: 'EXIT_ALL', why: room.a2.reason }; delete a.stop; delete a.trail; delete a.more; }
+    } catch { room = null; }
+    if (cards && a.action === 'PARTIAL_SELL') a = { ...a, action: 'EXIT_ALL', why: '정리 3명' }; // 반만 팔기는 기록만 (실전은 전량)
+    if (room) Object.assign(room, { ch: aceChoice({ act: a.action, stop: a.stop, be: pos.entry * (1 + cost / 100), half: half0, net: f.net, desk: room.ds, rn: room.rn }) });
     pos.lastMeet = now; const alt = a.action === 'EXIT_ALL' ? (() => { try { return holdAlt(target ? 'target' : S[0].signal_code === 'JH_TTL_STALL' ? 'scalptime' : head, pos, px, cost, now); } catch { return null; } })() : null;
     if (!(target && a.action === 'EXIT_ALL')) { // 목표가 익절은 말도 줄이고 바로
       say('WATCH', `📡 ${pos.name} ${head} · 지금 ${sg(f.gain)}`); for (const [w, c] of Object.entries(C)) say(w, `${pos.name}: ${c.ok ? '⭕ 유지' : '❌ 정리'} · ${c.why}`);
-      say('BULL', `${pos.name} 버티기: 1) ${yes?.[1].why || '버틸 근거가 없어요'} 2) 손절선 ${px4(pos.stop)}원까지 ${sg((pos.stop / px - 1) * 100)}`); say('BEAR', `${pos.name} 정리: 1) ${no?.[1].why || '팔 근거가 약해요'} 2) 비용 빼면 ${sg(f.net)}`);
+      if (room) for (const [w, t] of roomSay(pos.name, room)) say(w, t); else { say('BULL', `${pos.name} 버티기: 1) ${yes?.[1].why || '버틸 근거가 없어요'} 2) 손절선 ${px4(pos.stop)}원까지 ${sg((pos.stop / px - 1) * 100)}`); say('BEAR', `${pos.name} 정리: 1) ${no?.[1].why || '팔 근거가 약해요'} 2) 비용 빼면 ${sg(f.net)}`); }
     }
-    const KA = { KEEP: '유지', EXIT_ALL: '전부 팔기', RAISE_STOP: '손절선 올리기', TRAIL_STOP: '추적 손절', HOLD_BEYOND_TP: '목표가 넘어 더 들고 가기', PARTIAL_SELL: '반만 팔기' }; say('ACE', `${pos.name}: ${KA[a.action] || a.action} (유지:정리 ${a.cnt}) · ${a.why}`);
+    sc = { m: pos.market, pid: pos.id, entry: pos.entry, px, opened: +pos.openedAt || now, act: a.action, ...(cards ? { use: 1, a0: aceSell(pos, f, S, { target, krw, cost, now }).action, room } : {}), sig: target ? 'TARGET' : S[0].signal_code, hv: f.news === 'BLOCK_BAD_NEWS' ? '큰 악재' : '', f: { r5: f.r5 } };
+    const KA = { KEEP: '유지', EXIT_ALL: '전부 팔기', RAISE_STOP: '손절선 올리기', TRAIL_STOP: '추적 손절', HOLD_BEYOND_TP: '목표가 넘어 더 들고 가기', PARTIAL_SELL: '반만 팔기' }; say('ACE', `${pos.name}: ${KA[a.action] || a.action} (유지:정리 ${a.cnt}) · ${a.why}${room ? ` · 확신 ${room.a1.confidence}${room.ch.shadow_action ? ' · 절반 익절도 좋아 보이지만 금액이 작아 기록만' : ''}` : ''}`);
     const act = { EXIT_ALL: 'sell', RAISE_STOP: 'stop', TRAIL_STOP: 'stop', HOLD_BEYOND_TP: 'run', PARTIAL_SELL: 'half', KEEP: a.more ? 'more' : 'hold' }[a.action], held = now - (+pos.openedAt || now), sub10 = a.action === 'EXIT_ALL' && held < MO.sell.sub10 && !/^KRW-(BTC|ETH|XRP|SOL)$/.test(pos.market);
     let hs = null; try { hs = target || !virtOn(eng?.cfg) ? null : hsSee(pos, f, S, a, now); if (hs) a.shadow.push(hs); } catch { /* 기록만 */ }
     try { moAdd([{ side: 'S', m: pos.market, pid: pos.id, triggered_signals: all.map(s => s.signal_code), primary_signal: S[0]?.signal_code || (target ? 'TARGET' : null), final_action: a.action, blocked_by_gate: a.blocked_by_gate || null, signals: all.map(sigRow), calls: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.ok ? 1 : 0])), cnt: a.cnt, shadow: a.shadow, ...(sub10 ? { note: 'SUB10M_ALT_GUARD' } : {}), px, net: f.net }], now);
@@ -476,7 +495,7 @@ export async function moSell(eng, pos, px, { f, S, all = S, target = false, now 
     if (a.trail) { pos.checked = true; pos.trailPct = a.trail; pos.peak = Math.max(+pos.peak || 0, px); if (a.action === 'HOLD_BEYOND_TP') pos.ran = true; }
     if (a.more) { pos.extendUntil = now + SELL.moreMin * 60e3; } if (a.action !== 'KEEP') pos.moAt = now;
     eng.save?.(); return { act, code: true };
-  } finally { eng.sellBusy.delete(pos.id); }
+  } finally { eng.sellBusy.delete(pos.id); if (sc) try { if (cards) scPut(sc, cards, now); else scSee(eng, { ...sc, mood: cmOf(sc.m), arts: ngArts({ market: sc.m, name: pos.name }) || [] }).catch(() => {}); } catch { /* 기록만 */ } }
 }
 // 엔진의 매도 회의 자리 → 새 회의 (목표가 · 20분 점검 · 그 밖의 알림)
 async function onSell(eng, pos, sig, px, now = Date.now()) {
@@ -488,7 +507,7 @@ async function onSell(eng, pos, sig, px, now = Date.now()) {
   if (sig === 'scalptime') {
     if (WAIT.has(pos.id) || pos.extendUntil > now) return null; WAIT.add(pos.id); try { // 5초 점검이 겹쳐도 한 번만
     const [c1, ob] = await Promise.all([c1Of(eng, pos.market), eng.api.orderbook([pos.market]).catch(() => [])]), f = feat1(pos, px, { c1, book: bookImbalance(arr(ob)[0]), btcHist: eng.btcHist || [], news: newsOf(pos), now, cost: costOf(eng) }); const S = jihunSignals(f, { stall: true }), M = S.filter(s => s.signal_code === 'JH_TTL_STALL');
-    return await moSell(eng, pos, px, { f, S: M, all: S, now }); } finally { WAIT.delete(pos.id); }
+    const cd = await sellCards(eng, pos, f); return await moSell(eng, pos, cd.f.px, { f: cd.f, S: M, all: S, now, cards: cd.cards }); } finally { WAIT.delete(pos.id); }
   }
   const M = MEM.get(pos.id) || {}; M.at = 0; MEM.set(pos.id, M); return moWatch(eng, pos, px, now); // 다른 장치가 부른 회의도 같은 확인을 거침
 }
@@ -522,7 +541,7 @@ export function moCard(cfg) {
   const hm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 16), AK = { BUY: '✅ 매수', HOLD: '안 삼', KEEP: '유지', EXIT_ALL: '전부 팔기', RAISE_STOP: '손절선 올림', TRAIL_STOP: '추적 손절', HOLD_BEYOND_TP: '목표가 넘어 보유', PARTIAL_SELL: '반만 팖' }, sgk = c => KO[c] || JH_SIG[c]?.ko || (c === 'TARGET' ? '목표가' : c || '–');
   return `<div class="zc"><h3>🪑 새 회의 기록</h3>${moOn(cfg) ? '' : '<p class="empty">⚙ 설정에서 꺼져 있어요.</p>'}<p class="note">최근 24시간: 신호 ${T.length}건 · 매수 ${T.filter(r => r.final_action === 'BUY').length}건${virtOn(cfg) ? ` · 스윙 가상 ${g.n}/${MO.sw.n}건${g.per == null ? '' : ` (1만원당 ${g.per > 0 ? '+' : ''}${g.per}원)`}` : ' · 비트코인이 50일 평균 아래면 독립 수급 신호만 사요'}</p>`
     + (Object.keys(by).length ? `<table class="zt"><tr><th>안 산 이유</th><th>건수</th></tr>${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<tr><td>${esc(REJECT[k] || k)} <small>${esc(k)}</small></td><td>${n}</td></tr>`).join('')}</table>` : '')
-    + (() => { try { return s4Html(); } catch { return ''; } })() + rsHtml(J.trades(), cfg?.mode || 'dry') + evHtml(b) + gradeHtml(b) + (b.rows.length ? `<details data-k="mo1"><summary>최근 회의 기록</summary>${b.rows.slice(-10).reverse().map(r => `<div class="zw"><div><b>${hm(r.t)} ${esc(String(r.m).slice(4))} ${esc(AK[r.final_action] || r.final_action)}</b></div><small>${r.side === 'B' ? '매수' : '매도'} 회의 · ${esc(sgk(r.primary_signal))}${r.cnt ? ` · ${esc(r.cnt)}` : ''}${r.blocked_by_gate ? ` · ${esc(REJECT[r.blocked_by_gate] || r.blocked_by_gate)}` : ''}</small></div>`).join('')}</details>` : '') + '</div>';
+    + (() => { try { return s4Html(); } catch { return ''; } })() + (() => { try { return scHtml(); } catch { return ''; } })() + rsHtml(J.trades(), cfg?.mode || 'dry') + evHtml(b) + gradeHtml(b) + (b.rows.length ? `<details data-k="mo1"><summary>최근 회의 기록</summary>${b.rows.slice(-10).reverse().map(r => `<div class="zw"><div><b>${hm(r.t)} ${esc(String(r.m).slice(4))} ${esc(AK[r.final_action] || r.final_action)}</b></div><small>${r.side === 'B' ? '매수' : '매도'} 회의 · ${esc(sgk(r.primary_signal))}${r.cnt ? ` · ${esc(r.cnt)}` : ''}${r.blocked_by_gate ? ` · ${esc(REJECT[r.blocked_by_gate] || r.blocked_by_gate)}` : ''}</small></div>`).join('')}</details>` : '') + '</div>';
 }
 const gradeHtml = b => { const C = callStat(b), A = afterStat(b), p = v => (v == null ? '–' : sg(v)), KN = { TARO: '민재', DIANA: '재윤', NOVA: '기찬 (막기만)', VIBE: '영민' }, WK = w => ({ stop: '손절', target: '목표가', meetsell: '매도 회의', meethalf: '반만 팔기', scalptime: '20분 점검', trailstop: '추적 손절' })[w] || w;
   return `<details data-k="mo3"><summary>4명 적중률 · ${Math.max(0, ...C.map(c => c.n))}건</summary><table class="zt"><tr><th>직원</th><th>맞음</th><th>찬성 뒤</th><th>찬성 아님 뒤</th></tr>${C.map(c => `<tr><td>${KN[c.k]}</td><td>${c.hit == null ? '–' : `${c.hit}%`}</td><td>${p(c.y)} <small>${c.yn}</small></td><td>${p(c.no)} <small>${c.nn}</small></td></tr>`).join('')}</table><p class="note">1시간 뒤 값에서 비용을 뺀 평균이에요. 기록만 하고 매매에는 안 써요.</p></details>`

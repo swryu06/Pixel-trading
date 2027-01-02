@@ -127,7 +127,7 @@ test('v228.291 태오 의견은 거절이어도 매수를 안 막고 · 막힌 �
   { const E0 = { st: { day: { startEquity: 1e6, realized: -99e3 }, positions: [] }, cfg: { dailyLossPct: 10 }, dayUnreal: () => 0 }; assert.equal(BP.dayLeft(E0) < 0.02, true); }
   a = await go(2); assert.equal(a.r.decision, 'BUY', last(a));
   a = await go(2, {}, { obk: { a: pickR().obk.a, b: Array.from({ length: 10 }, (_, i) => [1000 - i, i < 3 ? 3900 : 3e7]), sp: 0.1 } }); assert.equal(a.r.decision, 'HOLD'); assert.match(last(a), /막았지만/);
-  assert.doesNotMatch(read('app/js/meetone.js'), /OPP_REJECT|(op|bk)\.vote|rk\.(gate_pass|adj_conf)/);
+  assert.doesNotMatch(read('app/js/meetone.js'), /OPP_REJECT|(op|bk)\.vote|rk0?\.(gate_pass|adj_conf)/);
 });
 test('v228.291 리스크 세 명: 의견이 어떻든 표·합계·금액·매수가 같음 · 스윙에서 막혀도 기록됨', async () => {
   const S4 = await import('../../app/js/shadow4.js'), j = () => S4.s4Book().rows.findLast(r => r.k === 'j'); let a = await meet({}, {}, null), r = j(); assert.ok(r.bk.vote && r.op.vote); assert.equal(typeof r.rk.gate_pass, 'boolean'); assert.equal(a.r.plan.size_pct, 100); assert.equal(a.r.guard.size_multiplier, 1);
