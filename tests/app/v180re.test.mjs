@@ -182,7 +182,7 @@ test('🔧 폰 저장소로 켜졌어도 뒤에서 큰 저장소를 다시 열�
   assert.deepEqual(P.map(r => [r.at, r.xr]), [['T0', 0.5], ['T1', null], ['L0', null], ['M0', null]]);
   assert.equal(lsData.get('pt.preds'), undefined);
   assert.ok(S.RETENTION.preds.max > 4550, '큰 한도');
-  S.BIG.bootRetryMs = 60e3; S._resetBig();
+  S.BIG.bootRetryMs = 5e3; S._resetBig();
 });
 
 test('🔧 쓰기는 차례로: 두 번째 flush 는 앞의 쓰기가 끝난 뒤에야 true', async () => {

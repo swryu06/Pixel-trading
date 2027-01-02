@@ -42,3 +42,5 @@ html.fl{color-scheme:dark;background:#12121c;--bg:#12121c;--panel:#07070d;--pane
 html.fl .primary,html.fl .auto-card .go .start{background:#35b853!important;color:#06150a!important;border-color:#000!important;box-shadow:none!important}
 html.fl .bar .primary.running{background:#0d2a14!important;color:#4bd46a!important;border-color:#2a5a38!important}
 .fl-say{max-height:calc(6.75em + 10px)}
+html.fl .bar .primary.running{font-size:12.5px;letter-spacing:-.8px;white-space:nowrap;padding:2px 0}
+html.fl body::before{content:'';position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:#171724;z-index:19;pointer-events:none}

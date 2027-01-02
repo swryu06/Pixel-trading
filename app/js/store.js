@@ -248,7 +248,7 @@ const IDB_SET = new Set(IDB_KEYS);
 const BASE_BIG = new Set(IDB_KEYS); // 코드에 적힌 큰 기록 (켤 때 더 붙은 것과 구분)
 const addBig = k => { if (IDB_SET.has(k)) return false; IDB_SET.add(k); IDB_KEYS.push(k); return true; };
 const dropBig = k => { if (!IDB_SET.delete(k)) return; const i = IDB_KEYS.indexOf(k); if (i >= 0) IDB_KEYS.splice(i, 1); };
-export const BIG = { flushMs: 1500, timeoutMs: 4000, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 60e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (점점 길게)
+export const BIG = { flushMs: 1500, timeoutMs: 4000, srvTimeoutMs: 20e3, retryMs: 30e3, rescueRoom: 256 * 1024, bootRetryMs: 5e3, bootRetryMax: 15 * 60e3, bootRetryTimeoutMs: 30e3 }; // rescueRoom: 사본을 써도 폰 저장소에 남길 자리 (보유·일지용) · bootRetry: 폰 저장소로 켜진 뒤 큰 저장소 다시 열어 보기 (5초 뒤부터 점점 길게) · srvTimeoutMs: 서버는 켤 때 바빠 4초로는 모자람
 const big = { mode: 'wait', why: '', moved: [], merged: [], est: null, persisted: null, fails: 0, lastOk: 0, lastFail: 0, ro: false, lost: '', reopened: 0, rescued: [], retries: 0 }; // mode: wait(켜는 중) · idb · ls(예전대로) · ro: 다른 창이 주인 (이 창은 읽기만)
 let kv = null, timer = null, estAt = 0, kvFactory = null, reopening = null, rescueAt = 0, unlock = null, flushQ = Promise.resolve(), waitLock = null, bootTimer = null, hideOn = false;
 const dirty = new Set(), gone = new Set(), bootBad = new Map(), rescued = new Set();
@@ -484,9 +484,10 @@ export function mergeRaw(key, idbRaw, lsRaw, keepA = false) {
 }
 const withTime = (p, ms, on) => new Promise((ok, no) => { const t = setTimeout(() => { on(); no(new Error('시간 초과')); }, ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
 let readyP = null;
+const srvPage = () => { try { return ls?.getItem('pt.srvHost') === '1'; } catch { return false; } }; // srvhost.js SRV_HOST_KEY 와 같은 이름 (서로 부르지 않게 글자로)
 // 켜기: 엔진·회의보다 먼저 await · 실패해도 거절하지 않음 (예전대로 폰 저장소)
 //  🔧 v180 재검사: 폰 저장소로 켜졌으면 뒤에서 큰 저장소를 다시 열어 봄 (점점 길게) · 읽기만 하는 창은 주인 창이 닫히면 이어받음
-export function ready({ factory = globalThis.indexedDB, timeoutMs = BIG.timeoutMs, nav = globalThis.navigator } = {}) {
+export function ready({ factory = globalThis.indexedDB, timeoutMs = srvPage() ? BIG.srvTimeoutMs : BIG.timeoutMs, nav = globalThis.navigator } = {}) {
   if (readyP) return readyP;
   readyP = attempt({ factory, timeoutMs, nav, retry: false });
   return readyP;
@@ -582,7 +583,7 @@ function attempt({ factory, timeoutMs, nav, retry }) {
     return big;
   });
 }
-// 🔧 v180 재검사: 폰 저장소로 켜졌으면 뒤에서 다시 열어 봄 (1분 → 2분 → … 최대 15분) · 열리면 폰 저장소 기록을 합치고 증명 쉼을 풂
+// 🔧 v180 재검사: 폰 저장소로 켜졌으면 뒤에서 다시 열어 봄 (5초 → 10초 → … 최대 15분) · 열리면 폰 저장소 기록을 합치고 증명 쉼을 풂
 function retryBoot({ factory, nav }) {
   if (bootTimer || big.mode !== 'ls' || typeof factory?.open !== 'function') return;
   const ms = Math.min(BIG.bootRetryMax, BIG.bootRetryMs * 2 ** Math.min(big.retries, 8));

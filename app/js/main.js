@@ -29,7 +29,7 @@ import { rvParse } from './rvroom.js'; // 📚 v228.41 복기 결과 → 복기�
 import { upGet, parseNotices, _resetUpbit, marketEvents } from './upbit.js';
 // 조사 노트 안의 글도 영어 키 → 한국 이름 (url 은 그대로)
 const koDeep = v => typeof v === 'string' ? koNames(v) : Array.isArray(v) ? v.map(koDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'url' ? x : koDeep(x)])) : v;
-import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js';
+import { Engine, EXIT_LABEL, MODE_LABEL } from './engine.js'; import { lvInstall } from './lvhold.js';
 import { jhInstall, jhMode, jhSheetHtml } from './jhwatch.js'; // 📡 v228.45 지훈 업그레이드 (엔진에 기록 훅만 붙임 · engine.js 그대로)
 jhInstall(Engine.prototype);
 const ML = m => MODE_LABEL[m] || '가상';
@@ -255,7 +255,7 @@ import { makeYjsSwing } from './yjswing.js'; // 📒 v228.190 유진 주식 확�
 import { makeYjsPaper, yjpMode } from './yjspaper.js'; // 📒 v228.187 유진 주식 모의 매매 (진짜 주문 없음)
 import { makeYjsScan } from './yjsscan.js'; // 📈 v228.186 3단계 스캐너·지표 (거르기·보기만 · 주문 없음)
 import { setupSettingsUI } from './settingsui.js'; import { patchOf } from './settingsui.js'; import { crewHtml, crewState, selUse } from './crewnow.js'; // 👥 v228.89 // ⚙ v177 설정 화면 정리 (묶음·접기·찾기·바뀐 것만 보기 · 칸 이름·값은 그대로)
-// 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 4초 안에 예전대로 폰 저장소)
+// 💽 v180 큰 저장소(IndexedDB)의 기록을 메모리로 다 읽은 뒤에 시작 (엔진·회의보다 먼저 · 못 열면 폰 4초 · 서버 20초 뒤 예전대로 폰 저장소 · 5초 뒤부터 다시 열어 봄)
 await S.ready();
 window.__S = S; // 시험용 (기록 읽기 · 쓰기 바로 하기)
 // 🧾 v226.11 매매·회의 번호: 기록 속 가장 큰 번호를 바닥으로 · 번호 없는 예전 기록에 한 번만 번호 (다른 칸은 그대로) · 🪟 보기만 창은 안 씀
@@ -978,6 +978,7 @@ const ui = {
   meetEnd: o => { try { cncard?.end(+o?.at || 0); } catch { /* 🔄 v228.19 '✔ 끝' */ } try { if (o && S.srvView?.()) J.seeOutcome(+o.at || Date.now(), String(o.r ?? o.reason ?? '')); } catch { /* ☁️ v228.5 판정 상자 줄만 */ } try { const ko = r => J.OUTCOME_LABEL?.[r]?.[0] || ''; cncard?.out(o ? { ...o, r: o.r ?? o.reason, ko: o.ko || ko(o.r ?? o.reason), ...(o.m0 ? { ko0: o.ko0 || ko(o.r0) } : {}), ...(Array.isArray(o.x) ? { x: o.x.map(y => ({ ...y, ko: y.ko || ko(y.r) })) } : {}) } : null); /* ⏳ v228.127 막힌 이유: 엔진 GUARD 말(o.ko)이 있으면 그것 */ } catch { /* 🔍 v223 그림만 · 이름 없는 결과 코드는 카드가 '이유 기록 없음 (코드)' */ } },
   consensus: c => office.consensus?.(c) ?? floorCoin(c), // 🤝 v180 합의실: 분석 직원 6명 숫자 표지판 + 합의 카드 (회의실) // 📡 매도 회의: 지훈이 리스크팀 원탁으로 (태오·서진·민호와)
 };
+lvInstall(Engine); // 🎖 v228.283
 const engine = new Engine(ui);
 { const f = () => mnLoad().then(a => { if (!viewer?.on) for (const x of a) if (x.who !== 'CONS' || engine.cfg.minhoCode === 'haiku') ui.say(x.who, mnLine(x)); }).catch(() => { /* 지난 글 그대로 */ }); setTimeout(f, 3e3); setInterval(f, MN.everyMs); } // 📖 v228.255 기찬·영민·민호 매뉴얼 (manuals/*.md · 뒤에서만 확인)
 try { dhDeps({ brake: () => engine.brakeLevel || 'healthy' }); } catch { /* 📝 v228.39 다인 Haiku 그림자: 브레이커가 걸리면 안 부름 */ }
