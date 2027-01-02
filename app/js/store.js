@@ -795,8 +795,9 @@ export const DEFAULT_SETTINGS = {
   swingLab: 'shadow',            // 🌊 v228.273 스윙 엔진 1단계: 'shadow' 가상 매매 기록만 (진짜 주문 없음) | 'off' (swing.js)
   levLab: 'on',                  // 🎚 v228.269 실험실: 회의 매수 레버리지 비교 (기록만) 'on' | 'off' (levlab.js)
   meetOne: 'on',                 // 🪑 v228.277 통일된 코인 회의 (점수 없음 · AI 0번): 'on' | 'off' 예전 회의 4단계 + AI 매도 회의 (meetone.js)
-  meetKrw: '6000',               // 💰 v228.277 새 회의 주문 금액: 원 | 'risk' 비중대로 (한 번 손실 한도·한 코인 한도)
-  gichanAi: 'off',               // 📰 v228.277 기찬 AI: 'off' 규칙만 | 'on' 애매한 기사만 회의당 1번 (gichan.js)
+  meetKrw: '15000',              // 💰 v228.278 새 회의 주문 금액 (대표님 결정: 기본 15,000원): 원 | 'risk' 비중대로 (한 번 손실 한도·한 코인 한도)
+  gcV1: 1,                       // 📰 v228.278 새로 설치한 폰은 옮기기(gcMigrate) 필요 없음
+  gichanAi: 'on',                // 📰 v228.278 기찬 AI (대표님 결정: 켬): 'off' 규칙만 | 'on' 애매한 기사만 회의당 1번 (gichan.js)
   meetLine: 'on',                // 📏 v228.275 회의 매수 일직선 4단계 · 6,000원 고정: 'on' | 'off' 예전 회의 규칙 (meetline.js)
   siwanGate: 'on',               // 🔎 v228.270 정기회의엔 시완 점수 상위 20% 코인만 'on' | 'off' (meetsw.js)
   slRest: 'on',                  // 😴 v228.268 유진: 손절한 코인 30분 쉼 'on' | 'off' = 쉬지 않고 6,000원 (twotier.js)
@@ -1758,6 +1759,13 @@ export function sbMigrate(ls = LS) {
   try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.sbV1 >= 1) return false; sbFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
 }
 sbMigrate();
+// 📰 v228.278 기찬 AI 켜기 (대표님 결정 · 한 번만 · gcV1): v228.277 처음 값 'off' → 'on' · 회의 금액 처음 값 6,000원 → 15,000원 (다른 금액을 골랐으면 그대로) · 옮긴 뒤 ⚙에서 끄면 그대로 둠 · 예전 백업(backup.js)도 같은 규칙
+export function gcFixS(v) { if (!v || typeof v !== 'object') return v; v.gichanAi = 'on'; if (v.meetKrw == null || String(v.meetKrw) === '6000') v.meetKrw = '15000'; v.gcV1 = 1; return v; }
+export function gcMigrate(ls = LS) {
+  if (!ls) return false;
+  try { const raw = ls.getItem('pt.settings'); if (!raw) return false; const v = JSON.parse(raw); if (!v || typeof v !== 'object' || v.gcV1 >= 1) return false; gcFixS(v); ls.setItem('pt.settings', JSON.stringify(v)); return true; } catch { return false; }
+}
+gcMigrate();
 // 🔍 v228.103 다인 검사원 4명 정리 (대표님 결정 · 한 번만 · ipV2): 저장된 inspectPanel 을 'off' 로 (자동·그림자 다 · 겹치는 장치가 이미 함 · 대부분 '—')
 //  감사가 꺼지면 📏 임시 규칙 채점·🌫 회색 ×0.5 도 같이 쉼 (inspplus ydMode) · 옮긴 뒤 ⚙에서 다시 켜면 그대로 둠 (표시가 있어 다시 안 옮김) · 예전 백업(backup.js)도 같은 규칙
 export function ipFixS(v) { if (!v || typeof v !== 'object') return v; v.inspectPanel = 'off'; v.ipV2 = 1; return v; }

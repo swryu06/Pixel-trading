@@ -1,4 +1,4 @@
-// 📰 v228.277 기찬(NOVA) 뉴스 판정: 규칙 먼저 (0원) · 애매할 때만 조건부 AI (기본 꺼짐)
+// 📰 v228.277 기찬(NOVA) 뉴스 판정: 규칙 먼저 (0원) · 애매할 때만 조건부 AI (v228.278 기본 켬)
 //  판정: BLOCK_BAD_NEWS(큰 악재 · 막음) · BEARISH · NEUTRAL · BULLISH  /  kind: CLEAR(명확) · AMBIGUOUS(호재와 악재가 섞임) · HIGH_IMPACT_CANDIDATE(큰 낱말은 있는데 방향을 모름)
 //  AI 는 셋 다 맞을 때만: ① GICHAN_AI_ENABLED=true (앱은 크롬 안이라 환경변수가 없음 → ⚙ gichanAi 'on') ② AMBIGUOUS · HIGH_IMPACT_CANDIDATE ③ 한 회의에 한 번 · 같은 코인은 30분 재사용 · 8초 안
 //  뉴스 주소는 코드에 안 씀: config/news_feeds.json 또는 GICHAN_RSS_URLS

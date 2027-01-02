@@ -56,7 +56,7 @@ import { bsKnobs } from './buystr.js'; // 💪 v196 매수 강도 (기대 문턱
 import { isLowCut as isLowCut0, lcWhy, lcScore, lcRecord, lcSaveKrw } from './lowcut.js'; // 🤖 v226.32 코드 점수 1점 이하는 AI 안 부름
 import { isBigCap, BIG_SAY } from './bigcap.js'; // 🏦 대형 코인은 늘 진짜 승우 (1점 이하 거르기·코드 판정·승우 한도로 안 뺌)
 const isLowCut = (b, cut) => isLowCut0(b, cut) && !b?.su4 && !isBigCap(b?.market); // 🏦 대형 코인은 안 거름
-import { mlOn, mlMeet, moOn } from './meetline.js'; import { moMeet, moLock, vibeCode } from './meetone.js'; /* 🪑 v228.277 */ /* 📏 v228.275 */ import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
+import { mlOn, mlMeet, moOn } from './meetline.js'; import { moMeet, moLock, vibeCode, CMW, cmPicks, cmPut } from './meetone.js'; /* 🪑 v228.277 */ /* 📏 v228.275 */ import { mjMax, mjStop } from './multibuy.js'; // 🧾 v202 회의 한 번에 여러 코인 결재
 import { NG_PRE, NG_SELL, groundRep, ngCutNote, ngScore, aceGround, zenGround } from './numground.js'; // 📏 v206 수치 근거만 (지시문 한 줄 · 숫자 없는 + 점수 절반 · 승우·도현 확신 50 쪽으로)
 import { ngFlips, ngFlipNote } from './ngproof.js'; // 📏 v211 깎기 증명 (결정이 바뀌었을 회의만)
 import { s2MeetBonus } from './s2live.js'; // 🟢 v211 매매법 자기 실전 성적 10번↑ · 합계 ≥ 0 이면 작은 가점
@@ -776,7 +776,8 @@ async function moResearch(llm, ctx, io) {
   const lock = moLock(llm, ctx.cfg), cut = [...(() => { try { return chaseCut(ctx, io); } catch { return []; } })(), ...vetoPicks(ctx, io)], cutN = Object.fromEntries(cut.map(([p, v]) => [p.market, `코드 점검: ${v.why}`]));
   if (cut.length && !ctx.snap.picks.length) return { board: [], regime: 'risk_on', evidence: [], analysts: {}, decision: 'HOLD', reason: 'veto', veto: cut.map(([p, v]) => ({ market: p.market, ...v })), notes: cutN };
   const V = vibeCode(ctx), late = (p, ms) => { let t; return Promise.race([p, new Promise(r => { t = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(t)); };
-  const [g, k] = await Promise.all([late(gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), maxH: NEWS_SCALP.maxH }).catch(e => ({ articles: [], status: [], err: e.message })), 12e3), ctx.tapeRead ? late(ctx.tapeRead().catch(() => null), 12e3) : null]);
+  const cmJ = community(cmPicks(ctx.snap.picks), { cfg: ctx.cfg, withSocial: ctx.cfg?.social !== false, ...(ctx.communityFetch ? { fetchImpl: ctx.communityFetch } : {}) }).then(d => cmPut(d)).catch(() => null); // 🗣 v228.278 영민 심리 (숫자만 · 늦으면 다음 회의에 씀)
+  const [g, k] = await Promise.all([late(gatherNews(ctx.cfg, ctx.snap.picks, { ...(ctx.newsFetch ? { fetchImpl: ctx.newsFetch } : {}), maxH: NEWS_SCALP.maxH }).catch(e => ({ articles: [], status: [], err: e.message })), 12e3), ctx.tapeRead ? late(ctx.tapeRead().catch(() => null), 12e3) : null, late(cmJ, CMW.waitMs)]);
   if (ctx.newsFocus?.length && g) g.articles = withFocus(g.articles, ctx.newsFocus);
   for (const p of ctx.snap.picks) if (k?.data?.[p.market]) p.tape = k.data[p.market];
   const n = ngStart(ctx, g || { articles: [], status: [], err: '늦음' }, (g?.status || []).map(s => ({ name: s.name, ok: s.ok, n: s.n, err: s.err }))); // 기사 저장 (유진의 큰 악재 차단도 이것을 읽음)

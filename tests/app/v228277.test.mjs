@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
-delete process.env.GICHAN_AI_ENABLED; delete process.env.GICHAN_RSS_URLS;
+process.env.GICHAN_AI_ENABLED = 'false'; /* 기본 시험은 AI 0번 */ delete process.env.GICHAN_RSS_URLS;
 const S = await import('../../app/js/store.js'), L = await import('../../app/js/meetline.js'), O = await import('../../app/js/meetone.js'), G = await import('../../app/js/gichan.js'), A = await import('../../app/js/agents.js'), M = await import('../../app/js/meetcode.js'), N = await import('../../app/js/news.js');
 const { Engine } = await import('../../app/js/engine.js'); await new Promise(r => setTimeout(r, 600));
 const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8'), MIN = 60e3, clean = () => { mem.clear(); M._mcReset(); O.cbReset(); O.moReset(); G.gcReset(); };
@@ -53,10 +53,10 @@ test('나중 시각 자료 · 낡은 시세 · 못 읽은 시각이면 안 삼',
 test('기찬: 규칙 · AI 는 셋 다 맞을 때만', async () => {
   const now = Date.now(), a = (...T) => T.map(title => ({ title, at: now - MIN })), V = (...T) => G.gcRule(a(...T), now); assert.equal(G.gcRule([], now).verdict, 'NEUTRAL'); assert.equal(V('에이코인, 대형 은행과 제휴').verdict, 'BULLISH'); assert.equal(V('에이코인 거래지원 종료 공지').verdict, 'BLOCK_BAD_NEWS'); assert.equal(G.gcRule([{ title: '에이코인 거래지원 종료', at: now + 9e5 }], now).verdict, 'NEUTRAL', '나중 기사');
   const mix = a('에이코인, 대형 은행과 제휴', '에이코인 대량 매도에 급락'), amb = G.gcRule(mix, now); assert.equal(amb.kind, 'AMBIGUOUS', JSON.stringify(amb)); assert.equal(V('미국 SEC 에이코인 관련 발언').kind, 'HIGH_IMPACT_CANDIDATE');
-  let n = 0; const ask = async () => { n++; return { json: { verdict: 'BEARISH', why: 'w' } }; }, J = (arts, o = {}) => G.gcJudge({ market: 'KRW-A', arts, ask, cfg: {}, now, cyc: { n: 0 }, ...o });
+  delete process.env.GICHAN_AI_ENABLED; let n = 0; const ask = async () => { n++; return { json: { verdict: 'BEARISH', why: 'w' } }; }, J = (arts, o = {}) => G.gcJudge({ market: 'KRW-A', arts, ask, cfg: {}, now, cyc: { n: 0 }, ...o });
   G.gcReset(); await J(mix); await J(mix, { cfg: { gichanAi: 'on' } }); assert.equal(n, 1); await J(mix, { cfg: { gichanAi: 'on' } }); assert.equal(n, 1, '30분 재사용'); G.gcReset(); process.env.GICHAN_AI_ENABLED = 'false'; await J(mix, { cfg: { gichanAi: 'on' } }); assert.equal(n, 1); process.env.GICHAN_AI_ENABLED = 'true';
   for (const t of ['에이코인, 대형 은행과 제휴', '에이코인 거래지원 종료 공지', '평범한 소식']) await J(a(t)); assert.equal(n, 1, '명확하면 0번'); assert.equal((await J(mix)).verdict, 'BEARISH'); assert.equal(n, 2); G.gcReset(); assert.equal((await J(mix, { cyc: { n: 1 } })).verdict, 'NEUTRAL'); assert.equal(n, 2, '회의당 1번');
-  assert.equal((await J(mix, { ask: async () => { throw new Error('x'); } })).verdict, 'NEUTRAL'); G.gcReset(); assert.equal((await J(mix, { ask: () => new Promise(() => {}), tmoMs: -400 })).verdict, 'NEUTRAL'); delete process.env.GICHAN_AI_ENABLED;
+  assert.equal((await J(mix, { ask: async () => { throw new Error('x'); } })).verdict, 'NEUTRAL'); G.gcReset(); assert.equal((await J(mix, { ask: () => new Promise(() => {}), tmoMs: -400 })).verdict, 'NEUTRAL'); process.env.GICHAN_AI_ENABLED = 'false';
 });
 test('뉴스 주소: 파일이 예전 네 곳과 같음 · 환경변수 · 이상한 주소 거름 · 코드에 주소 없음', async () => {
   const f = G.feedsFrom(JSON.parse(read('app/config/news_feeds.json'))); assert.deepEqual(Object.keys(f), Object.keys(N.FEEDS)); for (const k of Object.keys(f)) assert.equal(f[k].path, N.FEEDS[k].path);
@@ -76,7 +76,7 @@ function eng(cfg = {}, st = {}) {
 }
 const R = (o = {}) => ({ ml: 1, mo: 1, sg: 'SW_FLOW_IMB', ts: Date.now(), decision: 'BUY', market: 'KRW-AAA', name: '에이', pick: pickR(), plan: { sp: 0.9, tp: 1.8, size_pct: 100 }, zen: { thesis: 't', invalidation: 'i' }, ace: { decision: 'BUY', confidence: 0 }, via: 'meet', ...o });
 test('금액: 설정대로 · 비중 · 한도 안 · 팔 때 5,000원 밑이면 안 삼', async () => {
-  for (const [k, w] of [['6000', 6000], ['20000', 20000], [undefined, 6000]]) { clean(); const x = eng({ meetKrw: k }); assert.equal(await x.e.propose(R()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [w]); assert.equal(x.e.st.positions[0].ai.sg, 'SW_FLOW_IMB'); }
+  for (const [k, w] of [['6000', 6000], ['20000', 20000], [undefined, 15000]]) { clean(); const x = eng({ meetKrw: k }); assert.equal(await x.e.propose(R()), 'buy', x.says.join('|')); assert.deepEqual(x.buys, [w]); assert.equal(x.e.st.positions[0].ai.sg, 'SW_FLOW_IMB'); }
   clean(); let x = eng({ meetKrw: 'risk' }); await x.e.propose(R()); assert.equal(x.buys[0], 280000, '한 코인 한도 40%'); clean(); x = eng({ meetKrw: 'risk', riskPerTradePct: 0.1 }); await x.e.propose(R()); assert.ok(x.buys[0] < 70000 && x.buys[0] > 50000, String(x.buys));
   clean(); x = eng({ meetKrw: '5000' }); assert.equal(await x.e.propose(R()), 'block'); clean(); x = eng({ meetKrw: '50000', maxPositionPct: 1 }); await x.e.propose(R()); assert.deepEqual(x.buys, [7000], '한도까지 줄임'); clean(); x = eng({ meetKrw: '20000' }); x.e.st.day.realized = -2e5; assert.equal(await x.e.propose(R()), 'block'); assert.equal(L.moMin(5990, 0.5), false); assert.equal(L.moMin(6000, 1.2), true); clean(); x = eng(); x.e.broker.cashKRW = async () => 5800; assert.equal(await x.e.propose(R()), 'block'); assert.deepEqual(x.buys, []); clean(); x = eng({ meetKrw: 'risk' }); x.e.dayUnreal = () => -104000; await x.e.propose(R()); assert.ok(!x.buys[0] || x.buys[0] < 100000, `열린 손실도 셈 ${x.buys}`);
 });
@@ -121,10 +121,10 @@ test('20분 점검: 한 번은 5분 더 · 두 번째는 팖', async () => { cle
 test('격리: 유진·데스크·직접·코드 매수·큰 코인은 예전 길 · 끄면 모두 예전 길', async () => {
   const c = { ...S.DEFAULT_SETTINGS, style: 'scalp', mode: 'live' }; assert.equal(O.moPos(pos(), c), true); for (const o of [{ via: 'desk', ai: {} }, { via: 'sqzh', ai: {} }, { via: 'tk:x', ai: {} }, { own: 1 }, { big4: 1 }, { mode: 'hand' }, { dk: {} }, { via: 'hunt', ai: {} }]) assert.equal(O.moPos(pos(o), c), false, JSON.stringify(o)); assert.equal(O.moPos(pos(), { ...c, meetOne: 'off' }), false);
   const q = [], e = { cfg: c, sellMeeting: (p, s) => { q.push(['m', p.via, s]); }, softWatch: p => { q.push(['w', p.via]); }, ui: {} }; O.moWrap(e); O.moWrap(e); e.sellMeeting(pos({ via: 'desk', ai: {} }), 'target', 1); e.softWatch(pos({ via: 'tk:x', ai: {} }), 1); assert.deepEqual(q, [['m', 'desk', 'target'], ['w', 'tk:x']]);
-  for (const f of ['meetone', 'gichan']) assert.ok(!/stock|toss|042700|VOO/i.test(read(`app/js/${f}.js`).replace(/^\/\/.*$/gm, '')), f);
+  for (const f of ['meetone', 'gichan']) assert.ok(!/stock|toss|042700|VOO/i.test(read(`app/js/${f}.js`).replace(/^\/\/.*$/gm, '').replace(/stocktwits/gi, '')), f);
 });
 test('스위치 셋은 서로 영향 없음', async () => {
-  const c = { ...S.DEFAULT_SETTINGS, style: 'scalp', mode: 'live' }; assert.deepEqual([c.meetOne, c.meetKrw, c.gichanAi], ['on', '6000', 'off']); assert.equal(L.moOn({ ...c, gichanAi: 'on', meetKrw: 'risk' }), true); assert.equal(G.gcOn({ ...c, meetOne: 'off' }), false); assert.equal(L.moSize({ ...c, maxPositionPct: 40, riskPerTradePct: 2, gichanAi: 'on' }, { equity: 7e5 }), 6000);
+  const c = { ...S.DEFAULT_SETTINGS, style: 'scalp', mode: 'live' }; assert.deepEqual([c.meetOne, c.meetKrw, c.gichanAi], ['on', '15000', 'on']); assert.equal(L.moOn({ ...c, gichanAi: 'on', meetKrw: 'risk' }), true); delete process.env.GICHAN_AI_ENABLED; assert.equal(G.gcOn({ ...c, meetOne: 'off' }), true); assert.equal(G.gcOn({ ...c, gichanAi: 'off' }), false); process.env.GICHAN_AI_ENABLED = 'false'; assert.equal(L.moSize({ ...c, maxPositionPct: 40, riskPerTradePct: 2, gichanAi: 'on' }, { equity: 7e5 }), 15000);
   clean(); const x = eng({ meetOne: 'off', meetKrw: '50000' }); await x.e.propose(R({ mo: undefined, sg: undefined })); assert.deepEqual(x.buys, [6000], '예전 길은 6,000원'); });
 test('손익 나누기: 합이 실제와 같음 · 1분·5분 뒤 · 채점', () => {
   const v = O.evSplit({ s: 1000, f: 1002, y0: 1.5, net: 0.9 }, 0.08); assert.ok(Math.abs(v.sig + v.mgmt + v.drag - 0.9) < 0.011); assert.ok(v.drag < 0);

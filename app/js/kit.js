@@ -98,7 +98,7 @@ function kitRows0(c, ctx) {
   add('spr', '📏 호가÷손절', () => { const g = sprGate(c); return [g.on ? `✓ ${g.cut} 넘으면 안 삼` : '꺼짐', g.gN ? `막은 ${g.gN}건` : '']; });
   add('drift', '⏱ 오른 코인 기다리기', () => { const d = driftGate(c), s = driftStats(); return [d.on ? '✓ 켬' : '꺼짐', s.n ? `짝 ${s.n}건 기다림 ${cv(s.mine)} vs 바로 ${cv(s.now)}` : `짝 0/${DRIFT.minN}건`]; });
   add('meetgate', '🚪 회의 문턱', () => {
-    if (c.meetGate === false) return ['⚙ 끔', ''];
+    if (c.meetGate === false) return ['⚙ 끔', '']; if (c.meetLine !== 'off' && c.meetOne !== 'off') return ['새 회의는 안 씀', '오른 코인은 회의가 막음'];
     const g = gateState(J.simcal(), undefined, { net: c.gateNet !== false, rt: roundTripPct(c) });
     return [g.on ? (g.cut === false ? '켬 · 안 뺌' : '✓ 켬') : '꺼짐', g.avg == null ? (g.n ? `채점 ${g.n}/${GATE.minN}건` : '') : `최근 ${g.n}건 ${cv(g.avg)}`];
   });

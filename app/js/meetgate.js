@@ -80,7 +80,10 @@ export function chaseWhy(p, P = GATE) {
 
 // 문턱 적용: { keep: 회의에 올릴 후보, cut: [[후보, 이유]] }
 //  🔧 v199 keepFn(p): true 면 안 뺌 (📐 기대 문턱을 넘은 자리 · 그 자리 1년 성적이 이미 추격·과열을 셈)
+// 🪑 v228.278 새 회의에서는 이 문턱을 안 씀 (대표님 결정) · 이미 많이 오른 코인은 새 회의가 코인마다 늘 막음 (simgate hotNow)
+export const GOFF = { fn: null };
 export function applyGate(picks, P = GATE, keepFn = null) {
+  try { if (GOFF.fn?.()) return { keep: [...(picks || [])], cut: [] }; } catch { /* 예전 문턱 그대로 */ }
   const keep = [], cut = [];
   for (const p of picks || []) { let k = false; try { k = !!keepFn?.(p); } catch { k = false; } const w = k ? '' : chaseWhy(p, P); if (w) cut.push([p, w]); else keep.push(p); }
   return { keep, cut };

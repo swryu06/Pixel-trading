@@ -22,6 +22,7 @@ import { nlSevere } from './newssev.js';
 import { bookImbalance } from './ta.js';
 import { SELL, holdAlt } from './sellmeet.js';
 import { hotNow } from './simgate.js';
+import { GOFF } from './meetgate.js';
 import * as J from './journal.js';
 
 const frz = o => { for (const v of Object.values(o)) if (v && typeof v === 'object') frz(v); return Object.freeze(o); };
@@ -64,13 +65,34 @@ export function futureLeak(o, at, path = '', out = [], deep = 0) {
 }
 
 // ── features_4pack: 기술 · 수급/호가 · 변동성 · 위험 (점수 없음 · 숫자만) ──
-export function features4(pick, { btc15 = null, regime = 'neutral', news = null, now = Date.now() } = {}) {
+// 🗣 v228.278 영민 심리: 공포·탐욕 지수 + 커뮤니티(인기 검색·투표·글 수)를 숫자로만 읽음 (AI 0 · 글 내용은 안 읽음)
+//  받는 일은 회의를 CMW.waitMs 넘게 안 붙잡음 · 늦게 온 것은 다음 회의에 씀 (ttl 안) · 못 받으면 모름 = 막지 않음
+export const CMW = frz({ waitMs: 4e3, ttlMs: 30 * 60e3, coins: 5, greed: 80, up: 3 /* 1시간 % */, surge: 5, n1h: 10, rank: 3, votes: 10, bear: 70 });
+const CMM = { fg: null, c: new Map() }; export const cmReset = () => { CMM.fg = null; CMM.c.clear(); };
+export function cmPut(d, now = Date.now()) {
+  if (d?.fearGreed && num(d.fearGreed.value)) CMM.fg = { at: now, v: d.fearGreed.value };
+  for (const [m, x] of Object.entries(d?.coins || {})) {
+    if (!x || !(x.trendingRank || x.votes || Object.keys(x.social || {}).length)) continue;
+    const S = x.social || {}, hot = [S.stocktwits, S.bluesky, S.mastodon].filter(s => num(s?.surge) && s.n1h >= CMW.n1h).map(s => s.surge), b = nn(S.stocktwits?.bull) || 0, r = nn(S.stocktwits?.bear) || 0;
+    CMM.c.delete(m); CMM.c.set(m, { at: now, rank: nn(x.trendingRank), up: nn(x.votes?.upPct), surge: hot.length ? Math.max(...hot) : null, bear: b + r >= CMW.votes ? Math.round(r / (b + r) * 100) : null });
+  } while (CMM.c.size > 200) CMM.c.delete(CMM.c.keys().next().value);
+}
+export function cmOf(m, now = Date.now()) { const ok = x => (x && now >= x.at && now - x.at <= CMW.ttlMs ? x : null), g = ok(CMM.fg), c = ok(CMM.c.get(m)); return { fg: g ? g.v : null, rank: c?.rank ?? null, up: c?.up ?? null, surge: c?.surge ?? null, bear: c?.bear ?? null }; }
+// 먼저 물어볼 코인: 신호가 켜진 코인부터 몇 개만 (무료 요청 한도)
+export const cmPicks = picks => arr(picks).map((p, i) => { let n = 0; try { n = siwanSignals(features4(p)).length; } catch { n = 0; } return [p, n, i]; }).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, CMW.coins).map(x => x[0]);
+// 영민 심리 판정: { no: 이유 | '', t: 한 줄 } (순수)
+export function moodOf(c = {}, r60 = null) {
+  const up = num(r60) && r60 >= CMW.up, L = [num(c.fg) && `공포·탐욕 ${c.fg}${c.fg >= 75 ? '(탐욕)' : c.fg <= 25 ? '(공포)' : ''}`, num(c.rank) && `인기 검색 ${c.rank}위`, num(c.surge) && `글 ${c.surge}배`, num(c.bear) && `약세 글 ${c.bear}%`, num(c.up) && `투표 오름 ${c.up}%`].filter(Boolean);
+  const no = num(c.bear) && c.bear >= CMW.bear ? `커뮤니티 글 ${c.bear}%가 약세예요` : up && num(c.surge) && c.surge >= CMW.surge ? `이미 오른 뒤 글이 ${c.surge}배로 몰려요` : up && num(c.rank) && c.rank <= CMW.rank ? `이미 오른 뒤 인기 검색 ${c.rank}위예요` : up && num(c.fg) && c.fg >= CMW.greed ? `극단적 탐욕(${c.fg})인데 이미 올랐어요` : '';
+  return { no, t: L.length ? L.join(' · ') : '심리 자료 모름' };
+}
+export function features4(pick, { btc15 = null, regime = 'neutral', news = null, mood = null, now = Date.now() } = {}) {
   const s = pick.sf || {}, f = pick.f || {}, x = pick.mx || {}, b = pick.book || {}, t = pick.tape || {}, px = nn(+pick.ticker?.price), R = mcCfg().risk;
   let wall = null; try { wall = calc_bear_risk({ px, mx: x, ob: pick.obk || null }).wall; } catch { wall = null; }
   return { snapshot_ts: now, px,
     tech: { mtf: nn(pick.cf?.mtf), e60: nn(x.e60), up1h: f.trend1h ? f.trend1h === 'up' : null, ema: s.m5?.aboveEma20 ?? null, emaGap: num(s.m5?.ema20) && px ? r2((px / s.m5.ema20 - 1) * 100) : null, rsi: nn(s.m5?.rsi14), r5: nn(s.ret5m), r60: nn(s.ret60m), pos60: nn(s.posIn60mRangePct), vwap: nn(s.vsVwap60mPct), turn: f.macdTurn || null },
     flow: { imb: nn(b.imbalance), sp: nn(b.spreadPct), vx: nn(s.value5mVsAvg), buy: nn(t.buyPct1) ?? nn(t.buyPct) }, vol: { pn: nn(shakeOf(pick.sim)), atr: nn(s.m5?.atrPct), w5: nn(x.w5) },
-    risk: { btc15: nn(btc15), regime, wall: !!(wall && wall.distPct <= R.wallNearPct && wall.x >= R.wallX), news: news?.verdict || null } };
+    risk: { btc15: nn(btc15), regime, wall: !!(wall && wall.distPct <= R.wallNearPct && wall.x >= R.wallX), news: news?.verdict || null }, mood: mood || {} };
 }
 // ── 시완 신호 6종 ── 켜짐(trigger) + 확인 3개(체결·호가 차이 · 큰 시간대 방향 · 호가·벽)가 다 맞아야 pass
 export const SW_SIG = frz([
@@ -96,11 +118,11 @@ export function mergeSignals(S) { const ok = arr(S).filter(s => s.pass_bool), p 
 
 // ── 4명 한마디 (예/아니오) ── 모르는 자료는 살 때 '아니다'
 export function calls4(F) {
-  const T = F.tech, L = F.flow, K = F.risk;
+  const T = F.tech, L = F.flow, K = F.risk, mo = moodOf(F.mood, T.r60);
   return { TARO: { ok: T.ema === true && num(T.r5) && T.r5 > -0.3 && !(T.rsi >= 78), why: `5분 이평선 ${T.ema === true ? '위' : T.ema === false ? '아래' : '모름'} · RSI ${T.rsi ?? '–'}` },
     DIANA: { ok: num(L.imb) && L.imb > MO.sig.imb && ((num(L.buy) && L.buy >= 50) || (num(L.vx) && L.vx >= 1)), why: `매수 체결 ${L.buy ?? '–'}% · 거래량 ${L.vx ?? '–'}배` },
     NOVA: { ok: K.news !== 'BEARISH' && K.news !== 'BLOCK_BAD_NEWS', why: K.news === 'BULLISH' ? '호재가 있어요' : K.news === 'BEARISH' || K.news === 'BLOCK_BAD_NEWS' ? '악재가 있어요' : '걸리는 소식 없음' },
-    VIBE: { ok: K.regime !== 'risk_off' && !(T.r60 >= 6) && !(T.rsi >= 80), why: K.regime === 'risk_off' ? '시장이 위험해요' : T.r60 >= 6 ? `1시간 ${sg(T.r60)} 과열` : '과열 아님' } };
+    VIBE: { ok: K.regime !== 'risk_off' && !(T.r60 >= 6) && !(T.rsi >= 80) && !mo.no, why: K.regime === 'risk_off' ? '시장이 위험해요' : T.r60 >= 6 ? `1시간 ${sg(T.r60)} 과열` : T.rsi >= 80 ? `RSI ${T.rsi} 과열` : mo.no || `과열 아님 · ${mo.t}` } };
 }
 export const yesOf = C => Object.values(C).filter(c => c.ok).length;
 // ── 강혁·동헌 2턴 ── 숫자 사실만: 손절 자리 · 무효화 자리 · 직전 같은 신호 결과
@@ -212,7 +234,7 @@ export async function moMeet(ctx, io, d, now = Date.now()) {
   if (all) { const notes2 = Object.fromEntries(P.map(p => [p.market, `🪑 회의 안 함: ${REJECT[all]}`])); say('GUARD', `🪑 이번 회의는 쉬어요: ${REJECT[all]}`); return { ...d.base, decision: 'HOLD', reason: 'pskip', ml: 1, mo: 1, notes: notes2, pskip: P.map(p => ({ market: p.market, why: REJECT[all] })) }; }
   for (const pick of P) {
     const m = pick.market, hv = d.hvOf?.(m) || ''; let arts = []; try { arts = (ngArts(pick, now) || []).filter(a => !(+a.at > now)); /* 나중 시각 기사는 안 씀 */ } catch { arts = []; }
-    const news = hv ? { verdict: 'BLOCK_BAD_NEWS', kind: 'CLEAR', tags: ['SEVERE'], why: hv } : gcRule(arts, now), F = features4(pick, { btc15: ctx.btc15 ?? null, regime, news, now }), S = siwanSignals(F), M = mergeSignals(S);
+    const news = hv ? { verdict: 'BLOCK_BAD_NEWS', kind: 'CLEAR', tags: ['SEVERE'], why: hv } : gcRule(arts, now), F = features4(pick, { btc15: ctx.btc15 ?? null, regime, news, mood: cmOf(m, now), now }), S = siwanSignals(F), M = mergeSignals(S);
     const c = { pick, m, name: pick.name || m, F, S, M, news, arts, hv };
     if (!M.primary) { const w = S[0]?.blocked_reason || 'NO_SIGNAL'; notes[m] = `🪑 회의 안 함: ${S.length ? `${KO[S[0].signal_code]} 신호 · ${REJECT[w]}` : REJECT.NO_SIGNAL}`; if (S.length) log.push(rowB(c, 'HOLD', w)); none.push(c); continue; }
     go.push(c);
@@ -398,8 +420,8 @@ export function moWrap(eng) {
 export function moInstall(Engine) {
   const P = Engine?.prototype; if (!P || P.__moIn || typeof P.tick !== 'function') return; P.__moIn = 1; 
   // 새 회의는 AI 값이 없어 '지난 회의와 같으면 건너뜀'·'30분 안 다시 안 봄'(AI 아끼기용)을 안 씀 → 회의 열기 전에 그 기억만 비움 (engine.js 는 그대로)
-  const cy = P.cycle; if (typeof cy === 'function') P.cycle = Object.assign(function (...a) { try { if (!this.busy && moOn(this.cfg) && this.st) { this.st.lastMeet = null; this.st.recentNo = {}; } } catch { /* 예전대로 */ } return cy.apply(this, a); }, cy);
-  MLH.pre = preOrder; const tk = P.tick; let at = 0;
+  const cy = P.cycle; if (typeof cy === 'function') P.cycle = Object.assign(function (...a) { ENG = this; try { if (!this.busy && moOn(this.cfg) && this.st) { this.st.lastMeet = null; this.st.recentNo = {}; } } catch { /* 예전대로 */ } return cy.apply(this, a); }, cy);
+  MLH.pre = preOrder; GOFF.fn = () => !!ENG && moOn(ENG.cfg); const tk = P.tick; let at = 0;
   P.tick = Object.assign(function (...a) { try { ENG = this; moWrap(this); const n = Date.now(); if (n - at >= MO.everyMs || n < at) { at = n; moTick(this, n); } } catch { /* 기록만 */ } return tk.apply(this, a); }, tk);
   if (typeof document !== 'undefined') feedsLoad().catch(() => {});
 }

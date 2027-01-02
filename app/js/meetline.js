@@ -31,7 +31,7 @@ export const moOn = cfg => mlOn(cfg) && cfg.meetOne !== 'off';
 export const MLH = { pre: null };
 // 새 회의 금액: ⚙ meetKrw 원 | 'risk' 비중 (한 번 손실 한도 ÷ 손절 폭 · 한 코인 한도) → 계좌 한도·하루 남은 손실·현금 안으로만 줄임
 export function moSize(cfg, { equity = 0, cash = Infinity, sp = ML.stopMax, room = Infinity, lossLeft = Infinity } = {}) {
-  const loss = (sp + roundTripPct(cfg)) / 100, cap = equity * (+cfg.maxPositionPct || 0) / 100, risk = Math.min(equity * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / loss, want = cfg.meetKrw === 'risk' ? Infinity : +cfg.meetKrw >= 5000 ? +cfg.meetKrw : ML.krw;
+  const loss = (sp + roundTripPct(cfg)) / 100, cap = equity * (+cfg.maxPositionPct || 0) / 100, risk = Math.min(equity * (+cfg.riskPerTradePct || 0) / 100, lossLeft) / loss, want = cfg.meetKrw === 'risk' ? Infinity : +cfg.meetKrw >= 5000 ? +cfg.meetKrw : 15000;
   const k = Math.floor(Math.min(want, cap, risk, room, cash / 1.01)); return fin(k) && k > 0 ? k : 0;
 }
 export const moMin = (krw, sp) => krw >= Math.max(6000, 5200 / (1 - sp / 100)); // 빗썸 최소 주문 5,000원 + 여유 = 6,000원↑ (5,100원 아래로 내려가면 못 팔기 전에 정리하는 장치가 있어 딱 5,000원은 사자마자 팔림)
