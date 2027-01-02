@@ -38,12 +38,12 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
     o.changed = document.querySelector('#sui-changed').textContent;
     o.dirty = document.querySelector('#sui-dirty').textContent;
     o.status = document.querySelector('#sui-status').textContent;
-    o.leftovers = [...f.children].filter(c => !c.matches('.sgrp, .sui-bar, .sui-disc')).map(c => c.outerHTML.slice(0, 80));
+    o.leftovers = [...f.children].filter(c => !c.matches('.sgrp, .sadv, .sui-bar, .sui-disc')).map(c => c.outerHTML.slice(0, 80));
     return o;
   });
   if (a.n < 130) bad.push('fields ' + a.n);
   if (a.orphan.length) bad.push('not in exactly one group: ' + a.orphan.join(','));
-  if (a.groups !== 'sg-conn:0 sg-base:0 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-tg:0 sg-backup:0') bad.push('open ' + a.groups);
+  if (a.groups !== 'sg-main:0 sg-conn:0 sg-tg:0 sg-base:0 sg-safe:0 sg-crew:0 sg-proof:0 sg-rules:0 sg-backup:0') bad.push('open ' + a.groups);
   if (!/🔑 키 필요/.test(a.keyHint)) bad.push('key hint ' + a.keyHint);
   if (!/기본값과 다른 설정 0개/.test(a.changed)) bad.push('defaults not 0: ' + a.changed);
   if (a.dirty !== '바뀐 것 없음') bad.push('dirty ' + a.dirty);
@@ -123,7 +123,7 @@ const goTab = async (page, n) => { if (await page.isVisible(`nav.tabs [data-tab=
   if (!(tb.v === '5' && tb.dirty === '저장 안 한 변경 1개')) bad.push('unsaved edit lost on tab switch ' + JSON.stringify(tb));
   // 📁 v181: 묶음·속 접기를 열고 찾기·'바뀐 것만'을 켠 채 다른 탭에 갔다 오면 → 전부 접힘 · 찾기 비움 · 전체 보기 · 저장 안 한 값은 그대로
   //          탭 안에 있는 동안은 열어 둔 묶음이 그대로 (상태 줄 다시 그리기로 안 접힘)
-  await page.click('#sg-safe > summary'); await page.click('#sg-base > summary'); await page.waitForTimeout(100);
+  await page.click('#sg-adv > summary'); await page.click('#sg-safe > summary'); await page.click('#sg-base > summary'); await page.waitForTimeout(100);
   await page.evaluate(() => document.querySelectorAll('#settings details').forEach(d => { if (!d.classList.contains('sgrp')) d.open = true; }));
   await goTab(page, 'settings'); await page.waitForTimeout(150); // 같은 탭 다시 누름 = 다시 그리기만
   const stay = await page.evaluate(() => document.querySelector('#sg-safe').open && document.querySelector('#sg-base').open);

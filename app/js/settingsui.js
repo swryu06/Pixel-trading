@@ -6,6 +6,7 @@ import { STF_AM } from './stf.js'; // 🧠 v228.76 1층 모델 칸
 import { MACRO_2027 } from './macro.js';
 
 export const GROUPS = [
+  { id: 'main', t: '⭐ 자주 쓰는 설정' },
   { id: 'conn', t: '🔑 연결' },
   { id: 'base', t: '💰 기본' },
   { id: 'safe', t: '🛡 안전장치' },
@@ -15,6 +16,10 @@ export const GROUPS = [
   { id: 'tg', t: '✈️ 텔레그램 알림', note: '매수·매도·위험을 텔레그램으로. 봇 토큰·채팅 ID 는 이 폰에만 저장 (백업에 안 넣음).' },
   { id: 'backup', t: '💾 백업' },
 ];
+// 🧹 v228.272 설정 정리: 아래 칸만 ⭐ 로 모으고 · ADV 묶음은 🔧 고급 안으로 (칸 이름·값·저장은 그대로 · 찾기는 고급 안까지)
+export const MAIN = ['mode', 'capitalKRW', 'maxPositionPct', 'maxOpen', 'maxTradesPerDay', 'dailyLossPct', 'riskPerTradePct', 'aiDailyBudgetKRW', 'minConfidence', 'analysisEveryMin', 'deskMode', 'huntMode', 'office3d', 'sound', 'autoSleepMin'];
+export const ADV = ['base', 'safe', 'crew', 'proof', 'rules'];
+export const groupIn = n => (MAIN.includes(n) ? 'main' : FIELDS[n]?.[0] || 'rules');
 const AMS = { ACE: '승우 · 최종 결정', ZEN: '📝 다인 계획 AI (기본 끔)', NOVA: '기찬 · 뉴스', TARO: '민재 · 차트', DIANA: '재윤 · 수급', VIBE: '영민 · 심리', LEVI: '헌재 · 파생', BULL: '강혁 · 매수론', BEAR: '동헌 · 반대론', BLITZ: '옛 계획 칸 (안 씀)', AGGR: '태오 · 리스크', NEUT: '서진 · 리스크', CONS: '민호 · 리스크' }; // 🐞 v228.16 다인 계획 이름 · 옛 계획 칸(BLITZ)은 index.html 에서 숨김 (화면 줄 안 만듦) · 👥 v228.89 없어진 직원 이름은 안 보임
 // 👥 v228.89 직원 모델 칸 회색 한 줄 (agents.js 그대로: 토론은 1층 칸이 아니면 DP Haiku · 리스크는 Haiku 위원회 → 칸 모델은 코드 직원·위원회가 꺼진 옛 길만)
 const AMH = { BULL: '토론은 늘 Haiku (AI 비용) · 칸 모델은 안 씀', BEAR: '토론은 늘 Haiku (AI 비용) · 칸 모델은 안 씀', AGGR: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', NEUT: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', CONS: '회의는 Haiku 위원회 (AI 비용) · 칸 모델은 옛 길', ZEN: "'다인 AI 계획' 켤 때만 · AI 비용" };
@@ -518,7 +523,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
   for (const c of [...f.children]) {
     if (c.classList.contains('two')) flat.push(...[...c.children]); else flat.push(c);
   }
-  const groupOf = n => FIELDS[n]?.[0] || 'rules';
+  const groupOf = groupIn;
   const itemOf = new Map(); let lastRow = null, lastG = 'conn', submitRow = null, disc = null;
   const follow = [];
   for (const node of flat) {
@@ -546,7 +551,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
     if (to) to.fol.push(node); else G[lastG].items.push({ node, g: lastG, fol: [] });
   }
   const rank = Object.keys(FIELDS);
-  const pos = it => { const i = rank.indexOf(it.key); return i < 0 ? 1e9 : i; };
+  const pos = it => { const k = MAIN.indexOf(it.key); if (it.g === 'main' && k >= 0) return k; const i = rank.indexOf(it.key); return i < 0 ? 1e9 : i; };
   // 묶음 순서: 칸은 FIELDS 순서, 따라온 설명은 그 칸 바로 뒤
   for (const g of GROUPS) {
     const { body, items } = G[g.id];
@@ -562,7 +567,9 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
   const proofBtn = mk('div', 'btnrow sfol', '<button type="button" id="sui-proof-reset">🧪 전부 기본값(자동)으로</button>');
   G.proof.body.insertBefore(proofBtn, G.proof.body.children[1] || null);
   // 붙이기: 💾 백업 말고는 form 안 (저장 그대로), 💾 백업은 form 뒤 카드를 그대로 옮겨 담음
-  for (const g of GROUPS) if (g.id !== 'backup') f.appendChild(G[g.id].d); // ✈️ v216 묶음이 늘어도 💾 백업만 form 밖
+  const adv = mk('details', 'px sadv', '<summary><span class="sg-t">🔧 고급</span><span class="sg-n"></span></summary><div class="sadv-body"></div>'); adv.id = 'sg-adv';
+  for (const g of GROUPS) if (g.id !== 'backup' && !ADV.includes(g.id)) f.appendChild(G[g.id].d);
+  f.appendChild(adv); for (const id of ADV) adv.lastChild.appendChild(G[id].d); // ✈️ v216 묶음이 늘어도 💾 백업만 form 밖
   const bk = doc.querySelector('#bk-save')?.closest('.card');
   if (bk && bk.parentNode) {
     bk.parentNode.insertBefore(G.backup.d, bk);
@@ -618,10 +625,12 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
     if (filtering()) return;
     mem[g.id] = G[g.id].d.open ? 1 : 0;
   }, 0));
+  adv.querySelector('summary').addEventListener('click', () => setTimeout(() => { if (!filtering()) mem.adv = adv.open ? 1 : 0; }, 0));
   const filtering = () => onlyChanged || !!query;
   function restoreOpen() {
     // 📁 v181: 처음엔 전부 접힘 (🔑 키 없음 · 📅 일정 경고는 묶음 이름 옆 글자로 알림)
     for (const g of GROUPS) G[g.id].d.open = mem[g.id] === 1;
+    adv.open = mem.adv === 1; adv.classList.remove('sui-off');
   }
   function marks() {
     const ch = new Set(changedNames());
@@ -632,9 +641,10 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
       row.querySelector('.sdef')?.classList.toggle('hide', !c);
     }
     for (const g of GROUPS) {
-      const n = [...ch].filter(x => (FIELDS[x]?.[0] || 'rules') === g.id).length;
+      const n = [...ch].filter(x => groupIn(x) === g.id).length;
       G[g.id].d.querySelector('.sg-n').textContent = [g.id === 'conn' && missing() ? '🔑 키 필요' : '', g.id === 'safe' && macroWarn() ? '⚠ 일정' : '', n ? `바뀜 ${n}` : ''].filter(Boolean).join(' · ');
     }
+    { const n = [...ch].filter(x => ADV.includes(groupIn(x))).length; adv.querySelector('.sg-n').textContent = [macroWarn() ? '⚠ 일정' : '', n ? `바뀜 ${n}` : ''].filter(Boolean).join(' · '); }
     top.querySelector('#sui-changed').textContent = onlyChanged ? `✕ 전체 보기 (기본값과 다른 설정 ${ch.size}개)` : `● 기본값과 다른 설정 ${ch.size}개`;
     top.querySelector('#sui-changed').classList.toggle('on', onlyChanged);
     const dirty = dirtyNow();
@@ -668,6 +678,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
       if (!filtering()) { for (const r of body.querySelectorAll('.srow.sui-off')) r.classList.remove('sui-off'); d.classList.remove('sui-off'); continue; }
       d.classList.toggle('sui-off', !gHit); if (gHit) { d.open = true; any++; }
     }
+    if (filtering()) { const hit = ADV.some(id => !G[id].d.classList.contains('sui-off')); adv.classList.toggle('sui-off', !hit); adv.open = hit; }
     top.querySelector('#sui-empty').classList.toggle('hide', !filtering() || !!any);
     if (!filtering()) restoreOpen();
   }
@@ -682,6 +693,13 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
   }
   // 다시 고치기 시작하면 '저장했습니다.' 는 지움 ('저장 안 한 변경 n개' 와 엇갈리지 않게)
   const edited = () => { marks(); if (lastDirty > 0) msg.textContent = ''; };
+  // 🐞 v228.272 숫자 칸이 규칙에 안 맞으면 브라우저가 저장을 막는데, 접힌 칸이면 아무 말도 없었음 → 그 칸을 펴고 이름을 알려 줌
+  let badAt = 0;
+  f.addEventListener('invalid', ev => {
+    const el = ev.target; for (let p = el.parentElement; p && p !== f; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+    if (Date.now() - badAt < 300) return; badAt = Date.now(); // 여러 칸이면 첫 칸만
+    msg.textContent = `⚠ 저장 안 됨: '${FIELDS[el.name]?.[1] || el.name}' 값을 확인해 주세요`;
+  }, true);
   f.addEventListener('input', edited);
   f.addEventListener('change', edited);
   f.addEventListener('click', ev => {
@@ -689,7 +707,7 @@ export function setupSettingsUI({ form, status, pending, crew, use } = {}) {
     if (ev.target.closest?.('[data-cm]')) setTimeout(marks, 0);
     if (ev.target.closest?.('#coin-chips')) setTimeout(marks, 0);
     if (ev.target.id === 'sui-proof-reset') {
-      const ns = Object.keys(FIELDS).filter(n => FIELDS[n][0] === 'proof' && ctl(n) && isChanged(n, val(n)));
+      const ns = Object.keys(FIELDS).filter(n => groupIn(n) === 'proof' && ctl(n) && isChanged(n, val(n)));
       if (!ns.length) { msg.textContent = '🧪 이미 모두 기본값이에요.'; return; }
       if (!confirm(`🧪 자동 증명 장치 ${ns.length}개를 기본값(자동)으로 되돌릴까요?\n저장을 눌러야 적용돼요.`)) return;
       for (const n of ns) ctl(n).value = formDefault(n);

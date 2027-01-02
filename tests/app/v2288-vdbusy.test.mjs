@@ -82,8 +82,8 @@ test('판 번호 v228.8 · v228.7(승우 깊이 fabtier) 위에 쌓임 · 모든
   const fs = await import('node:fs');
   const rd = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
   const sw = rd('app/sw.js');
-  assert.match(sw, /^const V = 'pt-v228\.271';$/m);
-  assert.match(rd('app/js/update.js'), /APP_V = 'v228\.271'/);
+  assert.match(sw, /^const V = 'pt-v228\.272';$/m);
+  assert.match(rd('app/js/update.js'), /APP_V = 'v228\.272'/);
   for (const f of fs.readdirSync(new URL('../../app/js/', import.meta.url)).filter(f => f.endsWith('.js'))) assert.ok(sw.includes(`'js/${f}'`), f);
   assert.match(rd('app/js/viewdata.js'), /j\.ok === true && !\('run' in j\)/);
   const rm = rd('app/README.md');

@@ -314,11 +314,11 @@ button.mini { padding: 2px 6px; font-size: 11px; margin-left: 4px; }
 .sui-tools{display:flex;flex-direction:column;gap:8px}
 .sui-chg{min-height:40px;text-align:left;background:var(--well);border:2px solid #e6dccf;padding:6px 10px;color:var(--acc);cursor:pointer;font-size:14px}.sui-chg.on{background:var(--acc);color:#fff}
 #sui-q{width:100%;min-height:42px;box-sizing:border-box;background:var(--well);border:2px solid #e6dccf;padding:8px 10px;font-size:16px;color:var(--ink);border-radius:0;-webkit-appearance:none;appearance:none}
-.sgrp{margin:0 0 12px;padding:0}
-.sgrp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;cursor:pointer;color:var(--acc);font-size:16px;-webkit-user-select:none;user-select:none}
-.sgrp>summary::-webkit-details-marker{display:none}
-.sgrp>summary::after{content:'▸';color:var(--mute);margin-left:auto}.sgrp[open]>summary::after{content:'▾'}
-.sgrp>summary .sg-n{font-size:12px;color:var(--gold);margin-left:auto}
+:is(.sgrp,.sadv){margin:0 0 12px;padding:0}
+:is(.sgrp,.sadv)>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;cursor:pointer;color:var(--acc);font-size:16px;-webkit-user-select:none;user-select:none}
+:is(.sgrp,.sadv)>summary::-webkit-details-marker{display:none}
+:is(.sgrp,.sadv)>summary::after{content:'▸';color:var(--mute);margin-left:auto}:is(.sgrp,.sadv)[open]>summary::after{content:'▾'}
+:is(.sgrp,.sadv)>summary .sg-n{font-size:12px;color:var(--gold);margin-left:auto}
 .sg-body{padding:0 12px 10px;border-top:2px dashed #e6dccf}
 .srow{padding:6px 0;border-bottom:1px dashed #efe7dc}.srow:last-child{border-bottom:0}
 .srow>label{margin:2px 0}
@@ -580,10 +580,10 @@ footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 �
 .sui-status b{color:var(--ink);font-weight:600}
 .sui-chg{background:#fff;border:1px solid var(--line);border-radius:12px;color:var(--acc);font-weight:700}
 .sui-chg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-.sgrp{overflow:hidden}
-.sgrp>summary{color:var(--ink);font-weight:800;min-height:52px;padding:8px 16px}
-.sgrp>summary::after{color:#a59a8f}
-.sgrp>summary .sg-n{color:var(--gold);font-weight:700}
+:is(.sgrp,.sadv){overflow:hidden}
+:is(.sgrp,.sadv)>summary{color:var(--ink);font-weight:800;min-height:52px;padding:8px 16px}
+:is(.sgrp,.sadv)>summary::after{color:#a59a8f}
+:is(.sgrp,.sadv)>summary .sg-n{color:var(--gold);font-weight:700}
 .sg-body{padding:0 16px 12px;border-top:1px solid #f1ebe2}
 .srow{padding:10px 0;border-bottom:1px solid #f4eee6}
 .srow .sl{color:var(--ink);font-weight:600}
@@ -606,11 +606,13 @@ footer.bar{grid-template-columns:1.1fr .74fr .9fr 1.32fr} /* 멈춤 단추가 �
 #sleep-box .hint{letter-spacing:.3px}
 @media(prefers-reduced-motion:reduce){.approval{animation:none}.pxpop{animation:none}}
 .sb td.lv{background:none;border-left:0;border-radius:0;padding:6px 4px}
-.sgrp>summary::after,.card.foldable>h2::after{content:'›';font-size:22px;line-height:1;font-weight:400;color:#a59a8f;transition:transform .15s}
-.sgrp[open]>summary::after,.card.foldable:not(.folded)>h2::after{content:'›';transform:rotate(90deg)}
+:is(.sgrp,.sadv)>summary::after,.card.foldable>h2::after{content:'›';font-size:22px;line-height:1;font-weight:400;color:#a59a8f;transition:transform .15s}
+:is(.sgrp,.sadv)[open]>summary::after,.card.foldable:not(.folded)>h2::after{content:'›';transform:rotate(90deg)}
 .card.folded>h2::after{content:'›'}
-.sgrp>summary .sg-n{margin-left:auto}.sgrp>summary .sg-n+*{margin-left:0}
-.sgrp>summary:has(.sg-n)::after{margin-left:10px}
+:is(.sgrp,.sadv)>summary .sg-n{margin-left:auto}:is(.sgrp,.sadv)>summary .sg-n+*{margin-left:0}
+:is(.sgrp,.sadv)>summary:has(.sg-n)::after{margin-left:10px}
+/* 🧹 v228.272 🔧 고급: 안에 묶음 5개 */
+.sadv-body{padding:2px 10px 2px}.sadv-body .sgrp{margin-bottom:10px;box-shadow:none}
 button.mini{background:#fff;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:700;color:var(--acc);cursor:pointer;vertical-align:middle}
 
 /* 🏢 v194 사무실 탭 = 승인 시안 (머리 · 코인 알약 · 시세 · 작은 차트 · 3D 사무실 · 상태 · 6단계 · 발언) */
