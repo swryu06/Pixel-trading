@@ -19,7 +19,7 @@ import { huntWeak } from './huntbtc.js'; // 🔥 v228.234
 import { isYjCoin, yjCoolNo, nightSmall, NIGHT_KRW } from './yjguard.js'; // ⏸ v228.206
 import { HT, htOn } from './huntight.js'; // 🔥🔒 v228.211 하준 매수 체결 60% 하나로
 import { yfGate } from './yjfinal.js'; // 🏁 v228.209
-import { ttOn, ttKo, yaLane, yaSoft, TAG } from './twotier.js'; // 🚦 v228.258
+import { ttOn, ttKo, yaLane, yaSoft, slRestOn, TAG } from './twotier.js'; // 🚦 v228.258
 import { noteFill } from './slippage.js'; // 🔬 v200 체결 기록 · 📖 bookSkip
 import { RE, CODE_VIA } from './reentry.js'; // 🔁🆕 v203 코드 매수 길 하루 횟수 · 동시 보유 상한 (부를 때만 읽음)
 import { s2Gate, isS2 } from './s2live.js'; // 🟢 v208 새 매매법: 자리별 3일 쉼 · 첫 20번 ×0.5
@@ -112,7 +112,7 @@ export const methods = {
     const lh = add ? '' : laneHeld(openOf(this), m, via, this.cfg.mode); if (lh?.no) return lh.no; // 🤝 v228.225 다른 갈래 보유는 안 막음 (제 몫 따로 · 합친 한도는 아래 lotRoom)
     const sk = add || lh?.sib || null;
     const ya = !add && yaLane(this.cfg, via); // 🔁 v228.260 유진 상시 가동: 여기서 안 막고 codeBuy 가 6,000원으로
-    if (!add && !ya && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w && !ybCool(this, m, J.trades(), now, via) /* 🚀 v228.220 쿨다운 예외 */) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
+    if (!add && (!ya || slRestOn(this.cfg) /* 😴 v228.268 */) && isYjCoin(via)) { let w = ''; try { w = yjCoolNo(J.trades(), m, now); } catch { w = ''; } if (w && !ybCool(this, m, J.trades(), now, via) /* 🚀 v228.220 쿨다운 예외 */) return w; } // ⏸ v228.206 손절 쿨다운 통합 (유진 모든 길 30분)
     if (!ya && this.cfg.chartScalp !== 'off' && rdBlocked(m, now)) return '🧨 진짜 하락 30분'; // 🔧 v204 검사: ⚡ 빠른 돌파와 같게
     if (this.st.pending?.market === m && !codeLane(via)) return '이 코인 결재·매수 대기 중'; // 🤝 v228.32 코드 길은 회의가 같은 코인을 결재 대기 중이어도 먼저 삼 (회의 승인은 한 코인 한도 안 따로 '회의 몫')
     if (this.apM?.m === m && now - this.apM.at < 180e3) return '회의가 방금 이 코인을 사기 시작함';

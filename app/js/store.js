@@ -791,6 +791,7 @@ export const DEFAULT_SETTINGS = {
   meetCode: 'on',                // 🧮 v228.237 회의 직원 코드 전환 (민재·재윤·헌재·강혁·동헌·다인·태오·서진 · AI 는 기찬·민호·영민·승우): 'on' | 'off' 예전 방식 (meetcode.js)
   talkFix: 'on',                 // 🗣 v228.253 토론팀 새 규칙: 동헌 매도벽 중복 감점 뺌 · 강혁 매수 힘 3개면 중간 목표 · v228.254 윗꼬리 완화 · 목표 최소폭 비용 3배: 'on' | 'off' (meetcode.js · talkfix.js)
   twoTier: 'on',                 // 🚦 v228.258 거절 2단계: 절대 차단 4개만 막고 나머지는 6,000원 통과 'on' | 'off' (twotier.js)
+  slRest: 'on',                  // 😴 v228.268 유진: 손절한 코인 30분 쉼 'on' | 'off' = 쉬지 않고 6,000원 (twotier.js)
   yjAlways: 'on',                // 🔁 v228.260 유진 상시 가동: 꺼 둔 신호·쉼·호가 한 칸 큼도 안 막고 6,000원 'on' | 'off' (twotier.js)
   minhoCode: 'code',             // 🛡 v228.267 민호: 'code' 코드 (AI 0원 · 위험 개수로 금액) | 'haiku' 예전 민호 (minho.js)
   fastTrack: 'on',               // 🏎 v228.260 시완 신호 패스트트랙: 소액 결재는 기다리지 않고 바로 6,000원 'on' | 'off' (fasttrack.js)

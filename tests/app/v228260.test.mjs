@@ -49,14 +49,14 @@ const rt = (sp = 0.05) => ({ ob: { 'KRW-A': { at: NOW, sp, bid: 100, ask: 100.05
 test('유진: 꺼 둔 신호·3일 꺼짐·손절 뒤 쉼은 이유만 · 보유 중·0.25%↑·보유 한도·비상 정지는 막음 · 끄면 예전', () => {
   mem.clear(); const E = (cfg = {}, st = {}) => ({ cfg: { ...S.DEFAULT_SETTINGS, mode: 'live', ...cfg }, st: { positions: [], day: {}, ...st }, prices: {} }), no = (e, R, id = 'st', g = T.tkLoad()) => { const s = []; return [T.tkNo(e, g, R, { id, m: 'KRW-A' }, NOW, s), s]; };
   assert.deepEqual(no(E(), rt(), 'wall'), ['', ['off']]); assert.match(no(E({ yjAlways: 'off' }), rt(), 'wall')[0], /꺼 둔/); assert.match(no(E({ twoTier: 'off' }), rt(), 'wall')[0], /꺼 둔/); assert.match(T.tkNo(E(), T.tkLoad(), rt(), { id: 'wall', m: 'KRW-A' }, NOW), /꺼 둔/); // 이유 담을 곳이 없으면(연습 비교) 예전
-  const c = { ...rt(), coinAt: { 'KRW-A': NOW + 6e5 } }; assert.deepEqual(no(E(), c), ['', ['cool']]); assert.match(no(E({ yjAlways: 'off' }), c)[0], /쉼/);
+  const c = { ...rt(), coinAt: { 'KRW-A': NOW + 6e5 } }; assert.deepEqual(no(E({ slRest: 'off' }), c), ['', ['cool']]); assert.match(no(E(), c)[0], /쉼/); /* 😴 v228.268 */ assert.match(no(E({ yjAlways: 'off' }), c)[0], /쉼/);
   assert.match(no(E(), rt(0.25))[0], /호가 차이/); assert.match(no(E({}, { kill: true }), rt())[0], /멈춤/); assert.match(no(E({}, { positions: [{ market: 'KRW-A', via: 'desk', mode: 'live' }] }), rt())[0], /보유/);
   assert.match(no(E({}, { positions: Array.from({ length: 10 }, (_, i) => ({ market: 'KRW-' + i, via: 'tk:ema', mode: 'live' })) }), rt())[0], /보유 10개/); assert.match(no(E({}, { day: { tkN: 120 } }), rt())[0], /120번/);
 });
 test('codeBuy: 연속 손실 쉼·손절 쿨다운·호가 한 칸 큼도 6,000원 + 꼬리표 · 손절선은 안 넓힘 · 하준·끔은 예전', async () => {
   const o = { m: 'KRW-A', name: 'A', px: 1000, stopPct: 0.8, targetPct: 1.5, sizeK: 0.5, scalp: false, via: 'tk:st' }; mem.clear();
   S.save('journal', [1, 2, 3].map(i => ({ via: 'tk:st', market: 'KRW-A', pct: -1, why: 'stop', mode: 'live', at: new Date(Date.now() - i * 60e3).toISOString() })));
-  { const { e, buys } = eng(), r = await e.codeBuy({ ...o }, Date.now()); assert.equal(buys[0], 6000, JSON.stringify(r)); assert.equal(r.pos.ai.tag, 'eugene_6k_always'); assert.match(r.pos.ai.tt, /cool/); assert.match(r.pos.ai.tt, /black/); }
+  { const { e, buys } = eng({ slRest: 'off' }), r = await e.codeBuy({ ...o }, Date.now()); assert.equal(buys[0], 6000, JSON.stringify(r)); assert.equal(r.pos.ai.tag, 'eugene_6k_always'); assert.match(r.pos.ai.tt, /cool/); assert.match(r.pos.ai.tt, /black/); }
   { const { e, buys } = eng({ yjAlways: 'off' }), r = await e.codeBuy({ ...o }, Date.now()); assert.ok(r.no); assert.equal(buys.length, 0); }
   { const { e, buys } = eng(); e.bid = 19; const r = await e.codeBuy({ ...o, via: 'hunt' }, Date.now()); assert.ok(r.no, JSON.stringify(r)); assert.equal(buys.length, 0); }
   { const { e, buys } = eng({ dailyLossPct: 5 }); e.st.kill = true; const r = await e.codeBuy({ ...o }, Date.now()); assert.ok(r.no); assert.equal(buys.length, 0); }

@@ -13,7 +13,7 @@ import { offNo, surgeNo, coolAt, rotAcc, flowProbe, hourSwing, nightSmall } from
 import { ybCool, ybResting, ybMark } from './yjbuy.js'; // 🚀 v228.220
 import { mgIds, mgTag, mgKrw, mgDup } from './multisig.js'; // 🔗 v228.263
 import { RE } from './reentry.js';
-import { ttOn, ttKo, TT, yaOn, yaSoft } from './twotier.js'; // 🚦 v228.258
+import { ttOn, ttKo, TT, yaOn, yaSoft, slRestOn } from './twotier.js'; // 🚦 v228.258
 import { yfGate, wideOn, widen, wideCheck, markWide, focusNow, focusK, halfK, markHalf } from './yjfinal.js'; // 🏁 v228.209
 import { isRt, isBook, RT_IDS, tkBkRef, tkAtrPct, tkVolCap, tkVolPlan, tkSurgeSlip } from './tkbrk.js'; // 📐 v228.121 호가 묶음 되돌림 · 흔들림 검사 · 급등 밀림
 import { capOf as lossCapOf } from './setups.js'; // 📐 v228.121 흔들림으로 넓힌 손절도 ⚙ 손실 한도 안 (codeBuy 엔 원래 손절을 넘기므로 여기서 봄)
@@ -460,7 +460,7 @@ export function tkNo(eng, g, R, s, now = Date.now(), soft = null) { // soft: �
   const open = (eng.openAll?.() || eng.st?.positions || []).filter(p => tkIdOf(p.via));
   const hps = eng.openAll?.() || eng.st?.positions || [], held = new Set(hps.map(p => p.market).filter(m => laneHeld(hps, m, tkVia(s.id), eng.cfg?.mode)?.no)); // 🤝 v228.225 회의·하준만 가진 코인은 안 막음
   const dy = eng.st?.day || {}, day = { n: +dy.tkN || 0, by: dy.tkBy || {} };
-  const go = { id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: ybCool(eng, s.m, J.trades(), now) /* 🚀 v228.220 쿨다운 예외 */ ? {} : coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }, gn = tkGuardNo(al ? { ...go, famAt: {}, coinAt: {} } : go); if (gn) return gn; if (al && tkGuardNo(go)) soft.push('cool');
+  const go = { id: s.id, m: s.m, now, open, day, famAt: R.famAt, coinAt: ybCool(eng, s.m, J.trades(), now) /* 🚀 v228.220 쿨다운 예외 */ ? {} : coolAt(R.coinAt, J.trades(), s.m, now, TK.coinCoolMs) /* 🛟 v228.204 ② 다시 켜도 유지 */, held }, gn = tkGuardNo(al ? { ...go, famAt: {}, coinAt: slRestOn(eng.cfg) ? go.coinAt : {} /* 😴 v228.268 */ } : go); if (gn) return gn; if (al && tkGuardNo(go)) soft.push('cool');
   try { if (eng.st?.upBlock?.[s.m] > now) return '업비트 유의·거래지원 종료 공지'; } catch { /* 그대로 */ }
   try { const w = eng.deskWarnNo?.(s.m, now); if (w) return w; } catch { /* 그대로 */ }
   try { const w = eng.macroBlock?.(now); if (w) return w; } catch { /* 그대로 */ }

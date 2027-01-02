@@ -21,6 +21,8 @@ export const ttMeet = cfg => ttOn(cfg) && cfg.meetSmall === 'on';
 // 🔁 유진 상시 가동 · 🏎 패스트트랙
 export const TAG = Object.freeze({ yj: 'eugene_6k_always', ft: 'fasttrack_6k' }), AB = Object.freeze({ tag: 'add_buy_6k', krw: 6000, dip: 0.1 }); // ➕ v228.263
 export const yaOn = cfg => ttOn(cfg) && cfg.yjAlways === 'on', ftOn = cfg => ttMeet(cfg) && cfg.fastTrack === 'on';
+// 😴 v228.268 손절한 코인 30분 쉼은 상시 가동이어도 막음 (대표님 결정) · 'off' = 쉬지 않고 6,000원
+export const slRestOn = cfg => cfg?.slRest !== 'off';
 const yjVia = v => v === 'desk' || v === 'sqzh' || /^tk:/.test(String(v || ''));
 export const yaLane = (cfg, via) => yaOn(cfg) && yjVia(via); // 하준(hunt)은 빼고
 // 예전이면 막았을 쉼 → 이유만

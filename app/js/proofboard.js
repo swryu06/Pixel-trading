@@ -492,7 +492,7 @@ export const PB_STATUS = Object.freeze([
   'aceHk', 'aceFlow', 'refGate', // 🧮 v228.96 심판 켬·끔 (상태만)
   'yhMore', // 🚀 v228.220
   'buyMore', 'aggr15', // 🚀 v228.219
-  'meetCode', 'aceFast', 'aceSign', 'ksVote', 'meetEase', 'twoTier', 'yjAlways', 'fastTrack', 'minhoCode', 'talkFix', // 🧮 v228.237 · ⚡ v228.240
+  'meetCode', 'aceFast', 'aceSign', 'ksVote', 'meetEase', 'twoTier', 'yjAlways', 'fastTrack', 'minhoCode', 'slRest', 'talkFix', // 🧮 v228.237 · ⚡ v228.240
   'neutCap', // 🛡 v228.216
   'conf50', // 🎚 v228.214
   'mixTpl', // 💸 v228.213
